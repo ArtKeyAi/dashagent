@@ -1,0 +1,145 @@
+# Tracking
+
+A running log of progress and decisions. Newest entries at the bottom of the log.
+
+## Now
+
+- **Milestone:** M0 is done (2026-11-24). M1 is next.
+- **Open for you before M1 or M2:**
+  - **ISC licence:** may we use `which` and `semver`?
+  - **OpenCode:** is downloading the official binary on first use fine, given that it appears to bundle the proprietary Claude Agent SDK?
+  - **Leftovers:** should the test leftovers on this machine be cleaned up? The list is in `docs/milestones/M0.md`.
+  - **Anthropic and OpenAI:** ask both about third-party apps running the user's signed-in CLI (Anthropic's Agent SDK terms; OpenAI's app-server auth note).
+
+## Decisions
+
+From the M1 interview (2026-11-24), kept for when M1 starts:
+- **Name:** "Dashagent" for now. Package scope `@dashagent`, app ID `app.dashagent.desktop`. Rename before release.
+- **Repo:** private, in the `ArtKeyAi` GitHub org. Not created yet.
+- **Design:** near-monochrome. Black, white and greys only; colour is reserved for status (running, failed, waiting).
+
+From the M0 interview (2026-11-24):
+- **Docs stay out of git.** All of `docs/` is local and gitignored. Git holds code, `AGENTS.md`, the skills and this file.
+- **Gemini CLI is dropped** (you say it's deprecated). Antigravity CLI (`agy`) takes its place everywhere the plan says Gemini.
+- **Live tests allowed** on Claude Code, Codex, OpenCode and Antigravity, using a little of your plans or keys.
+
+## Log
+
+### 2026-11-24
+- **Started M1, then switched to M0** at your request.
+- **Toolchain check** (from npm and Electron's release list):
+  - Electron 45.4.1 ships Node 24.22.3, so the orchestrator can run on Electron's own Node 24.
+  - Latest versions: electron-vite 6.0.0, electron-builder 26.18.0, Vite 8.3.8, React 19.3.1, TypeScript 7.0.2, Vitest 5.1.1, Turborepo 2.11.13, pnpm 12.23.0.
+  - This machine: Node 22.16.0 and pnpm 10.34.6. CI will use Node 24.
+- **Agent CLIs on this machine:**
+  - Claude Code 2.1.331
+  - Codex 0.160.0
+  - OpenCode 2.3.2
+  - Antigravity CLI (`agy`) 1.5.15
+  - Cline 2.11.0
+  - Gemini CLI is not installed.
+- **M0 plan written** (`docs/milestones/M0.md`): seven research tasks in two waves.
+- **Added `.gitignore`:** `docs/`, `.claude/settings.local.json`, build output and env files.
+- **M0 wave 1 started:** six subagents in parallel, one per task:
+  - AionUi and Paseo code read;
+  - Claude Code protocol;
+  - Codex;
+  - OpenCode;
+  - Antigravity;
+  - Cowork plugin format.
+- **Wave 2 (translator)** waits for the four agent reports.
+- **Task 6 (Cowork) done**, from docs only (`docs/milestones/m0/cowork.md`):
+  - A Cowork plugin uses the Claude Code plugin format. Cowork just loads fewer of its parts: no LSP, no output styles, no top-level `bin/`.
+  - Codex plugins differ only in the manifest location, the MCP file name and the marketplace path, so one importer with a thin second reader covers both.
+  - No plugin field declares paid actions, so the import agent must infer them.
+- **Task 2 (Claude Code) done** (`docs/milestones/m0/claude-code.md`, spike `m0/spikes/claude.mjs`):
+  - **Every check works on 2.1.331:** stream-json with `--permission-prompt-tool stdio` handles startup, allow, deny, AskUserQuestion, interrupt, resume, mid-session mode change and usage data. It used 16 haiku prompts, about $0.04.
+  - **Rerun by the main agent:** allow, deny, ask, interrupt, resume and mode all pass again. The raw transcripts contain real `can_use_tool`, `interrupt` and `set_permission_mode` control messages.
+  - **ACP is no escape:** `@agentclientprotocol/claude-agent-acp` 0.111.0 still depends on the proprietary `@anthropic-ai/claude-agent-sdk`, and the CLI has no ACP mode.
+  - **Isolation needs two flags:** `--setting-sources ""` plus `--strict-mcp-config`. The first flag alone brings back about 70 claude.ai connectors.
+  - **Usage without a prompt:** a `get_usage` control request returns 5-hour and 7-day utilization.
+  - **Two risks for you to weigh:**
+    - Anthropic's Agent SDK overview says third-party developers may not offer claude.ai login or rate limits without approval. Whether running the user's own signed-in `claude` counts is open. This is the question already on your list to ask Anthropic.
+    - Anthropic's docs say bare mode will become the default for `-p`, and bare mode ignores the subscription login.
+  - **Renamed the notes file** from `claude.md` to `claude-code.md`. Windows ignores case, so Claude Code was loading it as a `CLAUDE.md`.
+- **Task 3 (Codex) done** (`docs/milestones/m0/codex.md`, spike copied to `m0/spikes/codex.mjs`):
+  - **All six checks pass** over `codex app-server` on 0.160.0, with 11 cheap prompts:
+    - a streamed turn;
+    - command and file-change approvals, accepted and declined;
+    - both sandboxes;
+    - interrupt;
+    - resume in a new process;
+    - usage limits;
+    - sign-in state (ChatGPT, free plan).
+  - **Use app-server, not `@openai/codex-sdk`.** The SDK wraps `codex exec`, can't answer approvals, and bundles its own Codex binary.
+  - **The mode mapping in `build-plan.md` 2.2 needs changing:**
+    - **Manual:** start the thread with the folder marked untrusted, because the `untrusted` approval setting is retired.
+    - **Accept edits:** Codex has no native match, so our adapter accepts in-folder file changes itself.
+    - **Auto:** the per-domain network allowlist is still experimental.
+  - **Isolation gap:** the user's global `~/.codex/AGENTS.md` and saved command allow rules can't be shut out. Moving `CODEX_HOME` signs the user out.
+  - **Policy:** OpenAI's docs say app-server auth "has never been permitted for commercial or hosted services". Local open-source apps may continue but should move to Sign in with ChatGPT.
+  - **Leftover on your machine:** one test thread in `~/.codex/sessions`. It was left in place, because deleting it would mean editing your Codex folder.
+- **Task 5 (Antigravity) done** (`docs/milestones/m0/antigravity.md`, scripts in `m0/raw/agy/`):
+  - **Protocol:** `agy acp` speaks standard ACP v1 over stdio. On 1.5.15, a hand-written Node client ran a streamed turn, model and mode changes, cancel, resume, load, list and close.
+  - **Permissions are the problem:**
+    - Only shell commands asked, with allow-once and reject-once.
+    - File creates and edits in the workspace never asked, even in `default` mode with an `ask` rule.
+    - `toolPermission: "strict"` asks, but for reads too.
+    - So build-plan 2.2's "Manual = default" mapping doesn't give a Manual mode.
+    - M2 must retest with the client's file-system capability turned on.
+  - **Resume:** a resumed session comes back on the default model and mode, so the adapter must set both again. `session/list` returns all of the user's conversations, whatever folder they ran in.
+  - **Usage and sign-in:** `agy -p "/usage" --output-format json` returns 5-hour and weekly quota without a model turn. There is no separate sign-in status command.
+  - **Isolation:** `agy acp --gemini-dir <dir>` shuts out global settings, rules, skills, MCP and hooks, and keeps the keyring sign-in.
+  - **Gemini CLI:** Google AI Pro, Ultra and free users moved to Antigravity CLI on 2026-06-18. Enterprise and paid API-key users keep Gemini CLI.
+  - **Incidents:**
+    - 16 prompts against a budget of 15, and 8 ran on expensive models. Git Bash rewrote `-p "/usage"` into a path, so five checks became real turns on Gemini 4 Neon XHigh. Lesson: call agents from Node or PowerShell, not Git Bash.
+    - The subagent killed its own `agy --bg-updater` by PID. A partial download, `%LOCALAPPDATA%\agy\bin\.new` (8.4 MB), is left; `agy.exe` is untouched.
+    - About 12 test conversations now sit in your agy history.
+- **Task 1 (code read) done** (`docs/milestones/m0/code-read.md`):
+  - **Pick:** a mix of small lifts. Neither project's agent layer lifts whole.
+  - **AionUi:**
+    - Its current version moved detection, ACP, permissions and MCP into AionCore, a Rust binary.
+    - The liftable TypeScript is in tag v1.9.25 (`bbada2a`, frozen): the ACP process client (~900 lines, but its Windows shutdown needs replacing), and the permission resolver, auth negotiator and MCP config (~400 lines).
+  - **Paseo (`cf1a5a9`):** agent detection and launch config (~700 lines, using `which` and `tree-kill`), plus per-session MCP setup that never writes the user's global config.
+  - **The ACP SDK changed:** 2.0.0 (2026-10-19) removed `ClientSideConnection`, which both projects use. Lifted code needs porting to SDK 2.x, or an older SDK pinned.
+  - **Claude path:** both pull in the proprietary SDK. Paseo imports it in 11 files; AionUi runs it through `claude-agent-acp`. Everything else lifts without it.
+  - **Never lift:** AionUi's MCP writers, which change the user's global agent config, or Paseo's usage plugins, which read credential files.
+  - **Licences:** both are Apache-2.0 with no NOTICE file. Two dependencies, `which` and `semver`, are ISC, which is permissive but not on the AGENTS.md list. **Your call.**
+  - **Reference for our adapter:** AionCore's Rust Claude adapter uses the same stream-json plus stdio approach, checked live on Claude Code 2.1.191.
+- **Task 4 (OpenCode) done** (`docs/milestones/m0/opencode.md`), on OpenCode 2.3.2:
+  - **Private copy: holds** on Windows, with a sealed launch that shut out every leak seen.
+    - It needs `OPENCODE_TEST_HOME` (a test-only hook) and `OPENCODE_DISABLE_PROJECT_CONFIG`. The project `AGENTS.md` and skills then go back in through config.
+    - On macOS and Linux, system config can't be shut out (read in the source).
+  - **Approvals: holds.** Once, always and reject all work, on a zero-cost model with 6 prompts.
+    - "Always" is saved in OpenCode's database and beats later `ask` rules.
+    - Plain reject ends the turn; reject with a message continues.
+  - **Pinned version: holds.** Release assets carry sha256 digests, `serve` never runs the updater, and the client package is MIT.
+  - **Keys from the environment: not run.** No provider key variable exists.
+  - **Z.ai:** keyed on `ZHIPU_API_KEY`, including the Coding Plan.
+  - **Two issues for you to decide:**
+    - **The OpenCode binary appears to bundle `@anthropic-ai/claude-agent-sdk` 0.3.301,** for its optional `claude-agent` provider. Evidence: 6 string matches plus the SDK's version constant. Our plan already downloads the official binary on first use rather than shipping it. Options: keep that (we never redistribute), or build OpenCode from source without the SDK.
+    - **The agent's shell inherits the server's environment:** provider keys always, and the server password unless `serve --stdio` is used.
+  - **Left on your setup:** two tiny shell output files and a project timestamp. The test session and saved rule were deleted.
+- **Wave 1 complete. Wave 2 (translator) started.**
+- **Docs updated from wave 1:**
+  - `docs/milestones/M0.md`: findings 1–6, a CLI facts table and lessons.
+  - `docs/stack-decisions.md`: the OpenCode M0 result; the Claude Code, Codex, Antigravity and usage-limit rows; the agent-management row; section 9 status.
+  - `docs/build-plan.md`: the mode mapping for Codex and Antigravity, and Gemini CLI dropped.
+- **Task 7 (translator) first pass** (`docs/milestones/m0/translator.md`), 6 prompts:
+  - **Controls: all four agents run a hand-written native subagent,** with these needs:
+    - **Claude:** `--setting-sources project`, because `""` hides `.claude/agents`.
+    - **Codex:** a persisted, trusted thread.
+    - **Antigravity:** an explicit `tools` list.
+  - **rulesync 43.13.0:** writes project files only, for all four agents. Every target except Claude drops `model`, `tools` and `maxTurns`.
+  - **APM 0.38.1:** writes no Antigravity subagent, so it can't pass on all four. Its runs are skipped.
+  - **Stopped at the "no global writes" gate:**
+    - **Codex:** starting a trusted thread added a trust entry for the scratch folder to your `~/.codex/config.toml` (lines 240–241, verified). Our Codex adapter must account for this.
+    - **APM:** `apm install` created an empty `%LOCALAPPDATA%\apm\Cache` folder.
+  - **Resumed with rulesync only.** Each agent runs one converted subagent. Codex reuses the already-trusted folder, so no new entry is written. Nothing is cleaned up without your OK.
+- **Task 7 done.** All four rulesync runs work, with 10 prompts in total and no further global writes.
+  - **Pick: rulesync**, plus our own per-agent mapping of tools, model tiers and limits. On Codex and OpenCode, a "read-only" subagent wrote files, so subagent `tools` aren't a safety boundary.
+  - **Correction:** the Codex trust entry came from the first ephemeral thread in a new folder, not from a trusted one. M2 must find out when Codex writes it.
+- **M0 done.**
+  - **Findings:** every item is answered in `docs/milestones/M0.md`, with the M2 open questions and the leftovers list.
+  - **Other docs updated:** `stack-decisions.md` (every M0 row is now Final or marked open) and `build-plan.md` (the mode mapping, Gemini CLI dropped).
+  - **First local commit made,** without `docs/`. Nothing pushed, and no GitHub repo created.
