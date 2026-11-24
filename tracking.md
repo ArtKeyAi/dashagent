@@ -143,3 +143,10 @@ From the M0 interview (2026-11-24):
   - **Findings:** every item is answered in `docs/milestones/M0.md`, with the M2 open questions and the leftovers list.
   - **Other docs updated:** `stack-decisions.md` (every M0 row is now Final or marked open) and `build-plan.md` (the mode mapping, Gemini CLI dropped).
   - **First local commit made,** without `docs/`. Nothing pushed, and no GitHub repo created.
+- **Final review pass:**
+  - **Claude subagents:** `--setting-sources ""` hides `.claude/agents`, but `--agents <json>` still loads under it. Checked by the main agent: the agent is listed in `initialize`, no prompt run. That's the M2 path, since `--setting-sources project` brings back `~/CLAUDE.md` and `~/.claude/rules`.
+  - **Codex:** Manual mode (folder untrusted) vs subagents (they needed a trusted parent) is now an M2 open question. The build-plan cell says "proposed".
+  - **Codex usage limits:** the free plan reports one 30-day window, not 5-hour and weekly. The usage row is fixed.
+  - **Stale text removed:** the ACP fallback for Claude (there is no SDK-free fallback) and the remaining Gemini mentions.
+  - **Antigravity:** the partial updater download is gone, and `agy --version` still works.
+  - **Public bhived lessons:** five subagents wrote six lessons to bhived's public brain, following your global rules. The main agent read all six: no project name, paths or plan details. The ids and two overstatements are listed in `docs/milestones/M0.md`.
