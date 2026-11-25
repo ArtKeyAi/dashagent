@@ -317,7 +317,7 @@ Depth is mostly flat. Regions are separated by 1px borders and by the step betwe
 - **Floating layers** (popovers, menus, tooltips, toasts) get a 1px `border` and one soft shadow:
   - light theme: `0 4px 12px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06)`;
   - dark theme: `0 8px 24px rgb(0 0 0 / 0.5)`.
-- **Dialogs** get the same shadow with a larger blur (`0 16px 48px`), over a scrim of `rgb(0 0 0 / 0.4)` in light theme and `rgb(0 0 0 / 0.6)` in dark.
+- **Dialogs** get the same shadow with a larger blur (`0 16px 48px`), over a scrim of `rgb(0 0 0 / 0.4)` in light theme and `rgb(0 0 0 / 0.6)` in dark. Both live in `styles.css` as the `scrim` and `dialog-shadow` tokens (added in M2).
 
 ### Named Rules
 **The No Glow Rule.** No zero-offset coloured halos, no glowing borders, no neon, no backdrop blur as decoration. A shadow always has a y-offset and a neutral colour.
@@ -336,7 +336,7 @@ Status dots are the only round shapes. Borders are always 1px. Icons come from L
 
 ### Buttons
 - **Kinds:**
-  - **Primary:** the inverse fill, once per screen.
+  - **Primary:** the inverse fill, once per screen. In a list of rows (such as Agents), only the row the user should act on first gets it; every other row's main action is secondary.
   - **Secondary:** `bg` with a 1px `border-strong` outline, for every other action.
   - **Ghost:** no fill or border, for toolbar and row actions.
   - **Destructive:** a secondary button whose label and icon use `status-failed`, never a red fill.
@@ -345,8 +345,8 @@ Status dots are the only round shapes. Borders are always 1px. Icons come from L
   - press scales to 0.97 over 120ms;
   - hover changes the fill only;
   - disabled drops to `fg-disabled`, with no hover and no press;
-  - loading keeps the width and swaps the label for a 14px spinner.
-- **Shortcuts:** every primary action has one, shown as a `kbd` in its tooltip.
+  - loading keeps the width and swaps the label for a 14px spinner. A loading button ignores clicks but isn't marked disabled, so it doesn't turn grey.
+- **Shortcuts:** every primary action has one, shown as a `kbd` in its tooltip. Page shortcuts are bare keys (for example R to check again, N to add), because Electron's default menu owns Ctrl+R; Ctrl+1–3 switch pages.
 
 ### Navigation
 - **Sidebar items:** 32px tall, a 16px icon plus a body-size label in `fg-secondary`.
@@ -367,9 +367,12 @@ The way state is shown everywhere: an 8px dot in the status colour, followed by 
 
 ### Cards / Containers
 Panels are `bg` with a 1px `border` and `rounded.md`, with 16px padding. Use them only to group something the user acts on as a unit. Lists and settings are not cards.
+- **Inline panels:** a panel that belongs to one row (such as an agent's test run) opens inline under that row instead of in a dialog or sheet.
+- **Permission and question cards** are panels with the waiting status dot, the request, and Deny and Allow (or the answer options) at the bottom right, with Allow as the primary action.
 
 ### Inputs / Fields
 - **Shape:** 32px tall, `bg` with a 1px `border-strong` outline and `rounded.sm`, body text, placeholder in `fg-tertiary`.
+- **Choices:** the selected option in a list or select shows a check at its end, not a radio circle.
 - **Focus:** a 2px `focus` outline, offset 2px. The same ring marks keyboard focus on every control (`:focus-visible` only).
 - **Errors:** the outline turns `status-failed`, with a caption below that names the problem and how to fix it.
 
