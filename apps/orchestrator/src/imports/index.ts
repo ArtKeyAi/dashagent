@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   archonChoices,
@@ -38,6 +38,7 @@ import { detectionOf, tierModel } from '../runs/kit';
 import { fetchSource, scrubbedSource, sourceLabel, type FetchDeps } from './fetch';
 import { runImportSession } from './session';
 import { applyUpdate, planUpdate } from './update';
+import { removeTree } from '../remove-tree';
 
 /**
  * Imports (M4 task 8): fetch a source into a safe copy, read it, run the import agent (unless it already is a
@@ -134,7 +135,7 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
         parsed = null;
       }
       if (!parsed || (parsed.info.endedAt !== null && now() - parsed.info.endedAt > KEEP_MS)) {
-        rmSync(dirOf(id), { recursive: true, force: true, maxRetries: 3 });
+        removeTree(dirOf(id));
         continue;
       }
       const job: Job = { info: parsed.info, data: parsed.data, abort: new AbortController(), choose: null, running: Promise.resolve(), accepting: false };
@@ -331,7 +332,7 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
       })
       .finally(() => {
         job.choose = null;
-        rmSync(folders(job.info.id).clone, { recursive: true, force: true, maxRetries: 3 });
+        removeTree(folders(job.info.id).clone);
       });
   }
 
@@ -380,7 +381,7 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     try {
       const pipelineId = job.info.updateOf ? await acceptUpdate(job, params.mode) : await acceptNew(job, params);
       set(job, { status: 'accepted', pipelineId, endedAt: now() });
-      for (const dir of ['src', 'p', 'w', 'stage', 'm']) rmSync(join(dirOf(job.info.id), dir), { recursive: true, force: true, maxRetries: 3 });
+      for (const dir of ['src', 'p', 'w', 'stage', 'm']) removeTree(join(dirOf(job.info.id), dir));
       return pipelines.detail(pipelineId);
     } finally {
       job.accepting = false;
@@ -518,7 +519,7 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     job.info = { ...job.info, status: 'discarded', endedAt: job.info.endedAt ?? now() };
     context.emit({ name: 'imports.changed', payload: job.info });
     jobs.delete(importId);
-    rmSync(dirOf(importId), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    removeTree(dirOf(importId));
     return {};
   }
 
@@ -554,7 +555,7 @@ function move(from: string, to: string): void {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw new Error(`Couldn't write the pipeline folder: ${(error as Error).message}`);
     cpSync(from, to, { recursive: true, errorOnExist: true, force: false });
-    rmSync(from, { recursive: true, force: true, maxRetries: 3 });
+    removeTree(from);
   }
   if (!statSync(to).isDirectory()) throw new Error("Couldn't write the pipeline folder.");
 }

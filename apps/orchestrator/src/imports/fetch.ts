@@ -1,8 +1,9 @@
-import { existsSync, rmSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { copySource, scrubSecrets, type CopyReport } from '@dashagent/importer';
 import type { ImportSource } from '@dashagent/types';
 import { cloneGithub, parseGithubUrl } from './github';
+import { removeTree } from '../remove-tree';
 
 /**
  * Getting a source into the import's safe copy. Every way in ends in `copySource`, so one filter decides what is
@@ -96,7 +97,7 @@ export async function fetchSource(
         const copy = await copySource({ type: isFile ? 'file' : 'folder', path: inside }, folders.copy);
         return done(copy, ref, target.path ? fileName(inside) : target.repo);
       } finally {
-        rmSync(folders.clone, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+        removeTree(folders.clone);
       }
     }
   }

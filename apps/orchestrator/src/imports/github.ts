@@ -72,6 +72,9 @@ export async function cloneGithub({ dataDir, target, dest, base = 'https://githu
     'submodule.recurse=false',
     'fetch.recurseSubmodules=false',
     'advice.detachedHead=false',
+    // No background gc or maintenance: it would outlive the clone and keep its folder busy.
+    'maintenance.auto=false',
+    'gc.auto=0',
     'protocol.allow=never',
     `protocol.${local ? 'file' : 'https'}.allow=always`,
   ].flatMap((setting) => ['-c', setting]);

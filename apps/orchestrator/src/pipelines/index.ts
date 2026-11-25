@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { checkInputs, defaultRunner, loadPipeline, MANIFEST_FILE, NO_DECLARES, type LoadResult } from '@dashagent/pipeline';
 import type { AgentId, InputValues, PermissionMode, PipelineDetail, PipelineSetup, PipelineSummary, RunnerKind } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { createRuns, problemText } from '../runs';
+import { removeTree } from '../remove-tree';
 import { checkpointsGitDir, openCheckpoints, type Checkpoints } from './checkpoints';
 import { missingSetup, readSetup, saveSetup, setupState } from './setup';
 import { pipelineSource, type SourceRecord } from './source';
@@ -154,7 +155,7 @@ export function createPipelineService(
       try {
         copyPipelineFolder(real, folder);
       } catch (error) {
-        rmSync(folder, { recursive: true, force: true });
+        removeTree(folder);
         throw new Error(`Couldn't copy the pipeline: ${(error as Error).message}`);
       }
     }
@@ -169,8 +170,8 @@ export function createPipelineService(
       await openCheckpoints({ dataDir, pipelineId: item.id, folder }).ensureRepo();
     } catch (error) {
       // Leave nothing behind: no half-made copy, no history without a pipeline.
-      if (folder !== real) rmSync(folder, { recursive: true, force: true });
-      rmSync(checkpointsGitDir(dataDir, item.id), { recursive: true, force: true });
+      if (folder !== real) removeTree(folder);
+      removeTree(checkpointsGitDir(dataDir, item.id));
       throw new Error(`Couldn't start the pipeline's history: ${(error as Error).message}`);
     }
     store.add(item);
@@ -259,7 +260,7 @@ export function createPipelineService(
         emitPipelines();
         return item;
       } catch (error) {
-        rmSync(checkpointsGitDir(dataDir, id), { recursive: true, force: true });
+        removeTree(checkpointsGitDir(dataDir, id));
         throw error;
       }
     },
