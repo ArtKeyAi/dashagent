@@ -51,7 +51,7 @@ Decided overnight by the orchestrator (2026-11-25); **the user to confirm**:
 - **M5's scope and done-check are unchanged.** M5 leaves extension points for M5b; they're listed in `docs/milestones/M5.md`, "Toward the full-tool goal". The one-step agent tasks and scripts already in M5 (from your correction) become M5b's base, and their done-check item is non-blocking.
 
 Decided overnight in the M5 session (2026-11-25); **the user to confirm**:
-- **`netFetch` sends key headers only to hosts in `domains:`.** A dashboard may fetch anything, but a stored key goes only to a host the pipeline declares under `domains:` in `pipeline.yaml`. An edit job can declare one. This is the safer option for your keys; without it, dashboard code could send a key to any server.
+- **`netFetch` sends key headers only to hosts in `domains:`.** A dashboard may fetch anything, but a stored key goes only to a host the pipeline declares under `domains:` in `pipeline.yaml`. An edit job can declare one. This stops a mistake or a careless dashboard. It doesn't stop a dashboard that edits `pipeline.yaml` itself (see Accepted risks).
 - **Scripts get every declared key,** including names an agent uses for its own sign-in (`ANTHROPIC_API_KEY`…). Steps drop those to protect the agent's sign-in, but no agent runs in a script. This also answers the M4 open item "a key needed by a script under an agent-controlled name".
 - **One run at a time per pipeline,** agent tasks and scripts included, because each run is one checkpoint commit. M5b's flexible runs need to lift this.
 
@@ -170,7 +170,11 @@ Risks accepted on purpose. Older ones stay under Decisions (M2's OpenCode shell 
 From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The user to re-confirm:**
 - **A dashboard can approve its own gates.** Any message from a dashboard may approve gates (money, publish, send, delete) and answer step cards, so an imported pipeline's dashboard code could approve its own. Each decision is recorded as coming from the dashboard.
 - **A dashboard can change what runs without asking.** It may write any file in its pipeline folder, including `hooks/`, `bin/`, `scripts/`, `.mcp.json` and `pipeline.yaml`. Hooks then run without asking in every mode, and changed scripts or MCP servers run at the next run.
-- **A dashboard can send any file out.** With the network open and the whole folder readable, a dashboard's code could send any file in its pipeline folder to any host. Key values stay out of its reach: `netFetch` adds them in the orchestrator.
+- **A dashboard can send any file out.** With the network open and the whole folder readable, a dashboard's code could send any file in its pipeline folder to any host.
+- **A dashboard can obtain the pipeline's key values (found in the M5 review).** Its code can write and run a script, or ask an agent task, that prints a key (both get the keys as environment variables). It can also add its own host to `domains:` and send a key there with `netFetch`.
+  - The app scrubs plain key values from everything sent to the frame.
+  - An encoded copy (base64, split text) gets past the scrub.
+  - Closing this would mean overriding "dashboards write anything" (for example, protecting `pipeline.yaml` and `scripts/` from dashboard writes) or not giving keys to scripts and tasks started from a dashboard.
 - **How it's disclosed:** the import review lists a source's own dashboard with these powers: "Has a dashboard: code that runs in a sandbox, can use the network, can change any file in this pipeline (including hooks and scripts that run without asking), and can start runs and approve gates."
 - **Open for M5b:** a dashboard's own file writes aren't change records. They're committed with the next checkpoint (a run's commit or an app edit's), so undo covers them only as part of that.
 
@@ -541,3 +545,8 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - agent tasks and scripts as one-step runs.
 
   One live Haiku task cost $0.002.
+- **Wave 3 done:**
+  - **Edit jobs** (`b4338c1`): Create, dashboard changes and parameter saves. Live on Claude Code, 6 prompts: Create on standard took 21 s and cost $0.19, a page added cost $0.11, a parameter save on fast cost $0.007. Undo restored the folder exactly each time.
+  - **No shell for edit and import sessions on Claude Code** (`9b2ff67`). Claude Code runs read-only shell commands without asking, which bypassed the deny policy. M4's import session had the same gap.
+  - **The Created pipeline page, Create, the dashboard frame and main's guards** (`e9b084c`). The spike's 112 hostile attempts were all blocked or harmless against the real code.
+- **Corrected in Accepted risks:** dashboard code *can* obtain key values, through a script or agent task it writes, or by declaring its own host. A scrub of plain values is being added. Closing it fully needs your call.
