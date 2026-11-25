@@ -70,6 +70,14 @@ const cases: Record<string, { allowed: unknown; refused: unknown; reason: string
   'changes.undo': { allowed: {}, refused: false, reason: 'expected object' },
   'chat.get': { allowed: {}, refused: 1, reason: 'expected object' },
   'chat.send': { allowed: { text: 'Find three new topics.' }, refused: { text: 'x'.repeat(20_001) }, reason: 'text' },
+  // M5b: shape checks only for now; M5b task 6 adds the pipeline checks (collections, workflows, agents, always-ask gates).
+  'approvals.show': { allowed: { runId: ours, stepId: 'publish' }, refused: { runId: ours }, reason: 'stepId' },
+  'records.collections': { allowed: {}, refused: 'x', reason: 'expected object' },
+  'records.list': { allowed: { collection: 'backlinks', limit: 50 }, refused: { collection: 'Back Links' }, reason: 'collection' },
+  'records.get': { allowed: { collection: 'backlinks', id: 'a' }, refused: { collection: 'backlinks' }, reason: 'id' },
+  'records.upsert': { allowed: { collection: 'backlinks', fields: { status: 'found' } }, refused: { collection: 'backlinks', fields: { status: {} } }, reason: 'fields' },
+  'records.delete': { allowed: { collection: 'backlinks', id: 'a' }, refused: { collection: 'backlinks', id: '' }, reason: 'id' },
+  'records.history': { allowed: { collection: 'rankings', field: 'rank' }, refused: { collection: 'rankings', limit: 0 }, reason: 'limit' },
 };
 
 describe('checkCall', () => {
@@ -91,7 +99,7 @@ describe('checkCall', () => {
   });
 
   it('returns checked values: inputs with defaults, extra fields dropped as zod does', () => {
-    const start = checkCall(facts, { method: 'runs.start', params: { inputs: { count: 2 }, workflow: 'default' } });
+    const start = checkCall(facts, { method: 'runs.start', params: { inputs: { count: 2 }, colour: 'red' } });
     expect(start).toEqual({ ok: true, method: 'runs.start', params: { inputs: { topic: 'Green tea', count: 2 } } });
     const save = checkCall(facts, { method: 'parameters.save', params: { values: { length: 'long' } } });
     expect(save).toMatchObject({ ok: false, reason: 'parameters.save: length must be a number.' });

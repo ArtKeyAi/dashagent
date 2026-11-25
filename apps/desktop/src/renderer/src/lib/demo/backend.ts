@@ -26,6 +26,7 @@ import { chatDemo } from './chat';
 import { dashboardsDemo } from './dashboards';
 import { importsDemo } from './imports';
 import { pipelinesDemo } from './pipelines';
+import { recordsDemo } from './records';
 
 /**
  * Development only: an in-memory stand-in for the orchestrator, so every state of the Agents and Environment
@@ -277,6 +278,8 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
   Object.assign(handlers, importsDemo(context, pipelinesDemo), chatDemo(context));
   // Dashboards (M5) wrap the pipeline and import handlers above, so they register last.
   Object.assign(handlers, dashboardsDemo(context, { ...handlers }));
+  // Records and safety settings (M5b) register last.
+  Object.assign(handlers, recordsDemo(context, { ...handlers }));
 
   async function request(method: string, params: unknown): Promise<unknown> {
     const handler = handlers[method];

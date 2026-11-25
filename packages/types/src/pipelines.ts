@@ -58,11 +58,42 @@ export const StepInfo = z.object({
   gate: GateSpec.nullable(),
   outputs: z.array(z.string()),
   locks: z.array(z.string()),
+  /** A script step (M5b): the script's name in `scripts:`, or its path. Absent or null for an agent step. */
+  script: z.string().nullable().optional(),
 });
 export type StepInfo = z.infer<typeof StepInfo>;
 
 export const RunnerKind = z.enum(['steps', 'coordinator']);
 export type RunnerKind = z.infer<typeof RunnerKind>;
+
+// ---- Workflows (M5b): saved recipes over the pipeline's subagents and scripts ------------------
+
+/** The workflow today's top-level `inputs`/`steps`/`runner`/`coordinator` load as. */
+export const DEFAULT_WORKFLOW = 'default';
+
+/** `steps`: a fixed order. `free`: an orchestrator agent runs instructions with the subagents it may use. */
+export const WorkflowKind = z.enum(['steps', 'free']);
+export type WorkflowKind = z.infer<typeof WorkflowKind>;
+
+export const WorkflowInfo = z.object({
+  id: z.string(),
+  title: z.string(),
+  description: z.string().nullable(),
+  kind: WorkflowKind,
+  inputs: z.array(InputField),
+  /** A steps workflow's steps, in order. */
+  steps: z.array(StepInfo),
+  /** A free workflow's subagents. */
+  agents: z.array(z.string()),
+  /** A free workflow's limit on subagent turns. */
+  maxTurns: z.number().int().nullable(),
+  outputs: z.array(z.string()),
+});
+export type WorkflowInfo = z.infer<typeof WorkflowInfo>;
+
+/** A run started from a data row (M5b). */
+export const RecordLink = z.object({ collection: z.string().min(1).max(40), id: z.string().min(1).max(500) });
+export type RecordLink = z.infer<typeof RecordLink>;
 
 // ---- What a pipeline declares (M4: `pipeline.yaml` keys, skills, `.mcp.json`, hooks) ----------
 
@@ -113,6 +144,40 @@ export const PipelineHook = z.object({
 });
 export type PipelineHook = z.infer<typeof PipelineHook>;
 
+/** A named script (M5b `scripts:`). Keys it reserves reach only this script, after its gate. */
+export const DeclaredScript = z.object({
+  name: z.string(),
+  /** Relative to the pipeline folder: a file under `scripts/` or `bin/`. */
+  path: z.string(),
+  title: z.string(),
+  gate: GateSpec.nullable(),
+  keys: z.array(z.string()),
+  timeoutSeconds: z.number().int().positive(),
+});
+export type DeclaredScript = z.infer<typeof DeclaredScript>;
+
+/** A subagent's policy wherever it runs (M5b `agents:`). Keys and MCP servers it reserves reach only its sessions, after its gate. */
+export const AgentPolicy = z.object({
+  agent: z.string(),
+  gate: GateSpec.nullable(),
+  tier: Tier.nullable(),
+  locks: z.array(z.string()),
+  keys: z.array(z.string()),
+  mcp: z.array(z.string()),
+});
+export type AgentPolicy = z.infer<typeof AgentPolicy>;
+
+/** A record collection (M5b `collections:`). */
+export const DeclaredCollection = z.object({
+  name: z.string(),
+  title: z.string(),
+  description: z.string().nullable(),
+  /** The field whose value names a row, or null when the app makes ids. */
+  key: z.string().nullable(),
+  fields: z.array(InputField),
+});
+export type DeclaredCollection = z.infer<typeof DeclaredCollection>;
+
 /** Everything a pipeline declares beyond its steps, for the review, the settings and the runner. */
 export const PipelineDeclares = z.object({
   author: z.string().nullable(),
@@ -133,8 +198,32 @@ export const PipelineDeclares = z.object({
   parameters: z.array(InputField),
   /** True when the folder has a `dashboard/` (M5): the pipeline is Created and opens on its dashboard. */
   hasDashboard: z.boolean(),
+  /** Named scripts from `scripts:` (M5b), with their gates and the keys they reserve. */
+  scripts: z.array(DeclaredScript).optional(),
+  /** Per-subagent policy from `agents:` (M5b): gates, tiers and reserved keys and MCP servers. */
+  agentPolicies: z.array(AgentPolicy).optional(),
+  /** Record collections from `collections:` (M5b). */
+  collections: z.array(DeclaredCollection).optional(),
 });
 export type PipelineDeclares = z.infer<typeof PipelineDeclares>;
+
+// ---- Safety settings (M5b): gates and reservations are pinned; a change waits for the user's click in the app ----
+
+export const SafetyChange = z.object({
+  /** For example "Gate on the script publish", or "Key headers to api.example.com". */
+  what: z.string(),
+  before: z.string().nullable(),
+  after: z.string().nullable(),
+});
+export type SafetyChange = z.infer<typeof SafetyChange>;
+
+export const SafetyState = z.object({
+  pipelineId: PipelineId,
+  pinnedAt: z.number().nullable(),
+  /** Differences from the pinned settings. Empty when they match. Affected gated items wait until confirmed. */
+  changes: z.array(SafetyChange),
+});
+export type SafetyState = z.infer<typeof SafetyState>;
 
 export const PipelineSettings = z.object({
   mode: PermissionMode,
@@ -220,6 +309,8 @@ export const PipelineDetail = PipelineSummary.extend({
   steps: z.array(StepInfo),
   /** Every agent file in `agents/`, for the coordinator and for the review. */
   agents: z.array(z.object({ name: z.string(), description: z.string().nullable() })),
+  /** Named workflows (M5b), `default` first when the pipeline has one. */
+  workflows: z.array(WorkflowInfo).optional(),
 });
 export type PipelineDetail = z.infer<typeof PipelineDetail>;
 
@@ -321,10 +412,67 @@ export type Feedback = z.infer<typeof Feedback>;
 export const RunKind = z.enum(['pipeline', 'task', 'script']);
 export type RunKind = z.infer<typeof RunKind>;
 
+/** Who started a run (M5b). `host` is the app's own UI. */
+export const StartedBy = z.enum(['host', 'chat', 'dashboard', 'schedule']);
+export type StartedBy = z.infer<typeof StartedBy>;
+
+/** One message in a task or free workflow, through the orchestrator (M5b). */
+export const RunMessage = z.object({
+  /** `orchestrator`, `user`, or a subagent's name. */
+  from: z.string(),
+  to: z.string(),
+  text: z.string(),
+  at: z.number(),
+  /** The subagent turn that sent or got it. */
+  stepId: z.string().nullable(),
+});
+export type RunMessage = z.infer<typeof RunMessage>;
+
+/** A gated subagent or script that ran in this run, for the audit and the undo warning (M5b). */
+export const GatedAction = z.object({
+  gateId: z.string(),
+  /** `agent:<name>` or `script:<name or path>`. */
+  target: z.string(),
+  kind: GateKind,
+  label: z.string().nullable(),
+  /** Where the approval came from: the app's sheet, the chat on the user's words, or a dashboard (approval-kind gates only). */
+  approvedBy: z.enum(['host', 'chat', 'dashboard']).nullable(),
+  at: z.number(),
+});
+export type GatedAction = z.infer<typeof GatedAction>;
+
+/** An ad-hoc task (M5b): an instruction, inputs and the subagents it may use. No subagents: the orchestrator works alone (M5's task). */
+export const RunTask = z.object({
+  title: z.string(),
+  instruction: z.string(),
+  /** Null when the task may use no subagents. */
+  agents: z.array(z.string()).nullable(),
+  tier: Tier.nullable(),
+  maxTurns: z.number().int().nullable(),
+});
+export type RunTask = z.infer<typeof RunTask>;
+
 export const RunInfo = z.object({
   id: RunId,
   pipelineId: PipelineId,
   kind: RunKind,
+  /** M5b, all optional so older producers stay valid. The workflow a pipeline run follows. */
+  workflow: z.string().nullable().optional(),
+  task: RunTask.nullable().optional(),
+  script: z.object({ path: z.string(), args: z.array(z.string()) }).nullable().optional(),
+  /** The data row the run was started from. */
+  record: RecordLink.nullable().optional(),
+  startedBy: StartedBy.nullable().optional(),
+  /** The latest messages (at most 200), oldest first, and how many there are in all. */
+  messages: z.array(RunMessage).optional(),
+  messageCount: z.number().int().nonnegative().optional(),
+  /** Subagents that took a turn, in first-use order. */
+  agentsUsed: z.array(z.string()).optional(),
+  /** Subagent turns used and the limit, for tasks and free workflows. */
+  turns: z.object({ used: z.number().int().nonnegative(), limit: z.number().int().positive() }).nullable().optional(),
+  actions: z.array(GatedAction).optional(),
+  /** True when another run of the pipeline ran at the same time; its undo is refused. */
+  overlapped: z.boolean().optional(),
   /** 1, 2, 3… per pipeline. */
   number: z.number().int().positive(),
   status: RunStatus,

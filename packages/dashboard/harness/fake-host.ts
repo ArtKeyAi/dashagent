@@ -257,6 +257,22 @@ export function createFakeHost(name: ScenarioName, emit: (event: DashboardFrameE
       });
       return {};
     },
+    // M5b calls: placeholders until the harness gets record data (M5b task 6).
+    'approvals.show': () => ({}),
+    'records.collections': () => [],
+    'records.list': () => ({ rows: [], next: null, total: 0 }),
+    'records.get': ({ id }) => {
+      throw new Error(`There is no row ${id}.`);
+    },
+    'records.upsert': ({ id, fields }) => ({
+      id: id ?? `r${Date.now()}`,
+      fields,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      by: { kind: 'dashboard', runId: null, stepId: null },
+    }),
+    'records.delete': () => ({}),
+    'records.history': () => [],
   };
 
   return {

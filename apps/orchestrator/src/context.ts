@@ -6,6 +6,19 @@ import type { Emit } from './handlers';
 import type { Keychain } from './keychain';
 import type { SettingsStore } from './settings';
 
+/**
+ * Who made a call (M5b). Requests from the app's own UI carry none and count as `host`. The chat's tools and a
+ * dashboard's SDK calls say so, because some actions depend on it: who started a run, who wrote a record, and that
+ * neither code in a dashboard nor a chat turn a dashboard message started may decide an always-ask gate.
+ */
+export interface CallOrigin {
+  by: 'host' | 'chat' | 'dashboard' | 'schedule';
+  /** A chat turn started by a dashboard's `chat.send`. */
+  fromDashboard?: boolean;
+}
+
+export const HOST_ORIGIN: CallOrigin = { by: 'host' };
+
 /** What the M3 services (pipelines and runs, chats) get from the orchestrator. */
 export interface ServiceContext {
   dataDir: string;
@@ -24,6 +37,9 @@ export interface ServiceContext {
    * must answer within about 120 s; a longer wait answers "still waiting, call again" (see `m3/bridge.md`).
    */
   bridge(): Promise<Bridge>;
-  /** Calls any orchestrator method by name, with its params checked like a request from the app (the chat's tools use it). */
-  call<M extends MethodName<OrchestratorApi>>(method: M, params: Params<OrchestratorApi, M>): Promise<Result<OrchestratorApi, M>>;
+  /**
+   * Calls any orchestrator method by name, with its params checked like a request from the app (the chat's tools and
+   * dashboards use it). `origin` defaults to the host; handlers get it as their second argument.
+   */
+  call<M extends MethodName<OrchestratorApi>>(method: M, params: Params<OrchestratorApi, M>, origin?: CallOrigin): Promise<Result<OrchestratorApi, M>>;
 }

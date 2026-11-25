@@ -9,12 +9,15 @@ import {
   PipelineState,
   RunId,
   RunInfo,
+  RecordLink,
   RunnerKind,
   ShortId,
   StepEstimate,
   StepInfo,
   Usage,
+  WorkflowInfo,
 } from './pipelines';
+import { CollectionInfo, CollectionName, RecordFields, RecordId, recordsApi, RecordWhere } from './records';
 import type { Contract } from './rpc';
 
 /**
@@ -123,6 +126,12 @@ export const DashboardPipeline = z.object({
   keys: z.array(z.string()),
   /** Scripts the dashboard can run with `runs.script`: files under `scripts/` and `bin/`. */
   scripts: z.array(z.string()),
+  /** M5b: the workflows, `default` first when there is one. */
+  workflows: z.array(WorkflowInfo).optional(),
+  /** M5b: the subagents a task may use, from every workflow. */
+  agents: z.array(z.object({ name: z.string(), description: z.string().nullable() })).optional(),
+  /** M5b: the record collections, with their row counts. */
+  collections: z.array(CollectionInfo).optional(),
 });
 export type DashboardPipeline = z.infer<typeof DashboardPipeline>;
 
@@ -154,13 +163,26 @@ export const dashboardSdk = {
   /** Newest first. */
   'runs.list': { params: z.object({ limit: z.number().int().min(1).max(200).optional() }), result: z.array(RunInfo) },
   'runs.get': { params: run, result: RunInfo },
-  'runs.start': { params: z.object({ inputs: InputValues }), result: RunInfo },
+  /** Runs a workflow (M5b; `default` when absent), optionally from a data row. */
+  'runs.start': {
+    params: z.object({ inputs: InputValues, workflow: z.string().min(1).max(40).optional(), record: RecordLink.optional() }),
+    result: RunInfo,
+  },
   /**
    * A one-off agent task in the pipeline's folder, with its rules, preferences, skills, setup, keys and MCP servers:
    * a run with one step, kept in history and undoable like any run.
    */
   'runs.task': {
-    params: z.object({ title: z.string().min(1).max(200), prompt: z.string().min(1).max(20000), tier: Tier.optional() }),
+    params: z.object({
+      title: z.string().min(1).max(200),
+      prompt: z.string().min(1).max(20000),
+      tier: Tier.optional(),
+      /** M5b: the subagents the task may use, from any workflow. Without them, the agent works alone. */
+      agents: z.array(z.string().min(1).max(64)).max(50).optional(),
+      inputs: InputValues.optional(),
+      maxTurns: z.number().int().min(1).max(100).optional(),
+      record: RecordLink.optional(),
+    }),
     result: RunInfo,
   },
   /** Runs a script from the pipeline folder (`scripts/`, `bin/`) with the pipeline's keys: a run with one step. */
@@ -170,6 +192,11 @@ export const dashboardSdk = {
   },
   'runs.stop': { params: run, result: RunInfo },
   'runs.resume': { params: run, result: RunInfo },
+  /**
+   * M5b: money, publish, send and delete gates can't be decided by a dashboard (refused). This opens the app's own
+   * approval sheet on the gate instead, where the user's click decides. Handled by the host.
+   */
+  'approvals.show': { params: z.object({ runId: RunId, stepId: z.string() }), result: none },
   'runs.decide': {
     params: z.object({ runId: RunId, stepId: z.string(), decision: z.enum(['approve', 'reject']), comment: z.string().max(4000).optional() }),
     result: RunInfo,
@@ -221,6 +248,33 @@ export const dashboardSdk = {
   'chat.get': { params: none, result: z.object({ busy: z.boolean(), items: z.array(ChatItem) }) },
   /** Sends a message to the pipeline's chat agent, marked as coming from the dashboard. */
   'chat.send': { params: z.object({ text: z.string().min(1).max(20000) }), result: none },
+  // Record collections (M5b): the same calls as the app's `records.*`, for this pipeline.
+  'records.collections': { params: none, result: recordsApi['records.collections'].result },
+  'records.list': {
+    params: z.object({
+      collection: CollectionName,
+      where: RecordWhere.optional(),
+      limit: z.number().int().min(1).max(1000).optional(),
+      cursor: RecordId.optional(),
+    }),
+    result: recordsApi['records.list'].result,
+  },
+  'records.get': { params: z.object({ collection: CollectionName, id: RecordId }), result: recordsApi['records.get'].result },
+  'records.upsert': {
+    params: z.object({ collection: CollectionName, id: RecordId.optional(), fields: RecordFields }),
+    result: recordsApi['records.upsert'].result,
+  },
+  'records.delete': { params: z.object({ collection: CollectionName, id: RecordId }), result: none },
+  'records.history': {
+    params: z.object({
+      collection: CollectionName,
+      id: RecordId.optional(),
+      field: z.string().optional(),
+      since: z.number().optional(),
+      limit: z.number().int().min(1).max(5000).optional(),
+    }),
+    result: recordsApi['records.history'].result,
+  },
 } satisfies Contract;
 export type DashboardSdk = typeof dashboardSdk;
 
@@ -235,5 +289,7 @@ export const DashboardFrameEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('chat'), item: ChatItem }),
   z.object({ type: z.literal('chatBusy'), busy: z.boolean() }),
   z.object({ type: z.literal('job'), job: EditJob.nullable() }),
+  /** A collection's rows changed (M5b): read it again. */
+  z.object({ type: z.literal('records'), collection: CollectionName }),
 ]);
 export type DashboardFrameEvent = z.infer<typeof DashboardFrameEvent>;

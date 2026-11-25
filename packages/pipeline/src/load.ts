@@ -2,11 +2,24 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import type { GateSpec, InputField, PipelineDeclares, PipelineProblem, RunnerKind, Tier } from '@dashagent/types';
+import {
+  DEFAULT_WORKFLOW,
+  type AgentPolicy,
+  type DeclaredCollection,
+  type DeclaredScript,
+  type GateSpec,
+  type InputField,
+  type PipelineDeclares,
+  type PipelineProblem,
+  type RunnerKind,
+  type Tier,
+  type WorkflowKind,
+} from '@dashagent/types';
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml';
 import type { ZodError } from 'zod';
 import { readDeclares } from './declares';
-import { AgentFrontmatter, frontmatterTier, Manifest } from './manifest';
+import { AgentFrontmatter, frontmatterTier, Manifest, type ManifestStep } from './manifest';
+import { checkReservations } from './safety/reserve';
 
 /** Reads a pipeline folder into one validated value (M3 "The pipeline format"). */
 
@@ -29,7 +42,10 @@ export interface AgentFile {
 
 export interface PipelineStep {
   id: string;
+  /** The agent's name; for a script step, the script's name or path (for labels). */
   agent: string;
+  /** M5b: a script step runs this script (a name in `scripts:` or a path) with these arguments, without an agent. */
+  script: { ref: string; args: string[] } | null;
   tier: Tier;
   gate: GateSpec | null;
   outputs: string[];
@@ -54,7 +70,43 @@ export interface Pipeline {
   version: string | null;
   /** Keys, domains, paid actions, setup fields, skills, MCP servers, hooks (M4). */
   declares: PipelineDeclares;
+  /** M5b: the workflows, `default` first when the top-level steps, a coordinator or `AGENTS.md` make one. */
+  workflows: Workflow[];
+  /** M5b: per-subagent policy from `agents:`. */
+  agentPolicies: AgentPolicy[];
+  /** M5b: named scripts from `scripts:`, with the hash of each file. */
+  scripts: PipelineScript[];
+  /** M5b: record collections from `collections:`. */
+  collections: DeclaredCollection[];
 }
+
+/** A workflow: fixed steps, or free instructions run by an orchestrator agent with the subagents it may use. */
+export interface Workflow {
+  id: string;
+  title: string;
+  description: string | null;
+  kind: WorkflowKind;
+  inputs: InputField[];
+  steps: PipelineStep[];
+  /** A free workflow's instructions. Null for the default free workflow, which follows the coordinator or `AGENTS.md`. */
+  instructions: string | null;
+  /** A free workflow's subagents. */
+  agents: string[];
+  tier: Tier | null;
+  maxTurns: number | null;
+  outputs: string[];
+}
+
+export interface PipelineScript extends DeclaredScript {
+  /** sha256 of the file, or null when it's missing (a problem). */
+  hash: string | null;
+  args: string[];
+}
+
+/** Script steps and `scripts:` run files from these folders only. */
+export const SCRIPT_DIRS = ['scripts', 'bin'] as const;
+export const DEFAULT_SCRIPT_TIMEOUT_S = 600;
+export const DEFAULT_MAX_TURNS = 20;
 
 export type LoadResult = { ok: true; pipeline: Pipeline } | { ok: false; problems: PipelineProblem[]; name: string };
 
@@ -113,6 +165,10 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
         rules,
         version: null,
         declares,
+        workflows: [defaultFreeWorkflow(plugin?.name ?? firstHeading(rules) ?? fallbackName, null, agents, null, [REQUEST_INPUT])],
+        agentPolicies: [],
+        scripts: [],
+        collections: [],
       },
     };
   }
@@ -122,42 +178,10 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
   const { manifest, lineOf } = parsed;
 
   const known = new Set(agents.map((agent) => agent.name));
-  const steps: PipelineStep[] = [];
-  const ids = new Set<string>();
-  (manifest.steps ?? []).forEach((step, index) => {
-    const id = step.id ?? step.agent;
-    // Step ids name result files, so they must differ ignoring case and avoid Windows' device names.
-    if (ids.has(id.toLowerCase())) {
-      problems.push({ file: MANIFEST_FILE, line: lineOf(['steps', index]), message: `Two steps are called "${id}". Give one an id.` });
-    }
-    if (WINDOWS_RESERVED.test(id)) {
-      problems.push({ file: MANIFEST_FILE, line: lineOf(['steps', index]), message: `"${id}" can't name a step: Windows reserves it. Give the step an id.` });
-    }
-    ids.add(id.toLowerCase());
-    const agent = agents.find((item) => item.name === step.agent);
-    if (!known.has(step.agent)) {
-      problems.push({
-        file: MANIFEST_FILE,
-        line: lineOf(['steps', index, 'agent']),
-        message: `There is no ${AGENTS_DIR}/${step.agent}.md for this step.`,
-      });
-    }
-    steps.push({
-      id,
-      agent: step.agent,
-      tier: step.tier ?? agent?.tier ?? DEFAULT_TIER,
-      gate: step.gate
-        ? {
-            kind: step.gate.kind,
-            label: step.gate.label ?? null,
-            cost: step.gate.cost ? { ...step.gate.cost, per: step.gate.cost.per ?? null } : null,
-          }
-        : null,
-      outputs: (step.outputs ?? []).map((path) => path.replaceAll('\\', '/')),
-      locks: step.locks ?? [],
-      spec: JSON.stringify(step),
-    });
-  });
+  const scripts = await loadScripts(folder, manifest, lineOf, problems);
+  const scriptNames = new Set(scripts.map((script) => script.name));
+  const stepContext: StepContext = { folder, agents, known, scriptNames, lineOf, problems };
+  const steps = parseSteps(manifest.steps ?? [], ['steps'], stepContext);
 
   if (manifest.coordinator && !known.has(manifest.coordinator)) {
     problems.push({
@@ -178,27 +202,228 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
     });
   }
   const declares = await readDeclares(folder, { manifest, lineOf }, steps.map((step) => step.id), problems);
+  const agentPolicies = parsePolicies(manifest, known, declares, lineOf, problems);
+  const collections = parseCollections(manifest, lineOf, problems);
+  const inputs = toFields(manifest.inputs);
+  const defaultInputs = inputs.length > 0 || steps.length > 0 ? inputs : [REQUEST_INPUT];
+  const workflows: Workflow[] = [];
+  if (steps.length > 0) {
+    workflows.push({
+      id: DEFAULT_WORKFLOW,
+      title: manifest.name,
+      description: manifest.description ?? null,
+      kind: 'steps',
+      inputs: defaultInputs,
+      steps,
+      instructions: null,
+      agents: [],
+      tier: null,
+      maxTurns: null,
+      outputs: [],
+    });
+  } else if (manifest.coordinator || rules !== null) {
+    workflows.push(defaultFreeWorkflow(manifest.name, manifest.description ?? null, agents, manifest.coordinator ?? null, defaultInputs));
+  }
+  for (const [id, workflow] of Object.entries(manifest.workflows ?? {})) {
+    const at = ['workflows', id];
+    if (id === DEFAULT_WORKFLOW) {
+      problems.push({ file: MANIFEST_FILE, line: lineOf(at), message: '"default" is the top-level steps. Give this workflow another name.' });
+      continue;
+    }
+    for (const agent of workflow.agents ?? []) {
+      if (!known.has(agent)) problems.push({ file: MANIFEST_FILE, line: lineOf([...at, 'agents']), message: `There is no ${AGENTS_DIR}/${agent}.md.` });
+    }
+    const workflowInputs = toFields(workflow.inputs);
+    workflows.push({
+      id,
+      title: workflow.title ?? id,
+      description: workflow.description ?? null,
+      kind: workflow.steps ? 'steps' : 'free',
+      inputs: workflowInputs,
+      steps: workflow.steps ? parseSteps(workflow.steps, [...at, 'steps'], stepContext, workflowInputs) : [],
+      instructions: workflow.instructions ?? null,
+      agents: workflow.agents ?? agents.map((agent) => agent.name),
+      tier: workflow.tier ?? null,
+      maxTurns: workflow.instructions ? (workflow.maxTurns ?? DEFAULT_MAX_TURNS) : null,
+      outputs: (workflow.outputs ?? []).map((path) => path.replaceAll('\\', '/')),
+    });
+  }
   if (problems.length > 0) return { ok: false, name: manifest.name, problems };
 
-  const inputs = toFields(manifest.inputs);
-
-  return {
-    ok: true,
-    pipeline: {
-      folder,
-      name: manifest.name,
-      description: manifest.description ?? null,
-      hasManifest: true,
-      declaredRunner: runner,
-      coordinator: manifest.coordinator ?? null,
-      inputs: inputs.length > 0 || steps.length > 0 ? inputs : [REQUEST_INPUT],
-      steps,
-      agents,
-      rules,
-      version: manifest.version ?? null,
-      declares,
+  const pipeline: Pipeline = {
+    folder,
+    name: manifest.name,
+    description: manifest.description ?? null,
+    hasManifest: true,
+    declaredRunner: runner,
+    coordinator: manifest.coordinator ?? null,
+    inputs: defaultInputs,
+    steps,
+    agents,
+    rules,
+    version: manifest.version ?? null,
+    // The M5b lists appear only when declared, so older pipelines' declares stay exactly as they were.
+    declares: {
+      ...declares,
+      ...(scripts.length > 0 ? { scripts: scripts.map(({ hash: _hash, args: _args, ...script }) => script) } : {}),
+      ...(agentPolicies.length > 0 ? { agentPolicies } : {}),
+      ...(collections.length > 0 ? { collections } : {}),
     },
+    workflows,
+    agentPolicies,
+    scripts,
+    collections,
   };
+  for (const problem of checkReservations(pipeline)) {
+    problems.push({ file: MANIFEST_FILE, line: problem.path ? lineOf(problem.path) : null, message: problem.message });
+  }
+  if (problems.length > 0) return { ok: false, name: manifest.name, problems };
+  return { ok: true, pipeline };
+}
+
+/** The default workflow of a pipeline that runs with a coordinator (or `AGENTS.md`): free, over every other agent. */
+function defaultFreeWorkflow(name: string, description: string | null, agents: AgentFile[], coordinator: string | null, inputs: InputField[]): Workflow {
+  return {
+    id: DEFAULT_WORKFLOW,
+    title: name,
+    description,
+    kind: 'free',
+    inputs,
+    steps: [],
+    instructions: null,
+    agents: agents.filter((agent) => agent.name !== coordinator).map((agent) => agent.name),
+    tier: null,
+    maxTurns: null,
+    outputs: [],
+  };
+}
+
+type LineOf = (path: Array<string | number>) => number | null;
+
+interface StepContext {
+  folder: string;
+  agents: AgentFile[];
+  known: Set<string>;
+  scriptNames: Set<string>;
+  lineOf: LineOf;
+  problems: PipelineProblem[];
+}
+
+const INPUT_REFERENCE = /\{\{\s*inputs\.([A-Za-z][A-Za-z0-9_]*)\s*\}\}/g;
+
+/** A list of steps (the top-level one, or a workflow's), checked against the agents and scripts. */
+function parseSteps(entries: ManifestStep[], at: Array<string | number>, context: StepContext, inputs?: InputField[]): PipelineStep[] {
+  const { known, scriptNames, lineOf, problems, agents } = context;
+  const steps: PipelineStep[] = [];
+  const ids = new Set<string>();
+  entries.forEach((step, index) => {
+    const here = [...at, index];
+    const script = step.script?.replaceAll('\\', '/') ?? null;
+    const scriptLabel = script && (scriptNames.has(script) ? script : (script.split('/').pop()?.replace(/\.[^.]+$/, '') ?? script));
+    const name = step.agent ?? scriptLabel ?? 'script';
+    const id = step.id ?? name;
+    // Step ids name result files, so they must differ ignoring case and avoid Windows' device names.
+    if (ids.has(id.toLowerCase())) {
+      problems.push({ file: MANIFEST_FILE, line: lineOf(here), message: `Two steps are called "${id}". Give one an id.` });
+    }
+    if (WINDOWS_RESERVED.test(id)) {
+      problems.push({ file: MANIFEST_FILE, line: lineOf(here), message: `"${id}" can't name a step: Windows reserves it. Give the step an id.` });
+    }
+    ids.add(id.toLowerCase());
+    if (step.agent && !known.has(step.agent)) {
+      problems.push({ file: MANIFEST_FILE, line: lineOf([...here, 'agent']), message: `There is no ${AGENTS_DIR}/${step.agent}.md for this step.` });
+    }
+    if (script && !scriptNames.has(script)) {
+      const problem = scriptPathProblem(context.folder, script);
+      if (problem) problems.push({ file: MANIFEST_FILE, line: lineOf([...here, 'script']), message: problem });
+    }
+    const inputIds = inputs ?? null;
+    for (const arg of step.args ?? []) {
+      for (const match of arg.matchAll(INPUT_REFERENCE)) {
+        if (inputIds && !inputIds.some((input) => input.id === match[1])) {
+          problems.push({ file: MANIFEST_FILE, line: lineOf([...here, 'args']), message: `{{inputs.${match[1]}}} names no input of this workflow.` });
+        }
+      }
+    }
+    const agent = step.agent ? agents.find((item) => item.name === step.agent) : undefined;
+    steps.push({
+      id,
+      agent: name,
+      script: script ? { ref: script, args: step.args ?? [] } : null,
+      tier: step.tier ?? agent?.tier ?? DEFAULT_TIER,
+      gate: gateOf(step.gate),
+      outputs: (step.outputs ?? []).map((path) => path.replaceAll('\\', '/')),
+      locks: step.locks ?? [],
+      spec: JSON.stringify(step),
+    });
+  });
+  return steps;
+}
+
+type ManifestGate = NonNullable<ManifestStep['gate']>;
+
+function gateOf(gate: ManifestGate | undefined): GateSpec | null {
+  if (!gate) return null;
+  return { kind: gate.kind, label: gate.label ?? null, cost: gate.cost ? { ...gate.cost, per: gate.cost.per ?? null } : null };
+}
+
+/** Why a script path can't run, or null. Scripts live under `scripts/` or `bin/`. */
+export function scriptPathProblem(folder: string, path: string): string | null {
+  const parts = path.split('/');
+  if (!SCRIPT_DIRS.includes(parts[0] as (typeof SCRIPT_DIRS)[number]) || parts.length < 2 || parts.includes('..')) {
+    return `"${path}" isn't a script: name one under scripts: or give a file under scripts/ or bin/.`;
+  }
+  if (!existsSync(join(folder, path))) return `There is no ${path}.`;
+  return null;
+}
+
+async function loadScripts(folder: string, manifest: Manifest, lineOf: LineOf, problems: PipelineProblem[]): Promise<PipelineScript[]> {
+  const scripts: PipelineScript[] = [];
+  for (const [name, script] of Object.entries(manifest.scripts ?? {})) {
+    const path = script.run.replaceAll('\\', '/');
+    const problem = scriptPathProblem(folder, path);
+    if (problem) problems.push({ file: MANIFEST_FILE, line: lineOf(['scripts', name, 'run']), message: problem });
+    const bytes = problem ? null : await readFile(join(folder, path));
+    for (const key of script.keys ?? []) {
+      if (!manifest.keys?.[key]) problems.push({ file: MANIFEST_FILE, line: lineOf(['scripts', name, 'keys']), message: `${key} isn't declared under keys.` });
+    }
+    scripts.push({
+      name,
+      path,
+      title: script.title ?? name,
+      gate: gateOf(script.gate),
+      keys: script.keys ?? [],
+      timeoutSeconds: script.timeout ?? DEFAULT_SCRIPT_TIMEOUT_S,
+      hash: bytes ? createHash('sha256').update(bytes).digest('hex') : null,
+      args: script.args ?? [],
+    });
+  }
+  return scripts;
+}
+
+function parsePolicies(manifest: Manifest, known: Set<string>, declares: PipelineDeclares, lineOf: LineOf, problems: PipelineProblem[]): AgentPolicy[] {
+  return Object.entries(manifest.agents ?? {}).map(([agent, policy]) => {
+    const at = ['agents', agent];
+    if (!known.has(agent)) problems.push({ file: MANIFEST_FILE, line: lineOf(at), message: `There is no ${AGENTS_DIR}/${agent}.md.` });
+    for (const key of policy.keys ?? []) {
+      if (!manifest.keys?.[key]) problems.push({ file: MANIFEST_FILE, line: lineOf([...at, 'keys']), message: `${key} isn't declared under keys.` });
+    }
+    for (const server of policy.mcp ?? []) {
+      if (!declares.mcpServers.some((item) => item.name === server)) {
+        problems.push({ file: MANIFEST_FILE, line: lineOf([...at, 'mcp']), message: `There is no MCP server "${server}" in .mcp.json.` });
+      }
+    }
+    return { agent, gate: gateOf(policy.gate), tier: policy.tier ?? null, locks: policy.locks ?? [], keys: policy.keys ?? [], mcp: policy.mcp ?? [] };
+  });
+}
+
+function parseCollections(manifest: Manifest, lineOf: LineOf, problems: PipelineProblem[]): DeclaredCollection[] {
+  return Object.entries(manifest.collections ?? {}).map(([name, collection]) => {
+    if (collection.key && !collection.fields[collection.key]) {
+      problems.push({ file: MANIFEST_FILE, line: lineOf(['collections', name, 'key']), message: `The key "${collection.key}" isn't one of the fields.` });
+    }
+    return { name, title: collection.title ?? name, description: collection.description ?? null, key: collection.key ?? null, fields: toFields(collection.fields) };
+  });
 }
 
 /** `inputs` and `setup` entries as the app's fields. */

@@ -57,15 +57,30 @@ const ManifestGate = z.strictObject({
   cost: ManifestPrice.optional(),
 });
 
-const ManifestStep = z.strictObject({
-  /** Defaults to the agent's name. Needed when one agent runs twice. */
-  id: StepIdText.optional(),
-  agent: AgentName,
-  tier: Tier.optional(),
-  gate: ManifestGate.optional(),
-  outputs: z.array(RelativePath).optional(),
-  locks: z.array(LockName).optional(),
-});
+/** A script's name in `scripts:` (M5b). */
+export const ScriptName = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Use lowercase letters, digits and -, starting with a letter.');
+
+const ManifestStep = z
+  .strictObject({
+    /** Defaults to the agent's (or script's) name. Needed when one runs twice. */
+    id: StepIdText.optional(),
+    agent: AgentName.optional(),
+    /** M5b: a script step, by its name in `scripts:` or its path under `scripts/` or `bin/`. */
+    script: z.string().min(1).max(500).optional(),
+    /** A script step's arguments. `{{inputs.<id>}}` is replaced by the run's input. */
+    args: z.array(z.string().max(2000)).max(50).optional(),
+    tier: Tier.optional(),
+    gate: ManifestGate.optional(),
+    outputs: z.array(RelativePath).optional(),
+    locks: z.array(LockName).optional(),
+  })
+  .superRefine((step, context) => {
+    if (!step.agent === !step.script) {
+      context.addIssue({ code: 'custom', path: [], message: 'A step runs either an agent or a script.' });
+    }
+    if (step.agent && step.args) context.addIssue({ code: 'custom', path: ['args'], message: 'Only a script step takes args.' });
+    if (step.script && step.tier) context.addIssue({ code: 'custom', path: ['tier'], message: 'A script step has no tier.' });
+  });
 
 /** Variables the system and the app set themselves. A key can't take their name. */
 const SYSTEM_ENV = new Set([
@@ -120,6 +135,63 @@ const ManifestRequirements = z.strictObject({
   notes: z.string().max(1000).optional(),
 });
 
+/** A subagent's policy wherever it runs (M5b `agents:`). */
+const ManifestAgentPolicy = z.strictObject({
+  gate: ManifestGate.optional(),
+  tier: Tier.optional(),
+  locks: z.array(LockName).optional(),
+  /** Keys only this subagent's sessions get, after its gate. */
+  keys: z.array(EnvName).optional(),
+  /** MCP servers (from `.mcp.json`) only this subagent's sessions get, after its gate. */
+  mcp: z.array(z.string().min(1).max(100)).optional(),
+});
+
+/** A named script (M5b `scripts:`). */
+const ManifestScript = z.strictObject({
+  /** A file under `scripts/` or `bin/`. */
+  run: RelativePath,
+  title: z.string().min(1).max(100).optional(),
+  args: z.array(z.string().max(2000)).max(50).optional(),
+  gate: ManifestGate.optional(),
+  /** Keys only this script gets, after its gate. */
+  keys: z.array(EnvName).optional(),
+  /** Seconds; 600 by default. */
+  timeout: z.number().int().min(1).max(86_400).optional(),
+});
+
+/** A record collection (M5b `collections:`). */
+export const CollectionNameText = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Use lowercase letters, digits and -, starting with a letter.');
+const ManifestCollection = z.strictObject({
+  title: z.string().min(1).max(100).optional(),
+  description: z.string().max(500).optional(),
+  /** The field whose value names a row. Without it, the app makes ids. */
+  key: InputId.optional(),
+  fields: z.record(InputId, ManifestInput).refine((fields) => Object.keys(fields).length > 0, 'A collection needs at least one field.'),
+});
+
+/** A named workflow (M5b): fixed `steps`, or free `instructions` with the `agents` it may use. */
+export const WorkflowId = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Use lowercase letters, digits and -, starting with a letter.');
+const ManifestWorkflow = z
+  .strictObject({
+    title: z.string().min(1).max(100).optional(),
+    description: z.string().max(500).optional(),
+    inputs: z.record(InputId, ManifestInput).optional(),
+    steps: z.array(ManifestStep).min(1).optional(),
+    instructions: z.string().min(1).max(20_000).optional(),
+    agents: z.array(AgentName).min(1).optional(),
+    tier: Tier.optional(),
+    maxTurns: z.number().int().min(1).max(100).optional(),
+    outputs: z.array(RelativePath).optional(),
+  })
+  .superRefine((workflow, context) => {
+    if (!workflow.steps === !workflow.instructions) {
+      context.addIssue({ code: 'custom', path: [], message: 'A workflow has either steps or instructions (a free workflow).' });
+    }
+    if (workflow.steps && (workflow.agents || workflow.maxTurns || workflow.tier)) {
+      context.addIssue({ code: 'custom', path: [], message: 'agents, tier and maxTurns belong to a free workflow (with instructions).' });
+    }
+  });
+
 export const Manifest = z.strictObject({
   name: z.string().min(1).max(100),
   description: z.string().max(500).optional(),
@@ -144,9 +216,18 @@ export const Manifest = z.strictObject({
   setup: z.record(InputId, ManifestInput).optional(),
   /** Taste settings the dashboard edits (M5). Their values live in `preferences.md`. */
   parameters: z.record(InputId, ManifestInput).optional(),
+  /** M5b: named workflows over the pipeline's subagents and scripts. The top-level steps are the workflow `default`. */
+  workflows: z.record(WorkflowId, ManifestWorkflow).optional(),
+  /** M5b: each subagent's gate, tier, locks and reservations, wherever it runs. */
+  agents: z.record(AgentName, ManifestAgentPolicy).optional(),
+  /** M5b: named scripts, with their gates and reservations. */
+  scripts: z.record(ScriptName, ManifestScript).optional(),
+  /** M5b: record collections shared by steps, scripts and dashboards. */
+  collections: z.record(CollectionNameText, ManifestCollection).optional(),
 });
 export type Manifest = z.infer<typeof Manifest>;
 export type ManifestStep = z.infer<typeof ManifestStep>;
+export type ManifestWorkflow = z.infer<typeof ManifestWorkflow>;
 
 /** The frontmatter of an agent file. Claude's own keys (`tools`, `color`…) are kept and ignored. */
 export const AgentFrontmatter = z.looseObject({

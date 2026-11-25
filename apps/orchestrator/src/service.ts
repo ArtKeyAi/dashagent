@@ -20,7 +20,7 @@ import { createActivity } from './activity';
 import { createBridge, type Bridge } from './bridge';
 import { createChatService } from './chat';
 import { createDashboardService } from './dashboards';
-import type { ServiceContext } from './context';
+import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from './context';
 import type { Emit, OrchestratorHandlers } from './handlers';
 import { createImportService, type ImportServiceOptions } from './imports';
 import { createPipelineService } from './pipelines';
@@ -46,7 +46,14 @@ export interface ServiceOptions {
 }
 
 /** The four agents, in build order (build-plan 2.3). */
-export const realAdapters = (context: (agentId: AgentId) => AdapterContext): AgentAdapter[] => [
+/** M5b methods whose services land in a later task: they answer with a clear error until then. */
+function notBuiltYet<M extends keyof OrchestratorHandlers>(methods: M[]): Pick<OrchestratorHandlers, M> {
+  return Object.fromEntries(
+    methods.map((method) => [method, () => Promise.reject(new Error(`${method} isn't available yet.`))]),
+  ) as unknown as Pick<OrchestratorHandlers, M>;
+}
+
+export const realAdapters =(context: (agentId: AgentId) => AdapterContext): AgentAdapter[] => [
   createClaudeAdapter(context('claude')),
   createOpenCodeAdapter(context('opencode')),
   createCodexAdapter(context('codex')),
@@ -97,11 +104,11 @@ export function createService({
     registry,
     activity,
     bridge: () => (bridge ??= createBridge()),
-    async call(method, params) {
+    async call(method, params, origin = HOST_ORIGIN) {
       if (!handlers) throw new Error('The orchestrator is still starting.');
       const parsed = orchestratorApi[method].params.parse(params);
-      const handler = handlers[method] as (params: unknown) => unknown;
-      return orchestratorApi[method].result.parse(await handler(parsed)) as never;
+      const handler = handlers[method] as (params: unknown, origin: CallOrigin) => unknown;
+      return orchestratorApi[method].result.parse(await handler(parsed, origin)) as never;
     },
   };
   const { closeAll: closePipelines, internals, ...pipelineHandlers } = createPipelineService(context);
@@ -133,6 +140,7 @@ export function createService({
     ...chatHandlers,
     ...imports.handlers,
     ...dashboardHandlers,
+    ...notBuiltYet(['records.collections', 'records.list', 'records.get', 'records.upsert', 'records.delete', 'records.history', 'records.problems', 'pipelines.safety', 'pipelines.confirmSafety']),
     'activity.list': () => activity.list(),
   };
   handlers = all;

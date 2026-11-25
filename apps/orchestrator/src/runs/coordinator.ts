@@ -82,6 +82,7 @@ export function coordinatorStep(pipeline: Pipeline, agent: string, id: string): 
   return {
     id,
     agent,
+    script: null,
     tier: declared?.tier ?? file?.tier ?? 'standard',
     gate: declared?.gate ?? null,
     outputs: declared?.outputs ?? [],

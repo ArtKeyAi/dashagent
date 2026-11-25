@@ -37,8 +37,11 @@ import {
   RunId,
   RunInfo,
   RunnerKind,
+  RecordLink,
+  SafetyState,
   StepEstimate,
 } from './pipelines';
+import { RecordsChanged, recordsApi } from './records';
 import { ImportId, ImportInfo, ImportSource, PipelineSetup } from './imports';
 import { DashboardFrameEvent, DashboardInfo, EditJob, PipelineChange, PipelineParameters } from './dashboards';
 import type { Contract, EventContract } from './rpc';
@@ -189,7 +192,16 @@ export const orchestratorApi = {
   'imports.discard': { params: z.object({ importId: ImportId }), result: none },
 
   // Runs.
-  'runs.start': { params: z.object({ pipelineId: PipelineId, inputs: InputValues }), result: RunInfo },
+  /** Runs a workflow (M5b; `default` when absent). `record` links the run to the data row its inputs came from. */
+  'runs.start': {
+    params: z.object({
+      pipelineId: PipelineId,
+      inputs: InputValues,
+      workflow: z.string().min(1).max(40).optional(),
+      record: RecordLink.optional(),
+    }),
+    result: RunInfo,
+  },
   'runs.stop': { params: run, result: RunInfo },
   /** Continues a stopped or failed run from its first step without a good result. */
   'runs.resume': { params: run, result: RunInfo },
@@ -216,13 +228,20 @@ export const orchestratorApi = {
   'runs.undo': { params: pipeline, result: RunInfo },
   /** The expected cost of each step of the next run. */
   'runs.estimate': { params: pipeline, result: z.array(StepEstimate) },
-  /** A one-off agent task in the pipeline's folder, with its full context: a run with one step (M5). */
+  /**
+   * An ad-hoc task (M5b): an orchestrator agent runs the instruction (`prompt`) with the subagents it may use, from any
+   * workflow, exchanging messages through it. Without `agents`, it works alone, as M5's one-off agent task.
+   */
   'runs.task': {
     params: z.object({
       pipelineId: PipelineId,
       title: z.string().min(1).max(200),
       prompt: z.string().min(1).max(20000),
       tier: Tier.optional(),
+      agents: z.array(z.string().min(1).max(64)).max(50).optional(),
+      inputs: InputValues.optional(),
+      maxTurns: z.number().int().min(1).max(100).optional(),
+      record: RecordLink.optional(),
     }),
     result: RunInfo,
   },
@@ -285,6 +304,13 @@ export const orchestratorApi = {
 
   // Agents at work, across steps, coordinators, chats and agent tests.
   'activity.list': { params: none, result: z.array(ActivityItem) },
+
+  // Record collections (M5b).
+  ...recordsApi,
+
+  // Safety settings (M5b): gates and reservations are pinned. Confirming is the app's own click: never a chat tool or a dashboard call.
+  'pipelines.safety': { params: pipeline, result: SafetyState },
+  'pipelines.confirmSafety': { params: pipeline, result: SafetyState },
 } satisfies Contract;
 export type OrchestratorApi = typeof orchestratorApi;
 
@@ -309,5 +335,7 @@ export const orchestratorEvents = {
   'dashboards.changed': DashboardInfo,
   /** Something for a pipeline's dashboard frame; the host forwards it into that frame only. */
   'dashboards.frame': z.object({ pipelineId: PipelineId, event: DashboardFrameEvent }),
+  /** A collection's rows changed (M5b). */
+  'records.changed': RecordsChanged,
 } satisfies EventContract;
 export type OrchestratorEvents = typeof orchestratorEvents;

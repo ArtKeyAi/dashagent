@@ -8,3 +8,4 @@ export * from './app-api';
 export * from './bridge';
 export * from './imports';
 export * from './dashboards';
+export * from './records';
