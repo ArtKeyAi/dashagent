@@ -91,9 +91,25 @@ export async function cloneGithub({ dataDir, target, dest, base = 'https://githu
 
   const init = await git(['init', '--quiet']);
   if (init.exitCode !== 0) throw new Error(`git init failed: ${init.stderr.trim()}`);
-  const fetched = await git(['fetch', '--quiet', '--depth', '1', '--no-tags', '--', url, target.ref ?? 'HEAD']);
+  // A URL that names a folder or file inside the repo fetches only that part: the tree without blobs, then a sparse
+  // checkout that downloads the blobs it needs. A big repo (docs, images) then costs a second, not minutes.
+  const partial = !local && target.path !== null;
+  if (partial) {
+    const remote = await git(['remote', 'add', 'origin', url]);
+    if (remote.exitCode !== 0) throw new Error(`git remote failed: ${remote.stderr.trim()}`);
+  }
+  const fetched = await git(
+    partial
+      ? ['fetch', '--quiet', '--depth', '1', '--no-tags', '--filter=blob:none', 'origin', target.ref ?? 'HEAD']
+      : ['fetch', '--quiet', '--depth', '1', '--no-tags', '--', url, target.ref ?? 'HEAD'],
+  );
   if (signal?.aborted) throw new Error('The import was stopped.');
   if (fetched.exitCode !== 0) throw new Error(fetchError(fetched.stderr, target));
+  if (partial) {
+    const pattern = `/${target.path}${target.blob ? '' : '/'}`;
+    const sparse = await git(['sparse-checkout', 'set', '--no-cone', pattern]);
+    if (sparse.exitCode !== 0) throw new Error(`git sparse-checkout failed: ${sparse.stderr.trim()}`);
+  }
   const checkout = await git(['checkout', '--quiet', '--detach', 'FETCH_HEAD']);
   if (checkout.exitCode !== 0) throw new Error(`Couldn't check out the repo: ${checkout.stderr.trim().split('\n')[0]}`);
   const head = await git(['rev-parse', 'HEAD']);
