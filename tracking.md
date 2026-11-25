@@ -8,6 +8,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 - **Open for you:**
   - **Decide:** chats run on the agent's standard tier (Sonnet on Claude Code). A chat turn uses about 90–140k input tokens ($0.02–0.13), because Claude Code's own prompt plus 36 app tools make a big context. Keep it, or run chats on the fast tier.
   - **Decide:** on Codex, every file write and read in a step is a PowerShell command, so Accept edits still asks for each one (Claude Code, OpenCode and Antigravity don't). Keep that, or have the adapter allow commands that only write inside the folder (needs command parsing, which is riskier).
+  - **Decide:** the chat's agent can't answer a running step's own permission card without your click on a confirm card (added after the done-check). You allowed the chat to approve gates on your word; step permission cards weren't part of that. Keep the click, or let your words be enough there too.
   - **Leftovers from M3:**
     - the two done-check pipelines in `~/Dashagent`;
     - test data in `C:\Users\Yossuf\dashagent-m3-test\`;
@@ -358,7 +359,7 @@ After M0 (2026-11-25):
   - **What it is:** the chat reaches the app through a local MCP server with a token per session. It was checked live on all four agents (8 prompts): tools callable, the app answers their permission prompts, the token is never on a command line, and no global config changed.
   - **Two adapter fixes:** Codex used to decline every MCP tool call in Manual mode (its approval arrives as an elicitation); it now shows a permission card. OpenCode's Code Mode calls now name the MCP tool.
   - **Found:** agents give up on one tool call after 3 to 5 minutes (Antigravity 180 s, Claude Code 300 s). So long waits (a step, an approval) answer "still waiting, call again", and the chat's confirm and key cards don't block the agent.
-  - **Also found:** Antigravity loads the pipeline folder's own `AGENTS.md`, so the rules reach it twice; Codex still loads your `~/.codex/AGENTS.md` (the known M0 gap). No agent loaded `~/AGENTS.md` or `~/CLAUDE.md`.
+  - **Also found:** Antigravity loads the pipeline folder's own `AGENTS.md`, so the rules reach it twice; Codex still loads your `~/.codex/AGENTS.md` (the known M0 gap). Claude Code, Codex and OpenCode don't load `~/AGENTS.md` or `~/CLAUDE.md`. For Antigravity it's unproven, because your `~/AGENTS.md` is empty and agy does load a folder's `AGENTS.md`.
 
 - **Task 4 done (store and runner, `b9f46e8`, split in `0446538`):**
   - **How a pipeline gets in:** it's copied into `~/Dashagent` without its `.git`.
@@ -381,10 +382,16 @@ After M0 (2026-11-25):
   - **From the chat only:** run 2 was started, approved and undone, the undo through a confirm card. The app chat listed agents, ran the tools check and stored a key through the secure card.
   - **Coordinator:** its approval survived a restart. "Optimize into steps" wrote a `pipeline.yaml` that loads.
   - **The other agents:** Codex, OpenCode and Antigravity each ran the sample through its gate from the panel.
-  - **Safety:** config hashes were unchanged, and quitting mid-step left no agent process.
+  - **Safety:** config hashes were unchanged (rechecked at the end), and quitting mid-step left no agent process.
+  - **Which build:**
+    - **First build:** the panel, chat, coordinator, Manual and counter items.
+    - **Second build** (after the first two fixes): Codex, OpenCode, Antigravity and the orphan check.
+    - **Final installed build** (`5d7b447`): the tests, a chat permission card answered in the UI, and the native folder picker and Show in Explorer.
+  - **Departure from "cheapest models":** 9 done-check prompts ran on Sonnet, because chats and the coordinator use the standard tier: 6 chat turns, 2 coordinator sessions and "Optimize into steps". Steps ran on Haiku.
+- **Security fix after the review (`5d7b447`):** the chat's agent could add an MCP server that runs any command, or sends a stored key to any URL, and start it without asking. Adding or testing a server, installs, and answering a step's own permission card now wait for a confirm card that shows the command or URL.
 - **Fixed during the done-check:**
   - **Startup race:** the first page said the orchestrator wasn't running.
   - **Hidden card on Codex:** Codex reuses request ids across sessions, so step 2's card was hidden as already answered.
   - **Steps marked failed:** Codex glues its messages together, so two steps that did their work counted as failed.
   - **Wording:** "$0.10 run" now reads "$0.10 per run", and the chat shows "Load tools" instead of a raw tool name.
-- **M3 done.** About 56 prompts in M3 (budget about 60). 135 tests pass. CI green: run 45608309465 on `4a5b075`, all three systems.
+- **M3 done.** About 57 prompts in M3 (budget about 60). 135 tests pass. CI green: run 45609298293 on `5d7b447` (the final installed build), all three systems.
