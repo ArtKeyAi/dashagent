@@ -11,6 +11,7 @@ export default defineConfig({
     build: { externalizeDeps: false },
   },
   renderer: {
+    build: { minify: true },
     plugins: [react(), tailwindcss()],
     resolve: { alias: { '@': resolve('src/renderer/src') } },
   },

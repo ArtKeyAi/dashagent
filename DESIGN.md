@@ -274,7 +274,7 @@ components:
 
 ### Hierarchy
 - **Display** (28px, 600): the headline of an empty state or a first-run screen. At most one per screen.
-- **Title** (20px, 600): the page title in the top of the work area.
+- **Title** (20px, 600): the heading of a page's content, such as a pipeline's name on its own page. The top bar's title is smaller (body strong), so the chrome stays quiet.
 - **Title small** (16px, 600): panel and dialog titles, group headings inside a page.
 - **Body** (14px, 400): default UI text. **Body strong** (14px, 500) for buttons, emphasis and active navigation.
 - **Label** (13px, 500): form labels, sidebar group labels, column headers.
@@ -303,7 +303,7 @@ Numbers that change or line up (counts, durations, costs, PIDs) use tabular figu
   - Forms and reading text cap at 640px wide.
   - Lists and tables use the full width.
 - **Alignment:** every text edge on a screen lines up with something else on it. Icons sit in a 16px box and are vertically centred to the text's line height.
-- **Resizing:** the sidebar collapses to icons below 1100px wide. Nothing jumps when content loads: reserve the space for anything that arrives late.
+- **Resizing:** the sidebar stays 240px wide down to the 960px minimum. It collapses to icons only once it holds more than one section. Nothing jumps when content loads: reserve the space for anything that arrives late.
 
 ### Named Rules
 **The One Primary Rule.** Each screen has one clear primary action, and only that action uses the inverse button.
@@ -354,14 +354,15 @@ Status dots are the only round shapes. Borders are always 1px. Icons come from L
   - The active item fills with `bg-emphasis` and switches to `fg` and body strong. There is no side bar or indicator stripe.
 - **Group labels:** label size in `fg-tertiary`.
 - **Top bar:**
-  - the current page's title and its page-level actions on the left;
+  - the current page's title (body strong) and its page-level actions on the left;
   - global status on the right, before the window controls.
   - The whole bar drags the window, except its controls.
 
 ### Status indicator (signature)
 The way state is shown everywhere: an 8px dot in the status colour, followed by a body or caption label in `fg-secondary` ("Running", "Waiting for you", "Failed", "Stopped").
 - **Running:** a soft ring expands from the dot and fades, on a 2s loop. It stops under reduced motion.
-- **Changes:** when the state changes, the dot cross-fades its colour over 180ms. The label swaps without moving the layout.
+- **Changes:** when the state changes, the dot cross-fades its colour over 180ms. The label swaps at once, without moving the layout.
+- **In-between states** (starting, stopping) use the idle grey, because amber means the user is needed.
 - **Details** (PID, version, uptime, last error) go in a tooltip or popover, never in the row.
 
 ### Cards / Containers

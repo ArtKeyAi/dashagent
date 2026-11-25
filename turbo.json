@@ -30,7 +30,10 @@
         "@dashagent/orchestrator#build"
       ],
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": [
+        "DASHAGENT_THEME"
+      ]
     },
     "@dashagent/orchestrator#test": {
       "dependsOn": [

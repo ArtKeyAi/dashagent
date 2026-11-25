@@ -192,3 +192,16 @@ After M0 (2026-11-25):
   - **Jobs:** one job per system. Type-check and tests run on Linux only. The job builds the installer and uploads only the installer files, kept 14 days. macOS also logs a `codesign` check.
   - **Install:** CI uses `--ignore-scripts`, which skips the Electron dev binary; electron-builder fetches its own Electron.
   - **Deb homepage:** the deb target needs a homepage, so `extraMetadata.homepage` is set to the repo URL.
+- **Task 3 done: the first screen**, following `DESIGN.md`.
+  - **Layout:** integrated top bar, sidebar, the pipelines empty state, and the orchestrator status indicator.
+  - **Status indicator:** a dot and label. Details (PID, Node, version, uptime, last error) and Restart are in a popover.
+  - **Checks:**
+    - checked in light and dark;
+    - the `break-ui` pass fixed three issues;
+    - Impeccable's detector found nothing;
+    - no new dependencies.
+  - **Small departures from `DESIGN.md`,** now written into it:
+    - the top-bar title is body strong (14px), not title size;
+    - no sidebar collapse until it has more than one section;
+    - starting and stopping use the idle grey.
+  - **Renderer:** now minified, which cut it from 1 MB to 423 KB.
