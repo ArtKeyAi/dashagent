@@ -17,7 +17,7 @@ function checked(path: string): string {
   return full;
 }
 
-export function fileHandlers(window: () => BrowserWindow | null): Pick<Handlers<AppApi>, 'files.open' | 'files.reveal' | 'files.pickFolder'> {
+export function fileHandlers(window: () => BrowserWindow | null): Pick<Handlers<AppApi>, 'files.open' | 'files.reveal' | 'files.pickFolder' | 'files.pickFile'> {
   return {
     'files.open': async ({ path }) => {
       const error = await shell.openPath(checked(path));
@@ -31,6 +31,13 @@ export function fileHandlers(window: () => BrowserWindow | null): Pick<Handlers<
     'files.pickFolder': async ({ title }) => {
       const owner = window();
       const options = { title, properties: ['openDirectory' as const] };
+      const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+      return { path: result.canceled ? null : (result.filePaths[0] ?? null) };
+    },
+    'files.pickFile': async ({ title, extensions }) => {
+      const owner = window();
+      const filters = extensions.length > 0 ? [{ name: 'Import sources', extensions }] : [];
+      const options = { title, properties: ['openFile' as const], filters };
       const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
       return { path: result.canceled ? null : (result.filePaths[0] ?? null) };
     },

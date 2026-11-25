@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { defaultRunner, loadPipeline, MANIFEST_FILE, type LoadResult } from '@dashagent/pipeline';
+import { defaultRunner, loadPipeline, MANIFEST_FILE, NO_DECLARES, type LoadResult } from '@dashagent/pipeline';
 import type { PipelineDetail, PipelineSummary, PermissionMode, RunnerKind, AgentId } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
@@ -90,6 +90,10 @@ export function createPipelineService(
     const description = (agent: string) => pipeline?.agents.find((candidate) => candidate.name === agent)?.description ?? agent;
     return {
       ...(await summary(item, loaded)),
+      declares: pipeline?.declares ?? NO_DECLARES,
+      // Filled in by the import service (M4 task 8).
+      source: null,
+      needsSetup: false,
       hasManifest: pipeline?.hasManifest ?? existsSync(join(item.folder, MANIFEST_FILE)),
       declaredRunner: pipeline?.declaredRunner ?? null,
       coordinator: pipeline?.coordinator ?? null,

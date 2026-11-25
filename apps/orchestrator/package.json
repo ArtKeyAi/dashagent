@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@dashagent/agents": "workspace:*",
+    "@dashagent/importer": "workspace:*",
     "@dashagent/pipeline": "workspace:*",
     "@dashagent/types": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",

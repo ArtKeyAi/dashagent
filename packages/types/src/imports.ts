@@ -1,0 +1,200 @@
+import { z } from 'zod';
+import { AgentId, Tier } from './agents';
+import { KeyName } from './environment';
+import {
+  DeclaredDomain,
+  InputField,
+  InputValues,
+  PaidAction,
+  PipelineId,
+  Requirements,
+  RunnerKind,
+  ShortId,
+  SkillInfo,
+  SourceKind,
+  StepInfo,
+  Usage,
+} from './pipelines';
+
+/** Imports (M4): a source becomes a pipeline in the M3 format, reviewed before it's accepted. */
+
+export const ImportId = ShortId;
+export type ImportId = z.infer<typeof ImportId>;
+
+/** What the user points the importer at. The kind is detected from the files. */
+export const ImportSource = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('folder'), path: z.string().min(1) }),
+  /** A single file: a SKILL.md, a recipe, a workflow, a `.zip` or `.plugin`, a `server.json` or `.mcp.json`. */
+  z.object({ type: z.literal('file'), path: z.string().min(1) }),
+  /** A public github.com URL: a repo, or `/tree/<ref>/<path>` and `/blob/<ref>/<path>` inside one. */
+  z.object({ type: z.literal('github'), url: z.string().url().max(2000) }),
+  /** An MCP server from the official registry, by its registry name. */
+  z.object({ type: z.literal('mcpRegistry'), name: z.string().min(1).max(200) }),
+  /** An MCP server config pasted as JSON (`.mcp.json` or a registry `server.json`). */
+  z.object({ type: z.literal('mcpConfig'), text: z.string().min(2).max(20000) }),
+]);
+export type ImportSource = z.infer<typeof ImportSource>;
+
+export const ImportStatus = z.enum([
+  'fetching',
+  'reading',
+  /** A marketplace: waiting for `imports.choose`. */
+  'choosing',
+  /** The import agent is working. */
+  'importing',
+  'building',
+  'ready',
+  /** An update found the source unchanged. Nothing to review. */
+  'upToDate',
+  'failed',
+  'accepted',
+  'discarded',
+]);
+export type ImportStatus = z.infer<typeof ImportStatus>;
+
+/** A plugin listed in a marketplace. */
+export const MarketplaceChoice = z.object({
+  name: z.string(),
+  description: z.string().nullable(),
+  /** Where it lives, in words: "this repo, plugins/x", "github.com/o/r". */
+  where: z.string(),
+  /** False for sources the importer refuses (npm, command, archive). */
+  supported: z.boolean(),
+  reason: z.string().nullable(),
+});
+export type MarketplaceChoice = z.infer<typeof MarketplaceChoice>;
+
+/** Something in the source that runs a program. Always found by code, never taken from the agent's word. */
+export const ReviewScript = z.object({
+  /** Relative to the pipeline folder (or the source, when dropped). */
+  path: z.string(),
+  kind: z.enum(['script', 'hook', 'bin', 'mcpCommand', 'shellStep']),
+  /** The command line, or the hook's event and command. */
+  runs: z.string(),
+  /** For hooks: the event, for example PostToolUse. */
+  when: z.string().nullable(),
+  /** True when the import agent mentioned it. */
+  declared: z.boolean(),
+  kept: z.boolean(),
+});
+export type ReviewScript = z.infer<typeof ReviewScript>;
+
+export const ReviewKey = z.object({
+  name: z.string(),
+  title: z.string(),
+  description: z.string().nullable(),
+  required: z.boolean(),
+  /** Files that reference it, for example `.mcp.json`. */
+  foundIn: z.array(z.string()),
+  /** True when the import agent declared it; false when only code found it. */
+  declared: z.boolean(),
+  /** A key with this name is already in the keychain. */
+  stored: z.boolean(),
+});
+export type ReviewKey = z.infer<typeof ReviewKey>;
+
+export const ReviewMcpServer = z.object({
+  name: z.string(),
+  type: z.enum(['stdio', 'http']),
+  /** The URL, or the command line for a server that runs on this computer. */
+  target: z.string(),
+  keys: z.array(z.string()),
+});
+export type ReviewMcpServer = z.infer<typeof ReviewMcpServer>;
+
+export const ReviewFile = z.object({
+  path: z.string(),
+  /** `pipeline` and `agent` are written from the draft; `copied` came from the source; `generated` are per-agent files. */
+  kind: z.enum(['pipeline', 'agent', 'copied', 'generated']),
+  bytes: z.number().int().nonnegative(),
+});
+export type ReviewFile = z.infer<typeof ReviewFile>;
+
+/** An update from source: how the new import meets the folder's local edits. */
+export const ReviewMerge = z.object({
+  /** Files the source changed, applied cleanly. */
+  updated: z.array(z.string()),
+  added: z.array(z.string()),
+  removed: z.array(z.string()),
+  /** Files where both changed the same lines: the local version stays. */
+  clashes: z.array(z.string()),
+});
+export type ReviewMerge = z.infer<typeof ReviewMerge>;
+
+export const ImportReview = z.object({
+  name: z.string(),
+  description: z.string().nullable(),
+  version: z.string().nullable(),
+  author: z.string().nullable(),
+  license: z.string().nullable(),
+  kind: SourceKind,
+  runner: RunnerKind,
+  minTier: Tier.nullable(),
+  steps: z.array(StepInfo),
+  agents: z.array(z.object({ name: z.string(), description: z.string().nullable() })),
+  inputs: z.array(InputField),
+  setup: z.array(InputField),
+  skills: z.array(SkillInfo),
+  scripts: z.array(ReviewScript),
+  keys: z.array(ReviewKey),
+  domains: z.array(DeclaredDomain.extend({ foundIn: z.array(z.string()) })),
+  paidActions: z.array(PaidAction),
+  mcpServers: z.array(ReviewMcpServer),
+  requirements: Requirements,
+  files: z.array(ReviewFile),
+  /** Source files left out, and why (a secret, a symlink, too big…). */
+  skipped: z.array(z.object({ path: z.string(), reason: z.string() })),
+  /** Literal secrets replaced by a `${NAME}` reference. */
+  secretsRemoved: z.array(z.object({ path: z.string(), name: z.string() })),
+  /** What the user should know: the agent's notes and the importer's warnings. */
+  notes: z.array(z.string()),
+  merge: ReviewMerge.nullable(),
+});
+export type ImportReview = z.infer<typeof ImportReview>;
+
+export const ImportInfo = z.object({
+  id: ImportId,
+  source: ImportSource,
+  /** The source in words: a path or URL, and the chosen plugin. */
+  label: z.string(),
+  kind: SourceKind.nullable(),
+  status: ImportStatus,
+  /** Set for an update from source. */
+  updateOf: PipelineId.nullable(),
+  /** The agent and tier that ran (or run) the import; null for imports that need no agent. */
+  agentId: AgentId.nullable(),
+  tier: Tier,
+  startedAt: z.number(),
+  endedAt: z.number().nullable(),
+  /** Short lines, newest last: what the import is doing. */
+  progress: z.array(z.string()),
+  choices: z.array(MarketplaceChoice),
+  error: z.string().nullable(),
+  review: ImportReview.nullable(),
+  usage: Usage.nullable(),
+  /** The pipeline, once accepted. */
+  pipelineId: PipelineId.nullable(),
+});
+export type ImportInfo = z.infer<typeof ImportInfo>;
+
+/** A pipeline's onboarding: the setup fields and the keys it declares, with what's filled in. */
+export const PipelineSetup = z.object({
+  fields: z.array(InputField),
+  values: InputValues,
+  keys: z.array(
+    z.object({
+      name: z.string(),
+      title: z.string(),
+      description: z.string().nullable(),
+      required: z.boolean(),
+      /** The keychain key this pipeline uses for it; null when none is picked yet. */
+      boundTo: KeyName.nullable(),
+      /** True when the bound key is in the keychain. */
+      stored: z.boolean(),
+    }),
+  ),
+  /** True when every required field and key is filled in. */
+  complete: z.boolean(),
+});
+export type PipelineSetup = z.infer<typeof PipelineSetup>;
+

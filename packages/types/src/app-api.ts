@@ -33,6 +33,11 @@ export const appApi = {
   'files.reveal': { params: z.object({ path: z.string().min(1) }), result: z.object({}) },
   /** The system's folder picker. Null when the user cancels. */
   'files.pickFolder': { params: z.object({ title: z.string().max(200) }), result: z.object({ path: z.string().nullable() }) },
+  /** The system's file picker, for an import source (a SKILL.md, a recipe, a `.zip`). Null when the user cancels. */
+  'files.pickFile': {
+    params: z.object({ title: z.string().max(200), extensions: z.array(z.string().regex(/^[a-z0-9]{1,10}$/)).max(20) }),
+    result: z.object({ path: z.string().nullable() }),
+  },
   ...forwardedApi,
 } satisfies Contract;
 export type AppApi = typeof appApi;

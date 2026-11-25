@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import type { GateSpec, InputField, PipelineProblem, RunnerKind, Tier } from '@dashagent/types';
+import type { GateSpec, InputField, PipelineDeclares, PipelineProblem, RunnerKind, Tier } from '@dashagent/types';
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml';
 import type { ZodError } from 'zod';
+import { readDeclares } from './declares';
 import { AgentFrontmatter, frontmatterTier, Manifest } from './manifest';
 
 /** Reads a pipeline folder into one validated value (M3 "The pipeline format"). */
@@ -50,6 +51,9 @@ export interface Pipeline {
   agents: AgentFile[];
   /** `AGENTS.md`, when the folder has one. */
   rules: string | null;
+  version: string | null;
+  /** Keys, domains, paid actions, setup fields, skills, MCP servers, hooks (M4). */
+  declares: PipelineDeclares;
 }
 
 export type LoadResult = { ok: true; pipeline: Pipeline } | { ok: false; problems: PipelineProblem[]; name: string };
@@ -91,6 +95,7 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
         problems: [{ file: '.', line: null, message: 'Not a pipeline: there is no pipeline.yaml, AGENTS.md or agents folder.' }],
       };
     }
+    const declares = await readDeclares(folder, null, [], problems);
     if (problems.length > 0) return { ok: false, name: fallbackName, problems };
     const plugin = await readPluginJson(folder);
     return {
@@ -106,6 +111,8 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
         steps: [],
         agents,
         rules,
+        version: null,
+        declares,
       },
     };
   }
@@ -170,17 +177,10 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
       message: `Nothing to run: list steps, name a coordinator, or add ${RULES_FILE}.`,
     });
   }
+  const declares = await readDeclares(folder, { manifest, lineOf }, steps.map((step) => step.id), problems);
   if (problems.length > 0) return { ok: false, name: manifest.name, problems };
 
-  const inputs: InputField[] = Object.entries(manifest.inputs ?? {}).map(([id, input]) => ({
-    id,
-    type: input.type,
-    title: input.title ?? id,
-    description: input.description ?? null,
-    required: input.required ?? false,
-    default: input.default ?? null,
-    options: input.options ?? [],
-  }));
+  const inputs = toFields(manifest.inputs);
 
   return {
     ok: true,
@@ -195,8 +195,23 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
       steps,
       agents,
       rules,
+      version: manifest.version ?? null,
+      declares,
     },
   };
+}
+
+/** `inputs` and `setup` entries as the app's fields. */
+export function toFields(entries: Manifest['inputs']): InputField[] {
+  return Object.entries(entries ?? {}).map(([id, input]) => ({
+    id,
+    type: input.type,
+    title: input.title ?? id,
+    description: input.description ?? null,
+    required: input.required ?? false,
+    default: input.default ?? null,
+    options: input.options ?? [],
+  }));
 }
 
 // ---- pipeline.yaml ----------------------------------------------------------------------------
@@ -310,7 +325,7 @@ export function parseAgentFile(text: string): AgentParse {
 
 // ---- helpers ----------------------------------------------------------------------------------
 
-async function readOptional(path: string): Promise<string | null> {
+export async function readOptional(path: string): Promise<string | null> {
   return existsSync(path) ? readFile(path, 'utf8') : null;
 }
 

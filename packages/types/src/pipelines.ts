@@ -64,6 +64,74 @@ export type StepInfo = z.infer<typeof StepInfo>;
 export const RunnerKind = z.enum(['steps', 'coordinator']);
 export type RunnerKind = z.infer<typeof RunnerKind>;
 
+// ---- What a pipeline declares (M4: `pipeline.yaml` keys, skills, `.mcp.json`, hooks) ----------
+
+/** A key the pipeline needs. Steps get it as the environment variable `name`, from the keychain key it's bound to. */
+export const DeclaredKey = z.object({
+  name: z.string(),
+  title: z.string(),
+  description: z.string().nullable(),
+  required: z.boolean(),
+});
+export type DeclaredKey = z.infer<typeof DeclaredKey>;
+
+export const DeclaredDomain = z.object({ host: z.string(), why: z.string().nullable() });
+export type DeclaredDomain = z.infer<typeof DeclaredDomain>;
+
+export const GpuNeed = z.enum(['none', 'helps', 'required']);
+export type GpuNeed = z.infer<typeof GpuNeed>;
+
+export const Requirements = z.object({ tools: z.array(z.string()), gpu: GpuNeed, notes: z.string().nullable() });
+export type Requirements = z.infer<typeof Requirements>;
+
+/** An action that costs money, publishes, sends or deletes. Steps also carry them as gates. */
+export const PaidAction = z.object({
+  label: z.string(),
+  kind: GateKind,
+  cost: Price.nullable(),
+  /** The step that does it, when the pipeline has steps. */
+  step: z.string().nullable(),
+});
+export type PaidAction = z.infer<typeof PaidAction>;
+
+/** A skill in `skills/<name>/SKILL.md`. */
+export const SkillInfo = z.object({ name: z.string(), description: z.string().nullable(), path: z.string() });
+export type SkillInfo = z.infer<typeof SkillInfo>;
+
+/** An MCP server from the pipeline's `.mcp.json`. Values may hold `${NAME}` references to declared keys. */
+export const PipelineMcpServer = z.discriminatedUnion('type', [
+  z.object({ name: z.string(), type: z.literal('stdio'), command: z.string(), args: z.array(z.string()), env: z.record(z.string(), z.string()) }),
+  z.object({ name: z.string(), type: z.literal('http'), url: z.string(), headers: z.record(z.string(), z.string()) }),
+]);
+export type PipelineMcpServer = z.infer<typeof PipelineMcpServer>;
+
+/** A hook from `hooks/hooks.json` (Claude's format): a command that runs on an agent event, without asking. */
+export const PipelineHook = z.object({
+  event: z.string(),
+  matcher: z.string().nullable(),
+  command: z.string(),
+});
+export type PipelineHook = z.infer<typeof PipelineHook>;
+
+/** Everything a pipeline declares beyond its steps, for the review, the settings and the runner. */
+export const PipelineDeclares = z.object({
+  author: z.string().nullable(),
+  license: z.string().nullable(),
+  minTier: Tier.nullable(),
+  keys: z.array(DeclaredKey),
+  domains: z.array(DeclaredDomain),
+  requirements: Requirements,
+  paidActions: z.array(PaidAction),
+  /** Onboarding fields, asked once and shown to every step under "Setup". */
+  setup: z.array(InputField),
+  skills: z.array(SkillInfo),
+  mcpServers: z.array(PipelineMcpServer),
+  hooks: z.array(PipelineHook),
+  /** True when the folder has a top-level `bin/`, which goes on the steps' PATH. */
+  hasBin: z.boolean(),
+});
+export type PipelineDeclares = z.infer<typeof PipelineDeclares>;
+
 export const PipelineSettings = z.object({
   mode: PermissionMode,
   /** How runs go: the user's pick, else the pipeline's own, else steps when it lists any. */
@@ -101,7 +169,43 @@ export const PipelineSummary = z.object({
 });
 export type PipelineSummary = z.infer<typeof PipelineSummary>;
 
+/** What an import reads (M4). Detected from the files, in `packages/importer`. */
+export const SourceKind = z.enum([
+  'pipeline',
+  'agentProject',
+  'claudePlugin',
+  'claudeMarketplace',
+  'codexPlugin',
+  'codexMarketplace',
+  'skill',
+  'mcpServer',
+  'gooseRecipe',
+  'archonWorkflow',
+]);
+export type SourceKind = z.infer<typeof SourceKind>;
+
+/** Where an imported pipeline came from, for "Update from source". */
+export const PipelineSource = z.object({
+  kind: SourceKind,
+  /** A folder, a file or a GitHub URL, as the user gave it. */
+  label: z.string(),
+  /** The commit a GitHub source was read at. */
+  ref: z.string().nullable(),
+  /** A marketplace's plugin. */
+  plugin: z.string().nullable(),
+  importedAt: z.number(),
+  updatedAt: z.number().nullable(),
+  /** True while the latest update from source can still be undone. */
+  canUndoUpdate: z.boolean(),
+});
+export type PipelineSource = z.infer<typeof PipelineSource>;
+
 export const PipelineDetail = PipelineSummary.extend({
+  declares: PipelineDeclares,
+  /** Null for a pipeline added from a folder that already held one (M3). */
+  source: PipelineSource.nullable(),
+  /** True while a required setup field or key is missing: runs can't start. */
+  needsSetup: z.boolean(),
   /** True when the folder has a `pipeline.yaml`. */
   hasManifest: z.boolean(),
   /** The runner the pipeline itself asks for, if it does. */

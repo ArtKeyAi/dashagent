@@ -4,11 +4,8 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** M3 is done (2026-11-25). M4 (the importer) is next.
+- **Milestone:** M4 (the importer) started 2026-11-25. Plan: `docs/milestones/M4.md`.
 - **Open for you:**
-  - **Decide:** chats run on the agent's standard tier (Sonnet on Claude Code). A chat turn uses about 90–140k input tokens ($0.02–0.13), because Claude Code's own prompt plus 36 app tools make a big context. Keep it, or run chats on the fast tier.
-  - **Decide:** on Codex, every file write and read in a step is a PowerShell command, so Accept edits still asks for each one (Claude Code, OpenCode and Antigravity don't). Keep that, or have the adapter allow commands that only write inside the folder (needs command parsing, which is riskier).
-  - **Decide:** the chat's agent can't answer a running step's own permission card without your click on a confirm card (added after the done-check). You allowed the chat to approve gates on your word; step permission cards weren't part of that. Keep the click, or let your words be enough there too.
   - **Leftovers from M3:**
     - the two done-check pipelines in `~/Dashagent`;
     - test data in `C:\Users\Yossuf\dashagent-m3-test\`;
@@ -22,6 +19,17 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Earlier items still open:** installer metadata, the app icon, signing (M7), the M0 leftovers, and asking Anthropic about the stream-json route.
 
 ## Decisions
+
+From the M4 interview (2026-11-25):
+- **Import agent tier: test and see.** The same samples are imported on the fast, standard and strong tiers, and the default is picked from the results.
+- **Update from source: three-way merge.** Your edits since import stay; where both sides changed the same lines, yours stay and the review lists the clash. An unchanged source skips the agent. The update can be undone.
+- **GitHub imports: public repos only** for now. A private repo is cloned by you and imported as a folder.
+- **Live-test budget:** about 120 prompts for M4.
+- **Hooks and `bin/` work as they would natively** at run time, where the agent supports them. They never run during import, and the review lists each one with what it runs.
+- **Settled from M3:**
+  - chats stay on the standard tier;
+  - Codex in Accept edits: the adapter parses PowerShell and allows commands that only read or write inside the folder;
+  - a step's own permission card can be answered by the chat agent on your word, with no confirm card (like gates).
 
 Made during M3 (2026-11-25; why in `docs/milestones/M3.md`). These bind later milestones:
 - **App tools answer within about 120 s.** Agents abort a tool call after 180 s (Antigravity) or 300 s (Claude Code). A long wait (a step, an approval) answers "still waiting, call again"; confirm and key cards don't make the agent wait at all.

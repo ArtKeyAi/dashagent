@@ -67,15 +67,59 @@ const ManifestStep = z.strictObject({
   locks: z.array(LockName).optional(),
 });
 
+/** An environment variable name, as steps receive the key. */
+export const EnvName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/, 'Use letters, digits and _, not starting with a digit.');
+
+const ManifestKey = z.strictObject({
+  title: z.string().min(1).max(100).optional(),
+  description: z.string().max(500).optional(),
+  required: z.boolean().optional(),
+});
+
+const Host = z
+  .string()
+  .min(1)
+  .max(253)
+  .regex(/^(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:\d{1,5})?$/, 'Use a host name, such as api.example.com.');
+
+const ManifestDomain = z.union([Host, z.strictObject({ host: Host, why: z.string().max(300).optional() })]);
+
+const ManifestPaidAction = z.strictObject({
+  label: z.string().min(1).max(200),
+  kind: GateKind.exclude(['approval']).optional(),
+  cost: ManifestPrice.optional(),
+  /** The step that does it. */
+  step: StepIdText.optional(),
+});
+
+const ManifestRequirements = z.strictObject({
+  tools: z.array(z.string().min(1).max(60)).optional(),
+  gpu: z.enum(['none', 'helps', 'required']).optional(),
+  notes: z.string().max(1000).optional(),
+});
+
 export const Manifest = z.strictObject({
   name: z.string().min(1).max(100),
   description: z.string().max(500).optional(),
   version: z.string().max(40).optional(),
+  author: z.string().max(200).optional(),
+  license: z.string().max(100).optional(),
+  /** The lowest tier the pipeline was checked on. */
+  minTier: Tier.optional(),
   runner: RunnerKind.optional(),
   /** Coordinator mode: the coordinating agent (`agents/<name>.md`). Without it, `AGENTS.md` coordinates. */
   coordinator: AgentName.optional(),
   inputs: z.record(InputId, ManifestInput).optional(),
   steps: z.array(ManifestStep).optional(),
+  /** Keys steps get as environment variables (M4). */
+  keys: z.record(EnvName, ManifestKey).optional(),
+  /** Declared network access. */
+  domains: z.array(ManifestDomain).optional(),
+  requirements: ManifestRequirements.optional(),
+  /** Every action that costs money, publishes, sends or deletes. */
+  paidActions: z.array(ManifestPaidAction).optional(),
+  /** Onboarding fields: asked once, shown to every step under "Setup". */
+  setup: z.record(InputId, ManifestInput).optional(),
 });
 export type Manifest = z.infer<typeof Manifest>;
 export type ManifestStep = z.infer<typeof ManifestStep>;

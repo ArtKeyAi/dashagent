@@ -71,6 +71,61 @@ describe('loadPipeline', () => {
     ]);
   });
 
+  it('reads what an imported pipeline declares: keys, domains, paid actions, setup, skills, MCP servers, hooks, bin', async () => {
+    const dir = await copyOf('sample');
+    const manifest = (await import('node:fs/promises')).readFile(join(dir, 'pipeline.yaml'), 'utf8');
+    await writeFile(
+      join(dir, 'pipeline.yaml'),
+      [
+        await manifest,
+        'author: Test Author',
+        'minTier: fast',
+        'keys:',
+        '  VOICE_API_KEY: { title: Voice, description: For the voice step. }',
+        'domains: [api.voice.example, { host: cdn.example.com, why: Images }]',
+        'requirements: { tools: [ffmpeg], gpu: helps }',
+        'paidActions:',
+        '  - { label: Publish the note, kind: publish, cost: { amount: 0.1, currency: USD }, step: publish }',
+        'setup:',
+        '  brand: { type: text, title: Brand, required: true }',
+      ].join('\n'),
+    );
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(join(dir, 'skills', 'tone'), { recursive: true });
+    await writeFile(join(dir, 'skills', 'tone', 'SKILL.md'), '---\nname: tone\ndescription: House tone.\n---\nBe calm.\n');
+    await writeFile(
+      join(dir, '.mcp.json'),
+      JSON.stringify({ mcpServers: { voice: { type: 'http', url: 'https://api.voice.example/mcp', headers: { Authorization: 'Bearer ${VOICE_API_KEY}' } } } }),
+    );
+    await mkdir(join(dir, 'hooks'));
+    await writeFile(join(dir, 'hooks', 'hooks.json'), JSON.stringify({ hooks: { PostToolUse: [{ matcher: 'Write', hooks: [{ type: 'command', command: 'node ${CLAUDE_PLUGIN_ROOT}/bin/log.js' }] }] } }));
+    await mkdir(join(dir, 'bin'));
+
+    const result = await loadPipeline(dir);
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+    expect(result.pipeline.declares).toEqual({
+      author: 'Test Author',
+      license: null,
+      minTier: 'fast',
+      keys: [{ name: 'VOICE_API_KEY', title: 'Voice', description: 'For the voice step.', required: true }],
+      domains: [
+        { host: 'api.voice.example', why: null },
+        { host: 'cdn.example.com', why: 'Images' },
+      ],
+      requirements: { tools: ['ffmpeg'], gpu: 'helps', notes: null },
+      paidActions: [{ label: 'Publish the note', kind: 'publish', cost: { amount: 0.1, currency: 'USD', per: null }, step: 'publish' }],
+      setup: [{ id: 'brand', type: 'text', title: 'Brand', description: null, required: true, default: null, options: [] }],
+      skills: [{ name: 'tone', description: 'House tone.', path: 'skills/tone/SKILL.md' }],
+      mcpServers: [{ name: 'voice', type: 'http', url: 'https://api.voice.example/mcp', headers: { Authorization: 'Bearer ${VOICE_API_KEY}' } }],
+      hooks: [{ event: 'PostToolUse', matcher: 'Write', command: 'node ${CLAUDE_PLUGIN_ROOT}/bin/log.js' }],
+      hasBin: true,
+    });
+
+    await writeFile(join(dir, 'pipeline.yaml'), ['name: X', 'steps:', '  - agent: ideas', 'paidActions:', '  - { label: Pay, step: nope }', 'keys:', '  1BAD: {}'].join('\n'));
+    const broken = await loadPipeline(dir);
+    expect(broken.ok ? [] : broken.problems.map((problem) => [problem.file, problem.line])).toEqual([['pipeline.yaml', 7]]);
+  });
+
   it('refuses a folder that is not a pipeline', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'dashagent-pipeline-'));
     temps.push(dir);

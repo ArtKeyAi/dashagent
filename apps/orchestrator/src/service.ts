@@ -20,7 +20,7 @@ import { createActivity } from './activity';
 import { createBridge, type Bridge } from './bridge';
 import { createChatService } from './chat';
 import type { ServiceContext } from './context';
-import type { Emit, OrchestratorHandlers } from './handlers';
+import { notBuilt, type Emit, type OrchestratorHandlers } from './handlers';
 import { createPipelineService } from './pipelines';
 import type { Keychain } from './keychain';
 import type { SettingsStore } from './settings';
@@ -124,6 +124,18 @@ export function createService({
     ...environment,
     ...pipelineHandlers,
     ...chatHandlers,
+    // The import service (M4 task 8).
+    'pipelines.setup': () => notBuilt('pipelines.setup'),
+    'pipelines.setSetup': () => notBuilt('pipelines.setSetup'),
+    'pipelines.undoUpdate': () => notBuilt('pipelines.undoUpdate'),
+    'imports.start': () => notBuilt('imports.start'),
+    'imports.update': () => notBuilt('imports.update'),
+    'imports.choose': () => notBuilt('imports.choose'),
+    'imports.get': () => notBuilt('imports.get'),
+    'imports.list': () => [],
+    'imports.file': () => notBuilt('imports.file'),
+    'imports.accept': () => notBuilt('imports.accept'),
+    'imports.discard': () => notBuilt('imports.discard'),
     'activity.list': () => activity.list(),
   };
   handlers = all;

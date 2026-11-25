@@ -1,4 +1,4 @@
-import { KeyName, orchestratorApi, type AgentInfo, type MethodName, type OrchestratorApi, type PipelineDetail, type RunInfo } from '@dashagent/types';
+import { KeyName, orchestratorApi, type AgentInfo, type MethodName, type OrchestratorApi, type PipelineDetail } from '@dashagent/types';
 import { z } from 'zod';
 import { contractTools, inputSchema, type BridgeTool, type ToolEntry } from '../bridge';
 
@@ -39,7 +39,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   { method: 'runs.resume', description: 'Continues a stopped or failed run from its first step without a good result.' },
   { method: 'runs.list', description: "Lists a pipeline's runs, newest first." },
   { method: 'runs.get', description: 'Reads a run: status, steps, gates waiting for a decision, open requests, outputs, usage.' },
-  { method: 'runs.answer', description: "Answers a permission or question request from a running step's agent. The user confirms it in the chat first; they can also answer the card directly." },
+  { method: 'runs.answer', description: "Answers a permission or question request from a running step's agent. Only when the user tells you to: it is their decision. They can also answer the card directly." },
   { method: 'runs.decide', description: "Approves or rejects a step's gate. Only when the user tells you to: it is their decision." },
   { method: 'runs.feedback', description: 'Saves the user\'s feedback on a run (approve, reject or comment).' },
   { method: 'runs.undo', description: "Undoes a pipeline's last run: its changes to the folder are reverted. The user confirms it in the chat first." },
@@ -94,15 +94,6 @@ export async function confirmFor(method: Method, params: unknown, call: Call): P
       return { title: `Install ${String(values['agentId'])}`, detail: "Opens the agent's official installer in a terminal window." };
     case 'tools.install':
       return { title: `Install ${String(values['id'])}`, detail: "Opens the tool's installer in a terminal window." };
-    case 'runs.answer': {
-      // A step's own permission card stays the user's: the chat agent asks, the user clicks.
-      const answer = values['answer'] as { type: string; decision?: string };
-      const run = (await call('runs.get', { runId: values['runId'] })) as RunInfo;
-      const request = run.requests.find((item) => item.requestId === values['requestId']);
-      const what = request?.type === 'permission' ? (request.detail ?? request.title) : 'A question from the step';
-      const verb = answer.type === 'permission' ? (answer.decision === 'allow' ? 'Allow' : 'Deny') : 'Answer';
-      return { title: `${verb} a request in run ${run.number}`, detail: what };
-    }
     case 'pipelines.update': {
       if (values['mode'] === undefined && values['alwaysAsk'] === undefined) return null;
       const current = (await call('pipelines.get', { pipelineId: values['pipelineId'] })) as PipelineDetail;

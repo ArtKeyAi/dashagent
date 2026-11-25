@@ -6,6 +6,7 @@ import {
   DownloadProgress,
   PermissionMode,
   RequestAnswer,
+  Tier,
   Tiers,
   UsageLimits,
 } from './agents';
@@ -38,6 +39,7 @@ import {
   RunnerKind,
   StepEstimate,
 } from './pipelines';
+import { ImportId, ImportInfo, ImportSource, PipelineSetup } from './imports';
 import type { Contract, EventContract } from './rpc';
 
 /**
@@ -146,6 +148,45 @@ export const orchestratorApi = {
   /** Asks the pipeline's chat agent to write a `pipeline.yaml` for a pipeline that has none ("Optimize into steps"). */
   'pipelines.optimize': { params: pipeline, result: none },
 
+  /** The pipeline's onboarding: setup fields, declared keys and what's filled in (M4). */
+  'pipelines.setup': { params: pipeline, result: PipelineSetup },
+  /** Saves setup values and which keychain key each declared key uses (null unbinds). Key values go through `keys.set`. */
+  'pipelines.setSetup': {
+    params: z.object({ pipelineId: PipelineId, values: InputValues, keys: z.record(z.string(), KeyName.nullable()) }),
+    result: PipelineSetup,
+  },
+  /** Reverts the latest update from source. */
+  'pipelines.undoUpdate': { params: pipeline, result: PipelineDetail },
+
+  // Imports (M4): a source becomes a pipeline after the user's review.
+  /** Starts importing a source. The import runs in the background; follow it with `imports.changed`. */
+  'imports.start': {
+    params: z.object({ source: ImportSource, agentId: AgentId.nullable().optional(), tier: Tier.optional() }),
+    result: ImportInfo,
+  },
+  /** Re-imports a pipeline from where it came from, for a three-way merge with local edits. */
+  'imports.update': {
+    params: z.object({ pipelineId: PipelineId, agentId: AgentId.nullable().optional(), tier: Tier.optional() }),
+    result: ImportInfo,
+  },
+  /** Picks a marketplace's plugin, for an import waiting in `choosing`. */
+  'imports.choose': { params: z.object({ importId: ImportId, plugin: z.string().min(1) }), result: ImportInfo },
+  'imports.get': { params: z.object({ importId: ImportId }), result: ImportInfo },
+  /** Imports still open or finished recently, newest first. */
+  'imports.list': { params: none, result: z.array(ImportInfo) },
+  /** A file of a ready import, for the review. Text only; long files are cut. */
+  'imports.file': {
+    params: z.object({ importId: ImportId, path: z.string().min(1) }),
+    result: z.object({ path: z.string(), text: z.string(), truncated: z.boolean() }),
+  },
+  /** Accepts a ready import: the pipeline joins the app (or the update is applied) in the chosen mode. */
+  'imports.accept': {
+    params: z.object({ importId: ImportId, mode: PermissionMode, name: z.string().min(1).max(100).optional() }),
+    result: PipelineDetail,
+  },
+  /** Stops an import, or throws a ready one away. */
+  'imports.discard': { params: z.object({ importId: ImportId }), result: none },
+
   // Runs.
   'runs.start': { params: z.object({ pipelineId: PipelineId, inputs: InputValues }), result: RunInfo },
   'runs.stop': { params: run, result: RunInfo },
@@ -194,6 +235,8 @@ export const orchestratorEvents = {
   'agents.download': DownloadProgress,
   'session.event': z.object({ sessionId: z.string(), agentId: AgentId, event: AgentEvent }),
   'pipelines.changed': z.array(PipelineSummary),
+  /** An import changed: its status, progress or review. */
+  'imports.changed': ImportInfo,
   'runs.event': z.object({ runId: RunId, pipelineId: PipelineId, event: RunEvent }),
   /**
    * A new chat item, or a newer version of a confirm or key card (same request id). `index` is the item's place in
