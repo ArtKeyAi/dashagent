@@ -15,6 +15,9 @@ extraResources:
     to: orchestrator
     filter:
       - "**/*"
+  # The dashboard runtime, the kit's CSS and its class list (M5), built by packages/dashboard.
+  - from: ../../packages/dashboard/dist
+    to: dashboard
   # dugite's embedded Git (a separate GPL-2.0 program) for pipeline checkpoints. Its install script
   # downloads only this platform's Git, which the orchestrator finds at resources/git.
   - from: ../orchestrator/node_modules/dugite/git

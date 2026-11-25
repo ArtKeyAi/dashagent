@@ -10,3 +10,7 @@ allowBuilds:
   electron-winstaller: false
   # Downloads the Git that dugite runs (pipeline checkpoints).
   dugite: true
+  # Its binary comes from the @esbuild/<platform> optional package; the install script only re-checks it.
+  esbuild: false
+  # Tailwind CLI's watcher (build time only); its prebuilt binding comes from an optional package.
+  "@parcel/watcher": false

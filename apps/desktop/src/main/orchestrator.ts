@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   createRpcClient,
   orchestratorApi,
@@ -71,7 +71,13 @@ export function createOrchestrator(
     const proc = utilityProcess.fork(path, [], {
       serviceName: 'Dashagent Orchestrator',
       stdio: 'pipe',
-      env: { ...process.env, DASHAGENT_DATA_DIR: app.getPath('userData'), DASHAGENT_PIPELINES_DIR: pipelinesDir() },
+      env: {
+        ...process.env,
+        DASHAGENT_DATA_DIR: app.getPath('userData'),
+        DASHAGENT_PIPELINES_DIR: pipelinesDir(),
+        // esbuild compiles dashboards (M5); its binary sits next to the bundle. Read when the bundle loads.
+        ESBUILD_BINARY_PATH: join(dirname(path), process.platform === 'win32' ? 'esbuild.exe' : 'esbuild'),
+      },
     });
     const rpc = createRpcClient(orchestratorApi, (message) => proc.postMessage(message), {
       timeoutMs: REQUEST_TIMEOUT_MS,
