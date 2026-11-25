@@ -50,6 +50,11 @@ Decided overnight by the orchestrator (2026-11-25); **the user to confirm**:
   - every task tracked as a run.
 - **M5's scope and done-check are unchanged.** M5 leaves extension points for M5b; they're listed in `docs/milestones/M5.md`, "Toward the full-tool goal". The one-step agent tasks and scripts already in M5 (from your correction) become M5b's base, and their done-check item is non-blocking.
 
+Decided overnight in the M5 session (2026-11-25); **the user to confirm**:
+- **`netFetch` sends key headers only to hosts in `domains:`.** A dashboard may fetch anything, but a stored key goes only to a host the pipeline declares under `domains:` in `pipeline.yaml`. An edit job can declare one. This is the safer option for your keys; without it, dashboard code could send a key to any server.
+- **Scripts get every declared key,** including names an agent uses for its own sign-in (`ANTHROPIC_API_KEY`…). Steps drop those to protect the agent's sign-in, but no agent runs in a script. This also answers the M4 open item "a key needed by a script under an agent-controlled name".
+- **One run at a time per pipeline,** agent tasks and scripts included, because each run is one checkpoint commit. M5b's flexible runs need to lift this.
+
 From the M5 interview (2026-11-25):
 - **Dashboards are React source in the pipeline's `dashboard/` folder,** compiled by the app with a bundled esbuild (no npm, no network) against a React, SDK and UI kit runtime we ship. They run in a sandboxed iframe (scripts only) served from a `dashboard:` protocol with a strict CSP. A spike confirms this on the packaged app first.
 - **"Create pipeline" adds a working template, then the agent tailors it.** If the agent's code doesn't compile after 3 tries, the template stays.
@@ -517,3 +522,22 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
 - **M5 started.**
   - **Interview:** the frame and build, how much the agent writes, the self-improvement files, parameters, approvals from dashboards, edit controls, tier and budget (see Decisions). Your answers made dashboards full multi-page apps operated by agents, and moved the agent rewrite of parameters from M6 into M5.
   - **Plan written** (`docs/milestones/M5.md`): 8 tasks in three waves. A frame and build spike on the packaged app runs first, next to the foundation and the move of the UI primitives into `packages/ui`.
+- **M5 wave 1 done:**
+  - **Foundation and contracts** (`4d040ef`, `eb92b74`, `7e55b23`, `b6b379a`): `parameters:` in `pipeline.yaml`; checkpoints that commit or undo only an app edit's own files.
+  - **UI primitives moved into `packages/ui`** (`53c045e`), with no visual change.
+  - **Frame and build spike** (no prompts):
+    - native esbuild compiles dashboards in about 6 ms;
+    - the runtime is 224 KB and the kit's CSS 31.5 KB, both built at our build time;
+    - the frame gets a per-token content policy, its scripts come only from `/_app/`, and main guards navigation, pop-ups, permissions and other dashboards' files.
+  - **Found by the spike:** an encoded `..%2f` in a script URL ran a dashboard's own files as code. The fix is in the host task: encoded separators are refused, and `/_app/` serves an exact list.
+  - **Incident:** a spike harness crashed and showed a modal error dialog on your screen. It was closed by killing that process tree, and every test harness now exits instead.
+- **Dashboard service done** (`66600c3`):
+  - SDK calls are checked against the pipeline;
+  - files stay inside the pipeline folder;
+  - `net.fetch` adds keys only for declared hosts;
+  - change history with undo;
+  - parameters in `preferences.md`;
+  - `rules.md` and `preferences.md` in every prompt;
+  - agent tasks and scripts as one-step runs.
+
+  One live Haiku task cost $0.002.
