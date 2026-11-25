@@ -39,10 +39,15 @@ export function UndoRun({ pipelineId, run, onUndone }: { pipelineId: PipelineId;
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent instant={instant.instant} onEscapeKeyDown={() => instant.setInstant(true)}>
-        <AlertDialogTitle>Undo run {run.number}?</AlertDialogTitle>
+        <AlertDialogTitle>{run.overlapped ? `Undo run ${run.number}'s records?` : `Undo run ${run.number}?`}</AlertDialogTitle>
         <AlertDialogDescription>
-          This puts back the files run {run.number} changed in the pipeline's folder, as they were before it ran. Anything the run
-          sent or published, such as emails or posts, can't be undone. The run stays in history, marked undone.
+          {run.overlapped
+            ? `Run ${run.number} ran at the same time as another run, so its file changes can't be told apart and stay as they are. This undoes only the records it wrote.`
+            : `This puts back the files run ${run.number} changed in the pipeline's folder, as they were before it ran, and the records it wrote.`}{' '}
+          {(run.actions?.length ?? 0) > 0
+            ? `It already ran ${run.actions!.map((action) => action.label ?? action.target.replace(/^\w+:/, '')).join(', ')}; undo can't take that back.`
+            : "Anything the run sent or published, such as emails or posts, can't be undone."}{' '}
+          The run stays in history, marked undone.
         </AlertDialogDescription>
         {error && (
           <Notice tone="failed" className="mt-3">
