@@ -277,4 +277,10 @@ After M0 (2026-11-25):
   - **Key scrub works per session,** but each child session needs it again.
   - Left in your OpenCode data folder: 2 tiny shell output files and 5 snapshot folders. Config unchanged, and the 5 test sessions were deleted.
 - **Adapters 6, 7 and 8 started** (Claude Code, Codex, OpenCode), each continuing its spike's subagent.
+- **Spike 4 done (Antigravity 1.5.15, 10 prompts; `m2/antigravity.md`):**
+  - **Edit gating (open item settled):** agy ignores the client's file-system and terminal capabilities, so the app can't gate edits by owning the files. In `default` mode, writes never ask.
+  - **Manual = `toolPermission: "strict"` + `default`,** with the adapter allowing reads inside the folder: every read, edit and command then asks. **Catch:** a write outside the folder went unasked when its target was under `%TEMP%`. The adapter task retests from a folder outside `%TEMP%`.
+  - **Accept edits:** strict, with the adapter allowing reads and edits inside the folder. **Auto:** agy's own `auto`. Switching to or from Auto means a relaunch and a resume.
+  - **agy updated itself to 1.5.16** during the spike: `AGY_CLI_DISABLE_AUTO_UPDATE=1` doesn't stop the updater (`true` is the value to use). `~/.gemini` is untouched.
+- **Adapter 9 started** (ACP and Antigravity).
 
