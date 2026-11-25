@@ -10,7 +10,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "contract": "vitest run --config vitest.contract.config.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.9.1",
