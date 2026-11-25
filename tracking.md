@@ -403,3 +403,21 @@ After M0 (2026-11-25):
   - **Steps marked failed:** Codex glues its messages together, so two steps that did their work counted as failed.
   - **Wording:** "$0.10 run" now reads "$0.10 per run", and the chat shows "Load tools" instead of a raw tool name.
 - **M3 done.** About 57 prompts in M3 (budget about 60). 135 tests pass. CI green: run 45609298293 on `5d7b447` (the final installed build), all three systems.
+- **M4 started.**
+  - **Interview:** the import tier (to be tested), update from source (three-way merge), public GitHub only, about 120 prompts, and hooks and `bin/` running natively. The three M3 decisions are settled (see Decisions).
+  - **Plan written** (`docs/milestones/M4.md`): 9 tasks in three waves. The import agent runs in an empty folder, reads the source only through app tools, and submits a draft that code checks and writes. Every native permission request in an import is denied by code.
+- **Wave 1 done:**
+  - **Foundation (`5b770f4`, `a11eb1c`):** the import and setup contracts, and the extended `pipeline.yaml` (keys, domains, paid actions, setup fields, requirements), with the loader reading skills, `.mcp.json`, hooks and `bin/`.
+  - **Formats and samples (`1f5a20d`):** a public MIT or Apache-2.0 sample per source type at pinned commits, and 12 synthetic fixtures, including a safety kit.
+  - **Runtime spike:**
+    - rulesync runs as a bundled library.
+    - The setup form uses our own validator (the CSP blocks ajv).
+    - Hooks run on Claude Code (`--settings`) and Codex (per-session `-c` flags, trusted for the session). OpenCode and Antigravity have no Claude-style hooks.
+  - **Codex classifier (`0713207`):** in Accept edits, PowerShell commands that only read or write inside the folder run without a card (2 live prompts).
+- **Wave 2 done:**
+  - **Run-time pass-through (`0886d6e`, `e1129b4`):** sessions get declared keys, the pipeline's MCP servers, skills, setup values, `bin/` and hooks (4 live prompts).
+    - Keys go only into MCP env and headers, never into a command line or URL.
+    - Keys named like an agent's own variables reach MCP servers only.
+  - **Import UI (`8625fe7`, `da540c4`):** the picker, progress, the review page, the Setup tab and the Source section, on demo data.
+  - **Importer package (`cb7e1c4`):** safe copy, detection, readers, draft, build with rulesync, review and merge plan, with 34 tests.
+- **CI green** on every M4 push so far.
