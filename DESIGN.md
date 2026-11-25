@@ -1,0 +1,411 @@
+---
+name: Dashagent
+description: A calm, near-monochrome control room for agent pipelines. Colour appears only when something has a state.
+colors:
+  bg: "#FFFFFF"
+  bg-subtle: "#F7F7F7"
+  bg-muted: "#F0F0F0"
+  bg-emphasis: "#E8E8E8"
+  border: "#E5E5E5"
+  border-strong: "#D4D4D4"
+  fg: "#171717"
+  fg-secondary: "#525252"
+  fg-tertiary: "#6B6B6B"
+  fg-disabled: "#A3A3A3"
+  inverse-bg: "#171717"
+  inverse-bg-hover: "#2E2E2E"
+  inverse-fg: "#FFFFFF"
+  focus: "#525252"
+  selection: "#17171729"
+  status-running: "#15803D"
+  status-waiting: "#B45309"
+  status-failed: "#B91C1C"
+  status-idle: "#737373"
+  status-running-subtle: "#15803D14"
+  status-waiting-subtle: "#B4530914"
+  status-failed-subtle: "#B91C1C14"
+  bg-dark: "#121212"
+  bg-subtle-dark: "#0B0B0B"
+  bg-muted-dark: "#1C1C1C"
+  bg-emphasis-dark: "#262626"
+  border-dark: "#232323"
+  border-strong-dark: "#333333"
+  fg-dark: "#EDEDED"
+  fg-secondary-dark: "#A3A3A3"
+  fg-tertiary-dark: "#808080"
+  fg-disabled-dark: "#525252"
+  inverse-bg-dark: "#EDEDED"
+  inverse-bg-hover-dark: "#D4D4D4"
+  inverse-fg-dark: "#121212"
+  focus-dark: "#A3A3A3"
+  selection-dark: "#EDEDED33"
+  status-running-dark: "#46A758"
+  status-waiting-dark: "#D9A23A"
+  status-failed-dark: "#E5484D"
+  status-idle-dark: "#808080"
+  status-running-subtle-dark: "#46A7581F"
+  status-waiting-subtle-dark: "#D9A23A1F"
+  status-failed-subtle-dark: "#E5484D1F"
+typography:
+  display:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', system-ui, Ubuntu, Cantarell, 'Noto Sans', sans-serif"
+    fontSize: "28px"
+    fontWeight: 600
+    lineHeight: "34px"
+    letterSpacing: "-0.02em"
+  title:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', system-ui, Ubuntu, Cantarell, 'Noto Sans', sans-serif"
+    fontSize: "20px"
+    fontWeight: 600
+    lineHeight: "28px"
+    letterSpacing: "-0.01em"
+  title-sm:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', system-ui, Ubuntu, Cantarell, 'Noto Sans', sans-serif"
+    fontSize: "16px"
+    fontWeight: 600
+    lineHeight: "24px"
+    letterSpacing: "-0.005em"
+  body:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', system-ui, Ubuntu, Cantarell, 'Noto Sans', sans-serif"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: "20px"
+    letterSpacing: "0em"
+  body-strong:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', system-ui, Ubuntu, Cantarell, 'Noto Sans', sans-serif"
+    fontSize: "14px"
+    fontWeight: 500
+    lineHeight: "20px"
+    letterSpacing: "0em"
+  label:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', system-ui, Ubuntu, Cantarell, 'Noto Sans', sans-serif"
+    fontSize: "13px"
+    fontWeight: 500
+    lineHeight: "18px"
+    letterSpacing: "0em"
+  caption:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', system-ui, Ubuntu, Cantarell, 'Noto Sans', sans-serif"
+    fontSize: "12px"
+    fontWeight: 400
+    lineHeight: "16px"
+    letterSpacing: "0.005em"
+  mono:
+    fontFamily: "ui-monospace, 'SF Mono', 'Cascadia Mono', 'Cascadia Code', Consolas, 'Liberation Mono', monospace"
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: "20px"
+    letterSpacing: "0em"
+rounded:
+  xs: "4px"
+  sm: "6px"
+  md: "8px"
+  lg: "10px"
+  full: "9999px"
+spacing:
+  "0.5": "2px"
+  "1": "4px"
+  "2": "8px"
+  "3": "12px"
+  "4": "16px"
+  "5": "20px"
+  "6": "24px"
+  "8": "32px"
+  "10": "40px"
+  "12": "48px"
+  "16": "64px"
+components:
+  titlebar:
+    backgroundColor: "{colors.bg-subtle}"
+    height: "44px"
+  sidebar:
+    backgroundColor: "{colors.bg-subtle}"
+    width: "240px"
+  sidebar-item:
+    textColor: "{colors.fg-secondary}"
+    typography: "{typography.body}"
+    rounded: "{rounded.sm}"
+    height: "32px"
+    padding: "0 8px"
+  sidebar-item-active:
+    backgroundColor: "{colors.bg-emphasis}"
+    textColor: "{colors.fg}"
+  sidebar-item-hover:
+    backgroundColor: "{colors.bg-muted}"
+  button-primary:
+    backgroundColor: "{colors.inverse-bg}"
+    textColor: "{colors.inverse-fg}"
+    typography: "{typography.body-strong}"
+    rounded: "{rounded.sm}"
+    height: "32px"
+    padding: "0 12px"
+  button-primary-hover:
+    backgroundColor: "{colors.inverse-bg-hover}"
+  button-secondary:
+    backgroundColor: "{colors.bg}"
+    textColor: "{colors.fg}"
+    typography: "{typography.body-strong}"
+    rounded: "{rounded.sm}"
+    height: "32px"
+    padding: "0 12px"
+  button-secondary-hover:
+    backgroundColor: "{colors.bg-muted}"
+  button-ghost:
+    textColor: "{colors.fg-secondary}"
+    typography: "{typography.body-strong}"
+    rounded: "{rounded.sm}"
+    height: "32px"
+    padding: "0 8px"
+  button-ghost-hover:
+    backgroundColor: "{colors.bg-muted}"
+    textColor: "{colors.fg}"
+  input:
+    backgroundColor: "{colors.bg}"
+    textColor: "{colors.fg}"
+    typography: "{typography.body}"
+    rounded: "{rounded.sm}"
+    height: "32px"
+    padding: "0 10px"
+  list-row:
+    typography: "{typography.body}"
+    height: "36px"
+    padding: "0 12px"
+  panel:
+    backgroundColor: "{colors.bg}"
+    rounded: "{rounded.md}"
+    padding: "16px"
+  popover:
+    backgroundColor: "{colors.bg}"
+    rounded: "{rounded.md}"
+    padding: "4px"
+  dialog:
+    backgroundColor: "{colors.bg}"
+    rounded: "{rounded.lg}"
+    padding: "24px"
+  tooltip:
+    backgroundColor: "{colors.inverse-bg}"
+    textColor: "{colors.inverse-fg}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.xs}"
+    padding: "4px 8px"
+  kbd:
+    backgroundColor: "{colors.bg-muted}"
+    textColor: "{colors.fg-secondary}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.xs}"
+    padding: "0 4px"
+    height: "18px"
+  status-dot:
+    rounded: "{rounded.full}"
+    size: "8px"
+---
+
+<!-- Written before the first screen (M1, 2026-11-25) from the pinned direction in AGENTS.md and the user's near-monochrome decision. Tokens are binding. Refresh with `/impeccable document` once the M1 shell is built, so this file describes what shipped. -->
+
+# Design System: Dashagent
+
+## Overview
+
+**The scene.** Professionals in any field, at a desk in an office or at home, keep Dashagent open beside their browser and email through the working day. They glance at it to see what ran, what failed and what is waiting for them, then answer and move on. Morning daylight and late evening both happen, so the app follows the operating system's light or dark setting, and both themes are first-class.
+
+**The thesis: a quiet room where only state speaks.** The interface is black, white and greys. Colour appears only when something has a state: running, waiting for you, failed. A screen with nothing to report is entirely grey; a screen with one failure has exactly one red thing on it, and the eye finds it before anything else. This is the signature move, and every screen keeps it.
+
+**Mode: Operate.** People come here to get work done. Navigation, controls and layout are the standard ones for a desktop app: a sidebar, a top bar, lists, buttons, menus. The craft lives in precision: aligned edges, a real type scale, consistent spacing, honest states and fast, interruptible motion. The bar is Linear, Raycast and Stripe's dashboard.
+
+**Density: comfortable.** Body text is 14px and list rows are 36px. Users include people who aren't developers, so nothing is cramped, but every row earns its height.
+
+**The frame.** One window with an integrated top bar. The app's own bar runs to the window edge. Windows and Linux draw their minimise, maximise and close buttons over its right end. macOS keeps its traffic lights at the left, with the sidebar starting below them.
+
+**Motion grammar.** Things move because state changed, never to decorate.
+- **Durations:**
+  - 120ms for hover and press feedback;
+  - 180ms for small layers (tooltips, popovers, menus) and state changes;
+  - 240ms for panels and dialogs.
+  - Exits run about 25% faster than entries.
+- **Curves:**
+  - ease-out (`cubic-bezier(0.23, 1, 0.32, 1)`) for anything entering or responding;
+  - ease-in-out (`cubic-bezier(0.77, 0, 0.175, 1)`) for something moving from one place on screen to another;
+  - springs for drag.
+- **Properties:** animate transform and opacity only, so it holds 60 fps.
+  - Layers enter from `scale(0.96)` and `opacity: 0`, never from `scale(0)`, with their transform origin at the trigger.
+  - Buttons press to `scale(0.97)`.
+- **Interruptible:** every animation can be reversed mid-flight. Use CSS transitions or springs, not fixed keyframe timelines, for anything the user can toggle.
+- **Keyboard actions don't animate.** An action started from the keyboard appears at once.
+- **Reduced motion:** under `prefers-reduced-motion: reduce`, movement becomes a plain opacity fade of 120ms or less, and looping pulses stop.
+
+## Colors
+
+**Strategy: Restrained, near-monochrome.** Neutral greys carry the whole interface. The status hues are the only colour. There is no brand accent: the primary action is shown by inversion (black on light, white on dark), not by a hue.
+
+### Primary
+- **Inverse** (`inverse-bg`, `inverse-fg`): the one primary action per screen, tooltips and the active state of a toggle. Near-black in light theme and near-white in dark. It is the strongest contrast on any screen, so it appears at most once per view as a filled button.
+
+### Neutral
+- **Surfaces:**
+  - `bg` is the main work area.
+  - `bg-subtle` is the chrome around it: top bar and sidebar.
+  - `bg-muted` is hover.
+  - `bg-emphasis` is pressed and selected.
+  - In dark theme the chrome sits darker than the work area, so the content reads as raised.
+- **Borders:** `border` separates regions and outlines panels. `border-strong` is for input outlines and dividers that must survive a glance.
+- **Text:**
+  - `fg` is primary text.
+  - `fg-secondary` is supporting text and inactive navigation.
+  - `fg-tertiary` is metadata, timestamps and placeholders.
+  - `fg-disabled` is for disabled controls only, never for readable text.
+  - Every text token meets 4.5:1 on `bg` and `bg-subtle` in its theme.
+
+### Status (the only colour)
+- **Running** (`status-running`): green. Working, healthy, finished well. A running item pulses; a finished one shows a check. The shape tells them apart, not a second hue.
+- **Waiting** (`status-waiting`): amber. Needs the user: an approval, a question, a paused scheduled run.
+- **Failed** (`status-failed`): red. Something broke and the user should look.
+- **Idle** (`status-idle`): grey. Queued, stopped on purpose, or never started.
+- **Subtle variants** (`status-*-subtle`) tint the background of a banner or row that carries that state. The text on them stays `fg`; the status hue goes on the dot or icon.
+
+### Named Rules
+**The Only Colour Rule.** If an element has no state, it has no hue. Decoration, emphasis, links, selection and focus are all greyscale.
+
+**The One Red Thing Rule.** Status colour marks the item, never the region. A failed run gets a red dot and a red icon, not a red card, red heading and red button.
+
+**The No Purple Rule.** No purple, violet or indigo anywhere, no blue-to-purple gradients, and no gradients at all as decoration or on text.
+
+## Typography
+
+**The system's own faces.** Segoe UI Variable on Windows, SF Pro on macOS, and the desktop's UI font on Linux. They render crisply at small sizes, match the operating system around the window, and cost nothing to load. Mono is for code, file paths, IDs, commands and log output only.
+
+### Hierarchy
+- **Display** (28px, 600): the headline of an empty state or a first-run screen. At most one per screen.
+- **Title** (20px, 600): the page title in the top of the work area.
+- **Title small** (16px, 600): panel and dialog titles, group headings inside a page.
+- **Body** (14px, 400): default UI text. **Body strong** (14px, 500) for buttons, emphasis and active navigation.
+- **Label** (13px, 500): form labels, sidebar group labels, column headers.
+- **Caption** (12px, 400): metadata, timestamps, keyboard hints, tooltips.
+- **Mono** (13px): code, paths and logs.
+
+Numbers that change or line up (counts, durations, costs, PIDs) use tabular figures (`font-variant-numeric: tabular-nums`).
+
+### Named Rules
+**The Weight Not Colour Rule.** Hierarchy comes from size and weight steps, never from colour. There are only two weights: 400 and 500 for text, plus 600 for titles.
+
+**The No Kicker Rule.** No small uppercase labels above headings. A heading carries its own weight.
+
+**Sentence case everywhere.** Buttons, titles, menus and labels use sentence case. Buttons name their action ("Import pipeline", "Restart"), never "OK" or "Submit".
+
+## Layout
+
+- **The shell:**
+  - integrated top bar, 44px tall, in `bg-subtle`;
+  - sidebar, 240px wide, in `bg-subtle`;
+  - the work area in `bg`, separated from the chrome by a 1px `border`.
+  - The window's minimum size is 960 × 600.
+- **Spacing:** a 4px grid. Related things sit 4–8px apart, groups sit 16–24px apart, and page sections sit 32–48px apart. There is more space above a heading than below it.
+- **Work area:**
+  - Page padding is 24px at the sides and 20px at the top.
+  - Forms and reading text cap at 640px wide.
+  - Lists and tables use the full width.
+- **Alignment:** every text edge on a screen lines up with something else on it. Icons sit in a 16px box and are vertically centred to the text's line height.
+- **Resizing:** the sidebar collapses to icons below 1100px wide. Nothing jumps when content loads: reserve the space for anything that arrives late.
+
+### Named Rules
+**The One Primary Rule.** Each screen has one clear primary action, and only that action uses the inverse button.
+
+**The Useful Empty Rule.** An empty view says what belongs there, why it's empty, and offers the action that fills it, with its keyboard shortcut.
+
+## Elevation & Depth
+
+Depth is mostly flat. Regions are separated by 1px borders and by the step between `bg-subtle` and `bg`, not by shadows.
+- **Flat (no shadow):** panels, lists, the sidebar, the top bar and cards. A card is a 1px `border` and `rounded.md`. Cards never nest.
+- **Floating layers** (popovers, menus, tooltips, toasts) get a 1px `border` and one soft shadow:
+  - light theme: `0 4px 12px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06)`;
+  - dark theme: `0 8px 24px rgb(0 0 0 / 0.5)`.
+- **Dialogs** get the same shadow with a larger blur (`0 16px 48px`), over a scrim of `rgb(0 0 0 / 0.4)` in light theme and `rgb(0 0 0 / 0.6)` in dark.
+
+### Named Rules
+**The No Glow Rule.** No zero-offset coloured halos, no glowing borders, no neon, no backdrop blur as decoration. A shadow always has a y-offset and a neutral colour.
+
+## Shapes
+
+Small, consistent corners:
+- 4px for badges, keyboard hints and tooltips;
+- 6px for buttons, inputs and menu items;
+- 8px for panels, cards and popovers;
+- 10px for dialogs.
+
+Status dots are the only round shapes. Borders are always 1px. Icons come from Lucide, at 16px with a 1.75 stroke (20px in empty states), in the colour of the text beside them.
+
+## Components
+
+### Buttons
+- **Kinds:**
+  - **Primary:** the inverse fill, once per screen.
+  - **Secondary:** `bg` with a 1px `border-strong` outline, for every other action.
+  - **Ghost:** no fill or border, for toolbar and row actions.
+  - **Destructive:** a secondary button whose label and icon use `status-failed`, never a red fill.
+- **Sizes:** 28px (small, in rows and toolbars), 32px (default) and 40px (large, first-run only).
+- **Feedback:**
+  - press scales to 0.97 over 120ms;
+  - hover changes the fill only;
+  - disabled drops to `fg-disabled`, with no hover and no press;
+  - loading keeps the width and swaps the label for a 14px spinner.
+- **Shortcuts:** every primary action has one, shown as a `kbd` in its tooltip.
+
+### Navigation
+- **Sidebar items:** 32px tall, a 16px icon plus a body-size label in `fg-secondary`.
+  - Hover fills with `bg-muted`.
+  - The active item fills with `bg-emphasis` and switches to `fg` and body strong. There is no side bar or indicator stripe.
+- **Group labels:** label size in `fg-tertiary`.
+- **Top bar:**
+  - the current page's title and its page-level actions on the left;
+  - global status on the right, before the window controls.
+  - The whole bar drags the window, except its controls.
+
+### Status indicator (signature)
+The way state is shown everywhere: an 8px dot in the status colour, followed by a body or caption label in `fg-secondary` ("Running", "Waiting for you", "Failed", "Stopped").
+- **Running:** a soft ring expands from the dot and fades, on a 2s loop. It stops under reduced motion.
+- **Changes:** when the state changes, the dot cross-fades its colour over 180ms. The label swaps without moving the layout.
+- **Details** (PID, version, uptime, last error) go in a tooltip or popover, never in the row.
+
+### Cards / Containers
+Panels are `bg` with a 1px `border` and `rounded.md`, with 16px padding. Use them only to group something the user acts on as a unit. Lists and settings are not cards.
+
+### Inputs / Fields
+- **Shape:** 32px tall, `bg` with a 1px `border-strong` outline and `rounded.sm`, body text, placeholder in `fg-tertiary`.
+- **Focus:** a 2px `focus` outline, offset 2px. The same ring marks keyboard focus on every control (`:focus-visible` only).
+- **Errors:** the outline turns `status-failed`, with a caption below that names the problem and how to fix it.
+
+### Empty state
+Centred in the work area, at most 400px wide:
+- a 20px icon in `fg-tertiary`;
+- a title-small heading;
+- one line of body text in `fg-secondary` saying what belongs here;
+- the action that fills it, with its shortcut.
+
+No illustrations.
+
+### Browser surfaces
+These are part of the design, not leftovers:
+- text selection uses `selection`;
+- the caret is `fg`;
+- scrollbars are 8px thumbs in `border-strong` on a transparent track, with no arrows;
+- links are `fg` with an underline offset of 2px;
+- focus rings follow the input rule above.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** keep every screen greyscale until something has a state.
+- **Do** give each screen one primary action, and a keyboard shortcut for it.
+- **Do** design the empty, loading, error and disabled state of every view before calling it done.
+- **Do** follow the operating system's light or dark setting, and check both themes for every change.
+- **Do** keep motion short, ease-out, interruptible, and limited to transform and opacity.
+- **Do** use the platform's own controls and conventions: the native window controls, the native context menu where it fits, and standard keyboard shortcuts.
+
+### Don't:
+- **Don't** use purple, violet or indigo, blue-to-purple gradients, gradient text, decorative gradient backgrounds, neon glows or glowing borders.
+- **Don't** use sparkle icons, emoji or Unicode glyphs as icons.
+- **Don't** use glassmorphism, blobs or backdrop blur as decoration.
+- **Don't** put a coloured bar down one side of a box to mark state. Use the status dot, an icon or a subtle tint.
+- **Don't** nest cards, or use same-size icon-heading-text cards as a page layout.
+- **Don't** put kickers or eyebrow labels above headings, or number sections 01, 02, 03.
+- **Don't** use monospace as decoration. It's for code, paths and logs.
+- **Don't** animate layout properties (width, height, top, left), and never let content jump when it loads.
+- **Don't** use a modal when the task doesn't need to block everything else.

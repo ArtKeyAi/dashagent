@@ -4,12 +4,18 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** M0 is done (2026-11-24). M1 is next.
+- **Milestone:** M1 is running (started 2026-11-25). Plan: `docs/milestones/M1.md`.
 - **Open for you:** should the M0 test leftovers on this machine be cleaned up? The list is in `docs/milestones/M0.md`. They stay until you say so.
 
 ## Decisions
 
-From the M1 interview (2026-11-24), kept for when M1 starts:
+From the M1 interview (2026-11-25):
+- **Licences:** ISC, 0BSD and BlueOak are allowed everywhere, direct dependencies included. MPL, LGPL, OFL fonts and any copyleft are still reported one by one.
+- **Repo:** create the private `ArtKeyAi/dashagent` in M1, and push `main` as M1 tasks land.
+- **CI:** short, and only on `main` (pushes and by hand), never on every small change.
+- **Signing and auto-update:** both wait for M7. M1 installers are unsigned. You start the Windows certificate (or Azure Trusted Signing) and the Apple Developer account, because they take weeks.
+
+From the first M1 interview (2026-11-24):
 - **Name:** "Dashagent" for now. Package scope `@dashagent`, app ID `app.dashagent.desktop`. Rename before release.
 - **Repo:** private, in the `ArtKeyAi` GitHub org. Not created yet.
 - **Design:** near-monochrome. Black, white and greys only; colour is reserved for status (running, failed, waiting).
@@ -154,3 +160,9 @@ After M0 (2026-11-25):
   - **Stale text removed:** the ACP fallback for Claude (there is no SDK-free fallback) and the remaining Gemini mentions.
   - **Antigravity:** the partial updater download is gone, and `agy --version` still works.
   - **Public bhived lessons:** five subagents wrote six lessons to bhived's public brain, following your global rules. The main agent read all six: no project name, paths or plan details. The ids and two overstatements are listed in `docs/milestones/M0.md`.
+
+### 2026-11-25
+- **M1 started.**
+  - **Interview:** licences, repo, CI and signing (see Decisions).
+  - **Plan written** (`docs/milestones/M1.md`): seven tasks in three waves. The packaging slice is proven on Windows before the UI, CI and tests fan out.
+  - **Toolchain re-check:** Electron 45.5.0 is now the latest stable. The rest is unchanged since 2026-11-24.
