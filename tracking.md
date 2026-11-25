@@ -4,7 +4,10 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** M5 is done (2026-11-26). Next is **M5b** ("Flexible runs, scripts and tracked data"), added overnight by the orchestrator for you to confirm (`build-plan.md`), then M6. M5's hand-over for M5b is at the end of `docs/milestones/M5.md`.
+- **Milestone:** **M5b** ("Flexible runs, scripts and tracked data") started 2026-11-26. Plan: `docs/milestones/M5b.md`.
+  - The orchestrator answered its interview overnight. **Confirm or change those answers** (see Decisions, "From the M5b interview").
+  - Two of them narrow your M5 choices (see Accepted risks).
+  - M5 is done (2026-11-26). M6 comes next.
 - **Open from M5, for you:**
   - **Confirm or change the overnight decisions** (see Decisions):
     - M5b itself;
@@ -56,6 +59,80 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Earlier items still open:** installer metadata, the app icon, signing (M7), the M0 leftovers, and asking Anthropic about the stream-json route.
 
 ## Decisions
+
+From the M5b interview (2026-11-25/26), **answered overnight by the orchestrator; the user to confirm** (why and alternatives: `docs/milestones/M5b.md` and the interview notes):
+- **Workflows:**
+  - `pipeline.yaml` gains a `workflows:` map;
+  - today's top-level `inputs`, `steps`, `runner` and `coordinator` load as the workflow `default`, so every existing pipeline loads unchanged;
+  - a workflow is either fixed **steps** or **free** (instructions plus the subagents it may use, run by an orchestrator agent);
+  - a step runs an agent or a script.
+- **Ad-hoc tasks:**
+  - a task is a title, an instruction, inputs (or a data row), the subagents it may use from any workflow, a tier and a turn limit;
+  - it starts from a dashboard, the chat or the app;
+  - tasks aren't saved; "Save as workflow" comes with M6;
+  - M5's agent task is a task with no subagents.
+- **Messaging:** subagents exchange messages through the orchestrator (`message_agent`). Each message is a fresh, tracked turn of that subagent, carrying its thread, so it survives a restart. Subagents don't call each other directly.
+- **Turn limit:** 20 subagent turns per task by default, up to 100, enforced in code.
+- **The orchestrator agent's tier:** standard by default; live tests try fast first.
+- **Script steps:**
+  - M5's executor;
+  - Manual and Accept edits show a card before each script run; Auto runs it;
+  - gated scripts always wait;
+  - exit code plus a `RESULT:` line or the last line;
+  - records through two files the app names;
+  - a 10-minute default timeout.
+
+  **This changes M5's overnight "scripts run without asking in every mode".**
+- **Record collections:**
+  - declared under `collections:`;
+  - stored as one append-only JSONL log per run (plus one per day for edits outside runs) under `data/<collection>/`;
+  - the current rows are the fold, and the history is the logs;
+  - undoing a run removes its log;
+  - M5's `data/<name>.json` becomes the first snapshot.
+
+  It's the only option that keeps record undo per run once runs overlap.
+- **Gates follow subagents and scripts, not positions:**
+  - `agents:` and `scripts:` in `pipeline.yaml`;
+  - a step's gate is lifted onto its agent or script;
+  - one resolver where the strictest gate wins;
+  - a gated subagent asks once per run; a gated script asks on every call.
+- **Reserved keys and MCP servers:**
+  - a gated script or subagent can reserve keys and MCP servers;
+  - they reach only their owner, after its gate is approved, and never the orchestrator, other subagents, the chat, other scripts or a dashboard's `net.fetch`;
+  - an MCP server that can publish or send is reserved this way, so it's gated in every mode;
+  - **a run a dashboard started gets no reserved key,** except the gated script that owns it, after the user's approval in the app.
+
+  This changes M5's overnight "scripts get every declared key" for reserved keys.
+- **Pinned safety settings:**
+  - a fingerprint of the gates, reservations, `alwaysAsk`, the gated scripts' file hashes, and the domains `net.fetch` may send key headers to;
+  - only an accepted import or update review sets it silently;
+  - any other change (an edit job, the chat agent, a dashboard write, an agent, your own editor) waits for one click on a card in the app before the affected gated items run, or before a new domain gets key headers.
+
+  **It puts back a click you removed in M5** ("parameter saves may change anything"), but only for gate-related changes, and only in the app. To reverse it: let changes reset the fingerprint silently.
+- **Dashboards can't approve money, publish, send or delete gates, in any run:**
+  - the dashboard's Approve opens the app's approval sheet, and the click there decides;
+  - `approval`-kind gates and step cards stay as M5 decided;
+  - no way round through the chat (a chat turn a dashboard message started can't approve such a gate) or `net.fetch`.
+
+  See Accepted risks: this narrows your M5 decision 5.
+- **Runs of one pipeline may overlap,** for row buttons on many rows, and later schedules beside gated runs.
+  - Undo is refused, with the reason, for a run that overlapped another.
+  - **The cost:** a run waiting at a gate overlaps every run that finishes meanwhile, so most gated runs lose file undo. Their records still revert.
+  - The logged alternative is a queue.
+
+  **This changes M5's overnight "one run at a time".**
+- **Runs record who started them** (`startedBy`: dashboard, chat, app or schedule), shown in History.
+- **Create must tailor:**
+  - `dashboard_check` renders every page on real data (or type-checks);
+  - Create's first submit is asked for at least one pipeline-specific page and its parameters;
+  - the default tier for Create is picked again after a rerun of M5's comparison.
+- **Test pipeline:** a synthetic SEO pipeline with a hand-written dashboard, and scripts and an MCP server that only reach a local fake sink.
+- **Budget:** about 100 prompts.
+- **Out of M5b:**
+  - importer support for several workflows;
+  - "Dashboard edits" as change records (M6);
+  - long-lived subagent sessions;
+  - a per-call MCP proxy.
 
 Decided overnight by the orchestrator (2026-11-25); **the user to confirm**:
 - **A new milestone, M5b "Flexible runs, scripts and tracked data",** runs after M5 and before M6, without renumbering (`build-plan.md`). It covers:
@@ -184,6 +261,13 @@ After M0 (2026-11-25):
 ## Accepted risks
 
 Risks accepted on purpose. Older ones stay under Decisions (M2's OpenCode shell keys, M3's MCP keys in one Claude session).
+
+**Narrowed overnight by the orchestrator in M5b (2026-11-26); the user to confirm or restore:**
+- **Your M5 decision 5 ("any message from a dashboard may approve") now covers only `approval`-kind gates and step permission and question cards.**
+  - A dashboard's Approve on a money, publish, send or delete gate opens the app's approval sheet, and your click there decides.
+  - A chat turn that a dashboard message started can't approve such a gate.
+  - **Why:** M5b's gates on subagents and scripts, reserved keys and pinned settings only hold if code can't approve those gates. A rule that differed by run kind would be confusing. The cost is one extra click.
+  - **To restore M5's rule:** let `runs.decide` from a dashboard decide every gate again.
 
 From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The user to re-confirm:**
 - **A dashboard can approve its own gates.** Any message from a dashboard may approve gates (money, publish, send, delete) and answer step cards, so an imported pipeline's dashboard code could approve its own. Each decision is recorded as coming from the dashboard.
@@ -593,3 +677,9 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - **Licence scan:** nothing new outside the allowed list. Only `lightningcss` (MPL-2.0, build-only), as since M1.
   - **Three generic public bhived lessons** (ids in `docs/milestones/M5.md`); the three M5 agent lessons were read in full and are generic.
   - No test process is left running.
+
+### 2026-11-26
+- **M5b started.**
+  - **Interview:** 15 decisions, answered overnight by the orchestrator, plus two later items: the key-leak routes M5's review found, and Create's tailoring after M5's tier test. See Decisions and Accepted risks.
+  - **Plan written** (`docs/milestones/M5b.md`): 8 tasks in three waves, in the main checkout. A messaging spike on all four agents runs beside the foundation, the records module and the UI.
+  - **Budget:** about 100 prompts.
