@@ -44,20 +44,20 @@ export function AgentActivity() {
 
   const count = items.length;
   const shown = count > 0;
+  // At zero it takes no room, so page titles keep the whole bar at the minimum window width.
+  if (!shown) return null;
 
   return (
-    <Popover open={open && shown} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
-          inert={!shown}
           aria-label={`${count} ${count === 1 ? 'agent' : 'agents'} working`}
           className={cn(
-            'pressable no-drag flex h-7 items-center gap-2 rounded-sm px-2 text-body text-fg-secondary tabular-nums transition-opacity duration-180 ease-out hover:bg-bg-muted hover:text-fg aria-expanded:bg-bg-emphasis aria-expanded:text-fg',
-            !shown && 'opacity-0',
+            'pressable no-drag flex h-7 items-center gap-2 rounded-sm px-2 text-body text-fg-secondary tabular-nums hover:bg-bg-muted hover:text-fg aria-expanded:bg-bg-emphasis aria-expanded:text-fg transition-opacity duration-180 ease-out starting:opacity-0',
           )}
         >
-          <StatusDot tone="running" pulse={shown} />
+          <StatusDot tone="running" pulse />
           {count} {count === 1 ? 'agent' : 'agents'} working
         </button>
       </PopoverTrigger>

@@ -1,0 +1,122 @@
+import type { GateState, RunInfo } from '@dashagent/types';
+import { Ban, Check } from 'lucide-react';
+import { useId, useState } from 'react';
+import { StatusDot } from '@/components/status-dot';
+import { Input } from '@/components/ui/input';
+import { LoadingButton } from '@/components/ui/spinner';
+import { call, errorMessage } from '@/lib/data';
+import { formatAgo } from '@/lib/intl';
+import { cn } from '@/lib/utils';
+import { describeEstimate, formatPrice, gateKindLabel } from './describe';
+
+/**
+ * A step waiting for approval before it starts: what it does, the price the pipeline declares for it, and the agent
+ * usage to expect. Approve runs the step; Reject ends the run, with the comment as the reason.
+ */
+export function GateCard({
+  run,
+  gate,
+  stepTitle,
+  flat = false,
+  onDecided,
+}: {
+  run: RunInfo;
+  gate: GateState;
+  stepTitle: string;
+  /** Inside another card (the chat's run card): no border of its own, because cards never nest. */
+  flat?: boolean;
+  onDecided?: (run: RunInfo) => void;
+}) {
+  const titleId = useId();
+  const commentId = useId();
+  const [comment, setComment] = useState('');
+  const [sending, setSending] = useState<'approve' | 'reject' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const decide = async (decision: 'approve' | 'reject') => {
+    setSending(decision);
+    setError(null);
+    try {
+      const text = comment.trim();
+      const next = await call('runs.decide', { runId: run.id, stepId: gate.stepId, decision, ...(text ? { comment: text } : {}) });
+      onDecided?.(next);
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setSending(null);
+    }
+  };
+
+  const title = gate.spec.label ?? `Run “${stepTitle}”`;
+
+  return (
+    <section
+      role="group"
+      aria-labelledby={titleId}
+      className={cn('appear min-w-0 select-text', flat ? 'border-t border-border pt-3' : 'rounded-md border border-border bg-bg p-4')}
+    >
+      <p className="flex items-center gap-2 text-caption text-fg-secondary">
+        <StatusDot tone="waiting" />
+        Waiting for your approval
+      </p>
+      <h3 id={titleId} className="mt-2 text-body font-medium text-fg [overflow-wrap:anywhere]">
+        {title}
+      </h3>
+      <p className="text-body text-fg-secondary [overflow-wrap:anywhere]">
+        {gateKindLabel(gate.spec.kind)}. {gate.spec.label ? `“${stepTitle}” starts once you approve.` : 'The step starts once you approve.'}
+      </p>
+
+      <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
+        <dt className="text-fg-tertiary">Paid action</dt>
+        <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{gate.spec.cost ? formatPrice(gate.spec.cost) : 'No price declared'}</dd>
+        <dt className="text-fg-tertiary">Agent usage</dt>
+        <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{describeEstimate(gate.estimate)}</dd>
+      </dl>
+
+      <div className="mt-3">
+        <label htmlFor={commentId} className="sr-only">
+          Comment, sent with your decision
+        </label>
+        <Input
+          id={commentId}
+          value={comment}
+          disabled={sending !== null}
+          maxLength={4000}
+          placeholder="Add a comment (optional)"
+          onChange={(event) => setComment(event.target.value)}
+        />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+        {error && (
+          <p role="alert" className="mr-auto min-w-0 flex-1 basis-full text-caption text-fg-secondary [overflow-wrap:anywhere]">
+            <StatusDot tone="failed" className="mr-2 inline-block align-middle" />
+            {error}
+          </p>
+        )}
+        <LoadingButton loading={sending === 'reject'} disabled={sending === 'approve'} onClick={() => void decide('reject')}>
+          Reject
+        </LoadingButton>
+        <LoadingButton variant="primary" loading={sending === 'approve'} disabled={sending === 'reject'} onClick={() => void decide('approve')}>
+          Approve
+        </LoadingButton>
+      </div>
+    </section>
+  );
+}
+
+/** A gate already answered, folded to one line under its step. */
+export function DecidedGate({ gate, now }: { gate: GateState; now: number }) {
+  const approved = gate.state === 'approved';
+  const Icon = approved ? Check : Ban;
+  return (
+    <p className="flex min-w-0 items-start gap-1.5 text-caption text-fg-secondary">
+      <Icon className="mt-px size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        <span className="text-fg">{approved ? 'Approved' : 'Rejected'}</span>
+        {gate.spec.label && ` · ${gate.spec.label}`}
+        {gate.spec.cost && ` · ${formatPrice(gate.spec.cost)}`}
+        {gate.decidedAt !== null && ` · ${formatAgo(Math.min(gate.decidedAt, now), now)}`}
+        {gate.comment && <span className="text-fg-tertiary"> · “{gate.comment}”</span>}
+      </span>
+    </p>
+  );
+}
