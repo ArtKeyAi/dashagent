@@ -2,6 +2,7 @@ import {
   checkInputs,
   DEFAULT_MAX_TURNS,
   defaultRunner,
+  gateFor,
   isAlwaysAsk,
   loadPipeline,
   ONE_STEP_ID,
@@ -401,16 +402,28 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     return Promise.all(runs.map((record) => info(record, pipeline)));
   }
 
-  async function estimate({ pipelineId }: { pipelineId: string }): Promise<StepEstimate[]> {
+  /**
+   * The expected cost of each step of a workflow's next run (the top-level steps when none is named). Script steps have
+   * no agent usage, only their declared price; a free workflow has no steps to estimate.
+   */
+  async function estimate({ pipelineId, workflow }: { pipelineId: string; workflow?: string }): Promise<StepEstimate[]> {
     const item = entry(pipelineId);
     const loaded = await loadPipeline(item.folder);
     if (!loaded.ok) throw new Error(`This pipeline can't run: ${problemText(loaded.problems)}`);
+    const pipeline = loaded.pipeline;
+    let steps = pipeline.steps;
+    if (workflow && workflow !== DEFAULT_WORKFLOW) {
+      const found = pipeline.workflows.find((candidate) => candidate.id === workflow);
+      if (!found) throw new Error(`This pipeline has no workflow "${workflow}".`);
+      if (found.kind === 'free') return [];
+      steps = found.steps;
+    }
     const agentId = item.settings.agentId ?? registry.defaultAgent();
-    return loaded.pipeline.steps.map((step) => ({
-      stepId: step.id,
-      estimate: view.estimateFor(loaded.pipeline, pipelineId, step.id, agentId),
-      price: step.gate?.cost ?? null,
-    }));
+    return steps.map((step) =>
+      step.script
+        ? { stepId: step.id, estimate: view.estimateFor(null, pipelineId, step.id, null), price: gateFor(pipeline, { kind: 'script', ref: step.script.ref })?.cost ?? null }
+        : { stepId: step.id, estimate: view.estimateFor(pipeline, pipelineId, step.id, agentId, steps), price: step.gate?.cost ?? null },
+    );
   }
 
   return {

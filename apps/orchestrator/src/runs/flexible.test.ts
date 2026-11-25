@@ -540,6 +540,17 @@ describe('reserved keys and MCP servers', () => {
   }, 60_000);
 });
 
+it('estimates the steps of the workflow asked for', async () => {
+  const { service, call, pipeline } = await open({ sessions: [] });
+  const estimate = (workflow?: string) => call<Array<{ stepId: string; estimate: { basis: string }; price: unknown }>>('runs.estimate', { pipelineId: pipeline.id, ...(workflow ? { workflow } : {}) });
+  expect((await estimate()).map((step) => step.stepId)).toEqual(['writer']);
+  expect((await estimate('release')).map((step) => step.stepId)).toEqual(['writer', 'publisher']);
+  expect(await estimate('ship')).toEqual([{ stepId: 'rank', estimate: expect.objectContaining({ basis: 'none' }), price: null }]);
+  expect(await estimate('grow')).toEqual([]);
+  await expect(estimate('nope')).rejects.toThrow('This pipeline has no workflow "nope".');
+  await service.closeAll();
+}, 60_000);
+
 describe('script steps and records', () => {
   it('a script step fills its args from the inputs and writes records that history shows', async () => {
     const script: Script = { sessions: [] };

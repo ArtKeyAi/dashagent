@@ -49,9 +49,10 @@ export function createRunView({
     }
   }
 
-  function estimateFor(pipeline: Pipeline | null, pipelineId: string, stepId: string, agentId: AgentId | null): CostEstimate {
+  /** An agent step's expected usage; `steps` is the workflow's (the top-level steps by default). A script step has none. */
+  function estimateFor(pipeline: Pipeline | null, pipelineId: string, stepId: string, agentId: AgentId | null, steps = pipeline?.steps): CostEstimate {
     const none: CostEstimate = { basis: 'none', runs: 0, costUsd: null, tokens: null, durationMs: null };
-    const step = pipeline?.steps.find((item) => item.id === stepId);
+    const step = steps?.find((item) => item.id === stepId && !item.script);
     const agent = pipeline?.agents.find((item) => item.name === step?.agent);
     if (!pipeline || !step || !agent || !agentId) return none;
     const model = tierModel(context.registry, agentId, step.tier);
@@ -111,6 +112,7 @@ export function createRunView({
       pipeline?.scripts.find((script) => script.name === agent)?.title ??
       agent;
     const messages = history.messagesOf(record);
+    const workflowSteps = pipeline?.workflows.find((workflow) => workflow.id === record.workflow)?.steps ?? pipeline?.steps;
     const changed = item ? await changedFiles(record, checkpointsOf(context.dataDir, item)) : [];
     const folder = item?.folder ?? null;
 
@@ -127,7 +129,7 @@ export function createRunView({
       startedAt: record.startedAt,
       endedAt: record.endedAt,
       steps: runSteps(record, done, view, title),
-      gates: record.gates.map((gate) => ({ ...gate, byDashboard: gate.byDashboard ?? false, estimate: estimateFor(pipeline, record.pipelineId, gate.stepId, record.agentId) })),
+      gates: record.gates.map((gate) => ({ ...gate, byDashboard: gate.byDashboard ?? false, estimate: estimateFor(pipeline, record.pipelineId, gate.stepId, record.agentId, workflowSteps) })),
       requests: view?.requests ?? [],
       usage: sumUsage(done.values()),
       outputs: runOutputs(declared, changed, (path) => folder !== null && existsSync(join(folder, path))),
