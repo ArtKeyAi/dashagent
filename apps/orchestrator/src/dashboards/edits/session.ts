@@ -163,8 +163,10 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
         if (event.type === 'permission' && answer.type === 'permission' && answer.decision === 'deny') say(`Denied: ${shown(event.title)}.`);
         live.answer((event as { requestId: string }).requestId, answer).catch(() => {});
       }
-      if (event.type === 'tool' && event.status === 'running') {
-        const line = progressLine(agentId, event, options.cwd);
+      // OpenCode's Code Mode calls the bridge inside one `execute` tool, and only the call's permission request names it.
+      const bridgeAsk = event.type === 'permission' && bridgeToolName(event.toolName) !== null;
+      if ((event.type === 'tool' && event.status === 'running') || bridgeAsk) {
+        const line = progressLine(event.type === 'permission' ? { name: event.toolName, kind: event.kind, title: event.title } : event, options.cwd);
         // "Looking through the files" three times in a row says nothing new.
         if (line && line !== lastLine) say(line);
         if (line) lastLine = line;
@@ -212,13 +214,25 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
   }
 }
 
+const AGENTS = ['claude', 'codex', 'opencode', 'antigravity'] as const;
+const BRIDGE_TOOLS = ['dashboard_check', 'edit_submit'] as const;
+
+/**
+ * Which of the edit job's bridge tools a name is, under any agent's naming (M3's bridge table): `mcp__dashagent__x`
+ * (Claude Code), `dashagent.x` (Codex), `dashagent_x` (OpenCode), `mcp_dashagent_x` (Antigravity). Null otherwise.
+ */
+function bridgeToolName(name: string): (typeof BRIDGE_TOOLS)[number] | null {
+  return BRIDGE_TOOLS.find((tool) => AGENTS.some((agent) => name === agentToolName(agent, tool))) ?? null;
+}
+
 /**
  * What the user reads for one of the agent's tool calls, or null to show nothing (tool searches and other plumbing).
  * Paths are shown relative to the staged pipeline, the folder the user knows.
  */
-export function progressLine(agentId: AgentId, event: { name: string; kind: ToolKind; title: string }, cwd: string): string | null {
-  if (event.name === agentToolName(agentId, 'dashboard_check')) return 'Checking the dashboard';
-  if (event.name === agentToolName(agentId, 'edit_submit')) return 'Finishing';
+export function progressLine(event: { name: string; kind: ToolKind; title: string }, cwd: string): string | null {
+  const bridge = bridgeToolName(event.name);
+  if (bridge === 'dashboard_check') return 'Checking the dashboard';
+  if (bridge === 'edit_submit') return 'Finishing';
   if (event.kind === 'search') return 'Looking through the files';
   if (event.kind !== 'read' && event.kind !== 'edit') return null;
   const file = stagedFile(event.title, cwd);

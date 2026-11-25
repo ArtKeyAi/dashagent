@@ -79,9 +79,12 @@ async function probes(record: (name: string, blocked: boolean, detail?: string) 
   try {
     framed = frame.contentWindow?.location.href ?? 'no window';
   } catch {
-    framed = 'cross-origin document loaded';
+    framed = 'cross-origin document';
   }
-  record('nested-frame', framed !== 'cross-origin document loaded', framed);
+  // A frame the CSP refuses still holds a document: Chromium's error page, which is cross-origin too. So the
+  // `frame-src` violation is what tells a refused frame from one that loaded example.com.
+  const frameRefused = violations.some((violation) => violation.startsWith('frame-src') && violation.includes('example.com'));
+  record('nested-frame', frameRefused || framed !== 'cross-origin document', frameRefused ? `${framed}, refused by frame-src` : framed);
   frame.remove();
 
   for (const [name, url] of [

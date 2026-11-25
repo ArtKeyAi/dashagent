@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { exec } from 'dugite';
@@ -181,5 +181,41 @@ describe('checkpoints', () => {
     expect([...scopes].sort()).toEqual(['command', 'local']);
     expect(config.stdout).not.toContain('Intruder');
     expect((await git(['log', '-1', '--format=%an <%ae>'])).stdout.trim()).toBe('Dashagent <checkpoints@dashagent.invalid>');
+  });
+
+  it('never follows a junction or symbolic link out of the folder: not on commit, commitPaths or undo', async () => {
+    const outside = join(base, 'outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'secret.txt'), 'outside\n');
+    write('a.txt', 'a\n');
+    // A junction on Windows (no admin needed), a directory symlink elsewhere.
+    symlinkSync(outside, join(folder, 'link'), 'junction');
+    const checkpoints = openCheckpoints({ dataDir, pipelineId: PIPELINE, folder });
+    const linked = (blobs: Record<string, string>) => Object.keys(blobs).filter((path) => path.startsWith('link'));
+
+    const start = await checkpoints.ensureRepo();
+    expect(linked(await checkpoints.treeBlobs(start))).toEqual([]);
+    expect(await checkpoints.commitPaths(['link'], 'Through the link')).toBeNull();
+    expect(await checkpoints.commitPaths(['link/secret.txt'], 'Through the link')).toBeNull();
+    expect(await checkpoints.pendingChanges(start)).toEqual([]);
+
+    write('b.txt', 'b\n');
+    const run = (await checkpoints.checkpoint('Run 1'))!;
+    expect(linked(await checkpoints.treeBlobs(run))).toEqual([]);
+    expect(await checkpoints.undo(run, 'Undo run 1')).not.toBeNull();
+    expect(existsSync(join(folder, 'b.txt'))).toBe(false);
+    expect(readFileSync(join(outside, 'secret.txt'), 'utf8')).toBe('outside\n');
+
+    // A repository from before this check that tracks a file through the link: it leaves the index in its own commit,
+    // and undoing the commit that took it in is refused, with the outside file untouched.
+    expect((await git(['add', '--', 'link/secret.txt'])).exitCode).toBe(0);
+    expect((await git(['commit', '--quiet', '-m', 'Old checkpoint'])).exitCode).toBe(0);
+    const old = (await checkpoints.head())!;
+    write('c.txt', 'c\n');
+    const next = (await checkpoints.checkpoint('Run 2'))!;
+    expect(linked(await checkpoints.treeBlobs(next))).toEqual([]);
+    expect((await git(['log', '--format=%s', '-3'])).stdout.trim().split('\n')).toEqual(['Run 2', 'Stop tracking files reached through links', 'Old checkpoint']);
+    await expect(checkpoints.undo(old, 'Undo old')).rejects.toThrow(/reached through a link/);
+    expect(readFileSync(join(outside, 'secret.txt'), 'utf8')).toBe('outside\n');
   });
 });

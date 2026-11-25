@@ -67,7 +67,8 @@ export function parameterValues(fields: InputField[], written: Record<string, un
 
 /**
  * `preferences.md` with these values written into its front matter (created when missing). Other front-matter keys
- * and the body stay as they are; a front matter that isn't a YAML map is replaced.
+ * and the body stay as they are; a front matter that isn't a YAML map is replaced. With nothing to hold (no
+ * parameters, no other keys), there is no front matter at all.
  */
 export function withParameterValues(text: string, values: InputValues): string {
   const bom = text.startsWith('﻿') ? '﻿' : '';
@@ -75,6 +76,7 @@ export function withParameterValues(text: string, values: InputValues): string {
   const parsed = yaml === null ? null : parseDocument(yaml);
   const doc = parsed && parsed.errors.length === 0 && (parsed.contents === null || isMap(parsed.contents)) ? parsed : new Document({});
   for (const [id, value] of Object.entries(values)) doc.set(id, value);
+  if (!isMap(doc.contents) || doc.contents.items.length === 0) return `${bom}${body}`;
   return `${bom}---\n${doc.toString()}---\n${body}`;
 }
 

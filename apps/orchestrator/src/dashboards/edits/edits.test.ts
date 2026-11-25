@@ -350,14 +350,18 @@ it('shows the agent’s tool calls as short plain lines, with paths from the sta
   const root = mkdtempSync(join(tmpdir(), 'dashagent-progress-'));
   mkdirSync(join(root, 'pipeline', 'dashboard'), { recursive: true });
   writeFileSync(join(root, 'pipeline', 'dashboard', 'App.tsx'), '');
-  const line = (name: string, kind: 'read' | 'edit' | 'search' | 'other', title: string) => progressLine('claude', { name, kind, title }, root);
+  const line = (name: string, kind: 'read' | 'edit' | 'search' | 'other', title: string) => progressLine({ name, kind, title }, root);
   expect(line('Read', 'read', './pipeline/dashboard/App.tsx')).toBe('Reading dashboard/App.tsx');
   expect(line('Read', 'read', join(root, 'AUTHORING.md'))).toBe('Reading the dashboard guide');
   expect(line('Read', 'read', './pipeline')).toBe('Looking through the files');
   expect(line('Glob', 'search', 'pipeline/**/*')).toBe('Looking through the files');
   expect(line('Write', 'edit', 'pipeline/dashboard/pages/Notes.tsx')).toBe('Editing dashboard/pages/Notes.tsx');
   expect(line('ToolSearch', 'other', 'select:mcp__dashagent__dashboard_check,mcp__dashagent__edit_submit')).toBeNull();
-  expect(line('mcp__dashagent__dashboard_check', 'other', 'mcp__dashagent__dashboard_check')).toBe('Checking the dashboard');
-  expect(line('mcp__dashagent__edit_submit', 'other', 'mcp__dashagent__edit_submit')).toBe('Finishing');
+  // The bridge tools under each agent's naming: Claude Code, Codex, OpenCode, Antigravity.
+  for (const prefix of ['mcp__dashagent__', 'dashagent.', 'dashagent_', 'mcp_dashagent_']) {
+    expect(line(`${prefix}dashboard_check`, 'other', '')).toBe('Checking the dashboard');
+    expect(line(`${prefix}edit_submit`, 'other', '')).toBe('Finishing');
+  }
+  expect(line('execute', 'other', 'await dashagent.dashboard_check()')).toBeNull();
   rmSync(root, { recursive: true, force: true });
 });

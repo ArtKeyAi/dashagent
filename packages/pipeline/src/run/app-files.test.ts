@@ -96,6 +96,10 @@ describe('parameter values in the front matter', () => {
     expect(updated).toContain('length: 1200');
     expect(updated).toContain('tone: Calm');
     expect(withParameterValues('---\n- not a map\n---\nx', { tone: 'Bold' })).toBe('---\ntone: Bold\n---\nx');
+    // No parameters: no front matter at all, not `{}`. A file that has one already still reads.
+    expect(withParameterValues(body, {})).toBe(body);
+    expect(withParameterValues(`---\n{}\n---\n${body}`, {})).toBe(body);
+    expect(splitFrontMatter(`---\n{}\n---\n${body}`).body).toBe(body);
   });
 });
 

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,6 +73,50 @@ export class UndoConflictError extends Error {
 
 /** Big or generated folders that checkpoints skip. */
 const EXCLUDE = ['node_modules/', '.venv/', '__pycache__/'];
+
+/** Past this many entries the link walk stops; pipeline folders are far smaller. */
+const LINK_WALK_LIMIT = 50_000;
+
+/**
+ * The symbolic links and junctions in a pipeline folder (Node reports a junction as a symbolic link), relative with
+ * forward slashes. Git for Windows follows a junction as if it were a folder, so without this a checkpoint would take
+ * in the files it points to, outside the folder, and an undo could write back through it. (A gap since M3's
+ * checkpoints; M5's hostile dashboard probe found it.) Links are never walked into.
+ */
+export function linksIn(folder: string): string[] {
+  const links: string[] = [];
+  const skip = new Set(['.git', ...EXCLUDE.map((entry) => entry.replace(/\/$/, ''))]);
+  const queue = [''];
+  let seen = 0;
+  while (queue.length > 0 && seen < LINK_WALK_LIMIT) {
+    const dir = queue.shift()!;
+    let names: string[];
+    try {
+      names = readdirSync(join(folder, dir));
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      seen += 1;
+      const path = dir ? `${dir}/${name}` : name;
+      let stats;
+      try {
+        stats = lstatSync(join(folder, path));
+      } catch {
+        continue;
+      }
+      if (stats.isSymbolicLink()) links.push(path);
+      else if (stats.isDirectory() && !skip.has(name)) queue.push(path);
+    }
+  }
+  return links;
+}
+
+/** Whether a path (relative, forward slashes) is a link or goes through one. */
+const throughLink = (path: string, links: string[]) => links.some((link) => path === link || path.startsWith(`${link}/`));
+
+/** Pathspecs that keep git out of every link. */
+const excludeLinks = (links: string[]) => links.map((link) => `:(exclude,literal)${link}`);
 
 /** Files are stored byte for byte, whatever the folder's own `.gitattributes` say, so undo restores exact bytes. */
 const ATTRIBUTES = '* -text -filter -ident -working-tree-encoding';
@@ -187,8 +231,25 @@ export function openCheckpoints(options: { dataDir: string; pipelineId: string; 
     return result.exitCode === 0 ? result.stdout.trim() : null;
   }
 
+  /**
+   * The folder's links, after making sure none of them is tracked. A repository from before this check may track files
+   * reached through one; they leave the index in a commit of their own (the files themselves stay), so no run's or
+   * edit's commit carries them and an undo can't bring them back through the link.
+   */
+  async function guardLinks(): Promise<string[]> {
+    const links = linksIn(folder);
+    if (links.length === 0) return links;
+    const tracked = splitZ((await git(['ls-files', '-z', '--', ...links.map((link) => `:(literal)${link}`)])).stdout);
+    if (tracked.length === 0) return links;
+    // Only these leave the index (the files stay), and only they go in this commit: the index matches HEAD otherwise.
+    await git(['rm', '-q', '--cached', '--', ...tracked.map((path) => `:(literal)${path}`)]);
+    await git(['commit', '--quiet', '--no-verify', '--no-gpg-sign', '-m', 'Stop tracking files reached through links']);
+    return links;
+  }
+
   async function commitAll(message: string, allowEmpty = false): Promise<string | null> {
-    await git(['add', '--all']);
+    const links = await guardLinks();
+    await git(['add', '--all', '--', '.', ...excludeLinks(links)]);
     const staged = await git(['diff', '--cached', '--quiet'], [0, 1]);
     if (staged.exitCode === 0 && !allowEmpty) return null;
     await git(['commit', '--quiet', '--no-verify', '--no-gpg-sign', ...(allowEmpty ? ['--allow-empty'] : []), '-m', message]);
@@ -213,7 +274,17 @@ export function openCheckpoints(options: { dataDir: string; pipelineId: string; 
     return (await head()) ?? ((await commitAll('Start', true)) as string);
   }
 
+  /** Refuses to revert a commit whose files go through a link: git would write outside the folder. */
+  async function refuseThroughLinks(commit: string): Promise<void> {
+    const links = await guardLinks();
+    if (links.length === 0) return;
+    const paths = splitZ((await git(['diff-tree', '-r', '--name-only', '-z', '--no-commit-id', '--root', commit])).stdout);
+    const through = paths.filter((path) => throughLink(path, links));
+    if (through.length > 0) throw new Error(`Can't undo: ${through.join(', ')} ${through.length === 1 ? 'is' : 'are'} reached through a link that leads outside the pipeline folder.`);
+  }
+
   async function undo(commit: string, message: string): Promise<string | null> {
+    await refuseThroughLinks(commit);
     await commitAll('Changes before undo');
     const revert = await git(['revert', '--no-commit', commit], [0, 1]);
     if (revert.exitCode !== 0) {
@@ -230,8 +301,11 @@ export function openCheckpoints(options: { dataDir: string; pipelineId: string; 
   // Every commit stages with `add --all`, so the index always matches HEAD between commits: staging a few paths and
   // committing the index commits just those paths.
   async function commitPaths(paths: string[], message: string): Promise<string | null> {
-    if (paths.length === 0) return null;
-    await git(['add', '--all', '--', ...paths]);
+    const links = await guardLinks();
+    // A path that is a link, or goes through one, is dropped; links inside a given folder are left out.
+    const kept = paths.filter((path) => !throughLink(path.replaceAll('\\', '/').replace(/\/+$/, ''), links));
+    if (kept.length === 0) return null;
+    await git(['add', '--all', '--', ...kept, ...excludeLinks(links)]);
     const staged = await git(['diff', '--cached', '--quiet'], [0, 1]);
     if (staged.exitCode === 0) return null;
     await git(['commit', '--quiet', '--no-verify', '--no-gpg-sign', '-m', message]);
@@ -239,6 +313,7 @@ export function openCheckpoints(options: { dataDir: string; pipelineId: string; 
   }
 
   async function undoChange(commit: string, message: string): Promise<string | null> {
+    await refuseThroughLinks(commit);
     // With --no-commit the index may differ from HEAD; git refuses (exit 128) when a pending edit touches the same file.
     const revert = await git(['revert', '--no-commit', commit], [0, 1, 128]);
     if (revert.exitCode !== 0) {
@@ -288,7 +363,8 @@ export function openCheckpoints(options: { dataDir: string; pipelineId: string; 
           changes.set(file.path, file.change);
         }
         // New files git doesn't track yet. One that `since` had and a later commit deleted shows up both ways.
-        for (const path of splitZ((await git(['ls-files', '-z', '--others', '--exclude-standard'])).stdout)) {
+        const links = linksIn(folder);
+        for (const path of splitZ((await git(['ls-files', '-z', '--others', '--exclude-standard', '--', '.', ...excludeLinks(links)])).stdout)) {
           changes.set(path, changes.get(path) === 'deleted' ? 'modified' : 'added');
         }
         return [...changes]
