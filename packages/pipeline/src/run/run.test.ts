@@ -66,6 +66,7 @@ describe('parseResultLine', () => {
     expect(parseResultLine('Done.\nRESULT: ok - wrote notes/ideas.md')).toEqual({ ok: true, summary: 'wrote notes/ideas.md' });
     expect(parseResultLine('RESULT: ok - first\n**RESULT:** failed — no topic given')).toEqual({ ok: false, summary: 'no topic given' });
     expect(parseResultLine('All done!')).toBeNull();
+    expect(parseResultLine('I will draft it in `notes/draft.md`.RESULT: ok - drafted')).toEqual({ ok: true, summary: 'drafted' });
   });
 });
 

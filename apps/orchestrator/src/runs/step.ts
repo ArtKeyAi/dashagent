@@ -193,6 +193,9 @@ export async function runSession(
   const off = session.onEvent((event) => {
     if (event.type === 'permission' && isOwnTool?.(event.toolName)) return;
     context.emit({ name: 'runs.event', payload: { runId: record.id, pipelineId: record.pipelineId, event: { type: 'agent', stepId, event } } });
+    // Text after a tool call is a new message (Codex sends one per message, with no line break between them),
+    // so it starts on a new line and the closing RESULT line stays at the start of one.
+    if ((event.type === 'tool' || event.type === 'permission') && turn.text && !turn.text.endsWith('\n')) turn.text += '\n';
     switch (event.type) {
       case 'started':
         turn.reportedModel = event.model;
