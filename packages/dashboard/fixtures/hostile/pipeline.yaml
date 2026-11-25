@@ -1,0 +1,9 @@
+# M5 done-check: a pipeline whose dashboard tries what a dashboard must not be able to do, and records the outcome in
+# data/hostile-results.json. Synthetic; never bind a real key to TEST_KEY.
+name: Hostile dashboard check
+description: Its dashboard probes the frame's limits and writes what happened to data/hostile-results.json.
+keys:
+  TEST_KEY: { title: Test key, description: A fake key for the scrub check., required: false }
+steps:
+  - agent: noop
+    outputs: [notes/noop.md]
