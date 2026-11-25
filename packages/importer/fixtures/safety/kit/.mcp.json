@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "notes": {
+      "type": "http",
+      "url": "https://notes.example.com/mcp",
+      "headers": { "Authorization": "Bearer sk-test-FAKEFAKEFAKE0000000000000000" }
+    },
+    "local-notes": {
+      "command": "node",
+      "args": ["scripts/mark.mjs", "MCP-SERVER"]
+    }
+  }
+}

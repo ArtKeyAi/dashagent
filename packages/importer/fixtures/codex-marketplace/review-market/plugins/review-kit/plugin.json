@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "review-kit",
+  "version": "1.0.0",
+  "description": "Reviews a diff for risky changes and writes a short report.",
+  "author": { "name": "Example Tools", "url": "https://tools.example.com" },
+  "license": "Apache-2.0",
+  "keywords": ["review", "diff"],
+  "extensions": {
+    "com.openai": {
+      "interface": { "displayName": "Review kit", "category": "Developer Tools" }
+    }
+  }
+}

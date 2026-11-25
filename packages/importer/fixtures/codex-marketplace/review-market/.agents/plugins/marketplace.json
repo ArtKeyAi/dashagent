@@ -1,0 +1,28 @@
+{
+  "name": "review-market",
+  "interface": { "displayName": "Review tools" },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": { "source": "local", "path": "./plugins/review-kit" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_USE" },
+      "category": "Developer Tools"
+    },
+    {
+      "name": "message-board",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/openai/codex.git",
+        "path": "codex-rs/message-board-mcp/plugin",
+        "sha": "9f3cb259535c72de6960cc837ac705a780c62995"
+      },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    },
+    {
+      "name": "npm-review",
+      "source": { "source": "npm", "package": "@example/npm-review", "version": "1.0.0" },
+      "category": "Developer Tools"
+    }
+  ]
+}

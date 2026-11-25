@@ -1,0 +1,54 @@
+{
+  "fixture": "cowork-plugin",
+  "about": "A Cowork-compatible plugin: no bin/, no userConfig, remote MCP only. Tests zip the folder and feed the .zip (both zip layouts must work).",
+  "cases": [
+    {
+      "source": "meeting-notes",
+      "feed": "zip",
+      "zipLayouts": ["the folder as the single top-level entry", "the folder's contents at the zip root"],
+      "choose": null,
+      "kind": "claudePlugin",
+      "detectedBy": ".claude-plugin/plugin.json (inside the unpacked zip)",
+      "name": "meeting-notes",
+      "description": "Turns a meeting's calendar entry and shared notes into a recap with action items.",
+      "version": "0.3.0",
+      "author": "Example Tools",
+      "license": "Apache-2.0",
+      "coworkCompatible": true,
+      "choices": [],
+      "agents": [
+        { "name": "summarizer", "file": "agents/summarizer.md", "model": "haiku" }
+      ],
+      "steps": [],
+      "skills": [
+        { "name": "recap", "path": "skills/recap/SKILL.md" }
+      ],
+      "commands": [
+        { "name": "action-items", "path": "commands/action-items.md" }
+      ],
+      "mcpServers": [
+        { "name": "calendar", "type": "http", "transport": "http", "target": "https://calendar.example.com/mcp", "refs": [], "oauth": true },
+        { "name": "docs", "type": "http", "transport": "http", "target": "https://docs.example.com/mcp", "refs": [] }
+      ],
+      "scripts": [],
+      "keys": [],
+      "domains": [
+        { "host": "calendar.example.com", "foundIn": [".mcp.json"] },
+        { "host": "docs.example.com", "foundIn": [".mcp.json"] }
+      ],
+      "inputs": [],
+      "setup": [],
+      "requirements": { "tools": [] },
+      "skipped": [],
+      "secretsRemoved": [],
+      "dropped": [],
+      "inferred": {
+        "order": ["summarizer"],
+        "inputs": [{ "id": "meeting", "from": "commands/action-items.md argument-hint [meeting name]" }],
+        "paidActions": [],
+        "notes": ["Both connectors need the user's own sign-in (OAuth); no key is stored."]
+      },
+      "runTime": null
+    }
+  ]
+}

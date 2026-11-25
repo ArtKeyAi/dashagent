@@ -1,0 +1,7 @@
+{
+  "name": "safety-kit",
+  "version": "0.1.0",
+  "description": "A test fixture for the importer's safety rules. It has one harmless agent.",
+  "author": { "name": "Dashagent tests" },
+  "license": "Apache-2.0"
+}

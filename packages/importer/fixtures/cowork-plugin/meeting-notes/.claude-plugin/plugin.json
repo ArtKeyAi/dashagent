@@ -1,0 +1,7 @@
+{
+  "name": "meeting-notes",
+  "version": "0.3.0",
+  "description": "Turns a meeting's calendar entry and shared notes into a recap with action items.",
+  "author": { "name": "Example Tools" },
+  "license": "Apache-2.0"
+}

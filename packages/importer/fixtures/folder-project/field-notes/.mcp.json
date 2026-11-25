@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "library": {
+      "type": "http",
+      "url": "https://library.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${LIBRARY_API_KEY}" }
+    }
+  }
+}

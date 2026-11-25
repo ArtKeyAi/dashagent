@@ -1,0 +1,55 @@
+# A synthetic pipeline in the M3 format plus every M4 key. It imports without the agent.
+name: Tea notes
+description: Researches a tea, drafts a short post and publishes it after approval.
+version: 1.0.0
+author: Example Tools
+license: MIT
+minTier: fast
+runner: steps
+inputs:
+  topic:
+    type: text
+    title: Topic
+    description: The tea to write about.
+    default: Green tea
+    required: true
+steps:
+  - agent: research
+    outputs: [notes/research.md]
+  - agent: draft
+    tier: fast
+    outputs: [notes/draft.md]
+  - agent: publish
+    gate:
+      kind: publish
+      label: Publish the post
+      cost: { amount: 0.05, currency: USD, per: post }
+    outputs: [notes/published.md]
+keys:
+  BLOG_API_KEY:
+    title: Blog API key
+    description: Used by the publish step to post to the blog.
+    required: true
+domains:
+  - host: api.blog.example.com
+    why: Publishing the post
+  - search.example.com
+requirements:
+  tools: [node]
+  gpu: none
+  notes: Needs a blog account.
+paidActions:
+  - label: Publish the post
+    kind: publish
+    cost: { amount: 0.05, currency: USD, per: post }
+    step: publish
+setup:
+  blog_name:
+    type: text
+    title: Blog name
+    required: true
+  tone:
+    type: choice
+    title: Tone
+    options: [Formal, Friendly]
+    default: Friendly

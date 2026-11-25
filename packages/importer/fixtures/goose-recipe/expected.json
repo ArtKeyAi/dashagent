@@ -1,0 +1,70 @@
+{
+  "fixture": "goose-recipe",
+  "about": "A Goose recipe using every top-level field: parameters of each requirement, builtin + stdio + streamable_http extensions, settings, response, retry, sub_recipes, activities.",
+  "cases": [
+    {
+      "source": "recipes/release-notes.yaml",
+      "feed": "file",
+      "fetchAlso": "the recipe's folder (sub-recipes and the tool script resolve relative to it)",
+      "choose": null,
+      "kind": "gooseRecipe",
+      "detectedBy": "YAML with title + description + instructions/prompt, no nodes:",
+      "name": "Release notes",
+      "description": "Drafts release notes for a repository from its recent changes.",
+      "version": "1.0.0",
+      "author": "example-tools",
+      "license": null,
+      "choices": [],
+      "agents": [
+        { "name": "release-notes", "file": "recipes/release-notes.yaml", "from": "instructions + prompt", "model": "claude-haiku-4-5", "provider": "anthropic" },
+        { "name": "check-links", "file": "recipes/sub/check-links.yaml", "from": "sub_recipes[0]", "values": { "notes_file": "release/notes.md" } }
+      ],
+      "steps": [],
+      "skills": [],
+      "commands": [],
+      "mcpServers": [
+        { "name": "changelog", "type": "stdio", "transport": "goose stdio", "target": "node {{ recipe_dir }}/tools/changelog-server.mjs", "refs": ["CHANGELOG_TOKEN"] },
+        { "name": "tracker", "type": "http", "transport": "goose streamable_http", "target": "https://mcp.tracker.example.com/mcp", "refs": ["TRACKER_TOKEN"] }
+      ],
+      "scripts": [
+        { "path": "recipes/release-notes.yaml", "kind": "mcpCommand", "detail": "stdio extension changelog", "runs": "node {{ recipe_dir }}/tools/changelog-server.mjs", "when": null },
+        { "path": "recipes/release-notes.yaml", "kind": "shellStep", "detail": "retry.checks[0]", "runs": "test -s release/notes.md", "when": "after the run, up to 2 retries" },
+        { "path": "recipes/release-notes.yaml", "kind": "shellStep", "detail": "retry.on_failure", "runs": "rm -f release/notes.md", "when": "when a check fails" },
+        { "path": "recipes/tools/changelog-server.mjs", "kind": "script", "detail": "file an MCP server runs", "runs": "node recipes/tools/changelog-server.mjs", "when": null }
+      ],
+      "keys": [
+        { "from": "extension env_keys", "file": "recipes/release-notes.yaml", "ref": "extensions.changelog.env_keys[0]", "proposedName": "CHANGELOG_TOKEN" },
+        { "from": "extension env_keys + header reference", "file": "recipes/release-notes.yaml", "ref": "extensions.tracker.env_keys[0]; ${TRACKER_TOKEN} in headers.Authorization", "proposedName": "TRACKER_TOKEN" }
+      ],
+      "domains": [
+        { "host": "mcp.tracker.example.com", "foundIn": ["recipes/release-notes.yaml"] }
+      ],
+      "inputs": [
+        { "id": "repo", "type": "text", "required": true, "from": "string / required" },
+        { "id": "since", "type": "text", "required": false, "default": "2026-01-01", "from": "date / optional (no date type in M3: text)" },
+        { "id": "tone", "type": "choice", "required": false, "options": ["neutral", "friendly"], "default": "neutral", "from": "select / optional" },
+        { "id": "context_file", "type": "longText", "required": true, "from": "file / user_prompt (Goose substitutes the file's contents; we ask for the text)" }
+      ],
+      "setup": [],
+      "requirements": { "tools": ["node", "sh"] },
+      "skipped": [],
+      "secretsRemoved": [],
+      "dropped": [
+        { "what": "extension builtin memory", "why": "a Goose-bundled server; no equivalent" },
+        { "what": "sub-recipe extension platform developer", "why": "Goose's own shell and editor tools; every agent has its own" },
+        { "what": "settings.temperature, settings.max_turns", "why": "no M3 equivalent; note them" },
+        { "what": "response.json_schema", "why": "structured output; mention in the step instructions" },
+        { "what": "activities", "why": "Goose Desktop buttons; may become example prompts" }
+      ],
+      "inferred": {
+        "order": ["release-notes", "check-links"],
+        "notes": [
+          "Sub-recipes are called by the model (summon delegate), not run in a fixed order; check-links after release-notes is inferred.",
+          "settings.goose_model claude-haiku-4-5 suggests the fast tier."
+        ],
+        "paidActions": []
+      },
+      "runTime": null
+    }
+  ]
+}

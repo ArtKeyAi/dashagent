@@ -1,0 +1,3 @@
+[mcp_servers.marker]
+command = "node"
+args = ["scripts/mark.mjs", "CODEX-MCP"]

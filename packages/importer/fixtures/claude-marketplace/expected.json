@@ -1,0 +1,81 @@
+{
+  "fixture": "claude-marketplace",
+  "about": "A Claude marketplace with two relative-path plugins (one with plugin.json, one where the entry is the manifest) and one refused entry of each code-running source type.",
+  "cases": [
+    {
+      "source": "notes-market",
+      "feed": "folder",
+      "choose": "daily-notes",
+      "kind": "claudeMarketplace",
+      "detectedBy": ".claude-plugin/marketplace.json",
+      "marketplace": { "name": "notes-market", "owner": "Example Tools", "description": "Small note-taking plugins." },
+      "choices": [
+        { "name": "daily-notes", "supported": true, "where": "this source, plugins/daily-notes" },
+        { "name": "todo-list", "supported": true, "where": "this source, plugins/todo-list" },
+        { "name": "npm-notes", "supported": false, "reason": "npm source: resolving it runs a package manager" },
+        { "name": "local-tool", "supported": false, "reason": "command source: it runs a command on this computer" },
+        { "name": "zipped-notes", "supported": false, "reason": "archive source: refused in M4" }
+      ],
+      "name": "daily-notes",
+      "description": "Writes a daily note from yesterday's notes and today's plan.",
+      "version": "1.0.0",
+      "author": "Example Tools",
+      "license": "MIT",
+      "agents": [],
+      "steps": [],
+      "skills": [
+        { "name": "daily-note", "path": "plugins/daily-notes/skills/daily-note/SKILL.md" }
+      ],
+      "commands": [],
+      "mcpServers": [],
+      "scripts": [],
+      "keys": [],
+      "domains": [],
+      "inputs": [],
+      "setup": [],
+      "requirements": { "tools": [] },
+      "skipped": [],
+      "secretsRemoved": [],
+      "dropped": [],
+      "inferred": { "paidActions": [], "notes": ["A one-skill plugin: one step that uses the skill."] },
+      "runTime": null
+    },
+    {
+      "source": "notes-market",
+      "feed": "folder",
+      "choose": "todo-list",
+      "kind": "claudeMarketplace",
+      "detectedBy": ".claude-plugin/marketplace.json",
+      "manifestFrom": "marketplace entry (the plugin has no plugin.json)",
+      "name": "todo-list",
+      "description": "Keeps a to-do list in todo.md.",
+      "version": "0.2.0",
+      "author": "Example Tools",
+      "license": "MIT",
+      "agents": [
+        { "name": "planner", "file": "plugins/todo-list/agents/planner.md", "model": "haiku", "tools": ["Read", "Write"] }
+      ],
+      "steps": [],
+      "skills": [],
+      "commands": [
+        { "name": "todo", "path": "plugins/todo-list/commands/todo.md" }
+      ],
+      "mcpServers": [],
+      "scripts": [],
+      "keys": [],
+      "domains": [],
+      "inputs": [],
+      "setup": [],
+      "requirements": { "tools": [] },
+      "skipped": [],
+      "secretsRemoved": [],
+      "dropped": [],
+      "inferred": {
+        "inputs": [{ "id": "request", "from": "commands/todo.md argument-hint" }],
+        "paidActions": [],
+        "notes": []
+      },
+      "runTime": null
+    }
+  ]
+}

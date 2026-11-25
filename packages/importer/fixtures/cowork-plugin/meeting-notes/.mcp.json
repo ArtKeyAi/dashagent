@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "calendar": {
+      "type": "http",
+      "url": "https://calendar.example.com/mcp",
+      "oauth": { "clientId": "example-client", "callbackPort": 3119 }
+    },
+    "docs": {
+      "type": "http",
+      "url": "https://docs.example.com/mcp"
+    }
+  }
+}

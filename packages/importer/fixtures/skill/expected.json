@@ -1,0 +1,57 @@
+{
+  "fixture": "skill",
+  "about": "A single skill in the Agent Skills format (spec frontmatter only), with scripts/, references/ and assets/. Fed as the folder and as the SKILL.md file.",
+  "cases": [
+    {
+      "source": "word-count",
+      "feed": "folder",
+      "choose": null,
+      "kind": "skill",
+      "detectedBy": "SKILL.md at the root",
+      "name": "word-count",
+      "description": "Counts words in a Markdown file and flags sections over a length limit. Use when asked how long a draft is or whether it fits a limit.",
+      "version": "1.0",
+      "versionFrom": "metadata.version",
+      "author": null,
+      "license": "Apache-2.0",
+      "compatibility": "Needs Python 3.10 or later.",
+      "allowedTools": ["Read", "Bash(python:*)"],
+      "choices": [],
+      "agents": [],
+      "steps": [],
+      "skills": [
+        { "name": "word-count", "path": "SKILL.md", "files": ["scripts/count.py", "references/limits.md", "assets/report.md"] }
+      ],
+      "commands": [],
+      "mcpServers": [],
+      "scripts": [
+        { "path": "scripts/count.py", "kind": "script", "detail": "skill script", "runs": "python scripts/count.py <file>", "when": null }
+      ],
+      "keys": [],
+      "domains": [],
+      "inputs": [],
+      "setup": [],
+      "requirements": { "tools": ["python"] },
+      "skipped": [],
+      "secretsRemoved": [],
+      "dropped": [],
+      "inferred": {
+        "order": ["one step that uses the skill"],
+        "inputs": [{ "id": "file", "from": "SKILL.md: 'a Markdown file'" }],
+        "paidActions": [],
+        "notes": []
+      },
+      "runTime": null
+    },
+    {
+      "source": "word-count/SKILL.md",
+      "feed": "file",
+      "choose": null,
+      "kind": "skill",
+      "detectedBy": "a SKILL.md file; its parent folder is the skill",
+      "name": "word-count",
+      "sameAsCase": 0,
+      "notes": ["Fed as a single file, the importer reads the parent folder so scripts/, references/ and assets/ come along."]
+    }
+  ]
+}

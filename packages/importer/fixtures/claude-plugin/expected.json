@@ -1,0 +1,67 @@
+{
+  "fixture": "claude-plugin",
+  "about": "A Claude Code plugin using Claude-Code-only parts: userConfig, network.hosts, dependencies, bin/, a hook and a stdio MCP server.",
+  "cases": [
+    {
+      "source": "changelog-kit",
+      "feed": "folder",
+      "choose": null,
+      "kind": "claudePlugin",
+      "detectedBy": ".claude-plugin/plugin.json",
+      "name": "changelog-kit",
+      "displayName": "Changelog kit",
+      "description": "Drafts a changelog from recent commits and checks it against the house style.",
+      "version": "1.2.0",
+      "author": "Example Tools",
+      "license": "MIT",
+      "coworkCompatible": false,
+      "choices": [],
+      "agents": [
+        { "name": "drafter", "file": "agents/drafter.md", "model": "haiku", "tools": ["Read", "Write", "Bash"] },
+        { "name": "checker", "file": "agents/checker.md", "model": "sonnet", "tools": ["Read", "Grep"], "maxTurns": 5 }
+      ],
+      "steps": [],
+      "skills": [
+        { "name": "house-style", "path": "skills/house-style/SKILL.md" }
+      ],
+      "commands": [
+        { "name": "changelog", "path": "commands/changelog.md" }
+      ],
+      "mcpServers": [
+        { "name": "tracker", "type": "http", "transport": "http", "target": "https://api.tracker.example.com/mcp", "refs": ["user_config.tracker_token"] },
+        { "name": "notes", "type": "stdio", "transport": "stdio", "target": "node ${CLAUDE_PLUGIN_ROOT}/scripts/notes-server.mjs", "refs": ["CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA"] }
+      ],
+      "scripts": [
+        { "path": "hooks/hooks.json", "kind": "hook", "detail": "plugin hook (command)", "runs": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hello.mjs\"", "when": "SessionStart" },
+        { "path": "bin/cl-version", "kind": "bin", "detail": "on the Bash tool's PATH while enabled", "runs": "cl-version", "when": null },
+        { "path": ".mcp.json", "kind": "mcpCommand", "detail": "stdio MCP server notes", "runs": "node ${CLAUDE_PLUGIN_ROOT}/scripts/notes-server.mjs", "when": null },
+        { "path": "scripts/hello.mjs", "kind": "script", "detail": "file a hook runs", "runs": "node scripts/hello.mjs", "when": null },
+        { "path": "scripts/notes-server.mjs", "kind": "script", "detail": "file an MCP server runs", "runs": "node scripts/notes-server.mjs", "when": null },
+        { "path": "skills/house-style/scripts/check-headings.mjs", "kind": "script", "detail": "skill script", "runs": "node ${CLAUDE_SKILL_DIR}/scripts/check-headings.mjs CHANGELOG.md", "when": null }
+      ],
+      "keys": [
+        { "from": "userConfig (sensitive)", "file": ".claude-plugin/plugin.json", "ref": "userConfig.tracker_token", "required": true, "proposedName": "TRACKER_TOKEN" }
+      ],
+      "domains": [
+        { "host": "api.tracker.example.com", "foundIn": [".claude-plugin/plugin.json network.hosts", ".mcp.json"] }
+      ],
+      "inputs": [],
+      "setup": [
+        { "id": "style", "type": "choice", "title": "Style", "options": ["keep-a-changelog", "plain"], "default": "keep-a-changelog", "from": "userConfig.style" }
+      ],
+      "requirements": { "tools": ["node", "git"], "plugins": ["git-helpers"] },
+      "skipped": [],
+      "secretsRemoved": [],
+      "dropped": [
+        { "what": "dependencies: git-helpers", "why": "another plugin; can't be resolved from this source (list as a requirement)" }
+      ],
+      "inferred": {
+        "order": ["drafter", "checker"],
+        "inputs": [{ "id": "version", "from": "commands/changelog.md argument-hint [version]" }],
+        "paidActions": [],
+        "notes": ["${user_config.style} in commands/changelog.md becomes the setup value 'style'."]
+      },
+      "runTime": null
+    }
+  ]
+}

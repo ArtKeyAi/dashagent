@@ -1,0 +1,54 @@
+name: release-announcement
+description: Summarises recent commits, drafts an announcement and posts it to a webhook after approval.
+provider: claude
+model: medium
+inputs:
+  channel:
+    required: true
+    description: Where the announcement goes, such as the releases channel.
+  count:
+    required: false
+    default: "20"
+    description: How many commits to read.
+
+nodes:
+  - id: collect
+    bash: |
+      git log --oneline -n "$INPUTS_COUNT"
+    timeout: 30000
+
+  - id: summarize
+    depends_on: [collect]
+    command: summarize-changes
+    model: small
+
+  - id: draft
+    depends_on: [summarize]
+    prompt: |
+      Write a short release announcement for $INPUTS.channel from this summary:
+      $summarize.output
+      Return only the announcement text. Do not post it.
+    output_format:
+      type: object
+      properties:
+        post:
+          type: string
+      required: [post]
+      additionalProperties: false
+
+  - id: review
+    depends_on: [draft]
+    wait:
+      form: approval
+      attention: |
+        Post this announcement to $INPUTS.channel?
+        $draft.output.post
+
+  - id: publish
+    depends_on: [review]
+    when: "$review.output.decision == 'approve'"
+    bash: |
+      post=$draft.output.post
+      curl -fsS -X POST https://hooks.example.com/announce \
+        -H "Authorization: Bearer $ANNOUNCE_TOKEN" \
+        --data-urlencode "text=$post"

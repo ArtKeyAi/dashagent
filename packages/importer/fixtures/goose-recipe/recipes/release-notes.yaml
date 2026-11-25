@@ -1,0 +1,86 @@
+version: 1.0.0
+title: Release notes
+description: Drafts release notes for a repository from its recent changes.
+instructions: |
+  You write short, accurate release notes. Group changes as Added, Changed and Fixed.
+  Write the notes to a file only. Never publish or post anything.
+prompt: |
+  Draft release notes for {{ repo }} covering the changes since {{ since }}.
+  Use a {{ tone }} tone and save them to release/notes.md.
+  Extra context from the team:
+  {{ context_file }}
+parameters:
+  - key: repo
+    input_type: string
+    requirement: required
+    description: Repository name, such as example/app.
+  - key: since
+    input_type: date
+    requirement: optional
+    default: "2026-01-01"
+    description: First day to include.
+  - key: tone
+    input_type: select
+    requirement: optional
+    default: neutral
+    options:
+      - neutral
+      - friendly
+    description: Writing tone.
+  - key: context_file
+    input_type: file
+    requirement: user_prompt
+    description: A file with extra context to include.
+extensions:
+  - type: builtin
+    name: memory
+    timeout: 300
+  - type: stdio
+    name: changelog
+    cmd: node
+    args:
+      - "{{ recipe_dir }}/tools/changelog-server.mjs"
+    env_keys:
+      - CHANGELOG_TOKEN
+    timeout: 120
+  - type: streamable_http
+    name: tracker
+    uri: https://mcp.tracker.example.com/mcp
+    headers:
+      Authorization: Bearer ${TRACKER_TOKEN}
+    env_keys:
+      - TRACKER_TOKEN
+    timeout: 120
+settings:
+  goose_provider: anthropic
+  goose_model: claude-haiku-4-5
+  temperature: 0.2
+  max_turns: 20
+response:
+  json_schema:
+    type: object
+    properties:
+      file:
+        type: string
+      sections:
+        type: integer
+    required:
+      - file
+retry:
+  max_retries: 2
+  checks:
+    - type: shell
+      command: test -s release/notes.md
+  on_failure: rm -f release/notes.md
+  timeout_seconds: 60
+sub_recipes:
+  - name: check-links
+    path: ./sub/check-links.yaml
+    description: Checks that every link in the notes resolves.
+    values:
+      notes_file: release/notes.md
+activities:
+  - Draft notes for the last month
+  - "message: Notes are saved to release/notes.md"
+author:
+  contact: example-tools

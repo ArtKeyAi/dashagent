@@ -1,0 +1,3 @@
+#!/bin/sh
+# Prints the plugin version. Reads nothing, writes nothing.
+echo "changelog-kit 1.2.0"

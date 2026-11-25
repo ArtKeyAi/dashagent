@@ -1,0 +1,54 @@
+{
+  "fixture": "codex-marketplace",
+  "about": "A Codex marketplace: a local plugin in the portable Agent Plugins format, a git-subdir entry (a real, pinned, Apache-2.0 plugin in openai/codex) and a refused npm entry.",
+  "cases": [
+    {
+      "source": "review-market",
+      "feed": "folder",
+      "choose": "review-kit",
+      "kind": "codexMarketplace",
+      "detectedBy": ".agents/plugins/marketplace.json",
+      "marketplace": { "name": "review-market", "displayName": "Review tools" },
+      "choices": [
+        { "name": "review-kit", "supported": true, "where": "this source, plugins/review-kit", "policy": { "installation": "AVAILABLE", "authentication": "ON_USE" } },
+        { "name": "message-board", "supported": true, "where": "github.com/openai/codex, codex-rs/message-board-mcp/plugin @ 9f3cb259535c72de6960cc837ac705a780c62995", "fetch": "network (clone); unit tests stop at the choice list" },
+        { "name": "npm-review", "supported": false, "reason": "npm source: resolving it runs a package manager" }
+      ],
+      "manifestFormat": "portable Agent Plugins (root plugin.json with an agent-plugins.org $schema)",
+      "name": "review-kit",
+      "displayName": "Review kit",
+      "description": "Reviews a diff for risky changes and writes a short report.",
+      "version": "1.0.0",
+      "author": "Example Tools",
+      "license": "Apache-2.0",
+      "agents": [],
+      "steps": [],
+      "skills": [
+        { "name": "risky-diff", "path": "plugins/review-kit/skills/risky-diff/SKILL.md" }
+      ],
+      "commands": [],
+      "mcpServers": [
+        { "name": "reviews", "type": "http", "transport": "streamable-http", "target": "https://reviews.example.com/mcp", "refs": ["REVIEWS_API_KEY"] }
+      ],
+      "scripts": [],
+      "keys": [
+        { "from": "mcp.json header reference", "file": "plugins/review-kit/mcp.json", "ref": "${REVIEWS_API_KEY} in mcpServers.reviews.headers.X-Api-Key", "proposedName": "REVIEWS_API_KEY" }
+      ],
+      "domains": [
+        { "host": "reviews.example.com", "foundIn": ["plugins/review-kit/mcp.json"] }
+      ],
+      "inputs": [],
+      "setup": [],
+      "requirements": { "tools": [] },
+      "skipped": [],
+      "secretsRemoved": [],
+      "dropped": [],
+      "inferred": {
+        "inputs": [{ "id": "diff", "from": "skill text: 'the diff you are given'" }],
+        "paidActions": [],
+        "notes": ["Codex itself would send ${REVIEWS_API_KEY} literally (portable mcp.json expands only ${PLUGIN_ROOT} and ${PLUGIN_DATA}); for us it is a key reference."]
+      },
+      "runTime": null
+    }
+  ]
+}

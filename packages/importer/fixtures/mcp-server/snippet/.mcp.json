@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "weather": {
+      "type": "http",
+      "url": "https://mcp.weather.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${WEATHER_TOKEN}" }
+    }
+  }
+}

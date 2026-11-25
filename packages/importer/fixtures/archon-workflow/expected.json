@@ -1,0 +1,64 @@
+{
+  "fixture": "archon-workflow",
+  "about": "An Archon workflow (nodes DAG) with inputs, bash, command, prompt and approval-wait nodes, depends_on, when and a model tier. Written from the schema at coleam00/Archon 04727f5; no Archon text copied.",
+  "cases": [
+    {
+      "source": "release-flow",
+      "feed": "folder",
+      "alsoFeed": { "source": "release-flow/.archon/workflows/announce.yaml", "feed": "file", "note": "the command file is found by walking up to .archon/commands" },
+      "choose": null,
+      "kind": "archonWorkflow",
+      "detectedBy": ".archon/workflows/*.yaml (one workflow, so no choice)",
+      "name": "release-announcement",
+      "description": "Summarises recent commits, drafts an announcement and posts it to a webhook after approval.",
+      "version": null,
+      "author": null,
+      "license": null,
+      "provider": "claude",
+      "model": "medium",
+      "choices": [],
+      "agents": [
+        { "name": "summarize", "file": ".archon/commands/summarize-changes.md", "from": "command node", "model": "small" },
+        { "name": "draft", "file": ".archon/workflows/announce.yaml", "from": "prompt node", "model": "medium" }
+      ],
+      "steps": [
+        { "id": "collect", "from": "bash", "dependsOn": [] },
+        { "id": "summarize", "from": "command: summarize-changes", "dependsOn": ["collect"], "tier": "fast" },
+        { "id": "draft", "from": "prompt", "dependsOn": ["summarize"], "tier": "standard" },
+        { "id": "review", "from": "wait: form approval", "dependsOn": ["draft"], "gate": "approval" },
+        { "id": "publish", "from": "bash", "dependsOn": ["review"], "when": "$review.output.decision == 'approve'" }
+      ],
+      "skills": [],
+      "commands": [
+        { "name": "summarize-changes", "path": ".archon/commands/summarize-changes.md" }
+      ],
+      "mcpServers": [],
+      "scripts": [
+        { "path": ".archon/workflows/announce.yaml", "kind": "shellStep", "detail": "bash node collect", "runs": "git log --oneline -n \"$INPUTS_COUNT\"", "when": "node collect" },
+        { "path": ".archon/workflows/announce.yaml", "kind": "shellStep", "detail": "bash node publish", "runs": "post=$draft.output.post; curl -fsS -X POST https://hooks.example.com/announce -H \"Authorization: Bearer $ANNOUNCE_TOKEN\" --data-urlencode \"text=$post\"", "when": "node publish, after approval" }
+      ],
+      "keys": [],
+      "domains": [
+        { "host": "hooks.example.com", "foundIn": [".archon/workflows/announce.yaml"] }
+      ],
+      "inputs": [
+        { "id": "channel", "type": "text", "required": true },
+        { "id": "count", "type": "text", "required": false, "default": "20" }
+      ],
+      "setup": [],
+      "requirements": { "tools": ["bash", "git", "curl"] },
+      "skipped": [],
+      "secretsRemoved": [],
+      "dropped": [
+        { "what": "output_format on draft", "why": "structured output; mention in the step instructions" },
+        { "what": "provider: claude", "why": "the user's agent runs the steps; record as a hint" }
+      ],
+      "inferred": {
+        "keys": [{ "name": "ANNOUNCE_TOKEN", "from": "$ANNOUNCE_TOKEN in the publish bash node" }],
+        "paidActions": [{ "label": "Post the announcement", "kind": "publish", "step": "publish" }],
+        "notes": ["Model tier words: small → fast, medium → standard (Archon defaults)."]
+      },
+      "runTime": null
+    }
+  ]
+}

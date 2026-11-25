@@ -1,0 +1,37 @@
+{
+  "name": "notes-market",
+  "owner": { "name": "Example Tools", "url": "https://tools.example.com" },
+  "description": "Small note-taking plugins.",
+  "plugins": [
+    {
+      "name": "daily-notes",
+      "source": "./plugins/daily-notes",
+      "description": "Writes a daily note from yesterday's notes and today's plan."
+    },
+    {
+      "name": "todo-list",
+      "source": "./plugins/todo-list",
+      "description": "Keeps a to-do list in todo.md.",
+      "version": "0.2.0",
+      "author": { "name": "Example Tools" },
+      "license": "MIT",
+      "commands": ["./commands/todo.md"],
+      "agents": ["./agents/planner.md"]
+    },
+    {
+      "name": "npm-notes",
+      "source": { "source": "npm", "package": "@example/npm-notes", "version": "^1.0.0" },
+      "description": "Notes from an npm package."
+    },
+    {
+      "name": "local-tool",
+      "source": { "source": "command", "command": "example-tool claude-plugin-path", "timeout": 60 },
+      "description": "A plugin printed by a local tool."
+    },
+    {
+      "name": "zipped-notes",
+      "source": { "source": "archive", "url": "https://downloads.example.com/zipped-notes.zip" },
+      "description": "Notes from a zip download."
+    }
+  ]
+}

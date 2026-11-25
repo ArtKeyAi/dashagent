@@ -1,0 +1,27 @@
+{
+  "name": "changelog-kit",
+  "displayName": "Changelog kit",
+  "version": "1.2.0",
+  "description": "Drafts a changelog from recent commits and checks it against the house style.",
+  "author": { "name": "Example Tools", "url": "https://tools.example.com" },
+  "license": "MIT",
+  "keywords": ["changelog", "release"],
+  "dependencies": ["git-helpers"],
+  "network": { "hosts": ["api.tracker.example.com"] },
+  "userConfig": {
+    "tracker_token": {
+      "type": "string",
+      "title": "Tracker token",
+      "description": "API token for the issue tracker.",
+      "sensitive": true,
+      "required": true
+    },
+    "style": {
+      "type": "string",
+      "title": "Style",
+      "description": "Changelog style.",
+      "options": ["keep-a-changelog", "plain"],
+      "default": "keep-a-changelog"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "tracker": {
+      "url": "https://api.tracker.example.com/mcp",
+      "bearer_token_env_var": "TRACKER_TOKEN",
+      "tool_timeout_sec": 30
+    },
+    "labels": {
+      "command": "node",
+      "args": ["./scripts/labels-server.mjs"],
+      "env_vars": ["LABELS_REGION"]
+    }
+  }
+}

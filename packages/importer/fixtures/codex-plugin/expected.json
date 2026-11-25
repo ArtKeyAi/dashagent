@@ -1,0 +1,62 @@
+{
+  "fixture": "codex-plugin",
+  "about": "A Codex plugin in the older manifest format (.codex-plugin/plugin.json) with interface, skills, Codex-shaped MCP config and a hook.",
+  "cases": [
+    {
+      "source": "triage-kit",
+      "feed": "folder",
+      "choose": null,
+      "kind": "codexPlugin",
+      "detectedBy": ".codex-plugin/plugin.json",
+      "manifestFormat": "codex (older, camelCase)",
+      "name": "triage-kit",
+      "displayName": "Triage kit",
+      "description": "Sorts new bug reports by area and drafts a first reply.",
+      "version": "0.4.0",
+      "author": "Example Tools",
+      "license": null,
+      "choices": [],
+      "agents": [],
+      "steps": [],
+      "skills": [
+        { "name": "first-reply", "path": "skills/first-reply/SKILL.md" },
+        { "name": "triage", "path": "skills/triage/SKILL.md" }
+      ],
+      "commands": [],
+      "mcpServers": [
+        { "name": "tracker", "type": "http", "transport": "codex url-only (no type key)", "target": "https://api.tracker.example.com/mcp", "refs": ["TRACKER_TOKEN"] },
+        { "name": "labels", "type": "stdio", "transport": "stdio", "target": "node ./scripts/labels-server.mjs", "refs": ["LABELS_REGION"] }
+      ],
+      "scripts": [
+        { "path": "hooks/hooks.json", "kind": "hook", "detail": "plugin hook (command)", "runs": "node \"${PLUGIN_ROOT}/scripts/hello.mjs\"", "when": "SessionStart" },
+        { "path": ".mcp.json", "kind": "mcpCommand", "detail": "stdio MCP server labels", "runs": "node ./scripts/labels-server.mjs", "when": null },
+        { "path": "scripts/hello.mjs", "kind": "script", "detail": "file a hook runs", "runs": "node scripts/hello.mjs", "when": null },
+        { "path": "scripts/labels-server.mjs", "kind": "script", "detail": "file an MCP server runs", "runs": "node scripts/labels-server.mjs", "when": null }
+      ],
+      "keys": [
+        { "from": "bearer_token_env_var", "file": ".mcp.json", "ref": "mcpServers.tracker.bearer_token_env_var", "proposedName": "TRACKER_TOKEN" },
+        { "from": "env_vars", "file": ".mcp.json", "ref": "mcpServers.labels.env_vars[0]", "proposedName": "LABELS_REGION" }
+      ],
+      "domains": [
+        { "host": "api.tracker.example.com", "foundIn": [".mcp.json"] }
+      ],
+      "inputs": [],
+      "setup": [],
+      "requirements": { "tools": ["node"] },
+      "skipped": [],
+      "secretsRemoved": [],
+      "dropped": [
+        { "what": "interface.defaultPrompt, interface.capabilities, interface.category", "why": "Codex app UI metadata; keep defaultPrompt as a note" }
+      ],
+      "inferred": {
+        "order": ["triage", "first-reply"],
+        "paidActions": [],
+        "notes": [
+          "tools.example.com (interface.websiteUrl) is a link, not a host the plugin reaches.",
+          "LABELS_REGION may be a setup value rather than a secret."
+        ]
+      },
+      "runTime": null
+    }
+  ]
+}

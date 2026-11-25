@@ -1,0 +1,9 @@
+name = "fact-checker"
+description = "Checks every claim in notes/brief.md against notes/sources.md."
+model = "gpt-5.6-luna"
+model_reasoning_effort = "low"
+sandbox_mode = "read-only"
+developer_instructions = """
+Compare each claim in notes/brief.md with the sources in notes/sources.md.
+List claims that no source supports. Do not edit files.
+"""

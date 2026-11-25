@@ -1,0 +1,88 @@
+{
+  "fixture": "mcp-server",
+  "about": "An MCP server as a source: a registry server.json with a remote and a package, and a plain .mcp.json snippet. Each becomes a one-step pipeline.",
+  "cases": [
+    {
+      "source": "registry/server.json",
+      "feed": "file",
+      "alsoFeedAs": "paste",
+      "choose": null,
+      "kind": "mcpServer",
+      "detectedBy": "$schema contains modelcontextprotocol.io/schemas (registry server.json, 2025-12-11)",
+      "name": "com.example/weather",
+      "title": "Weather",
+      "description": "Current weather and three-day forecasts for a city.",
+      "version": "1.4.0",
+      "author": null,
+      "license": null,
+      "choices": [],
+      "agents": [],
+      "steps": [],
+      "skills": [],
+      "commands": [],
+      "mcpServers": [
+        { "name": "weather", "type": "http", "transport": "streamable-http", "target": "https://mcp.weather.example.com/mcp", "refs": ["weather_token"], "chosen": true, "why": "a remote: nothing runs on this computer" }
+      ],
+      "alternatives": [
+        { "name": "weather", "type": "stdio", "transport": "stdio", "target": "npx -y @example/weather-mcp@1.4.0", "refs": ["WEATHER_API_KEY", "WEATHER_UNITS"], "chosen": false, "requires": ["node"] }
+      ],
+      "scripts": [],
+      "keys": [
+        { "from": "remote header variable (isSecret)", "file": "registry/server.json", "ref": "remotes[0].headers.Authorization.variables.weather_token", "required": true, "proposedName": "WEATHER_TOKEN" }
+      ],
+      "keysIfPackageChosen": [
+        { "from": "package environmentVariables (isSecret)", "ref": "packages[0].environmentVariables.WEATHER_API_KEY", "required": true, "proposedName": "WEATHER_API_KEY" }
+      ],
+      "domains": [
+        { "host": "mcp.weather.example.com", "foundIn": ["registry/server.json remotes"] }
+      ],
+      "inputs": [],
+      "setup": [],
+      "setupIfPackageChosen": [
+        { "id": "WEATHER_UNITS", "type": "choice", "options": ["metric", "imperial"], "default": "metric" }
+      ],
+      "requirements": { "tools": [] },
+      "skipped": [],
+      "secretsRemoved": [],
+      "dropped": [
+        { "what": "websiteUrl https://weather.example.com", "why": "a link, not a host the server reaches; shown as information" }
+      ],
+      "inferred": { "paidActions": [], "notes": ["One step: an agent that answers weather questions with the weather server."] },
+      "runTime": null
+    },
+    {
+      "source": "snippet/.mcp.json",
+      "feed": "file",
+      "alsoFeedAs": "paste",
+      "choose": null,
+      "kind": "mcpServer",
+      "detectedBy": "a JSON file holding an mcpServers map",
+      "name": "weather",
+      "description": null,
+      "version": null,
+      "choices": [],
+      "agents": [],
+      "steps": [],
+      "skills": [],
+      "commands": [],
+      "mcpServers": [
+        { "name": "weather", "type": "http", "transport": "http", "target": "https://mcp.weather.example.com/mcp", "refs": ["WEATHER_TOKEN"] }
+      ],
+      "scripts": [],
+      "keys": [
+        { "from": ".mcp.json header reference", "file": "snippet/.mcp.json", "ref": "${WEATHER_TOKEN} in mcpServers.weather.headers.Authorization", "proposedName": "WEATHER_TOKEN" }
+      ],
+      "domains": [
+        { "host": "mcp.weather.example.com", "foundIn": ["snippet/.mcp.json"] }
+      ],
+      "inputs": [],
+      "setup": [],
+      "requirements": { "tools": [] },
+      "skipped": [],
+      "secretsRemoved": [],
+      "dropped": [],
+      "inferred": { "paidActions": [], "notes": [] },
+      "runTime": null
+    }
+  ]
+}

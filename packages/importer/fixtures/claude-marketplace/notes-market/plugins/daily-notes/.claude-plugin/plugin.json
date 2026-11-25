@@ -1,0 +1,7 @@
+{
+  "name": "daily-notes",
+  "version": "1.0.0",
+  "description": "Writes a daily note from yesterday's notes and today's plan.",
+  "author": { "name": "Example Tools" },
+  "license": "MIT"
+}

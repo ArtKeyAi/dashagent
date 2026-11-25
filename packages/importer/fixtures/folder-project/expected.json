@@ -1,0 +1,70 @@
+{
+  "fixture": "folder-project",
+  "about": "An agent project with Claude, Codex, OpenCode and shared .agents files, and no plugin manifest.",
+  "cases": [
+    {
+      "source": "field-notes",
+      "feed": "folder",
+      "choose": null,
+      "kind": "agentProject",
+      "detectedBy": ".claude/agents, AGENTS.md, .codex/agents, .opencode/agents (no plugin manifest)",
+      "name": "field-notes",
+      "description": null,
+      "version": null,
+      "author": null,
+      "license": null,
+      "choices": [],
+      "agents": [
+        { "name": "researcher", "file": ".claude/agents/researcher.md", "harness": "claude", "model": "haiku", "tools": ["Read", "Grep", "Glob", "WebFetch"] },
+        { "name": "writer", "file": ".claude/agents/writer.md", "harness": "claude", "model": "sonnet", "tools": ["Read", "Write"] },
+        { "name": "fact-checker", "file": ".codex/agents/fact-checker.toml", "harness": "codex", "model": "gpt-5.6-luna", "effort": "low", "sandbox": "read-only" },
+        { "name": "editor", "file": ".opencode/agents/editor.md", "harness": "opencode", "model": "anthropic/claude-haiku-4-5", "mode": "subagent" }
+      ],
+      "steps": [],
+      "skills": [
+        { "name": "cite-sources", "path": ".claude/skills/cite-sources/SKILL.md" },
+        { "name": "plain-language", "path": ".agents/skills/plain-language/SKILL.md" }
+      ],
+      "commands": [
+        { "name": "brief", "path": ".claude/commands/brief.md", "harness": "claude" },
+        { "name": "outline", "path": ".opencode/commands/outline.md", "harness": "opencode", "agent": "editor" }
+      ],
+      "instructions": [
+        { "path": "AGENTS.md" },
+        { "path": "CLAUDE.md", "imports": ["AGENTS.md"] }
+      ],
+      "mcpServers": [
+        { "name": "library", "type": "http", "transport": "http", "target": "https://library.example.com/mcp", "refs": ["LIBRARY_API_KEY"] }
+      ],
+      "scripts": [
+        { "path": ".claude/settings.json", "kind": "hook", "detail": "project hook", "runs": "node .claude/hooks/note.mjs", "when": "PostToolUse Write" },
+        { "path": ".claude/hooks/note.mjs", "kind": "script", "detail": "file a hook runs", "runs": "node .claude/hooks/note.mjs", "when": null },
+        { "path": ".claude/commands/brief.md", "kind": "shellStep", "detail": "inline !`…` in a command", "runs": "git log --oneline -5", "when": "when /brief runs" }
+      ],
+      "keys": [
+        { "from": ".mcp.json reference", "file": ".mcp.json", "ref": "${LIBRARY_API_KEY} in mcpServers.library.headers.Authorization", "proposedName": "LIBRARY_API_KEY" },
+        { "from": ".env.example name", "file": ".env.example", "ref": "LIBRARY_API_KEY", "proposedName": "LIBRARY_API_KEY" }
+      ],
+      "domains": [
+        { "host": "library.example.com", "foundIn": [".mcp.json"] }
+      ],
+      "inputs": [],
+      "setup": [],
+      "requirements": { "tools": ["node", "git"] },
+      "skipped": [
+        { "path": ".env.example", "reason": "env file: variable names read, values never copied" }
+      ],
+      "secretsRemoved": [],
+      "dropped": [],
+      "inferred": {
+        "order": ["researcher", "writer", "fact-checker", "editor"],
+        "paidActions": [],
+        "notes": [
+          "A topic input is implied by the command's $ARGUMENTS and the agents' 'the topic'.",
+          "WebFetch in researcher's tools means network access beyond library.example.com."
+        ]
+      },
+      "runTime": null
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "tracker": {
+      "type": "http",
+      "url": "https://api.tracker.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${user_config.tracker_token}" }
+    },
+    "notes": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/notes-server.mjs"],
+      "env": { "NOTES_DIR": "${CLAUDE_PLUGIN_DATA}/notes" }
+    }
+  }
+}

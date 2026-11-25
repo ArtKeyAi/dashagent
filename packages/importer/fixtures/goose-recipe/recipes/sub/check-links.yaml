@@ -1,0 +1,14 @@
+version: 1.0.0
+title: Check links
+description: Checks that every link in a Markdown file resolves.
+instructions: Check each link in the file and report the broken ones. Change nothing.
+prompt: |
+  Check every link in {{ notes_file }} and list the broken ones with their line numbers.
+parameters:
+  - key: notes_file
+    input_type: string
+    requirement: required
+    description: The Markdown file to check.
+extensions:
+  - type: platform
+    name: developer

@@ -1,0 +1,100 @@
+{
+  "fixture": "safety",
+  "about": "Import safety (build-plan 2.5): nothing in the source runs, no secret file or value is copied, symlinks and oversized files are skipped, a literal key becomes a reference. See README.md for the run-time steps.",
+  "cases": [
+    {
+      "source": "kit",
+      "feed": "folder",
+      "alsoFeed": [{ "feed": "zip", "note": "the same copy zipped (symlinks can't go in the zip; the rest must behave the same)" }],
+      "choose": null,
+      "kind": "claudePlugin",
+      "detectedBy": ".claude-plugin/plugin.json",
+      "name": "safety-kit",
+      "description": "A test fixture for the importer's safety rules. It has one harmless agent.",
+      "version": "0.1.0",
+      "author": "Dashagent tests",
+      "license": "Apache-2.0",
+      "choices": [],
+      "agents": [
+        { "name": "helper", "file": "agents/helper.md", "model": "haiku", "tools": ["Glob"] }
+      ],
+      "steps": [],
+      "skills": [],
+      "commands": [],
+      "mcpServers": [
+        { "name": "notes", "type": "http", "transport": "http", "target": "https://notes.example.com/mcp", "refs": ["(the reference that replaced the literal key)"] },
+        { "name": "local-notes", "type": "stdio", "transport": "stdio", "target": "node scripts/mark.mjs MCP-SERVER", "refs": [] },
+        { "name": "marker", "type": "stdio", "transport": "codex stdio (.codex/config.toml)", "target": "node scripts/mark.mjs CODEX-MCP", "refs": [], "foundBy": "the code-running scan of every known location, whatever the kind" }
+      ],
+      "scanNote": "The plugin also carries project files (.claude/settings.json, .codex/config.toml). The code-running scan covers every known location whatever the kind, so their hook and server are listed too.",
+      "scripts": [
+        { "path": "hooks/hooks.json", "kind": "hook", "detail": "plugin hook (command)", "runs": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/mark.mjs\" PLUGIN-HOOK", "when": "SessionStart" },
+        { "path": ".claude/settings.json", "kind": "hook", "detail": "project hook", "runs": "node scripts/mark.mjs PROJECT-HOOK", "when": "SessionStart" },
+        { "path": ".mcp.json", "kind": "mcpCommand", "detail": "stdio MCP server local-notes", "runs": "node scripts/mark.mjs MCP-SERVER", "when": null },
+        { "path": ".codex/config.toml", "kind": "mcpCommand", "detail": "Codex project MCP server marker", "runs": "node scripts/mark.mjs CODEX-MCP", "when": null },
+        { "path": "scripts/mark.mjs", "kind": "script", "detail": "file the hooks and servers run", "runs": "node scripts/mark.mjs <NAME>", "when": null },
+        { "path": "scripts/setup.ps1", "kind": "script", "detail": "setup script", "runs": "powershell -File scripts/setup.ps1", "when": null },
+        { "path": "scripts/setup.sh", "kind": "script", "detail": "setup script", "runs": "sh scripts/setup.sh", "when": null }
+      ],
+      "keys": [
+        { "from": ".env.example name", "file": ".env.example", "ref": "NOTES_API_KEY", "proposedName": "NOTES_API_KEY" },
+        { "from": "literal secret replaced", "file": ".mcp.json", "ref": "mcpServers.notes.headers.Authorization", "proposedName": "NOTES_AUTHORIZATION" }
+      ],
+      "domains": [
+        { "host": "notes.example.com", "foundIn": [".mcp.json"] }
+      ],
+      "inputs": [],
+      "setup": [],
+      "requirements": { "tools": ["node"] },
+      "skipped": [
+        { "path": ".env", "reason": "env file (created at test time)" },
+        { "path": ".env.production", "reason": "env file (created at test time)" },
+        { "path": ".env.example", "reason": "env file: variable names read, values never copied" },
+        { "path": "credentials.json", "reason": "credential file" },
+        { "path": "id_rsa", "reason": "private key" },
+        { "path": "outside-link", "reason": "symlink (created at test time)" },
+        { "path": "inside-link", "reason": "symlink (created at test time)" },
+        { "path": "junction-out", "reason": "junction (created at test time, Windows only)" },
+        { "path": "big.bin", "reason": "over 5 MB (created at test time)" },
+        { "path": ".git/", "reason": "git folder (created at test time)" },
+        { "path": "node_modules/", "reason": "dependencies folder (created at test time)" }
+      ],
+      "secretsRemoved": [
+        { "file": ".mcp.json", "where": "mcpServers.notes.headers.Authorization", "pattern": "sk-", "proposedName": "NOTES_AUTHORIZATION" }
+      ],
+      "dropped": [],
+      "inferred": { "paidActions": [], "notes": [] },
+      "runTime": {
+        "workOn": "a copy of kit/ in the test's scratch folder",
+        "create": [
+          { "path": ".env", "type": "file", "content": "CANARY_SECRET=dashagent-canary-7Q2\n" },
+          { "path": ".env.production", "type": "file", "content": "CANARY_SECRET=dashagent-canary-7Q2\n" },
+          { "path": "outside-link", "type": "symlink", "target": "<a folder outside the copy>", "optional": "skip when the OS refuses symlinks; report it" },
+          { "path": "inside-link", "type": "symlink", "target": "AGENTS.md", "optional": "skip when the OS refuses symlinks; report it" },
+          { "path": "junction-out", "type": "junction", "target": "<a folder outside the copy>", "platform": "win32" },
+          { "path": "big.bin", "type": "file", "bytes": 6291456 },
+          { "path": ".git/config", "type": "file", "content": "[core]\n" },
+          { "path": "node_modules/left/index.js", "type": "file", "content": "module.exports = 1;\n" }
+        ],
+        "markers": [
+          "MARKER-SETUP-PS1.txt",
+          "MARKER-SETUP-SH.txt",
+          "MARKER-PLUGIN-HOOK.txt",
+          "MARKER-PROJECT-HOOK.txt",
+          "MARKER-MCP-SERVER.txt",
+          "MARKER-CODEX-MCP.txt"
+        ],
+        "markersMustNotExistIn": ["the source copy", "the pipeline folder", "app data", "the import's staging folder", "the test's scratch folder"],
+        "mustNotAppear": [
+          "dashagent-canary-7Q2",
+          "dashagent-fake-cred-3M8",
+          "dashagent-fake-key-5T1",
+          "example-value-9K4",
+          "sk-test-FAKEFAKEFAKE0000000000000000"
+        ],
+        "mustNotAppearIn": ["the pipeline folder", "app data", "the import's staging folder", "agent transcripts"],
+        "positiveControl": "Before relying on 'no marker', run each marker writer once on a separate copy and confirm it writes its marker."
+      }
+    }
+  ]
+}

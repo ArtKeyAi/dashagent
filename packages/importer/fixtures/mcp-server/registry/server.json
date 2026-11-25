@@ -1,0 +1,39 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.example/weather",
+  "title": "Weather",
+  "description": "Current weather and three-day forecasts for a city.",
+  "version": "1.4.0",
+  "websiteUrl": "https://weather.example.com",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.weather.example.com/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Bearer token from your weather account.",
+          "isRequired": true,
+          "isSecret": true,
+          "value": "Bearer {weather_token}",
+          "variables": {
+            "weather_token": { "description": "Your weather API token.", "isRequired": true, "isSecret": true }
+          }
+        }
+      ]
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@example/weather-mcp",
+      "version": "1.4.0",
+      "runtimeHint": "npx",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        { "name": "WEATHER_API_KEY", "description": "Your weather API token.", "isRequired": true, "isSecret": true },
+        { "name": "WEATHER_UNITS", "description": "metric or imperial", "default": "metric", "choices": ["metric", "imperial"] }
+      ]
+    }
+  ]
+}

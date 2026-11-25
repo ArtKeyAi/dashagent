@@ -68,7 +68,13 @@ export type MarketplaceChoice = z.infer<typeof MarketplaceChoice>;
 export const ReviewScript = z.object({
   /** Relative to the pipeline folder (or the source, when dropped). */
   path: z.string(),
-  kind: z.enum(['script', 'hook', 'bin', 'mcpCommand', 'shellStep']),
+  /**
+   * `script`: a file that runs (skills' scripts/, scripts/). `hook`: runs on an agent event. `bin`: on the steps' PATH.
+   * `mcpCommand`: a stdio MCP server. `shellStep`: a workflow node that runs a shell command (Archon `bash`).
+   * `inlineShell`: a `!` command inside a command or skill. `plugin`: other code an agent loads (OpenCode plugins,
+   * Claude mods, monitors, workflow scripts, `headersHelper`).
+   */
+  kind: z.enum(['script', 'hook', 'bin', 'mcpCommand', 'shellStep', 'inlineShell', 'plugin']),
   /** The command line, or the hook's event and command. */
   runs: z.string(),
   /** For hooks: the event, for example PostToolUse. */

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "blog": {
+      "type": "http",
+      "url": "https://api.blog.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${BLOG_API_KEY}" }
+    }
+  }
+}
