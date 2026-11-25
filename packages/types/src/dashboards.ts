@@ -210,7 +210,7 @@ export const dashboardSdk = {
   },
   /** Undoes the pipeline's last run. */
   'runs.undo': { params: none, result: RunInfo },
-  'runs.estimate': { params: none, result: z.array(StepEstimate) },
+  'runs.estimate': { params: z.object({ workflow: z.string().min(1).max(40).optional() }), result: z.array(StepEstimate) },
   /** Files the dashboard may read, optionally narrowed by a glob. */
   'files.list': { params: z.object({ glob: z.string().max(200).optional() }), result: z.array(DashboardFile) },
   /** A text file (UTF-8), cut at the limit, or at `maxBytes` for a preview. */

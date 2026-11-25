@@ -36,6 +36,10 @@ export type InputField = z.infer<typeof InputField>;
 export const GateKind = z.enum(['approval', 'money', 'publish', 'send', 'delete']);
 export type GateKind = z.infer<typeof GateKind>;
 
+/** The always-ask kinds (M5b): they wait unless the pipeline turns always-ask off, and code in a dashboard can't decide them. */
+export const ALWAYS_ASK_KINDS: readonly GateKind[] = ['money', 'publish', 'send', 'delete'];
+export const isAlwaysAskKind = (kind: GateKind): boolean => ALWAYS_ASK_KINDS.includes(kind);
+
 /** A price the pipeline declares for a paid action. */
 export const Price = z.object({
   amount: z.number().nonnegative(),

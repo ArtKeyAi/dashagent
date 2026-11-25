@@ -204,8 +204,7 @@ export function splitPath(path: string): [string, string] {
 // ---- M5b: workflows, tasks, scripts and who started a run ----
 
 /** The always-ask kinds (`packages/pipeline` safety): a dashboard can't decide them; only the user's click or words can. */
-export const ALWAYS_ASK: readonly GateKind[] = ['money', 'publish', 'send', 'delete'];
-export const isAlwaysAsk = (kind: GateKind) => ALWAYS_ASK.includes(kind);
+export { ALWAYS_ASK_KINDS as ALWAYS_ASK, isAlwaysAskKind as isAlwaysAsk } from '@dashagent/types';
 
 const starters: Record<StartedBy, string> = {
   host: 'by you',

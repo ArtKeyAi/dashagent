@@ -1,4 +1,4 @@
-import type { GateKind, GateSpec } from '@dashagent/types';
+import { ALWAYS_ASK_KINDS, isAlwaysAskKind, type GateKind, type GateSpec } from '@dashagent/types';
 import type { Pipeline, PipelineScript } from '../load';
 
 /**
@@ -10,11 +10,8 @@ import type { Pipeline, PipelineScript } from '../load';
 export type GateTarget = { kind: 'agent'; name: string } | { kind: 'script'; ref: string };
 
 /** The always-ask kinds: they wait unless the pipeline turns always-ask off, and a dashboard can't decide them. */
-export const ALWAYS_ASK: readonly GateKind[] = ['money', 'publish', 'send', 'delete'];
-
-export function isAlwaysAsk(kind: GateKind): boolean {
-  return ALWAYS_ASK.includes(kind);
-}
+export const ALWAYS_ASK = ALWAYS_ASK_KINDS;
+export const isAlwaysAsk = isAlwaysAskKind;
 
 const SEVERITY: Record<GateKind, number> = { approval: 0, delete: 1, publish: 2, send: 3, money: 4 };
 

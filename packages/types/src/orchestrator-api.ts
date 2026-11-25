@@ -227,7 +227,8 @@ export const orchestratorApi = {
   /** Undoes the pipeline's last run: its changes to the folder are reverted. */
   'runs.undo': { params: pipeline, result: RunInfo },
   /** The expected cost of each step of the next run. */
-  'runs.estimate': { params: pipeline, result: z.array(StepEstimate) },
+  /** Per step of the workflow's next run (M5b: `default` when absent). */
+  'runs.estimate': { params: pipeline.extend({ workflow: z.string().min(1).max(40).optional() }), result: z.array(StepEstimate) },
   /**
    * An ad-hoc task (M5b): an orchestrator agent runs the instruction (`prompt`) with the subagents it may use, from any
    * workflow, exchanging messages through it. Without `agents`, it works alone, as M5's one-off agent task.
