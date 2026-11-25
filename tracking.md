@@ -309,4 +309,10 @@ After M0 (2026-11-25):
   - **fixed on the way:** the first run opened on Pipelines; agent rows showed "Your OpenCode" under every agent and raw ids; turbo reused a stale type-check, so CI caught a fixture error that passed here.
   - Details: `docs/milestones/M2.md`.
 - **M2 done.** Prompts used in M2: Claude Code 23, Codex 18, OpenCode 17, Antigravity 29 (budget about 30 each).
+- **After the review:**
+  - **CI green:** run 45565195596 on `b5d9fe8`, all three systems.
+  - **Environment page checked live on the installed build:** keys, company basics, registry search, an MCP server added by hand and tested, tools, Use and tiers. All pass, no prompts.
+  - **The seven public bhived lessons** from M2's subagents were read in full: public tools and versions only. The ids are in `docs/milestones/M2.md`.
+  - **`stack-decisions.md` updated** with the M2 results.
+  - **Not verified:** the visible terminal behind Install, Sign in and tool installs has never run; the private OpenCode's real download; Codex's sandbox fallback and standalone install; real keys; a clean machine; macOS and Linux.
 
