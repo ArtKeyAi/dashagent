@@ -247,3 +247,15 @@ After M0 (2026-11-25):
   - **Licence scan:** one package outside the allowed list, `lightningcss` (MPL-2.0, build-only).
   - **Decisions:** the M1 picks are in `stack-decisions.md`, and the decisions that bind later milestones are in Decisions above.
   - **bhived:** two public lessons were written and read; both are generic. Ids are in `docs/milestones/M1.md`.
+- **M2 started.**
+  - **Interview:** test machine, keys, budget, OpenCode's key exposure, MCP and tools scope (see Decisions). Your answers changed the plan: the app uses your own OpenCode when it's installed, and no new keys are needed.
+  - **Plan written** (`docs/milestones/M2.md`): 14 tasks in four waves. Spikes on all four agents run before the adapters, because they can change the interface.
+  - **Claude Code is now 2.1.332** (it auto-updated), so the Claude spike reruns the M0 contract checks first.
+- **Task 5 done (foundation):**
+  - `packages/agents` holds the adapter interface and shared process helpers: an allow-listed environment, no shell, tree kills and JSON lines.
+  - `packages/types` holds the whole M2 API (agents, test sessions, keys, company, MCP servers, tools) and an event envelope, so streaming and permission requests reach the UI as events.
+  - Main forwards every orchestrator method and event to the UI, checked against the same schema on both sides.
+  - **Keychain proven in the installed build:** `@napi-rs/keyring` runs in the orchestrator, with its native file copied next to the bundle. A fake key went into Windows Credential Manager and back out on delete, and the settings file held only its name.
+- **Task 11 started early:** the agent registry and test sessions are written against the interface, ready for the adapters.
+- **Wave 1 running:** the four agent spikes, the environment services (task 10) and the UI (tasks 12 and 13, one subagent for both pages so they stay consistent).
+
