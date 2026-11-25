@@ -46,6 +46,9 @@ jobs:
 
       # Skips the root postinstall (Electron's dev binary): electron-builder downloads its own Electron.
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      # --ignore-scripts also skips dugite's download of this system's Git, which the checkpoint
+      # tests and the packaged app (resources/git) need.
+      - run: pnpm --filter @dashagent/orchestrator exec node node_modules/dugite/script/download-git.js
 
       - if: runner.os == 'Linux'
         run: pnpm typecheck
@@ -53,6 +56,16 @@ jobs:
         run: pnpm test
 
       - run: pnpm dist:${{ matrix.dist }}
+
+      - name: Check the packaged Git
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Windows) git=apps/desktop/release/win-unpacked/resources/git/cmd/git.exe ;;
+            macOS) git=$(echo apps/desktop/release/mac*/*.app/Contents/Resources/git/bin/git) ;;
+            Linux) git=apps/desktop/release/linux-unpacked/resources/git/bin/git ;;
+          esac
+          "$git" --version
 
       - name: Check macOS signature
         if: runner.os == 'macOS'

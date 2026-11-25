@@ -1,0 +1,227 @@
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { exec, type IGitStringResult } from 'dugite';
+
+/**
+ * Checkpoints of a pipeline folder, in a git repository kept in app data
+ * (`<dataDir>/git/<pipelineId>`) with the folder as its work tree. The folder gets no `.git`,
+ * so agents can't see or rewrite the history, and it never mixes with the user's own repos.
+ * Git is dugite's embedded Git, cut off from the user's git config, hooks and identity.
+ */
+
+export type FileChange = 'added' | 'modified' | 'deleted';
+
+export interface ChangedFile {
+  /** Relative to the pipeline folder, with forward slashes. */
+  path: string;
+  change: FileChange;
+}
+
+export interface Checkpoints {
+  /** Creates the repository on first use, with a first commit of the folder as it is. Returns HEAD. */
+  ensureRepo(): Promise<string>;
+  /** Commits everything that changed since the last commit. Null when nothing changed. */
+  checkpoint(message: string): Promise<string | null>;
+  /** What changed between two commits, for example a run's "before" checkpoint and its commit. */
+  changedFiles(from: string, to: string): Promise<ChangedFile[]>;
+  /** What changed in the folder since a commit, new files included (a run in progress). */
+  pendingChanges(since: string): Promise<ChangedFile[]>;
+  /**
+   * Reverts one commit (a run's) with a new commit, so later edits survive. Uncommitted edits are
+   * committed first. Throws `UndoConflictError`, with the folder unchanged, when later edits clash.
+   * Null when reverting changes nothing.
+   */
+  undo(commit: string, message: string): Promise<string | null>;
+  head(): Promise<string | null>;
+}
+
+export class UndoConflictError extends Error {
+  constructor(readonly files: string[]) {
+    super(`Can't undo: ${files.join(', ') || 'some files'} changed since, in ways that clash with the undo.`);
+    this.name = 'UndoConflictError';
+  }
+}
+
+/** Big or generated folders that checkpoints skip. */
+const EXCLUDE = ['node_modules/', '.venv/', '__pycache__/'];
+
+/** Files are stored byte for byte, whatever the folder's own `.gitattributes` say, so undo restores exact bytes. */
+const ATTRIBUTES = '* -text -filter -ident -working-tree-encoding';
+
+const IDENTITY = { name: 'Dashagent', email: 'checkpoints@dashagent.invalid' };
+
+/**
+ * dugite finds Git from its own `__dirname`, which the bundled orchestrator doesn't have, so we
+ * always say where it is: next to the bundle in the installed app (`resources/git`), else in
+ * dugite's package (development and tests).
+ */
+export function gitInstallDir(): string {
+  const shipped = join(dirname(fileURLToPath(import.meta.url)), '..', 'git');
+  if (existsSync(shipped)) return shipped;
+  return join(dirname(createRequire(import.meta.url).resolve('dugite/package.json')), 'git');
+}
+
+/** Files the isolated environment points at: an empty file and an empty hooks folder. */
+function envDir(dataDir: string): string {
+  // Pipeline ids are [a-z0-9]{8}, so `_env` can't clash with a repository.
+  return join(dataDir, 'git', '_env');
+}
+
+/**
+ * The environment for every command. Nothing from the user's git setup applies: no system or
+ * global config, no hooks, no ignore or attributes files, no signing, and a fixed identity.
+ * Settings go in as `GIT_CONFIG_*` variables, which work like `git -c`.
+ */
+export function gitEnvironment(dataDir: string): Record<string, string | undefined> {
+  const empty = join(envDir(dataDir), 'empty');
+  const config: Record<string, string> = {
+    'core.autocrlf': 'false',
+    'core.longpaths': 'true',
+    'core.hooksPath': join(envDir(dataDir), 'hooks'),
+    'core.excludesFile': empty,
+    'core.attributesFile': empty,
+    'commit.gpgSign': 'false',
+    // Housekeeping runs inline, so no git process outlives the call.
+    'gc.autoDetach': 'false',
+    'maintenance.autoDetach': 'false',
+  };
+
+  const env: Record<string, string | undefined> = {};
+  // Drop the caller's own GIT_* variables (GIT_DIR, GIT_INDEX_FILE, GIT_CONFIG_PARAMETERS...).
+  for (const key of Object.keys(process.env)) if (key.toUpperCase().startsWith('GIT_')) env[key] = undefined;
+  Object.entries(config).forEach(([key, value], i) => {
+    env[`GIT_CONFIG_KEY_${i}`] = key;
+    env[`GIT_CONFIG_VALUE_${i}`] = value;
+  });
+
+  return {
+    ...env,
+    LOCAL_GIT_DIRECTORY: gitInstallDir(),
+    GIT_CONFIG_COUNT: String(Object.keys(config).length),
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: empty,
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_OPTIONAL_LOCKS: '0',
+    GIT_AUTHOR_NAME: IDENTITY.name,
+    GIT_AUTHOR_EMAIL: IDENTITY.email,
+    GIT_COMMITTER_NAME: IDENTITY.name,
+    GIT_COMMITTER_EMAIL: IDENTITY.email,
+  };
+}
+
+/** One command at a time per repository, so two callers never race for its index. */
+const queues = new Map<string, Promise<unknown>>();
+function serialized<T>(key: string, task: () => Promise<T>): Promise<T> {
+  const run = (queues.get(key) ?? Promise.resolve()).then(task);
+  queues.set(key, run.catch(() => undefined));
+  return run;
+}
+
+function splitZ(output: string): string[] {
+  return output.split('\0').filter(Boolean);
+}
+
+/** Parses `--name-status -z` output: a status letter, then a path, repeated. */
+function parseNameStatus(output: string): ChangedFile[] {
+  const parts = splitZ(output);
+  const files: ChangedFile[] = [];
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const status = parts[i] ?? '';
+    const change: FileChange = status.startsWith('A') ? 'added' : status.startsWith('D') ? 'deleted' : 'modified';
+    files.push({ path: parts[i + 1] ?? '', change });
+  }
+  return files;
+}
+
+/** The checkpoint repository of a pipeline. */
+export function checkpointsGitDir(dataDir: string, pipelineId: string): string {
+  return join(dataDir, 'git', pipelineId);
+}
+
+export function openCheckpoints(options: { dataDir: string; pipelineId: string; folder: string }): Checkpoints {
+  const { dataDir, folder } = options;
+  const gitDir = checkpointsGitDir(dataDir, options.pipelineId);
+
+  async function git(args: string[], okCodes: number[] = [0]): Promise<IGitStringResult> {
+    if (!existsSync(folder)) throw new Error(`The pipeline folder is missing: ${folder}`);
+    const result = await exec([`--git-dir=${gitDir}`, `--work-tree=${folder}`, ...args], folder, {
+      env: gitEnvironment(dataDir),
+    });
+    if (!okCodes.includes(result.exitCode)) {
+      throw new Error(`git ${args[0]} failed (${result.exitCode}): ${result.stderr.trim() || result.stdout.trim()}`);
+    }
+    return result;
+  }
+
+  async function head(): Promise<string | null> {
+    const result = await git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], [0, 1]);
+    return result.exitCode === 0 ? result.stdout.trim() : null;
+  }
+
+  async function commitAll(message: string, allowEmpty = false): Promise<string | null> {
+    await git(['add', '--all']);
+    const staged = await git(['diff', '--cached', '--quiet'], [0, 1]);
+    if (staged.exitCode === 0 && !allowEmpty) return null;
+    await git(['commit', '--quiet', '--no-verify', '--no-gpg-sign', ...(allowEmpty ? ['--allow-empty'] : []), '-m', message]);
+    return head();
+  }
+
+  async function ensureRepo(): Promise<string> {
+    const shared = envDir(dataDir);
+    mkdirSync(join(shared, 'hooks'), { recursive: true });
+    if (!existsSync(join(shared, 'empty'))) writeFileSync(join(shared, 'empty'), '');
+    if (!existsSync(join(gitDir, 'HEAD'))) {
+      mkdirSync(gitDir, { recursive: true });
+      // Bare, so the repository doesn't record the folder's path; every command passes --work-tree.
+      const init = await exec(['init', '--quiet', '--bare', '--initial-branch=main', gitDir], gitDir, {
+        env: gitEnvironment(dataDir),
+      });
+      if (init.exitCode !== 0) throw new Error(`git init failed (${init.exitCode}): ${init.stderr.trim()}`);
+      mkdirSync(join(gitDir, 'info'), { recursive: true });
+      writeFileSync(join(gitDir, 'info', 'exclude'), `${EXCLUDE.join('\n')}\n`);
+      writeFileSync(join(gitDir, 'info', 'attributes'), `${ATTRIBUTES}\n`);
+    }
+    return (await head()) ?? ((await commitAll('Start', true)) as string);
+  }
+
+  async function undo(commit: string, message: string): Promise<string | null> {
+    await commitAll('Changes before undo');
+    const revert = await git(['revert', '--no-commit', commit], [0, 1]);
+    if (revert.exitCode !== 0) {
+      const conflicted = await git(['diff', '--name-only', '--diff-filter=U', '-z']);
+      await git(['revert', '--abort']);
+      throw new UndoConflictError(splitZ(conflicted.stdout));
+    }
+    const undone = await commitAll(message);
+    // Reverting changed nothing (already undone): clear the revert state git left behind.
+    if (!undone) await git(['revert', '--abort']);
+    return undone;
+  }
+
+  return {
+    ensureRepo: () => serialized(gitDir, ensureRepo),
+    checkpoint: (message) => serialized(gitDir, () => commitAll(message)),
+    changedFiles: (from, to) =>
+      serialized(gitDir, async () =>
+        parseNameStatus((await git(['diff-tree', '-r', '--name-status', '-z', '--no-renames', from, to])).stdout),
+      ),
+    pendingChanges: (since) =>
+      serialized(gitDir, async () => {
+        const changes = new Map<string, FileChange>();
+        for (const file of parseNameStatus((await git(['diff', '--name-status', '-z', '--no-renames', since])).stdout)) {
+          changes.set(file.path, file.change);
+        }
+        // New files git doesn't track yet. One that `since` had and a later commit deleted shows up both ways.
+        for (const path of splitZ((await git(['ls-files', '-z', '--others', '--exclude-standard'])).stdout)) {
+          changes.set(path, changes.get(path) === 'deleted' ? 'modified' : 'added');
+        }
+        return [...changes]
+          .map(([path, change]) => ({ path, change }))
+          .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+      }),
+    undo: (commit, message) => serialized(gitDir, () => undo(commit, message)),
+    head: () => serialized(gitDir, head),
+  };
+}
