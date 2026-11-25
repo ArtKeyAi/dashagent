@@ -158,6 +158,17 @@ After M0 (2026-11-25):
   - Never our own copy of the CLI.
   - The orchestrator's later Linux-server mode must keep to this too: the CLI is installed and signed in by the user on that machine.
 
+## Accepted risks
+
+Risks accepted on purpose. Older ones stay under Decisions (M2's OpenCode shell keys, M3's MCP keys in one Claude session).
+
+From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The user to re-confirm:**
+- **A dashboard can approve its own gates.** Any message from a dashboard may approve gates (money, publish, send, delete) and answer step cards, so an imported pipeline's dashboard code could approve its own. Each decision is recorded as coming from the dashboard.
+- **A dashboard can change what runs without asking.** It may write any file in its pipeline folder, including `hooks/`, `bin/`, `scripts/`, `.mcp.json` and `pipeline.yaml`. Hooks then run without asking in every mode, and changed scripts or MCP servers run at the next run.
+- **A dashboard can send any file out.** With the network open and the whole folder readable, a dashboard's code could send any file in its pipeline folder to any host. Key values stay out of its reach: `netFetch` adds them in the orchestrator.
+- **How it's disclosed:** the import review lists a source's own dashboard with these powers: "Has a dashboard: code that runs in a sandbox, can use the network, can change any file in this pipeline (including hooks and scripts that run without asking), and can start runs and approve gates."
+- **Open for M5b:** a dashboard's own file writes aren't change records. They're committed with the next checkpoint (a run's commit or an app edit's), so undo covers them only as part of that.
+
 ## Log
 
 ### 2026-11-24
