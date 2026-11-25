@@ -1,19 +1,367 @@
-import type { HandlerGroup } from '../handlers';
-import { notBuilt } from '../handlers';
+import { randomUUID } from 'node:crypto';
+import { mkdir, realpath } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { AgentSession } from '@dashagent/agents';
+import type { AgentEvent, AgentId, ChatId, ChatInfo, ChatItem, PermissionMode, PipelineDetail } from '@dashagent/types';
+import { allowBridgeTools, isBridgeTool, type BridgeAccess, type BridgeTool } from '../bridge';
 import type { ServiceContext } from '../context';
+import type { HandlerGroup } from '../handlers';
+import { OPTIMIZE_INSTRUCTION, OPTIMIZE_LABEL, preamble, promptText } from './prompts';
+import { chatFolder, openChatStore, type ChatMeta, type ChatStore } from './store';
+import { chatTools, type Call, type Method } from './tools';
 
 /** The chats: one per pipeline, plus the app chat (M3 task 5). */
 
 export type ChatMethods = 'chat.open' | 'chat.send' | 'chat.stop' | 'chat.answer' | 'chat.reset' | 'pipelines.optimize';
 
-export function createChatService(_context: ServiceContext): HandlerGroup<ChatMethods> & { closeAll(): Promise<void> } {
+/** The agent's process closes after this long without a turn; the next message resumes its session. */
+export const IDLE_CLOSE_MS = 10 * 60_000;
+
+interface Live {
+  agentId: AgentId;
+  session: AgentSession;
+  access: BridgeAccess;
+  tools: BridgeTool[];
+  mode: PermissionMode;
+  /** The preamble, until the first prompt of a fresh (not resumed) session has carried it. */
+  intro: string | null;
+  idle: ReturnType<typeof setTimeout> | null;
+  /** Bridge permission requests, answered by the app and kept out of the chat. */
+  answered: Set<string>;
+  closing: boolean;
+}
+
+interface Chat {
+  id: ChatId;
+  pipelineId: string | null;
+  store: ChatStore;
+  items: ChatItem[];
+  meta: ChatMeta;
+  runs: Set<string>;
+  live: Live | null;
+  busy: boolean;
+}
+
+type Card = Extract<ChatItem, { type: 'confirm' | 'keyInput' }>;
+
+/** Where and how a chat's agent runs. */
+interface Target {
+  agentId: AgentId | null;
+  mode: PermissionMode;
+  pipeline: PipelineDetail | null;
+}
+
+export interface ChatServiceOptions {
+  now?: () => number;
+  idleCloseMs?: number;
+}
+
+export function createChatService(
+  context: ServiceContext,
+  { now = Date.now, idleCloseMs = IDLE_CLOSE_MS }: ChatServiceOptions = {},
+): HandlerGroup<ChatMethods> & { closeAll(): Promise<void> } {
+  const { registry } = context;
+  const chats = new Map<ChatId, Promise<Chat>>();
+  const call: Call = (method, params) => (context.call as (method: Method, params: unknown) => Promise<unknown>)(method, params);
+
+  function load(id: ChatId): Promise<Chat> {
+    let chat = chats.get(id);
+    if (!chat) {
+      chat = (async () => {
+        const store = openChatStore(chatFolder(context.dataDir, id));
+        const items = await store.items();
+        const runs = new Set(items.flatMap((item) => (item.type === 'run' ? [item.runId] : [])));
+        return { id, pipelineId: id === 'app' ? null : id, store, items, meta: await store.meta(), runs, live: null, busy: false };
+      })();
+      chats.set(id, chat);
+      chat.catch(() => chats.delete(id));
+    }
+    return chat;
+  }
+
+  /** Appends an item. A newer confirm or key card is appended too; `index` is its place in `ChatInfo.items`. */
+  function add(chat: Chat, item: ChatItem): void {
+    const index = chat.items.push(item) - 1;
+    if (item.type === 'run') chat.runs.add(item.runId);
+    void chat.store.append(item);
+    context.emit({ name: 'chat.event', payload: { chatId: chat.id, index, item } });
+  }
+
+  const notice = (chat: Chat, level: 'info' | 'error', text: string) => add(chat, { type: 'notice', level, text, at: now() });
+  const saveMeta = (chat: Chat) =>
+    chat.store.saveMeta(chat.meta).catch((error: unknown) => console.error(`[orchestrator] Couldn't save a chat: ${(error as Error).message}`));
+
+  function runCard(chat: Chat, runId: string): void {
+    if (!chat.runs.has(runId)) add(chat, { type: 'run', runId, at: now() });
+  }
+
+  async function target(chat: Chat): Promise<Target> {
+    if (!chat.pipelineId) {
+      await registry.list();
+      return { agentId: registry.defaultAgent(), mode: 'manual', pipeline: null };
+    }
+    const pipeline = (await call('pipelines.get', { pipelineId: chat.pipelineId })) as PipelineDetail;
+    if (!pipeline.settings.agentId) await registry.list();
+    return { agentId: pipeline.settings.agentId ?? registry.defaultAgent(), mode: pipeline.settings.mode, pipeline };
+  }
+
+  async function info(chat: Chat): Promise<ChatInfo> {
+    const { agentId, mode } = await target(chat);
+    return { id: chat.id, pipelineId: chat.pipelineId, agentId: chat.live?.agentId ?? agentId, mode, busy: chat.busy, items: chat.items };
+  }
+
+  function setBusy(chat: Chat, busy: boolean): void {
+    chat.busy = busy;
+    context.emit({ name: 'chat.busy', payload: { chatId: chat.id, busy } });
+  }
+
+  function onEvent(chat: Chat, live: Live, event: AgentEvent): void {
+    if (event.type === 'permission' && isBridgeTool(live.agentId, event.toolName, live.tools)) {
+      live.answered.add(event.requestId);
+      return;
+    }
+    if (event.type === 'requestCancelled' && live.answered.delete(event.requestId)) return;
+    if (event.type === 'exit') {
+      // Closed by us (idle, reset, shutdown), or ended on its own: either way the next message starts it again.
+      if (chat.live === live) void closeLive(chat);
+      return;
+    }
+    if (event.type === 'started' && event.sessionId) {
+      chat.meta.agentId = live.agentId;
+      chat.meta.sessionId = event.sessionId;
+      void saveMeta(chat);
+    }
+    add(chat, { type: 'agent', event, at: now() });
+  }
+
+  async function closeLive(chat: Chat): Promise<void> {
+    const live = chat.live;
+    if (!live) return;
+    chat.live = null;
+    live.closing = true;
+    if (live.idle) clearTimeout(live.idle);
+    live.access.close();
+    await live.session.close().catch(() => {});
+  }
+
+  function hooks(chat: Chat) {
+    return {
+      call,
+      async confirm(method: Method, params: unknown, ask: { title: string; detail: string | null }) {
+        const requestId = randomUUID();
+        chat.meta.pending[requestId] = { method, params, title: ask.title };
+        await saveMeta(chat);
+        add(chat, { type: 'confirm', requestId, title: ask.title, detail: ask.detail, state: 'pending', at: now() });
+      },
+      async keyInput(name: string, label: string | null) {
+        add(chat, { type: 'keyInput', requestId: randomUUID(), name, label, state: 'pending', at: now() });
+      },
+      runStarted: (runId: string) => runCard(chat, runId),
+    };
+  }
+
+  async function start(chat: Chat, { agentId, mode, pipeline }: Target & { agentId: AgentId }): Promise<Live> {
+    const detection = registry.detection(agentId) ?? (await registry.rescan(agentId), registry.detection(agentId));
+    if (!detection?.installed) throw new Error(`${registry.info(agentId).name} isn't installed.`);
+    const cwd = pipeline ? await realpath(pipeline.folder) : join(context.dataDir, 'chat');
+    await mkdir(cwd, { recursive: true });
+
+    const tools = chatTools(hooks(chat));
+    const access = (await context.bridge()).open({ label: `chat:${chat.id}`, tools });
+    const options = { cwd, mode, model: registry.tiers(agentId)?.standard ?? null, persist: true, mcpServers: [access.launch] };
+    const resumeId = chat.meta.agentId === agentId ? chat.meta.sessionId : null;
+    const adapter = registry.adapter(agentId);
+    let session: AgentSession | null = null;
+    let resumeError: Error | null = null;
+    try {
+      if (resumeId) {
+        try {
+          session = await adapter.start(detection, { ...options, resumeId });
+        } catch (error) {
+          resumeError = error as Error;
+        }
+      }
+      const resumed = session !== null;
+      session ??= await adapter.start(detection, options);
+      // Forget the old conversation only once a new one has started: a failed start keeps it resumable.
+      if (resumeError) {
+        notice(chat, 'info', `The earlier conversation couldn't be resumed (${resumeError.message}), so this is a fresh one.`);
+        chat.meta.sessionId = null;
+        void saveMeta(chat);
+      }
+      return attach(chat, { agentId, session, access, tools, mode, intro: resumed ? null : preamble(pipeline) });
+    } catch (error) {
+      access.close();
+      throw error;
+    }
+  }
+
+  function attach(chat: Chat, parts: Pick<Live, 'agentId' | 'session' | 'access' | 'tools' | 'mode' | 'intro'>): Live {
+    const { session, tools } = parts;
+    const live: Live = { ...parts, idle: null, answered: new Set(), closing: false };
+    chat.live = live;
+    // Ours first: the first listener gets the events the session queued before anyone listened.
+    session.onEvent((event) => onEvent(chat, live, event));
+    allowBridgeTools(session, tools);
+    return live;
+  }
+
+  /** The chat's running session on its current agent and mode, started (or resumed) if needed. */
+  async function ready(chat: Chat, wanted: Target): Promise<Live> {
+    if (!wanted.agentId) throw new Error('No agent is set up yet. Install and sign in to one under Agents.');
+    const live = chat.live;
+    if (live && live.agentId !== wanted.agentId) {
+      await closeLive(chat);
+      notice(chat, 'info', `This chat now runs on ${registry.info(wanted.agentId).name}, in a new conversation.`);
+    } else if (live && live.mode !== wanted.mode) {
+      try {
+        await live.session.setMode(wanted.mode);
+        live.mode = wanted.mode;
+      } catch {
+        await closeLive(chat);
+      }
+    }
+    return chat.live ?? start(chat, { ...wanted, agentId: wanted.agentId });
+  }
+
+  async function turn(chat: Chat, text: string): Promise<void> {
+    const wanted = await target(chat);
+    const live = await ready(chat, wanted);
+    if (live.idle) clearTimeout(live.idle);
+    live.idle = null;
+    const stopActivity = context.activity.start({
+      kind: 'chat',
+      agentId: live.agentId,
+      pipelineId: chat.pipelineId,
+      label: wanted.pipeline ? `${wanted.pipeline.name} · chat` : 'App chat',
+    });
+    const notes = chat.meta.notes;
+    const prompt = promptText(text, { intro: live.intro, notes });
+    live.intro = null;
+    if (notes.length) {
+      chat.meta.notes = [];
+      void saveMeta(chat);
+    }
+    try {
+      await live.session.prompt(prompt);
+    } finally {
+      stopActivity();
+      if (chat.live === live) {
+        live.idle = setTimeout(() => void closeLive(chat), idleCloseMs);
+        live.idle.unref?.();
+      }
+    }
+    // A pipeline's chat may have changed its files.
+    if (chat.pipelineId) {
+      await context
+        .call('pipelines.list', {})
+        .then((pipelines) => context.emit({ name: 'pipelines.changed', payload: pipelines }))
+        .catch((error: unknown) => console.error(`[orchestrator] Couldn't list the pipelines: ${(error as Error).message}`));
+    }
+  }
+
+  /** Shows `shown` as the user's message and sends `prompt` to the agent. Returns once the message is stored. */
+  async function send(chatId: ChatId, shown: string, prompt: string): Promise<void> {
+    const chat = await load(chatId);
+    if (chat.busy) throw new Error('The agent is still working on the last message. Stop it, or wait for it to finish.');
+    setBusy(chat, true);
+    add(chat, { type: 'user', id: randomUUID(), text: shown, at: now() });
+    void turn(chat, prompt)
+      .catch((error: unknown) => notice(chat, 'error', (error as Error).message))
+      .finally(() => setBusy(chat, false));
+  }
+
+  function pendingCard<T extends Card['type']>(chat: Chat, type: T, requestId: string): Extract<Card, { type: T }> {
+    const item = chat.items.findLast(
+      (candidate): candidate is Extract<Card, { type: T }> =>
+        candidate.type === type && (candidate as Card).requestId === requestId,
+    );
+    if (!item || item.state !== 'pending') throw new Error('That card has already been answered.');
+    return item;
+  }
+
+  async function answerConfirm(chat: Chat, requestId: string, ok: boolean): Promise<void> {
+    const item = pendingCard(chat, 'confirm', requestId);
+    const action = chat.meta.pending[requestId];
+    delete chat.meta.pending[requestId];
+    if (!ok || !action) {
+      add(chat, { ...item, state: 'cancelled', at: now() });
+      chat.meta.notes.push(`The user cancelled: ${item.title}.`);
+      await saveMeta(chat);
+      return;
+    }
+    add(chat, { ...item, state: 'confirmed', at: now() });
+    try {
+      await call(action.method as Method, action.params);
+      notice(chat, 'info', `Done: ${action.title}.`);
+      chat.meta.notes.push(`The user confirmed, and it is done: ${action.title}.`);
+    } catch (error) {
+      const message = (error as Error).message;
+      notice(chat, 'error', `Couldn't finish "${action.title}": ${message}`);
+      chat.meta.notes.push(`The user confirmed "${action.title}", but it failed: ${message}`);
+    }
+    await saveMeta(chat);
+  }
+
+  async function answerKey(chat: Chat, requestId: string, saved: boolean): Promise<void> {
+    const item = pendingCard(chat, 'keyInput', requestId);
+    add(chat, { ...item, state: saved ? 'saved' : 'cancelled', at: now() });
+    chat.meta.notes.push(saved ? `The user stored the key ${item.name}.` : `The user cancelled storing the key ${item.name}.`);
+    await saveMeta(chat);
+  }
+
+  // Run cards: a pipeline's chat shows every run of its pipeline; the app chat shows the runs it started.
+  const off = context.on((event) => {
+    if (event.name !== 'runs.event' || event.payload.event.type !== 'run') return;
+    const { runId, pipelineId } = event.payload;
+    void load(pipelineId)
+      .then((chat) => runCard(chat, runId))
+      .catch(() => {});
+  });
+
   return {
-    'chat.open': () => notBuilt('chat.open'),
-    'chat.send': () => notBuilt('chat.send'),
-    'chat.stop': () => notBuilt('chat.stop'),
-    'chat.answer': () => notBuilt('chat.answer'),
-    'chat.reset': () => notBuilt('chat.reset'),
-    'pipelines.optimize': () => notBuilt('pipelines.optimize'),
-    closeAll: async () => {},
+    async 'chat.open'({ chatId }) {
+      return info(await load(chatId));
+    },
+    async 'chat.send'({ chatId, text }) {
+      await send(chatId, text, text);
+      return {};
+    },
+    async 'chat.stop'({ chatId }) {
+      await (await load(chatId)).live?.session.interrupt();
+      return {};
+    },
+    async 'chat.answer'({ chatId, requestId, answer }) {
+      const chat = await load(chatId);
+      if (answer.type === 'confirm') await answerConfirm(chat, requestId, answer.ok);
+      else if (answer.type === 'keyInput') await answerKey(chat, requestId, answer.saved);
+      else {
+        if (!chat.live) throw new Error('That request is no longer open.');
+        await chat.live.session.answer(requestId, answer);
+        add(chat, { type: 'answer', requestId, answer, at: now() });
+      }
+      return {};
+    },
+    async 'chat.reset'({ chatId }) {
+      const chat = await load(chatId);
+      await closeLive(chat);
+      await chat.store.archive(now());
+      chat.items = [];
+      chat.runs.clear();
+      chat.meta = await chat.store.meta();
+      return info(chat);
+    },
+    async 'pipelines.optimize'({ pipelineId }) {
+      await call('pipelines.get', { pipelineId });
+      await send(pipelineId, OPTIMIZE_LABEL, OPTIMIZE_INSTRUCTION);
+      return {};
+    },
+    async closeAll() {
+      off();
+      const loaded = (await Promise.allSettled(chats.values())).flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+      await Promise.all(loaded.map((chat) => closeLive(chat)));
+      // The closing sessions' last events (an interrupted turn's end) are on disk before the process exits.
+      await Promise.all(loaded.map((chat) => chat.store.flushed()));
+    },
   };
 }

@@ -255,6 +255,8 @@ export const ChatItem = z.discriminatedUnion('type', [
   z.object({ type: z.literal('user'), id: z.string(), text: z.string(), at: z.number() }),
   /** One agent event, in order. The UI folds them into messages, tool cards and request cards. */
   z.object({ type: z.literal('agent'), event: AgentEvent, at: z.number() }),
+  /** How the user answered a permission or question card, so history shows it exactly. */
+  z.object({ type: z.literal('answer'), requestId: z.string(), answer: RequestAnswer, at: z.number() }),
   /** A run started in this pipeline: the UI shows its live card here. */
   z.object({ type: z.literal('run'), runId: RunId, at: z.number() }),
   /** A deleting action the chat agent asked for, waiting for the user's click. Later items with the same id replace it. */

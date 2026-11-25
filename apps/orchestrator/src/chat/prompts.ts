@@ -1,0 +1,67 @@
+import type { PipelineDetail } from '@dashagent/types';
+
+/** What the chat tells its agent besides the user's words. */
+
+/** The first prompt of a fresh session starts with this. It isn't stored as the user's text. */
+export function preamble(pipeline: Pick<PipelineDetail, 'id' | 'name' | 'folder'> | null): string {
+  const where = pipeline
+    ? `You are the chat of the pipeline "${pipeline.name}" (id ${pipeline.id}) inside Dashagent, a desktop app that runs pipelines on the user's own agents. Your working folder is the pipeline's folder: ${pipeline.folder}`
+    : "You are the app chat inside Dashagent, a desktop app that runs pipelines on the user's own agents. You help with the whole app: agents, keys, MCP servers, pipelines and runs.";
+  return [
+    '[Dashagent]',
+    where,
+    '- For anything the app does, use the tools of the "dashagent" MCP server.',
+    "- Approve or reject a run's gate (runs_decide) only when the user asks you to: it is their decision.",
+    '- Never ask the user to paste a key or token into the chat. To store one, call keys_set: it opens a secure card where they type it.',
+    "- Deleting actions and changes to a pipeline's mode or always-ask show the user a confirm card; nothing happens until they click Confirm.",
+    '- Notes that start with [App note] come from the app, not the user.',
+    '- Keep replies short.',
+  ].join('\n');
+}
+
+/** The user's message, after the preamble (fresh sessions) and the notes the agent hasn't seen. */
+export function promptText(text: string, { intro, notes }: { intro: string | null; notes: string[] }): string {
+  const parts = [intro, ...notes.map((note) => `[App note] ${note}`)].filter((part): part is string => Boolean(part));
+  return parts.length ? `${parts.join('\n\n')}\n\n---\n\n${text}` : text;
+}
+
+/** What the user sees for "Optimize into steps"; the agent gets `OPTIMIZE_INSTRUCTION`. */
+export const OPTIMIZE_LABEL = 'Optimize into steps';
+
+export const OPTIMIZE_INSTRUCTION = `Write a pipeline.yaml for this pipeline, so the app can run it as steps.
+
+1. Read AGENTS.md and the agent files in agents/ (and skills/ if there is one) to understand what the pipeline does and in which order.
+2. Write pipeline.yaml in the folder's root, in the format below. Don't change any other file.
+3. Each step runs one agent file (agents/<name>.md) as a fresh agent with no memory of the other steps, so put the steps in the order their work depends on. Mark a step that spends money, publishes, sends or deletes with a gate of that kind.
+4. Finish by checking your file: call the dashagent tool pipelines_get for this pipeline and fix pipeline.yaml until it reports no problems. Then say in two or three lines what the steps are.
+
+The format (unknown keys are errors):
+
+\`\`\`yaml
+name: Sample pipeline            # required, up to 100 characters
+description: One line.           # optional
+runner: steps                    # optional: steps | coordinator
+inputs:                          # optional: what the user fills in before a run
+  topic:                         # the input's id: a letter, then letters, digits and _
+    type: text                   # text | longText | number | toggle | choice
+    title: Topic                 # optional
+    description: What it's about # optional
+    default: Green tea           # optional; must match the type (a choice's default is one of its options)
+    required: true               # optional
+    # options: [a, b]            # only for choice, and required there
+steps:
+  - agent: ideas                 # agents/ideas.md; the step id defaults to the agent's name
+    outputs: [notes/ideas.md]    # optional: files the step writes, relative to the folder
+  - agent: draft
+    tier: fast                   # optional: strong | standard | fast (overrides the agent file)
+    outputs: [notes/draft.md]
+  - agent: publish
+    id: publish                  # optional: needed when one agent runs twice
+    gate:                        # optional: the run waits for the user's approval before this step
+      kind: publish              # approval | money | publish | send | delete
+      label: Publish the note    # optional
+      cost: { amount: 0.10, currency: USD, per: run }   # optional: the declared price
+    locks: []                    # optional, for example [gpu]: one step at a time across the app
+    outputs: [notes/published.md]
+\`\`\`
+`;

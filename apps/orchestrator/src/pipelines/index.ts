@@ -5,7 +5,7 @@ import type { PipelineDetail, PipelineSummary, PermissionMode, RunnerKind, Agent
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { createRuns, problemText } from '../runs';
-import { openCheckpoints } from './checkpoints';
+import { checkpointsGitDir, openCheckpoints } from './checkpoints';
 import { copyPipelineFolder, folderSlug, openPipelineStore, shortId, type PipelineEntry } from './store';
 
 /** Pipelines and their runs (M3 task 4). */
@@ -140,7 +140,14 @@ export function createPipelineService(
       settings: { mode: 'manual', runner: null, alwaysAsk: true, agentId: null },
       addedAt: now(),
     };
-    await openCheckpoints({ dataDir, pipelineId: item.id, folder }).ensureRepo();
+    try {
+      await openCheckpoints({ dataDir, pipelineId: item.id, folder }).ensureRepo();
+    } catch (error) {
+      // Leave nothing behind: no half-made copy, no history without a pipeline.
+      if (folder !== real) rmSync(folder, { recursive: true, force: true });
+      rmSync(checkpointsGitDir(dataDir, item.id), { recursive: true, force: true });
+      throw new Error(`Couldn't start the pipeline's history: ${(error as Error).message}`);
+    }
     store.add(item);
     emitPipelines();
     return detail(item);

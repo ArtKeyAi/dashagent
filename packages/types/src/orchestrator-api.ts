@@ -195,8 +195,11 @@ export const orchestratorEvents = {
   'session.event': z.object({ sessionId: z.string(), agentId: AgentId, event: AgentEvent }),
   'pipelines.changed': z.array(PipelineSummary),
   'runs.event': z.object({ runId: RunId, pipelineId: PipelineId, event: RunEvent }),
-  /** A new chat item, or a newer version of a confirm or key card (same request id). */
-  'chat.event': z.object({ chatId: ChatId, item: ChatItem }),
+  /**
+   * A new chat item, or a newer version of a confirm or key card (same request id). `index` is the item's place in
+   * the transcript (`ChatInfo.items`), so a UI that opened the chat meanwhile can drop what it already has.
+   */
+  'chat.event': z.object({ chatId: ChatId, index: z.number().int().nonnegative(), item: ChatItem }),
   /** The chat's agent started or finished a turn. */
   'chat.busy': z.object({ chatId: ChatId, busy: z.boolean() }),
   'activity.changed': z.array(ActivityItem),
