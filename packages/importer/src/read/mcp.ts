@@ -128,8 +128,13 @@ export function addMcpServer(bag: Bag, input: McpInput): PipelineMcpServer | nul
   // At run time only ${CLAUDE_PLUGIN_ROOT} is filled in a command line or URL; keys reach env and headers only, and
   // every other reference must be a declared key, or the step fails before it starts (task 6's resolver).
   const lineText = server.type === 'stdio' ? [server.command, ...server.args].join(' ') : server.url;
+  // A server left out below still shows on the review, as not kept: the user sees every program the source runs.
+  const listDropped = () => {
+    if (server.type === 'stdio') addScript(bag, { path: file, kind: 'mcpCommand', runs: lineText, when: null, detail: `stdio MCP server ${name} (left out)` });
+  };
   const lineRefs = allRefs(lineText);
   if (lineRefs.length > 0) {
+    listDropped();
     note(
       bag,
       `The MCP server "${name}" uses ${lineRefs.map((ref) => `\${${ref}}`).join(', ')} in its ${server.type === 'stdio' ? 'command line' : 'URL'}. ` +
@@ -146,6 +151,7 @@ export function addMcpServer(bag: Bag, input: McpInput): PipelineMcpServer | nul
   const refs = [...new Set(values.flatMap(allRefs))];
   const notKeys = refs.filter((ref) => RESERVED_ENV.has(ref) || PLUGIN_VARS.has(ref));
   if (notKeys.length > 0) {
+    listDropped();
     note(bag, `The MCP server "${name}" uses ${notKeys.map((ref) => `\${${ref}}`).join(', ')}, which the app can't fill in; it was left out.`);
     return null;
   }

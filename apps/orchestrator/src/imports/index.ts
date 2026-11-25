@@ -58,8 +58,12 @@ export type ImportMethods =
   | 'imports.discard'
   | 'pipelines.undoUpdate';
 
-/** The tier the import agent runs on unless the caller picks one. Set after the M4 tier comparison. */
-export const DEFAULT_IMPORT_TIER: Tier = 'standard';
+/**
+ * The tier imports run on unless the user picks one. Picked by the M4 comparison (three public samples on each tier,
+ * Claude Code): only the strong tier found every sample's keys, gates and paid actions, each on its first submit. An
+ * import runs once per pipeline and decides its gates, so accuracy beats cost here ($0.18–0.59 on Opus).
+ */
+export const DEFAULT_IMPORT_TIER: Tier = 'strong';
 const IMPORT_TIMEOUT_MS = 10 * 60_000;
 /** Finished imports stay listed (and on disk) this long. */
 const KEEP_MS = 7 * 24 * 60 * 60_000;
