@@ -1,0 +1,79 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { AgentSession } from '@dashagent/agents';
+import type { AgentId, PermissionMode, RequestAnswer } from '@dashagent/types';
+import type { Emit } from '../handlers';
+import type { Registry } from './registry';
+
+/** A harmless prompt that needs one permission: writing a file inside the test folder. */
+export const TEST_PROMPT =
+  'Create a file named hello.txt in the current folder containing exactly the text "ok". Then reply with one short sentence.';
+
+interface Running {
+  agentId: AgentId;
+  session: AgentSession;
+}
+
+/**
+ * Test sessions: one prompt in a fixed scratch folder per agent, on the agent's fast tier.
+ * Each one streams its events to the app and ends its agent process when the turn is over.
+ */
+export function createSessions({ registry, dataDir, emit }: { registry: Registry; dataDir: string; emit: Emit }) {
+  const running = new Map<string, Running>();
+
+  function get(sessionId: string): Running {
+    const found = running.get(sessionId);
+    if (!found) throw new Error('That session has ended.');
+    return found;
+  }
+
+  async function start({ agentId, mode, prompt }: { agentId: AgentId; mode: PermissionMode; prompt?: string }) {
+    const detection = registry.detection(agentId) ?? (await registry.rescan(agentId), registry.detection(agentId));
+    if (!detection?.installed) throw new Error(`${registry.info(agentId).name} isn't installed.`);
+
+    // A fixed folder per agent: the same place every time, emptied of the last test's file.
+    const cwd = join(dataDir, 'test', agentId);
+    await mkdir(cwd, { recursive: true });
+    await rm(join(cwd, 'hello.txt'), { force: true });
+
+    const session = await registry.adapter(agentId).start(detection, {
+      cwd,
+      mode,
+      model: registry.tiers(agentId)?.fast ?? null,
+    });
+    const sessionId = randomUUID();
+    running.set(sessionId, { agentId, session });
+    session.onEvent((event) => {
+      emit({ name: 'session.event', payload: { sessionId, agentId, event } });
+      if (event.type === 'exit') running.delete(sessionId);
+    });
+
+    void session
+      .prompt(prompt ?? TEST_PROMPT)
+      .catch((error: unknown) => {
+        emit({ name: 'session.event', payload: { sessionId, agentId, event: { type: 'error', message: (error as Error).message } } });
+      })
+      .finally(() => session.close());
+    return { sessionId };
+  }
+
+  return {
+    start,
+    async answer({ sessionId, requestId, answer }: { sessionId: string; requestId: string; answer: RequestAnswer }) {
+      await get(sessionId).session.answer(requestId, answer);
+      return {};
+    },
+    async stop({ sessionId }: { sessionId: string }) {
+      const { session } = get(sessionId);
+      await session.interrupt().catch(() => {});
+      await session.close();
+      return {};
+    },
+    /** Ends every agent process this app started, for shutdown. */
+    async closeAll() {
+      await Promise.all([...running.values()].map(({ session }) => session.close().catch(() => {})));
+      running.clear();
+    },
+  };
+}

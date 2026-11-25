@@ -52,7 +52,7 @@ export const orchestratorApi = {
   'agents.install': { params: agent, result: TerminalLaunch },
   /** Opens the agent's own sign-in in a visible terminal. The app never signs in for the user. */
   'agents.signIn': { params: agent, result: TerminalLaunch },
-  /** Links a model provider of the private OpenCode to a stored key. A null key disconnects it. */
+  /** Links a model provider to a stored key (the private OpenCode, or Codex on an API key). A null key disconnects it. */
   'agents.connect': {
     params: z.object({ agentId: AgentId, provider: z.string().min(1), keyName: KeyName.nullable() }),
     result: AgentInfo,

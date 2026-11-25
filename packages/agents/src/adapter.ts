@@ -3,6 +3,7 @@ import type {
   AgentEvent,
   AgentId,
   AgentSource,
+  DownloadProgress,
   ModelInfo,
   PermissionMode,
   RequestAnswer,
@@ -52,7 +53,10 @@ export interface AgentSession {
   readonly agentId: AgentId;
   /** The agent's own session id, once the agent has reported it. */
   readonly sessionId: string | null;
-  /** Events arrive in order; `exit` is always last. Returns an unsubscribe function. */
+  /**
+   * Events arrive in order; `exit` is always last. Nothing is emitted before `start` resolves
+   * (a failed launch rejects `start` instead). Returns an unsubscribe function.
+   */
   onEvent(listener: (event: AgentEvent) => void): () => void;
   /** Sends a user message. Resolves when the turn has ended (after its `turnEnd` event). */
   prompt(text: string): Promise<void>;
@@ -76,6 +80,8 @@ export interface AgentAdapter {
   installScript(platform: NodeJS.Platform): string | null;
   /** The agent's own sign-in command, run in a visible terminal. Null when sign-in happens elsewhere. */
   signInScript(detection: Detection, platform: NodeJS.Platform): string | null;
+  /** For agents the app installs itself (the private OpenCode): download, verify and unpack. */
+  install?(onProgress: (progress: DownloadProgress) => void): Promise<void>;
   start(detection: Detection, options: SessionOptions): Promise<AgentSession>;
 }
 
@@ -83,4 +89,10 @@ export interface AgentAdapter {
 export interface AdapterContext {
   /** The app's own data folder, for anything an adapter must keep (for example the private OpenCode). */
   dataDir: string;
+  /**
+   * Keys the user linked to this agent's model providers, read from the keychain when called:
+   * provider name to key value (for example `{ openrouter: '…' }`). The adapter maps each provider
+   * to the environment variable its agent reads, and never writes a key to a file or a log.
+   */
+  providerKeys(): Promise<Record<string, string>>;
 }

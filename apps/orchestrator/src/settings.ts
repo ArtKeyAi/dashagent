@@ -11,8 +11,8 @@ export const Settings = z.object({
   defaultAgent: AgentId.nullable(),
   /** The model that fills each tier, per agent, once the user (or the first scan) has picked them. */
   tiers: z.partialRecord(AgentId, Tiers),
-  /** Providers of the private OpenCode, each linked to a stored key by name. */
-  opencodeProviders: z.array(z.object({ provider: z.string(), keyName: KeyName })),
+  /** Model providers linked to a stored key by name: the private OpenCode's, or Codex on an API key. */
+  providers: z.array(z.object({ agentId: AgentId, provider: z.string(), keyName: KeyName })),
   keys: z.array(KeyInfo),
   company: CompanyBasics,
   mcpServers: z.array(McpServer),
@@ -23,7 +23,7 @@ export const defaultSettings = (): Settings => ({
   version: 1,
   defaultAgent: null,
   tiers: {},
-  opencodeProviders: [],
+  providers: [],
   keys: [],
   company: { name: '', website: '', description: '', country: '', currency: '', language: '' },
   mcpServers: [],

@@ -1,7 +1,11 @@
-import { notBuilt, type Emit, type HandlerGroup } from '../handlers';
+import type { AdapterContext, AgentAdapter } from '@dashagent/agents';
+import type { AgentId } from '@dashagent/types';
+import type { Emit, HandlerGroup } from '../handlers';
 import type { Keychain } from '../keychain';
 import type { SettingsStore } from '../settings';
 import type { LaunchTerminal } from '../terminal';
+import { createRegistry } from './registry';
+import { createSessions } from './sessions';
 
 /** Agents, onboarding and test sessions (M2 task 11). */
 
@@ -24,21 +28,91 @@ export interface AgentsDeps {
   keychain: Keychain;
   emit: Emit;
   launchTerminal: LaunchTerminal;
+  /** Builds the adapters. Tests pass fakes; the app passes the real four. */
+  adapters?: (context: (agentId: AgentId) => AdapterContext) => AgentAdapter[];
 }
 
-export function createAgents(_deps: AgentsDeps): HandlerGroup<AgentMethods> & { closeAll(): Promise<void> } {
+export function createAgents({
+  dataDir,
+  settings,
+  keychain,
+  emit,
+  launchTerminal,
+  adapters = () => [],
+}: AgentsDeps): HandlerGroup<AgentMethods> & { closeAll(): Promise<void> } {
+  const context = (agentId: AgentId): AdapterContext => ({
+    dataDir,
+    async providerKeys() {
+      const keys: Record<string, string> = {};
+      for (const { provider, keyName } of settings.get().providers.filter((item) => item.agentId === agentId)) {
+        const value = await keychain.get(keyName);
+        if (value) keys[provider] = value;
+      }
+      return keys;
+    },
+  });
+  const registry = createRegistry(adapters(context), settings, emit);
+  const sessions = createSessions({ registry, dataDir, emit });
+
   return {
-    'agents.list': () => notBuilt('agents.list'),
-    'agents.scan': () => notBuilt('agents.scan'),
-    'agents.install': () => notBuilt('agents.install'),
-    'agents.signIn': () => notBuilt('agents.signIn'),
-    'agents.connect': () => notBuilt('agents.connect'),
-    'agents.setDefault': () => notBuilt('agents.setDefault'),
-    'agents.setTiers': () => notBuilt('agents.setTiers'),
-    'agents.usage': () => notBuilt('agents.usage'),
-    'session.start': () => notBuilt('session.start'),
-    'session.answer': () => notBuilt('session.answer'),
-    'session.stop': () => notBuilt('session.stop'),
-    closeAll: async () => {},
+    'agents.list': () => registry.list(),
+    'agents.scan': () => registry.scan(),
+
+    'agents.install': async ({ agentId }) => {
+      const adapter = registry.adapter(agentId);
+      if (adapter.install) {
+        // The app's own download: progress arrives as events, and a rescan follows.
+        void adapter
+          .install((progress) => emit({ name: 'agents.download', payload: progress }))
+          .then(() => registry.rescan(agentId))
+          .catch((error: unknown) => {
+            emit({
+              name: 'agents.download',
+              payload: { agentId, state: 'failed', receivedBytes: 0, totalBytes: null, error: (error as Error).message },
+            });
+          });
+        return { started: true, command: `Download ${adapter.name}`, error: null };
+      }
+      const script = adapter.installScript(process.platform);
+      if (!script) return { started: false, command: '', error: `${adapter.name} has no installer for this system.` };
+      return launchTerminal(script, `Install ${adapter.name}`);
+    },
+
+    'agents.signIn': async ({ agentId }) => {
+      const adapter = registry.adapter(agentId);
+      const detection = registry.detection(agentId);
+      const script = detection?.installed ? adapter.signInScript(detection, process.platform) : null;
+      if (!script) return { started: false, command: '', error: `${adapter.name} has no sign-in command to run.` };
+      return launchTerminal(script, `Sign in to ${adapter.name}`);
+    },
+
+    'agents.connect': async ({ agentId, provider, keyName }) => {
+      await settings.update((current) => ({
+        ...current,
+        providers: [
+          ...current.providers.filter((item) => !(item.agentId === agentId && item.provider === provider)),
+          ...(keyName ? [{ agentId, provider, keyName }] : []),
+        ],
+      }));
+      return registry.rescan(agentId);
+    },
+
+    'agents.setDefault': async ({ agentId }) => {
+      await settings.update((current) => ({ ...current, defaultAgent: agentId }));
+      return registry.changed();
+    },
+
+    'agents.setTiers': async ({ agentId, tiers }) => {
+      await settings.update((current) => ({ ...current, tiers: { ...current.tiers, [agentId]: tiers } }));
+      registry.changed();
+      return registry.info(agentId);
+    },
+
+    'agents.usage': async ({ agentId }) => (await registry.rescan(agentId)).usage,
+
+    'session.start': (params) => sessions.start(params),
+    'session.answer': (params) => sessions.answer(params),
+    'session.stop': (params) => sessions.stop(params),
+    closeAll: () => sessions.closeAll(),
   };
 }
