@@ -131,6 +131,19 @@ describe('OpenCode event translation', () => {
     });
   });
 
+  it('names an MCP tool that asks from inside Code Mode by its own id', () => {
+    const translator = createTranslator({ cwd: FIXTURE_CWD });
+    translator.setRoot('ses_1', null);
+    translator.push({ type: 'session.tool.input.started', data: { sessionID: 'ses_1', id: 'call_1', name: 'execute' } });
+    const step = translator.push({
+      type: 'permission.asked',
+      data: { id: 'per_1', sessionID: 'ses_1', action: 'dashagent_ping', resources: ['*'], save: ['*'], metadata: { input: { text: 'hello' } }, source: { type: 'tool', id: 'call_1' } },
+    });
+    expect(step.events).toEqual([
+      { type: 'permission', requestId: 'per_1', toolName: 'dashagent_ping', kind: 'other', title: 'dashagent_ping: *', detail: null, paths: [], subagent: undefined },
+    ]);
+  });
+
   it('maps allow to once and deny to reject, never always', () => {
     expect(permissionReply({ type: 'permission', decision: 'allow' })).toEqual({ decision: 'once' });
     expect(permissionReply({ type: 'permission', decision: 'deny' })).toEqual({ decision: 'reject' });

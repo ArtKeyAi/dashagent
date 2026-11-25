@@ -32,6 +32,8 @@ const TOOL_KINDS: Record<string, ToolKind> = {
   question: 'question',
 };
 const kindOf = (name: string): ToolKind => TOOL_KINDS[name] ?? 'other';
+/** OpenCode 2.3's Code Mode: MCP tools are called from code the model runs in this one tool. */
+const CODE_MODE_TOOL = 'execute';
 
 function guessToolName(input: Record<string, unknown>): string {
   if ('command' in input) return 'shell';
@@ -195,10 +197,13 @@ export function createTranslator({ cwd }: { cwd: string }) {
         const toolCallId = source?.id ?? null;
         pending.set(id, { kind: 'permission', sessionId: sessionID, toolCallId, fields: [] });
         const verb = PERMISSION_VERBS[action];
+        const callName = toolCallId ? toolNames.get(toolCallId) : undefined;
         events.push({
           type: 'permission',
           requestId: id,
-          toolName: (toolCallId && toolNames.get(toolCallId)) || action,
+          // The call's own name is more exact than a built-in action (`write` asks as `edit`). But Code Mode's
+          // `execute` runs MCP tools inside one call, and each asks with its own id as the action (`server_tool`).
+          toolName: callName && callName !== CODE_MODE_TOOL ? callName : action,
           kind: action === 'external_directory' ? 'other' : kindOf(action),
           title: verb ? `${verb} ${resources.join(', ')}` : `${action}: ${resources.join(', ')}`,
           detail: action === 'shell' ? resources.join('\n') : action === 'edit' ? editSummary(metadata) : null,

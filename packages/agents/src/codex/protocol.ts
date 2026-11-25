@@ -37,6 +37,7 @@ export const Item = z.object({
   changes: z.array(FileUpdate).nullish().catch(null),
   server: text,
   tool: text,
+  arguments: z.unknown().optional(),
   query: text,
   kind: text,
   agentThreadId: text,
@@ -76,6 +77,16 @@ export const CommandApproval = z.object({
   commandActions: z.array(CommandAction).nullish(),
   cwd: str.nullish(),
   reason: str.nullish(),
+});
+/**
+ * Codex asks before an MCP tool call (one without `readOnlyHint`) as an MCP elicitation marked in `_meta`
+ * (0.160.0). It names the server and the arguments, not the tool: that comes from the call's `item/started`.
+ */
+export const McpToolApproval = z.object({
+  threadId: str,
+  serverName: str,
+  message: str.nullish(),
+  _meta: z.looseObject({ codex_approval_kind: z.literal('mcp_tool_call'), tool_params: z.unknown().optional() }),
 });
 export const FileChangeApproval = z.object({
   threadId: str,

@@ -72,4 +72,27 @@ describe('Codex translator', () => {
     expect(t.answer('8', { type: 'permission', decision: 'deny' })).toEqual({ id: 8, result: { decision: 'decline' } });
     expect(() => t.answer('8', { type: 'permission', decision: 'allow' })).toThrow(/no longer open/);
   });
+
+  it('asks before an MCP tool call, naming the tool from its item, and allows it once', () => {
+    const t = translator(scratch('x'), 'manual');
+    t.setThread('main');
+    const args = { text: 'hello', note: null };
+    t.notification('item/started', { threadId: 'main', item: { type: 'mcpToolCall', id: 'c1', server: 'dashagent', tool: 'ping', status: 'inProgress', arguments: args } });
+    const step = t.request(0, 'mcpServer/elicitation/request', {
+      threadId: 'main',
+      serverName: 'dashagent',
+      mode: 'form',
+      message: 'Allow the dashagent MCP server to run tool "ping"?',
+      requestedSchema: { type: 'object', properties: {} },
+      _meta: { codex_approval_kind: 'mcp_tool_call', persist: ['session', 'always'], tool_params: args },
+    });
+    expect(step.reply).toBeUndefined();
+    expect(step.events).toEqual([
+      { type: 'permission', requestId: '0', toolName: 'dashagent.ping', kind: 'other', title: 'dashagent: ping', detail: '{"text":"hello","note":null}', paths: [] },
+    ]);
+    expect(t.answer('0', { type: 'permission', decision: 'allow' })).toEqual({ id: 0, result: { action: 'accept', content: {} } });
+    expect(t.request(1, 'mcpServer/elicitation/request', { threadId: 'main', serverName: 'x', mode: 'form', message: 'Your name?' }).reply).toEqual({
+      result: { action: 'decline', content: null },
+    });
+  });
 });

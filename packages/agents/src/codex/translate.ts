@@ -7,6 +7,7 @@ import {
   ErrorNotification,
   FileChangeApproval,
   ItemNotification,
+  McpToolApproval,
   RateLimitsNotification,
   RequestResolved,
   TokenUsageNotification,
@@ -34,7 +35,14 @@ export interface Step {
 
 interface Pending {
   id: RpcId;
-  kind: 'command' | 'fileChange';
+  kind: 'command' | 'fileChange' | 'mcpTool';
+}
+
+interface McpCall {
+  thread: string;
+  server: string;
+  tool: string;
+  args: string;
 }
 
 export interface TranslatorOptions {
@@ -90,6 +98,8 @@ export function createTranslator(options: TranslatorOptions) {
   let threadId: string | null = null;
   const pending = new Map<string, Pending>();
   const editPaths = new Map<string, string[]>();
+  /** MCP calls in progress, so an approval (which names only the server and arguments) can name its tool. */
+  const mcpCalls = new Map<string, McpCall>();
   let turnTokens: { input: number; output: number } | null = null;
   let turnFailure: string | null = null;
 
@@ -111,6 +121,10 @@ export function createTranslator(options: TranslatorOptions) {
     if (!parsed.success) return [];
     const { item: entry, threadId: thread } = parsed.data;
     if (entry.type === 'fileChange' && entry.changes) editPaths.set(entry.id, entry.changes.map((change) => change.path));
+    if (entry.type === 'mcpToolCall') {
+      if (done) mcpCalls.delete(entry.id);
+      else mcpCalls.set(entry.id, { thread, server: entry.server ?? '', tool: entry.tool ?? '', args: JSON.stringify(entry.arguments ?? null) });
+    }
     if (entry.type === 'subAgentActivity' && entry.agentThreadId) {
       return [
         {
@@ -255,17 +269,45 @@ export function createTranslator(options: TranslatorOptions) {
           ],
         };
       }
-      if (method === 'mcpServer/elicitation/request') return { events: [], reply: { result: { action: 'decline', content: null } } };
+      if (method === 'mcpServer/elicitation/request') {
+        const parsed = McpToolApproval.safeParse(params);
+        // Other elicitations (an MCP server asking the user to fill in a form) aren't supported yet.
+        if (!parsed.success) return { events: [], reply: { result: { action: 'decline', content: null } } };
+        const { threadId: thread, serverName: server, _meta: meta } = parsed.data;
+        const args = JSON.stringify(meta.tool_params ?? null);
+        const calls = [...mcpCalls.values()].filter((call) => call.thread === thread && call.server === server);
+        const tool = (calls.find((call) => call.args === args) ?? calls[0])?.tool || 'tool';
+        pending.set(requestId, { id, kind: 'mcpTool' });
+        return {
+          events: [
+            {
+              type: 'permission',
+              requestId,
+              toolName: `${server}.${tool}`,
+              kind: 'other',
+              title: `${server}: ${tool}`,
+              detail: meta.tool_params === undefined ? null : args.slice(0, 2_000),
+              paths: [],
+              ...subagent(thread),
+            },
+          ],
+        };
+      }
       return { events: [], reply: { error: { code: -32601, message: `Dashagent doesn't handle ${method}.` } } };
     },
 
-    /** Codex's answer for a pending request. A deny's message has nowhere to go: Codex's approvals take a decision only. */
+    /**
+     * Codex's answer for a pending request. A deny's message has nowhere to go: Codex's approvals take a decision only.
+     * An MCP tool approval covers this call only: the reply sends no `persist`, which Codex offers as `session` or `always`.
+     */
     answer(requestId: string, answer: RequestAnswer): { id: RpcId; result: unknown } {
       const entry = pending.get(requestId);
       if (!entry) throw new Error('That request is no longer open.');
       if (answer.type !== 'permission') throw new Error('Codex asked for a permission, not an answer to a question.');
       pending.delete(requestId);
-      return { id: entry.id, result: { decision: answer.decision === 'allow' ? 'accept' : 'decline' } };
+      const allow = answer.decision === 'allow';
+      if (entry.kind === 'mcpTool') return { id: entry.id, result: allow ? { action: 'accept', content: {} } : { action: 'decline', content: null } };
+      return { id: entry.id, result: { decision: allow ? 'accept' : 'decline' } };
     },
 
     /** The process ended: withdraw open requests, and fail a turn that was still running. */
