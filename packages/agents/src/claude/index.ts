@@ -1,17 +1,74 @@
-import type { AdapterContext, AgentAdapter } from '../adapter';
+import { existsSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import type { AdapterContext, AgentAdapter, Detection, Inspection } from '../adapter';
+import { findOnPath, needsShell, runCommand } from '../process';
+import { invokeScript } from '../terminal';
+import { defaultTiers, parseAuthStatus, toModelInfo, usageFromGetUsage } from './account';
+import { claudeEnv } from './launch';
+import { startClaudeSession } from './session';
 
-/** Placeholder until the Claude Code adapter lands (M2). Reports the agent as not installed. */
-export function createClaudeAdapter(_context: AdapterContext): AgentAdapter {
+const notInstalled: Detection = { installed: false, path: null, version: null, source: null };
+
+/** The real `claude` binary: the first non-shim on PATH, or the native installer's location. */
+function findClaude(): string | null {
+  const native = join(homedir(), '.local', 'bin', process.platform === 'win32' ? 'claude.exe' : 'claude');
+  return [...findOnPath('claude'), native].find((file) => !needsShell(file) && existsSync(file)) ?? null;
+}
+
+/** Claude Code, driven over stream-json on the user's own install and sign-in. */
+export function createClaudeAdapter(context: AdapterContext): AgentAdapter {
   return {
     id: 'claude',
     name: 'Claude Code',
-    detect: async () => ({ installed: false, path: null, version: null, source: null }),
-    inspect: async () => ({ auth: { state: 'unknown', method: null, plan: null }, providers: [], usage: null, models: [] }),
-    defaultTiers: () => null,
-    installScript: () => null,
-    signInScript: () => null,
-    start: async () => {
-      throw new Error('Claude Code support isn\'t built yet.');
+
+    async detect() {
+      const file = findClaude();
+      if (!file) return notInstalled;
+      const result = await runCommand(file, ['--version'], { env: claudeEnv() });
+      const version = /\d+\.\d+\.\d+/.exec(result.stdout)?.[0] ?? null;
+      return { installed: true, path: file, version, source: 'user' };
+    },
+
+    async inspect(detection): Promise<Inspection> {
+      if (!detection.path) throw new Error('Claude Code isn\'t installed.');
+      const status = await runCommand(detection.path, ['auth', 'status'], { env: claudeEnv() });
+      const auth = parseAuthStatus(status.stdout, status.code);
+
+      // One short process with no prompt: `initialize` lists the models, `get_usage` reads the plan windows.
+      const cwd = join(context.dataDir, 'claude-probe');
+      await mkdir(cwd, { recursive: true });
+      const session = await startClaudeSession(detection.path, { cwd, mode: 'manual', model: null });
+      try {
+        const usage =
+          auth.state === 'signedIn'
+            ? await session.control({ subtype: 'get_usage' }).then(
+                (reply) => usageFromGetUsage(reply, Date.now()),
+                () => null,
+              )
+            : null;
+        return { auth, providers: [], usage, models: toModelInfo(session.models) };
+      } finally {
+        await session.close();
+      }
+    },
+
+    defaultTiers,
+
+    installScript(platform) {
+      return platform === 'win32'
+        ? 'irm https://claude.ai/install.ps1 | iex'
+        : 'curl -fsSL https://claude.ai/install.sh | bash';
+    },
+
+    signInScript(detection, platform) {
+      return invokeScript(detection.path ?? 'claude', ['auth', 'login'], platform);
+    },
+
+    start(detection, options) {
+      if (!detection.path) return Promise.reject(new Error('Claude Code isn\'t installed.'));
+      return startClaudeSession(detection.path, options);
     },
   };
 }
