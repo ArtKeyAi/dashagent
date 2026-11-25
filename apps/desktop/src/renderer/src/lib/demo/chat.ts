@@ -33,12 +33,12 @@ export function chatDemo(context: DemoContext): Record<string, Handler> {
   let failNextSend = mode === 'worst';
   const nextId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(++ids).toString(36)}`;
 
-  const create = (id: ChatId): Chat => {
+  const create = (id: ChatId, items: ChatItem[] = []): Chat => {
     const chat: Chat = {
       id,
       agentId: mode === 'empty' ? null : 'claude',
       mode: id === 'app' ? 'manual' : 'acceptEdits',
-      items: mode === 'worst' ? worstHistory() : [],
+      items,
       busy: false,
       stopped: false,
       waiters: new Map(),
@@ -48,6 +48,31 @@ export function chatDemo(context: DemoContext): Record<string, Handler> {
     return chat;
   };
   const get = (id: ChatId) => chats.get(id) ?? create(id);
+
+  // Worst case: the saved history holds a real demo run, started once per session (opens can overlap).
+  let worstRun: Promise<string> | null = null;
+  const worstRunId = async (): Promise<string> => {
+    for (const pipelineId of ['wrst0001', 'wrst0002', 'wrst0003', 'wrst0004', 'wrst0005']) {
+      try {
+        return ((await context.request('runs.start', { pipelineId, inputs: {} })) as RunInfo).id;
+      } catch {
+        // Broken, or a run is still going: try the next one.
+      }
+    }
+    try {
+      const runs = (await context.request('runs.list', { pipelineId: 'wrst0004' })) as RunInfo[];
+      if (runs[0]) return runs[0].id;
+    } catch {
+      // No Pipelines demo: the run card shows its own error.
+    }
+    return 'wrst0run';
+  };
+  const open = async (id: ChatId): Promise<Chat> => {
+    if (mode !== 'worst') return get(id);
+    worstRun ??= worstRunId();
+    const runId = await worstRun;
+    return chats.get(id) ?? create(id, worstHistory(runId));
+  };
 
   const info = (chat: Chat): ChatInfo => ({
     id: chat.id,
@@ -60,7 +85,7 @@ export function chatDemo(context: DemoContext): Record<string, Handler> {
 
   const add = (chat: Chat, item: ChatItem) => {
     chat.items.push(item);
-    emit({ name: 'chat.event', payload: { chatId: chat.id, item } });
+    emit({ name: 'chat.event', payload: { chatId: chat.id, index: chat.items.length - 1, item } });
   };
   const setBusy = (chat: Chat, busy: boolean) => {
     chat.busy = busy;
@@ -117,7 +142,7 @@ export function chatDemo(context: DemoContext): Record<string, Handler> {
   return {
     'chat.open': async ({ chatId }: { chatId: ChatId }) => {
       await sleep(mode === 'worst' ? 700 : 250);
-      return info(get(chatId));
+      return info(await open(chatId));
     },
     'chat.send': async ({ chatId, text }: { chatId: ChatId; text: string }) => {
       await sleep(120);
@@ -145,6 +170,8 @@ export function chatDemo(context: DemoContext): Record<string, Handler> {
       const waiter = chat.waiters.get(requestId);
       if (!waiter) throw new Error('That request was already answered or withdrawn.');
       chat.waiters.delete(requestId);
+      // The transcript records what the agent was told, as the real service does.
+      if (answer.type === 'permission' || answer.type === 'question') add(chat, { type: 'answer', requestId, answer, at: Date.now() });
       waiter.resolve(answer);
       return {};
     },
@@ -236,11 +263,12 @@ const showcaseReply: Script = async (s) => {
     [
       '\n\nThree of your four agents can run pipelines:',
       '',
-      '- **Claude Code** 2.1 is signed in with claude.ai (Max). It’s your default.',
-      allowed
-        ? '- **OpenCode** 2.3 has OpenRouter and Anthropic connected.'
-        : '- **OpenCode** 2.3 is installed. I couldn’t check its providers without running `opencode auth list`.',
-      '- **Codex** is signed out, but pipelines can still run it on your `OPENAI_API_KEY`.',
+      '| Agent | Version | Signed in | Runs pipelines |',
+      '| --- | --- | --- | --- |',
+      '| Claude Code | 2.1 | claude.ai (Max), your default | Yes |',
+      allowed ? '| OpenCode | 2.3 | OpenRouter, Anthropic | Yes |' : '| OpenCode | 2.3 | Not checked | Probably |',
+      '| Codex | 0.160 | Signed out | Yes, on `OPENAI_API_KEY` |',
+      '| Antigravity | — | Not installed | No |',
       '',
       '**Antigravity** isn’t installed. Once it is, check it from the terminal:',
       '',
@@ -354,7 +382,7 @@ const keyReply: Script = async (s) => {
 
 function addItem(s: Turn, item: ChatItem) {
   s.chat.items.push(item);
-  s.context.emit({ name: 'chat.event', payload: { chatId: s.chat.id, item } });
+  s.context.emit({ name: 'chat.event', payload: { chatId: s.chat.id, index: s.chat.items.length - 1, item } });
 }
 
 // ---- Worst case -----------------------------------------------------------------------------------
@@ -381,6 +409,18 @@ const worstMarkdown = [
   '',
   '> Quoted from the step’s own output: “I couldn’t find the file, so I wrote a new one.”',
   '',
+  '| Run | Step | Agent and model | Started | Duration | Cost | Result | Output file |',
+  '| ---: | --- | --- | --- | ---: | ---: | --- | --- |',
+  ...Array.from(
+    { length: 12 },
+    (_, i) =>
+      `| ${i + 1} | ${i % 4 === 0 ? 'Reconcile the figures from all 14 finance exports' : 'draft'} | OpenCode · openrouter/nousresearch/nousresearch-hermes-4-405b-instruct:free | 2026-11-${String(10 + i).padStart(2, '0')} 07:30 | ${i * 7 + 3}m | $${(i * 0.37).toFixed(2)} | ${i % 3 === 0 ? '~~Timed out~~ Retried' : 'Done'} | out/run-${i + 1}/summary-for-the-board-${i + 1}.md |`,
+  ),
+  '',
+  '- [x] Read every run’s outputs',
+  '- [ ] Fix the inputs (needs your approval)',
+  '- [ ] Re-run step 3 on a model that isn’t overloaded',
+  '',
   '![A chart the agent tried to embed from the web](https://example.com/chart.png)',
   '',
   '```typescript',
@@ -396,7 +436,7 @@ const worstMarkdown = [
   'Ελληνικά, 日本語のテキスト, العربية, and עברית all appear in the outputs; the right-to-left lines should still read correctly.',
 ].join('\n');
 
-function worstHistory(): ChatItem[] {
+function worstHistory(runId: string): ChatItem[] {
   const start = Date.now() - 3 * 3600_000;
   let t = start;
   const at = () => (t += 1500);
@@ -455,7 +495,7 @@ function worstHistory(): ChatItem[] {
     agent({ type: 'text', delta: 'Undoing first.' }),
     { type: 'confirm', requestId: 'w-c1', title: `Undo run 12 of ${'Quarterly board reporting — FINAL (revised) v12 '.repeat(2)}?`, detail: null, state: 'cancelled', at: at() },
     { type: 'keyInput', requestId: 'w-k1', name: 'OPENAI_API_KEY_FOR_THE_QUARTERLY_BOARD_REPORTING_PIPELINE', label: null, state: 'saved', at: at() },
-    { type: 'run', runId: 'worst012', at: at() },
+    { type: 'run', runId, at: at() },
     { type: 'notice', level: 'info', text: 'The chat’s agent was closed after 10 idle minutes. Your next message resumes it.' },
     agent({ type: 'turnEnd', status: 'completed', error: null }),
     agent({ type: 'exit', code: 0 }),

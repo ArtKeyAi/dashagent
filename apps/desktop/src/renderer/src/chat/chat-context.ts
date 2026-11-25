@@ -19,6 +19,8 @@ export interface ChatActions {
   /** Items newer than this arrived while the chat was open, so they animate in; saved history appears at once. */
   openedAt: number;
   answers: ReadonlyMap<string, Answer>;
+  /** The transcript records answers (`answer` items), so nothing about an answer is guessed. */
+  recordsAnswers: boolean;
   answerPermission: (requestId: string, decision: 'allow' | 'deny', note?: string) => void;
   answerQuestion: (requestId: string, answers: Record<string, string>) => void;
   answerConfirm: (requestId: string, ok: boolean) => void;

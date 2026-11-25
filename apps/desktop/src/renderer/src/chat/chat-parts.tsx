@@ -280,14 +280,27 @@ export function Thinking({ text, running }: { text: string; running: boolean }) 
 // ---- Requests ---------------------------------------------------------------------------------------
 
 function PermissionPart({ part, outcome }: { part: Extract<ChatPart, { type: 'permission' }>; outcome: 'allowed' | 'denied' | null }) {
-  const { answers, agentName, answerPermission } = useChatActions();
+  const { answers, agentName, answerPermission, recordsAnswers } = useChatActions();
   const answer = answers.get(part.requestId);
   const local = answer?.type === 'permission' ? answer : undefined;
+  const recorded = part.answer?.type === 'permission' ? part.answer : null;
   const asker = part.fromSubagent ? `${agentName}’s subagent` : agentName;
+  const props = {
+    request: part.request,
+    agentName: asker,
+    onAllow: () => answerPermission(part.requestId, 'allow'),
+    onDeny: (note: string) => answerPermission(part.requestId, 'deny', note || undefined),
+  };
 
+  // The transcript records the answer: that's exact.
+  if (recorded) {
+    return <PermissionCard {...props} state={recorded.decision === 'allow' ? 'allowed' : 'denied'} note={recorded.message} />;
+  }
+  // Only transcripts from before answers were recorded need the answer guessed from what the agent did next.
+  const guess = recordsAnswers ? null : outcome;
   // The transcript says it was withdrawn: that wins over an answer still on its way.
   const settled = local && (local.state === 'allowed' || local.state === 'denied');
-  if (part.state === 'resolved' && !settled && !outcome) {
+  if (part.state === 'resolved' && !settled && !guess) {
     return <AnsweredLine icon={Check}>{part.request.title}</AnsweredLine>;
   }
   const state =
@@ -296,38 +309,36 @@ function PermissionPart({ part, outcome }: { part: Extract<ChatPart, { type: 'pe
       : local
         ? local.state
         : part.state === 'resolved'
-          ? (outcome ?? 'allowed')
+          ? (guess ?? 'allowed')
           : 'pending';
 
-  return (
-    <PermissionCard
-      request={part.request}
-      agentName={asker}
-      state={state}
-      note={local?.note}
-      error={local?.error}
-      onAllow={() => answerPermission(part.requestId, 'allow')}
-      onDeny={(note) => answerPermission(part.requestId, 'deny', note || undefined)}
-    />
-  );
+  return <PermissionCard {...props} state={state} note={local?.note} error={local?.error} />;
 }
 
 function QuestionPart({ part }: { part: Extract<ChatPart, { type: 'question' }> }) {
   const { answers, agentName, answerQuestion } = useChatActions();
   const answer = answers.get(part.requestId);
   const local = answer?.type === 'question' ? answer : undefined;
+  const recorded = part.answer?.type === 'question' ? part.answer : null;
   const asker = part.fromSubagent ? `${agentName}’s subagent` : agentName;
   const settled = local?.state === 'answered';
-  const state =
-    part.state === 'cancelled' && !settled ? 'cancelled' : local ? local.state : part.state === 'resolved' ? 'answered' : 'pending';
+  const state = recorded
+    ? 'answered'
+    : part.state === 'cancelled' && !settled
+      ? 'cancelled'
+      : local
+        ? local.state
+        : part.state === 'resolved'
+          ? 'answered'
+          : 'pending';
 
   return (
     <QuestionCard
       questions={part.questions}
       agentName={asker}
       state={state}
-      answers={local?.answers}
-      error={local?.error}
+      answers={recorded?.answers ?? local?.answers}
+      error={recorded ? null : local?.error}
       onSubmit={(values) => answerQuestion(part.requestId, values)}
     />
   );

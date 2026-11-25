@@ -22,7 +22,7 @@ import { call, errorMessage, listen, useServiceRunning } from '@/lib/data';
 import { cn } from '@/lib/utils';
 import { ChatEmpty } from './chat-empty';
 import { ChatActionsContext, type Answer, type ChatActions } from './chat-context';
-import { applyItem, fold, inferPermission, waitsForUser, withBusy, type ChatMessage } from './chat-log';
+import { applyItem, fold, hasRecordedAnswers, inferPermission, waitsForUser, withBusy, type ChatMessage } from './chat-log';
 import { DataPart, Thinking, type PartData } from './chat-parts';
 import { Composer } from './composer';
 import { MarkdownText } from './markdown';
@@ -52,18 +52,24 @@ function Chat({ chatId }: { chatId: ChatId }) {
   const [resetting, setResetting] = useState(false);
   const agents = useAgents(service.running);
   const generation = useRef(0);
+  // The index the next new item will have in the transcript. Events at a lower index are already in it.
+  const nextIndex = useRef(0);
 
-  // Subscribe first, then open: events that arrive before the transcript are kept, and applied after it unless
-  // the transcript already has them.
+  // Subscribe first, then open: events that arrive before the transcript are kept, and applied after it when they're
+  // newer than it (by index).
   useEffect(() => {
     if (!service.running) return;
     let opened = false;
     let cancelled = false;
-    const early: ChatItem[] = [];
+    const early: Array<{ index: number; item: ChatItem }> = [];
     const stop = listen((event) => {
       if (event.name === 'chat.event' && event.payload.chatId === chatId) {
-        if (!opened) early.push(event.payload.item);
-        else setChat((current) => current && { ...current, log: applyItem(current.log, event.payload.item) });
+        const { index, item } = event.payload;
+        if (!opened) early.push({ index, item });
+        else if (index >= nextIndex.current) {
+          nextIndex.current = index + 1;
+          setChat((current) => current && { ...current, log: applyItem(current.log, item) });
+        }
       }
       if (event.name === 'chat.busy' && event.payload.chatId === chatId && opened) {
         setBusy(event.payload.busy);
@@ -74,9 +80,11 @@ function Chat({ chatId }: { chatId: ChatId }) {
       ({ items, ...info }) => {
         if (cancelled) return;
         opened = true;
+        const newer = early.filter((event) => event.index >= items.length).sort((a, b) => a.index - b.index);
+        nextIndex.current = (newer.at(-1)?.index ?? items.length - 1) + 1;
         setLoadError(null);
         setBusy(info.busy);
-        setChat({ info, log: fold([...items, ...newerThan(items, early)]), openedAt: Date.now(), generation: generation.current });
+        setChat({ info, log: fold([...items, ...newer.map((event) => event.item)]), openedAt: Date.now(), generation: generation.current });
       },
       (error: unknown) => {
         if (!cancelled) setLoadError(errorMessage(error));
@@ -88,6 +96,9 @@ function Chat({ chatId }: { chatId: ChatId }) {
     };
   }, [chatId, service.running, attempt]);
 
+  const log = chat?.log;
+  const recordsAnswers = useMemo(() => (log ? hasRecordedAnswers(log) : false), [log]);
+
   const mark = useCallback((requestId: string, answer: Answer | null) => {
     setAnswers((current) => {
       const next = new Map(current);
@@ -97,7 +108,7 @@ function Chat({ chatId }: { chatId: ChatId }) {
     });
   }, []);
 
-  const actions = useMemo<Omit<ChatActions, 'agentName' | 'openedAt' | 'answers'>>(
+  const actions = useMemo<Omit<ChatActions, 'agentName' | 'openedAt' | 'answers' | 'recordsAnswers'>>(
     () => ({
       chatId,
       answerPermission: (requestId, decision, note) => {
@@ -154,6 +165,7 @@ function Chat({ chatId }: { chatId: ChatId }) {
     try {
       const { items, ...info } = await call('chat.reset', { chatId });
       generation.current += 1;
+      nextIndex.current = items.length;
       setAnswers(new Map());
       setBusy(info.busy);
       setChat({ info, log: fold(items), openedAt: Date.now(), generation: generation.current });
@@ -199,7 +211,7 @@ function Chat({ chatId }: { chatId: ChatId }) {
   const reason = composerReason(service, chat.info, agent);
 
   return (
-    <ChatActionsContext.Provider value={{ ...actions, agentName, openedAt: chat.openedAt, answers }}>
+    <ChatActionsContext.Provider value={{ ...actions, agentName, openedAt: chat.openedAt, answers, recordsAnswers }}>
       <ChatRuntime
         key={chat.generation}
         log={chat.log}
@@ -422,20 +434,6 @@ function convertMessage(message: ChatMessage): ThreadMessageLike {
     content.push({ type: 'data-turn', id: 'turn', data });
   }
   return { id: message.id, role: 'assistant', content, createdAt, metadata: { custom: { at: message.at } } };
-}
-
-/**
- * Events that arrived while `chat.open` was on its way. The transcript may already end with some of them (they
- * were sent before it was read); those are dropped, the rest are newer.
- */
-function newerThan(items: readonly ChatItem[], early: readonly ChatItem[]): ChatItem[] {
-  const key = (item: ChatItem) => JSON.stringify(item);
-  for (let overlap = Math.min(items.length, early.length); overlap > 0; overlap--) {
-    let same = true;
-    for (let i = 0; i < overlap && same; i++) same = key(items[items.length - overlap + i]!) === key(early[i]!);
-    if (same) return early.slice(overlap);
-  }
-  return [...early];
 }
 
 /** Which agent the chat runs on, kept current. */

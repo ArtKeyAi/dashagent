@@ -1,4 +1,4 @@
-import type { AgentEvent, ChatItem, Question, RunId, ToolKind } from '@dashagent/types';
+import type { AgentEvent, ChatItem, Question, RequestAnswer, RunId, ToolKind } from '@dashagent/types';
 import type { PermissionRequest } from '@/components/cards/permission-card';
 
 /**
@@ -27,8 +27,8 @@ export interface ToolEntry {
 }
 
 /**
- * Where a request stands in the transcript. `resolved` means the turn went on past it: it was answered, but the
- * transcript doesn't say how (the UI infers it where it can).
+ * Where a request stands in the transcript. `resolved` means it was answered: the transcript records how (`answer`),
+ * or, in transcripts from before answers were recorded, the turn simply went on past it.
  */
 export type RequestState = 'pending' | 'cancelled' | 'resolved';
 
@@ -38,8 +38,9 @@ export type ChatPart = { key: string; at: number } & (
   | { type: 'tool'; tool: ToolEntry }
   /** Everything one subagent did. `spawner` is the tool call that started it, when the transcript shows one. */
   | { type: 'subagent'; id: string; spawner: ToolEntry | null; tools: ToolEntry[] }
-  | { type: 'permission'; requestId: string; request: PermissionRequest; state: RequestState; fromSubagent: boolean }
-  | { type: 'question'; requestId: string; questions: Question[]; state: RequestState; fromSubagent: boolean }
+  /** `answer` is the user's answer as the transcript records it, once it went to the agent. */
+  | { type: 'permission'; requestId: string; request: PermissionRequest; state: RequestState; fromSubagent: boolean; answer: RequestAnswer | null }
+  | { type: 'question'; requestId: string; questions: Question[]; state: RequestState; fromSubagent: boolean; answer: RequestAnswer | null }
   | { type: 'run'; runId: RunId }
   | { type: 'confirm'; requestId: string; title: string; detail: string | null; state: 'pending' | 'confirmed' | 'cancelled' }
   | { type: 'keyInput'; requestId: string; name: string; label: string | null; state: 'pending' | 'saved' | 'cancelled' }
@@ -99,6 +100,12 @@ export function applyItem(log: ChatMessage[], item: ChatItem): ChatMessage[] {
     }
     case 'notice':
       return addPart(log, item.at, { type: 'notice', level: item.level, text: item.text });
+    case 'answer':
+      return updateParts(log, (part) =>
+        (part.type === 'permission' || part.type === 'question') && part.requestId === item.requestId
+          ? { ...part, answer: item.answer, state: 'resolved' }
+          : null,
+      );
   }
 }
 
@@ -125,6 +132,7 @@ function applyEvent(log: ChatMessage[], event: AgentEvent, at: number): ChatMess
           request: { title: event.title, toolName: event.toolName, kind: event.kind, detail: event.detail, paths: event.paths },
           state: 'pending',
           fromSubagent: event.subagent !== undefined,
+          answer: null,
         }),
       );
     case 'question':
@@ -135,6 +143,7 @@ function applyEvent(log: ChatMessage[], event: AgentEvent, at: number): ChatMess
           questions: event.questions,
           state: 'pending',
           fromSubagent: event.subagent !== undefined,
+          answer: null,
         }),
       );
     case 'requestCancelled':
@@ -418,9 +427,18 @@ export function waitsForUser(log: ChatMessage[]): boolean {
   );
 }
 
+/** True once the transcript records answers (`answer` items); older transcripts don't, and the UI infers them. */
+export function hasRecordedAnswers(log: ChatMessage[]): boolean {
+  return log.some(
+    (message) =>
+      message.role === 'assistant' &&
+      message.parts.some((part) => (part.type === 'permission' || part.type === 'question') && part.answer !== null),
+  );
+}
+
 /**
- * How a permission was answered, read from what the agent did next: its tool with the same name and title.
- * Null when the transcript doesn't say.
+ * For transcripts without `answer` items: how a permission was answered, read from what the agent did next (its
+ * tool with the same name and title). Null when the transcript doesn't say.
  */
 export function inferPermission(message: AgentMessage, request: PermissionRequest): 'allowed' | 'denied' | null {
   const tools = message.parts.flatMap((part) =>
