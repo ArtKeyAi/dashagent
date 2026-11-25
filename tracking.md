@@ -283,4 +283,10 @@ After M0 (2026-11-25):
   - **Accept edits:** strict, with the adapter allowing reads and edits inside the folder. **Auto:** agy's own `auto`. Switching to or from Auto means a relaunch and a resume.
   - **agy updated itself to 1.5.16** during the spike: `AGY_CLI_DISABLE_AUTO_UPDATE=1` doesn't stop the updater (`true` is the value to use). `~/.gemini` is untouched.
 - **Adapter 9 started** (ACP and Antigravity).
+- **Task 6 done (Claude Code adapter, `2da5e06`):** 16 unit tests on scrubbed fixtures, and all 11 live contract checks pass on 2.1.332 with 10 Haiku prompts:
+  - sign-in, plan, 13 models and usage, without a prompt;
+  - streaming, allow, deny, questions, interrupt (also with a card pending), resume and mode changes;
+  - Auto on Haiku 4.5 is refused before anything is sent.
+  - **Mode finding for build-plan 2.2:** Manual asks for both a file write and `echo hi > file`; Accept edits and Auto ask for neither. Claude's Accept edits also lets shell writes inside the folder run.
+  - **Follow-up running:** MCP key values move from the command line (visible in the process list) to the child's environment.
 
