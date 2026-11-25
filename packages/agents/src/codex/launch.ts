@@ -111,7 +111,10 @@ export function launchArgs(profile: Profile, platform: NodeJS.Platform, hookArgs
       ['features.apps', 'false'],
       ['features.plugins', 'false'],
       ['features.hooks', hookArgs.length > 0 ? 'true' : 'false'],
+      // Native subagents stay off in every session, which covers `SessionOptions.noSubagents` (M5b spike). v2 is
+      // pinned too, so a user who turns it on in config.toml doesn't bring it in.
       ['features.multi_agent', 'false'],
+      ['features.multi_agent_v2', 'false'],
       ['agents.enabled', 'false'],
       ['features.memories', 'false'],
       ['skills.bundled.enabled', 'false'],

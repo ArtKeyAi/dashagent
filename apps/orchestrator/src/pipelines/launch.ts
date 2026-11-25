@@ -100,10 +100,39 @@ export function binPath(folder: string, base: NodeJS.ProcessEnv = process.env): 
   return inherited ? `${bin}${delimiter}${inherited}` : bin;
 }
 
+/** What a session must not get (M5b D8): reserved keys left out of its environment, reserved MCP servers left out. */
+export interface Withhold {
+  keys: readonly string[];
+  servers: readonly string[];
+}
+
+/** Every key and server the pipeline's `agents:` and `scripts:` reserve now: what a caller that names no holder never gets. */
+export function reservedIn(declares: PipelineDeclares): Withhold {
+  const keys = new Set<string>();
+  const servers = new Set<string>();
+  for (const policy of declares.agentPolicies ?? []) {
+    for (const key of policy.keys) keys.add(key);
+    for (const server of policy.mcp) servers.add(server);
+  }
+  for (const script of declares.scripts ?? []) for (const key of script.keys) keys.add(key);
+  return { keys: [...keys], servers: [...servers] };
+}
+
+/** The `${NAME}` references in a server's env or headers (the only places keys may go). */
+function serverKeys(server: PipelineMcpServer): string[] {
+  const values = server.type === 'stdio' ? Object.values(server.env) : Object.values(server.headers);
+  return values.flatMap((value) => [...value.matchAll(REFERENCE)].map((match) => match[1]!));
+}
+
 /**
  * Builds a session's launch for a pipeline: each declared key bound to a stored key, under its declared name (no other
  * key), the MCP servers, the hooks and PATH. `problems` lists what's missing: a step fails on any; a chat runs without it.
  * Only steps, coordinators and the pipeline's chat use it: import sessions never get a pipeline's hooks.
+ *
+ * `withhold` (M5b) says which reserved keys and servers this session's holder may not have. A withheld key isn't read
+ * at all unless a server the session keeps needs it (the owner's own server, for example), and it never reaches the
+ * agent's environment. **Without `withhold`, every reservation in `declares` is withheld**, so a caller that names
+ * no holder (the chat) is safe by default.
  */
 export async function pipelineLaunch({
   folder,
@@ -111,6 +140,7 @@ export async function pipelineLaunch({
   setup,
   keychain,
   base,
+  withhold = reservedIn(declares),
 }: {
   /** The pipeline's real path, as the session's working folder. */
   folder: string;
@@ -118,19 +148,26 @@ export async function pipelineLaunch({
   setup: SetupFile;
   keychain: Keychain;
   base?: NodeJS.ProcessEnv;
+  withhold?: Withhold;
 }): Promise<{ launch: PipelineLaunch; problems: string[] }> {
   const problems: string[] = [];
   const values: Record<string, string> = {};
+  const envWithheld = new Set(withhold.keys);
+  const serversWithheld = new Set(withhold.servers);
+  const servers = declares.mcpServers.filter((server) => !serversWithheld.has(server.name));
+  const forServers = new Set(servers.flatMap(serverKeys));
   for (const key of declares.keys) {
+    const withheld = envWithheld.has(key.name);
+    if (withheld && !forServers.has(key.name)) continue;
     const bound = boundKey(setup, key.name);
     const value = bound ? await keychain.get(bound) : null;
     if (value !== null) values[key.name] = value;
-    else if (key.required) problems.push(bound ? `The key ${key.name} uses ${bound}, which isn't in the keychain.` : `The key ${key.name} isn't set up.`);
+    else if (key.required && !withheld) problems.push(bound ? `The key ${key.name} uses ${bound}, which isn't in the keychain.` : `The key ${key.name} isn't set up.`);
   }
-  const mcp = resolveMcpServers(declares.mcpServers, { folder, declared: declares.keys.map((key) => key.name), values });
+  const mcp = resolveMcpServers(servers, { folder, declared: declares.keys.map((key) => key.name), values });
   // A key named like an agent's own variable (ANTHROPIC_API_KEY…) would change how the agent signs in or which
-  // provider it uses, so it reaches MCP servers only, never the agent's process.
-  const agentEnv = Object.fromEntries(Object.entries(values).filter(([name]) => !agentControlled(name)));
+  // provider it uses, so it reaches MCP servers only, never the agent's process. A withheld key reaches neither.
+  const agentEnv = Object.fromEntries(Object.entries(values).filter(([name]) => !agentControlled(name) && !envWithheld.has(name)));
   // The loader has checked the file already; it's read again for the groups and fields `declares.hooks` flattens.
   const hooks = declares.hooks.length > 0 ? sessionHooks(JSON.parse((await readFile(join(folder, HOOKS_FILE), 'utf8')).replace(/^﻿/, '')), folder) : null;
   const env: Record<string, string> = { ...agentEnv };

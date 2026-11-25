@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import {
   estimateStep,
   loadPipeline,
+  ONE_STEP_ID,
   runFlags,
   runOutputs,
   runStatus,
@@ -18,6 +19,11 @@ import type { ChangedFile, Checkpoints } from '../pipelines/checkpoints';
 import type { PipelineEntry } from '../pipelines/store';
 import type { History } from './history';
 import { checkpointsOf, tierModel, type Live } from './kit';
+
+/** The latest messages a run shows (M5b), each cut to a length a card can show; the whole log stays on disk. */
+const MESSAGES_SHOWN = 200;
+const MESSAGE_SHOWN = 4_000;
+const clip = (text: string) => (text.length > MESSAGE_SHOWN ? `${text.slice(0, MESSAGE_SHOWN)}…` : text);
 
 /** How a run looks to the app (`RunInfo`), and sending it in order as it changes. */
 export function createRunView({
@@ -84,9 +90,7 @@ export function createRunView({
 
     const view = state
       ? {
-          stepId: state.step?.stepId ?? null,
-          stepStartedAt: state.step?.startedAt ?? null,
-          waitingFor: state.step?.waitingFor ?? null,
+          active: [...state.active].map(([stepId, step]) => ({ stepId, ...step })),
           requests: state.requests.map(({ request }) => request),
         }
       : null;
@@ -99,8 +103,14 @@ export function createRunView({
               ? (pipeline?.steps.find((candidate) => candidate.id === step.id)?.outputs ?? [])
               : (done.get(step.id)?.outputs ?? []),
           );
+    // A one-step run's step shows the task or the script; a subagent's turn or a script step shows what it is.
     const title = (agent: string) =>
-      record.task?.title ?? record.script?.path ?? pipeline?.agents.find((candidate) => candidate.name === agent)?.description ?? agent;
+      (record.kind === 'task' && agent === ONE_STEP_ID.task && record.task ? record.task.title : null) ??
+      (record.kind === 'script' && agent === ONE_STEP_ID.script && record.script ? record.script.path : null) ??
+      pipeline?.agents.find((candidate) => candidate.name === agent)?.description ??
+      pipeline?.scripts.find((script) => script.name === agent)?.title ??
+      agent;
+    const messages = history.messagesOf(record);
     const changed = item ? await changedFiles(record, checkpointsOf(context.dataDir, item)) : [];
     const folder = item?.folder ?? null;
 
@@ -124,6 +134,19 @@ export function createRunView({
       feedback: record.feedback,
       error: record.error,
       ...runFlags(record, history.latest(record.pipelineId)?.id === record.id, state !== null),
+      workflow: record.workflow ?? null,
+      task: record.task
+        ? { title: record.task.title, instruction: record.task.prompt, agents: record.task.agents ?? null, tier: record.task.tier, maxTurns: record.task.maxTurns ?? null }
+        : null,
+      script: record.script ?? null,
+      record: record.record ?? null,
+      startedBy: record.startedBy ?? null,
+      messages: messages.slice(-MESSAGES_SHOWN).map((message) => ({ ...message, text: clip(message.text) })),
+      messageCount: messages.length,
+      agentsUsed: record.agentsUsed ?? [],
+      turns: record.turns ?? null,
+      actions: record.actions ?? [],
+      overlapped: (record.overlappedWith?.length ?? 0) > 0,
     };
   }
 

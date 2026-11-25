@@ -31,6 +31,12 @@ export function modeRules(mode: PermissionMode, agentDenies: PermissionRule[] = 
   return [...rules, ...agentDenies];
 }
 
+/**
+ * Turns off OpenCode's own subagent tool (`SessionOptions.noSubagents`, M5b spike). The action is `subagent`, not
+ * `task`; it goes after the mode rules, which allow it, because the last match wins.
+ */
+export const NO_SUBAGENTS: PermissionRule = { action: 'subagent', resource: '*', effect: 'deny' };
+
 export function denies(rules: PermissionRule[]): PermissionRule[] {
   return rules.filter((rule) => rule.effect === 'deny');
 }

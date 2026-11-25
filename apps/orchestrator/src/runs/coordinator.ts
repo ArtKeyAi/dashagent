@@ -1,15 +1,18 @@
-import { gateWaits, type GateRecord, type Pipeline, type PipelineStep, type RunRecord, type StepResult } from '@dashagent/pipeline';
+import { gateWaits, WINDOWS_RESERVED, type GateRecord, type Pipeline, type PipelineStep, type RunRecord, type StepResult } from '@dashagent/pipeline';
 import { GateKind, type GateSpec } from '@dashagent/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
+import { ORCHESTRATOR_ID } from './kit';
+import { waitUpTo } from './reentry';
 
 /**
  * The coordinator's two bridge tools (M3 "Runs"). Agents give up on a tool call after 3 to 5 minutes, so each tool
  * answers within `waitMs` and otherwise says "still waiting, call again"; the next call re-attaches to the same
- * step or gate.
+ * step or gate. `ask_approval` is shared with M5b's orchestrator.
  */
 
-export type StepOutcome = { result: StepResult } | 'stopped' | 'rejected';
+/** How a step ended. `text` is the agent's whole reply (a subagent's turn returns it to the orchestrator). */
+export type StepOutcome = { result: StepResult; text?: string } | 'stopped' | 'rejected';
 export type GateDecision = 'approved' | 'rejected' | 'stopped';
 
 export interface CoordinatorDeps {
@@ -43,24 +46,6 @@ const AskApprovalArgs = z.object({
     .describe('What it costs, if known.'),
 });
 
-/** Resolves with the value, or with "timeout" when the time is up or the caller stopped waiting. */
-function waitUpTo<T>(promise: Promise<T>, ms: number, signal: AbortSignal): Promise<T | 'timeout'> {
-  return new Promise((resolve, reject) => {
-    const settle = (finish: () => void) => {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', onAbort);
-      finish();
-    };
-    const onAbort = () => settle(() => resolve('timeout'));
-    const timer = setTimeout(onAbort, ms);
-    signal.addEventListener('abort', onAbort, { once: true });
-    promise.then(
-      (value) => settle(() => resolve(value)),
-      (error: unknown) => settle(() => reject(error)),
-    );
-  });
-}
-
 const stepReport = (stepId: string, result: StepResult) => ({
   status: result.ok ? 'ok' : 'failed',
   stepId,
@@ -75,73 +60,39 @@ const gateReport = (gate: GateRecord) => ({
   message: gate.state === 'approved' ? 'Approved: go ahead.' : "Rejected: don't do it.",
 });
 
-/** A step for an agent the coordinator runs. Its gate, locks, tier and outputs come from `pipeline.yaml` when a step there uses that agent. */
+/**
+ * A step for an agent the coordinator or orchestrator runs. Its tier, locks and outputs come from `pipeline.yaml`: the
+ * agent's `agents:` policy, else a step that uses it. Its gate is resolved when it runs (`runStep`, pinned).
+ */
 export function coordinatorStep(pipeline: Pipeline, agent: string, id: string): PipelineStep {
-  const declared = pipeline.steps.find((step) => step.agent === agent);
+  const declared = pipeline.steps.find((step) => step.agent === agent && !step.script);
+  const policy = pipeline.agentPolicies.find((item) => item.agent === agent);
   const file = pipeline.agents.find((candidate) => candidate.name === agent);
   return {
     id,
     agent,
     script: null,
-    tier: declared?.tier ?? file?.tier ?? 'standard',
+    tier: policy?.tier ?? declared?.tier ?? file?.tier ?? 'standard',
     gate: declared?.gate ?? null,
     outputs: declared?.outputs ?? [],
-    locks: declared?.locks ?? [],
+    locks: [...new Set([...(policy?.locks ?? []), ...(declared?.locks ?? [])])],
     spec: declared?.spec ?? '',
   };
 }
 
-export function coordinatorTools(deps: CoordinatorDeps): BridgeTool[] {
-  const { pipeline, record } = deps;
-  const stepAgents = pipeline.agents.filter((agent) => agent.name !== pipeline.coordinator).map((agent) => agent.name);
-  /** Steps last answered "still running/waiting": the next call reports how they ended, even a failure. */
-  const owed = new Set<string>();
+/** The next step id for an agent in this run: `<agent>`, then `<agent>-2`… Ids name result files, so case doesn't count. */
+export function nextStepId(record: RunRecord, agent: string): string {
+  const taken = new Set([...record.plan.map((step) => step.id.toLowerCase()), ORCHESTRATOR_ID, 'coordinator']);
+  let n = 1;
+  let id = agent;
+  while (taken.has(id.toLowerCase()) || WINDOWS_RESERVED.test(id)) id = `${agent}-${++n}`;
+  return id;
+}
 
-  const runStep: BridgeTool = {
-    name: 'run_step',
-    description:
-      'Runs one step of the pipeline as a fresh agent and returns its result. If it answers that the step is still running or waiting, call it again with the same agent.',
-    inputSchema: inputSchema(RunStepArgs),
-    async run(args, signal) {
-      const { agent, instructions, again } = RunStepArgs.parse(args);
-      if (!stepAgents.includes(agent)) throw new Error(`There is no step agent "${agent}". Use one of: ${stepAgents.join(', ')}.`);
-
-      const ids = record.plan.filter((step) => step.agent === agent).map((step) => step.id);
-      const last = ids.at(-1);
-      let stepId = last;
-      let running = last ? deps.inFlight(last) : undefined;
-      if (!running) {
-        const saved = last ? deps.results().get(last) : undefined;
-        if (last && saved && owed.delete(last)) return stepReport(last, saved);
-        if (last && saved?.ok && !again) return stepReport(last, saved);
-        // A new step, or the last one again when it failed or never finished.
-        if (!last || (saved?.ok && again)) {
-          const taken = new Set(record.plan.map((step) => step.id));
-          let n = ids.length + 1;
-          stepId = n === 1 ? agent : `${agent}-${n}`;
-          while (taken.has(stepId)) stepId = `${agent}-${++n}`;
-        }
-        running = deps.startStep(coordinatorStep(pipeline, agent, stepId as string), instructions?.trim() || null);
-      }
-
-      const outcome = await waitUpTo(running, deps.waitMs, signal);
-      if (outcome === 'timeout') {
-        owed.add(stepId as string);
-        const waiting = deps.atGate(stepId as string);
-        return {
-          status: waiting ? 'waiting' : 'running',
-          stepId,
-          message: `${waiting ? 'Still waiting for the user to approve this step' : 'Still running'}. Call run_step again with the same agent to keep waiting.`,
-        };
-      }
-      owed.delete(stepId as string);
-      if (outcome === 'stopped') return { status: 'stopped', stepId, message: 'The run was stopped.' };
-      if (outcome === 'rejected') return { status: 'rejected', stepId, message: "The user rejected this step. Don't run it." };
-      return stepReport(stepId as string, outcome.result);
-    },
-  };
-
-  const askApproval: BridgeTool = {
+/** `ask_approval`: a gate for an action the pipeline declares no gate for. Asking again after a resume gets the same answer. */
+export function askApprovalTool(deps: Pick<CoordinatorDeps, 'record' | 'waitForGate' | 'addGate' | 'waitMs'>): BridgeTool {
+  const { record } = deps;
+  return {
     name: 'ask_approval',
     description:
       'Asks the user to approve an action the pipeline has no gate for. If it answers that it is still waiting, call it again with the same title and kind.',
@@ -174,6 +125,52 @@ export function coordinatorTools(deps: CoordinatorDeps): BridgeTool[] {
       return gateReport(gate);
     },
   };
+}
 
-  return [runStep, askApproval];
+export function coordinatorTools(deps: CoordinatorDeps): BridgeTool[] {
+  const { pipeline, record } = deps;
+  const stepAgents = pipeline.agents.filter((agent) => agent.name !== pipeline.coordinator).map((agent) => agent.name);
+  /** Steps last answered "still running/waiting": the next call reports how they ended, even a failure. */
+  const owed = new Set<string>();
+
+  const runStep: BridgeTool = {
+    name: 'run_step',
+    description:
+      'Runs one step of the pipeline as a fresh agent and returns its result. If it answers that the step is still running or waiting, call it again with the same agent.',
+    inputSchema: inputSchema(RunStepArgs),
+    async run(args, signal) {
+      const { agent, instructions, again } = RunStepArgs.parse(args);
+      if (!stepAgents.includes(agent)) throw new Error(`There is no step agent "${agent}". Use one of: ${stepAgents.join(', ')}.`);
+
+      const ids = record.plan.filter((step) => step.agent === agent).map((step) => step.id);
+      const last = ids.at(-1);
+      let stepId = last;
+      let running = last ? deps.inFlight(last) : undefined;
+      if (!running) {
+        const saved = last ? deps.results().get(last) : undefined;
+        if (last && saved && owed.delete(last)) return stepReport(last, saved);
+        if (last && saved?.ok && !again) return stepReport(last, saved);
+        // A new step, or the last one again when it failed or never finished.
+        if (!last || (saved?.ok && again)) stepId = nextStepId(record, agent);
+        running = deps.startStep(coordinatorStep(pipeline, agent, stepId as string), instructions?.trim() || null);
+      }
+
+      const outcome = await waitUpTo(running, deps.waitMs, signal);
+      if (outcome === 'timeout') {
+        owed.add(stepId as string);
+        const waiting = deps.atGate(stepId as string);
+        return {
+          status: waiting ? 'waiting' : 'running',
+          stepId,
+          message: `${waiting ? 'Still waiting for the user to approve this step' : 'Still running'}. Call run_step again with the same agent to keep waiting.`,
+        };
+      }
+      owed.delete(stepId as string);
+      if (outcome === 'stopped') return { status: 'stopped', stepId, message: 'The run was stopped.' };
+      if (outcome === 'rejected') return { status: 'rejected', stepId, message: "The user rejected this step. Don't run it." };
+      return stepReport(stepId as string, outcome.result);
+    },
+  };
+
+  return [runStep, askApprovalTool(deps)];
 }

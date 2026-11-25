@@ -1,4 +1,4 @@
-import type { InputField, InputValue, InputValues, SkillInfo } from '@dashagent/types';
+import type { InputField, InputValue, InputValues, RecordFields, SkillInfo } from '@dashagent/types';
 import type { AgentFile, Pipeline, PipelineStep } from '../load';
 import { appFileSections, type AppFiles } from './app-files';
 
@@ -14,6 +14,20 @@ export interface EarlierStep {
   ok: boolean;
   summary: string | null;
   outputs: string[];
+}
+
+/** The data row a run was started from (M5b), with its fields when the run started; null fields when it's gone. */
+export interface DataRow {
+  collection: string;
+  id: string;
+  fields: RecordFields | null;
+}
+
+/** A message in a task's thread (M5b), as the prompts show it. */
+export interface ThreadMessage {
+  from: string;
+  to: string;
+  text: string;
 }
 
 const FINISH = [
@@ -43,8 +57,10 @@ export function stepPrompt(options: {
   setup?: InputValues;
   /** `rules.md` and `preferences.md` (M5). */
   appFiles?: AppFiles;
+  /** The data row the run was started from (M5b). */
+  row?: DataRow | null;
 }): string {
-  const { pipeline, runner, step, agent, position, inputs, fields, earlier, extra, setup = {}, appFiles } = options;
+  const { pipeline, runner, step, agent, position, inputs, fields, earlier, extra, setup = {}, appFiles, row } = options;
   const where = position ? `step ${position.index} of ${position.total}, "${step.id}"` : `the step "${step.id}"`;
   const sections = [
     `You are running ${where} of the pipeline "${pipeline.name}". Work only inside the current folder.`,
@@ -55,6 +71,7 @@ export function stepPrompt(options: {
   if (extra?.trim()) sections.push(`## From the coordinator\n\n${extra.trim()}`);
   sections.push(...pipelineSections(pipeline, setup));
   sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
+  if (row) sections.push(rowSection(row));
   if (earlier.length > 0) sections.push(`## Earlier steps\n\n${formatEarlier(earlier)}`);
   const outputs = step.outputs.length > 0 ? `Write these files: ${step.outputs.join(', ')}.\n` : '';
   sections.push(`## Finish\n\n${outputs}${FINISH}`);
@@ -121,15 +138,156 @@ export function taskPrompt(options: {
   task: { title: string; prompt: string };
   setup?: InputValues;
   appFiles?: AppFiles;
+  /** M5b: the task's free inputs and the data row it was started from. */
+  inputs?: InputValues;
+  row?: DataRow | null;
 }): string {
-  const { pipeline, task, setup = {}, appFiles } = options;
+  const { pipeline, task, setup = {}, appFiles, inputs = {}, row } = options;
   const sections = [`You are doing a one-off task for the pipeline "${pipeline.name}". Work only inside the current folder.`];
   if (pipeline.rules) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
   sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
   sections.push(...pipelineSections(pipeline, setup));
+  if (Object.keys(inputs).length > 0) sections.push(`## Inputs\n\n${formatInputs([], inputs)}`);
+  if (row) sections.push(rowSection(row));
   sections.push(`## Your task: ${task.title.trim()}\n\n${task.prompt.trim()}`);
   sections.push(`## Finish\n\n${FINISH.replace("couldn't do the step", "couldn't do the task")}`);
   return sections.join('\n\n');
+}
+
+/** The longest a message may be in a prompt, and the most of a thread a prompt carries (the newest is kept). */
+const MESSAGE_LIMIT = 8_000;
+const THREAD_LIMIT = 40_000;
+
+export interface OrchestratorAgent {
+  name: string;
+  description: string | null;
+  /** The kind of approval it waits for before its first turn, if any. */
+  gate: string | null;
+}
+
+/**
+ * The orchestrator of a task or a free workflow (M5b): the pipeline's context, the instruction, the subagents it may
+ * message and the rules. Subagents work only through `message_agent`, and gated actions happen only through the gated
+ * subagents and scripts. A resumed run also carries the messages and the subagent turns so far.
+ */
+export function orchestratorPrompt(options: {
+  pipeline: Pipeline;
+  title: string;
+  instruction: string;
+  agents: OrchestratorAgent[];
+  inputs: InputValues;
+  fields: InputField[];
+  row?: DataRow | null;
+  turns: { used: number; limit: number };
+  /** Named scripts it may run, with their gates. */
+  scripts: Array<{ name: string; title: string; gate: string | null }>;
+  /** A resumed run: what happened before it stopped. */
+  resume?: { messages: ThreadMessage[]; done: EarlierStep[] } | null;
+  setup?: InputValues;
+  appFiles?: AppFiles;
+}): string {
+  const { pipeline, title, instruction, agents, inputs, fields, row, turns, scripts, resume, setup = {}, appFiles } = options;
+  const sections = [`You are the orchestrator of a task for the pipeline "${pipeline.name}". Work only inside the current folder.`];
+  if (pipeline.rules) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
+  sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
+  sections.push(`## Your task: ${title.trim()}\n\n${instruction.trim()}`);
+  const gated = (gate: string | null) => (gate ? ` (the user approves it before it runs: ${gate})` : '');
+  sections.push(`## Subagents\n\n${agents.map((agent) => `- ${agent.name}: ${agent.description ?? 'no description'}${gated(agent.gate)}`).join('\n')}`);
+  const how = [
+    '## How to work',
+    '',
+    "Your subagents do the work. Send one a message with the app's `message_agent` tool: `agent` is its name and `message` is what you want from it. Each message is a fresh turn of that subagent, which sees its own earlier messages in this run, and the tool returns its reply.",
+    "Subagents can't reach each other. To pass something from one to another, put it in your message to the other. You may message several subagents at the same time.",
+    `You have ${turns.limit} subagent turns in all, and ${turns.used} are used. When \`message_agent\` says the limit is reached, finish, or say what is left for the user.`,
+    'Publishing, sending, spending money and deleting happen only through the subagents and scripts the pipeline gates for them. Never do them yourself, with commands, files or any other tool. Before any other action of that kind, call `ask_approval` with a short title and the kind, and go on only if it is approved.',
+    "Don't use your own subagent or task tools: use `message_agent`, so every turn is tracked.",
+    'A tool may answer that a subagent or the user is still working or waiting. Then call it again with the same arguments, and keep doing so until it gives a result.',
+  ];
+  if (scripts.length > 0) {
+    const list = scripts.map((script) => `${script.name} (${script.title})${gated(script.gate)}`).join(', ');
+    how.push(`Run a pipeline script with \`run_script\`: \`script\` is its name or its path under scripts/ or bin/, and \`args\` its arguments. Named scripts: ${list}.`);
+  }
+  if (pipeline.collections.length > 0) {
+    const names = pipeline.collections.map((collection) => collection.name).join(', ');
+    how.push(`Read and change the pipeline's records with \`records_list\`, \`records_get\`, \`records_upsert\` and \`records_history\`. Collections: ${names}.`);
+  }
+  sections.push(how.join('\n'));
+  sections.push(...pipelineSections(pipeline, setup));
+  sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
+  if (row) sections.push(rowSection(row));
+  if (resume && (resume.messages.length > 0 || resume.done.length > 0)) {
+    const parts = ['## Earlier in this run', '', "This run stopped and is now continuing. Don't repeat work that is done: carry on from where it stopped."];
+    if (resume.messages.length > 0) parts.push('', '### Messages', '', formatThread(resume.messages, null));
+    if (resume.done.length > 0) parts.push('', '### Subagent turns so far', '', formatEarlier(resume.done));
+    sections.push(parts.join('\n'));
+  }
+  sections.push(`## Finish\n\n${FINISH.replace('what you did', 'what the task produced').replace("couldn't do the step", "couldn't do the task")}`);
+  return sections.join('\n\n');
+}
+
+/**
+ * One turn of a subagent in a task or a free workflow (M5b): its instructions, the pipeline's rules, the run's inputs
+ * and data row, its own thread in this run, and the new message from the orchestrator.
+ */
+export function subagentPrompt(options: {
+  pipeline: Pipeline;
+  agent: AgentFile;
+  inputs: InputValues;
+  fields: InputField[];
+  row?: DataRow | null;
+  /** Messages to and from this subagent so far, oldest first. */
+  thread: ThreadMessage[];
+  message: string;
+  /** Whether its session has the app's `run_script` and `records_*` tools. */
+  tools?: { scripts: boolean; records: boolean };
+  setup?: InputValues;
+  appFiles?: AppFiles;
+}): string {
+  const { pipeline, agent, inputs, fields, row, thread, message, tools, setup = {}, appFiles } = options;
+  const sections = [
+    `You are the subagent "${agent.name}" in a task of the pipeline "${pipeline.name}". Work only inside the current folder. An orchestrator sends you messages, and your reply goes back to it.`,
+  ];
+  if (pipeline.rules) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
+  sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
+  sections.push(`## Your instructions\n\n${agent.body}`);
+  sections.push(...pipelineSections(pipeline, setup));
+  sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
+  if (row) sections.push(rowSection(row));
+  const hints: string[] = [];
+  if (tools?.scripts) hints.push("Run a pipeline script with the app's `run_script` tool. A gated script waits for the user.");
+  if (tools?.records) hints.push("Read and change the pipeline's records with `records_list`, `records_get`, `records_upsert` and `records_history`.");
+  if (hints.length > 0) sections.push(`## Tools\n\n${hints.join('\n')}`);
+  if (thread.length > 0) sections.push(`## Your thread in this run\n\n${formatThread(thread, agent.name)}`);
+  sections.push(`## The new message from the orchestrator\n\n${clip(message.trim(), MESSAGE_LIMIT)}`);
+  sections.push(`## Finish\n\nReply to the orchestrator. ${FINISH.replace('what you did', 'your reply')}`);
+  return sections.join('\n\n');
+}
+
+/** Messages as blocks, oldest first, keeping the newest when the thread is long. `self` reads as "you". */
+function formatThread(messages: ThreadMessage[], self: string | null): string {
+  const name = (who: string) => (who === self ? 'you' : who);
+  const blocks: string[] = [];
+  let size = 0;
+  for (const message of [...messages].reverse()) {
+    const block = `[${name(message.from)} → ${name(message.to)}]\n${clip(message.text.trim(), MESSAGE_LIMIT)}`;
+    if (size + block.length > THREAD_LIMIT && blocks.length > 0) {
+      blocks.push('[Earlier messages are left out.]');
+      break;
+    }
+    blocks.push(block);
+    size += block.length;
+  }
+  return blocks.reverse().join('\n\n');
+}
+
+const clip = (text: string, limit: number) => (text.length > limit ? `${text.slice(0, limit)}\n[Cut here.]` : text);
+
+/** The data row, field by field. */
+function rowSection(row: DataRow): string {
+  const head = `From the collection "${row.collection}", row "${row.id}"`;
+  if (!row.fields) return `## Data row\n\n${head}. The row no longer exists.`;
+  const lines = Object.entries(row.fields).flatMap(([field, value]) => (value === null ? [] : [formatValue(field, value)]));
+  return `## Data row\n\n${head}:\n${lines.length > 0 ? lines.join('\n') : '(no fields set)'}`;
 }
 
 /** The skills index. Every agent reads a skill's file itself, so all of them get skills the same way. Null when there are none. */

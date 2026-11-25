@@ -1,6 +1,7 @@
 import {
   AgentId,
   Feedback,
+  GatedAction,
   GateSpec,
   InputValues,
   PermissionMode,
@@ -8,7 +9,9 @@ import {
   RunId,
   RunKind,
   RunnerKind,
+  RecordLink,
   RunStatus,
+  StartedBy,
   Tier,
   Usage,
 } from '@dashagent/types';
@@ -49,11 +52,22 @@ export const GateRecord = z.object({
   decidedAt: z.number().nullable(),
   /** M5: set when a dashboard decided it. Missing in older records. */
   byDashboard: z.boolean().optional(),
+  /** M5b: who decided it. Missing in older records. */
+  decidedBy: StartedBy.nullable().optional(),
 });
 export type GateRecord = z.infer<typeof GateRecord>;
 
-/** A one-off agent task (M5): its one step, `task`, runs this prompt with the pipeline's context. */
-export const TaskSpec = z.object({ title: z.string(), prompt: z.string(), tier: Tier });
+/**
+ * A task. M5: its one step, `task`, runs this prompt with the pipeline's context. M5b: with `agents`, an orchestrator
+ * runs it with those subagents (the run's steps are their turns), within `maxTurns`.
+ */
+export const TaskSpec = z.object({
+  title: z.string(),
+  prompt: z.string(),
+  tier: Tier,
+  agents: z.array(z.string()).nullable().optional(),
+  maxTurns: z.number().int().positive().nullable().optional(),
+});
 export type TaskSpec = z.infer<typeof TaskSpec>;
 
 /** A script run (M5): its one step, `script`, runs this file with no agent. */
@@ -92,5 +106,21 @@ export const RunRecord = z.object({
   /** Commits in the pipeline's checkpoint history: before the run, the run's own changes, and its undo. */
   checkpoints: z.object({ before: z.string().nullable(), run: z.string().nullable(), undo: z.string().nullable() }),
   error: z.string().nullable(),
+  // M5b, all optional so older records read unchanged.
+  /** The workflow a pipeline run follows (`default` for the top-level steps or coordinator). */
+  workflow: z.string().nullable().optional(),
+  /** The data row the run was started from. */
+  record: RecordLink.nullable().optional(),
+  startedBy: StartedBy.nullable().optional(),
+  /** A chat turn that a dashboard's message started: the run counts as dashboard-started for keys. */
+  fromDashboard: z.boolean().optional(),
+  /** Subagent turns used and the limit (tasks with subagents, free workflows). */
+  turns: z.object({ used: z.number().int().nonnegative(), limit: z.number().int().positive() }).nullable().optional(),
+  /** Subagents that took a turn, in first-use order. */
+  agentsUsed: z.array(z.string()).optional(),
+  /** Gated subagents and scripts that ran. */
+  actions: z.array(GatedAction).optional(),
+  /** Numbers of the runs that were active at the same time: such a run can't be undone. */
+  overlappedWith: z.array(z.number().int().positive()).optional(),
 });
 export type RunRecord = z.infer<typeof RunRecord>;

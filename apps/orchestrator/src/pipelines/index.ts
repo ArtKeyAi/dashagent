@@ -1,12 +1,14 @@
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { checkInputs, defaultRunner, loadPipeline, MANIFEST_FILE, NO_DECLARES, type LoadResult } from '@dashagent/pipeline';
-import type { AgentId, InputValues, PermissionMode, PipelineDetail, PipelineSetup, PipelineSummary, RunnerKind } from '@dashagent/types';
-import type { ServiceContext } from '../context';
+import { checkInputs, defaultRunner, gateFor, loadPipeline, MANIFEST_FILE, NO_DECLARES, type LoadResult, type Pipeline, type PipelineStep } from '@dashagent/pipeline';
+import type { AgentId, InputValues, PermissionMode, PipelineDetail, PipelineSetup, PipelineSummary, RunnerKind, StepInfo, WorkflowInfo } from '@dashagent/types';
+import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
+import { createRecords } from '../records';
 import { createRuns, problemText, type DecideGate } from '../runs';
 import { removeTree } from '../remove-tree';
 import { checkpointsGitDir, openCheckpoints, type Checkpoints } from './checkpoints';
+import { pinSafety, safetyState } from './safety';
 import { missingSetup, readSetup, saveSetup, setupState } from './setup';
 import { pipelineSource, type SourceRecord } from './source';
 import { copyPipelineFolder, folderSlug, openPipelineStore, shortId, type PipelineEntry } from './store';
@@ -32,9 +34,42 @@ export type PipelineMethods =
   | 'runs.undo'
   | 'runs.estimate'
   | 'runs.task'
-  | 'runs.script';
+  | 'runs.script'
+  | 'records.collections'
+  | 'records.list'
+  | 'records.get'
+  | 'records.upsert'
+  | 'records.delete'
+  | 'records.history'
+  | 'records.problems'
+  | 'pipelines.safety'
+  | 'pipelines.confirmSafety';
 
 const samePath = (a: string, b: string) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+/** A step as the app shows it. Its gate is the one that holds for its agent or script wherever it runs (M5b D8). */
+function stepInfo(pipeline: Pipeline, step: PipelineStep): StepInfo {
+  const target = step.script ? { kind: 'script' as const, ref: step.script.ref } : { kind: 'agent' as const, name: step.agent };
+  const title = step.script
+    ? (pipeline.scripts.find((script) => script.name === step.script?.ref)?.title ?? step.script.ref)
+    : (pipeline.agents.find((agent) => agent.name === step.agent)?.description ?? step.agent);
+  return { id: step.id, agent: step.agent, title, tier: step.tier, gate: gateFor(pipeline, target), outputs: step.outputs, locks: step.locks, script: step.script?.ref ?? null };
+}
+
+/** The workflows (M5b), `default` first. */
+function workflowInfos(pipeline: Pipeline): WorkflowInfo[] {
+  return pipeline.workflows.map((workflow) => ({
+    id: workflow.id,
+    title: workflow.title,
+    description: workflow.description,
+    kind: workflow.kind,
+    inputs: workflow.inputs,
+    steps: workflow.steps.map((step) => stepInfo(pipeline, step)),
+    agents: workflow.agents,
+    maxTurns: workflow.maxTurns,
+    outputs: workflow.outputs,
+  }));
+}
 
 async function load(folder: string): Promise<LoadResult> {
   if (!existsSync(folder)) {
@@ -79,10 +114,12 @@ export function createPipelineService(
       .catch((error: unknown) => console.error("[orchestrator] Couldn't send the pipelines:", error));
   }
 
+  const records = createRecords({ context, entry: store.get, now });
   const runs = createRuns({
     context,
     entry: store.get,
     pipelineIds: () => store.list().map((item) => item.id),
+    records,
     onStateChange: emitPipelines,
     now,
   });
@@ -135,6 +172,7 @@ export function createPipelineService(
           locks: step.locks,
         })) ?? [],
       agents: pipeline?.agents.map((agent) => ({ name: agent.name, description: agent.description })) ?? [],
+      workflows: pipeline ? workflowInfos(pipeline) : [],
     };
   }
 
@@ -179,8 +217,30 @@ export function createPipelineService(
       throw new Error(`Couldn't start the pipeline's history: ${(error as Error).message}`);
     }
     store.add(item);
+    // Its safety settings as they are now are what the user added (M5b D10): later edits wait for their click.
+    await pinSafety(dataDir, item.id, loaded.pipeline, now());
     emitPipelines();
     return detail(item);
+  }
+
+  async function loadOrThrow(pipelineId: string): Promise<Pipeline> {
+    const result = await load(store.get(pipelineId).folder);
+    if (!result.ok) throw new Error(`This pipeline doesn't load: ${problemText(result.problems)}`);
+    return result.pipeline;
+  }
+
+  /** The changes to gates and reservations since they were pinned; they wait for the user's click (D10). */
+  async function safety({ pipelineId }: { pipelineId: string }) {
+    return safetyState(dataDir, pipelineId, await loadOrThrow(pipelineId));
+  }
+
+  /** The user's click in the app: the settings as they are now become the pinned ones. Never a chat tool or a dashboard call. */
+  async function confirmSafety({ pipelineId }: { pipelineId: string }, origin?: CallOrigin) {
+    if (origin && origin.by !== 'host') throw new Error('Confirm safety changes in the app.');
+    const pipeline = await loadOrThrow(pipelineId);
+    await pinSafety(dataDir, pipelineId, pipeline, now());
+    emitPipelines();
+    return safetyState(dataDir, pipelineId, pipeline);
   }
 
   async function update(params: {
@@ -295,7 +355,10 @@ export function createPipelineService(
     'pipelines.update': update,
     'pipelines.setup': setup,
     'pipelines.setSetup': setSetup,
+    'pipelines.safety': safety,
+    'pipelines.confirmSafety': confirmSafety,
     ...runs.handlers,
+    ...records.handlers,
     closeAll: runs.closeAll,
     internals,
   };

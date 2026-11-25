@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isSupportedVersion, parseVersion, providerKeyEnv, resolveUserBinary, serverEnv, sessionConfig, shellEnv } from './launch';
-import { modeRules } from './modes';
+import { modeRules, NO_SUBAGENTS } from './modes';
 import { createSseParser } from './protocol';
 
 const base = { PATH: 'C:\\Windows', SystemRoot: 'C:\\Windows', XDG_DATA_HOME: 'D:\\mine', CLAUDECODE: '1', OPENCODE_CONFIG_CONTENT: '{}' };
@@ -21,6 +21,8 @@ describe('OpenCode launch', () => {
       { action: 'external_directory', resource: '*', effect: 'ask' },
       deny,
     ]);
+    // Without native subagents, the deny comes after the mode's allow, so it wins (M5b).
+    expect(modeRules('acceptEdits', [deny, NO_SUBAGENTS]).at(-1)).toEqual({ action: 'subagent', resource: '*', effect: 'deny' });
   });
 
   it('maps provider keys to the variables OpenCode reads and drops unknown providers', () => {

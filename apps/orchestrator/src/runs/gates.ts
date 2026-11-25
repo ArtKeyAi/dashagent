@@ -1,6 +1,13 @@
-import type { RunRecord } from '@dashagent/pipeline';
+import { randomUUID } from 'node:crypto';
+import { gateHolds, type RunRecord } from '@dashagent/pipeline';
+import type { GateSpec, RequestAnswer, RunRequest } from '@dashagent/types';
 import type { GateDecision } from './coordinator';
-import type { Live, RunKit } from './kit';
+import { dashboardStarted, type Live, type RunKit } from './kit';
+
+/**
+ * Gates (M5b D8, D11): every gated subagent, script and step passes through `passGate`, whoever starts it. The gate
+ * spec comes from the pinned safety settings (`effectiveFor`), so a gate removed from the files still holds.
+ */
 
 /** Waits at a gate while the run is live; a second wait on the same gate shares the first. Stop counts as "stopped". */
 export function waitForGate(kit: RunKit, record: RunRecord, state: Live, stepId: string): Promise<GateDecision> {
@@ -30,4 +37,75 @@ function syncWaiting(kit: RunKit, record: RunRecord, state: Live): void {
   if (record.status === next || (record.status !== 'running' && record.status !== 'waiting')) return;
   record.status = next;
   kit.changed(record, true);
+}
+
+/** `none`: no gate holds (none declared, or the pipeline turned always-ask off). */
+export type GatePass = 'none' | 'approved' | 'rejected' | 'stopped';
+
+/**
+ * Passes a gate: at once when none holds or it was decided before (an approval survives a restart), else after the
+ * user's decision. `gateId` names the gate in the run: a step's id, `agent:<name>` (once per run) or
+ * `script:<name>#<n>` (once per call).
+ */
+export async function passGate(kit: RunKit, record: RunRecord, state: Live, gateId: string, spec: GateSpec | null): Promise<GatePass> {
+  if (!gateHolds(spec, record.alwaysAsk) || !spec) return 'none';
+  const existing = record.gates.find((gate) => gate.stepId === gateId);
+  if (existing?.state === 'approved' || existing?.state === 'rejected') return existing.state;
+  if (!existing) {
+    record.gates.push({ stepId: gateId, spec, state: 'pending', comment: null, decidedAt: null });
+    kit.changed(record);
+  }
+  return waitForGate(kit, record, state, gateId);
+}
+
+/** The next per-call gate id of a script: one more than the highest so far, so a rejected-and-dropped one is never reused. */
+export function nextScriptGateId(record: RunRecord, name: string): string {
+  const prefix = `script:${name}#`;
+  const numbers = record.gates.map((gate) => (gate.stepId.startsWith(prefix) ? Number(gate.stepId.slice(prefix.length)) || 0 : 0));
+  return `${prefix}${Math.max(0, ...numbers) + 1}`;
+}
+
+/**
+ * Whether a holder may now get its own reserved keys and servers: once its gate is approved, or when no gate holds.
+ * A dashboard-started run needs a real approval (which only the app or the user's words in the chat can give).
+ */
+export function cleared(record: RunRecord, pass: GatePass): boolean {
+  return pass === 'approved' || (pass === 'none' && !dashboardStarted(record));
+}
+
+/** Audits a gated subagent or script that runs (M5b D7): the undo confirm names it. */
+export function noteAction(kit: RunKit, record: RunRecord, options: { gateId: string; target: string; spec: GateSpec | null; pass: GatePass }): void {
+  const { gateId, target, spec, pass } = options;
+  if (!spec || (record.actions ?? []).some((action) => action.gateId === gateId)) return;
+  const decidedBy = pass === 'approved' ? record.gates.find((gate) => gate.stepId === gateId)?.decidedBy : null;
+  const approvedBy = decidedBy === 'host' || decidedBy === 'chat' || decidedBy === 'dashboard' ? decidedBy : null;
+  record.actions = [...(record.actions ?? []), { gateId, target, kind: spec.kind, label: spec.label, approvedBy, at: kit.now() }];
+  kit.changed(record);
+}
+
+/**
+ * A card in the run that asks before something runs (M5b D6: a script in Manual or Accept edits), answered through
+ * `runs.answer`. Resolves with the answer, or "stopped".
+ */
+export function askCard(kit: RunKit, record: RunRecord, state: Live, request: Omit<Extract<RunRequest, { type: 'permission' }>, 'requestId'>): Promise<RequestAnswer | 'stopped'> {
+  const { signal } = state.abort;
+  if (signal.aborted) return Promise.resolve('stopped');
+  return new Promise((resolve) => {
+    const open = {
+      request: { ...request, requestId: `${request.stepId}:${randomUUID().slice(0, 8)}` },
+      session: null,
+      agentRequestId: null,
+      answer: async (reply: RequestAnswer) => settle(reply),
+    };
+    const onAbort = () => settle('stopped');
+    const settle = (reply: RequestAnswer | 'stopped') => {
+      signal.removeEventListener('abort', onAbort);
+      state.requests = state.requests.filter((entry) => entry !== open);
+      kit.emitRun(record);
+      resolve(reply);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    state.requests.push(open);
+    kit.emitRun(record);
+  });
 }

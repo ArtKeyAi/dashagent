@@ -40,7 +40,11 @@ export interface LaunchOptions {
   hooks?: Record<string, unknown>;
   persist?: boolean;
   shell?: boolean;
+  noSubagents?: boolean;
 }
+
+/** Claude Code's own subagent tools: `Agent` (shown as `Task` in `system/init`) and `Workflow` (M5b messaging spike). */
+export const SUBAGENT_TOOLS = ['Agent', 'Workflow'];
 
 /**
  * The built-in tools a session without a shell keeps: reading, searching and editing files, and `ToolSearch`, which
@@ -55,7 +59,7 @@ export const FILE_TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'NotebookEdi
  * (undocumented) routes permission requests to us as `can_use_tool` control requests.
  * A pipeline's hooks go in through `--settings`, which still applies under `--setting-sources ""` (M4 runtime spike).
  */
-export function launch({ mode, model, resumeId, mcpServers, hooks, persist = true, shell = true }: LaunchOptions): { args: string[]; env: Record<string, string> } {
+export function launch({ mode, model, resumeId, mcpServers, hooks, persist = true, shell = true, noSubagents = false }: LaunchOptions): { args: string[]; env: Record<string, string> } {
   const mcp = mcpConfig(mcpServers);
   const args = [
     '-p',
@@ -75,6 +79,8 @@ export function launch({ mode, model, resumeId, mcpServers, hooks, persist = tru
   if (!persist) args.push('--no-session-persistence');
   // Claude Code runs read-only shell commands without asking, so a session that must not run commands has no shell.
   if (!shell) args.push('--tools', FILE_TOOLS.join(','));
+  // Subagent turns go through the app so they're tracked; every other tool stays.
+  if (noSubagents) args.push('--disallowedTools', SUBAGENT_TOOLS.join(','));
   return { args, env: mcp.env };
 }
 

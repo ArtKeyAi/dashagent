@@ -30,6 +30,7 @@ import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { UPSTREAM_REF, UndoConflictError, openCheckpoints } from '../pipelines/checkpoints';
 import type { PipelineInternals } from '../pipelines';
+import { pinSafety } from '../pipelines/safety';
 import { readSetup, saveSetup } from '../pipelines/setup';
 import type { SourceRecord } from '../pipelines/source';
 import { folderSlug, shortId } from '../pipelines/store';
@@ -416,6 +417,9 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
         await setPipelineName(folder, params.name);
         await openCheckpoints({ dataDir, pipelineId: item.id, folder }).checkpoint('Rename');
       }
+      // The accepted review is what the user saw: its gates and reservations are pinned (M5b D10).
+      const accepted = await loadPipeline(folder);
+      if (accepted.ok) await pinSafety(dataDir, item.id, accepted.pipeline, now());
       // A declared key is bound to a stored key of the same name; anything else waits for the Setup tab.
       const stored = storedKeys();
       const keys = Object.fromEntries(review.keys.filter((key) => stored.includes(key.name)).map((key) => [key.name, key.name]));
@@ -449,6 +453,8 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
       if (commit) await checkpoints.undo(commit, 'Undo update from source (the merge did not load)');
       throw new Error(`The merged pipeline doesn't load, so the update was undone: ${merged.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
     }
+    // The accepted update review is what the user saw: its gates and reservations are pinned (M5b D10).
+    await pinSafety(dataDir, item.id, merged.pipeline, now());
     const upstream = await checkpoints.snapshot(dirs.stage, record.upstream, 'Import snapshot');
     await checkpoints.setRef(UPSTREAM_REF, upstream);
     pipelines.setSource(item.id, {

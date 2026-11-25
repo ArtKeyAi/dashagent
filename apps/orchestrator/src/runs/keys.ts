@@ -11,10 +11,13 @@ export async function declaredKeyValues(
   declares: Pick<PipelineDeclares, 'keys'>,
   setup: SetupFile,
   keychain: Keychain,
+  /** M5b: reserved keys this caller may not have. They aren't read, and a missing one isn't a problem. */
+  withheld: readonly string[] = [],
 ): Promise<{ values: Record<string, string>; problems: string[] }> {
   const values: Record<string, string> = {};
   const problems: string[] = [];
   for (const key of declares.keys) {
+    if (withheld.includes(key.name)) continue;
     const bound = boundKey(setup, key.name);
     const value = bound ? await keychain.get(bound) : null;
     if (value !== null) values[key.name] = value;

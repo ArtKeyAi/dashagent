@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { RunRecord, StepResult, type UsageSample } from '@dashagent/pipeline';
+import { RunMessage } from '@dashagent/types';
 import type { z } from 'zod';
 
 /**
@@ -71,8 +72,33 @@ export function removeResult(dataDir: string, pipelineId: string, runId: string,
   rmSync(resultFile(dataDir, pipelineId, runId, stepId), { force: true });
 }
 
-/** The step version of a task's or a script's one step (M5). Estimates don't learn from them. */
-export const oneStepVersion = (kind: 'task' | 'script') => `one-step:${kind}`;
+/** The step version of a task's or a script's one step (M5), or the orchestrator's usage (M5b). Estimates don't learn from them. */
+export const oneStepVersion = (kind: 'task' | 'script' | 'orchestrator') => `one-step:${kind}`;
+
+/** A task's or free workflow's messages (M5b), one JSON line each, oldest first. */
+const messagesFile = (dataDir: string, pipelineId: string, runId: string) => join(runDir(dataDir, pipelineId, runId), 'messages.jsonl');
+
+export function readMessages(dataDir: string, pipelineId: string, runId: string): RunMessage[] {
+  const file = messagesFile(dataDir, pipelineId, runId);
+  if (!existsSync(file)) return [];
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .flatMap((line) => {
+      if (!line.trim()) return [];
+      try {
+        return [RunMessage.parse(JSON.parse(line))];
+      } catch {
+        console.error(`[orchestrator] Skipped a damaged line in ${file}.`);
+        return [];
+      }
+    });
+}
+
+export function appendMessage(dataDir: string, pipelineId: string, runId: string, message: RunMessage): void {
+  const file = messagesFile(dataDir, pipelineId, runId);
+  mkdirSync(dirname(file), { recursive: true });
+  appendFileSync(file, `${JSON.stringify(message)}\n`, 'utf8');
+}
 
 /** Every ok step in the history, removed pipelines included: what estimates learn from. */
 export function readSamples(dataDir: string): UsageSample[] {

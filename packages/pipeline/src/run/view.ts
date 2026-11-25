@@ -4,13 +4,18 @@ import type { RunRecord, StepResult } from './records';
 
 /** How a run looks to the app, from its record, its result files and what the runner holds in memory. */
 
-/** What only the runner knows, while a run is live. */
-export interface LiveState {
-  /** The step being worked on: waiting for a lock, or running. */
-  stepId: string | null;
-  stepStartedAt: number | null;
+/** A step being worked on: waiting for a lock, or running. */
+export interface ActiveStep {
+  stepId: string;
+  startedAt: number | null;
   /** For example "the gpu lock (used by Weekly video)". */
   waitingFor: string | null;
+}
+
+/** What only the runner knows, while a run is live. */
+export interface LiveState {
+  /** Steps being worked on: one in steps mode, several when an orchestrator runs subagents side by side (M5b). */
+  active: ActiveStep[];
   /** Open permission and question requests, from the step's agent or the coordinator (step id `coordinator`). */
   requests: RunRequest[];
 }
@@ -41,17 +46,18 @@ export function runSteps(
       endedAt: result?.endedAt ?? null,
       waitingFor: null,
     };
-    if (live && live.stepId === step.id) {
+    const active = live?.active.find((item) => item.stepId === step.id);
+    if (live && active) {
       const asking = live.requests.some((request) => request.stepId === step.id);
       return {
         ...base,
-        status: asking || live.waitingFor ? 'waiting' : 'running',
+        status: asking || active.waitingFor ? 'waiting' : 'running',
         summary: null,
         error: null,
         usage: null,
-        startedAt: live.stepStartedAt,
+        startedAt: active.startedAt,
         endedAt: null,
-        waitingFor: live.waitingFor ?? (asking ? 'your answer' : null),
+        waitingFor: active.waitingFor ?? (asking ? 'your answer' : null),
       };
     }
     if (result) return { ...base, status: result.ok ? 'done' : 'failed' };

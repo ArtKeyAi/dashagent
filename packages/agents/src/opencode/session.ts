@@ -6,7 +6,7 @@ import type { AgentSession, SessionOptions } from '../adapter';
 import { createEmitter } from '../emitter';
 import { defaultModelId, splitModelId } from './catalog';
 import { profileDirs, serverEnv, sessionConfig, shellEnv } from './launch';
-import { denies, modeRules, type PermissionRule } from './modes';
+import { denies, modeRules, NO_SUBAGENTS, type PermissionRule } from './modes';
 import { AgentList, SessionInfo } from './protocol';
 import { startServer, type OpenCodeServer } from './server';
 import { createTranslator, formReply, permissionReply } from './translate';
@@ -132,7 +132,8 @@ export async function startOpenCodeSession(file: string, context: LaunchContext,
     exitedCode = code;
   });
 
-  const rulesFor = (next: PermissionMode) => modeRules(next, agentDenies);
+  // Kept on every mode switch too: `PATCH` replaces the session's rules.
+  const rulesFor = (next: PermissionMode) => modeRules(next, options.noSubagents ? [...agentDenies, NO_SUBAGENTS] : agentDenies);
 
   try {
     await Promise.race([isConnected, new Promise((_, reject) => setTimeout(() => reject(new Error('OpenCode\'s event stream didn\'t open in time.')), CONNECT_TIMEOUT_MS))]);

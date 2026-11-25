@@ -1,16 +1,32 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AgentSession, Detection, McpLaunch } from '@dashagent/agents';
-import { gateCheck, parseResultLine, readAppFiles, stepPrompt, stepVersion, type Pipeline, type PipelineStep, type RunRecord, type StepResult } from '@dashagent/pipeline';
-import type { AgentEvent, AgentId, PipelineDeclares } from '@dashagent/types';
+import type { AgentSession, Detection } from '@dashagent/agents';
+import {
+  parseResultLine,
+  readAppFiles,
+  stepPrompt,
+  stepVersion,
+  targetKey,
+  withheldFor,
+  type Holder,
+  type Pipeline,
+  type PipelineStep,
+  type RunRecord,
+  type StepResult,
+} from '@dashagent/pipeline';
+import type { AgentEvent, AgentId } from '@dashagent/types';
+import { allowBridgeTools, isBridgeTool, type BridgeTool } from '../bridge';
+import { scrub } from '../dashboards/secrets';
 import { pipelineLaunch } from '../pipelines/launch';
+import { effectiveFor } from '../pipelines/safety';
 import { readSetup, type SetupFile } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import type { StepOutcome } from './coordinator';
 import { removeResult, saveResult } from './files';
-import { waitForGate } from './gates';
-import { detectionOf, tierModel, type Live, type RunKit } from './kit';
+import { cleared, noteAction, passGate, type GatePass } from './gates';
+import { dashboardStarted, detectionOf, tierModel, type Live, type RunKit } from './kit';
+import { runScriptStep, runScriptTool, type ScriptContext } from './script-call';
 
 /** One step (its gate, its locks, a fresh agent and its result file), and one turn of a fresh agent. */
 
@@ -24,6 +40,10 @@ export interface Turn {
 
 const add = (total: number | null, value: number | null) => (value === null ? total : (total ?? 0) + value);
 
+/** Antigravity's own subagent tools (M5b spike): it has no switch, so a turn that starts one is stopped. */
+const NATIVE_SUBAGENT_TOOLS = new Set(['invoke_subagent', 'run_workflow', 'swarm', 'define_subagent', 'manage_subagents']);
+export const NATIVE_SUBAGENT_FAILURE = 'Antigravity started its own subagent; use message_agent instead.';
+
 /** Why a turn didn't succeed, or null when it ended with `RESULT: ok`. */
 export function turnError(turn: Turn): string | null {
   if (turn.failure) return turn.failure;
@@ -31,6 +51,16 @@ export function turnError(turn: Turn): string | null {
   const parsed = parseResultLine(turn.text);
   if (!parsed) return "The agent didn't end with a RESULT line.";
   return parsed.ok ? null : parsed.summary || 'The agent reported that it failed.';
+}
+
+/**
+ * The app's tools in a step's or subagent's session (M5b): `run_script` and, when the pipeline has collections, the
+ * `records_*` tools, which write to this run's log as this step.
+ */
+export function sessionTools(kit: RunKit, context: ScriptContext, stepId: string): BridgeTool[] {
+  const { record, pipeline } = context;
+  const records = pipeline.collections.length > 0 ? kit.records.tools(record.pipelineId, { kind: 'step', runId: record.id, stepId }, { id: record.id, number: record.number }) : [];
+  return [runScriptTool(kit, context, stepId), ...records];
 }
 
 export async function runStep(
@@ -43,33 +73,40 @@ export async function runStep(
     step: PipelineStep;
     position: { index: number; total: number } | null;
     extra?: string | null;
+    /** A subagent's turn in a task or free workflow (M5b): its gate already passed, and its own prompt. */
+    turn?: { pass: GatePass; prompt: string };
   },
 ): Promise<StepOutcome> {
-  const { record, state, pipeline, item, step, position, extra } = options;
+  const { record, state, pipeline, item, step, position, extra, turn: subagent } = options;
   const { dataDir, history, now } = kit;
   const { registry } = kit.context;
   const { signal } = state.abort;
   if (signal.aborted) return 'stopped';
+  if (step.script) return runScriptStep(kit, { record, state, pipeline, item }, step);
 
-  const gate = gateCheck(step.id, step.gate, record.alwaysAsk, record.gates);
-  if (gate === 'rejected') return 'rejected';
-  if (gate === 'pending' && step.gate) {
-    if (!record.gates.some((candidate) => candidate.stepId === step.id)) {
-      record.gates.push({ stepId: step.id, spec: step.gate, state: 'pending', comment: null, decidedAt: null });
-    }
-    const decision = await waitForGate(kit, record, state, step.id);
-    if (decision !== 'approved') return decision;
+  // The gate follows the agent wherever it runs (D8), from the pinned settings; its id stays the step's (M3).
+  let pass: GatePass;
+  if (subagent) {
+    pass = subagent.pass;
+  } else {
+    const target = targetKey(pipeline, { kind: 'agent', name: step.agent });
+    const spec = (await effectiveFor(dataDir, record.pipelineId, pipeline)).gate(target);
+    pass = await passGate(kit, record, state, step.id, spec);
+    if (pass === 'rejected' || pass === 'stopped') return pass;
+    noteAction(kit, record, { gateId: step.id, target, spec, pass });
   }
 
   let release = () => {};
   if (step.locks.length > 0) {
-    state.step = { stepId: step.id, startedAt: null, waitingFor: null };
+    state.active.set(step.id, { startedAt: null, waitingFor: null });
     try {
       release = await kit.locks.acquire(step.locks, pipeline.name, signal, (text) => {
-        if (state.step) state.step.waitingFor = text;
+        const active = state.active.get(step.id);
+        if (active) active.waitingFor = text;
         kit.emitRun(record);
       });
     } catch (error) {
+      state.active.delete(step.id);
       if (signal.aborted) return 'stopped';
       throw error;
     }
@@ -87,38 +124,48 @@ export async function runStep(
     removeResult(dataDir, record.pipelineId, record.id, step.id);
     history.resultsOf(record).delete(step.id);
     const startedAt = now();
-    state.step = { stepId: step.id, startedAt, waitingFor: null };
+    state.active.set(step.id, { startedAt, waitingFor: null });
     kit.emitRun(record);
 
     const done = history.resultsOf(record);
     const at = record.plan.findIndex((planned) => planned.id === step.id);
     const setup = readSetup(dataDir, record.pipelineId);
+    const context = { record, state, pipeline, item };
+    // Old pipelines' steps keep exactly the session they had: the app's tools come with M5b's collections and scripts.
+    const tools = subagent || pipeline.collections.length > 0 || pipeline.scripts.length > 0 ? sessionTools(kit, context, step.id) : undefined;
     const turn = await runSession(kit, {
       record,
       state,
       stepId: step.id,
       agentId,
       detection,
-      folder: item.folder,
-      declares: pipeline.declares,
+      item,
+      pipeline,
       setup,
       model,
-      prompt: stepPrompt({
-        pipeline,
-        runner: record.runner,
-        step,
-        agent: agentFile,
-        position,
-        inputs: record.inputs,
-        fields: pipeline.inputs,
-        extra,
-        setup: setup.values,
-        appFiles: readAppFiles(item.folder),
-        earlier: record.plan.slice(0, at === -1 ? record.plan.length : at).flatMap((planned) => {
-          const result = done.get(planned.id);
-          return result ? [{ id: planned.id, ok: result.ok, summary: result.summary, outputs: result.outputs }] : [];
+      holder: { kind: 'agent', name: step.agent },
+      cleared: cleared(record, pass),
+      tools,
+      noSubagents: record.runner === 'coordinator',
+      prompt:
+        subagent?.prompt ??
+        stepPrompt({
+          pipeline,
+          runner: record.runner,
+          step,
+          agent: agentFile,
+          position,
+          inputs: record.inputs,
+          fields: pipeline.workflows.find((workflow) => workflow.id === record.workflow)?.inputs ?? pipeline.inputs,
+          extra,
+          setup: setup.values,
+          appFiles: readAppFiles(item.folder),
+          row: record.record ? { ...record.record, fields: await kit.records.rowOf(record.pipelineId, record.record) } : null,
+          earlier: record.plan.slice(0, at === -1 ? record.plan.length : at).flatMap((planned) => {
+            const result = done.get(planned.id);
+            return result ? [{ id: planned.id, ok: result.ok, summary: result.summary, outputs: result.outputs }] : [];
+          }),
         }),
-      }),
       label: `${pipeline.name} · ${step.id}`,
       kind: 'step',
     });
@@ -147,15 +194,19 @@ export async function runStep(
     saveResult(dataDir, record.pipelineId, record.id, result);
     history.resultsOf(record).set(step.id, result);
     if (result.ok) history.addSample(record.pipelineId, result);
-    return { result };
+    return { result, text: turn.text };
   } finally {
     release();
-    state.step = null;
+    state.active.delete(step.id);
     kit.emitRun(record);
   }
 }
 
-/** One turn of a fresh agent: streams its events, turns its requests into the run's, and closes it. */
+/**
+ * One turn of a fresh agent: streams its events (scrubbed of stored key values), turns its requests into the run's,
+ * and closes it. The session gets what its holder may have (M5b D8): every reserved key and MCP server is left out
+ * except the holder's own once `cleared`, and a dashboard-started run never puts a reserved key in an agent's env.
+ */
 export async function runSession(
   kit: RunKit,
   options: {
@@ -164,43 +215,57 @@ export async function runSession(
     stepId: string;
     agentId: AgentId;
     detection: Detection;
-    folder: string;
-    /** What the pipeline passes to every session: keys, MCP servers, `bin/`. */
-    declares: PipelineDeclares;
+    item: PipelineEntry;
+    pipeline: Pipeline;
     setup: SetupFile;
     model: string | null;
     prompt: string;
     label: string;
     kind: 'step' | 'coordinator';
-    /** The session's own servers (the coordinator's bridge), before the pipeline's. */
-    mcpServers?: McpLaunch[];
-    /** The bridge's own tools: their permission prompts are answered elsewhere, never shown. */
-    isOwnTool?: (toolName: string) => boolean;
-    onSession?: (session: AgentSession) => () => void;
+    holder: Holder;
+    /** The holder's gate is approved in this run (or none holds): it may have its own reservations. */
+    cleared: boolean;
+    /** The app's tools for this session, through the bridge. Their permission prompts are answered here, never shown. */
+    tools?: BridgeTool[];
+    /** The agent's own subagent tools off (orchestrator and subagent sessions). */
+    noSubagents?: boolean;
   },
 ): Promise<Turn> {
-  const { record, state, stepId, agentId, detection, folder, declares, setup, model, prompt, label, kind, isOwnTool, onSession } = options;
+  const { record, state, stepId, agentId, detection, item, pipeline, setup, model, prompt, label, kind, holder, tools, noSubagents } = options;
   const { context } = kit;
   const { signal } = state.abort;
   const turn: Turn = { text: '', reportedModel: null, usage: { inputTokens: null, outputTokens: null, costUsd: null }, turnEnd: null, failure: null };
 
-  const cwd = realpathSync.native(folder);
-  // Key values are read here and go only into the agent's environment.
-  const { launch, problems } = await pipelineLaunch({ folder: cwd, declares, setup, keychain: context.keychain });
+  const cwd = realpathSync.native(item.folder);
+  const effective = await effectiveFor(kit.dataDir, record.pipelineId, pipeline);
+  const reserved = { keys: effective.reservedKeys, servers: effective.reservedServers };
+  const withheld = withheldFor(pipeline, reserved, holder, options.cleared);
+  const withhold = { keys: dashboardStarted(record) ? [...reserved.keys.keys()] : withheld.keys, servers: withheld.servers };
+  // Key values are read here and go only into the agent's environment and its MCP servers.
+  const { launch, problems } = await pipelineLaunch({ folder: cwd, declares: pipeline.declares, setup, keychain: context.keychain, withhold });
   if (problems.length > 0) {
     turn.failure = `${kind === 'step' ? 'The step' : 'The coordinator'} can't start: ${problems.join(' ')}`;
     return turn;
   }
-  const mcpServers = [...(options.mcpServers ?? []), ...launch.mcpServers];
-  const session = await context.registry.adapter(agentId).start(detection, {
-    cwd,
-    mode: record.mode,
-    model,
-    persist: false,
-    ...(Object.keys(launch.env).length > 0 ? { env: launch.env } : {}),
-    ...(mcpServers.length > 0 ? { mcpServers } : {}),
-    ...(launch.hooks ? { hooks: launch.hooks } : {}),
-  });
+  const secrets = await kit.secrets.forPipeline(record.pipelineId);
+  const access = tools ? (await context.bridge()).open({ label: `run:${record.id}:${stepId}`, tools }) : null;
+  const mcpServers = [...(access ? [access.launch] : []), ...launch.mcpServers];
+  let session: AgentSession;
+  try {
+    session = await context.registry.adapter(agentId).start(detection, {
+      cwd,
+      mode: record.mode,
+      model,
+      persist: false,
+      ...(Object.keys(launch.env).length > 0 ? { env: launch.env } : {}),
+      ...(mcpServers.length > 0 ? { mcpServers } : {}),
+      ...(launch.hooks ? { hooks: launch.hooks } : {}),
+      ...(noSubagents ? { noSubagents: true } : {}),
+    });
+  } catch (error) {
+    access?.close();
+    throw error;
+  }
   const working = context.activity.start({ kind, agentId, pipelineId: record.pipelineId, label });
   const closeOnStop = () => void session.close().catch(() => {});
   signal.addEventListener('abort', closeOnStop, { once: true });
@@ -210,10 +275,15 @@ export async function runSession(
     state.requests = state.requests.filter((entry) => !(entry.session === session && entry.agentRequestId === agentRequestId));
   };
   const ownId = () => `${stepId}:${randomUUID().slice(0, 8)}`;
+  const isOwnTool = (toolName: string) => !!tools && isBridgeTool(agentId, toolName, tools);
+  const track = (request: Parameters<typeof state.requests.push>[0]['request'], agentRequestId: string) => {
+    state.requests.push({ request, session, agentRequestId, answer: (reply) => session.answer(agentRequestId, reply) });
+    kit.emitRun(record);
+  };
 
   const off = session.onEvent((event) => {
-    if (event.type === 'permission' && isOwnTool?.(event.toolName)) return;
-    context.emit({ name: 'runs.event', payload: { runId: record.id, pipelineId: record.pipelineId, event: { type: 'agent', stepId, event } } });
+    if (event.type === 'permission' && isOwnTool(event.toolName)) return;
+    context.emit({ name: 'runs.event', payload: { runId: record.id, pipelineId: record.pipelineId, event: { type: 'agent', stepId, event: scrub(event, secrets) } } });
     // Text after a tool call is a new message (Codex sends one per message, with no line break between them),
     // so it starts on a new line and the closing RESULT line stays at the start of one.
     if ((event.type === 'tool' || event.type === 'permission') && turn.text && !turn.text.endsWith('\n')) turn.text += '\n';
@@ -224,6 +294,12 @@ export async function runSession(
       case 'text':
         turn.text += event.delta;
         break;
+      case 'tool':
+        if (noSubagents && agentId === 'antigravity' && NATIVE_SUBAGENT_TOOLS.has(event.name) && !turn.failure) {
+          turn.failure = NATIVE_SUBAGENT_FAILURE;
+          void session.interrupt().catch(() => {});
+        }
+        break;
       case 'usage':
         turn.usage.inputTokens = add(turn.usage.inputTokens, event.inputTokens);
         turn.usage.outputTokens = add(turn.usage.outputTokens, event.outputTokens);
@@ -231,21 +307,11 @@ export async function runSession(
         break;
       case 'permission': {
         const { requestId, toolName, kind: toolKind, title, detail, paths } = event;
-        state.requests.push({
-          request: { type: 'permission', requestId: ownId(), stepId, toolName, kind: toolKind, title, detail, paths },
-          session,
-          agentRequestId: requestId,
-        });
-        kit.emitRun(record);
+        track({ type: 'permission', requestId: ownId(), stepId, toolName, kind: toolKind, title, detail, paths }, requestId);
         break;
       }
       case 'question':
-        state.requests.push({
-          request: { type: 'question', requestId: ownId(), stepId, questions: event.questions },
-          session,
-          agentRequestId: event.requestId,
-        });
-        kit.emitRun(record);
+        track({ type: 'question', requestId: ownId(), stepId, questions: event.questions }, event.requestId);
         break;
       case 'requestCancelled':
         dropRequest(event.requestId);
@@ -260,19 +326,22 @@ export async function runSession(
     }
   });
   // After our own listener: the first subscriber gets the events queued at start.
-  const offExtra = onSession?.(session) ?? (() => {});
+  const offTools = tools ? allowBridgeTools(session, tools) : () => {};
 
   try {
     if (!signal.aborted) await Promise.race([session.prompt(prompt), exit]);
   } catch (error) {
-    turn.failure = (error as Error).message;
+    turn.failure ??= (error as Error).message;
   } finally {
     signal.removeEventListener('abort', closeOnStop);
     await session.close().catch(() => {});
     off();
-    offExtra();
+    offTools();
+    access?.close();
     working();
     state.requests = state.requests.filter((entry) => entry.session !== session);
   }
+  // What is saved, shown or passed on from here keeps no stored key value.
+  turn.text = scrub(turn.text, secrets);
   return turn;
 }

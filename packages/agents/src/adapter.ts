@@ -65,6 +65,13 @@ export interface SessionOptions {
    * agents ask before every command, and the caller's policy denies them. Defaults to true.
    */
   shell?: boolean;
+  /**
+   * M5b: true turns off the agent's own subagent tools, so every subagent turn goes through the app and is tracked
+   * (orchestrator and subagent sessions). Per the messaging spike (`docs/milestones/m5b/messaging.md`): Claude gets
+   * `--disallowedTools Agent,Workflow`; Codex has them off in every session already; OpenCode gets a `subagent * deny`
+   * rule after the mode rules. Antigravity has no switch: the runner interrupts a turn that starts one.
+   */
+  noSubagents?: boolean;
 }
 
 export interface AgentSession {

@@ -1,15 +1,21 @@
-import { coordinatorPrompt, firstMissing, loadPipeline, readAppFiles, type GateRecord, type Pipeline, type RunRecord } from '@dashagent/pipeline';
-import { allowBridgeTools, isBridgeTool } from '../bridge';
+import { coordinatorPrompt, firstMissing, loadPipeline, readAppFiles, type GateRecord, type Pipeline, type PipelineStep, type RunRecord } from '@dashagent/pipeline';
+import { DEFAULT_WORKFLOW } from '@dashagent/types';
 import type { Checkpoints } from '../pipelines/checkpoints';
 import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import { coordinatorTools } from './coordinator';
 import { waitForGate } from './gates';
-import { checkpointsOf, detectionOf, newLive, problemText, tierModel, type Live, type RunKit } from './kit';
+import { checkpointsOf, detectionOf, newLive, ORCHESTRATOR_ID, problemText, settleCalls, tierModel, type Live, type RunKit } from './kit';
 import { driveScript, driveTask } from './one-step';
+import { driveOrchestrator, orchestratorSpec, saveOrchestratorUsage } from './orchestrator';
+import { runScriptTool } from './script-call';
 import { runSession, runStep, turnError } from './step';
 
-/** The run loop: steps mode runs the plan in order; coordinator mode runs one coordinator that runs the steps. */
+/**
+ * The run loop. A steps workflow runs its steps in order (agent and script steps); a free workflow or a task with
+ * subagents runs the orchestrator; the default workflow of a coordinator pipeline runs M3's coordinator; a one-step
+ * task or script runs alone.
+ */
 
 export type RunOutcome = 'stopped' | 'rejected' | { ok: boolean; error: string | null };
 
@@ -38,15 +44,23 @@ async function drive(kit: RunKit, record: RunRecord, state: Live, prepare?: (che
   if (!loaded.ok) return kit.finish(record, 'failed', problemText(loaded.problems));
   const pipeline = loaded.pipeline;
 
-  // A task or a script is one step of its own; the pipeline's steps never run in it.
-  const outcome =
-    record.kind === 'task'
+  const named = record.workflow && record.workflow !== DEFAULT_WORKFLOW ? record.workflow : null;
+  const workflow = named ? (pipeline.workflows.find((candidate) => candidate.id === named) ?? null) : null;
+  if (named && !workflow) return kit.finish(record, 'failed', `The workflow "${named}" isn't in the pipeline any more.`);
+  const orchestrated = orchestratorSpec(record, workflow);
+
+  // A task or a script is a run of its own; the pipeline's steps never run in it.
+  const outcome = orchestrated
+    ? await driveOrchestrator(kit, record, state, pipeline, item, orchestrated)
+    : record.kind === 'task'
       ? await driveTask(kit, record, state, pipeline, item)
       : record.kind === 'script'
         ? await driveScript(kit, record, state, pipeline, item)
-        : record.runner === 'steps'
-          ? await driveSteps(kit, record, state, pipeline, item)
-          : await driveCoordinator(kit, record, state, pipeline, item);
+        : workflow
+          ? await driveSteps(kit, record, state, pipeline, item, workflow.steps)
+          : record.runner === 'steps'
+            ? await driveSteps(kit, record, state, pipeline, item, pipeline.steps)
+            : await driveCoordinator(kit, record, state, pipeline, item);
   if (outcome === 'stopped') {
     // On shutdown the record stays as it is: a gate wait survives, a running step becomes "stopped" at startup.
     if (!state.closing) kit.finish(record, 'stopped', null);
@@ -60,15 +74,15 @@ async function drive(kit: RunKit, record: RunRecord, state: Live, prepare?: (che
   }
 }
 
-async function driveSteps(kit: RunKit, record: RunRecord, state: Live, pipeline: Pipeline, item: PipelineEntry): Promise<RunOutcome> {
-  // Steps mode follows the pipeline as it is now, so a resumed run picks up edits.
-  record.plan = pipeline.steps.map((step) => ({ id: step.id, agent: step.agent }));
+async function driveSteps(kit: RunKit, record: RunRecord, state: Live, pipeline: Pipeline, item: PipelineEntry, steps: PipelineStep[]): Promise<RunOutcome> {
+  // Steps follow the pipeline as it is now, so a resumed run picks up edits.
+  record.plan = steps.map((step) => ({ id: step.id, agent: step.agent }));
   kit.changed(record);
   for (;;) {
     if (state.abort.signal.aborted) return 'stopped';
     const index = firstMissing(record.plan, kit.history.resultsOf(record));
     if (index === -1) return { ok: true, error: null };
-    const step = pipeline.steps.find((candidate) => candidate.id === record.plan[index]?.id);
+    const step = steps.find((candidate) => candidate.id === record.plan[index]?.id);
     if (!step) throw new Error(`Step ${record.plan[index]?.id} isn't in the pipeline any more.`);
     const outcome = await runStep(kit, { record, state, pipeline, item, step, position: { index: index + 1, total: record.plan.length } });
     if (outcome === 'stopped' || outcome === 'rejected') return outcome;
@@ -82,66 +96,73 @@ async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, pip
   const { registry } = kit.context;
   const detection = await detectionOf(registry, agentId);
   const lead = pipeline.agents.find((agent) => agent.name === pipeline.coordinator);
-  const tools = coordinatorTools({
-    pipeline,
-    record,
-    results: () => kit.history.resultsOf(record),
-    inFlight: (stepId) => state.steps.get(stepId),
-    startStep(step, instructions) {
-      if (!record.plan.some((planned) => planned.id === step.id)) {
-        record.plan.push({ id: step.id, agent: step.agent });
-        kit.changed(record);
-      }
-      const run = state.queue.then(() => runStep(kit, { record, state, pipeline, item, step, position: null, extra: instructions }));
-      state.queue = run.catch(() => {});
-      state.steps.set(step.id, run);
-      void run.catch(() => {}).finally(() => state.steps.delete(step.id));
-      return run;
-    },
-    waitForGate: (stepId) => waitForGate(kit, record, state, stepId),
-    addGate(gate: GateRecord) {
-      record.gates.push(gate);
-      kit.changed(record);
-    },
-    atGate: (stepId) => state.gates.has(stepId),
-    waitMs: kit.toolWaitMs,
-  });
-
-  const access = (await kit.context.bridge()).open({ label: `run:${record.id}`, tools });
-  const setup = readSetup(kit.dataDir, record.pipelineId);
-  try {
-    const turn = await runSession(kit, {
+  const context = { record, state, pipeline, item };
+  const tools = [
+    ...coordinatorTools({
+      pipeline,
       record,
-      state,
-      stepId: 'coordinator',
-      agentId,
-      detection,
-      folder: item.folder,
-      declares: pipeline.declares,
-      setup,
-      model: tierModel(registry, agentId, lead?.tier ?? 'standard'),
-      mcpServers: [access.launch],
-      prompt: coordinatorPrompt({
-        pipeline,
-        inputs: record.inputs,
-        fields: pipeline.inputs,
-        setup: setup.values,
-        appFiles: readAppFiles(item.folder),
-        done: record.plan.flatMap((planned) => {
-          const result = kit.history.resultsOf(record).get(planned.id);
-          return result?.ok ? [{ id: planned.id, ok: true, summary: result.summary, outputs: result.outputs }] : [];
-        }),
+      results: () => kit.history.resultsOf(record),
+      inFlight: (stepId) => state.steps.get(stepId),
+      startStep(step, instructions) {
+        if (!record.plan.some((planned) => planned.id === step.id)) {
+          record.plan.push({ id: step.id, agent: step.agent });
+          kit.changed(record);
+        }
+        const run = state.queue.then(() => runStep(kit, { record, state, pipeline, item, step, position: null, extra: instructions }));
+        state.queue = run.catch(() => {});
+        state.steps.set(step.id, run);
+        void run.catch(() => {}).finally(() => state.steps.delete(step.id));
+        return run;
+      },
+      waitForGate: (stepId) => waitForGate(kit, record, state, stepId),
+      addGate(gate: GateRecord) {
+        record.gates.push(gate);
+        kit.changed(record);
+      },
+      atGate: (stepId) => state.gates.has(stepId),
+      waitMs: kit.toolWaitMs,
+    }),
+    // M5b's scripts and records, only for pipelines that declare them: older coordinators keep exactly their two tools.
+    ...(pipeline.scripts.length > 0 ? [runScriptTool(kit, context, ORCHESTRATOR_ID)] : []),
+    ...(pipeline.collections.length > 0
+      ? kit.records.tools(record.pipelineId, { kind: 'orchestrator', runId: record.id, stepId: ORCHESTRATOR_ID }, { id: record.id, number: record.number })
+      : []),
+  ];
+
+  const setup = readSetup(kit.dataDir, record.pipelineId);
+  const model = tierModel(registry, agentId, lead?.tier ?? 'standard');
+  const startedAt = kit.now();
+  const turn = await runSession(kit, {
+    record,
+    state,
+    stepId: 'coordinator',
+    agentId,
+    detection,
+    item,
+    pipeline,
+    setup,
+    model,
+    holder: { kind: 'orchestrator' },
+    cleared: false,
+    tools,
+    noSubagents: true,
+    prompt: coordinatorPrompt({
+      pipeline,
+      inputs: record.inputs,
+      fields: pipeline.inputs,
+      setup: setup.values,
+      appFiles: readAppFiles(item.folder),
+      done: record.plan.flatMap((planned) => {
+        const result = kit.history.resultsOf(record).get(planned.id);
+        return result?.ok ? [{ id: planned.id, ok: true, summary: result.summary, outputs: result.outputs }] : [];
       }),
-      label: `${pipeline.name} · coordinator`,
-      kind: 'coordinator',
-      isOwnTool: (toolName) => isBridgeTool(agentId, toolName, tools),
-      onSession: (session) => allowBridgeTools(session, tools),
-    });
-    // The coordinator may have stopped waiting on a step; the run ends when its steps do.
-    await Promise.allSettled([...state.steps.values()]);
-    if (signal.aborted) return 'stopped';
-    return { ok: turnError(turn) === null, error: turnError(turn) };
-  } finally {
-    access.close();
-  }
+    }),
+    label: `${pipeline.name} · coordinator`,
+    kind: 'coordinator',
+  });
+  // The coordinator may have stopped waiting on a step; the run ends when its steps and calls do.
+  await settleCalls(state);
+  saveOrchestratorUsage(kit, record, turn, startedAt, model);
+  if (signal.aborted) return 'stopped';
+  return { ok: turnError(turn) === null, error: turnError(turn) };
 }

@@ -46,13 +46,6 @@ export interface ServiceOptions {
 }
 
 /** The four agents, in build order (build-plan 2.3). */
-/** M5b methods whose services land in a later task: they answer with a clear error until then. */
-function notBuiltYet<M extends keyof OrchestratorHandlers>(methods: M[]): Pick<OrchestratorHandlers, M> {
-  return Object.fromEntries(
-    methods.map((method) => [method, () => Promise.reject(new Error(`${method} isn't available yet.`))]),
-  ) as unknown as Pick<OrchestratorHandlers, M>;
-}
-
 export const realAdapters =(context: (agentId: AgentId) => AdapterContext): AgentAdapter[] => [
   createClaudeAdapter(context('claude')),
   createOpenCodeAdapter(context('opencode')),
@@ -140,11 +133,11 @@ export function createService({
     ...chatHandlers,
     ...imports.handlers,
     ...dashboardHandlers,
-    ...notBuiltYet(['records.collections', 'records.list', 'records.get', 'records.upsert', 'records.delete', 'records.history', 'records.problems', 'pipelines.safety', 'pipelines.confirmSafety']),
     'activity.list': () => activity.list(),
   };
   handlers = all;
   const dispatch = createDispatcher(orchestratorApi, all);
 
-  return { dispatch, closeAll };
+  // `call` runs a method in-process with a caller's origin (the app's own requests through `dispatch` are the host's).
+  return { dispatch, closeAll, call: context.call };
 }

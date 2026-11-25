@@ -4,7 +4,7 @@ import { dirname, extname, join, sep } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { childEnv, findOnPath, killTree } from '@dashagent/agents';
 import { pathProblem } from '@dashagent/dashboard/check';
-import { BIN_DIR } from '@dashagent/pipeline';
+import { BIN_DIR, parseResultLine } from '@dashagent/pipeline';
 import { binPath } from '../pipelines/launch';
 
 /**
@@ -19,6 +19,7 @@ export const SCRIPT_DIRS = ['scripts', BIN_DIR] as const;
 export const SCRIPT_LOG_LIMIT = 2_000_000;
 const MAX_SCRIPTS = 500;
 const SUMMARY_LIMIT = 500;
+const RESULT_LINE = /^\s*\**RESULT\**\s*:/i;
 
 const samePrefix = (path: string, root: string) =>
   process.platform === 'win32' ? path.toLowerCase().startsWith(root.toLowerCase()) : path.startsWith(root);
@@ -160,7 +161,7 @@ export interface ScriptResult {
   /** The exit code; null when it was stopped or couldn't start. */
   code: number | null;
   stopped: boolean;
-  /** The last non-empty line of stdout. */
+  /** The last `RESULT:` line's summary, else the last non-empty line of stdout. */
   summary: string | null;
   error: string | null;
 }
@@ -181,15 +182,26 @@ export function runScript(run: ScriptRun): Promise<ScriptResult> {
   const lastLine = (decoder: StringDecoder) => {
     let tail = '';
     let last: string | null = null;
+    let result: string | null = null;
     return {
       add(chunk: Buffer) {
         const text = decoder.write(chunk);
         const lines = (tail + text).split('\n');
         tail = (lines.pop() ?? '').slice(-SUMMARY_LIMIT * 4);
-        for (const line of lines) if (line.trim()) last = line.trim();
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          last = line.trim();
+          if (RESULT_LINE.test(line)) result = last;
+        }
         return text;
       },
-      last: () => (tail.trim() ? tail.trim() : last)?.slice(0, SUMMARY_LIMIT) ?? null,
+      /** The last `RESULT:` line's summary (M5b D6), else the last line. */
+      last: () => {
+        const final = tail.trim() || null;
+        const resultLine = final && RESULT_LINE.test(final) ? final : result;
+        const summary = resultLine ? parseResultLine(resultLine)?.summary : null;
+        return (summary || final || last)?.slice(0, SUMMARY_LIMIT) ?? null;
+      },
     };
   };
   const out = lastLine(new StringDecoder('utf8'));

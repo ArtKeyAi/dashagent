@@ -59,6 +59,11 @@ describe('Claude Code launch', () => {
     expect(JSON.parse(args[args.indexOf('--mcp-config') + 1] ?? '')).toMatchObject({ mcpServers: { dashagent: { type: 'http' } } });
     expect(launch({ mode: 'acceptEdits', model: null }).args).not.toContain('--tools');
     expect(launch({ mode: 'acceptEdits', model: null, shell: true }).args).not.toContain('--tools');
+    // Without native subagents, only Agent (Task) and Workflow go; Bash, Edit, ToolSearch and MCP tools stay (M5b).
+    const noSubagents = launch({ mode: 'acceptEdits', model: null, noSubagents: true }).args;
+    expect(noSubagents.slice(noSubagents.indexOf('--disallowedTools'), noSubagents.indexOf('--disallowedTools') + 2)).toEqual(['--disallowedTools', 'Agent,Workflow']);
+    expect(noSubagents).not.toContain('--tools');
+    expect(launch({ mode: 'acceptEdits', model: null }).args).not.toContain('--disallowedTools');
   });
 
   it('keeps no transcript for a throwaway session', () => {

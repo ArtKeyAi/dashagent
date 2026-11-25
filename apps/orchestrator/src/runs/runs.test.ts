@@ -377,6 +377,8 @@ describe('one-step runs (M5)', () => {
     });
     await call('keys.set', { name: 'TEST_CANARY', value: 'canary-value-1234', label: null });
     saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: {}, keys: { CANARY_KEY: 'TEST_CANARY' } });
+    // In Manual and Accept edits a script asks first (M5b D6); Auto runs it.
+    await call('pipelines.update', { pipelineId: pipeline.id, mode: 'auto' });
 
     await expect(call('runs.script', { pipelineId: pipeline.id, path: 'agents/ideas.md' })).rejects.toThrow("isn't under scripts/ or bin/");
     await expect(call('runs.script', { pipelineId: pipeline.id, path: 'scripts/../agents/ideas.md' })).rejects.toThrow('. or .. parts');

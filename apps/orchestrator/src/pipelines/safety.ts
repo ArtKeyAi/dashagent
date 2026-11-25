@@ -62,12 +62,26 @@ export async function pinSafety(dataDir: string, pipelineId: string, pipeline: P
   return settings;
 }
 
-/** What applies to a run, a session or a dashboard call right now. Pins on first sight (pipelines from before M5b). */
+/**
+ * What applies to a run, a session or a dashboard call right now. Pins on first sight (pipelines from before M5b).
+ * A pinned gated script whose gate is gone from the files now is still pinned, so its file is hashed here too: a
+ * rewrite after the gate was removed must not run unconfirmed either.
+ */
 export async function effectiveFor(dataDir: string, pipelineId: string, pipeline: Pipeline): Promise<EffectiveSafety> {
   const current = await currentSafety(pipeline);
   let pinned = readPinned(dataDir, pipelineId)?.settings ?? null;
   if (!pinned) pinned = await pinSafety(dataDir, pipelineId, pipeline);
-  return effectiveSafety(pinned, current);
+  const effective = effectiveSafety(pinned, current);
+  for (const [path, hash] of Object.entries(pinned.scriptHashes)) {
+    if (path in current.scriptHashes) continue;
+    const bytes = await readFile(join(pipeline.folder, path)).catch(() => null);
+    if ((bytes ? createHash('sha256').update(bytes).digest('hex') : null) !== hash) effective.changedScripts.add(path);
+  }
+  // A pinned gated script now pointing at another file is a changed script too: its card would name the old one.
+  for (const script of pipeline.scripts) {
+    if (pinned.gates[`script:${script.name}`] && !(script.path in pinned.scriptHashes)) effective.changedScripts.add(script.path);
+  }
+  return effective;
 }
 
 /** For `pipelines.safety`: the differences from the pinned settings, which wait for the user's click. */

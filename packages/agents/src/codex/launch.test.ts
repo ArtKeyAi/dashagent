@@ -18,6 +18,10 @@ describe('Codex launch', () => {
     const user = launchArgs(userHome, 'win32').join(' ');
     expect(user).toMatch(/^app-server -c notify=\[\]/);
     expect(user).toContain('sandbox_workspace_write.exclude_tmpdir_env_var=true');
+    // Native subagents are off in every session, the newer switches included (M5b).
+    expect(user).toContain('features.multi_agent=false');
+    expect(user).toContain('features.multi_agent_v2=false');
+    expect(user).toContain('agents.enabled=false');
     expect(user).not.toContain('model_provider');
     expect(user).not.toContain('windows.sandbox');
     const keyed = launchArgs(keyHome, 'win32').join(' ');

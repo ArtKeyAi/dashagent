@@ -1,5 +1,6 @@
 import type { RunRecord, StepResult, UsageSample } from '@dashagent/pipeline';
-import { readResults, readRuns, readSamples, sample, saveRun } from './files';
+import type { RunMessage } from '@dashagent/types';
+import { appendMessage, readMessages, readResults, readRuns, readSamples, sample, saveRun } from './files';
 
 /**
  * The runs the app knows, read from disk once and kept in memory: the records, their step results, and the
@@ -8,6 +9,7 @@ import { readResults, readRuns, readSamples, sample, saveRun } from './files';
 export function createHistory({ dataDir, pipelineIds, now }: { dataDir: string; pipelineIds: () => string[]; now: () => number }) {
   const records = new Map<string, Map<string, RunRecord>>();
   const results = new Map<string, Map<string, StepResult>>();
+  const messages = new Map<string, RunMessage[]>();
   let samples: UsageSample[] | null = null;
 
   function runsOf(pipelineId: string): Map<string, RunRecord> {
@@ -32,6 +34,16 @@ export function createHistory({ dataDir, pipelineIds, now }: { dataDir: string; 
     return found;
   }
 
+  /** A task's or free workflow's messages, oldest first (M5b). */
+  function messagesOf(record: RunRecord): RunMessage[] {
+    let found = messages.get(record.id);
+    if (!found) {
+      found = readMessages(dataDir, record.pipelineId, record.id);
+      messages.set(record.id, found);
+    }
+    return found;
+  }
+
   return {
     runsOf,
     latest,
@@ -49,6 +61,11 @@ export function createHistory({ dataDir, pipelineIds, now }: { dataDir: string; 
         results.set(record.id, found);
       }
       return found;
+    },
+    messagesOf,
+    addMessage(record: RunRecord, message: RunMessage): void {
+      appendMessage(dataDir, record.pipelineId, record.id, message);
+      messagesOf(record).push(message);
     },
     samples(): UsageSample[] {
       samples ??= readSamples(dataDir);
