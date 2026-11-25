@@ -294,4 +294,10 @@ After M0 (2026-11-25):
   - Checks covered: streaming, resume, allow, deny, interrupt, the three modes (Manual asks for the edit and the command, Accept edits for the command only, Auto for nothing), `setMode` from the next turn, and the fake key (fails fast; sign-in, `auth.json` and `~/.codex/sessions` unchanged).
   - `config.toml` never changed. The 10 test threads were deleted.
   - **Still to fix:** each test from the Agents page leaves one Codex thread in `~/.codex/sessions` (and Claude a transcript). Test sessions should not persist.
+- **Task 8 done (OpenCode adapter):** 22 unit tests, and every live contract check passes on 9 prompts, all on the free OpenCode Go model:
+  - your own OpenCode (found behind its Bun shim): streaming, allow, deny, interrupt with a card pending, resume, and the modes (Manual asks for the edit, Accept edits for the command, Auto for nothing);
+  - the private copy: installed with its checksum checked, the fake OpenRouter key refused (401) and written nowhere, and the key hidden from the session's and a subagent's shell.
+  - **Tiers:** fast is the free model; strong and standard follow your own OpenCode default, which today is the expired OpenRouter model. You can change them in the app.
+  - **For M3:** the work folder's `AGENTS.md` isn't loaded yet (project config is off), and test sessions stay in your OpenCode history because resume needs them.
+  - Your OpenCode config is unchanged; the 6 test sessions were deleted, and 2 tiny echo-output files remain.
 
