@@ -10,6 +10,7 @@ import type {
   RequestAnswer,
   ToolCheck,
 } from '@dashagent/types';
+import { RpcError } from '@dashagent/types';
 import type { DataMode } from '../data';
 import {
   agentsFixture,
@@ -129,8 +130,13 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
       const providers = keyName
         ? [...new Set([...target.providers, provider])]
         : target.providers.filter((p) => p !== provider);
+      const connections = [
+        ...target.connections.filter((item) => item.provider !== provider),
+        ...(keyName ? [{ provider, keyName }] : []),
+      ];
       const info = update(agentId, {
         providers,
+        connections,
         auth: providers.length ? { state: 'signedIn', method: 'api key', plan: null } : target.auth,
         models: providers.length && !target.models.length ? agentsFixture('demo', Date.now())[1]!.models : target.models,
       });
@@ -253,9 +259,11 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
     },
   };
 
+  // Offline: the service looks up at first, then a call finds it gone (`unavailable`) and the next check says so.
+  let statusChecks = 0;
   function status() {
-    if (mode === 'offline') {
-      return { state: 'failed' as const, info: null, error: 'The orchestrator exited with code 1 during start-up.', since: startedAt };
+    if (mode === 'offline' && statusChecks++ > 0) {
+      return { state: 'failed' as const, info: null, error: 'The orchestrator exited with code 1 during start-up.', since: Date.now() };
     }
     return {
       state: 'running' as const,
@@ -293,7 +301,7 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
     async request(method, params) {
       if (mode === 'offline' && !method.startsWith('orchestrator.')) {
         await sleep(100);
-        throw new Error('The orchestrator is not running.');
+        throw new RpcError('unavailable', 'The orchestrator is not running.');
       }
       const handler = handlers[method];
       if (!handler) throw new Error(`${method} isn't in the demo data.`);

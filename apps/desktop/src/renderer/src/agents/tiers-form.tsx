@@ -3,10 +3,9 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Combobox } from '@/components/ui/combobox';
 import { LoadingButton } from '@/components/ui/spinner';
 import { call, errorMessage } from '@/lib/data';
-import { useInstant } from '@/lib/use-instant';
 
 const tierRows: Array<{ tier: Tier; label: string; hint: string }> = [
   { tier: 'strong', label: 'Strong', hint: 'Planning and hard steps' },
@@ -94,7 +93,6 @@ function TierField({
   known: boolean;
   onChange: (value: string) => void;
 }) {
-  const instant = useInstant();
   // A saved model the agent no longer lists: say so, and show its id, instead of an empty picker.
   const missing = value !== '' && !known;
   return (
@@ -104,18 +102,16 @@ function TierField({
       aside={hint}
       error={missing ? `${value} isn't in ${agent.name}'s list any more. Pick another model.` : null}
     >
-      <Select value={known ? value : ''} onValueChange={onChange}>
-        <SelectTrigger id={id} invalid={missing} {...instant.trigger}>
-          <SelectValue placeholder="Choose a model" />
-        </SelectTrigger>
-        <SelectContent instant={instant.instant} {...instant.content}>
-          {agent.models.map((model) => (
-            <SelectItem key={model.id} value={model.id} description={model.description}>
-              {model.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <Combobox
+        id={id}
+        value={known ? value : ''}
+        onValueChange={onChange}
+        invalid={missing}
+        placeholder="Choose a model"
+        searchLabel="Filter models"
+        noun={['model', 'models']}
+        options={agent.models.map((model) => ({ value: model.id, label: model.label, description: model.description }))}
+      />
     </Field>
   );
 }

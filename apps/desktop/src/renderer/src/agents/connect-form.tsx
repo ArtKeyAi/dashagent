@@ -34,13 +34,23 @@ export function ConnectForm({ agent, onDone }: { agent: AgentInfo; onDone: () =>
     call('keys.list', {}).then(setKeys, (cause: unknown) => setLoadError(errorMessage(cause)));
   }, []);
 
-  // Default to the key named for this provider, else the first key, else a new one.
+  // Default to the key already linked to this provider, else the one named for it, else the first, else a new one.
   useEffect(() => {
     if (!keys) return;
     const suggested = suggestedKeyName(provider);
+    const linked = agent.connections.find((item) => item.provider === provider)?.keyName;
     setNewName(suggested);
-    setChoice(keys.find((key) => key.name === suggested)?.name ?? keys[0]?.name ?? NEW_KEY);
-  }, [keys, provider]);
+    setChoice(
+      (linked && keys.some((key) => key.name === linked) ? linked : null) ??
+        keys.find((key) => key.name === suggested)?.name ??
+        keys[0]?.name ??
+        NEW_KEY,
+    );
+  }, [keys, provider, agent.connections]);
+
+  // Providers linked to a stored key in the app. The user's own OpenCode sign-ins aren't listed, so they stay untouched.
+  const connected = agent.connections;
+  const linkedKey = connected.find((item) => item.provider === provider)?.keyName ?? null;
 
   const nameCheck = KeyName.safeParse(newName);
   const nameTaken = keys?.some((key) => key.name === newName) ?? false;
@@ -52,7 +62,9 @@ export function ConnectForm({ agent, onDone }: { agent: AgentInfo; onDone: () =>
         : nameTaken
           ? 'A key with this name exists. Pick it from the list instead.'
           : null;
-  const ready = choice !== '' && (choice !== NEW_KEY || (newName !== '' && !nameError && newValue !== ''));
+  const ready =
+    choice !== '' && (choice !== NEW_KEY || (newName !== '' && !nameError && newValue !== '')) &&
+    choice !== linkedKey;
 
   const connect = async () => {
     setBusy('connect');
@@ -83,10 +95,6 @@ export function ConnectForm({ agent, onDone }: { agent: AgentInfo; onDone: () =>
     }
   };
 
-  // Only keys the app connected can be disconnected here (the private OpenCode, Codex's API key);
-  // the user's own OpenCode keeps its sign-ins.
-  const connected =
-    agent.source === 'private' || agent.id === 'codex' ? agent.providers.filter((id) => providers.includes(id)) : [];
 
   return (
     <form
@@ -102,24 +110,6 @@ export function ConnectForm({ agent, onDone }: { agent: AgentInfo; onDone: () =>
           : `${agent.name} runs models from the providers you connect, with keys from your system keychain.`}
       </p>
 
-      {connected.length > 0 && (
-        <ul aria-label="Connected providers" className="mt-3 flex flex-col border-y border-border">
-          {connected.map((id) => (
-            <li key={id} className="flex h-9 items-center justify-between gap-2 text-body">
-              <span className="text-fg">{providerName(id)}</span>
-              <LoadingButton
-                variant="ghost"
-                size="sm"
-                loading={busy === id}
-                disabled={busy !== null && busy !== id}
-                onClick={() => disconnect(id)}
-              >
-                Disconnect
-              </LoadingButton>
-            </li>
-          ))}
-        </ul>
-      )}
 
       <div className="mt-4 flex flex-col gap-3">
         {providers.length > 1 && (
@@ -146,7 +136,7 @@ export function ConnectForm({ agent, onDone }: { agent: AgentInfo; onDone: () =>
         ) : (
           <Field id={`connect-key-${agent.id}`} label="Key">
             <Select value={choice} onValueChange={setChoice}>
-              <SelectTrigger id={`connect-key-${agent.id}`} {...instant.trigger}>
+              <SelectTrigger id={`connect-key-${agent.id}`} autoFocus={providers.length === 1} {...instant.trigger}>
                 <SelectValue placeholder="Choose a key" />
               </SelectTrigger>
               <SelectContent instant={instant.instant} {...instant.content}>
@@ -189,6 +179,28 @@ export function ConnectForm({ agent, onDone }: { agent: AgentInfo; onDone: () =>
         )}
       </div>
 
+      {/* Linked keys come after the picker, so the popover's first focus never lands on Disconnect. */}
+      {keys !== null && connected.length > 0 && (
+        <ul aria-label="Connected providers" className="mt-4 flex flex-col border-y border-border">
+          {connected.map(({ provider: id, keyName }) => (
+            <li key={id} className="flex min-h-9 items-center gap-3 py-1 text-body">
+              <span className="shrink-0 text-fg">{providerName(id)}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-caption text-fg-secondary" title={keyName}>
+                {keyName}
+              </span>
+              <LoadingButton
+                variant="ghost"
+                size="sm"
+                loading={busy === id}
+                disabled={busy !== null && busy !== id}
+                onClick={() => disconnect(id)}
+              >
+                Disconnect
+              </LoadingButton>
+            </li>
+          ))}
+        </ul>
+      )}
       {error && (
         <Notice tone="failed" className="mt-3">
           {error}
@@ -205,7 +217,7 @@ export function ConnectForm({ agent, onDone }: { agent: AgentInfo; onDone: () =>
           loading={busy === 'connect'}
           disabled={!ready || (busy !== null && busy !== 'connect')}
         >
-          {isCodex ? 'Use this key' : `Connect ${providerName(provider)}`}
+          {linkedKey ? 'Switch to this key' : isCodex ? 'Use this key' : `Connect ${providerName(provider)}`}
         </LoadingButton>
       </div>
     </form>

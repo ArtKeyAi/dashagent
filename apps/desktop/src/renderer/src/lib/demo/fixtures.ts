@@ -50,14 +50,20 @@ const families = [
   'vl-72b-instruct-thinking',
 ];
 
-/** Sixty models with long ids: the select must scroll and wrap, never widen the page. */
-const manyModels: ModelInfo[] = vendors.flatMap((vendor) =>
-  families.map((family) => ({
-    id: `openrouter/${vendor}/${vendor}-${family}`,
-    label: `${vendor}/${vendor}-${family}`,
-    description: family.includes('free') ? 'Free on OpenRouter, rate limited to 20 requests a minute' : null,
-  })),
-);
+const variants = ['', '-preview', '-0905', '-turbo', '-exp', '-thinking', '-32k'];
+
+/** About 380 models with long ids, as OpenRouter lists them: the picker must filter, scroll and wrap. */
+const manyModels: ModelInfo[] = vendors
+  .flatMap((vendor) =>
+    families.flatMap((family) =>
+      variants.map((variant) => ({
+        id: `openrouter/${vendor}/${vendor}-${family}${variant}`,
+        label: `${vendor}/${vendor}-${family}${variant}`,
+        description: family.includes('free') ? 'Free on OpenRouter, rate limited to 20 requests a minute' : null,
+      })),
+    ),
+  )
+  .slice(0, 380);
 
 function agent(partial: Partial<AgentInfo> & Pick<AgentInfo, 'id' | 'name'>, now: number): AgentInfo {
   return {
@@ -67,6 +73,7 @@ function agent(partial: Partial<AgentInfo> & Pick<AgentInfo, 'id' | 'name'>, now
     source: null,
     auth: { state: 'signedIn', method: null, plan: null },
     providers: [],
+    connections: [],
     usage: null,
     models: [],
     tiers: null,
@@ -134,6 +141,8 @@ export function agentsFixture(mode: FixtureMode, now: number): AgentInfo[] {
           version: '0.160.0',
           path: 'C:\\Users\\you\\AppData\\Roaming\\npm\\codex.cmd',
           auth: { state: 'signedOut', method: null, plan: null },
+          // Pipelines can run Codex on an API key even while the ChatGPT sign-in is out.
+          connections: [{ provider: 'openai', keyName: 'OPENAI_API_KEY' }],
           models: codexModels,
           tiers: { strong: 'gpt-5-codex', standard: 'gpt-5', fast: 'gpt-5-mini' },
         },
@@ -166,7 +175,7 @@ export function agentsFixture(mode: FixtureMode, now: number): AgentInfo[] {
         },
         models: manyModels,
         // The saved tier points at a model the agent no longer lists.
-        tiers: { strong: 'claude-opus-4-0-retired', standard: manyModels[7]!.id, fast: manyModels[59]!.id },
+        tiers: { strong: 'claude-opus-4-0-retired', standard: manyModels[7]!.id, fast: manyModels[379]!.id },
         isDefault: true,
         checkedAt: now - 3 * day,
       },

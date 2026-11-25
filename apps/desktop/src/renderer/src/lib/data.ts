@@ -1,4 +1,4 @@
-import type { AppApi, AppEvent, MethodName, OrchestratorStatus, Params, Result } from '@dashagent/types';
+import { RpcError, type AppApi, type AppEvent, type MethodName, type OrchestratorStatus, type Params, type Result } from '@dashagent/types';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { onEvent, request } from './api';
 
@@ -48,13 +48,26 @@ export function useDataMode(): DataMode {
   );
 }
 
+// Told when a call finds the background service gone, so the service state is checked at once.
+const unavailableListeners = new Set<() => void>();
+
 export async function call<M extends MethodName<AppApi>>(
   method: M,
   params: Params<AppApi, M>,
 ): Promise<Result<AppApi, M>> {
-  if (mode === 'live' || !demo) return request(method, params);
-  const backend = (await demo).backendFor(mode);
-  return backend.request(method, params) as Promise<Result<AppApi, M>>;
+  try {
+    if (mode === 'live' || !demo) return await request(method, params);
+    const backend = (await demo).backendFor(mode);
+    return (await backend.request(method, params)) as Result<AppApi, M>;
+  } catch (error) {
+    if (isUnavailable(error)) for (const listener of unavailableListeners) listener();
+    throw error;
+  }
+}
+
+/** The background service isn't running (or stopped mid-call). */
+export function isUnavailable(error: unknown): boolean {
+  return error instanceof RpcError && error.code === 'unavailable';
 }
 
 export function listen(listener: (event: AppEvent) => void): () => void {
@@ -88,11 +101,16 @@ export function useServiceRunning() {
   }, []);
 
   useEffect(() => {
+    const check = () => void call('orchestrator.status', {}).then(keepNewest, () => {});
     const unsubscribe = listen((event) => {
       if (event.name === 'orchestrator.status') keepNewest(event.payload);
     });
-    call('orchestrator.status', {}).then(keepNewest, () => {});
-    return unsubscribe;
+    unavailableListeners.add(check);
+    check();
+    return () => {
+      unsubscribe();
+      unavailableListeners.delete(check);
+    };
   }, [keepNewest]);
 
   const restart = useCallback(() => {
