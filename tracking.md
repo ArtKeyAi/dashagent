@@ -4,16 +4,26 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** M2 is done (2026-11-25). M3 (pipeline chat and action panel) is next.
+- **Milestone:** M3 (pipeline chat and action panel) is in progress. Plan: `docs/milestones/M3.md`.
 - **Open for you:**
   - **One click to check the visible terminal:** Install, Sign in and the tools' Install button have never run. Clicking Sign in on any agent (its own sign-in, your account) is the cheapest check that a terminal window opens.
   - **`/review-animations`:** the motion review in `AGENTS.md` can only be started by you.
   - **Still open from the M2 done-check:** a clean Windows machine (M7 repeats it), real-key runs (Codex on an API key, the private OpenCode, Z.ai), and macOS and Linux by hand.
-  - **MCP keys inside one Claude session:** every stdio MCP server in a session can read the other servers' keys. Accept it (each pipeline only gets the servers it declares), or isolate per server in M3.
   - **Leftovers from M2's live tests:** test transcripts in `~/.claude/projects` (about 15, from the spikes and adapters), Codex test threads in `~/.codex/sessions` (5 from the spike), 2 tiny echo files and 5 snapshot folders in your OpenCode data folder, and probably one OpenCode test session from the crash check. Clean up or keep: your call.
   - **Earlier items still open:** installer metadata, the app icon, signing (M7), the M0 leftovers, and asking Anthropic about the stream-json route.
 
 ## Decisions
+
+From the M3 interview (2026-11-25):
+- **Always-ask actions gate the step.** A step the pipeline marks as spending money, publishing, sending or deleting waits for your approval, with its cost, before it starts, in every mode and on every agent. Inside the step, the pipeline's mode applies. (Agents in Auto ask nothing, so a per-action check can't be enforced everywhere.)
+- **The chat agent may answer an approval** when you tell it to in the chat.
+- **Pipeline folders** live in `~/Dashagent/<name>`. Undo covers the last run. The checkpoint history is kept in app data, outside the folder, so it never mixes with your own git repos and agents can't rewrite it. Run history and the chat survive an undo.
+- **Test pipeline:** three steps that write small text files, with an approval gate and a pretend cost before step 3. Full done-check on Claude Code (Haiku), plus one panel run each on Codex, OpenCode and Antigravity. About 60 prompts in all.
+- **MCP keys inside one Claude session:** accepted for now (each pipeline only gets the servers and keys it declares). Logged as a risk; revisit with the OS sandbox.
+- **No cap on agents running at once.** The top bar shows how many agents are working. Heavy jobs a pipeline marks still run one at a time. This changes build-plan M3 ("a cap limits how many agents run at once").
+- **Cost:** estimated the first time, then from the previous run or an average, kept honest while steps keep changing: estimates follow each step's current version.
+- **Pipeline format:** the Claude plugin layout (`agents/<step>.md` in the Claude subagent format, `AGENTS.md`, `skills/`, `.mcp.json`) plus a small `pipeline.yaml` for order, inputs, gates and outputs, so a Claude plugin becomes a pipeline with one small file and an agent edits one short file per change. The runner is our own and file-based; OpenWorkflow is deferred to M6.
+- **Two ways to run:** steps from `pipeline.yaml`, or a coordinator agent when there's no `pipeline.yaml` (or the creator names a coordinator, or leaves it to the user). The user can turn a coordinator pipeline into steps with "Optimize into steps".
 
 After the M2 done-check (2026-11-25):
 - **Done-check item 4 accepted on OpenCode Go.** Your OpenRouter key in OpenCode has expired, so "OpenRouter through OpenCode" ran on the free OpenCode Go model instead. OpenRouter end to end stays a later check, once you reconnect it.
@@ -319,4 +329,7 @@ After M0 (2026-11-25):
   - **The seven public bhived lessons** from M2's subagents were read in full: public tools and versions only. The ids are in `docs/milestones/M2.md`.
   - **`stack-decisions.md` updated** with the M2 results.
   - **Not verified:** the visible terminal behind Install, Sign in and tool installs has never run; the private OpenCode's real download; Codex's sandbox fallback and standalone install; real keys; a clean machine; macOS and Linux.
+- **M3 started.**
+  - **Interview:** always-ask gates, approvals from the chat, folders and undo, the test pipeline, MCP keys, concurrency, cost and the pipeline format (see Decisions). Your answers added a coordinator mode, "Optimize into steps" and a working-agents counter, and removed the concurrency cap.
+  - **Plan written** (`docs/milestones/M3.md`): 8 tasks in three waves. Spikes on dugite (Git in the installed build and CI) and on the chat bridge (a local MCP server on all four agents) run first.
 

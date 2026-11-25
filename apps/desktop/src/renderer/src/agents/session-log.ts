@@ -1,6 +1,6 @@
 import type { AgentEvent, Question, ToolKind } from '@dashagent/types';
-import type { PermissionRequest, PermissionState } from './permission-card';
-import type { QuestionState } from './question-card';
+import type { PermissionRequest, PermissionState } from '@/components/cards/permission-card';
+import type { QuestionState } from '@/components/cards/question-card';
 
 /** A test session's transcript, built from the agent's events in order. */
 

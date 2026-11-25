@@ -27,6 +27,12 @@ export type ForwardedApi = typeof forwardedApi;
 export const appApi = {
   'orchestrator.status': { params: z.object({}), result: OrchestratorStatus },
   'orchestrator.restart': { params: z.object({}), result: OrchestratorStatus },
+  /** Opens a file or folder with the system's app. Only paths inside the pipelines folder. */
+  'files.open': { params: z.object({ path: z.string().min(1) }), result: z.object({}) },
+  /** Shows a file or folder in Explorer, Finder or the file manager. Only paths inside the pipelines folder. */
+  'files.reveal': { params: z.object({ path: z.string().min(1) }), result: z.object({}) },
+  /** The system's folder picker. Null when the user cancels. */
+  'files.pickFolder': { params: z.object({ title: z.string().max(200) }), result: z.object({ path: z.string().nullable() }) },
   ...forwardedApi,
 } satisfies Contract;
 export type AppApi = typeof appApi;

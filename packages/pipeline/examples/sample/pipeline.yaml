@@ -1,0 +1,22 @@
+# A synthetic test pipeline: three steps that write small text files.
+# The last step is a pretend "publish" behind an approval gate with a pretend price.
+name: Sample pipeline
+description: Writes short notes about a topic, with an approval before the last one.
+inputs:
+  topic:
+    type: text
+    title: Topic
+    description: What the notes are about.
+    default: Green tea
+    required: true
+steps:
+  - agent: ideas
+    outputs: [notes/ideas.md]
+  - agent: draft
+    outputs: [notes/draft.md]
+  - agent: publish
+    gate:
+      kind: publish
+      label: Publish the note
+      cost: { amount: 0.10, currency: USD, per: run }
+    outputs: [notes/published.md]

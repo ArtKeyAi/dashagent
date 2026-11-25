@@ -10,7 +10,7 @@ import { createDispatcher, orchestratorApi, type AgentId } from '@dashagent/type
 import { version } from '../package.json';
 import { createAgents } from './agents';
 import { createEnvironment } from './env';
-import type { Emit } from './handlers';
+import { notBuilt, type Emit, type OrchestratorHandlers } from './handlers';
 import type { Keychain } from './keychain';
 import type { SettingsStore } from './settings';
 import { launchTerminal as defaultLaunchTerminal, type LaunchTerminal } from './terminal';
@@ -27,6 +27,35 @@ export interface ServiceOptions {
   adapters?: (context: (agentId: AgentId) => AdapterContext) => AgentAdapter[];
   now?: () => number;
 }
+
+/** M3 methods whose tasks haven't landed yet. Each task replaces its own. */
+const pendingMethods = [
+  'pipelines.list',
+  'pipelines.get',
+  'pipelines.add',
+  'pipelines.remove',
+  'pipelines.update',
+  'runs.start',
+  'runs.stop',
+  'runs.resume',
+  'runs.list',
+  'runs.get',
+  'runs.answer',
+  'runs.decide',
+  'runs.feedback',
+  'runs.undo',
+  'runs.estimate',
+  'chat.open',
+  'chat.send',
+  'chat.stop',
+  'chat.answer',
+  'chat.reset',
+  'activity.list',
+] as const;
+const pending = Object.fromEntries(pendingMethods.map((method) => [method, () => notBuilt(method)])) as unknown as Pick<
+  OrchestratorHandlers,
+  (typeof pendingMethods)[number]
+>;
 
 /** The four agents, in build order (build-plan 2.3). */
 export const realAdapters = (context: (agentId: AgentId) => AdapterContext): AgentAdapter[] => [
@@ -68,6 +97,7 @@ export function createService({
     },
     ...agentHandlers,
     ...environment,
+    ...pending,
   });
 
   return { dispatch, closeAll };

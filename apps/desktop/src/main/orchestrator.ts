@@ -16,6 +16,7 @@ import {
   type RpcClient,
 } from '@dashagent/types';
 import { app, utilityProcess, type UtilityProcess } from 'electron';
+import { pipelinesDir } from './files';
 
 const STOP_TIMEOUT_MS = 2_000;
 const REQUEST_TIMEOUT_MS = 5_000;
@@ -61,7 +62,7 @@ export function createOrchestrator(
     const proc = utilityProcess.fork(path, [], {
       serviceName: 'Dashagent Orchestrator',
       stdio: 'pipe',
-      env: { ...process.env, DASHAGENT_DATA_DIR: app.getPath('userData') },
+      env: { ...process.env, DASHAGENT_DATA_DIR: app.getPath('userData'), DASHAGENT_PIPELINES_DIR: pipelinesDir() },
     });
     const rpc = createRpcClient(orchestratorApi, (message) => proc.postMessage(message), {
       timeoutMs: REQUEST_TIMEOUT_MS,

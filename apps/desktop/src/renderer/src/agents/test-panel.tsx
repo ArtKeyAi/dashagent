@@ -23,8 +23,8 @@ import { Segmented } from '@/components/ui/tabs';
 import { call, errorMessage, listen } from '@/lib/data';
 import { formatCount, formatUsd } from '@/lib/intl';
 import { cn } from '@/lib/utils';
-import { PermissionCard } from './permission-card';
-import { QuestionCard } from './question-card';
+import { PermissionCard } from '@/components/cards/permission-card';
+import { QuestionCard } from '@/components/cards/question-card';
 import { applyEvent, emptyLog, hasPendingRequest, markRequest, type LogItem, type SessionLog } from './session-log';
 
 const modes: Array<{ value: PermissionMode; label: string; hint: string }> = [

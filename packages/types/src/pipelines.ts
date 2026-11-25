@@ -1,0 +1,311 @@
+import { z } from 'zod';
+import { AgentEvent, AgentId, PermissionMode, Question, RequestAnswer, Tier, ToolKind } from './agents';
+
+/** Pipelines, runs, chats and agents at work (M3). Shared by the orchestrator, the UI and the chat's tools. */
+
+/** Short ids keep data paths short on Windows. */
+export const ShortId = z.string().regex(/^[a-z0-9]{8}$/, 'Expected an 8-character id.');
+export const PipelineId = ShortId;
+export const RunId = ShortId;
+
+// ---- The pipeline as the app shows it -------------------------------------------------------
+
+export const InputType = z.enum(['text', 'longText', 'number', 'toggle', 'choice']);
+export type InputType = z.infer<typeof InputType>;
+
+export const InputValue = z.union([z.string(), z.number(), z.boolean()]);
+export type InputValue = z.infer<typeof InputValue>;
+export const InputValues = z.record(z.string(), InputValue);
+export type InputValues = z.infer<typeof InputValues>;
+
+export const InputField = z.object({
+  id: z.string(),
+  type: InputType,
+  title: z.string(),
+  description: z.string().nullable(),
+  required: z.boolean(),
+  default: InputValue.nullable(),
+  /** The choices, for `choice` fields. */
+  options: z.array(z.string()),
+});
+export type InputField = z.infer<typeof InputField>;
+
+/** `approval` always waits. The other kinds are the always-ask actions: they wait unless the pipeline turns that off. */
+export const GateKind = z.enum(['approval', 'money', 'publish', 'send', 'delete']);
+export type GateKind = z.infer<typeof GateKind>;
+
+/** A price the pipeline declares for a paid action. */
+export const Price = z.object({
+  amount: z.number().nonnegative(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  /** What the price is for, for example "per voice-over". */
+  per: z.string().nullable(),
+});
+export type Price = z.infer<typeof Price>;
+
+export const GateSpec = z.object({ kind: GateKind, label: z.string().nullable(), cost: Price.nullable() });
+export type GateSpec = z.infer<typeof GateSpec>;
+
+export const StepInfo = z.object({
+  id: z.string(),
+  /** The step agent's name (`agents/<name>.md`). */
+  agent: z.string(),
+  /** The agent's description, or its name. */
+  title: z.string(),
+  tier: Tier,
+  gate: GateSpec.nullable(),
+  outputs: z.array(z.string()),
+  locks: z.array(z.string()),
+});
+export type StepInfo = z.infer<typeof StepInfo>;
+
+export const RunnerKind = z.enum(['steps', 'coordinator']);
+export type RunnerKind = z.infer<typeof RunnerKind>;
+
+export const PipelineSettings = z.object({
+  mode: PermissionMode,
+  /** How runs go: the user's pick, else the pipeline's own, else steps when it lists any. */
+  runner: RunnerKind,
+  /** False when the user turned off the always-ask gates (money, publishing, sending, deleting) for this pipeline. */
+  alwaysAsk: z.boolean(),
+  /** Null runs on the app's default agent. */
+  agentId: AgentId.nullable(),
+});
+export type PipelineSettings = z.infer<typeof PipelineSettings>;
+
+export const PipelineProblem = z.object({
+  /** Relative to the pipeline folder. */
+  file: z.string(),
+  line: z.number().int().nullable(),
+  message: z.string(),
+});
+export type PipelineProblem = z.infer<typeof PipelineProblem>;
+
+/** Where the pipeline's latest run stands, for lists. */
+export const PipelineState = z.enum(['idle', 'running', 'waiting', 'failed']);
+export type PipelineState = z.infer<typeof PipelineState>;
+
+export const PipelineSummary = z.object({
+  id: PipelineId,
+  name: z.string(),
+  description: z.string().nullable(),
+  /** The pipeline's folder, an absolute path. */
+  folder: z.string(),
+  settings: PipelineSettings,
+  state: PipelineState,
+  lastRunAt: z.number().nullable(),
+  /** Why the folder doesn't load as a pipeline. A pipeline with problems can't run. */
+  problems: z.array(PipelineProblem),
+});
+export type PipelineSummary = z.infer<typeof PipelineSummary>;
+
+export const PipelineDetail = PipelineSummary.extend({
+  /** True when the folder has a `pipeline.yaml`. */
+  hasManifest: z.boolean(),
+  /** The runner the pipeline itself asks for, if it does. */
+  declaredRunner: RunnerKind.nullable(),
+  /** The coordinating agent's file name, or null for `AGENTS.md`. */
+  coordinator: z.string().nullable(),
+  inputs: z.array(InputField),
+  steps: z.array(StepInfo),
+  /** Every agent file in `agents/`, for the coordinator and for the review. */
+  agents: z.array(z.object({ name: z.string(), description: z.string().nullable() })),
+});
+export type PipelineDetail = z.infer<typeof PipelineDetail>;
+
+// ---- Runs -------------------------------------------------------------------------------------
+
+export const RunStatus = z.enum(['running', 'waiting', 'stopped', 'failed', 'completed', 'undone']);
+export type RunStatus = z.infer<typeof RunStatus>;
+
+export const StepStatus = z.enum(['pending', 'waiting', 'running', 'done', 'failed', 'stopped']);
+export type StepStatus = z.infer<typeof StepStatus>;
+
+/** What an agent used. Tokens and dollars only when the agent reports them. */
+export const Usage = z.object({
+  inputTokens: z.number().nullable(),
+  outputTokens: z.number().nullable(),
+  /** The agent's own figure. On a plan, it's notional. */
+  costUsd: z.number().nullable(),
+  durationMs: z.number().nonnegative(),
+});
+export type Usage = z.infer<typeof Usage>;
+
+export const EstimateBasis = z.enum(['sameVersion', 'olderVersion', 'similarSteps', 'none']);
+export type EstimateBasis = z.infer<typeof EstimateBasis>;
+
+/** A step's expected agent usage, from earlier runs (see M3 "Cost"). */
+export const CostEstimate = z.object({
+  basis: EstimateBasis,
+  /** How many earlier runs the figure comes from. */
+  runs: z.number().int().nonnegative(),
+  costUsd: z.number().nullable(),
+  tokens: z.number().nullable(),
+  durationMs: z.number().nullable(),
+});
+export type CostEstimate = z.infer<typeof CostEstimate>;
+
+export const GateState = z.object({
+  stepId: z.string(),
+  spec: GateSpec,
+  state: z.enum(['pending', 'approved', 'rejected']),
+  comment: z.string().nullable(),
+  decidedAt: z.number().nullable(),
+  /** The agent usage expected for the gated step. */
+  estimate: CostEstimate.nullable(),
+});
+export type GateState = z.infer<typeof GateState>;
+
+/** A step's agent asking for permission or answering a question. Answered with `runs.answer`. */
+export const RunRequest = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('permission'),
+    requestId: z.string(),
+    stepId: z.string(),
+    toolName: z.string(),
+    kind: ToolKind,
+    title: z.string(),
+    detail: z.string().nullable(),
+    paths: z.array(z.string()),
+  }),
+  z.object({ type: z.literal('question'), requestId: z.string(), stepId: z.string(), questions: z.array(Question) }),
+]);
+export type RunRequest = z.infer<typeof RunRequest>;
+
+export const RunStep = z.object({
+  id: z.string(),
+  agent: z.string(),
+  title: z.string(),
+  status: StepStatus,
+  /** The agent's one-line result. */
+  summary: z.string().nullable(),
+  error: z.string().nullable(),
+  usage: Usage.nullable(),
+  startedAt: z.number().nullable(),
+  endedAt: z.number().nullable(),
+  /** What a waiting step waits for, for example "the gpu lock (used by Weekly video)". */
+  waitingFor: z.string().nullable(),
+});
+export type RunStep = z.infer<typeof RunStep>;
+
+export const OutputFile = z.object({
+  /** Relative to the pipeline folder, with forward slashes. */
+  path: z.string(),
+  /** How the run changed it; null for a declared output it didn't touch. */
+  change: z.enum(['added', 'modified', 'deleted']).nullable(),
+  /** Listed in the step's `outputs`. */
+  declared: z.boolean(),
+  exists: z.boolean(),
+});
+export type OutputFile = z.infer<typeof OutputFile>;
+
+export const FeedbackVerdict = z.enum(['approve', 'reject', 'comment']);
+export type FeedbackVerdict = z.infer<typeof FeedbackVerdict>;
+
+export const Feedback = z.object({ verdict: FeedbackVerdict, comment: z.string().nullable(), at: z.number() });
+export type Feedback = z.infer<typeof Feedback>;
+
+export const RunInfo = z.object({
+  id: RunId,
+  pipelineId: PipelineId,
+  /** 1, 2, 3… per pipeline. */
+  number: z.number().int().positive(),
+  status: RunStatus,
+  runner: RunnerKind,
+  agentId: AgentId,
+  mode: PermissionMode,
+  inputs: InputValues,
+  startedAt: z.number(),
+  endedAt: z.number().nullable(),
+  /** In order. In coordinator mode, steps appear as the coordinator runs them. */
+  steps: z.array(RunStep),
+  gates: z.array(GateState),
+  /** Open permission and question requests from the running step. */
+  requests: z.array(RunRequest),
+  /** Totals across the run's steps. */
+  usage: Usage,
+  outputs: z.array(OutputFile),
+  feedback: z.array(Feedback),
+  error: z.string().nullable(),
+  canResume: z.boolean(),
+  canUndo: z.boolean(),
+});
+export type RunInfo = z.infer<typeof RunInfo>;
+
+export const RunEvent = z.discriminatedUnion('type', [
+  /** The run's state changed. Carries the whole run. */
+  z.object({ type: z.literal('run'), run: RunInfo }),
+  /** A step's agent (or the coordinator, step id `coordinator`) streamed something. */
+  z.object({ type: z.literal('agent'), stepId: z.string(), event: AgentEvent }),
+]);
+export type RunEvent = z.infer<typeof RunEvent>;
+
+export const StepEstimate = z.object({ stepId: z.string(), estimate: CostEstimate, price: Price.nullable() });
+export type StepEstimate = z.infer<typeof StepEstimate>;
+
+// ---- Chats ------------------------------------------------------------------------------------
+
+/** `app` for the app chat; a pipeline's chat uses the pipeline's id. */
+export const ChatId = z.union([z.literal('app'), PipelineId]);
+export type ChatId = z.infer<typeof ChatId>;
+
+export const ChatItem = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('user'), id: z.string(), text: z.string(), at: z.number() }),
+  /** One agent event, in order. The UI folds them into messages, tool cards and request cards. */
+  z.object({ type: z.literal('agent'), event: AgentEvent, at: z.number() }),
+  /** A run started in this pipeline: the UI shows its live card here. */
+  z.object({ type: z.literal('run'), runId: RunId, at: z.number() }),
+  /** A deleting action the chat agent asked for, waiting for the user's click. Later items with the same id replace it. */
+  z.object({
+    type: z.literal('confirm'),
+    requestId: z.string(),
+    title: z.string(),
+    detail: z.string().nullable(),
+    state: z.enum(['pending', 'confirmed', 'cancelled']),
+    at: z.number(),
+  }),
+  /** The chat agent asked to store a key: the user types the value into this card, never into the chat. */
+  z.object({
+    type: z.literal('keyInput'),
+    requestId: z.string(),
+    name: z.string(),
+    label: z.string().nullable(),
+    state: z.enum(['pending', 'saved', 'cancelled']),
+    at: z.number(),
+  }),
+  /** Something the app says in the chat, for example that the agent couldn't start. */
+  z.object({ type: z.literal('notice'), level: z.enum(['info', 'error']), text: z.string(), at: z.number() }),
+]);
+export type ChatItem = z.infer<typeof ChatItem>;
+
+export const ChatInfo = z.object({
+  id: ChatId,
+  pipelineId: PipelineId.nullable(),
+  agentId: AgentId.nullable(),
+  mode: PermissionMode,
+  /** True while the agent works on a turn. */
+  busy: z.boolean(),
+  items: z.array(ChatItem),
+});
+export type ChatInfo = z.infer<typeof ChatInfo>;
+
+export const ChatAnswer = z.union([
+  RequestAnswer,
+  z.object({ type: z.literal('confirm'), ok: z.boolean() }),
+  /** After the card stored the key itself with `keys.set`, or the user cancelled. */
+  z.object({ type: z.literal('keyInput'), saved: z.boolean() }),
+]);
+export type ChatAnswer = z.infer<typeof ChatAnswer>;
+
+// ---- Agents at work ---------------------------------------------------------------------------
+
+export const ActivityItem = z.object({
+  id: z.string(),
+  kind: z.enum(['step', 'coordinator', 'chat', 'test']),
+  agentId: AgentId,
+  pipelineId: PipelineId.nullable(),
+  /** For example "Sample pipeline · draft". */
+  label: z.string(),
+  since: z.number(),
+});
+export type ActivityItem = z.infer<typeof ActivityItem>;

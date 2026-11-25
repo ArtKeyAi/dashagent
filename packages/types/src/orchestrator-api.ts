@@ -21,6 +21,23 @@ import {
   ToolCheck,
   ToolId,
 } from './environment';
+import {
+  ActivityItem,
+  ChatAnswer,
+  ChatId,
+  ChatInfo,
+  ChatItem,
+  FeedbackVerdict,
+  InputValues,
+  PipelineDetail,
+  PipelineId,
+  PipelineSummary,
+  RunEvent,
+  RunId,
+  RunInfo,
+  RunnerKind,
+  StepEstimate,
+} from './pipelines';
 import type { Contract, EventContract } from './rpc';
 
 /**
@@ -40,6 +57,9 @@ export type SystemInfo = z.infer<typeof SystemInfo>;
 
 const none = z.object({});
 const agent = z.object({ agentId: AgentId });
+const pipeline = z.object({ pipelineId: PipelineId });
+const run = z.object({ runId: RunId });
+const chat = z.object({ chatId: ChatId });
 
 export const orchestratorApi = {
   'system.info': { params: none, result: SystemInfo },
@@ -104,6 +124,64 @@ export const orchestratorApi = {
   // Shared tools.
   'tools.check': { params: none, result: z.array(ToolCheck) },
   'tools.install': { params: z.object({ id: ToolId }), result: TerminalLaunch },
+
+  // Pipelines (M3). Each lives in its own folder under the pipelines folder (~/Dashagent).
+  'pipelines.list': { params: none, result: z.array(PipelineSummary) },
+  'pipelines.get': { params: pipeline, result: PipelineDetail },
+  /** Copies a folder that already holds a pipeline into the pipelines folder (without its `.git`). */
+  'pipelines.add': { params: z.object({ path: z.string().min(1) }), result: PipelineDetail },
+  /** Removes the pipeline from the app. Its folder stays on disk. */
+  'pipelines.remove': { params: pipeline, result: none },
+  'pipelines.update': {
+    params: z.object({
+      pipelineId: PipelineId,
+      mode: PermissionMode.optional(),
+      runner: RunnerKind.optional(),
+      alwaysAsk: z.boolean().optional(),
+      agentId: AgentId.nullable().optional(),
+    }),
+    result: PipelineDetail,
+  },
+
+  // Runs.
+  'runs.start': { params: z.object({ pipelineId: PipelineId, inputs: InputValues }), result: RunInfo },
+  'runs.stop': { params: run, result: RunInfo },
+  /** Continues a stopped or failed run from its first step without a good result. */
+  'runs.resume': { params: run, result: RunInfo },
+  /** Newest first. */
+  'runs.list': { params: pipeline, result: z.array(RunInfo) },
+  'runs.get': { params: run, result: RunInfo },
+  /** Answers a permission or question request from a running step's agent. */
+  'runs.answer': { params: z.object({ runId: RunId, requestId: z.string(), answer: RequestAnswer }), result: none },
+  /** Approves or rejects a step's gate. */
+  'runs.decide': {
+    params: z.object({
+      runId: RunId,
+      stepId: z.string(),
+      decision: z.enum(['approve', 'reject']),
+      comment: z.string().max(4000).optional(),
+    }),
+    result: RunInfo,
+  },
+  'runs.feedback': {
+    params: z.object({ runId: RunId, verdict: FeedbackVerdict, comment: z.string().max(4000).nullable() }),
+    result: RunInfo,
+  },
+  /** Undoes the pipeline's last run: its changes to the folder are reverted. */
+  'runs.undo': { params: pipeline, result: RunInfo },
+  /** The expected cost of each step of the next run. */
+  'runs.estimate': { params: pipeline, result: z.array(StepEstimate) },
+
+  // Chats: one per pipeline, plus the app chat (`app`).
+  'chat.open': { params: chat, result: ChatInfo },
+  'chat.send': { params: z.object({ chatId: ChatId, text: z.string().min(1).max(20000) }), result: none },
+  'chat.stop': { params: chat, result: none },
+  'chat.answer': { params: z.object({ chatId: ChatId, requestId: z.string(), answer: ChatAnswer }), result: none },
+  /** Starts a new conversation. The old one is kept on disk. */
+  'chat.reset': { params: chat, result: ChatInfo },
+
+  // Agents at work, across steps, coordinators, chats and agent tests.
+  'activity.list': { params: none, result: z.array(ActivityItem) },
 } satisfies Contract;
 export type OrchestratorApi = typeof orchestratorApi;
 
@@ -112,5 +190,12 @@ export const orchestratorEvents = {
   'agents.changed': z.array(AgentInfo),
   'agents.download': DownloadProgress,
   'session.event': z.object({ sessionId: z.string(), agentId: AgentId, event: AgentEvent }),
+  'pipelines.changed': z.array(PipelineSummary),
+  'runs.event': z.object({ runId: RunId, pipelineId: PipelineId, event: RunEvent }),
+  /** A new chat item, or a newer version of a confirm or key card (same request id). */
+  'chat.event': z.object({ chatId: ChatId, item: ChatItem }),
+  /** The chat's agent started or finished a turn. */
+  'chat.busy': z.object({ chatId: ChatId, busy: z.boolean() }),
+  'activity.changed': z.array(ActivityItem),
 } satisfies EventContract;
 export type OrchestratorEvents = typeof orchestratorEvents;

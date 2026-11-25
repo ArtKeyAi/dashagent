@@ -12,9 +12,11 @@
   },
   "dependencies": {
     "@dashagent/agents": "workspace:*",
+    "@dashagent/pipeline": "workspace:*",
     "@dashagent/types": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@napi-rs/keyring": "2.1.2",
+    "dugite": "3.3.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
