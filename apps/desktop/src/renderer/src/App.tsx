@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { AgentsPage } from '@/agents/agents-page';
-import { PipelinesEmpty } from '@/components/pipelines-empty';
+import { ChatPage } from '@/chat/chat-page';
 import { pages, Sidebar, type Page } from '@/components/sidebar';
 import { TopBar } from '@/components/top-bar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { EnvironmentPage } from '@/environment/environment-page';
 import { request } from '@/lib/api';
+import { TopBarTitleProvider, useTopBarSlot } from '@/lib/top-bar';
+import { PipelinesPage } from '@/pipelines/pipelines-page';
 
 // A per-install convenience: if storage is unavailable, the app simply opens on Agents again.
 const SEEN_AGENTS = 'dashagent.seenAgents';
@@ -50,7 +52,7 @@ export function App() {
     );
   }, [firstRun]);
 
-  // Ctrl+1..3 (⌘ on macOS) switch pages.
+  // Ctrl+1..4 (⌘ on macOS) switch pages.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
@@ -63,7 +65,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const title = pages.find((item) => item.id === page)?.label ?? '';
+  const [pageTitle, setPageTitle] = useTopBarSlot();
+  const title = pageTitle ?? pages.find((item) => item.id === page)?.label ?? '';
 
   return (
     <TooltipProvider delayDuration={500} skipDelayDuration={300}>
@@ -71,9 +74,12 @@ export function App() {
         <Sidebar page={page} onNavigate={navigate} />
         <TopBar title={title} />
         <main className="overflow-auto rounded-tl-md select-text border-t border-l border-border bg-bg">
-          {page === 'pipelines' && <PipelinesEmpty />}
-          {page === 'agents' && <AgentsPage />}
-          {page === 'environment' && <EnvironmentPage />}
+          <TopBarTitleProvider value={setPageTitle}>
+            {page === 'pipelines' && <PipelinesPage />}
+            {page === 'chat' && <ChatPage />}
+            {page === 'agents' && <AgentsPage />}
+            {page === 'environment' && <EnvironmentPage />}
+          </TopBarTitleProvider>
         </main>
       </div>
     </TooltipProvider>

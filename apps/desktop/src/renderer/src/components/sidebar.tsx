@@ -1,11 +1,12 @@
-import { Layers, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { Layers, MessageSquare, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { platform } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-export type Page = 'pipelines' | 'agents' | 'environment';
+export type Page = 'pipelines' | 'chat' | 'agents' | 'environment';
 
 export const pages: Array<{ id: Page; label: string; icon: LucideIcon }> = [
   { id: 'pipelines', label: 'Pipelines', icon: Workflow },
+  { id: 'chat', label: 'Chat', icon: MessageSquare },
   { id: 'agents', label: 'Agents', icon: SquareTerminal },
   { id: 'environment', label: 'Environment', icon: Layers },
 ];

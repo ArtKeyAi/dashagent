@@ -1,4 +1,5 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { AgentActivity } from '@/components/agent-activity';
 import { OrchestratorStatus } from '@/components/orchestrator-status';
 
 // On Windows and Linux the OS draws the window controls over the right end of the bar. The Window Controls Overlay
@@ -8,11 +9,14 @@ const clearWindowControls: CSSProperties = {
 };
 
 /** The integrated top bar over the work area: page title on the left, global status on the right. */
-export function TopBar({ title }: { title: string }) {
+export function TopBar({ title }: { title: ReactNode }) {
   return (
     <header className="drag flex h-11 min-w-0 items-center justify-between gap-4 pl-6" style={clearWindowControls}>
-      <h1 className="truncate text-body font-medium text-fg">{title}</h1>
-      <OrchestratorStatus />
+      {typeof title === 'string' ? <h1 className="truncate text-body font-medium text-fg">{title}</h1> : title}
+      <div className="flex shrink-0 items-center gap-4">
+        <AgentActivity />
+        <OrchestratorStatus />
+      </div>
     </header>
   );
 }

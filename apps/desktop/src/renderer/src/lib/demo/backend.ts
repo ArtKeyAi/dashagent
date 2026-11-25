@@ -22,6 +22,8 @@ import {
   toolsFixture,
   type FixtureMode,
 } from './fixtures';
+import { chatDemo } from './chat';
+import { pipelinesDemo } from './pipelines';
 
 /**
  * Development only: an in-memory stand-in for the orchestrator, so every state of the Agents and Environment
@@ -29,9 +31,18 @@ import {
  */
 
 type Listener = (event: AppEvent) => void;
-type Handler = (params: never) => unknown;
+export type Handler = (params: never) => unknown;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** What each area's demo module gets: the data mode, events, a delay helper, and the backend's own requests. */
+export interface DemoContext {
+  mode: Exclude<DataMode, 'live'>;
+  fixture: FixtureMode;
+  emit: (event: AppEvent) => void;
+  sleep: (ms: number) => Promise<void>;
+  request: (method: string, params: unknown) => Promise<unknown>;
+}
 
 export interface DemoBackend {
   request(method: string, params: unknown): Promise<unknown>;
@@ -258,6 +269,16 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
       return { started: true, command: tool.install.command, error: null };
     },
   };
+
+  // The M3 areas keep their demo state in their own modules, and may call each other through `request`.
+  const context: DemoContext = { mode, fixture, emit, sleep, request: (method, params) => request(method, params) };
+  Object.assign(handlers, pipelinesDemo(context), chatDemo(context));
+
+  async function request(method: string, params: unknown): Promise<unknown> {
+    const handler = handlers[method];
+    if (!handler) throw new RpcError('unknown_method', `The demo has no ${method}.`);
+    return (handler as (params: unknown) => unknown)(params);
+  }
 
   // Offline: the service looks up at first, then a call finds it gone (`unavailable`) and the next check says so.
   let statusChecks = 0;
