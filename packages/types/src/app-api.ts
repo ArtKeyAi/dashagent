@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { orchestratorApi, orchestratorEvents, SystemInfo } from './orchestrator-api';
+import { PipelineId } from './pipelines';
 import type { Contract, EventContract, EventOf } from './rpc';
 
 /** What the UI can ask the app. The UI reaches the orchestrator only through this API. */
@@ -38,6 +39,10 @@ export const appApi = {
     params: z.object({ title: z.string().max(200), extensions: z.array(z.string().regex(/^[a-z0-9]{1,10}$/)).max(20) }),
     result: z.object({ path: z.string().nullable() }),
   },
+  /** Mounts a pipeline's dashboard: a `dashboard://<token>/` URL that serves only that pipeline's dashboard. */
+  'dashboards.mount': { params: z.object({ pipelineId: PipelineId }), result: z.object({ url: z.string() }) },
+  /** Forgets a mounted dashboard's token. */
+  'dashboards.unmount': { params: z.object({ url: z.string() }), result: z.object({}) },
   ...forwardedApi,
 } satisfies Contract;
 export type AppApi = typeof appApi;

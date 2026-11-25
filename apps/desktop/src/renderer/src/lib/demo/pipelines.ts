@@ -616,6 +616,8 @@ function pipeline(
       mcpServers: [],
       hooks: [],
       hasBin: false,
+      parameters: [],
+      hasDashboard: false,
     },
     source: null,
     needsSetup: false,

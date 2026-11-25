@@ -12,6 +12,12 @@ export const SKILLS_DIR = 'skills';
 export const MCP_FILE = '.mcp.json';
 export const HOOKS_FILE = 'hooks/hooks.json';
 export const BIN_DIR = 'bin';
+/** M5: the pipeline's React dashboard. Its presence makes the pipeline "Created". */
+export const DASHBOARD_DIR = 'dashboard';
+/** M5: the rules learned from feedback, one bullet each. */
+export const LEARNED_RULES_FILE = 'rules.md';
+/** M5: "Your preferences": the parameter values in front matter, and plain sentences every step follows. */
+export const PREFERENCES_FILE = 'preferences.md';
 
 const McpEntry = z.union([
   z.looseObject({
@@ -51,6 +57,12 @@ export async function readDeclares(
   const manifest = parsed?.manifest;
   const lineOf = parsed?.lineOf ?? (() => null);
 
+  for (const id of Object.keys(manifest?.parameters ?? {})) {
+    if (manifest?.setup?.[id]) {
+      problems.push({ file: MANIFEST_FILE, line: lineOf(['parameters', id]), message: `"${id}" is already a setup field; give the parameter another name.` });
+    }
+  }
+
   (manifest?.paidActions ?? []).forEach((action, index) => {
     if (action.step && !stepIds.includes(action.step)) {
       problems.push({ file: MANIFEST_FILE, line: lineOf(['paidActions', index, 'step']), message: `There is no step "${action.step}".` });
@@ -86,6 +98,8 @@ export async function readDeclares(
     mcpServers: await readMcpServers(folder, problems),
     hooks: await readHooks(folder, problems),
     hasBin: isDir(join(folder, BIN_DIR)),
+    parameters: toFields(manifest?.parameters),
+    hasDashboard: isDir(join(folder, DASHBOARD_DIR)),
   };
 }
 
@@ -171,4 +185,6 @@ export const NO_DECLARES: PipelineDeclares = {
   mcpServers: [],
   hooks: [],
   hasBin: false,
+  parameters: [],
+  hasDashboard: false,
 };

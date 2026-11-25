@@ -17,7 +17,9 @@
   "devDependencies": {
     "@assistant-ui/react": "0.15.38",
     "@assistant-ui/react-markdown": "0.14.26",
+    "@dashagent/dashboard": "workspace:*",
     "@dashagent/types": "workspace:*",
+    "@dashagent/ui": "workspace:*",
     "@rjsf/core": "6.11.1",
     "@rjsf/utils": "6.11.1",
     "@tailwindcss/vite": "4.3.5",

@@ -1,0 +1,239 @@
+import { z } from 'zod';
+import { AgentEvent, AgentId, PermissionMode, RequestAnswer, Tier } from './agents';
+import {
+  ChatItem,
+  FeedbackVerdict,
+  InputField,
+  InputValues,
+  PipelineId,
+  PipelineState,
+  RunId,
+  RunInfo,
+  RunnerKind,
+  ShortId,
+  StepEstimate,
+  StepInfo,
+  Usage,
+} from './pipelines';
+import type { Contract } from './rpc';
+
+/**
+ * Dashboards and the app's own edits to a pipeline (M5). "Create pipeline", a dashboard change and a parameter save
+ * are edit jobs: an agent works on a staged copy, code checks the result and commits it as one change you can undo.
+ */
+
+// ---- Edit jobs and changes --------------------------------------------------------------------
+
+export const EditKind = z.enum(['create', 'dashboard', 'parameters']);
+export type EditKind = z.infer<typeof EditKind>;
+
+export const EditJobStatus = z.enum(['working', 'done', 'failed', 'stopped']);
+export type EditJobStatus = z.infer<typeof EditJobStatus>;
+
+export const EditJob = z.object({
+  id: ShortId,
+  pipelineId: PipelineId,
+  kind: EditKind,
+  status: EditJobStatus,
+  /** What the user asked for (a dashboard change), or a short description of the parameter change. */
+  request: z.string().nullable(),
+  agentId: AgentId,
+  tier: Tier,
+  /** The latest progress lines, oldest first. */
+  progress: z.array(z.string()),
+  startedAt: z.number(),
+  endedAt: z.number().nullable(),
+  error: z.string().nullable(),
+  /** The change it made, once done. */
+  changeId: ShortId.nullable(),
+  /** Create only: the agent's dashboard didn't build, so the template stayed. */
+  fellBack: z.boolean(),
+  usage: Usage.nullable(),
+});
+export type EditJob = z.infer<typeof EditJob>;
+
+export const ChangedPath = z.object({ path: z.string(), change: z.enum(['added', 'modified', 'deleted']) });
+export type ChangedPath = z.infer<typeof ChangedPath>;
+
+/** One versioned edit the app made to a pipeline's folder. Newest first in lists. */
+export const PipelineChange = z.object({
+  id: ShortId,
+  kind: EditKind,
+  /** What changed, in a sentence (from the agent, or the app). */
+  summary: z.string(),
+  request: z.string().nullable(),
+  files: z.array(ChangedPath),
+  at: z.number(),
+  agentId: AgentId.nullable(),
+  tier: Tier.nullable(),
+  usage: Usage.nullable(),
+  undone: z.boolean(),
+  /** True for the change `pipelines.undoChange` would undo next. */
+  canUndo: z.boolean(),
+});
+export type PipelineChange = z.infer<typeof PipelineChange>;
+
+export const PipelineParameters = z.object({ fields: z.array(InputField), values: InputValues });
+export type PipelineParameters = z.infer<typeof PipelineParameters>;
+
+// ---- The dashboard's build --------------------------------------------------------------------
+
+export const BuildProblem = z.object({
+  /** Relative to the pipeline folder. */
+  file: z.string(),
+  line: z.number().int().nullable(),
+  message: z.string(),
+});
+export type BuildProblem = z.infer<typeof BuildProblem>;
+
+/** `none`: no `dashboard/` folder (the pipeline is Imported, not Created). `failed` may still show an older good build. */
+export const DashboardStatus = z.enum(['none', 'building', 'ready', 'failed']);
+export type DashboardStatus = z.infer<typeof DashboardStatus>;
+
+export const DashboardInfo = z.object({
+  pipelineId: PipelineId,
+  status: DashboardStatus,
+  /** The build the frame shows: the last one that compiled. */
+  buildId: z.string().nullable(),
+  builtAt: z.number().nullable(),
+  /** Why the latest build failed. */
+  problems: z.array(BuildProblem),
+  /** Things the latest build allowed but the agent should fix, such as unknown style classes. */
+  warnings: z.array(BuildProblem),
+  /** The edit job running on this pipeline, or the last one while it's fresh. */
+  job: EditJob.nullable(),
+});
+export type DashboardInfo = z.infer<typeof DashboardInfo>;
+
+// ---- What a dashboard may ask (the SDK's calls) -----------------------------------------------
+
+/** The pipeline as a dashboard sees it: no folder path, no keys, no setup values. */
+export const DashboardPipeline = z.object({
+  id: PipelineId,
+  name: z.string(),
+  description: z.string().nullable(),
+  state: PipelineState,
+  runner: RunnerKind,
+  mode: PermissionMode,
+  needsSetup: z.boolean(),
+  steps: z.array(StepInfo),
+  inputs: z.array(InputField),
+  parameters: z.array(InputField),
+  /** The keys the pipeline declares, by name only. `net.fetch` can put their values into a request's headers. */
+  keys: z.array(z.string()),
+  /** Scripts the dashboard can run with `runs.script`: files under `scripts/` and `bin/`. */
+  scripts: z.array(z.string()),
+});
+export type DashboardPipeline = z.infer<typeof DashboardPipeline>;
+
+export const DashboardFile = z.object({ path: z.string(), size: z.number().int().nonnegative(), modifiedAt: z.number() });
+export type DashboardFile = z.infer<typeof DashboardFile>;
+
+/** The most a dashboard reads or writes in one call, and the most `net.fetch` returns. */
+export const DASHBOARD_FILE_LIMIT = 5_000_000;
+
+const none = z.object({});
+const run = z.object({ runId: RunId });
+/** A path inside the pipeline folder, with forward slashes. Dashboards reach no file outside it. */
+const path = z.object({ path: z.string().min(1).max(500) });
+
+/** A header whose value comes from one of the pipeline's keys, so the key never enters the frame. */
+const KeyHeader = z.object({
+  header: z.string().min(1).max(100),
+  key: z.string().min(1).max(64),
+  /** How the value is written, with `{key}` for the key, for example `Bearer {key}`. Default `{key}`. */
+  format: z.string().max(200).optional(),
+});
+
+/**
+ * Every call a dashboard can make, over its port. The host adds the pipeline id (the frame never names one), and the
+ * orchestrator checks each call against the pipeline's manifest (`checkCall` in `@dashagent/dashboard/protocol`).
+ */
+export const dashboardSdk = {
+  'pipeline.get': { params: none, result: DashboardPipeline },
+  /** Newest first. */
+  'runs.list': { params: z.object({ limit: z.number().int().min(1).max(200).optional() }), result: z.array(RunInfo) },
+  'runs.get': { params: run, result: RunInfo },
+  'runs.start': { params: z.object({ inputs: InputValues }), result: RunInfo },
+  /**
+   * A one-off agent task in the pipeline's folder, with its rules, preferences, skills, setup, keys and MCP servers:
+   * a run with one step, kept in history and undoable like any run.
+   */
+  'runs.task': {
+    params: z.object({ title: z.string().min(1).max(200), prompt: z.string().min(1).max(20000), tier: Tier.optional() }),
+    result: RunInfo,
+  },
+  /** Runs a script from the pipeline folder (`scripts/`, `bin/`) with the pipeline's keys: a run with one step. */
+  'runs.script': {
+    params: z.object({ path: z.string().min(1).max(500), args: z.array(z.string().max(2000)).max(50).optional() }),
+    result: RunInfo,
+  },
+  'runs.stop': { params: run, result: RunInfo },
+  'runs.resume': { params: run, result: RunInfo },
+  'runs.decide': {
+    params: z.object({ runId: RunId, stepId: z.string(), decision: z.enum(['approve', 'reject']), comment: z.string().max(4000).optional() }),
+    result: RunInfo,
+  },
+  'runs.answer': { params: z.object({ runId: RunId, requestId: z.string(), answer: RequestAnswer }), result: none },
+  'runs.feedback': {
+    params: z.object({ runId: RunId, verdict: FeedbackVerdict, comment: z.string().max(4000).nullable() }),
+    result: RunInfo,
+  },
+  /** Undoes the pipeline's last run. */
+  'runs.undo': { params: none, result: RunInfo },
+  'runs.estimate': { params: none, result: z.array(StepEstimate) },
+  /** Files the dashboard may read, optionally narrowed by a glob. */
+  'files.list': { params: z.object({ glob: z.string().max(200).optional() }), result: z.array(DashboardFile) },
+  /** A text file (UTF-8), cut at the limit. */
+  'files.read': {
+    params: path,
+    result: z.object({ path: z.string(), text: z.string(), truncated: z.boolean(), size: z.number().int().nonnegative() }),
+  },
+  /** Writes a text file (folders are created). It's committed with the next checkpoint. */
+  'files.write': { params: path.extend({ text: z.string().max(DASHBOARD_FILE_LIMIT) }), result: DashboardFile },
+  'files.delete': { params: path, result: none },
+  /** An HTTP request made by the app, not the frame: no CORS, and key values never reach the dashboard. */
+  'net.fetch': {
+    params: z.object({
+      url: z.string().url().max(4000),
+      method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']).optional(),
+      headers: z.record(z.string(), z.string()).optional(),
+      body: z.string().max(DASHBOARD_FILE_LIMIT).optional(),
+      keyHeaders: z.array(KeyHeader).max(10).optional(),
+      timeoutMs: z.number().int().min(1000).max(300_000).optional(),
+    }),
+    result: z.object({
+      status: z.number().int(),
+      headers: z.record(z.string(), z.string()),
+      body: z.string(),
+      truncated: z.boolean(),
+    }),
+  },
+  /** Opens a file in the system's app. Handled by the host after the orchestrator checks the path. */
+  'files.open': { params: path, result: none },
+  'files.reveal': { params: path, result: none },
+  'parameters.get': { params: none, result: PipelineParameters },
+  /** Saves the values; an agent then updates the instruction files that need it (an edit job). */
+  'parameters.save': { params: z.object({ values: InputValues }), result: EditJob },
+  'changes.list': { params: none, result: z.array(PipelineChange) },
+  'changes.undo': { params: none, result: PipelineChange },
+  /** The pipeline's chat: its latest items and whether the agent is working. */
+  'chat.get': { params: none, result: z.object({ busy: z.boolean(), items: z.array(ChatItem) }) },
+  /** Sends a message to the pipeline's chat agent, marked as coming from the dashboard. */
+  'chat.send': { params: z.object({ text: z.string().min(1).max(20000) }), result: none },
+} satisfies Contract;
+export type DashboardSdk = typeof dashboardSdk;
+
+/** What the host forwards into a dashboard frame. */
+export const DashboardFrameEvent = z.discriminatedUnion('type', [
+  /** A run of this pipeline changed. Carries the whole run. */
+  z.object({ type: z.literal('run'), run: RunInfo }),
+  /** A step's agent streamed something (for live stages). */
+  z.object({ type: z.literal('step'), runId: RunId, stepId: z.string(), event: AgentEvent }),
+  /** Something the dashboard reads changed: fetch it again. */
+  z.object({ type: z.literal('changed'), what: z.enum(['pipeline', 'parameters', 'changes', 'files']) }),
+  z.object({ type: z.literal('chat'), item: ChatItem }),
+  z.object({ type: z.literal('chatBusy'), busy: z.boolean() }),
+  z.object({ type: z.literal('job'), job: EditJob.nullable() }),
+]);
+export type DashboardFrameEvent = z.infer<typeof DashboardFrameEvent>;

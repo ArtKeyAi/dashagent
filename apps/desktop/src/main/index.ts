@@ -1,4 +1,5 @@
 import { app, BrowserWindow, nativeTheme, type WebContents } from 'electron';
+import { dashboardHandlers } from './dashboard';
 import { fileHandlers } from './files';
 import { forwardHandlers, registerApi, sendEvent } from './ipc';
 import { createOrchestrator } from './orchestrator';
@@ -47,6 +48,7 @@ if (!app.requestSingleInstanceLock()) {
         'orchestrator.status': () => orchestrator.getStatus(),
         'orchestrator.restart': () => orchestrator.restart(),
         ...fileHandlers(() => mainWindow),
+        ...dashboardHandlers(),
         ...forwardHandlers((method, params) => orchestrator.request(method, params as never)),
       },
       isTrusted,

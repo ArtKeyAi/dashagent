@@ -142,6 +142,8 @@ export const Manifest = z.strictObject({
   paidActions: z.array(ManifestPaidAction).optional(),
   /** Onboarding fields: asked once, shown to every step under "Setup". */
   setup: z.record(InputId, ManifestInput).optional(),
+  /** Taste settings the dashboard edits (M5). Their values live in `preferences.md`. */
+  parameters: z.record(InputId, ManifestInput).optional(),
 });
 export type Manifest = z.infer<typeof Manifest>;
 export type ManifestStep = z.infer<typeof ManifestStep>;

@@ -40,6 +40,7 @@ import {
   StepEstimate,
 } from './pipelines';
 import { ImportId, ImportInfo, ImportSource, PipelineSetup } from './imports';
+import { DashboardFrameEvent, DashboardInfo, EditJob, PipelineChange, PipelineParameters } from './dashboards';
 import type { Contract, EventContract } from './rpc';
 
 /**
@@ -224,6 +225,49 @@ export const orchestratorApi = {
   /** Starts a new conversation. The old one is kept on disk. */
   'chat.reset': { params: chat, result: ChatInfo },
 
+  // Dashboards and the app's own edits (M5). An edit job runs an agent on a staged copy and commits one change.
+  /** "Create pipeline": adds the dashboard, the parameters, `rules.md` and `preferences.md`. Runs in the background. */
+  'pipelines.create': {
+    params: z.object({ pipelineId: PipelineId, agentId: AgentId.nullable().optional(), tier: Tier.optional() }),
+    result: EditJob,
+  },
+  'dashboards.get': { params: pipeline, result: DashboardInfo },
+  /** Changes the dashboard, or anything else in the pipeline, as asked ("add a page that…"). Runs in the background. */
+  'dashboards.change': {
+    params: z.object({
+      pipelineId: PipelineId,
+      request: z.string().min(1).max(4000),
+      agentId: AgentId.nullable().optional(),
+      tier: Tier.optional(),
+    }),
+    result: EditJob,
+  },
+  /** Stops the pipeline's running edit job; nothing it did is kept. */
+  'dashboards.stop': { params: pipeline, result: none },
+  /** The current build's script, for main to serve into the frame. */
+  'dashboards.bundle': { params: pipeline, result: z.object({ buildId: z.string(), script: z.string() }) },
+  /** A file inside the pipeline folder, as an absolute path, for main to serve or open. Refused outside the folder. */
+  'dashboards.filePath': {
+    params: z.object({ pipelineId: PipelineId, path: z.string().min(1).max(500) }),
+    result: z.object({ path: z.string() }),
+  },
+  /** A dashboard's SDK call (`dashboardSdk`), checked against the pipeline's manifest. The host sets the pipeline. */
+  'dashboards.call': {
+    params: z.object({ pipelineId: PipelineId, method: z.string().min(1).max(100), params: z.unknown() }),
+    result: z.unknown(),
+  },
+  /** The parameter fields and their values (from `preferences.md`). */
+  'pipelines.parameters': { params: pipeline, result: PipelineParameters },
+  /** Saves parameter values; an agent then updates whatever files need it. Runs in the background. */
+  'pipelines.setParameters': {
+    params: z.object({ pipelineId: PipelineId, values: InputValues, agentId: AgentId.nullable().optional(), tier: Tier.optional() }),
+    result: EditJob,
+  },
+  /** The app's edits to the pipeline (Create, dashboard changes, parameter saves), newest first. */
+  'pipelines.changes': { params: pipeline, result: z.array(PipelineChange) },
+  /** Undoes the latest change not yet undone. A clash with later edits is refused, with the folder unchanged. */
+  'pipelines.undoChange': { params: pipeline, result: PipelineChange },
+
   // Agents at work, across steps, coordinators, chats and agent tests.
   'activity.list': { params: none, result: z.array(ActivityItem) },
 } satisfies Contract;
@@ -246,5 +290,9 @@ export const orchestratorEvents = {
   /** The chat's agent started or finished a turn. */
   'chat.busy': z.object({ chatId: ChatId, busy: z.boolean() }),
   'activity.changed': z.array(ActivityItem),
+  /** A dashboard's build or edit job changed. */
+  'dashboards.changed': DashboardInfo,
+  /** Something for a pipeline's dashboard frame; the host forwards it into that frame only. */
+  'dashboards.frame': z.object({ pipelineId: PipelineId, event: DashboardFrameEvent }),
 } satisfies EventContract;
 export type OrchestratorEvents = typeof orchestratorEvents;

@@ -129,6 +129,10 @@ export const PipelineDeclares = z.object({
   hooks: z.array(PipelineHook),
   /** True when the folder has a top-level `bin/`, which goes on the steps' PATH. */
   hasBin: z.boolean(),
+  /** Taste settings the dashboard edits (M5). Their values live in `preferences.md`. */
+  parameters: z.array(InputField),
+  /** True when the folder has a `dashboard/` (M5): the pipeline is Created and opens on its dashboard. */
+  hasDashboard: z.boolean(),
 });
 export type PipelineDeclares = z.infer<typeof PipelineDeclares>;
 

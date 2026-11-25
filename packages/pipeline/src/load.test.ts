@@ -1,4 +1,4 @@
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -119,11 +119,36 @@ describe('loadPipeline', () => {
       mcpServers: [{ name: 'voice', type: 'http', url: 'https://api.voice.example/mcp', headers: { Authorization: 'Bearer ${VOICE_API_KEY}' } }],
       hooks: [{ event: 'PostToolUse', matcher: 'Write', command: 'node ${CLAUDE_PLUGIN_ROOT}/bin/log.js' }],
       hasBin: true,
+      parameters: [],
+      hasDashboard: false,
     });
 
     await writeFile(join(dir, 'pipeline.yaml'), ['name: X', 'steps:', '  - agent: ideas', 'paidActions:', '  - { label: Pay, step: nope }', 'keys:', '  1BAD: {}'].join('\n'));
     const broken = await loadPipeline(dir);
     expect(broken.ok ? [] : broken.problems.map((problem) => [problem.file, problem.line])).toEqual([['pipeline.yaml', 7]]);
+  });
+
+  it('reads parameters and a dashboard folder, and reports a bad parameter with its line (M5)', async () => {
+    const dir = await copyOf('sample');
+    const manifest = ['name: Tuned', 'steps:', '  - agent: ideas', 'setup:', '  brand: { type: text }', 'parameters:'];
+    await writeFile(join(dir, 'pipeline.yaml'), [...manifest, '  tone: { type: choice, options: [Calm, Bold], default: Calm }'].join('\n'));
+    await mkdir(join(dir, 'dashboard'));
+    const result = await loadPipeline(dir);
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+    expect(result.pipeline.declares.parameters).toEqual([
+      { id: 'tone', type: 'choice', title: 'tone', description: null, required: false, default: 'Calm', options: ['Calm', 'Bold'] },
+    ]);
+    expect(result.pipeline.declares.hasDashboard).toBe(true);
+
+    await writeFile(join(dir, 'pipeline.yaml'), [...manifest, '  tone: { type: choice, default: Calm }'].join('\n'));
+    const broken = await loadPipeline(dir);
+    expect(broken.ok ? [] : broken.problems).toContainEqual({ file: 'pipeline.yaml', line: 7, message: 'parameters.tone.options: A choice needs its options.' });
+
+    await writeFile(join(dir, 'pipeline.yaml'), [...manifest, '  brand: { type: text }'].join('\n'));
+    const clash = await loadPipeline(dir);
+    expect(clash.ok ? [] : clash.problems).toEqual([
+      { file: 'pipeline.yaml', line: 7, message: '"brand" is already a setup field; give the parameter another name.' },
+    ]);
   });
 
   it('refuses a folder that is not a pipeline', async () => {

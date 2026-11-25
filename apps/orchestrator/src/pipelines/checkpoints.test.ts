@@ -118,6 +118,47 @@ describe('checkpoints', () => {
     expect(await checkpoints.pendingChanges((await checkpoints.head()) as string)).toEqual([]);
   });
 
+  it("commits and undoes an app edit's own files while a run's pending edits stay uncommitted", async () => {
+    write('notes/draft.md', 'draft\n');
+    write('dashboard/App.tsx', 'one\n');
+    const checkpoints = openCheckpoints({ dataDir, pipelineId: PIPELINE, folder });
+    await checkpoints.ensureRepo();
+    write('notes/draft.md', 'a run is writing this\n');
+    write('dashboard/App.tsx', 'two\n');
+    write('dashboard/pages/new.tsx', 'page\n');
+
+    const change = (await checkpoints.commitPaths(['dashboard'], 'Dashboard: add a page')) as string;
+    expect(await checkpoints.changedFiles(`${change}~1`, change)).toEqual([
+      { path: 'dashboard/App.tsx', change: 'modified' },
+      { path: 'dashboard/pages/new.tsx', change: 'added' },
+    ]);
+    expect(await checkpoints.pendingChanges(change)).toEqual([{ path: 'notes/draft.md', change: 'modified' }]);
+    expect(await checkpoints.commitPaths(['dashboard'], 'Nothing new')).toBeNull();
+
+    await checkpoints.undoChange(change, 'Undo: add a page');
+    expect(readFileSync(join(folder, 'dashboard/App.tsx'), 'utf8')).toBe('one\n');
+    expect(existsSync(join(folder, 'dashboard/pages/new.tsx'))).toBe(false);
+    expect(readFileSync(join(folder, 'notes/draft.md'), 'utf8')).toBe('a run is writing this\n');
+    expect(await checkpoints.pendingChanges((await checkpoints.head()) as string)).toEqual([{ path: 'notes/draft.md', change: 'modified' }]);
+    expect(revertInProgress()).toBe(false);
+  });
+
+  it('refuses to undo an app edit when a pending edit touches the same file', async () => {
+    write('preferences.md', 'calm\n');
+    const checkpoints = openCheckpoints({ dataDir, pipelineId: PIPELINE, folder });
+    await checkpoints.ensureRepo();
+    write('preferences.md', 'bold\n');
+    const change = (await checkpoints.commitPaths(['preferences.md'], 'Parameters')) as string;
+    write('preferences.md', 'edited by hand\n');
+    const before = hashes();
+
+    const error = await checkpoints.undoChange(change, 'Undo parameters').catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(UndoConflictError);
+    expect(hashes()).toEqual(before);
+    expect(revertInProgress()).toBe(false);
+  });
+
   it("ignores the user's git config, hooks and GIT_* variables", async () => {
     const intruder = join(base, 'intruder');
     mkdirSync(join(intruder, 'hooks'), { recursive: true });

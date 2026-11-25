@@ -19,6 +19,7 @@ import { createEnvironment } from './env';
 import { createActivity } from './activity';
 import { createBridge, type Bridge } from './bridge';
 import { createChatService } from './chat';
+import { createDashboardService } from './dashboards';
 import type { ServiceContext } from './context';
 import type { Emit, OrchestratorHandlers } from './handlers';
 import { createImportService, type ImportServiceOptions } from './imports';
@@ -106,8 +107,9 @@ export function createService({
   const { closeAll: closePipelines, internals, ...pipelineHandlers } = createPipelineService(context);
   const imports = createImportService({ context, pipelines: internals, ...importOptions });
   const { closeAll: closeChats, ...chatHandlers } = createChatService(context);
+  const { closeAll: closeDashboards, ...dashboardHandlers } = createDashboardService(context);
   const closeAll = async () => {
-    await Promise.all([closeChats(), imports.closeAll(), closePipelines(), closeAgents()]);
+    await Promise.all([closeChats(), closeDashboards(), imports.closeAll(), closePipelines(), closeAgents()]);
     await bridge?.then((started) => started.stop()).catch(() => {});
   };
 
@@ -130,6 +132,7 @@ export function createService({
     ...pipelineHandlers,
     ...chatHandlers,
     ...imports.handlers,
+    ...dashboardHandlers,
     'activity.list': () => activity.list(),
   };
   handlers = all;

@@ -35,6 +35,16 @@ export interface Checkpoints {
    * Null when reverting changes nothing.
    */
   undo(commit: string, message: string): Promise<string | null>;
+  /**
+   * Commits only these paths (files or folders, relative), as they are now. Other pending edits (a run's) stay
+   * uncommitted for their own commit. Null when nothing under them changed.
+   */
+  commitPaths(paths: string[], message: string): Promise<string | null>;
+  /**
+   * Reverts one commit (an app edit) with a new commit of just the revert, leaving other pending edits uncommitted.
+   * Throws `UndoConflictError`, with the folder unchanged, when a later edit (committed or not) clashes.
+   */
+  undoChange(commit: string, message: string): Promise<string | null>;
   head(): Promise<string | null>;
   /** A ref outside the branch (the import snapshot, `refs/dashagent/upstream`), or null when it isn't set. */
   readRef(ref: string): Promise<string | null>;
@@ -217,6 +227,35 @@ export function openCheckpoints(options: { dataDir: string; pipelineId: string; 
     return undone;
   }
 
+  // Every commit stages with `add --all`, so the index always matches HEAD between commits: staging a few paths and
+  // committing the index commits just those paths.
+  async function commitPaths(paths: string[], message: string): Promise<string | null> {
+    if (paths.length === 0) return null;
+    await git(['add', '--all', '--', ...paths]);
+    const staged = await git(['diff', '--cached', '--quiet'], [0, 1]);
+    if (staged.exitCode === 0) return null;
+    await git(['commit', '--quiet', '--no-verify', '--no-gpg-sign', '-m', message]);
+    return head();
+  }
+
+  async function undoChange(commit: string, message: string): Promise<string | null> {
+    // With --no-commit the index may differ from HEAD; git refuses (exit 128) when a pending edit touches the same file.
+    const revert = await git(['revert', '--no-commit', commit], [0, 1, 128]);
+    if (revert.exitCode !== 0) {
+      const conflicted = await git(['diff', '--name-only', '--diff-filter=U', '-z']);
+      await git(['revert', '--abort'], [0, 128]);
+      const clashing = splitZ(conflicted.stdout);
+      throw new UndoConflictError(clashing.length > 0 ? clashing : (await git(['diff-tree', '-r', '--name-only', '-z', '--no-commit-id', commit])).stdout.split('\0').filter(Boolean));
+    }
+    const staged = await git(['diff', '--cached', '--quiet'], [0, 1]);
+    if (staged.exitCode === 0) {
+      await git(['revert', '--abort'], [0, 128]);
+      return null;
+    }
+    await git(['commit', '--quiet', '--no-verify', '--no-gpg-sign', '-m', message]);
+    return head();
+  }
+
   /** A tree of another folder, through a throwaway index, so the pipeline's own index and branch stay as they are. */
   async function snapshot(dir: string, parent: string | null, message: string): Promise<string> {
     const index = join(gitDir, `snapshot-${process.pid}.index`);
@@ -257,6 +296,8 @@ export function openCheckpoints(options: { dataDir: string; pipelineId: string; 
           .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
       }),
     undo: (commit, message) => serialized(gitDir, () => undo(commit, message)),
+    commitPaths: (paths, message) => serialized(gitDir, () => commitPaths(paths, message)),
+    undoChange: (commit, message) => serialized(gitDir, () => undoChange(commit, message)),
     head: () => serialized(gitDir, head),
     readRef: (ref) =>
       serialized(gitDir, async () => {

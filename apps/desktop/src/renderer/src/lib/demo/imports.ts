@@ -666,6 +666,8 @@ function blankDeclares(): PipelineDeclares {
     mcpServers: [],
     hooks: [],
     hasBin: false,
+    parameters: [],
+    hasDashboard: false,
   };
 }
 
@@ -849,6 +851,8 @@ function declaresOf(review: ImportReview): PipelineDeclares {
     ),
     hooks: review.scripts.filter((s) => s.kind === 'hook' && s.kept).map((s) => ({ event: s.when ?? 'PostToolUse', matcher: null, command: s.runs })),
     hasBin: review.scripts.some((s) => s.kind === 'bin' && s.kept),
+    parameters: [],
+    hasDashboard: false,
   };
 }
 
