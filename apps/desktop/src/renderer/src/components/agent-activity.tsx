@@ -10,6 +10,7 @@ const kinds: Record<ActivityItem['kind'], string> = {
   chat: 'Chat',
   test: 'Agent test',
   import: 'Import',
+  edit: 'Dashboard edit',
 };
 
 const agentNames: Record<ActivityItem['agentId'], string> = {

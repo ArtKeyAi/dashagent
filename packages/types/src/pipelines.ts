@@ -420,7 +420,7 @@ export type ChatAnswer = z.infer<typeof ChatAnswer>;
 
 export const ActivityItem = z.object({
   id: z.string(),
-  kind: z.enum(['step', 'coordinator', 'chat', 'test', 'import']),
+  kind: z.enum(['step', 'coordinator', 'chat', 'test', 'import', 'edit']),
   agentId: AgentId,
   pipelineId: PipelineId.nullable(),
   /** For example "Sample pipeline · draft". */

@@ -144,7 +144,7 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
       mcpServers: [access.launch],
     });
     const live = session;
-    working = context.activity.start({ kind: 'import', agentId, pipelineId: options.pipelineId, label: options.label });
+    working = context.activity.start({ kind: 'edit', agentId, pipelineId: options.pipelineId, label: options.label });
     let exited!: () => void;
     const exit = new Promise<void>((done) => (exited = done));
     const usage: Usage = { inputTokens: null, outputTokens: null, costUsd: null, durationMs: 0 };
