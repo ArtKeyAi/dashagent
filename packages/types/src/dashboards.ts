@@ -184,9 +184,9 @@ export const dashboardSdk = {
   'runs.estimate': { params: none, result: z.array(StepEstimate) },
   /** Files the dashboard may read, optionally narrowed by a glob. */
   'files.list': { params: z.object({ glob: z.string().max(200).optional() }), result: z.array(DashboardFile) },
-  /** A text file (UTF-8), cut at the limit. */
+  /** A text file (UTF-8), cut at the limit, or at `maxBytes` for a preview. */
   'files.read': {
-    params: path,
+    params: path.extend({ maxBytes: z.number().int().min(1).max(DASHBOARD_FILE_LIMIT).optional() }),
     result: z.object({ path: z.string(), text: z.string(), truncated: z.boolean(), size: z.number().int().nonnegative() }),
   },
   /** Writes a text file (folders are created). It's committed with the next checkpoint. */
