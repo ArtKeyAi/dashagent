@@ -18,6 +18,7 @@ const facts: CallFacts = {
   inputs: [field('topic', 'text', { required: true, default: 'Green tea' }), field('count', 'number')],
   parameters: [field('tone', 'choice', { options: ['Calm', 'Bold'] }), field('length', 'number')],
   keys: ['SEO_API_KEY'],
+  domains: ['api.example.com', '*.seo.test', 'localhost:8080'],
   scripts: ['scripts/check-links.py', 'bin/report.mjs'],
   runIds: ['run00001'],
 };
@@ -94,6 +95,18 @@ describe('checkCall', () => {
     expect(start).toEqual({ ok: true, method: 'runs.start', params: { inputs: { topic: 'Green tea', count: 2 } } });
     const save = checkCall(facts, { method: 'parameters.save', params: { values: { length: 'long' } } });
     expect(save).toMatchObject({ ok: false, reason: 'parameters.save: length must be a number.' });
+  });
+
+  it("sends keys only to the pipeline's declared domains, and anything without keys anywhere", () => {
+    const keyHeaders = [{ header: 'X-Key', key: 'SEO_API_KEY' }];
+    const fetch = (url: string, withKeys = true) => checkCall(facts, { method: 'net.fetch', params: { url, ...(withKeys ? { keyHeaders } : {}) } });
+    expect(fetch('https://API.example.com:443/v1').ok).toBe(true);
+    expect(fetch('https://eu.rank.seo.test/x').ok).toBe(true);
+    expect(fetch('http://localhost:8080/x').ok).toBe(true);
+    expect(fetch('https://seo.test/x')).toMatchObject({ ok: false, reason: expect.stringContaining('Declare it under domains:') });
+    expect(fetch('https://api.example.com.evil.test/x').ok).toBe(false);
+    expect(fetch('http://localhost:9090/x').ok).toBe(false);
+    expect(fetch('https://anywhere.test/x', false).ok).toBe(true);
   });
 
   it('only fetches http and https', () => {

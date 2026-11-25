@@ -1,18 +1,16 @@
-import type { EditJob, InputValues, PipelineChange, PipelineDetail } from '@dashagent/types';
+import type { EditJob, PipelineChange, PipelineDetail } from '@dashagent/types';
 import type { ServiceContext } from '../context';
-import { notBuilt, type HandlerGroup } from '../handlers';
+import type { HandlerGroup } from '../handlers';
 import { openCheckpoints, type Checkpoints } from '../pipelines/checkpoints';
-import { buildDashboard, createBuilds, type Builds, type Compiler } from './build';
+import { createBuilds, type Builds, type Compiler } from './build';
 import { dashboardCall } from './call';
 import { createChanges, type NewChange } from './changes';
+import { createEdits } from './edits';
 import { forwardFrameEvents, sendFrame } from './events';
 import { existingPath } from './files';
-import { readParameters, writeParameterValues } from './parameters';
+import { readParameters } from './parameters';
 
-/**
- * Dashboards, parameters and changes (M5 task 5); the edit jobs (Create, dashboard changes, parameter saves) are
- * task 6 and plug into `internals` below.
- */
+/** Dashboards, parameters, changes (M5 task 5) and the edit jobs that make changes (task 6, `edits/`). */
 
 export type DashboardMethods =
   | 'pipelines.create'
@@ -27,17 +25,13 @@ export type DashboardMethods =
   | 'pipelines.changes'
   | 'pipelines.undoChange';
 
-/** What the edit jobs (task 6) use. */
+/** What the edit jobs use. */
 export interface DashboardInternals {
   detail(pipelineId: string): Promise<PipelineDetail>;
   /** The pipeline's checkpoints, with the repository ready. */
   checkpoints(pipelineId: string): Promise<Checkpoints>;
   /** Records a change the caller has committed with `commitPaths`, and tells the dashboard and the app. */
   recordChange(pipelineId: string, change: NewChange): Promise<PipelineChange>;
-  /** Writes parameter values into `preferences.md`'s front matter (the body stays). Not committed. */
-  writeParameterValues(pipelineId: string, values: InputValues): Promise<void>;
-  /** One build of a folder's `dashboard/`, without the cache (a staged copy, for `dashboard_check`). */
-  buildDashboard: typeof buildDashboard;
   builds: Builds;
   /** The edit job each pipeline shows (running, or the last one while it's fresh). Call `jobChanged` after a change. */
   jobs: Map<string, EditJob>;
@@ -62,7 +56,7 @@ export function createDashboardService(
     dataDir,
     emit: (info) => context.emit({ name: 'dashboards.changed', payload: info }),
     compiler: options.compiler,
-    classes: options.classes ?? null,
+    classes: options.classes,
     job: (pipelineId) => jobs.get(pipelineId) ?? null,
   });
 
@@ -97,11 +91,6 @@ export function createDashboardService(
       changed(pipelineId, folder);
       return recorded;
     },
-    async writeParameterValues(pipelineId, values) {
-      writeParameterValues((await detail(pipelineId)).folder, values);
-      sendFrame(context, pipelineId, { type: 'changed', what: 'parameters' });
-    },
-    buildDashboard,
     builds,
     jobs,
     jobChanged(pipelineId) {
@@ -111,6 +100,8 @@ export function createDashboardService(
     editing: new Set(),
   };
 
+  const edits = createEdits({ context, internals, compiler: options.compiler, classes: options.classes });
+
   // Dashboards in use rebuild when their pipeline changes (a chat agent may have edited dashboard/).
   const inUse = new Set<string>();
   const off = forwardFrameEvents(context, (pipelines) => {
@@ -118,10 +109,13 @@ export function createDashboardService(
   });
 
   return {
-    'pipelines.create': () => notBuilt('pipelines.create'),
-    'dashboards.change': () => notBuilt('dashboards.change'),
-    'dashboards.stop': () => notBuilt('dashboards.stop'),
-    'pipelines.setParameters': () => notBuilt('pipelines.setParameters'),
+    'pipelines.create': ({ pipelineId, agentId, tier }) => edits.start('create', { pipelineId, agentId, tier }),
+    'dashboards.change': ({ pipelineId, request, agentId, tier }) => edits.start('dashboard', { pipelineId, request, agentId, tier }),
+    'pipelines.setParameters': ({ pipelineId, values, agentId, tier }) => edits.start('parameters', { pipelineId, values, agentId, tier }),
+    async 'dashboards.stop'({ pipelineId }) {
+      await edits.stop(pipelineId);
+      return {};
+    },
 
     async 'dashboards.get'({ pipelineId }) {
       const { folder } = await detail(pipelineId);
@@ -155,6 +149,7 @@ export function createDashboardService(
     },
     async closeAll() {
       off();
+      await edits.closeAll();
       await builds.closeAll();
     },
   };

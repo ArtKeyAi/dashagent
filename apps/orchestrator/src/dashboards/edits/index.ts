@@ -1,0 +1,373 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import {
+  checkInputs,
+  LEARNED_RULES_FILE,
+  loadPipeline,
+  MANIFEST_FILE,
+  PREFERENCES_FILE,
+  RULES_FILE,
+  splitFrontMatter,
+  withManifestParameters,
+  withParameterValues,
+} from '@dashagent/pipeline';
+import type { AgentId, BuildProblem, EditJob, EditKind, InputValues, PipelineDetail, Tier, Usage } from '@dashagent/types';
+import type { ServiceContext } from '../../context';
+import { shortId } from '../../pipelines/store';
+import { detectionOf, problemText, tierModel } from '../../runs/kit';
+import { listScripts } from '../../runs/script';
+import { buildDashboard, type Compiler } from '../build';
+import { listFiles } from '../files';
+import type { DashboardInternals } from '../index';
+import { readParameters } from '../parameters';
+import { authoring, templateFiles } from '@dashagent/dashboard/assets';
+import { editPrompt, type EditFacts } from './prompt';
+import { EditStopped, runEditSession, type Submission } from './session';
+import { applyChanges, changedSince, stagedChanges, stagePipeline, type Snapshot } from './staging';
+
+/**
+ * Edit jobs (M5 task 6): Create, a dashboard change and a parameter save run on one engine. The pipeline is copied to
+ * `<data>/edits/<id>/pipeline/`, the agent edits the copy, and code checks it (it loads, its dashboard builds), copies
+ * back exactly the files the job changed, commits those paths alone and records the change. One job per pipeline.
+ */
+
+export const EDIT_TIMEOUT_MS = 15 * 60_000;
+/** Each kind's tier unless one is asked for. */
+export const DEFAULT_TIERS: Record<EditKind, Tier> = { create: 'standard', dashboard: 'standard', parameters: 'fast' };
+export const POINTER_LINE = 'Also follow rules.md and preferences.md in this folder.';
+const RULES_TEXT = '# Rules\n\nRules learned from your feedback land here, one per line. Every step follows them.\n';
+const PREFERENCES_TEXT = '# Your preferences\n\n';
+const FALLBACK_PREFERENCES = '# Your preferences\n\nNone written yet. Say how you like things done, and every step will follow it.\n';
+
+export interface EditsDeps {
+  context: ServiceContext;
+  internals: DashboardInternals;
+  compiler?: Compiler;
+  classes?: ReadonlySet<string> | null;
+  timeoutMs?: number;
+  now?: () => number;
+}
+
+interface StartParams {
+  pipelineId: string;
+  request?: string;
+  agentId?: AgentId | null;
+  tier?: Tier;
+  values?: InputValues;
+}
+
+const prefixed = (problem: BuildProblem): BuildProblem => ({ ...problem, file: `pipeline/${problem.file}` });
+const problemLine = (problem: BuildProblem) => `${problem.file}${problem.line ? `:${problem.line}` : ''}: ${problem.message}`;
+
+export function createEdits({ context, internals, compiler, classes, timeoutMs = EDIT_TIMEOUT_MS, now = Date.now }: EditsDeps) {
+  const { dataDir, registry } = context;
+  const running = new Map<string, { abort: AbortController; done: Promise<unknown> }>();
+  // Copies left by an orchestrator that stopped mid-job. No job runs yet, so all of them are stale; jobs wait for this.
+  const cleared = rm(join(dataDir, 'edits'), { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+
+  async function pickAgent(wanted: AgentId | null | undefined): Promise<AgentId> {
+    let agentId = wanted ?? registry.defaultAgent();
+    if (!agentId) {
+      await registry.list();
+      agentId = registry.defaultAgent();
+    }
+    if (!agentId) throw new Error('No agent is ready. Install one and sign in on the Agents page.');
+    await detectionOf(registry, agentId);
+    if (registry.info(agentId).auth.state === 'signedOut') throw new Error(`${registry.info(agentId).name} isn't signed in.`);
+    return agentId;
+  }
+
+  /** The staged pipeline's problems (it must load; a dashboard must build) and the build's warnings. */
+  async function checkStage(stage: string, needsBuild: boolean): Promise<{ problems: BuildProblem[]; warnings: BuildProblem[] }> {
+    const loaded = await loadPipeline(stage);
+    const problems = loaded.ok ? [] : loaded.problems.map(prefixed);
+    if (!needsBuild || !existsSync(join(stage, 'dashboard'))) return { problems, warnings: [] };
+    const built = await buildDashboard(stage, compiler, classes);
+    return { problems: [...problems, ...built.problems.map(prefixed)], warnings: built.warnings.map(prefixed) };
+  }
+
+  function writeTemplate(stage: string): void {
+    rmSync(join(stage, 'dashboard'), { recursive: true, force: true });
+    for (const [path, text] of Object.entries(templateFiles)) {
+      const file = join(stage, 'dashboard', ...path.split('/'));
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    }
+  }
+
+  /** Create's parameters go into `pipeline.yaml` and their defaults into `preferences.md`'s front matter. */
+  function writeParameters(stage: string, parameters: Record<string, unknown>): string[] {
+    const manifest = join(stage, MANIFEST_FILE);
+    if (existsSync(manifest)) {
+      writeFileSync(manifest, withManifestParameters(readFileSync(manifest, 'utf8'), parameters));
+    } else if (Object.keys(parameters).length > 0) {
+      return ['This pipeline has no pipeline.yaml, so it has no parameters. Call edit_submit again without parameters.'];
+    }
+    const preferences = join(stage, PREFERENCES_FILE);
+    const body = splitFrontMatter(existsSync(preferences) ? readFileSync(preferences, 'utf8') : PREFERENCES_TEXT).body;
+    const defaults = Object.fromEntries(
+      Object.entries(parameters).flatMap(([id, field]) => {
+        const value = (field as { default?: unknown }).default;
+        return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? [[id, value]] : [];
+      }),
+    );
+    writeFileSync(preferences, withParameterValues(body, defaults));
+    return [];
+  }
+
+  /** What code adds at Create: `rules.md` and the pointer line in `AGENTS.md`. */
+  function finishCreate(stage: string): void {
+    if (!existsSync(join(stage, LEARNED_RULES_FILE))) writeFileSync(join(stage, LEARNED_RULES_FILE), RULES_TEXT);
+    if (!existsSync(join(stage, PREFERENCES_FILE))) writeFileSync(join(stage, PREFERENCES_FILE), withParameterValues(FALLBACK_PREFERENCES, {}));
+    const agents = join(stage, RULES_FILE);
+    const text = existsSync(agents) ? readFileSync(agents, 'utf8') : '';
+    if (!text.includes(POINTER_LINE)) writeFileSync(agents, text.trim() ? `${text.replace(/\s*$/, '')}\n\n${POINTER_LINE}\n` : `${POINTER_LINE}\n`);
+  }
+
+  function facts(detail: PipelineDetail, folder: string, values: InputValues): EditFacts {
+    let data: string[] = [];
+    try {
+      data = listFiles(folder, 'data/**').map((file) => file.path).slice(0, 50);
+    } catch {
+      data = [];
+    }
+    return {
+      name: detail.name,
+      description: detail.description,
+      steps: detail.steps.map((step) => ({ id: step.id, title: step.title, gate: step.gate?.kind ?? null })),
+      inputs: detail.inputs,
+      setup: detail.declares.setup.map((field) => field.id),
+      parameters: detail.declares.parameters,
+      values,
+      scripts: listScripts(folder),
+      data,
+      hasManifest: detail.hasManifest,
+    };
+  }
+
+  /** Checks parameter values like a run's inputs; unknown ones are refused. Returns the merged values. */
+  function checkValues(detail: PipelineDetail, saved: InputValues, given: InputValues): InputValues {
+    const fields = detail.declares.parameters;
+    if (fields.length === 0) throw new Error('This pipeline has no parameters.');
+    const unknown = Object.keys(given).filter((id) => !fields.some((field) => field.id === id));
+    if (unknown.length > 0) throw new Error(`This pipeline has no parameter ${unknown.join(', ')}.`);
+    const values: InputValues = { ...saved };
+    const problems: string[] = [];
+    for (const field of fields) {
+      if (!Object.hasOwn(given, field.id)) continue;
+      const checked = checkInputs([{ ...field, required: false, default: null }], { [field.id]: given[field.id]! });
+      if (checked.ok) Object.assign(values, checked.values);
+      else problems.push(...checked.problems.map((problem) => problem.message));
+    }
+    if (problems.length > 0) throw new Error(problems.join(' '));
+    return values;
+  }
+
+  async function start(kind: EditKind, params: StartParams): Promise<EditJob> {
+    const { pipelineId } = params;
+    if (internals.editing.has(pipelineId)) throw new Error('An edit is already being made to this pipeline. Wait for it to finish, or stop it.');
+    const detail = await internals.detail(pipelineId);
+    if (detail.problems.length > 0) throw new Error(`This pipeline doesn't load: ${problemText(detail.problems)}`);
+    if (kind === 'create' && detail.declares.hasDashboard) {
+      throw new Error('This pipeline already has a dashboard. Ask for a change to it, or undo its Create first.');
+    }
+
+    let request = params.request?.trim() || null;
+    const saved = readParameters(detail.folder, detail.declares.parameters).values;
+    let values = saved;
+    if (kind === 'parameters') {
+      values = checkValues(detail, saved, params.values ?? {});
+      const changed = detail.declares.parameters.filter((field) => values[field.id] !== saved[field.id]);
+      if (changed.length === 0) throw new Error('Those are the saved values already.');
+      request = changed.map((field) => `${field.title}: ${String(saved[field.id] ?? 'not set')} → ${String(values[field.id])}`).join('; ');
+    }
+    const agentId = await pickAgent(params.agentId ?? detail.settings.agentId);
+    const tier = params.tier ?? DEFAULT_TIERS[kind];
+    // Checked again after the awaits, so two starts can't both pass.
+    if (internals.editing.has(pipelineId)) throw new Error('An edit is already being made to this pipeline. Wait for it to finish, or stop it.');
+
+    const job: EditJob = {
+      id: shortId(),
+      pipelineId,
+      kind,
+      status: 'working',
+      request,
+      agentId,
+      tier,
+      progress: [],
+      startedAt: now(),
+      endedAt: null,
+      error: null,
+      changeId: null,
+      fellBack: false,
+      usage: null,
+    };
+    internals.editing.add(pipelineId);
+    internals.jobs.set(pipelineId, job);
+    internals.jobChanged(pipelineId);
+    const abort = new AbortController();
+    const dir = join(dataDir, 'edits', job.id);
+    // Never rejects: the job's end is always recorded and sent, and a staging folder Windows still holds only logs.
+    const finish = async () => {
+      try {
+        await work(job, detail, { saved, values }, dir, abort.signal);
+        job.status = 'done';
+      } catch (error) {
+        Object.assign(job, error instanceof EditStopped || abort.signal.aborted ? { status: 'stopped', error: null } : { status: 'failed', error: (error as Error).message });
+      }
+      job.endedAt = now();
+      internals.editing.delete(pipelineId);
+      running.delete(pipelineId);
+      try {
+        internals.jobChanged(pipelineId);
+      } catch (error) {
+        console.error(`[orchestrator] Couldn't send an edit job: ${(error as Error).message}`);
+      }
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch((error: unknown) =>
+        console.error(`[orchestrator] Couldn't remove ${dir}: ${(error as Error).message}`),
+      );
+    };
+    const done = finish();
+    running.set(pipelineId, { abort, done });
+    return { ...job };
+  }
+
+  async function work(job: EditJob, detail: PipelineDetail, { saved, values }: { saved: InputValues; values: InputValues }, dir: string, signal: AbortSignal) {
+    const say = (line: string) => {
+      job.progress = [...job.progress, line].slice(-50);
+      internals.jobChanged(job.pipelineId);
+    };
+    const stage = join(dir, 'pipeline');
+    await cleared;
+    say('Copying the pipeline for the agent.');
+    let snapshot: Snapshot = stagePipeline(detail.folder, stage);
+    writeFileSync(join(dir, 'AUTHORING.md'), authoring);
+    if (job.kind === 'create') {
+      writeTemplate(stage);
+      if (!existsSync(join(stage, PREFERENCES_FILE))) writeFileSync(join(stage, PREFERENCES_FILE), withParameterValues(PREFERENCES_TEXT, {}));
+    }
+    if (job.kind === 'parameters') {
+      const file = join(stage, PREFERENCES_FILE);
+      writeFileSync(file, withParameterValues(existsSync(file) ? readFileSync(file, 'utf8') : PREFERENCES_TEXT, values));
+    }
+    // The build must pass for Create, and for any job that touched the dashboard.
+    const needsBuild = () => job.kind === 'create' || stagedChanges(stage, snapshot).some((change) => change.path.startsWith('dashboard/'));
+
+    const agentId = job.agentId;
+    const session = runEditSession({
+      context,
+      kind: job.kind,
+      label: `${detail.name} · ${job.kind === 'create' ? 'Create' : job.kind === 'dashboard' ? 'change' : 'parameters'}`,
+      pipelineId: job.pipelineId,
+      agentId,
+      detection: await detectionOf(registry, agentId),
+      model: tierModel(registry, agentId, job.tier),
+      cwd: dir,
+      prompt: editPrompt({ kind: job.kind, request: job.request, facts: facts(detail, detail.folder, values), oldValues: saved }),
+      check: () => checkStage(stage, true),
+      async submit(submission: Submission) {
+        const refused = job.kind === 'create' ? writeParameters(stage, submission.parameters ?? {}) : [];
+        if (refused.length > 0) return refused;
+        return (await checkStage(stage, needsBuild())).problems.map(problemLine);
+      },
+      signal,
+      timeoutMs,
+      say,
+      onUsage: (usage: Usage) => {
+        job.usage = usage;
+      },
+    });
+    // Create always ends with a dashboard: an agent that fails or times out leaves the template (decision 2).
+    const outcome =
+      job.kind === 'create'
+        ? await session.catch((error: unknown) => {
+            if (error instanceof EditStopped || signal.aborted) throw error;
+            say(`The agent stopped: ${(error as Error).message}`);
+            return { accepted: null, problems: [(error as Error).message] };
+          })
+        : await session;
+
+    if (job.kind === 'parameters') {
+      // The values are code's to write, whatever the agent did to the front matter.
+      const file = join(stage, PREFERENCES_FILE);
+      writeFileSync(file, withParameterValues(existsSync(file) ? readFileSync(file, 'utf8') : PREFERENCES_TEXT, values));
+    }
+    let summary = outcome.accepted?.summary ?? null;
+    // The agent may have kept editing after its submit: the final state is checked again.
+    let problems = outcome.accepted ? (await checkStage(stage, needsBuild())).problems : [];
+    if (job.kind === 'create') {
+      if (!outcome.accepted || problems.length > 0) {
+        // Decision 2: the template stays. First only the dashboard goes back; if the pipeline still doesn't load,
+        // the whole copy starts over from the folder, with the template and no parameters.
+        say("The agent's dashboard didn't pass the checks, so the template stays.");
+        job.fellBack = true;
+        writeTemplate(stage);
+        if (!(await loadPipeline(stage)).ok) {
+          snapshot = stagePipeline(detail.folder, stage);
+          writeTemplate(stage);
+          writeFileSync(join(stage, PREFERENCES_FILE), withParameterValues(FALLBACK_PREFERENCES, {}));
+        }
+        summary = 'Added the dashboard template, rules.md and preferences.md.';
+      }
+      finishCreate(stage);
+      problems = (await loadPipeline(stage)).ok ? [] : [{ file: MANIFEST_FILE, line: null, message: "The pipeline doesn't load after Create." }];
+    } else if (!outcome.accepted) {
+      throw new Error(`The agent's edit didn't pass the checks after its tries: ${outcome.problems.join(' ')}`);
+    }
+    if (problems.length > 0) throw new Error(`The edit didn't pass the final checks: ${problems.map(problemLine).join(' ')}`);
+    if (signal.aborted) throw new EditStopped('The edit was stopped.');
+
+    const changes = stagedChanges(stage, snapshot);
+    if (changes.length === 0) {
+      say('Nothing needed changing.');
+      return;
+    }
+    const moved = changedSince(detail.folder, snapshot, changes);
+    if (moved.length > 0) throw new Error(`${moved.join(', ')} changed in the folder while the edit was made. Nothing was applied; try again.`);
+    // From here the job finishes: a stop no longer applies, so the folder never gets half an edit.
+    const checkpoints = await internals.checkpoints(job.pipelineId);
+    // Edits not yet in a checkpoint (yours, by hand) are committed first, so undoing this change keeps them.
+    await checkpoints.commitPaths(
+      changes.filter((change) => change.change !== 'added').map((change) => change.path),
+      'Changes before the edit',
+    );
+    applyChanges(stage, detail.folder, changes);
+    const message = job.kind === 'create' ? 'Create pipeline' : job.kind === 'dashboard' ? `Change: ${summary}` : `Parameters: ${job.request}`;
+    const commit = await checkpoints.commitPaths(
+      changes.map((change) => change.path),
+      message,
+    );
+    if (!commit) return;
+    const change = await internals.recordChange(job.pipelineId, {
+      kind: job.kind,
+      summary: summary ?? message,
+      request: job.request,
+      commit,
+      agentId,
+      tier: job.tier,
+      usage: job.usage,
+      files: changes,
+    });
+    job.changeId = change.id;
+    say(`Done: ${change.summary}`);
+  }
+
+  return {
+    start,
+    /** Stops the pipeline's running job; nothing it did is kept. */
+    async stop(pipelineId: string): Promise<void> {
+      const job = running.get(pipelineId);
+      if (!job) return;
+      job.abort.abort();
+      await job.done;
+    },
+    async closeAll(): Promise<void> {
+      const jobs = [...running.values()];
+      for (const job of jobs) job.abort.abort();
+      await Promise.allSettled(jobs.map((job) => job.done));
+    },
+  };
+}
+
+export type Edits = ReturnType<typeof createEdits>;

@@ -4,6 +4,7 @@ import { checkCall, type CheckedCall } from '@dashagent/dashboard/check';
 import { dashboardSdk, type DashboardPipeline, type PipelineDetail } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import { readSetup } from '../pipelines/setup';
+import { runsInternals } from '../runs';
 import { declaredKeyValues } from '../runs/keys';
 import { listScripts } from '../runs/script';
 import { deleteFile, forDashboard, listFiles, readText, writeText } from './files';
@@ -63,6 +64,7 @@ export async function dashboardCall(deps: CallDeps, request: { pipelineId: strin
       parameters: detail.declares.parameters,
       keys: detail.declares.keys.map((key) => key.name),
       scripts,
+      domains: detail.declares.domains.map((domain) => domain.host),
       runIds: runIdsOf(context.dataDir, pipelineId),
     },
     { method: request.method, params: request.params },
@@ -94,8 +96,12 @@ async function run(deps: CallDeps, detail: PipelineDetail, scripts: string[], ch
     case 'runs.resume':
       return context.call('runs.resume', checked.params);
     // Decision 5: a dashboard may approve gates and answer a step's requests, like the user.
-    case 'runs.decide':
-      return context.call('runs.decide', checked.params);
+    case 'runs.decide': {
+      // Recorded as the dashboard's decision, through the runs themselves: the public API has no such parameter.
+      const runs = runsInternals.get(context);
+      if (!runs) throw new Error('The runs are still starting.');
+      return runs.decide(checked.params, { byDashboard: true });
+    }
     case 'runs.answer':
       return context.call('runs.answer', checked.params);
     case 'runs.feedback':
@@ -107,7 +113,7 @@ async function run(deps: CallDeps, detail: PipelineDetail, scripts: string[], ch
     case 'files.list':
       return forDashboard(checked.params.glob ?? '.', () => listFiles(folder, checked.params.glob));
     case 'files.read':
-      return forDashboard(checked.params.path, () => readText(folder, checked.params.path));
+      return forDashboard(checked.params.path, () => readText(folder, checked.params.path, checked.params.maxBytes));
     case 'files.write': {
       const file = await forDashboard(checked.params.path, () => writeText(folder, checked.params.path, checked.params.text));
       deps.filesChanged(pipelineId);
@@ -121,7 +127,7 @@ async function run(deps: CallDeps, detail: PipelineDetail, scripts: string[], ch
       const named = new Set((checked.params.keyHeaders ?? []).map((header) => header.key));
       const declared = detail.declares.keys.filter((key) => named.has(key.name));
       const { values } = await declaredKeyValues({ keys: declared }, readSetup(context.dataDir, pipelineId), context.keychain);
-      return netFetch(checked.params, values);
+      return netFetch(checked.params, values, detail.declares.domains.map((domain) => domain.host));
     }
     case 'files.open':
     case 'files.reveal':

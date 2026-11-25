@@ -1,0 +1,225 @@
+import { resolve } from 'node:path';
+import type { AgentSession, Detection } from '@dashagent/agents';
+import { Manifest } from '@dashagent/pipeline';
+import type { AgentEvent, AgentId, BuildProblem, EditKind, RequestAnswer, Usage } from '@dashagent/types';
+import { z } from 'zod';
+import { inputSchema, isBridgeTool, type BridgeTool } from '../../bridge';
+import type { ServiceContext } from '../../context';
+import { isInside } from '../../runs/script';
+
+/**
+ * An edit job's agent session (M5 "Edit jobs"): the pipeline's agent in the staging folder, in Accept edits, with no
+ * history, keys, MCP servers (but the bridge) or hooks. It edits the staged copy, checks it with `dashboard_check` and
+ * hands it in with `edit_submit`. Code denies every command and every read or write outside the staging folder.
+ */
+
+export const MAX_TRIES = 3;
+/** After a submit is accepted, how long the agent may take to end its turn before its session is closed. */
+const ACCEPTED_GRACE_MS = 20_000;
+const NUDGE = "You haven't handed in an edit that was accepted. Call dashboard_check, fix what it reports, then call edit_submit. When it is accepted, reply DONE.";
+const DENIED = 'Edit jobs work only on the files in this folder and run no commands. Edit the files directly, check with dashboard_check and hand in with edit_submit.';
+
+export interface Submission {
+  summary: string;
+  /** Create only: `pipeline.yaml`'s `parameters:` entries. */
+  parameters?: Record<string, unknown>;
+}
+
+export class EditStopped extends Error {}
+
+export interface EditSessionOptions {
+  context: ServiceContext;
+  kind: EditKind;
+  label: string;
+  pipelineId: string;
+  agentId: AgentId;
+  detection: Detection;
+  model: string | null;
+  /** The staging folder: the agent's cwd, and the only place it may read or write. */
+  cwd: string;
+  prompt: string;
+  /** What `dashboard_check` reports for the staged pipeline. */
+  check(): Promise<{ problems: BuildProblem[]; warnings: BuildProblem[] }>;
+  /** Code's checks of a submission (Create writes its parameters first). No problems means accepted. */
+  submit(submission: Submission): Promise<string[]>;
+  signal: AbortSignal;
+  timeoutMs: number;
+  say(line: string): void;
+  onUsage(usage: Usage): void;
+}
+
+export interface SessionOutcome {
+  /** The accepted submission, or null when the agent didn't get one accepted within `MAX_TRIES`. */
+  accepted: Submission | null;
+  /** The last submission's problems, when none was accepted. */
+  problems: string[];
+}
+
+const SUMMARY = z.string().min(1).max(500).describe('What you changed, in one sentence a user reads in the change history.');
+const SubmitArgs = z.object({ summary: SUMMARY });
+const CreateSubmitArgs = z.object({
+  summary: SUMMARY,
+  parameters: Manifest.shape.parameters.describe(
+    "The pipeline's parameters, as pipeline.yaml's parameters: entries, by id. Leave it out when nothing fits.",
+  ),
+});
+
+const problemLine = (problem: BuildProblem) => `${problem.file}${problem.line ? `:${problem.line}` : ''}: ${problem.message}`;
+
+/** Runs the agent until it has a submission accepted, it runs out of tries, or it stops. */
+export async function runEditSession(options: EditSessionOptions): Promise<SessionOutcome> {
+  const { context, agentId, say, kind } = options;
+  let accepted: Submission | null = null;
+  let tries = 0;
+  let problems: string[] = [];
+  let settle!: { resolve: () => void; reject: (error: Error) => void };
+  const outcome = new Promise<void>((done, fail) => (settle = { resolve: done, reject: fail }));
+  outcome.catch(() => {});
+  let submitting: Promise<unknown> = Promise.resolve();
+
+  const dashboardCheck: BridgeTool = {
+    name: 'dashboard_check',
+    description:
+      'Checks the staged pipeline: that pipeline.yaml and the agent files load, and that pipeline/dashboard/ compiles. Returns the problems (to fix) and warnings (to consider).',
+    inputSchema: inputSchema(z.object({})),
+    async run() {
+      const result = await options.check();
+      say(result.problems.length === 0 ? 'Checked: no problems.' : `Checked: ${result.problems.length} problem${result.problems.length === 1 ? '' : 's'}.`);
+      if (result.problems.length === 0 && result.warnings.length === 0) return 'No problems.';
+      return { problems: result.problems.map(problemLine), warnings: result.warnings.map(problemLine) };
+    },
+  };
+  const schema = kind === 'create' ? CreateSubmitArgs : SubmitArgs;
+  const editSubmit: BridgeTool = {
+    name: 'edit_submit',
+    description:
+      kind === 'create'
+        ? 'Hands in the dashboard, preferences.md and the proposed parameters. It answers with problems to fix (then call it again), or that the edit is accepted.'
+        : 'Hands in your edit. It answers with problems to fix (then call it again), or that the edit is accepted.',
+    inputSchema: inputSchema(schema),
+    run(args) {
+      // One at a time: a submit writes into the staged pipeline before it checks it.
+      const run = submitting.then(() => submit(args));
+      submitting = run.catch(() => {});
+      return run;
+    },
+  };
+  const tools = [dashboardCheck, editSubmit];
+
+  async function submit(args: unknown): Promise<string> {
+    if (accepted) return 'The edit was already accepted. Reply DONE.';
+    if (tries >= MAX_TRIES) return 'No tries are left. Reply DONE.';
+    const parsed = schema.safeParse(args);
+    if (!parsed.success) return `The arguments are invalid:\n${z.prettifyError(parsed.error)}`;
+    const submission: Submission = parsed.data;
+    problems = await options.submit(submission);
+    if (problems.length === 0) {
+      accepted = submission;
+      say('The edit was accepted.');
+      settle.resolve();
+      return 'Accepted. Reply DONE.';
+    }
+    tries += 1;
+    say(`The edit had ${problems.length} problem${problems.length === 1 ? '' : 's'} (try ${tries} of ${MAX_TRIES}).`);
+    if (tries >= MAX_TRIES) {
+      settle.resolve();
+      return 'No tries are left: the app takes over. Reply DONE.';
+    }
+    return `The edit has problems. Fix them and call edit_submit again (${MAX_TRIES - tries} ${MAX_TRIES - tries === 1 ? 'try' : 'tries'} left):\n${problems.map((problem) => `- ${problem}`).join('\n')}`;
+  }
+
+  const access = (await context.bridge()).open({ label: `edit:${options.label}`, tools });
+  let session: AgentSession | null = null;
+  let working = () => {};
+  const timer = setTimeout(() => settle.reject(new Error(`The edit took longer than ${Math.round(options.timeoutMs / 60_000)} minutes.`)), options.timeoutMs);
+  const onAbort = () => settle.reject(new EditStopped('The edit was stopped.'));
+  options.signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    if (options.signal.aborted) throw new EditStopped('The edit was stopped.');
+    session = await context.registry.adapter(agentId).start(options.detection, {
+      cwd: options.cwd,
+      mode: 'acceptEdits',
+      model: options.model,
+      persist: false,
+      mcpServers: [access.launch],
+    });
+    const live = session;
+    working = context.activity.start({ kind: 'import', agentId, pipelineId: options.pipelineId, label: options.label });
+    let exited!: () => void;
+    const exit = new Promise<void>((done) => (exited = done));
+    const usage: Usage = { inputTokens: null, outputTokens: null, costUsd: null, durationMs: 0 };
+    const startedAt = Date.now();
+    const shown = (text: string) => {
+      const short = text.replaceAll(options.cwd, '.').replaceAll(options.cwd.replaceAll('\\', '/'), '.').replace(/\s+/g, ' ');
+      return short.length > 160 ? `${short.slice(0, 159)}…` : short;
+    };
+    // Ours first: the first listener gets the events the session queued at start.
+    live.onEvent((event) => {
+      const answer = editPolicy(agentId, event, tools, options.cwd);
+      if (answer) {
+        if (event.type === 'permission' && answer.type === 'permission' && answer.decision === 'deny') say(`Denied: ${shown(event.title)}.`);
+        live.answer((event as { requestId: string }).requestId, answer).catch(() => {});
+      }
+      if (event.type === 'tool' && event.status === 'running' && !isBridgeTool(agentId, event.name, tools)) say(shown(event.title));
+      if (event.type === 'usage') {
+        usage.inputTokens = add(usage.inputTokens, event.inputTokens);
+        usage.outputTokens = add(usage.outputTokens, event.outputTokens);
+        usage.costUsd = add(usage.costUsd, event.costUsd);
+        options.onUsage({ ...usage, durationMs: Date.now() - startedAt });
+      }
+      if (event.type === 'exit') exited();
+    });
+
+    const turn = async (text: string) => {
+      const prompted = live.prompt(text).then(
+        () => null,
+        (error: unknown) => error as Error,
+      );
+      const first = await Promise.race([prompted, exit.then(() => null), outcome.then(() => 'settled' as const)]);
+      if (first === 'settled') {
+        // Let the agent finish its turn (its usage comes at the end), but not for long.
+        await Promise.race([prompted, exit, new Promise((done) => setTimeout(done, ACCEPTED_GRACE_MS).unref())]);
+      } else if (first instanceof Error) {
+        throw new Error(`The agent stopped: ${first.message}`);
+      }
+    };
+    const settled = () => accepted !== null || tries >= MAX_TRIES;
+    say('The agent is working on the copy.');
+    // A turn ends early when a stop or the timeout rejects `outcome`.
+    await turn(options.prompt);
+    if (!settled()) {
+      say('Asked the agent to hand in its edit.');
+      await turn(NUDGE);
+    }
+    await submitting;
+    if (options.signal.aborted) throw new EditStopped('The edit was stopped.');
+    options.onUsage({ ...usage, durationMs: Date.now() - startedAt });
+    return { accepted, problems: accepted ? [] : problems.length > 0 ? problems : ["The agent didn't hand in its edit."] };
+  } finally {
+    clearTimeout(timer);
+    options.signal.removeEventListener('abort', onAbort);
+    access.close();
+    await session?.close().catch(() => {});
+    working();
+  }
+}
+
+/**
+ * The deny policy: the bridge's tools are allowed, and reads, searches and edits whose paths all stay inside the
+ * staging folder. Everything else (commands, the network, anything outside) is denied. Questions get a stock answer.
+ */
+export function editPolicy(agentId: AgentId, event: AgentEvent, tools: readonly { name: string }[], root: string): RequestAnswer | null {
+  if (event.type === 'permission') {
+    if (isBridgeTool(agentId, event.toolName, tools)) return { type: 'permission', decision: 'allow' };
+    const inside = event.paths.length > 0 && event.paths.every((path) => isInside(root, resolve(root, path)));
+    const fileWork = event.kind === 'read' || event.kind === 'search' || event.kind === 'edit';
+    return fileWork && inside ? { type: 'permission', decision: 'allow' } : { type: 'permission', decision: 'deny', message: DENIED };
+  }
+  if (event.type === 'question') {
+    const answers = Object.fromEntries(event.questions.map((question) => [question.question, question.options[0]?.label ?? 'Decide yourself.']));
+    return { type: 'question', answers };
+  }
+  return null;
+}
+
+const add = (total: number | null, value: number | null) => (value === null ? total : (total ?? 0) + value);

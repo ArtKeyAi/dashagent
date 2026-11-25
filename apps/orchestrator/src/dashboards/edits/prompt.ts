@@ -1,0 +1,84 @@
+import type { EditKind, InputField, InputValue, InputValues } from '@dashagent/types';
+
+/** What an edit job's agent is told (M5 "Edit jobs"). Pure. */
+
+export interface EditFacts {
+  name: string;
+  description: string | null;
+  steps: Array<{ id: string; title: string; gate: string | null }>;
+  inputs: InputField[];
+  /** Setup field ids: parameters can't reuse them. */
+  setup: string[];
+  parameters: InputField[];
+  values: InputValues;
+  scripts: string[];
+  /** Files under `data/`, the dashboard's data by convention. */
+  data: string[];
+  /** False for a pipeline without `pipeline.yaml`: it can't have parameters. */
+  hasManifest: boolean;
+}
+
+const show = (value: InputValue | undefined) => (value === undefined ? 'not set' : JSON.stringify(value));
+const list = (items: string[], none = 'none') => (items.length > 0 ? items.join(', ') : none);
+
+function factsSection(facts: EditFacts): string {
+  const steps = facts.steps.map((step) => `  - ${step.id}: ${step.title}${step.gate ? ` (waits for approval: ${step.gate})` : ''}`);
+  const fields = (fields: InputField[]) => list(fields.map((field) => `${field.id} (${field.type}${field.options.length > 0 ? `: ${field.options.join(' | ')}` : ''})`));
+  return [
+    '## The pipeline',
+    '',
+    `- Name: ${facts.name}${facts.description ? `. ${facts.description}` : ''}`,
+    steps.length > 0 ? `- Steps (for reference; the dashboard reads them at run time):\n${steps.join('\n')}` : '- Steps: none (a coordinator runs it).',
+    `- Run inputs: ${fields(facts.inputs)}`,
+    `- Setup fields (asked once; a parameter can't reuse their ids): ${list(facts.setup)}`,
+    `- Parameters: ${list(facts.parameters.map((field) => `${field.id} = ${show(facts.values[field.id])}`))}`,
+    `- Scripts the dashboard can run: ${list(facts.scripts)}`,
+    `- Data files: ${list(facts.data)}`,
+  ].join('\n');
+}
+
+const RULES = [
+  '## Rules',
+  '',
+  '- Work only inside this folder. You can\'t run commands, so don\'t try to test scripts.',
+  '- The dashboard imports only `react`, `@dashagent/dashboard` and its own files under `pipeline/dashboard/` (relative imports). No other packages.',
+  '- Never hard-code step ids or step counts in the dashboard: read the pipeline at run time.',
+  '- Don\'t touch CLAUDE.md, .claude/, .codex/, .opencode/, opencode.jsonc or .agents/: the app generates them.',
+  '- When your edits are done, call the `dashboard_check` tool. Fix what it reports and call it again until it reports no problems.',
+  '- Then call `edit_submit` with a one-sentence summary of what you changed. When it answers that the edit is accepted, reply DONE.',
+].join('\n');
+
+export function editPrompt({ kind, request, facts, oldValues }: { kind: EditKind; request: string | null; facts: EditFacts; oldValues?: InputValues }): string {
+  const intro = `You are editing the Dashagent pipeline "${facts.name}", which is in ./pipeline. First read AUTHORING.md in this folder: it explains how dashboards are written, the SDK and the kit.`;
+  let job: string;
+  if (kind === 'create') {
+    job = [
+      '## Your job: create the pipeline\'s dashboard',
+      '',
+      '1. The dashboard template is in pipeline/dashboard/. Tailor it to this pipeline: keep what fits, and add the pages, metrics and buttons that help someone run it and track its results. Keep it simple and calm.',
+      facts.hasManifest
+        ? '2. Propose the pipeline\'s parameters: the few taste settings the user will want to change between runs (for example tone, length or audience). Send them with edit_submit as `parameters`, in pipeline.yaml\'s format: each one has a type (text, longText, number, toggle or choice, with options for a choice), a title, a description and a default. None may reuse a setup field id. Send none if nothing fits.'
+        : '2. This pipeline has no pipeline.yaml, so it has no parameters: send none with edit_submit.',
+      '3. Write pipeline/preferences.md below its front matter: "Your preferences" in a few plain sentences, stating each parameter\'s default as a preference every step follows. The app writes the front matter, rules.md and the line in AGENTS.md itself.',
+    ].join('\n');
+  } else if (kind === 'dashboard') {
+    job = [
+      '## Your job: the change the user asked for',
+      '',
+      `The user asked: "${request ?? ''}"`,
+      '',
+      'Make that change in pipeline/. You may change anything there that it needs: the dashboard, scripts, steps or instructions. Keep the rest as it is.',
+    ].join('\n');
+  } else {
+    const changed = Object.keys({ ...oldValues, ...facts.values }).filter((id) => oldValues?.[id] !== facts.values[id]);
+    job = [
+      '## Your job: apply the new parameter values',
+      '',
+      'The user changed these parameters:',
+      ...changed.map((id) => `- ${facts.parameters.find((field) => field.id === id)?.title ?? id}: ${show(oldValues?.[id])} → ${show(facts.values[id])}`),
+      '',
+      'The new values are already in the front matter of pipeline/preferences.md; leave the front matter as it is. Update every file that needs it so the next run follows the new values: the body of preferences.md, and AGENTS.md, agents/*.md, skills, pipeline.yaml or scripts if they depend on these values. The parameters and their defaults in pipeline.yaml stay as they are: a default is what a new user starts with, not the saved value. Change nothing else.',
+    ].join('\n');
+  }
+  return [intro, job, factsSection(facts), RULES].join('\n\n');
+}

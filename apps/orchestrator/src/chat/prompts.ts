@@ -21,6 +21,11 @@ export function preamble(pipeline: Pick<PipelineDetail, 'id' | 'name' | 'folder'
     '- Notes that start with [App note] come from the app, not the user.',
     '- Keep replies short.',
   ];
+  if (pipeline) {
+    lines.push(
+      '- For changes the user asks for to this pipeline or its dashboard, use dashboards_change instead of editing the files yourself, so the change is checked and can be undone.',
+    );
+  }
   const declares = pipeline?.declares;
   const appFiles = pipeline ? readAppFiles(pipeline.folder) : NO_APP_FILES;
   const sections = declares

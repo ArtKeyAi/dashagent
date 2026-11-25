@@ -13,8 +13,9 @@ import { openCheckpoints } from '../pipelines/checkpoints';
 import { saveSetup } from '../pipelines/setup';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
-import { createBuilds, type Compiler } from './build';
+import { buildDashboard, createBuilds, type Compiler } from './build';
 import { createChanges } from './changes';
+import { isLocalAddress } from './net';
 
 const SAMPLE = fileURLToPath(new URL('../../../../packages/pipeline/examples/sample', import.meta.url));
 
@@ -27,7 +28,7 @@ const quickAdapter: AgentAdapter = {
   defaultTiers: () => ({ strong: 'big', standard: 'mid', fast: 'small' }),
   installScript: () => null,
   signInScript: () => null,
-  async start(): Promise<AgentSession> {
+  async start(_detection, options): Promise<AgentSession> {
     const listeners = new Set<(event: AgentEvent) => void>();
     const emit = (event: AgentEvent) => listeners.forEach((listener) => listener(event));
     return {
@@ -37,7 +38,11 @@ const quickAdapter: AgentAdapter = {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
-      async prompt() {
+      async prompt(text) {
+        for (const file of /Write these files: (.+)\.\n/.exec(text)?.[1]?.split(', ') ?? []) {
+          mkdirSync(dirname(join(options.cwd, file)), { recursive: true });
+          writeFileSync(join(options.cwd, file), 'done\n');
+        }
         emit({ type: 'text', delta: 'RESULT: ok - done' });
         emit({ type: 'turnEnd', status: 'completed', error: null });
       },
@@ -123,8 +128,16 @@ describe('dashboards.call', () => {
 
     const run = await dash<RunInfo>('runs.start', { inputs: {} });
     expect(run).toMatchObject({ pipelineId: pipeline.id, kind: 'pipeline', inputs: { topic: 'Green tea' } });
-    expect((await dash<RunInfo>('runs.get', { runId: run.id })).id).toBe(run.id);
-    await dash('runs.stop', { runId: run.id }).catch(() => {});
+    // The dashboard approves the publish gate, and the decision is recorded as the dashboard's (decision 5).
+    let waiting = run;
+    for (let i = 0; i < 250 && waiting.status !== 'waiting'; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      waiting = await dash<RunInfo>('runs.get', { runId: run.id });
+    }
+    expect(waiting.gates).toMatchObject([{ stepId: 'publish', state: 'pending' }]);
+    const decided = await dash<RunInfo>('runs.decide', { runId: run.id, stepId: 'publish', decision: 'approve' });
+    expect(decided.gates).toMatchObject([{ stepId: 'publish', state: 'approved', byDashboard: true }]);
+    await call('runs.stop', { runId: run.id }).catch(() => {});
 
     await expect(dash('keys.list')).rejects.toThrow('There is no dashboard call "keys.list".');
     await expect(dash('files.open', { path: 'notes' })).rejects.toThrow('handled by the app');
@@ -144,6 +157,7 @@ describe('dashboards.call', () => {
     expect(written).toMatchObject({ path: 'data/sub/backlinks.json', size: 12 });
     expect(events.some((event) => event.name === 'dashboards.frame' && event.payload.event.type === 'changed' && event.payload.event.what === 'files')).toBe(true);
     expect(await dash('files.read', { path: 'data/sub/backlinks.json' })).toEqual({ path: 'data/sub/backlinks.json', text: '[{"id":"a"}]', truncated: false, size: 12 });
+    expect(await dash('files.read', { path: 'data/sub/backlinks.json', maxBytes: 5 })).toEqual({ path: 'data/sub/backlinks.json', text: '[{"id', truncated: true, size: 12 });
     const listed = await dash<Array<{ path: string }>>('files.list', { glob: 'data/**/*.json' });
     expect(listed.map((file) => file.path)).toEqual(['data/sub/backlinks.json']);
     expect((await dash<Array<{ path: string }>>('files.list')).map((file) => file.path)).toContain('agents/ideas.md');
@@ -180,6 +194,10 @@ describe('dashboards.call', () => {
         response.writeHead(302, { location: '/echo' }).end();
         return;
       }
+      if (request.url === '/to-local') {
+        response.writeHead(302, { location: `http://localhost:${(server.address() as AddressInfo).port}/echo` }).end();
+        return;
+      }
       // A careless API that echoes the request's headers back.
       response.writeHead(200, { 'content-type': 'application/json', 'x-echo': String(request.headers['authorization']) });
       response.end(JSON.stringify({ headers: request.headers, big: request.url === '/big' ? 'x'.repeat(6_000_000) : '' }));
@@ -190,7 +208,8 @@ describe('dashboards.call', () => {
     const secret = 'sk-fake-canary-0123456789';
     const keychain: Keychain = { get: async (name) => (name === 'STORED_SEO' ? secret : null), set: async () => {}, delete: async () => {} };
     const { service, call } = open(keychain);
-    const yaml = readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8').replace('steps:', 'keys:\n  SEO_API_KEY: { title: SEO API }\nsteps:');
+    const port = (server.address() as AddressInfo).port;
+    const yaml = readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8').replace('steps:', `keys:\n  SEO_API_KEY: { title: SEO API }\ndomains: ['127.0.0.1:${port}']\nsteps:`);
     const pipeline = await addPipeline(call, { 'pipeline.yaml': yaml });
     saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: {}, keys: { SEO_API_KEY: 'STORED_SEO' } });
     const dash = <T>(params: unknown) => call<T>('dashboards.call', { pipelineId: pipeline.id, method: 'net.fetch', params });
@@ -208,6 +227,19 @@ describe('dashboards.call', () => {
       expect(moved.status).toBe(302);
       expect(moved.headers['location']).toBe('/echo');
 
+      // Keys go only to the declared host: the same server under another name is refused, before any request.
+      const requests = seen.length;
+      await expect(dash({ url: `http://localhost:${port}/echo`, keyHeaders })).rejects.toThrow('Declare it under domains:');
+      expect(seen.length).toBe(requests);
+
+      // Without keys, any host on the internet; never this computer or the LAN unless declared, redirects included.
+      await expect(dash({ url: `http://localhost:${port}/echo` })).rejects.toThrow('local network');
+      const before = seen.length;
+      await expect(dash({ url: `${url}/to-local` })).rejects.toThrow(`localhost:${port} is on this computer or its local network`);
+      expect(seen.length).toBe(before + 1);
+      const followed = await dash<{ status: number }>({ url: `${url}/moved` });
+      expect(followed.status).toBe(200);
+
       const big = await dash<{ body: string; truncated: boolean }>({ url: `${url}/big` });
       expect(big.truncated).toBe(true);
       expect(big.body.length).toBe(5_000_000);
@@ -216,6 +248,13 @@ describe('dashboards.call', () => {
       await service.closeAll();
     }
   }, 60_000);
+});
+
+it('knows the local and private address ranges', () => {
+  for (const address of ['127.0.0.1', '0.0.0.0', '10.1.2.3', '172.20.0.1', '192.168.1.10', '169.254.169.254', '100.64.0.1', '::1', '::', 'fe80::1', 'fd12:3456::1', '::ffff:10.0.0.1', '::ffff:7f00:1']) {
+    expect(isLocalAddress(address), address).toBe(true);
+  }
+  for (const address of ['8.8.8.8', '172.32.0.1', '100.128.0.1', '2606:4700::1111', '::ffff:8.8.8.8']) expect(isLocalAddress(address), address).toBe(false);
 });
 
 describe('changes and parameters', () => {
@@ -268,7 +307,7 @@ describe('dashboard builds', () => {
     expect(await call<DashboardInfo>('dashboards.get', { pipelineId: pipeline.id })).toMatchObject({ status: 'none', buildId: null });
     writeFileSync(join(pipeline.folder, 'dashboard.txt'), 'not a folder');
     mkdirSync(join(pipeline.folder, 'dashboard'));
-    writeFileSync(join(pipeline.folder, 'dashboard', 'App.tsx'), "import { readFileSync } from 'node:fs';\nexport default () => null;\n");
+    writeFileSync(join(pipeline.folder, 'dashboard', 'App.tsx'), "import { readFileSync } from 'node:fs';\nexport default () => readFileSync;\n");
     expect(await call<DashboardInfo>('dashboards.get', { pipelineId: pipeline.id })).toMatchObject({
       status: 'failed',
       problems: [{ file: 'dashboard/App.tsx', line: 1, message: expect.stringContaining('"node:fs" can\'t be imported') }],
@@ -318,15 +357,74 @@ describe('dashboard builds', () => {
     expect(await again.get('pipe0001', folder)).toMatchObject({ status: 'ready', buildId: first.buildId });
     expect(compiles).toBe(before);
 
-    // An import from outside dashboard/ never reaches the compiler.
-    write('dashboard/App.tsx', "import secrets from '../agents/ideas.md';\nexport default () => null;\n");
+    // No entry file: refused before the compiler.
+    rmSync(join(folder, 'dashboard', 'App.tsx'));
     await again.refresh('pipe0001');
-    expect(await again.get('pipe0001', folder)).toMatchObject({ status: 'failed', problems: [{ line: 1, message: expect.stringContaining('leads outside dashboard/') }] });
+    expect(await again.get('pipe0001', folder)).toMatchObject({ status: 'failed', problems: [{ file: 'dashboard/App.tsx', message: expect.stringContaining('is missing') }] });
     expect(compiles).toBe(before);
 
     rmSync(join(folder, 'dashboard'), { recursive: true });
     await again.refresh('pipe0001');
     expect(await again.get('pipe0001', folder)).toMatchObject({ status: 'none', buildId: null });
     await again.closeAll();
+  }, 60_000);
+});
+
+describe('the esbuild compiler', () => {
+  it('compiles a two-file dashboard into one script on the runtime globals, and refuses other imports with file and line', async () => {
+    const folder = join(base, 'compiled');
+    const write = (path: string, text: string) => {
+      mkdirSync(dirname(join(folder, path)), { recursive: true });
+      writeFileSync(join(folder, path), text);
+    };
+    write(
+      'dashboard/App.tsx',
+      [
+        "import { useState } from 'react';",
+        "import { Page } from '@dashagent/dashboard';",
+        "import { label } from './parts/label';",
+        'export default function App() {',
+        '  const [runs] = useState(3);',
+        '  return <Page title={label(runs)} />;',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    write('dashboard/parts/label.ts', 'export const label = (runs: number): string => `Runs: ${runs}`;\n');
+    const built = await buildDashboard(folder, undefined, null);
+    expect(built.problems).toEqual([]);
+    expect(built.ok).toBe(true);
+
+    // Run the script as the frame would: the runtime's modules on window.__dashagent, then mount.
+    let mounted: unknown = null;
+    const rendered: unknown[] = [];
+    const window = {
+      __dashagent: {
+        modules: {
+          react: { useState: (value: unknown) => [value, () => {}] },
+          'react/jsx-runtime': { jsx: (type: unknown, props: unknown) => rendered.push({ type, props }) },
+          '@dashagent/dashboard': { Page: 'Page' },
+        },
+        mount: (app: unknown) => (mounted = app),
+      },
+    };
+    new Function('window', built.script!)(window);
+    expect(typeof mounted).toBe('function');
+    (mounted as () => void)();
+    expect(rendered).toEqual([{ type: 'Page', props: { title: 'Runs: 3' } }]);
+
+    write(
+      'dashboard/App.tsx',
+      ["import { useState } from 'react';", "import _ from 'lodash';", "import secrets from '../agents/ideas.md';", "const fs = require('fs');", 'export default () => [_, secrets, fs];', ''].join('\n'),
+    );
+    const refused = await buildDashboard(folder, undefined, null);
+    expect(refused.ok).toBe(false);
+    expect(refused.problems).toEqual(
+      expect.arrayContaining([
+        { file: 'dashboard/App.tsx', line: 2, message: expect.stringContaining('"lodash" can\'t be imported') },
+        { file: 'dashboard/App.tsx', line: 3, message: expect.stringContaining('is outside dashboard/') },
+        { file: 'dashboard/App.tsx', line: 4, message: expect.stringContaining('"fs" can\'t be imported') },
+      ]),
+    );
   }, 60_000);
 });

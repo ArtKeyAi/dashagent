@@ -34,6 +34,19 @@ export interface RunsDeps {
   toolWaitMs?: number;
 }
 
+type DecideParams = { runId: string; stepId: string; decision: 'approve' | 'reject'; comment?: string };
+
+/** What other services in the same orchestrator may ask the runs for beyond the API. */
+export interface RunsInternals {
+  decide(params: DecideParams, options: { byDashboard: boolean }): Promise<RunInfo>;
+}
+
+/**
+ * Each orchestrator's runs, by its service context, so the dashboard service (which gets only the context) can record a
+ * decision as the dashboard's without a parameter on the public API.
+ */
+export const runsInternals = new WeakMap<ServiceContext, RunsInternals>();
+
 export function createRuns({ context, entry, pipelineIds, onStateChange, now = Date.now, toolWaitMs = TOOL_WAIT_MS }: RunsDeps) {
   const { dataDir, registry } = context;
   const history = createHistory({ dataDir, pipelineIds, now });
@@ -203,12 +216,13 @@ export function createRuns({ context, entry, pipelineIds, onStateChange, now = D
     return info(record);
   }
 
-  async function decide(params: { runId: string; stepId: string; decision: 'approve' | 'reject'; comment?: string }): Promise<RunInfo> {
+  /** `byDashboard`: a dashboard decided it (M5 decision 5); only the dashboard service passes it, never the API. */
+  async function decide(params: DecideParams, { byDashboard = false }: { byDashboard?: boolean } = {}): Promise<RunInfo> {
     const record = history.findRun(params.runId);
     const gate = record.gates.find((item) => item.stepId === params.stepId);
     if (!gate || gate.state !== 'pending') throw new Error("That step isn't waiting for approval.");
     const decision = params.decision === 'approve' ? 'approved' : 'rejected';
-    Object.assign(gate, { state: decision, comment: params.comment?.trim() || null, decidedAt: now() });
+    Object.assign(gate, { state: decision, comment: params.comment?.trim() || null, decidedAt: now(), byDashboard });
     const reason = `Rejected at "${gate.spec.label ?? params.stepId}"${gate.comment ? `: ${gate.comment}` : ''}.`;
 
     const state = live.get(record.id);
@@ -300,6 +314,8 @@ export function createRuns({ context, entry, pipelineIds, onStateChange, now = D
     }));
   }
 
+  runsInternals.set(context, { decide });
+
   return {
     latest: history.latest,
     isActive: (pipelineId: string) => [...history.runsOf(pipelineId).values()].some(isActive),
@@ -310,7 +326,7 @@ export function createRuns({ context, entry, pipelineIds, onStateChange, now = D
       'runs.list': list,
       'runs.get': ({ runId }: { runId: string }) => info(history.findRun(runId)),
       'runs.answer': answer,
-      'runs.decide': decide,
+      'runs.decide': (params: DecideParams) => decide(params),
       'runs.feedback': feedback,
       'runs.undo': undo,
       'runs.estimate': estimate,

@@ -19,6 +19,8 @@ export interface CallFacts {
   parameters: InputField[];
   /** The key names the pipeline declares (`keys:`). */
   keys: readonly string[];
+  /** The hosts the pipeline declares (`domains:`), such as `api.example.com`, `*.example.com` or `localhost:8080`. */
+  domains: readonly string[];
   /** Scripts `runs.script` may run: files under `scripts/` and `bin/`, relative, with forward slashes. */
   scripts: readonly string[];
   /** This pipeline's run ids. */
@@ -76,7 +78,7 @@ function pipelineProblem(facts: CallFacts, method: SdkMethodName, params: Record
     case 'parameters.save':
       return parameterProblem(facts.parameters, params);
     case 'net.fetch':
-      return fetchProblem(facts.keys, params);
+      return fetchProblem(facts, params);
     default:
       return null;
   }
@@ -100,11 +102,24 @@ function parameterProblem(fields: InputField[], params: Record<string, unknown>)
   return null;
 }
 
-function fetchProblem(keys: readonly string[], params: Record<string, unknown>): string | null {
+function fetchProblem({ keys, domains }: CallFacts, params: Record<string, unknown>): string | null {
   const url = new URL(params['url'] as string);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'only http and https URLs can be fetched.';
   const keyHeaders = (params['keyHeaders'] as Array<{ key: string }> | undefined) ?? [];
   const undeclared = keyHeaders.filter((header) => !keys.includes(header.key)).map((header) => header.key);
   if (undeclared.length > 0) return `${[...new Set(undeclared)].join(', ')} ${undeclared.length === 1 ? "isn't a key" : "aren't keys"} this pipeline declares.`;
+  // A key goes only to a host the pipeline declares; a request without keys may go anywhere.
+  if (keyHeaders.length > 0 && !domains.some((domain) => hostMatches(domain, url))) {
+    return `keys are sent only to the pipeline's own domains, and ${url.host} isn't one. Declare it under domains: in pipeline.yaml.`;
+  }
   return null;
+}
+
+/** `api.example.com` matches that host, `*.example.com` any host under example.com; a declared port must match too. */
+export function hostMatches(domain: string, url: URL): boolean {
+  const [name = '', port] = domain.toLowerCase().split(':');
+  const host = url.hostname.toLowerCase();
+  const urlPort = url.port || (url.protocol === 'https:' ? '443' : '80');
+  if (port !== undefined && port !== urlPort) return false;
+  return name.startsWith('*.') ? host.endsWith(name.slice(1)) && host.length > name.length - 1 : host === name;
 }

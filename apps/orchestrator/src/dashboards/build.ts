@@ -5,7 +5,8 @@ import { DASHBOARD_DIR } from '@dashagent/pipeline';
 import type { BuildProblem, DashboardInfo, EditJob } from '@dashagent/types';
 import { z } from 'zod';
 import { writeJsonAtomic } from '../runs/files';
-import { CODE_FILE, DASHBOARD_ENTRY, classWarnings, importProblems, type SourceFile } from './build-check';
+import { CODE_FILE, DASHBOARD_ENTRY, classWarnings, type SourceFile } from './build-check';
+import { esbuildCompiler, shippedClasses, stopCompiler } from './compile';
 
 /**
  * Building a pipeline's `dashboard/` into one script (M5 "Building and serving"). Builds are cached by a hash of the
@@ -28,21 +29,8 @@ export interface Compiler {
   compile(input: { folder: string; entry: string; files: SourceFile[] }): Promise<BuildResult>;
 }
 
-// TODO(M5 task 5, waiting for the spike's pick in m5/frame.md question 4): the real compiler (esbuild-wasm, native
-// esbuild or rolldown) goes here, with an onResolve hook that refuses imports outside ALLOWED_IMPORTS and dashboard/,
-// and the runtime's modules marked external (or mapped to the runtime's globals, per the spike).
-export const NO_COMPILER: Compiler = {
-  id: 'none',
-  compile: async () => ({
-    ok: false,
-    script: null,
-    problems: [{ file: DASHBOARD_ENTRY, line: null, message: "This build of the app can't compile dashboards yet." }],
-    warnings: [],
-  }),
-};
-
 /** Bumped when the checks change, so cached results are rebuilt. */
-const CHECKS_VERSION = '1';
+const CHECKS_VERSION = '2';
 const MAX_FILES = 400;
 const MAX_BYTES = 10_000_000;
 /** Cached builds kept per pipeline, besides the last good one. */
@@ -92,8 +80,6 @@ async function buildSources(folder: string, sources: Sources, compiler: Compiler
   if (!sources.files.some((file) => file.path === DASHBOARD_ENTRY)) {
     return fail([{ file: DASHBOARD_ENTRY, line: null, message: 'The entry file dashboard/App.tsx is missing. It default-exports the dashboard.' }]);
   }
-  const refused = importProblems(sources.files);
-  if (refused.length > 0) return fail(refused);
   let result: BuildResult;
   try {
     result = await compiler.compile({ folder, entry: DASHBOARD_ENTRY, files: sources.files });
@@ -104,7 +90,7 @@ async function buildSources(folder: string, sources: Sources, compiler: Compiler
 }
 
 /** Builds a pipeline's dashboard once, without the cache. Null sources (no `dashboard/`) fail. */
-export async function buildDashboard(folder: string, compiler: Compiler = NO_COMPILER, classes: ReadonlySet<string> | null = null): Promise<BuildResult> {
+export async function buildDashboard(folder: string, compiler: Compiler = esbuildCompiler, classes: ReadonlySet<string> | null = shippedClasses()): Promise<BuildResult> {
   const sources = readSources(folder, compiler.id);
   if (!sources) return { ok: false, script: null, problems: [{ file: DASHBOARD_DIR, line: null, message: 'This pipeline has no dashboard/ folder.' }], warnings: [] };
   return buildSources(folder, sources, compiler, classes);
@@ -141,7 +127,7 @@ export interface BuildsOptions {
   /** Sends `dashboards.changed`. */
   emit(info: DashboardInfo): void;
   compiler?: Compiler;
-  /** The kit's utility classes, for the class warning; null skips it. */
+  /** The kit's utility classes, for the class warning (default: the shipped `classes.json`); null skips it. */
   classes?: ReadonlySet<string> | null;
   /** The pipeline's edit job, from the edit jobs (task 6). */
   job?: (pipelineId: string) => EditJob | null;
@@ -149,7 +135,7 @@ export interface BuildsOptions {
   now?: () => number;
 }
 
-export function createBuilds({ dataDir, emit, compiler = NO_COMPILER, classes = null, job = () => null, debounceMs = 300, now = Date.now }: BuildsOptions) {
+export function createBuilds({ dataDir, emit, compiler = esbuildCompiler, classes = shippedClasses(), job = () => null, debounceMs = 300, now = Date.now }: BuildsOptions) {
   const states = new Map<string, State>();
   const dir = (pipelineId: string) => join(dataDir, 'dashboards', pipelineId);
   const goodFile = (pipelineId: string) => join(dir(pipelineId), 'good.json');
@@ -310,6 +296,7 @@ export function createBuilds({ dataDir, emit, compiler = NO_COMPILER, classes = 
     async closeAll(): Promise<void> {
       for (const state of states.values()) stopWatching(state);
       await Promise.allSettled([...states.values()].map((state) => state.building));
+      stopCompiler();
     },
   };
 }

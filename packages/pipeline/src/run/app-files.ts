@@ -96,3 +96,11 @@ export function appFileSections(files: AppFiles | undefined, parameters: InputFi
   }
   return sections;
 }
+
+/** `pipeline.yaml`'s text with its `parameters:` replaced (removed when there are none); comments and the rest stay. */
+export function withManifestParameters(text: string, parameters: Record<string, unknown>): string {
+  const doc = parseDocument(text);
+  if (Object.keys(parameters).length > 0) doc.set('parameters', parameters);
+  else doc.delete('parameters');
+  return doc.toString();
+}

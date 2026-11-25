@@ -87,14 +87,18 @@ export function listFiles(folder: string, glob?: string): DashboardFile[] {
   return files.sort((a, b) => b.modifiedAt - a.modifiedAt || (a.path < b.path ? -1 : 1));
 }
 
-/** A text file as UTF-8, cut at `DASHBOARD_FILE_LIMIT` bytes. */
-export async function readText(folder: string, path: string): Promise<{ path: string; text: string; truncated: boolean; size: number }> {
+/** A text file as UTF-8, cut at `maxBytes` (a preview), and never past `DASHBOARD_FILE_LIMIT` bytes. */
+export async function readText(
+  folder: string,
+  path: string,
+  maxBytes: number = DASHBOARD_FILE_LIMIT,
+): Promise<{ path: string; text: string; truncated: boolean; size: number }> {
   const full = existingPath(folder, path);
   const stats = statSync(full);
   if (!stats.isFile()) throw new Error(`"${path}" isn't a file.`);
   const handle = await open(full, 'r');
   try {
-    const length = Math.min(stats.size, DASHBOARD_FILE_LIMIT);
+    const length = Math.min(stats.size, maxBytes, DASHBOARD_FILE_LIMIT);
     const buffer = Buffer.alloc(length);
     const { bytesRead } = await handle.read(buffer, 0, length, 0);
     return { path, text: buffer.subarray(0, bytesRead).toString('utf8').replace(/^﻿/, ''), truncated: stats.size > length, size: stats.size };

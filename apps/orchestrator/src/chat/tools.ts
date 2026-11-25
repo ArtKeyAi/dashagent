@@ -2,6 +2,8 @@ import {
   KeyName,
   orchestratorApi,
   type AgentInfo,
+  type DashboardInfo,
+  type EditJob,
   type ImportInfo,
   type MethodName,
   type OrchestratorApi,
@@ -66,6 +68,22 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   { method: 'pipelines.parameters', description: "Reads a pipeline's parameters: the fields from pipeline.yaml and their values from preferences.md." },
   { method: 'pipelines.changes', description: "Lists the app's edits to a pipeline (Create, dashboard changes, parameter saves), newest first, with which one can be undone." },
   { method: 'pipelines.undoChange', description: "Undoes a pipeline's latest change that isn't undone yet. The user confirms it in the chat first." },
+  {
+    method: 'pipelines.create',
+    description:
+      "\"Create pipeline\": gives the pipeline its own dashboard, its parameters, rules.md and preferences.md, as one change that can be undone. An agent tailors the dashboard on a copy and the app checks it. Answers when it's done, or after about 100 s with \"still working\" (then call dashboards_get).",
+  },
+  {
+    method: 'dashboards.change',
+    description:
+      'Makes a change the user asked for to the pipeline (its dashboard, scripts, steps or instructions), for example "add a page that tracks backlinks". An agent works on a copy; the app checks it and records one change that can be undone. Answers when done, or after about 100 s with "still working" (then call dashboards_get).',
+  },
+  {
+    method: 'pipelines.setParameters',
+    description:
+      "Saves new parameter values (see pipelines_parameters). An agent then updates whatever files need it, as one change that can be undone. Answers when done, or after about 100 s with \"still working\" (then call dashboards_get).",
+  },
+  { method: 'dashboards.get', description: "Reads a pipeline's dashboard: none, building, ready or failed, its build problems, and the edit job running or just finished." },
   { method: 'activity.list', description: 'Lists the agents working right now (steps, coordinators, chats, tests).' },
   {
     method: 'imports.start',
@@ -93,6 +111,22 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
 
 /** How long imports_start and imports_update wait for a review, a choice or a failure before answering "still importing". */
 export const IMPORT_WAIT_MS = 100_000;
+/** How long the edit job tools wait for the job to end before answering "still working". */
+export const EDIT_WAIT_MS = 100_000;
+const EDIT_METHODS = new Set<Method>(['pipelines.create', 'dashboards.change', 'pipelines.setParameters']);
+
+/** Waits for an edit job to end, up to `waitMs`, and answers with it. */
+async function waitForEdit(call: Call, job: EditJob, waitMs: number): Promise<unknown> {
+  const deadline = Date.now() + waitMs;
+  let current: EditJob = job;
+  while (current.status === 'working' && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, Math.min(1000, Math.max(0, deadline - Date.now()))));
+    const info = (await call('dashboards.get', { pipelineId: job.pipelineId })) as DashboardInfo;
+    if (info.job?.id === job.id) current = info.job;
+  }
+  const view = { ...current, progress: current.progress.slice(-5) };
+  return current.status === 'working' ? { job: view, message: 'Still working. Call dashboards_get with this pipelineId to follow it.' } : { job: view };
+}
 const SETTLED = new Set(['choosing', 'ready', 'failed', 'upToDate', 'accepted', 'discarded']);
 
 /** A deleting action or a safety change: the user clicks Confirm in the chat before the app runs it. */
@@ -282,6 +316,8 @@ export interface ChatToolHooks {
   runStarted(runId: string): void;
   /** Tests: how long an import tool waits. */
   importWaitMs?: number;
+  /** Tests: how long an edit job tool waits. */
+  editWaitMs?: number;
 }
 
 export const CONFIRM_REPLY = 'Asked the user to confirm in the chat; nothing happens until they click Confirm. You will get a note with the outcome.';
@@ -304,6 +340,7 @@ export function chatTools(hooks: ChatToolHooks): BridgeTool[] {
     const result = await hooks.call(method, params);
     if (method === 'runs.start' || method === 'runs.task' || method === 'runs.script') hooks.runStarted((result as { id: string }).id);
     if (method === 'imports.start' || method === 'imports.update') return waitForImport(hooks.call, result as ImportInfo, hooks.importWaitMs ?? IMPORT_WAIT_MS);
+    if (EDIT_METHODS.has(method)) return waitForEdit(hooks.call, result as EditJob, hooks.editWaitMs ?? EDIT_WAIT_MS);
     return forChat(method, result);
   });
   const keysSet: BridgeTool = {
