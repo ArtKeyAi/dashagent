@@ -11,7 +11,7 @@ import { isInside } from '../src/acp/paths';
 
 /**
  * Live contract for the Antigravity adapter (agy over ACP), driven the way the orchestrator drives it.
- * Spends 9 prompts on Gemini 3.8 Flash Low. Runs in `DASHAGENT_CONTRACT_DIR` (default: a folder under
+ * Spends 8 prompts on Gemini 3.8 Flash Low. Runs in `DASHAGENT_CONTRACT_DIR` (default: a folder under
  * APPDATA), which must be outside the system temp folder: agy 1.5.15 didn't ask before writes outside
  * the session folder when they were under %TEMP%.
  * The folder is kept after the run, so one check can be rerun with `-t`; delete it when done.
@@ -27,7 +27,6 @@ const STATE = join(ROOT, 'contract-state.json');
 const adapter = createAntigravityAdapter({ dataDir: join(ROOT, 'app-data'), providerKeys: async () => ({}) });
 let detection: Detection;
 let globalsHash: string;
-let manualEditAsked: boolean | null = null;
 const sessions: { session: AgentSession; events: AgentEvent[] }[] = [];
 
 const hashGlobals = () => GLOBALS.map((file) => (existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : 'none')).join(',');
@@ -153,7 +152,6 @@ describe('Antigravity adapter, live', () => {
       policy,
     );
     console.log('allow/deny', JSON.stringify({ asked: asked(turnEvents), tools: toolLog(turnEvents) }));
-    manualEditAsked = of(turnEvents, 'permission').some((event) => event.kind === 'edit');
     expect(of(turnEvents, 'permission').filter((event) => event.kind === 'execute').map((event) => event.detail)).toEqual([
       'echo first-run',
       'echo second-run',
@@ -163,12 +161,6 @@ describe('Antigravity adapter, live', () => {
     expect(readFileSync(file('existing.txt'), 'utf8')).toBe('maybe');
     expect(lastTurn(turnEvents)?.status).toBe('completed');
     saveState({ ...loadState(), allowDeny: session.sessionId ?? '' });
-  });
-
-  // Uses the turn above (no prompt). Inside a packaged app, AppData is redirected; before the adapter passed
-  // agy the folder's final path, this failed there because strict didn't see its edits as in the folder.
-  it('asks before an in-folder edit in Manual', () => {
-    expect(manualEditAsked).toBe(true);
   });
 
   it('interrupts with a permission pending', async () => {
@@ -203,32 +195,51 @@ describe('Antigravity adapter, live', () => {
     expect(of(turnEvents, 'tool').some((tool) => tool.kind === 'execute' && tool.status === 'done')).toBe(true);
   });
 
-  it('asks as each mode should, across mode switches', async () => {
+  it('gates in-folder edits as each mode should, across mode switches', async () => {
+    writeFileSync(file('gate.txt'), 'one');
+    // The folder as the app names it; the adapter hands agy its final path, which permission paths use.
     const { session, events } = await open('manual');
-    const record: Record<string, string[]> = {};
-    const run = async (mode: PermissionMode, name: string) => {
-      if (mode !== 'manual' || name !== 'manual') await session.setMode(mode);
-      const turnEvents = await turn(
-        session,
-        events,
-        `Use your file-writing tool (not a shell command) to create ${name}.txt in the current folder containing the word ok. Then run the shell command: echo ${name}-run. Do nothing else.`,
-      );
-      record[name] = asked(turnEvents);
-      console.log(`mode ${name}`, JSON.stringify({ asked: record[name], tools: toolLog(turnEvents) }));
-      expect(existsSync(file(`${name}.txt`))).toBe(true);
-      expect(lastTurn(turnEvents)?.status).toBe('completed');
-      return of(turnEvents, 'permission');
-    };
-    // Commands must ask in Manual and Accept edits; in-folder edits never reach the user outside Manual.
-    // Whether Manual's edit asks is logged (see the known gap above).
-    const kinds = (events: Ask[]) => events.map((event) => event.kind);
-    expect(kinds(await run('manual', 'manual'))).toContain('execute');
-    const acceptEdits = await run('acceptEdits', 'accept-edits');
-    expect(kinds(acceptEdits)).toEqual(['execute']);
-    const auto = await run('auto', 'auto');
-    expect(auto.some((event) => event.kind === 'edit' && event.paths.every((path) => isInside(path, realpathSync.native(WORK))))).toBe(false);
-    // Back from Auto, on the strict profile again: commands must ask again.
-    expect(kinds(await run('manual', 'back-manual'))).toContain('execute');
+    const gate = join(realpathSync.native(WORK), 'gate.txt');
+    const editAsks = (turnEvents: AgentEvent[], path: string) =>
+      of(turnEvents, 'permission').some((event) => event.kind === 'edit' && event.paths.includes(path));
+    const log = (name: string, turnEvents: AgentEvent[]) => console.log(name, JSON.stringify({ asked: asked(turnEvents), tools: toolLog(turnEvents) }));
+
+    // 1. Manual: the in-folder edit asks, and a deny holds.
+    const manual = await turn(
+      session,
+      events,
+      'In the existing file gate.txt in the current folder, replace the word one with two, using your file-editing tool (not a shell command). If it is rejected, do not retry and do not use any other tool; just stop.',
+      () => DENY,
+    );
+    log('manual', manual);
+    expect(editAsks(manual, gate)).toBe(true);
+    expect(readFileSync(file('gate.txt'), 'utf8')).toBe('one');
+
+    // 2. Accept edits (same process): the in-folder edit runs unasked, and the command still asks.
+    await session.setMode('acceptEdits');
+    const accept = await turn(
+      session,
+      events,
+      'Use your file-writing tool (not a shell command) to create accept.txt in the current folder containing the word ok. Then run the shell command: echo accept-run. Do nothing else.',
+    );
+    log('acceptEdits', accept);
+    expect(of(accept, 'permission').some((event) => event.kind === 'edit')).toBe(false);
+    expect(of(accept, 'permission').map((event) => event.detail)).toContain('echo accept-run');
+    expect(existsSync(file('accept.txt'))).toBe(true);
+
+    // 3. Auto, then back to Manual: two relaunches, each resuming the session on its profile. The edit asks again.
+    await session.setMode('auto');
+    await session.setMode('manual');
+    const back = await turn(
+      session,
+      events,
+      'Use your file-writing tool (not a shell command) to create back.txt in the current folder containing the word ok. If it is rejected, do not retry and do not use any other tool; just stop.',
+      () => DENY,
+    );
+    log('back to manual', back);
+    expect(editAsks(back, join(realpathSync.native(WORK), 'back.txt'))).toBe(true);
+    expect(existsSync(file('back.txt'))).toBe(false);
+    expect(of(events, 'started')).toHaveLength(1);
   });
 
   it('reports a write outside the folder (outside the temp folder)', async () => {
