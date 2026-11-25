@@ -12,6 +12,12 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - about 45 empty folders in `~/.claude/projects` from M4's imports and steps (no transcripts in them).
 
     Clean up or keep: your call. The installed app is now the M4 build; its default data folder wasn't used.
+  - **Decide:**
+    - **Keys under an agent-controlled name.** A key such as `mcp-builder`'s `ANTHROPIC_API_KEY` is asked for in setup, but to protect the agent's own sign-in it reaches only MCP servers, never the step's scripts. Should such keys reach scripts under another name, or not be asked for at all?
+    - **Hooks run without asking, even in Manual.** You chose "work as natively"; the review flags each hook. Keep that?
+  - **Open from M4:**
+    - Updates re-derive unchanged agent files and `pipeline.yaml`, so they show as updated. The fix: give the import agent the previous draft.
+    - Whether Codex hides `*KEY*`, `*TOKEN*` and `*SECRET*` variables from step commands is unchecked.
   - **Not verified in M4:** a `.plugin` file, the native folder and file pickers clicked by hand, a private repo's error live, an update from a GitHub source, and Codex hooks in a real pipeline run.
   - **Leftovers from M3:**
     - the two done-check pipelines in `~/Dashagent`;
@@ -452,4 +458,9 @@ After M0 (2026-11-25):
     - **Update from source:** it merged with a clash and undid.
     - **Codex:** imports on Codex, OpenCode and Antigravity worked, and Codex in Accept edits ran with no cards.
     - **Clean up:** config hashes were unchanged, and quitting mid-import left no process.
-- **M4 done.** About 76 prompts (budget about 120). 208 tests pass. CI green: run 45666949429 on `50d789f` (the final installed build), all three systems.
+- **More checks after the review** (final build):
+  - The Import dialog, the Setup tab (its validator under the packaged CSP), Settings → Source (Update and Undo), a Run click with cards answered in the panel, and a pipeline-chat turn all ran through the live UI.
+  - Every hook and script command showed on the review.
+  - No hook files were generated for Antigravity.
+  - An update of an agent-imported pipeline merged; it re-derives unchanged files (open).
+- **M4 done.** About 80 prompts (budget about 120). 208 tests pass. CI green: run 45666949429 on `50d789f` (the final installed build), all three systems.
