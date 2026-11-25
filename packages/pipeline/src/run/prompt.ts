@@ -1,4 +1,4 @@
-import type { InputField, InputValues } from '@dashagent/types';
+import type { InputField, InputValue, InputValues, SkillInfo } from '@dashagent/types';
 import type { AgentFile, Pipeline, PipelineStep } from '../load';
 
 /**
@@ -36,8 +36,10 @@ export function stepPrompt(options: {
   earlier: EarlierStep[];
   /** Extra instructions from the coordinator. */
   extra?: string | null;
+  /** The pipeline's setup answers. */
+  setup?: InputValues;
 }): string {
-  const { pipeline, runner, step, agent, position, inputs, fields, earlier, extra } = options;
+  const { pipeline, runner, step, agent, position, inputs, fields, earlier, extra, setup = {} } = options;
   const where = position ? `step ${position.index} of ${position.total}, "${step.id}"` : `the step "${step.id}"`;
   const sections = [
     `You are running ${where} of the pipeline "${pipeline.name}". Work only inside the current folder.`,
@@ -45,6 +47,7 @@ export function stepPrompt(options: {
   if (pipeline.rules && !rulesAreCoordinator(pipeline, runner)) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
   sections.push(`## Your instructions\n\n${agent.body}`);
   if (extra?.trim()) sections.push(`## From the coordinator\n\n${extra.trim()}`);
+  sections.push(...pipelineSections(pipeline, setup));
   sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
   if (earlier.length > 0) sections.push(`## Earlier steps\n\n${formatEarlier(earlier)}`);
   const outputs = step.outputs.length > 0 ? `Write these files: ${step.outputs.join(', ')}.\n` : '';
@@ -58,8 +61,10 @@ export function coordinatorPrompt(options: {
   fields: InputField[];
   /** Steps already done in this run (a resumed run): the coordinator must not run them again. */
   done: EarlierStep[];
+  /** The pipeline's setup answers. */
+  setup?: InputValues;
 }): string {
-  const { pipeline, inputs, fields, done } = options;
+  const { pipeline, inputs, fields, done, setup = {} } = options;
   const lead = pipeline.coordinator ? pipeline.agents.find((agent) => agent.name === pipeline.coordinator) : null;
   const sections = [`You coordinate the pipeline "${pipeline.name}". Work only inside the current folder.`];
   if (lead) {
@@ -89,6 +94,7 @@ export function coordinatorPrompt(options: {
       'A tool may answer that it is still running or still waiting (for a step, or for the user). Then call it again with the same arguments, and keep doing so until it gives a result. A step that already ran returns its saved result; to run it once more, pass `again: true`.',
     ].join('\n'),
   );
+  sections.push(...pipelineSections(pipeline, setup));
   sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
   if (done.length > 0) {
     sections.push(`## Already done in this run\n\n${formatEarlier(done)}\n\nDon't run these steps again.`);
@@ -97,13 +103,36 @@ export function coordinatorPrompt(options: {
   return sections.join('\n\n');
 }
 
-function formatInputs(fields: InputField[], inputs: InputValues): string {
-  const lines = Object.entries(inputs).map(([id, value]) => {
-    const title = fields.find((field) => field.id === id)?.title ?? id;
-    const text = typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value);
-    return text.includes('\n') ? `- ${title}:\n${indent(text)}` : `- ${title}: ${text}`;
+/** The skills index. Every agent reads a skill's file itself, so all of them get skills the same way. Null when there are none. */
+export function skillsSection(skills: SkillInfo[]): string | null {
+  if (skills.length === 0) return null;
+  const lines = skills.map((skill) => `- ${skill.name}${skill.description ? `: ${skill.description}` : ''} (${skill.path})`);
+  return `## Skills\n\nRead a skill's SKILL.md when the work needs it.\n\n${lines.join('\n')}`;
+}
+
+/** The pipeline's setup answers (asked once, at onboarding), with defaults filled in. Null when there are none. */
+export function setupSection(fields: InputField[], values: InputValues): string | null {
+  const lines = fields.flatMap((field) => {
+    const value = values[field.id] ?? field.default;
+    return value === null || value === undefined || value === '' ? [] : [formatValue(field.title, value)];
   });
+  return lines.length > 0 ? `## Setup\n\n${lines.join('\n')}` : null;
+}
+
+function pipelineSections(pipeline: Pipeline, setup: InputValues): string[] {
+  return [skillsSection(pipeline.declares.skills), setupSection(pipeline.declares.setup, setup)].filter(
+    (section): section is string => section !== null,
+  );
+}
+
+function formatInputs(fields: InputField[], inputs: InputValues): string {
+  const lines = Object.entries(inputs).map(([id, value]) => formatValue(fields.find((field) => field.id === id)?.title ?? id, value));
   return lines.length > 0 ? lines.join('\n') : 'None.';
+}
+
+function formatValue(title: string, value: InputValue): string {
+  const text = typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value);
+  return text.includes('\n') ? `- ${title}:\n${indent(text)}` : `- ${title}: ${text}`;
 }
 
 function formatEarlier(steps: EarlierStep[]): string {

@@ -1,6 +1,7 @@
 import { coordinatorPrompt, firstMissing, loadPipeline, type GateRecord, type Pipeline, type RunRecord } from '@dashagent/pipeline';
 import { allowBridgeTools, isBridgeTool } from '../bridge';
 import type { Checkpoints } from '../pipelines/checkpoints';
+import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import { coordinatorTools } from './coordinator';
 import { waitForGate } from './gates';
@@ -99,6 +100,7 @@ async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, pip
   });
 
   const access = (await kit.context.bridge()).open({ label: `run:${record.id}`, tools });
+  const setup = readSetup(kit.dataDir, record.pipelineId);
   try {
     const turn = await runSession(kit, {
       record,
@@ -107,12 +109,15 @@ async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, pip
       agentId,
       detection,
       folder: item.folder,
+      declares: pipeline.declares,
+      setup,
       model: tierModel(registry, agentId, lead?.tier ?? 'standard'),
       mcpServers: [access.launch],
       prompt: coordinatorPrompt({
         pipeline,
         inputs: record.inputs,
         fields: pipeline.inputs,
+        setup: setup.values,
         done: record.plan.flatMap((planned) => {
           const result = kit.history.resultsOf(record).get(planned.id);
           return result?.ok ? [{ id: planned.id, ok: true, summary: result.summary, outputs: result.outputs }] : [];

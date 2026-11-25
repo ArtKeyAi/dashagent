@@ -1,13 +1,14 @@
-import type { PipelineDetail } from '@dashagent/types';
+import { setupSection, skillsSection } from '@dashagent/pipeline';
+import type { InputValues, PipelineDetail } from '@dashagent/types';
 
 /** What the chat tells its agent besides the user's words. */
 
-/** The first prompt of a fresh session starts with this. It isn't stored as the user's text. */
-export function preamble(pipeline: Pick<PipelineDetail, 'id' | 'name' | 'folder'> | null): string {
+/** The first prompt of a fresh session starts with this; a pipeline's chat also gets its skills and setup. It isn't stored as the user's text. */
+export function preamble(pipeline: Pick<PipelineDetail, 'id' | 'name' | 'folder' | 'declares'> | null, setup: InputValues = {}): string {
   const where = pipeline
     ? `You are the chat of the pipeline "${pipeline.name}" (id ${pipeline.id}) inside Dashagent, a desktop app that runs pipelines on the user's own agents. Your working folder is the pipeline's folder: ${pipeline.folder}`
     : "You are the app chat inside Dashagent, a desktop app that runs pipelines on the user's own agents. You help with the whole app: agents, keys, MCP servers, pipelines and runs.";
-  return [
+  const lines = [
     '[Dashagent]',
     where,
     '- For anything the app does, use the tools of the "dashagent" MCP server.',
@@ -16,7 +17,10 @@ export function preamble(pipeline: Pick<PipelineDetail, 'id' | 'name' | 'folder'
     "- Deleting actions and changes to a pipeline's mode or always-ask show the user a confirm card; nothing happens until they click Confirm.",
     '- Notes that start with [App note] come from the app, not the user.',
     '- Keep replies short.',
-  ].join('\n');
+  ];
+  const declares = pipeline?.declares;
+  const sections = declares ? [skillsSection(declares.skills), setupSection(declares.setup, setup)] : [];
+  return [lines.join('\n'), ...sections.filter((section): section is string => section !== null)].join('\n\n');
 }
 
 /** The user's message, after the preamble (fresh sessions) and the notes the agent hasn't seen. */

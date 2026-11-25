@@ -152,4 +152,33 @@ describe('prompts', () => {
     });
     expect(step).not.toContain('You coordinate');
   });
+
+  it('lists the skills and the setup answers, and leaves both out when there are none', async () => {
+    const loaded = await loadPipeline(join(examples, 'sample'));
+    if (!loaded.ok) throw new Error('example failed to load');
+    const plain = loaded.pipeline;
+    const pipeline = {
+      ...plain,
+      declares: {
+        ...plain.declares,
+        skills: [{ name: 'tone', description: 'How notes should sound.', path: 'skills/tone/SKILL.md' }],
+        setup: [
+          { id: 'brand', type: 'text' as const, title: 'Brand name', description: null, required: true, default: null, options: [] },
+          { id: 'tone', type: 'choice' as const, title: 'Tone', description: null, required: false, default: 'Friendly', options: ['Formal', 'Friendly'] },
+          { id: 'extra', type: 'text' as const, title: 'Extra', description: null, required: false, default: null, options: [] },
+        ],
+      },
+    };
+    const step = plain.steps[0]!;
+    const options = { runner: 'steps' as const, step, agent: plain.agents.find((agent) => agent.name === step.agent)!, position: null, inputs: {}, fields: [], earlier: [] };
+
+    const prompt = stepPrompt({ ...options, pipeline, setup: { brand: 'Acme' } });
+    expect(prompt).toContain("## Skills\n\nRead a skill's SKILL.md when the work needs it.\n\n- tone: How notes should sound. (skills/tone/SKILL.md)");
+    expect(prompt).toContain('## Setup\n\n- Brand name: Acme\n- Tone: Friendly\n\n## Inputs');
+    expect(coordinatorPrompt({ pipeline, inputs: {}, fields: [], done: [], setup: { brand: 'Acme' } })).toContain('- Brand name: Acme');
+
+    const bare = stepPrompt({ ...options, pipeline: plain });
+    expect(bare).not.toContain('## Skills');
+    expect(bare).not.toContain('## Setup');
+  });
 });

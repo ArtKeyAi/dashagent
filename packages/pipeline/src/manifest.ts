@@ -67,8 +67,30 @@ const ManifestStep = z.strictObject({
   locks: z.array(LockName).optional(),
 });
 
+/** Variables the system and the app set themselves. A key can't take their name. */
+const SYSTEM_ENV = new Set([
+  'PATH', 'PATHEXT', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'SYSTEMROOT', 'WINDIR', 'COMSPEC',
+  'TEMP', 'TMP', 'TMPDIR', 'SHELL', 'PWD', 'USER', 'USERNAME', 'LANG', 'NODE_OPTIONS', 'NODE_PATH',
+]);
+
+/**
+ * Variables an agent CLI reads for its own sign-in, provider or behaviour. A key with such a name still reaches the
+ * pipeline's MCP servers, but never the agent's process, where it would change how the agent signs in.
+ */
+export function agentControlled(name: string): boolean {
+  const upper = name.toUpperCase();
+  return (
+    /^(ANTHROPIC|CLAUDE|CLAUDECODE|CODEX|OPENCODE|GEMINI|AGY|DASHAGENT|OPENAI|OPENROUTER|ZHIPU|GOOGLE_GENAI|GOOGLE_CLOUD)(_|$)/.test(upper) ||
+    upper === 'GOOGLE_API_KEY' ||
+    upper.startsWith('XDG_')
+  );
+}
+
 /** An environment variable name, as steps receive the key. */
-export const EnvName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/, 'Use letters, digits and _, not starting with a digit.');
+export const EnvName = z
+  .string()
+  .regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/, 'Use letters, digits and _, not starting with a digit.')
+  .refine((name) => !SYSTEM_ENV.has(name.toUpperCase()), 'The system uses this name; give the key another one.');
 
 const ManifestKey = z.strictObject({
   title: z.string().min(1).max(100).optional(),

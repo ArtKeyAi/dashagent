@@ -3,7 +3,9 @@ import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentSession, Detection, McpLaunch } from '@dashagent/agents';
 import { gateCheck, parseResultLine, stepPrompt, stepVersion, type Pipeline, type PipelineStep, type RunRecord, type StepResult } from '@dashagent/pipeline';
-import type { AgentEvent, AgentId } from '@dashagent/types';
+import type { AgentEvent, AgentId, PipelineDeclares } from '@dashagent/types';
+import { pipelineLaunch } from '../pipelines/launch';
+import { readSetup, type SetupFile } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import type { StepOutcome } from './coordinator';
 import { removeResult, saveResult } from './files';
@@ -90,6 +92,7 @@ export async function runStep(
 
     const done = history.resultsOf(record);
     const at = record.plan.findIndex((planned) => planned.id === step.id);
+    const setup = readSetup(dataDir, record.pipelineId);
     const turn = await runSession(kit, {
       record,
       state,
@@ -97,6 +100,8 @@ export async function runStep(
       agentId,
       detection,
       folder: item.folder,
+      declares: pipeline.declares,
+      setup,
       model,
       prompt: stepPrompt({
         pipeline,
@@ -107,6 +112,7 @@ export async function runStep(
         inputs: record.inputs,
         fields: pipeline.inputs,
         extra,
+        setup: setup.values,
         earlier: record.plan.slice(0, at === -1 ? record.plan.length : at).flatMap((planned) => {
           const result = done.get(planned.id);
           return result ? [{ id: planned.id, ok: result.ok, summary: result.summary, outputs: result.outputs }] : [];
@@ -158,27 +164,41 @@ export async function runSession(
     agentId: AgentId;
     detection: Detection;
     folder: string;
+    /** What the pipeline passes to every session: keys, MCP servers, `bin/`. */
+    declares: PipelineDeclares;
+    setup: SetupFile;
     model: string | null;
     prompt: string;
     label: string;
     kind: 'step' | 'coordinator';
+    /** The session's own servers (the coordinator's bridge), before the pipeline's. */
     mcpServers?: McpLaunch[];
     /** The bridge's own tools: their permission prompts are answered elsewhere, never shown. */
     isOwnTool?: (toolName: string) => boolean;
     onSession?: (session: AgentSession) => () => void;
   },
 ): Promise<Turn> {
-  const { record, state, stepId, agentId, detection, folder, model, prompt, label, kind, mcpServers, isOwnTool, onSession } = options;
+  const { record, state, stepId, agentId, detection, folder, declares, setup, model, prompt, label, kind, isOwnTool, onSession } = options;
   const { context } = kit;
   const { signal } = state.abort;
   const turn: Turn = { text: '', reportedModel: null, usage: { inputTokens: null, outputTokens: null, costUsd: null }, turnEnd: null, failure: null };
 
+  const cwd = realpathSync.native(folder);
+  // Key values are read here and go only into the agent's environment.
+  const { launch, problems } = await pipelineLaunch({ folder: cwd, declares, setup, keychain: context.keychain });
+  if (problems.length > 0) {
+    turn.failure = `${kind === 'step' ? 'The step' : 'The coordinator'} can't start: ${problems.join(' ')}`;
+    return turn;
+  }
+  const mcpServers = [...(options.mcpServers ?? []), ...launch.mcpServers];
+  // Hooks seam: `launch.hooks` goes to the adapter once the runtime spike (M4 task 3) settles how each agent runs them.
   const session = await context.registry.adapter(agentId).start(detection, {
-    cwd: realpathSync.native(folder),
+    cwd,
     mode: record.mode,
     model,
     persist: false,
-    ...(mcpServers ? { mcpServers } : {}),
+    ...(Object.keys(launch.env).length > 0 ? { env: launch.env } : {}),
+    ...(mcpServers.length > 0 ? { mcpServers } : {}),
   });
   const working = context.activity.start({ kind, agentId, pipelineId: record.pipelineId, label });
   const closeOnStop = () => void session.close().catch(() => {});

@@ -2,6 +2,7 @@ import { checkInputs, defaultRunner, loadPipeline, runFlags, type RunRecord } fr
 import type { AgentId, FeedbackVerdict, InputValues, RequestAnswer, RunInfo, StepEstimate } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import { UndoConflictError } from '../pipelines/checkpoints';
+import { missingSetup, readSetup } from '../pipelines/setup';
 import { shortId, type PipelineEntry } from '../pipelines/store';
 import { saveRun } from './files';
 import { createHistory } from './history';
@@ -75,6 +76,9 @@ export function createRuns({ context, entry, pipelineIds, onStateChange, now = D
     const pipeline = loaded.pipeline;
     const runner = item.settings.runner ?? defaultRunner(pipeline);
     if (runner === 'steps' && pipeline.steps.length === 0) throw new Error('This pipeline has no steps. Run it with a coordinator.');
+    const stored = context.settings.get().keys.map((key) => key.name);
+    const missing = missingSetup(pipeline.declares, readSetup(dataDir, pipelineId), stored);
+    if (missing.length > 0) throw new Error(`Finish the pipeline's setup first: ${missing.join(', ')}.`);
     const checked = checkInputs(pipeline.inputs, inputs);
     if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
     const agentId = await pickAgent(item);

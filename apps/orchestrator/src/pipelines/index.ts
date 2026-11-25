@@ -6,6 +6,7 @@ import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { createRuns, problemText } from '../runs';
 import { checkpointsGitDir, openCheckpoints } from './checkpoints';
+import { missingSetup, readSetup } from './setup';
 import { copyPipelineFolder, folderSlug, openPipelineStore, shortId, type PipelineEntry } from './store';
 
 /** Pipelines and their runs (M3 task 4). */
@@ -93,7 +94,9 @@ export function createPipelineService(
       declares: pipeline?.declares ?? NO_DECLARES,
       // Filled in by the import service (M4 task 8).
       source: null,
-      needsSetup: false,
+      needsSetup: pipeline
+        ? missingSetup(pipeline.declares, readSetup(dataDir, item.id), context.settings.get().keys.map((key) => key.name)).length > 0
+        : false,
       hasManifest: pipeline?.hasManifest ?? existsSync(join(item.folder, MANIFEST_FILE)),
       declaredRunner: pipeline?.declaredRunner ?? null,
       coordinator: pipeline?.coordinator ?? null,

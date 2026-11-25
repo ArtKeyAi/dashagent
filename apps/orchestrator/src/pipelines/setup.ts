@@ -1,0 +1,77 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { checkInputs } from '@dashagent/pipeline';
+import { InputValues, KeyName, type PipelineDeclares, type PipelineSetup } from '@dashagent/types';
+import { z } from 'zod';
+import { writeJsonAtomic } from '../runs/files';
+
+/**
+ * A pipeline's onboarding answers, in app data: `<data>/pipelines/<pipelineId>/setup.json`. It holds the setup
+ * values and which keychain key each declared key is bound to (names only: values stay in the keychain).
+ * A key is bound only when the user (or the import's accept) says so; a same-named stored key isn't used silently.
+ */
+
+export const SetupFile = z.object({
+  version: z.literal(1),
+  values: InputValues,
+  /** Declared env name to the keychain key it reads from; null when the user picked none. */
+  keys: z.record(z.string(), KeyName.nullable()),
+});
+export type SetupFile = z.infer<typeof SetupFile>;
+
+export const emptySetup = (): SetupFile => ({ version: 1, values: {}, keys: {} });
+
+/** The keychain key a declared key is bound to. Own properties only, so a key named `toString` reads as unbound. */
+export const boundKey = (setup: SetupFile, name: string): string | null => (Object.hasOwn(setup.keys, name) ? (setup.keys[name] ?? null) : null);
+
+export const setupFile = (dataDir: string, pipelineId: string) => join(dataDir, 'pipelines', pipelineId, 'setup.json');
+
+/** The saved setup, or an empty one when there is none. A damaged file is reported and read as empty. */
+export function readSetup(dataDir: string, pipelineId: string): SetupFile {
+  const file = setupFile(dataDir, pipelineId);
+  if (!existsSync(file)) return emptySetup();
+  try {
+    return SetupFile.parse(JSON.parse(readFileSync(file, 'utf8')));
+  } catch (error) {
+    const issue = (error as z.ZodError).issues?.[0];
+    console.error(`[orchestrator] Read a damaged setup file as empty, ${file} (${issue ? `${issue.path.join('.')}: ${issue.message}` : (error as Error).message}).`);
+    return emptySetup();
+  }
+}
+
+export function saveSetup(dataDir: string, pipelineId: string, setup: SetupFile): void {
+  writeJsonAtomic(setupFile(dataDir, pipelineId), SetupFile.parse(setup));
+}
+
+/**
+ * What's still missing before the pipeline can run, in words: required setup fields (or ones with an invalid value),
+ * and required keys that aren't bound to a stored key. `storedKeys` are the names in the keychain.
+ */
+export function missingSetup(declares: PipelineDeclares, setup: SetupFile, storedKeys: string[]): string[] {
+  const missing: string[] = [];
+  const checked = checkInputs(declares.setup, setup.values);
+  if (!checked.ok) {
+    for (const problem of checked.problems) missing.push(declares.setup.find((field) => field.id === problem.id)?.title ?? problem.id);
+  }
+  for (const key of declares.keys) {
+    if (!key.required) continue;
+    const bound = boundKey(setup, key.name);
+    const label = key.title === key.name ? `the ${key.name} key` : `the ${key.title} key (${key.name})`;
+    if (!bound) missing.push(label);
+    else if (!storedKeys.includes(bound)) missing.push(`${label}: ${bound} isn't in the keychain`);
+  }
+  return missing;
+}
+
+/** The setup as `pipelines.setup` shows it. */
+export function setupState(declares: PipelineDeclares, setup: SetupFile, storedKeys: string[]): PipelineSetup {
+  return {
+    fields: declares.setup,
+    values: setup.values,
+    keys: declares.keys.map((key) => {
+      const boundTo = boundKey(setup, key.name);
+      return { ...key, boundTo, stored: boundTo !== null && storedKeys.includes(boundTo) };
+    }),
+    complete: missingSetup(declares, setup, storedKeys).length === 0,
+  };
+}

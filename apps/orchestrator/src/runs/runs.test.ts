@@ -3,20 +3,29 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgentAdapter, AgentSession, McpLaunch } from '@dashagent/agents';
+import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { AgentEvent, PipelineDetail, RequestAnswer, RunInfo } from '@dashagent/types';
 import { exec } from 'dugite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Keychain } from '../keychain';
 import { checkpointsGitDir, gitEnvironment } from '../pipelines/checkpoints';
+import { saveSetup } from '../pipelines/setup';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
 
 const SAMPLE = fileURLToPath(new URL('../../../../packages/pipeline/examples/sample', import.meta.url));
 const SAMPLE_COORDINATOR = fileURLToPath(new URL('../../../../packages/pipeline/examples/sample-coordinator', import.meta.url));
 
-type Script = { prompts: string[]; hang: Set<string>; ask?: Set<string>; coordinator?: (call: (name: string, args: object) => Promise<string>) => Promise<void> };
+type Script = {
+  prompts: string[];
+  hang: Set<string>;
+  ask?: Set<string>;
+  coordinator?: (call: (name: string, args: object) => Promise<string>) => Promise<void>;
+  /** Each session's options and prompt, when the test wants them. */
+  sessions?: Array<{ options: SessionOptions; text: string }>;
+};
 
 /** Calls the coordinator's bridge tools over MCP, as an agent would. */
 async function bridgeClient(launch: McpLaunch) {
@@ -64,6 +73,7 @@ function fakeAdapter(script: Script): AgentAdapter {
           return () => listeners.delete(listener);
         },
         prompt(text) {
+          script.sessions?.push({ options, text });
           emit({ type: 'started', sessionId: null, model: options.model });
           const bridge = options.mcpServers?.[0];
           if (bridge && script.coordinator) {
@@ -127,14 +137,16 @@ afterEach(() => {
   rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-function open(script: Script) {
+const noKeys: Keychain = { get: async () => null, set: async () => {}, delete: async () => {} };
+
+function open(script: Script, keychain = noKeys) {
   const service = createService({
     onShutdown: () => {},
     emit: () => {},
     dataDir: join(base, 'data'),
     pipelinesDir: join(base, 'pipelines'),
     settings: memorySettings(),
-    keychain: { get: async () => null, set: async () => {}, delete: async () => {} },
+    keychain,
     launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
     adapters: () => [fakeAdapter(script)],
   });
@@ -279,6 +291,49 @@ describe('runs, steps mode', () => {
     const done = await until(started.id, (run) => run.canUndo);
     expect(done.status).toBe('completed');
     expect(done.requests).toEqual([]);
+    await service.closeAll();
+  }, 60_000);
+
+  it("refuses to start until the setup is done, then gives the step its keys, MCP servers, bin/, skills and setup", async () => {
+    const source = join(base, 'source');
+    const write = (path: string, text: string) => {
+      mkdirSync(dirname(join(source, path)), { recursive: true });
+      writeFileSync(join(source, path), text);
+    };
+    write('pipeline.yaml', ['name: Pass-through', 'keys:', '  CANARY_KEY: { title: Canary }', 'setup:', '  brand: { type: text, title: Brand name, required: true }', 'steps:', '  - agent: check', ''].join('\n'));
+    write('agents/check.md', '---\ndescription: Checks what it got.\n---\nCheck.\n');
+    write('skills/tone/SKILL.md', '---\ndescription: How to sound.\n---\nBe calm.\n');
+    write('.mcp.json', JSON.stringify({ mcpServers: { echo: { command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/echo.mjs'], env: { TOKEN: '${CANARY_KEY}' } } } }));
+    write('bin/hello', '#!/bin/sh\necho hello\n');
+
+    const values = new Map<string, string>();
+    const keychain: Keychain = { get: async (name) => values.get(name) ?? null, set: async (name, value) => void values.set(name, value), delete: async (name) => void values.delete(name) };
+    const script: Script = { prompts: [], hang: new Set(), sessions: [] };
+    const { service, call, until } = open(script, keychain);
+    const pipeline = await call<PipelineDetail>('pipelines.add', { path: source });
+
+    await expect(call('runs.start', { pipelineId: pipeline.id, inputs: {} })).rejects.toThrow(
+      "Finish the pipeline's setup first: Brand name, the Canary key (CANARY_KEY).",
+    );
+
+    await call('keys.set', { name: 'TEST_CANARY', value: 'canary-value-1234', label: null });
+    saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: { brand: 'Acme' }, keys: { CANARY_KEY: 'TEST_CANARY' } });
+    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    const done = await until(started.id, (run) => run.canUndo);
+    expect(done.status).toBe('completed');
+
+    const { options, text } = script.sessions![0]!;
+    expect(options.env?.['CANARY_KEY']).toBe('canary-value-1234');
+    expect(options.env?.['PATH']?.startsWith(join(pipeline.folder, 'bin'))).toBe(true);
+    expect(options.mcpServers).toEqual([
+      { name: 'echo', type: 'stdio', command: 'node', args: [`${pipeline.folder}/echo.mjs`], env: { TOKEN: 'canary-value-1234' } },
+    ]);
+    expect(text).toContain('- tone: How to sound. (skills/tone/SKILL.md)');
+    expect(text).toContain('## Setup\n\n- Brand name: Acme');
+    // The value lives only in the agent's environment: no file in app data holds it.
+    for (const file of Object.keys(hashes(join(base, 'data')))) {
+      expect(readFileSync(join(base, 'data', file), 'utf8').includes('canary-value-1234'), file).toBe(false);
+    }
     await service.closeAll();
   }, 60_000);
 });

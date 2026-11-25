@@ -6,6 +6,8 @@ import type { AgentEvent, AgentId, ChatId, ChatInfo, ChatItem, PermissionMode, P
 import { allowBridgeTools, isBridgeTool, type BridgeAccess, type BridgeTool } from '../bridge';
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
+import { pipelineLaunch } from '../pipelines/launch';
+import { readSetup } from '../pipelines/setup';
 import { OPTIMIZE_INSTRUCTION, OPTIMIZE_LABEL, preamble, promptText } from './prompts';
 import { chatFolder, openChatStore, type ChatMeta, type ChatStore } from './store';
 import { chatTools, type Call, type Method } from './tools';
@@ -169,15 +171,37 @@ export function createChatService(
     };
   }
 
+  /**
+   * A pipeline's chat gets what its steps get: the keys, MCP servers and `bin/` (read at each session start). What
+   * isn't set up yet is left out with a notice, so the chat still helps finish the setup.
+   */
+  async function pipelineParts(chat: Chat, pipeline: PipelineDetail | null, cwd: string) {
+    if (!pipeline?.declares) return { launch: null, setup: {} };
+    const setup = readSetup(context.dataDir, pipeline.id);
+    const { launch, problems } = await pipelineLaunch({ folder: cwd, declares: pipeline.declares, setup, keychain: context.keychain });
+    if (problems.length > 0) notice(chat, 'info', `Until the pipeline's setup is finished, this chat runs without part of it. ${problems.join(' ')}`);
+    return { launch, setup: setup.values };
+  }
+
   async function start(chat: Chat, { agentId, mode, pipeline }: Target & { agentId: AgentId }): Promise<Live> {
     const detection = registry.detection(agentId) ?? (await registry.rescan(agentId), registry.detection(agentId));
     if (!detection?.installed) throw new Error(`${registry.info(agentId).name} isn't installed.`);
     const cwd = pipeline ? await realpath(pipeline.folder) : join(context.dataDir, 'chat');
     await mkdir(cwd, { recursive: true });
+    const { launch, setup } = await pipelineParts(chat, pipeline, cwd);
 
     const tools = chatTools(hooks(chat));
     const access = (await context.bridge()).open({ label: `chat:${chat.id}`, tools });
-    const options = { cwd, mode, model: registry.tiers(agentId)?.standard ?? null, persist: true, mcpServers: [access.launch] };
+    const env = launch?.env ?? {};
+    // Hooks seam: `launch.hooks` goes to the adapter once the runtime spike (M4 task 3) settles how each agent runs them.
+    const options = {
+      cwd,
+      mode,
+      model: registry.tiers(agentId)?.standard ?? null,
+      persist: true,
+      mcpServers: [access.launch, ...(launch?.mcpServers ?? [])],
+      ...(Object.keys(env).length > 0 ? { env } : {}),
+    };
     const resumeId = chat.meta.agentId === agentId ? chat.meta.sessionId : null;
     const adapter = registry.adapter(agentId);
     let session: AgentSession | null = null;
@@ -198,7 +222,7 @@ export function createChatService(
         chat.meta.sessionId = null;
         void saveMeta(chat);
       }
-      return attach(chat, { agentId, session, access, tools, mode, intro: resumed ? null : preamble(pipeline) });
+      return attach(chat, { agentId, session, access, tools, mode, intro: resumed ? null : preamble(pipeline, setup) });
     } catch (error) {
       access.close();
       throw error;
