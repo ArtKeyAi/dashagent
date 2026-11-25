@@ -21,13 +21,13 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
-import { PermissionCard } from '@/components/cards/permission-card';
-import { QuestionCard } from '@/components/cards/question-card';
-import { StatusDot } from '@/components/status-dot';
-import { Notice } from '@/components/ui/notice';
-import { Spinner } from '@/components/ui/spinner';
-import { formatCount, formatUsd, plural } from '@/lib/intl';
-import { cn } from '@/lib/utils';
+import { PermissionCard } from '@dashagent/ui';
+import { QuestionCard } from '@dashagent/ui';
+import { StatusDot } from '@dashagent/ui';
+import { Notice } from '@dashagent/ui';
+import { Spinner } from '@dashagent/ui';
+import { formatCount, formatUsd, plural } from '@dashagent/ui';
+import { cn } from '@dashagent/ui';
 import { RunCard } from '@/pipelines/run-card';
 import { ConfirmCard, KeyCard } from './action-cards';
 import { useChatActions } from './chat-context';

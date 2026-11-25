@@ -1,12 +1,12 @@
 import type { PipelineDetail } from '@dashagent/types';
 import { FolderOpen, RotateCw } from 'lucide-react';
 import { useState } from 'react';
-import { StatusDot } from '@/components/status-dot';
-import { Button } from '@/components/ui/button';
-import { LoadingButton } from '@/components/ui/spinner';
+import { StatusDot } from '@dashagent/ui';
+import { Button } from '@dashagent/ui';
+import { LoadingButton } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
-import { formatCount } from '@/lib/intl';
+import { formatCount } from '@dashagent/ui';
 
 const SHOWN = 12;
 

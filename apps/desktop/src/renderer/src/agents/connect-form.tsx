@@ -1,14 +1,7 @@
 import { KeyName, type AgentInfo, type KeyInfo } from '@dashagent/types';
 import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Notice } from '@/components/ui/notice';
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { LoadingButton, Spinner } from '@/components/ui/spinner';
-import { Segmented } from '@/components/ui/tabs';
+import { Button, Field, Input, LoadingButton, Notice, Segmented, Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue, Spinner, useInstant } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
-import { useInstant } from '@/lib/use-instant';
 import { connectableProviders, providerName, suggestedKeyName } from './describe';
 
 const NEW_KEY = '__new__';

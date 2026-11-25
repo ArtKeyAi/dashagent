@@ -10,7 +10,7 @@ import { useImports } from '@/imports/use-imports';
 import { call, errorMessage, listen, useServiceRunning } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
 import { useHotkey } from '@/lib/use-hotkey';
-import { cn } from '@/lib/utils';
+import { cn } from '@dashagent/ui';
 import { PipelineList } from './pipeline-list';
 import { PipelineView } from './pipeline-view';
 

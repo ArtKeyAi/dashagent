@@ -1,13 +1,9 @@
 import type { OrchestratorState, OrchestratorStatus as Status } from '@dashagent/types';
 import { RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { StatusDot, type StatusTone } from '@/components/status-dot';
-import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Button, cn, Popover, PopoverContent, PopoverTrigger, StatusDot, Tooltip, TooltipContent, TooltipTrigger, type StatusTone } from '@dashagent/ui';
 import { formatDuration } from '@/lib/format';
 import { useOrchestratorStatus } from '@/lib/use-orchestrator-status';
-import { cn } from '@/lib/utils';
 
 // Amber means "needs the user", so the transitional states stay grey.
 const display: Record<OrchestratorState, { label: string; tone: StatusTone }> = {

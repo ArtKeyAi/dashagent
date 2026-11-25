@@ -1,10 +1,16 @@
-import type { Question } from '@dashagent/types';
 import { Check, Minus } from 'lucide-react';
 import { Checkbox, RadioGroup } from 'radix-ui';
 import { useId, useState } from 'react';
-import { StatusDot } from '@/components/status-dot';
-import { LoadingButton } from '@/components/ui/spinner';
-import { cn } from '@/lib/utils';
+import { StatusDot } from '../components/status-dot';
+import { LoadingButton } from '../components/spinner';
+import { cn } from '../lib/utils';
+
+export interface Question {
+  question: string;
+  header: string | null;
+  options: Array<{ label: string; description: string | null }>;
+  multiSelect: boolean;
+}
 
 export type QuestionState = 'pending' | 'sending' | 'answered' | 'cancelled';
 

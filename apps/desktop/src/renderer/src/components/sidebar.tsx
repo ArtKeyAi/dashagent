@@ -1,6 +1,6 @@
 import { Layers, MessageSquare, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { platform } from '@/lib/api';
-import { cn } from '@/lib/utils';
+import { cn } from '@dashagent/ui';
 
 export type Page = 'pipelines' | 'chat' | 'agents' | 'environment';
 

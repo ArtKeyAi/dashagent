@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '../lib/utils';
 
 /** DESIGN.md empty state: what belongs here, why it's empty, and the action that fills it. */
 export function EmptyState({

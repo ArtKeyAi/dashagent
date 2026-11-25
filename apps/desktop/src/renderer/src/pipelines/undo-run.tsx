@@ -1,20 +1,8 @@
 import type { PipelineId, RunInfo } from '@dashagent/types';
 import { Undo2 } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/dialog';
-import { Notice } from '@/components/ui/notice';
-import { LoadingButton } from '@/components/ui/spinner';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, LoadingButton, Notice, useInstant } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
-import { useInstant } from '@/lib/use-instant';
 
 /** Undoes the pipeline's last run after a confirm that says what it reverts and what it can't. */
 export function UndoRun({ pipelineId, run, onUndone }: { pipelineId: PipelineId; run: RunInfo; onUndone: (run: RunInfo) => void }) {

@@ -2,7 +2,7 @@ import { MarkdownTextPrimitive, memoizeMarkdownComponents, useIsMarkdownCodeBloc
 import { Check, Copy } from 'lucide-react';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import remarkGfm from 'remark-gfm';
-import { cn } from '@/lib/utils';
+import { cn } from '@dashagent/ui';
 
 /**
  * The agent's text as markdown (with GFM: tables, task lists, strikethrough, autolinks), on the DESIGN.md type scale.

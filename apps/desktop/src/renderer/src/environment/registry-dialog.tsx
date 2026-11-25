@@ -2,15 +2,8 @@ import { KeyName, type KeyInfo, type McpServer, type RegistryEntry } from '@dash
 import { ArrowLeft, Check, Search, SearchX, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Skeleton } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Notice } from '@/components/ui/notice';
-import { LoadingButton, Spinner } from '@/components/ui/spinner';
+import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input, LoadingButton, Notice, Skeleton, Spinner } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
-import { cn } from '@/lib/utils';
 import { BindingField } from './binding-field';
 import {
   bindOption,

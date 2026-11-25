@@ -2,34 +2,12 @@ import type { AgentId, AgentInfo, ImportId, ImportInfo, ImportReview, Permission
 import { Check, ChevronLeft, RotateCcw, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StatusDot } from '@/components/status-dot';
-import { Badge, Skeleton } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/dialog';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Kbd } from '@/components/ui/kbd';
-import { Notice } from '@/components/ui/notice';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { LoadingButton } from '@/components/ui/spinner';
-import { Segmented } from '@/components/ui/tabs';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Badge, Button, cn, EmptyState, formatUsd, Kbd, LoadingButton, Notice, Popover, PopoverContent, PopoverTrigger, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
-import { formatUsd } from '@/lib/intl';
 import { useTopBarTitle } from '@/lib/top-bar';
 import { useHotkey } from '@/lib/use-hotkey';
-import { useInstant } from '@/lib/use-instant';
-import { cn } from '@/lib/utils';
 import { agentNames, modeLabel } from '@/pipelines/describe';
 import { importMark, risksOf, shortLabel, sourceKindLabel, tierLabel, tiers } from './describe';
 import { FileViewer } from './file-viewer';

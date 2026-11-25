@@ -15,16 +15,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { StatusDot } from '@/components/status-dot';
-import { Button } from '@/components/ui/button';
-import { Notice } from '@/components/ui/notice';
-import { LoadingButton, Spinner } from '@/components/ui/spinner';
-import { Segmented } from '@/components/ui/tabs';
+import { Button, cn, formatCount, formatUsd, LoadingButton, Notice, PermissionCard, QuestionCard, Segmented, Spinner, StatusDot } from '@dashagent/ui';
 import { call, errorMessage, listen } from '@/lib/data';
-import { formatCount, formatUsd } from '@/lib/intl';
-import { cn } from '@/lib/utils';
-import { PermissionCard } from '@/components/cards/permission-card';
-import { QuestionCard } from '@/components/cards/question-card';
 import { applyEvent, emptyLog, hasPendingRequest, markRequest, type LogItem, type SessionLog } from './session-log';
 
 const modes: Array<{ value: PermissionMode; label: string; hint: string }> = [

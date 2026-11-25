@@ -1,6 +1,6 @@
 import { useAui } from '@assistant-ui/react';
 import { MessageSquare } from 'lucide-react';
-import { Kbd } from '@/components/ui/kbd';
+import { Kbd } from '@dashagent/ui';
 
 const appExamples = ['Which of my agents are ready to run pipelines?', 'Run the sample pipeline', 'Add my OpenAI key'];
 const pipelineExamples = ['Run it now', 'What did the last run change?', 'Undo the last run'];

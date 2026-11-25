@@ -1,28 +1,9 @@
 import { KeyName, type KeyInfo } from '@dashagent/types';
 import { KeyRound, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useId, useState } from 'react';
-import { Skeleton } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/dialog';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Kbd } from '@/components/ui/kbd';
-import { Notice } from '@/components/ui/notice';
-import { LoadingButton } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, EmptyState, Field, formatAgo, Input, Kbd, LoadingButton, Notice, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
-import { formatAgo } from '@/lib/intl';
 import { useHotkey } from '@/lib/use-hotkey';
-import { useInstant } from '@/lib/use-instant';
 import { SectionHeader, ShortcutHint } from './section-header';
 
 /** Keys: names and labels only. Values go to the system keychain and never come back. */

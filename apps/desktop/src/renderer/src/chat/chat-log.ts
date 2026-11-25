@@ -1,5 +1,5 @@
 import type { AgentEvent, ChatItem, Question, RequestAnswer, RunId, ToolKind } from '@dashagent/types';
-import type { PermissionRequest } from '@/components/cards/permission-card';
+import { type PermissionRequest } from '@dashagent/ui';
 
 /**
  * A chat's transcript, folded from its `ChatItem`s in order: one user message per `user` item, and one agent message

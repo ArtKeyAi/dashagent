@@ -1,10 +1,10 @@
 import type { ImportInfo, ImportSource } from '@dashagent/types';
 import { File, FolderOpen, Server } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { LoadingButton } from '@/components/ui/spinner';
+import { Button } from '@dashagent/ui';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dashagent/ui';
+import { Input } from '@dashagent/ui';
+import { LoadingButton } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { parseSource } from './describe';
 import type { DialogState } from './import-flow';

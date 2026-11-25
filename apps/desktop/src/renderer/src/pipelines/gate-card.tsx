@@ -1,12 +1,12 @@
 import type { GateState, RunInfo } from '@dashagent/types';
 import { Ban, Check } from 'lucide-react';
 import { useId, useState } from 'react';
-import { StatusDot } from '@/components/status-dot';
-import { Input } from '@/components/ui/input';
-import { LoadingButton } from '@/components/ui/spinner';
+import { StatusDot } from '@dashagent/ui';
+import { Input } from '@dashagent/ui';
+import { LoadingButton } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
-import { formatAgo } from '@/lib/intl';
-import { cn } from '@/lib/utils';
+import { formatAgo } from '@dashagent/ui';
+import { cn } from '@dashagent/ui';
 import { describeEstimate, formatPrice, gateKindLabel } from './describe';
 
 /**

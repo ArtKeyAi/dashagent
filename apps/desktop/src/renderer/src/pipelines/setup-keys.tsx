@@ -1,10 +1,7 @@
 import type { KeyInfo, PipelineSetup } from '@dashagent/types';
 import { Check, KeyRound } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Notice } from '@/components/ui/notice';
-import { LoadingButton } from '@/components/ui/spinner';
+import { Button, Input, LoadingButton, Notice } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { freeKeyName, keyNameFor } from './setup-schema';
 

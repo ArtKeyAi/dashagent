@@ -4,11 +4,7 @@ import type { InputField } from '@dashagent/types';
 import Form, { type FormProps } from '@rjsf/core/lib/components/Form.js';
 import type { FieldTemplateProps, ObjectFieldTemplateProps, RegistryWidgetsType, WidgetProps } from '@rjsf/utils';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Field, Label } from '@/components/ui/field';
-import { Input, Textarea } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { useInstant } from '@/lib/use-instant';
+import { Field, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea, useInstant } from '@dashagent/ui';
 import { setupSchema, setupValidator, type SetupData } from './setup-schema';
 
 /**

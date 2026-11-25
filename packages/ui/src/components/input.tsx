@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '../lib/utils';
 
 // DESIGN.md inputs: 32px, `bg` with a `border-strong` outline, placeholder in `fg-tertiary`. Errors turn the outline red.
 const fieldClass =

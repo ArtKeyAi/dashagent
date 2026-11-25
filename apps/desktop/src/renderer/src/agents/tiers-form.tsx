@@ -1,10 +1,6 @@
 import type { AgentInfo, Tier, Tiers } from '@dashagent/types';
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Field } from '@/components/ui/field';
-import { Notice } from '@/components/ui/notice';
-import { Combobox } from '@/components/ui/combobox';
-import { LoadingButton } from '@/components/ui/spinner';
+import { Button, Combobox, Field, LoadingButton, Notice } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 
 const tierRows: Array<{ tier: Tier; label: string; hint: string }> = [

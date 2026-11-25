@@ -1,28 +1,9 @@
 import type { McpServer, McpTestResult } from '@dashagent/types';
 import { ChevronRight, KeyRound, Plus, Server, Trash2, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StatusDot } from '@/components/status-dot';
-import { Skeleton } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/dialog';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Kbd } from '@/components/ui/kbd';
-import { Notice } from '@/components/ui/notice';
-import { LoadingButton, Spinner } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, cn, EmptyState, Kbd, LoadingButton, Notice, plural, Skeleton, Spinner, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
-import { plural } from '@/lib/intl';
 import { useHotkey } from '@/lib/use-hotkey';
-import { useInstant } from '@/lib/use-instant';
-import { cn } from '@/lib/utils';
 import { describeTransport, missingKey } from './bindings';
 import { ManualServerDialog } from './manual-server-dialog';
 import { RegistryDialog } from './registry-dialog';

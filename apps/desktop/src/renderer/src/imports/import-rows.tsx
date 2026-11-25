@@ -1,11 +1,8 @@
 import type { ImportInfo, PipelineSummary } from '@dashagent/types';
 import { X } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Button, cn, formatAgo, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { call } from '@/lib/data';
-import { formatAgo } from '@/lib/intl';
-import { cn } from '@/lib/utils';
 import { StatusMark } from '@/pipelines/status-mark';
 import { importMark, isOpen, isWorking, shortLabel, sourceKindLabel } from './describe';
 

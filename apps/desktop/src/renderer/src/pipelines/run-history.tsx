@@ -1,8 +1,8 @@
 import type { RunId, RunInfo } from '@dashagent/types';
 import { History } from 'lucide-react';
 import { formatDuration } from '@/lib/format';
-import { formatAgo, formatCount } from '@/lib/intl';
-import { cn } from '@/lib/utils';
+import { formatAgo, formatCount } from '@dashagent/ui';
+import { cn } from '@dashagent/ui';
 import { isActive, runMark, usageParts } from './describe';
 import { StatusMark } from './status-mark';
 

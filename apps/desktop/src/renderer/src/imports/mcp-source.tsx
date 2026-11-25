@@ -1,14 +1,8 @@
 import type { ImportInfo, ImportSource, RegistryEntry } from '@dashagent/types';
 import { ArrowLeft, Search, SearchX, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Skeleton } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { Input, Textarea } from '@/components/ui/input';
-import { LoadingButton, Spinner } from '@/components/ui/spinner';
-import { Segmented } from '@/components/ui/tabs';
+import { Button, cn, DialogDescription, DialogTitle, Input, LoadingButton, Segmented, Skeleton, Spinner, Textarea } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
-import { cn } from '@/lib/utils';
 
 const MIN_QUERY = 3;
 

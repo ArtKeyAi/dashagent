@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '../lib/utils';
 
 /** A small neutral marker, such as "Default". Never coloured: it carries no state. */
 export function Badge({ className, ...props }: ComponentProps<'span'>) {

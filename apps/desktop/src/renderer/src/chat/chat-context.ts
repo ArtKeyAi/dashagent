@@ -1,7 +1,7 @@
 import type { ChatId } from '@dashagent/types';
 import { createContext, useContext } from 'react';
-import type { PermissionState } from '@/components/cards/permission-card';
-import type { QuestionState } from '@/components/cards/question-card';
+import type { PermissionState } from '@dashagent/ui';
+import type { QuestionState } from '@dashagent/ui';
 
 /**
  * What the transcript doesn't record: answers on their way, answers given in this session, and why one failed.

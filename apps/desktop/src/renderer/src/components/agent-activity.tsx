@@ -1,10 +1,8 @@
 import type { ActivityItem } from '@dashagent/types';
 import { useEffect, useState } from 'react';
-import { StatusDot } from '@/components/status-dot';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { cn, Popover, PopoverContent, PopoverTrigger, StatusDot } from '@dashagent/ui';
 import { call, listen } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 const kinds: Record<ActivityItem['kind'], string> = {
   step: 'Step',

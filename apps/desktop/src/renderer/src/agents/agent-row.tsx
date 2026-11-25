@@ -2,25 +2,8 @@ import type { AgentInfo, DownloadProgress, TerminalLaunch, UsageWindow } from '@
 import { Ellipsis, KeyRound, Play, RotateCw, SlidersHorizontal, SquareTerminal } from 'lucide-react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useRef, useState } from 'react';
-import { StatusDot } from '@/components/status-dot';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Meter } from '@/components/ui/meter';
-import { Notice } from '@/components/ui/notice';
-import { Popover, PopoverContent } from '@/components/ui/popover';
-import { LoadingButton } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Badge, Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, formatBytes, formatReset, LoadingButton, Meter, Notice, Popover, PopoverContent, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
-import { formatBytes, formatReset } from '@/lib/intl';
-import { useInstant } from '@/lib/use-instant';
-import { cn } from '@/lib/utils';
 import { ConnectForm } from './connect-form';
 import { actionLabel, connectableProviders, providerName, type AgentDisplay, type RowAction } from './describe';
 import { TestPanel } from './test-panel';

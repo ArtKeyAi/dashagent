@@ -1,9 +1,5 @@
 import type { KeyInfo, McpVariable } from '@dashagent/types';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Segmented } from '@/components/ui/tabs';
-import { useInstant } from '@/lib/use-instant';
-import { cn } from '@/lib/utils';
+import { cn, Input, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useInstant } from '@dashagent/ui';
 import { suggestKeyName, type Binding } from './bindings';
 
 const kinds: Array<{ value: Binding['kind']; label: string }> = [

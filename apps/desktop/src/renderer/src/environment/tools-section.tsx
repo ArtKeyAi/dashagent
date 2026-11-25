@@ -1,14 +1,7 @@
 import type { TerminalLaunch, ToolCheck, ToolId } from '@dashagent/types';
 import { ExternalLink, RotateCw, SquareTerminal, TriangleAlert, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { StatusDot } from '@/components/status-dot';
-import { Skeleton } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Kbd } from '@/components/ui/kbd';
-import { Notice } from '@/components/ui/notice';
-import { LoadingButton } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Button, EmptyState, Kbd, LoadingButton, Notice, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey, useOnWindowFocus } from '@/lib/use-hotkey';
 import { SectionHeader, ShortcutHint } from './section-header';

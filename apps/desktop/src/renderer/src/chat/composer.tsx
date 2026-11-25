@@ -1,13 +1,13 @@
 import { ComposerPrimitive } from '@assistant-ui/react';
 import { ArrowUp, Square, SquarePen } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import { Kbd } from '@/components/ui/kbd';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { LoadingButton } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useInstant } from '@/lib/use-instant';
-import { cn } from '@/lib/utils';
+import { Button } from '@dashagent/ui';
+import { Kbd } from '@dashagent/ui';
+import { Popover, PopoverContent, PopoverTrigger } from '@dashagent/ui';
+import { LoadingButton } from '@dashagent/ui';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { useInstant } from '@dashagent/ui';
+import { cn } from '@dashagent/ui';
 
 type ComposerProps = {
   busy: boolean;

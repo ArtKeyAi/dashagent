@@ -1,13 +1,13 @@
 import type { PipelineDetail, RunInfo, StepEstimate } from '@dashagent/types';
 import { ChevronRight, Play } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Kbd } from '@/components/ui/kbd';
-import { Notice } from '@/components/ui/notice';
-import { LoadingButton } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Kbd } from '@dashagent/ui';
+import { Notice } from '@dashagent/ui';
+import { LoadingButton } from '@dashagent/ui';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
-import { cn } from '@/lib/utils';
+import { cn } from '@dashagent/ui';
 import { describeRunEstimate, formatPrice } from './describe';
 import { InputsForm } from './inputs-form';
 import { summarize, toValues, validate, type Draft } from './inputs';

@@ -1,5 +1,5 @@
 import type { ImportInfo, ImportReview, ImportSource, ImportStatus, InputField, ReviewScript, SourceKind, Tier } from '@dashagent/types';
-import { plural } from '@/lib/intl';
+import { plural } from '@dashagent/ui';
 import type { Mark } from '@/pipelines/describe';
 
 /** How imports read in the UI. Wording only: every fact comes from the API. */

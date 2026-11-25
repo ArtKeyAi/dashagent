@@ -1,23 +1,10 @@
 import type { PipelineDetail, PipelineSource } from '@dashagent/types';
 import { RefreshCw, Undo2 } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/dialog';
-import { Notice } from '@/components/ui/notice';
-import { LoadingButton } from '@/components/ui/spinner';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, formatAgo, LoadingButton, Notice, useInstant } from '@dashagent/ui';
 import { sourceKindLabel } from '@/imports/describe';
 import { useImportFlow } from '@/imports/import-flow';
 import { call, errorMessage } from '@/lib/data';
-import { formatAgo } from '@/lib/intl';
-import { useInstant } from '@/lib/use-instant';
 
 /**
  * Where an imported pipeline came from (Settings tab): kind, place, commit and dates. "Update from source" runs the

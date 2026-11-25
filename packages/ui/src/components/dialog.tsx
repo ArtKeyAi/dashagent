@@ -1,6 +1,6 @@
 import { AlertDialog as AlertPrimitive, Dialog as DialogPrimitive } from 'radix-ui';
 import type { ComponentProps } from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '../lib/utils';
 
 // DESIGN.md dialogs: `rounded.lg`, 24px padding, the dialog shadow over a scrim. Centred (not anchored to a trigger),
 // 240ms in and 180ms out. `no-drag` keeps clicks on the scrim from dragging the window where it covers the top bar.

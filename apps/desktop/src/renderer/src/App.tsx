@@ -3,7 +3,7 @@ import { AgentsPage } from '@/agents/agents-page';
 import { ChatPage } from '@/chat/chat-page';
 import { pages, Sidebar, type Page } from '@/components/sidebar';
 import { TopBar } from '@/components/top-bar';
-import { TooltipProvider } from '@/components/ui/tooltip';
+import { TooltipProvider } from '@dashagent/ui';
 import { EnvironmentPage } from '@/environment/environment-page';
 import { request } from '@/lib/api';
 import { TopBarTitleProvider, useTopBarSlot } from '@/lib/top-bar';

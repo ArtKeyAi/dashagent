@@ -2,15 +2,15 @@ import type { PipelineDetail, PipelineId, PipelineSummary } from '@dashagent/typ
 import { ChevronLeft, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChatThread } from '@/chat/chat-thread';
-import { Badge, Skeleton } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Kbd } from '@/components/ui/kbd';
-import { LoadingButton } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Badge, Skeleton } from '@dashagent/ui';
+import { Button } from '@dashagent/ui';
+import { EmptyState } from '@dashagent/ui';
+import { Kbd } from '@dashagent/ui';
+import { LoadingButton } from '@dashagent/ui';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { call, errorMessage, listen } from '@/lib/data';
 import { useTopBarTitle } from '@/lib/top-bar';
-import { cn } from '@/lib/utils';
+import { cn } from '@dashagent/ui';
 import { ActionPanel } from './action-panel';
 import { modeLabel } from './describe';
 

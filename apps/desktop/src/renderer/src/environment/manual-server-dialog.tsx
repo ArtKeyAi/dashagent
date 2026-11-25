@@ -1,14 +1,7 @@
 import type { BoundValue, KeyInfo, McpServer, McpTransport } from '@dashagent/types';
 import { Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { Field } from '@/components/ui/field';
-import { Input, Textarea } from '@/components/ui/input';
-import { Notice } from '@/components/ui/notice';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { LoadingButton } from '@/components/ui/spinner';
-import { Segmented } from '@/components/ui/tabs';
+import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input, LoadingButton, Notice, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 
 const SERVER_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;

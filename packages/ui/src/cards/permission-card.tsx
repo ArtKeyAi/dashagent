@@ -1,10 +1,12 @@
-import type { ToolKind } from '@dashagent/types';
 import { Ban, Check, Minus } from 'lucide-react';
 import { useId, useState } from 'react';
-import { StatusDot } from '@/components/status-dot';
-import { Input } from '@/components/ui/input';
-import { LoadingButton } from '@/components/ui/spinner';
-import { cn } from '@/lib/utils';
+import { StatusDot } from '../components/status-dot';
+import { Input } from '../components/input';
+import { LoadingButton } from '../components/spinner';
+import { cn } from '../lib/utils';
+
+/** What the tool does; the app's own tool kinds are assignable to it. */
+export type ToolKind = 'read' | 'edit' | 'execute' | 'fetch' | 'search' | 'question' | 'other';
 
 /** The lifecycle of a permission or question card. `allowing`/`denying`/`sending` while the answer is on its way. */
 export type PermissionState = 'pending' | 'allowing' | 'denying' | 'allowed' | 'denied' | 'cancelled';

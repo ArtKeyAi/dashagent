@@ -2,7 +2,7 @@ import type { AgentId, AgentInfo, PipelineDetail, RunnerKind } from '@dashagent/
 import { Check, FolderOpen, ListTree, Trash2, TriangleAlert } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@dashagent/ui';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,16 +11,16 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from '@/components/ui/dialog';
-import { Label } from '@/components/ui/field';
-import { Notice } from '@/components/ui/notice';
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { LoadingButton } from '@/components/ui/spinner';
-import { Switch } from '@/components/ui/switch';
+} from '@dashagent/ui';
+import { Label } from '@dashagent/ui';
+import { Notice } from '@dashagent/ui';
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@dashagent/ui';
+import { LoadingButton } from '@dashagent/ui';
+import { Switch } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
-import { useInstant } from '@/lib/use-instant';
-import { cn } from '@/lib/utils';
+import { useInstant } from '@dashagent/ui';
+import { cn } from '@dashagent/ui';
 import { modes } from './describe';
 import { SourceSection } from './source-section';
 

@@ -2,13 +2,13 @@ import type { ImportInfo, ImportStatus, MarketplaceChoice } from '@dashagent/typ
 import { Check } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { DialogTitle } from '@/components/ui/dialog';
-import { Notice } from '@/components/ui/notice';
-import { LoadingButton } from '@/components/ui/spinner';
+import { Button } from '@dashagent/ui';
+import { DialogTitle } from '@dashagent/ui';
+import { Notice } from '@dashagent/ui';
+import { LoadingButton } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
-import { cn } from '@/lib/utils';
+import { cn } from '@dashagent/ui';
 import { agentNames, type Mark } from '@/pipelines/describe';
 import { StatusMark } from '@/pipelines/status-mark';
 import { isWorking, shortLabel, sourceKindLabel, tierLabel } from './describe';

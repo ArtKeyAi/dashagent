@@ -1,10 +1,7 @@
 import type { ImportReview, InputField, ReviewFile, ReviewScript } from '@dashagent/types';
 import { Check, ChevronRight, FileText } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { StatusDot } from '@/components/status-dot';
-import { Badge } from '@/components/ui/badge';
-import { formatBytes, formatCount } from '@/lib/intl';
-import { cn } from '@/lib/utils';
+import { Badge, cn, formatBytes, formatCount, StatusDot } from '@dashagent/ui';
 import { formatPrice, gateKindLabel } from '@/pipelines/describe';
 import { fieldTypeLabel, scriptKindLabel, tierLabel } from './describe';
 

@@ -1,7 +1,7 @@
 import { KeyName, type InputField, type InputValues, type PipelineSetup } from '@dashagent/types';
 import type { ErrorSchema, RJSFSchema, RJSFValidationError, UiSchema, ValidationData, ValidatorType } from '@rjsf/utils';
 import { createErrorHandler, unwrapErrorHandler, validationDataMerge } from '@rjsf/utils';
-import { plural } from '@/lib/intl';
+import { plural } from '@dashagent/ui';
 
 /**
  * The setup form as JSON Schema, and a validator for it. RJSF's own validator (ajv) compiles schemas with

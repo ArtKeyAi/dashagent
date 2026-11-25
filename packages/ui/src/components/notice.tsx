@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { StatusDot } from '@/components/status-dot';
-import { cn } from '@/lib/utils';
+import { StatusDot } from './status-dot';
+import { cn } from '../lib/utils';
 
 /**
  * A one-line message under the thing it's about: "A terminal window opened", or what went wrong.

@@ -1,5 +1,5 @@
 import type { AgentAuth, AgentId, AgentInfo, DownloadProgress } from '@dashagent/types';
-import type { StatusTone } from '@/components/status-dot';
+import { type StatusTone } from '@dashagent/ui';
 
 /** The one primary action an agent row offers in its current state. */
 export type RowAction = 'install' | 'signIn' | 'connect' | 'use' | 'recheck';

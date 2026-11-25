@@ -1,6 +1,5 @@
 import { Check } from 'lucide-react';
-import { StatusDot } from '@/components/status-dot';
-import { cn } from '@/lib/utils';
+import { cn, StatusDot } from '@dashagent/ui';
 import type { Mark } from './describe';
 
 /**

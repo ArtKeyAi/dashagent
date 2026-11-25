@@ -1,12 +1,12 @@
 import type { PipelineSummary } from '@dashagent/types';
 import { Import, TriangleAlert, Workflow } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Skeleton } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Kbd } from '@/components/ui/kbd';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { formatAgo } from '@/lib/intl';
+import { Skeleton } from '@dashagent/ui';
+import { Button } from '@dashagent/ui';
+import { EmptyState } from '@dashagent/ui';
+import { Kbd } from '@dashagent/ui';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { formatAgo } from '@dashagent/ui';
 import { modeLabel, pipelineMark } from './describe';
 import { StatusMark } from './status-mark';
 

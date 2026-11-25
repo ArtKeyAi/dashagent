@@ -1,10 +1,7 @@
 import type { ImportId } from '@dashagent/types';
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Skeleton } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { Notice } from '@/components/ui/notice';
+import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Notice, Skeleton } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 
 type Loaded = { path: string; text: string; truncated: boolean };

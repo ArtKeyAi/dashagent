@@ -1,16 +1,10 @@
 import type { AgentId, AgentInfo, DownloadProgress } from '@dashagent/types';
 import { RotateCw, SquareTerminal, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Skeleton } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
+import { Button, EmptyState, formatAgo, Kbd, LoadingButton, Skeleton, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { ServiceDown } from '@/components/ui/service-down';
-import { Kbd } from '@/components/ui/kbd';
-import { LoadingButton } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { call, errorMessage, listen, useServiceRunning } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
-import { formatAgo } from '@/lib/intl';
 import { useHotkey, useOnWindowFocus } from '@/lib/use-hotkey';
 import { AgentRow } from './agent-row';
 import { describeAgent, recommendedAgent } from './describe';

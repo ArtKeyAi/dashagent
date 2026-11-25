@@ -11,9 +11,8 @@ import type {
   StepEstimate,
   Usage,
 } from '@dashagent/types';
-import type { StatusTone } from '@/components/status-dot';
+import { formatCount, formatUsd, type StatusTone } from '@dashagent/ui';
 import { formatDuration } from '@/lib/format';
-import { formatCount, formatUsd } from '@/lib/intl';
 
 /** How pipelines, runs and costs read in the UI. Wording only: every figure comes from the API. */
 

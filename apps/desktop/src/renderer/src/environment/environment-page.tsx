@@ -1,7 +1,7 @@
 import { Building2, KeyRound, Server, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { ServiceDown } from '@/components/ui/service-down';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dashagent/ui';
 import { useServiceRunning } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
 import { CompanySection } from './company-section';

@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils';
+import { cn } from '../lib/utils';
 
 /**
  * A quiet 4px bar. The fill is grey: it only turns red when `failed` (a limit reached, a download that broke).

@@ -1,17 +1,9 @@
 import type { CompanyBasics } from '@dashagent/types';
 import { Check, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { Skeleton } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Field } from '@/components/ui/field';
-import { Input, Textarea } from '@/components/ui/input';
-import { Kbd } from '@/components/ui/kbd';
-import { Notice } from '@/components/ui/notice';
-import { LoadingButton } from '@/components/ui/spinner';
+import { Button, EmptyState, Field, formatCount, Input, Kbd, LoadingButton, Notice, Skeleton, Textarea } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
-import { formatCount } from '@/lib/intl';
 import { useHotkey } from '@/lib/use-hotkey';
 import { SectionHeader } from './section-header';
 

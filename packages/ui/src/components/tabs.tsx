@@ -1,6 +1,6 @@
 import { Tabs as TabsPrimitive, ToggleGroup as ToggleGroupPrimitive } from 'radix-ui';
 import type { ComponentProps } from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '../lib/utils';
 
 // Tabs follow the sidebar items: ghost by default, `bg-emphasis` when active. Switching is instant (a frequent action).
 export const Tabs = TabsPrimitive.Root;

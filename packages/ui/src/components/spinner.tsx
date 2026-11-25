@@ -1,7 +1,7 @@
 import { LoaderCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Button, type ButtonProps } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { Button, type ButtonProps } from './button';
+import { cn } from '../lib/utils';
 
 export function Spinner({ className, label }: { className?: string; label?: string }) {
   return (

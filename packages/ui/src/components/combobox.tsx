@@ -1,9 +1,9 @@
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { formatCount, plural } from '@/lib/intl';
-import { useInstant } from '@/lib/use-instant';
-import { cn } from '@/lib/utils';
+import { formatCount, plural } from '../lib/intl';
+import { useInstant } from '../lib/use-instant';
+import { cn } from '../lib/utils';
 
 export interface ComboboxOption {
   value: string;

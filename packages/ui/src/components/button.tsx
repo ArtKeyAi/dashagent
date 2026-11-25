@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type { ComponentProps } from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '../lib/utils';
 
 // DESIGN.md buttons. Hover changes the fill only; disabled drops to fg-disabled with no hover and no press.
 const buttonVariants = cva(
