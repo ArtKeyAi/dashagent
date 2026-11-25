@@ -23,6 +23,7 @@ function options(overrides: Partial<ServiceOptions> = {}): ServiceOptions {
     settings: memorySettings(),
     keychain: { get: async () => null, set: async () => {}, delete: async () => {} },
     launchTerminal: async (script) => ({ started: false, command: script, error: 'test' }),
+    adapters: () => [],
     ...overrides,
   };
 }

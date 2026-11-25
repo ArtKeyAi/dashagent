@@ -1,4 +1,12 @@
-import { createDispatcher, orchestratorApi } from '@dashagent/types';
+import {
+  createAntigravityAdapter,
+  createClaudeAdapter,
+  createCodexAdapter,
+  createOpenCodeAdapter,
+  type AdapterContext,
+  type AgentAdapter,
+} from '@dashagent/agents';
+import { createDispatcher, orchestratorApi, type AgentId } from '@dashagent/types';
 import { version } from '../package.json';
 import { createAgents } from './agents';
 import { createEnvironment } from './env';
@@ -15,8 +23,18 @@ export interface ServiceOptions {
   settings: SettingsStore;
   keychain: Keychain;
   launchTerminal?: LaunchTerminal;
+  /** Builds the agent adapters; tests pass fakes. */
+  adapters?: (context: (agentId: AgentId) => AdapterContext) => AgentAdapter[];
   now?: () => number;
 }
+
+/** The four agents, in build order (build-plan 2.3). */
+export const realAdapters = (context: (agentId: AgentId) => AdapterContext): AgentAdapter[] => [
+  createClaudeAdapter(context('claude')),
+  createOpenCodeAdapter(context('opencode')),
+  createCodexAdapter(context('codex')),
+  createAntigravityAdapter(context('antigravity')),
+];
 
 /** Answers the app's requests. Returns a dispatcher (raw message in, response out) and a way to stop every agent. */
 export function createService({
@@ -26,10 +44,11 @@ export function createService({
   settings,
   keychain,
   launchTerminal = defaultLaunchTerminal,
+  adapters = realAdapters,
   now = Date.now,
 }: ServiceOptions) {
   const startedAt = now();
-  const agents = createAgents({ dataDir, settings, keychain, emit, launchTerminal });
+  const agents = createAgents({ dataDir, settings, keychain, emit, launchTerminal, adapters });
   const environment = createEnvironment({ settings, keychain, launchTerminal });
   const { closeAll, ...agentHandlers } = agents;
 
