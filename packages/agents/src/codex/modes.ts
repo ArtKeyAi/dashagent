@@ -6,7 +6,8 @@ import type { ThreadReply } from './protocol';
  * Our three modes on Codex (M2 spike, `docs/milestones/m2/codex.md`):
  * - Manual: `workspace-write`, the folder `untrusted` in the thread's config, and no `approvalPolicy`
  *   (Codex then asks for every command and edit; `approvalPolicy: "untrusted"` itself is retired in the docs).
- * - Accept edits: the same, and the adapter accepts file changes that stay inside the folder.
+ * - Accept edits: the same, and the adapter accepts file changes that stay inside the folder, and PowerShell commands
+ *   that provably only read or write files inside it (`powershell.ts`).
  * - Auto: `workspace-write`, `on-request`, the folder `trusted`.
  * An explicit trust level also stops Codex from writing a trust entry into the user's `config.toml`.
  */

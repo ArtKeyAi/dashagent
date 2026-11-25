@@ -1,6 +1,7 @@
 import type { AgentEvent, PermissionMode, RequestAnswer, ToolKind } from '@dashagent/types';
 import { usageFromRateLimits } from './account';
 import { editsInside } from './modes';
+import { fileCommandRefusal } from './powershell';
 import {
   CommandApproval,
   DeltaNotification,
@@ -86,6 +87,16 @@ function describeTool(item: Item): { name: string; kind: ToolKind; title: string
     default:
       return null;
   }
+}
+
+/**
+ * Accept edits: a plain command request (no stdin, network host or stated reason, such as asking for more access)
+ * whose PowerShell provably only reads or writes files inside the folder.
+ */
+function inFolderFileCommand(request: CommandApproval, options: TranslatorOptions): boolean {
+  const { kind, approvalId, networkApprovalContext, reason, command, cwd } = request;
+  if ((kind ?? 'command') !== 'command' || approvalId || networkApprovalContext != null || reason || !command || !cwd) return false;
+  return fileCommandRefusal(command, { folder: options.cwd, cwd, platform: options.platform }) === null;
 }
 
 export function errorText(error: TurnError, apiKey: boolean): string {
@@ -228,6 +239,9 @@ export function createTranslator(options: TranslatorOptions) {
       if (method === 'item/commandExecution/requestApproval') {
         const parsed = CommandApproval.safeParse(params);
         if (!parsed.success) return { events: [], reply: { result: { decision: 'decline' } } };
+        if (options.mode() === 'acceptEdits' && inFolderFileCommand(parsed.data, options)) {
+          return { events: [], reply: { result: { decision: 'accept' } } };
+        }
         const command = commandText(parsed.data.command, parsed.data.commandActions);
         pending.set(requestId, { id, kind: 'command' });
         return {

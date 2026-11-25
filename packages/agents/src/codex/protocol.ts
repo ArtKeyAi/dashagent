@@ -73,11 +73,20 @@ export const RequestResolved = z.object({ requestId: z.union([num, str]) });
 export const CommandApproval = z.object({
   threadId: str,
   itemId: str,
+  /** `command`, or `writeStdin` for input to a running terminal. Missing on older servers, meaning `command`. */
+  kind: str.nullish(),
+  /** Set for a zsh-bridge subcommand or stdin callback, null for a plain command. */
+  approvalId: str.nullish(),
+  /** Set when Codex asks to let a command reach a host. */
+  networkApprovalContext: z.unknown().optional(),
+  /** The argv Codex will run, POSIX-quoted into one string. */
   command: str.nullish(),
   commandActions: z.array(CommandAction).nullish(),
+  /** The directory the command runs in. */
   cwd: str.nullish(),
   reason: str.nullish(),
 });
+export type CommandApproval = z.infer<typeof CommandApproval>;
 /**
  * Codex asks before an MCP tool call (one without `readOnlyHint`) as an MCP elicitation marked in `_meta`
  * (0.160.0). It names the server and the arguments, not the tool: that comes from the call's `item/started`.

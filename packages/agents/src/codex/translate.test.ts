@@ -31,6 +31,30 @@ describe('Codex translator', () => {
     expect(ofType(events, 'permission').map((permission) => permission.kind)).toEqual(['execute']);
   });
 
+  it('allows an in-folder PowerShell file command itself in Accept edits only, and asks for it in Manual', () => {
+    const cwd = scratch('live-accept-edits');
+    const request = {
+      kind: 'command',
+      threadId: 'main',
+      itemId: 'exec-1',
+      // Recorded on Codex (M0).
+      command: String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "Set-Content -LiteralPath 'subagent-codex-rs.txt' -Value 'TERN-2202' -NoNewline"`,
+      cwd,
+      commandActions: [{ type: 'unknown', command: "Set-Content -LiteralPath 'subagent-codex-rs.txt' -Value 'TERN-2202' -NoNewline" }],
+    };
+    const accept = translator(cwd, 'acceptEdits');
+    accept.setThread('main');
+    expect(accept.request(0, 'item/commandExecution/requestApproval', request)).toEqual({ events: [], reply: { result: { decision: 'accept' } } });
+    // A retry with a reason (such as leaving the sandbox) and input to a running terminal still ask.
+    expect(accept.request(1, 'item/commandExecution/requestApproval', { ...request, reason: 'retry without sandbox?' }).events).toHaveLength(1);
+    expect(accept.request(2, 'item/commandExecution/requestApproval', { ...request, kind: 'writeStdin' }).events).toHaveLength(1);
+    const manual = translator(cwd, 'manual');
+    manual.setThread('main');
+    const step = manual.request(0, 'item/commandExecution/requestApproval', request);
+    expect(step.reply).toBeUndefined();
+    expect(step.events).toMatchObject([{ type: 'permission', kind: 'execute' }]);
+  });
+
   it('asks for the same edit in Manual', () => {
     const { events, replies } = replay('accept-edits', translator(scratch('live-accept-edits'), 'manual'));
     expect(replies).toEqual([]);
