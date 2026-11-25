@@ -51,6 +51,8 @@ export const EditJob = z.object({
   changeId: ShortId.nullable(),
   /** Create only: the agent's dashboard didn't build, so the template stayed. */
   fellBack: z.boolean(),
+  /** Create only (M5b): the dashboard has at least one page made for this pipeline, beyond the template's. */
+  tailored: z.boolean().optional(),
   usage: Usage.nullable(),
 });
 export type EditJob = z.infer<typeof EditJob>;
