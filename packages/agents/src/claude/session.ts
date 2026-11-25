@@ -4,7 +4,7 @@ import type { AgentSession, SessionOptions } from '../adapter';
 import { createEmitter } from '../emitter';
 import { readLines, spawnAgent, stopChild } from '../process';
 import { initModels, type InitModel } from './account';
-import { claudeEnv, launchArgs } from './launch';
+import { claudeEnv, launch } from './launch';
 import { cliMode, modeProblem } from './modes';
 import { answerResponse, controlRequest, controlSuccess, userMessage } from './protocol';
 import { createTranslator, type Step } from './translate';
@@ -33,7 +33,8 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
 
 /** Starts `claude` over stream-json and sends `initialize`. Rejects if either fails. */
 export async function startClaudeSession(file: string, options: SessionOptions): Promise<ClaudeSession> {
-  const child = spawnAgent(file, launchArgs(options), { cwd: options.cwd, env: claudeEnv(options.env) });
+  const { args, env } = launch(options);
+  const child = spawnAgent(file, args, { cwd: options.cwd, env: claudeEnv({ ...options.env, ...env }) });
   const translator = createTranslator();
   const emitter = createEmitter<AgentEvent>();
   const controls = new Map<string, { resolve: (value: Record<string, unknown>) => void; reject: (error: Error) => void }>();

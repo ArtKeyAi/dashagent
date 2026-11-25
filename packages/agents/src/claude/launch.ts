@@ -5,17 +5,31 @@ import { cliMode } from './modes';
 
 /** How a Claude Code process is started: arguments, MCP servers and environment. */
 
-/** The session's MCP servers as a `--mcp-config` value. With `--strict-mcp-config`, nothing else loads. */
-export function mcpConfig(servers: McpLaunch[] = []): string {
+/**
+ * The session's MCP servers as a `--mcp-config` value; with `--strict-mcp-config`, nothing else loads.
+ * Env and header values are often keys, and the process list shows the command line, so each one goes
+ * into a `DASHAGENT_MCP_<n>` variable instead, named in the config as `${DASHAGENT_MCP_<n>}`.
+ * Claude Code expands those itself (checked on 2.1.332 for stdio env and http headers).
+ */
+export function mcpConfig(servers: McpLaunch[] = []): { json: string; env: Record<string, string> } {
+  const env: Record<string, string> = {};
+  const byReference = (values: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(values).map(([key, value]) => {
+        const name = `DASHAGENT_MCP_${Object.keys(env).length + 1}`;
+        env[name] = value;
+        return [key, '${' + name + '}'];
+      }),
+    );
   const mcpServers = Object.fromEntries(
     servers.map((server) => [
       server.name,
       server.type === 'stdio'
-        ? { type: 'stdio', command: server.command, args: server.args, env: server.env }
-        : { type: 'http', url: server.url, headers: server.headers },
+        ? { type: 'stdio', command: server.command, args: server.args, env: byReference(server.env) }
+        : { type: 'http', url: server.url, headers: byReference(server.headers) },
     ]),
   );
-  return JSON.stringify({ mcpServers });
+  return { json: JSON.stringify({ mcpServers }), env };
 }
 
 export interface LaunchOptions {
@@ -30,7 +44,8 @@ export interface LaunchOptions {
  * MCP servers and claude.ai connectors out; either flag alone leaks. `--permission-prompt-tool stdio`
  * (undocumented) routes permission requests to us as `can_use_tool` control requests.
  */
-export function launchArgs({ mode, model, resumeId, mcpServers }: LaunchOptions): string[] {
+export function launch({ mode, model, resumeId, mcpServers }: LaunchOptions): { args: string[]; env: Record<string, string> } {
+  const mcp = mcpConfig(mcpServers);
   const args = [
     '-p',
     '--input-format', 'stream-json',
@@ -40,12 +55,12 @@ export function launchArgs({ mode, model, resumeId, mcpServers }: LaunchOptions)
     '--permission-prompt-tool', 'stdio',
     '--setting-sources', '',
     '--strict-mcp-config',
-    '--mcp-config', mcpConfig(mcpServers),
+    '--mcp-config', mcp.json,
     '--permission-mode', cliMode(mode),
   ];
   if (model) args.push('--model', model);
   if (resumeId) args.push('--resume', resumeId);
-  return args;
+  return { args, env: mcp.env };
 }
 
 /** The allow-list environment, plus the user's own `CLAUDE_CONFIG_DIR` so their sign-in still resolves. */

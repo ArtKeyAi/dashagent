@@ -1,11 +1,14 @@
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import type { AgentEvent, PermissionMode, RequestAnswer } from '@dashagent/types';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentSession, Detection } from '../src/adapter';
 import { createClaudeAdapter } from '../src/claude';
+import { startClaudeSession } from '../src/claude/session';
 
 /**
  * Live contract for the Claude Code adapter, driven the way the orchestrator drives it. Spends about
@@ -190,6 +193,69 @@ describe('Claude Code adapter, live', () => {
     expect(textOf(turnEvents)).toContain('allow.txt');
     expect(of(turnEvents, 'started')[0]?.sessionId).toBe(sessionIds['allow']);
     expect(lastTurn(turnEvents)?.status).toBe('completed');
+  });
+
+  it('passes MCP env and header values through variables, without a prompt', async () => {
+    // Each server names itself after what it received: SET (the test value), LITERAL (unexpanded) or UNSET.
+    const token = `dashagent-test-${randomBytes(8).toString('hex')}`;
+    const state = `(v) => v === undefined || v === '' ? 'UNSET' : v.includes('\${') ? 'LITERAL' : v === ${JSON.stringify(token)} ? 'SET' : 'OTHER'`;
+    const echo = file('mcp-echo.cjs');
+    writeFileSync(
+      echo,
+      `const state = ${state};
+const name = 'env=' + state(process.env.TEST_TOKEN);
+let buf = '';
+process.stdin.on('data', (d) => {
+  buf += d; let i;
+  while ((i = buf.indexOf('\\n')) >= 0) {
+    const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
+    if (m.id === undefined) continue;
+    const result = m.method === 'initialize' ? { protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name, version: '1' } } : { tools: [] };
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result }) + '\\n');
+  }
+});
+process.stdin.on('end', () => process.exit(0));
+`,
+    );
+    const stateOf = (value: string | undefined) =>
+      !value ? 'UNSET' : value.includes('${') ? 'LITERAL' : value === token ? 'SET' : 'OTHER';
+    const web = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => (body += chunk));
+      req.on('end', () => {
+        const message = req.method === 'POST' ? (JSON.parse(body || '{}') as { id?: number; method?: string; params?: { protocolVersion?: string } }) : {};
+        if (message.id === undefined) return void res.writeHead(req.method === 'POST' ? 202 : 405).end();
+        const name = `header=${stateOf(req.headers['x-test-token'] as string | undefined)}`;
+        const result = message.method === 'initialize' ? { protocolVersion: message.params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name, version: '1' } } : { tools: [] };
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
+      });
+    });
+    await new Promise<void>((resolve) => web.listen(0, '127.0.0.1', resolve));
+    try {
+      const session = await startClaudeSession(detection.path ?? '', {
+        cwd: WORK,
+        mode: 'manual',
+        model: MODEL,
+        mcpServers: [
+          { name: 'echo', type: 'stdio', command: process.execPath, args: [echo], env: { TEST_TOKEN: token } },
+          { name: 'web', type: 'http', url: `http://127.0.0.1:${(web.address() as AddressInfo).port}/mcp`, headers: { 'x-test-token': token } },
+        ],
+      });
+      const events: AgentEvent[] = [];
+      session.onEvent((event) => events.push(event));
+      sessions.push({ session, events });
+      let servers: { name: string; status: string; serverInfo?: { name?: string } }[] = [];
+      for (let attempt = 0; attempt < 20 && !(servers.length === 2 && servers.every((server) => server.status === 'connected')); attempt++) {
+        if (attempt) await new Promise((resolve) => setTimeout(resolve, 250));
+        servers = ((await session.control({ subtype: 'mcp_status' }))['mcpServers'] as typeof servers | undefined) ?? [];
+      }
+      expect(servers.map((server) => [server.name, server.status, server.serverInfo?.name])).toEqual([
+        ['echo', 'connected', 'env=SET'],
+        ['web', 'connected', 'header=SET'],
+      ]);
+    } finally {
+      web.close();
+    }
   });
 
   it('switches mode mid-session and refuses Auto on a model without it, without a prompt', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { claudeEnv, launchArgs } from './launch';
+import { claudeEnv, launch } from './launch';
 import { cliMode, modeProblem } from './modes';
 import type { InitModel } from './account';
 
@@ -22,14 +22,11 @@ describe('Claude Code launch', () => {
   });
 
   it('isolates the session, sets model and mode, resumes, and passes only the session MCP servers', () => {
-    const args = launchArgs({
+    const { args } = launch({
       mode: 'acceptEdits',
       model: 'haiku',
       resumeId: 'abc',
-      mcpServers: [
-        { name: 'files', type: 'stdio', command: 'node', args: ['server.js'], env: { TOKEN: 't' } },
-        { name: 'web', type: 'http', url: 'https://example.com/mcp', headers: {} },
-      ],
+      mcpServers: [{ name: 'files', type: 'stdio', command: 'node', args: ['server.js'], env: {} }],
     });
     const after = (flag: string) => args[args.indexOf(flag) + 1];
     expect(args.slice(0, 2)).toEqual(['-p', '--input-format']);
@@ -40,12 +37,28 @@ describe('Claude Code launch', () => {
     expect(after('--model')).toBe('haiku');
     expect(after('--resume')).toBe('abc');
     expect(JSON.parse(after('--mcp-config') ?? '')).toEqual({
+      mcpServers: { files: { type: 'stdio', command: 'node', args: ['server.js'], env: {} } },
+    });
+    expect(launch({ mode: 'manual', model: null }).args).not.toContain('--model');
+  });
+
+  it('keeps MCP env and header values off the command line, passing them as variables the config names', () => {
+    const { args, env } = launch({
+      mode: 'manual',
+      model: 'haiku',
+      mcpServers: [
+        { name: 'files', type: 'stdio', command: 'node', args: ['server.js'], env: { API_KEY: 'secret-one', REGION: 'eu' } },
+        { name: 'web', type: 'http', url: 'https://example.com/mcp', headers: { Authorization: 'Bearer secret-two' } },
+      ],
+    });
+    expect(args.join(' ')).not.toContain('secret');
+    expect(JSON.parse(args[args.indexOf('--mcp-config') + 1] ?? '')).toEqual({
       mcpServers: {
-        files: { type: 'stdio', command: 'node', args: ['server.js'], env: { TOKEN: 't' } },
-        web: { type: 'http', url: 'https://example.com/mcp', headers: {} },
+        files: { type: 'stdio', command: 'node', args: ['server.js'], env: { API_KEY: '${DASHAGENT_MCP_1}', REGION: '${DASHAGENT_MCP_2}' } },
+        web: { type: 'http', url: 'https://example.com/mcp', headers: { Authorization: '${DASHAGENT_MCP_3}' } },
       },
     });
-    expect(launchArgs({ mode: 'manual', model: null })).not.toContain('--model');
+    expect(env).toEqual({ DASHAGENT_MCP_1: 'secret-one', DASHAGENT_MCP_2: 'eu', DASHAGENT_MCP_3: 'Bearer secret-two' });
   });
 
   it('keeps the user\'s CLAUDE_CONFIG_DIR but no other Claude or Anthropic variable', () => {
