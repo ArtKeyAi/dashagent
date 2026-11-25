@@ -881,6 +881,7 @@ function agentFiles(agents: string[]): Array<[string, ReviewFile['kind'], number
 
 function blankReview(name: string, extra: Partial<ImportReview> = {}): ImportReview {
   return {
+    hasDashboard: false,
     name,
     description: null,
     version: null,

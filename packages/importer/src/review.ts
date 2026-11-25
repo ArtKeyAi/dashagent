@@ -83,6 +83,7 @@ export function buildReview(input: ReviewInput): ImportReview {
     secretsRemoved: copy.secretsRemoved.map((secret) => ({ path: secret.path, name: secret.name })),
     notes: [...new Set(notes)],
     merge: null,
+    hasDashboard: declares.hasDashboard,
   };
 }
 

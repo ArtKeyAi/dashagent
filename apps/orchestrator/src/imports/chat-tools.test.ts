@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { confirmFor, importForChat } from '../chat/tools';
 
 const review = (extra: Partial<ImportReview> = {}): ImportReview => ({
+  hasDashboard: false,
   name: 'Changelog kit',
   description: null,
   version: null,

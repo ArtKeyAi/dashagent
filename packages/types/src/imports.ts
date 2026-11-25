@@ -155,6 +155,8 @@ export const ImportReview = z.object({
   /** What the user should know: the agent's notes and the importer's warnings. */
   notes: z.array(z.string()),
   merge: ReviewMerge.nullable(),
+  /** The source carries a `dashboard/` (M5): code that runs in a sandboxed frame, can use the network, read and write the pipeline folder, start runs and approve gates. */
+  hasDashboard: z.boolean(),
 });
 export type ImportReview = z.infer<typeof ImportReview>;
 

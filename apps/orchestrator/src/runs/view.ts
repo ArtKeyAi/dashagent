@@ -101,6 +101,7 @@ export function createRunView({
     return {
       id: record.id,
       pipelineId: record.pipelineId,
+      kind: 'pipeline',
       number: record.number,
       status: runStatus(record, view),
       runner: record.runner,

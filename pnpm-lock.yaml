@@ -278,6 +278,9 @@ importers:
       '@dashagent/agents':
         specifier: workspace:*
         version: link:../../packages/agents
+      '@dashagent/dashboard':
+        specifier: workspace:*
+        version: link:../../packages/dashboard
       '@dashagent/importer':
         specifier: workspace:*
         version: link:../../packages/importer
@@ -318,6 +321,9 @@ importers:
 
   packages/dashboard:
     dependencies:
+      '@dashagent/pipeline':
+        specifier: workspace:*
+        version: link:../pipeline
       '@dashagent/types':
         specifier: workspace:*
         version: link:../types
@@ -330,10 +336,19 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
+      react-markdown:
+        specifier: 10.1.0
+        version: 10.1.0(@types/react@19.3.1)(react@19.3.1)(supports-color@7.2.0)
+      remark-gfm:
+        specifier: 4.0.1
+        version: 4.0.1(supports-color@7.2.0)
       zod:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@types/node':
+        specifier: 24.19.2
+        version: 24.19.2
       '@types/react':
         specifier: 19.3.1
         version: 19.3.1

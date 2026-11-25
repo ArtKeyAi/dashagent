@@ -315,9 +315,14 @@ export type FeedbackVerdict = z.infer<typeof FeedbackVerdict>;
 export const Feedback = z.object({ verdict: FeedbackVerdict, comment: z.string().nullable(), at: z.number() });
 export type Feedback = z.infer<typeof Feedback>;
 
+/** A run of the pipeline's steps, or a one-off agent task or script started from a dashboard or the chat (M5). */
+export const RunKind = z.enum(['pipeline', 'task', 'script']);
+export type RunKind = z.infer<typeof RunKind>;
+
 export const RunInfo = z.object({
   id: RunId,
   pipelineId: PipelineId,
+  kind: RunKind,
   /** 1, 2, 3… per pipeline. */
   number: z.number().int().positive(),
   status: RunStatus,

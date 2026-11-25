@@ -697,6 +697,7 @@ function blankRun(entry: Entry, number: number, startedAt: number, inputs: RunIn
   return {
     id: runId(entry, number),
     pipelineId: detail.id,
+    kind: 'pipeline',
     number,
     status: 'running',
     runner: detail.settings.runner,
