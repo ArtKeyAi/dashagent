@@ -20,6 +20,16 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Decisions
 
+From the M2 interview (2026-11-25):
+- **Done-check machine:** run on this PC against a fresh, empty app-data folder. The "clean Windows machine" part is logged as open (M7 repeats it).
+- **No new keys for M2.** Live tests use what's already here: Claude Code and Antigravity on your plans, Codex on your ChatGPT free quota, and your own OpenCode with the providers you already connected.
+- **The user's own OpenCode comes first.** If OpenCode is already installed, the app runs that install with its existing sign-ins, like Claude Code and Codex. The pinned, downloaded private copy is only for users who don't have OpenCode. This changes condition 1 in `stack-decisions.md` section 1 ("never attaches to an OpenCode the user installed separately").
+- **Key-based paths are checked with a fake key.** "OpenRouter through the private OpenCode" and "Codex on an API key" are built and verified up to the provider's "invalid key" reply. A real-key run stays open.
+- **Live-test budget:** about 30 prompts per agent for the whole milestone, on each agent's cheapest model.
+- **OpenCode's shell can read the provider key:** accepted for now and logged as a risk. Use `serve --stdio`, pass only the one key needed, and try the per-session environment scrub.
+- **MCP servers:** search the official MCP Registry, add a server, and test it (start it once and list its tools).
+- **Shared tools:** detect ffmpeg, Chrome, Python and Node, and offer a one-click install that runs winget, brew or apt in a visible terminal after your click.
+
 From the M1 interview (2026-11-25):
 - **Licences:** ISC, 0BSD and BlueOak are allowed everywhere, direct dependencies included. MPL, LGPL, OFL fonts and any copyleft are still reported one by one.
 - **Repo:** create the private `ArtKeyAi/dashagent` in M1, and push `main` as M1 tasks land.
