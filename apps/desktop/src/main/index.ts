@@ -1,9 +1,15 @@
-import { app, BrowserWindow, type WebContents } from 'electron';
+import { app, BrowserWindow, nativeTheme, type WebContents } from 'electron';
 import { registerApi, sendEvent } from './ipc';
 import { createOrchestrator } from './orchestrator';
 import { createMainWindow } from './window';
 
 let mainWindow: BrowserWindow | null = null;
+
+// Development only: DASHAGENT_THEME=light|dark overrides the OS theme, to check both themes.
+const devTheme = process.env['DASHAGENT_THEME'];
+if (!app.isPackaged && (devTheme === 'light' || devTheme === 'dark')) {
+  nativeTheme.themeSource = devTheme;
+}
 
 const orchestrator = createOrchestrator((status) => {
   sendEvent(mainWindow, { name: 'orchestrator.status', payload: status });

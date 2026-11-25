@@ -2,12 +2,22 @@
   "$schema": "https://turborepo.com/schema.json",
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
-      "outputs": ["dist/**", "out/**"]
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**",
+        "out/**"
+      ]
     },
     "@dashagent/desktop#build": {
-      "dependsOn": ["^build", "@dashagent/orchestrator#build"],
-      "outputs": ["out/**"]
+      "dependsOn": [
+        "^build",
+        "@dashagent/orchestrator#build"
+      ],
+      "outputs": [
+        "out/**"
+      ]
     },
     "typecheck": {},
     "test": {},
@@ -16,9 +26,16 @@
       "persistent": true
     },
     "@dashagent/desktop#dev": {
-      "dependsOn": ["@dashagent/orchestrator#build"],
+      "dependsOn": [
+        "@dashagent/orchestrator#build"
+      ],
       "cache": false,
       "persistent": true
+    },
+    "@dashagent/orchestrator#test": {
+      "dependsOn": [
+        "build"
+      ]
     }
   }
 }
