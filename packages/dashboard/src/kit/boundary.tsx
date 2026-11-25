@@ -1,20 +1,16 @@
 import { Button, EmptyState } from '@dashagent/ui';
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, type ReactNode } from 'react';
 import { AlertIcon } from './icons';
 
 /**
  * Catches a render error in part of a dashboard and shows a calm error state with Try again, instead of a blank
- * frame. The error goes to `window`'s error handlers, so the runtime reports it to the app.
+ * frame. The runtime's root reports the error to the app (React's `onCaughtError`), with its real message.
  */
 export class ErrorBoundary extends Component<{ children: ReactNode; title?: string }, { error: Error | null }> {
   override state: { error: Error | null } = { error: null };
 
   static getDerivedStateFromError(error: Error) {
     return { error };
-  }
-
-  override componentDidCatch(error: Error, _info: ErrorInfo) {
-    globalThis.reportError?.(error);
   }
 
   override render() {

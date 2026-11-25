@@ -67,8 +67,9 @@ export function Backlinks() {
 ## Data hooks
 
 Every data hook returns `{ data, error, loading, refresh }`. `data` is `undefined` until loaded and stays while it
-refetches; the app pushes changes, so data stays current without polling. Handle all three states: a `Skeleton` (or
-the block's own) while loading, a `Notice tone="failed"` on error, and a useful empty state.
+refetches; the app pushes changes, so data stays current without polling. `error` is a **string** (the reason) or
+`null`, never an `Error`: show it as `{error}`, not `error.message`. Handle all three states: a `Skeleton` (or the
+block's own) while loading, a `Notice tone="failed"` on error, and a useful empty state.
 
 | Hook | Data |
 |---|---|
@@ -78,7 +79,7 @@ the block's own) while loading, a `Notice tone="failed"` on error, and a useful 
 | `useApprovals()` | `Approval[]`: pending gates and steps' permission and question requests across runs |
 | `useEstimate()` | `StepEstimate[]`: the next run's expected cost per step, and declared prices |
 | `useFiles(glob?)` | `DashboardFile[]` (`path`, `size`, `modifiedAt`) in the pipeline folder, e.g. `useFiles('out/**')` |
-| `useFile(path)` | The file's text (UTF-8, up to 5 MB); `truncated` when cut |
+| `useFile(path)` | `data` **is the text itself, a string** (UTF-8, up to 5 MB), and `truncated` sits beside it: `const { data: text, truncated } = useFile('out/report.md')`, then `text?.trim()`. (`readFile` is the one that returns `{ text, truncated, size }`.) |
 | `useJsonFile<T>(path)` | The file parsed as JSON |
 | `useParameters()` | `{ fields, values }` |
 | `useChanges()` | `PipelineChange[]`: the app's edits (Create, dashboard changes, parameter saves) |

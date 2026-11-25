@@ -17,8 +17,31 @@ export async function request<M extends MethodName<AppApi>>(
   throw new RpcError(response.error.code, response.error.message);
 }
 
+const listeners = new Set<(event: AppEvent) => void>();
+let unsubscribe: (() => void) | null = null;
+
+/**
+ * One bridge subscription fans out to every listener. A Created pipeline's page alone listens from more than ten
+ * places, and one IPC listener each tripped Node's MaxListenersExceededWarning.
+ */
 export function onEvent(listener: (event: AppEvent) => void): () => void {
-  return window.dashagent.onEvent(listener);
+  listeners.add(listener);
+  unsubscribe ??= window.dashagent.onEvent((event) => {
+    for (const each of [...listeners]) {
+      try {
+        each(event);
+      } catch (error) {
+        console.error(error);
+      }
+    }
+  });
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) {
+      unsubscribe?.();
+      unsubscribe = null;
+    }
+  };
 }
 
 export const platform = window.dashagent.platform;

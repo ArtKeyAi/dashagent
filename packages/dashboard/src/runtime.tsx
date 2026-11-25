@@ -70,7 +70,18 @@ function Problem({ title, message }: { title: string; message: string }) {
 }
 
 function render() {
-  root ??= ReactDOMClient.createRoot(rootElement());
+  // React hands render errors here as the real Error. The window `error` event can't be used for them: the frame's
+  // origin is opaque, so every script is cross-origin to it and the browser mutes the event to "Script error.".
+  root ??= ReactDOMClient.createRoot(rootElement(), {
+    onCaughtError: (error, info) => {
+      errors.report(error);
+      console.error(error, info.componentStack);
+    },
+    onUncaughtError: (error, info) => {
+      errors.report(error);
+      console.error(error, info.componentStack);
+    },
+  });
   if (failure && !connection) {
     root.render(<Problem title="The dashboard couldn’t connect" message={failure} />);
     return;
