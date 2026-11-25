@@ -1,9 +1,24 @@
 import { z } from 'zod';
-import { RequestMessage, ResponseMessage, RpcError, type ErrorCode } from './protocol';
+import { EventMessage, RequestMessage, ResponseMessage, RpcError, type ErrorCode } from './protocol';
 
 /** A typed API: each method names the schema of its params and of its result. */
 export type Method = { params: z.ZodType; result: z.ZodType };
 export type Contract = Record<string, Method>;
+
+/** Typed events: each event name has the schema of its payload. */
+export type EventContract = Record<string, z.ZodType>;
+export type EventOf<E extends EventContract> = {
+  [K in keyof E & string]: { name: K; payload: z.output<E[K]> };
+}[keyof E & string];
+
+/** Checks an incoming event against its contract. Returns undefined for anything that isn't a valid event. */
+export function parseEvent<E extends EventContract>(contract: E, raw: unknown): EventOf<E> | undefined {
+  const message = EventMessage.safeParse(raw);
+  if (!message.success || !Object.hasOwn(contract, message.data.name)) return undefined;
+  const payload = (contract[message.data.name] as z.ZodType).safeParse(message.data.payload);
+  if (!payload.success) return undefined;
+  return { name: message.data.name, payload: payload.data } as EventOf<E>;
+}
 
 export type MethodName<C extends Contract> = keyof C & string;
 export type Params<C extends Contract, M extends MethodName<C>> = z.input<C[M]['params']>;

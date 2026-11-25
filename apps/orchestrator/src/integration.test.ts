@@ -1,6 +1,8 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ResponseMessage, SystemInfo } from '@dashagent/types';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -21,17 +23,21 @@ function started(child: ChildProcess): Promise<void> {
 }
 
 let child: ChildProcess | undefined;
+let dataDir: string | undefined;
 
 afterEach(() => {
   if (child && child.exitCode === null && child.signalCode === null) child.kill();
   child = undefined;
+  if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+  dataDir = undefined;
 });
 
 describe('orchestrator process', () => {
   it('answers system.info over IPC and exits cleanly on system.shutdown', async () => {
     expect(existsSync(bundle), 'Build the orchestrator first: pnpm --filter @dashagent/orchestrator build').toBe(true);
 
-    const proc = fork(bundle, [], { execArgv: [], silent: true });
+    dataDir = mkdtempSync(join(tmpdir(), 'dashagent-test-'));
+    const proc = fork(bundle, [], { execArgv: [], silent: true, env: { ...process.env, DASHAGENT_DATA_DIR: dataDir } });
     child = proc;
     await started(proc);
 

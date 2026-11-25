@@ -1,0 +1,20 @@
+{
+  "name": "@dashagent/agents",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "2.9.1",
+    "@dashagent/types": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

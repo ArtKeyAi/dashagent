@@ -1,15 +1,36 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { version } from '../package.json';
-import { createService } from './service';
+import { createService, type ServiceOptions } from './service';
+import { defaultSettings, type SettingsStore } from './settings';
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
+function memorySettings(): SettingsStore {
+  let current = defaultSettings();
+  return {
+    get: () => current,
+    update: async (change) => (current = change(current)),
+  };
+}
+
+function options(overrides: Partial<ServiceOptions> = {}): ServiceOptions {
+  return {
+    onShutdown: () => {},
+    emit: () => {},
+    dataDir: 'unused',
+    settings: memorySettings(),
+    keychain: { get: async () => null, set: async () => {}, delete: async () => {} },
+    launchTerminal: async (script) => ({ started: false, command: script, error: 'test' }),
+    ...overrides,
+  };
+}
+
 describe('createService', () => {
   it('system.info reports the process and an uptime from the injected clock', async () => {
     const times = [1_000, 1_500];
-    const dispatch = createService({ onShutdown: () => {}, now: () => times.shift() ?? 0 });
+    const { dispatch } = createService(options({ now: () => times.shift() ?? 0 }));
 
     const response = await dispatch({ type: 'request', id: 1, method: 'system.info', params: {} });
     expect(response).toMatchObject({
@@ -22,13 +43,13 @@ describe('createService', () => {
   it('system.shutdown answers before calling onShutdown', async () => {
     vi.useFakeTimers();
     const onShutdown = vi.fn();
-    const dispatch = createService({ onShutdown });
+    const { dispatch } = createService(options({ onShutdown }));
 
     const response = await dispatch({ type: 'request', id: 2, method: 'system.shutdown', params: {} });
     expect(response).toEqual({ type: 'response', id: 2, ok: true, result: {} });
     expect(onShutdown).not.toHaveBeenCalled();
 
-    vi.runAllTimers();
+    await vi.runAllTimersAsync();
     expect(onShutdown).toHaveBeenCalledOnce();
   });
 });

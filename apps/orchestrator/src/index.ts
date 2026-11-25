@@ -1,17 +1,41 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { EventMessage } from '@dashagent/types';
+import { createKeychain } from './keychain';
 import { createService } from './service';
+import { openSettings } from './settings';
 import { connectToParent } from './transport';
 
 const exit = () => process.exit(0);
 const channel = connectToParent(exit);
-const dispatch = createService({ onShutdown: exit });
 
+// The app passes its data folder. A bare `node` run (tests, later the server mode) falls back to a temp folder.
+const dataDir = process.env['DASHAGENT_DATA_DIR'] ?? join(tmpdir(), 'dashagent-orchestrator');
+
+const service = openSettings(dataDir).then((settings) =>
+  createService({
+    onShutdown: exit,
+    emit: (event) => channel.send({ type: 'event', name: event.name, payload: event.payload } satisfies EventMessage),
+    dataDir,
+    settings,
+    keychain: createKeychain(process.env['DASHAGENT_KEYCHAIN_SERVICE'] ?? 'Dashagent'),
+  }),
+);
+
+// Listen at once, so nothing the app sends while settings load is lost.
 channel.onMessage(async (message) => {
+  const { dispatch } = await service;
   const response = await dispatch(message);
   if (response) {
     channel.send(response);
   } else {
     console.error('[orchestrator] Ignored a message with no request id.');
   }
+});
+
+service.catch((error: unknown) => {
+  console.error('[orchestrator] Failed to start:', error);
+  process.exit(1);
 });
 
 console.log(`[orchestrator] Started, pid ${process.pid}, Node ${process.versions.node}.`);

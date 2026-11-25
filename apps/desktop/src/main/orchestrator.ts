@@ -3,15 +3,24 @@ import { join } from 'node:path';
 import {
   createRpcClient,
   orchestratorApi,
+  orchestratorEvents,
+  parseEvent,
   RpcError,
+  type EventOf,
+  type MethodName,
   type OrchestratorApi,
+  type OrchestratorEvents,
   type OrchestratorStatus,
+  type Params,
+  type Result,
   type RpcClient,
 } from '@dashagent/types';
 import { app, utilityProcess, type UtilityProcess } from 'electron';
 
 const STOP_TIMEOUT_MS = 2_000;
 const REQUEST_TIMEOUT_MS = 5_000;
+// Forwarded calls can start agents, scan the machine or test an MCP server.
+const FORWARD_TIMEOUT_MS = 120_000;
 
 function entryPath(): string {
   return app.isPackaged
@@ -26,7 +35,10 @@ function forwardOutput(stream: NodeJS.ReadableStream | null, log: (line: string)
 }
 
 /** Starts, stops and talks to the orchestrator, which runs as an Electron utility process. */
-export function createOrchestrator(onStatus: (status: OrchestratorStatus) => void) {
+export function createOrchestrator(
+  onStatus: (status: OrchestratorStatus) => void,
+  onEvent: (event: EventOf<OrchestratorEvents>) => void,
+) {
   let child: UtilityProcess | null = null;
   let client: RpcClient<OrchestratorApi> | null = null;
   let status: OrchestratorStatus = { state: 'stopped', info: null, error: null, since: Date.now() };
@@ -49,6 +61,7 @@ export function createOrchestrator(onStatus: (status: OrchestratorStatus) => voi
     const proc = utilityProcess.fork(path, [], {
       serviceName: 'Dashagent Orchestrator',
       stdio: 'pipe',
+      env: { ...process.env, DASHAGENT_DATA_DIR: app.getPath('userData') },
     });
     const rpc = createRpcClient(orchestratorApi, (message) => proc.postMessage(message), {
       timeoutMs: REQUEST_TIMEOUT_MS,
@@ -59,7 +72,10 @@ export function createOrchestrator(onStatus: (status: OrchestratorStatus) => voi
     forwardOutput(proc.stdout, (line) => console.log(line));
     forwardOutput(proc.stderr, (line) => console.error(line));
     proc.on('message', (message: unknown) => {
-      if (!rpc.receive(message)) console.warn('[main] Unexpected message from the orchestrator.');
+      if (rpc.receive(message)) return;
+      const event = parseEvent(orchestratorEvents, message);
+      if (event) onEvent(event);
+      else console.warn('[main] Unexpected message from the orchestrator.');
     });
     proc.on('exit', (code) => {
       rpc.failAll(new RpcError('unavailable', 'The orchestrator stopped.'));
@@ -111,6 +127,17 @@ export function createOrchestrator(onStatus: (status: OrchestratorStatus) => voi
     return status;
   }
 
+  /** Forwards a method to the running orchestrator. Its schema is checked again on the way out and back. */
+  function request<M extends MethodName<OrchestratorApi>>(
+    method: M,
+    params: Params<OrchestratorApi, M>,
+  ): Promise<Result<OrchestratorApi, M>> {
+    if (!client || status.state !== 'running') {
+      return Promise.reject(new RpcError('unavailable', 'The orchestrator is not running.'));
+    }
+    return client.request(method, params, { timeoutMs: FORWARD_TIMEOUT_MS });
+  }
+
   async function restart(): Promise<OrchestratorStatus> {
     await stop();
     return start();
@@ -120,6 +147,7 @@ export function createOrchestrator(onStatus: (status: OrchestratorStatus) => voi
     start,
     stop,
     restart,
+    request,
     getStatus: () => status,
   };
 }

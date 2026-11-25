@@ -1,0 +1,86 @@
+import type {
+  AgentAuth,
+  AgentEvent,
+  AgentId,
+  AgentSource,
+  ModelInfo,
+  PermissionMode,
+  RequestAnswer,
+  Tiers,
+  UsageLimits,
+} from '@dashagent/types';
+
+/** The one interface every agent sits behind. Nothing outside an adapter knows an agent's protocol. */
+
+/** Where an agent is on this machine. */
+export interface Detection {
+  installed: boolean;
+  /** The real executable (never a `.cmd` shim). */
+  path: string | null;
+  version: string | null;
+  source: AgentSource | null;
+}
+
+/** What one check of a detected agent finds: sign-in, providers, plan usage and models. */
+export interface Inspection {
+  auth: AgentAuth;
+  /** Connected model providers, for agents that have them. Names only. */
+  providers: string[];
+  usage: UsageLimits | null;
+  models: ModelInfo[];
+}
+
+/** An MCP server with every value already resolved (keys read from the keychain by the caller). */
+export type McpLaunch =
+  | { name: string; type: 'stdio'; command: string; args: string[]; env: Record<string, string> }
+  | { name: string; type: 'http'; url: string; headers: Record<string, string> };
+
+export interface SessionOptions {
+  /** The folder the agent works in. */
+  cwd: string;
+  mode: PermissionMode;
+  /** A concrete model id from `Inspection.models`, or null for the agent's default. */
+  model: string | null;
+  /** The agent's own session id from an earlier `started` event. */
+  resumeId?: string;
+  /** Extra environment variables, such as the keys a pipeline declares. */
+  env?: Record<string, string>;
+  mcpServers?: McpLaunch[];
+}
+
+export interface AgentSession {
+  readonly agentId: AgentId;
+  /** The agent's own session id, once the agent has reported it. */
+  readonly sessionId: string | null;
+  /** Events arrive in order; `exit` is always last. Returns an unsubscribe function. */
+  onEvent(listener: (event: AgentEvent) => void): () => void;
+  /** Sends a user message. Resolves when the turn has ended (after its `turnEnd` event). */
+  prompt(text: string): Promise<void>;
+  /** Answers a pending `permission` or `question` event. */
+  answer(requestId: string, answer: RequestAnswer): Promise<void>;
+  setMode(mode: PermissionMode): Promise<void>;
+  /** Stops the current turn. The session stays open for the next prompt. */
+  interrupt(): Promise<void>;
+  /** Ends the agent process and everything it started. Safe to call twice. */
+  close(): Promise<void>;
+}
+
+export interface AgentAdapter {
+  readonly id: AgentId;
+  readonly name: string;
+  detect(): Promise<Detection>;
+  inspect(detection: Detection): Promise<Inspection>;
+  /** Strong, standard and fast picks from the agent's own model list, or null if it can't tell. */
+  defaultTiers(models: ModelInfo[]): Tiers | null;
+  /** The official install command for this platform, run in a visible terminal. Null when the app installs it itself. */
+  installScript(platform: NodeJS.Platform): string | null;
+  /** The agent's own sign-in command, run in a visible terminal. Null when sign-in happens elsewhere. */
+  signInScript(detection: Detection, platform: NodeJS.Platform): string | null;
+  start(detection: Detection, options: SessionOptions): Promise<AgentSession>;
+}
+
+/** What every adapter factory receives from the orchestrator. */
+export interface AdapterContext {
+  /** The app's own data folder, for anything an adapter must keep (for example the private OpenCode). */
+  dataDir: string;
+}

@@ -1,5 +1,5 @@
 import { app, BrowserWindow, nativeTheme, type WebContents } from 'electron';
-import { registerApi, sendEvent } from './ipc';
+import { forwardHandlers, registerApi, sendEvent } from './ipc';
 import { createOrchestrator } from './orchestrator';
 import { createMainWindow } from './window';
 
@@ -11,9 +11,14 @@ if (!app.isPackaged && (devTheme === 'light' || devTheme === 'dark')) {
   nativeTheme.themeSource = devTheme;
 }
 
-const orchestrator = createOrchestrator((status) => {
-  sendEvent(mainWindow, { name: 'orchestrator.status', payload: status });
-});
+// For checks against a fresh profile: DASHAGENT_USER_DATA points the app at an empty data folder.
+const userData = process.env['DASHAGENT_USER_DATA'];
+if (userData) app.setPath('userData', userData);
+
+const orchestrator = createOrchestrator(
+  (status) => sendEvent(mainWindow, { name: 'orchestrator.status', payload: status }),
+  (event) => sendEvent(mainWindow, event),
+);
 
 function showMainWindow(): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -40,6 +45,7 @@ if (!app.requestSingleInstanceLock()) {
       {
         'orchestrator.status': () => orchestrator.getStatus(),
         'orchestrator.restart': () => orchestrator.restart(),
+        ...forwardHandlers((method, params) => orchestrator.request(method, params as never)),
       },
       isTrusted,
     );

@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { SystemInfo } from './orchestrator-api';
-import type { Contract } from './rpc';
+import { orchestratorApi, orchestratorEvents, SystemInfo } from './orchestrator-api';
+import type { Contract, EventContract, EventOf } from './rpc';
 
 /** What the UI can ask the app. The UI reaches the orchestrator only through this API. */
 
@@ -18,13 +18,21 @@ export const OrchestratorStatus = z.object({
 });
 export type OrchestratorStatus = z.infer<typeof OrchestratorStatus>;
 
+const { 'system.shutdown': _shutdown, 'system.info': _info, ...forwarded } = orchestratorApi;
+
+/** The orchestrator methods main forwards unchanged, checked against the same schema on both edges. */
+export const forwardedApi = forwarded satisfies Contract;
+export type ForwardedApi = typeof forwardedApi;
+
 export const appApi = {
   'orchestrator.status': { params: z.object({}), result: OrchestratorStatus },
   'orchestrator.restart': { params: z.object({}), result: OrchestratorStatus },
+  ...forwardedApi,
 } satisfies Contract;
 export type AppApi = typeof appApi;
 
-export const AppEvent = z.discriminatedUnion('name', [
-  z.object({ name: z.literal('orchestrator.status'), payload: OrchestratorStatus }),
-]);
-export type AppEvent = z.infer<typeof AppEvent>;
+export const appEvents = {
+  'orchestrator.status': OrchestratorStatus,
+  ...orchestratorEvents,
+} satisfies EventContract;
+export type AppEvent = EventOf<typeof appEvents>;

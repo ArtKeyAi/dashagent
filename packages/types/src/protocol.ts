@@ -34,6 +34,14 @@ export const ResponseMessage = z.union([
 ]);
 export type ResponseMessage = z.infer<typeof ResponseMessage>;
 
+/** A one-way notice, such as a streamed agent event. It needs no answer. */
+export const EventMessage = z.object({
+  type: z.literal('event'),
+  name: z.string().min(1),
+  payload: z.unknown(),
+});
+export type EventMessage = z.infer<typeof EventMessage>;
+
 export class RpcError extends Error {
   readonly code: ErrorCode;
 

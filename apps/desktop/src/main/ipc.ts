@@ -1,10 +1,13 @@
 import {
   appApi,
   createDispatcher,
+  forwardedApi,
   ipcChannels,
   type AppApi,
   type AppEvent,
+  type ForwardedApi,
   type Handlers,
+  type MethodName,
   type ResponseMessage,
 } from '@dashagent/types';
 import { ipcMain, type BrowserWindow, type WebContents } from 'electron';
@@ -30,4 +33,15 @@ export function registerApi(handlers: Handlers<AppApi>, isTrusted: (sender: WebC
 
 export function sendEvent(window: BrowserWindow | null, event: AppEvent): void {
   if (window && !window.isDestroyed()) window.webContents.send(ipcChannels.event, event);
+}
+
+/** Handlers that pass each orchestrator method through unchanged. */
+export function forwardHandlers(
+  request: (method: MethodName<ForwardedApi>, params: unknown) => Promise<unknown>,
+): Pick<Handlers<AppApi>, MethodName<ForwardedApi>> {
+  const handlers: Record<string, (params: unknown) => Promise<unknown>> = {};
+  for (const method of Object.keys(forwardedApi) as MethodName<ForwardedApi>[]) {
+    handlers[method] = (params) => request(method, params);
+  }
+  return handlers as unknown as Pick<Handlers<AppApi>, MethodName<ForwardedApi>>;
 }
