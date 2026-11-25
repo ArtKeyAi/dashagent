@@ -14,6 +14,7 @@ import { FileViewer } from './file-viewer';
 import { useImportFlow } from './import-flow';
 import {
   ChangesSection,
+  DashboardSection,
   DomainsSection,
   FilesSection,
   InputsSection,
@@ -213,6 +214,7 @@ function Review({
             {review.merge && <ChangesSection merge={review.merge} />}
             <StepsSection review={review} />
             {review.scripts.length > 0 && <ScriptsSection scripts={review.scripts} />}
+            {review.hasDashboard && <DashboardSection />}
             {review.keys.length > 0 && <KeysSection keys={review.keys} />}
             {review.domains.length > 0 && <DomainsSection domains={review.domains} />}
             {review.paidActions.length > 0 && <PaidSection review={review} />}
@@ -276,7 +278,11 @@ function Header({ info, review, onBack }: { info: ImportInfo; review: ImportRevi
 
 /** What to look at before accepting, each a jump to its section. Calm when there's nothing to flag. */
 function Risks({ review, update }: { review: ImportReview; update: boolean }) {
-  const risks = risksOf(review);
+  // A source's own dashboard can change anything in the pipeline, hooks included, so it leads the list (M5).
+  const risks = [
+    ...(review.hasDashboard ? [{ section: 'dashboard', text: 'A dashboard that can change any file in it, use the network, start runs and approve gates' }] : []),
+    ...risksOf(review),
+  ];
   if (risks.length === 0) {
     return (
       <p className="mt-6 flex items-center gap-2 text-body text-fg-secondary">

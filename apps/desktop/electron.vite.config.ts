@@ -12,7 +12,17 @@ export default defineConfig({
   },
   renderer: {
     build: { minify: true },
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      // Development only: the demo dashboard (src/dashboards/demo-frame.htm) is served by Vite, so the dev page may
+      // frame its own origin. The built app keeps `frame-src dashboard:` alone.
+      {
+        name: 'dev-demo-frame',
+        apply: 'serve',
+        transformIndexHtml: (html: string) => html.replace('frame-src dashboard:', "frame-src dashboard: 'self'"),
+      },
+    ],
     resolve: { alias: { '@': resolve('src/renderer/src') } },
   },
 });

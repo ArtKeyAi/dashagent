@@ -1,5 +1,5 @@
 import type { PipelineDetail, RunId, RunInfo } from '@dashagent/types';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Skeleton } from '@dashagent/ui';
 import { Button } from '@dashagent/ui';
 import { Notice } from '@dashagent/ui';
@@ -27,15 +27,18 @@ type Tab = 'run' | 'history' | 'setup' | 'settings';
  * waits), the current run, its outputs and feedback. History and Settings sit behind tabs, so the panel stays calm.
  * The form's values and the picked run live here, above the tabs, so switching tabs keeps them. A pipeline that asks
  * for keys or setup fields gets a Setup tab, shown first while something required is missing (M4); Run waits for it.
+ * The footer sits under every tab: "Create pipeline" (M5).
  */
 export function ActionPanel({
   pipeline,
   onPipeline,
   onRemoved,
+  footer,
 }: {
   pipeline: PipelineDetail;
   onPipeline: (pipeline: PipelineDetail) => void;
   onRemoved: () => void;
+  footer?: ReactNode;
 }) {
   const { runs, error, retry, put } = useRuns(pipeline.id);
   const setup = usePipelineSetup(pipeline, onPipeline);
@@ -212,6 +215,7 @@ export function ActionPanel({
           <PipelineSettings pipeline={pipeline} running={active !== null} onPipeline={onPipeline} onRemoved={onRemoved} />
         </TabsContent>
       </div>
+      {footer}
     </Tabs>
   );
 }

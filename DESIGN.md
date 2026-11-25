@@ -407,6 +407,36 @@ No illustrations.
 - **The import dialog is modal, but closing it doesn't stop the import.** Open imports show above the pipeline list.
 - **The Setup tab** comes before Run while a pipeline still needs setup. Its form uses the app's own fields, and a key never shows its value.
 
+### Dashboards (added in M5)
+A Created pipeline opens on its dashboard: a sandboxed frame that fills the work area. The host draws only what the frame can't. These are the departures from the rules above.
+- **Two bars:**
+  - the top bar keeps the way back, the name and the mode;
+  - a 44px host bar under it, in `bg` with a 1px bottom `border`, holds "Dashboard", the request box, History, Chat and a More menu (Settings, Reload dashboard, Open folder).
+  - Its left edge lines up with the frame's 24px page padding.
+- **The frame never resizes for host UI.** Anything the host adds over a dashboard floats instead of pushing it:
+  - **The side panel** (Chat, History or Settings: one panel, three views) is 400px wide, at most the width less 96px. It sits under the host bar and slides in from the right over the frame: transform, 240ms in, 180ms out.
+    - It's a floating layer, so it gets the layer shadow and a 1px left `border`.
+    - It isn't modal: the dashboard stays usable beside it.
+    - It closes with its X, its toggle, or Escape. Escape closes it before Escape goes back.
+  - **Notices** stack at the bottom left, at most 440px wide, as floating cards (layer shadow). They cover a failed build, a Create that fell back to the template, and the frame's own errors. Each can be dismissed. A failed build comes back when the problems change.
+  - **A rebuild** shows as a 2px indeterminate line along the frame's top edge, in `fg-tertiary`, plus "Rebuilding" beside "Dashboard". It has no hue.
+- **The request box** is an input with a pencil icon and the `E` hint ("Describe a change…"). Enter sends it.
+  - While any edit job works, the box becomes the job in place: the running dot, what it's doing, the latest progress line, the elapsed time and Stop. The whole log opens in a popover.
+  - When a job ends, a one-line note takes the box's place: done with a check, stopped in grey, failed with the red dot. The done and stopped notes fade back to the box after 5s.
+- **Toggle buttons** (History, Chat, and More while Settings is open) show they're on with the selected fill, `bg-emphasis` and `fg`, like the active sidebar item.
+- **The dashboard owns the primary action** while it shows (its own Run). Host actions over it are secondary, for example "Ask the agent to fix it" on a failed build's notice.
+  - When there's no build to show, the host's empty state takes the primary: "Ask the agent to fix it" under a first build that failed.
+- **Create pipeline** sits in a footer at the bottom of the action panel, under every tab. It's a secondary button, so Run stays the panel's primary.
+  - The agent and tier are a ghost button beside it ("Claude Code ⌄"), which opens a popover.
+  - While the agent works, the footer shows the last four progress lines at a fixed height, so the panel doesn't jump, with Stop.
+- **Motion:**
+  - the page switch after Create, and back after an undo: the new page settles in from 4px below and opacity 0, 240ms;
+  - a new build swaps by cross-fading the new frame over the old one, 180ms, once the new frame says it has rendered. The old frame goes after that.
+- **Shortcuts on a dashboard page:**
+  - E focuses the request box, H toggles History and C toggles Chat. These work while the app has focus, not inside the frame.
+  - Escape and Ctrl+1–3 work everywhere, because the runtime passes them on from the frame.
+- **The import review** lists a source's own dashboard as a risky row, with the waiting dot, stating its full powers. It leads the banner's list.
+
 ### Browser surfaces
 These are part of the design, not leftovers:
 - text selection uses `selection`;

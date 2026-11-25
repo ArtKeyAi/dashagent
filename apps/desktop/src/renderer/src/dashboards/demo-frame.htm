@@ -1,0 +1,266 @@
+<!doctype html>
+<!--
+  Development only: a stand-in dashboard for the demo data, so the host's frame, port and relay can be designed and
+  checked before the real runtime (M5 task 4) lands. Vite serves this `.htm` file as it is (no injected client), and the
+  demo backend's `dashboards.mount` points the frame here. It speaks the wire in `@dashagent/dashboard/protocol`: nothing else reaches it.
+  Not part of the production build.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Dashboard</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #ffffff; --bg-subtle: #f7f7f7; --bg-muted: #f0f0f0; --bg-emphasis: #e8e8e8;
+        --border: #e5e5e5; --border-strong: #d4d4d4; --fg: #171717; --fg-secondary: #525252; --fg-tertiary: #6b6b6b;
+        --inverse-bg: #171717; --inverse-fg: #ffffff; --focus: #525252;
+        --running: #15803d; --waiting: #b45309; --failed: #b91c1c; --idle: #737373;
+        --waiting-subtle: #b4530914;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --bg: #121212; --bg-subtle: #0b0b0b; --bg-muted: #1c1c1c; --bg-emphasis: #262626;
+          --border: #232323; --border-strong: #333333; --fg: #ededed; --fg-secondary: #a3a3a3; --fg-tertiary: #808080;
+          --inverse-bg: #ededed; --inverse-fg: #121212; --focus: #a3a3a3;
+          --running: #46a758; --waiting: #d9a23a; --failed: #e5484d; --idle: #808080;
+          --waiting-subtle: #d9a23a1f;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); }
+      body { font: 14px/20px -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }
+      :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+      ::-webkit-scrollbar { width: 8px; height: 8px; }
+      ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 9999px; }
+      nav { display: flex; gap: 4px; padding: 12px 24px 0; border-bottom: 1px solid var(--border); }
+      nav button { all: unset; cursor: default; padding: 6px 8px 10px; color: var(--fg-secondary); font-weight: 500; border-bottom: 1px solid transparent; margin-bottom: -1px; }
+      nav button[aria-current='page'] { color: var(--fg); border-color: var(--fg); }
+      main { padding: 20px 24px 48px; display: grid; gap: 32px; max-width: 1080px; }
+      h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0 0 8px; }
+      .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+      .muted { color: var(--fg-secondary); }
+      .caption { font-size: 12px; line-height: 16px; color: var(--fg-tertiary); }
+      .btn { all: unset; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 6px; font-weight: 500; border: 1px solid var(--border-strong); background: var(--bg); color: var(--fg); transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
+      .btn:active { transform: scale(0.97); }
+      .btn.primary { background: var(--inverse-bg); color: var(--inverse-fg); border-color: transparent; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; }
+      .panel { border: 1px solid var(--border); border-radius: 8px; padding: 16px; min-width: 0; }
+      ul { list-style: none; margin: 0; padding: 0; }
+      li { display: flex; align-items: center; gap: 8px; min-height: 32px; border-bottom: 1px solid var(--border); }
+      li:last-child { border-bottom: 0; }
+      .dot { width: 8px; height: 8px; border-radius: 9999px; flex: none; background: var(--idle); }
+      .dot.running { background: var(--running); } .dot.waiting { background: var(--waiting); } .dot.failed { background: var(--failed); }
+      .gate { background: var(--waiting-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; }
+      .bars { display: flex; align-items: flex-end; gap: 6px; height: 96px; padding-top: 8px; }
+      .bars span { flex: 1; background: var(--fg-tertiary); min-height: 2px; opacity: 0.55; }
+      .bars span:last-child { opacity: 1; }
+      .mono { font: 13px/20px ui-monospace, 'Cascadia Mono', Consolas, monospace; overflow-wrap: anywhere; }
+      .num { font-variant-numeric: tabular-nums; }
+      .empty { padding: 48px 0; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <nav aria-label="Pages"></nav>
+    <main id="page"><p class="caption">Connecting…</p></main>
+    <script>
+      (function () {
+        'use strict';
+        var port = null;
+        var nextId = 1;
+        var waiting = new Map();
+        var pages = ['Overview', 'Outputs', 'History', 'Parameters'];
+        var current = 'Overview';
+        var pipeline = null;
+        var runs = [];
+        var readySent = false;
+
+        function call(method, params) {
+          return new Promise(function (resolve, reject) {
+            var id = nextId++;
+            waiting.set(id, { resolve: resolve, reject: reject });
+            port.postMessage({ type: 'call', id: id, method: method, params: params || {} });
+          });
+        }
+
+        function el(tag, attrs, children) {
+          var node = document.createElement(tag);
+          Object.keys(attrs || {}).forEach(function (key) {
+            if (key === 'text') node.textContent = attrs[key];
+            else if (key === 'onclick') node.addEventListener('click', attrs[key]);
+            else node.setAttribute(key, attrs[key]);
+          });
+          (children || []).forEach(function (child) { if (child) node.appendChild(child); });
+          return node;
+        }
+
+        function tone(status) {
+          return status === 'running' || status === 'done' || status === 'completed' ? 'running'
+            : status === 'waiting' ? 'waiting' : status === 'failed' ? 'failed' : 'idle';
+        }
+
+        function renderNav() {
+          var nav = document.querySelector('nav');
+          nav.replaceChildren.apply(nav, pages.map(function (name) {
+            var attrs = { text: name, onclick: function () { show(name); } };
+            if (name === current) attrs['aria-current'] = 'page';
+            return el('button', attrs);
+          }));
+        }
+
+        function show(name) {
+          current = name;
+          render();
+        }
+
+        function defaults() {
+          var values = {};
+          (pipeline ? pipeline.inputs : []).forEach(function (field) { if (field.default !== null) values[field.id] = field.default; });
+          return values;
+        }
+
+        function overview() {
+          var latest = runs[0];
+          var gate = latest && latest.gates.find(function (g) { return g.state === 'pending'; });
+          var start = el('button', { class: 'btn primary', text: 'Run', onclick: function () {
+            call('runs.start', { inputs: defaults() }).then(load, function (error) { report(error.message); });
+          } });
+          var head = el('section', {}, [
+            el('div', { class: 'row' }, [
+              el('div', {}, [
+                el('h2', { text: pipeline ? pipeline.name : 'Pipeline' }),
+                el('p', { class: 'muted', style: 'margin:0', text: pipeline && pipeline.description ? pipeline.description : 'Runs, approvals and outputs in one place.' }),
+              ]),
+              start,
+            ]),
+          ]);
+          var approval = gate ? el('section', { class: 'gate' }, [
+            el('div', { class: 'row' }, [
+              el('div', {}, [
+                el('p', { style: 'margin:0;display:flex;gap:8px;align-items:center;font-weight:500' }, [el('span', { class: 'dot waiting' }), document.createTextNode(gate.spec.label)]),
+                el('p', { class: 'caption', style: 'margin:2px 0 0 16px', text: 'Run ' + latest.number + ' waits for you.' }),
+              ]),
+              el('div', { style: 'display:flex;gap:8px' }, [
+                el('button', { class: 'btn', text: 'Reject', onclick: function () { decide(latest, gate, 'reject'); } }),
+                el('button', { class: 'btn', text: 'Approve', onclick: function () { decide(latest, gate, 'approve'); } }),
+              ]),
+            ]),
+          ]) : null;
+          var stages = el('div', { class: 'panel' }, [
+            el('h2', { text: latest ? 'Run ' + latest.number : 'Stages' }),
+            latest ? el('ul', {}, latest.steps.map(function (step) {
+              return el('li', {}, [el('span', { class: 'dot ' + tone(step.status) }), el('span', { style: 'flex:1', text: step.title }), el('span', { class: 'caption', text: step.status })]);
+            })) : el('p', { class: 'caption', text: 'No runs yet. Run it to see each stage here.' }),
+          ]);
+          var weeks = [3, 5, 2, 6, 4, 7, 5, Math.max(1, runs.length)];
+          var chart = el('div', { class: 'panel' }, [
+            el('h2', { text: 'Runs per week' }),
+            el('div', { class: 'bars', role: 'img', 'aria-label': 'Runs per week over the last 8 weeks' }, weeks.map(function (n) {
+              return el('span', { style: 'height:' + Math.round((n / 7) * 100) + '%' });
+            })),
+            el('p', { class: 'caption num', style: 'margin:8px 0 0', text: weeks[weeks.length - 1] + ' this week' }),
+          ]);
+          var outputs = el('div', { class: 'panel' }, [
+            el('h2', { text: 'Latest outputs' }),
+            latest && latest.outputs.length ? el('ul', {}, latest.outputs.map(function (file) {
+              return el('li', {}, [
+                el('span', { class: 'mono', style: 'flex:1', text: file.path }),
+                el('button', { class: 'btn', style: 'height:28px;padding:0 10px', text: 'Open', onclick: function () {
+                  call('files.open', { path: file.path }).catch(function (error) { report(error.message); });
+                } }),
+              ]);
+            })) : el('p', { class: 'caption', text: 'Outputs from the latest run show here.' }),
+          ]);
+          return [head, approval, el('div', { class: 'grid' }, [stages, chart, outputs])];
+        }
+
+        function history() {
+          return [el('section', {}, [
+            el('h2', { text: 'History' }),
+            runs.length ? el('ul', {}, runs.map(function (run) {
+              return el('li', {}, [el('span', { class: 'dot ' + tone(run.status) }), el('span', { class: 'num', style: 'flex:1', text: 'Run ' + run.number }), el('span', { class: 'caption', text: run.status })]);
+            })) : el('p', { class: 'caption', text: 'No runs yet.' }),
+          ])];
+        }
+
+        function placeholder(name) {
+          return [el('div', { class: 'empty' }, [el('h2', { text: name }), el('p', { class: 'muted', text: 'This page is part of the template.' })])];
+        }
+
+        function render() {
+          renderNav();
+          var main = document.getElementById('page');
+          var parts = current === 'Overview' ? overview() : current === 'History' ? history() : placeholder(current);
+          main.replaceChildren.apply(main, parts.filter(Boolean));
+          if (!readySent) {
+            readySent = true;
+            requestAnimationFrame(function () { port.postMessage({ type: 'ready' }); });
+          }
+        }
+
+        function decide(run, gate, decision) {
+          call('runs.decide', { runId: run.id, stepId: gate.stepId, decision: decision }).then(load, function (error) { report(error.message); });
+        }
+
+        function report(message) { port && port.postMessage({ type: 'error', message: String(message), stack: null }); }
+
+        function load() {
+          return Promise.all([call('pipeline.get'), call('runs.list', { limit: 20 })]).then(function (results) {
+            pipeline = results[0];
+            runs = results[1];
+            render();
+          }, function (error) { report(error.message); render(); });
+        }
+
+        function onHostMessage(event) {
+          var message = event.data;
+          if (!message) return;
+          if (message.type === 'result') {
+            var entry = waiting.get(message.id);
+            if (!entry) return;
+            waiting.delete(message.id);
+            if (message.ok) entry.resolve(message.result);
+            else entry.reject(new Error(message.error.message));
+          } else if (message.type === 'event') {
+            var e = message.event;
+            if (e.type === 'run') {
+              runs = [e.run].concat(runs.filter(function (r) { return r.id !== e.run.id; }));
+              render();
+            } else if (e.type === 'changed') {
+              void load();
+            }
+          }
+        }
+
+        window.addEventListener('message', function (event) {
+          if (event.source !== window.parent || !event.data || event.data.type !== 'hello' || !event.ports[0]) return;
+          port = event.ports[0];
+          port.onmessage = onHostMessage;
+          void load();
+          if (location.hash === '#worst') {
+            setTimeout(function () {
+              report("TypeError: Cannot read properties of undefined (reading 'map') at OutputsTable (dashboard/pages/outputs.tsx:42:18) at renderWithHooks at mountIndeterminateComponent at beginWork");
+            }, 1500);
+          }
+        });
+
+        // Escape and Ctrl/⌘+1–3 belong to the app: pass them on.
+        window.addEventListener('keydown', function (event) {
+          if (!port) return;
+          var mod = event.ctrlKey || event.metaKey;
+          if (event.key === 'Escape' && !mod) port.postMessage({ type: 'key', key: 'Escape' });
+          else if (mod && /^[1-3]$/.test(event.key)) {
+            event.preventDefault();
+            port.postMessage({ type: 'key', key: 'Mod+' + event.key });
+          }
+        });
+
+        // Poll while a run is going, since the demo sends no run events into the frame.
+        setInterval(function () {
+          if (port && runs[0] && (runs[0].status === 'running' || runs[0].status === 'waiting')) void load();
+        }, 1500);
+      })();
+    </script>
+  </body>
+</html>

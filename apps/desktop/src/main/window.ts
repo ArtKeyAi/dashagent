@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, nativeTheme, shell } from 'electron';
+import { app, BrowserWindow, nativeTheme } from 'electron';
 
 /** Height of the integrated top bar. Must match the renderer's top bar (DESIGN.md). */
 const TOP_BAR_HEIGHT = 44;
@@ -54,12 +54,8 @@ export function createMainWindow(): BrowserWindow {
 
   window.once('ready-to-show', () => window.show());
 
-  // The app is one page: never navigate it, and open web links in the user's browser.
+  // The app is one page: never navigate it. Pop-ups (web links) are handled by guardDashboardWindow (main/dashboard.ts).
   window.webContents.on('will-navigate', (event) => event.preventDefault());
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) void shell.openExternal(url);
-    return { action: 'deny' };
-  });
 
   const devServerUrl = process.env['ELECTRON_RENDERER_URL'];
   if (!app.isPackaged && devServerUrl) {

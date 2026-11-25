@@ -1,5 +1,5 @@
 import { app, BrowserWindow, nativeTheme, type WebContents } from 'electron';
-import { dashboardHandlers } from './dashboard';
+import { dashboardHandlers, guardDashboardWindow, registerDashboardScheme, startDashboards } from './dashboard';
 import { fileHandlers } from './files';
 import { forwardHandlers, registerApi, sendEvent } from './ipc';
 import { createOrchestrator } from './orchestrator';
@@ -17,6 +17,9 @@ if (!app.isPackaged && (devTheme === 'light' || devTheme === 'dark')) {
 const userData = process.env['DASHAGENT_USER_DATA'];
 if (userData) app.setPath('userData', userData);
 
+// Pipeline dashboards load from the dashboard: scheme (M5). Schemes must be registered before the app is ready.
+registerDashboardScheme();
+
 const orchestrator = createOrchestrator(
   (status) => sendEvent(mainWindow, { name: 'orchestrator.status', payload: status }),
   (event) => sendEvent(mainWindow, event),
@@ -29,6 +32,7 @@ function showMainWindow(): void {
     return;
   }
   mainWindow = createMainWindow();
+  guardDashboardWindow(mainWindow);
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -43,6 +47,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', showMainWindow);
 
   void app.whenReady().then(() => {
+    startDashboards((method, params) => orchestrator.request(method, params as never));
     registerApi(
       {
         'orchestrator.status': () => orchestrator.getStatus(),

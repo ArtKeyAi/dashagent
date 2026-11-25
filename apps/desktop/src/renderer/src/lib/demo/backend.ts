@@ -23,6 +23,7 @@ import {
   type FixtureMode,
 } from './fixtures';
 import { chatDemo } from './chat';
+import { dashboardsDemo } from './dashboards';
 import { importsDemo } from './imports';
 import { pipelinesDemo } from './pipelines';
 
@@ -274,6 +275,8 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
   // The M3 areas keep their demo state in their own modules, and may call each other through `request`.
   const context: DemoContext = { mode, fixture, emit, sleep, request: (method, params) => request(method, params) };
   Object.assign(handlers, importsDemo(context, pipelinesDemo), chatDemo(context));
+  // Dashboards (M5) wrap the pipeline and import handlers above, so they register last.
+  Object.assign(handlers, dashboardsDemo(context, { ...handlers }));
 
   async function request(method: string, params: unknown): Promise<unknown> {
     const handler = handlers[method];

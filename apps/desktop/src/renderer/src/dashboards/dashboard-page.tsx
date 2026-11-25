@@ -1,0 +1,653 @@
+import type { BuildProblem, DashboardInfo, PipelineDetail } from '@dashagent/types';
+import { Ellipsis, FolderOpen, History, Info, MessageSquare, RotateCw, Settings2, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  Button,
+  cn,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  EmptyState,
+  formatAgo,
+  Kbd,
+  LoadingButton,
+  Notice,
+  Spinner,
+  StatusDot,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  useInstant,
+} from '@dashagent/ui';
+import { ChatThread } from '@/chat/chat-thread';
+import { call, errorMessage } from '@/lib/data';
+import { useHotkey } from '@/lib/use-hotkey';
+import { isActive } from '@/pipelines/describe';
+import { PipelineProblems } from '@/pipelines/pipeline-problems';
+import { PipelineSettings } from '@/pipelines/pipeline-settings';
+import { hasSetup, SetupTab, usePipelineSetup, type SetupState } from '@/pipelines/setup-tab';
+import { useRuns } from '@/pipelines/use-runs';
+import { ChangesView } from './changes-view';
+import { CreateOptions, useAgents, type CreateChoice } from './create-pipeline';
+import { DashboardFrame } from './dashboard-frame';
+import { fixRequest, problemPlace } from './describe';
+import { EditBox } from './edit-box';
+import type { DashboardState } from './use-dashboard';
+
+type Panel = 'chat' | 'history' | 'settings';
+
+const panelTitles: Record<Panel, string> = { chat: 'Chat', history: 'History', settings: 'Settings' };
+
+/**
+ * A Created pipeline: its dashboard fills the work area. The host bar above it carries the request box (Edit),
+ * History, Chat and a menu (Settings, Reload, Open folder). History, Chat and Settings open in one panel on the right,
+ * over the dashboard, so the frame never resizes. Build problems, a Create that fell back and the frame's own errors
+ * float at the bottom left, for the same reason. While setup is missing, the Setup form comes first.
+ */
+export function DashboardPage({
+  pipeline,
+  onPipeline,
+  dashboard,
+  onRemoved,
+  instant,
+}: {
+  pipeline: PipelineDetail;
+  onPipeline: (pipeline: PipelineDetail) => void;
+  dashboard: DashboardState;
+  onRemoved: () => void;
+  /** Opened from the keyboard: appear at once. */
+  instant: boolean;
+}) {
+  const { info, error: infoError, retry } = dashboard;
+  const setup = usePipelineSetup(pipeline, onPipeline);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [panelInstant, setPanelInstant] = useState(false);
+  const [chatOpened, setChatOpened] = useState(false);
+  const [reloads, setReloads] = useState(0);
+  const [layers, setLayers] = useState<Record<string, boolean>>({});
+  const [frameError, setFrameError] = useState<{ message: string; count: number } | null>(null);
+  const editRef = useRef<HTMLInputElement>(null);
+
+  const open = (next: Panel | null, fromKeyboard: boolean) => {
+    setPanelInstant(fromKeyboard);
+    setPanel(next);
+    if (next === 'chat') setChatOpened(true);
+  };
+  const toggle = (next: Panel, fromKeyboard: boolean) => open(panel === next ? null : next, fromKeyboard);
+  const layer = (name: string) => (isOpen: boolean) => setLayers((current) => (current[name] === isOpen ? current : { ...current, [name]: isOpen }));
+
+  useHotkey('h', () => toggle('history', true));
+  useHotkey('c', () => toggle('chat', true));
+  useHotkey('e', () => editRef.current?.focus());
+
+  // Escape closes the panel before the page's own Escape goes back. Text fields and open layers keep it first.
+  useEffect(() => {
+    if (!panel) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+      event.preventDefault();
+      open(null, true);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [panel]);
+
+  const job = info?.job ?? null;
+  const building = info?.status === 'building';
+  const ready = !pipeline.needsSetup || !setup.enabled;
+  const broken = pipeline.problems.length > 0;
+  // The History list follows each finished job and each new build.
+  const historyVersion = `${job?.id}-${job?.status}-${info?.buildId}-${info?.status}`;
+
+  return (
+    <div
+      className={cn(
+        'flex h-full min-h-0 flex-col',
+        // Arriving from the chat (Create finished) or the list: the page settles in; the frame fades in on its own once ready.
+        !instant &&
+          'transition-[opacity,transform] duration-240 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:duration-120 motion-reduce:starting:translate-y-0',
+      )}
+    >
+      <header className="flex h-11 shrink-0 items-center gap-3 border-b border-border pr-3 pl-6">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <h2 tabIndex={-1} className="flex shrink-0 items-center gap-2 text-body font-medium text-fg outline-none">
+              Dashboard
+              {building && (
+                <span className="flex items-center gap-1.5 text-caption font-normal text-fg-tertiary">
+                  <Spinner />
+                  Rebuilding
+                </span>
+              )}
+            </h2>
+          </TooltipTrigger>
+          {info?.builtAt && (
+            <TooltipContent side="bottom" align="start">
+              Built {formatAgo(info.builtAt)}
+            </TooltipContent>
+          )}
+        </Tooltip>
+        <div className="flex min-w-0 flex-1 justify-start">
+          <div className="flex w-full max-w-[560px] min-w-0">
+            <EditBox
+              pipelineId={pipeline.id}
+              job={job}
+              inputRef={editRef}
+              buildFailed={info?.status === 'failed'}
+              onShowHistory={() => open('history', false)} onLayer={layer('progress')} />
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <PanelButton icon={History} label="History" shortcut="H" active={panel === 'history'} onClick={(kb) => toggle('history', kb)} />
+          <PanelButton icon={MessageSquare} label="Chat" shortcut="C" active={panel === 'chat'} onClick={(kb) => toggle('chat', kb)} />
+          <PageMenu
+            settingsOpen={panel === 'settings'}
+            onSettings={(kb) => open('settings', kb)}
+            onReload={() => {
+              setFrameError(null);
+              setReloads((n) => n + 1);
+            }}
+            folder={pipeline.folder}
+            onLayer={layer('menu')}
+          />
+        </div>
+      </header>
+
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        {broken ? (
+          <Column>
+            <PipelineProblems pipeline={pipeline} onPipeline={onPipeline} />
+          </Column>
+        ) : !ready ? (
+          <SetupFirst pipeline={pipeline} setup={setup} />
+        ) : !info ? (
+          infoError ? (
+            <EmptyState
+              icon={TriangleAlert}
+              title="Couldn’t load the dashboard"
+              action={
+                <Button variant="primary" onClick={retry}>
+                  Try again
+                </Button>
+              }
+            >
+              {infoError}
+            </EmptyState>
+          ) : null
+        ) : info.buildId ? (
+          <DashboardFrame
+            pipelineId={pipeline.id}
+            version={`${info.buildId}-${reloads}`}
+            job={job}
+            title={`${pipeline.name} dashboard`}
+            onError={(message) => setFrameError((current) => ({ message, count: current?.message === message ? current.count + 1 : 1 }))}
+          />
+        ) : info.status === 'failed' ? (
+          <FirstBuildFailed pipeline={pipeline} info={info} />
+        ) : (
+          <FirstBuild />
+        )}
+
+        {building && info?.buildId && (
+          <div role="progressbar" aria-label="Rebuilding the dashboard" className="pointer-events-none absolute inset-x-0 top-0 h-0.5 overflow-hidden">
+            <div className="indeterminate h-full w-1/4 bg-fg-tertiary" />
+          </div>
+        )}
+
+        {/* Clicks inside the frame never reach this document, so an open menu or popover gets this to close on. */}
+        {Object.values(layers).some(Boolean) && <div aria-hidden className="absolute inset-0 z-10" />}
+
+        {ready && !broken && info && (
+          <Notices>
+            {info.status === 'failed' && info.buildId && <BuildFailedNotice pipeline={pipeline} info={info} />}
+            <FellBackNotice pipeline={pipeline} info={info} onDescribe={() => editRef.current?.focus()} />
+            {frameError && (
+              <FloatingNotice icon={TriangleAlert} onDismiss={() => setFrameError(null)}>
+                <p className="text-body text-fg">
+                  The dashboard hit an error{frameError.count > 1 ? ` (${frameError.count} times)` : ''}
+                </p>
+                <p className="mt-0.5 line-clamp-2 font-mono text-caption text-fg-secondary [overflow-wrap:anywhere]" title={frameError.message}>
+                  {frameError.message}
+                </p>
+              </FloatingNotice>
+            )}
+          </Notices>
+        )}
+
+        <SidePanel panel={panel} instant={panelInstant} onClose={(kb) => open(null, kb)}>
+          {chatOpened && (
+            <div className={cn('flex min-h-0 flex-1 flex-col', panel !== 'chat' && 'hidden')}>
+              <ChatThread chatId={pipeline.id} />
+            </div>
+          )}
+          {panel === 'history' && (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <ChangesView pipelineId={pipeline.id} version={historyVersion} now={Date.now()} />
+            </div>
+          )}
+          {panel === 'settings' && (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <SettingsSheet pipeline={pipeline} setup={setup} onPipeline={onPipeline} onRemoved={onRemoved} />
+            </div>
+          )}
+        </SidePanel>
+      </div>
+    </div>
+  );
+}
+
+function PanelButton({
+  icon: Icon,
+  label,
+  shortcut,
+  active,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  shortcut: string;
+  active: boolean;
+  onClick: (fromKeyboard: boolean) => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={active}
+          className={cn(active && 'bg-bg-emphasis text-fg enabled:hover:bg-bg-emphasis')}
+          onClick={(event) => onClick(event.detail === 0)}
+        >
+          <Icon strokeWidth={1.75} aria-hidden />
+          {label}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="flex items-center gap-2">
+        {active ? `Close ${label.toLowerCase()}` : `Open ${label.toLowerCase()}`} <Kbd variant="inverse">{shortcut}</Kbd>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function PageMenu({
+  settingsOpen,
+  onSettings,
+  onReload,
+  folder,
+  onLayer,
+}: {
+  settingsOpen: boolean;
+  onSettings: (fromKeyboard: boolean) => void;
+  onReload: () => void;
+  folder: string;
+  onLayer: (open: boolean) => void;
+}) {
+  const instant = useInstant();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <DropdownMenu onOpenChange={onLayer}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="More"
+              className={cn('w-7 px-0', settingsOpen && 'bg-bg-emphasis text-fg enabled:hover:bg-bg-emphasis', error && 'text-status-failed')}
+              {...instant.trigger}
+            >
+              <Ellipsis strokeWidth={1.75} aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" align="end">
+          {error ? `Couldn’t open the folder: ${error}` : 'Settings, reload and folder'}
+        </TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent instant={instant.instant} align="end" {...instant.content}>
+        <DropdownMenuItem onSelect={() => onSettings(instant.instant)}>
+          <Settings2 strokeWidth={1.75} aria-hidden />
+          Settings
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onReload}>
+          <RotateCw strokeWidth={1.75} aria-hidden />
+          Reload dashboard
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => {
+            setError(null);
+            void call('files.open', { path: folder }).catch((cause: unknown) => setError(errorMessage(cause)));
+          }}
+        >
+          <FolderOpen strokeWidth={1.75} aria-hidden />
+          Open folder
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The right-hand panel: Chat, History or Settings. It slides over the dashboard, so the frame keeps its size. */
+function SidePanel({
+  panel,
+  instant,
+  onClose,
+  children,
+}: {
+  panel: Panel | null;
+  instant: boolean;
+  onClose: (fromKeyboard: boolean) => void;
+  children: ReactNode;
+}) {
+  // The title stays while the panel slides out.
+  const [title, setTitle] = useState<Panel>('chat');
+  useEffect(() => {
+    if (panel) setTitle(panel);
+  }, [panel]);
+  return (
+    <aside
+      aria-label={panelTitles[panel ?? title]}
+      inert={!panel || undefined}
+      data-instant={instant || undefined}
+      className={cn(
+        'absolute inset-y-0 right-0 z-20 flex w-[400px] max-w-[calc(100%-96px)] flex-col border-l border-border bg-bg shadow-layer',
+        'transition-[transform,opacity] duration-240 ease-out motion-reduce:transition-opacity motion-reduce:duration-120 data-instant:transition-none',
+        panel ? 'translate-x-0' : 'translate-x-[calc(100%+24px)] duration-180 motion-reduce:translate-x-0 motion-reduce:opacity-0',
+      )}
+    >
+      <div className="flex h-11 shrink-0 items-center justify-between border-b border-border pr-2 pl-4">
+        <h2 className="text-body font-medium text-fg">{panelTitles[panel ?? title]}</h2>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="sm" className="w-7 px-0" aria-label="Close panel" onClick={(event) => onClose(event.detail === 0)}>
+              <X strokeWidth={1.75} aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" align="end" className="flex items-center gap-2">
+            Close <Kbd variant="inverse">Esc</Kbd>
+          </TooltipContent>
+        </Tooltip>
+      </div>
+      {children}
+    </aside>
+  );
+}
+
+/** Settings as they were in the action panel: setup (when the pipeline asks for any), then mode, agent, runner, source, remove. */
+function SettingsSheet({
+  pipeline,
+  setup,
+  onPipeline,
+  onRemoved,
+}: {
+  pipeline: PipelineDetail;
+  setup: SetupState;
+  onPipeline: (pipeline: PipelineDetail) => void;
+  onRemoved: () => void;
+}) {
+  const { runs } = useRuns(pipeline.id);
+  const running = runs?.[0] ? isActive(runs[0]) : false;
+  return (
+    <>
+      {hasSetup(pipeline) && (
+        <section aria-label="Setup" className="border-b border-border">
+          <h3 className="px-4 pt-4 text-label text-fg">Setup</h3>
+          <SetupTab pipeline={pipeline} state={setup} />
+        </section>
+      )}
+      <PipelineSettings pipeline={pipeline} running={running} onPipeline={onPipeline} onRemoved={onRemoved} />
+    </>
+  );
+}
+
+function Column({ children }: { children: ReactNode }) {
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-[640px] px-6 pt-8 pb-16">{children}</div>
+    </div>
+  );
+}
+
+/** Setup comes first: the dashboard opens once the required keys and details are in. */
+function SetupFirst({ pipeline, setup }: { pipeline: PipelineDetail; setup: SetupState }) {
+  return (
+    <Column>
+      <h2 className="text-title text-fg">Finish setup</h2>
+      <p className="mt-1 text-body text-fg-secondary">
+        {pipeline.name} needs these before it can run. The dashboard opens as soon as they’re in. Keys stay in your keychain.
+      </p>
+      <div className="-mx-4 mt-2">
+        <SetupTab pipeline={pipeline} state={setup} />
+      </div>
+    </Column>
+  );
+}
+
+/** The first build is on its way: nothing to keep showing yet. */
+function FirstBuild() {
+  return (
+    <div className="flex h-full items-center justify-center px-6 pb-12">
+      <div className="flex max-w-[400px] flex-col items-center text-center">
+        <Spinner className="size-5 text-fg-tertiary" />
+        <h2 className="mt-4 text-title-sm text-fg">Building the dashboard</h2>
+        <p className="mt-1 text-body text-fg-secondary">It compiles once, then opens here. Later changes rebuild it while the last version stays on screen.</p>
+      </div>
+    </div>
+  );
+}
+
+function useFixRequest(pipeline: PipelineDetail, info: DashboardInfo) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const working = info.job?.status === 'working';
+  const ask = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await call('dashboards.change', { pipelineId: pipeline.id, request: fixRequest(info.problems) });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, working, ask };
+}
+
+/** No build has ever worked: the problems, and the agent to fix them. */
+function FirstBuildFailed({ pipeline, info }: { pipeline: PipelineDetail; info: DashboardInfo }) {
+  const fix = useFixRequest(pipeline, info);
+  return (
+    <Column>
+      <h2 className="flex items-center gap-2 text-title-sm text-fg">
+        <StatusDot tone="failed" />
+        The dashboard didn’t build
+      </h2>
+      <p className="mt-1 text-body text-fg-secondary">
+        Its code in <span className="font-mono text-mono">dashboard/</span> has problems, so there’s nothing to show yet. The agent can fix them, or
+        you can edit the files yourself: it rebuilds whenever they change.
+      </p>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <LoadingButton variant="primary" loading={fix.busy} disabled={fix.working} onClick={() => void fix.ask()}>
+          Ask the agent to fix it
+        </LoadingButton>
+        <Button onClick={() => void call('files.open', { path: pipeline.folder }).catch(() => {})}>
+          <FolderOpen strokeWidth={1.75} aria-hidden />
+          Open folder
+        </Button>
+        {fix.working && <span className="text-caption text-fg-tertiary">An edit is running; it shows in the bar above.</span>}
+      </div>
+      {fix.error && (
+        <Notice tone="failed" className="mt-3">
+          {fix.error}
+        </Notice>
+      )}
+      <ProblemList problems={info.problems} fold={10} className="mt-6 border-t border-border pt-4" />
+    </Column>
+  );
+}
+
+function ProblemList({ problems, fold, className }: { problems: BuildProblem[]; fold: number; className?: string }) {
+  const [all, setAll] = useState(false);
+  const shown = all || problems.length <= fold + 2 ? problems : problems.slice(0, fold);
+  return (
+    <div className={className}>
+      <ul aria-label="Build problems" className="flex flex-col gap-2.5 select-text">
+        {shown.map((problem, index) => (
+          <li key={`${problemPlace(problem)}-${index}`} className="min-w-0">
+            <p className="font-mono text-caption text-fg [overflow-wrap:anywhere]">{problemPlace(problem)}</p>
+            <p className="text-caption text-fg-secondary [overflow-wrap:anywhere]">{problem.message}</p>
+          </li>
+        ))}
+      </ul>
+      {shown.length < problems.length && (
+        <button type="button" className="mt-3 text-caption text-fg underline underline-offset-2" onClick={() => setAll(true)}>
+          Show all {problems.length}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The floating notices' stack, bottom left, over the frame (so the frame never resizes for them). */
+function Notices({ children }: { children: ReactNode }) {
+  return <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex w-[min(440px,calc(100%-32px))] flex-col gap-2 [&>*]:pointer-events-auto">{children}</div>;
+}
+
+function FloatingNotice({
+  icon: Icon,
+  tone,
+  onDismiss,
+  children,
+}: {
+  icon?: LucideIcon;
+  tone?: 'failed';
+  onDismiss?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      role={tone === 'failed' ? 'alert' : 'status'}
+      className="flex min-w-0 items-start gap-2.5 rounded-md border border-border bg-bg p-3 shadow-layer transition-[opacity,transform] duration-180 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
+    >
+      {tone === 'failed' ? (
+        <StatusDot tone="failed" className="mt-1.5" />
+      ) : (
+        Icon && <Icon className="mt-0.5 size-4 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
+      )}
+      <div className="min-w-0 flex-1">{children}</div>
+      {onDismiss && (
+        <Button variant="ghost" size="sm" className="-mt-1 -mr-1.5 h-6 w-6 shrink-0 px-0" aria-label="Dismiss" onClick={onDismiss}>
+          <X strokeWidth={1.75} aria-hidden />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** A newer build failed: the last good one stays on screen, with the problems a click away. */
+function BuildFailedNotice({ pipeline, info }: { pipeline: PipelineDetail; info: DashboardInfo }) {
+  const fix = useFixRequest(pipeline, info);
+  const [expanded, setExpanded] = useState(false);
+  // Hidden until the build fails differently: a new set of problems shows again.
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const count = info.problems.length;
+  const signature = JSON.stringify(info.problems);
+  if (dismissed === signature) return null;
+  return (
+    <FloatingNotice tone="failed" onDismiss={() => setDismissed(signature)}>
+      <p className="text-body text-fg">The latest change didn’t build</p>
+      <p className="mt-0.5 text-caption text-fg-secondary">You’re seeing the last version that worked.</p>
+      {expanded && (
+        <div className="mt-2 max-h-[min(240px,40vh)] overflow-y-auto border-t border-border pt-2">
+          <ProblemList problems={info.problems} fold={20} />
+        </div>
+      )}
+      {fix.error && (
+        <Notice tone="failed" className="mt-2">
+          {fix.error}
+        </Notice>
+      )}
+      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        <LoadingButton size="sm" loading={fix.busy} disabled={fix.working} onClick={() => void fix.ask()}>
+          Ask the agent to fix it
+        </LoadingButton>
+        <Button variant="ghost" size="sm" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>
+          {expanded ? 'Hide problems' : count === 1 ? 'Show the problem' : `Show ${count} problems`}
+        </Button>
+      </div>
+    </FloatingNotice>
+  );
+}
+
+/** Create kept the template because the agent's dashboard didn't build: say so, and offer another go or a change. */
+function FellBackNotice({ pipeline, info, onDescribe }: { pipeline: PipelineDetail; info: DashboardInfo; onDescribe: () => void }) {
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const [choice, setChoice] = useState<CreateChoice>({ agentId: null, tier: null });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const agents = useAgents();
+  const job = info.job;
+  if (!job || job.kind !== 'create' || job.status !== 'done' || !job.fellBack || job.id === dismissed) return null;
+
+  const again = async (close: () => void) => {
+    setBusy(true);
+    setError(null);
+    try {
+      // The pipeline is already Created (with the template), so another go is a change that tailors it.
+      await call('dashboards.change', {
+        pipelineId: pipeline.id,
+        request: 'Tailor this dashboard to the pipeline. Create kept the plain template because the first attempt did not build.',
+        agentId: choice.agentId,
+        ...(choice.tier ? { tier: choice.tier } : {}),
+      });
+      close();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <FloatingNotice icon={Info} onDismiss={() => setDismissed(job.id)}>
+      <p className="text-body text-fg">The template is in use</p>
+      <p className="mt-0.5 text-caption text-fg-secondary">
+        The agent’s own dashboard didn’t build, so this is the working template. Try again, maybe on a stronger tier, or describe a change.
+      </p>
+      {error && (
+        <Notice tone="failed" className="mt-2">
+          {error}
+        </Notice>
+      )}
+      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        <CreateOptions
+          choice={choice}
+          onChoice={setChoice}
+          agents={agents}
+          trigger={
+            <Button size="sm">
+              <RotateCw strokeWidth={1.75} aria-hidden />
+              Try again with…
+            </Button>
+          }
+          footer={(close) => (
+            <LoadingButton size="sm" loading={busy} onClick={() => void again(close)}>
+              Create again
+            </LoadingButton>
+          )}
+        />
+        <Button variant="ghost" size="sm" onClick={onDescribe}>
+          Describe a change
+        </Button>
+      </div>
+    </FloatingNotice>
+  );
+}

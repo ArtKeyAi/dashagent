@@ -559,6 +559,26 @@ export function LeftOutSection({ review }: { review: ImportReview }) {
   );
 }
 
+/** What a source's own dashboard can do, stated whole (M5). It's a risky row: the waiting dot. */
+export const DASHBOARD_RISK =
+  'Has a dashboard: code that runs in a sandbox, can use the network, can change any file in this pipeline (including hooks and scripts that run without asking), and can start runs and approve gates.';
+
+export function DashboardSection() {
+  return (
+    <Section id="dashboard" title="Dashboard" hint="Once it’s added, the pipeline opens on this dashboard instead of its chat. The code is in dashboard/, listed under Files.">
+      <Rows label="Dashboard">
+        <Row>
+          <Mono>dashboard/</Mono>
+          <p className="mt-1 flex max-w-[640px] items-start gap-2 text-body text-fg">
+            <StatusDot tone="waiting" className="mt-1.5" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{DASHBOARD_RISK}</span>
+          </p>
+        </Row>
+      </Rows>
+    </Section>
+  );
+}
+
 export function NotesSection({ notes }: { notes: string[] }) {
   return (
     <Section id="notes" title="Notes" count={notes.length}>

@@ -2,6 +2,9 @@ import type { PipelineDetail, PipelineId, PipelineSummary } from '@dashagent/typ
 import { ChevronLeft, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChatThread } from '@/chat/chat-thread';
+import { CreatePipeline } from '@/dashboards/create-pipeline';
+import { DashboardPage } from '@/dashboards/dashboard-page';
+import { useDashboard } from '@/dashboards/use-dashboard';
 import { Badge, Skeleton } from '@dashagent/ui';
 import { Button } from '@dashagent/ui';
 import { EmptyState } from '@dashagent/ui';
@@ -18,8 +21,10 @@ import { modeLabel } from './describe';
 const watched = (p: PipelineSummary) => JSON.stringify([p.name, p.description, p.folder, p.settings, p.problems]);
 
 /**
- * A pipeline open: its chat in the middle and the action panel on the right. The top bar shows the way back, the
- * pipeline's name and its mode. Escape goes back to the list.
+ * A pipeline open. Imported: its chat in the middle and the action panel on the right, which offers Create. Created
+ * (M5): its dashboard fills the work area. The page keys on the dashboard's live status, not on the detail's
+ * `hasDashboard`, so Create and its undo switch it at once. The top bar shows the way back, the pipeline's name and its
+ * mode. Escape goes back to the list.
  */
 export function PipelineView({
   pipelineId,
@@ -38,6 +43,7 @@ export function PipelineView({
   const [pipeline, setPipeline] = useState<PipelineDetail | null>(initial);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const dashboard = useDashboard(pipelineId);
 
   const load = async () => {
     setLoading(true);
@@ -93,6 +99,21 @@ export function PipelineView({
     return () => window.removeEventListener('keydown', onKey);
   }, [onBack]);
 
+  // Created or not: the dashboard's status once known, else what the detail says (null while neither has loaded).
+  const created = dashboard.info ? dashboard.info.status !== 'none' : (pipeline?.declares.hasDashboard ?? null);
+
+  // Create and its undo change what the folder declares (parameters, the dashboard): read the detail again, and let
+  // the new page settle in rather than appear.
+  const [switched, setSwitched] = useState(false);
+  const lastCreated = useRef(created);
+  useEffect(() => {
+    const before = lastCreated.current;
+    lastCreated.current = created;
+    if (before === null || created === null || before === created) return;
+    setSwitched(true);
+    void call('pipelines.get', { pipelineId }).then(setPipeline, () => {});
+  }, [created, pipelineId]);
+
   const name = pipeline?.name ?? summary?.name ?? '';
   const mode = pipeline?.settings.mode ?? summary?.settings.mode ?? null;
   const title = useMemo(
@@ -124,11 +145,27 @@ export function PipelineView({
   );
   useTopBarTitle(title);
 
+  // Nothing to show until we know which page this is; both answers come quickly, so no skeleton flashes.
+  if (created === null && !error) return null;
+
+  if (created && (pipeline || !error)) {
+    if (!pipeline) return null;
+    return (
+      <DashboardPage
+        pipeline={pipeline}
+        onPipeline={setPipeline}
+        dashboard={dashboard}
+        onRemoved={() => onBack(false)}
+        instant={instant && !switched}
+      />
+    );
+  }
+
   return (
     <div
       className={cn(
         'grid h-full min-h-0 grid-cols-[minmax(0,1fr)_360px]',
-        !instant && 'transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120',
+        (!instant || switched) && 'transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120',
       )}
     >
       <section aria-label="Chat" className="flex min-h-0 min-w-0 flex-col overflow-hidden">
@@ -136,7 +173,13 @@ export function PipelineView({
       </section>
       <aside aria-label="Action panel" className="flex min-h-0 min-w-0 flex-col border-l border-border">
         {pipeline ? (
-          <ActionPanel key={pipeline.id} pipeline={pipeline} onPipeline={setPipeline} onRemoved={() => onBack(false)} />
+          <ActionPanel
+            key={pipeline.id}
+            pipeline={pipeline}
+            onPipeline={setPipeline}
+            onRemoved={() => onBack(false)}
+            footer={<CreatePipeline pipeline={pipeline} job={dashboard.info?.job ?? null} />}
+          />
         ) : error ? (
           <EmptyState
             icon={TriangleAlert}
