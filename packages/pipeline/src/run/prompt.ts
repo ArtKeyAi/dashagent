@@ -86,6 +86,7 @@ export function coordinatorPrompt(options: {
       '',
       'Run every step with the app\'s `run_step` tool: give the agent\'s name, and extra instructions if the step needs them. Each step runs as a fresh agent and returns its result. Don\'t do a step\'s work yourself, and don\'t use your own subagents for steps.',
       'Before anything that spends money, publishes, sends or deletes, and the pipeline has no gate for it, call `ask_approval` with a short title, the kind and the cost if you know it. Go on only if it is approved.',
+      'A tool may answer that it is still running or still waiting (for a step, or for the user). Then call it again with the same arguments, and keep doing so until it gives a result. A step that already ran returns its saved result; to run it once more, pass `again: true`.',
     ].join('\n'),
   );
   sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);

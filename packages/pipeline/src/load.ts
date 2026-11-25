@@ -56,6 +56,9 @@ export type LoadResult = { ok: true; pipeline: Pipeline } | { ok: false; problem
 
 const DEFAULT_TIER: Tier = 'standard';
 
+/** File names Windows reserves, with or without an extension. */
+export const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
 /** The one input a pipeline without a manifest gets: what this run should do. */
 const REQUEST_INPUT: InputField = {
   id: 'request',
@@ -116,10 +119,14 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
   const ids = new Set<string>();
   (manifest.steps ?? []).forEach((step, index) => {
     const id = step.id ?? step.agent;
-    if (ids.has(id)) {
+    // Step ids name result files, so they must differ ignoring case and avoid Windows' device names.
+    if (ids.has(id.toLowerCase())) {
       problems.push({ file: MANIFEST_FILE, line: lineOf(['steps', index]), message: `Two steps are called "${id}". Give one an id.` });
     }
-    ids.add(id);
+    if (WINDOWS_RESERVED.test(id)) {
+      problems.push({ file: MANIFEST_FILE, line: lineOf(['steps', index]), message: `"${id}" can't name a step: Windows reserves it. Give the step an id.` });
+    }
+    ids.add(id.toLowerCase());
     const agent = agents.find((item) => item.name === step.agent);
     if (!known.has(step.agent)) {
       problems.push({

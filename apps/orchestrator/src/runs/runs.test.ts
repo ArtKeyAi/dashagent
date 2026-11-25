@@ -1,0 +1,281 @@
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { AgentAdapter, AgentSession, McpLaunch } from '@dashagent/agents';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { AgentEvent, PipelineDetail, RequestAnswer, RunInfo } from '@dashagent/types';
+import { exec } from 'dugite';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { checkpointsGitDir, gitEnvironment } from '../pipelines/checkpoints';
+import { createService } from '../service';
+import { defaultSettings, type SettingsStore } from '../settings';
+
+const SAMPLE = fileURLToPath(new URL('../../../../packages/pipeline/examples/sample', import.meta.url));
+const SAMPLE_COORDINATOR = fileURLToPath(new URL('../../../../packages/pipeline/examples/sample-coordinator', import.meta.url));
+
+type Script = { prompts: string[]; hang: Set<string>; ask?: Set<string>; coordinator?: (call: (name: string, args: object) => Promise<string>) => Promise<void> };
+
+/** Calls the coordinator's bridge tools over MCP, as an agent would. */
+async function bridgeClient(launch: McpLaunch) {
+  if (launch.type !== 'http') throw new Error('Expected the http bridge.');
+  const client = new Client({ name: 'fake-coordinator', version: '0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(launch.url), { requestInit: { headers: launch.headers } }));
+  return {
+    call: async (name: string, args: object) => {
+      const result = (await client.callTool({ name, arguments: args as Record<string, unknown> })) as { content: Array<{ text: string }> };
+      return result.content[0]?.text ?? '';
+    },
+    close: () => client.close(),
+  };
+}
+
+/**
+ * A scripted agent: it reads the step id from the prompt, writes the files the prompt asks for,
+ * and ends with a RESULT line. A step named in `hang` waits until it's stopped.
+ */
+function fakeAdapter(script: Script): AgentAdapter {
+  return {
+    id: 'claude',
+    name: 'Fake Claude',
+    detect: async () => ({ installed: true, path: 'fake', version: '1', source: 'user' as const }),
+    inspect: async () => ({ auth: { state: 'signedIn', method: null, plan: null }, providers: [], usage: null, models: [] }),
+    defaultTiers: () => ({ strong: 'big', standard: 'mid', fast: 'small' }),
+    installScript: () => null,
+    signInScript: () => null,
+    async start(_detection, options): Promise<AgentSession> {
+      const listeners = new Set<(event: AgentEvent) => void>();
+      const emit = (event: AgentEvent) => listeners.forEach((listener) => listener(event));
+      let endTurn: (() => void) | null = null;
+      let answered: ((answer: RequestAnswer) => void) | null = null;
+      let closed = false;
+      const finish = (status: 'completed' | 'interrupted') => {
+        emit({ type: 'turnEnd', status, error: null });
+        endTurn?.();
+        endTurn = null;
+      };
+      return {
+        agentId: 'claude',
+        sessionId: null,
+        onEvent(listener) {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        prompt(text) {
+          emit({ type: 'started', sessionId: null, model: options.model });
+          const bridge = options.mcpServers?.[0];
+          if (bridge && script.coordinator) {
+            const coordinator = script.coordinator;
+            return (async () => {
+              const client = await bridgeClient(bridge);
+              await coordinator(client.call);
+              await client.close();
+              emit({ type: 'text', delta: 'RESULT: ok - all three steps ran' });
+              finish('completed');
+            })();
+          }
+          const stepId = /(?:step \d+ of \d+, |the step )"([^"]+)"/.exec(text)?.[1] ?? '?';
+          script.prompts.push(stepId);
+          return new Promise<void>((resolve) => {
+            endTurn = resolve;
+            if (script.hang.delete(stepId)) return;
+            void (async () => {
+              if (script.ask?.delete(stepId)) {
+                const reply = new Promise<RequestAnswer>((done) => (answered = done));
+                emit({ type: 'permission', requestId: 'r1', toolName: 'Write', kind: 'edit', title: 'Write the ideas', detail: null, paths: [] });
+                if ((await reply).type !== 'permission') return;
+              }
+              const files = /Write these files: (.+)\.\n/.exec(text)?.[1]?.split(', ') ?? [];
+              for (const file of files) {
+                mkdirSync(dirname(join(options.cwd, file)), { recursive: true });
+                writeFileSync(join(options.cwd, file), `${stepId}\n`);
+              }
+              emit({ type: 'text', delta: `Done.\nRESULT: ok - wrote ${files.join(', ')}` });
+              emit({ type: 'usage', inputTokens: 100, outputTokens: 10, costUsd: 0.01 });
+              finish('completed');
+            })();
+          });
+        },
+        answer: async (_requestId, answer) => answered?.(answer),
+        setMode: async () => {},
+        interrupt: async () => {
+          if (endTurn) finish('interrupted');
+        },
+        close: async () => {
+          if (closed) return;
+          closed = true;
+          if (endTurn) finish('interrupted');
+          emit({ type: 'exit', code: 0 });
+        },
+      };
+    },
+  };
+}
+
+function memorySettings(): SettingsStore {
+  let current = defaultSettings();
+  return { get: () => current, update: async (change) => (current = change(current)) };
+}
+
+let base: string;
+beforeEach(() => {
+  base = mkdtempSync(join(tmpdir(), 'dash-runs-'));
+});
+afterEach(() => {
+  rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
+function open(script: Script) {
+  const service = createService({
+    onShutdown: () => {},
+    emit: () => {},
+    dataDir: join(base, 'data'),
+    pipelinesDir: join(base, 'pipelines'),
+    settings: memorySettings(),
+    keychain: { get: async () => null, set: async () => {}, delete: async () => {} },
+    launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
+    adapters: () => [fakeAdapter(script)],
+  });
+  let id = 0;
+  async function call<T>(method: string, params: unknown): Promise<T> {
+    const response = await service.dispatch({ type: 'request', id: ++id, method, params });
+    if (!response?.ok) throw new Error(response ? response.error.message : 'no response');
+    return response.result as T;
+  }
+  async function until(runId: string, check: (run: RunInfo) => boolean): Promise<RunInfo> {
+    for (let i = 0; i < 500; i++) {
+      const run = await call<RunInfo>('runs.get', { runId });
+      if (check(run)) return run;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error(`Run ${runId} never got there.`);
+  }
+  return { service, call, until };
+}
+
+function hashes(dir: string, root = dir, into: Record<string, string> = {}): Record<string, string> {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) hashes(path, root, into);
+    else into[relative(root, path).replaceAll('\\', '/')] = createHash('sha256').update(readFileSync(path)).digest('hex');
+  }
+  return into;
+}
+
+describe('runs, steps mode', () => {
+  it('waits at the gate across a restart, finishes after approval, lists outputs, and undoes', async () => {
+    const script = { prompts: [] as string[], hang: new Set<string>() };
+    const first = open(script);
+    const pipeline = await first.call<PipelineDetail>('pipelines.add', { path: SAMPLE });
+    expect(existsSync(join(pipeline.folder, '.git'))).toBe(false);
+    const before = hashes(pipeline.folder);
+
+    const started = await first.call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: { topic: 'Tea' } });
+    const waiting = await first.until(started.id, (run) => run.status === 'waiting');
+    expect(waiting.steps.map((step) => step.status)).toEqual(['done', 'done', 'waiting']);
+    expect(script.prompts).toEqual(['ideas', 'draft']);
+    await first.service.closeAll();
+
+    // A restart: a fresh service on the same data folder.
+    const second = open(script);
+    await second.call('agents.list', {}); // the app scans its agents at startup
+    const reopened = await second.call<RunInfo>('runs.get', { runId: started.id });
+    expect(reopened.status).toBe('waiting');
+    expect(reopened.gates[0]).toMatchObject({ stepId: 'publish', state: 'pending', spec: { cost: { amount: 0.1, currency: 'USD' } } });
+    expect(reopened.gates[0]?.estimate?.basis).toBe('similarSteps');
+
+    await second.call('runs.decide', { runId: started.id, stepId: 'publish', decision: 'approve' });
+    const done = await second.until(started.id, (run) => run.canUndo);
+    expect(done.status).toBe('completed');
+    expect(script.prompts).toEqual(['ideas', 'draft', 'publish']);
+    expect(done.outputs.map(({ path, change, declared, exists }) => ({ path, change, declared, exists }))).toEqual([
+      { path: 'notes/ideas.md', change: 'added', declared: true, exists: true },
+      { path: 'notes/draft.md', change: 'added', declared: true, exists: true },
+      { path: 'notes/published.md', change: 'added', declared: true, exists: true },
+    ]);
+    expect(done.usage).toMatchObject({ inputTokens: 300, outputTokens: 30 });
+
+    const undone = await second.call<RunInfo>('runs.undo', { pipelineId: pipeline.id });
+    expect(undone.status).toBe('undone');
+    expect(hashes(pipeline.folder)).toEqual(before);
+    await second.service.closeAll();
+  }, 60_000);
+
+  it('stops mid-step, then resume reruns only that step, with one commit for the run', async () => {
+    const script = { prompts: [] as string[], hang: new Set(['draft']) };
+    const { service, call, until } = open(script);
+    const pipeline = await call<PipelineDetail>('pipelines.add', { path: SAMPLE });
+    await call('pipelines.update', { pipelineId: pipeline.id, alwaysAsk: false });
+
+    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    await until(started.id, (run) => run.steps[1]?.status === 'running');
+    const stopped = await call<RunInfo>('runs.stop', { runId: started.id });
+    expect(stopped.status).toBe('stopped');
+    expect(stopped.canResume).toBe(true);
+    const steps = join(base, 'data', 'runs', pipeline.id, started.id, 'steps');
+    expect(readdirSync(steps).sort()).toEqual(['ideas.json']);
+
+    await call('runs.resume', { runId: started.id });
+    const done = await until(started.id, (run) => run.canUndo);
+    expect(done.status).toBe('completed');
+    expect(script.prompts).toEqual(['ideas', 'draft', 'draft', 'publish']);
+
+    const log = await exec(
+      [`--git-dir=${checkpointsGitDir(join(base, 'data'), pipeline.id)}`, 'log', '--format=%s'],
+      pipeline.folder,
+      { env: gitEnvironment(join(base, 'data')) },
+    );
+    expect(log.stdout.trim().split('\n')).toEqual(['Run 1', 'Start']);
+    await service.closeAll();
+  }, 60_000);
+
+  it('runs a coordinator through run_step and ask_approval', async () => {
+    const seen: string[] = [];
+    const script: Script = { prompts: [], hang: new Set() };
+    const { service, call, until } = open(script);
+    script.coordinator = async (tool) => {
+      seen.push(await tool('run_step', { agent: 'ideas' }));
+      seen.push(await tool('run_step', { agent: 'draft' }));
+      seen.push(await tool('ask_approval', { title: 'Publish the note', kind: 'publish', cost: { amount: 0.1, currency: 'USD' } }));
+      seen.push(await tool('run_step', { agent: 'publish' }));
+      seen.push(await tool('run_step', { agent: 'ideas' }));
+    };
+    const pipeline = await call<PipelineDetail>('pipelines.add', { path: SAMPLE_COORDINATOR });
+    expect(pipeline.settings.runner).toBe('coordinator');
+
+    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: { request: 'Tea' } });
+    const waiting = await until(started.id, (run) => run.status === 'waiting');
+    expect(waiting.gates).toMatchObject([{ stepId: 'approval-1', state: 'pending', spec: { kind: 'publish', label: 'Publish the note' } }]);
+    await call('runs.decide', { runId: started.id, stepId: 'approval-1', decision: 'approve' });
+
+    const done = await until(started.id, (run) => run.canUndo);
+    expect(done.status).toBe('completed');
+    expect(done.steps.map((step) => [step.id, step.status])).toEqual([['ideas', 'done'], ['draft', 'done'], ['publish', 'done']]);
+    // The second run_step for ideas returned the saved result instead of running it again.
+    expect(script.prompts).toEqual(['ideas', 'draft', 'publish']);
+    expect(JSON.parse(seen[2] ?? '{}')).toMatchObject({ status: 'approved' });
+    expect(JSON.parse(seen[4] ?? '{}')).toMatchObject({ status: 'ok', stepId: 'ideas' });
+    await service.closeAll();
+  }, 60_000);
+
+  it("shows a step's permission request on the run and passes the answer back", async () => {
+    const script: Script = { prompts: [], hang: new Set(), ask: new Set(['ideas']) };
+    const { service, call, until } = open(script);
+    const pipeline = await call<PipelineDetail>('pipelines.add', { path: SAMPLE });
+    await call('pipelines.update', { pipelineId: pipeline.id, alwaysAsk: false });
+    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+
+    const asking = await until(started.id, (run) => run.requests.length > 0);
+    expect(asking.status).toBe('waiting');
+    expect(asking.steps[0]).toMatchObject({ id: 'ideas', status: 'waiting' });
+    expect(asking.requests).toMatchObject([{ type: 'permission', requestId: 'r1', stepId: 'ideas', title: 'Write the ideas' }]);
+
+    await call('runs.answer', { runId: started.id, requestId: 'r1', answer: { type: 'permission', decision: 'allow' } });
+    const done = await until(started.id, (run) => run.canUndo);
+    expect(done.status).toBe('completed');
+    expect(done.requests).toEqual([]);
+    await service.closeAll();
+  }, 60_000);
+});

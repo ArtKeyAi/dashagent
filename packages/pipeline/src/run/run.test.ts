@@ -138,6 +138,7 @@ describe('prompts', () => {
     expect(coordinator).toContain('You coordinate three step agents');
     expect(coordinator).toContain('- ideas: Lists three ideas about the topic.');
     expect(coordinator).toContain('`run_step`');
+    expect(coordinator).toContain('call it again with the same arguments');
     const step = stepPrompt({
       pipeline,
       runner: 'coordinator',

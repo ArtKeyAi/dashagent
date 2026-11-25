@@ -14,7 +14,7 @@ import { z } from 'zod';
 
 /**
  * What the runner keeps on disk, in app data, outside the pipeline folder:
- * `<data>/runs/<pipelineId>/<runId>/run.json` and one `<stepId>.json` per finished step.
+ * `<data>/runs/<pipelineId>/<runId>/run.json` and one `steps/<stepId>.json` per finished step.
  * Read back through these schemas, so a damaged file is reported, not trusted.
  */
 
