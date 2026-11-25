@@ -4,7 +4,13 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** M4 is done (2026-11-25). M5 ("Create pipeline": dashboard and self-improvement) is next.
+- **Milestone:** M5 ("Create pipeline": dashboard and self-improvement) started 2026-11-25. Plan: `docs/milestones/M5.md`.
+- **Assumed in the M5 plan; say if any is wrong:**
+  - setup stays as M4 built it, and parameter saves don't rewrite it;
+  - a parameter save can't change what a pipeline declares (gates, keys, domains, paid actions, MCP, hooks, scripts);
+  - dashboards get no network in M5;
+  - settings stay out of the dashboard SDK;
+  - the schedules hook comes with M6's scheduler.
 - **Open for you:**
   - **Check the import tier pick:** imports now default to the strong tier (Opus on Claude Code, $0.14–0.59 per import, notional on a plan). In the comparison it was the only tier that found every sample's keys, gates and paid actions on the first try. Fast (Haiku, about $0.01) did nearly as well on 2 of 3 samples. Keep strong, or go cheaper.
   - **Leftovers from M4:**
@@ -32,6 +38,20 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Earlier items still open:** installer metadata, the app icon, signing (M7), the M0 leftovers, and asking Anthropic about the stream-json route.
 
 ## Decisions
+
+From the M5 interview (2026-11-25):
+- **Dashboards are React source in the pipeline's `dashboard/` folder,** compiled by the app with a bundled esbuild (no npm, no network) against a React, SDK and UI kit runtime we ship. They run in a sandboxed iframe (scripts only) served from a `dashboard:` protocol with a strict CSP. A spike confirms this on the packaged app first.
+- **"Create pipeline" adds a working template, then the agent tailors it.** If the agent's code doesn't compile after 3 tries, the template stays.
+- **The self-improvement files are separate app files:**
+  - `rules.md`;
+  - `preferences.md`, with the parameter values in its front matter;
+  - `parameters:` in `pipeline.yaml`.
+- **Saving parameters starts an agent that may update any instruction file that needs it.** This moves "parameters rewrite the instructions" from M6 into M5. Each save is one change you can undo.
+- **Any message from a dashboard may approve gates and answer step cards.** No click check. **Accepted risk:** an imported pipeline's own dashboard code could approve its own gates. Each decision is recorded as coming from the dashboard.
+- **Dashboards are full apps operated by agents:** pages, every pipeline action, files they read and write, and buttons that hand work to the pipeline's agent. An Edit box and the chat run the same change job, and every change is versioned and undoable. The chat can add pages.
+- **Dashboard tier: test and see,** as for imports.
+- **Live-test budget:** about 80 prompts.
+- **Test pipelines:** the M3 sample, imported as a folder; and the Goose `project_analyzer` recipe for the chat-only Create.
 
 Made during M4 (2026-11-25; why in `docs/milestones/M4.md`). These bind later milestones:
 - **Imports default to the strong tier,** picked by a comparison on three public samples. "Import again with…" offers another agent or tier.
@@ -464,3 +484,6 @@ After M0 (2026-11-25):
   - No hook files were generated for Antigravity.
   - An update of an agent-imported pipeline merged; it re-derives unchanged files (open).
 - **M4 done.** About 80 prompts (budget about 120). 208 tests pass. CI green: run 45666949429 on `50d789f` (the final installed build), all three systems.
+- **M5 started.**
+  - **Interview:** the frame and build, how much the agent writes, the self-improvement files, parameters, approvals from dashboards, edit controls, tier and budget (see Decisions). Your answers made dashboards full multi-page apps operated by agents, and moved the agent rewrite of parameters from M6 into M5.
+  - **Plan written** (`docs/milestones/M5.md`): 8 tasks in three waves. A frame and build spike on the packaged app runs first, next to the foundation and the move of the UI primitives into `packages/ui`.
