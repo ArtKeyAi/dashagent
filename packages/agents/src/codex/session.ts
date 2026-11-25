@@ -114,7 +114,7 @@ export async function startCodexSession(
     });
     const raw = options.resumeId
       ? await server.rpc.request('thread/resume', { ...params, threadId: options.resumeId, excludeTurns: true })
-      : await server.rpc.request('thread/start', { ...params, ephemeral: false });
+      : await server.rpc.request('thread/start', { ...params, ephemeral: options.persist === false });
     const thread = ThreadReply.parse(raw);
     threadId = thread.thread.id;
     translator.setThread(threadId);

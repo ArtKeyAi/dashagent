@@ -41,6 +41,7 @@ export function createSessions({ registry, dataDir, emit }: { registry: Registry
       cwd,
       mode,
       model: registry.tiers(agentId)?.fast ?? null,
+      persist: false,
     });
     const sessionId = randomUUID();
     running.set(sessionId, { agentId, session });

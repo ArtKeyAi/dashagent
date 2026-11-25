@@ -47,6 +47,11 @@ export interface SessionOptions {
   /** Extra environment variables, such as the keys a pipeline declares. */
   env?: Record<string, string>;
   mcpServers?: McpLaunch[];
+  /**
+   * False for throwaway sessions, such as the app's agent tests: the agent keeps no transcript
+   * or thread in the user's own history, so the session can't be resumed. Defaults to true.
+   */
+  persist?: boolean;
 }
 
 export interface AgentSession {

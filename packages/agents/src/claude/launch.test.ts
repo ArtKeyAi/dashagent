@@ -42,6 +42,11 @@ describe('Claude Code launch', () => {
     expect(launch({ mode: 'manual', model: null }).args).not.toContain('--model');
   });
 
+  it('keeps no transcript for a throwaway session', () => {
+    expect(launch({ mode: 'manual', model: null, persist: false }).args).toContain('--no-session-persistence');
+    expect(launch({ mode: 'manual', model: null }).args).not.toContain('--no-session-persistence');
+  });
+
   it('keeps MCP env and header values off the command line, passing them as variables the config names', () => {
     const { args, env } = launch({
       mode: 'manual',

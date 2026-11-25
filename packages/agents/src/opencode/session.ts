@@ -238,6 +238,10 @@ export async function startOpenCodeSession(file: string, context: LaunchContext,
       closing ??= (async () => {
         await interrupt().catch(() => {});
         unsubscribe();
+        // A throwaway session we created is removed from the user's OpenCode history.
+        if (options.persist === false && !options.resumeId && sessionId) {
+          await server.request('DELETE', `/api/session/${sessionId}`).catch(() => {});
+        }
         await stop();
       })();
       return closing;
