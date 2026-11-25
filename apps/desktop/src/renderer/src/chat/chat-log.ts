@@ -181,7 +181,8 @@ function applyTool(log: ChatMessage[], event: Extract<AgentEvent, { type: 'tool'
     id: event.id,
     name: event.name,
     kind: event.kind,
-    title: event.title,
+    // Claude Code loads deferred tools with ToolSearch ("select:mcp__dashagent__runs_start"): plumbing, not an action.
+    title: event.name === 'ToolSearch' && event.title.startsWith('select:') ? 'Load tools' : event.title,
     status: event.status,
     app: appAction(event.name) ?? appAction(event.title),
   };
@@ -294,9 +295,11 @@ const appTitles: Record<string, string> = {
  * `dashagent_runs_start`, `dashagent.runs_start` or `dashagent/runs_start`.
  */
 export function appAction(name: string): AppAction | null {
-  const match = /^(?:mcp__)?dashagent(?:__|[_./:])([a-z]+)_([A-Za-z]+)$/.exec(name.trim());
+  // Tool names are lower snake case (`agents_sign_in` for `agents.signIn`).
+  const match = /^(?:mcp__)?dashagent(?:__|[_./:])([a-z]+)_([A-Za-z_]+)$/.exec(name.trim());
   if (!match) return null;
-  const [, area, verb] = match as unknown as [string, string, string];
+  const [, area, snake] = match as unknown as [string, string, string];
+  const verb = snake.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
   const method = `${area}.${verb}`;
   return { method, area, title: appTitles[method] ?? `${area} ${verb}` };
 }
