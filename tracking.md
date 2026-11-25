@@ -4,15 +4,32 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** M3 (pipeline chat and action panel) is in progress. Plan: `docs/milestones/M3.md`.
+- **Milestone:** M3 is done (2026-11-25). M4 (the importer) is next.
 - **Open for you:**
+  - **Decide:** chats run on the agent's standard tier (Sonnet on Claude Code). A chat turn uses about 90–140k input tokens ($0.02–0.13), because Claude Code's own prompt plus 36 app tools make a big context. Keep it, or run chats on the fast tier.
+  - **Decide:** on Codex, every file write and read in a step is a PowerShell command, so Accept edits still asks for each one (Claude Code, OpenCode and Antigravity don't). Keep that, or have the adapter allow commands that only write inside the folder (needs command parsing, which is riskier).
+  - **Leftovers from M3:**
+    - the two done-check pipelines in `~/Dashagent`;
+    - test data in `C:\Users\Yossuf\dashagent-m3-test\`;
+    - 8 folders in `~/.claude/projects` from M3's chats and steps.
+
+    Clean up or keep: your call. The installed app is now the M3 build; its default data folder wasn't used.
   - **One click to check the visible terminal:** Install, Sign in and the tools' Install button have never run. Clicking Sign in on any agent (its own sign-in, your account) is the cheapest check that a terminal window opens.
-  - **`/review-animations`:** the motion review in `AGENTS.md` can only be started by you.
+  - **`/review-animations`:** the motion review in `AGENTS.md` can only be started by you. M3 added the pipeline page and the chat.
   - **Still open from the M2 done-check:** a clean Windows machine (M7 repeats it), real-key runs (Codex on an API key, the private OpenCode, Z.ai), and macOS and Linux by hand.
   - **Leftovers from M2's live tests:** test transcripts in `~/.claude/projects` (about 15, from the spikes and adapters), Codex test threads in `~/.codex/sessions` (5 from the spike), 2 tiny echo files and 5 snapshot folders in your OpenCode data folder, and probably one OpenCode test session from the crash check. Clean up or keep: your call.
   - **Earlier items still open:** installer metadata, the app icon, signing (M7), the M0 leftovers, and asking Anthropic about the stream-json route.
 
 ## Decisions
+
+Made during M3 (2026-11-25; why in `docs/milestones/M3.md`). These bind later milestones:
+- **App tools answer within about 120 s.** Agents abort a tool call after 180 s (Antigravity) or 300 s (Claude Code). A long wait (a step, an approval) answers "still waiting, call again"; confirm and key cards don't make the agent wait at all.
+- **Deleting actions from the chat, and mode or always-ask changes, wait for a confirm card.** Keys are typed into a secure card, never into the chat.
+- **The runner writes each step's result,** from the agent's closing `RESULT:` line, into app data. Run records, results and chat transcripts live in app data, outside the pipeline folder.
+- **Steps run with `persist: false`; chats persist,** so you can resume them.
+- **A run keeps the mode it started with.** A mode change applies from the next run.
+- **One commit per run** in the checkpoint history. Undo reverts it, so later edits survive.
+- **The app's ids, not the agents',** for anything shown across steps or sessions.
 
 From the M3 interview (2026-11-25):
 - **Always-ask actions gate the step.** A step the pipeline marks as spending money, publishing, sending or deleting waits for your approval, with its cost, before it starts, in every mode and on every agent. Inside the step, the pipeline's mode applies. (Agents in Auto ask nothing, so a per-action check can't be enforced everywhere.)
@@ -343,3 +360,31 @@ After M0 (2026-11-25):
   - **Found:** agents give up on one tool call after 3 to 5 minutes (Antigravity 180 s, Claude Code 300 s). So long waits (a step, an approval) answer "still waiting, call again", and the chat's confirm and key cards don't block the agent.
   - **Also found:** Antigravity loads the pipeline folder's own `AGENTS.md`, so the rules reach it twice; Codex still loads your `~/.codex/AGENTS.md` (the known M0 gap). No agent loaded `~/AGENTS.md` or `~/CLAUDE.md`.
 
+- **Task 4 done (store and runner, `b9f46e8`, split in `0446538`):**
+  - **How a pipeline gets in:** it's copied into `~/Dashagent` without its `.git`.
+  - **Two ways to run:**
+    - **Steps:** each step is a fresh agent that leaves nothing in your agent history.
+    - **Coordinator:** a coordinator agent runs each step through the app's tools.
+  - **What a run keeps:** results, gates and run history live in app data. A run resumes from its first missing result, survives a restart at its gate, waits for named locks, and undo reverts its commit.
+  - **Live on Claude Code (7 prompts):** the sample ran to its gate. I killed and restarted the orchestrator, approved, and only step 3 ran; undo restored the folder. The coordinator example completed.
+- **Task 5 done (chat service, `f45c8a0`):**
+  - **The chats:** one per pipeline plus an app chat, resumable after a restart.
+  - **What the chat can do:** it drives the whole app through 36 app tools. Deleting actions and mode changes wait for a confirm card, and keys go through a secure card the agent never sees.
+  - **Live on Claude Code (10 prompts):** a pipeline run was started and approved from the chat. The key value appears nowhere, and the chat resumed the same session across restarts.
+  - **Found:** Claude Code refuses a tool result as big as OpenCode's 382-model agent list, so the chat now gets model ids only.
+- **Tasks 6 and 7 done (UI, `8dea83c`, `0d9954f`, `b8cf4e8`):**
+  - **The Pipelines page:** the list, then a pipeline's chat beside a 360px action panel (Run, History, Settings).
+  - **The chat:** on assistant-ui's unstyled primitives, with tool, subagent, permission, question, run, confirm and secure key cards. Nothing in assistant-ui reaches the network.
+  - **Checks:** both had a `break-ui` pass, with screenshots in light and dark. The design departures are in `DESIGN.md`.
+- **Done-check on the installed build** (this PC, fresh app-data folder, launched from Explorer, driven over the DevTools protocol): every item passes. Details are in `docs/milestones/M3.md`.
+  - **From the panel only:** run 1 stopped at its gate with "$0.10 per run" and an estimate. It survived a quit and reopen, and approving ran only step 3. Stop and Resume reran only the stopped step, a Manual permission card was answered in the panel, feedback was saved, and undo restored the folder's exact hashes.
+  - **From the chat only:** run 2 was started, approved and undone, the undo through a confirm card. The app chat listed agents, ran the tools check and stored a key through the secure card.
+  - **Coordinator:** its approval survived a restart. "Optimize into steps" wrote a `pipeline.yaml` that loads.
+  - **The other agents:** Codex, OpenCode and Antigravity each ran the sample through its gate from the panel.
+  - **Safety:** config hashes were unchanged, and quitting mid-step left no agent process.
+- **Fixed during the done-check:**
+  - **Startup race:** the first page said the orchestrator wasn't running.
+  - **Hidden card on Codex:** Codex reuses request ids across sessions, so step 2's card was hidden as already answered.
+  - **Steps marked failed:** Codex glues its messages together, so two steps that did their work counted as failed.
+  - **Wording:** "$0.10 run" now reads "$0.10 per run", and the chat shows "Load tools" instead of a raw tool name.
+- **M3 done.** About 56 prompts in M3 (budget about 60). 135 tests pass. CI green: run 45608309465 on `4a5b075`, all three systems.
