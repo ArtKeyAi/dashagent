@@ -332,4 +332,14 @@ After M0 (2026-11-25):
 - **M3 started.**
   - **Interview:** always-ask gates, approvals from the chat, folders and undo, the test pipeline, MCP keys, concurrency, cost and the pipeline format (see Decisions). Your answers added a coordinator mode, "Optimize into steps" and a working-agents counter, and removed the concurrency cap.
   - **Plan written** (`docs/milestones/M3.md`): 8 tasks in three waves. Spikes on dugite (Git in the installed build and CI) and on the chat bridge (a local MCP server on all four agents) run first.
+- **Task 1 done (foundation):** the M3 contracts, the pipeline format (`packages/pipeline`: `pipeline.yaml` plus Claude-style agent files, a loader that reports problems by file and line, two example pipelines), the runner's pure logic (resume point, gates, prompts, cost estimates) with 16 tests, the Chat page, and the agents-working counter in the top bar. The licence scan found nothing new.
+- **Task 2 done (checkpoints, `dd71b1b`):**
+  - **How it works:** dugite's own Git ships inside the app (the Windows installer grows from 123 MB to 159 MB). Each pipeline's checkpoint history is a repository in app data, cut off from your git config, hooks and identity.
+  - **Undo** reverts the run's commit, so later edits survive. When an undo would clash with them, it's refused and the folder is left unchanged.
+  - **Checked:** the unpacked Windows build. CI now downloads Git and checks the packaged copy runs.
+- **Task 3 done (the bridge, `e23d3d3`):**
+  - **What it is:** the chat reaches the app through a local MCP server with a token per session. It was checked live on all four agents (8 prompts): tools callable, the app answers their permission prompts, the token is never on a command line, and no global config changed.
+  - **Two adapter fixes:** Codex used to decline every MCP tool call in Manual mode (its approval arrives as an elicitation); it now shows a permission card. OpenCode's Code Mode calls now name the MCP tool.
+  - **Found:** agents give up on one tool call after 3 to 5 minutes (Antigravity 180 s, Claude Code 300 s). So long waits (a step, an approval) answer "still waiting, call again", and the chat's confirm and key cards don't block the agent.
+  - **Also found:** Antigravity loads the pipeline folder's own `AGENTS.md`, so the rules reach it twice; Codex still loads your `~/.codex/AGENTS.md` (the known M0 gap). No agent loaded `~/AGENTS.md` or `~/CLAUDE.md`.
 
