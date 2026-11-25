@@ -39,10 +39,15 @@ export interface EditSessionOptions {
   /** The staging folder: the agent's cwd, and the only place it may read or write. */
   cwd: string;
   prompt: string;
-  /** What `dashboard_check` reports for the staged pipeline. */
-  check(): Promise<{ problems: BuildProblem[]; warnings: BuildProblem[] }>;
+  /** What `dashboard_check` reports for the staged pipeline; `note` says what it couldn't check. */
+  check(): Promise<{ problems: BuildProblem[]; warnings: BuildProblem[]; note: string | null }>;
   /** Code's checks of a submission (Create writes its parameters first). No problems means accepted. */
   submit(submission: Submission): Promise<string[]>;
+  /**
+   * Create's tailoring nudge, asked once, at the first submit, before any check: a text sends the agent back without
+   * using a try. If the agent doesn't submit again, that first submission is checked as it is.
+   */
+  nudge?(submission: Submission): string | null;
   signal: AbortSignal;
   timeoutMs: number;
   say(line: string): void;
@@ -71,6 +76,8 @@ const problemLine = (problem: BuildProblem) => `${problem.file}${problem.line ? 
 export async function runEditSession(options: EditSessionOptions): Promise<SessionOutcome> {
   const { context, agentId, say, kind } = options;
   let accepted: Submission | null = null;
+  let nudged: Submission | null = null;
+  let asked = false;
   let tries = 0;
   let problems: string[] = [];
   let settle!: { resolve: () => void; reject: (error: Error) => void };
@@ -81,13 +88,17 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
   const dashboardCheck: BridgeTool = {
     name: 'dashboard_check',
     description:
-      'Checks the staged pipeline: that pipeline.yaml and the agent files load, and that pipeline/dashboard/ compiles. Returns the problems (to fix) and warnings (to consider).',
+      'Checks the staged pipeline: that pipeline.yaml and the agent files load, and that pipeline/dashboard/ compiles and type-checks against the SDK. Returns the problems (to fix) and warnings (to consider).',
     inputSchema: inputSchema(z.object({})),
     async run() {
       const result = await options.check();
       say(result.problems.length === 0 ? 'Checked: no problems.' : `Checked: ${result.problems.length} problem${result.problems.length === 1 ? '' : 's'}.`);
-      if (result.problems.length === 0 && result.warnings.length === 0) return 'No problems.';
-      return { problems: result.problems.map(problemLine), warnings: result.warnings.map(problemLine) };
+      if (result.problems.length === 0 && result.warnings.length === 0) return result.note ? `No problems. ${result.note}` : 'No problems.';
+      return {
+        problems: result.problems.map(problemLine),
+        warnings: result.warnings.map(problemLine),
+        ...(result.note ? { note: result.note } : {}),
+      };
     },
   };
   const schema = kind === 'create' ? CreateSubmitArgs : SubmitArgs;
@@ -113,6 +124,19 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
     const parsed = schema.safeParse(args);
     if (!parsed.success) return `The arguments are invalid:\n${z.prettifyError(parsed.error)}`;
     const submission: Submission = parsed.data;
+    if (options.nudge && !asked) {
+      asked = true;
+      const nudge = options.nudge(submission);
+      if (nudge) {
+        nudged = submission;
+        say('Asked the agent to tailor the dashboard to this pipeline.');
+        return nudge;
+      }
+    }
+    return check(submission);
+  }
+
+  async function check(submission: Submission): Promise<string> {
     problems = await options.submit(submission);
     if (problems.length === 0) {
       accepted = submission;
@@ -203,6 +227,8 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
     }
     await submitting;
     if (options.signal.aborted) throw new EditStopped('The edit was stopped.');
+    // Nudged, then no second submit: the first one goes through the checks as it is.
+    if (!settled() && nudged) await check(nudged);
     options.onUsage({ ...usage, durationMs: Date.now() - startedAt });
     return { accepted, problems: accepted ? [] : problems.length > 0 ? problems : ["The agent didn't hand in its edit."] };
   } finally {

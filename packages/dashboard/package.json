@@ -14,7 +14,7 @@
     "./assets": "./src/assets.ts"
   },
   "scripts": {
-    "build": "node build.mjs",
+    "build": "node build.mjs && node scripts/check-types.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p template/tsconfig.json && tsc -p harness/tsconfig.json",
     "test": "vitest run --passWithNoTests"
   },

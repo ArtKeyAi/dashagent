@@ -10,6 +10,8 @@ import {
   type PermissionMode,
   type PipelineChange,
   type PipelineDetail,
+  type RecordRow,
+  type RunInfo,
 } from '@dashagent/types';
 import { z } from 'zod';
 import { contractTools, inputSchema, type BridgeTool, type ToolEntry } from '../bridge';
@@ -41,29 +43,38 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   { method: 'tools.check', description: 'Checks the shared tools pipelines use (ffmpeg, Chrome, Python, Node).' },
   { method: 'tools.install', description: "Opens a shared tool's installer in a visible terminal. The user confirms it in the chat first." },
   { method: 'pipelines.list', description: 'Lists the pipelines, with their settings and the state of their latest run.' },
-  { method: 'pipelines.get', description: "Reads a pipeline: its inputs, steps, gates, agents and settings." },
+  { method: 'pipelines.get', description: "Reads a pipeline: its workflows, inputs, steps, gates, subagents, collections and settings." },
   { method: 'pipelines.add', description: 'Adds a pipeline from a folder that already holds one (pipeline.yaml, AGENTS.md or agents/). The folder is copied into the pipelines folder.' },
   { method: 'pipelines.remove', description: 'Removes a pipeline from the app; its folder stays on disk. The user confirms it in the chat first.' },
   { method: 'pipelines.update', description: "Changes a pipeline's settings: mode, runner, alwaysAsk, agentId (null for the default agent). Changing mode or alwaysAsk needs the user's confirmation in the chat." },
   { method: 'pipelines.optimize', description: "Asks the pipeline's own chat to write a pipeline.yaml for a pipeline that has none." },
-  { method: 'runs.start', description: "Starts a run of a pipeline with its inputs (see pipelines_get for the fields). Returns the run; the chat shows its live card." },
+  {
+    method: 'runs.start',
+    description:
+      "Starts a run of one of a pipeline's workflows, by id (see pipelines_get; the default one when left out), with its inputs. record ({ collection, id }) links the run to the data row its inputs came from. Returns the run; the chat shows its live card.",
+  },
   { method: 'runs.stop', description: 'Stops a run. The step that was running has no result, so a resume reruns it.' },
   { method: 'runs.resume', description: 'Continues a stopped or failed run from its first step without a good result.' },
   { method: 'runs.list', description: "Lists a pipeline's runs, newest first." },
   { method: 'runs.get', description: 'Reads a run: status, steps, gates waiting for a decision, open requests, outputs, usage.' },
   { method: 'runs.answer', description: "Answers a permission or question request from a running step's agent. Only when the user tells you to: it is their decision. They can also answer the card directly." },
-  { method: 'runs.decide', description: "Approves or rejects a step's gate. Only when the user tells you to: it is their decision." },
+  {
+    method: 'runs.decide',
+    description:
+      "Approves or rejects a step's gate. Only when the user tells you to: it is their decision. Money, publish, send and delete gates are refused in a turn started by a dashboard message.",
+  },
   { method: 'runs.feedback', description: 'Saves the user\'s feedback on a run (approve, reject or comment).' },
   { method: 'runs.undo', description: "Undoes a pipeline's last run: its changes to the folder are reverted. The user confirms it in the chat first." },
   { method: 'runs.estimate', description: 'The expected cost of each step of the next run.' },
   {
     method: 'runs.task',
     description:
-      "Runs a one-off task the user asked for as a fresh agent in the pipeline's folder, with the pipeline's whole context (AGENTS.md, rules.md, preferences.md, skills, setup, keys, MCP servers): a run with one step, kept in history and undoable. tier: fast, standard (the default) or strong.",
+      "Starts an ad-hoc task as a tracked run: its own orchestrator agent follows the instruction (prompt) in the pipeline's folder, using the subagents named in agents (any of the pipeline's, from any workflow; none: it works alone), with inputs, a limit on subagent turns (maxTurns, 20 by default) and the data row it is about (record). Kept in history and undoable; gates still apply. tier: fast, standard (the default) or strong.",
   },
   {
     method: 'runs.script',
-    description: "Runs a script from the pipeline's scripts/ or bin/ folder (path relative to the folder, args as a list; no shell) with the pipeline's keys: a run with one step, kept in history and undoable.",
+    description:
+      "Runs a script from the pipeline's scripts/ or bin/ folder (path relative to the folder, args as a list; no shell) with the pipeline's keys: a run with one step, kept in history and undoable. A gated script still waits for its approval.",
   },
   { method: 'pipelines.parameters', description: "Reads a pipeline's parameters: the fields from pipeline.yaml and their values from preferences.md." },
   { method: 'pipelines.changes', description: "Lists the app's edits to a pipeline (Create, dashboard changes, parameter saves), newest first, with which one can be undone." },
@@ -84,6 +95,21 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
       "Saves new parameter values (see pipelines_parameters). An agent then updates whatever files need it, as one change that can be undone. Answers when done, or after about 100 s with \"still working\" (then call dashboards_get).",
   },
   { method: 'dashboards.get', description: "Reads a pipeline's dashboard: none, building, ready or failed, its build problems, and the edit job running or just finished." },
+  { method: 'records.collections', description: "Lists a pipeline's record collections (rows its steps, scripts, dashboard and this chat share), with their fields and row counts." },
+  { method: 'records.list', description: "Lists a collection's rows, newest change first: 50 unless limit says otherwise. where filters by field values; cursor continues from next." },
+  { method: 'records.get', description: 'Reads one row of a collection by id.' },
+  {
+    method: 'records.upsert',
+    description: "Creates a row or merges fields into it (null clears a field). Without id, a keyed collection takes it from its key field. Kept in the row's history as the chat's change.",
+  },
+  { method: 'records.delete', description: 'Deletes a row; its history stays. The user confirms it in the chat first.' },
+  { method: 'records.history', description: "A collection's changes, oldest first, by row (id), field or time (since): 100 unless limit says otherwise." },
+  { method: 'records.problems', description: "Lines the app skipped while reading a collection's logs." },
+  {
+    method: 'pipelines.safety',
+    description:
+      "Reads a pipeline's changed safety settings (gates, reserved keys and MCP servers, gated scripts, key domains) that wait for the user's confirmation. Only the user confirms them, in the app.",
+  },
   { method: 'activity.list', description: 'Lists the agents working right now (steps, coordinators, chats, tests).' },
   {
     method: 'imports.start',
@@ -145,10 +171,36 @@ async function pipelineName(call: Call, pipelineId: string): Promise<string> {
   }
 }
 
-/** The confirm card for a call, or null when the call is free. */
-export async function confirmFor(method: Method, params: unknown, call: Call): Promise<ConfirmAsk | null> {
+/**
+ * The confirm card for a call, or null when the call is free. `fromDashboard`: the turn was started by a message a
+ * dashboard sent, which aren't the user's words.
+ */
+export async function confirmFor(method: Method, params: unknown, call: Call, fromDashboard = false): Promise<ConfirmAsk | null> {
   const values = params as Record<string, unknown>;
   switch (method) {
+    case 'records.delete': {
+      const row = (await call('records.get', { pipelineId: values['pipelineId'], collection: values['collection'], id: values['id'] }).catch(() => null)) as RecordRow | null;
+      const fields = row
+        ? Object.entries(row.fields)
+            .filter(([, value]) => value !== null && value !== '')
+            .slice(0, 4)
+            .map(([field, value]) => `${field}: ${String(value).slice(0, 80)}`)
+        : [];
+      return {
+        title: `Delete the row ${JSON.stringify(String(values['id']).slice(0, 80))} from ${String(values['collection'])}`,
+        detail: [...fields, 'Its history stays in the collection.'].join('\n'),
+      };
+    }
+    case 'runs.answer': {
+      // On the user's words a step's card needs no confirm (M4); a dashboard's message isn't the user's words.
+      if (!fromDashboard) return null;
+      const answer = values['answer'] as { type: string; decision?: string };
+      const run = (await call('runs.get', { runId: values['runId'] })) as RunInfo;
+      const request = run.requests.find((item) => item.requestId === values['requestId']);
+      const what = request?.type === 'permission' ? (request.detail ?? request.title) : 'A question from the step';
+      const verb = answer.type === 'permission' ? (answer.decision === 'allow' ? 'Allow' : 'Deny') : 'Answer';
+      return { title: `${verb} a request in run ${run.number}`, detail: `${what}\nAsked from a message the dashboard sent.` };
+    }
     case 'keys.delete':
       return { title: `Delete the key ${String(values['name'])}`, detail: 'Pipelines and MCP servers that use it stop working until it is added again.' };
     case 'mcp.remove': {
@@ -307,7 +359,10 @@ export function forChat(method: Method, result: unknown): unknown {
 }
 
 export interface ChatToolHooks {
+  /** Calls a method as the chat (with the current turn's origin). */
   call: Call;
+  /** True while the turn was started by a dashboard's message. */
+  fromDashboard?(): boolean;
   /** Adds a pending confirm card for the action. The action runs when the user confirms. */
   confirm(method: Method, params: unknown, ask: ConfirmAsk): Promise<void>;
   /** Adds a secure key card. */
@@ -329,10 +384,15 @@ const KeySetParams = z.object({
   label: z.string().max(200).nullable().optional().describe('A short label the user sees, for example "OpenAI".'),
 });
 
+/** Rows a list returns unless the agent asks for more: a long list is a big tool result. */
+const DEFAULT_LIMITS: Partial<Record<Method, number>> = { 'records.list': 50, 'records.history': 100 };
+
 /** The chat's tools. None of them waits on the user: cards answer at once, and the outcome comes back as a note. */
 export function chatTools(hooks: ChatToolHooks): BridgeTool[] {
-  const generated = contractTools(orchestratorApi, CHAT_METHODS, async (method, params) => {
-    const ask = await confirmFor(method, params, hooks.call);
+  const generated = contractTools(orchestratorApi, CHAT_METHODS, async (method, given) => {
+    const limit = DEFAULT_LIMITS[method];
+    const params = limit && (given as { limit?: number }).limit === undefined ? { ...(given as object), limit } : given;
+    const ask = await confirmFor(method, params, hooks.call, hooks.fromDashboard?.() ?? false);
     if (ask) {
       await hooks.confirm(method, params, ask);
       return CONFIRM_REPLY;

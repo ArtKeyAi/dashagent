@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { AgentSession } from '@dashagent/agents';
 import type { AgentEvent, AgentId, ChatId, ChatInfo, ChatItem, PermissionMode, PipelineDetail } from '@dashagent/types';
 import { allowBridgeTools, isBridgeTool, type BridgeAccess, type BridgeTool } from '../bridge';
-import type { ServiceContext } from '../context';
+import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { pipelineLaunch } from '../pipelines/launch';
 import { readSetup } from '../pipelines/setup';
@@ -18,6 +18,9 @@ export type ChatMethods = 'chat.open' | 'chat.send' | 'chat.stop' | 'chat.answer
 
 /** The agent's process closes after this long without a turn; the next message resumes its session. */
 export const IDLE_CLOSE_MS = 10 * 60_000;
+
+const CHAT_ORIGIN: CallOrigin = { by: 'chat' };
+const DASHBOARD_TURN: CallOrigin = { by: 'chat', fromDashboard: true };
 
 interface Live {
   agentId: AgentId;
@@ -47,6 +50,12 @@ interface Chat {
   runs: Set<string>;
   live: Live | null;
   busy: boolean;
+  /**
+   * Who the chat's tool calls come from: the chat, and while the latest message came from a dashboard's `chat.send`,
+   * a dashboard turn, which can't decide an always-ask gate (M5b D11). Set by each message, never reset at a turn's
+   * end, so a late call from a dashboard turn keeps its mark.
+   */
+  origin: CallOrigin;
 }
 
 type Card = Extract<ChatItem, { type: 'confirm' | 'keyInput' }>;
@@ -69,7 +78,10 @@ export function createChatService(
 ): HandlerGroup<ChatMethods> & { closeAll(): Promise<void> } {
   const { registry } = context;
   const chats = new Map<ChatId, Promise<Chat>>();
-  const call: Call = (method, params) => (context.call as (method: Method, params: unknown) => Promise<unknown>)(method, params);
+  const callAs = (origin: CallOrigin): Call => (method, params) =>
+    (context.call as (method: Method, params: unknown, origin: CallOrigin) => Promise<unknown>)(method, params, origin);
+  /** The chat service's own reads (the pipeline, the run list). */
+  const call = callAs(HOST_ORIGIN);
 
   function load(id: ChatId): Promise<Chat> {
     let chat = chats.get(id);
@@ -78,7 +90,7 @@ export function createChatService(
         const store = openChatStore(chatFolder(context.dataDir, id));
         const items = await store.items();
         const runs = new Set(items.flatMap((item) => (item.type === 'run' ? [item.runId] : [])));
-        return { id, pipelineId: id === 'app' ? null : id, store, items, meta: await store.meta(), runs, live: null, busy: false };
+        return { id, pipelineId: id === 'app' ? null : id, store, items, meta: await store.meta(), runs, live: null, busy: false, origin: CHAT_ORIGIN };
       })();
       chats.set(id, chat);
       chat.catch(() => chats.delete(id));
@@ -157,7 +169,9 @@ export function createChatService(
 
   function hooks(chat: Chat) {
     return {
-      call,
+      // Read at call time: the tools outlive a turn, and each message sets the origin.
+      call: (method: Method, params: unknown) => callAs(chat.origin)(method, params),
+      fromDashboard: () => chat.origin.fromDashboard === true,
       async confirm(method: Method, params: unknown, ask: { title: string; detail: string | null }) {
         const requestId = randomUUID();
         chat.meta.pending[requestId] = { method, params, title: ask.title };
@@ -294,9 +308,10 @@ export function createChatService(
   }
 
   /** Shows `shown` as the user's message and sends `prompt` to the agent. Returns once the message is stored. */
-  async function send(chatId: ChatId, shown: string, prompt: string): Promise<void> {
+  async function send(chatId: ChatId, shown: string, prompt: string, fromDashboard = false): Promise<void> {
     const chat = await load(chatId);
     if (chat.busy) throw new Error('The agent is still working on the last message. Stop it, or wait for it to finish.');
+    chat.origin = fromDashboard ? DASHBOARD_TURN : CHAT_ORIGIN;
     setBusy(chat, true);
     add(chat, { type: 'user', id: randomUUID(), text: shown, at: now() });
     void turn(chat, prompt)
@@ -325,7 +340,8 @@ export function createChatService(
     }
     add(chat, { ...item, state: 'confirmed', at: now() });
     try {
-      await call(action.method as Method, action.params);
+      // The user's click: the chat's action, whoever started the turn that asked for it.
+      await callAs(CHAT_ORIGIN)(action.method as Method, action.params);
       notice(chat, 'info', `Done: ${action.title}.`);
       chat.meta.notes.push(`The user confirmed, and it is done: ${action.title}.`);
     } catch (error) {
@@ -356,8 +372,9 @@ export function createChatService(
     async 'chat.open'({ chatId }) {
       return info(await load(chatId));
     },
-    async 'chat.send'({ chatId, text }) {
-      await send(chatId, text, text);
+    // A dashboard's `chat.send` arrives with the dashboard's origin: the whole turn it starts is marked.
+    async 'chat.send'({ chatId, text }, origin?: CallOrigin) {
+      await send(chatId, text, text, origin?.by === 'dashboard' || origin?.fromDashboard === true);
       return {};
     },
     async 'chat.stop'({ chatId }) {

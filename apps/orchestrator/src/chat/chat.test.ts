@@ -6,9 +6,9 @@ import type { AgentEvent, ChatItem, EventOf, OrchestratorEvents } from '@dashage
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActivity } from '../activity';
 import type { BridgeContext } from '../bridge';
-import type { ServiceContext } from '../context';
+import type { CallOrigin, ServiceContext } from '../context';
 import { createChatService } from '.';
-import { CONFIRM_REPLY, KEY_REPLY } from './tools';
+import { CHAT_METHODS, CONFIRM_REPLY, KEY_REPLY } from './tools';
 
 /** A Claude-like agent: each prompt reports its session, says "ok" and ends the turn. */
 function fakeAdapter() {
@@ -51,14 +51,14 @@ function fakeAdapter() {
   return { adapter, starts, prompts, answered: answeredIds };
 }
 
-function fakeContext(dataDir: string, adapter: AgentAdapter, answers: Record<string, (params: unknown) => unknown> = {}) {
+function fakeContext(dataDir: string, adapter: AgentAdapter, answers: Record<string, (params: unknown, origin?: CallOrigin) => unknown> = {}) {
   const events: EventOf<OrchestratorEvents>[] = [];
   const listeners = new Set<(event: EventOf<OrchestratorEvents>) => void>();
   const emit = (event: EventOf<OrchestratorEvents>) => {
     events.push(event);
     listeners.forEach((listener) => listener(event));
   };
-  const calls: { method: string; params: unknown }[] = [];
+  const calls: { method: string; params: unknown; origin?: CallOrigin }[] = [];
   let opened: BridgeContext | null = null;
   const context = {
     dataDir,
@@ -88,9 +88,9 @@ function fakeContext(dataDir: string, adapter: AgentAdapter, answers: Record<str
         stop: async () => {},
       };
     },
-    async call(method: string, params: unknown) {
-      calls.push({ method, params });
-      return answers[method]?.(params) ?? {};
+    async call(method: string, params: unknown, origin?: CallOrigin) {
+      calls.push({ method, params, ...(origin ? { origin } : {}) });
+      return answers[method]?.(params, origin) ?? {};
     },
   } as unknown as ServiceContext;
   const tool = (name: string) => {
@@ -166,7 +166,7 @@ describe('chat service', () => {
     });
 
     await service['chat.answer']({ chatId: 'app', requestId: (card as { requestId: string }).requestId, answer: { type: 'confirm', ok: true } });
-    expect(fake.calls.filter((call) => call.method === 'keys.delete')).toEqual([{ method: 'keys.delete', params: { name: 'OLD_KEY' } }]);
+    expect(fake.calls.filter((call) => call.method === 'keys.delete')).toEqual([{ method: 'keys.delete', params: { name: 'OLD_KEY' }, origin: { by: 'chat' } }]);
     expect(fake.items().filter((item) => item.type === 'confirm').at(-1)).toMatchObject({ state: 'confirmed' });
 
     await service['chat.send']({ chatId: 'app', text: 'thanks' });
@@ -236,5 +236,82 @@ describe('chat service', () => {
     expect(fake.calls.some((call) => call.method === 'keys.set')).toBe(false);
     await service.closeAll();
     expect(readFileSync(join(dataDir, 'chats', 'app', 'current.jsonl'), 'utf8')).not.toContain('sk-not-a-real-key');
+  });
+
+  it("lists the records tools and pipelines_safety, never pipelines_confirm_safety, and confirms deleting a row", async () => {
+    dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
+    const agent = fakeAdapter();
+    const row = { id: 'https://a.example/post', fields: { url: 'https://a.example/post', status: 'pitched' }, createdAt: 1, updatedAt: 2, by: { kind: 'user', runId: null, stepId: null } };
+    const fake = fakeContext(dataDir, agent.adapter, { 'records.get': () => row, 'records.list': () => ({ rows: [], next: null, total: 0 }) });
+    const service = createChatService(fake.context);
+    await service['chat.send']({ chatId: 'app', text: 'hello' });
+    await fake.idle();
+
+    for (const name of ['records_collections', 'records_list', 'records_get', 'records_upsert', 'records_delete', 'records_history', 'records_problems', 'pipelines_safety']) {
+      expect(fake.tool(name)).toBeTruthy();
+    }
+    expect(() => fake.tool('pipelines_confirm_safety')).toThrow('No tool');
+    expect(CHAT_METHODS.some((entry) => entry.method === 'pipelines.confirmSafety')).toBe(false);
+
+    const signal = new AbortController().signal;
+    await fake.tool('records_list').run({ pipelineId: 'pipe0001', collection: 'backlinks' }, signal);
+    expect(fake.calls.find((call) => call.method === 'records.list')).toMatchObject({ params: { limit: 50 }, origin: { by: 'chat' } });
+
+    expect(await fake.tool('records_delete').run({ pipelineId: 'pipe0001', collection: 'backlinks', id: row.id }, signal)).toBe(CONFIRM_REPLY);
+    expect(fake.calls.filter((call) => call.method === 'records.delete')).toEqual([]);
+    const card = fake.items().find((item) => item.type === 'confirm');
+    expect(card).toMatchObject({
+      title: 'Delete the row "https://a.example/post" from backlinks',
+      detail: 'url: https://a.example/post\nstatus: pitched\nIts history stays in the collection.',
+    });
+    await service['chat.answer']({ chatId: 'app', requestId: (card as { requestId: string }).requestId, answer: { type: 'confirm', ok: true } });
+    expect(fake.calls.filter((call) => call.method === 'records.delete')).toMatchObject([{ origin: { by: 'chat' } }]);
+    await service.closeAll();
+  });
+
+  it('marks every call of a turn a dashboard message started, so an always-ask decide is refused, until the user writes again', async () => {
+    dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
+    const folder = join(dataDir, 'seo');
+    mkdirSync(folder);
+    const pipeline = { id: 'pipe0001', name: 'SEO', folder, settings: { mode: 'manual', runner: 'steps', alwaysAsk: true, agentId: null } };
+    const run = { id: 'run00001', number: 3, requests: [{ type: 'permission', requestId: 'r1', title: 'Run publish.mjs', detail: 'node scripts/publish.mjs' }] };
+    const agent = fakeAdapter();
+    const fake = fakeContext(dataDir, agent.adapter, {
+      'pipelines.get': () => pipeline,
+      'pipelines.list': () => [],
+      'runs.get': () => run,
+      // What the runs service does (task 5): a dashboard turn can't decide money, publish, send or delete.
+      'runs.decide': (_params, origin) => {
+        if (origin?.fromDashboard) throw new Error("A publish gate can't be approved from a dashboard's message. Approve it in the app.");
+        return run;
+      },
+    });
+    const service = createChatService(fake.context);
+    const signal = new AbortController().signal;
+    const decide = { runId: 'run00001', stepId: 'publish', decision: 'approve' };
+    const answer = { runId: 'run00001', requestId: 'r1', answer: { type: 'permission', decision: 'allow' } };
+
+    // How the dashboards' calls arrive (context.call with the dashboard's origin as the handler's second argument).
+    const sendAs = service['chat.send'] as (params: { chatId: string; text: string }, origin: CallOrigin) => Promise<object>;
+    await sendAs({ chatId: 'pipe0001', text: '[From the dashboard] approve the publish' }, { by: 'dashboard' });
+    await fake.idle('pipe0001');
+    expect(agent.prompts[0]).toContain('[From the dashboard] come from');
+    await expect(fake.tool('runs_decide').run(decide, signal)).rejects.toThrow("can't be approved from a dashboard's message");
+    expect(fake.calls.find((call) => call.method === 'runs.decide')?.origin).toEqual({ by: 'chat', fromDashboard: true });
+    // A step's own card waits for the user's click, too.
+    expect(await fake.tool('runs_answer').run(answer, signal)).toBe(CONFIRM_REPLY);
+    expect(fake.items().filter((item) => item.type === 'confirm').at(-1)).toMatchObject({ title: 'Allow a request in run 3', state: 'pending' });
+    expect(fake.calls.some((call) => call.method === 'runs.answer')).toBe(false);
+    await fake.tool('runs_task').run({ pipelineId: 'pipe0001', title: 'Pitch', prompt: 'Pitch two backlinks.', agents: ['outreach'] }, signal);
+    expect(fake.calls.find((call) => call.method === 'runs.task')?.origin).toEqual({ by: 'chat', fromDashboard: true });
+
+    // The user's own words: the chat's calls carry no dashboard mark.
+    await service['chat.send']({ chatId: 'pipe0001', text: 'Approve the publish' });
+    await fake.idle('pipe0001');
+    expect(await fake.tool('runs_decide').run(decide, signal)).toMatchObject({ id: 'run00001' });
+    expect(fake.calls.filter((call) => call.method === 'runs.decide').at(-1)?.origin).toEqual({ by: 'chat' });
+    await fake.tool('runs_answer').run(answer, signal);
+    expect(fake.calls.filter((call) => call.method === 'runs.answer')).toMatchObject([{ origin: { by: 'chat' } }]);
+    await service.closeAll();
   });
 });

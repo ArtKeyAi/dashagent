@@ -77,6 +77,8 @@ export function createOrchestrator(
         DASHAGENT_PIPELINES_DIR: pipelinesDir(),
         // esbuild compiles dashboards (M5); its binary sits next to the bundle. Read when the bundle loads.
         ESBUILD_BINARY_PATH: join(dirname(path), process.platform === 'win32' ? 'esbuild.exe' : 'esbuild'),
+        // M5b: the dashboard type check (native tsc plus the SDK's declarations), shipped with the dashboard runtime.
+        ...(app.isPackaged ? { DASHAGENT_CHECK_TYPES: join(process.resourcesPath, 'dashboard', 'check-types') } : {}),
       },
     });
     const rpc = createRpcClient(orchestratorApi, (message) => proc.postMessage(message), {

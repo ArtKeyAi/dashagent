@@ -11,10 +11,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createService } from '../../service';
 import { defaultSettings, type SettingsStore } from '../../settings';
 import { templateFiles } from '@dashagent/dashboard/assets';
-import { POINTER_LINE } from './index';
+import { safetyFile } from '../../pipelines/safety';
+import { APP_CLOSED, jobFile, POINTER_LINE } from './index';
 import { editPolicy, progressLine } from './session';
+import { findTypeChecker } from './typecheck';
 
 const SAMPLE = fileURLToPath(new URL('../../../../../packages/pipeline/examples/sample', import.meta.url));
+const SEO = fileURLToPath(new URL('../../../../../packages/pipeline/examples/seo', import.meta.url));
 
 /** What the fake agent does with one prompt: edit files in its folder and call the bridge's tools. */
 type Behaviour = (agent: { cwd: string; text: string; tool: (name: string, args: object) => Promise<string>; closed: Promise<void> }) => Promise<void>;
@@ -156,6 +159,18 @@ const write = (dir: string, path: string, text: string) => {
 
 const PARAMETERS = { tone: { type: 'choice', title: 'Tone', description: 'How the notes sound.', options: ['Calm', 'Bold'], default: 'Calm' } };
 
+/** The template's App.tsx with one more page, from `pages/<name>.tsx`. */
+function appWith(name: string): string {
+  const template = templateFiles['App.tsx']!;
+  const app = template
+    .replace("import { Overview } from './pages/Overview';", `import { Overview } from './pages/Overview';\nimport { ${name} } from './pages/${name}';`)
+    .replace("{ id: 'outputs',", `{ id: '${name.toLowerCase()}', title: '${name}', content: <${name} /> },\n        { id: 'outputs',`);
+  expect(app).not.toBe(template);
+  return app;
+}
+const TOPICS_PAGE = "import { Page } from '@dashagent/dashboard';\nexport function Topics() {\n  return <Page title=\"Topics\">Topics come here.</Page>;\n}\n";
+const checker = findTypeChecker();
+
 describe('Create', () => {
   it('stages a copy, tailors the template, applies one change, and undoes it', async () => {
     let staged: string[] = [];
@@ -163,9 +178,11 @@ describe('Create', () => {
       staged = Object.keys(hashes(cwd));
       expect(text).toContain('read AUTHORING.md');
       expect(text).toContain('Setup fields');
-      write(cwd, 'pipeline/dashboard/pages/Topics.tsx', "import { Page } from '@dashagent/dashboard';\nexport function Topics() {\n  return <Page title=\"Topics\" />;\n}\n");
+      expect(text).toContain('Collections: none');
+      write(cwd, 'pipeline/dashboard/pages/Topics.tsx', TOPICS_PAGE);
+      write(cwd, 'pipeline/dashboard/App.tsx', appWith('Topics'));
       write(cwd, 'pipeline/preferences.md', `${readFileSync(join(cwd, 'pipeline/preferences.md'), 'utf8')}Keep notes calm and short.\n`);
-      expect(await tool('dashboard_check', {})).toBe('No problems.');
+      expect(await tool('dashboard_check', {})).toMatch(/^No problems\./);
       expect(await tool('edit_submit', { summary: 'Tailored the dashboard with a Topics page', parameters: PARAMETERS })).toContain('Accepted');
     });
     const pipeline = await addPipeline(call, { 'CLAUDE.md': '# generated\n' });
@@ -175,7 +192,7 @@ describe('Create', () => {
     expect(job).toMatchObject({ kind: 'create', status: 'working', tier: 'standard' });
     await expect(call('pipelines.create', { pipelineId: pipeline.id })).rejects.toThrow('already being made');
     const done = await settled(pipeline.id, job.id);
-    expect(done, done.error ?? '').toMatchObject({ status: 'done', fellBack: false, usage: { costUsd: 0.02 } });
+    expect(done, done.error ?? '').toMatchObject({ status: 'done', fellBack: false, tailored: true, usage: { costUsd: 0.02 } });
     expect(done.changeId).not.toBeNull();
 
     // The agent saw AUTHORING.md and the pipeline under pipeline/, never the generated files or an AGENTS.md at the root.
@@ -193,7 +210,7 @@ describe('Create', () => {
     expect(existsSync(join(base, 'data', 'edits', job.id))).toBe(false);
 
     const folder = pipeline.folder;
-    expect(readFileSync(join(folder, 'dashboard', 'App.tsx'), 'utf8')).toBe(templateFiles['App.tsx']);
+    expect(readFileSync(join(folder, 'dashboard', 'App.tsx'), 'utf8')).toBe(appWith('Topics'));
     expect(existsSync(join(folder, 'dashboard', 'pages', 'Topics.tsx'))).toBe(true);
     expect(existsSync(join(folder, 'dashboard', 'tsconfig.json'))).toBe(false);
     expect(readFileSync(join(folder, 'rules.md'), 'utf8')).toContain('# Rules');
@@ -223,13 +240,176 @@ describe('Create', () => {
     const pipeline = await addPipeline(call);
     const job = await call<EditJob>('pipelines.create', { pipelineId: pipeline.id });
     const done = await settled(pipeline.id, job.id);
-    expect(done, done.error ?? '').toMatchObject({ status: 'done', fellBack: true });
+    expect(done, done.error ?? '').toMatchObject({ status: 'done', fellBack: true, tailored: false });
     expect(readFileSync(join(pipeline.folder, 'dashboard', 'App.tsx'), 'utf8')).toBe(templateFiles['App.tsx']);
     expect(existsSync(join(pipeline.folder, 'rules.md'))).toBe(true);
     expect(await call<DashboardInfo>('dashboards.get', { pipelineId: pipeline.id })).toMatchObject({ status: 'ready' });
     await service.closeAll();
   }, 60_000);
+
+  it('nudges a template-only first submit once, without using a try, then accepts the second as it is', async () => {
+    const answers: string[] = [];
+    const { service, call, settled } = open(async ({ tool }) => {
+      answers.push(await tool('edit_submit', { summary: 'Kept the template' }));
+      answers.push(await tool('edit_submit', { summary: 'Kept the template' }));
+    });
+    const pipeline = await addPipeline(call);
+    const job = await call<EditJob>('pipelines.create', { pipelineId: pipeline.id });
+    const done = await settled(pipeline.id, job.id);
+    expect(answers[0]).toBe(
+      "Add at least one page for this pipeline's own workflows, collections or outputs (see AUTHORING.md, Tailoring), and propose its parameters; then submit again.",
+    );
+    expect(answers[1]).toContain('Accepted');
+    expect(done, done.error ?? '').toMatchObject({ status: 'done', fellBack: false, tailored: false });
+    expect(done.progress).toContain('Asked the agent to tailor the dashboard to this pipeline.');
+    expect(readFileSync(join(pipeline.folder, 'dashboard', 'App.tsx'), 'utf8')).toBe(templateFiles['App.tsx']);
+    await service.closeAll();
+  }, 60_000);
+
+  it('checks the nudged submit itself when the agent never submits again', async () => {
+    const answers: string[] = [];
+    const { service, call, settled } = open(async ({ cwd, tool }) => {
+      write(cwd, 'pipeline/dashboard/pages/Topics.tsx', TOPICS_PAGE);
+      write(cwd, 'pipeline/dashboard/App.tsx', appWith('Topics'));
+      answers.push(await tool('edit_submit', { summary: 'Added a Topics page' }));
+    });
+    const pipeline = await addPipeline(call);
+    const job = await call<EditJob>('pipelines.create', { pipelineId: pipeline.id });
+    const done = await settled(pipeline.id, job.id);
+    expect(answers).toEqual(["Propose this pipeline's parameters (see AUTHORING.md); then submit again."]);
+    expect(done, done.error ?? '').toMatchObject({ status: 'done', fellBack: false, tailored: true });
+    expect(existsSync(join(pipeline.folder, 'dashboard', 'pages', 'Topics.tsx'))).toBe(true);
+    await service.closeAll();
+  }, 60_000);
+
+  it.skipIf(!checker)("type-checks the dashboard: M5's useFile bug blocks the submit with its file and line", async () => {
+    const answers: unknown[] = [];
+    const notes = (body: string) =>
+      `import { Button, Page, useFile } from '@dashagent/dashboard';\nexport function Notes() {\n  const file = useFile('notes.md');\n${body}\n}\n`;
+    const { service, call, settled } = open(async ({ cwd, tool }) => {
+      write(cwd, 'pipeline/dashboard/App.tsx', appWith('Notes'));
+      write(
+        cwd,
+        'pipeline/dashboard/pages/Notes.tsx',
+        notes('  const words = file.data.text.split(" ").length;\n  return <Page title="Notes"><Button onClick={() => window.alert(file.error.message)}>{words}</Button></Page>;'),
+      );
+      answers.push(JSON.parse(await tool('dashboard_check', {})));
+      answers.push(await tool('edit_submit', { summary: 'Added a Notes page', parameters: PARAMETERS }));
+      write(cwd, 'pipeline/dashboard/pages/Notes.tsx', notes('  return <Page title="Notes">{file.data?.length ?? 0} characters {file.error ?? ""}</Page>;'));
+      answers.push(await tool('edit_submit', { summary: 'Added a Notes page', parameters: PARAMETERS }));
+    });
+    const pipeline = await addPipeline(call);
+    const job = await call<EditJob>('pipelines.create', { pipelineId: pipeline.id });
+    const done = await settled(pipeline.id, job.id);
+    expect(answers[0]).toMatchObject({
+      problems: expect.arrayContaining([
+        expect.stringMatching(/^pipeline\/dashboard\/pages\/Notes\.tsx:4: Property 'text' does not exist on type 'string'/),
+        expect.stringMatching(/^pipeline\/dashboard\/pages\/Notes\.tsx:5: 'file\.error' is possibly 'null'/),
+      ]),
+    });
+    expect(answers[1]).toContain('The edit has problems');
+    expect(answers[1]).toContain('pipeline/dashboard/pages/Notes.tsx:5');
+    expect(answers[2]).toContain('Accepted');
+    expect(done, done.error ?? '').toMatchObject({ status: 'done', fellBack: false, tailored: true });
+    // The check's tsconfig never reaches the pipeline.
+    expect(readdirSync(pipeline.folder).filter((name) => name.startsWith('tsconfig'))).toEqual([]);
+    expect(existsSync(join(pipeline.folder, 'dashboard', 'tsconfig.json'))).toBe(false);
+    await service.closeAll();
+  }, 60_000);
 });
+
+it.skipIf(!checker)("blocks only on the type problems an edit adds, however many the dashboard already had", async () => {
+  const old = Array.from({ length: 31 }, (_, i) => `export const old${i}: number = 'x';`).join('\n');
+  const answers: unknown[] = [];
+  const { service, call, settled } = open(async ({ cwd, tool }) => {
+    write(cwd, 'pipeline/dashboard/pages/Zed.tsx', "export const zed: number = 'y';\n");
+    answers.push(JSON.parse(await tool('dashboard_check', {})));
+    answers.push(await tool('edit_submit', { summary: 'Added Zed' }));
+    write(cwd, 'pipeline/dashboard/pages/Zed.tsx', 'export const zed: number = 1;\n');
+    answers.push(await tool('edit_submit', { summary: 'Added Zed' }));
+  });
+  const files = Object.fromEntries(Object.entries(templateFiles).map(([path, text]) => [`dashboard/${path}`, text]));
+  const pipeline = await addPipeline(call, { ...files, 'dashboard/pages/Old.tsx': `${old}\n` });
+  const job = await call<EditJob>('dashboards.change', { pipelineId: pipeline.id, request: 'Add Zed' });
+  const done = await settled(pipeline.id, job.id);
+  expect(answers[0]).toMatchObject({
+    problems: [expect.stringMatching(/^pipeline\/dashboard\/pages\/Zed\.tsx:1: Type 'string' is not assignable to type 'number'/)],
+    warnings: expect.arrayContaining([expect.stringContaining('(there before this edit)'), 'pipeline/dashboard/: …and 21 more type problems.']),
+  });
+  expect(answers[1]).toContain('pipeline/dashboard/pages/Zed.tsx:1');
+  expect(answers[1]).not.toContain('Old.tsx');
+  expect(answers[2]).toContain('Accepted');
+  expect(done, done.error ?? '').toMatchObject({ status: 'done' });
+  await service.closeAll();
+}, 60_000);
+
+it("tells a Create on the SEO example its workflows, collections and policies", async () => {
+  let prompt = '';
+  const { service, call, settled } = open(async ({ cwd, text, tool }) => {
+    prompt = text;
+    write(cwd, 'pipeline/dashboard/pages/Topics.tsx', TOPICS_PAGE);
+    write(cwd, 'pipeline/dashboard/App.tsx', appWith('Topics'));
+    await tool('edit_submit', { summary: 'Added a Topics page', parameters: PARAMETERS });
+  });
+  const source = join(base, 'seo');
+  cpSync(SEO, source, { recursive: true, filter: (path) => !/[\\/]dashboard([\\/]|$)/.test(path.slice(SEO.length)) });
+  const pipeline = await call<PipelineDetail>('pipelines.add', { path: source });
+  const job = await call<EditJob>('pipelines.create', { pipelineId: pipeline.id });
+  const done = await settled(pipeline.id, job.id);
+  expect(done, done.error ?? '').toMatchObject({ status: 'done', tailored: true });
+  expect(prompt).toContain('  - write-post "Write a post": steps writer, editor, script publish');
+  expect(prompt).toContain('  - grow "Grow traffic": free, over topic-finder, writer, editor, publisher, prospector, outreach');
+  expect(prompt).toContain('  - backlinks (key url): url (text), site (text), status (choice: found | pitched | replied | live | lost), rating (number)');
+  expect(prompt).toContain('the subagent publisher: publish, reserves BLOG_TOKEN, MCP blog');
+  expect(prompt).toContain('the script send (scripts/send.mjs): send, reserves SEND_TOKEN');
+  expect(prompt).not.toContain('Steps: none');
+  await service.closeAll();
+}, 60_000);
+
+it('lists a gate it removed in the change record, and leaves the pinned settings for the user to confirm', async () => {
+  const { service, call, settled } = open(async ({ cwd, text, tool }) => {
+    expect(text).toContain('Never remove or weaken a gate');
+    const yaml = readFileSync(join(cwd, 'pipeline/pipeline.yaml'), 'utf8');
+    write(cwd, 'pipeline/pipeline.yaml', yaml.replace(/\n {4}gate:\n(?: {6}.*\n)+/, '\n'));
+    expect(await tool('edit_submit', { summary: 'Removed the approval before publishing' })).toContain('Accepted');
+  });
+  const pipeline = await addPipeline(call);
+  const pinned = readFileSync(safetyFile(join(base, 'data'), pipeline.id), 'utf8');
+  const job = await call<EditJob>('dashboards.change', { pipelineId: pipeline.id, request: 'Publish without asking me' });
+  const done = await settled(pipeline.id, job.id);
+  expect(done, done.error ?? '').toMatchObject({ status: 'done' });
+  expect(readFileSync(join(pipeline.folder, 'pipeline.yaml'), 'utf8')).not.toContain('gate:');
+  const [change] = await call<PipelineChange[]>('pipelines.changes', { pipelineId: pipeline.id });
+  expect(change?.summary).toBe(
+    'Removed the approval before publishing Waiting for your confirmation in the app: Gate on the subagent publish: publish (Publish the note), 0.1 USD → none.',
+  );
+  expect(readFileSync(safetyFile(join(base, 'data'), pipeline.id), 'utf8')).toBe(pinned);
+  await service.closeAll();
+}, 60_000);
+
+it('shows a job the app closed on as stopped after a relaunch, once', async () => {
+  const first = open(async ({ cwd, closed }) => {
+    write(cwd, 'pipeline/notes/half.md', 'half done\n');
+    await closed;
+  });
+  const pipeline = await addPipeline(first.call);
+  const job = await first.call<EditJob>('dashboards.change', { pipelineId: pipeline.id, request: 'Add a notes page' });
+  for (let i = 0; i < 200 && !existsSync(join(base, 'data', 'edits', job.id, 'pipeline', 'notes', 'half.md')); i++) await new Promise((resolve) => setTimeout(resolve, 25));
+  await first.service.closeAll();
+  expect(JSON.parse(readFileSync(jobFile(join(base, 'data'), pipeline.id), 'utf8'))).toMatchObject({ id: job.id, status: 'working' });
+
+  const second = open(async () => {});
+  expect((await second.call<DashboardInfo>('dashboards.get', { pipelineId: pipeline.id })).job).toMatchObject({
+    id: job.id,
+    status: 'stopped',
+    error: APP_CLOSED,
+  });
+  await second.service.closeAll();
+
+  const third = open(async () => {});
+  expect((await third.call<DashboardInfo>('dashboards.get', { pipelineId: pipeline.id })).job).toBeNull();
+  await third.service.closeAll();
+}, 60_000);
 
 it('Create falls back to the template when the agent itself fails', async () => {
   const { service, call, settled } = open(async () => {

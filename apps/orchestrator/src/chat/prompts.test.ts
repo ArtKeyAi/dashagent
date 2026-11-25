@@ -27,3 +27,13 @@ it("gives a pipeline's chat its learned rules and preferences, and leaves them o
   expect(preamble(null)).not.toContain('preferences');
   expect(preamble(null)).not.toContain('dashboards_change');
 });
+
+it('has both chats start workflows and tasks as runs, use the records tools, and leave always-ask approvals to the user', () => {
+  const pipeline = { id: 'pipe0001', name: 'Blog', folder: tmpdir(), declares: NO_DECLARES };
+  expect(preamble(pipeline)).toContain("Start this pipeline's workflows (runs_start) and ad-hoc tasks (runs_task");
+  expect(preamble(pipeline)).toContain('[From the dashboard] come from');
+  expect(preamble(null)).toContain("Start a pipeline's workflows (runs_start)");
+  expect(preamble(null)).toContain('records_ tools');
+  expect(preamble(null)).toContain("point them to the app's approval sheet");
+  expect(preamble(null)).not.toContain('[From the dashboard]');
+});

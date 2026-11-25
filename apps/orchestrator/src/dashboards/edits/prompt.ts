@@ -1,4 +1,4 @@
-import type { EditKind, InputField, InputValue, InputValues } from '@dashagent/types';
+import type { DeclaredCollection, EditKind, InputField, InputValue, InputValues, WorkflowKind } from '@dashagent/types';
 
 /** What an edit job's agent is told (M5 "Edit jobs"). Pure. */
 
@@ -16,25 +16,55 @@ export interface EditFacts {
   data: string[];
   /** False for a pipeline without `pipeline.yaml`: it can't have parameters. */
   hasManifest: boolean;
+  /** M5b: the workflows, `default` first, with what each runs (subagents, or `script <name>` steps). */
+  workflows: Array<{ id: string; title: string; kind: WorkflowKind; runs: string[] }>;
+  /** M5b: the subagents (`agents/*.md`); a task may use any of them. */
+  subagents: string[];
+  collections: DeclaredCollection[];
+  /** M5b: `scripts:` entries, with their gates and reserved keys. */
+  namedScripts: Array<{ name: string; path: string; gate: string | null; keys: string[] }>;
+  /** M5b: `agents:` policies. */
+  policies: Array<{ agent: string; gate: string | null; keys: string[]; mcp: string[] }>;
+  domains: string[];
 }
 
 const show = (value: InputValue | undefined) => (value === undefined ? 'not set' : JSON.stringify(value));
 const list = (items: string[], none = 'none') => (items.length > 0 ? items.join(', ') : none);
+const reserved = (keys: string[], mcp: string[] = []) => (keys.length + mcp.length > 0 ? `, reserves ${[...keys, ...mcp.map((name) => `MCP ${name}`)].join(', ')}` : '');
 
 function factsSection(facts: EditFacts): string {
   const steps = facts.steps.map((step) => `  - ${step.id}: ${step.title}${step.gate ? ` (waits for approval: ${step.gate})` : ''}`);
   const fields = (fields: InputField[]) => list(fields.map((field) => `${field.id} (${field.type}${field.options.length > 0 ? `: ${field.options.join(' | ')}` : ''})`));
+  const workflows = facts.workflows.map(
+    (workflow) => `  - ${workflow.id}${workflow.title !== workflow.id ? ` "${workflow.title}"` : ''}: ${workflow.kind === 'free' ? 'free, over' : 'steps'} ${list(workflow.runs)}`,
+  );
+  const collections = facts.collections.map((collection) => `  - ${collection.name}${collection.key ? ` (key ${collection.key})` : ''}: ${fields(collection.fields)}`);
+  const gated = [
+    ...facts.policies.map((policy) => `the subagent ${policy.agent}: ${policy.gate ?? 'no gate'}${reserved(policy.keys, policy.mcp)}`),
+    ...facts.namedScripts.map((script) => `the script ${script.name} (${script.path}): ${script.gate ?? 'no gate'}${reserved(script.keys)}`),
+  ];
   return [
     '## The pipeline',
     '',
     `- Name: ${facts.name}${facts.description ? `. ${facts.description}` : ''}`,
-    steps.length > 0 ? `- Steps (for reference; the dashboard reads them at run time):\n${steps.join('\n')}` : '- Steps: none (a coordinator runs it).',
+    workflows.length > 0 ? `- Workflows (the dashboard starts them by id; read them at run time):\n${workflows.join('\n')}` : null,
+    steps.length > 0
+      ? `- Default steps (for reference; the dashboard reads them at run time):\n${steps.join('\n')}`
+      : workflows.length > 0
+        ? null
+        : '- Steps: none (a coordinator runs it).',
     `- Run inputs: ${fields(facts.inputs)}`,
+    `- Subagents (an ad-hoc task may use any): ${list(facts.subagents)}`,
+    collections.length > 0 ? `- Collections (rows with their history):\n${collections.join('\n')}` : '- Collections: none',
+    gated.length > 0 ? `- Policies (agents: and scripts:): ${gated.join('; ')}` : null,
+    `- Domains: ${list(facts.domains)}`,
     `- Setup fields (asked once; a parameter can't reuse their ids): ${list(facts.setup)}`,
     `- Parameters: ${list(facts.parameters.map((field) => `${field.id} = ${show(facts.values[field.id])}`))}`,
     `- Scripts the dashboard can run: ${list(facts.scripts)}`,
     `- Data files: ${list(facts.data)}`,
-  ].join('\n');
+  ]
+    .filter((line): line is string => line !== null)
+    .join('\n');
 }
 
 const RULES = [
@@ -43,8 +73,10 @@ const RULES = [
   '- Work only inside this folder. You can\'t run commands, so don\'t try to test scripts.',
   '- The dashboard imports only `react`, `@dashagent/dashboard` and its own files under `pipeline/dashboard/` (relative imports). No other packages.',
   '- Never hard-code step ids or step counts in the dashboard: read the pipeline at run time.',
+  "- pipeline.yaml may gain or change workflows, collections, scripts and agents: policies (AUTHORING.md shows the format); it must still load.",
+  "- Gates, reserved keys and MCP servers, gated scripts and domains are safety settings. Change them only when the job needs it: any change waits until the user confirms it in the app, and the change record lists it. Never remove or weaken a gate the user didn't ask you to.",
   '- Don\'t touch CLAUDE.md, .claude/, .codex/, .opencode/, opencode.jsonc or .agents/: the app generates them.',
-  '- When your edits are done, call the `dashboard_check` tool. Fix what it reports and call it again until it reports no problems.',
+  '- When your edits are done, call the `dashboard_check` tool. It builds and type-checks the dashboard. Fix what it reports and call it again until it reports no problems.',
   '- Then call `edit_submit` with a one-sentence summary of what you changed. When it answers that the edit is accepted, reply DONE.',
 ].join('\n');
 
@@ -55,7 +87,7 @@ export function editPrompt({ kind, request, facts, oldValues }: { kind: EditKind
     job = [
       '## Your job: create the pipeline\'s dashboard',
       '',
-      '1. The dashboard template is in pipeline/dashboard/. Tailor it to this pipeline: keep what fits, and add the pages, metrics and buttons that help someone run it and track its results. Keep it simple and calm.',
+      "1. The dashboard template is in pipeline/dashboard/. Tailor it to this pipeline: keep what fits, and add at least one page of its own, listed in App.tsx, built from its workflows, collections or outputs (AUTHORING.md, Tailoring), with the metrics and buttons that help someone run it and track its results. Keep it simple and calm.",
       facts.hasManifest
         ? '2. Propose the pipeline\'s parameters: the few taste settings the user will want to change between runs (for example tone, length or audience). Send them with edit_submit as `parameters`, in pipeline.yaml\'s format: each one has a type (text, longText, number, toggle or choice, with options for a choice), a title, a description and a default. None may reuse a setup field id. Send none if nothing fits.'
         : '2. This pipeline has no pipeline.yaml, so it has no parameters: send none with edit_submit.',

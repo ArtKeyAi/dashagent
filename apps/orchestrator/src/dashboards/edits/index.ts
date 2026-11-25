@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
@@ -8,13 +8,17 @@ import {
   MANIFEST_FILE,
   PREFERENCES_FILE,
   RULES_FILE,
+  safetyChanges,
   splitFrontMatter,
   withManifestParameters,
   withParameterValues,
+  type SafetySettings,
 } from '@dashagent/pipeline';
-import type { AgentId, BuildProblem, EditJob, EditKind, InputValues, PipelineDetail, Tier, Usage } from '@dashagent/types';
+import { EditJob, type AgentId, type BuildProblem, type EditKind, type InputValues, type PipelineDetail, type Tier, type Usage } from '@dashagent/types';
 import type { ServiceContext } from '../../context';
+import { currentSafety } from '../../pipelines/safety';
 import { shortId } from '../../pipelines/store';
+import { writeJsonAtomic } from '../../runs/files';
 import { detectionOf, problemText, tierModel } from '../../runs/kit';
 import { listScripts } from '../../runs/script';
 import { buildDashboard, type Compiler } from '../build';
@@ -25,6 +29,8 @@ import { authoring, templateFiles } from '@dashagent/dashboard/assets';
 import { editPrompt, type EditFacts } from './prompt';
 import { EditStopped, runEditSession, type Submission } from './session';
 import { applyChanges, changedSince, stagedChanges, stagePipeline, type Snapshot } from './staging';
+import { isTailored, tailoringNudge } from './tailoring';
+import { findTypeChecker, shown, typeCheckDashboard, type TypeChecker } from './typecheck';
 
 /**
  * Edit jobs (M5 task 6): Create, a dashboard change and a parameter save run on one engine. The pipeline is copied to
@@ -39,6 +45,11 @@ export const POINTER_LINE = 'Also follow rules.md and preferences.md in this fol
 const RULES_TEXT = '# Rules\n\nRules learned from your feedback land here, one per line. Every step follows them.\n';
 const PREFERENCES_TEXT = '# Your preferences\n\n';
 const FALLBACK_PREFERENCES = '# Your preferences\n\nNone written yet. Say how you like things done, and every step will follow it.\n';
+/** What a job left working shows after the app starts again (M5's finding: jobs lived in memory only). */
+export const APP_CLOSED = 'The app closed while this was running.';
+
+/** Each pipeline's current job, so a relaunch can show an interrupted one as stopped. */
+export const jobFile = (dataDir: string, pipelineId: string) => join(dataDir, 'pipelines', pipelineId, 'job.json');
 
 export interface EditsDeps {
   context: ServiceContext;
@@ -47,6 +58,17 @@ export interface EditsDeps {
   classes?: ReadonlySet<string> | null;
   timeoutMs?: number;
   now?: () => number;
+  /** The dashboard type check; found anew for each job by default (null: none). */
+  typeChecker?: TypeChecker | null;
+}
+
+/** A type problem without its column, which moves with any edit above it. */
+const problemKey = (problem: BuildProblem) => `${problem.file}|${problem.message.replace(/, column \d+\)/, ')')}`;
+
+/** The staged pipeline's safety settings, or null when it doesn't load. */
+async function stageSafety(stage: string): Promise<SafetySettings | null> {
+  const loaded = await loadPipeline(stage);
+  return loaded.ok ? currentSafety(loaded.pipeline) : null;
 }
 
 interface StartParams {
@@ -60,11 +82,44 @@ interface StartParams {
 const prefixed = (problem: BuildProblem): BuildProblem => ({ ...problem, file: `pipeline/${problem.file}` });
 const problemLine = (problem: BuildProblem) => `${problem.file}${problem.line ? `:${problem.line}` : ''}: ${problem.message}`;
 
-export function createEdits({ context, internals, compiler, classes, timeoutMs = EDIT_TIMEOUT_MS, now = Date.now }: EditsDeps) {
+export function createEdits({ context, internals, compiler, classes, timeoutMs = EDIT_TIMEOUT_MS, now = Date.now, typeChecker }: EditsDeps) {
   const { dataDir, registry } = context;
   const running = new Map<string, { abort: AbortController; done: Promise<unknown> }>();
+  let closing = false;
   // Copies left by an orchestrator that stopped mid-job. No job runs yet, so all of them are stale; jobs wait for this.
   const cleared = rm(join(dataDir, 'edits'), { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+
+  function saveJob(job: EditJob): void {
+    try {
+      writeJsonAtomic(jobFile(dataDir, job.pipelineId), job);
+    } catch (error) {
+      console.error(`[orchestrator] Couldn't save an edit job: ${(error as Error).message}`);
+    }
+  }
+
+  /** A job left working by an app that closed (or crashed) shows as stopped, with Try again. Finished ones stay put. */
+  function restoreJobs(): void {
+    let ids: string[];
+    try {
+      ids = readdirSync(join(dataDir, 'pipelines'));
+    } catch {
+      return;
+    }
+    for (const pipelineId of ids) {
+      const file = jobFile(dataDir, pipelineId);
+      if (!existsSync(file)) continue;
+      try {
+        const saved = EditJob.safeParse(JSON.parse(readFileSync(file, 'utf8')));
+        if (!saved.success || saved.data.status !== 'working' || saved.data.pipelineId !== pipelineId) continue;
+        const job: EditJob = { ...saved.data, status: 'stopped', error: APP_CLOSED, endedAt: now(), progress: [...saved.data.progress, APP_CLOSED].slice(-50) };
+        internals.jobs.set(pipelineId, job);
+        saveJob(job);
+      } catch (error) {
+        console.error(`[orchestrator] Couldn't read ${file}: ${(error as Error).message}`);
+      }
+    }
+  }
+  restoreJobs();
 
   async function pickAgent(wanted: AgentId | null | undefined): Promise<AgentId> {
     let agentId = wanted ?? registry.defaultAgent();
@@ -78,13 +133,34 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     return agentId;
   }
 
-  /** The staged pipeline's problems (it must load; a dashboard must build) and the build's warnings. */
-  async function checkStage(stage: string, needsBuild: boolean): Promise<{ problems: BuildProblem[]; warnings: BuildProblem[] }> {
+  /** A job's type check: where its tsconfig goes (outside `pipeline/`), and the problems the dashboard had before it. */
+  interface Types {
+    checker: TypeChecker | null;
+    configDir: string;
+    before: Set<string>;
+  }
+
+  /**
+   * The staged pipeline's problems (it must load; a dashboard must build and type-check) and warnings. Build problems
+   * come first, then type problems. A type problem the dashboard already had before the job is only a warning, so a
+   * change isn't blocked by someone else's old mistake.
+   */
+  async function checkStage(stage: string, needsBuild: boolean, types: Types): Promise<{ problems: BuildProblem[]; warnings: BuildProblem[]; note: string | null }> {
     const loaded = await loadPipeline(stage);
     const problems = loaded.ok ? [] : loaded.problems.map(prefixed);
-    if (!needsBuild || !existsSync(join(stage, 'dashboard'))) return { problems, warnings: [] };
+    if (!needsBuild || !existsSync(join(stage, 'dashboard'))) return { problems, warnings: [], note: null };
     const built = await buildDashboard(stage, compiler, classes);
-    return { problems: [...problems, ...built.problems.map(prefixed)], warnings: built.warnings.map(prefixed) };
+    const typed = await typeCheckDashboard(stage, types.configDir, { checker: types.checker });
+    const old = typed.problems.filter((problem) => types.before.has(problemKey(problem)));
+    const fresh = typed.problems.filter((problem) => !types.before.has(problemKey(problem)));
+    return {
+      problems: [...problems, ...built.problems.map(prefixed), ...shown(fresh).map(prefixed)],
+      warnings: [
+        ...built.warnings.map(prefixed),
+        ...shown(old.map((problem) => ({ ...problem, message: `${problem.message} (there before this edit)` })), 10).map(prefixed),
+      ],
+      note: typed.unavailable ? `The type check is unavailable (${typed.unavailable}), so only the build was checked.` : null,
+    };
   }
 
   function writeTemplate(stage: string): void {
@@ -132,17 +208,29 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     } catch {
       data = [];
     }
+    const declares = detail.declares;
     return {
       name: detail.name,
       description: detail.description,
       steps: detail.steps.map((step) => ({ id: step.id, title: step.title, gate: step.gate?.kind ?? null })),
       inputs: detail.inputs,
-      setup: detail.declares.setup.map((field) => field.id),
-      parameters: detail.declares.parameters,
+      setup: declares.setup.map((field) => field.id),
+      parameters: declares.parameters,
       values,
       scripts: listScripts(folder),
       data,
       hasManifest: detail.hasManifest,
+      workflows: (detail.workflows ?? []).map((workflow) => ({
+        id: workflow.id,
+        title: workflow.title,
+        kind: workflow.kind,
+        runs: workflow.kind === 'free' ? workflow.agents : workflow.steps.map((step) => (step.script ? `script ${step.script}` : step.agent)),
+      })),
+      subagents: detail.agents.map((agent) => agent.name),
+      collections: declares.collections ?? [],
+      namedScripts: (declares.scripts ?? []).map((script) => ({ name: script.name, path: script.path, gate: script.gate?.kind ?? null, keys: script.keys })),
+      policies: (declares.agentPolicies ?? []).map((policy) => ({ agent: policy.agent, gate: policy.gate?.kind ?? null, keys: policy.keys, mcp: policy.mcp })),
+      domains: declares.domains.map((domain) => domain.host),
     };
   }
 
@@ -206,6 +294,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     internals.editing.add(pipelineId);
     internals.jobs.set(pipelineId, job);
     internals.jobChanged(pipelineId);
+    saveJob(job);
     const abort = new AbortController();
     const dir = join(dataDir, 'edits', job.id);
     // Never rejects: the job's end is always recorded and sent, and a staging folder Windows still holds only logs.
@@ -214,9 +303,12 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
         await work(job, detail, { saved, values }, dir, abort.signal);
         job.status = 'done';
       } catch (error) {
-        Object.assign(job, error instanceof EditStopped || abort.signal.aborted ? { status: 'stopped', error: null } : { status: 'failed', error: (error as Error).message });
+        const stopped = error instanceof EditStopped || abort.signal.aborted;
+        Object.assign(job, stopped ? { status: 'stopped', error: closing ? APP_CLOSED : null } : { status: 'failed', error: (error as Error).message });
       }
       job.endedAt = now();
+      // Stopped by the app closing: the file keeps "working", so the next start shows it as stopped, once.
+      if (!(closing && job.status === 'stopped')) saveJob(job);
       internals.editing.delete(pipelineId);
       running.delete(pipelineId);
       try {
@@ -242,6 +334,9 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     await cleared;
     say('Copying the pipeline for the agent.');
     let snapshot: Snapshot = stagePipeline(detail.folder, stage);
+    // Compared with the copy at the end: a change to gates, reservations, gated scripts or domains is listed in the
+    // change record. It waits for the user's click in the app, because the job never re-pins the settings (D10).
+    const safetyBefore = await stageSafety(stage);
     writeFileSync(join(dir, 'AUTHORING.md'), authoring);
     if (job.kind === 'create') {
       writeTemplate(stage);
@@ -253,6 +348,14 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     }
     // The build must pass for Create, and for any job that touched the dashboard.
     const needsBuild = () => job.kind === 'create' || stagedChanges(stage, snapshot).some((change) => change.path.startsWith('dashboard/'));
+    const checker = typeChecker === undefined ? findTypeChecker() : typeChecker;
+    const types: Types = { checker, configDir: join(dir, 'check'), before: new Set() };
+    if (existsSync(join(stage, 'dashboard'))) {
+      const before = await typeCheckDashboard(stage, types.configDir, { checker });
+      for (const problem of before.problems) types.before.add(problemKey(problem));
+      // Said where the user (and the done-check) can see it, not only to the agent.
+      if (before.unavailable) say(`The type check is unavailable (${before.unavailable}); the build alone checks the dashboard.`);
+    }
 
     const agentId = job.agentId;
     const session = runEditSession({
@@ -265,12 +368,13 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       model: tierModel(registry, agentId, job.tier),
       cwd: dir,
       prompt: editPrompt({ kind: job.kind, request: job.request, facts: facts(detail, detail.folder, values), oldValues: saved }),
-      check: () => checkStage(stage, true),
+      check: () => checkStage(stage, true, types),
       async submit(submission: Submission) {
         const refused = job.kind === 'create' ? writeParameters(stage, submission.parameters ?? {}) : [];
         if (refused.length > 0) return refused;
-        return (await checkStage(stage, needsBuild())).problems.map(problemLine);
+        return (await checkStage(stage, needsBuild(), types)).problems.map(problemLine);
       },
+      ...(job.kind === 'create' ? { nudge: (submission: Submission) => tailoringNudge(stage, submission.parameters, detail.hasManifest) } : {}),
       signal,
       timeoutMs,
       say,
@@ -295,7 +399,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     }
     let summary = outcome.accepted?.summary ?? null;
     // The agent may have kept editing after its submit: the final state is checked again.
-    let problems = outcome.accepted ? (await checkStage(stage, needsBuild())).problems : [];
+    let problems = outcome.accepted ? (await checkStage(stage, needsBuild(), types)).problems : [];
     if (job.kind === 'create') {
       if (!outcome.accepted || problems.length > 0) {
         // Decision 2: the template stays. First only the dashboard goes back; if the pipeline still doesn't load,
@@ -310,6 +414,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
         }
         summary = 'Added the dashboard template, rules.md and preferences.md.';
       }
+      job.tailored = !job.fellBack && isTailored(stage);
       finishCreate(stage);
       problems = (await loadPipeline(stage)).ok ? [] : [{ file: MANIFEST_FILE, line: null, message: "The pipeline doesn't load after Create." }];
     } else if (!outcome.accepted) {
@@ -325,6 +430,9 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     }
     const moved = changedSince(detail.folder, snapshot, changes);
     if (moved.length > 0) throw new Error(`${moved.join(', ')} changed in the folder while the edit was made. Nothing was applied; try again.`);
+    const safetyAfter = safetyBefore ? await stageSafety(stage) : null;
+    const safety = safetyBefore && safetyAfter ? safetyChanges(safetyBefore, safetyAfter) : [];
+    if (safety.length > 0) say('It changes safety settings: they wait for your confirmation in the app.');
     // From here the job finishes: a stop no longer applies, so the folder never gets half an edit.
     const checkpoints = await internals.checkpoints(job.pipelineId);
     // Edits not yet in a checkpoint (yours, by hand) are committed first, so undoing this change keeps them.
@@ -339,9 +447,13 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       message,
     );
     if (!commit) return;
+    const safetyNote =
+      safety.length > 0
+        ? ` Waiting for your confirmation in the app: ${safety.map((item) => `${item.what}: ${item.before ?? 'none'} → ${item.after ?? 'none'}`).join('; ')}.`
+        : '';
     const change = await internals.recordChange(job.pipelineId, {
       kind: job.kind,
-      summary: summary ?? message,
+      summary: `${summary ?? message}${safetyNote}`,
       request: job.request,
       commit,
       agentId,
@@ -363,6 +475,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       await job.done;
     },
     async closeAll(): Promise<void> {
+      closing = true;
       const jobs = [...running.values()];
       for (const job of jobs) job.abort.abort();
       await Promise.allSettled(jobs.map((job) => job.done));
