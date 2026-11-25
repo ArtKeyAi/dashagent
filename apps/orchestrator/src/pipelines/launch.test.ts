@@ -1,7 +1,7 @@
 import { delimiter, join } from 'node:path';
 import { NO_DECLARES } from '@dashagent/pipeline';
 import { describe, expect, it } from 'vitest';
-import { binPath, pipelineLaunch, resolveMcpServers } from './launch';
+import { binPath, pipelineLaunch, resolveMcpServers, sessionHooks } from './launch';
 
 const FOLDER = join('C:', 'pipes', 'demo');
 
@@ -56,5 +56,22 @@ describe('pipelineLaunch', () => {
 
   it('puts bin/ alone on PATH when nothing is inherited', () => {
     expect(binPath(FOLDER, {})).toBe(join(FOLDER, 'bin'));
+  });
+});
+
+describe('sessionHooks', () => {
+  it('keeps the matcher groups and fields of command hooks, with the plugin root as a forward-slash path', () => {
+    const file = {
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/check.js"', timeout: 10 }, { type: 'prompt', prompt: 'x' }] },
+        ],
+        Stop: [{ hooks: [{ type: 'prompt', prompt: 'only a prompt' }] }],
+      },
+    };
+    expect(sessionHooks(file, 'C:\\pipes\\demo')).toEqual({
+      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'node "C:/pipes/demo/hooks/check.js"', timeout: 10 }] }],
+    });
+    expect(sessionHooks({ hooks: { Stop: [] } }, 'C:\\pipes\\demo')).toBeNull();
   });
 });

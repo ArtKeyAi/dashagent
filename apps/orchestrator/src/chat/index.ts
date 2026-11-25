@@ -193,7 +193,6 @@ export function createChatService(
     const tools = chatTools(hooks(chat));
     const access = (await context.bridge()).open({ label: `chat:${chat.id}`, tools });
     const env = launch?.env ?? {};
-    // Hooks seam: `launch.hooks` goes to the adapter once the runtime spike (M4 task 3) settles how each agent runs them.
     const options = {
       cwd,
       mode,
@@ -201,6 +200,7 @@ export function createChatService(
       persist: true,
       mcpServers: [access.launch, ...(launch?.mcpServers ?? [])],
       ...(Object.keys(env).length > 0 ? { env } : {}),
+      ...(launch?.hooks ? { hooks: launch.hooks } : {}),
     };
     const resumeId = chat.meta.agentId === agentId ? chat.meta.sessionId : null;
     const adapter = registry.adapter(agentId);

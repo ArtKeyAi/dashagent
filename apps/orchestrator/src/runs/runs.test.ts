@@ -294,7 +294,7 @@ describe('runs, steps mode', () => {
     await service.closeAll();
   }, 60_000);
 
-  it("refuses to start until the setup is done, then gives the step its keys, MCP servers, bin/, skills and setup", async () => {
+  it("refuses to start until the setup is done, then gives the step its keys, MCP servers, hooks, bin/, skills and setup", async () => {
     const source = join(base, 'source');
     const write = (path: string, text: string) => {
       mkdirSync(dirname(join(source, path)), { recursive: true });
@@ -305,6 +305,7 @@ describe('runs, steps mode', () => {
     write('skills/tone/SKILL.md', '---\ndescription: How to sound.\n---\nBe calm.\n');
     write('.mcp.json', JSON.stringify({ mcpServers: { echo: { command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/echo.mjs'], env: { TOKEN: '${CANARY_KEY}' } } } }));
     write('bin/hello', '#!/bin/sh\necho hello\n');
+    write('hooks/hooks.json', JSON.stringify({ hooks: { PostToolUse: [{ matcher: 'Write', hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/mark.js"', timeout: 30 }] }] } }));
 
     const values = new Map<string, string>();
     const keychain: Keychain = { get: async (name) => values.get(name) ?? null, set: async (name, value) => void values.set(name, value), delete: async (name) => void values.delete(name) };
@@ -328,6 +329,9 @@ describe('runs, steps mode', () => {
     expect(options.mcpServers).toEqual([
       { name: 'echo', type: 'stdio', command: 'node', args: [`${pipeline.folder}/echo.mjs`], env: { TOKEN: 'canary-value-1234' } },
     ]);
+    const root = pipeline.folder.replaceAll('\\', '/');
+    expect(options.hooks).toEqual({ PostToolUse: [{ matcher: 'Write', hooks: [{ type: 'command', command: `node "${root}/hooks/mark.js"`, timeout: 30 }] }] });
+    expect(options.env?.['CLAUDE_PLUGIN_ROOT']).toBe(root);
     expect(text).toContain('- tone: How to sound. (skills/tone/SKILL.md)');
     expect(text).toContain('## Setup\n\n- Brand name: Acme');
     // The value lives only in the agent's environment: no file in app data holds it.

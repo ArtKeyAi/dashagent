@@ -37,6 +37,7 @@ export interface LaunchOptions {
   model: string | null;
   resumeId?: string;
   mcpServers?: McpLaunch[];
+  hooks?: Record<string, unknown>;
   persist?: boolean;
 }
 
@@ -44,8 +45,9 @@ export interface LaunchOptions {
  * `--setting-sources ""` plus `--strict-mcp-config` keep the user's CLAUDE.md, rules, plugins, skills,
  * MCP servers and claude.ai connectors out; either flag alone leaks. `--permission-prompt-tool stdio`
  * (undocumented) routes permission requests to us as `can_use_tool` control requests.
+ * A pipeline's hooks go in through `--settings`, which still applies under `--setting-sources ""` (M4 runtime spike).
  */
-export function launch({ mode, model, resumeId, mcpServers, persist = true }: LaunchOptions): { args: string[]; env: Record<string, string> } {
+export function launch({ mode, model, resumeId, mcpServers, hooks, persist = true }: LaunchOptions): { args: string[]; env: Record<string, string> } {
   const mcp = mcpConfig(mcpServers);
   const args = [
     '-p',
@@ -59,6 +61,7 @@ export function launch({ mode, model, resumeId, mcpServers, persist = true }: La
     '--mcp-config', mcp.json,
     '--permission-mode', cliMode(mode),
   ];
+  if (hooks) args.push('--settings', JSON.stringify({ hooks }));
   if (model) args.push('--model', model);
   if (resumeId) args.push('--resume', resumeId);
   if (!persist) args.push('--no-session-persistence');

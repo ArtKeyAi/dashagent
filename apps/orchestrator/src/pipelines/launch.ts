@@ -1,7 +1,8 @@
+import { readFile } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import type { McpLaunch } from '@dashagent/agents';
-import { agentControlled, BIN_DIR } from '@dashagent/pipeline';
-import type { PipelineDeclares, PipelineHook, PipelineMcpServer } from '@dashagent/types';
+import { agentControlled, BIN_DIR, HOOKS_FILE } from '@dashagent/pipeline';
+import type { PipelineDeclares, PipelineMcpServer } from '@dashagent/types';
 import { BRIDGE_NAME } from '../bridge';
 import type { Keychain } from '../keychain';
 import { boundKey, type SetupFile } from './setup';
@@ -14,11 +15,8 @@ import { boundKey, type SetupFile } from './setup';
 export interface PipelineLaunch {
   env: Record<string, string>;
   mcpServers: McpLaunch[];
-  /**
-   * The pipeline's hooks, for the launch code. Not passed to agents yet: the runtime spike (M4 task 3) decides how
-   * each agent runs them, and `SessionOptions` needs a field for them.
-   */
-  hooks: PipelineHook[];
+  /** The pipeline's hooks for `SessionOptions.hooks` (Claude format, the root filled in), or null when it has none. */
+  hooks: Record<string, unknown> | null;
 }
 
 /** Claude plugins name their own folder this way in `.mcp.json`. */
@@ -69,6 +67,32 @@ export function resolveMcpServers(
   return { servers: resolved, problems };
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * The `hooks` object of `hooks/hooks.json` as agents take it: event → matcher groups → command hooks, every field kept
+ * (`timeout`, `async`…). Only command hooks stay, as the review lists them. `${CLAUDE_PLUGIN_ROOT}` becomes the folder
+ * with forward slashes: Claude Code refuses the variable in hooks that don't come from an installed plugin.
+ */
+export function sessionHooks(file: unknown, folder: string): Record<string, unknown> | null {
+  const root = folder.replaceAll('\\', '/');
+  const fill = (value: unknown) => (typeof value === 'string' ? value.replaceAll(`\${${PLUGIN_ROOT}}`, root) : value);
+  const hooks: Record<string, unknown> = {};
+  for (const [event, groups] of Object.entries(isRecord(file) && isRecord(file['hooks']) ? file['hooks'] : {})) {
+    const kept = (Array.isArray(groups) ? groups : []).flatMap((group: unknown) => {
+      if (!isRecord(group) || !Array.isArray(group['hooks'])) return [];
+      const handlers = group['hooks'].flatMap((handler: unknown) =>
+        isRecord(handler) && handler['type'] === 'command' && typeof handler['command'] === 'string'
+          ? [{ ...handler, command: fill(handler['command']), ...('commandWindows' in handler ? { commandWindows: fill(handler['commandWindows']) } : {}) }]
+          : [],
+      );
+      return handlers.length > 0 ? [{ ...group, hooks: handlers }] : [];
+    });
+    if (kept.length > 0) hooks[event] = kept;
+  }
+  return Object.keys(hooks).length > 0 ? hooks : null;
+}
+
 /** PATH with the pipeline's `bin/` first. Windows may spell the inherited variable `Path`; every adapter replaces any spelling. */
 export function binPath(folder: string, base: NodeJS.ProcessEnv = process.env): string {
   const inherited = Object.entries(base).find(([name]) => name.toUpperCase() === 'PATH')?.[1];
@@ -78,7 +102,8 @@ export function binPath(folder: string, base: NodeJS.ProcessEnv = process.env): 
 
 /**
  * Builds a session's launch for a pipeline: each declared key bound to a stored key, under its declared name (no other
- * key), the MCP servers, and PATH. `problems` lists what's missing: a step fails on any; a chat runs without it.
+ * key), the MCP servers, the hooks and PATH. `problems` lists what's missing: a step fails on any; a chat runs without it.
+ * Only steps, coordinators and the pipeline's chat use it: import sessions never get a pipeline's hooks.
  */
 export async function pipelineLaunch({
   folder,
@@ -106,7 +131,12 @@ export async function pipelineLaunch({
   // A key named like an agent's own variable (ANTHROPIC_API_KEY…) would change how the agent signs in or which
   // provider it uses, so it reaches MCP servers only, never the agent's process.
   const agentEnv = Object.fromEntries(Object.entries(values).filter(([name]) => !agentControlled(name)));
+  // The loader has checked the file already; it's read again for the groups and fields `declares.hooks` flattens.
+  const hooks = declares.hooks.length > 0 ? sessionHooks(JSON.parse((await readFile(join(folder, HOOKS_FILE), 'utf8')).replace(/^﻿/, '')), folder) : null;
+  const env: Record<string, string> = { ...agentEnv };
+  // Hook scripts written for Claude plugins find their folder through this variable.
+  if (hooks) env[PLUGIN_ROOT] = folder.replaceAll('\\', '/');
   // PATH last, so it wins over any spelling a key might use.
-  const env = declares.hasBin ? { ...agentEnv, PATH: binPath(folder, base) } : agentEnv;
-  return { launch: { env, mcpServers: mcp.servers, hooks: declares.hooks }, problems: [...problems, ...mcp.problems] };
+  if (declares.hasBin) env['PATH'] = binPath(folder, base);
+  return { launch: { env, mcpServers: mcp.servers, hooks }, problems: [...problems, ...mcp.problems] };
 }

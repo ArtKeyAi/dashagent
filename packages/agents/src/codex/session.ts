@@ -2,10 +2,11 @@ import type { AgentEvent, PermissionMode } from '@dashagent/types';
 import type { AgentSession, SessionOptions } from '../adapter';
 import { createEmitter } from '../emitter';
 import { defaultModel, parseModel } from './account';
+import { SESSION_SOURCE, hookFlags, hookState } from './hooks';
 import { codexEnv, launchArgs, mcpConfig, type Profile } from './launch';
 import { NO_SANDBOX_MESSAGE, TRUST, effectiveMode, threadParams, threadProblem, turnOverrides } from './modes';
-import { ConfigReadReply, ModelListReply, ReadinessReply, ThreadReply, TurnReply } from './protocol';
-import { openServer, type CodexServer } from './server';
+import { ConfigReadReply, HooksListReply, ModelListReply, ReadinessReply, ThreadReply, TurnReply } from './protocol';
+import { openServer, quietHandlers, type CodexServer } from './server';
 import { createTranslator, type Reply } from './translate';
 
 const TURN_STOP_TIMEOUT_MS = 20_000;
@@ -31,6 +32,35 @@ async function sandboxReady(server: CodexServer, platform: NodeJS.Platform): Pro
   if (platform !== 'win32') return true;
   const reply = ReadinessReply.safeParse(await server.rpc.request('windowsSandbox/readiness', {}).catch(() => null));
   return reply.success && reply.data.status === 'ready';
+}
+
+const listHooks = async (server: CodexServer, cwd: string) =>
+  HooksListReply.parse(await server.rpc.request('hooks/list', { cwds: [cwd] })).data;
+
+/**
+ * The launch arguments for a session with a pipeline's hooks. Codex runs a hook only once it's trusted, and trust
+ * normally lives in the user's `config.toml`. So a first process (no thread) lists the hooks with the hash Codex gives
+ * each, and the session's own process gets them trusted for this session only, with every other hook off.
+ */
+async function hookLaunchArgs(
+  file: string,
+  { cwd, env, profile, platform, hooks }: { cwd: string; env: Record<string, string>; profile: Profile; platform: NodeJS.Platform; hooks: Record<string, unknown> },
+): Promise<string[]> {
+  const flags = hookFlags(hooks, platform);
+  if (flags.count === 0) return launchArgs(profile, platform);
+  const probe = await openServer(file, { cwd, env, args: launchArgs(profile, platform, flags.args) }, quietHandlers);
+  try {
+    const listed = await listHooks(probe, cwd);
+    const all = listed.flatMap((entry) => entry.hooks);
+    const ours = all.filter((hook) => hook.source === SESSION_SOURCE).length;
+    if (ours < flags.count) {
+      const errors = listed.flatMap((entry) => entry.errors.map((error) => error.message));
+      throw new Error(`Codex loaded ${ours} of the pipeline's ${flags.count} hooks${errors.length > 0 ? `: ${errors.join(' ')}` : '.'}`);
+    }
+    return launchArgs(profile, platform, [...flags.args, '-c', hookState(all)]);
+  } finally {
+    await probe.close();
+  }
 }
 
 /**
@@ -65,9 +95,13 @@ export async function startCodexSession(
     else server.rpc.respondError(id, answer.error.code, answer.error.message);
   }
 
+  const env = codexEnv(file, profile, options.env);
+  const args = options.hooks
+    ? await hookLaunchArgs(file, { cwd: options.cwd, env, profile, platform, hooks: options.hooks })
+    : launchArgs(profile, platform);
   const server = await openServer(
     file,
-    { cwd: options.cwd, env: codexEnv(file, profile, options.env), args: launchArgs(profile, platform) },
+    { cwd: options.cwd, env, args },
     {
       onNotification(method, params) {
         const step = translator.notification(method, params);
@@ -93,6 +127,12 @@ export async function startCodexSession(
   // Mode changes (and resumed threads, which keep their stored policy) are applied per turn.
   let overrides = !!options.resumeId;
   try {
+    if (args.includes('features.hooks=true')) {
+      const untrusted = (await listHooks(server, options.cwd))
+        .flatMap((entry) => entry.hooks)
+        .filter((hook) => hook.source === SESSION_SOURCE && (hook.trustStatus !== 'trusted' || hook.enabled === false));
+      if (untrusted.length > 0) throw new Error(`Codex didn't trust ${untrusted.length} of the pipeline's hooks for this session.`);
+    }
     ready = await sandboxReady(server, platform);
     const config = ConfigReadReply.parse(await server.rpc.request('config/read', { cwd: options.cwd, includeLayers: true }));
     const chosen =

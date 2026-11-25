@@ -191,7 +191,6 @@ export async function runSession(
     return turn;
   }
   const mcpServers = [...(options.mcpServers ?? []), ...launch.mcpServers];
-  // Hooks seam: `launch.hooks` goes to the adapter once the runtime spike (M4 task 3) settles how each agent runs them.
   const session = await context.registry.adapter(agentId).start(detection, {
     cwd,
     mode: record.mode,
@@ -199,6 +198,7 @@ export async function runSession(
     persist: false,
     ...(Object.keys(launch.env).length > 0 ? { env: launch.env } : {}),
     ...(mcpServers.length > 0 ? { mcpServers } : {}),
+    ...(launch.hooks ? { hooks: launch.hooks } : {}),
   });
   const working = context.activity.start({ kind, agentId, pipelineId: record.pipelineId, label });
   const closeOnStop = () => void session.close().catch(() => {});

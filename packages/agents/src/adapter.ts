@@ -48,6 +48,12 @@ export interface SessionOptions {
   env?: Record<string, string>;
   mcpServers?: McpLaunch[];
   /**
+   * A pipeline's hooks in Claude's `hooks/hooks.json` format (event → matcher groups → command hooks), with
+   * `${CLAUDE_PLUGIN_ROOT}` already replaced. Claude Code and Codex run them; the other agents ignore them.
+   * Never set for import sessions.
+   */
+  hooks?: Record<string, unknown>;
+  /**
    * False for throwaway sessions, such as the app's agent tests: the agent keeps no transcript
    * or thread in the user's own history, so the session can't be resumed. Defaults to true.
    */

@@ -137,3 +137,17 @@ export const ConfigReadReply = z.object({
 export type ConfigReadReply = z.infer<typeof ConfigReadReply>;
 
 export const ReadinessReply = z.object({ status: str });
+
+/** The reply to `hooks/list`: each hook's key, where it comes from, and the hash Codex trusts it at. */
+export const ListedHook = z.object({
+  key: str,
+  source: str,
+  currentHash: str.nullish(),
+  trustStatus: str.nullish(),
+  enabled: z.boolean().nullish(),
+  isManaged: z.boolean().nullish(),
+});
+export type ListedHook = z.infer<typeof ListedHook>;
+export const HooksListReply = z.object({
+  data: z.array(z.object({ hooks: z.array(ListedHook), errors: z.array(z.object({ message: str })).catch([]) })),
+});

@@ -99,8 +99,9 @@ const flags = (entries: [string, string][]) => entries.flatMap(([key, value]) =>
  * Shuts out what the user's global setup would add to a session: notify hooks, plugins, apps, hooks, memories,
  * subagents, skill instructions and project docs (M0). Workspace-write would also make TEMP writable; it doesn't here.
  * The global `AGENTS.md` and execpolicy rules still load on the user's home; a private home has neither.
+ * Hooks stay off unless the session brings a pipeline's own (`hooks.ts`), passed as `hookArgs`.
  */
-export function launchArgs(profile: Profile, platform: NodeJS.Platform): string[] {
+export function launchArgs(profile: Profile, platform: NodeJS.Platform, hookArgs: string[] = []): string[] {
   const args = [
     'app-server',
     ...flags([
@@ -109,7 +110,7 @@ export function launchArgs(profile: Profile, platform: NodeJS.Platform): string[
       ['apps._default.enabled', 'false'],
       ['features.apps', 'false'],
       ['features.plugins', 'false'],
-      ['features.hooks', 'false'],
+      ['features.hooks', hookArgs.length > 0 ? 'true' : 'false'],
       ['features.multi_agent', 'false'],
       ['agents.enabled', 'false'],
       ['features.memories', 'false'],
@@ -138,6 +139,7 @@ export function launchArgs(profile: Profile, platform: NodeJS.Platform): string[
   }
   // A private home has no `[windows] sandbox`; without it Codex runs commands unsandboxed.
   if (profile.home && platform === 'win32') args.push(...flags([['windows.sandbox', '"unelevated"']]));
+  args.push(...hookArgs);
   return args;
 }
 
