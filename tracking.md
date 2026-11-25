@@ -9,6 +9,13 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Installer metadata:** `ArtKey AI` is named as author and copyright holder, and the private repo URL is the deb homepage. Change either if you want something else.
   - **App icon:** none yet, so the installers use Electron's default. It needs the final name.
   - **Signing (M7):** start the Windows certificate (or Azure Trusted Signing) and the Apple Developer account. They take weeks.
+  - **`DESIGN.md` departures:** I accepted these from the UI work without asking you:
+    - the top-bar title is 14px body strong;
+    - no sidebar collapse until it has more than one section;
+    - starting and stopping use the idle grey;
+    - no shortcut on the disabled Import button;
+    - the wordmark sits in the sidebar's top row, next to the macOS traffic lights.
+  - **Licence:** `lightningcss` (MPL-2.0) is Tailwind 4's CSS compiler. It's a build tool only and never ships in the app. It's the only package outside the allowed list.
   - **M0 leftovers:** should the M0 test leftovers on this machine be cleaned up? The list is in `docs/milestones/M0.md`.
 
 ## Decisions
@@ -18,6 +25,14 @@ From the M1 interview (2026-11-25):
 - **Repo:** create the private `ArtKeyAi/dashagent` in M1, and push `main` as M1 tasks land.
 - **CI:** short, and only on `main` (pushes and by hand), never on every small change.
 - **Signing and auto-update:** both wait for M7. M1 installers are unsigned. You start the Windows certificate (or Azure Trusted Signing) and the Apple Developer account, because they take weeks.
+
+Made during M1 (2026-11-25; why in `docs/milestones/M1.md`). These bind later milestones:
+- **Orchestrator:** an Electron utility process on Electron's own Node 24. Its code stays plain Node.
+- **Quitting the app stops the orchestrator.** Closing the last window quits on Windows and Linux. Running in the background for schedules comes in M6.
+- **Typed API:** zod contracts in `packages/types`, checked at every edge. The UI reaches the orchestrator only through the app API.
+- **Bundling:** everything is bundled, and every package is a devDependency, so the installed app has no `node_modules`.
+- **Installers:** Windows NSIS x64 per-user, macOS dmg arm64 only (ad-hoc signed until M7), Linux AppImage and deb x64.
+- **Fonts:** the system font stack, so no bundled fonts and no OFL question.
 
 From the first M1 interview (2026-11-24):
 - **Name:** "Dashagent" for now. Package scope `@dashagent`, app ID `app.dashagent.desktop`. Rename before release.
@@ -217,3 +232,8 @@ After M0 (2026-11-25):
   - CI run 45546408613 is green, with the Windows, macOS (arm64 dmg) and Linux (AppImage and deb) installers. macOS and Linux are untested by hand.
   - **Results and lessons:** `docs/milestones/M1.md`.
   - **Left installed:** the final build stays on this machine (`%LOCALAPPDATA%\Programs\dashagent`).
+- **Final review pass:**
+  - **Restart:** checked live in dev; the PID changed and the states went in order.
+  - **Licence scan:** one package outside the allowed list, `lightningcss` (MPL-2.0, build-only).
+  - **Decisions:** the M1 picks are in `stack-decisions.md`, and the decisions that bind later milestones are in Decisions above.
+  - **bhived:** two public lessons were written and read; both are generic. Ids are in `docs/milestones/M1.md`.
