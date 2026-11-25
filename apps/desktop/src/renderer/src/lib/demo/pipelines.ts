@@ -181,7 +181,7 @@ export function pipelinesDemo(context: DemoContext): Record<string, Handler> {
         if (spec.gate && (spec.gate.kind === 'approval' || entry.detail.settings.alwaysAsk)) {
           let gate = run.gates.find((g) => g.stepId === spec.id);
           if (!gate) {
-            gate = { stepId: spec.id, spec: spec.gate, state: 'pending', comment: null, decidedAt: null, estimate: estimateFor(entry, index) };
+            gate = { stepId: spec.id, spec: spec.gate, state: 'pending', comment: null, decidedAt: null, byDashboard: false, estimate: estimateFor(entry, index) };
             run.gates.push(gate);
           }
           if (gate.state === 'pending') {
@@ -769,6 +769,7 @@ function pastRun(
         state: 'approved',
         comment: index === 2 && number % 2 === 0 ? 'Looks right.' : null,
         decidedAt: clock,
+        byDashboard: false,
         estimate: null,
       });
     }
@@ -788,7 +789,7 @@ function pastRun(
         case 'gate':
           target.status = 'waiting';
           target.startedAt = null;
-          run.gates.push({ stepId: spec.id, spec: spec.gate!, state: 'pending', comment: null, decidedAt: null, estimate: null });
+          run.gates.push({ stepId: spec.id, spec: spec.gate!, state: 'pending', comment: null, decidedAt: null, byDashboard: false, estimate: null });
           break;
         case 'permission':
           target.status = 'waiting';

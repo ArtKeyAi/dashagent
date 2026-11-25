@@ -47,6 +47,8 @@ export const GateRecord = z.object({
   state: z.enum(['pending', 'approved', 'rejected']),
   comment: z.string().nullable(),
   decidedAt: z.number().nullable(),
+  /** M5: set when a dashboard decided it. Missing in older records. */
+  byDashboard: z.boolean().optional(),
 });
 export type GateRecord = z.infer<typeof GateRecord>;
 

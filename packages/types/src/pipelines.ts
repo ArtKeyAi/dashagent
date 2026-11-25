@@ -261,6 +261,8 @@ export const GateState = z.object({
   state: z.enum(['pending', 'approved', 'rejected']),
   comment: z.string().nullable(),
   decidedAt: z.number().nullable(),
+  /** True when a dashboard made the decision (M5 decision 5: a dashboard may approve). */
+  byDashboard: z.boolean(),
   /** The agent usage expected for the gated step. */
   estimate: CostEstimate.nullable(),
 });

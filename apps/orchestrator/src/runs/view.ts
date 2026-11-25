@@ -117,7 +117,7 @@ export function createRunView({
       startedAt: record.startedAt,
       endedAt: record.endedAt,
       steps: runSteps(record, done, view, title),
-      gates: record.gates.map((gate) => ({ ...gate, estimate: estimateFor(pipeline, record.pipelineId, gate.stepId, record.agentId) })),
+      gates: record.gates.map((gate) => ({ ...gate, byDashboard: gate.byDashboard ?? false, estimate: estimateFor(pipeline, record.pipelineId, gate.stepId, record.agentId) })),
       requests: view?.requests ?? [],
       usage: sumUsage(done.values()),
       outputs: runOutputs(declared, changed, (path) => folder !== null && existsSync(join(folder, path))),
