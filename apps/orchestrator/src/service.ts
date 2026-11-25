@@ -17,6 +17,7 @@ import { version } from '../package.json';
 import { createAgents } from './agents';
 import { createEnvironment } from './env';
 import { createActivity } from './activity';
+import { createBridge, type Bridge } from './bridge';
 import { createChatService } from './chat';
 import type { ServiceContext } from './context';
 import type { Emit, OrchestratorHandlers } from './handlers';
@@ -74,6 +75,8 @@ export function createService({
   const environment = createEnvironment({ settings, keychain, launchTerminal });
   const { closeAll: closeAgents, registry, ...agentHandlers } = agents;
 
+  let bridge: Promise<Bridge> | null = null;
+
   // Set once every handler exists, so a service can call another through `context.call`.
   let handlers: OrchestratorHandlers | null = null;
   const context: ServiceContext = {
@@ -88,6 +91,7 @@ export function createService({
     },
     registry,
     activity,
+    bridge: () => (bridge ??= createBridge()),
     async call(method, params) {
       if (!handlers) throw new Error('The orchestrator is still starting.');
       const parsed = orchestratorApi[method].params.parse(params);
@@ -99,6 +103,7 @@ export function createService({
   const { closeAll: closeChats, ...chatHandlers } = createChatService(context);
   const closeAll = async () => {
     await Promise.all([closeChats(), closePipelines(), closeAgents()]);
+    await bridge?.then((started) => started.stop()).catch(() => {});
   };
 
   const all: OrchestratorHandlers = {

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { McpServer } from '@dashagent/types';
+import { BRIDGE_NAME } from '../bridge';
 import type { HandlerGroup } from '../handlers';
 import type { Keychain } from '../keychain';
 import type { SettingsStore } from '../settings';
@@ -16,6 +17,8 @@ export function createMcp(
     'mcp.list': () => settings.get().mcpServers,
     'mcp.search': ({ query, cursor }) => searchRegistry(query, cursor),
     'mcp.add': async (params) => {
+      // The app's own tools reach agents as the `dashagent` server; another server with that name would pass as them.
+      if (params.name.toLowerCase() === BRIDGE_NAME) throw new Error(`"${BRIDGE_NAME}" is reserved for the app's own tools.`);
       const server: McpServer = { id: randomUUID(), ...params, addedAt: now() };
       await settings.update((current) => {
         if (current.mcpServers.some((existing) => existing.name === server.name)) {
