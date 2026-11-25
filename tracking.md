@@ -4,8 +4,12 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** M1 is running (started 2026-11-25). Plan: `docs/milestones/M1.md`.
-- **Open for you:** should the M0 test leftovers on this machine be cleaned up? The list is in `docs/milestones/M0.md`. They stay until you say so.
+- **Milestone:** M1 is done (2026-11-25). M2 (agents, onboarding and the shared environment) is next.
+- **Open for you:**
+  - **Installer metadata:** `ArtKey AI` is named as author and copyright holder, and the private repo URL is the deb homepage. Change either if you want something else.
+  - **App icon:** none yet, so the installers use Electron's default. It needs the final name.
+  - **Signing (M7):** start the Windows certificate (or Azure Trusted Signing) and the Apple Developer account. They take weeks.
+  - **M0 leftovers:** should the M0 test leftovers on this machine be cleaned up? The list is in `docs/milestones/M0.md`.
 
 ## Decisions
 
@@ -205,3 +209,11 @@ After M0 (2026-11-25):
     - no sidebar collapse until it has more than one section;
     - starting and stopping use the idle grey.
   - **Renderer:** now minified, which cut it from 1 MB to 423 KB.
+- **M1 done.** Every item of the Windows done-check passes on the final build (`9356eaf`):
+  - frozen install, type-check and 17 tests pass;
+  - the NSIS installer installs per-user and opens the app, with the orchestrator running;
+  - a clean quit leaves no process;
+  - force-killing the main process ends the orchestrator within 5 seconds;
+  - CI run 45546408613 is green, with the Windows, macOS (arm64 dmg) and Linux (AppImage and deb) installers. macOS and Linux are untested by hand.
+  - **Results and lessons:** `docs/milestones/M1.md`.
+  - **Left installed:** the final build stays on this machine (`%LOCALAPPDATA%\Programs\dashagent`).
