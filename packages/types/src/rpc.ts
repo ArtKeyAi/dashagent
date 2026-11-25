@@ -69,6 +69,8 @@ export function createDispatcher<C extends Contract>(contract: C, handlers: Hand
     try {
       result = await handler(input.data);
     } catch (error) {
+      // An RpcError keeps its code, so "the orchestrator isn't running" stays `unavailable` end to end.
+      if (error instanceof RpcError) return failure(id, error.code, error.message);
       return failure(id, 'handler_failed', errorMessage(error));
     }
 

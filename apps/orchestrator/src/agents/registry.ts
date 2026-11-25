@@ -75,6 +75,10 @@ export function createRegistry(adapters: AgentAdapter[], settings: SettingsStore
       source: detection.source,
       auth: state?.inspection?.auth ?? { state: 'unknown', method: null, plan: null },
       providers: state?.inspection?.providers ?? [],
+      connections: settings
+        .get()
+        .providers.filter((link) => link.agentId === item.id)
+        .map(({ provider, keyName }) => ({ provider, keyName })),
       usage: state?.inspection?.usage ?? null,
       models: state?.inspection?.models ?? [],
       tiers: tiersFor(item, state),

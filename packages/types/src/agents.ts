@@ -64,6 +64,8 @@ export const AgentInfo = z.object({
   auth: AgentAuth,
   /** Connected model providers, for agents that have them (OpenCode). Names only. */
   providers: z.array(z.string()),
+  /** Providers the user linked to a stored key in the app (the private OpenCode, or Codex on an API key). */
+  connections: z.array(z.object({ provider: z.string(), keyName: z.string() })),
   usage: UsageLimits.nullable(),
   models: z.array(ModelInfo),
   tiers: Tiers.nullable(),

@@ -75,6 +75,16 @@ describe('createDispatcher', () => {
     });
   });
 
+  it('keeps the code of an RpcError a handler throws, such as a forwarded unavailable', async () => {
+    const forward = createDispatcher(contract, {
+      add: () => {
+        throw new RpcError('unavailable', 'The orchestrator is not running.');
+      },
+    });
+    const response = await forward(request(9, 'add', { a: 1, b: 2 }));
+    expect(response).toMatchObject({ ok: false, error: { code: 'unavailable', message: 'The orchestrator is not running.' } });
+  });
+
   it('rejects a handler result of the wrong shape', async () => {
     const response = await dispatch(request(5, 'add', { a: 999, b: 1 }));
     expect(failureCode(response)).toBe('invalid_result');
