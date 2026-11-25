@@ -163,6 +163,19 @@ export interface ConfirmAsk {
 
 const onOff = (value: boolean) => (value ? 'on' : 'off');
 
+/**
+ * What undoing the last run does (M5b D7, D12): a run that overlapped another keeps its file changes and loses only its
+ * record changes. Gated actions that already ran (a publish, a send) can't be taken back, so the confirm names them.
+ */
+async function undoDetail(call: Call, pipelineId: string): Promise<string> {
+  const latest = ((await call('runs.list', { pipelineId }).catch(() => [])) as RunInfo[])[0];
+  const what = latest?.overlapped
+    ? `Run ${latest.number} ran alongside another run, so its file changes stay as they are; only its record changes are undone.`
+    : "The run's changes to the pipeline's folder and its record changes are reverted.";
+  const done = (latest?.actions ?? []).map((action) => action.label ?? `${action.kind} (${action.target})`);
+  return done.length > 0 ? `${what} Already done, and not undone by this: ${done.join('; ')}.` : what;
+}
+
 async function pipelineName(call: Call, pipelineId: string): Promise<string> {
   try {
     return `"${((await call('pipelines.get', { pipelineId })) as PipelineDetail).name}"`;
@@ -211,7 +224,7 @@ export async function confirmFor(method: Method, params: unknown, call: Call, fr
     case 'pipelines.remove':
       return { title: `Remove the pipeline ${await pipelineName(call, String(values['pipelineId']))}`, detail: 'It leaves the app; its folder stays on disk.' };
     case 'runs.undo':
-      return { title: `Undo the last run of ${await pipelineName(call, String(values['pipelineId']))}`, detail: "The run's changes to the pipeline's folder are reverted." };
+      return { title: `Undo the last run of ${await pipelineName(call, String(values['pipelineId']))}`, detail: await undoDetail(call, String(values['pipelineId'])) };
     case 'pipelines.undoChange': {
       const changes = (await call('pipelines.changes', { pipelineId: values['pipelineId'] }).catch(() => [])) as PipelineChange[];
       const next = changes.find((change) => change.canUndo);

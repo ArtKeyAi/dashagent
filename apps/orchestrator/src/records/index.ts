@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   checkFields,
   editsLogPath,
@@ -28,7 +30,7 @@ import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { PipelineEntry } from '../pipelines/store';
-import { appendLog, readCollectionFiles } from './files';
+import { appendLog, readCollectionFiles, runLogFiles } from './files';
 
 /**
  * The records service (M5b D7): `records.*` over the pure records module. A collection's rows are the fold of its logs
@@ -252,9 +254,23 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
     ];
   }
 
+  /**
+   * Removes one run's own logs, so its record changes fold away (D7: undo removes a run's log). Returns the removed
+   * paths, for the caller's commit. Runs through the write queue, so no write lands halfway.
+   */
+  function removeRunLogs(pipelineId: string, run: RunRef): Promise<string[]> {
+    return serialized(pipelineId, async () => {
+      const { folder } = entry(pipelineId);
+      const paths = runLogFiles(folder, run.number, run.id);
+      for (const path of paths) rmSync(join(folder, ...path.split('/')), { force: true });
+      return paths;
+    });
+  }
+
   return {
     write,
     applyChanges,
+    removeRunLogs,
     rowOf,
     scriptInput,
     tools,

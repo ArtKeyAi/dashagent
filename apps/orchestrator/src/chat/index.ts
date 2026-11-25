@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AgentSession } from '@dashagent/agents';
+import { loadPipeline } from '@dashagent/pipeline';
 import type { AgentEvent, AgentId, ChatId, ChatInfo, ChatItem, PermissionMode, PipelineDetail } from '@dashagent/types';
 import { allowBridgeTools, isBridgeTool, type BridgeAccess, type BridgeTool } from '../bridge';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
-import { pipelineLaunch } from '../pipelines/launch';
+import { pipelineLaunch, type Withhold } from '../pipelines/launch';
+import { withholdFor } from '../pipelines/safety';
 import { readSetup } from '../pipelines/setup';
 import { OPTIMIZE_INSTRUCTION, OPTIMIZE_LABEL, preamble, promptText } from './prompts';
 import { chatFolder, openChatStore, type ChatMeta, type ChatStore } from './store';
@@ -192,7 +194,16 @@ export function createChatService(
   async function pipelineParts(chat: Chat, pipeline: PipelineDetail | null, cwd: string) {
     if (!pipeline?.declares) return { launch: null, setup: {} };
     const setup = readSetup(context.dataDir, pipeline.id);
-    const { launch, problems } = await pipelineLaunch({ folder: cwd, declares: pipeline.declares, setup, keychain: context.keychain });
+    // Never a reserved key or server, pinned or current (D8, D10): a reservation removed from pipeline.yaml stays
+    // withheld until the user confirms. Without a pin to read, pipelineLaunch withholds the current ones.
+    let withhold: Withhold | undefined;
+    try {
+      const loaded = await loadPipeline(cwd);
+      if (loaded.ok) withhold = await withholdFor(context.dataDir, pipeline.id, loaded.pipeline, { kind: 'chat' }, false);
+    } catch {
+      withhold = undefined;
+    }
+    const { launch, problems } = await pipelineLaunch({ folder: cwd, declares: pipeline.declares, setup, keychain: context.keychain, ...(withhold ? { withhold } : {}) });
     if (problems.length > 0) notice(chat, 'info', `Until the pipeline's setup is finished, this chat runs without part of it. ${problems.join(' ')}`);
     return { launch, setup: setup.values };
   }

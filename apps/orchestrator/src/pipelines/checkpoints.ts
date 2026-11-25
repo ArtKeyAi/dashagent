@@ -314,7 +314,11 @@ export function openCheckpoints(options: { dataDir: string; pipelineId: string; 
   async function commitPaths(paths: string[], message: string): Promise<string | null> {
     const links = await guardLinks();
     // A path that is a link, or goes through one, is dropped; links inside a given folder are left out.
-    const kept = paths.filter((path) => !throughLink(path.replaceAll('\\', '/').replace(/\/+$/, ''), links));
+    const unlinked = paths.filter((path) => !throughLink(path.replaceAll('\\', '/').replace(/\/+$/, ''), links));
+    // A removed file that was never committed has nothing to commit, and git refuses a path that matches nothing.
+    const gone = unlinked.filter((path) => !existsSync(join(folder, path)));
+    const tracked = gone.length > 0 ? new Set(splitZ((await git(['ls-files', '-z', '--', ...gone.map((path) => `:(literal)${path}`)])).stdout)) : new Set<string>();
+    const kept = unlinked.filter((path) => !gone.includes(path) || tracked.has(path.replaceAll('\\', '/')));
     if (kept.length === 0) return null;
     await git(['add', '--all', '--', ...kept, ...excludeLinks(links)]);
     const staged = await git(['diff', '--cached', '--quiet'], [0, 1]);

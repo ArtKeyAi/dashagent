@@ -347,21 +347,32 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     return info(record);
   }
 
+  /**
+   * Undoes the pipeline's last run: its commit is reverted. A run that overlapped another keeps its file changes (they
+   * can't be told apart) and loses only its record changes; the returned run's `error` says so.
+   */
   async function undo({ pipelineId }: { pipelineId: string }): Promise<RunInfo> {
     const item = entry(pipelineId);
     const record = history.latest(pipelineId);
     if (!record) throw new Error('This pipeline has no runs to undo.');
     if (record.status === 'undone') throw new Error(`Run ${record.number} is already undone.`);
     if (isActive(record)) throw new Error(`Run ${record.number} is still going. Stop it first.`);
-    if (record.overlappedWith?.length) {
-      const others = record.overlappedWith.map((number) => `run ${number}`).join(', ');
-      throw new Error(`Run ${record.number} ran alongside ${others}, so its changes can't be told apart from the other run's. It can't be undone.`);
-    }
     if (undoing.has(pipelineId)) throw new Error('The last run is already being undone.');
     undoing.add(pipelineId);
     try {
       const checkpoints = checkpointsOf(dataDir, item);
       await checkpoints.ensureRepo();
+      if (record.overlappedWith?.length) {
+        // Its file changes can't be told apart from the other runs', so they stay; its own record logs are its alone (D7, D12).
+        const removed = await records.removeRunLogs(pipelineId, record);
+        record.checkpoints.undo = removed.length > 0 ? await checkpoints.commitPaths(removed, `Undo the records of run ${record.number}`) : null;
+        const others = record.overlappedWith.map((number) => `run ${number}`).join(', ');
+        record.status = 'undone';
+        record.error = `Run ${record.number} ran alongside ${others}, so its file changes can't be told apart and stay as they are. Its record changes were undone.`;
+        changed(record, true);
+        await records.changedAll(pipelineId);
+        return await info(record);
+      }
       if (!record.checkpoints.run && record.status !== 'completed') {
         record.checkpoints.run = await checkpoints.checkpoint(`Run ${record.number}`);
       }

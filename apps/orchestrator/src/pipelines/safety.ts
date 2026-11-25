@@ -7,12 +7,15 @@ import {
   safetyChanges,
   safetySettings,
   undeclaredGatedScripts,
+  withheldFor,
   type EffectiveSafety,
+  type Holder,
   type Pipeline,
   type SafetySettings,
 } from '@dashagent/pipeline';
 import type { SafetyState } from '@dashagent/types';
 import { writeJsonAtomic } from '../runs/files';
+import type { Withhold } from './launch';
 
 /**
  * Pinned safety settings (M5b D10), in app data: `<data>/pipelines/<pipelineId>/safety.json`. Only an accepted import
@@ -82,6 +85,15 @@ export async function effectiveFor(dataDir: string, pipelineId: string, pipeline
     if (pinned.gates[`script:${script.name}`] && !(script.path in pinned.scriptHashes)) effective.changedScripts.add(script.path);
   }
   return effective;
+}
+
+/**
+ * What a session's holder may not have now (D8): every reserved key and MCP server, pinned or current, except its own
+ * once `cleared`. A reservation removed from the files stays withheld until the user confirms.
+ */
+export async function withholdFor(dataDir: string, pipelineId: string, pipeline: Pipeline, holder: Holder, cleared: boolean): Promise<Withhold> {
+  const effective = await effectiveFor(dataDir, pipelineId, pipeline);
+  return withheldFor(pipeline, { keys: effective.reservedKeys, servers: effective.reservedServers }, holder, cleared);
 }
 
 /** For `pipelines.safety`: the differences from the pinned settings, which wait for the user's click. */

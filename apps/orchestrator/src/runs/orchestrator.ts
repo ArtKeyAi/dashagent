@@ -24,7 +24,7 @@ import { detectionOf, ORCHESTRATOR_ID, settleCalls, tierModel, trackCall, type L
 import type { RunOutcome } from './loop';
 import { createReentry } from './reentry';
 import { runScriptTool } from './script-call';
-import { runSession, runStep, turnError, type Turn } from './step';
+import { AGENT_CHANGED, runSession, runStep, turnError, type Turn } from './step';
 
 /**
  * The orchestrator of a task with subagents or a free workflow (M5b D2–D5). One agent session runs the instruction;
@@ -65,7 +65,7 @@ export function orchestratorSpec(record: RunRecord, workflow: Workflow | null): 
 /** How a subagent's turn went, as `message_agent` returns it. */
 export type TurnReport =
   | { status: 'ok' | 'failed'; agent: string; stepId: string; reply: string; error: string | null }
-  | { status: 'rejected' | 'stopped' | 'limit'; agent: string; message: string };
+  | { status: 'rejected' | 'stopped' | 'limit' | 'refused'; agent: string; message: string };
 
 export const TURN_LIMIT = 'turn limit reached; finish, or ask the user';
 /** The most of a reply the orchestrator gets back and the thread keeps. */
@@ -141,7 +141,13 @@ export async function driveOrchestrator(
     // What the orchestrator sends is saved and passed on without stored key values, like every agent's text.
     const message = scrub(sent, await kit.secrets.forPipeline(record.pipelineId));
     const target = `agent:${agent}`;
-    const gate = (await effectiveFor(kit.dataDir, record.pipelineId, pipeline)).gate(target);
+    const effective = await effectiveFor(kit.dataDir, record.pipelineId, pipeline);
+    if (effective.changedAgents.has(agent)) {
+      turns.used = Math.max(0, turns.used - 1);
+      kit.changed(record);
+      return { status: 'refused', agent, message: AGENT_CHANGED };
+    }
+    const gate = effective.gate(target);
     // A gated subagent asks once per run, before its first turn, whoever messages it and in whatever order.
     const pass = await passGate(kit, record, state, target, gate);
     if (pass === 'rejected' || pass === 'stopped') {

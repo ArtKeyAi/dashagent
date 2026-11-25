@@ -103,6 +103,24 @@ export function readCollectionFiles(folder: string, spec: CollectionSpec): Colle
   return { files, problems, signature: parts.join('|') };
 }
 
+/**
+ * One run's own logs, in every collection folder under `data/` (declared or not), relative with `/`. Links are
+ * skipped, never followed.
+ */
+export function runLogFiles(folder: string, runNumber: number, runId: string): string[] {
+  const data = checkedDir(folder, ['data'], false);
+  if (!data) return [];
+  const name = `run-${runNumber}-${runId}.jsonl`;
+  const found: string[] = [];
+  for (const collection of readdirSync(data).sort()) {
+    const dir = stat(join(data, collection));
+    if (!dir?.isDirectory() || dir.isSymbolicLink()) continue;
+    const log = stat(join(data, collection, name));
+    if (log?.isFile() && !log.isSymbolicLink() && isLogPath(`data/${collection}/${name}`)) found.push(`data/${collection}/${name}`);
+  }
+  return found;
+}
+
 /** Appends lines to a log, creating the folder; refuses a log that is a link. */
 export function appendLog(folder: string, collection: string, path: string, text: string): void {
   const dir = collectionDir(folder, collection, true) as string;

@@ -44,6 +44,33 @@ const add = (total: number | null, value: number | null) => (value === null ? to
 const NATIVE_SUBAGENT_TOOLS = new Set(['invoke_subagent', 'run_workflow', 'swarm', 'define_subagent', 'manage_subagents']);
 export const NATIVE_SUBAGENT_FAILURE = 'Antigravity started its own subagent; use message_agent instead.';
 
+/** A gated subagent's agent file changed since its pin (D10): it doesn't run until the user confirms in the app. */
+export const AGENT_CHANGED = "This subagent's instructions changed since you reviewed them; confirm the change in the app first.";
+
+/** A step that was refused before it ran: a failed result, so the run (or the coordinator) hears why. */
+function refusedStep(kit: RunKit, record: RunRecord, step: PipelineStep, error: string): StepOutcome {
+  const at = kit.now();
+  const result: StepResult = {
+    version: 1,
+    stepId: step.id,
+    agent: step.agent,
+    ok: false,
+    summary: null,
+    error,
+    outputs: [],
+    usage: { inputTokens: null, outputTokens: null, costUsd: null, durationMs: 0 },
+    agentId: record.agentId,
+    model: null,
+    stepVersion: 'refused',
+    startedAt: at,
+    endedAt: at,
+  };
+  saveResult(kit.dataDir, record.pipelineId, record.id, result);
+  kit.history.resultsOf(record).set(step.id, result);
+  kit.emitRun(record);
+  return { result };
+}
+
 /** Why a turn didn't succeed, or null when it ended with `RESULT: ok`. */
 export function turnError(turn: Turn): string | null {
   if (turn.failure) return turn.failure;
@@ -90,7 +117,10 @@ export async function runStep(
     pass = subagent.pass;
   } else {
     const target = targetKey(pipeline, { kind: 'agent', name: step.agent });
-    const spec = (await effectiveFor(dataDir, record.pipelineId, pipeline)).gate(target);
+    const effective = await effectiveFor(dataDir, record.pipelineId, pipeline);
+    // The prompt uses this same loaded file, so what would run is exactly what changed since the review.
+    if (effective.changedAgents.has(step.agent)) return refusedStep(kit, record, step, AGENT_CHANGED);
+    const spec = effective.gate(target);
     pass = await passGate(kit, record, state, step.id, spec);
     if (pass === 'rejected' || pass === 'stopped') return pass;
     noteAction(kit, record, { gateId: step.id, target, spec, pass });
