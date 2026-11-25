@@ -1,4 +1,4 @@
-import type { RequestAnswer, RunId, RunInfo, RunRequest, RunStep } from '@dashagent/types';
+import type { RequestAnswer, RunId, RunInfo, RunRequest, RunStep, WorkflowInfo } from '@dashagent/types';
 import { CircleAlert, CircleMinus, Play, Square } from 'lucide-react';
 import { useState } from 'react';
 import { PermissionCard, type PermissionState } from '@dashagent/ui';
@@ -9,12 +9,15 @@ import { Notice } from '@dashagent/ui';
 import { LoadingButton, Spinner } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
-import { formatAgo } from '@dashagent/ui';
+import { formatAgo, formatCount } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
-import { agentNames, isActive, modeLabel, runMark, stepMark, stepNeedsYou, usageParts } from './describe';
+import { agentNames, groupLabels, isActive, modeLabel, runMark, runTitle, startedByLabel, stepMark, stepNeedsYou, usageParts } from './describe';
 import { DecidedGate, GateCard } from './gate-card';
+import { GatedActions, OverlapNotice, TaskFacts } from './run-details';
+import { MessageThread } from './run-thread';
 import { StatusMark } from './status-mark';
 import { useNow, useRun } from './use-runs';
+import { useWorkflows } from './use-workflows';
 
 type Variant = 'panel' | 'chat';
 
@@ -23,11 +26,22 @@ type Variant = 'panel' | 'chat';
  * The action panel shows it in full; a chat shows it inline (`variant="chat"`), where the user can answer it too.
  * It loads and follows the run by itself; `initial` (a snapshot the caller already holds) skips the loading state.
  */
-export function RunCard({ runId, variant, initial }: { runId: RunId; variant: Variant; initial?: RunInfo }) {
-  return <LiveRunCard key={runId} runId={runId} variant={variant} initial={initial} />;
+export function RunCard({
+  runId,
+  variant,
+  initial,
+  workflows,
+}: {
+  runId: RunId;
+  variant: Variant;
+  initial?: RunInfo;
+  /** The pipeline's workflows, to name the run's; fetched once when the caller doesn't hold them (the chat). */
+  workflows?: WorkflowInfo[] | null;
+}) {
+  return <LiveRunCard key={runId} runId={runId} variant={variant} initial={initial} workflows={workflows} />;
 }
 
-function LiveRunCard({ runId, variant, initial }: { runId: RunId; variant: Variant; initial?: RunInfo }) {
+function LiveRunCard({ runId, variant, initial, workflows }: { runId: RunId; variant: Variant; initial?: RunInfo; workflows?: WorkflowInfo[] | null }) {
   const { run, error, activity, retry, setRun } = useRun(runId, initial);
   const chat = variant === 'chat';
   const frame = chat ? 'rounded-md border border-border bg-bg p-4' : '';
@@ -45,7 +59,7 @@ function LiveRunCard({ runId, variant, initial }: { runId: RunId; variant: Varia
       </section>
     );
   }
-  return <RunView run={run} variant={variant} activity={activity} onRun={setRun} className={frame} />;
+  return <RunView run={run} variant={variant} activity={activity} onRun={setRun} className={frame} workflows={workflows} />;
 }
 
 function RunSkeleton({ compact }: { compact: boolean }) {
@@ -73,12 +87,14 @@ function RunView({
   activity,
   onRun,
   className,
+  workflows,
 }: {
   run: RunInfo;
   variant: Variant;
   activity: Record<string, string>;
   onRun: (run: RunInfo) => void;
   className?: string;
+  workflows?: WorkflowInfo[] | null;
 }) {
   const chat = variant === 'chat';
   const active = isActive(run);
@@ -88,6 +104,9 @@ function RunView({
   const [requests, setRequests] = useState<Record<string, RequestUi>>({});
   const agentName = agentNames[run.agentId];
   const mark = runMark(run.status);
+  const title = runTitle(run, useWorkflows(run.pipelineId, workflows));
+  const starter = startedByLabel(run.startedBy);
+  const messages = run.messages ?? [];
 
   const act = async (action: 'stop' | 'resume') => {
     setBusy(action);
@@ -135,9 +154,24 @@ function RunView({
               </>
             )}
           </p>
+          {title && (
+            <p
+              className={cn('mt-1 line-clamp-2 min-w-0 text-fg [overflow-wrap:anywhere]', chat ? 'text-caption' : 'text-body')}
+              title={title.text.length > 60 ? title.text : undefined}
+            >
+              <span className="text-fg-tertiary">{groupLabels[title.group]} · </span>
+              <span className={title.group === 'script' ? 'font-mono' : undefined}>{title.text}</span>
+            </p>
+          )}
           {!chat && (
             <p className="mt-0.5 text-caption text-fg-tertiary">
               {agentName} · {modeLabel(run.mode)} · Started {formatAgo(run.startedAt, now)}
+              {starter && ` ${starter}`}
+            </p>
+          )}
+          {!chat && run.record && (
+            <p className="mt-0.5 truncate text-caption text-fg-tertiary" title={run.record.id}>
+              From the {run.record.collection} row {run.record.id}
             </p>
           )}
         </div>
@@ -168,6 +202,7 @@ function RunView({
           {run.error}
         </Notice>
       )}
+      <OverlapNotice run={run} className="mt-3" />
 
       {(pendingGates.length > 0 || run.requests.length > 0) && (
         <div className={cn('flex flex-col', chat ? 'mt-3 gap-3' : 'mt-4 gap-3')}>
@@ -213,6 +248,8 @@ function RunView({
         </div>
       )}
 
+      <TaskFacts run={run} compact={chat} />
+
       {run.steps.length > 0 ? (
         <ol aria-label="Steps" className={cn('flex flex-col', chat ? 'mt-3 gap-1' : 'mt-4 gap-0.5')}>
           {run.steps.map((step) => (
@@ -224,7 +261,7 @@ function RunView({
           {active ? (
             <>
               <Spinner />
-              {run.runner === 'coordinator' ? 'The coordinator is planning the first step' : 'Starting'}
+              {run.kind === 'task' || run.turns ? 'The orchestrator is reading the task' : run.runner === 'coordinator' ? 'The coordinator is planning the first step' : 'Starting'}
             </>
           ) : (
             'No steps ran.'
@@ -238,6 +275,20 @@ function RunView({
             <DecidedGate key={gate.stepId} gate={gate} now={now} />
           ))}
         </div>
+      )}
+
+      <GatedActions actions={run.actions ?? []} now={now} compact={chat} />
+
+      {messages.length > 0 && (
+        <section aria-label="Messages" className={chat ? 'mt-3' : 'mt-5'}>
+          <h3 className="flex items-baseline gap-2 text-label text-fg">
+            Messages
+            <span className="text-caption font-normal text-fg-tertiary tabular-nums">{formatCount(run.messageCount ?? messages.length)}</span>
+          </h3>
+          <div className="mt-2">
+            <MessageThread messages={messages} count={run.messageCount ?? messages.length} fold={chat ? 3 : 6} now={now} compact={chat} />
+          </div>
+        </section>
       )}
     </section>
   );

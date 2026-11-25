@@ -8,8 +8,10 @@ import type {
   RunInfo,
   RunStatus,
   RunStep,
+  StartedBy,
   StepEstimate,
   Usage,
+  WorkflowInfo,
 } from '@dashagent/types';
 import { formatCount, formatUsd, type StatusTone } from '@dashagent/ui';
 import { formatDuration } from '@/lib/format';
@@ -197,4 +199,63 @@ export function joinPath(folder: string, relative: string): string {
 export function splitPath(path: string): [string, string] {
   const cut = path.lastIndexOf('/') + 1;
   return [path.slice(0, cut), path.slice(cut)];
+}
+
+// ---- M5b: workflows, tasks, scripts and who started a run ----
+
+/** The always-ask kinds (`packages/pipeline` safety): a dashboard can't decide them; only the user's click or words can. */
+export const ALWAYS_ASK: readonly GateKind[] = ['money', 'publish', 'send', 'delete'];
+export const isAlwaysAsk = (kind: GateKind) => ALWAYS_ASK.includes(kind);
+
+const starters: Record<StartedBy, string> = {
+  host: 'by you',
+  chat: 'from the chat',
+  dashboard: 'from the dashboard',
+  schedule: 'on a schedule',
+};
+
+/** "from the dashboard", for "Started 4 minutes ago from the dashboard". Null when the run doesn't say. */
+export const startedByLabel = (by: StartedBy | null | undefined): string | null => (by ? starters[by] : null);
+
+export type RunGroup = 'workflow' | 'task' | 'script';
+export const runGroup = (run: Pick<RunInfo, 'kind'>): RunGroup => (run.kind === 'task' ? 'task' : run.kind === 'script' ? 'script' : 'workflow');
+
+/**
+ * What a run did, in a few words: a task's title, a script's command, or its workflow's title. Null for a run of a
+ * pipeline that has only its default workflow, where there's nothing to tell apart.
+ */
+export function runTitle(run: RunInfo, workflows: WorkflowInfo[] | null | undefined): { group: RunGroup; text: string } | null {
+  if (run.kind === 'task' && run.task) return { group: 'task', text: run.task.title };
+  if (run.kind === 'script' && run.script) return { group: 'script', text: [run.script.path, ...run.script.args].join(' ') };
+  if (!run.workflow || !workflows || workflows.length < 2) return null;
+  return { group: 'workflow', text: workflows.find((w) => w.id === run.workflow)?.title ?? run.workflow };
+}
+
+export const groupLabels: Record<RunGroup, string> = { workflow: 'Workflow', task: 'Task', script: 'Script' };
+
+/** "agent:publisher" to "publisher", "script:send" to "the send script". */
+export function actionTarget(target: string): string {
+  const [kind, ...rest] = target.split(':');
+  const name = rest.join(':') || target;
+  return kind === 'script' ? `the ${name} script` : name;
+}
+
+const approvers = { host: 'approved in the app', chat: 'approved in the chat', dashboard: 'approved by the dashboard' } as const;
+export const approvedByLabel = (by: 'host' | 'chat' | 'dashboard' | null) => (by ? approvers[by] : 'ran without a click');
+
+/** A title for a task from its instruction: the first line, cut at a word under 80 characters. */
+export function taskTitle(instruction: string): string {
+  const first = instruction.trim().split(/\r?\n/)[0]!.trim().replace(/\s+/g, ' ');
+  if (first.length <= 80) return first;
+  const cut = first.slice(0, 80);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > 40 ? cut.slice(0, space) : cut).replace(/[\s,.;:–-]+$/, '')}…`;
+}
+
+/** A record field's value as text, or null when it's unset. */
+export function recordValue(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'number') return Number.isInteger(value) ? formatCount(value) : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return String(value);
 }

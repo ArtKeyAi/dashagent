@@ -1,9 +1,10 @@
-import type { EditJob, PipelineId } from '@dashagent/types';
+import type { EditJob, PipelineId, RunId, RunInfo } from '@dashagent/types';
 import { parseCall, type SdkMethod } from '@dashagent/dashboard/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { Button, cn, Spinner } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
+import { isAlwaysAsk } from '@/pipelines/describe';
 import { frameEventFor, hello, keyEventFor, parseFrameMessage, type HostMessage } from './wire';
 
 /** An error the dashboard's code reported: its message, and where it happened when the frame knows. */
@@ -12,6 +13,15 @@ export interface FrameError {
   stack: string | null;
   componentStack: string | null;
 }
+
+/** What the host lends the relay: the runs it already follows, and its approval sheet (M5b D11). */
+export interface FrameHost {
+  runs: () => RunInfo[] | null;
+  openApprovals: (target: { runId: RunId; stepId: string }) => void;
+}
+
+/** The answer a dashboard gets when it tries to decide an always-ask gate. The kit shows it beside its button. */
+export const DECIDE_IN_APP = "Approve this in the app's approval sheet.";
 
 /** How long a frame may take to say it rendered before the host shows it anyway. */
 const READY_TIMEOUT = 2500;
@@ -33,6 +43,7 @@ export function DashboardFrame({
   version,
   job,
   title,
+  host,
   onError,
 }: {
   pipelineId: PipelineId;
@@ -41,6 +52,7 @@ export function DashboardFrame({
   /** The pipeline's edit job, handed to each frame with its port. */
   job: EditJob | null;
   title: string;
+  host: FrameHost;
   onError: (error: FrameError) => void;
 }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -57,6 +69,9 @@ export function DashboardFrame({
   jobRef.current = job;
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  // Read through a ref by each call, so a new host object never reconnects a frame's port.
+  const hostRef = useRef(host);
+  hostRef.current = host;
 
   // Main mints a token per mount; it's forgotten when the page leaves. A mount that answers after we left is let go.
   useEffect(() => {
@@ -137,6 +152,7 @@ export function DashboardFrame({
           // Only the newest frame takes input; an outgoing one is inert while it fades.
           current={index === frames.length - 1}
           jobRef={jobRef}
+          hostRef={hostRef}
           ports={ports.current}
           onReady={() => show(frame.key)}
           onError={(error) => onErrorRef.current(error)}
@@ -195,6 +211,7 @@ function FrameView({
   shown,
   current,
   jobRef,
+  hostRef,
   ports,
   onReady,
   onError,
@@ -206,6 +223,7 @@ function FrameView({
   shown: boolean;
   current: boolean;
   jobRef: { current: EditJob | null };
+  hostRef: { current: FrameHost };
   ports: Set<MessagePort>;
   onReady: () => void;
   onError: (error: FrameError) => void;
@@ -242,7 +260,7 @@ function FrameView({
             reply(target, { type: 'result', id: message.id, ok: false, error: { message: checked.message } });
             return;
           }
-          relay(pipelineId, checked.method, checked.params).then(
+          relay(pipelineId, checked.method, checked.params, hostRef.current).then(
             (result) => reply(target, { type: 'result', id: message.id, ok: true, result }),
             (cause: unknown) => reply(target, { type: 'result', id: message.id, ok: false, error: { message: errorMessage(cause) } }),
           );
@@ -296,7 +314,7 @@ function FrameView({
         port.close();
       }
     };
-  }, [pipelineId, ports, jobRef]);
+  }, [pipelineId, ports, jobRef, hostRef]);
 
   return (
     <iframe
@@ -320,14 +338,36 @@ function FrameView({
 
 /**
  * Carries one checked SDK call. Opening or revealing a file is the host's job: the orchestrator resolves the path
- * inside the pipeline folder, then the app opens it. Everything else goes to the orchestrator as it is.
+ * inside the pipeline folder, then the app opens it. The approval sheet is the host's too (M5b D11):
+ * - `approvals.show` opens it on a gate and answers `{}`;
+ * - `runs.decide` on a money, publish, send or delete gate is never forwarded, approve or reject: the sheet opens on
+ *   that gate and the frame's call fails with `DECIDE_IN_APP`. The orchestrator refuses it in code as well; this is
+ *   where the user is shown the way. A gate the host can't look up is not forwarded either.
+ * Everything else goes to the orchestrator as it is.
  */
-async function relay(pipelineId: PipelineId, method: SdkMethod, params: unknown): Promise<unknown> {
+async function relay(pipelineId: PipelineId, method: SdkMethod, params: unknown, host: FrameHost): Promise<unknown> {
   if (method === 'files.open' || method === 'files.reveal') {
     const { path } = params as { path: string };
     const resolved = await call('dashboards.filePath', { pipelineId, path });
     await call(method, { path: resolved.path });
     return {};
+  }
+  if (method === 'approvals.show') {
+    const { runId, stepId } = params as { runId: RunId; stepId: string };
+    host.openApprovals({ runId, stepId });
+    return {};
+  }
+  if (method === 'runs.decide') {
+    const { runId, stepId } = params as { runId: RunId; stepId: string };
+    const known = host.runs()?.find((run) => run.id === runId);
+    const gateIn = (run: RunInfo | undefined) => run?.gates.find((gate) => gate.stepId === stepId);
+    // A gate newer than the host's copy is looked up afresh; a run that can't be read fails the call here.
+    const run = known && gateIn(known) ? known : await call('runs.get', { runId });
+    const gate = gateIn(run);
+    if (run.pipelineId === pipelineId && gate && isAlwaysAsk(gate.spec.kind)) {
+      host.openApprovals({ runId, stepId });
+      throw new Error(DECIDE_IN_APP);
+    }
   }
   return call('dashboards.call', { pipelineId, method, params });
 }

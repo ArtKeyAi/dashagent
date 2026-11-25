@@ -75,6 +75,8 @@
         var pipeline = null;
         var runs = [];
         var readySent = false;
+        // What the host answered a decide with (M5b: always-ask gates are decided in the app's sheet), shown by the gate.
+        var gateNote = null;
 
         function call(method, params) {
           return new Promise(function (resolve, reject) {
@@ -139,9 +141,13 @@
             el('div', { class: 'row' }, [
               el('div', {}, [
                 el('p', { style: 'margin:0;display:flex;gap:8px;align-items:center;font-weight:500' }, [el('span', { class: 'dot waiting' }), document.createTextNode(gate.spec.label)]),
-                el('p', { class: 'caption', style: 'margin:2px 0 0 16px', text: 'Run ' + latest.number + ' waits for you.' }),
+                el('p', { class: 'caption', style: 'margin:2px 0 0 16px', text: gateNote && gateNote.stepId === gate.stepId ? gateNote.text : 'Run ' + latest.number + ' waits for you.' }),
               ]),
               el('div', { style: 'display:flex;gap:8px' }, [
+                // M5b: opens the app's own approval sheet on this gate (approvals.show).
+                el('button', { class: 'btn', text: 'Open in the app', onclick: function () {
+                  call('approvals.show', { runId: latest.id, stepId: gate.stepId }).catch(function (error) { report(error.message); });
+                } }),
                 el('button', { class: 'btn', text: 'Reject', onclick: function () { decide(latest, gate, 'reject'); } }),
                 el('button', { class: 'btn', text: 'Approve', onclick: function () { decide(latest, gate, 'approve'); } }),
               ]),
@@ -200,7 +206,11 @@
         }
 
         function decide(run, gate, decision) {
-          call('runs.decide', { runId: run.id, stepId: gate.stepId, decision: decision }).then(load, function (error) { report(error.message); });
+          gateNote = null;
+          call('runs.decide', { runId: run.id, stepId: gate.stepId, decision: decision }).then(load, function (error) {
+            gateNote = { stepId: gate.stepId, text: error.message };
+            render();
+          });
         }
 
         function report(message) { port && port.postMessage({ type: 'error', message: String(message), stack: null }); }

@@ -437,6 +437,58 @@ A Created pipeline opens on its dashboard: a sandboxed frame that fills the work
   - Escape and Ctrl+1–3 work everywhere, because the runtime passes them on from the frame.
 - **The import review** lists a source's own dashboard as a risky row, with the waiting dot, stating its full powers. It leads the banner's list.
 
+### Workflows, tasks, data and approvals (added in M5b)
+A pipeline is now a library with saved workflows, ad-hoc tasks and record collections. These are the additions and the departures from the rules above.
+- **The action panel's tabs:** Run, Task, Data (only when the pipeline declares collections), History, Setup (when it has any), Settings.
+  - With five tabs or more they tighten to 8px padding, and Settings becomes its icon, with a tooltip. The tooltip wraps the icon, not the tab, so the tab keeps its own state.
+  - Task stays mounted, so a half-written instruction survives a look at another tab. Data mounts on first open and then stays.
+- **Run:**
+  - **The workflow picker** is a select above the inputs, shown when there's more than one workflow. Each option's caption gives its shape ("3 steps", "1 step, a script", "Free, 5 subagents"). Under the select are the workflow's description and, for a free workflow, its subagents as chips.
+  - Inputs belong to the chosen workflow, and each workflow keeps its own values.
+  - **Runs may overlap.** While another run is going, Run stays available but turns secondary, so a waiting gate's Approve is the one primary. Its tooltip says overlapping runs can't be undone. R only starts a run when none is going.
+  - When another run than the one shown waits for the user, a line with the waiting dot says so and offers "Show run N".
+- **Task:**
+  - one instruction box, whose first line becomes the task's title;
+  - the subagents as a bordered list of option rows, with the check at the end. All are ticked by default, with "All" and "None". None ticked means the orchestrator works alone, and the caption says so;
+  - optional name and value inputs;
+  - a turn limit (20 by default, at most 100);
+  - **Start task** as the tab's primary, with Ctrl+Enter.
+  - A gated subagent's row says "Asks you first: publishes", without colour, because nothing is waiting yet.
+  - With no agent files, the list's place holds an empty state with Open folder; the task can still start, and the orchestrator works alone.
+- **Data:**
+  - one collection at a time (a select);
+  - a table with the row's name and at most two short columns (a choice, a number or a toggle), newest change first, 50 rows a page with "Show 50 more";
+  - URLs drop their scheme in the table only. An unset value is an en dash in `fg-tertiary`.
+  - **A row opens in place of the table.** Its fields come first, then the runs started from it, then its history, newest first. Each change is a field grid: field, then the old value, an arrow and the new value, as running text.
+  - Motion: forward settles in from 8px right, back from 8px left, at 180ms, with opacity. From the keyboard it's instant; under reduced motion it's opacity only. Back restores the table's scroll position.
+- **Run card:**
+  - a line under the status with the kind and title ("Task · …", "Workflow · …", and "Script · …" with the command in mono);
+  - who started it, at the end of the meta line ("from the dashboard");
+  - the data row it came from;
+  - **overlap is a neutral notice** with the layers icon, because nothing broke;
+  - tasks and free workflows add a small grid with the instruction (folded to three lines), the subagents used as chips (folded after eight) and the turns against the limit. The turns' 4px meter is grey, and red only when the limit ended a failed run;
+  - "Gated actions that ran", one line each with a check, says who approved each;
+  - **the message thread** comes last: "from → to · when", then the text.
+    - It's folded to the latest 6 (3 in the chat), with "Show all N".
+    - When the run kept only its latest 200, it says "Show the latest 200", and once open it says where the rest are.
+    - Messages that arrive while it's open fade in; the ones already there don't.
+    - Each name caps at 38% of the line, so a short name is never squeezed by a long one.
+- **History** gets a small segmented filter (All, Workflows, Tasks, Scripts) once runs of more than one kind exist. Rows name the workflow, task or script, and who started the run.
+- **Approvals on a Created pipeline:**
+  - **The host bar** gets Approvals (A) before History. Its count, with the waiting dot, shows only when something waits: every pending gate across the runs, plus one for a safety change.
+  - **The approval sheet** is a fourth view of the 400px side panel.
+    - It holds the "Safety settings changed" card, then each pending gate under a one-line run header, as the run card's own gate card.
+    - **Departure:** several gate cards each carry a primary Approve. Each card is its own decision, like rows in a list, and only one is ever read at a time.
+  - **When the dashboard asks** (its Approve on a money, publish, send or delete gate, or `approvals.show`):
+    - the sheet opens with that gate first, above the safety card;
+    - the gate is marked with the 2px focus ring, and its group (never its Approve) takes focus, so a key meant for the dashboard can't approve anything;
+    - the frame's call fails with "Approve this in the app's approval sheet."
+  - A gate decided in the sheet folds to its one-line decided form in place, so nothing moves under the pointer.
+- **"Safety settings changed":**
+  - a card with the waiting dot, the line "Gated steps and new key domains wait until you confirm.", and each change as its name over a Before and After grid, folded after four;
+  - **Departure:** "Keep these changes" is a secondary button even though the card waits for the user. Accepting a change the user didn't make is the risky choice, and leaving it unconfirmed is safe. Open folder sits beside it as a ghost.
+  - It sits at the top of an Imported pipeline's Run tab, whose label then carries the waiting dot, and in a Created pipeline's approval sheet.
+
 ### Browser surfaces
 These are part of the design, not leftovers:
 - text selection uses `selection`;

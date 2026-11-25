@@ -5,21 +5,30 @@ import type {
   AppApi,
   CostEstimate,
   Feedback,
+  GatedAction,
+  GateSpec,
   InputField,
   OutputFile,
   Params,
+  PipelineDeclares,
   PipelineDetail,
   PipelineProblem,
   PipelineSummary,
   RequestAnswer,
+  RecordLink,
   Result,
   RunInfo,
+  RunMessage,
+  RunStatus,
   RunStep,
+  StartedBy,
   StepEstimate,
   StepInfo,
   Usage,
+  WorkflowInfo,
 } from '@dashagent/types';
 import type { DemoContext, Handler } from './backend';
+import { seoCollections, worstSeoCollections } from './records';
 
 /**
  * Development only: pipelines, runs and agents at work, in memory. A run walks its steps with agent events, waits at
@@ -35,6 +44,7 @@ type Method =
   | 'pipelines.update'
   | 'pipelines.optimize'
   | 'runs.start'
+  | 'runs.task'
   | 'runs.stop'
   | 'runs.resume'
   | 'runs.list'
@@ -151,7 +161,7 @@ export function pipelinesDemo(context: DemoContext): Record<string, Handler> {
 
   // ---- The scripted runner ----
 
-  const specsOf = (entry: Entry, run: RunInfo) => planOf(entry, run.runner);
+  const specsOf = (entry: Entry, run: RunInfo) => planOf(entry, run.runner, run.workflow);
 
   async function drive(entry: Entry, run: RunInfo) {
     const live: Live = { stopped: false, waiters: new Map() };
@@ -167,6 +177,11 @@ export function pipelinesDemo(context: DemoContext): Record<string, Handler> {
 
     try {
       await pause(400);
+      // Tasks and free workflows (M5b): an orchestrator hands turns to subagents through messages.
+      if (run.kind === 'task' || workflowOf(entry, run.workflow)?.kind === 'free') {
+        await runTask(entry, run, pause, wait);
+        return;
+      }
       for (const [index, spec] of specsOf(entry, run).entries()) {
         let step = run.steps.find((s) => s.id === spec.id);
         if (step?.status === 'done') continue;
@@ -265,6 +280,8 @@ export function pipelinesDemo(context: DemoContext): Record<string, Handler> {
         step.summary = allowed ? (entry.summaries[spec.id] ?? `Wrote ${output}.`) : `Didn't write ${output}, because you denied it.`;
         step.usage = { ...usageFor(index, run.number, entry.scale), durationMs: step.endedAt - (step.startedAt ?? step.endedAt) };
         run.usage = total(run.steps);
+        const passed = run.gates.find((g) => g.stepId === spec.id && g.state === 'approved');
+        if (passed && allowed) run.actions = [...(run.actions ?? []), actionOf(spec, passed.byDashboard ? 'dashboard' : 'host', Date.now())];
         idle(run);
         emitRun(run);
       }
@@ -274,7 +291,8 @@ export function pipelinesDemo(context: DemoContext): Record<string, Handler> {
       run.outputs = outputsOf(entry, run, entry.runs.length === 1);
       run.usage = total(run.steps);
       for (const other of entry.runs) other.canUndo = false;
-      run.canUndo = true;
+      // D12: a run that overlapped another can't be undone.
+      run.canUndo = !run.overlapped;
       entry.detail.lastRunAt = run.startedAt;
       idle(run);
       emitRun(run);
@@ -293,6 +311,106 @@ export function pipelinesDemo(context: DemoContext): Record<string, Handler> {
     live.stopped = true;
     for (const waiter of live.waiters.values()) waiter.reject(new Stopped());
     live.waiters.clear();
+  };
+
+  /**
+   * A task or a free workflow: the orchestrator messages each subagent in turn, each reply is a turn, a gated subagent
+   * waits for its gate before its first turn, and the turn limit ends the run.
+   */
+  async function runTask(entry: Entry, run: RunInfo, pause: (ms: number) => Promise<void>, wait: (key: string) => Promise<unknown>) {
+    const agents = run.task ? (run.task.agents ?? []) : (workflowOf(entry, run.workflow)?.agents ?? []);
+    const say = (from: string, to: string, text: string, stepId: string | null) => {
+      run.messages = [...(run.messages ?? []), { from, to, text, at: Date.now(), stepId }].slice(-200);
+      run.messageCount = (run.messageCount ?? 0) + 1;
+    };
+    const turns = run.turns ?? { used: 0, limit: run.task?.maxTurns ?? 20 };
+    run.turns = turns;
+    const plan = agents.length > 0 ? agents.slice(0, 4) : ['orchestrator'];
+    for (const [index, agent] of plan.entries()) {
+      const stepId = `turn-${index + 1}-${agent}`;
+      let step = run.steps.find((s) => s.id === stepId);
+      if (step?.status === 'done') continue;
+      if (agent !== 'orchestrator' && turns.used >= turns.limit) {
+        run.status = 'failed';
+        run.error = `The task used all ${turns.limit} turns before it finished. Resume it with a higher limit, or narrow the instruction.`;
+        run.endedAt = Date.now();
+        run.canResume = true;
+        idle(run);
+        emitRun(run);
+        return;
+      }
+      if (!step) {
+        step = newStep(stepInfo(stepId, agent, agent === 'orchestrator' ? 'Work on the task alone' : `Turn for ${agent}`));
+        run.steps.push(step);
+        if (agent !== 'orchestrator') say('orchestrator', agent, briefFor(agent), stepId);
+        emitRun(run);
+        await pause(500);
+      }
+      const policy = entry.detail.declares.agentPolicies?.find((p) => p.agent === agent);
+      if (policy?.gate && (policy.gate.kind === 'approval' || entry.detail.settings.alwaysAsk)) {
+        let gate = run.gates.find((g) => g.stepId === stepId);
+        if (!gate) {
+          gate = { stepId, spec: policy.gate, state: 'pending', comment: null, decidedAt: null, byDashboard: false, estimate: estimateFor(entry, 0) };
+          run.gates.push(gate);
+        }
+        if (gate.state === 'pending') {
+          step.status = 'waiting';
+          run.status = 'waiting';
+          emitRun(run);
+          await wait(`gate:${stepId}`);
+        }
+        if (gate.state === 'rejected') return;
+      }
+      step.status = 'running';
+      step.startedAt = Date.now();
+      run.status = 'running';
+      working(entry, run, stepId);
+      emitRun(run);
+      emitAgent(run, stepId, { type: 'tool', id: `${stepId}-read`, name: 'Read', kind: 'read', title: 'Read the thread and the inputs', status: 'running' });
+      await pause(1100);
+      step.status = 'done';
+      step.endedAt = Date.now();
+      step.summary = replyFor(agent);
+      step.usage = { ...usageFor(index, run.number, entry.scale), durationMs: step.endedAt - (step.startedAt ?? step.endedAt) };
+      if (agent !== 'orchestrator') {
+        turns.used += 1;
+        run.agentsUsed = [...new Set([...(run.agentsUsed ?? []), agent])];
+        say(agent, 'orchestrator', replyFor(agent), stepId);
+        const passed = run.gates.find((g) => g.stepId === stepId && g.state === 'approved');
+        if (passed) {
+          run.actions = [
+            ...(run.actions ?? []),
+            { gateId: stepId, target: `agent:${agent}`, kind: passed.spec.kind, label: passed.spec.label, approvedBy: 'host', at: Date.now() },
+          ];
+        }
+      }
+      run.usage = total(run.steps);
+      idle(run);
+      emitRun(run);
+    }
+    run.status = 'completed';
+    run.endedAt = Date.now();
+    run.usage = total(run.steps);
+    for (const other of entry.runs) other.canUndo = false;
+    run.canUndo = !run.overlapped;
+    idle(run);
+    emitRun(run);
+    emitPipelines(true);
+  }
+
+  /** D12: runs of one pipeline may overlap. A new run beside an active one marks both, and neither can be undone. */
+  const startRun = (entry: Entry, run: RunInfo) => {
+    for (const other of entry.runs) {
+      if (other.status !== 'running' && other.status !== 'waiting') continue;
+      other.overlapped = true;
+      run.overlapped = true;
+      emitRun(other);
+    }
+    entry.runs.unshift(run);
+    entry.detail.lastRunAt = run.startedAt;
+    emitRun(run);
+    void drive(entry, run);
+    return structuredClone(run);
   };
 
   // ---- Handlers ----
@@ -372,19 +490,42 @@ export function pipelinesDemo(context: DemoContext): Record<string, Handler> {
       return {};
     },
 
-    'runs.start': async ({ pipelineId, inputs }) => {
+    'runs.start': async (params) => {
+      const { pipelineId, inputs, workflow, record } = params;
       await sleep(350);
       const entry = entryOf(pipelineId);
       if (entry.detail.problems.length > 0) throw new Error("This pipeline doesn't load, so it can't run. Fix the problems listed, then try again.");
-      const active = entry.runs.find((r) => r.status === 'running' || r.status === 'waiting');
-      if (active) throw new Error(`Run ${active.number} is still going. Stop it, or wait for it to finish, before starting another.`);
+      if (workflow && !workflowOf(entry, workflow)) throw new Error(`This pipeline has no workflow named “${workflow}”.`);
+      const number = (entry.runs[0]?.number ?? 0) + 1;
+      const run = blankRun(entry, number, Date.now(), inputs ?? {}, workflow ?? null);
+      run.record = record ?? null;
+      run.startedBy = startedByOf(params);
+      return startRun(entry, run);
+    },
+    'runs.task': async (params) => {
+      const { pipelineId, title, prompt, tier, agents, inputs, maxTurns, record } = params;
+      await sleep(350);
+      const entry = entryOf(pipelineId);
+      if (entry.detail.problems.length > 0) throw new Error("This pipeline doesn't load, so it can't run a task. Fix the problems listed, then try again.");
+      const unknown = (agents ?? []).filter((name) => !entry.detail.agents.some((a) => a.name === name));
+      if (unknown.length > 0) throw new Error(`There's no subagent named ${unknown.map((name) => `“${name}”`).join(', ')} in agents/.`);
       const number = (entry.runs[0]?.number ?? 0) + 1;
       const run = blankRun(entry, number, Date.now(), inputs ?? {});
-      entry.runs.unshift(run);
-      entry.detail.lastRunAt = run.startedAt;
-      emitRun(run);
-      void drive(entry, run);
-      return structuredClone(run);
+      const limit = maxTurns ?? 20;
+      Object.assign(run, {
+        kind: 'task',
+        runner: 'coordinator',
+        steps: [],
+        task: { title, instruction: prompt, agents: agents && agents.length > 0 ? agents : null, tier: tier ?? null, maxTurns: limit },
+        record: record ?? null,
+        startedBy: startedByOf(params),
+        messages: [],
+        messageCount: 0,
+        agentsUsed: [],
+        turns: { used: 0, limit },
+        actions: [],
+      } satisfies Partial<RunInfo>);
+      return startRun(entry, run);
     },
     'runs.stop': async ({ runId }) => {
       await sleep(300);
@@ -501,6 +642,7 @@ export function pipelinesDemo(context: DemoContext): Record<string, Handler> {
       await sleep(900);
       const entry = entryOf(pipelineId);
       const run = entry.runs[0];
+      if (run?.overlapped) throw new Error(`Run ${run.number} ran alongside another run, so its file changes can't be undone on their own.`);
       if (!run?.canUndo) throw new Error('There is no run to undo. Only the last run can be undone, once it has finished.');
       run.status = 'undone';
       run.canUndo = false;
@@ -590,9 +732,12 @@ function pipeline(
   id: string,
   name: string,
   folder: string,
-  extra: Partial<Omit<PipelineDetail, 'settings'>> & { settings?: Partial<PipelineDetail['settings']> } = {},
+  extra: Partial<Omit<PipelineDetail, 'settings' | 'declares'>> & {
+    settings?: Partial<PipelineDetail['settings']>;
+    declares?: Partial<PipelineDeclares>;
+  } = {},
 ): PipelineDetail {
-  const { settings, ...rest } = extra;
+  const { settings, declares, ...rest } = extra;
   const steps = rest.steps ?? [];
   return {
     id,
@@ -618,6 +763,7 @@ function pipeline(
       hasBin: false,
       parameters: [],
       hasDashboard: false,
+      ...declares,
     },
     source: null,
     needsSetup: false,
@@ -692,12 +838,16 @@ function runId(entry: Entry, number: number): string {
   return `${entry.code}${String(number).padStart(4, '0')}`;
 }
 
-function blankRun(entry: Entry, number: number, startedAt: number, inputs: RunInfo['inputs']): RunInfo {
+function blankRun(entry: Entry, number: number, startedAt: number, inputs: RunInfo['inputs'], workflow: string | null = null): RunInfo {
   const { detail } = entry;
+  const free = workflowOf(entry, workflow)?.kind === 'free';
+  const steps = free ? [] : workflow ? planOf(entry, 'steps', workflow).map(newStep) : detail.settings.runner === 'steps' ? detail.steps.map(newStep) : [];
   return {
     id: runId(entry, number),
     pipelineId: detail.id,
     kind: 'pipeline',
+    ...(detail.workflows ? { workflow: workflow ?? 'default', startedBy: 'host' as const } : {}),
+    ...(free ? { messages: [], messageCount: 0, agentsUsed: [], actions: [], turns: { used: 0, limit: workflowOf(entry, workflow)?.maxTurns ?? 20 } } : {}),
     number,
     status: 'running',
     runner: detail.settings.runner,
@@ -706,7 +856,7 @@ function blankRun(entry: Entry, number: number, startedAt: number, inputs: RunIn
     inputs,
     startedAt,
     endedAt: null,
-    steps: detail.settings.runner === 'steps' ? detail.steps.map(newStep) : [],
+    steps,
     gates: [],
     requests: [],
     usage: { inputTokens: null, outputTokens: null, costUsd: null, durationMs: 0 },
@@ -718,10 +868,56 @@ function blankRun(entry: Entry, number: number, startedAt: number, inputs: RunIn
   };
 }
 
-/** The steps a run walks: the listed ones, or the coordinator's plan (the listed ones when it has none). */
-function planOf(entry: Entry, runner: RunInfo['runner']): StepInfo[] {
+/** The steps a run walks: its workflow's, the listed ones, or the coordinator's plan (the listed ones when it has none). */
+function planOf(entry: Entry, runner: RunInfo['runner'], workflow?: string | null): StepInfo[] {
+  const named = workflow && workflow !== 'default' ? workflowOf(entry, workflow) : null;
+  if (named?.kind === 'steps') return named.steps;
   return runner === 'steps' || entry.plan.length === 0 ? entry.detail.steps : entry.plan;
 }
+
+function workflowOf(entry: Entry, id: string | null | undefined): WorkflowInfo | null {
+  if (!id) return null;
+  return entry.detail.workflows?.find((w) => w.id === id) ?? null;
+}
+
+/** The demo can't tell callers apart; the dashboards demo passes `startedBy` for its frame's calls. */
+function startedByOf(params: object): StartedBy {
+  const by = (params as { startedBy?: StartedBy }).startedBy;
+  return by ?? 'host';
+}
+
+function actionOf(spec: StepInfo, approvedBy: GatedAction['approvedBy'], at: number): GatedAction {
+  return {
+    gateId: spec.id,
+    target: spec.script ? `script:${spec.script}` : `agent:${spec.agent}`,
+    kind: spec.gate!.kind,
+    label: spec.gate!.label,
+    approvedBy,
+    at,
+  };
+}
+
+function stepInfo(id: string, agent: string, title: string): StepInfo {
+  return step(id, title, { agent, tier: 'fast' });
+}
+
+const briefs: Record<string, string> = {
+  'topic-finder': 'Find a topic with search demand that we haven’t covered yet. Check topics before you pick.',
+  writer: 'Write the post as posts/<slug>.md, about 800 words, in the house style.',
+  editor: 'Check the draft for accuracy and tone. Approve it, or say exactly what to change.',
+  publisher: 'Publish the approved draft to the blog with its title and slug.',
+  outreach: 'Pitch the post to the two most relevant backlinks in Backlinks. Keep each pitch under 100 words.',
+};
+const replies: Record<string, string> = {
+  'topic-finder': 'Picked “Cold brew ratios”: 2,400 searches a month and nothing on our blog yet.',
+  writer: 'Drafted posts/cold-brew-ratios.md: 812 words with a ratio table.',
+  editor: 'Approved, after one fix: the intro is two sentences now.',
+  publisher: 'Published “Cold brew ratios” to the blog.',
+  outreach: 'Drafted 2 pitches and set both rows in Backlinks to pitched.',
+  orchestrator: 'Done: wrote notes/task.md with the result.',
+};
+const briefFor = (agent: string) => briefs[agent] ?? `Take the next part of the task: ${agent}.`;
+const replyFor = (agent: string) => replies[agent] ?? `Finished my part as ${agent}.`;
 
 function outputsOf(entry: Entry, run: RunInfo, first: boolean): OutputFile[] {
   const specs = planOf(entry, run.runner);
@@ -751,11 +947,19 @@ function pastRun(
   number: number,
   startedAt: number,
   ending: Ending,
-  extra: { inputs?: RunInfo['inputs']; feedback?: Feedback[]; undone?: boolean; first?: boolean; runner?: RunInfo['runner'] } = {},
+  extra: {
+    inputs?: RunInfo['inputs'];
+    feedback?: Feedback[];
+    undone?: boolean;
+    first?: boolean;
+    runner?: RunInfo['runner'];
+    workflow?: string;
+    patch?: Partial<RunInfo>;
+  } = {},
 ): RunInfo {
-  const run = blankRun(entry, number, startedAt, extra.inputs ?? {});
+  const run = blankRun(entry, number, startedAt, extra.inputs ?? {}, extra.workflow ?? null);
   if (extra.runner) run.runner = extra.runner;
-  const specs = planOf(entry, run.runner);
+  const specs = planOf(entry, run.runner, extra.workflow);
   const stop = ending.kind === 'completed' ? specs.length : ending.at;
   let clock = startedAt;
   run.steps = specs.slice(0, run.runner === 'steps' ? specs.length : stop + 1).map(newStep);
@@ -851,16 +1055,135 @@ function pastRun(
       break;
   }
   run.feedback = extra.feedback ?? [];
+  if (entry.detail.workflows) {
+    run.actions = specs.flatMap((spec) =>
+      run.gates.some((g) => g.stepId === spec.id && g.state === 'approved') && run.steps.some((s) => s.id === spec.id && s.status === 'done')
+        ? [actionOf(spec, 'host', run.gates.find((g) => g.stepId === spec.id)!.decidedAt ?? startedAt)]
+        : [],
+    );
+  }
+  Object.assign(run, extra.patch);
   return run;
+}
+
+interface TaskSeed {
+  /** A task's title and instruction; absent for a free workflow's run. */
+  title?: string;
+  instruction?: string;
+  workflow?: string;
+  agents: string[] | null;
+  maxTurns: number;
+  turns: Array<{ agent: string; summary: string }>;
+  messages: Array<[from: string, to: string, text: string]>;
+  /** More than `messages` when the thread was longer than the 200 kept. */
+  messageCount?: number;
+  startedBy: StartedBy;
+  ending: { kind: 'completed' } | { kind: 'gate'; agent: string; spec: GateSpec } | { kind: 'failed'; error: string };
+  /** Gates passed before a turn (by its index), with who approved them. */
+  gates?: Array<{ turn: number; spec: GateSpec; approvedBy: NonNullable<GatedAction['approvedBy']> }>;
+  overlapped?: boolean;
+  record?: RecordLink;
+  feedback?: Feedback[];
+}
+
+/** A task or free-workflow run from history (M5b): subagent turns, the thread, turns used, gates and the audit. */
+function taskRun(entry: Entry, number: number, startedAt: number, seed: TaskSeed): RunInfo {
+  const run = blankRun(entry, number, startedAt, {});
+  let clock = startedAt + 6_000;
+  const steps: RunStep[] = seed.turns.map((turn, index) => {
+    const usage = usageFor(index % 4, number, entry.scale);
+    const done: RunStep = {
+      ...newStep(stepInfo(`turn-${index + 1}-${turn.agent}`, turn.agent, `Turn for ${turn.agent}`)),
+      status: 'done',
+      summary: turn.summary,
+      usage,
+      startedAt: clock,
+      endedAt: clock + usage.durationMs,
+    };
+    clock += usage.durationMs + 4_000;
+    return done;
+  });
+  const gates: RunInfo['gates'] = [];
+  const actions: GatedAction[] = [];
+  for (const gate of seed.gates ?? []) {
+    const target = steps[gate.turn];
+    if (!target) continue;
+    gates.push({ stepId: target.id, spec: gate.spec, state: 'approved', comment: null, decidedAt: target.startedAt, byDashboard: gate.approvedBy === 'dashboard', estimate: null });
+    actions.push({ gateId: target.id, target: `agent:${target.agent}`, kind: gate.spec.kind, label: gate.spec.label, approvedBy: gate.approvedBy, at: target.startedAt ?? clock });
+  }
+  let status: RunStatus = 'completed';
+  if (seed.ending.kind === 'gate') {
+    const id = `turn-${steps.length + 1}-${seed.ending.agent}`;
+    steps.push({ ...newStep(stepInfo(id, seed.ending.agent, `Turn for ${seed.ending.agent}`)), status: 'waiting' });
+    gates.push({ stepId: id, spec: seed.ending.spec, state: 'pending', comment: null, decidedAt: null, byDashboard: false, estimate: null });
+    status = 'waiting';
+  } else if (seed.ending.kind === 'failed') {
+    status = 'failed';
+  }
+  const span = Math.max(clock - startedAt, 60_000);
+  const messages: RunMessage[] = seed.messages.map(([from, to, text], index) => ({
+    from,
+    to,
+    text,
+    at: Math.round(startedAt + (span * (index + 1)) / (seed.messages.length + 1)),
+    stepId: steps[Math.min(steps.length - 1, Math.floor(index / 2))]?.id ?? null,
+  }));
+  Object.assign(run, {
+    kind: seed.workflow ? 'pipeline' : 'task',
+    runner: 'coordinator',
+    workflow: seed.workflow ?? null,
+    task: seed.workflow ? null : { title: seed.title ?? '', instruction: seed.instruction ?? '', agents: seed.agents, tier: null, maxTurns: seed.maxTurns },
+    steps,
+    gates,
+    actions,
+    messages: messages.slice(-200),
+    messageCount: seed.messageCount ?? messages.length,
+    agentsUsed: [...new Set(seed.turns.map((turn) => turn.agent))],
+    turns: { used: seed.turns.length, limit: seed.maxTurns },
+    startedBy: seed.startedBy,
+    record: seed.record ?? null,
+    overlapped: seed.overlapped ?? false,
+    status,
+    endedAt: status === 'waiting' ? null : clock,
+    error: seed.ending.kind === 'failed' ? seed.ending.error : null,
+    canResume: seed.ending.kind === 'failed',
+    feedback: seed.feedback ?? [],
+  } satisfies Partial<RunInfo>);
+  run.usage = total(run.steps);
+  return run;
+}
+
+/** A one-step script run (M5's `runs.script`), started from a dashboard button. */
+function scriptRun(entry: Entry, number: number, startedAt: number, path: string, args: string[], summary: string): RunInfo {
+  const run = blankRun(entry, number, startedAt, {});
+  const name = path.split('/').pop()!.replace(/\.[^.]+$/, '');
+  const usage: Usage = { inputTokens: null, outputTokens: null, costUsd: null, durationMs: 14_000 };
+  Object.assign(run, {
+    kind: 'script',
+    workflow: null,
+    runner: 'steps',
+    script: { path, args },
+    startedBy: 'dashboard',
+    steps: [{ ...newStep(stepInfo('script', name, `Run ${path}`)), status: 'done', summary, usage, startedAt, endedAt: startedAt + usage.durationMs }],
+    status: 'completed',
+    endedAt: startedAt + usage.durationMs,
+    usage,
+  } satisfies Partial<RunInfo>);
+  return run;
+}
+
+function workflow(id: string, title: string, extra: Partial<WorkflowInfo> = {}): WorkflowInfo {
+  return { id, title, description: null, kind: 'steps', inputs: [], steps: [], agents: [], maxTurns: null, outputs: [], ...extra };
 }
 
 /** Gives the pending gates of seeded runs their estimate, now that the history they're based on exists. */
 function withGateEstimates(entry: Entry): Entry {
-  const specs = (run: RunInfo) => planOf(entry, run.runner);
+  const specs = (run: RunInfo) => planOf(entry, run.runner, run.workflow);
   for (const run of entry.runs) {
     for (const gate of run.gates) {
       if (gate.state !== 'pending') continue;
       const index = specs(run).findIndex((spec) => spec.id === gate.stepId);
+      if (index < 0) continue;
       const done = entry.runs.filter((r) => r.status !== 'undone' && r.steps.some((s) => s.id === gate.stepId && s.status === 'done')).length;
       const base = usageFor(index, 0, entry.scale);
       gate.estimate = {
@@ -873,7 +1196,7 @@ function withGateEstimates(entry: Entry): Entry {
     }
   }
   const latest = entry.runs[0];
-  if (latest?.status === 'completed') latest.canUndo = true;
+  if (latest?.status === 'completed' && !latest.overlapped) latest.canUndo = true;
   entry.detail.lastRunAt = latest?.startedAt ?? null;
   return entry;
 }
@@ -931,7 +1254,22 @@ function demoEntries(now: number): Entry[] {
   );
   const tea = { topic: 'Tea', audience: 'Customers', length: 300, links: true };
   newsletter.runs = [
-    pastRun(newsletter, 12, now - 6 * minute, { kind: 'gate', at: 2 }, { inputs: tea }),
+    taskRun(newsletter, 13, now - 3 * minute, {
+      title: 'Send a teaser for the tea issue to the team',
+      instruction: 'Write a two-line teaser for this week’s tea issue and send it to the Team list before the issue goes out.',
+      agents: ['draft', 'publish'],
+      maxTurns: 20,
+      turns: [{ agent: 'draft', summary: 'Wrote a two-line teaser about the tea clipper.' }],
+      messages: [
+        ['orchestrator', 'draft', 'Write a two-line teaser for the tea issue, for the Team list. Friendly, no links.'],
+        ['draft', 'orchestrator', 'Done: “This week: how the tea clippers raced from China to London. Out Thursday.”'],
+        ['orchestrator', 'publish', 'Send the teaser to the Team list.'],
+      ],
+      startedBy: 'dashboard',
+      ending: { kind: 'gate', agent: 'publish', spec: { kind: 'send', label: 'Send the teaser to the Team list (14 people)', cost: null } },
+      overlapped: true,
+    }),
+    pastRun(newsletter, 12, now - 6 * minute, { kind: 'gate', at: 2 }, { inputs: tea, patch: { overlapped: true } }),
     pastRun(newsletter, 11, now - 2 * day, { kind: 'completed' }, {
       inputs: { ...tea, topic: 'Coffee' },
       feedback: [{ verdict: 'approve', comment: 'Good tone. Keep the links short.', at: now - 2 * day + 20 * minute }],
@@ -1067,7 +1405,180 @@ function demoEntries(now: number): Entry[] {
     },
   );
 
-  return [newsletter, support, photos, social, report].map(withGateEstimates);
+  return [newsletter, seoEntry(now), support, photos, social, report].map(withGateEstimates);
+}
+
+// ---- M5b: an SEO-like pipeline with workflows, subagents, scripts and collections ----
+
+const seoAgents = [
+  { name: 'topic-finder', description: 'Finds topics with search demand that the blog hasn’t covered.' },
+  { name: 'writer', description: 'Writes posts in the house style.' },
+  { name: 'editor', description: 'Checks drafts for accuracy and tone.' },
+  { name: 'publisher', description: 'Publishes approved posts to the blog.' },
+  { name: 'outreach', description: 'Pitches posts to sites that might link to them.' },
+];
+const publishGate: GateSpec = { kind: 'publish', label: 'Publish a post to the blog', cost: null };
+const sendGate: GateSpec = { kind: 'send', label: 'Send the pitch', cost: null };
+
+function seoEntry(now: number): Entry {
+  const topic = field('topic', 'text', 'Topic', { required: true, default: 'Cold brew for beginners', description: 'What the post is about.' });
+  const writePost = [
+    step('writer', 'Write the post', { outputs: ['posts/draft.md'] }),
+    step('editor', 'Edit the post', { tier: 'fast' }),
+    step('publisher', 'Publish the post', { tier: 'fast', gate: publishGate, outputs: ['posts/published.md'] }),
+  ];
+  const seo = entry(
+    pipeline('seostdo1', 'SEO studio', 'seo-studio', {
+      description: 'Finds topics, writes and publishes posts, pitches them to backlinks and tracks rankings.',
+      inputs: [topic],
+      steps: writePost,
+      agents: seoAgents,
+      workflows: [
+        workflow('default', 'Write a post', { description: 'Writes a post on a topic, has it edited, then publishes it.', inputs: [topic], steps: writePost }),
+        workflow('outreach', 'Pitch a backlink', {
+          description: 'Writes a pitch for one backlink, then sends it once you approve.',
+          inputs: [
+            field('url', 'text', 'Page', { required: true, description: 'A row in Backlinks: the page that might link to a post.' }),
+            field('post', 'choice', 'Post to pitch', { required: true, default: 'Cold brew ratios', options: ['Cold brew ratios', 'Matcha at home', 'Oolong, explained'] }),
+          ],
+          steps: [
+            step('outreach', 'Write the pitch', { tier: 'fast' }),
+            step('send', 'Send the pitch', { agent: 'send', script: 'send', tier: 'fast', gate: sendGate }),
+          ],
+        }),
+        workflow('track-rankings', 'Check rankings', {
+          description: 'Checks where each keyword ranks today and saves it to Rankings.',
+          inputs: [field('day', 'number', 'Day', { default: 1, description: 'The day number the check is saved under.' })],
+          steps: [step('rank-check', 'Check the rankings', { agent: 'rank-check', script: 'rank-check', tier: 'fast' })],
+        }),
+        workflow('growth', 'Grow traffic', {
+          kind: 'free',
+          description: 'Find a topic, write and publish a post, then pitch it to two backlinks.',
+          agents: seoAgents.map((agent) => agent.name),
+          maxTurns: 30,
+        }),
+      ],
+      declares: {
+        collections: seoCollections,
+        scripts: [
+          { name: 'publish', path: 'scripts/publish.mjs', title: 'Publish to the blog', gate: { kind: 'publish', label: 'Publish to the blog', cost: null }, keys: ['SINK_TOKEN'], timeoutSeconds: 600 },
+          { name: 'send', path: 'scripts/send.mjs', title: 'Send a pitch', gate: sendGate, keys: [], timeoutSeconds: 600 },
+          { name: 'rank-check', path: 'scripts/rank-check.mjs', title: 'Check rankings', gate: null, keys: [], timeoutSeconds: 120 },
+        ],
+        agentPolicies: [{ agent: 'publisher', gate: publishGate, tier: 'fast', locks: [], keys: [], mcp: ['blog'] }],
+      },
+    }),
+    {
+      summaries: {
+        writer: 'Drafted 812 words with a ratio table.',
+        editor: 'Approved after one fix to the intro.',
+        publisher: 'Published the post to the blog.',
+        outreach: 'Wrote a 90-word pitch to the site’s editor.',
+        send: 'Sent 1 email through the outbox.',
+        'rank-check': 'Checked 6 keywords: 2 moved up.',
+      },
+      code: 'seos',
+    },
+  );
+  const brewing = 'https://www.teaforum.example/threads/cold-brew-ratios';
+  seo.runs = [
+    taskRun(seo, 9, now - 4 * minute, {
+      title: 'Write a cold brew post and publish it',
+      instruction: 'Write a post on cold brew for beginners. Have the editor check it, then publish it to the blog.',
+      agents: ['writer', 'editor', 'publisher'],
+      maxTurns: 20,
+      turns: [
+        { agent: 'writer', summary: 'Drafted posts/cold-brew.md: 840 words.' },
+        { agent: 'editor', summary: 'Asked for a shorter intro and a ratio table.' },
+        { agent: 'writer', summary: 'Shortened the intro and added the ratio table.' },
+        { agent: 'editor', summary: 'Approved the draft.' },
+      ],
+      messages: [
+        ['orchestrator', 'writer', 'Write a beginner’s post on cold brew, about 800 words. Topic notes are in topics/cold-brew.md.'],
+        ['writer', 'orchestrator', 'Drafted posts/cold-brew.md, 840 words. The intro runs long; the editor may want it shorter.'],
+        ['orchestrator', 'editor', 'Check posts/cold-brew.md for accuracy and tone. Keep it friendly.'],
+        ['editor', 'orchestrator', 'Two fixes: cut the intro to two sentences, and add a table of coffee-to-water ratios under “Strength”.'],
+        ['orchestrator', 'writer', 'The editor asks for a two-sentence intro and a ratio table. Update the draft.'],
+        ['writer', 'orchestrator', 'Done. The intro is two sentences and the ratio table is under “Strength”.'],
+        ['orchestrator', 'editor', 'Here’s the revision. Approve it, or say what’s left.'],
+        ['editor', 'orchestrator', 'Approved. Ready to publish.'],
+        ['orchestrator', 'publisher', 'Publish posts/cold-brew.md to the blog as “Cold brew for beginners”.'],
+      ],
+      startedBy: 'dashboard',
+      ending: { kind: 'gate', agent: 'publisher', spec: { ...publishGate, label: 'Publish “Cold brew for beginners” to the blog' } },
+      overlapped: true,
+    }),
+    pastRun(seo, 8, now - 9 * minute, { kind: 'completed' }, {
+      workflow: 'outreach',
+      inputs: { url: brewing, post: 'Cold brew ratios' },
+      patch: { startedBy: 'dashboard', record: { collection: 'backlinks', id: brewing }, overlapped: true },
+    }),
+    pastRun(seo, 7, now - 1 * day, { kind: 'completed' }, { workflow: 'track-rankings', inputs: { day: 3 }, patch: { startedBy: 'dashboard' } }),
+    scriptRun(seo, 6, now - 2 * day, 'scripts/rank-check.mjs', ['--day', '2'], 'Checked 6 keywords: 3 moved up, 1 moved down.'),
+    pastRun(seo, 5, now - 3 * day, { kind: 'completed' }, {
+      workflow: 'default',
+      inputs: { topic: 'Matcha at home' },
+      feedback: [{ verdict: 'approve', comment: 'Good post. Keep the tables.', at: now - 3 * day + 30 * minute }],
+    }),
+    taskRun(seo, 4, now - 5 * day, {
+      title: 'Find five backlink prospects for the matcha guide',
+      instruction: 'Find five sites that write about matcha and might link to our guide. Add each to Backlinks with a rating.',
+      agents: ['topic-finder', 'outreach'],
+      maxTurns: 20,
+      turns: [
+        { agent: 'topic-finder', summary: 'Listed 9 sites; 5 link out to guides.' },
+        { agent: 'outreach', summary: 'Added 5 rows to Backlinks with ratings.' },
+      ],
+      messages: [
+        ['orchestrator', 'topic-finder', 'List sites that write about matcha and link to other guides.'],
+        ['topic-finder', 'orchestrator', 'Found 9 sites. 5 of them link out to guides; the others only sell tea.'],
+        ['orchestrator', 'outreach', 'Add those 5 to Backlinks with a rating out of 100, status found.'],
+        ['outreach', 'orchestrator', 'Added 5 rows. The best is matcha-journal.example at 71.'],
+      ],
+      startedBy: 'chat',
+      ending: { kind: 'completed' },
+    }),
+    taskRun(seo, 3, now - 8 * day, {
+      workflow: 'growth',
+      agents: null,
+      maxTurns: 30,
+      turns: [
+        { agent: 'topic-finder', summary: 'Picked “Oolong, explained”.' },
+        { agent: 'writer', summary: 'Drafted 760 words.' },
+        { agent: 'editor', summary: 'Approved after two fixes.' },
+        { agent: 'publisher', summary: 'Published “Oolong, explained”.' },
+        { agent: 'outreach', summary: 'Pitched 2 backlinks.' },
+      ],
+      messages: Array.from({ length: 10 }, (_, i): [string, string, string] =>
+        i % 2 === 0
+          ? ['orchestrator', seoAgents[(i / 2) % 5]!.name, briefs[seoAgents[(i / 2) % 5]!.name]!]
+          : [seoAgents[((i - 1) / 2) % 5]!.name, 'orchestrator', replies[seoAgents[((i - 1) / 2) % 5]!.name]!],
+      ),
+      startedBy: 'host',
+      gates: [{ turn: 3, spec: publishGate, approvedBy: 'host' }],
+      ending: { kind: 'completed' },
+    }),
+    taskRun(seo, 2, now - 12 * day, {
+      title: 'Rewrite every post’s meta description',
+      instruction: 'Rewrite the meta description of every post under posts/ to under 155 characters.',
+      agents: ['writer', 'editor'],
+      maxTurns: 4,
+      turns: [
+        { agent: 'writer', summary: 'Rewrote 6 of 14 descriptions.' },
+        { agent: 'editor', summary: 'Asked for 2 changes.' },
+        { agent: 'writer', summary: 'Rewrote 4 more.' },
+        { agent: 'editor', summary: 'Approved 10.' },
+      ],
+      messages: [
+        ['orchestrator', 'writer', 'Rewrite the meta descriptions under posts/ to under 155 characters.'],
+        ['writer', 'orchestrator', 'Rewrote 6 of 14 so far.'],
+      ],
+      startedBy: 'host',
+      ending: { kind: 'failed', error: 'The task used all 4 turns before it finished. Resume it with a higher limit, or narrow the instruction.' },
+    }),
+    pastRun(seo, 1, now - 20 * day, { kind: 'completed' }, { workflow: 'default', inputs: { topic: 'Green tea basics' }, first: true }),
+  ];
+  return seo;
 }
 
 function demoActivity(now: number): ActivityItem[] {
@@ -1246,12 +1757,25 @@ function worstEntries(now: number): Entry[] {
     pipeline('wrst0004', '四半期レポートの自動作成と配信', 'shihanki', {
       description: '数値を集計し、グラフを作成して、取締役会に送信します。',
       settings: { mode: 'auto', agentId: 'antigravity' },
-      steps: [step('collect', '数値の集計'), step('render', 'グラフの作成', { locks: ['gpu'] }), step('send', '送信')],
+      steps: [
+        step('collect', '数値の集計'),
+        step('render', 'グラフの作成', { locks: ['gpu'] }),
+        step('send', '送信', {
+          gate: {
+            kind: 'send',
+            label: '取締役会と全株主（18,000名）に四半期レポートを送信し、IR サイトにも掲載する',
+            cost: { amount: 1_250_000, currency: 'JPY', per: 'per send to every shareholder, billed by the mailing provider' },
+          },
+        }),
+      ],
     }),
     { code: 'wjap' },
   );
   japanese.runs = [
-    pastRun(japanese, 1, now - 26 * hour, {
+    ...Array.from({ length: 5 }, (_, i) =>
+      pastRun(japanese, 7 - i, now - (i + 1) * 47 * minute, { kind: 'gate', at: 2 }, { patch: { overlapped: true, startedBy: (['dashboard', 'schedule', 'chat', 'host', 'dashboard'] as const)[i] } }),
+    ),
+    pastRun(japanese, 2, now - 26 * hour, {
       kind: 'lock',
       at: 1,
       waitingFor:
@@ -1281,7 +1805,124 @@ function worstEntries(now: number): Entry[] {
     return filled;
   });
 
-  return [big, broken, oneLetter, japanese, arabic, ...filler].map(withGateEstimates);
+  return [big, worstSeo(now), broken, oneLetter, japanese, arabic, ...filler].map(withGateEstimates);
+}
+
+function worstSeo(now: number): Entry {
+  const names = [
+    'competitor-backlink-gap-analyst-for-dach-and-nordic-markets',
+    'w',
+    'writer',
+    'Übersetzer-für-Fachbegriffe',
+    'editor-in-chief-with-house-style-and-legal-disclaimers',
+    'publisher',
+    'outreach',
+    'serp-feature-and-people-also-ask-harvester',
+    'rank-tracker',
+    'link-reclamation-for-broken-and-moved-pages',
+    'schema-markup-checker',
+    'internal-linking-planner',
+    '日本語ライター',
+    'image-alt-text-writer',
+  ];
+  const agents = names.map((name, i) => ({ name, description: i % 3 === 0 ? `${name.replace(/-/g, ' ')}: works across every market, with notes kept in research/${name}/notes.md and a summary for the orchestrator after each turn.` : null }));
+  const longGate: GateSpec = {
+    kind: 'publish',
+    label: 'Publish 41 localized posts to the blog, the newsletter archive and the partner portal, including the German, French and Japanese versions',
+    cost: { amount: 12345.678, currency: 'USD', per: 'per market per month, billed by the translation and hosting providers' },
+  };
+  const many = Array.from({ length: 6 }, (_, i) =>
+    field(`f${i}`, i % 3 === 0 ? 'text' : i % 3 === 1 ? 'number' : 'choice', i === 0 ? 'Target page URL, including the protocol and any tracking parameters the partner asked for' : `Field ${i + 1}`, {
+      required: i < 2,
+      options: ['DACH', 'Nordics', 'Benelux und Schweiz (deutschsprachig)'],
+    }),
+  );
+  const flows = [
+    workflow('default', 'Write a post', { inputs: many.slice(0, 2), steps: [step('writer', 'Write'), step('publisher', 'Publish', { gate: longGate })] }),
+    workflow('outreach-dach-nordics', 'Pitch every backlink prospect in the DACH and Nordic markets with a localized email and a follow-up after five working days', {
+      inputs: many,
+      steps: [step('outreach', 'Write the pitches'), step('send', 'Send them', { script: 'scripts/send-localized-pitches.mjs', gate: { kind: 'send', label: null, cost: null } })],
+    }),
+    workflow('a', 'A', { steps: [step('rank-tracker', 'Track', { script: 'scripts/rank-tracker-for-all-markets-and-devices.mjs' })] }),
+    workflow('everything', 'Grow organic traffic across all 41 markets', { kind: 'free', agents: names, maxTurns: 100, description: 'Every subagent, with the whole library.' }),
+    ...Array.from({ length: 5 }, (_, i) => workflow(`flow-${i}`, `Workflow ${i + 5} for Fitzgerald-Montgomery`, { steps: [step('writer', 'Write')] })),
+  ];
+  const seo = entry(
+    pipeline('wrst0006', 'SEO studio for Fitzgerald-Montgomery Logistics und Präzisionstechnik: backlinks, rankings and outreach in 41 markets', 'seo-worst', {
+      description: 'Every SEO job at once.',
+      settings: { mode: 'auto', agentId: 'codex' },
+      inputs: many.slice(0, 2),
+      steps: flows[0]!.steps,
+      agents,
+      workflows: flows,
+      declares: {
+        collections: worstSeoCollections,
+        agentPolicies: [{ agent: 'publisher', gate: longGate, tier: 'fast', locks: [], keys: ['SINK_TOKEN'], mcp: ['blog'] }],
+      },
+    }),
+    { code: 'wseo', scale: 40 },
+  );
+  const thread = Array.from({ length: 200 }, (_, i): [string, string, string] => {
+    const agent = names[i % names.length]!;
+    const long = i % 7 === 0;
+    const text = long
+      ? `Checked ${i * 37} pages in https://www.fitzgerald-montgomery-logistics-und-praezisionstechnik.example/de-at/ratgeber/kaltgetraenke/very-long-path-without-any-spaces-that-keeps-going-and-going/${i}. Three of them link to competitors but not to us; the details are in research/${agent}/notes.md, with the anchor texts, the dates and who to contact at each site.\n\nNext: draft the pitches.`
+      : i % 5 === 0
+        ? 'OK'
+        : `Turn ${i + 1}: done.`;
+    return i % 2 === 0 ? ['orchestrator', agent, text] : [agent, 'orchestrator', text];
+  });
+  const history: RunInfo[] = [];
+  for (let number = 59; number >= 1; number--) {
+    const at = now - (61 - number) * 9 * hour;
+    const which = number % 4;
+    history.push(
+      which === 0
+        ? scriptRun(seo, number, at, 'scripts/rank-tracker-for-all-markets-and-devices.mjs', ['--markets', 'all', '--devices', 'desktop,mobile,tablet'], 'Checked 4,120 keywords in 41 markets.')
+        : which === 1
+          ? taskRun(seo, number, at, {
+              title: number % 8 === 1 ? 'J' : `Find backlink prospects for the cold drinks guide in the ${['DACH', 'Nordic', 'Benelux'][number % 3]} market, with contact names and the best anchor text for each`,
+              instruction: 'Find prospects.',
+              agents: names.slice(0, 3),
+              maxTurns: 20,
+              turns: [{ agent: names[0]!, summary: 'Found 41.' }],
+              messages: thread.slice(0, 2),
+              startedBy: (['host', 'chat', 'dashboard', 'schedule'] as const)[number % 4]!,
+              ending: number % 11 === 1 ? { kind: 'failed', error: longError } : { kind: 'completed' },
+            })
+          : pastRun(seo, number, at, { kind: 'completed' }, { workflow: which === 2 ? 'default' : 'a', patch: { startedBy: 'schedule' } }),
+    );
+  }
+  seo.runs = [
+    taskRun(seo, 61, now - 2 * hour, {
+      title:
+        'Audit every backlink in all 41 markets, reclaim the broken ones, pitch the best fifty prospects with localized emails, publish the localized posts, then report what changed in rankings',
+      instruction: 'Do all of it.\n\nTake as many turns as you need, up to the limit.',
+      agents: names,
+      maxTurns: 100,
+      turns: Array.from({ length: 99 }, (_, i) => ({ agent: names[i % names.length]!, summary: i % 9 === 0 ? 'OK' : `Finished turn ${i + 1}.` })),
+      messages: thread,
+      messageCount: 412,
+      startedBy: 'schedule',
+      gates: Array.from({ length: 9 }, (_, i) => ({ turn: i * 10 + 5, spec: i % 2 ? longGate : { kind: (['money', 'send', 'delete'] as const)[i % 3]!, label: null, cost: null }, approvedBy: (['host', 'chat', 'dashboard'] as const)[i % 3]! })),
+      ending: { kind: 'gate', agent: 'publisher', spec: longGate },
+      overlapped: true,
+      record: { collection: 'backlinks', id: 'https://www.fitzgerald-montgomery-logistics-und-praezisionstechnik.example/de-at/ratgeber/kaltgetraenke/cold-brew-im-buero-ohne-maschine-so-gelingt-es-jedem-team?utm_source=partner&utm_medium=referral' },
+    }),
+    taskRun(seo, 60, now - 5 * hour, {
+      title: 'Translate',
+      instruction: 'Translate.',
+      agents: null,
+      maxTurns: 100,
+      turns: Array.from({ length: 100 }, (_, i) => ({ agent: names[i % 3]!, summary: 'OK' })),
+      messages: [],
+      startedBy: 'host',
+      ending: { kind: 'failed', error: 'The task used all 100 turns before it finished. Resume it with a higher limit, or narrow the instruction.' },
+      overlapped: true,
+    }),
+    ...history,
+  ];
+  return seo;
 }
 
 function worstActivity(now: number): ActivityItem[] {

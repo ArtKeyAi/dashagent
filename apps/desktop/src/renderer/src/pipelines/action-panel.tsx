@@ -1,12 +1,15 @@
 import type { PipelineDetail, RunId, RunInfo } from '@dashagent/types';
+import { Settings2 } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Skeleton } from '@dashagent/ui';
 import { Button } from '@dashagent/ui';
 import { Notice } from '@dashagent/ui';
 import { StatusDot } from '@dashagent/ui';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dashagent/ui';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { formatCount } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
+import { DataTab } from './data-tab';
 import { isActive } from './describe';
 import { initialDraft, validate, type Draft } from './inputs';
 import { PipelineProblems } from './pipeline-problems';
@@ -16,17 +19,20 @@ import { RunFeedback } from './run-feedback';
 import { RunForm } from './run-form';
 import { RunHistory } from './run-history';
 import { RunOutputs } from './run-outputs';
+import { SafetyCard, useSafety } from './safety-card';
 import { SetupGate, SetupTab, usePipelineSetup } from './setup-tab';
+import { TaskTab } from './task-tab';
 import { UndoRun } from './undo-run';
 import { useEstimate, useRuns } from './use-runs';
 
-type Tab = 'run' | 'history' | 'setup' | 'settings';
+type Tab = 'run' | 'task' | 'data' | 'history' | 'setup' | 'settings';
 
 /**
  * The 360px panel beside a pipeline's chat. Run holds the one primary action (Run, or a gate's Approve while one
- * waits), the current run, its outputs and feedback. History and Settings sit behind tabs, so the panel stays calm.
- * The form's values and the picked run live here, above the tabs, so switching tabs keeps them. A pipeline that asks
- * for keys or setup fields gets a Setup tab, shown first while something required is missing (M4); Run waits for it.
+ * waits), the current run, its outputs and feedback. Task starts an ad-hoc task, Data shows the pipeline's record
+ * collections (M5b), and History and Settings sit behind tabs, so the panel stays calm. The form's values (per
+ * workflow) and the picked run live here, above the tabs, so switching tabs keeps them. A pipeline that asks for keys or
+ * setup fields gets a Setup tab, shown first while something required is missing (M4); Run waits for it.
  * The footer sits under every tab: "Create pipeline" (M5).
  */
 export function ActionPanel({
@@ -42,55 +48,84 @@ export function ActionPanel({
 }) {
   const { runs, error, retry, put } = useRuns(pipeline.id);
   const setup = usePipelineSetup(pipeline, onPipeline);
+  const safety = useSafety(pipeline.id);
   const [tab, setTab] = useState<Tab>(pipeline.needsSetup && setup.enabled ? 'setup' : 'run');
   const [picked, setPicked] = useState<RunId | null>(null);
-  const [edits, setEdits] = useState<Draft>({});
-  const draft = useMemo(() => ({ ...initialDraft(pipeline.inputs), ...edits }), [pipeline.inputs, edits]);
+  const workflows = pipeline.workflows ?? [];
+  const [workflowId, setWorkflowId] = useState(workflows[0]?.id ?? null);
+  const workflow = workflows.find((w) => w.id === workflowId) ?? workflows[0] ?? null;
+  const fields = workflow?.inputs ?? pipeline.inputs;
+  const draftKey = workflow?.id ?? '';
+  // Each workflow keeps its own values: field ids such as `url` mean different things in different workflows.
+  const [edits, setEdits] = useState<Record<string, Draft>>({});
+  const draft = useMemo(() => ({ ...initialDraft(fields), ...edits[draftKey] }), [fields, edits, draftKey]);
   // A run picked or started from the keyboard swaps in at once (DESIGN.md: keyboard actions don't animate).
   const [instantSwap, setInstantSwap] = useState(false);
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const [dataOpened, setDataOpened] = useState(false);
   const show = (next: Tab) => {
     setTab(next);
+    if (next === 'data') setDataOpened(true);
     scroller.current?.scrollTo({ top: 0 });
   };
 
   const latest = runs?.[0] ?? null;
   const shown = runs?.find((run) => run.id === picked) ?? latest;
-  const active = latest && isActive(latest) ? latest : null;
+  // Runs may overlap (D12): any of them can be going, or waiting for the user.
+  const active = runs?.find(isActive) ?? null;
+  const waiting = runs?.filter((run) => run.status === 'waiting') ?? [];
+  const alsoWaiting = waiting.filter((run) => run.id !== shown?.id);
+  const needsYou = waiting.length > 0 || safety.changes.length > 0;
   // Estimates change when a run finishes or the agent changes.
   const version = `${runs?.filter((run) => !isActive(run)).length ?? 0}-${pipeline.settings.agentId}-${pipeline.steps.length}`;
   const estimates = useEstimate(pipeline.id, version);
   const broken = pipeline.problems.length > 0;
+  const hasData = (pipeline.declares.collections?.length ?? 0) > 0;
+  // Six tabs don't fit 360px at the usual padding: they tighten, and Settings becomes its icon.
+  const crowded = 4 + (hasData ? 1 : 0) + (setup.enabled ? 1 : 0) >= 5;
+  const trigger = cn('h-7', crowded && 'px-2');
   // The form starts open until the pipeline has run, or when a field has no usable default.
-  const open =
-    expanded ?? (runs !== null && (runs.length === 0 || Object.keys(validate(pipeline.inputs, draft)).length > 0));
+  const open = expanded ?? (runs !== null && (runs.length === 0 || Object.keys(validate(fields, draft)).length > 0));
 
   const started = (run: RunInfo, fromKeyboard: boolean) => {
     put(run);
     setPicked(null);
     setInstantSwap(fromKeyboard);
   };
+  const pick = (run: RunInfo, fromKeyboard: boolean) => {
+    setPicked(run.id === latest?.id ? null : run.id);
+    setInstantSwap(fromKeyboard);
+    show('run');
+  };
 
   return (
     <Tabs value={tab} onValueChange={(next) => show(next as Tab)} className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-11 shrink-0 items-center border-b border-border px-3">
-        <TabsList aria-label="Pipeline">
-          <TabsTrigger value="run" className="h-7">
+        <TabsList aria-label="Pipeline" className={cn(crowded && 'gap-0.5')}>
+          <TabsTrigger value="run" className={trigger}>
             Run
-            {latest?.status === 'waiting' && tab !== 'run' && (
+            {needsYou && tab !== 'run' && (
               <>
                 <StatusDot tone="waiting" />
                 <span className="sr-only">(waiting for you)</span>
               </>
             )}
           </TabsTrigger>
-          <TabsTrigger value="history" className="h-7">
+          <TabsTrigger value="task" className={trigger}>
+            Task
+          </TabsTrigger>
+          {hasData && (
+            <TabsTrigger value="data" className={trigger}>
+              Data
+            </TabsTrigger>
+          )}
+          <TabsTrigger value="history" className={trigger}>
             History
             {runs && runs.length > 0 && <span className="text-caption text-fg-tertiary tabular-nums">{formatCount(runs.length)}</span>}
           </TabsTrigger>
           {setup.enabled && (
-            <TabsTrigger value="setup" className="h-7">
+            <TabsTrigger value="setup" className={trigger}>
               Setup
               {pipeline.needsSetup && tab !== 'setup' && (
                 <>
@@ -100,9 +135,23 @@ export function ActionPanel({
               )}
             </TabsTrigger>
           )}
-          <TabsTrigger value="settings" className="h-7">
-            Settings
-          </TabsTrigger>
+          {crowded ? (
+            // The tooltip wraps the icon, not the tab: its trigger would overwrite the tab's own `data-state`.
+            <TabsTrigger value="settings" aria-label="Settings" className={cn(trigger, 'w-7 justify-center px-0')}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="flex size-7 items-center justify-center">
+                    <Settings2 strokeWidth={1.75} aria-hidden />
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Settings</TooltipContent>
+              </Tooltip>
+            </TabsTrigger>
+          ) : (
+            <TabsTrigger value="settings" className={trigger}>
+              Settings
+            </TabsTrigger>
+          )}
         </TabsList>
       </div>
 
@@ -110,6 +159,9 @@ export function ActionPanel({
         {/* Kept mounted on the other tabs, so R starts a run from anywhere in the panel. */}
         <TabsContent value="run" forceMount className="outline-none data-[state=inactive]:hidden">
           <div className="flex flex-col gap-6 px-4 pt-4 pb-8">
+            {safety.changes.length > 0 && (
+              <SafetyCard pipelineId={pipeline.id} changes={safety.changes} folder={pipeline.folder} onState={safety.setState} />
+            )}
             {broken ? (
               <PipelineProblems pipeline={pipeline} onPipeline={onPipeline} />
             ) : pipeline.needsSetup ? (
@@ -129,8 +181,14 @@ export function ActionPanel({
             ) : (
               <RunForm
                 pipeline={pipeline}
+                workflow={workflow}
+                onWorkflow={(id) => {
+                  setWorkflowId(id);
+                  // The next workflow's fields decide afresh whether the inputs open.
+                  setExpanded(null);
+                }}
                 draft={draft}
-                onDraft={setEdits}
+                onDraft={(next) => setEdits((current) => ({ ...current, [draftKey]: next }))}
                 onShow={() => show('run')}
                 expanded={open}
                 onExpanded={setExpanded}
@@ -153,13 +211,32 @@ export function ActionPanel({
               )
             ) : shown ? (
               <div className="flex flex-col gap-6 border-t border-border pt-5">
-                {shown !== latest && (
-                  <p className="-mb-3 flex items-center justify-between gap-3 text-caption text-fg-tertiary">
-                    An earlier run, from history.
-                    <button type="button" onClick={() => setPicked(null)} className="text-fg underline underline-offset-2">
-                      Show run {latest?.number}
-                    </button>
-                  </p>
+                {(shown !== latest || alsoWaiting.length > 0) && (
+                  <div className="-mb-3 flex flex-col gap-1">
+                    {shown !== latest && (
+                      <p className="flex items-center justify-between gap-3 text-caption text-fg-tertiary">
+                        An earlier run, from history.
+                        <button type="button" onClick={() => setPicked(null)} className="shrink-0 text-fg underline underline-offset-2">
+                          Show run {latest?.number}
+                        </button>
+                      </p>
+                    )}
+                    {alsoWaiting.length > 0 && (
+                      <p className="flex items-center justify-between gap-3 text-caption text-fg-secondary tabular-nums">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <StatusDot tone="waiting" />
+                          <span className="min-w-0 truncate">
+                            {alsoWaiting.length === 1
+                              ? `Run ${alsoWaiting[0]!.number} is waiting for you too.`
+                              : `${formatCount(alsoWaiting.length)} more runs are waiting for you.`}
+                          </span>
+                        </span>
+                        <button type="button" onClick={(event) => pick(alsoWaiting[0]!, event.detail === 0)} className="shrink-0 text-fg underline underline-offset-2">
+                          Show run {alsoWaiting[0]!.number}
+                        </button>
+                      </p>
+                    )}
+                  </div>
                 )}
                 {/* A different run fades in, so picking one from history reads as a swap, not a jump. */}
                 <div
@@ -169,7 +246,7 @@ export function ActionPanel({
                     !instantSwap && 'transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120',
                   )}
                 >
-                  <RunCard runId={shown.id} variant="panel" initial={shown} />
+                  <RunCard runId={shown.id} variant="panel" initial={shown} workflows={pipeline.workflows ?? null} />
                   <RunOutputs run={shown} folder={pipeline.folder} />
                   {!isActive(shown) && <RunFeedback run={shown} onRun={put} />}
                   {shown === latest && shown.canUndo && (
@@ -189,17 +266,28 @@ export function ActionPanel({
           </div>
         </TabsContent>
 
+        {/* Kept mounted, so a half-written instruction survives a look at another tab. */}
+        <TabsContent value="task" forceMount className="outline-none data-[state=inactive]:hidden">
+          <TaskTab
+            pipeline={pipeline}
+            active={tab === 'task'}
+            onStarted={(run, fromKeyboard) => {
+              started(run, fromKeyboard);
+              show('run');
+            }}
+          />
+        </TabsContent>
+
+        {hasData && (
+          // Mounted once opened, then kept, so the picked collection, its pages and an open row survive switching tabs.
+          <TabsContent value="data" forceMount={dataOpened || undefined} className="outline-none data-[state=inactive]:hidden">
+            <DataTab pipeline={pipeline} runs={runs} scroller={scroller} onPickRun={pick} onNewTask={() => show('task')} />
+          </TabsContent>
+        )}
+
         <TabsContent value="history" className="outline-none">
           {runs ? (
-            <RunHistory
-              runs={runs}
-              shownId={shown?.id ?? null}
-              onPick={(run, fromKeyboard) => {
-                setPicked(run.id === latest?.id ? null : run.id);
-                setInstantSwap(fromKeyboard);
-                show('run');
-              }}
-            />
+            <RunHistory runs={runs} shownId={shown?.id ?? null} workflows={pipeline.workflows ?? null} onPick={pick} />
           ) : (
             <p className="px-4 py-4 text-caption text-fg-tertiary">{error ? `Couldn't load the runs: ${error}` : 'Loading runs'}</p>
           )}

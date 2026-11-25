@@ -1,7 +1,7 @@
-import type { PipelineDetail, RunInfo, StepEstimate } from '@dashagent/types';
+import { DEFAULT_WORKFLOW, type PipelineDetail, type RunInfo, type StepEstimate, type WorkflowInfo } from '@dashagent/types';
 import { ChevronRight, Play } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { Kbd } from '@dashagent/ui';
+import { useId, useRef, useState } from 'react';
+import { formatCount, Kbd, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useInstant } from '@dashagent/ui';
 import { Notice } from '@dashagent/ui';
 import { LoadingButton } from '@dashagent/ui';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
@@ -11,15 +11,20 @@ import { cn } from '@dashagent/ui';
 import { describeRunEstimate, formatPrice } from './describe';
 import { InputsForm } from './inputs-form';
 import { summarize, toValues, validate, type Draft } from './inputs';
+import { Chips } from './run-details';
 
 const PRICES_SHOWN = 3;
 
 /**
- * The panel's primary action: the inputs (folded to one line once the pipeline has run), what the next run should
- * cost, and Run (R). One run at a time: while one is going, Run waits for it.
+ * The panel's primary action: the workflow (when the pipeline has more than one), its inputs (folded to one line once
+ * the pipeline has run), what the next run should cost, and Run (R). Runs may overlap (M5b D12): while one is going,
+ * Run stays available but turns secondary, so a waiting gate's Approve is the one primary, and its tooltip says that
+ * overlapping runs can't be undone. R only starts a run when none is going, so a stray key never overlaps one.
  */
 export function RunForm({
   pipeline,
+  workflow,
+  onWorkflow,
   draft,
   onDraft,
   expanded,
@@ -30,6 +35,9 @@ export function RunForm({
   onShow,
 }: {
   pipeline: PipelineDetail;
+  /** The chosen workflow, or null for a pipeline without workflows. */
+  workflow: WorkflowInfo | null;
+  onWorkflow: (id: string, fromKeyboard: boolean) => void;
   draft: Draft;
   onDraft: (draft: Draft) => void;
   expanded: boolean;
@@ -43,13 +51,17 @@ export function RunForm({
   const [starting, setStarting] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // After a workflow switch by pointer, its inputs fade in; from the keyboard they swap at once. Nothing fades on mount.
+  const [swap, setSwap] = useState<'none' | 'fade' | 'instant'>('none');
   const form = useRef<HTMLDivElement>(null);
-  const fields = pipeline.inputs;
+  const fields = workflow?.inputs ?? pipeline.inputs;
   const errors = validate(fields, draft);
-  const blocked = activeRun !== null;
+  const busy = activeRun !== null;
+  const workflows = pipeline.workflows ?? [];
+  const named = workflow !== null && workflow.id !== DEFAULT_WORKFLOW;
 
   const start = async (fromKeyboard: boolean) => {
-    if (starting || blocked) return;
+    if (starting) return;
     if (Object.keys(errors).length > 0) {
       setShowErrors(true);
       onExpanded(true);
@@ -60,7 +72,11 @@ export function RunForm({
     setStarting(true);
     setError(null);
     try {
-      const run = await call('runs.start', { pipelineId: pipeline.id, inputs: toValues(fields, draft) });
+      const run = await call('runs.start', {
+        pipelineId: pipeline.id,
+        inputs: toValues(fields, draft),
+        ...(named ? { workflow: workflow.id } : {}),
+      });
       setShowErrors(false);
       onExpanded(false);
       onStarted(run, fromKeyboard);
@@ -77,24 +93,49 @@ export function RunForm({
       onShow();
       void start(true);
     },
-    { enabled: !blocked && !starting },
+    { enabled: !busy && !starting },
   );
 
+  // The estimate covers the default workflow's steps (`runs.estimate` takes no workflow yet). A named workflow lists
+  // its declared prices from its steps' gates, without an agent-usage figure.
+  const free = workflow?.kind === 'free';
+  const steps = named ? workflow.steps : pipeline.steps;
   const estimate =
-    pipeline.steps.length === 0
-      ? { figure: null, basis: 'No estimate yet: the coordinator picks the steps as it goes.' }
-      : estimates === null
-        ? { figure: null, basis: 'Estimating the cost' }
-        : describeRunEstimate(estimates);
-  const prices = (estimates ?? []).flatMap((item) => {
-    const step = pipeline.steps.find((s) => s.id === item.stepId);
-    return item.price && step ? [{ id: item.stepId, label: step.gate?.label ?? step.title, price: formatPrice(item.price) }] : [];
-  });
+    free || (steps.length === 0 && !named)
+      ? { figure: null, basis: 'No estimate yet: the orchestrator picks the subagents as it goes.' }
+      : named
+        ? { figure: null, basis: 'No estimate yet for this workflow.' }
+        : estimates === null
+          ? { figure: null, basis: 'Estimating the cost' }
+          : describeRunEstimate(estimates);
+  const prices = named
+    ? steps.flatMap((step) => (step.gate?.cost ? [{ id: step.id, label: step.gate.label ?? step.title, price: formatPrice(step.gate.cost) }] : []))
+    : (estimates ?? []).flatMap((item) => {
+        const step = pipeline.steps.find((s) => s.id === item.stepId);
+        return item.price && step ? [{ id: item.stepId, label: step.gate?.label ?? step.title, price: formatPrice(item.price) }] : [];
+      });
 
   return (
     <section aria-label="New run" className="flex flex-col gap-3">
+      {workflows.length > 1 && workflow && (
+        <WorkflowPicker
+          workflows={workflows}
+          workflow={workflow}
+          disabled={starting}
+          onChange={(id, fromKeyboard) => {
+            setSwap(fromKeyboard ? 'instant' : 'fade');
+            setShowErrors(false);
+            onWorkflow(id, fromKeyboard);
+          }}
+        />
+      )}
+
       {fields.length > 0 && (
-        <div ref={form}>
+        <div
+          ref={form}
+          key={workflow?.id ?? ''}
+          className={cn(swap === 'fade' && 'transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120')}
+        >
           <button
             type="button"
             aria-expanded={expanded}
@@ -142,20 +183,22 @@ export function RunForm({
         </div>
         <Tooltip>
           <TooltipTrigger asChild>
-            {/* A disabled button gets no pointer events, so the wrapper carries the tooltip that says why. */}
-            <span className="inline-flex shrink-0" tabIndex={blocked ? 0 : undefined}>
-              <LoadingButton variant={blocked ? 'secondary' : 'primary'} loading={starting} disabled={blocked} onClick={(event) => void start(event.detail === 0)}>
-                <Play strokeWidth={1.75} aria-hidden />
-                Run
-              </LoadingButton>
-            </span>
+            <LoadingButton
+              variant={busy ? 'secondary' : 'primary'}
+              loading={starting}
+              className="shrink-0"
+              onClick={(event) => void start(event.detail === 0)}
+            >
+              <Play strokeWidth={1.75} aria-hidden />
+              Run
+            </LoadingButton>
           </TooltipTrigger>
           <TooltipContent side="bottom" align="end" className="flex max-w-64 items-center gap-2">
-            {blocked ? (
-              `Run ${activeRun.number} is still going. Run again once it ends.`
+            {busy ? (
+              `Runs alongside run ${activeRun.number}. Runs that overlap can’t be undone.`
             ) : (
               <>
-                Run the pipeline <Kbd variant="inverse">R</Kbd>
+                {named ? `Run “${workflow.title}”` : 'Run the pipeline'} <Kbd variant="inverse">R</Kbd>
               </>
             )}
           </TooltipContent>
@@ -165,4 +208,64 @@ export function RunForm({
       {error && <Notice tone="failed">Couldn't start the run: {error}</Notice>}
     </section>
   );
+}
+
+/**
+ * Which workflow Run starts: a select, because the list can be long, with each workflow's shape as its caption. Under
+ * it, what the chosen one does, and a free workflow's subagents.
+ */
+function WorkflowPicker({
+  workflows,
+  workflow,
+  disabled,
+  onChange,
+}: {
+  workflows: WorkflowInfo[];
+  workflow: WorkflowInfo;
+  disabled: boolean;
+  onChange: (id: string, fromKeyboard: boolean) => void;
+}) {
+  const id = useId();
+  const instant = useInstant();
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Label htmlFor={id}>Workflow</Label>
+      <Select value={workflow.id} disabled={disabled} onValueChange={(next) => onChange(next, instant.instant)}>
+        <SelectTrigger id={id} {...instant.trigger}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent instant={instant.instant} {...instant.content}>
+          {workflows.map((item) => (
+            <SelectItem key={item.id} value={item.id} description={shape(item)}>
+              {item.title}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {(workflow.description || workflow.kind === 'free') && (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          {workflow.description && <p className="line-clamp-3 text-caption text-fg-tertiary [overflow-wrap:anywhere]">{workflow.description}</p>}
+          {workflow.kind === 'free' && workflow.agents.length > 0 && (
+            <div className="flex min-w-0 flex-col gap-1">
+              <p className="text-caption text-fg-secondary tabular-nums">
+                The orchestrator decides who works, up to {formatCount(workflow.maxTurns ?? 20)} turns:
+              </p>
+              <Chips names={workflow.agents} />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** "3 steps", "1 step, a script", "Free, 5 subagents". */
+function shape(workflow: WorkflowInfo): string {
+  if (workflow.kind === 'free') return `Free, ${formatCount(workflow.agents.length)} ${workflow.agents.length === 1 ? 'subagent' : 'subagents'}`;
+  const count = workflow.steps.length;
+  if (count === 0) return 'No steps yet';
+  const scripts = workflow.steps.filter((step) => step.script).length;
+  const base = `${formatCount(count)} ${count === 1 ? 'step' : 'steps'}`;
+  if (scripts === 0) return base;
+  return scripts === count ? `${base}, ${count === 1 ? 'a script' : 'all scripts'}` : `${base}, ${formatCount(scripts)} ${scripts === 1 ? 'script' : 'scripts'}`;
 }

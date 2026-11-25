@@ -1,5 +1,5 @@
-import type { BuildProblem, DashboardInfo, PipelineDetail } from '@dashagent/types';
-import { Ellipsis, FolderOpen, History, Info, MessageSquare, RotateCw, Settings2, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import type { BuildProblem, DashboardInfo, PipelineDetail, RunId } from '@dashagent/types';
+import { Ellipsis, FolderOpen, History, Info, MessageSquare, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
@@ -27,23 +27,26 @@ import { useHotkey } from '@/lib/use-hotkey';
 import { isActive } from '@/pipelines/describe';
 import { PipelineProblems } from '@/pipelines/pipeline-problems';
 import { PipelineSettings } from '@/pipelines/pipeline-settings';
+import { useSafety } from '@/pipelines/safety-card';
 import { hasSetup, SetupTab, usePipelineSetup, type SetupState } from '@/pipelines/setup-tab';
 import { useRuns } from '@/pipelines/use-runs';
+import { ApprovalsSheet, pendingGates, type ApprovalFocus } from './approvals-sheet';
 import { ChangesView } from './changes-view';
 import { CreateOptions, useAgents, type CreateChoice } from './create-pipeline';
-import { DashboardFrame, type FrameError } from './dashboard-frame';
+import { DashboardFrame, type FrameError, type FrameHost } from './dashboard-frame';
 import { fixRequest, problemPlace, runtimeFixRequest } from './describe';
 import { EditBox } from './edit-box';
 import type { DashboardState } from './use-dashboard';
 
-type Panel = 'chat' | 'history' | 'settings';
+type Panel = 'approvals' | 'chat' | 'history' | 'settings';
 
-const panelTitles: Record<Panel, string> = { chat: 'Chat', history: 'History', settings: 'Settings' };
+const panelTitles: Record<Panel, string> = { approvals: 'Approvals', chat: 'Chat', history: 'History', settings: 'Settings' };
 
 /**
  * A Created pipeline: its dashboard fills the work area. The host bar above it carries the request box (Edit),
- * History, Chat and a menu (Settings, Reload, Open folder). History, Chat and Settings open in one panel on the right,
- * over the dashboard, so the frame never resizes. Build problems, a Create that fell back and the frame's own errors
+ * Approvals (M5b), History, Chat and a menu (Settings, Reload, Open folder). Approvals, History, Chat and Settings open
+ * in one panel on the right, over the dashboard, so the frame never resizes. Approvals holds what only the user's click
+ * here can decide: every pending gate across the runs, and a "Safety settings changed" card. Build problems, a Create that fell back and the frame's own errors
  * float at the bottom left, for the same reason. While setup is missing, the Setup form comes first.
  */
 export function DashboardPage({
@@ -68,7 +71,12 @@ export function DashboardPage({
   const [reloads, setReloads] = useState(0);
   const [layers, setLayers] = useState<Record<string, boolean>>({});
   const [frameError, setFrameError] = useState<(FrameError & { count: number }) | null>(null);
+  const [focus, setFocus] = useState<ApprovalFocus | null>(null);
   const editRef = useRef<HTMLInputElement>(null);
+  const { runs, put } = useRuns(pipeline.id);
+  const safety = useSafety(pipeline.id);
+  const pending = pendingGates(runs);
+  const approvals = pending.length + (safety.changes.length > 0 ? 1 : 0);
 
   const open = (next: Panel | null, fromKeyboard: boolean) => {
     setPanelInstant(fromKeyboard);
@@ -76,8 +84,21 @@ export function DashboardPage({
     if (next === 'chat') setChatOpened(true);
   };
   const toggle = (next: Panel, fromKeyboard: boolean) => open(panel === next ? null : next, fromKeyboard);
+  const toggleApprovals = (fromKeyboard: boolean) => {
+    setFocus(null);
+    toggle('approvals', fromKeyboard);
+  };
+  // The frame's `approvals.show`, or its decide on an always-ask gate: the sheet opens on that gate.
+  const host: FrameHost = {
+    runs: () => runs,
+    openApprovals: (target: { runId: RunId; stepId: string }) => {
+      setFocus({ ...target, at: Date.now() });
+      open('approvals', false);
+    },
+  };
   const layer = (name: string) => (isOpen: boolean) => setLayers((current) => (current[name] === isOpen ? current : { ...current, [name]: isOpen }));
 
+  useHotkey('a', () => toggleApprovals(true));
   useHotkey('h', () => toggle('history', true));
   useHotkey('c', () => toggle('chat', true));
   useHotkey('e', () => editRef.current?.focus());
@@ -143,6 +164,7 @@ export function DashboardPage({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
+          <ApprovalsButton count={approvals} gates={pending.length} safety={safety.changes.length > 0} active={panel === 'approvals'} onClick={toggleApprovals} />
           <PanelButton icon={History} label="History" shortcut="H" active={panel === 'history'} onClick={(kb) => toggle('history', kb)} />
           <PanelButton icon={MessageSquare} label="Chat" shortcut="C" active={panel === 'chat'} onClick={(kb) => toggle('chat', kb)} />
           <PageMenu
@@ -185,6 +207,7 @@ export function DashboardPage({
             version={`${info.buildId}-${reloads}`}
             job={job}
             title={`${pipeline.name} dashboard`}
+            host={host}
             onError={(error) => setFrameError((current) => ({ ...error, count: current?.message === error.message ? current.count + 1 : 1 }))}
           />
         ) : info.status === 'failed' ? (
@@ -211,6 +234,18 @@ export function DashboardPage({
         )}
 
         <SidePanel panel={panel} instant={panelInstant} onClose={(kb) => open(null, kb)}>
+          {panel === 'approvals' && (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <ApprovalsSheet
+                pipeline={pipeline}
+                runs={runs}
+                onRun={put}
+                focus={focus}
+                safetyChanges={safety.changes}
+                onSafety={safety.setState}
+              />
+            </div>
+          )}
           {chatOpened && (
             <div className={cn('flex min-h-0 flex-1 flex-col', panel !== 'chat' && 'hidden')}>
               <ChatThread chatId={pipeline.id} />
@@ -261,6 +296,53 @@ function PanelButton({
       </TooltipTrigger>
       <TooltipContent side="bottom" className="flex items-center gap-2">
         {active ? `Close ${label.toLowerCase()}` : `Open ${label.toLowerCase()}`} <Kbd variant="inverse">{shortcut}</Kbd>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * Approvals, with the count of what waits for the user's click: amber only when something does (DESIGN.md: colour is
+ * state). The count settles in when it first appears; the button's width change is the bar's only movement.
+ */
+function ApprovalsButton({
+  count,
+  gates,
+  safety,
+  active,
+  onClick,
+}: {
+  count: number;
+  gates: number;
+  safety: boolean;
+  active: boolean;
+  onClick: (fromKeyboard: boolean) => void;
+}) {
+  const what = [gates > 0 && (gates === 1 ? '1 gate' : `${gates} gates`), safety && 'a safety change'].filter(Boolean).join(' and ');
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={active}
+          aria-label={count > 0 ? `Approvals, ${count} waiting` : 'Approvals'}
+          className={cn(active && 'bg-bg-emphasis text-fg enabled:hover:bg-bg-emphasis')}
+          onClick={(event) => onClick(event.detail === 0)}
+        >
+          <Stamp strokeWidth={1.75} aria-hidden />
+          Approvals
+          {count > 0 && (
+            <span className="flex items-center gap-1.5 pl-0.5 text-fg tabular-nums transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120">
+              <StatusDot tone="waiting" />
+              {count}
+            </span>
+          )}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="flex items-center gap-2">
+        {count > 0 ? `${what[0]!.toUpperCase()}${what.slice(1)} ${count === 1 ? 'waits' : 'wait'} for you` : 'Nothing waits for your approval'}{' '}
+        <Kbd variant="inverse">A</Kbd>
       </TooltipContent>
     </Tooltip>
   );

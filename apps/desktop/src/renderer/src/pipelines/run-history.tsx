@@ -1,21 +1,32 @@
-import type { RunId, RunInfo } from '@dashagent/types';
+import type { RunId, RunInfo, WorkflowInfo } from '@dashagent/types';
 import { History } from 'lucide-react';
+import { useState } from 'react';
 import { formatDuration } from '@/lib/format';
-import { formatAgo, formatCount } from '@dashagent/ui';
+import { formatAgo, formatCount, Segmented } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
-import { isActive, runMark, usageParts } from './describe';
+import { groupLabels, isActive, runGroup, runMark, runTitle, startedByLabel, usageParts, type RunGroup } from './describe';
 import { StatusMark } from './status-mark';
 
-/** Every run of the pipeline, newest first. Picking one shows it in the Run tab. */
+type Filter = 'all' | RunGroup;
+
+const filterLabels: Record<Filter, string> = { all: 'All', workflow: 'Workflows', task: 'Tasks', script: 'Scripts' };
+
+/**
+ * Every run of the pipeline, newest first. Picking one shows it in the Run tab. Each row names what the run did (its
+ * workflow, task or script) and who started it; once runs of more than one kind exist, a filter narrows the list.
+ */
 export function RunHistory({
   runs,
   shownId,
+  workflows,
   onPick,
 }: {
   runs: RunInfo[];
   shownId: RunId | null;
+  workflows: WorkflowInfo[] | null;
   onPick: (run: RunInfo, fromKeyboard: boolean) => void;
 }) {
+  const [filter, setFilter] = useState<Filter>('all');
   const now = Date.now();
   if (runs.length === 0) {
     return (
@@ -26,17 +37,34 @@ export function RunHistory({
       </div>
     );
   }
+  const groups = (['workflow', 'task', 'script'] as const).filter((group) => runs.some((run) => runGroup(run) === group));
+  const active: Filter = filter !== 'all' && !groups.includes(filter) ? 'all' : filter;
+  const listed = active === 'all' ? runs : runs.filter((run) => runGroup(run) === active);
   return (
     <>
-      <p className="px-4 pt-3 pb-1 text-caption text-fg-tertiary tabular-nums">
-        {formatCount(runs.length)} {runs.length === 1 ? 'run' : 'runs'}
-      </p>
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-3 pb-1">
+        <p className="text-caption text-fg-tertiary tabular-nums">
+          {formatCount(listed.length)} {listed.length === 1 ? 'run' : 'runs'}
+          {active !== 'all' && ` of ${formatCount(runs.length)}`}
+        </p>
+        {groups.length > 1 && (
+          <Segmented
+            aria-label="Show runs"
+            value={active}
+            onValueChange={setFilter}
+            options={(['all', ...groups] as Filter[]).map((value) => ({ value, label: filterLabels[value] }))}
+            className="h-7 [&>button]:h-5"
+          />
+        )}
+      </div>
       <ul aria-label="Runs" className="px-2 pb-4">
-        {runs.map((run) => {
+        {listed.map((run) => {
           const mark = runMark(run.status);
           const cost = usageParts(run.usage)[1];
           const elapsed = (run.endedAt ?? now) - run.startedAt;
           const current = run.id === shownId;
+          const title = runTitle(run, workflows);
+          const starter = startedByLabel(run.startedBy);
           return (
             <li key={run.id}>
               <button
@@ -50,14 +78,19 @@ export function RunHistory({
               >
                 <StatusMark mark={mark} className="mt-[3px]" />
                 <span className="min-w-0 flex-1">
-                  <span className="flex min-w-0 items-baseline justify-between gap-3">
-                    <span className="text-body font-medium text-fg tabular-nums">Run {run.number}</span>
+                  <span className="flex min-w-0 items-baseline gap-2">
+                    <span className="shrink-0 text-body font-medium text-fg tabular-nums">Run {run.number}</span>
+                    <span className="min-w-0 flex-1 truncate text-body text-fg-secondary" title={title?.text}>
+                      {title && (title.group === 'script' ? <span className="font-mono text-mono">{title.text}</span> : title.text)}
+                    </span>
                     <span className="shrink-0 text-caption whitespace-nowrap text-fg-tertiary tabular-nums">
                       {[isActive(run) ? null : formatDuration(elapsed), cost].filter(Boolean).join(' · ')}
                     </span>
                   </span>
                   <span className="block truncate text-caption text-fg-tertiary">
                     <span className="text-fg-secondary">{mark.label}</span>
+                    {title && active === 'all' && ` · ${groupLabels[title.group]}`}
+                    {starter && ` · ${starter}`}
                     {` · ${formatAgo(run.startedAt, now).replace(/^on /, '')}`}
                     {run.feedback.length > 0 && ` · ${feedbackNote(run)}`}
                   </span>

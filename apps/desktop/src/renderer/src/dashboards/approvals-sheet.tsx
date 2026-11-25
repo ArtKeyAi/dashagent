@@ -1,0 +1,141 @@
+import type { GateState, PipelineDetail, RunId, RunInfo, SafetyChange, SafetyState } from '@dashagent/types';
+import { Stamp } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { cn, EmptyState, formatAgo, Notice } from '@dashagent/ui';
+import { runTitle, startedByLabel } from '@/pipelines/describe';
+import { DecidedGate, GateCard } from '@/pipelines/gate-card';
+import { SafetyCard } from '@/pipelines/safety-card';
+
+/** A gate the sheet should open on: the frame asked (`approvals.show`), or its decide was turned away. */
+export interface ApprovalFocus {
+  runId: RunId;
+  stepId: string;
+  /** When it was asked, so asking again for the same gate scrolls to it again. */
+  at: number;
+}
+
+type Item = { run: RunInfo; gate: GateState };
+const keyOf = (runId: string, stepId: string) => `${runId}:${stepId}`;
+
+/** Every gate waiting across the pipeline's runs (D12: runs may overlap), newest run first. */
+export function pendingGates(runs: RunInfo[] | null): Item[] {
+  return (runs ?? []).filter((run) => run.status === 'waiting').flatMap((run) => run.gates.filter((gate) => gate.state === 'pending').map((gate) => ({ run, gate })));
+}
+
+/**
+ * The approval sheet of a Created pipeline (M5b D11): the "Safety settings changed" card when there is one, then every
+ * pending gate across the pipeline's runs, each the run card's own gate card. A click here is the user's decision; a
+ * dashboard can't decide money, publish, send or delete gates, so its Approve opens this sheet on the gate instead.
+ * The gate it opens on comes first and is marked, but never gets keyboard focus on its buttons: the dashboard chooses
+ * when the sheet opens, and a key the user meant for the dashboard mustn't approve anything. A gate decided here folds
+ * to one line in its place, so the list doesn't jump under the pointer.
+ */
+export function ApprovalsSheet({
+  pipeline,
+  runs,
+  onRun,
+  focus,
+  safetyChanges,
+  onSafety,
+}: {
+  pipeline: PipelineDetail;
+  runs: RunInfo[] | null;
+  onRun: (run: RunInfo) => void;
+  focus: ApprovalFocus | null;
+  safetyChanges: SafetyChange[];
+  onSafety: (state: SafetyState) => void;
+}) {
+  const pending = pendingGates(runs);
+  const [settled, setSettled] = useState<Record<string, Item>>({});
+  const slots = useRef<string[]>([]);
+  const [marked, setMarked] = useState<string | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const now = Date.now();
+
+  // Display order: the focused gate first, then the order gates arrived in; a decided gate keeps its slot.
+  const byKey = new Map<string, Item>();
+  for (const item of Object.values(settled)) byKey.set(keyOf(item.run.id, item.gate.stepId), item);
+  for (const item of pending) byKey.set(keyOf(item.run.id, item.gate.stepId), item);
+  const focusKey = focus ? keyOf(focus.runId, focus.stepId) : null;
+  let order = slots.current.filter((key) => byKey.has(key));
+  for (const item of pending) {
+    const key = keyOf(item.run.id, item.gate.stepId);
+    if (!order.includes(key)) order.push(key);
+  }
+  if (focusKey && order.includes(focusKey)) order = [focusKey, ...order.filter((key) => key !== focusKey)];
+  slots.current = order;
+
+  // The gate asked about was answered elsewhere (or its run ended) before the sheet opened: say so. One decided here
+  // folds in place instead.
+  const missing = focusKey !== null && runs !== null && !byKey.has(focusKey);
+
+  useEffect(() => {
+    if (!focus) return;
+    const key = keyOf(focus.runId, focus.stepId);
+    setMarked(key);
+    const target = list.current?.querySelector<HTMLElement>(`[data-gate="${CSS.escape(key)}"]`);
+    // Scroll the sheet only: scrollIntoView would also move the window's own layout.
+    const scroller = list.current?.parentElement;
+    if (target && scroller) scroller.scrollTop += target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16;
+    // The card's group takes focus, not its Approve button.
+    target?.focus({ preventScroll: true });
+  }, [focus]);
+
+  const decided = (item: Item, next: RunInfo) => {
+    const gate = next.gates.find((g) => g.stepId === item.gate.stepId) ?? item.gate;
+    setSettled((current) => ({ ...current, [keyOf(item.run.id, item.gate.stepId)]: { run: next, gate } }));
+    setMarked(null);
+    onRun(next);
+  };
+
+  const empty = order.length === 0 && safetyChanges.length === 0;
+  // The gate the dashboard asked about leads, above the safety card, so the sheet opens on it without scrolling. It
+  // stays there while the sheet is open (not tied to the mark), so nothing moves under the pointer.
+  const leading = focusKey !== null && order[0] === focusKey;
+  const safetyCard = safetyChanges.length > 0 && (
+    <SafetyCard pipelineId={pipeline.id} changes={safetyChanges} folder={pipeline.folder} onState={onSafety} />
+  );
+
+  return (
+    <div ref={list} className="flex flex-col gap-4 px-4 pt-4 pb-8" onPointerDown={() => setMarked(null)}>
+      {missing && <Notice>That approval was already answered, or its run ended.</Notice>}
+      {!leading && safetyCard}
+      {empty ? (
+        <EmptyState icon={Stamp} title="Nothing waits for you" className="px-2">
+          Gates that need your click show here, from every run of this pipeline. The dashboard’s approve buttons open this sheet.
+        </EmptyState>
+      ) : (
+        order.map((key, index) => {
+          const item = byKey.get(key)!;
+          const live = pending.find((p) => keyOf(p.run.id, p.gate.stepId) === key);
+          const title = runTitle(item.run, pipeline.workflows);
+          const starter = startedByLabel(item.run.startedBy);
+          const step = item.run.steps.find((s) => s.id === item.gate.stepId);
+          return (
+            <Fragment key={key}>
+              <div
+                data-gate={key}
+                tabIndex={-1}
+                aria-label={`Run ${item.run.number}`}
+                className={cn('flex min-w-0 flex-col gap-1.5 rounded-md', marked === key ? 'outline-2 outline-offset-2 outline-focus' : 'outline-none')}
+              >
+                <p className="flex min-w-0 items-baseline gap-1.5 text-caption text-fg-tertiary">
+                  <span className="shrink-0 font-medium text-fg-secondary tabular-nums">Run {item.run.number}</span>
+                  <span className="min-w-0 truncate" title={title?.text}>
+                    {[title?.text, starter && `started ${starter}`, formatAgo(item.run.startedAt, now)].filter(Boolean).join(' · ')}
+                  </span>
+                </p>
+                {live ? (
+                  <GateCard run={live.run} gate={live.gate} stepTitle={step?.title ?? live.gate.stepId} onDecided={(next) => decided(live, next)} />
+                ) : (
+                  <DecidedGate gate={item.gate} now={now} />
+                )}
+              </div>
+              {leading && index === 0 && safetyCard}
+            </Fragment>
+          );
+        })
+      )}
+    </div>
+  );
+}

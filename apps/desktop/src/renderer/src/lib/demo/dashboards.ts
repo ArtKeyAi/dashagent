@@ -1,6 +1,7 @@
 import type {
   AgentId,
   BuildProblem,
+  CollectionInfo,
   ChangedPath,
   DashboardInfo,
   DashboardPipeline,
@@ -279,6 +280,9 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
           parameters: dash.fields,
           keys: p.declares.keys.map((key) => key.name),
           scripts: ['scripts/fetch-open-rates.py'],
+          ...(p.workflows ? { workflows: p.workflows } : {}),
+          agents: p.agents,
+          collections: await ask<CollectionInfo[]>('records.collections'),
         };
         return shaped;
       }
@@ -286,16 +290,34 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
         const runs = await ask<RunInfo[]>('runs.list');
         return runs.slice(0, typeof params['limit'] === 'number' ? params['limit'] : 50);
       }
+      // A frame's runs say they came from the dashboard (M5b `startedBy`).
       case 'runs.start':
-        return ask('runs.start', { inputs: params['inputs'] });
+        return ask('runs.start', { inputs: params['inputs'], workflow: params['workflow'], record: params['record'], startedBy: 'dashboard' });
+      case 'runs.task':
+        return ask('runs.task', { ...params, startedBy: 'dashboard' });
+      case 'records.collections':
+      case 'records.list':
+      case 'records.get':
+      case 'records.upsert':
+      case 'records.delete':
+      case 'records.history':
+        return ask(method, params);
+      case 'approvals.show':
+        throw new Error('approvals.show is answered by the app, not the orchestrator.');
       case 'runs.estimate':
         return ask('runs.estimate');
       case 'runs.undo':
         return ask('runs.undo');
+      case 'runs.decide': {
+        // D11, as the orchestrator does it: a dashboard can't decide money, publish, send or delete gates.
+        const run = (await context.request('runs.get', { runId: params['runId'] })) as RunInfo;
+        const gate = run.gates.find((g) => g.stepId === params['stepId']);
+        if (gate && gate.spec.kind !== 'approval') throw new Error('A dashboard can’t approve this. Approve it in the app’s approval sheet.');
+        return context.request(method, params);
+      }
       case 'runs.get':
       case 'runs.stop':
       case 'runs.resume':
-      case 'runs.decide':
       case 'runs.answer':
       case 'runs.feedback':
         return context.request(method, params);
