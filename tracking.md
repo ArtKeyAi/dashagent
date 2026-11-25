@@ -4,13 +4,31 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** M5 ("Create pipeline": dashboard and self-improvement) started 2026-11-25. Plan: `docs/milestones/M5.md`.
-- **Assumed in the M5 plan; say if any is wrong:**
-  - setup values stay as M4 built them;
-  - settings stay out of the dashboard SDK;
-  - the schedules hook comes with M6's scheduler;
-  - dashboards reach files only inside their pipeline folder, and load code only from their own `dashboard/` folder;
-  - edit jobs can't run commands in M5.
+- **Milestone:** M5 is done (2026-11-26). Next is **M5b** ("Flexible runs, scripts and tracked data"), added overnight by the orchestrator for you to confirm (`build-plan.md`), then M6. M5's hand-over for M5b is at the end of `docs/milestones/M5.md`.
+- **Open from M5, for you:**
+  - **Confirm or change the overnight decisions** (see Decisions):
+    - M5b itself;
+    - `netFetch` key headers only to declared hosts;
+    - scripts get every declared key;
+    - one run at a time.
+  - **Re-confirm the accepted risks** your corrections opened (see Accepted risks):
+    - a dashboard can approve its own gates;
+    - it can change what runs without asking;
+    - it can send files out;
+    - it can obtain key values in an encoded form.
+  - **Assumed in M5's plan:**
+    - setup values stay as M4 built them;
+    - settings stay out of the dashboard SDK;
+    - the schedules hook comes with M6;
+    - dashboards reach files only inside their pipeline folder and load code only from their own `dashboard/`;
+    - edit jobs can't run commands.
+  - **The dashboard tier is standard,** after the test; strong's extra pages crashed, because the build check doesn't type-check (an M5b follow-up).
+  - **Leftovers from M5:**
+    - test data in `C:\Users\Yossuf\dashagent-m5-test\`;
+    - about 30 empty folders in `~/.claude/projects`;
+    - 3 chat transcripts from the done-check.
+
+    The installed app is now the M5 build (`3cd25cf`); its default data folder wasn't used.
 - **Open for you:**
   - **Check the import tier pick:** imports now default to the strong tier (Opus on Claude Code, $0.14–0.59 per import, notional on a plan). In the comparison it was the only tier that found every sample's keys, gates and paid actions on the first try. Fast (Haiku, about $0.01) did nearly as well on 2 of 3 samples. Keep strong, or go cheaper.
   - **Leftovers from M4:**
@@ -552,3 +570,21 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - **No shell for edit and import sessions on Claude Code** (`9b2ff67`). Claude Code runs read-only shell commands without asking, which bypassed the deny policy. M4's import session had the same gap.
   - **The Created pipeline page, Create, the dashboard frame and main's guards** (`e9b084c`). The spike's 112 hostile attempts were all blocked or harmless against the real code.
 - **Corrected in Accepted risks:** dashboard code *can* obtain key values, through a script or agent task it writes, or by declaring its own host. A scrub of plain values is being added. Closing it fully needs your call.
+- **The first real end-to-end pass, in the dev app:** an agent-made dashboard rendered, and a whole run went through it with no chat. Fixed on the way:
+  - render errors were muted to "Script error.";
+  - one bridge subscription per listener;
+  - plain progress lines;
+  - `pipeline.yaml`'s formatting kept;
+  - "Ask the agent to fix it" on render errors.
+- **Tier test** (6 Creates on two pipelines): **standard** is the default for Create and dashboard changes. It was fastest, clean, and proposed the fullest parameters at about $0.08. Strong was the only tier that added pages, and they crashed on real data, because the build check doesn't type-check (for M5b). Parameter saves stay on fast.
+- **Key scrub** (`e8f50b3`): plain key values are replaced in everything a dashboard frame gets.
+- **Done-check on the installed build** (this PC, fresh folders, launched from Explorer, driven over the DevTools protocol): every item passes. Details are in `docs/milestones/M5.md`.
+  - **Create:** one click on standard took 11 s and cost $0.08, and the page turned into the dashboard.
+  - **Dashboard only:** a run, an approval in the frame, outputs, History, a parameter save, and Ask the agent.
+  - **A change and undo:** an Edit-box page was added and undone, hash-exact.
+  - **The hostile pipeline:** 22 probes blocked, and its fake key never reached the frame.
+  - **Chat only:** a Create, a page and an undo on the Goose import.
+  - **Other agents:** Codex, OpenCode and Antigravity each built a dashboard.
+  - **Clean up:** config hashes unchanged, no agent history from edit jobs, no orphans after a quit mid-Create.
+- **Found by the hostile probe and fixed** (`3cd25cf`, a gap since M3): checkpoints followed junctions, so a junction inside a pipeline folder could pull an outside file into the checkpoint history. Links are now excluded, and the affected items were rerun on the final build.
+- **M5 done.** About 48 prompts (budget about 80). 288 tests pass. The final installed build is `3cd25cf`.
