@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+minimumReleaseAgeExclude:
+  - '@types/react@19.3.1'
+  - electron@45.5.0
+  - lucide-react@1.79.0
+allowBuilds:
+  # Only used by electron-builder's Squirrel target, which we don't build.
+  electron-winstaller: false

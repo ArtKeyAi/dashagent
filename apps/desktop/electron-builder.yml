@@ -1,0 +1,48 @@
+appId: app.dashagent.desktop
+productName: Dashagent
+copyright: Copyright © 2026 ArtKey AI
+extraMetadata:
+  name: dashagent
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+extraResources:
+  - from: ../orchestrator/dist
+    to: orchestrator
+    filter:
+      - "**/*"
+npmRebuild: false
+publish: null
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: ${productName}-Setup-${version}-${arch}.${ext}
+
+mac:
+  target:
+    - target: dmg
+      arch: [arm64]
+  # Unsigned until M7: an ad-hoc signature keeps the arm64 app launchable.
+  identity: "-"
+  hardenedRuntime: false
+  category: public.app-category.developer-tools
+dmg:
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  category: Development
+  executableName: dashagent
+  maintainer: ArtKey AI
+  artifactName: ${productName}-${version}-${arch}.${ext}

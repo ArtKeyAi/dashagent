@@ -166,3 +166,21 @@ After M0 (2026-11-25):
   - **Interview:** licences, repo, CI and signing (see Decisions).
   - **Plan written** (`docs/milestones/M1.md`): seven tasks in three waves. The packaging slice is proven on Windows before the UI, CI and tests fan out.
   - **Toolchain re-check:** Electron 45.5.0 is now the latest stable. The rest is unchanged since 2026-11-24.
+- **Task 1 done:** `DESIGN.md` written with the `impeccable` skill.
+  - **Your answers:** comfortable density (14px text, 36px rows) and an integrated title bar.
+  - **The signature move:** colour appears only for status.
+- **Task 2 done: the packaging slice works on Windows.**
+  - **Layout:**
+    - `packages/types` holds the typed API (zod contracts, envelopes, RPC client and dispatcher);
+    - `apps/orchestrator` is bundled by Vite into one `index.mjs`;
+    - `apps/desktop` holds Electron main, preload and renderer.
+  - **Orchestrator:** it runs as an Electron utility process on Electron's Node 24.22.3.
+  - **Installed check:** the NSIS installer (122 MB, unsigned) installs per-user to `%LOCALAPPDATA%\Programs\dashagent`.
+    - The window shows the orchestrator running, with its PID and Node version.
+    - A clean quit leaves no app processes.
+    - Force-killing only the main process ends the orchestrator within 5 seconds.
+  - **Toolchain findings:**
+    - TypeScript 7.0.2 (the Go compiler) type-checks everything.
+    - Electron 45 has no postinstall any more, so the root `postinstall` runs `install-electron`.
+    - pnpm 12 blocked electron-winstaller's build script. It's only used for Squirrel builds, so it stays off.
+    - pnpm 12 also added three packages younger than a day to `minimumReleaseAgeExclude`.

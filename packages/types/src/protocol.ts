@@ -1,0 +1,45 @@
+import { z } from 'zod';
+
+/** The message envelopes shared by every channel: renderer to main, main to orchestrator. */
+
+export const RequestMessage = z.object({
+  type: z.literal('request'),
+  id: z.number().int().nonnegative(),
+  method: z.string().min(1),
+  params: z.unknown(),
+});
+export type RequestMessage = z.infer<typeof RequestMessage>;
+
+export const ErrorCode = z.enum([
+  'invalid_message',
+  'unknown_method',
+  'invalid_params',
+  'invalid_result',
+  'handler_failed',
+  'timeout',
+  'unavailable',
+]);
+export type ErrorCode = z.infer<typeof ErrorCode>;
+
+const ResponseId = z.number().int().nonnegative();
+
+export const ResponseMessage = z.union([
+  z.object({ type: z.literal('response'), id: ResponseId, ok: z.literal(true), result: z.unknown() }),
+  z.object({
+    type: z.literal('response'),
+    id: ResponseId,
+    ok: z.literal(false),
+    error: z.object({ code: ErrorCode, message: z.string() }),
+  }),
+]);
+export type ResponseMessage = z.infer<typeof ResponseMessage>;
+
+export class RpcError extends Error {
+  readonly code: ErrorCode;
+
+  constructor(code: ErrorCode, message: string) {
+    super(message);
+    this.name = 'RpcError';
+    this.code = code;
+  }
+}

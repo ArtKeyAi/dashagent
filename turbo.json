@@ -1,0 +1,24 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", "out/**"]
+    },
+    "@dashagent/desktop#build": {
+      "dependsOn": ["^build", "@dashagent/orchestrator#build"],
+      "outputs": ["out/**"]
+    },
+    "typecheck": {},
+    "test": {},
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "@dashagent/desktop#dev": {
+      "dependsOn": ["@dashagent/orchestrator#build"],
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

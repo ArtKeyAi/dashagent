@@ -1,0 +1,36 @@
+{
+  "name": "@dashagent/desktop",
+  "productName": "Dashagent",
+  "version": "0.1.0",
+  "description": "Import agent workflows as pipelines and run them on your own agents.",
+  "author": "ArtKey AI",
+  "license": "Apache-2.0",
+  "private": true,
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/renderer/tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "@dashagent/types": "workspace:*",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.1",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "lucide-react": "1.79.0",
+    "radix-ui": "1.8.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.3.8"
+  }
+}

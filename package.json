@@ -1,0 +1,25 @@
+{
+  "name": "dashagent",
+  "private": true,
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "postinstall": "pnpm --filter @dashagent/desktop exec install-electron",
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "dist:win": "turbo run build && pnpm --filter @dashagent/desktop run dist --win",
+    "dist:mac": "turbo run build && pnpm --filter @dashagent/desktop run dist --mac",
+    "dist:linux": "turbo run build && pnpm --filter @dashagent/desktop run dist --linux"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "turbo": "2.11.13",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

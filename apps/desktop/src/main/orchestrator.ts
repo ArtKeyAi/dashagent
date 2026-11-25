@@ -1,0 +1,127 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  createRpcClient,
+  orchestratorApi,
+  RpcError,
+  type OrchestratorApi,
+  type OrchestratorStatus,
+  type RpcClient,
+} from '@dashagent/types';
+import { app, utilityProcess, type UtilityProcess } from 'electron';
+
+const STOP_TIMEOUT_MS = 2_000;
+const REQUEST_TIMEOUT_MS = 5_000;
+
+function entryPath(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'orchestrator', 'index.mjs')
+    : join(app.getAppPath(), '..', 'orchestrator', 'dist', 'index.mjs');
+}
+
+function forwardOutput(stream: NodeJS.ReadableStream | null, log: (line: string) => void): void {
+  stream?.on('data', (chunk: Buffer) => {
+    for (const line of chunk.toString().split(/\r?\n/)) if (line) log(line);
+  });
+}
+
+/** Starts, stops and talks to the orchestrator, which runs as an Electron utility process. */
+export function createOrchestrator(onStatus: (status: OrchestratorStatus) => void) {
+  let child: UtilityProcess | null = null;
+  let client: RpcClient<OrchestratorApi> | null = null;
+  let status: OrchestratorStatus = { state: 'stopped', info: null, error: null, since: Date.now() };
+
+  function setStatus(next: Omit<OrchestratorStatus, 'since'>): void {
+    status = { ...next, since: Date.now() };
+    onStatus(status);
+  }
+
+  async function start(): Promise<OrchestratorStatus> {
+    if (child) return status;
+
+    const path = entryPath();
+    if (!existsSync(path)) {
+      setStatus({ state: 'failed', info: null, error: `Orchestrator not found at ${path}.` });
+      return status;
+    }
+
+    setStatus({ state: 'starting', info: null, error: null });
+    const proc = utilityProcess.fork(path, [], {
+      serviceName: 'Dashagent Orchestrator',
+      stdio: 'pipe',
+    });
+    const rpc = createRpcClient(orchestratorApi, (message) => proc.postMessage(message), {
+      timeoutMs: REQUEST_TIMEOUT_MS,
+    });
+    child = proc;
+    client = rpc;
+
+    forwardOutput(proc.stdout, (line) => console.log(line));
+    forwardOutput(proc.stderr, (line) => console.error(line));
+    proc.on('message', (message: unknown) => {
+      if (!rpc.receive(message)) console.warn('[main] Unexpected message from the orchestrator.');
+    });
+    proc.on('exit', (code) => {
+      rpc.failAll(new RpcError('unavailable', 'The orchestrator stopped.'));
+      if (child !== proc) return;
+      const expected = status.state === 'stopping' || code === 0;
+      child = null;
+      client = null;
+      setStatus(
+        expected
+          ? { state: 'stopped', info: null, error: null }
+          : { state: 'failed', info: null, error: `The orchestrator exited with code ${code}.` },
+      );
+    });
+
+    try {
+      const info = await rpc.request('system.info', {});
+      if (child === proc) setStatus({ state: 'running', info, error: null });
+    } catch (error) {
+      if (child === proc) {
+        setStatus({ state: 'failed', info: null, error: (error as Error).message });
+        proc.kill();
+      }
+    }
+    return status;
+  }
+
+  /** Asks the orchestrator to shut down, and kills it if it hasn't exited after two seconds. */
+  async function stop(): Promise<OrchestratorStatus> {
+    const proc = child;
+    if (!proc) return status;
+
+    setStatus({ state: 'stopping', info: status.info, error: null });
+    const exited = new Promise<void>((resolve) => proc.once('exit', () => resolve()));
+    client?.request('system.shutdown', {}, { timeoutMs: STOP_TIMEOUT_MS }).catch(() => {});
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = await Promise.race([
+      exited.then(() => false),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(true), STOP_TIMEOUT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+    if (timedOut) {
+      console.warn('[main] The orchestrator did not exit in time; killing it.');
+      proc.kill();
+      await exited;
+    }
+    return status;
+  }
+
+  async function restart(): Promise<OrchestratorStatus> {
+    await stop();
+    return start();
+  }
+
+  return {
+    start,
+    stop,
+    restart,
+    getStatus: () => status,
+  };
+}
+
+export type Orchestrator = ReturnType<typeof createOrchestrator>;
