@@ -289,4 +289,9 @@ After M0 (2026-11-25):
   - Auto on Haiku 4.5 is refused before anything is sent.
   - **Mode finding for build-plan 2.2:** Manual asks for both a file write and `echo hi > file`; Accept edits and Auto ask for neither. Claude's Accept edits also lets shell writes inside the folder run.
   - **Follow-up running:** MCP key values move from the command line (visible in the process list) to the child's environment.
+- **Claude follow-up done (`1f1aede`):** MCP key values now reach Claude Code through its environment, not the command line. **Open for M3:** within one Claude session, every stdio MCP server can read the other servers' keys.
+- **Task 7 done (Codex adapter, `621ebe9`):** 23 unit tests on scrubbed fixtures. The live contract passed 9 of 10 checks in one run (11 prompts). The file-change check then passed alone once it waited for the edit card instead of the first card.
+  - Checks covered: streaming, resume, allow, deny, interrupt, the three modes (Manual asks for the edit and the command, Accept edits for the command only, Auto for nothing), `setMode` from the next turn, and the fake key (fails fast; sign-in, `auth.json` and `~/.codex/sessions` unchanged).
+  - `config.toml` never changed. The 10 test threads were deleted.
+  - **Still to fix:** each test from the Agents page leaves one Codex thread in `~/.codex/sessions` (and Claude a transcript). Test sessions should not persist.
 
