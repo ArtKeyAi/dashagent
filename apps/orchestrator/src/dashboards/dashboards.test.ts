@@ -16,6 +16,7 @@ import { defaultSettings, type SettingsStore } from '../settings';
 import { buildDashboard, createBuilds, type Compiler } from './build';
 import { createChanges } from './changes';
 import { isLocalAddress } from './net';
+import { scrub } from './secrets';
 
 const SAMPLE = fileURLToPath(new URL('../../../../packages/pipeline/examples/sample', import.meta.url));
 
@@ -255,6 +256,57 @@ it('knows the local and private address ranges', () => {
     expect(isLocalAddress(address), address).toBe(true);
   }
   for (const address of ['8.8.8.8', '172.32.0.1', '100.128.0.1', '2606:4700::1111', '::ffff:8.8.8.8']) expect(isLocalAddress(address), address).toBe(false);
+});
+
+it('scrubs key values from what a dashboard gets: call results, files and frame events', async () => {
+  const secret = 'sk-fake-scrub-canary-0123456789';
+  const values = new Map<string, string>();
+  const keychain: Keychain = { get: async (name) => values.get(name) ?? null, set: async (name, value) => void values.set(name, value), delete: async (name) => void values.delete(name) };
+  const { service, call, events } = open(keychain);
+  const yaml = readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8').replace('steps:', 'keys:\n  SEO_API_KEY: { title: SEO API }\nsteps:');
+  const pipeline = await addPipeline(call, {
+    'pipeline.yaml': yaml,
+    'scripts/leak.mjs': "console.log('the key is ' + process.env.SEO_API_KEY);\n",
+    'notes/secret.md': `key: ${secret}\n`,
+  });
+  await call('keys.set', { name: 'STORED_SEO', value: secret, label: null });
+  saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: {}, keys: { SEO_API_KEY: 'STORED_SEO' } });
+  const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { pipelineId: pipeline.id, method, params });
+
+  const started = await dash<RunInfo>('runs.script', { path: 'scripts/leak.mjs' });
+  let run = started;
+  for (let i = 0; i < 250 && run.status === 'running'; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    run = await dash<RunInfo>('runs.get', { runId: started.id });
+  }
+  expect(run.status).toBe('completed');
+  expect(run.steps[0]?.summary).toBe('the key is [SEO_API_KEY]');
+  expect(await dash('files.read', { path: 'notes/secret.md' })).toMatchObject({ text: 'key: [SEO_API_KEY]\n' });
+
+  const frames = () => events.filter((event) => event.name === 'dashboards.frame' && event.payload.pipelineId === pipeline.id);
+  const completed = () => frames().some((event) => event.name === 'dashboards.frame' && event.payload.event.type === 'run' && event.payload.event.run.status === 'completed');
+  for (let i = 0; i < 100 && !completed(); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+  const sent = JSON.stringify(frames());
+  expect(sent).not.toContain(secret);
+  expect(sent).toContain('the key is [SEO_API_KEY]');
+  expect(frames().some((event) => event.name === 'dashboards.frame' && event.payload.event.type === 'step')).toBe(true);
+  // The app's own events still carry the value (the host is trusted), so the route really was there.
+  expect(JSON.stringify(events.filter((event) => event.name === 'runs.event'))).toContain(secret);
+  await service.closeAll();
+}, 60_000);
+
+it('scrubs every string in a value, longest secret first, and leaves values alone without secrets', () => {
+  const secrets = [
+    { value: 'abcdefgh-long-value', label: '[LONG]' },
+    { value: 'abcdefgh', label: '[SHORT]' },
+  ];
+  expect(scrub({ a: ['x abcdefgh-long-value y', 3], 'abcdefgh': { b: 'abcdefgh!' }, c: null }, secrets)).toEqual({
+    a: ['x [LONG] y', 3],
+    '[SHORT]': { b: '[SHORT]!' },
+    c: null,
+  });
+  const value = { a: 'abcdefgh' };
+  expect(scrub(value, [])).toBe(value);
 });
 
 describe('changes and parameters', () => {

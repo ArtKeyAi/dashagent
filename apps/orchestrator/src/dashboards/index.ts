@@ -7,9 +7,10 @@ import { createBuilds, type Builds, type Compiler } from './build';
 import { dashboardCall } from './call';
 import { createChanges, type NewChange } from './changes';
 import { createEdits } from './edits';
-import { forwardFrameEvents, sendFrame } from './events';
+import { createFrames } from './events';
 import { existingPath } from './files';
 import { readParameters } from './parameters';
+import { createSecrets } from './secrets';
 
 /** Dashboards, parameters, changes (M5 task 5) and the edit jobs that make changes (task 6, `edits/`). */
 
@@ -64,6 +65,8 @@ export function createDashboardService(
   });
 
   const detail = (pipelineId: string) => context.call('pipelines.get', { pipelineId });
+  const secrets = createSecrets(context);
+  const frames = createFrames(context, secrets);
 
   function emitPipelines(): void {
     context
@@ -74,8 +77,8 @@ export function createDashboardService(
 
   /** After a change or its undo: the dashboard fetches again, rebuilds, and the app sees the pipeline anew. */
   function changed(pipelineId: string, folder: string): void {
-    sendFrame(context, pipelineId, { type: 'changed', what: 'changes' });
-    sendFrame(context, pipelineId, { type: 'changed', what: 'parameters' });
+    frames.send(pipelineId, { type: 'changed', what: 'changes' });
+    frames.send(pipelineId, { type: 'changed', what: 'parameters' });
     void builds.refresh(pipelineId, folder);
     emitPipelines();
   }
@@ -97,7 +100,7 @@ export function createDashboardService(
     builds,
     jobs,
     jobChanged(pipelineId) {
-      sendFrame(context, pipelineId, { type: 'job', job: jobs.get(pipelineId) ?? null });
+      frames.send(pipelineId, { type: 'job', job: jobs.get(pipelineId) ?? null });
       builds.emitInfo(pipelineId);
     },
     editing: new Set(),
@@ -107,7 +110,7 @@ export function createDashboardService(
 
   // Dashboards in use rebuild when their pipeline changes (a chat agent may have edited dashboard/).
   const inUse = new Set<string>();
-  const off = forwardFrameEvents(context, (pipelines) => {
+  const off = frames.forward((pipelines) => {
     for (const pipeline of pipelines) if (inUse.has(pipeline.id)) void builds.refresh(pipeline.id, pipeline.folder);
   });
 
@@ -134,7 +137,15 @@ export function createDashboardService(
       return { path: existingPath((await detail(pipelineId)).folder, path) };
     },
     'dashboards.call': (request) =>
-      dashboardCall({ context, decide: options.runs.decide, filesChanged: (pipelineId) => sendFrame(context, pipelineId, { type: 'changed', what: 'files' }) }, request),
+      dashboardCall(
+        {
+          context,
+          decide: options.runs.decide,
+          secrets: (pipelineId) => secrets.forPipeline(pipelineId),
+          filesChanged: (pipelineId) => frames.send(pipelineId, { type: 'changed', what: 'files' }),
+        },
+        request,
+      ),
     async 'pipelines.parameters'({ pipelineId }) {
       const pipeline = await detail(pipelineId);
       return readParameters(pipeline.folder, pipeline.declares.parameters);

@@ -9,6 +9,7 @@ import { declaredKeyValues } from '../runs/keys';
 import { listScripts } from '../runs/script';
 import { deleteFile, forDashboard, listFiles, readText, writeText } from './files';
 import { netFetch } from './net';
+import { scrub, type Secrets } from './secrets';
 
 /**
  * `dashboards.call` (M5 "The message path"): a frame's SDK call, checked with `checkCall` against its pipeline, run on
@@ -51,6 +52,8 @@ export interface CallDeps {
   context: ServiceContext;
   /** The runs' own gate decision, which records that a dashboard decided. */
   decide: DecideGate;
+  /** The key values to scrub from what goes back to the frame. */
+  secrets(pipelineId: string): Promise<Secrets>;
   /** A file the dashboard wrote or deleted: its frame lists files again. */
   filesChanged(pipelineId: string): void;
 }
@@ -72,8 +75,13 @@ export async function dashboardCall(deps: CallDeps, request: { pipelineId: strin
     { method: request.method, params: request.params },
   );
   if (!checked.ok) throw new Error(checked.reason);
-  const result = await run(deps, detail, scripts, checked);
-  return dashboardSdk[checked.method].result.parse(result);
+  // Everything that goes back to the frame, results and errors alike, is scrubbed of key values.
+  const secrets = await deps.secrets(pipelineId);
+  try {
+    return scrub(dashboardSdk[checked.method].result.parse(await run(deps, detail, scripts, checked)), secrets);
+  } catch (error) {
+    throw new Error(scrub((error as Error).message, secrets));
+  }
 }
 
 async function run(deps: CallDeps, detail: PipelineDetail, scripts: string[], checked: Extract<CheckedCall, { ok: true }>): Promise<unknown> {
