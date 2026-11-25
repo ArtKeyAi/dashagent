@@ -83,7 +83,8 @@ export async function readSource(root: string, detection: Detection, options: Re
   }
 
   await scanCode(bag);
-  for (const secret of options.copy?.secretsRemoved ?? []) addKey(bag, secret.name, secret.path);
+  // A removed secret becomes a key only where a reference is passed at run time (MCP env and headers, which the MCP
+  // reader declares). Elsewhere (tests, docs, scripts) it's listed on the review as removed, never as a required key.
   for (const name of await exampleKeyNames(bag)) addKey(bag, name.name, name.file, { required: false });
   for (const text of detection.notes) note(bag, text);
 

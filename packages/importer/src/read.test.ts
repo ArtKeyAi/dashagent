@@ -76,3 +76,15 @@ it('imports a coordinator pipeline with no agents and no steps as it is', async 
   expect(result.review.runner).toBe('coordinator');
   expect(result.review.steps).toEqual([]);
 });
+
+describe('removed secrets', () => {
+  it("are listed, but don't become keys when they sit in code or tests rather than in a run-time config", async () => {
+    const token = ['ghp', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'].join('_');
+    const { summary, copy } = await importFiles({
+      'AGENTS.md': '# Reviewer\n',
+      'test/fixtures.ts': `export const sampleToken = '${token}';\n`,
+    });
+    expect(copy.secretsRemoved.map((secret) => secret.path)).toEqual(['test/fixtures.ts']);
+    expect(summary.keys).toEqual([]);
+  });
+});
