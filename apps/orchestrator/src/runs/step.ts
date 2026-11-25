@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentSession, Detection, McpLaunch } from '@dashagent/agents';
-import { gateCheck, parseResultLine, stepPrompt, stepVersion, type Pipeline, type PipelineStep, type RunRecord, type StepResult } from '@dashagent/pipeline';
+import { gateCheck, parseResultLine, readAppFiles, stepPrompt, stepVersion, type Pipeline, type PipelineStep, type RunRecord, type StepResult } from '@dashagent/pipeline';
 import type { AgentEvent, AgentId, PipelineDeclares } from '@dashagent/types';
 import { pipelineLaunch } from '../pipelines/launch';
 import { readSetup, type SetupFile } from '../pipelines/setup';
@@ -113,6 +113,7 @@ export async function runStep(
         fields: pipeline.inputs,
         extra,
         setup: setup.values,
+        appFiles: readAppFiles(item.folder),
         earlier: record.plan.slice(0, at === -1 ? record.plan.length : at).flatMap((planned) => {
           const result = done.get(planned.id);
           return result ? [{ id: planned.id, ok: result.ok, summary: result.summary, outputs: result.outputs }] : [];

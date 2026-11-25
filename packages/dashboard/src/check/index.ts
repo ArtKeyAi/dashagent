@@ -1,2 +1,3 @@
-// checkCall: a dashboard SDK call checked against the pipeline (node side, used by the orchestrator). M5 task 5.
-export {};
+// checkCall: a dashboard SDK call checked against its pipeline (Node side, used by the orchestrator). M5 task 5.
+export { checkCall, type CallFacts, type CheckedCall, type SdkMethodName } from './call';
+export { GENERATED_PATHS, globProblem, globRegExp, pathProblem, type PathUse } from './paths';

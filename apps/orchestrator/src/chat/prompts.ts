@@ -1,9 +1,12 @@
-import { setupSection, skillsSection } from '@dashagent/pipeline';
+import { appFileSections, NO_APP_FILES, readAppFiles, setupSection, skillsSection } from '@dashagent/pipeline';
 import type { InputValues, PipelineDetail } from '@dashagent/types';
 
 /** What the chat tells its agent besides the user's words. */
 
-/** The first prompt of a fresh session starts with this; a pipeline's chat also gets its skills and setup. It isn't stored as the user's text. */
+/**
+ * The first prompt of a fresh session starts with this; a pipeline's chat also gets its learned rules and preferences
+ * (`rules.md`, `preferences.md`, read now), skills and setup. It isn't stored as the user's text.
+ */
 export function preamble(pipeline: Pick<PipelineDetail, 'id' | 'name' | 'folder' | 'declares'> | null, setup: InputValues = {}): string {
   const where = pipeline
     ? `You are the chat of the pipeline "${pipeline.name}" (id ${pipeline.id}) inside Dashagent, a desktop app that runs pipelines on the user's own agents. Your working folder is the pipeline's folder: ${pipeline.folder}`
@@ -19,7 +22,10 @@ export function preamble(pipeline: Pick<PipelineDetail, 'id' | 'name' | 'folder'
     '- Keep replies short.',
   ];
   const declares = pipeline?.declares;
-  const sections = declares ? [skillsSection(declares.skills), setupSection(declares.setup, setup)] : [];
+  const appFiles = pipeline ? readAppFiles(pipeline.folder) : NO_APP_FILES;
+  const sections = declares
+    ? [...appFileSections(appFiles, declares.parameters), skillsSection(declares.skills), setupSection(declares.setup, setup)]
+    : [];
   return [lines.join('\n'), ...sections.filter((section): section is string => section !== null)].join('\n\n');
 }
 

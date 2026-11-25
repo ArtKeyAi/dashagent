@@ -30,7 +30,9 @@ export type PipelineMethods =
   | 'runs.decide'
   | 'runs.feedback'
   | 'runs.undo'
-  | 'runs.estimate';
+  | 'runs.estimate'
+  | 'runs.task'
+  | 'runs.script';
 
 const samePath = (a: string, b: string) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
 

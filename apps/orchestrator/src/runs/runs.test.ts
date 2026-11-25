@@ -341,3 +341,97 @@ describe('runs, steps mode', () => {
     await service.closeAll();
   }, 60_000);
 });
+
+describe('one-step runs (M5)', () => {
+  function source(files: Record<string, string>): string {
+    const dir = join(base, 'source');
+    for (const [path, text] of Object.entries({ ...readSample(), ...files })) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+    return dir;
+  }
+  function readSample(): Record<string, string> {
+    const files: Record<string, string> = {};
+    for (const [path] of Object.entries(hashes(SAMPLE))) files[path] = readFileSync(join(SAMPLE, path), 'utf8');
+    return files;
+  }
+
+  it('runs a Node script with the keys and bin/ on PATH, logs it, and keeps it as a run you can undo', async () => {
+    const report = [
+      "import { mkdirSync, writeFileSync } from 'node:fs';",
+      "mkdirSync('data', { recursive: true });",
+      "const seen = { key: process.env.CANARY_KEY === 'canary-value-1234', bin: (process.env.PATH ?? '').split(process.platform === 'win32' ? ';' : ':')[0].endsWith('bin'), args: process.argv.slice(2) };",
+      "writeFileSync('data/report.json', JSON.stringify(seen));",
+      "console.error('a warning');",
+      "console.log('checked 3 links');",
+      "console.log('all good: ' + process.argv.slice(2).join(' '));",
+      '',
+    ].join('\n');
+    const yaml = readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8').replace('steps:', 'keys:\n  CANARY_KEY: { title: Canary }\nsteps:');
+    const values = new Map<string, string>([['TEST_CANARY', 'canary-value-1234']]);
+    const keychain: Keychain = { get: async (name) => values.get(name) ?? null, set: async () => {}, delete: async () => {} };
+    const { service, call, until } = open({ prompts: [], hang: new Set() }, keychain);
+    const pipeline = await call<PipelineDetail>('pipelines.add', {
+      path: source({ 'pipeline.yaml': yaml, 'scripts/report.mjs': report, 'bin/tool.txt': 'x', 'scripts/wait.mjs': "import { writeFileSync } from 'node:fs';\nwriteFileSync('pid.txt', String(process.pid));\nsetInterval(() => {}, 1000);\n" }),
+    });
+    await call('keys.set', { name: 'TEST_CANARY', value: 'canary-value-1234', label: null });
+    saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: {}, keys: { CANARY_KEY: 'TEST_CANARY' } });
+
+    await expect(call('runs.script', { pipelineId: pipeline.id, path: 'agents/ideas.md' })).rejects.toThrow("isn't under scripts/ or bin/");
+    await expect(call('runs.script', { pipelineId: pipeline.id, path: 'scripts/../agents/ideas.md' })).rejects.toThrow('. or .. parts');
+
+    const started = await call<RunInfo>('runs.script', { pipelineId: pipeline.id, path: 'scripts/report.mjs', args: ['--fast', 'a b'] });
+    expect(started).toMatchObject({ kind: 'script', steps: [{ id: 'script', title: 'scripts/report.mjs' }] });
+    const done = await until(started.id, (run) => run.canUndo);
+    expect(done.status, done.error ?? '').toBe('completed');
+    expect(done.steps[0]).toMatchObject({ status: 'done', summary: 'all good: --fast a b' });
+    expect(done.outputs).toMatchObject([{ path: 'data/report.json', change: 'added', declared: false }]);
+    expect(JSON.parse(readFileSync(join(pipeline.folder, 'data', 'report.json'), 'utf8'))).toEqual({ key: true, bin: true, args: ['--fast', 'a b'] });
+    const log = readFileSync(join(base, 'data', 'runs', pipeline.id, started.id, 'script.log'), 'utf8');
+    expect(log).toContain('checked 3 links');
+    expect(log).toContain('a warning');
+
+    await call('runs.undo', { pipelineId: pipeline.id });
+    expect(existsSync(join(pipeline.folder, 'data', 'report.json'))).toBe(false);
+
+    // Stop ends the script's process.
+    const waiting = await call<RunInfo>('runs.script', { pipelineId: pipeline.id, path: 'scripts/wait.mjs' });
+    for (let i = 0; i < 250 && !existsSync(join(pipeline.folder, 'pid.txt')); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+    const pid = Number(readFileSync(join(pipeline.folder, 'pid.txt'), 'utf8'));
+    const stopped = await call<RunInfo>('runs.stop', { runId: waiting.id });
+    expect(stopped.status).toBe('stopped');
+    let alive = true;
+    for (let i = 0; i < 100 && alive; i++) {
+      try {
+        process.kill(pid, 0);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      } catch {
+        alive = false;
+      }
+    }
+    expect(alive).toBe(false);
+    await service.closeAll();
+  }, 60_000);
+
+  it('runs a task on the pipeline agent with the whole context and the tier asked for', async () => {
+    const script: Script = { prompts: [], hang: new Set(), sessions: [] };
+    const { service, call, until } = open(script);
+    const pipeline = await call<PipelineDetail>('pipelines.add', {
+      path: source({ 'rules.md': '- Keep notes under 100 words.\n', 'preferences.md': '---\n---\nFriendly tone.\n' }),
+    });
+    const started = await call<RunInfo>('runs.task', { pipelineId: pipeline.id, title: 'Find topics', prompt: 'List three topics.', tier: 'fast' });
+    const done = await until(started.id, (run) => run.canUndo);
+    expect(done).toMatchObject({ kind: 'task', status: 'completed', gates: [], steps: [{ id: 'task', title: 'Find topics', status: 'done' }] });
+    const { options, text } = script.sessions![0]!;
+    expect(options.model).toBe('small');
+    expect(options.persist).toBe(false);
+    expect(text).toContain('## Pipeline rules');
+    expect(text).toContain('- Keep notes under 100 words.');
+    expect(text).toContain('Friendly tone.');
+    expect(text).toContain('## Your task: Find topics\n\nList three topics.');
+    // The pipeline's steps never ran.
+    expect(script.prompts).toEqual(['?']);
+    await service.closeAll();
+  }, 60_000);
+});

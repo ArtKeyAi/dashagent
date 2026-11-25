@@ -6,8 +6,10 @@ import {
   PermissionMode,
   PipelineId,
   RunId,
+  RunKind,
   RunnerKind,
   RunStatus,
+  Tier,
   Usage,
 } from '@dashagent/types';
 import { z } from 'zod';
@@ -48,10 +50,27 @@ export const GateRecord = z.object({
 });
 export type GateRecord = z.infer<typeof GateRecord>;
 
+/** A one-off agent task (M5): its one step, `task`, runs this prompt with the pipeline's context. */
+export const TaskSpec = z.object({ title: z.string(), prompt: z.string(), tier: Tier });
+export type TaskSpec = z.infer<typeof TaskSpec>;
+
+/** A script run (M5): its one step, `script`, runs this file with no agent. */
+export const ScriptSpec = z.object({ path: z.string(), args: z.array(z.string()) });
+export type ScriptSpec = z.infer<typeof ScriptSpec>;
+
+/** The step id of a one-step run, by kind. */
+export const ONE_STEP_ID = { task: 'task', script: 'script' } as const;
+
 export const RunRecord = z.object({
   version: z.literal(1),
   id: RunId,
   pipelineId: PipelineId,
+  /** A run of the pipeline's steps, a one-off agent task or a script (M5). Records from before M5 are pipeline runs. */
+  kind: RunKind.default('pipeline'),
+  /** Set for a task run. */
+  task: TaskSpec.optional(),
+  /** Set for a script run. */
+  script: ScriptSpec.optional(),
   number: z.number().int().positive(),
   status: RunStatus,
   runner: RunnerKind,

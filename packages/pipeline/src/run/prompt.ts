@@ -1,5 +1,8 @@
 import type { InputField, InputValue, InputValues, SkillInfo } from '@dashagent/types';
 import type { AgentFile, Pipeline, PipelineStep } from '../load';
+import { appFileSections, type AppFiles } from './app-files';
+
+export * from './app-files';
 
 /**
  * The prompts the runner sends. They carry the pipeline's rules, the instructions, the inputs and the earlier
@@ -38,13 +41,16 @@ export function stepPrompt(options: {
   extra?: string | null;
   /** The pipeline's setup answers. */
   setup?: InputValues;
+  /** `rules.md` and `preferences.md` (M5). */
+  appFiles?: AppFiles;
 }): string {
-  const { pipeline, runner, step, agent, position, inputs, fields, earlier, extra, setup = {} } = options;
+  const { pipeline, runner, step, agent, position, inputs, fields, earlier, extra, setup = {}, appFiles } = options;
   const where = position ? `step ${position.index} of ${position.total}, "${step.id}"` : `the step "${step.id}"`;
   const sections = [
     `You are running ${where} of the pipeline "${pipeline.name}". Work only inside the current folder.`,
   ];
   if (pipeline.rules && !rulesAreCoordinator(pipeline, runner)) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
+  sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
   sections.push(`## Your instructions\n\n${agent.body}`);
   if (extra?.trim()) sections.push(`## From the coordinator\n\n${extra.trim()}`);
   sections.push(...pipelineSections(pipeline, setup));
@@ -63,8 +69,10 @@ export function coordinatorPrompt(options: {
   done: EarlierStep[];
   /** The pipeline's setup answers. */
   setup?: InputValues;
+  /** `rules.md` and `preferences.md` (M5). */
+  appFiles?: AppFiles;
 }): string {
-  const { pipeline, inputs, fields, done, setup = {} } = options;
+  const { pipeline, inputs, fields, done, setup = {}, appFiles } = options;
   const lead = pipeline.coordinator ? pipeline.agents.find((agent) => agent.name === pipeline.coordinator) : null;
   const sections = [`You coordinate the pipeline "${pipeline.name}". Work only inside the current folder.`];
   if (lead) {
@@ -73,6 +81,7 @@ export function coordinatorPrompt(options: {
   } else if (pipeline.rules) {
     sections.push(`## Your instructions\n\n${pipeline.rules.trim()}`);
   }
+  sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
 
   const stepAgents = pipeline.agents.filter((agent) => agent.name !== pipeline.coordinator);
   sections.push(
@@ -100,6 +109,26 @@ export function coordinatorPrompt(options: {
     sections.push(`## Already done in this run\n\n${formatEarlier(done)}\n\nDon't run these steps again.`);
   }
   sections.push(`## Finish\n\n${FINISH.replace('what you did', 'what the run produced')}`);
+  return sections.join('\n\n');
+}
+
+/**
+ * A one-off task (M5 `runs.task`): the pipeline's whole context (`AGENTS.md`, learned rules, preferences, skills,
+ * setup), then the task. Pure, so a later task run by a coordinator can reuse it.
+ */
+export function taskPrompt(options: {
+  pipeline: Pipeline;
+  task: { title: string; prompt: string };
+  setup?: InputValues;
+  appFiles?: AppFiles;
+}): string {
+  const { pipeline, task, setup = {}, appFiles } = options;
+  const sections = [`You are doing a one-off task for the pipeline "${pipeline.name}". Work only inside the current folder.`];
+  if (pipeline.rules) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
+  sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
+  sections.push(...pipelineSections(pipeline, setup));
+  sections.push(`## Your task: ${task.title.trim()}\n\n${task.prompt.trim()}`);
+  sections.push(`## Finish\n\n${FINISH.replace("couldn't do the step", "couldn't do the task")}`);
   return sections.join('\n\n');
 }
 

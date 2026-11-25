@@ -9,7 +9,7 @@ import type { z } from 'zod';
  * one is reported in the log and skipped.
  */
 
-const runDir = (dataDir: string, pipelineId: string, runId: string) => join(dataDir, 'runs', pipelineId, runId);
+export const runDir = (dataDir: string, pipelineId: string, runId: string) => join(dataDir, 'runs', pipelineId, runId);
 const resultFile = (dataDir: string, pipelineId: string, runId: string, stepId: string) =>
   join(runDir(dataDir, pipelineId, runId), 'steps', `${stepId}.json`);
 
@@ -71,12 +71,17 @@ export function removeResult(dataDir: string, pipelineId: string, runId: string,
   rmSync(resultFile(dataDir, pipelineId, runId, stepId), { force: true });
 }
 
+/** The step version of a task's or a script's one step (M5). Estimates don't learn from them. */
+export const oneStepVersion = (kind: 'task' | 'script') => `one-step:${kind}`;
+
 /** Every ok step in the history, removed pipelines included: what estimates learn from. */
 export function readSamples(dataDir: string): UsageSample[] {
   const root = join(dataDir, 'runs');
   return subfolders(root).flatMap((pipelineId) =>
     subfolders(join(root, pipelineId)).flatMap((runId) =>
-      [...readResults(dataDir, pipelineId, runId).values()].filter((result) => result.ok).map((result) => sample(pipelineId, result)),
+      [...readResults(dataDir, pipelineId, runId).values()]
+        .filter((result) => result.ok && !result.stepVersion.startsWith('one-step:'))
+        .map((result) => sample(pipelineId, result)),
     ),
   );
 }

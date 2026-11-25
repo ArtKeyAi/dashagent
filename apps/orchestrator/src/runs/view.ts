@@ -90,18 +90,24 @@ export function createRunView({
           requests: state.requests.map(({ request }) => request),
         }
       : null;
-    const declared = record.plan.flatMap((step) =>
-      record.runner === 'steps'
-        ? (pipeline?.steps.find((candidate) => candidate.id === step.id)?.outputs ?? [])
-        : (done.get(step.id)?.outputs ?? []),
-    );
+    // A task or a script declares no outputs; it lists the files it changed.
+    const declared =
+      record.kind !== 'pipeline'
+        ? []
+        : record.plan.flatMap((step) =>
+            record.runner === 'steps'
+              ? (pipeline?.steps.find((candidate) => candidate.id === step.id)?.outputs ?? [])
+              : (done.get(step.id)?.outputs ?? []),
+          );
+    const title = (agent: string) =>
+      record.task?.title ?? record.script?.path ?? pipeline?.agents.find((candidate) => candidate.name === agent)?.description ?? agent;
     const changed = item ? await changedFiles(record, checkpointsOf(context.dataDir, item)) : [];
     const folder = item?.folder ?? null;
 
     return {
       id: record.id,
       pipelineId: record.pipelineId,
-      kind: 'pipeline',
+      kind: record.kind,
       number: record.number,
       status: runStatus(record, view),
       runner: record.runner,
@@ -110,7 +116,7 @@ export function createRunView({
       inputs: record.inputs,
       startedAt: record.startedAt,
       endedAt: record.endedAt,
-      steps: runSteps(record, done, view, (agent) => pipeline?.agents.find((candidate) => candidate.name === agent)?.description ?? agent),
+      steps: runSteps(record, done, view, title),
       gates: record.gates.map((gate) => ({ ...gate, estimate: estimateFor(pipeline, record.pipelineId, gate.stepId, record.agentId) })),
       requests: view?.requests ?? [],
       usage: sumUsage(done.values()),

@@ -1,4 +1,4 @@
-import { coordinatorPrompt, firstMissing, loadPipeline, type GateRecord, type Pipeline, type RunRecord } from '@dashagent/pipeline';
+import { coordinatorPrompt, firstMissing, loadPipeline, readAppFiles, type GateRecord, type Pipeline, type RunRecord } from '@dashagent/pipeline';
 import { allowBridgeTools, isBridgeTool } from '../bridge';
 import type { Checkpoints } from '../pipelines/checkpoints';
 import { readSetup } from '../pipelines/setup';
@@ -6,11 +6,12 @@ import type { PipelineEntry } from '../pipelines/store';
 import { coordinatorTools } from './coordinator';
 import { waitForGate } from './gates';
 import { checkpointsOf, detectionOf, newLive, problemText, tierModel, type Live, type RunKit } from './kit';
+import { driveScript, driveTask } from './one-step';
 import { runSession, runStep, turnError } from './step';
 
 /** The run loop: steps mode runs the plan in order; coordinator mode runs one coordinator that runs the steps. */
 
-type RunOutcome = 'stopped' | 'rejected' | { ok: boolean; error: string | null };
+export type RunOutcome = 'stopped' | 'rejected' | { ok: boolean; error: string | null };
 
 /** Starts the loop for a run, unless it's already live. */
 export function launch(kit: RunKit, record: RunRecord, prepare?: (checkpoints: Checkpoints) => Promise<void>): void {
@@ -37,8 +38,15 @@ async function drive(kit: RunKit, record: RunRecord, state: Live, prepare?: (che
   if (!loaded.ok) return kit.finish(record, 'failed', problemText(loaded.problems));
   const pipeline = loaded.pipeline;
 
+  // A task or a script is one step of its own; the pipeline's steps never run in it.
   const outcome =
-    record.runner === 'steps' ? await driveSteps(kit, record, state, pipeline, item) : await driveCoordinator(kit, record, state, pipeline, item);
+    record.kind === 'task'
+      ? await driveTask(kit, record, state, pipeline, item)
+      : record.kind === 'script'
+        ? await driveScript(kit, record, state, pipeline, item)
+        : record.runner === 'steps'
+          ? await driveSteps(kit, record, state, pipeline, item)
+          : await driveCoordinator(kit, record, state, pipeline, item);
   if (outcome === 'stopped') {
     // On shutdown the record stays as it is: a gate wait survives, a running step becomes "stopped" at startup.
     if (!state.closing) kit.finish(record, 'stopped', null);
@@ -118,6 +126,7 @@ async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, pip
         inputs: record.inputs,
         fields: pipeline.inputs,
         setup: setup.values,
+        appFiles: readAppFiles(item.folder),
         done: record.plan.flatMap((planned) => {
           const result = kit.history.resultsOf(record).get(planned.id);
           return result?.ok ? [{ id: planned.id, ok: true, summary: result.summary, outputs: result.outputs }] : [];

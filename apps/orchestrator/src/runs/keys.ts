@@ -1,0 +1,24 @@
+import type { PipelineDeclares } from '@dashagent/types';
+import type { Keychain } from '../keychain';
+import { boundKey, type SetupFile } from '../pipelines/setup';
+
+/**
+ * The values of a pipeline's declared keys, each read from the keychain key it's bound to, by declared name. For
+ * scripts and `net.fetch` (M5), which get every declared key; agents get theirs through `pipelineLaunch`. `problems`
+ * names the required keys that aren't set up, never a value.
+ */
+export async function declaredKeyValues(
+  declares: Pick<PipelineDeclares, 'keys'>,
+  setup: SetupFile,
+  keychain: Keychain,
+): Promise<{ values: Record<string, string>; problems: string[] }> {
+  const values: Record<string, string> = {};
+  const problems: string[] = [];
+  for (const key of declares.keys) {
+    const bound = boundKey(setup, key.name);
+    const value = bound ? await keychain.get(bound) : null;
+    if (value !== null) values[key.name] = value;
+    else if (key.required) problems.push(bound ? `The key ${key.name} uses ${bound}, which isn't in the keychain.` : `The key ${key.name} isn't set up.`);
+  }
+  return { values, problems };
+}

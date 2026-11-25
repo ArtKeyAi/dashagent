@@ -6,6 +6,7 @@ import {
   type MethodName,
   type OrchestratorApi,
   type PermissionMode,
+  type PipelineChange,
   type PipelineDetail,
 } from '@dashagent/types';
 import { z } from 'zod';
@@ -53,6 +54,18 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   { method: 'runs.feedback', description: 'Saves the user\'s feedback on a run (approve, reject or comment).' },
   { method: 'runs.undo', description: "Undoes a pipeline's last run: its changes to the folder are reverted. The user confirms it in the chat first." },
   { method: 'runs.estimate', description: 'The expected cost of each step of the next run.' },
+  {
+    method: 'runs.task',
+    description:
+      "Runs a one-off task the user asked for as a fresh agent in the pipeline's folder, with the pipeline's whole context (AGENTS.md, rules.md, preferences.md, skills, setup, keys, MCP servers): a run with one step, kept in history and undoable. tier: fast, standard (the default) or strong.",
+  },
+  {
+    method: 'runs.script',
+    description: "Runs a script from the pipeline's scripts/ or bin/ folder (path relative to the folder, args as a list; no shell) with the pipeline's keys: a run with one step, kept in history and undoable.",
+  },
+  { method: 'pipelines.parameters', description: "Reads a pipeline's parameters: the fields from pipeline.yaml and their values from preferences.md." },
+  { method: 'pipelines.changes', description: "Lists the app's edits to a pipeline (Create, dashboard changes, parameter saves), newest first, with which one can be undone." },
+  { method: 'pipelines.undoChange', description: "Undoes a pipeline's latest change that isn't undone yet. The user confirms it in the chat first." },
   { method: 'activity.list', description: 'Lists the agents working right now (steps, coordinators, chats, tests).' },
   {
     method: 'imports.start',
@@ -113,6 +126,14 @@ export async function confirmFor(method: Method, params: unknown, call: Call): P
       return { title: `Remove the pipeline ${await pipelineName(call, String(values['pipelineId']))}`, detail: 'It leaves the app; its folder stays on disk.' };
     case 'runs.undo':
       return { title: `Undo the last run of ${await pipelineName(call, String(values['pipelineId']))}`, detail: "The run's changes to the pipeline's folder are reverted." };
+    case 'pipelines.undoChange': {
+      const changes = (await call('pipelines.changes', { pipelineId: values['pipelineId'] }).catch(() => [])) as PipelineChange[];
+      const next = changes.find((change) => change.canUndo);
+      return {
+        title: `Undo the last change to ${await pipelineName(call, String(values['pipelineId']))}`,
+        detail: next ? `${next.summary} (${next.files.length} ${next.files.length === 1 ? 'file' : 'files'})` : null,
+      };
+    }
     // Anything that runs a program or sends a stored key somewhere waits for the user: a chat agent could be talked into
     // adding a server that runs any command, or that sends a key to any URL, and then starting it.
     case 'mcp.add': {
@@ -281,7 +302,7 @@ export function chatTools(hooks: ChatToolHooks): BridgeTool[] {
       return CONFIRM_REPLY;
     }
     const result = await hooks.call(method, params);
-    if (method === 'runs.start') hooks.runStarted((result as { id: string }).id);
+    if (method === 'runs.start' || method === 'runs.task' || method === 'runs.script') hooks.runStarted((result as { id: string }).id);
     if (method === 'imports.start' || method === 'imports.update') return waitForImport(hooks.call, result as ImportInfo, hooks.importWaitMs ?? IMPORT_WAIT_MS);
     return forChat(method, result);
   });

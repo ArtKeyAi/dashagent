@@ -1,5 +1,5 @@
-import { checkInputs, defaultRunner, loadPipeline, runFlags, type RunRecord } from '@dashagent/pipeline';
-import type { AgentId, FeedbackVerdict, InputValues, RequestAnswer, RunInfo, StepEstimate } from '@dashagent/types';
+import { checkInputs, defaultRunner, loadPipeline, ONE_STEP_ID, runFlags, type Pipeline, type RunRecord } from '@dashagent/pipeline';
+import type { AgentId, FeedbackVerdict, InputValues, RequestAnswer, RunInfo, StepEstimate, Tier } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import { UndoConflictError } from '../pipelines/checkpoints';
 import { missingSetup, readSetup } from '../pipelines/setup';
@@ -9,6 +9,7 @@ import { createHistory } from './history';
 import { checkpointsOf, detectionOf, problemText, type Live, type RunKit } from './kit';
 import { createLocks } from './locks';
 import { launch } from './loop';
+import { scriptCommand, scriptEnv, scriptFile } from './script';
 import { createRunView } from './view';
 
 export { problemText } from './kit';
@@ -69,21 +70,21 @@ export function createRuns({ context, entry, pipelineIds, onStateChange, now = D
     return record.status === 'running' || record.status === 'waiting' || live.has(record.id);
   }
 
-  async function start({ pipelineId, inputs }: { pipelineId: string; inputs: InputValues }): Promise<RunInfo> {
-    const item = entry(pipelineId);
+  async function loadRunnable(item: PipelineEntry): Promise<Pipeline> {
     const loaded = await loadPipeline(item.folder);
     if (!loaded.ok) throw new Error(`This pipeline can't run: ${problemText(loaded.problems)}`);
-    const pipeline = loaded.pipeline;
-    const runner = item.settings.runner ?? defaultRunner(pipeline);
-    if (runner === 'steps' && pipeline.steps.length === 0) throw new Error('This pipeline has no steps. Run it with a coordinator.');
     const stored = context.settings.get().keys.map((key) => key.name);
-    const missing = missingSetup(pipeline.declares, readSetup(dataDir, pipelineId), stored);
+    const missing = missingSetup(loaded.pipeline.declares, readSetup(dataDir, item.id), stored);
     if (missing.length > 0) throw new Error(`Finish the pipeline's setup first: ${missing.join(', ')}.`);
-    const checked = checkInputs(pipeline.inputs, inputs);
-    if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
-    const agentId = await pickAgent(item);
+    return loaded.pipeline;
+  }
 
-    // No await from here until the record exists, so two starts can't both pass the check.
+  /**
+   * Creates the run's record and starts its loop. Synchronous, so two starts can't both pass the check: a pipeline
+   * runs one run at a time (pipeline run, task or script), because each run gets one checkpoint commit.
+   */
+  function begin(item: PipelineEntry, fields: Pick<RunRecord, 'kind' | 'runner' | 'agentId' | 'inputs' | 'plan' | 'task' | 'script'>): RunRecord {
+    const pipelineId = item.id;
     const runs = history.runsOf(pipelineId);
     const busy = [...runs.values()].find(isActive);
     if (busy) throw new Error(`Run ${busy.number} is still ${busy.status === 'waiting' ? 'waiting' : 'running'}. Stop it first.`);
@@ -95,18 +96,15 @@ export function createRuns({ context, entry, pipelineIds, onStateChange, now = D
       pipelineId,
       number: (previous?.number ?? 0) + 1,
       status: 'running',
-      runner,
-      agentId,
       mode: item.settings.mode,
       alwaysAsk: item.settings.alwaysAsk,
-      inputs: checked.values,
       startedAt: now(),
       endedAt: null,
-      plan: runner === 'steps' ? pipeline.steps.map((step) => ({ id: step.id, agent: step.agent })) : [],
       gates: [],
       feedback: [],
       checkpoints: { before: null, run: null, undo: null },
       error: null,
+      ...fields,
     };
     runs.set(record.id, record);
     saveRun(dataDir, record);
@@ -122,6 +120,60 @@ export function createRuns({ context, entry, pipelineIds, onStateChange, now = D
       changed(record);
     });
     onStateChange();
+    return record;
+  }
+
+  async function start({ pipelineId, inputs }: { pipelineId: string; inputs: InputValues }): Promise<RunInfo> {
+    const item = entry(pipelineId);
+    const pipeline = await loadRunnable(item);
+    const runner = item.settings.runner ?? defaultRunner(pipeline);
+    if (runner === 'steps' && pipeline.steps.length === 0) throw new Error('This pipeline has no steps. Run it with a coordinator.');
+    const checked = checkInputs(pipeline.inputs, inputs);
+    if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
+    const agentId = await pickAgent(item);
+    const plan = runner === 'steps' ? pipeline.steps.map((step) => ({ id: step.id, agent: step.agent })) : [];
+    const record = begin(item, { kind: 'pipeline', runner, agentId, inputs: checked.values, plan });
+    return info(record, pipeline);
+  }
+
+  /** A one-off agent task with the pipeline's whole context, on its agent and mode: a run with one step (M5). */
+  async function task(params: { pipelineId: string; title: string; prompt: string; tier?: Tier }): Promise<RunInfo> {
+    const item = entry(params.pipelineId);
+    const pipeline = await loadRunnable(item);
+    const agentId = await pickAgent(item);
+    const stepId = ONE_STEP_ID.task;
+    const record = begin(item, {
+      kind: 'task',
+      runner: 'steps',
+      agentId,
+      inputs: {},
+      plan: [{ id: stepId, agent: stepId }],
+      task: { title: params.title.trim(), prompt: params.prompt, tier: params.tier ?? 'standard' },
+      script: undefined,
+    });
+    return info(record, pipeline);
+  }
+
+  /** Runs a file under `scripts/` or `bin/` with the pipeline's keys and no agent: a run with one step (M5). */
+  async function script(params: { pipelineId: string; path: string; args?: string[] }): Promise<RunInfo> {
+    const item = entry(params.pipelineId);
+    const pipeline = await loadRunnable(item);
+    const file = scriptFile(item.folder, params.path);
+    const args = params.args ?? [];
+    // Refuses what the interpreter can't take (a batch file's unsafe arguments, a missing Python) before the run exists.
+    scriptCommand(file, args, scriptEnv({ folder: item.folder, keys: {}, hasBin: pipeline.declares.hasBin }));
+    // No agent runs, so none has to be signed in. The record still names one: the pipeline's, else the default.
+    const agentId = item.settings.agentId ?? registry.defaultAgent() ?? 'claude';
+    const stepId = ONE_STEP_ID.script;
+    const record = begin(item, {
+      kind: 'script',
+      runner: 'steps',
+      agentId,
+      inputs: {},
+      plan: [{ id: stepId, agent: stepId }],
+      task: undefined,
+      script: { path: params.path, args },
+    });
     return info(record, pipeline);
   }
 
@@ -262,6 +314,8 @@ export function createRuns({ context, entry, pipelineIds, onStateChange, now = D
       'runs.feedback': feedback,
       'runs.undo': undo,
       'runs.estimate': estimate,
+      'runs.task': task,
+      'runs.script': script,
     },
     /** Ends every agent the runs started, for shutdown. Records stay as they are; startup labels them. */
     async closeAll(): Promise<void> {
