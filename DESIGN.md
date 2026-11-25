@@ -385,6 +385,21 @@ Centred in the work area, at most 400px wide:
 
 No illustrations.
 
+### Pipeline page and chat (added in M3)
+- **Layout:**
+  - A pipeline opens as its chat in the middle with a 360px action panel on the right, separated by a 1px `border`.
+  - The top bar shows an icon-only back button (Escape), the pipeline's name and its mode.
+- **The action panel** has tabs: Run, History, Settings. While a run waits for the user, the Run tab's label carries the waiting dot.
+- **Choices in settings** are full-width option rows with a check at the end (the pattern of the question card), not radio circles.
+- **Switch:** a square thumb (only status dots are round), with the inverse fill when on. Used for on/off settings and toggle inputs.
+- **Gate cards** follow the permission card: the waiting dot, the label, the declared price (or "No price declared") and the estimate with its basis. Approve is the primary action and Reject sits beside it. Once decided, a gate folds to one line under its step. When the same gate shows in the chat and in the panel, Approve is primary in both.
+- **A run's error** is a neutral notice: the run's dot and the step's dot already carry the red (the One Red Thing Rule).
+- **Chat composer:**
+  - Focus shows as a 1px `focus`-coloured border instead of the 2px ring, because the composer is focused nearly all the time.
+  - Send is inverse only while there's text, so on a pipeline page it can sit beside the panel's Run.
+- **An empty state's primary button** may show its key inside it (`Kbd variant="inherit"`).
+- **Durations** use the compact form from `formatDuration` ("40s", "3m 12s").
+
 ### Browser surfaces
 These are part of the design, not leftovers:
 - text selection uses `selection`;
