@@ -14,7 +14,9 @@ export type DashboardMethods =
   | 'pipelines.parameters'
   | 'pipelines.setParameters'
   | 'pipelines.changes'
-  | 'pipelines.undoChange';
+  | 'pipelines.undoChange'
+  | 'runs.task'
+  | 'runs.script';
 
 export function createDashboardService(_context: ServiceContext): HandlerGroup<DashboardMethods> & { closeAll(): Promise<void> } {
   return {
@@ -29,6 +31,8 @@ export function createDashboardService(_context: ServiceContext): HandlerGroup<D
     'pipelines.setParameters': () => notBuilt('pipelines.setParameters'),
     'pipelines.changes': () => notBuilt('pipelines.changes'),
     'pipelines.undoChange': () => notBuilt('pipelines.undoChange'),
+    'runs.task': () => notBuilt('runs.task'),
+    'runs.script': () => notBuilt('runs.script'),
     async closeAll() {},
   };
 }

@@ -6,11 +6,11 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 - **Milestone:** M5 ("Create pipeline": dashboard and self-improvement) started 2026-11-25. Plan: `docs/milestones/M5.md`.
 - **Assumed in the M5 plan; say if any is wrong:**
-  - setup stays as M4 built it, and parameter saves don't rewrite it;
-  - a parameter save can't change what a pipeline declares (gates, keys, domains, paid actions, MCP, hooks, scripts);
-  - dashboards get no network in M5;
+  - setup values stay as M4 built them;
   - settings stay out of the dashboard SDK;
-  - the schedules hook comes with M6's scheduler.
+  - the schedules hook comes with M6's scheduler;
+  - dashboards reach files only inside their pipeline folder, and load code only from their own `dashboard/` folder;
+  - edit jobs can't run commands in M5.
 - **Open for you:**
   - **Check the import tier pick:** imports now default to the strong tier (Opus on Claude Code, $0.14–0.59 per import, notional on a plan). In the comparison it was the only tier that found every sample's keys, gates and paid actions on the first try. Fast (Haiku, about $0.01) did nearly as well on 2 of 3 samples. Keep strong, or go cheaper.
   - **Leftovers from M4:**
@@ -49,6 +49,14 @@ From the M5 interview (2026-11-25):
 - **Saving parameters starts an agent that may update any instruction file that needs it.** This moves "parameters rewrite the instructions" from M6 into M5. Each save is one change you can undo.
 - **Any message from a dashboard may approve gates and answer step cards.** No click check. **Accepted risk:** an imported pipeline's own dashboard code could approve its own gates. Each decision is recorded as coming from the dashboard.
 - **Dashboards are full apps operated by agents:** pages, every pipeline action, files they read and write, and buttons that hand work to the pipeline's agent. An Edit box and the chat run the same change job, and every change is versioned and undoable. The chat can add pages.
+- **Your corrections after the plan:**
+  - parameter saves may change anything in the pipeline;
+  - dashboards may use the network;
+  - dashboards read and write anything in their pipeline folder.
+- **The goal for dashboards:** a very customizable internal tool, run by agents plus some scripts, that does the whole job and improves over time. For example, an SEO dashboard does the full backlinks cycle, finds topics, writes blogs and tracks everything. So dashboards also get:
+  - agent tasks and scripts as one-step runs (`runs.task`, `runs.script`, also chat tools);
+  - an HTTP proxy that adds the pipeline's keys without showing them to the frame;
+  - charts.
 - **Dashboard tier: test and see,** as for imports.
 - **Live-test budget:** about 80 prompts.
 - **Test pipelines:** the M3 sample, imported as a folder; and the Goose `project_analyzer` recipe for the chat-only Create.

@@ -216,6 +216,21 @@ export const orchestratorApi = {
   'runs.undo': { params: pipeline, result: RunInfo },
   /** The expected cost of each step of the next run. */
   'runs.estimate': { params: pipeline, result: z.array(StepEstimate) },
+  /** A one-off agent task in the pipeline's folder, with its full context: a run with one step (M5). */
+  'runs.task': {
+    params: z.object({
+      pipelineId: PipelineId,
+      title: z.string().min(1).max(200),
+      prompt: z.string().min(1).max(20000),
+      tier: Tier.optional(),
+    }),
+    result: RunInfo,
+  },
+  /** Runs a script from the pipeline's `scripts/` or `bin/` with its keys: a run with one step (M5). */
+  'runs.script': {
+    params: z.object({ pipelineId: PipelineId, path: z.string().min(1).max(500), args: z.array(z.string().max(2000)).max(50).optional() }),
+    result: RunInfo,
+  },
 
   // Chats: one per pipeline, plus the app chat (`app`).
   'chat.open': { params: chat, result: ChatInfo },
