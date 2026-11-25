@@ -59,9 +59,20 @@ export function describeAgent(agent: AgentInfo, download: DownloadProgress | nul
   };
 }
 
+/** Sign-in methods in the words their owners use. OpenCode's "providers" says nothing the row doesn't already show. */
+const methodNames: Record<string, string | null> = {
+  chatgpt: 'ChatGPT',
+  'claude.ai': 'claude.ai',
+  'api key': 'API key',
+  api_key: 'API key',
+  providers: null,
+  keys: null,
+};
+
 function planDetail(auth: AgentAuth): string | null {
   const plan = auth.plan ? auth.plan.charAt(0).toUpperCase() + auth.plan.slice(1) : null;
-  return [plan, auth.method].filter(Boolean).join(' · ') || null;
+  const method = auth.method && auth.method in methodNames ? methodNames[auth.method] : auth.method;
+  return [plan, method].filter(Boolean).join(' · ') || null;
 }
 
 /** Without a default agent, the first row that can move the user forward gets the screen's one primary button. */
@@ -78,10 +89,17 @@ const providerNames: Record<string, string> = {
   anthropic: 'Anthropic',
   google: 'Google',
   github: 'GitHub Copilot',
+  'github-copilot': 'GitHub Copilot',
+  opencode: 'OpenCode Zen',
+  'opencode-go': 'OpenCode Go',
 };
 
+/** A known provider's name, or the id turned into words ("my-provider" becomes "My provider"). */
 export function providerName(id: string): string {
-  return providerNames[id] ?? id;
+  const known = providerNames[id];
+  if (known) return known;
+  const words = id.replace(/[-_]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** Which providers each agent can be connected to with a stored key. */

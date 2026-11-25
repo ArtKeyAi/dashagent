@@ -104,7 +104,9 @@ export function AgentRow({ agent, display, download, primary, testing, onToggleT
   };
 
   const status = checking ? { tone: 'idle' as const, label: 'Checking', detail: display.detail } : display;
-  const meta = [agent.version, agent.source === 'user' ? 'Your OpenCode' : agent.source === 'private' ? 'Private copy' : null]
+  // Only OpenCode has two sources: the user's own install or the app's private copy.
+  const source = agent.id !== 'opencode' ? null : agent.source === 'user' ? 'Your OpenCode' : agent.source === 'private' ? 'Private copy' : null;
+  const meta = [agent.version, source]
     .filter(Boolean)
     .join(' · ');
   const windows = agent.usage?.windows ?? [];
