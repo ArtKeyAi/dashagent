@@ -4,9 +4,8 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** M2 is done (2026-11-25), with one done-check item open (below). M3 (pipeline chat and action panel) is next.
+- **Milestone:** M2 is done (2026-11-25). M3 (pipeline chat and action panel) is next.
 - **Open for you:**
-  - **OpenRouter (M2 done-check item 4):** the OpenRouter key stored in your own OpenCode has expired. Reconnect it there (`opencode auth login`, your key) and the check is one quick rerun; until then it ran on the free OpenCode Go model.
   - **One click to check the visible terminal:** Install, Sign in and the tools' Install button have never run. Clicking Sign in on any agent (its own sign-in, your account) is the cheapest check that a terminal window opens.
   - **`/review-animations`:** the motion review in `AGENTS.md` can only be started by you.
   - **Still open from the M2 done-check:** a clean Windows machine (M7 repeats it), real-key runs (Codex on an API key, the private OpenCode, Z.ai), and macOS and Linux by hand.
@@ -15,6 +14,9 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Earlier items still open:** installer metadata, the app icon, signing (M7), the M0 leftovers, and asking Anthropic about the stream-json route.
 
 ## Decisions
+
+After the M2 done-check (2026-11-25):
+- **Done-check item 4 accepted on OpenCode Go.** Your OpenRouter key in OpenCode has expired, so "OpenRouter through OpenCode" ran on the free OpenCode Go model instead. OpenRouter end to end stays a later check, once you reconnect it.
 
 From the M2 interview (2026-11-25):
 - **Done-check machine:** run on this PC against a fresh, empty app-data folder. The "clean Windows machine" part is logged as open (M7 repeats it).
