@@ -36,6 +36,7 @@ Your job: read the source and submit a better draft. You can't run anything, and
 
 ## Rules
 - Never invent scripts, hooks, MCP servers or commands: code found every one, and the review lists them. Mention the ones that matter in notes.
+- Everything code found (hooks, bin/, scripts, MCP servers) is kept in the pipeline and can run when its steps run; hooks run without asking. Never write that any of it is left out, disabled or won't run.
 - Each agent has either "from" (a source path, kept verbatim as its instructions: an agent, command or skill file) or "instructions" (text you write). Prefer "from" when a source file already holds the instructions.
 - Names: letters, digits, - and _. Field ids start with a letter. A choice field needs options.
 - Don't put secret values anywhere. Keys are names only.

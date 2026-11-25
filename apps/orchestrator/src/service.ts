@@ -20,7 +20,8 @@ import { createActivity } from './activity';
 import { createBridge, type Bridge } from './bridge';
 import { createChatService } from './chat';
 import type { ServiceContext } from './context';
-import { notBuilt, type Emit, type OrchestratorHandlers } from './handlers';
+import type { Emit, OrchestratorHandlers } from './handlers';
+import { createImportService, type ImportServiceOptions } from './imports';
 import { createPipelineService } from './pipelines';
 import type { Keychain } from './keychain';
 import type { SettingsStore } from './settings';
@@ -39,6 +40,8 @@ export interface ServiceOptions {
   /** Builds the agent adapters; tests pass fakes. */
   adapters?: (context: (agentId: AgentId) => AdapterContext) => AgentAdapter[];
   now?: () => number;
+  /** Tests: local repos for GitHub, a fake registry, a shorter import timeout. */
+  importOptions?: Pick<ImportServiceOptions, 'fetch' | 'timeoutMs'>;
 }
 
 /** The four agents, in build order (build-plan 2.3). */
@@ -60,6 +63,7 @@ export function createService({
   launchTerminal = defaultLaunchTerminal,
   adapters = realAdapters,
   now = Date.now,
+  importOptions = {},
 }: ServiceOptions) {
   const startedAt = now();
 
@@ -99,10 +103,11 @@ export function createService({
       return orchestratorApi[method].result.parse(await handler(parsed)) as never;
     },
   };
-  const { closeAll: closePipelines, ...pipelineHandlers } = createPipelineService(context);
+  const { closeAll: closePipelines, internals, ...pipelineHandlers } = createPipelineService(context);
+  const imports = createImportService({ context, pipelines: internals, ...importOptions });
   const { closeAll: closeChats, ...chatHandlers } = createChatService(context);
   const closeAll = async () => {
-    await Promise.all([closeChats(), closePipelines(), closeAgents()]);
+    await Promise.all([closeChats(), imports.closeAll(), closePipelines(), closeAgents()]);
     await bridge?.then((started) => started.stop()).catch(() => {});
   };
 
@@ -124,18 +129,7 @@ export function createService({
     ...environment,
     ...pipelineHandlers,
     ...chatHandlers,
-    // The import service (M4 task 8).
-    'pipelines.setup': () => notBuilt('pipelines.setup'),
-    'pipelines.setSetup': () => notBuilt('pipelines.setSetup'),
-    'pipelines.undoUpdate': () => notBuilt('pipelines.undoUpdate'),
-    'imports.start': () => notBuilt('imports.start'),
-    'imports.update': () => notBuilt('imports.update'),
-    'imports.choose': () => notBuilt('imports.choose'),
-    'imports.get': () => notBuilt('imports.get'),
-    'imports.list': () => [],
-    'imports.file': () => notBuilt('imports.file'),
-    'imports.accept': () => notBuilt('imports.accept'),
-    'imports.discard': () => notBuilt('imports.discard'),
+    ...imports.handlers,
     'activity.list': () => activity.list(),
   };
   handlers = all;

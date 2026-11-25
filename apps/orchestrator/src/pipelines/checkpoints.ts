@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +36,23 @@ export interface Checkpoints {
    */
   undo(commit: string, message: string): Promise<string | null>;
   head(): Promise<string | null>;
+  /** A ref outside the branch (the import snapshot, `refs/dashagent/upstream`), or null when it isn't set. */
+  readRef(ref: string): Promise<string | null>;
+  /** Points a ref at a commit; null deletes it. */
+  setRef(ref: string, commit: string | null): Promise<void>;
+  /**
+   * Commits a folder's tree (another folder, such as a new import's build) without touching the pipeline folder, the
+   * branch or the index. Returns the commit, whose parent is `parent`.
+   */
+  snapshot(dir: string, parent: string | null, message: string): Promise<string>;
+  /** Every file of a commit: path → git blob id. */
+  treeBlobs(commit: string): Promise<Record<string, string>>;
+  /** A file's bytes at a commit. */
+  blob(commit: string, path: string): Promise<Buffer>;
 }
+
+/** The ref that holds the last import's files, the base of an update from source's three-way merge. */
+export const UPSTREAM_REF = 'refs/dashagent/upstream';
 
 export class UndoConflictError extends Error {
   constructor(readonly files: string[]) {
@@ -200,6 +217,24 @@ export function openCheckpoints(options: { dataDir: string; pipelineId: string; 
     return undone;
   }
 
+  /** A tree of another folder, through a throwaway index, so the pipeline's own index and branch stay as they are. */
+  async function snapshot(dir: string, parent: string | null, message: string): Promise<string> {
+    const index = join(gitDir, `snapshot-${process.pid}.index`);
+    const env = { ...gitEnvironment(dataDir), GIT_INDEX_FILE: index };
+    const run = async (args: string[]) => {
+      const result = await exec([`--git-dir=${gitDir}`, `--work-tree=${dir}`, ...args], dir, { env });
+      if (result.exitCode !== 0) throw new Error(`git ${args[0]} failed (${result.exitCode}): ${result.stderr.trim()}`);
+      return result.stdout.trim();
+    };
+    try {
+      await run(['add', '--all']);
+      const tree = await run(['write-tree']);
+      return await run(['commit-tree', tree, ...(parent ? ['-p', parent] : []), '-m', message]);
+    } finally {
+      rmSync(index, { force: true });
+    }
+  }
+
   return {
     ensureRepo: () => serialized(gitDir, ensureRepo),
     checkpoint: (message) => serialized(gitDir, () => commitAll(message)),
@@ -223,5 +258,73 @@ export function openCheckpoints(options: { dataDir: string; pipelineId: string; 
       }),
     undo: (commit, message) => serialized(gitDir, () => undo(commit, message)),
     head: () => serialized(gitDir, head),
+    readRef: (ref) =>
+      serialized(gitDir, async () => {
+        const result = await git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], [0, 1]);
+        return result.exitCode === 0 ? result.stdout.trim() : null;
+      }),
+    setRef: (ref, commit) =>
+      serialized(gitDir, async () => {
+        await git(commit ? ['update-ref', ref, commit] : ['update-ref', '-d', ref]);
+      }),
+    snapshot: (dir, parent, message) => serialized(gitDir, () => snapshot(dir, parent, message)),
+    treeBlobs: (commit) =>
+      serialized(gitDir, async () => {
+        const blobs: Record<string, string> = {};
+        for (const line of splitZ((await git(['ls-tree', '-r', '-z', '--full-tree', commit])).stdout)) {
+          const match = /^\d+ blob ([0-9a-f]+)\t(.+)$/s.exec(line);
+          if (match) blobs[match[2]!] = match[1]!;
+        }
+        return blobs;
+      }),
+    blob: (commit, path) =>
+      serialized(gitDir, async () => {
+        const result = await exec([`--git-dir=${gitDir}`, 'cat-file', 'blob', `${commit}:${path}`], folder, {
+          env: gitEnvironment(dataDir),
+          encoding: 'buffer',
+        });
+        if (result.exitCode !== 0) throw new Error(`git cat-file failed (${result.exitCode}): ${result.stderr.toString().trim()}`);
+        return result.stdout;
+      }),
   };
+
+}
+
+/** Git's own id for a file's bytes, so files on disk compare with a commit's blobs without running git. */
+export function gitBlobId(data: Buffer): string {
+  return createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex');
+}
+
+/**
+ * A three-way line merge of one file's text with `git merge-file`, in a scratch folder. Conflicts keep `ours`
+ * (the caller decides what a clash means). Needs no repository.
+ */
+export async function mergeFileText(
+  dataDir: string,
+  scratch: string,
+  texts: { ours: Buffer; base: Buffer; theirs: Buffer },
+): Promise<{ merged: Buffer; conflicts: number }> {
+  mkdirSync(scratch, { recursive: true });
+  const files = { ours: join(scratch, 'ours'), base: join(scratch, 'base'), theirs: join(scratch, 'theirs') };
+  writeFileSync(files.ours, texts.ours);
+  writeFileSync(files.base, texts.base);
+  writeFileSync(files.theirs, texts.theirs);
+  try {
+    const result = await exec(['merge-file', '-p', '--quiet', files.ours, files.base, files.theirs], scratch, {
+      env: gitEnvironment(dataDir),
+      encoding: 'buffer',
+    });
+    // The exit code is the number of conflicts; a negative one (shown as 255 and up) is an error.
+    if (result.exitCode < 0 || result.exitCode > 127) throw new Error(`git merge-file failed (${result.exitCode}): ${result.stderr.toString().trim()}`);
+    return { merged: result.stdout, conflicts: result.exitCode };
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/** Makes sure the shared isolated-environment files exist (an empty file and an empty hooks folder) before git runs. */
+export function ensureGitEnvironment(dataDir: string): void {
+  const shared = envDir(dataDir);
+  mkdirSync(join(shared, 'hooks'), { recursive: true });
+  if (!existsSync(join(shared, 'empty'))) writeFileSync(join(shared, 'empty'), '');
 }

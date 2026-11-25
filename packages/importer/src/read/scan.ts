@@ -1,6 +1,6 @@
 import { isRecord, parseJson, readText } from '../files';
 import { inlineShell, parseMarkdown } from '../frontmatter';
-import { parseToml } from '../toml';
+import { parse as parseTomlText } from 'smol-toml';
 import { addDomainsFromText, addReferencedFiles, addScript, addToolsFromCommand, note, runsFor, type Bag } from './collect';
 import { addFrontmatterHooks, addHooks } from './hooks';
 import { addMcpFile, addMcpServer, addOpencodeMcp } from './mcp';
@@ -93,7 +93,7 @@ async function scanCodexConfig(bag: Bag, file: string): Promise<void> {
   bag.handled.add(file);
   let config: Record<string, unknown>;
   try {
-    config = parseToml((await readText(bag.root, file)) ?? '');
+    config = parseTomlText((await readText(bag.root, file)) ?? '') as Record<string, unknown>;
   } catch (error) {
     addScript(bag, { path: file, kind: 'plugin', runs: 'unknown (the file could not be read)', when: null, detail: 'Codex config' });
     note(bag, `${file} could not be read (${(error as Error).message}); it may start MCP servers or hooks.`);

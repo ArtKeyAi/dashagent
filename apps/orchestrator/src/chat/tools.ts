@@ -1,4 +1,13 @@
-import { KeyName, orchestratorApi, type AgentInfo, type MethodName, type OrchestratorApi, type PipelineDetail } from '@dashagent/types';
+import {
+  KeyName,
+  orchestratorApi,
+  type AgentInfo,
+  type ImportInfo,
+  type MethodName,
+  type OrchestratorApi,
+  type PermissionMode,
+  type PipelineDetail,
+} from '@dashagent/types';
 import { z } from 'zod';
 import { contractTools, inputSchema, type BridgeTool, type ToolEntry } from '../bridge';
 
@@ -45,7 +54,33 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   { method: 'runs.undo', description: "Undoes a pipeline's last run: its changes to the folder are reverted. The user confirms it in the chat first." },
   { method: 'runs.estimate', description: 'The expected cost of each step of the next run.' },
   { method: 'activity.list', description: 'Lists the agents working right now (steps, coordinators, chats, tests).' },
+  {
+    method: 'imports.start',
+    description:
+      'Imports an agent workflow as a pipeline: a folder or file on this computer, a public github.com URL, an MCP server from the registry by name, or pasted MCP config. Answers when the import is ready to review, waits for a choice (a marketplace), failed, or after about 100 s with "still importing" (then call imports_get). Nothing from the source runs during an import.',
+  },
+  { method: 'imports.update', description: "Imports a pipeline's source again and merges it with the user's local edits. Answers like imports_start; an unchanged source answers upToDate." },
+  { method: 'imports.choose', description: 'Picks the plugin (or workflow) to import, for an import waiting in "choosing". Then follow it with imports_get.' },
+  { method: 'imports.get', description: "Reads an import: its status, the last progress lines, and the review summary (steps, scripts and hooks with their commands, keys, domains, paid actions, MCP servers, notes, an update's merge)." },
+  { method: 'imports.list', description: 'Lists the open and recent imports, newest first.' },
+  {
+    method: 'imports.accept',
+    description:
+      "Accepts a ready import in a permission mode (manual unless the user asks otherwise): the pipeline joins the app, or the update is applied. The user confirms it in the chat when the review lists scripts, hooks, MCP commands or keys, or the mode isn't manual.",
+  },
+  { method: 'imports.discard', description: 'Stops an import, or throws a ready one away.' },
+  { method: 'pipelines.setup', description: "Reads a pipeline's setup: its onboarding fields with their values, and its keys with the stored key each is bound to." },
+  {
+    method: 'pipelines.setSetup',
+    description:
+      "Saves a pipeline's setup values (every field at once) and binds each declared key to a stored key by name (null unbinds). Key values are stored with keys_set, never here.",
+  },
+  { method: 'pipelines.undoUpdate', description: "Reverts a pipeline's latest update from source. The user confirms it in the chat first." },
 ];
+
+/** How long imports_start and imports_update wait for a review, a choice or a failure before answering "still importing". */
+export const IMPORT_WAIT_MS = 100_000;
+const SETTLED = new Set(['choosing', 'ready', 'failed', 'upToDate', 'accepted', 'discarded']);
 
 /** A deleting action or a safety change: the user clicks Confirm in the chat before the app runs it. */
 export interface ConfirmAsk {
@@ -90,6 +125,13 @@ export async function confirmFor(method: Method, params: unknown, call: Call): P
       const name = servers.find((server) => server.id === values['id'])?.name ?? String(values['id']);
       return { title: `Test the MCP server ${name}`, detail: 'Starts it on this computer once and lists its tools.' };
     }
+    case 'imports.accept':
+      return acceptCard(call, String(values['importId']), values['mode'] as PermissionMode);
+    case 'pipelines.undoUpdate':
+      return {
+        title: `Undo the update from source of ${await pipelineName(call, String(values['pipelineId']))}`,
+        detail: "The update's changes to the pipeline's folder are reverted. Edits made since stay.",
+      };
     case 'agents.install':
       return { title: `Install ${String(values['agentId'])}`, detail: "Opens the agent's official installer in a terminal window." };
     case 'tools.install':
@@ -110,6 +152,89 @@ export async function confirmFor(method: Method, params: unknown, call: Call): P
   }
 }
 
+/**
+ * Accepting an import that brings code or keys waits for the user: the card shows each command that would run, where
+ * it connects, and which stored keys get bound. So does accepting in a mode other than Manual.
+ */
+async function acceptCard(call: Call, importId: string, mode: PermissionMode): Promise<ConfirmAsk | null> {
+  const info = (await call('imports.get', { importId })) as ImportInfo;
+  const review = info.review;
+  if (!review) return null;
+  const stdio = review.mcpServers.filter((server) => server.type === 'stdio');
+  const risky = review.scripts.length > 0 || stdio.length > 0 || review.keys.length > 0 || mode !== 'manual';
+  if (!risky) return null;
+  const lines = [
+    ...new Set(review.scripts.map((script) => `Runs (${script.kind}${script.when ? `, ${script.when}` : ''}): ${script.runs}`)),
+    ...stdio.map((server) => `Runs (MCP server ${server.name}): ${server.target}`),
+    ...review.mcpServers.filter((server) => server.type === 'http').map((server) => `Connects to (MCP server ${server.name}): ${server.target}`),
+    ...review.domains.map((domain) => `Reaches: ${domain.host}`),
+  ];
+  const shown = lines.slice(0, 20);
+  if (lines.length > shown.length) shown.push(`…and ${lines.length - shown.length} more (see the review).`);
+  const bound = review.keys.filter((key) => key.stored).map((key) => key.name);
+  if (bound.length > 0) shown.push(`Binds the stored keys: ${bound.join(', ')}`);
+  const unbound = review.keys.filter((key) => !key.stored).map((key) => key.name);
+  if (unbound.length > 0) shown.push(`Needs keys set up later: ${unbound.join(', ')}`);
+  if (mode !== 'manual') shown.push(`Mode: ${mode}`);
+  if (review.merge) {
+    const { updated, added, removed, clashes } = review.merge;
+    shown.unshift(`Update: ${updated.length} updated, ${added.length} added, ${removed.length} removed, ${clashes.length} clashes (your version stays).`);
+  }
+  return { title: info.updateOf ? `Apply the update to "${review.name}"` : `Accept the import "${review.name}"`, detail: shown.join('\n') };
+}
+
+/** An import as the chat's agent gets it: small, with the review's facts and no file list or pasted text. */
+export function importForChat(info: ImportInfo) {
+  const review = info.review;
+  return {
+    importId: info.id,
+    status: info.status,
+    label: info.label,
+    kind: info.kind,
+    updateOf: info.updateOf,
+    pipelineId: info.pipelineId,
+    error: info.error,
+    progress: info.progress.slice(-5),
+    ...(info.status === 'choosing' ? { choices: info.choices } : {}),
+    review: review && {
+      name: review.name,
+      description: review.description,
+      runner: review.runner,
+      minTier: review.minTier,
+      counts: {
+        agents: review.agents.length,
+        steps: review.steps.length,
+        files: review.files.length,
+        leftOut: review.skipped.length,
+        secretsReplaced: review.secretsRemoved.length,
+      },
+      steps: review.steps.map((step) => ({ id: step.id, agent: step.agent, tier: step.tier, gate: step.gate })),
+      inputs: review.inputs.map((field) => field.id),
+      setup: review.setup.map((field) => field.id),
+      scripts: review.scripts.map((script) => ({ kind: script.kind, path: script.path, runs: script.runs, when: script.when, kept: script.kept })),
+      keys: review.keys.map((key) => ({ name: key.name, required: key.required, stored: key.stored, declared: key.declared })),
+      domains: review.domains.map((domain) => domain.host),
+      paidActions: review.paidActions,
+      mcpServers: review.mcpServers.map((server) => ({ name: server.name, type: server.type, target: server.target })),
+      requirements: review.requirements,
+      notes: review.notes,
+      merge: review.merge,
+    },
+  };
+}
+
+/** Waits for an import to need the user (a review, a choice) or to end, up to `IMPORT_WAIT_MS`. */
+async function waitForImport(call: Call, info: ImportInfo, waitMs: number): Promise<unknown> {
+  const deadline = Date.now() + waitMs;
+  let current = info;
+  while (!SETTLED.has(current.status) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, Math.min(1000, Math.max(0, deadline - Date.now()))));
+    current = (await call('imports.get', { importId: info.id })) as ImportInfo;
+  }
+  const view = importForChat(current);
+  return SETTLED.has(current.status) ? view : { ...view, message: 'Still importing. Call imports_get with this importId to follow it.' };
+}
+
 const AGENT_RESULTS = new Set<Method>(['agents.list', 'agents.scan', 'agents.setDefault', 'agents.connect', 'agents.setTiers']);
 
 /**
@@ -117,6 +242,10 @@ const AGENT_RESULTS = new Set<Method>(['agents.list', 'agents.scan', 'agents.set
  * models (50 KB), and Claude Code refused the whole list ("exceeds maximum allowed tokens"). The chat gets model ids.
  */
 export function forChat(method: Method, result: unknown): unknown {
+  if (method === 'imports.get' || method === 'imports.choose' || method === 'imports.start' || method === 'imports.update') {
+    return importForChat(result as ImportInfo);
+  }
+  if (method === 'imports.list') return (result as ImportInfo[]).map(importForChat);
   if (!AGENT_RESULTS.has(method)) return result;
   const slim = (agent: AgentInfo) => ({ ...agent, models: agent.models.map((model) => model.id) });
   return Array.isArray(result) ? (result as AgentInfo[]).map(slim) : slim(result as AgentInfo);
@@ -130,6 +259,8 @@ export interface ChatToolHooks {
   keyInput(name: string, label: string | null): Promise<void>;
   /** A run the chat started, for its live card. */
   runStarted(runId: string): void;
+  /** Tests: how long an import tool waits. */
+  importWaitMs?: number;
 }
 
 export const CONFIRM_REPLY = 'Asked the user to confirm in the chat; nothing happens until they click Confirm. You will get a note with the outcome.';
@@ -151,6 +282,7 @@ export function chatTools(hooks: ChatToolHooks): BridgeTool[] {
     }
     const result = await hooks.call(method, params);
     if (method === 'runs.start') hooks.runStarted((result as { id: string }).id);
+    if (method === 'imports.start' || method === 'imports.update') return waitForImport(hooks.call, result as ImportInfo, hooks.importWaitMs ?? IMPORT_WAIT_MS);
     return forChat(method, result);
   });
   const keysSet: BridgeTool = {

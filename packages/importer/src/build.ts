@@ -3,7 +3,7 @@ import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs
 import { dirname, join, resolve } from 'node:path';
 import { loadPipeline, type Pipeline } from '@dashagent/pipeline';
 import type { ReviewFile } from '@dashagent/types';
-import { stringify } from 'yaml';
+import { parseDocument, stringify } from 'yaml';
 import { toManifest, type Draft, type DraftAgent } from './draft';
 import { fileHashes, toPosix } from './files';
 import { parseMarkdown } from './frontmatter';
@@ -145,6 +145,28 @@ async function agentFile(agent: DraftAgent, summary: SourceSummary, source: stri
   if (tools && tools.length > 0) frontmatter.tools = tools.join(', ');
   if (known?.maxTurns) frontmatter.maxTurns = known.maxTurns;
   return `---\n${stringify(frontmatter).trimEnd()}\n---\n${(body ?? '').trim()}\n`;
+}
+
+/**
+ * Each agent's native files again, from the canonical files a folder holds now (after an update's merge): the
+ * previous ones go, rulesync writes new ones, and `CLAUDE.md` is `@AGENTS.md`. Returns the files it wrote.
+ */
+export async function regenerateNativeFiles(folder: string, work: string, previous: readonly string[]): Promise<string[]> {
+  for (const path of previous) await rm(join(folder, ...path.split('/')), { force: true });
+  const before = new Set(Object.keys(await fileHashes(folder)));
+  await writeNativeFiles(folder, work);
+  if (existsSync(join(folder, 'AGENTS.md'))) await writeFile(join(folder, 'CLAUDE.md'), '@AGENTS.md\n');
+  const after = Object.keys(await fileHashes(folder));
+  return after.filter((path) => !before.has(path) || path === 'CLAUDE.md').sort();
+}
+
+/** Renames a pipeline in its `pipeline.yaml`, keeping the file's comments and layout. */
+export async function setPipelineName(folder: string, name: string): Promise<void> {
+  const file = join(folder, 'pipeline.yaml');
+  if (!existsSync(file)) return;
+  const doc = parseDocument(await readFile(file, 'utf8'));
+  doc.set('name', name);
+  await writeFile(file, doc.toString());
 }
 
 /** The run-time MCP rules (task 6): only `${CLAUDE_PLUGIN_ROOT}` in a command line or URL; env and headers use declared keys. */

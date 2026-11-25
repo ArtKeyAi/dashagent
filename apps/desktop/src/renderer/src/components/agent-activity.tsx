@@ -11,6 +11,7 @@ const kinds: Record<ActivityItem['kind'], string> = {
   coordinator: 'Coordinator',
   chat: 'Chat',
   test: 'Agent test',
+  import: 'Import',
 };
 
 const agentNames: Record<ActivityItem['agentId'], string> = {

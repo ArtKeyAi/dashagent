@@ -5,6 +5,7 @@ import { WINDOWS_RESERVED } from '@dashagent/pipeline';
 import { AgentId, PermissionMode, PipelineId, RunnerKind } from '@dashagent/types';
 import { z } from 'zod';
 import { writeJsonAtomic } from '../runs/files';
+import { SourceRecord } from './source';
 
 /** The registered pipelines, in `<data>/pipelines.json`. The pipelines themselves live in their folders. */
 
@@ -21,6 +22,8 @@ export const PipelineEntry = z.object({
     agentId: AgentId.nullable(),
   }),
   addedAt: z.number(),
+  /** Set for an imported pipeline (M4). Optional, so registries from before M4 still load. */
+  source: SourceRecord.optional(),
 });
 export type PipelineEntry = z.infer<typeof PipelineEntry>;
 
@@ -61,6 +64,12 @@ export function openPipelineStore(dataDir: string) {
     },
     update(id: string, settings: Partial<PipelineEntry['settings']>): PipelineEntry {
       const next = PipelineEntry.parse({ ...get(id), settings: { ...get(id).settings, ...settings } });
+      entries = entries.map((item) => (item.id === id ? next : item));
+      save();
+      return next;
+    },
+    setSource(id: string, source: SourceRecord): PipelineEntry {
+      const next = PipelineEntry.parse({ ...get(id), source });
       entries = entries.map((item) => (item.id === id ? next : item));
       save();
       return next;

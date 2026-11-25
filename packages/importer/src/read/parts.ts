@@ -3,7 +3,7 @@ import type { InputField } from '@dashagent/types';
 import { asString, asStrings, isRecord, readText } from '../files';
 import { parseMarkdown } from '../frontmatter';
 import { fieldId, slug, tierFromModel, titleOf } from '../names';
-import { parseToml } from '../toml';
+import { parse as parseTomlText } from 'smol-toml';
 import type { Harness, SourceAgent } from '../summary';
 import { keep, note, type Bag } from './collect';
 
@@ -37,7 +37,7 @@ export async function readMarkdownAgent(bag: Bag, path: string, harness: Harness
 export async function readCodexAgent(bag: Bag, path: string): Promise<SourceAgent | null> {
   let data: Record<string, unknown>;
   try {
-    data = parseToml((await readText(bag.root, path)) ?? '');
+    data = parseTomlText((await readText(bag.root, path)) ?? '') as Record<string, unknown>;
   } catch (error) {
     note(bag, `${path} could not be read (${(error as Error).message}).`);
     return null;

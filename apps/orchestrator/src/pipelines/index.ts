@@ -1,15 +1,16 @@
 import { existsSync, mkdirSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { defaultRunner, loadPipeline, MANIFEST_FILE, NO_DECLARES, type LoadResult } from '@dashagent/pipeline';
-import type { PipelineDetail, PipelineSummary, PermissionMode, RunnerKind, AgentId } from '@dashagent/types';
+import { checkInputs, defaultRunner, loadPipeline, MANIFEST_FILE, NO_DECLARES, type LoadResult } from '@dashagent/pipeline';
+import type { AgentId, InputValues, PermissionMode, PipelineDetail, PipelineSetup, PipelineSummary, RunnerKind } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { createRuns, problemText } from '../runs';
-import { checkpointsGitDir, openCheckpoints } from './checkpoints';
-import { missingSetup, readSetup } from './setup';
+import { checkpointsGitDir, openCheckpoints, type Checkpoints } from './checkpoints';
+import { missingSetup, readSetup, saveSetup, setupState } from './setup';
+import { pipelineSource, type SourceRecord } from './source';
 import { copyPipelineFolder, folderSlug, openPipelineStore, shortId, type PipelineEntry } from './store';
 
-/** Pipelines and their runs (M3 task 4). */
+/** Pipelines and their runs (M3 task 4), with their onboarding setup (M4). */
 
 export type PipelineMethods =
   | 'pipelines.list'
@@ -17,6 +18,8 @@ export type PipelineMethods =
   | 'pipelines.add'
   | 'pipelines.remove'
   | 'pipelines.update'
+  | 'pipelines.setup'
+  | 'pipelines.setSetup'
   | 'runs.start'
   | 'runs.stop'
   | 'runs.resume'
@@ -41,10 +44,26 @@ async function load(folder: string): Promise<LoadResult> {
   }
 }
 
+/** What the import service needs from the pipelines: registering a pipeline it built, and its source record. */
+export interface PipelineInternals {
+  entry(pipelineId: string): PipelineEntry;
+  /** Registers a folder already in the pipelines folder, after its first checkpoint; `source` records where it came from. */
+  register(options: {
+    folder: string;
+    mode: PermissionMode;
+    source: (pipelineId: string, checkpoints: Checkpoints) => Promise<SourceRecord>;
+  }): Promise<PipelineEntry>;
+  setSource(pipelineId: string, source: SourceRecord): void;
+  setMode(pipelineId: string, mode: PermissionMode): void;
+  /** True while a run of the pipeline is going or waiting. */
+  isActive(pipelineId: string): boolean;
+  detail(pipelineId: string): Promise<PipelineDetail>;
+}
+
 export function createPipelineService(
   context: ServiceContext,
   now: () => number = Date.now,
-): HandlerGroup<PipelineMethods> & { closeAll(): Promise<void> } {
+): HandlerGroup<PipelineMethods> & { closeAll(): Promise<void>; internals: PipelineInternals } {
   const { dataDir, pipelinesDir } = context;
   const store = openPipelineStore(dataDir);
 
@@ -92,8 +111,7 @@ export function createPipelineService(
     return {
       ...(await summary(item, loaded)),
       declares: pipeline?.declares ?? NO_DECLARES,
-      // Filled in by the import service (M4 task 8).
-      source: null,
+      source: pipelineSource(item.source),
       needsSetup: pipeline
         ? missingSetup(pipeline.declares, readSetup(dataDir, item.id), context.settings.get().keys.map((key) => key.name)).length > 0
         : false,
@@ -184,6 +202,79 @@ export function createPipelineService(
     return detail(next);
   }
 
+  const storedKeys = () => context.settings.get().keys.map((key) => key.name);
+
+  async function setup({ pipelineId }: { pipelineId: string }): Promise<PipelineSetup> {
+    const item = store.get(pipelineId);
+    const loaded = await load(item.folder);
+    return setupState(loaded.ok ? loaded.pipeline.declares : NO_DECLARES, readSetup(dataDir, pipelineId), storedKeys());
+  }
+
+  /** Saves the setup values (each checked like a run input) and which stored key each declared key uses. */
+  async function setSetup(params: { pipelineId: string; values: InputValues; keys: Record<string, string | null> }): Promise<PipelineSetup> {
+    const item = store.get(params.pipelineId);
+    const loaded = await load(item.folder);
+    if (!loaded.ok) throw new Error(`This pipeline doesn't load: ${problemText(loaded.problems)}`);
+    const { declares } = loaded.pipeline;
+    const values: InputValues = {};
+    const problems: string[] = [];
+    for (const field of declares.setup) {
+      const value = params.values[field.id];
+      if (value === undefined || value === '') continue;
+      // A required field may stay empty while the form is being filled in; the run checks it. Types are checked here.
+      const checked = checkInputs([{ ...field, required: false, default: null }], { [field.id]: value });
+      if (checked.ok) Object.assign(values, checked.values);
+      else problems.push(...checked.problems.map((problem) => problem.message));
+    }
+    const unknown = Object.keys(params.values).filter((id) => !declares.setup.some((field) => field.id === id));
+    if (unknown.length > 0) problems.push(`This pipeline has no setup field ${unknown.join(', ')}.`);
+    const stored = storedKeys();
+    const keys = { ...readSetup(dataDir, item.id).keys };
+    for (const [name, bound] of Object.entries(params.keys)) {
+      if (!declares.keys.some((key) => key.name === name)) problems.push(`${name} isn't a key this pipeline declares.`);
+      else if (bound !== null && !stored.includes(bound)) problems.push(`There is no stored key named ${bound}. Store it first.`);
+      else keys[name] = bound;
+    }
+    if (problems.length > 0) throw new Error(problems.join(' '));
+    saveSetup(dataDir, item.id, { version: 1, values, keys });
+    emitPipelines();
+    return setupState(declares, readSetup(dataDir, item.id), stored);
+  }
+
+  const internals: PipelineInternals = {
+    entry: store.get,
+    async register({ folder, mode, source }) {
+      const id = shortId((candidate) => store.list().some((item) => item.id === candidate));
+      const checkpoints = openCheckpoints({ dataDir, pipelineId: id, folder });
+      try {
+        await checkpoints.ensureRepo();
+        const item: PipelineEntry = {
+          id,
+          folder,
+          settings: { mode, runner: null, alwaysAsk: true, agentId: null },
+          addedAt: now(),
+          source: await source(id, checkpoints),
+        };
+        store.add(item);
+        emitPipelines();
+        return item;
+      } catch (error) {
+        rmSync(checkpointsGitDir(dataDir, id), { recursive: true, force: true });
+        throw error;
+      }
+    },
+    setSource(pipelineId, source) {
+      store.setSource(pipelineId, source);
+      emitPipelines();
+    },
+    setMode(pipelineId, mode) {
+      store.update(pipelineId, { mode });
+      emitPipelines();
+    },
+    isActive: (pipelineId) => runs.isActive(pipelineId),
+    detail: (pipelineId) => detail(store.get(pipelineId)),
+  };
+
   return {
     'pipelines.list': list,
     'pipelines.get': ({ pipelineId }) => detail(store.get(pipelineId)),
@@ -196,7 +287,10 @@ export function createPipelineService(
       return {};
     },
     'pipelines.update': update,
+    'pipelines.setup': setup,
+    'pipelines.setSetup': setSetup,
     ...runs.handlers,
     closeAll: runs.closeAll,
+    internals,
   };
 }

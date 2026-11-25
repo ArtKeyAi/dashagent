@@ -109,6 +109,9 @@ describe('the safe copy', () => {
       zipPath,
       zipSync({
         'kit/AGENTS.md': strToU8('# Kit\n'),
+        // Compress-Archive's spelling: backslashes, and a folder entry.
+        'kit\\docs\\': new Uint8Array(0),
+        'kit\\docs\\guide.md': strToU8('# Guide\n'),
         'kit/../../escape.txt': strToU8('out'),
         'kit/sub/../../../escape2.txt': strToU8('out'),
         '/abs.txt': strToU8('out'),
@@ -120,7 +123,7 @@ describe('the safe copy', () => {
     );
     const copyDir = join(dir, 'src');
     const copy = await copySource({ type: 'file', path: zipPath }, copyDir);
-    expect(await listFiles(copyDir)).toEqual(['kit/AGENTS.md']);
+    expect(await listFiles(copyDir)).toEqual(['kit/AGENTS.md', 'kit/docs/guide.md']);
     const reasons = copy.skipped.map((item) => item.reason);
     expect(reasons.filter((reason) => reason.includes('zip slip')).length).toBe(4);
     expect(reasons).toContain('name Windows reserves');

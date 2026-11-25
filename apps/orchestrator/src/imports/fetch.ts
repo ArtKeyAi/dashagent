@@ -1,0 +1,132 @@
+import { existsSync, rmSync, statSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { copySource, scrubSecrets, type CopyReport } from '@dashagent/importer';
+import type { ImportSource } from '@dashagent/types';
+import { cloneGithub, parseGithubUrl } from './github';
+
+/**
+ * Getting a source into the import's safe copy. Every way in ends in `copySource`, so one filter decides what is
+ * copied; a clone lives only until its copy is made.
+ */
+
+/** The official MCP Registry (as `env/registry.ts` searches it). */
+const REGISTRY_URL = 'https://registry.modelcontextprotocol.io/v0/servers';
+
+export interface FetchDeps {
+  dataDir: string;
+  /** `https://github.com`; tests point it at local repos. */
+  githubBase?: string;
+  fetchImpl?: typeof fetch;
+}
+
+export interface Fetched {
+  copy: CopyReport;
+  /** The safe copy's folder. */
+  dir: string;
+  /** The commit a GitHub source was read at. */
+  ref: string | null;
+  /** A name for sources whose files don't name themselves: the folder, repo or file. */
+  name: string;
+}
+
+/** A short label for the source, as the review and the source record show it. Never the pasted text. */
+export function sourceLabel(source: ImportSource): string {
+  switch (source.type) {
+    case 'folder':
+    case 'file':
+      return source.path;
+    case 'github':
+      return source.url;
+    case 'mcpRegistry':
+      return source.name;
+    case 'mcpConfig':
+      return 'Pasted MCP server config';
+  }
+}
+
+/** Pasted text with its literal secrets replaced, so the raw text is never stored or shown. */
+export function scrubbedSource(source: ImportSource): ImportSource {
+  if (source.type !== 'mcpConfig') return source;
+  const kind = /modelcontextprotocol\.io\/schemas|"packages"|"remotes"/.test(source.text) ? 'server.json' : '.mcp.json';
+  return { type: 'mcpConfig', text: scrubSecrets(source.text, kind).text };
+}
+
+export async function fetchSource(
+  deps: FetchDeps,
+  source: ImportSource,
+  folders: { copy: string; clone: string },
+  say: (line: string) => void,
+  signal?: AbortSignal,
+): Promise<Fetched> {
+  const done = (copy: CopyReport, ref: string | null, name: string): Fetched => {
+    say(`Copied ${count(copy.files, 'file')} into a safe copy.${copy.skipped.length > 0 ? ` Left out ${copy.skipped.length}.` : ''}`);
+    if (copy.secretsRemoved.length > 0) say(`Replaced ${count(copy.secretsRemoved.length, 'secret')} with a key reference.`);
+    return { copy, dir: folders.copy, ref, name };
+  };
+  switch (source.type) {
+    case 'folder': {
+      const path = resolve(source.path);
+      if (!existsSync(path) || !statSync(path).isDirectory()) throw new Error(`There is no folder at ${path}.`);
+      say('Copying the folder into a safe copy.');
+      return done(await copySource({ type: 'folder', path }, folders.copy), null, basename(path));
+    }
+    case 'file': {
+      const path = resolve(source.path);
+      if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`There is no file at ${path}.`);
+      say('Copying the file into a safe copy.');
+      return done(await copySource({ type: 'file', path }, folders.copy), null, fileName(path));
+    }
+    case 'mcpConfig':
+      return done(await copySource({ type: 'text', text: source.text }, folders.copy), null, 'mcp-server');
+    case 'mcpRegistry': {
+      say(`Reading ${source.name} from the MCP Registry.`);
+      const text = await registryServer(source.name, deps.fetchImpl ?? fetch, signal);
+      return done(await copySource({ type: 'text', text }, folders.copy), null, source.name.split('/').pop() ?? source.name);
+    }
+    case 'github': {
+      const target = parseGithubUrl(source.url);
+      say(`Cloning github.com/${target.owner}/${target.repo}${target.ref ? ` at ${target.ref}` : ''}.`);
+      try {
+        const ref = await cloneGithub({ dataDir: deps.dataDir, target, dest: folders.clone, base: deps.githubBase, signal });
+        say(`Read commit ${ref.slice(0, 12)}.`);
+        const inside = target.path ? join(folders.clone, ...target.path.split('/')) : folders.clone;
+        if (!existsSync(inside)) throw new Error(`There is no ${target.path} in ${target.owner}/${target.repo}.`);
+        const isFile = statSync(inside).isFile();
+        if (target.blob !== isFile) throw new Error(`${target.path} is ${isFile ? 'a file' : 'a folder'} in ${target.owner}/${target.repo}.`);
+        const copy = await copySource({ type: isFile ? 'file' : 'folder', path: inside }, folders.copy);
+        return done(copy, ref, target.path ? fileName(inside) : target.repo);
+      } finally {
+        rmSync(folders.clone, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      }
+    }
+  }
+}
+
+/** A server's `server.json` from the official registry, by its exact name, at its latest version. */
+async function registryServer(name: string, fetchImpl: typeof fetch, signal?: AbortSignal): Promise<string> {
+  const url = new URL(REGISTRY_URL);
+  url.searchParams.set('search', name);
+  url.searchParams.set('version', 'latest');
+  let response: Response;
+  try {
+    response = await fetchImpl(url, {
+      headers: { accept: 'application/json' },
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
+    });
+  } catch (error) {
+    throw new Error(`Couldn't reach the MCP Registry: ${(error as Error).message}`);
+  }
+  if (!response.ok) throw new Error(`The MCP Registry answered with HTTP ${response.status}.`);
+  const page = (await response.json()) as { servers?: Array<{ server?: { name?: unknown } }> };
+  const found = page.servers?.find((item) => item.server?.name === name)?.server;
+  if (!found) throw new Error(`The MCP Registry has no server named ${name}.`);
+  return JSON.stringify(found, null, 2);
+}
+
+function fileName(path: string): string {
+  const name = basename(path);
+  if (name.toLowerCase() === 'skill.md') return basename(dirname(path));
+  return name.replace(/\.[^.]+$/, '') || name;
+}
+
+const count = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;

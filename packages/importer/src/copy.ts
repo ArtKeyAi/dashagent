@@ -208,7 +208,11 @@ async function unpackZip(data: Uint8Array, writer: Writer, limits: CopyLimits): 
     throw new CopyError(`Can't read the archive: ${(error as Error).message}`);
   }
 
-  const files = entries.filter((entry) => !entry.name.endsWith('/') && !/(^|\/)__MACOSX\/|(^|\/)\.DS_Store$/.test(entry.name));
+  // Windows PowerShell's Compress-Archive writes `\` separators, folders included (`kit\skills\`).
+  const files = entries.filter((entry) => {
+    const name = entry.name.replaceAll('\\', '/');
+    return !name.endsWith('/') && !/(^|\/)__MACOSX\/|(^|\/)\.DS_Store$/.test(name);
+  });
   const tops = new Set(files.map((entry) => entry.name.replaceAll('\\', '/').split('/')[0]));
   const single = files.every((entry) => entry.name.replaceAll('\\', '/').includes('/')) && tops.size === 1;
   const prefix = single ? `${[...tops][0]}/` : '';

@@ -28,7 +28,7 @@ export { readMarketplace, resolveChoice, archonChoices, type Marketplace, type R
 export { readSource, type ReadOptions } from './read';
 export { Draft, DraftAgent, checkDraft, draftJsonSchema, toManifest, type DraftCheck } from './draft';
 export { importPrompt, listSource, readSourceFile, type PromptOptions, type SourceRead } from './prompt';
-export { buildPipeline, launchProblems, type BuildInput, type BuildResult } from './build';
+export { buildPipeline, launchProblems, regenerateNativeFiles, setPipelineName, type BuildInput, type BuildResult } from './build';
 export { buildReview, keptPath, type ReviewInput } from './review';
 export { finishImport, type FinishResult } from './finish';
 export { planMerge, mergeSummary, type FileMap, type MergeAction, type MergeStep } from './merge';

@@ -1,0 +1,75 @@
+import type { ImportInfo, ImportReview } from '@dashagent/types';
+import { describe, expect, it } from 'vitest';
+import { confirmFor, importForChat } from '../chat/tools';
+
+const review = (extra: Partial<ImportReview> = {}): ImportReview => ({
+  name: 'Changelog kit',
+  description: null,
+  version: null,
+  author: null,
+  license: null,
+  kind: 'claudePlugin',
+  runner: 'steps',
+  minTier: null,
+  steps: [],
+  agents: [],
+  inputs: [],
+  setup: [],
+  skills: [],
+  scripts: [],
+  keys: [],
+  domains: [],
+  paidActions: [],
+  mcpServers: [],
+  requirements: { tools: [], gpu: 'none', notes: null },
+  files: [{ path: 'pipeline.yaml', kind: 'pipeline', bytes: 10 }],
+  skipped: [],
+  secretsRemoved: [],
+  notes: [],
+  merge: null,
+  ...extra,
+});
+
+const info = (value: ImportReview): ImportInfo => ({
+  id: 'imp00001',
+  source: { type: 'mcpConfig', text: '{"mcpServers":{}}' },
+  label: 'Pasted MCP server config',
+  kind: 'claudePlugin',
+  status: 'ready',
+  updateOf: null,
+  agentId: 'claude',
+  tier: 'standard',
+  startedAt: 1,
+  endedAt: 2,
+  progress: ['a', 'b'],
+  choices: [],
+  error: null,
+  review: value,
+  usage: null,
+  pipelineId: null,
+});
+
+describe('the chat and imports', () => {
+  it('asks the user before accepting an import that brings code or keys, or in a mode other than Manual', async () => {
+    const risky = review({
+      scripts: [{ path: 'hooks/hooks.json', kind: 'hook', runs: 'node scripts/hello.mjs', when: 'SessionStart', declared: false, kept: true }],
+      keys: [{ name: 'TRACKER_TOKEN', title: 'Tracker token', description: null, required: true, foundIn: [], declared: true, stored: true }],
+      mcpServers: [{ name: 'tracker', type: 'http', target: 'https://api.tracker.example.com/mcp', keys: ['TRACKER_TOKEN'] }],
+    });
+    const card = await confirmFor('imports.accept', { importId: 'imp00001', mode: 'manual' }, async () => info(risky));
+    expect(card?.title).toBe('Accept the import "Changelog kit"');
+    expect(card?.detail).toContain('Runs (hook, SessionStart): node scripts/hello.mjs');
+    expect(card?.detail).toContain('Connects to (MCP server tracker): https://api.tracker.example.com/mcp');
+    expect(card?.detail).toContain('Binds the stored keys: TRACKER_TOKEN');
+
+    expect(await confirmFor('imports.accept', { importId: 'imp00001', mode: 'manual' }, async () => info(review()))).toBeNull();
+    expect((await confirmFor('imports.accept', { importId: 'imp00001', mode: 'auto' }, async () => info(review())))?.detail).toContain('Mode: auto');
+  });
+
+  it('gives the chat a small view of an import, without the pasted text or the file list', () => {
+    const view = importForChat(info(review()));
+    expect(JSON.stringify(view)).not.toContain('mcpServers":{}');
+    expect(view.review?.counts.files).toBe(1);
+    expect(view).not.toHaveProperty('source');
+  });
+});
