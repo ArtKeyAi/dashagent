@@ -1,0 +1,468 @@
+import type {
+  AgentEvent,
+  AgentId,
+  AgentInfo,
+  AppEvent,
+  CompanyBasics,
+  KeyInfo,
+  McpServer,
+  PermissionMode,
+  RequestAnswer,
+  ToolCheck,
+} from '@dashagent/types';
+import type { DataMode } from '../data';
+import {
+  agentsFixture,
+  companyFixture,
+  keysFixture,
+  registryFixture,
+  serversFixture,
+  testFixture,
+  toolsFixture,
+  type FixtureMode,
+} from './fixtures';
+
+/**
+ * Development only: an in-memory stand-in for the orchestrator, so every state of the Agents and Environment
+ * pages can be designed before the back end lands. It answers the same methods and sends the same events.
+ */
+
+type Listener = (event: AppEvent) => void;
+type Handler = (params: never) => unknown;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export interface DemoBackend {
+  request(method: string, params: unknown): Promise<unknown>;
+  listen(listener: Listener): () => void;
+}
+
+let current: { mode: DataMode; backend: DemoBackend } | null = null;
+
+/** One backend per mode; switching mode starts from fresh fixtures. */
+export function backendFor(mode: Exclude<DataMode, 'live'>): DemoBackend {
+  if (current?.mode !== mode) current = { mode, backend: createBackend(mode) };
+  return current.backend;
+}
+
+function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
+  const fixture: FixtureMode = mode === 'offline' ? 'demo' : mode;
+  const startedAt = Date.now();
+  const listeners = new Set<Listener>();
+  const emit = (event: AppEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+
+  let agents = agentsFixture(fixture, startedAt);
+  let keys = keysFixture(fixture, startedAt);
+  let company = companyFixture(fixture);
+  let servers = serversFixture(fixture, startedAt);
+  let tools = toolsFixture(fixture);
+  const signInLaunched = new Set<AgentId>();
+  const installLaunched = new Set<string>();
+  let firstList = true;
+
+  const find = (id: AgentId): AgentInfo => {
+    const found = agents.find((a) => a.id === id);
+    if (!found) throw new Error(`No adapter for ${id}.`);
+    return found;
+  };
+  const update = (id: AgentId, change: Partial<AgentInfo>) => {
+    agents = agents.map((a) => (a.id === id ? { ...a, ...change } : a));
+    return find(id);
+  };
+  const changed = () => {
+    emit({ name: 'agents.changed', payload: agents });
+    return agents;
+  };
+
+  const sessions = createSessions(fixture, emit, (id) => find(id));
+
+  const handlers: Record<string, Handler> = {
+    'orchestrator.status': () => status(),
+    'orchestrator.restart': async () => {
+      await sleep(900);
+      return status();
+    },
+
+    'agents.list': async () => {
+      await sleep(firstList ? 900 : 150);
+      firstList = false;
+      return agents;
+    },
+    'agents.scan': async () => {
+      await sleep(mode === 'worst' ? 2600 : 1300);
+      // A sign-in opened from the app counts as finished on the next check (the user came back from the terminal).
+      for (const id of signInLaunched) update(id, { auth: { state: 'signedIn', method: 'chatgpt', plan: 'free' } });
+      signInLaunched.clear();
+      agents = agents.map((a) => ({ ...a, checkedAt: Date.now() }));
+      return changed();
+    },
+    'agents.install': async ({ agentId }: { agentId: AgentId }) => {
+      await sleep(300);
+      const target = find(agentId);
+      if (agentId === 'opencode') {
+        void download(target);
+        return { started: true, command: 'Download OpenCode', error: null };
+      }
+      if (mode === 'worst') {
+        return {
+          started: false,
+          command: 'irm https://example.com/install.ps1 | iex',
+          error:
+            "Couldn't open a terminal window: wt.exe was not found (The system cannot find the file specified, os error 2). Install Windows Terminal, or set a default terminal in Settings > System > For developers.",
+        };
+      }
+      return { started: true, command: `winget install --id Example.${target.name.replace(/\s/g, '')} -e`, error: null };
+    },
+    'agents.signIn': async ({ agentId }: { agentId: AgentId }) => {
+      await sleep(300);
+      if (mode === 'worst') {
+        return { started: false, command: 'agy auth login', error: 'Antigravity has no sign-in command to run.' };
+      }
+      signInLaunched.add(agentId);
+      return { started: true, command: agentId === 'codex' ? 'codex login' : `${agentId} login`, error: null };
+    },
+    'agents.connect': async ({ agentId, provider, keyName }: { agentId: AgentId; provider: string; keyName: string | null }) => {
+      await sleep(500);
+      const target = find(agentId);
+      const providers = keyName
+        ? [...new Set([...target.providers, provider])]
+        : target.providers.filter((p) => p !== provider);
+      const info = update(agentId, {
+        providers,
+        auth: providers.length ? { state: 'signedIn', method: 'api key', plan: null } : target.auth,
+        models: providers.length && !target.models.length ? agentsFixture('demo', Date.now())[1]!.models : target.models,
+      });
+      changed();
+      return info;
+    },
+    'agents.setDefault': async ({ agentId }: { agentId: AgentId }) => {
+      await sleep(200);
+      agents = agents.map((a) => ({ ...a, isDefault: a.id === agentId }));
+      return changed();
+    },
+    'agents.setTiers': async ({ agentId, tiers }: { agentId: AgentId; tiers: AgentInfo['tiers'] }) => {
+      await sleep(300);
+      const info = update(agentId, { tiers });
+      changed();
+      return info;
+    },
+    'agents.usage': async ({ agentId }: { agentId: AgentId }) => {
+      await sleep(700);
+      const target = find(agentId);
+      const usage = target.usage ? { ...target.usage, checkedAt: Date.now() } : null;
+      update(agentId, { usage, checkedAt: Date.now() });
+      changed();
+      return usage;
+    },
+
+    'session.start': async (params: { agentId: AgentId; mode: PermissionMode }) => {
+      await sleep(250);
+      return { sessionId: sessions.start(params.agentId, params.mode) };
+    },
+    'session.answer': async ({ sessionId, requestId, answer }: { sessionId: string; requestId: string; answer: RequestAnswer }) => {
+      await sleep(150);
+      sessions.answer(sessionId, requestId, answer);
+      return {};
+    },
+    'session.stop': async ({ sessionId }: { sessionId: string }) => {
+      await sleep(200);
+      sessions.stop(sessionId);
+      return {};
+    },
+
+    'keys.list': async () => {
+      await sleep(250);
+      return [...keys].sort((a, b) => a.name.localeCompare(b.name));
+    },
+    'keys.set': async ({ name, label }: { name: string; value: string; label: string | null }) => {
+      await sleep(400);
+      const info: KeyInfo = { name, label, updatedAt: Date.now() };
+      keys = [...keys.filter((k) => k.name !== name), info];
+      return info;
+    },
+    'keys.delete': async ({ name }: { name: string }) => {
+      await sleep(300);
+      keys = keys.filter((k) => k.name !== name);
+      return {};
+    },
+
+    'company.get': async () => {
+      await sleep(300);
+      return company;
+    },
+    'company.set': async (params: CompanyBasics) => {
+      await sleep(500);
+      if (mode === 'worst') throw new Error("Couldn't save settings.json: EPERM: operation not permitted, rename 'settings.json.tmp' -> 'settings.json'. Another program may have the file open.");
+      company = params;
+      return company;
+    },
+
+    'mcp.list': async () => {
+      await sleep(300);
+      return servers;
+    },
+    'mcp.search': async ({ query, cursor }: { query: string; cursor: string | null }) => {
+      await sleep(mode === 'worst' ? 1200 : 450);
+      const q = query.trim().toLowerCase();
+      if (q.length < 3) throw new Error('Type at least 3 characters to search the registry.');
+      const matches = registryFixture(fixture).filter(
+        (entry) => !q || [entry.name, entry.title ?? '', entry.description].some((text) => text.toLowerCase().includes(q)),
+      );
+      const start = cursor ? Number(cursor) : 0;
+      const page = matches.slice(start, start + 12);
+      return { entries: page, nextCursor: start + 12 < matches.length ? String(start + 12) : null };
+    },
+    'mcp.add': async (params: Omit<McpServer, 'id' | 'addedAt'>) => {
+      await sleep(500);
+      if (servers.some((s) => s.name === params.name)) throw new Error(`A server named "${params.name}" already exists.`);
+      const server: McpServer = { ...params, id: `srv_${Date.now()}`, addedAt: Date.now() };
+      servers = [...servers, server];
+      return server;
+    },
+    'mcp.remove': async ({ id }: { id: string }) => {
+      await sleep(300);
+      servers = servers.filter((s) => s.id !== id);
+      return {};
+    },
+    'mcp.test': async ({ id }: { id: string }) => {
+      const server = servers.find((s) => s.id === id);
+      if (!server) throw new Error('That server was removed.');
+      await sleep(mode === 'worst' ? 6000 : 1100);
+      return testFixture(fixture, server);
+    },
+
+    'tools.check': async () => {
+      await sleep(mode === 'worst' ? 1800 : 700);
+      tools = tools.map((tool): ToolCheck =>
+        installLaunched.has(tool.id) ? { ...tool, found: true, version: '8.0', path: `C:\\Program Files\\${tool.name}\\bin\\${tool.id}.exe` } : tool,
+      );
+      installLaunched.clear();
+      return tools;
+    },
+    'tools.install': async ({ id }: { id: string }) => {
+      await sleep(300);
+      const tool = tools.find((t) => t.id === id);
+      if (!tool?.install.command) return { started: false, command: '', error: 'There is no installer command for this tool on Windows.' };
+      if (mode === 'worst') {
+        return { started: false, command: tool.install.command, error: "Couldn't start winget: the App Installer package isn't installed or is out of date. Update it from the Microsoft Store, then try again." };
+      }
+      installLaunched.add(id);
+      return { started: true, command: tool.install.command, error: null };
+    },
+  };
+
+  function status() {
+    if (mode === 'offline') {
+      return { state: 'failed' as const, info: null, error: 'The orchestrator exited with code 1 during start-up.', since: startedAt };
+    }
+    return {
+      state: 'running' as const,
+      info: { version: '0.1.0', pid: 4242, nodeVersion: '24.22.3', platform: 'win32', arch: 'x64', uptimeMs: 1000 },
+      error: null,
+      since: startedAt,
+    };
+  }
+
+  async function download(target: AgentInfo) {
+    const total = mode === 'worst' ? null : 38_400_000;
+    let received = 0;
+    const progress = (state: 'downloading' | 'verifying' | 'done' | 'failed', error: string | null = null) =>
+      emit({ name: 'agents.download', payload: { agentId: target.id, state, receivedBytes: received, totalBytes: total, error } });
+    for (let i = 0; i < 24; i++) {
+      await sleep(140);
+      received += 1_600_000;
+      progress('downloading');
+    }
+    progress('verifying');
+    await sleep(700);
+    if (mode === 'worst') {
+      progress(
+        'failed',
+        'Checksum mismatch for opencode-windows-x64.zip: expected sha256 9f8e7d6c5b4a4c3d8e2f1a0b9c8d7e6f00112233445566778899aabbccddeeff, got 1a0b9c8d7e6f5b4a4c3d8e2f9f8e7d6c00ffeeddccbbaa998877665544332211. The download was deleted.',
+      );
+      return;
+    }
+    progress('done');
+    update(target.id, { installed: true, version: '2.3.2', source: 'private', auth: { state: 'unknown', method: null, plan: null }, providers: [] });
+    changed();
+  }
+
+  return {
+    async request(method, params) {
+      if (mode === 'offline' && !method.startsWith('orchestrator.')) {
+        await sleep(100);
+        throw new Error('The orchestrator is not running.');
+      }
+      const handler = handlers[method];
+      if (!handler) throw new Error(`${method} isn't in the demo data.`);
+      return handler(params as never);
+    },
+    listen(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+/** Scripted test sessions: they stream, ask for permission or answers, and end the way real ones do. */
+function createSessions(fixture: FixtureMode, emit: (event: AppEvent) => void, agentOf: (id: AgentId) => AgentInfo) {
+  type Waiter = { resolve: (answer: RequestAnswer) => void; reject: (error: Error) => void };
+  const live = new Map<string, { stopped: boolean; waiters: Map<string, Waiter> }>();
+  let counter = 0;
+
+  function start(agentId: AgentId, mode: PermissionMode): string {
+    const sessionId = `demo-${++counter}`;
+    const state = { stopped: false, waiters: new Map<string, Waiter>() };
+    live.set(sessionId, state);
+    const send = (event: AgentEvent) => {
+      if (live.has(sessionId)) emit({ name: 'session.event', payload: { sessionId, agentId, event } });
+    };
+    const wait = (requestId: string) =>
+      new Promise<RequestAnswer>((resolve, reject) => state.waiters.set(requestId, { resolve, reject }));
+    const pause = async (ms: number) => {
+      await sleep(ms);
+      if (state.stopped) throw new Error('stopped');
+    };
+    const stream = async (text: string) => {
+      for (let i = 0; i < text.length; i += 7) {
+        await pause(35);
+        send({ type: 'text', delta: text.slice(i, i + 7) });
+      }
+    };
+
+    const run = fixture === 'worst' ? worstScript : demoScript;
+    void run({ send, wait, pause, stream, mode, model: agentOf(agentId).tiers?.fast ?? null })
+      .catch(() => {
+        // Stopped: withdraw open requests and end the turn as an interrupt.
+        for (const requestId of state.waiters.keys()) send({ type: 'requestCancelled', requestId });
+        send({ type: 'turnEnd', status: 'interrupted', error: null });
+      })
+      .finally(() => {
+        send({ type: 'exit', code: 0 });
+        live.delete(sessionId);
+      });
+    return sessionId;
+  }
+
+  return {
+    start,
+    answer(sessionId: string, requestId: string, answer: RequestAnswer) {
+      const waiter = live.get(sessionId)?.waiters.get(requestId);
+      if (!waiter) throw new Error('That session has ended.');
+      live.get(sessionId)!.waiters.delete(requestId);
+      waiter.resolve(answer);
+    },
+    stop(sessionId: string) {
+      const state = live.get(sessionId);
+      if (!state) throw new Error('That session has ended.');
+      state.stopped = true;
+      for (const waiter of state.waiters.values()) waiter.reject(new Error('stopped'));
+    },
+  };
+}
+
+type Script = (s: {
+  send: (event: AgentEvent) => void;
+  wait: (requestId: string) => Promise<RequestAnswer>;
+  pause: (ms: number) => Promise<void>;
+  stream: (text: string) => Promise<void>;
+  mode: PermissionMode;
+  model: string | null;
+}) => Promise<void>;
+
+const demoScript: Script = async ({ send, wait, pause, stream, mode, model }) => {
+  await pause(300);
+  send({ type: 'started', sessionId: 'f3a1c2d4', model });
+  await pause(250);
+  send({ type: 'thinking', delta: 'The user wants a file named hello.txt containing "ok". I need to write it in the current folder.' });
+  await stream("I'll create hello.txt in the test folder.");
+  send({ type: 'tool', id: 't1', name: 'Write', kind: 'edit', title: 'Write hello.txt', status: 'running' });
+  let allowed = true;
+  let note: string | undefined;
+  if (mode === 'manual') {
+    await pause(300);
+    send({
+      type: 'permission',
+      requestId: 'p1',
+      toolName: 'Write',
+      kind: 'edit',
+      title: 'Write hello.txt',
+      detail: 'Create hello.txt containing "ok"',
+      paths: ['C:\\Users\\you\\AppData\\Roaming\\Dashagent\\test\\claude\\hello.txt'],
+    });
+    const answer = await wait('p1');
+    allowed = answer.type === 'permission' && answer.decision === 'allow';
+    note = answer.type === 'permission' ? answer.message : undefined;
+  }
+  await pause(400);
+  send({ type: 'tool', id: 't1', name: 'Write', kind: 'edit', title: 'Write hello.txt', status: allowed ? 'done' : 'declined' });
+  await stream(allowed ? ' Done: hello.txt now contains "ok".' : ` Understood, I didn't create the file.${note ? ` You said: ${note}` : ''}`);
+  send({ type: 'usage', inputTokens: 1284, outputTokens: 96, costUsd: 0.0042 });
+  send({ type: 'turnEnd', status: 'completed', error: null });
+};
+
+const worstScript: Script = async ({ send, wait, pause, stream, model }) => {
+  await pause(300);
+  send({ type: 'started', sessionId: '9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f', model: model ?? 'openrouter/nousresearch/nousresearch-hermes-4-405b-instruct:free' });
+  send({
+    type: 'thinking',
+    delta: Array.from({ length: 6 }, () => 'Considering whether the folder is writable and which encoding the file should use. ').join(''),
+  });
+  send({
+    type: 'question',
+    requestId: 'q1',
+    questions: [
+      {
+        question: 'Which file name should I use for the test file in C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\test\\claude?',
+        header: 'File name',
+        multiSelect: false,
+        options: [
+          { label: 'hello.txt', description: 'The name the test asks for.' },
+          { label: 'Q3 Board Deck — FINAL (revised) v12 [approved by legal].txt', description: null },
+          { label: 'J', description: 'A one-letter name, which some tools treat as a drive.' },
+        ],
+      },
+      {
+        question: 'What should the file contain?',
+        header: null,
+        multiSelect: true,
+        options: [
+          { label: 'ok', description: null },
+          { label: 'The current date', description: 'Written as 2026-11-25T07:30:00Z.' },
+          { label: 'Benachrichtigungseinstellungen', description: null },
+        ],
+      },
+    ],
+  });
+  await wait('q1');
+  await stream(
+    'Reading the folder first. C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\test\\claude\\very-long-folder-name-without-any-spaces-that-keeps-going-and-going\\hello.txt',
+  );
+  send({ type: 'tool', id: 't0', name: 'Read', kind: 'read', title: 'Read C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\test\\claude', status: 'done' });
+  send({ type: 'tool', id: 't2', name: 'mcp__northwind_warehouse__query_reporting_warehouse_with_row_level_security', kind: 'other', title: 'mcp__northwind_warehouse__query_reporting_warehouse_with_row_level_security', status: 'failed' });
+  send({ type: 'tool', id: 't1', name: 'Bash', kind: 'execute', title: 'Run a PowerShell command', status: 'running' });
+  send({
+    type: 'permission',
+    requestId: 'p1',
+    toolName: 'Bash',
+    kind: 'execute',
+    title: 'Run a PowerShell command that writes the file and then lists the whole folder, recursively, with sizes',
+    detail:
+      'Set-Content -Path "C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\test\\claude\\hello.txt" -Value "ok" -Encoding utf8NoBOM; Get-ChildItem -Recurse -Force "C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent" | Select-Object FullName,Length,LastWriteTime | Format-Table -AutoSize\n<script>alert(1)</script> &amp; **not bold**',
+    paths: Array.from({ length: 9 }, (_, i) => `C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\test\\claude\\folder-${i}\\file-${i}.txt`),
+  });
+  const answer = await wait('p1');
+  const allowed = answer.type === 'permission' && answer.decision === 'allow';
+  await pause(500);
+  send({ type: 'tool', id: 't1', name: 'Bash', kind: 'execute', title: 'Run a PowerShell command', status: allowed ? 'failed' : 'declined' });
+  send({ type: 'error', message: 'The tool process exited with code 1: Set-Content : Access to the path is denied.' });
+  send({ type: 'usage', inputTokens: 1_284_331, outputTokens: 96_002, costUsd: 12345.678 });
+  send({
+    type: 'turnEnd',
+    status: 'failed',
+    error:
+      'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"},"request_id":"req_011CUqA9f8e7d6c5b4a4c3d8e2f1a0b9c8d7e6f"} The model is overloaded. Try again in a few minutes, or pick another model for the fast tier.',
+  });
+};

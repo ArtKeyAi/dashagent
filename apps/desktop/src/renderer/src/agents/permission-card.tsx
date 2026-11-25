@@ -1,0 +1,153 @@
+import type { ToolKind } from '@dashagent/types';
+import { Ban, Check, Minus } from 'lucide-react';
+import { useId, useState } from 'react';
+import { StatusDot } from '@/components/status-dot';
+import { Input } from '@/components/ui/input';
+import { LoadingButton } from '@/components/ui/spinner';
+import { cn } from '@/lib/utils';
+
+/** The lifecycle of a permission or question card. `allowing`/`denying`/`sending` while the answer is on its way. */
+export type PermissionState = 'pending' | 'allowing' | 'denying' | 'allowed' | 'denied' | 'cancelled';
+
+export interface PermissionRequest {
+  title: string;
+  toolName: string;
+  kind: ToolKind;
+  /** The command, or a short description of the change. */
+  detail: string | null;
+  paths: string[];
+}
+
+const asks: Record<ToolKind, string> = {
+  edit: 'wants to change files',
+  execute: 'wants to run a command',
+  read: 'wants to read files',
+  fetch: 'wants to fetch from the web',
+  search: 'wants to search',
+  question: 'has a question',
+  other: 'wants to use a tool',
+};
+
+const PATHS_SHOWN = 3;
+
+type PermissionCardProps = {
+  request: PermissionRequest;
+  /** Who is asking, for example "Claude Code". */
+  agentName?: string;
+  state: PermissionState;
+  /** The note sent with a deny, shown once it's answered. */
+  note?: string;
+  /** Why the last answer didn't reach the agent. */
+  error?: string | null;
+  onAllow: () => void;
+  onDeny: (note: string) => void;
+  className?: string;
+};
+
+/**
+ * An agent asking before it acts: what it wants to do, Allow or Deny, and an optional note for the agent sent with
+ * Deny. Standalone, so the chat (M3) shows the same card. Once answered it folds to one line.
+ */
+export function PermissionCard({ request, agentName, state, note, error, onAllow, onDeny, className }: PermissionCardProps) {
+  const titleId = useId();
+  const noteId = useId();
+  const [draft, setDraft] = useState('');
+  const [showAllPaths, setShowAllPaths] = useState(false);
+
+  if (state === 'allowed' || state === 'denied' || state === 'cancelled') {
+    const Icon = state === 'allowed' ? Check : state === 'denied' ? Ban : Minus;
+    const verb = state === 'allowed' ? 'Allowed' : state === 'denied' ? 'Denied' : 'Withdrawn';
+    return (
+      <div className={cn('flex min-w-0 items-start gap-2 py-0.5 text-caption text-fg-secondary', className)}>
+        <Icon className="mt-px size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
+        <p className="min-w-0 [overflow-wrap:anywhere]">
+          <span className="text-fg">{verb}</span> · {request.title}
+          {state === 'denied' && note && <span className="text-fg-tertiary"> · “{note}”</span>}
+        </p>
+      </div>
+    );
+  }
+
+  const busy = state !== 'pending';
+  const paths = showAllPaths ? request.paths : request.paths.slice(0, PATHS_SHOWN);
+  const hidden = request.paths.length - paths.length;
+  const sentence = `${agentName ?? 'The agent'} ${asks[request.kind]}${request.kind === 'other' ? `: ${request.toolName}` : ''}.`;
+
+  return (
+    <section
+      role="group"
+      aria-labelledby={titleId}
+      className={cn('appear min-w-0 rounded-md border border-border bg-bg p-4 select-text', className)}
+    >
+      <p className="flex items-center gap-2 text-caption text-fg-secondary">
+        <StatusDot tone="waiting" />
+        Waiting for you
+      </p>
+      <h3 id={titleId} className="mt-2 text-body font-medium text-fg [overflow-wrap:anywhere]">
+        {request.title}
+      </h3>
+      <p className="text-body text-fg-secondary [overflow-wrap:anywhere]">{sentence}</p>
+
+      {request.detail &&
+        (request.kind === 'execute' ? (
+          <pre className="mt-3 max-h-40 overflow-auto rounded-sm bg-bg-subtle px-3 py-2 font-mono text-mono whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">
+            {request.detail}
+          </pre>
+        ) : (
+          <p className="mt-2 text-body text-fg [overflow-wrap:anywhere]">{request.detail}</p>
+        ))}
+
+      {request.paths.length > 0 && (
+        <ul aria-label="Files" className="mt-2 flex flex-col gap-0.5">
+          {paths.map((path) => (
+            <li key={path} className="font-mono text-caption text-fg-secondary [overflow-wrap:anywhere]">
+              {path}
+            </li>
+          ))}
+          {hidden > 0 && (
+            <li>
+              <button
+                type="button"
+                onClick={() => setShowAllPaths(true)}
+                className="text-caption text-fg underline underline-offset-2"
+              >
+                Show {hidden} more
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+
+      <div className="mt-4">
+        <label htmlFor={noteId} className="sr-only">
+          Note for the agent, sent with Deny
+        </label>
+        <Input
+          id={noteId}
+          value={draft}
+          disabled={busy}
+          maxLength={2000}
+          placeholder="Add a note for the agent (sent if you deny)"
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && draft.trim()) onDeny(draft.trim());
+          }}
+        />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+        {error && (
+          <p role="alert" className="mr-auto min-w-0 flex-1 text-caption text-fg-secondary [overflow-wrap:anywhere]">
+            <StatusDot tone="failed" className="mr-2 inline-block align-middle" />
+            {error}
+          </p>
+        )}
+        <LoadingButton loading={state === 'denying'} disabled={state === 'allowing'} onClick={() => onDeny(draft.trim())}>
+          Deny
+        </LoadingButton>
+        <LoadingButton variant="primary" loading={state === 'allowing'} disabled={state === 'denying'} onClick={onAllow}>
+          Allow
+        </LoadingButton>
+      </div>
+    </section>
+  );
+}

@@ -28,6 +28,8 @@
   --status-failed-subtle: #b91c1c14;
 
   --shadow-layer: 0 4px 12px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06);
+  --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06);
+  --scrim: rgb(0 0 0 / 0.4);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -58,6 +60,8 @@
     --status-failed-subtle: #e5484d1f;
 
     --shadow-layer: 0 8px 24px rgb(0 0 0 / 0.5);
+    --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.5);
+    --scrim: rgb(0 0 0 / 0.6);
   }
 }
 
@@ -85,9 +89,11 @@
   --color-status-running-subtle: var(--status-running-subtle);
   --color-status-waiting-subtle: var(--status-waiting-subtle);
   --color-status-failed-subtle: var(--status-failed-subtle);
+  --color-scrim: var(--scrim);
 
   --shadow-*: initial;
   --shadow-layer: var(--shadow-layer);
+  --shadow-dialog: var(--shadow-dialog);
 }
 
 @theme {
@@ -184,6 +190,11 @@
   ::-webkit-scrollbar-button {
     display: none;
   }
+
+  /* Search fields clear with Escape or the keyboard; the browser's blue clear glyph isn't part of the design. */
+  input[type='search']::-webkit-search-cancel-button {
+    appearance: none;
+  }
 }
 
 @utility drag {
@@ -232,6 +243,102 @@
     animation: status-ring 2s var(--ease-out) infinite;
   }
 
+  /* Dialogs and their scrim: centred, 240ms in and 180ms out, as transitions so they reverse mid-flight. */
+  .dialog {
+    transition:
+      opacity 240ms var(--ease-out),
+      transform 240ms var(--ease-out);
+  }
+  @starting-style {
+    .dialog {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  .dialog[data-state='closed'] {
+    opacity: 0;
+    transform: scale(0.96);
+    pointer-events: none;
+    transition-duration: 180ms;
+    animation: layer-hold 180ms;
+  }
+  .scrim {
+    transition: opacity 240ms var(--ease-out);
+  }
+  @starting-style {
+    .scrim {
+      opacity: 0;
+    }
+  }
+  .scrim[data-state='closed'] {
+    opacity: 0;
+    transition-duration: 180ms;
+    animation: layer-hold 180ms;
+  }
+
+  /* Inline content that appears because state changed (a notice, a test panel): fades in and settles 4px. */
+  .appear {
+    transition:
+      opacity 180ms var(--ease-out),
+      transform 180ms var(--ease-out);
+  }
+  @starting-style {
+    .appear {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+
+  /* A bar whose fill follows a value (usage, download progress). */
+  .meter-fill {
+    transform-origin: left;
+    transition: transform 240ms var(--ease-out);
+  }
+
+  /* Progress with no known total: one segment sweeps across, at constant speed. */
+  .indeterminate {
+    animation: indeterminate 1.2s linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dialog {
+      transition: opacity 120ms var(--ease-out);
+    }
+    @starting-style {
+      .dialog {
+        transform: none;
+      }
+    }
+    .dialog[data-state='closed'] {
+      transform: none;
+      transition-duration: 90ms;
+      animation-duration: 90ms;
+    }
+    .scrim {
+      transition-duration: 120ms;
+    }
+    .scrim[data-state='closed'] {
+      transition-duration: 90ms;
+      animation-duration: 90ms;
+    }
+    .appear {
+      transition: opacity 120ms var(--ease-out);
+    }
+    @starting-style {
+      .appear {
+        transform: none;
+      }
+    }
+    .meter-fill {
+      transition: none;
+    }
+    .indeterminate {
+      animation: none;
+      width: 100%;
+      opacity: 0.5;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .pressable:enabled:active:not(:focus-visible) {
       transform: none;
@@ -259,9 +366,20 @@
 
   /* Opened or closed from the keyboard, or a tooltip opened while another was showing: no animation. */
   .layer[data-instant],
-  .layer[data-state='instant-open'] {
+  .layer[data-state='instant-open'],
+  .dialog[data-instant],
+  .scrim[data-instant] {
     transition: none;
     animation: none;
+  }
+}
+
+@keyframes indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
   }
 }
 
