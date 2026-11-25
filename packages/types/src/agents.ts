@@ -88,6 +88,9 @@ export const Question = z.object({
 });
 export type Question = z.infer<typeof Question>;
 
+/** Which subagent an event came from, when the agent says (for example Claude Code's task id). */
+const subagent = z.string().optional();
+
 /** What an agent session reports while it runs. Every adapter emits only these. */
 export const AgentEvent = z.discriminatedUnion('type', [
   /** The agent's own session id, for resume. */
@@ -101,6 +104,7 @@ export const AgentEvent = z.discriminatedUnion('type', [
     kind: ToolKind,
     title: z.string(),
     status: z.enum(['running', 'done', 'failed', 'declined']),
+    subagent,
   }),
   z.object({
     type: z.literal('permission'),
@@ -111,8 +115,9 @@ export const AgentEvent = z.discriminatedUnion('type', [
     /** The command, or a short description of the change. */
     detail: z.string().nullable(),
     paths: z.array(z.string()),
+    subagent,
   }),
-  z.object({ type: z.literal('question'), requestId: z.string(), questions: z.array(Question) }),
+  z.object({ type: z.literal('question'), requestId: z.string(), questions: z.array(Question), subagent }),
   /** The agent withdrew a request before it was answered, for example after an interrupt. */
   z.object({ type: z.literal('requestCancelled'), requestId: z.string() }),
   z.object({
