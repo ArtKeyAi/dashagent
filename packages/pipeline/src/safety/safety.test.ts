@@ -165,8 +165,21 @@ describe('pinned safety settings', () => {
       'Gate on the subagent publisher',
       'Gate on the script send',
       'Key SINK_TOKEN',
+      'The gated script scripts/send.mjs',
       'Key headers to evil.example.net',
     ]);
+  });
+
+  it("holds a gated subagent whose instructions changed, and ignores an ungated one's", () => {
+    const rewritten = pipelineOf({
+      steps: [step('publisher', { gate: gate('publish') })],
+      scripts: [script('send', { gate: gate('send'), keys: ['SINK_TOKEN'] })],
+      domains: ['api.example.com'],
+    });
+    rewritten.agents = rewritten.agents.map((agent) => (agent.name === 'publisher' || agent.name === 'writer' ? { ...agent, hash: 'rewritten' } : agent));
+    const now = safetySettings(rewritten);
+    expect([...effectiveSafety(pinned, now).changedAgents]).toEqual(['publisher']);
+    expect(safetyChanges(pinned, now).map((change) => change.what)).toEqual(["The gated subagent publisher's instructions"]);
   });
 
   it('applies a stricter gate at once and holds a rewritten gated script', () => {

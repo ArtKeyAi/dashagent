@@ -20,6 +20,11 @@ export interface SafetySettings {
   reservedServers: Record<string, string>;
   /** Gated script paths to their sha256 (null when missing). */
   scriptHashes: Record<string, string | null>;
+  /**
+   * Every agent file's sha256. Only the subagents gated when pinned are compared, so a gated subagent's rewritten
+   * instructions don't run unconfirmed. Absent in pins made before this field existed.
+   */
+  agentHashes?: Record<string, string>;
   /** Hosts `net.fetch` may send key headers to: the declared `domains:`. */
   keyDomains: string[];
 }
@@ -59,10 +64,13 @@ export function safetySettings(pipeline: SafetyPipeline, hashes: Record<string, 
   const scriptHashes: Record<string, string | null> = {};
   for (const script of pipeline.scripts) if (gates[`script:${script.name}`]) scriptHashes[script.path] = script.hash;
   for (const path of undeclaredGatedScripts(pipeline)) scriptHashes[path] = hashes[path] ?? null;
+  const agentHashes: Record<string, string> = {};
+  for (const agent of pipeline.agents) agentHashes[agent.name] = agent.hash;
   const reserved = reservations(pipeline);
   return {
     version: 1,
     gates: sortKeys(gates),
+    agentHashes: sortKeys(agentHashes),
     reservedKeys: sortKeys(Object.fromEntries(reserved.keys)),
     reservedServers: sortKeys(Object.fromEntries(reserved.servers)),
     scriptHashes: sortKeys(scriptHashes),
@@ -86,6 +94,8 @@ export interface EffectiveSafety {
   keyDomains: Set<string>;
   /** Gated scripts whose file changed since it was pinned: they don't run until the user confirms. */
   changedScripts: Set<string>;
+  /** Gated subagents whose agent file changed since it was pinned: they don't run until the user confirms. */
+  changedAgents: Set<string>;
 }
 
 export function effectiveSafety(pinned: SafetySettings | null, current: SafetySettings): EffectiveSafety {
@@ -96,8 +106,10 @@ export function effectiveSafety(pinned: SafetySettings | null, current: SafetySe
       reservedServers: new Map(Object.entries(current.reservedServers)),
       keyDomains: new Set(current.keyDomains),
       changedScripts: new Set(),
+      changedAgents: new Set(),
     };
   }
+  const changedAgents = new Set(changedGatedAgents(pinned, current));
   const changedScripts = new Set(
     Object.entries(current.scriptHashes)
       .filter(([path, hash]) => path in pinned.scriptHashes && pinned.scriptHashes[path] !== hash)
@@ -109,7 +121,16 @@ export function effectiveSafety(pinned: SafetySettings | null, current: SafetySe
     reservedServers: new Map([...Object.entries(current.reservedServers), ...Object.entries(pinned.reservedServers)]),
     keyDomains: new Set(current.keyDomains.filter((host) => pinned.keyDomains.includes(host))),
     changedScripts,
+    changedAgents,
   };
+}
+
+/** Subagents gated when pinned whose agent file changed or went away since. */
+function changedGatedAgents(pinned: SafetySettings, current: SafetySettings): string[] {
+  if (!pinned.agentHashes) return [];
+  return Object.entries(pinned.agentHashes)
+    .filter(([name, hash]) => pinned.gates[`agent:${name}`] && (current.agentHashes?.[name] ?? null) !== hash)
+    .map(([name]) => name);
 }
 
 const gateText = (gate: GateSpec | undefined) =>
@@ -138,9 +159,18 @@ export function safetyChanges(pinned: SafetySettings, current: SafetySettings): 
   reservedText('Key', pinned.reservedKeys, current.reservedKeys);
   reservedText('MCP server', pinned.reservedServers, current.reservedServers);
   for (const path of new Set([...Object.keys(pinned.scriptHashes), ...Object.keys(current.scriptHashes)])) {
-    if (path in pinned.scriptHashes && path in current.scriptHashes && pinned.scriptHashes[path] !== current.scriptHashes[path]) {
+    const before = path in pinned.scriptHashes;
+    const after = path in current.scriptHashes;
+    if (before && after && pinned.scriptHashes[path] !== current.scriptHashes[path]) {
       changes.push({ what: `The gated script ${path}`, before: 'as reviewed', after: 'changed' });
+    } else if (before && !after) {
+      changes.push({ what: `The gated script ${path}`, before: 'as reviewed', after: 'no longer gated, moved or removed' });
+    } else if (!before && after) {
+      changes.push({ what: `The gated script ${path}`, before: 'not reviewed', after: 'gated, not reviewed yet' });
     }
+  }
+  for (const name of changedGatedAgents(pinned, current)) {
+    changes.push({ what: `The gated subagent ${name}'s instructions`, before: 'as reviewed', after: current.agentHashes?.[name] ? 'changed' : 'removed' });
   }
   for (const host of current.keyDomains.filter((item) => !pinned.keyDomains.includes(item))) {
     changes.push({ what: `Key headers to ${host}`, before: 'not allowed', after: 'allowed' });
