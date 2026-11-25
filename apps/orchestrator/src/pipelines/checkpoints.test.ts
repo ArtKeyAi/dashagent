@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { exec } from 'dugite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkpointsGitDir, gitEnvironment, openCheckpoints, UndoConflictError } from './checkpoints';
+import { checkpointsGitDir, gitEnvironment, linksIn, openCheckpoints, TooManyFilesError, UndoConflictError } from './checkpoints';
 
 const PIPELINE = 'abcd1234';
 let base: string;
@@ -207,7 +207,9 @@ describe('checkpoints', () => {
     expect(readFileSync(join(outside, 'secret.txt'), 'utf8')).toBe('outside\n');
 
     // A repository from before this check that tracks a file through the link: it leaves the index in its own commit,
-    // and undoing the commit that took it in is refused, with the outside file untouched.
+    // and undoing the commit that took it in is refused, with the outside file untouched. Only Git for Windows follows
+    // a junction like this; elsewhere git refuses a path beyond a symbolic link, so the old state can't arise.
+    if (process.platform !== 'win32') return;
     expect((await git(['add', '--', 'link/secret.txt'])).exitCode).toBe(0);
     expect((await git(['commit', '--quiet', '-m', 'Old checkpoint'])).exitCode).toBe(0);
     const old = (await checkpoints.head())!;
@@ -217,5 +219,21 @@ describe('checkpoints', () => {
     expect((await git(['log', '--format=%s', '-3'])).stdout.trim().split('\n')).toEqual(['Run 2', 'Stop tracking files reached through links', 'Old checkpoint']);
     await expect(checkpoints.undo(old, 'Undo old')).rejects.toThrow(/reached through a link/);
     expect(readFileSync(join(outside, 'secret.txt'), 'utf8')).toBe('outside\n');
+  });
+
+  it('keeps git out of a link inside a skipped folder, and refuses a folder too big to check for links', async () => {
+    const outside = join(base, 'outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'secret.txt'), 'outside\n');
+    write('a.txt', 'a\n');
+    write('node_modules/pkg/index.js', 'x\n');
+    symlinkSync(outside, join(folder, 'node_modules', 'link'), 'junction');
+    const checkpoints = openCheckpoints({ dataDir, pipelineId: PIPELINE, folder });
+    const start = await checkpoints.ensureRepo();
+    expect(Object.keys(await checkpoints.treeBlobs(start)).filter((path) => path.startsWith('node_modules'))).toEqual([]);
+
+    for (let i = 0; i < 12; i += 1) write(`many/${i}.txt`, 'x\n');
+    expect(() => linksIn(folder, 10)).toThrow(TooManyFilesError);
+    expect(linksIn(folder)).toEqual([]);
   });
 });

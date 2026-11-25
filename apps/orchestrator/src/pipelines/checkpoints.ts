@@ -74,21 +74,31 @@ export class UndoConflictError extends Error {
 /** Big or generated folders that checkpoints skip. */
 const EXCLUDE = ['node_modules/', '.venv/', '__pycache__/'];
 
-/** Past this many entries the link walk stops; pipeline folders are far smaller. */
-const LINK_WALK_LIMIT = 50_000;
+/** Past this many entries the link walk refuses, so no link goes unseen; pipeline folders are far smaller. */
+export const LINK_WALK_LIMIT = 50_000;
+
+export class TooManyFilesError extends Error {
+  constructor(limit: number) {
+    super(
+      `The pipeline folder holds more than ${limit.toLocaleString('en')} files outside node_modules, .venv and __pycache__, so checkpoints can't check it for links. Move large data out of the folder.`,
+    );
+    this.name = 'TooManyFilesError';
+  }
+}
 
 /**
  * The symbolic links and junctions in a pipeline folder (Node reports a junction as a symbolic link), relative with
  * forward slashes. Git for Windows follows a junction as if it were a folder, so without this a checkpoint would take
  * in the files it points to, outside the folder, and an undo could write back through it. (A gap since M3's
- * checkpoints; M5's hostile dashboard probe found it.) Links are never walked into.
+ * checkpoints; M5's hostile dashboard probe found it.) Links are never walked into. Folders in EXCLUDE are skipped:
+ * git never enters them either. Throws `TooManyFilesError` past the limit rather than miss a link.
  */
-export function linksIn(folder: string): string[] {
+export function linksIn(folder: string, limit = LINK_WALK_LIMIT): string[] {
   const links: string[] = [];
   const skip = new Set(['.git', ...EXCLUDE.map((entry) => entry.replace(/\/$/, ''))]);
   const queue = [''];
   let seen = 0;
-  while (queue.length > 0 && seen < LINK_WALK_LIMIT) {
+  while (queue.length > 0) {
     const dir = queue.shift()!;
     let names: string[];
     try {
@@ -98,6 +108,7 @@ export function linksIn(folder: string): string[] {
     }
     for (const name of names) {
       seen += 1;
+      if (seen > limit) throw new TooManyFilesError(limit);
       const path = dir ? `${dir}/${name}` : name;
       let stats;
       try {
