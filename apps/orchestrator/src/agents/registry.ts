@@ -126,6 +126,7 @@ export function createRegistry(adapters: AgentAdapter[], settings: SettingsStore
     /** The cached list, scanning first if nothing has been checked yet. */
     list: () => (states.size === 0 ? scan() : Promise.resolve(list())),
     info: (id: AgentId) => info(adapter(id)),
+    defaultAgent,
     detection: (id: AgentId) => states.get(id)?.detection ?? null,
     tiers: (id: AgentId) => tiersFor(adapter(id), states.get(id)),
   };

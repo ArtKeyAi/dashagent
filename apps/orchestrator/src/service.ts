@@ -6,11 +6,21 @@ import {
   type AdapterContext,
   type AgentAdapter,
 } from '@dashagent/agents';
-import { createDispatcher, orchestratorApi, type AgentId } from '@dashagent/types';
+import {
+  createDispatcher,
+  orchestratorApi,
+  type AgentId,
+  type EventOf,
+  type OrchestratorEvents,
+} from '@dashagent/types';
 import { version } from '../package.json';
 import { createAgents } from './agents';
 import { createEnvironment } from './env';
-import { notBuilt, type Emit, type OrchestratorHandlers } from './handlers';
+import { createActivity } from './activity';
+import { createChatService } from './chat';
+import type { ServiceContext } from './context';
+import type { Emit, OrchestratorHandlers } from './handlers';
+import { createPipelineService } from './pipelines';
 import type { Keychain } from './keychain';
 import type { SettingsStore } from './settings';
 import { launchTerminal as defaultLaunchTerminal, type LaunchTerminal } from './terminal';
@@ -20,6 +30,8 @@ export interface ServiceOptions {
   onShutdown: () => void;
   emit: Emit;
   dataDir: string;
+  /** Where pipeline folders live. */
+  pipelinesDir: string;
   settings: SettingsStore;
   keychain: Keychain;
   launchTerminal?: LaunchTerminal;
@@ -27,36 +39,6 @@ export interface ServiceOptions {
   adapters?: (context: (agentId: AgentId) => AdapterContext) => AgentAdapter[];
   now?: () => number;
 }
-
-/** M3 methods whose tasks haven't landed yet. Each task replaces its own. */
-const pendingMethods = [
-  'pipelines.list',
-  'pipelines.get',
-  'pipelines.add',
-  'pipelines.remove',
-  'pipelines.update',
-  'pipelines.optimize',
-  'runs.start',
-  'runs.stop',
-  'runs.resume',
-  'runs.list',
-  'runs.get',
-  'runs.answer',
-  'runs.decide',
-  'runs.feedback',
-  'runs.undo',
-  'runs.estimate',
-  'chat.open',
-  'chat.send',
-  'chat.stop',
-  'chat.answer',
-  'chat.reset',
-  'activity.list',
-] as const;
-const pending = Object.fromEntries(pendingMethods.map((method) => [method, () => notBuilt(method)])) as unknown as Pick<
-  OrchestratorHandlers,
-  (typeof pendingMethods)[number]
->;
 
 /** The four agents, in build order (build-plan 2.3). */
 export const realAdapters = (context: (agentId: AgentId) => AdapterContext): AgentAdapter[] => [
@@ -71,6 +53,7 @@ export function createService({
   onShutdown,
   emit,
   dataDir,
+  pipelinesDir,
   settings,
   keychain,
   launchTerminal = defaultLaunchTerminal,
@@ -78,11 +61,47 @@ export function createService({
   now = Date.now,
 }: ServiceOptions) {
   const startedAt = now();
-  const agents = createAgents({ dataDir, settings, keychain, emit, launchTerminal, adapters });
-  const environment = createEnvironment({ settings, keychain, launchTerminal });
-  const { closeAll, ...agentHandlers } = agents;
 
-  const dispatch = createDispatcher(orchestratorApi, {
+  // Events go to the app; services inside the orchestrator can listen too.
+  const listeners = new Set<(event: EventOf<OrchestratorEvents>) => void>();
+  const send: Emit = (event) => {
+    emit(event);
+    for (const listener of listeners) listener(event);
+  };
+
+  const activity = createActivity(send, now);
+  const agents = createAgents({ dataDir, settings, keychain, emit: send, activity, launchTerminal, adapters });
+  const environment = createEnvironment({ settings, keychain, launchTerminal });
+  const { closeAll: closeAgents, registry, ...agentHandlers } = agents;
+
+  // Set once every handler exists, so a service can call another through `context.call`.
+  let handlers: OrchestratorHandlers | null = null;
+  const context: ServiceContext = {
+    dataDir,
+    pipelinesDir,
+    settings,
+    keychain,
+    emit: send,
+    on(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    registry,
+    activity,
+    async call(method, params) {
+      if (!handlers) throw new Error('The orchestrator is still starting.');
+      const parsed = orchestratorApi[method].params.parse(params);
+      const handler = handlers[method] as (params: unknown) => unknown;
+      return orchestratorApi[method].result.parse(await handler(parsed)) as never;
+    },
+  };
+  const { closeAll: closePipelines, ...pipelineHandlers } = createPipelineService(context);
+  const { closeAll: closeChats, ...chatHandlers } = createChatService(context);
+  const closeAll = async () => {
+    await Promise.all([closeChats(), closePipelines(), closeAgents()]);
+  };
+
+  const all: OrchestratorHandlers = {
     'system.info': () => ({
       version,
       pid: process.pid,
@@ -98,8 +117,12 @@ export function createService({
     },
     ...agentHandlers,
     ...environment,
-    ...pending,
-  });
+    ...pipelineHandlers,
+    ...chatHandlers,
+    'activity.list': () => activity.list(),
+  };
+  handlers = all;
+  const dispatch = createDispatcher(orchestratorApi, all);
 
   return { dispatch, closeAll };
 }

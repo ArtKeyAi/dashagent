@@ -20,6 +20,7 @@ function options(overrides: Partial<ServiceOptions> = {}): ServiceOptions {
     onShutdown: () => {},
     emit: () => {},
     dataDir: 'unused',
+    pipelinesDir: 'unused',
     settings: memorySettings(),
     keychain: { get: async () => null, set: async () => {}, delete: async () => {} },
     launchTerminal: async (script) => ({ started: false, command: script, error: 'test' }),

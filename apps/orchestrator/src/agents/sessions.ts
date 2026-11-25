@@ -3,6 +3,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AgentSession } from '@dashagent/agents';
 import type { AgentId, PermissionMode, RequestAnswer } from '@dashagent/types';
+import type { Activity } from '../activity';
 import type { Emit } from '../handlers';
 import type { Registry } from './registry';
 
@@ -19,7 +20,17 @@ interface Running {
  * Test sessions: one prompt in a fixed scratch folder per agent, on the agent's fast tier.
  * Each one streams its events to the app and ends its agent process when the turn is over.
  */
-export function createSessions({ registry, dataDir, emit }: { registry: Registry; dataDir: string; emit: Emit }) {
+export function createSessions({
+  registry,
+  dataDir,
+  emit,
+  activity,
+}: {
+  registry: Registry;
+  dataDir: string;
+  emit: Emit;
+  activity: Activity;
+}) {
   const running = new Map<string, Running>();
 
   function get(sessionId: string): Running {
@@ -45,9 +56,13 @@ export function createSessions({ registry, dataDir, emit }: { registry: Registry
     });
     const sessionId = randomUUID();
     running.set(sessionId, { agentId, session });
+    const done = activity.start({ kind: 'test', agentId, pipelineId: null, label: `Testing ${registry.info(agentId).name}` });
     session.onEvent((event) => {
       emit({ name: 'session.event', payload: { sessionId, agentId, event } });
-      if (event.type === 'exit') running.delete(sessionId);
+      if (event.type === 'exit') {
+        running.delete(sessionId);
+        done();
+      }
     });
 
     void session

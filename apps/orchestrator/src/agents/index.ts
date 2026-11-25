@@ -1,10 +1,11 @@
 import type { AdapterContext, AgentAdapter } from '@dashagent/agents';
 import type { AgentId } from '@dashagent/types';
+import type { Activity } from '../activity';
 import type { Emit, HandlerGroup } from '../handlers';
 import type { Keychain } from '../keychain';
 import type { SettingsStore } from '../settings';
 import type { LaunchTerminal } from '../terminal';
-import { createRegistry } from './registry';
+import { createRegistry, type Registry } from './registry';
 import { createSessions } from './sessions';
 
 /** Agents, onboarding and test sessions (M2 task 11). */
@@ -27,6 +28,7 @@ export interface AgentsDeps {
   settings: SettingsStore;
   keychain: Keychain;
   emit: Emit;
+  activity: Activity;
   launchTerminal: LaunchTerminal;
   /** Builds the adapters. Tests pass fakes; the app passes the real four. */
   adapters?: (context: (agentId: AgentId) => AdapterContext) => AgentAdapter[];
@@ -37,9 +39,10 @@ export function createAgents({
   settings,
   keychain,
   emit,
+  activity,
   launchTerminal,
   adapters = () => [],
-}: AgentsDeps): HandlerGroup<AgentMethods> & { closeAll(): Promise<void> } {
+}: AgentsDeps): HandlerGroup<AgentMethods> & { closeAll(): Promise<void>; registry: Registry } {
   const context = (agentId: AgentId): AdapterContext => ({
     dataDir,
     async providerKeys() {
@@ -52,7 +55,7 @@ export function createAgents({
     },
   });
   const registry = createRegistry(adapters(context), settings, emit);
-  const sessions = createSessions({ registry, dataDir, emit });
+  const sessions = createSessions({ registry, dataDir, emit, activity });
 
   return {
     'agents.list': () => registry.list(),
@@ -114,5 +117,6 @@ export function createAgents({
     'session.answer': (params) => sessions.answer(params),
     'session.stop': (params) => sessions.stop(params),
     closeAll: () => sessions.closeAll(),
+    registry,
   };
 }
