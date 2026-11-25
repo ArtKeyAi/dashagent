@@ -184,3 +184,6 @@ After M0 (2026-11-25):
     - Electron 45 has no postinstall any more, so the root `postinstall` runs `install-electron`.
     - pnpm 12 blocked electron-winstaller's build script. It's only used for Squirrel builds, so it stays off.
     - pnpm 12 also added three packages younger than a day to `minimumReleaseAgeExclude`.
+- **Repo created:** private `ArtKeyAi/dashagent`, with `main` pushed (your yes in the M1 interview).
+- **Wave 2 started:** three subagents in parallel, each on separate files: the UI shell (task 3), CI (task 4) and tests (task 5).
+- **Task 5 done:** 17 core tests (dispatcher, RPC client, orchestrator service, and one integration test that forks the built orchestrator over Node IPC). All pass; the integration test passed 20 runs out of 20.
