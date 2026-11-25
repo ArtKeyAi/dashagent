@@ -1,4 +1,4 @@
-import { KeyName, orchestratorApi, type AgentInfo, type MethodName, type OrchestratorApi, type PipelineDetail } from '@dashagent/types';
+import { KeyName, orchestratorApi, type AgentInfo, type MethodName, type OrchestratorApi, type PipelineDetail, type RunInfo } from '@dashagent/types';
 import { z } from 'zod';
 import { contractTools, inputSchema, type BridgeTool, type ToolEntry } from '../bridge';
 
@@ -11,7 +11,7 @@ export type Call = (method: Method, params: unknown) => Promise<unknown>;
 export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   { method: 'agents.list', description: 'Lists the agent CLIs the app runs (Claude Code, Codex, OpenCode, Antigravity): installed or not, sign-in, models, tiers and which is the default.' },
   { method: 'agents.scan', description: 'Checks every agent again (install, sign-in, usage, models) and returns the fresh list.' },
-  { method: 'agents.install', description: "Opens the agent's official installer in a visible terminal, where the user follows it." },
+  { method: 'agents.install', description: "Opens the agent's official installer in a visible terminal, where the user follows it. The user confirms it in the chat first." },
   { method: 'agents.signIn', description: "Opens the agent's own sign-in in a visible terminal. The user signs in there; the app never signs in for them." },
   { method: 'agents.connect', description: 'Links a model provider of an agent (the private OpenCode, or Codex on an API key) to a stored key, by the key\'s name. keyName null disconnects it.' },
   { method: 'agents.setDefault', description: "Makes an agent the app's default." },
@@ -23,11 +23,11 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   { method: 'company.set', description: 'Saves the company basics. Send every field.' },
   { method: 'mcp.list', description: 'Lists the MCP servers added to the app.' },
   { method: 'mcp.search', description: 'Searches the official MCP Registry. cursor is null for the first page.' },
-  { method: 'mcp.add', description: 'Adds an MCP server to the app. A secret value is bound to a stored key by name ({ "key": "NAME" }), never written out.' },
+  { method: 'mcp.add', description: 'Adds an MCP server to the app. A secret value is bound to a stored key by name ({ "key": "NAME" }), never written out. The user confirms it in the chat first.' },
   { method: 'mcp.remove', description: 'Removes an MCP server from the app, by id. The user confirms it in the chat first.' },
-  { method: 'mcp.test', description: 'Starts an added MCP server once and lists its tools, to check that it works.' },
+  { method: 'mcp.test', description: 'Starts an added MCP server once and lists its tools, to check that it works. The user confirms it in the chat first.' },
   { method: 'tools.check', description: 'Checks the shared tools pipelines use (ffmpeg, Chrome, Python, Node).' },
-  { method: 'tools.install', description: "Opens a shared tool's installer in a visible terminal." },
+  { method: 'tools.install', description: "Opens a shared tool's installer in a visible terminal. The user confirms it in the chat first." },
   { method: 'pipelines.list', description: 'Lists the pipelines, with their settings and the state of their latest run.' },
   { method: 'pipelines.get', description: "Reads a pipeline: its inputs, steps, gates, agents and settings." },
   { method: 'pipelines.add', description: 'Adds a pipeline from a folder that already holds one (pipeline.yaml, AGENTS.md or agents/). The folder is copied into the pipelines folder.' },
@@ -39,7 +39,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   { method: 'runs.resume', description: 'Continues a stopped or failed run from its first step without a good result.' },
   { method: 'runs.list', description: "Lists a pipeline's runs, newest first." },
   { method: 'runs.get', description: 'Reads a run: status, steps, gates waiting for a decision, open requests, outputs, usage.' },
-  { method: 'runs.answer', description: "Answers a permission or question request from a running step's agent." },
+  { method: 'runs.answer', description: "Answers a permission or question request from a running step's agent. The user confirms it in the chat first; they can also answer the card directly." },
   { method: 'runs.decide', description: "Approves or rejects a step's gate. Only when the user tells you to: it is their decision." },
   { method: 'runs.feedback', description: 'Saves the user\'s feedback on a run (approve, reject or comment).' },
   { method: 'runs.undo', description: "Undoes a pipeline's last run: its changes to the folder are reverted. The user confirms it in the chat first." },
@@ -78,6 +78,31 @@ export async function confirmFor(method: Method, params: unknown, call: Call): P
       return { title: `Remove the pipeline ${await pipelineName(call, String(values['pipelineId']))}`, detail: 'It leaves the app; its folder stays on disk.' };
     case 'runs.undo':
       return { title: `Undo the last run of ${await pipelineName(call, String(values['pipelineId']))}`, detail: "The run's changes to the pipeline's folder are reverted." };
+    // Anything that runs a program or sends a stored key somewhere waits for the user: a chat agent could be talked into
+    // adding a server that runs any command, or that sends a key to any URL, and then starting it.
+    case 'mcp.add': {
+      const transport = values['transport'] as { type: string; command?: string; args?: string[]; url?: string };
+      const what = transport.type === 'stdio' ? `Runs: ${[transport.command, ...(transport.args ?? [])].join(' ')}` : `Connects to: ${transport.url}`;
+      return { title: `Add the MCP server ${String(values['name'])}`, detail: what };
+    }
+    case 'mcp.test': {
+      const servers = (await call('mcp.list', {}).catch(() => [])) as { id: string; name: string }[];
+      const name = servers.find((server) => server.id === values['id'])?.name ?? String(values['id']);
+      return { title: `Test the MCP server ${name}`, detail: 'Starts it on this computer once and lists its tools.' };
+    }
+    case 'agents.install':
+      return { title: `Install ${String(values['agentId'])}`, detail: "Opens the agent's official installer in a terminal window." };
+    case 'tools.install':
+      return { title: `Install ${String(values['id'])}`, detail: "Opens the tool's installer in a terminal window." };
+    case 'runs.answer': {
+      // A step's own permission card stays the user's: the chat agent asks, the user clicks.
+      const answer = values['answer'] as { type: string; decision?: string };
+      const run = (await call('runs.get', { runId: values['runId'] })) as RunInfo;
+      const request = run.requests.find((item) => item.requestId === values['requestId']);
+      const what = request?.type === 'permission' ? (request.detail ?? request.title) : 'A question from the step';
+      const verb = answer.type === 'permission' ? (answer.decision === 'allow' ? 'Allow' : 'Deny') : 'Answer';
+      return { title: `${verb} a request in run ${run.number}`, detail: what };
+    }
     case 'pipelines.update': {
       if (values['mode'] === undefined && values['alwaysAsk'] === undefined) return null;
       const current = (await call('pipelines.get', { pipelineId: values['pipelineId'] })) as PipelineDetail;

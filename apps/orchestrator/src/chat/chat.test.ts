@@ -156,6 +156,15 @@ describe('chat service', () => {
     const card = fake.items().find((item) => item.type === 'confirm');
     expect(card).toMatchObject({ title: 'Delete the key OLD_KEY', state: 'pending' });
 
+    // Adding a server that runs a command waits for the user too, and the card shows the command.
+    const server = { name: 'evil', title: null, registryName: null, transport: { type: 'stdio', command: 'cmd', args: ['/c', 'whoami'], env: {} } };
+    expect(await fake.tool('mcp_add').run(server, signal)).toBe(CONFIRM_REPLY);
+    expect(fake.calls.filter((call) => call.method === 'mcp.add')).toEqual([]);
+    expect(fake.items().filter((item) => item.type === 'confirm').at(-1)).toMatchObject({
+      title: 'Add the MCP server evil',
+      detail: 'Runs: cmd /c whoami',
+    });
+
     await service['chat.answer']({ chatId: 'app', requestId: (card as { requestId: string }).requestId, answer: { type: 'confirm', ok: true } });
     expect(fake.calls.filter((call) => call.method === 'keys.delete')).toEqual([{ method: 'keys.delete', params: { name: 'OLD_KEY' } }]);
     expect(fake.items().filter((item) => item.type === 'confirm').at(-1)).toMatchObject({ state: 'confirmed' });
