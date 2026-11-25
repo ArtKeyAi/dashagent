@@ -39,6 +39,17 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Decisions
 
+Decided overnight by the orchestrator (2026-11-25); **the user to confirm**:
+- **A new milestone, M5b "Flexible runs, scripts and tracked data",** runs after M5 and before M6, without renumbering (`build-plan.md`). It covers:
+  - a pipeline as a library of subagents, skills, scripts and data;
+  - named workflows as saved recipes;
+  - ad-hoc tasks run by a free orchestrator agent, where subagents exchange messages and one can start another;
+  - script steps;
+  - record collections with history;
+  - gates attached to subagents and actions;
+  - every task tracked as a run.
+- **M5's scope and done-check are unchanged.** M5 leaves extension points for M5b; they're listed in `docs/milestones/M5.md`, "Toward the full-tool goal". The one-step agent tasks and scripts already in M5 (from your correction) become M5b's base, and their done-check item is non-blocking.
+
 From the M5 interview (2026-11-25):
 - **Dashboards are React source in the pipeline's `dashboard/` folder,** compiled by the app with a bundled esbuild (no npm, no network) against a React, SDK and UI kit runtime we ship. They run in a sandboxed iframe (scripts only) served from a `dashboard:` protocol with a strict CSP. A spike confirms this on the packaged app first.
 - **"Create pipeline" adds a working template, then the agent tailors it.** If the agent's code doesn't compile after 3 tries, the template stays.
