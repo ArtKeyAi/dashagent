@@ -300,4 +300,10 @@ After M0 (2026-11-25):
   - **Tiers:** fast is the free model; strong and standard follow your own OpenCode default, which today is the expired OpenRouter model. You can change them in the app.
   - **For M3:** the work folder's `AGENTS.md` isn't loaded yet (project config is off), and test sessions stay in your OpenCode history because resume needs them.
   - Your OpenCode config is unchanged; the 6 test sessions were deleted, and 2 tiny echo-output files remain.
+- **Test sessions leave no history (`64aa160`):** a new `persist: false` option makes the app's agent tests run Claude Code without a transcript, start an ephemeral Codex thread, and delete the OpenCode session on close.
+- **Task 9 built (ACP adapter with Antigravity, `989cec1`):** 83 unit tests pass across the package.
+  - **Cause of the "edits don't ask" result found:** the Claude desktop app is a packaged (MSIX) app, so `%APPDATA%` is redirected for everything started from it, including our test tools. agy saw the real path, so strict mode didn't treat the folder's files as its own. Given the folder's real path, edits ask. The adapter now passes `realpath(cwd)`. An app you start normally isn't redirected.
+  - **Live on agy 1.5.16:** sign-in, Google AI Pro, 4 usage windows and 27 models without a prompt; streaming, allow, deny, interrupt with a card pending, resume into Auto; a write outside the folder (outside `%TEMP%`) asks and the deny holds.
+  - **Left to show live:** Manual asking before an in-folder edit, Accept edits allowing one, and Manual asking again after Auto. 3 more prompts approved (28 of about 30 for agy).
+  - **Known limit:** under strict, writes under `%TEMP%` may go unasked. Pipeline folders never live there.
 
