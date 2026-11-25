@@ -400,6 +400,13 @@ No illustrations.
 - **An empty state's primary button** may show its key inside it (`Kbd variant="inherit"`).
 - **Durations** use the compact form from `formatDuration` ("40s", "3m 12s").
 
+### Import review and setup (added in M4)
+- **The review is the safety screen.** A banner at the top lists what needs the reviewer's eye: hooks, local MCP servers, scripts, keys, anything the code found that the import didn't declare, and merge clashes. It uses `status-waiting-subtle` with the waiting dot, because it carries a state. Each risky row below carries the waiting dot too.
+- **Commands are shown exactly,** in mono, folded to six lines.
+- **The footer** holds the mode choice (Manual selected for a new import), Discard, and the primary Add or Apply (Ctrl+Enter).
+- **The import dialog is modal, but closing it doesn't stop the import.** Open imports show above the pipeline list.
+- **The Setup tab** comes before Run while a pipeline still needs setup. Its form uses the app's own fields, and a key never shows its value.
+
 ### Browser surfaces
 These are part of the design, not leftovers:
 - text selection uses `selection`;
