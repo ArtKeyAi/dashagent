@@ -7,6 +7,8 @@ import { AgentEvent, AgentId, PermissionMode, Question, RequestAnswer, Tier, Too
 export const ShortId = z.string().regex(/^[a-z0-9]{8}$/, 'Expected an 8-character id.');
 export const PipelineId = ShortId;
 export const RunId = ShortId;
+export type RunId = z.infer<typeof RunId>;
+export type PipelineId = z.infer<typeof PipelineId>;
 
 // ---- The pipeline as the app shows it -------------------------------------------------------
 

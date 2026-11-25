@@ -35,6 +35,7 @@ const pendingMethods = [
   'pipelines.add',
   'pipelines.remove',
   'pipelines.update',
+  'pipelines.optimize',
   'runs.start',
   'runs.stop',
   'runs.resume',

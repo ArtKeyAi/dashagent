@@ -143,6 +143,9 @@ export const orchestratorApi = {
     result: PipelineDetail,
   },
 
+  /** Asks the pipeline's chat agent to write a `pipeline.yaml` for a pipeline that has none ("Optimize into steps"). */
+  'pipelines.optimize': { params: pipeline, result: none },
+
   // Runs.
   'runs.start': { params: z.object({ pipelineId: PipelineId, inputs: InputValues }), result: RunInfo },
   'runs.stop': { params: run, result: RunInfo },
