@@ -1,0 +1,94 @@
+import type { ErrorMessage, FrameKey, KeyMessage } from '../protocol';
+
+/**
+ * The frame's own wiring: which keys go to the host, uncaught errors, and preview URLs. Browser only.
+ */
+
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
+function isTyping(target: EventTarget | null): boolean {
+  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
+
+/** A dialog, menu or listbox open in the frame owns Escape. */
+function layerOpen(): boolean {
+  return document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]') !== null;
+}
+
+/** The host shortcut a key press stands for, or null when it belongs to the dashboard. Exported for tests. */
+export function hostKey(
+  event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'defaultPrevented' | 'repeat' | 'target'>,
+  mac: boolean,
+  layer: boolean,
+): FrameKey | null {
+  if (event.defaultPrevented || event.repeat || event.altKey || event.shiftKey) return null;
+  const mod = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  if (event.key === 'Escape') return !mod && !event.ctrlKey && !event.metaKey && !layer && !isTyping(event.target) ? 'Escape' : null;
+  if (!mod) return null;
+  if (event.key === '1' || event.key === '2' || event.key === '3') return `Mod+${event.key}`;
+  if (event.key === 'Enter') return 'Mod+Enter';
+  return null;
+}
+
+/**
+ * Passes the host's shortcuts (Escape, Ctrl/Cmd+1–3, Ctrl/Cmd+Enter) out of the frame, so they work while it has
+ * focus. Runs after the dashboard's own handlers (it listens on `window`, bubbling), so a dashboard that handles one
+ * of these keys calls `preventDefault()` and keeps it.
+ */
+export function forwardKeys(send: (message: KeyMessage) => void): () => void {
+  const onKey = (event: KeyboardEvent) => {
+    const key = hostKey(event, MAC, event.key === 'Escape' && layerOpen());
+    if (!key) return;
+    event.preventDefault();
+    send({ type: 'key', key });
+  };
+  window.addEventListener('keydown', onKey);
+  return () => window.removeEventListener('keydown', onKey);
+}
+
+const MAX_REPORTS = 20;
+
+/**
+ * Collects uncaught errors and unhandled rejections from the dashboard's code. Errors before the host connects are
+ * kept and sent once `attach` is called. The same message within a second is sent once.
+ */
+export function catchErrors() {
+  let send: ((message: ErrorMessage) => void) | null = null;
+  const queue: ErrorMessage[] = [];
+  const recent = new Map<string, number>();
+  let sent = 0;
+
+  const report = (error: unknown) => {
+    const message = (error instanceof Error ? error.message : String(error)).slice(0, 4000) || 'Unknown error';
+    const stack = error instanceof Error && error.stack ? error.stack.slice(0, 20000) : null;
+    const now = Date.now();
+    if ((recent.get(message) ?? 0) > now - 1000 || sent >= MAX_REPORTS) return;
+    recent.set(message, now);
+    sent += 1;
+    const item: ErrorMessage = { type: 'error', message, stack };
+    if (send) send(item);
+    else queue.push(item);
+  };
+
+  window.addEventListener('error', (event) => report(event.error ?? event.message));
+  window.addEventListener('unhandledrejection', (event) => report(event.reason));
+
+  return {
+    report,
+    attach(next: (message: ErrorMessage) => void) {
+      send = next;
+      for (const item of queue.splice(0)) next(item);
+    },
+  };
+}
+
+/**
+ * The URL that previews a file of the pipeline folder in the frame (`<img>`, `<video>`, `<audio>`), for example
+ * `fileUrl('out/cover.png')`. Main serves it after checking the path is inside the folder.
+ */
+export function fileUrl(path: string): string {
+  const clean = path.replace(/\\/g, '/').replace(/^(\.\/)+|^\/+/, '');
+  const encoded = clean.split('/').map(encodeURIComponent).join('/');
+  return new URL(`files/${encoded}`, location.href).href;
+}

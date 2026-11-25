@@ -1,0 +1,54 @@
+/* The utility classes a dashboard's own code may use, beyond the kit (AUTHORING.md lists them). Tailwind compiles
+   exactly these at our build time; anything else in a dashboard's `className` has no effect and the build warns. */
+
+/* Layout */
+@source inline("{block,inline-block,inline,flex,inline-flex,grid,hidden,contents}");
+@source inline("{sm:,md:,lg:,xl:}{block,flex,grid,hidden}");
+@source inline("{flex-row,flex-col,flex-wrap,flex-1,flex-none,shrink-0,grow,basis-0}");
+@source inline("{sm:,md:,lg:}{flex-row,flex-col}");
+@source inline("items-{start,center,end,baseline,stretch}");
+@source inline("justify-{start,center,end,between}");
+@source inline("self-{start,center,end,stretch}");
+@source inline("place-items-center");
+@source inline("{,sm:,md:,lg:,xl:}grid-cols-{1,2,3,4,5,6,12}");
+@source inline("{,sm:,md:,lg:,xl:}col-span-{1,2,3,4,6,12,full}");
+@source inline("{gap,gap-x,gap-y,p,px,py,pt,pb,pl,pr,m,mx,my,mt,mb,ml,mr,space-y,space-x}-{0,0.5,1,1.5,2,3,4,5,6,8,10,12,16}");
+@source inline("{mx-auto,ml-auto,mr-auto,mt-auto}");
+
+/* Size */
+@source inline("{w,h}-{full,auto,fit,screen,4,5,6,8,10,12,16,20,24,32,40,48,64}");
+@source inline("{min-w,min-h}-0");
+@source inline("max-w-{xs,sm,md,lg,xl,2xl,3xl,4xl,5xl,full,none}");
+@source inline("size-{3,3.5,4,5,6,8,10,12,16}");
+@source inline("aspect-{square,video}");
+
+/* Type (DESIGN.md scale only) */
+@source inline("text-{display,title,title-sm,body,label,caption,mono}");
+@source inline("font-{normal,medium,semibold,sans,mono}");
+@source inline("text-{left,center,right}");
+@source inline("{tabular-nums,truncate,underline,no-underline,underline-offset-2}");
+@source inline("line-clamp-{1,2,3,4,6}");
+@source inline("{whitespace-nowrap,whitespace-pre-wrap,whitespace-pre-line,break-words,wrap-anywhere,text-balance,text-pretty}");
+
+/* Colour: tokens only. Status colours mark a state, never decoration. */
+@source inline("{,hover:}text-{fg,fg-secondary,fg-tertiary,fg-disabled,inverse-fg}");
+@source inline("text-status-{running,waiting,failed,idle}");
+@source inline("{,hover:}bg-{bg,bg-subtle,bg-muted,bg-emphasis,inverse-bg}");
+@source inline("bg-status-{running,waiting,failed,idle}{,-subtle}");
+@source inline("{border,border-t,border-b,border-l,border-r,border-x,border-y,border-0}");
+@source inline("border-{border,border-strong}");
+@source inline("{divide-y,divide-x,divide-border}");
+
+/* Shape and depth */
+@source inline("rounded-{none,xs,sm,md,lg,full}");
+@source inline("{shadow-layer,shadow-none}");
+
+/* Position and overflow */
+@source inline("{relative,absolute,sticky,fixed,inset-0,top-0,bottom-0,left-0,right-0,z-10}");
+@source inline("overflow-{auto,hidden,x-auto,y-auto}");
+@source inline("object-{cover,contain}");
+
+/* Interaction and motion (transform and opacity only) */
+@source inline("{select-text,select-none,cursor-pointer,pointer-events-none,sr-only}");
+@source inline("{opacity-0,opacity-50,opacity-100}");
+@source inline("{transition-colors,transition-opacity,transition-transform,duration-120,duration-180,duration-240,ease-out}");

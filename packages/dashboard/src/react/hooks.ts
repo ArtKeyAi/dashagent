@@ -1,0 +1,168 @@
+import type {
+  DashboardFile,
+  DashboardPipeline,
+  EditJob,
+  PipelineChange,
+  PipelineParameters,
+  RunId,
+  RunInfo,
+  StepEstimate,
+} from '@dashagent/types';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { DEFAULT_RUNS, type Dashboard } from './dashboard';
+import { approvalsOf, COORDINATOR, sortRuns, type Approval, type ChatState } from './live';
+import type { ResourceState, Topic } from './store';
+
+export const DashboardContext = createContext<Dashboard | null>(null);
+
+/** The connected dashboard. Hooks only work inside `DashboardProvider` (the runtime adds it). */
+export function useDashboard(): Dashboard {
+  const dashboard = useContext(DashboardContext);
+  if (!dashboard) throw new Error('Dashboard hooks need <DashboardProvider>. The runtime adds it around your App.');
+  return dashboard;
+}
+
+/** What every data hook returns. `data` stays while the hook refetches, so nothing flashes. */
+export interface Resource<T> extends ResourceState<T> {
+  refresh: () => void;
+}
+
+const idle: ResourceState<never> = { data: undefined, error: null, loading: false };
+const noop = () => {};
+
+function useResource<T>(key: string | null, fetch: () => Promise<T>, topics: readonly Topic[]): Resource<T> {
+  const dashboard = useDashboard();
+  if (key) dashboard.store.use(key, fetch, topics);
+  const subscribe = useCallback((listener: () => void) => (key ? dashboard.store.subscribe(key, listener) : noop), [dashboard, key]);
+  const state = useSyncExternalStore(subscribe, () => (key ? dashboard.store.read<T>(key) : idle));
+  const refresh = useCallback(() => key && dashboard.store.refresh(key), [dashboard, key]);
+  return { ...state, refresh };
+}
+
+function useSnapshot() {
+  const dashboard = useDashboard();
+  return useSyncExternalStore(dashboard.subscribe, dashboard.snapshot);
+}
+
+/** The pipeline: name, steps, inputs, parameter fields, key names and scripts. */
+export function usePipeline(): Resource<DashboardPipeline> {
+  const { call } = useDashboard();
+  return useResource('pipeline', () => call('pipeline.get', {}), ['pipeline']);
+}
+
+/**
+ * The pipeline's runs, newest first: pipeline runs, agent tasks and scripts (`run.kind`). Live: a run that starts,
+ * moves or ends updates here at once.
+ */
+export function useRuns({ limit = DEFAULT_RUNS }: { limit?: number } = {}): Resource<RunInfo[]> {
+  const dashboard = useDashboard();
+  const snapshot = useSnapshot();
+  useEffect(() => dashboard.loadRuns(limit), [dashboard, limit]);
+  const byId = snapshot.runs.byId;
+  const data = useMemo(() => sortRuns(Object.values(byId)).slice(0, limit), [byId, limit]);
+  const { loaded, error } = snapshot.list;
+  return { data: loaded || data.length > 0 ? data : undefined, error, loading: !loaded && !error, refresh: dashboard.retryRuns };
+}
+
+export interface LiveRun extends Resource<RunInfo> {
+  /** What each running step's agent is doing right now (its latest tool), by step id. */
+  activity: Readonly<Record<string, string>>;
+  /** A coordinator run's own activity: what the coordinator is doing between steps. */
+  lead: string | null;
+}
+
+/**
+ * One run, followed live: its steps (which grow as a coordinator runs them), gates, requests and outputs, and what
+ * each running step is doing now. Pass null for no run.
+ */
+export function useRun(runId: RunId | null | undefined): LiveRun {
+  const dashboard = useDashboard();
+  const snapshot = useSnapshot();
+  useEffect(() => {
+    if (runId) dashboard.loadRun(runId);
+  }, [dashboard, runId]);
+  const refresh = useCallback(() => runId && dashboard.retryRun(runId), [dashboard, runId]);
+  if (!runId) return { ...idle, activity: {}, lead: null, refresh };
+  const run = snapshot.runs.byId[runId];
+  const activity = snapshot.runs.activity[runId] ?? {};
+  const error = run ? null : (snapshot.missing.get(runId) ?? null);
+  return { data: run, error, loading: !run && !error, activity, lead: activity[COORDINATOR] ?? null, refresh };
+}
+
+/** Everything the pipeline's runs wait for you to decide: gates, and steps' permission and question requests. */
+export function useApprovals(): Resource<Approval[]> {
+  const runs = useRuns();
+  const data = useMemo(() => (runs.data ? approvalsOf(runs.data) : undefined), [runs.data]);
+  return { ...runs, data };
+}
+
+/** Files in the pipeline folder, optionally narrowed by a glob such as `out/**` or `data/*.json`. */
+export function useFiles(glob?: string): Resource<DashboardFile[]> {
+  const { call } = useDashboard();
+  return useResource(`files:${glob ?? ''}`, () => call('files.list', glob ? { glob } : {}), ['files']);
+}
+
+/** A text file of the pipeline folder (UTF-8, cut at 5 MB), kept current as the file changes. Null reads nothing. */
+export function useFile(path: string | null): Resource<string> & { truncated: boolean } {
+  const { call } = useDashboard();
+  const file = useResource(path ? `file:${path}` : null, () => call('files.read', { path: path! }), ['files']);
+  return { ...file, data: file.data?.text, truncated: file.data?.truncated ?? false };
+}
+
+/**
+ * A JSON file, parsed. By convention a dashboard's own data lives in `data/<name>.json`; a collection of records is
+ * an array of objects, each with a string `id` and an `updatedAt`.
+ */
+export function useJsonFile<T = unknown>(path: string | null): Resource<T> {
+  const file = useFile(path);
+  const parsed = useMemo((): { data: T | undefined; error: string | null } => {
+    if (file.data === undefined) return { data: undefined, error: null };
+    try {
+      return { data: JSON.parse(file.data) as T, error: null };
+    } catch (error) {
+      return { data: undefined, error: `${path} isn't valid JSON: ${error instanceof Error ? error.message : String(error)}` };
+    }
+  }, [file.data, path]);
+  return { data: parsed.data, error: file.error ?? parsed.error, loading: file.loading, refresh: file.refresh };
+}
+
+/** The parameter fields and their saved values (from `preferences.md`). */
+export function useParameters(): Resource<PipelineParameters> {
+  const { call } = useDashboard();
+  return useResource('parameters', () => call('parameters.get', {}), ['parameters']);
+}
+
+/** The app's edits to this pipeline (Create, dashboard changes, parameter saves), newest first. */
+export function useChanges(): Resource<PipelineChange[]> {
+  const { call } = useDashboard();
+  return useResource('changes', () => call('changes.list', {}), ['changes']);
+}
+
+/** The pipeline chat: its items and whether the agent is working. Live. */
+export function useChat(): Resource<ChatState> {
+  const { call } = useDashboard();
+  return useResource('chat', () => call('chat.get', {}), ['chat']);
+}
+
+/** The next run's expected agent usage per step, from earlier runs. Refetched when a run ends. */
+export function useEstimate(): Resource<StepEstimate[]> {
+  const { call } = useDashboard();
+  return useResource('estimate', () => call('runs.estimate', {}), ['estimate']);
+}
+
+/** The pipeline's edit job (a parameter save, a dashboard change) while it runs and just after, or null. */
+export function useJob(): EditJob | null {
+  return useSnapshot().job;
+}
+
+/** The current time, ticking every second while `active`: for elapsed times of running things. */
+export function useNow(active = true): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
+}

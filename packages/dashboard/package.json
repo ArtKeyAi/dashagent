@@ -10,10 +10,12 @@
   "exports": {
     ".": "./src/index.ts",
     "./protocol": "./src/protocol/index.ts",
-    "./check": "./src/check/index.ts"
+    "./check": "./src/check/index.ts",
+    "./assets": "./src/assets.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json && tsc -p template/tsconfig.json && tsc -p harness/tsconfig.json",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
@@ -27,8 +29,13 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "@types/node": "24.19.2",
     "@types/react": "19.3.1",
     "@types/react-dom": "19.3.0",
-    "@types/node": "24.19.2"
+    "@vitejs/plugin-react": "6.3.0",
+    "postcss": "8.5.33",
+    "tailwindcss": "4.3.5",
+    "vite": "8.3.8"
   }
 }

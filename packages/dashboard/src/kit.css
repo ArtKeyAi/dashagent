@@ -1,0 +1,28 @@
+/* The CSS every dashboard frame loads (`dist/kit.css`): Tailwind, the app's tokens and components (DESIGN.md), the
+   kit's classes, the template's classes, and the fixed set of utilities dashboards may use (`utilities.css`). Built once
+   at our build time (`build.mjs`); no CSS compiler ships, so a class that isn't compiled here has no effect. Nothing is
+   scanned automatically: only the sources named below. */
+@import 'tailwindcss' source(none);
+@import '@dashagent/ui/styles.css';
+@import './utilities.css';
+
+@source './';
+@source '../template';
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    caret-color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+  }
+}

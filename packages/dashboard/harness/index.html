@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard harness</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f7;
+        --fg: #171717;
+        --muted: #6b6b6b;
+        --border: #e5e5e5;
+        --failed: #b91c1c;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b0b0b;
+          --fg: #ededed;
+          --muted: #808080;
+          --border: #232323;
+          --failed: #e5484d;
+        }
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        background: var(--bg);
+        color: var(--fg);
+        font: 13px/18px -apple-system, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 44px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--border);
+        flex-shrink: 0;
+      }
+      header strong {
+        font-weight: 500;
+      }
+      #log {
+        margin-left: auto;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #log.failed {
+        color: var(--failed);
+      }
+      select,
+      button {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        height: 28px;
+        padding: 0 8px;
+      }
+      iframe {
+        flex: 1;
+        width: 100%;
+        border: 0;
+        background: var(--bg);
+      }
+      body.bare header {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Dashboard harness</strong>
+      <select id="data" aria-label="Data">
+        <option value="demo">Demo data</option>
+        <option value="worst">Worst case</option>
+        <option value="empty">Empty</option>
+        <option value="one">One of each</option>
+      </select>
+      <select id="app" aria-label="Dashboard">
+        <option value="template">Template</option>
+        <option value="tailored">Tailored (with Backlinks)</option>
+      </select>
+      <button id="coordinator" type="button">Coordinator run</button>
+      <button id="reload" type="button">Reload frame</button>
+      <span id="log"></span>
+    </header>
+    <!-- Talks over a MessageChannel like the app's frame. `?sandbox=1` also sandboxes it like the app (scripts only, an
+         opaque origin, no storage); some embedded browsers refuse to load a sandboxed frame from localhost. -->
+    <iframe id="frame" title="Dashboard"></iframe>
+    <script type="module" src="./host.ts"></script>
+  </body>
+</html>
