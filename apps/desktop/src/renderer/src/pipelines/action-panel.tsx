@@ -16,15 +16,17 @@ import { RunFeedback } from './run-feedback';
 import { RunForm } from './run-form';
 import { RunHistory } from './run-history';
 import { RunOutputs } from './run-outputs';
+import { SetupGate, SetupTab, usePipelineSetup } from './setup-tab';
 import { UndoRun } from './undo-run';
 import { useEstimate, useRuns } from './use-runs';
 
-type Tab = 'run' | 'history' | 'settings';
+type Tab = 'run' | 'history' | 'setup' | 'settings';
 
 /**
  * The 360px panel beside a pipeline's chat. Run holds the one primary action (Run, or a gate's Approve while one
  * waits), the current run, its outputs and feedback. History and Settings sit behind tabs, so the panel stays calm.
- * The form's values and the picked run live here, above the tabs, so switching tabs keeps them.
+ * The form's values and the picked run live here, above the tabs, so switching tabs keeps them. A pipeline that asks
+ * for keys or setup fields gets a Setup tab, shown first while something required is missing (M4); Run waits for it.
  */
 export function ActionPanel({
   pipeline,
@@ -36,7 +38,8 @@ export function ActionPanel({
   onRemoved: () => void;
 }) {
   const { runs, error, retry, put } = useRuns(pipeline.id);
-  const [tab, setTab] = useState<Tab>('run');
+  const setup = usePipelineSetup(pipeline, onPipeline);
+  const [tab, setTab] = useState<Tab>(pipeline.needsSetup && setup.enabled ? 'setup' : 'run');
   const [picked, setPicked] = useState<RunId | null>(null);
   const [edits, setEdits] = useState<Draft>({});
   const draft = useMemo(() => ({ ...initialDraft(pipeline.inputs), ...edits }), [pipeline.inputs, edits]);
@@ -83,6 +86,17 @@ export function ActionPanel({
             History
             {runs && runs.length > 0 && <span className="text-caption text-fg-tertiary tabular-nums">{formatCount(runs.length)}</span>}
           </TabsTrigger>
+          {setup.enabled && (
+            <TabsTrigger value="setup" className="h-7">
+              Setup
+              {pipeline.needsSetup && tab !== 'setup' && (
+                <>
+                  <StatusDot tone="waiting" />
+                  <span className="sr-only">(needs you)</span>
+                </>
+              )}
+            </TabsTrigger>
+          )}
           <TabsTrigger value="settings" className="h-7">
             Settings
           </TabsTrigger>
@@ -95,6 +109,8 @@ export function ActionPanel({
           <div className="flex flex-col gap-6 px-4 pt-4 pb-8">
             {broken ? (
               <PipelineProblems pipeline={pipeline} onPipeline={onPipeline} />
+            ) : pipeline.needsSetup ? (
+              <SetupGate setup={setup.setup} onShowSetup={() => show('setup')} />
             ) : runs === null && !error ? (
               // Whether the inputs start open depends on the runs, so wait for them rather than flip the form.
               <div aria-hidden className="flex flex-col gap-3">
@@ -185,6 +201,12 @@ export function ActionPanel({
             <p className="px-4 py-4 text-caption text-fg-tertiary">{error ? `Couldn't load the runs: ${error}` : 'Loading runs'}</p>
           )}
         </TabsContent>
+
+        {setup.enabled && (
+          <TabsContent value="setup" className="outline-none">
+            <SetupTab pipeline={pipeline} state={setup} />
+          </TabsContent>
+        )}
 
         <TabsContent value="settings" className="outline-none">
           <PipelineSettings pipeline={pipeline} running={active !== null} onPipeline={onPipeline} onRemoved={onRemoved} />

@@ -1,0 +1,1340 @@
+import type {
+  AppApi,
+  AppEvent,
+  ImportInfo,
+  ImportReview,
+  ImportSource,
+  InputField,
+  InputValues,
+  MarketplaceChoice,
+  MethodName,
+  Params,
+  PipelineDeclares,
+  PipelineDetail,
+  PipelineSetup,
+  PipelineSource,
+  PipelineSummary,
+  Result,
+  ReviewFile,
+  ReviewScript,
+  StepInfo,
+  Tier,
+} from '@dashagent/types';
+import type { DemoContext, Handler } from './backend';
+
+/**
+ * Development only: imports, setup and update from source, in memory (M4 task 7). Builds the pipelines demo itself, so
+ * it can lay what an import declares (source, keys, setup) over the pipelines that module keeps:
+ * - an accepted import becomes a real pipelines-demo entry (through `pipelines.add`), renamed and given its source;
+ * - Demo seeds a ready import, a pipeline that needs setup (Social posts) and two imported ones;
+ * - Worst case seeds the extremes: a huge review, a 30-plugin marketplace and a failed import.
+ *
+ * What a source becomes, by what the user typed or picked:
+ * - "fail", "private" or "missing" anywhere: fails while reading;
+ * - "marketplace": a marketplace of three plugins (one unsupported) to choose from;
+ * - the picked folder (`sample-pipeline`): already a pipeline, imported without an agent;
+ * - a `.md` file: a single skill; a `.zip` or `.plugin`: a Cowork plugin; an MCP server: a one-step pipeline;
+ * - anything else: the rich plugin review (4 steps, 2 hooks, a stdio MCP server, a paid voice step).
+ * Update from source: Weekly newsletter merges with a clash; Social posts is up to date.
+ */
+
+type Method =
+  | 'imports.start'
+  | 'imports.update'
+  | 'imports.choose'
+  | 'imports.get'
+  | 'imports.list'
+  | 'imports.file'
+  | 'imports.accept'
+  | 'imports.discard'
+  | 'pipelines.setup'
+  | 'pipelines.setSetup'
+  | 'pipelines.undoUpdate'
+  | 'pipelines.list'
+  | 'pipelines.get'
+  | 'pipelines.update'
+  | 'pipelines.remove'
+  | 'runs.start'
+  | 'files.pickFile';
+type Handlers = { [M in Method]: (params: Params<AppApi, M>) => Promise<Result<AppApi, M>> };
+
+const minute = 60_000;
+const hour = 60 * minute;
+const day = 24 * hour;
+
+/** What the import declares, laid over a pipelines-demo entry. */
+interface Overlay {
+  name: string | null;
+  description: string | null;
+  declares: PipelineDeclares;
+  source: PipelineSource | null;
+  values: InputValues;
+  /** Declared key name to keychain key name. */
+  bindings: Record<string, string | null>;
+  /** The overlay before the latest update from source, while it can be undone. */
+  previous: Omit<Overlay, 'previous'> | null;
+}
+
+type Scenario = 'plugin' | 'cowork' | 'pipeline' | 'skill' | 'mcp' | 'marketplace' | 'failed' | 'update' | 'upToDate';
+
+interface Job {
+  info: ImportInfo;
+  scenario: Scenario;
+  stopped: boolean;
+  choose: ((plugin: string) => void) | null;
+}
+
+class Stopped extends Error {}
+
+export function importsDemo(
+  context: DemoContext,
+  makePipelines: (context: DemoContext) => Record<string, Handler>,
+): Record<string, Handler> {
+  const { sleep, fixture } = context;
+  const worst = fixture === 'worst';
+  const now = Date.now();
+  const overlays = new Map<string, Overlay>(seedOverlays(fixture, now));
+  const jobs: Job[] = [];
+  /** The pipeline an update reads, as it was when the update started. */
+  const updating = new Map<string, Pick<PipelineDetail, 'name' | 'steps'>>();
+  let counter = 0;
+
+  // The pipelines demo sends `pipelines.changed` with its own names; imported pipelines keep theirs.
+  const emit = (event: AppEvent) => {
+    if (event.name === 'pipelines.changed') context.emit({ ...event, payload: event.payload.map(patchSummary) });
+    else context.emit(event);
+  };
+  const base = makePipelines({ ...context, emit });
+  const callBase = <M extends MethodName<AppApi>>(method: M, params: Params<AppApi, M>) =>
+    (base[method] as unknown as (params: Params<AppApi, M>) => Promise<Result<AppApi, M>>)(params);
+
+  function patchSummary<T extends PipelineSummary>(summary: T): T {
+    const overlay = overlays.get(summary.id);
+    if (!overlay) return summary;
+    return { ...summary, name: overlay.name ?? summary.name, description: overlay.description ?? summary.description };
+  }
+
+  async function storedKeys(): Promise<Set<string>> {
+    const keys = (await context.request('keys.list', {})) as Array<{ name: string }>;
+    return new Set(keys.map((key) => key.name));
+  }
+
+  function setupOf(overlay: Overlay, stored: Set<string>): PipelineSetup {
+    const { setup: fields, keys } = overlay.declares;
+    const listed = keys.map((key) => {
+      const boundTo = overlay.bindings[key.name] ?? null;
+      return { ...key, boundTo, stored: boundTo !== null && stored.has(boundTo) };
+    });
+    const filled = (field: InputField) => {
+      const value = overlay.values[field.id];
+      return value !== undefined && value !== '';
+    };
+    const complete = fields.every((field) => !field.required || filled(field)) && listed.every((key) => !key.required || key.stored);
+    return { fields: structuredClone(fields), values: { ...overlay.values }, keys: listed, complete };
+  }
+
+  async function patchDetail(detail: PipelineDetail): Promise<PipelineDetail> {
+    const overlay = overlays.get(detail.id);
+    if (!overlay) return detail;
+    const setup = setupOf(overlay, await storedKeys());
+    return {
+      ...patchSummary(detail),
+      declares: structuredClone(overlay.declares),
+      source: overlay.source ? { ...overlay.source } : null,
+      needsSetup: !setup.complete,
+    };
+  }
+
+  // ---- Imports ----
+
+  const jobOf = (importId: string): Job => {
+    const job = jobs.find((j) => j.info.id === importId);
+    if (!job) throw new Error('That import was thrown away. Start it again from Import.');
+    return job;
+  };
+  const publish = (job: Job) => emit({ name: 'imports.changed', payload: structuredClone(job.info) });
+  const set = (job: Job, change: Partial<ImportInfo>) => {
+    Object.assign(job.info, change);
+    publish(job);
+  };
+  const say = (job: Job, line: string) => set(job, { progress: [...job.info.progress, line] });
+  const pause = async (job: Job, ms: number) => {
+    await sleep(ms);
+    if (job.stopped) throw new Stopped();
+  };
+
+  function newJob(source: ImportSource, scenario: Scenario, extra: Partial<ImportInfo> = {}): Job {
+    counter += 1;
+    const info: ImportInfo = {
+      id: `imp${String(counter).padStart(5, '0')}`,
+      source,
+      label: labelOf(source),
+      kind: null,
+      status: 'fetching',
+      updateOf: null,
+      agentId: null,
+      tier: 'standard',
+      startedAt: Date.now(),
+      endedAt: null,
+      progress: [],
+      choices: [],
+      error: null,
+      review: null,
+      usage: null,
+      pipelineId: null,
+      ...extra,
+    };
+    const job: Job = { info, scenario, stopped: false, choose: null };
+    jobs.unshift(job);
+    return job;
+  }
+
+  async function drive(job: Job, agentId: ImportInfo['agentId'], tier: Tier) {
+    const { scenario } = job;
+    const slow = worst ? 1.6 : 1;
+    try {
+      if (job.info.status === 'fetching') {
+        publish(job);
+        say(job, fetchLine(job.info.source));
+        await pause(job, 1100 * slow);
+        say(job, worst ? 'Copied 4,812 files into a safe copy. Left out 25, including 8 secrets.' : 'Copied 48 files into a safe copy. Left out 3.');
+        await pause(job, 400);
+        set(job, { status: 'reading' });
+        await pause(job, 900 * slow);
+        if (scenario === 'failed') {
+          set(job, { status: 'failed', endedAt: Date.now(), error: failure(job.info.source, worst) });
+          return;
+        }
+        set(job, { kind: kindOf(scenario, job.info.source) });
+        say(job, readLine(scenario, worst));
+        await pause(job, 500);
+        if (scenario === 'upToDate') {
+          say(job, 'The source is unchanged since the last import (commit 9c41e07).');
+          set(job, { status: 'upToDate', endedAt: Date.now() });
+          return;
+        }
+        if (scenario === 'marketplace') {
+          set(job, { status: 'choosing', choices: marketplaceChoices(worst) });
+        }
+      }
+
+      if (job.info.status === 'choosing') {
+        const plugin = await new Promise<string>((resolve) => {
+          job.choose = resolve;
+        });
+        job.choose = null;
+        if (job.stopped) throw new Stopped();
+        set(job, { status: 'reading', label: `${job.info.label} · ${plugin}`, kind: 'claudePlugin' });
+        say(job, `Reading the plugin ${plugin}.`);
+        await pause(job, 900);
+      }
+
+      if (scenario !== 'pipeline') {
+        set(job, { status: 'importing', agentId: agentId ?? 'claude', tier });
+        for (const line of agentLines(scenario, worst)) {
+          await pause(job, (700 + (line.length % 5) * 150) * slow);
+          say(job, line);
+        }
+        await pause(job, 600);
+      } else {
+        say(job, 'It already holds a Dashagent pipeline, so no agent is needed.');
+      }
+
+      set(job, { status: 'building' });
+      say(job, scenario === 'pipeline' ? 'Checking pipeline.yaml.' : 'Writing pipeline.yaml, 4 agents and the files for each agent.');
+      await pause(job, 1000 * slow);
+      const review = reviewFor(job, worst);
+      set(job, {
+        status: 'ready',
+        endedAt: Date.now(),
+        review,
+        usage:
+          scenario === 'pipeline'
+            ? null
+            : { inputTokens: worst ? 2_184_331 : 48_210, outputTokens: worst ? 96_002 : 6_904, costUsd: worst ? 41.2871 : 0.2143, durationMs: Date.now() - job.info.startedAt },
+      });
+    } catch (error) {
+      if (!(error instanceof Stopped)) throw error;
+    }
+  }
+
+  function reviewFor(job: Job, worstCase: boolean): ImportReview {
+    switch (job.scenario) {
+      case 'pipeline':
+        return samplePipelineReview();
+      case 'skill':
+        return skillReview(worstCase);
+      case 'mcp':
+        return mcpReview(job.info.source, worstCase);
+      case 'cowork':
+        return worstCase ? worstReview() : brandVoiceReview();
+      case 'update': {
+        const base = updating.get(job.info.id);
+        const overlay = job.info.updateOf ? overlays.get(job.info.updateOf) : undefined;
+        return updateReview(base?.name ?? 'Weekly newsletter', base?.steps ?? [], overlay?.declares ?? blankDeclares(), worstCase);
+      }
+      default:
+        return worstCase ? worstReview() : videoReview();
+    }
+  }
+
+  // Seeds: a ready import (both), plus a failed import and a marketplace waiting for a choice (worst case).
+  if (fixture !== 'empty') {
+    const ready = newJob({ type: 'github', url: 'https://github.com/tribe-ai/video-producer' }, 'plugin', {
+      status: 'ready',
+      kind: worst ? 'codexPlugin' : 'claudePlugin',
+      agentId: 'claude',
+      startedAt: now - 6 * minute,
+      endedAt: now - 4 * minute,
+      progress: ['Cloned github.com/tribe-ai/video-producer at main (a41c9e2).', 'Copied 48 files into a safe copy. Left out 3.'],
+      review: worst ? worstReview() : videoReview(),
+      usage: { inputTokens: 48_210, outputTokens: 6_904, costUsd: 0.2143, durationMs: 2 * minute },
+    });
+    if (worst) {
+      ready.info.label =
+        'https://github.com/northwind-industries-holdings/wisniewska-kowalczyk-quarterly-investor-update-plugins/tree/release/2026-q4-final/plugins/四半期レポート';
+      newJob({ type: 'folder', path: 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Documents\\agents\\private-workflows' }, 'failed', {
+        status: 'failed',
+        startedAt: now - 30 * minute,
+        endedAt: now - 29 * minute,
+        progress: ['Copying the folder into a safe copy.'],
+        error: failure({ type: 'folder', path: '' }, true),
+      });
+      const choosing = newJob({ type: 'github', url: 'https://github.com/northwind/marketplace' }, 'marketplace', {
+        status: 'choosing',
+        kind: 'claudeMarketplace',
+        startedAt: now - 2 * minute,
+        progress: ['Cloned github.com/northwind/marketplace at main.', 'Found .claude-plugin/marketplace.json with 30 plugins.'],
+        choices: marketplaceChoices(true),
+      });
+      void drive(choosing, 'claude', 'standard');
+    }
+  }
+
+  const handlers: Handlers = {
+    // ---- The pipelines demo, with imported pipelines laid over it ----
+    'pipelines.list': async (params) => (await callBase('pipelines.list', params)).map(patchSummary),
+    'pipelines.get': async (params) => patchDetail(await callBase('pipelines.get', params)),
+    'pipelines.update': async (params) => patchDetail(await callBase('pipelines.update', params)),
+    'pipelines.remove': async (params) => {
+      const result = await callBase('pipelines.remove', params);
+      overlays.delete(params.pipelineId);
+      return result;
+    },
+    'runs.start': async (params) => {
+      const overlay = overlays.get(params.pipelineId);
+      if (overlay && !setupOf(overlay, await storedKeys()).complete) {
+        await sleep(200);
+        throw new Error("Finish this pipeline's setup first: a required key or field is missing. Open the Setup tab.");
+      }
+      return callBase('runs.start', params);
+    },
+
+    // ---- Imports ----
+    'imports.start': async ({ source, agentId, tier }) => {
+      await sleep(250);
+      if (source.type === 'github' && !/^https:\/\/github\.com\/[^/]+\/[^/]+/i.test(source.url)) {
+        throw new Error('That isn’t a link to a GitHub repository. Use github.com/<owner>/<repo>, or a folder or file on this computer.');
+      }
+      const job = newJob(source, scenarioOf(source));
+      void drive(job, agentId ?? null, tier ?? 'standard');
+      return structuredClone(job.info);
+    },
+    'imports.update': async ({ pipelineId, agentId, tier }) => {
+      await sleep(300);
+      const overlay = overlays.get(pipelineId);
+      if (!overlay?.source) throw new Error("This pipeline wasn't imported, so there's no source to update it from.");
+      const source: ImportSource = overlay.source.label.startsWith('https://')
+        ? { type: 'github', url: overlay.source.label }
+        : { type: 'folder', path: overlay.source.label };
+      // Seeded pipelines have upstream changes; one imported in this session is still up to date.
+      const upToDate = overlay.source.importedAt > now || (worst && pipelineId === 'wrst0004');
+      const { name, steps } = patchSummary(await callBase('pipelines.get', { pipelineId }));
+      const job = newJob(source, upToDate ? 'upToDate' : 'update', { updateOf: pipelineId, label: overlay.source.label });
+      updating.set(job.info.id, { name, steps });
+      void drive(job, agentId ?? null, tier ?? 'standard');
+      return structuredClone(job.info);
+    },
+    'imports.choose': async ({ importId, plugin }) => {
+      await sleep(200);
+      const job = jobOf(importId);
+      if (job.info.status !== 'choosing' || !job.choose) throw new Error('This import isn’t waiting for a plugin any more.');
+      const choice = job.info.choices.find((c) => c.name === plugin);
+      if (!choice) throw new Error(`The marketplace has no plugin named ${plugin}.`);
+      if (!choice.supported) throw new Error(`${plugin} can't be imported: ${choice.reason ?? 'its source type isn’t supported.'}`);
+      job.choose(plugin);
+      return structuredClone(job.info);
+    },
+    'imports.get': async ({ importId }) => {
+      await sleep(150);
+      return structuredClone(jobOf(importId).info);
+    },
+    'imports.list': async () => {
+      await sleep(200);
+      return jobs.filter((job) => job.info.status !== 'discarded').map((job) => structuredClone(job.info));
+    },
+    'imports.file': async ({ importId, path }) => {
+      await sleep(worst ? 700 : 250);
+      const job = jobOf(importId);
+      const file = job.info.review?.files.find((f) => f.path === path);
+      if (!file) throw new Error(`${path} isn't part of this import.`);
+      return fileText(job.info.review!, file, worst);
+    },
+    'imports.accept': async ({ importId, mode, name }) => {
+      await sleep(600);
+      const job = jobOf(importId);
+      const review = job.info.review;
+      if (job.info.status !== 'ready' || !review) throw new Error('Only a ready import can be accepted.');
+      if (worst) {
+        throw new Error(
+          "Couldn't write the pipeline folder: EPERM: operation not permitted, rename 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Dashagent\\.staging\\imp00001' -> 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Dashagent\\wisniewska-kowalczyk-quarterly-investor-update'. Another program (often an antivirus scan or a synced folder) has a file open. Close it and accept again.",
+        );
+      }
+      let pipelineId: string;
+      if (job.info.updateOf) {
+        pipelineId = job.info.updateOf;
+        const overlay = overlays.get(pipelineId);
+        if (!overlay?.source) throw new Error('That pipeline was removed from Dashagent.');
+        const { previous: _previous, ...before } = overlay;
+        overlay.previous = structuredClone(before);
+        overlay.source = { ...overlay.source, updatedAt: Date.now(), canUndoUpdate: true, ref: 'f0e1d2c' };
+        overlay.declares = { ...overlay.declares, ...declaresOf(review) };
+      } else {
+        const slug = (name ?? review.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'imported';
+        const added = await callBase('pipelines.add', { path: `C:\\Users\\you\\Downloads\\${slug}` });
+        pipelineId = added.id;
+        overlays.set(pipelineId, {
+          name: name ?? review.name,
+          description: review.description,
+          declares: declaresOf(review),
+          source: {
+            kind: review.kind,
+            label: job.info.label,
+            ref: job.info.source.type === 'github' ? 'a41c9e2' : null,
+            plugin: job.info.label.includes(' · ') ? job.info.label.split(' · ').at(-1)! : null,
+            importedAt: Date.now(),
+            updatedAt: null,
+            canUndoUpdate: false,
+          },
+          values: Object.fromEntries(review.setup.flatMap((f) => (f.default === null ? [] : [[f.id, f.default]]))),
+          bindings: {},
+          previous: null,
+        });
+      }
+      await callBase('pipelines.update', { pipelineId, mode });
+      set(job, { status: 'accepted', pipelineId });
+      return patchDetail(await callBase('pipelines.get', { pipelineId }));
+    },
+    'imports.discard': async ({ importId }) => {
+      await sleep(250);
+      const job = jobOf(importId);
+      if (job.info.status === 'accepted') throw new Error('This import was already accepted. Remove the pipeline instead.');
+      job.stopped = true;
+      job.choose?.('');
+      set(job, { status: 'discarded', endedAt: job.info.endedAt ?? Date.now() });
+      return {};
+    },
+
+    // ---- Setup and update from source ----
+    'pipelines.setup': async ({ pipelineId }) => {
+      await sleep(worst ? 600 : 250);
+      const overlay = overlays.get(pipelineId);
+      if (!overlay) return { fields: [], values: {}, keys: [], complete: true };
+      return setupOf(overlay, await storedKeys());
+    },
+    'pipelines.setSetup': async ({ pipelineId, values, keys }) => {
+      await sleep(400);
+      const overlay = overlays.get(pipelineId);
+      if (!overlay) throw new Error('This pipeline has nothing to set up.');
+      const ids = new Set(overlay.declares.setup.map((f) => f.id));
+      overlay.values = Object.fromEntries(Object.entries(values).filter(([id]) => ids.has(id)));
+      for (const [name, keyName] of Object.entries(keys)) {
+        if (overlay.declares.keys.some((k) => k.name === name)) overlay.bindings[name] = keyName;
+      }
+      return setupOf(overlay, await storedKeys());
+    },
+    'pipelines.undoUpdate': async ({ pipelineId }) => {
+      await sleep(700);
+      const overlay = overlays.get(pipelineId);
+      if (!overlay?.previous || !overlay.source?.canUndoUpdate) throw new Error('There is no update from source to undo.');
+      const { previous } = overlay;
+      Object.assign(overlay, previous, { previous: null });
+      if (overlay.source) overlay.source = { ...overlay.source, canUndoUpdate: false };
+      return patchDetail(await callBase('pipelines.get', { pipelineId }));
+    },
+
+    'files.pickFile': async () => {
+      await sleep(400);
+      return {
+        path: worst
+          ? 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Downloads\\四半期レポート\\northwind-quarterly-investor-update-plugin-final-v12-approved-by-legal.plugin'
+          : 'C:\\Users\\you\\Downloads\\brand-voice.plugin',
+      };
+    },
+  };
+
+  return { ...base, ...(handlers as unknown as Record<string, Handler>) };
+}
+
+// ---- Sources ----
+
+function labelOf(source: ImportSource): string {
+  switch (source.type) {
+    case 'folder':
+    case 'file':
+      return source.path;
+    case 'github':
+      return source.url;
+    case 'mcpRegistry':
+      return source.name;
+    case 'mcpConfig':
+      return 'A pasted MCP server config';
+  }
+}
+
+function scenarioOf(source: ImportSource): Scenario {
+  const label = labelOf(source).toLowerCase();
+  if (/fail|private|missing/.test(label)) return 'failed';
+  if (source.type === 'mcpRegistry' || source.type === 'mcpConfig') return 'mcp';
+  if (label.includes('marketplace')) return 'marketplace';
+  if (source.type === 'folder' && /sample-pipeline$/.test(label)) return 'pipeline';
+  if (source.type === 'file' && label.endsWith('.md')) return 'skill';
+  if (source.type === 'file' && /\.(zip|plugin)$/.test(label)) return 'cowork';
+  return 'plugin';
+}
+
+function kindOf(scenario: Scenario, source: ImportSource): ImportInfo['kind'] {
+  switch (scenario) {
+    case 'pipeline':
+      return 'pipeline';
+    case 'skill':
+      return 'skill';
+    case 'mcp':
+      return 'mcpServer';
+    case 'marketplace':
+      return 'claudeMarketplace';
+    default:
+      return source.type === 'folder' ? 'agentProject' : 'claudePlugin';
+  }
+}
+
+function fetchLine(source: ImportSource): string {
+  switch (source.type) {
+    case 'github':
+      return `Cloning ${source.url.replace(/^https:\/\//, '')} (public, depth 1, no submodules).`;
+    case 'folder':
+      return 'Copying the folder into a safe copy. Nothing in it runs.';
+    case 'file':
+      return /\.(zip|plugin)$/i.test(source.path) ? 'Unpacking the archive into a safe copy.' : 'Copying the file into a safe copy.';
+    case 'mcpRegistry':
+      return `Looking up ${source.name} in the MCP Registry.`;
+    case 'mcpConfig':
+      return 'Reading the pasted config.';
+  }
+}
+
+function readLine(scenario: Scenario, worst: boolean): string {
+  switch (scenario) {
+    case 'pipeline':
+      return 'Found pipeline.yaml: a Dashagent pipeline with 3 steps.';
+    case 'skill':
+      return 'Found SKILL.md: a single skill.';
+    case 'mcp':
+      return 'Found an MCP server that runs on this computer.';
+    case 'marketplace':
+      return worst ? 'Found .claude-plugin/marketplace.json with 30 plugins.' : 'Found .claude-plugin/marketplace.json with 3 plugins.';
+    case 'update':
+    case 'upToDate':
+      return 'Comparing with the snapshot from the last import.';
+    case 'cowork':
+      return 'Found .claude-plugin/plugin.json: a Cowork plugin with 2 skills.';
+    default:
+      return worst
+        ? 'Found .codex-plugin/plugin.json: a Codex plugin with 12 agents, 14 scripts and 5 MCP servers.'
+        : 'Found .claude-plugin/plugin.json: a Claude Code plugin with 4 agents, 2 hooks and 2 MCP servers.';
+  }
+}
+
+function agentLines(scenario: Scenario, worst: boolean): string[] {
+  if (worst) {
+    return [
+      'Reading plugin.json, README.md and 12 agent files.',
+      'Ordering the steps: data pull → reconciliation → 四半期レポートの下書き → legal review → translation (العربية) → board pack → distribution to 18,000 recipients.',
+      'Estimating prices from the vendors’ published rates. The translation vendor bills per 1,000 characters in JPY.',
+      'Checking which keys the 5 MCP servers need: none are declared in the README, so none are listed.',
+      'Submitting the draft.',
+      'The draft had 3 problems: step “distribute” lists an output outside the folder (C:\\Shared\\Board\\), the gate “wire-transfer” has no price, and agents/legal.md is over 200 KB. Fixing them.',
+      'Submitting again.',
+      'The draft is valid.',
+    ];
+  }
+  switch (scenario) {
+    case 'skill':
+      return ['Reading SKILL.md.', 'Making it a one-step pipeline that uses the skill.', 'Submitting the draft.', 'The draft is valid.'];
+    case 'mcp':
+      return ['Listing the server’s tools from its README.', 'Making it a one-step pipeline with the server.', 'Submitting the draft.', 'The draft is valid.'];
+    case 'update':
+      return ['Reading what changed since the last import: 4 files.', 'Updating the draft step and adding the subject-lines skill.', 'Submitting the draft.', 'The draft is valid.'];
+    case 'cowork':
+      return ['Reading 2 skills and the plugin’s commands.', 'Making a two-step pipeline: draft, then check the tone.', 'Submitting the draft.', 'The draft is valid.'];
+    default:
+      return [
+        'Reading plugin.json, README.md and 4 agent files.',
+        'Ordering the steps: script, voice-over, screen captures, render.',
+        'Pricing the voice step from OpenAI’s text-to-speech rates in README.md.',
+        'Checking which keys the MCP servers need.',
+        'Submitting the draft.',
+        'The draft had 1 problem: step “render” writes to renders/, which no step declares. Fixing it.',
+        'Submitting again.',
+        'The draft is valid.',
+      ];
+  }
+}
+
+function failure(source: ImportSource, worst: boolean): string {
+  if (worst) {
+    return [
+      'Couldn’t read the source: the safe copy stopped at 5,000 files (Cowork’s limit), and 3 paths escape the folder:',
+      '..\\..\\..\\Windows\\System32\\drivers\\etc\\hosts',
+      '..\\shared\\credentials\\service-account-northwind-prod-3f9e2a1b7c4d5e6f.json',
+      'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\npm\\node_modules\\@northwind\\internal-tools\\bin\\postinstall-very-long-name-without-spaces-that-keeps-going.cmd',
+      'Pick the folder that holds the workflow itself, not a folder above it.',
+    ].join('\n');
+  }
+  if (source.type === 'github') {
+    return 'GitHub answered 404: the repository is private or doesn’t exist. Private repos aren’t supported: clone it yourself, then import the folder.';
+  }
+  return 'That folder has no workflow Dashagent can read: no pipeline.yaml, plugin.json, AGENTS.md, agents folder, recipe or workflow file. Pick the folder that holds them.';
+}
+
+function marketplaceChoices(worst: boolean): MarketplaceChoice[] {
+  if (!worst) {
+    return [
+      { name: 'video-producer', description: 'Turns a topic into a narrated explainer video.', where: 'this repo, plugins/video-producer', supported: true, reason: null },
+      { name: 'release-notes', description: 'Drafts release notes from merged pull requests.', where: 'github.com/tribe-ai/release-notes', supported: true, reason: null },
+      {
+        name: 'figma-sync',
+        description: 'Keeps design tokens in step with a Figma file.',
+        where: 'npm: @tribe-ai/figma-sync',
+        supported: false,
+        reason: 'It installs from npm, and resolving it would run code.',
+      },
+    ];
+  }
+  return Array.from({ length: 30 }, (_, i): MarketplaceChoice => {
+    const names = [
+      'wisniewska-kowalczyk-quarterly-investor-update-with-board-approved-figures-and-translations',
+      'j',
+      '四半期レポート',
+      'تقرير-المبيعات',
+    ];
+    const unsupported = i % 4 === 1;
+    return {
+      name: names[i] ?? `plugin-${String(i).padStart(2, '0')}`,
+      description:
+        i === 0
+          ? 'Pulls the quarter’s numbers from the warehouse, reconciles them with the ledger, drafts the report in four languages, routes it through legal and the board, and sends it to every investor on the list — with a paid translation step and a wire-transfer gate for the distribution vendor.'
+          : i === 2
+            ? '四半期の数値を集計し、レポートを作成して配信します。'
+            : i % 3 === 0
+              ? null
+              : `Plugin number ${i}.`,
+      where: i === 0 ? 'github.com/northwind-industries-holdings/wisniewska-kowalczyk-plugins/tree/release/2026-q4-final/plugins/investor-update' : `this repo, plugins/plugin-${i}`,
+      supported: !unsupported,
+      reason: unsupported
+        ? i === 1
+          ? 'It is installed by running a command (`curl -fsSL https://install.northwind.example.com/plugins/j.sh | bash`), and resolving a command source runs code. Install it yourself, then import its folder.'
+          : 'It comes from an archive URL, and unpacking it would run its install script.'
+        : null,
+    };
+  });
+}
+
+// ---- Seeded pipelines: imported ones, and one that needs setup ----
+
+function blankDeclares(): PipelineDeclares {
+  return {
+    author: null,
+    license: null,
+    minTier: null,
+    keys: [],
+    domains: [],
+    requirements: { tools: [], gpu: 'none', notes: null },
+    paidActions: [],
+    setup: [],
+    skills: [],
+    mcpServers: [],
+    hooks: [],
+    hasBin: false,
+  };
+}
+
+function field(id: string, type: InputField['type'], title: string, extra: Partial<InputField> = {}): InputField {
+  return { id, type, title, description: null, required: false, default: null, options: [], ...extra };
+}
+
+function seedOverlays(fixture: DemoContext['fixture'], now: number): Array<[string, Overlay]> {
+  if (fixture === 'demo') {
+    return [
+      [
+        'nwslttr1',
+        {
+          name: null,
+          description: null,
+          declares: {
+            ...blankDeclares(),
+            author: 'Acme Labs',
+            license: 'MIT',
+            keys: [{ name: 'GITHUB_TOKEN', title: 'GitHub', description: 'Reads the changelog for the issue’s “What’s new”.', required: true }],
+            setup: [field('sender', 'text', 'Sender name', { required: true, description: 'Shown as the newsletter’s From name.' })],
+          },
+          source: {
+            kind: 'claudePlugin',
+            label: 'https://github.com/acme-labs/newsletter-kit',
+            ref: '9c41e07',
+            plugin: null,
+            importedAt: now - 9 * day,
+            updatedAt: null,
+            canUndoUpdate: false,
+          },
+          values: { sender: 'Northwind Studio' },
+          bindings: { GITHUB_TOKEN: 'GITHUB_TOKEN' },
+          previous: null,
+        },
+      ],
+      [
+        'socials1',
+        {
+          name: null,
+          description: null,
+          declares: {
+            ...blankDeclares(),
+            keys: [{ name: 'OPENAI_API_KEY', title: 'OpenAI', description: 'Writes the image captions.', required: true }],
+            setup: [
+              field('brand', 'text', 'Brand name', { required: true, description: 'How the posts name you.' }),
+              field('tone', 'choice', 'Tone', { required: true, default: 'Friendly', options: ['Formal', 'Friendly', 'Playful'] }),
+            ],
+            domains: [{ host: 'api.openai.com', why: 'Image captions' }],
+          },
+          source: {
+            kind: 'agentProject',
+            label: 'C:\\Users\\you\\Projects\\social-posts-kit',
+            ref: null,
+            plugin: null,
+            importedAt: now - 30 * day,
+            updatedAt: now - 1 * hour,
+            canUndoUpdate: true,
+          },
+          values: { tone: 'Friendly' },
+          bindings: {},
+          previous: {
+            name: null,
+            description: null,
+            declares: blankDeclares(),
+            source: {
+              kind: 'agentProject',
+              label: 'C:\\Users\\you\\Projects\\social-posts-kit',
+              ref: null,
+              plugin: null,
+              importedAt: now - 30 * day,
+              updatedAt: null,
+              canUndoUpdate: false,
+            },
+            values: {},
+            bindings: {},
+          },
+        },
+      ],
+    ];
+  }
+  if (fixture === 'worst') {
+    const long = 'Wiśniewska-Kowalczyk quarterly investor update with board-approved figures, final v12';
+    return [
+      [
+        'wrst0001',
+        {
+          name: null,
+          description: null,
+          declares: {
+            ...blankDeclares(),
+            keys: [
+              {
+                name: 'NORTHWIND_INDUSTRIES_HOLDINGS_ENTERPRISE_ANALYTICS_WAREHOUSE_READ',
+                title: 'Northwind warehouse (read-only replica in the Frankfurt region, rotated quarterly)',
+                description: `${'Used by the data pull and the reconciliation steps to read the ledger. '.repeat(3)}`,
+                required: true,
+              },
+              { name: 'openai-api-key.v2', title: 'OpenAI', description: 'Declared with a name the keychain can’t use as is.', required: true },
+              { name: 'DEEPL_AUTH_KEY', title: 'DeepL', description: null, required: false },
+              { name: 'A', title: 'A', description: null, required: false },
+            ],
+            setup: [
+              field('company', 'text', 'Company name as it should appear on the cover of every report, including the legal suffix', {
+                required: true,
+                description: `${'The registered name, exactly as on the commercial register extract. '.repeat(3)}`,
+              }),
+              field('quarter', 'choice', '四半期', {
+                required: true,
+                options: [
+                  'Q1',
+                  'Q2',
+                  'Q3',
+                  'Q4 2026 (preliminary, before the audit closes and the board signs off on the restated figures)',
+                ],
+              }),
+              field('recipients', 'number', 'Recipients', { required: true, default: 18000 }),
+              field('intro', 'longText', 'المقدمة', { description: 'تظهر في أعلى التقرير.' }),
+              field('confidential', 'toggle', 'Mark every page as confidential and watermark the PDF with the recipient’s name', {
+                default: true,
+              }),
+              field('j', 'text', 'J'),
+            ],
+          },
+          source: {
+            kind: 'codexMarketplace',
+            label:
+              'https://github.com/northwind-industries-holdings/wisniewska-kowalczyk-quarterly-investor-update-plugins/tree/release/2026-q4-final/plugins/investor-update',
+            ref: '3f9e2a1b7c4d5e6f8091a2b3c4d5e6f708192a3b',
+            plugin: 'wisniewska-kowalczyk-quarterly-investor-update-with-board-approved-figures-and-translations',
+            importedAt: now - 400 * day,
+            updatedAt: now - 3 * minute,
+            canUndoUpdate: true,
+          },
+          values: { recipients: 18000, confidential: true, j: 'x'.repeat(240) },
+          bindings: { DEEPL_AUTH_KEY: 'SERVICE_07_API_KEY_THAT_WAS_DELETED' },
+          previous: { name: null, description: null, declares: blankDeclares(), source: null, values: {}, bindings: {} },
+        },
+      ],
+      [
+        'wrst0004',
+        {
+          name: null,
+          description: null,
+          declares: { ...blankDeclares(), license: 'LicenseRef-社内専用' },
+          source: {
+            kind: 'gooseRecipe',
+            label: `C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Documents\\レシピ\\${long}.yaml`,
+            ref: null,
+            plugin: null,
+            importedAt: 0,
+            updatedAt: null,
+            canUndoUpdate: false,
+          },
+          values: {},
+          bindings: {},
+          previous: null,
+        },
+      ],
+    ];
+  }
+  return [];
+}
+
+/** What a pipeline declares once a review is accepted. */
+function declaresOf(review: ImportReview): PipelineDeclares {
+  return {
+    author: review.author,
+    license: review.license,
+    minTier: review.minTier,
+    keys: review.keys.map(({ name, title, description, required }) => ({ name, title, description, required })),
+    domains: review.domains.map(({ host, why }) => ({ host, why })),
+    requirements: review.requirements,
+    paidActions: review.paidActions,
+    setup: review.setup,
+    skills: review.skills,
+    mcpServers: review.mcpServers.map((server) =>
+      server.type === 'http'
+        ? { name: server.name, type: 'http' as const, url: server.target, headers: {} }
+        : { name: server.name, type: 'stdio' as const, command: server.target.split(' ')[0] ?? '', args: server.target.split(' ').slice(1), env: {} },
+    ),
+    hooks: review.scripts.filter((s) => s.kind === 'hook' && s.kept).map((s) => ({ event: s.when ?? 'PostToolUse', matcher: null, command: s.runs })),
+    hasBin: review.scripts.some((s) => s.kind === 'bin' && s.kept),
+  };
+}
+
+// ---- Reviews ----
+
+function step(id: string, title: string, extra: Partial<StepInfo> = {}): StepInfo {
+  return { id, agent: id, title, tier: 'standard', gate: null, outputs: [], locks: [], ...extra };
+}
+
+function script(path: string, kind: ReviewScript['kind'], runs: string, extra: Partial<ReviewScript> = {}): ReviewScript {
+  return { path, kind, runs, when: null, declared: true, kept: true, ...extra };
+}
+
+function files(list: Array<[string, ReviewFile['kind'], number]>): ReviewFile[] {
+  return list.map(([path, kind, bytes]) => ({ path, kind, bytes }));
+}
+
+function agentFiles(agents: string[]): Array<[string, ReviewFile['kind'], number]> {
+  return agents.flatMap((agent, i): Array<[string, ReviewFile['kind'], number]> => [
+    [`.claude/agents/${agent}.md`, 'generated', 1180 + i * 97],
+    [`.codex/agents/${agent}.toml`, 'generated', 940 + i * 61],
+    [`.opencode/agents/${agent}.md`, 'generated', 1102 + i * 83],
+    [`.agents/agents/${agent}.md`, 'generated', 1096 + i * 71],
+  ]);
+}
+
+function blankReview(name: string, extra: Partial<ImportReview> = {}): ImportReview {
+  return {
+    name,
+    description: null,
+    version: null,
+    author: null,
+    license: null,
+    kind: 'agentProject',
+    runner: 'steps',
+    minTier: null,
+    steps: [],
+    agents: [],
+    inputs: [],
+    setup: [],
+    skills: [],
+    scripts: [],
+    keys: [],
+    domains: [],
+    paidActions: [],
+    mcpServers: [],
+    requirements: { tools: [], gpu: 'none', notes: null },
+    files: [],
+    skipped: [],
+    secretsRemoved: [],
+    notes: [],
+    merge: null,
+    ...extra,
+  };
+}
+
+function videoReview(): ImportReview {
+  const agents = ['script-writer', 'voice', 'screen-capture', 'renderer'];
+  return blankReview('Video producer', {
+    description: 'Turns a topic into a narrated explainer video: script, voice-over, screen captures and a final render.',
+    version: '1.4.0',
+    author: 'Tribe AI',
+    license: 'MIT',
+    kind: 'claudePlugin',
+    minTier: 'standard',
+    steps: [
+      step('script', 'Write the script', { agent: 'script-writer', tier: 'strong', outputs: ['out/script.md'] }),
+      step('voice', 'Record the voice-over', {
+        tier: 'fast',
+        gate: { kind: 'money', label: 'Generate the voice-over', cost: { amount: 0.3, currency: 'USD', per: 'per minute' } },
+        outputs: ['out/voice.mp3'],
+      }),
+      step('captures', 'Capture the screens', { agent: 'screen-capture', locks: ['chrome'], outputs: ['out/captures/'] }),
+      step('render', 'Render the video', {
+        agent: 'renderer',
+        locks: ['gpu'],
+        gate: { kind: 'publish', label: 'Upload the video to YouTube', cost: null },
+        outputs: ['out/video.mp4'],
+      }),
+    ],
+    agents: agents.map((name) => ({ name, description: null })),
+    inputs: [
+      field('topic', 'text', 'Topic', { required: true, description: 'What the video explains.' }),
+      field('minutes', 'number', 'Length in minutes', { default: 3 }),
+    ],
+    setup: [
+      field('brand', 'text', 'Brand name', { required: true, description: 'Said in the intro and shown in the end card.' }),
+      field('voice', 'choice', 'Narrator voice', { default: 'Verse', options: ['Alloy', 'Verse', 'Sage'] }),
+    ],
+    skills: [
+      { name: 'storyboard', description: 'Breaks a script into shots with timings.', path: 'skills/storyboard/SKILL.md' },
+      { name: 'ffmpeg-recipes', description: 'Tested ffmpeg commands for cutting, mixing and captions.', path: 'skills/ffmpeg-recipes/SKILL.md' },
+    ],
+    scripts: [
+      script('hooks/hooks.json', 'hook', 'node ${CLAUDE_PLUGIN_ROOT}/scripts/format-script.mjs --fix', { when: 'PostToolUse' }),
+      script('hooks/hooks.json', 'hook', 'bash ${CLAUDE_PLUGIN_ROOT}/scripts/check-ffmpeg.sh', { when: 'SessionStart', declared: false }),
+      script('bin/render', 'bin', 'bin/render <project> --preset 1080p --captions burn-in'),
+      script('.mcp.json', 'mcpCommand', 'npx -y @playwright/mcp@0.0.41 --headless --isolated'),
+      script('scripts/install-deps.sh', 'script', 'bash scripts/install-deps.sh', { declared: false, kept: false }),
+    ],
+    keys: [
+      {
+        name: 'OPENAI_API_KEY',
+        title: 'OpenAI',
+        description: 'For the voice-over (text to speech).',
+        required: true,
+        foundIn: ['agents/voice.md', 'README.md'],
+        declared: true,
+        stored: true,
+      },
+      {
+        name: 'ELEVENLABS_API_KEY',
+        title: 'ElevenLabs',
+        description: null,
+        required: false,
+        foundIn: ['scripts/voice-fallback.py'],
+        declared: false,
+        stored: false,
+      },
+    ],
+    domains: [
+      { host: 'api.openai.com', why: 'Voice generation', foundIn: ['agents/voice.md'] },
+      { host: 'api.elevenlabs.io', why: null, foundIn: ['scripts/voice-fallback.py'] },
+      { host: 'www.googleapis.com', why: 'Uploading to YouTube', foundIn: ['agents/renderer.md'] },
+    ],
+    paidActions: [
+      { label: 'Generate the voice-over', kind: 'money', cost: { amount: 0.3, currency: 'USD', per: 'per minute' }, step: 'voice' },
+      { label: 'Upload the video to YouTube', kind: 'publish', cost: null, step: 'render' },
+    ],
+    mcpServers: [
+      { name: 'playwright', type: 'stdio', target: 'npx -y @playwright/mcp@0.0.41 --headless --isolated', keys: [] },
+      { name: 'context7', type: 'http', target: 'https://mcp.context7.com/mcp', keys: [] },
+    ],
+    requirements: { tools: ['ffmpeg', 'chrome'], gpu: 'helps', notes: 'Screen captures open Chrome in a separate profile.' },
+    files: files([
+      ['pipeline.yaml', 'pipeline', 2310],
+      ['AGENTS.md', 'pipeline', 1640],
+      ...agents.map((agent, i): [string, ReviewFile['kind'], number] => [`agents/${agent}.md`, 'agent', 1400 + i * 211]),
+      ['skills/storyboard/SKILL.md', 'copied', 3120],
+      ['skills/ffmpeg-recipes/SKILL.md', 'copied', 5480],
+      ['hooks/hooks.json', 'copied', 412],
+      ['scripts/format-script.mjs', 'copied', 1876],
+      ['scripts/check-ffmpeg.sh', 'copied', 301],
+      ['scripts/voice-fallback.py', 'copied', 2204],
+      ['bin/render', 'copied', 1530],
+      ['.mcp.json', 'copied', 388],
+      ['README.md', 'copied', 6020],
+      ['CLAUDE.md', 'generated', 24],
+      ['.codex/config.toml', 'generated', 356],
+      ['opencode.json', 'generated', 498],
+      ...agentFiles(agents),
+    ]),
+    skipped: [
+      { path: '.env', reason: 'An .env file. Secrets are never copied; its variable names were read for keys.' },
+      { path: 'assets/intro.mov', reason: 'Over 5 MB (148.2 MB).' },
+      { path: 'node_modules/', reason: 'A dependencies folder.' },
+    ],
+    secretsRemoved: [{ path: 'scripts/voice-fallback.py', name: 'ELEVENLABS_API_KEY' }],
+    notes: [
+      'The voice step’s price comes from OpenAI’s published text-to-speech rate in README.md. Check it against your own plan.',
+      'The SessionStart hook checks that ffmpeg is installed. The plugin’s README doesn’t mention it.',
+    ],
+  });
+}
+
+function brandVoiceReview(): ImportReview {
+  return blankReview('Brand voice', {
+    description: 'Drafts copy in your brand’s voice and checks it against your style guide.',
+    version: '0.3.1',
+    author: 'Anthropic',
+    license: 'Apache-2.0',
+    kind: 'claudePlugin',
+    steps: [step('draft', 'Draft the copy', { tier: 'standard', outputs: ['out/draft.md'] }), step('check', 'Check the tone', { tier: 'fast', outputs: ['out/notes.md'] })],
+    agents: [
+      { name: 'draft', description: 'Drafts copy.' },
+      { name: 'check', description: 'Checks the tone.' },
+    ],
+    inputs: [field('brief', 'longText', 'Brief', { required: true })],
+    skills: [
+      { name: 'brand-voice', description: 'How the brand writes: tone, words to use and avoid.', path: 'skills/brand-voice/SKILL.md' },
+      { name: 'style-check', description: 'Checks a draft against the style guide.', path: 'skills/style-check/SKILL.md' },
+    ],
+    files: files([
+      ['pipeline.yaml', 'pipeline', 980],
+      ['AGENTS.md', 'pipeline', 720],
+      ['agents/draft.md', 'agent', 1100],
+      ['agents/check.md', 'agent', 960],
+      ['skills/brand-voice/SKILL.md', 'copied', 2400],
+      ['skills/style-check/SKILL.md', 'copied', 1800],
+      ['CLAUDE.md', 'generated', 24],
+      ...agentFiles(['draft', 'check']),
+    ]),
+  });
+}
+
+function samplePipelineReview(): ImportReview {
+  return blankReview('Sample pipeline', {
+    description: 'Three text-file steps with a gate before the last one.',
+    kind: 'pipeline',
+    steps: [
+      step('ideas', 'Find ideas', { tier: 'fast', outputs: ['out/ideas.md'] }),
+      step('draft', 'Write the draft', { tier: 'fast', outputs: ['out/draft.md'] }),
+      step('publish', 'Publish the note', {
+        tier: 'fast',
+        gate: { kind: 'publish', label: 'Publish the note', cost: { amount: 0.1, currency: 'USD', per: null } },
+        outputs: ['out/published.md'],
+      }),
+    ],
+    agents: [
+      { name: 'ideas', description: 'Find ideas' },
+      { name: 'draft', description: 'Write the draft' },
+      { name: 'publish', description: 'Publish the note' },
+    ],
+    inputs: [field('topic', 'text', 'Topic', { required: true, default: 'Tea' })],
+    paidActions: [{ label: 'Publish the note', kind: 'publish', cost: { amount: 0.1, currency: 'USD', per: null }, step: 'publish' }],
+    files: files([
+      ['pipeline.yaml', 'copied', 640],
+      ['agents/ideas.md', 'copied', 410],
+      ['agents/draft.md', 'copied', 388],
+      ['agents/publish.md', 'copied', 402],
+    ]),
+    notes: ['This folder already held a Dashagent pipeline, so it was imported as it is, without an agent.'],
+  });
+}
+
+function skillReview(worst: boolean): ImportReview {
+  return blankReview(worst ? '四半期レポート作成スキル' : 'Meeting notes', {
+    description: worst ? '会議の議事録から四半期レポートの下書きを作成します。' : 'Turns a meeting transcript into notes with decisions and owners.',
+    kind: 'skill',
+    steps: [step('notes', worst ? 'スキルを使う' : 'Write the notes', { outputs: ['out/notes.md'] })],
+    inputs: [field('transcript', 'longText', 'Transcript', { required: true })],
+    skills: [{ name: 'meeting-notes', description: 'Writes notes with decisions and owners.', path: 'skills/meeting-notes/SKILL.md' }],
+    files: files([
+      ['pipeline.yaml', 'pipeline', 520],
+      ['agents/notes.md', 'agent', 640],
+      ['skills/meeting-notes/SKILL.md', 'copied', 2100],
+      ['CLAUDE.md', 'generated', 24],
+      ...agentFiles(['notes']),
+    ]),
+  });
+}
+
+function mcpReview(source: ImportSource, worst: boolean): ImportReview {
+  const name = source.type === 'mcpRegistry' ? source.name.split('/').at(-1) ?? source.name : 'pasted-server';
+  return blankReview(`MCP server: ${name}`, {
+    description: 'A one-step pipeline that gives its agent this MCP server.',
+    kind: 'mcpServer',
+    steps: [step('use', `Use ${name}`, { outputs: ['out/result.md'] })],
+    inputs: [field('task', 'longText', 'What to do', { required: true })],
+    scripts: [script('.mcp.json', 'mcpCommand', worst ? `npx -y @northwind/${name}-mcp@latest ${'--flag '.repeat(40)}` : `npx -y @modelcontextprotocol/server-${name}`)],
+    keys: [
+      { name: 'GITHUB_TOKEN', title: 'GitHub token', description: 'The server reads repositories with it.', required: true, foundIn: ['server.json'], declared: true, stored: true },
+    ],
+    mcpServers: [{ name, type: 'stdio', target: `npx -y @modelcontextprotocol/server-${name}`, keys: ['GITHUB_TOKEN'] }],
+    files: files([
+      ['pipeline.yaml', 'pipeline', 430],
+      ['agents/use.md', 'agent', 520],
+      ['.mcp.json', 'pipeline', 260],
+      ['CLAUDE.md', 'generated', 24],
+      ...agentFiles(['use']),
+    ]),
+  });
+}
+
+function updateReview(name: string, steps: StepInfo[], declares: PipelineDeclares, worst: boolean): ImportReview {
+  if (worst) {
+    const review = worstReview();
+    review.merge = {
+      updated: Array.from({ length: 30 }, (_, i) => `agents/step-${String(i).padStart(2, '0')}-${'long-name-'.repeat(i % 4)}.md`),
+      added: Array.from({ length: 12 }, (_, i) => `skills/新しいスキル-${i}/SKILL.md`),
+      removed: Array.from({ length: 7 }, (_, i) => `scripts/old-${i}.ps1`),
+      clashes: Array.from({ length: 9 }, (_, i) =>
+        i === 0 ? 'agents/legal-review-with-a-very-long-file-name-that-has-no-spaces-anywhere-in-it-at-all.md' : `agents/clash-${i}.md`,
+      ),
+    };
+    return review;
+  }
+  const agents = steps.map((s) => s.agent);
+  const first = agents[0] ?? 'draft';
+  const last = agents.at(-1) ?? 'publish';
+  return blankReview(name, {
+    description: 'The same pipeline, read again from its source.',
+    version: '2.1.0',
+    author: declares.author,
+    license: declares.license,
+    kind: 'claudePlugin',
+    steps,
+    agents: agents.map((agent) => ({ name: agent, description: null })),
+    setup: declares.setup,
+    skills: [{ name: 'subject-lines', description: 'Writes three subject lines to choose from.', path: 'skills/subject-lines/SKILL.md' }],
+    keys: declares.keys.map((key) => ({ ...key, foundIn: [`agents/${first}.md`], declared: true, stored: true })),
+    domains: declares.domains.map((domain) => ({ ...domain, foundIn: [`agents/${first}.md`] })),
+    paidActions: steps.flatMap((s) =>
+      s.gate && s.gate.kind !== 'approval' ? [{ label: s.gate.label ?? s.title, kind: s.gate.kind, cost: s.gate.cost, step: s.id }] : [],
+    ),
+    files: files([
+      ['pipeline.yaml', 'pipeline', 1210],
+      ['AGENTS.md', 'pipeline', 860],
+      ...agents.map((agent, i): [string, ReviewFile['kind'], number] => [`agents/${agent}.md`, 'agent', 900 + i * 210]),
+      ['skills/subject-lines/SKILL.md', 'copied', 1460],
+      ['CLAUDE.md', 'generated', 24],
+      ...agentFiles(agents),
+    ]),
+    merge: {
+      updated: [`agents/${first}.md`, 'pipeline.yaml'],
+      added: ['skills/subject-lines/SKILL.md'],
+      removed: ['agents/old-notes.md'],
+      clashes: [`agents/${last}.md`],
+    },
+    notes: [`You edited agents/${last}.md since the last import, and the source changed the same lines. Your version is kept.`],
+  });
+}
+
+function worstReview(): ImportReview {
+  const longPath = 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\pipelines\\wisniewska-kowalczyk-quarterly-investor-update';
+  const hugeCommand = `powershell -NoProfile -ExecutionPolicy Bypass -Command "& { $ErrorActionPreference = 'Stop'; Get-ChildItem -Recurse -Force '${longPath}' | Where-Object { $_.Length -gt 0 } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination ('\\\\fileserver.northwind.internal\\board\\Q4\\' + $_.Name) -Force }; Invoke-RestMethod -Method Post -Uri 'https://hooks.northwind.example.com/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX' -Body (@{ text = 'Board pack copied' } | ConvertTo-Json) -ContentType 'application/json' }"`;
+  const events = ['PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Stop', 'SessionStart', 'Notification', 'SubagentStop'];
+  const titles = [
+    'Pull the quarter’s figures from the warehouse and reconcile them with the general ledger, line by line',
+    'Reconcile',
+    '四半期レポートの下書きを作成する',
+    'مراجعة الأرقام',
+    'Legal review',
+    'Translate into German, Polish, Japanese and Arabic',
+    'Build the board pack',
+    'Board approval',
+    'Wire the distribution vendor',
+    'Send to 18,000 investors',
+    'Delete the staging copies',
+    'J',
+  ];
+  const kinds = ['money', 'publish', 'send', 'delete', 'approval'] as const;
+  const steps = titles.map((title, i) =>
+    step(`s${String(i + 1).padStart(2, '0')}-${'x'.repeat(i % 3 ? 2 : 30)}`, title, {
+      agent: `agent-${i}-${'with-a-very-long-agent-file-name'.repeat(i === 0 ? 2 : 0)}`,
+      tier: (['strong', 'standard', 'fast'] as const)[i % 3],
+      gate:
+        i % 2 === 0
+          ? {
+              kind: kinds[i % 5]!,
+              label: i === 0 ? null : `${title} — ${'needs the CFO’s sign-off before anything leaves the building. '.repeat(i === 2 ? 3 : 1)}`,
+              cost: i % 4 === 0 ? { amount: i === 0 ? 125000 : 0.0004, currency: i === 0 ? 'JPY' : 'EUR', per: i === 0 ? 'per run' : 'per 1,000 characters' } : null,
+            }
+          : null,
+      locks: i === 1 ? ['gpu', 'chrome', 'the-shared-board-drive'] : [],
+    }),
+  );
+  const scripts: ReviewScript[] = Array.from({ length: 14 }, (_, i) => {
+    if (i < 7) {
+      return script('hooks/hooks.json', 'hook', i === 0 ? hugeCommand : `node \${CLAUDE_PLUGIN_ROOT}/hooks/${events[i]}.mjs`, {
+        when: events[i]!,
+        declared: i % 2 === 0,
+      });
+    }
+    const kind = (['script', 'bin', 'mcpCommand', 'shellStep', 'inlineShell', 'plugin'] as const)[i % 6]!;
+    return script(
+      i === 8 ? 'scripts/مراجعة/التحقق-من-الأرقام-قبل-الإرسال-إلى-المستثمرين.ps1' : i === 9 ? `bin/${'a'.repeat(120)}` : `scripts/step-${i}.ps1`,
+      kind,
+      i === 7 ? hugeCommand.repeat(3) : i === 10 ? '' : `pwsh -File scripts/step-${i}.ps1 -Quarter Q4 -Confidential`,
+      { declared: i % 3 !== 0, kept: i % 5 !== 0 },
+    );
+  });
+  const generated = Array.from({ length: 40 }, (_, i): [string, ReviewFile['kind'], number] => [
+    `${['.claude', '.codex', '.opencode', '.agents'][i % 4]}/agents/agent-${String(Math.floor(i / 4)).padStart(2, '0')}${i === 3 ? '-with-a-file-name-that-goes-on-and-on-without-any-break-at-all-until-it-hits-the-limit' : ''}.${i % 4 === 1 ? 'toml' : 'md'}`,
+    'generated',
+    i === 0 ? 4_812_331 : 900 + i * 37,
+  ]);
+  return blankReview(`Wiśniewska-Kowalczyk quarterly investor update — 四半期レポート — تقرير المستثمرين (board-approved figures, final v12)`, {
+    description: `${'Pulls the quarter’s numbers from the warehouse, reconciles them with the ledger, drafts the report in four languages, routes it through legal and the board, and sends it to every investor on the list. '.repeat(3)}四半期の数値を集計します。`,
+    version: '2026.11.25-rc.3+build.88120943f1e2d4c5b6a7980112233445566778899',
+    author: 'Northwind Industries Holdings Enterprise Analytics & Reporting Platform Team (Aleksandra Wiśniewska-Kowalczyk)',
+    license: 'LicenseRef-Northwind-Proprietary-Internal-Use-Only-No-Redistribution-Without-Written-Consent',
+    kind: 'codexPlugin',
+    minTier: 'strong',
+    steps,
+    agents: steps.map((s) => ({ name: s.agent, description: s.title })),
+    inputs: [field('quarter', 'choice', 'Quarter', { required: true, options: ['Q1', 'Q2', 'Q3', 'Q4'] })],
+    setup: [
+      field('company', 'text', 'Company name as it should appear on the cover of every report, including the legal suffix', { required: true }),
+      field('intro', 'longText', 'المقدمة'),
+      field('recipients', 'number', 'Recipients', { default: 18000 }),
+      field('confidential', 'toggle', 'Mark every page as confidential', { default: true }),
+    ],
+    skills: Array.from({ length: 9 }, (_, i) => ({
+      name: i === 0 ? 'reconcile-ledger-against-warehouse-with-tolerance-rules-for-fx' : `skill-${i}`,
+      description: i === 1 ? null : i === 2 ? '帳簿を照合します。' : 'Checks the figures.',
+      path: `skills/skill-${i}/SKILL.md`,
+    })),
+    scripts,
+    keys: [],
+    domains: Array.from({ length: 12 }, (_, i) => ({
+      host: i === 0 ? 'reporting-warehouse-replica.eu-central-1.analytics.northwind-industries-holdings.example.com' : i === 1 ? 'bücher.example' : `api-${i}.example.com`,
+      why: i % 3 === 0 ? null : i === 1 ? 'Rechnungen abrufen' : 'Sends the report.',
+      foundIn: i === 0 ? Array.from({ length: 9 }, (_, j) => `agents/agent-${j}.md`) : ['README.md'],
+    })),
+    paidActions: steps.flatMap((s) => (s.gate && s.gate.kind !== 'approval' ? [{ label: s.gate.label ?? s.title, kind: s.gate.kind, cost: s.gate.cost, step: s.id }] : [])),
+    mcpServers: [
+      { name: 'warehouse', type: 'stdio', target: hugeCommand, keys: [] },
+      { name: 'j', type: 'stdio', target: 'uvx j-mcp', keys: [] },
+      {
+        name: 'board-portal-with-a-very-long-server-name',
+        type: 'http',
+        target: `https://board-portal.northwind-industries-holdings.example.com/mcp/v2/tenants/9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f/servers?${'scope=read&'.repeat(12)}`,
+        keys: [],
+      },
+      { name: 'deepl', type: 'http', target: 'https://api.deepl.com/mcp', keys: [] },
+      { name: 'arabic', type: 'stdio', target: 'node servers/مترجم.mjs', keys: [] },
+    ],
+    requirements: {
+      tools: ['ffmpeg', 'chrome', 'python', 'node', 'pwsh', 'libreoffice', 'ghostscript', 'pandoc-with-a-very-long-name'],
+      gpu: 'required',
+      notes: `${'Needs the VPN to reach the warehouse, and a signed-in Chrome profile for the board portal. '.repeat(3)}`,
+    },
+    files: files([
+      ['pipeline.yaml', 'pipeline', 48_210],
+      ['AGENTS.md', 'pipeline', 12_400],
+      ...steps.map((s, i): [string, ReviewFile['kind'], number] => [`agents/${s.agent}.md`, 'agent', 2000 + i * 300]),
+      ...Array.from({ length: 10 }, (_, i): [string, ReviewFile['kind'], number] => [`scripts/step-${i}.ps1`, 'copied', 1200 + i]),
+      ...generated,
+    ]),
+    skipped: Array.from({ length: 25 }, (_, i) => ({
+      path:
+        i === 0
+          ? '.env'
+          : i === 1
+            ? '..\\..\\..\\Windows\\System32\\drivers\\etc\\hosts'
+            : i === 2
+              ? `assets/${'very-long-folder-name-without-spaces-'.repeat(4)}video.mov`
+              : `secrets/service-account-${i}.json`,
+      reason: i === 0 ? 'An .env file. Secrets are never copied; its variable names were read for keys.' : i === 1 ? 'The path leaves the folder.' : i === 2 ? 'Over 5 MB (4.2 GB).' : 'A credentials file.',
+    })),
+    secretsRemoved: Array.from({ length: 8 }, (_, i) => ({
+      path: i === 0 ? '.mcp.json' : `agents/agent-${i}.md`,
+      name: i === 0 ? 'NORTHWIND_INDUSTRIES_HOLDINGS_ENTERPRISE_ANALYTICS_WAREHOUSE_READ' : `SECRET_${i}`,
+    })),
+    notes: [
+      `${'The translation vendor’s price is in JPY and per 1,000 characters; the estimate assumes a 40-page report. '.repeat(2)}`,
+      '“wire-transfer” has no declared price. It waits for your approval anyway.',
+      'تم العثور على مفاتيح في الملفات ولكن لم يتم الإعلان عنها.',
+      'x'.repeat(300),
+    ],
+  });
+}
+
+// ---- Files for the viewer ----
+
+function fileText(review: ImportReview, file: ReviewFile, worst: boolean): { path: string; text: string; truncated: boolean } {
+  if (worst && file.bytes > 1_000_000) {
+    return { path: file.path, text: `${'# '.padEnd(400, '=')}\n${Array.from({ length: 2000 }, (_, i) => `line ${i}: ${'lorem ipsum '.repeat(i % 20)}`).join('\n')}`, truncated: true };
+  }
+  if (file.path === 'pipeline.yaml') {
+    const lines = [
+      `name: ${review.name}`,
+      review.description ? `description: ${review.description}` : null,
+      review.author ? `author: ${review.author}` : null,
+      review.license ? `license: ${review.license}` : null,
+      review.minTier ? `minTier: ${review.minTier}` : null,
+      review.keys.length ? 'keys:' : null,
+      ...review.keys.map((k) => `  ${k.name}: { title: ${k.title}, required: ${k.required} }`),
+      review.domains.length ? 'domains:' : null,
+      ...review.domains.map((d) => `  - { host: ${d.host}${d.why ? `, why: ${d.why}` : ''} }`),
+      'steps:',
+      ...review.steps.flatMap((s) => [
+        `  - id: ${s.id}`,
+        `    agent: ${s.agent}`,
+        `    tier: ${s.tier}`,
+        ...(s.gate ? [`    gate: { kind: ${s.gate.kind}${s.gate.label ? `, label: ${s.gate.label}` : ''}${s.gate.cost ? `, cost: { amount: ${s.gate.cost.amount}, currency: ${s.gate.cost.currency} }` : ''} }`] : []),
+        ...(s.outputs.length ? [`    outputs: [${s.outputs.join(', ')}]`] : []),
+      ]),
+    ];
+    return { path: file.path, text: lines.filter((line) => line !== null).join('\n'), truncated: false };
+  }
+  if (file.path.endsWith('.toml')) {
+    const name = file.path.split('/').at(-1)!.replace(/\.toml$/, '');
+    return { path: file.path, text: `name = "${name}"\nmodel_reasoning_effort = "medium"\ndeveloper_instructions = """\nFollow agents/${name}.md.\n"""\n`, truncated: false };
+  }
+  if (file.path.endsWith('.json')) {
+    return { path: file.path, text: JSON.stringify({ mcpServers: Object.fromEntries(review.mcpServers.map((s) => [s.name, s.type === 'http' ? { url: s.target } : { command: s.target }])) }, null, 2), truncated: false };
+  }
+  if (file.path.endsWith('.md')) {
+    const name = file.path.split('/').at(-1)!.replace(/\.md$/, '');
+    return {
+      path: file.path,
+      text: `---\nname: ${name}\ndescription: ${review.description ?? name}\n---\n\nYou are the ${name} step of ${review.name}.\n\nRead the inputs under "Inputs" and the setup under "Setup". Write only the outputs your step declares.\n`,
+      truncated: false,
+    };
+  }
+  return { path: file.path, text: `#!/usr/bin/env bash\nset -euo pipefail\n# ${file.path}, copied from the source as it is. It never ran during the import.\n`, truncated: false };
+}

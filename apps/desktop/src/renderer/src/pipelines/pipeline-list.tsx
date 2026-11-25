@@ -1,11 +1,10 @@
 import type { PipelineSummary } from '@dashagent/types';
-import { FolderPlus, TriangleAlert, Workflow } from 'lucide-react';
+import { Import, TriangleAlert, Workflow } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Skeleton } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Kbd } from '@/components/ui/kbd';
-import { Notice } from '@/components/ui/notice';
-import { LoadingButton } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatAgo } from '@/lib/intl';
 import { modeLabel, pipelineMark } from './describe';
@@ -14,49 +13,46 @@ import { StatusMark } from './status-mark';
 // Name, state, and when it last ran over its mode: two quiet columns leave the name the room at 960px.
 const columns = 'grid-cols-[minmax(0,1fr)_minmax(0,9.5rem)_minmax(0,9rem)]';
 
-/** Every pipeline: its state, name, what it does, when it last ran and its mode. A row opens the pipeline. */
+/**
+ * Every pipeline: its state, name, what it does, when it last ran and its mode. A row opens the pipeline. Imports
+ * still open sit above the list; Import (I) is the page's primary action.
+ */
 export function PipelineList({
   pipelines,
   loadError,
-  adding,
-  addError,
+  imports,
   now,
-  onAdd,
+  onImport,
   onOpen,
   onRetry,
 }: {
   pipelines: PipelineSummary[] | null;
   loadError: string | null;
-  adding: boolean;
-  addError: string | null;
+  /** The open imports' rows, or nothing. */
+  imports: ReactNode;
   now: number;
-  onAdd: () => void;
+  onImport: (instant: boolean) => void;
   onOpen: (pipeline: PipelineSummary, instant: boolean) => void;
   onRetry: () => void;
 }) {
-  const addButton = (primary: boolean) => (
+  // The empty state's button shows its key inside it (DESIGN.md); the header's keeps it in the tooltip.
+  const importButton = (inEmptyState: boolean) => (
     <Tooltip>
       <TooltipTrigger asChild>
-        <LoadingButton variant={primary ? 'primary' : 'secondary'} size={primary ? 'md' : 'sm'} loading={adding} onClick={onAdd}>
-          <FolderPlus strokeWidth={1.75} aria-hidden />
-          Add pipeline from folder
-          {primary && (
+        <Button variant="primary" onClick={(event) => onImport(event.detail === 0)}>
+          <Import strokeWidth={1.75} aria-hidden />
+          Import
+          {inEmptyState && (
             <Kbd variant="inherit" className="ml-1">
-              N
+              I
             </Kbd>
           )}
-        </LoadingButton>
+        </Button>
       </TooltipTrigger>
-      <TooltipContent side="bottom" align={primary ? 'center' : 'end'} className="flex items-center gap-2">
-        Pick a folder that holds a pipeline <Kbd variant="inverse">N</Kbd>
+      <TooltipContent side="bottom" align={inEmptyState ? 'center' : 'end'} className="flex items-center gap-2">
+        Import a workflow from a folder, file or GitHub <Kbd variant="inverse">I</Kbd>
       </TooltipContent>
     </Tooltip>
-  );
-
-  const addNotice = addError && (
-    <Notice tone="failed" className="mt-3 max-w-[640px]">
-      Couldn't add that folder: {addError}
-    </Notice>
   );
 
   if (pipelines === null && loadError) {
@@ -75,21 +71,14 @@ export function PipelineList({
 
   if (pipelines?.length === 0) {
     return (
-      <div className="flex min-h-full items-center justify-center pb-16">
-        <EmptyState
-          icon={Workflow}
-          title="No pipelines yet"
-          action={
-            <>
-              {addButton(true)}
-              <p className="text-caption text-fg-tertiary">Importing from GitHub and other tools arrives in a later update.</p>
-              {addNotice}
-            </>
-          }
-        >
-          A pipeline is a folder of agent steps that runs on your own agents. Add a folder that holds a pipeline.yaml or
-          an agents folder.
-        </EmptyState>
+      <div className="flex min-h-full flex-col">
+        {imports && <div className="px-6 pt-5">{imports}</div>}
+        <div className="flex flex-1 items-center justify-center pb-16">
+          <EmptyState icon={Workflow} title="No pipelines yet" action={importButton(true)}>
+            A pipeline is a workflow of agent steps that runs on your own agents. Import one from a folder, a GitHub repo,
+            a plugin, a skill or an MCP server.
+          </EmptyState>
+        </div>
       </div>
     );
   }
@@ -100,12 +89,17 @@ export function PipelineList({
         <p className="max-w-[640px] text-body text-fg-secondary">
           Each pipeline is a folder of agent steps. Open one to run it, or to talk to it in its chat.
         </p>
-        <div className="ml-auto">{addButton(false)}</div>
+        <div className="ml-auto">{importButton(false)}</div>
       </header>
-      {addNotice}
+      {imports && (
+        <>
+          <div className="mt-6">{imports}</div>
+          <h2 className="mt-8 text-label text-fg-secondary">Pipelines</h2>
+        </>
+      )}
 
       {pipelines === null ? (
-        <ul aria-label="Loading pipelines" aria-busy className="mt-4 border-t border-border">
+        <ul aria-label="Loading pipelines" aria-busy className={`${imports ? 'mt-2' : 'mt-4'} border-t border-border`}>
           {[0, 1, 2, 3].map((row) => (
             <li key={row} className={`grid ${columns} items-center gap-x-6 border-b border-border py-3`}>
               <div className="flex flex-col gap-1.5 py-0.5">
@@ -121,7 +115,7 @@ export function PipelineList({
           ))}
         </ul>
       ) : (
-        <ul aria-label="Pipelines" className="mt-4 border-t border-border">
+        <ul aria-label="Pipelines" className={`${imports ? 'mt-2' : 'mt-4'} border-t border-border`}>
           {pipelines.map((pipeline) => (
             <PipelineRow key={pipeline.id} pipeline={pipeline} now={now} onOpen={onOpen} />
           ))}

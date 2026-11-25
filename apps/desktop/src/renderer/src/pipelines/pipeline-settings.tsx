@@ -22,6 +22,7 @@ import { call, errorMessage, listen } from '@/lib/data';
 import { useInstant } from '@/lib/use-instant';
 import { cn } from '@/lib/utils';
 import { modes } from './describe';
+import { SourceSection } from './source-section';
 
 type Change = { mode?: PipelineDetail['settings']['mode']; runner?: RunnerKind; alwaysAsk?: boolean; agentId?: AgentId | null };
 
@@ -167,6 +168,8 @@ export function PipelineSettings({
           </Notice>
         )}
       </Setting>
+
+      {pipeline.source && <SourceSection pipeline={pipeline} source={pipeline.source} running={running} onPipeline={onPipeline} />}
 
       <Setting title="Folder">
         <p className="font-mono text-caption text-fg-secondary [overflow-wrap:anywhere] select-text">{pipeline.folder}</p>
