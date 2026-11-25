@@ -7,7 +7,9 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 - **Milestone:** M2 is done (2026-11-25), with one done-check item open (below). M3 (pipeline chat and action panel) is next.
 - **Open for you:**
   - **OpenRouter (M2 done-check item 4):** the OpenRouter key stored in your own OpenCode has expired. Reconnect it there (`opencode auth login`, your key) and the check is one quick rerun; until then it ran on the free OpenCode Go model.
+  - **One click to check the visible terminal:** Install, Sign in and the tools' Install button have never run. Clicking Sign in on any agent (its own sign-in, your account) is the cheapest check that a terminal window opens.
   - **`/review-animations`:** the motion review in `AGENTS.md` can only be started by you.
+  - **Still open from the M2 done-check:** a clean Windows machine (M7 repeats it), real-key runs (Codex on an API key, the private OpenCode, Z.ai), and macOS and Linux by hand.
   - **MCP keys inside one Claude session:** every stdio MCP server in a session can read the other servers' keys. Accept it (each pipeline only gets the servers it declares), or isolate per server in M3.
   - **Leftovers from M2's live tests:** test transcripts in `~/.claude/projects` (about 15, from the spikes and adapters), Codex test threads in `~/.codex/sessions` (5 from the spike), 2 tiny echo files and 5 snapshot folders in your OpenCode data folder, and probably one OpenCode test session from the crash check. Clean up or keep: your call.
   - **Earlier items still open:** installer metadata, the app icon, signing (M7), the M0 leftovers, and asking Anthropic about the stream-json route.
