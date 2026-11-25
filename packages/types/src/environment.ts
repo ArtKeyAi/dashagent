@@ -22,9 +22,13 @@ export const CompanyBasics = z.object({
 });
 export type CompanyBasics = z.infer<typeof CompanyBasics>;
 
-/** A value given to an MCP server: a stored key (by name) or a plain, non-secret value. */
+/**
+ * A value given to an MCP server: a stored key (by name) or a plain, non-secret value.
+ * A key can sit inside a larger value through `template`, where `{key}` marks the spot
+ * (for example `Bearer {key}`).
+ */
 export const BoundValue = z.union([
-  z.object({ key: KeyName }),
+  z.object({ key: KeyName, template: z.string().includes('{key}').optional() }),
   z.object({ value: z.string() }),
 ]);
 export type BoundValue = z.infer<typeof BoundValue>;

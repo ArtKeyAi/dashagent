@@ -1,0 +1,393 @@
+{
+  "servers": [
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "io.github.github/github-mcp-server",
+        "description": "Connect AI assistants to GitHub - manage repos, issues, PRs, and workflows through natural language.",
+        "title": "GitHub",
+        "repository": {
+          "url": "https://github.com/github/github-mcp-server",
+          "source": "github"
+        },
+        "version": "2.3.0",
+        "packages": [
+          {
+            "registryType": "oci",
+            "identifier": "ghcr.io/github/github-mcp-server:2.3.0",
+            "transport": {
+              "type": "stdio"
+            },
+            "runtimeArguments": [
+              {
+                "description": "Publish the OAuth callback port to loopback so the in-container login callback is reachable",
+                "type": "named",
+                "name": "-p",
+                "value": "127.0.0.1:8085:8085"
+              },
+              {
+                "description": "Fixed OAuth callback port, matching the published port above",
+                "type": "named",
+                "name": "-e",
+                "value": "GITHUB_OAUTH_CALLBACK_PORT=8085"
+              },
+              {
+                "description": "Optional GitHub Personal Access Token. Omit to log in with OAuth on first use.",
+                "variables": {
+                  "token": {
+                    "format": "string",
+                    "isSecret": true
+                  }
+                },
+                "type": "named",
+                "name": "-e",
+                "value": "GITHUB_PERSONAL_ACCESS_TOKEN={token}"
+              }
+            ]
+          }
+        ],
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://api.githubcopilot.com/mcp/",
+            "headers": [
+              {
+                "description": "Authorization header with authentication token (PAT or App token)",
+                "isSecret": true,
+                "name": "Authorization"
+              }
+            ]
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "io.github.github/github-mcp-server",
+        "description": "Connect AI assistants to GitHub - manage repos, issues, PRs, and workflows through natural language.",
+        "title": "GitHub",
+        "repository": {
+          "url": "https://github.com/github/github-mcp-server",
+          "source": "github"
+        },
+        "version": "2.2.0",
+        "packages": [
+          {
+            "registryType": "oci",
+            "identifier": "ghcr.io/github/github-mcp-server:2.2.0",
+            "transport": {
+              "type": "stdio"
+            },
+            "runtimeArguments": [
+              {
+                "description": "Publish the OAuth callback port to loopback so the in-container login callback is reachable",
+                "type": "named",
+                "name": "-p",
+                "value": "127.0.0.1:8085:8085"
+              },
+              {
+                "description": "Fixed OAuth callback port, matching the published port above",
+                "type": "named",
+                "name": "-e",
+                "value": "GITHUB_OAUTH_CALLBACK_PORT=8085"
+              },
+              {
+                "description": "Optional GitHub Personal Access Token. Omit to log in with OAuth on first use.",
+                "variables": {
+                  "token": {
+                    "format": "string",
+                    "isSecret": true
+                  }
+                },
+                "type": "named",
+                "name": "-e",
+                "value": "GITHUB_PERSONAL_ACCESS_TOKEN={token}"
+              }
+            ]
+          }
+        ],
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://api.githubcopilot.com/mcp/",
+            "headers": [
+              {
+                "description": "Authorization header with authentication token (PAT or App token)",
+                "isSecret": true,
+                "name": "Authorization"
+              }
+            ]
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "isLatest": false
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "com.githubcard/mcp",
+        "description": "Create GitHub profile and repository cards for READMEs, link previews and social posts.",
+        "title": "GitHubCard",
+        "repository": {
+          "url": "https://github.com/ghcardhq/githubcard-mcp",
+          "source": "github"
+        },
+        "version": "0.2.1",
+        "websiteUrl": "https://githubcard.com",
+        "packages": [
+          {
+            "registryType": "npm",
+            "identifier": "@ghcardhq/ghcard",
+            "version": "0.2.1",
+            "runtimeHint": "npx",
+            "transport": {
+              "type": "stdio"
+            },
+            "packageArguments": [
+              {
+                "type": "positional",
+                "value": "mcp"
+              }
+            ],
+            "environmentVariables": [
+              {
+                "description": "API key from https://githubcard.com/dashboard. Needed to create cards.",
+                "isSecret": true,
+                "placeholder": "ghc_live_…",
+                "name": "GHCARD_API_KEY"
+              }
+            ]
+          }
+        ],
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://githubcard.com/mcp",
+            "headers": [
+              {
+                "description": "\"Bearer \" followed by an API key from https://githubcard.com/dashboard. Needed to create cards; templates, palettes and components work without it.",
+                "isSecret": true,
+                "placeholder": "Bearer ghc_live_…",
+                "name": "Authorization"
+              }
+            ]
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+        "name": "ai.smithery/smithery-ai-github",
+        "description": "Access the GitHub API, enabling file operations, repository management, search functionality, and…",
+        "repository": {
+          "url": "https://github.com/smithery-ai/mcp-servers",
+          "source": "github",
+          "subfolder": "github"
+        },
+        "version": "1.0.0",
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://server.smithery.ai/@smithery-ai/github/mcp",
+            "headers": [
+              {
+                "description": "Bearer token for Smithery authentication",
+                "isRequired": true,
+                "value": "Bearer {smithery_api_key}",
+                "isSecret": true,
+                "name": "Authorization"
+              }
+            ]
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "io.github.100monkeys-ai/carbon-forge",
+        "description": "One record of code, files and pages that people and agents read and write, with lanes and git.",
+        "title": "Carbon Forge",
+        "version": "1.0.0",
+        "websiteUrl": "https://carbonforge.dev",
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://carbonforge.dev/api/mcp",
+            "headers": [
+              {
+                "description": "Optional. Bearer <token> from settings, API tokens. Without it the endpoint serves public workspaces read-only; a token is needed to write or read private content.",
+                "isSecret": true,
+                "name": "Authorization"
+              }
+            ]
+          },
+          {
+            "type": "streamable-http",
+            "url": "https://{instance}.carbonforge.dev/api/mcp",
+            "headers": [
+              {
+                "description": "Bearer <token> from your instance's settings, API tokens",
+                "isRequired": true,
+                "isSecret": true,
+                "name": "Authorization"
+              }
+            ],
+            "variables": {
+              "instance": {
+                "description": "Your Carbon Forge instance slug, as in https://<slug>.carbonforge.dev",
+                "isRequired": true
+              }
+            }
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "io.github.076923/vecscope",
+        "description": "Deterministic evidence about embedding spaces and vector indexes: hubness, collapse, ANN recall",
+        "title": "vecscope",
+        "repository": {
+          "url": "https://github.com/076923/vecscope",
+          "source": "github"
+        },
+        "version": "0.13.0",
+        "packages": [
+          {
+            "registryType": "pypi",
+            "registryBaseUrl": "https://pypi.org",
+            "identifier": "vecscope",
+            "version": "0.13.0",
+            "runtimeHint": "uvx",
+            "transport": {
+              "type": "stdio"
+            },
+            "packageArguments": [
+              {
+                "type": "positional",
+                "value": "mcp"
+              },
+              {
+                "description": "Directory the server may read embeddings, indexes and qrels from (repeatable). Without it only the working directory is readable",
+                "format": "filepath",
+                "type": "named",
+                "name": "--allow-dir",
+                "isRepeated": true
+              }
+            ]
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "io.github.a-lafon/postgres-dba-mcp",
+        "description": "Bounded, read-only PostgreSQL access for AI assistants: ten DBA tools, compact CSV output",
+        "title": "Postgres DBA MCP",
+        "repository": {
+          "url": "https://github.com/a-lafon/postgres-dba-mcp",
+          "source": "github"
+        },
+        "version": "0.4.2",
+        "packages": [
+          {
+            "registryType": "oci",
+            "identifier": "ghcr.io/a-lafon/postgres-dba-mcp:0.4.2",
+            "transport": {
+              "type": "stdio"
+            },
+            "environmentVariables": [
+              {
+                "description": "PostgreSQL connection URI of the database to serve",
+                "isRequired": true,
+                "format": "string",
+                "isSecret": true,
+                "name": "DATABASE_URI"
+              }
+            ]
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+        "name": "io.github.0x7A2C9E5D/Witcher3StringEditor.MCP",
+        "description": "MCP server for reading and editing The Witcher 3 .w3strings localization files.",
+        "title": "Witcher 3 String Editor",
+        "repository": {
+          "url": "https://github.com/0x7A2C9E5D/Witcher3StringEditor.MCP",
+          "source": "github"
+        },
+        "version": "0.1.0-beta.4",
+        "websiteUrl": "https://github.com/0x7A2C9E5D/Witcher3StringEditor.MCP",
+        "packages": [
+          {
+            "registryType": "nuget",
+            "identifier": "Witcher3StringEditor.MCP",
+            "version": "0.1.0-beta.4",
+            "transport": {
+              "type": "stdio"
+            }
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "isLatest": true
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "nextCursor": "io.github.0x7A2C9E5D/Witcher3StringEditor.MCP:0.1.0-beta.4",
+    "count": 8
+  }
+}
