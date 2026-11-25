@@ -175,6 +175,8 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - The app scrubs plain key values from everything sent to the frame.
   - An encoded copy (base64, split text) gets past the scrub.
   - Closing this would mean overriding "dashboards write anything" (for example, protecting `pipeline.yaml` and `scripts/` from dashboard writes) or not giving keys to scripts and tasks started from a dashboard.
+  - Keys a pipeline declares are inside that pipeline's trust, like its steps. Reserve sensitive keys (M5b D8); key headers to domains added after review need a host click (M5b).
+  - **Open for M5b:** run history doesn't record that a dashboard started a run, task or script; only gates record `byDashboard`.
 - **How it's disclosed:** the import review lists a source's own dashboard with these powers: "Has a dashboard: code that runs in a sandbox, can use the network, can change any file in this pipeline (including hooks and scripts that run without asking), and can start runs and approve gates."
 - **Open for M5b:** a dashboard's own file writes aren't change records. They're committed with the next checkpoint (a run's commit or an app edit's), so undo covers them only as part of that.
 
