@@ -1,0 +1,71 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - ".agents/**"
+      - ".claude/**"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.dist }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            dist: win
+            files: apps/desktop/release/Dashagent-Setup-*.exe
+          - os: macos-latest
+            dist: mac
+            files: apps/desktop/release/*.dmg
+          - os: ubuntu-latest
+            dist: linux
+            files: |
+              apps/desktop/release/*.AppImage
+              apps/desktop/release/*.deb
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      # Skips the root postinstall (Electron's dev binary): electron-builder downloads its own Electron.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - if: runner.os == 'Linux'
+        run: pnpm typecheck
+      - if: runner.os == 'Linux'
+        run: pnpm test
+
+      - run: pnpm dist:${{ matrix.dist }}
+
+      - name: Check macOS signature
+        if: runner.os == 'macOS'
+        run: |
+          for app in apps/desktop/release/mac*/*.app; do
+            codesign -dv --verbose=2 "$app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dashagent-${{ matrix.dist }}
+          path: ${{ matrix.files }}
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error

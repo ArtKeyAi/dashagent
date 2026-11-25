@@ -187,3 +187,8 @@ After M0 (2026-11-25):
 - **Repo created:** private `ArtKeyAi/dashagent`, with `main` pushed (your yes in the M1 interview).
 - **Wave 2 started:** three subagents in parallel, each on separate files: the UI shell (task 3), CI (task 4) and tests (task 5).
 - **Task 5 done:** 17 core tests (dispatcher, RPC client, orchestrator service, and one integration test that forks the built orchestrator over Node IPC). All pass; the integration test passed 20 runs out of 20.
+- **Task 4 done:** `.github/workflows/build.yml`.
+  - **Triggers:** pushes to `main` and manual runs only. It skips commits that touch only Markdown, `.agents/**` or `.claude/**`, and a new push cancels the run in progress.
+  - **Jobs:** one job per system. Type-check and tests run on Linux only. The job builds the installer and uploads only the installer files, kept 14 days. macOS also logs a `codesign` check.
+  - **Install:** CI uses `--ignore-scripts`, which skips the Electron dev binary; electron-builder fetches its own Electron.
+  - **Deb homepage:** the deb target needs a homepage, so `extraMetadata.homepage` is set to the repo URL.
