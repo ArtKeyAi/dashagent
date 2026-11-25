@@ -182,7 +182,7 @@ export function createRuns({ context, entry, pipelineIds, onStateChange, now = D
     const state = live.get(runId);
     const open = state?.requests.find(({ request }) => request.requestId === requestId);
     if (!state || !open) throw new Error('That request is no longer open.');
-    await open.session.answer(requestId, reply);
+    await open.session.answer(open.agentRequestId, reply);
     state.requests = state.requests.filter((entry) => entry !== open);
     view.emitRun(record);
     return {};

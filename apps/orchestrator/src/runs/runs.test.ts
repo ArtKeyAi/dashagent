@@ -270,9 +270,12 @@ describe('runs, steps mode', () => {
     const asking = await until(started.id, (run) => run.requests.length > 0);
     expect(asking.status).toBe('waiting');
     expect(asking.steps[0]).toMatchObject({ id: 'ideas', status: 'waiting' });
-    expect(asking.requests).toMatchObject([{ type: 'permission', requestId: 'r1', stepId: 'ideas', title: 'Write the ideas' }]);
+    // Our id, not the agent's: agents reuse theirs across steps (Codex numbers each session's from 0).
+    expect(asking.requests).toMatchObject([{ type: 'permission', stepId: 'ideas', title: 'Write the ideas' }]);
+    const requestId = asking.requests[0]!.requestId;
+    expect(requestId).toMatch(/^ideas:/);
 
-    await call('runs.answer', { runId: started.id, requestId: 'r1', answer: { type: 'permission', decision: 'allow' } });
+    await call('runs.answer', { runId: started.id, requestId, answer: { type: 'permission', decision: 'allow' } });
     const done = await until(started.id, (run) => run.canUndo);
     expect(done.status).toBe('completed');
     expect(done.requests).toEqual([]);

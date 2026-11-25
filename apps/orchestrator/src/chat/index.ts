@@ -29,6 +29,11 @@ interface Live {
   /** Bridge permission requests, answered by the app and kept out of the chat. */
   answered: Set<string>;
   closing: boolean;
+  /**
+   * Prefixes the agent's request ids in the transcript. Agents reuse ids across processes (Codex and ACP agents
+   * number each process's requests from 0), so a resumed chat's new request must not match an answered old one.
+   */
+  prefix: string;
 }
 
 interface Chat {
@@ -131,7 +136,11 @@ export function createChatService(
       chat.meta.sessionId = event.sessionId;
       void saveMeta(chat);
     }
-    add(chat, { type: 'agent', event, at: now() });
+    const stored =
+      event.type === 'permission' || event.type === 'question' || event.type === 'requestCancelled'
+        ? { ...event, requestId: `${live.prefix}:${event.requestId}` }
+        : event;
+    add(chat, { type: 'agent', event: stored, at: now() });
   }
 
   async function closeLive(chat: Chat): Promise<void> {
@@ -198,7 +207,7 @@ export function createChatService(
 
   function attach(chat: Chat, parts: Pick<Live, 'agentId' | 'session' | 'access' | 'tools' | 'mode' | 'intro'>): Live {
     const { session, tools } = parts;
-    const live: Live = { ...parts, idle: null, answered: new Set(), closing: false };
+    const live: Live = { ...parts, idle: null, answered: new Set(), closing: false, prefix: randomUUID().slice(0, 8) };
     chat.live = live;
     // Ours first: the first listener gets the events the session queued before anyone listened.
     session.onEvent((event) => onEvent(chat, live, event));
@@ -336,8 +345,9 @@ export function createChatService(
       if (answer.type === 'confirm') await answerConfirm(chat, requestId, answer.ok);
       else if (answer.type === 'keyInput') await answerKey(chat, requestId, answer.saved);
       else {
-        if (!chat.live) throw new Error('That request is no longer open.');
-        await chat.live.session.answer(requestId, answer);
+        const live = chat.live;
+        if (!live || !requestId.startsWith(`${live.prefix}:`)) throw new Error('That request is no longer open.');
+        await live.session.answer(requestId.slice(live.prefix.length + 1), answer);
         add(chat, { type: 'answer', requestId, answer, at: now() });
       }
       return {};

@@ -14,12 +14,14 @@ import { CONFIRM_REPLY, KEY_REPLY } from './tools';
 function fakeAdapter() {
   const starts: SessionOptions[] = [];
   const prompts: string[] = [];
+  const answeredIds: string[] = [];
   const adapter = {
     id: 'claude',
     name: 'Claude Code',
     async start(_detection: unknown, options: SessionOptions): Promise<AgentSession> {
       starts.push(options);
       const listeners = new Set<(event: AgentEvent) => void>();
+      const answered = answeredIds;
       const emit = (event: AgentEvent) => listeners.forEach((listener) => listener(event));
       return {
         agentId: 'claude',
@@ -32,16 +34,21 @@ function fakeAdapter() {
           prompts.push(text);
           emit({ type: 'started', sessionId: options.resumeId ?? 'session-1', model: 'standard-model' });
           emit({ type: 'text', delta: 'ok' });
+          if (text.includes('may I')) {
+            emit({ type: 'permission', requestId: '0', toolName: 'Write', kind: 'edit', title: 'Write a file', detail: null, paths: [] });
+          }
           emit({ type: 'turnEnd', status: 'completed', error: null });
         },
-        answer: async () => {},
+        answer: async (requestId: string) => {
+          answered.push(requestId);
+        },
         setMode: async () => {},
         interrupt: async () => {},
         close: async () => emit({ type: 'exit', code: 0 }),
       };
     },
   } as unknown as AgentAdapter;
-  return { adapter, starts, prompts };
+  return { adapter, starts, prompts, answered: answeredIds };
 }
 
 function fakeContext(dataDir: string, adapter: AgentAdapter, answers: Record<string, (params: unknown) => unknown> = {}) {
@@ -157,9 +164,16 @@ describe('chat service', () => {
     await fake.idle();
     expect(agent.prompts.at(-1)).toBe('[App note] The user confirmed, and it is done: Delete the key OLD_KEY.\n\n---\n\nthanks');
 
-    // An answer to the agent's own permission card is kept, so the history shows it.
-    await service['chat.answer']({ chatId: 'app', requestId: 'r1', answer: { type: 'permission', decision: 'deny' } });
-    expect(fake.items().at(-1)).toMatchObject({ type: 'answer', requestId: 'r1', answer: { decision: 'deny' } });
+    // The agent's own permission card: stored under our prefixed id (agents reuse theirs across processes),
+    // answered with the agent's id, and the answer kept so the history shows it.
+    await service['chat.send']({ chatId: 'app', text: 'may I write?' });
+    await fake.idle();
+    const asked = fake.items().find((item) => item.type === 'agent' && item.event.type === 'permission');
+    const stored = (asked as { event: { requestId: string } }).event.requestId;
+    expect(stored).toMatch(/^[0-9a-f]{8}:0$/);
+    await service['chat.answer']({ chatId: 'app', requestId: stored, answer: { type: 'permission', decision: 'deny' } });
+    expect(agent.answered).toEqual(['0']);
+    expect(fake.items().at(-1)).toMatchObject({ type: 'answer', requestId: stored, answer: { decision: 'deny' } });
     await service.closeAll();
   });
 

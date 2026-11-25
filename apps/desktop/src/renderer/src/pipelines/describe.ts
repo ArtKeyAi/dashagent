@@ -115,7 +115,9 @@ export function formatPrice(price: Price): string {
   } catch {
     amount = `${price.amount} ${price.currency}`;
   }
-  return price.per ? `${amount} ${price.per}` : amount;
+  if (!price.per) return amount;
+  // Pipelines write `per: run` or `per: per voice-over`; both read like "$0.10 per run".
+  return `${amount} ${/^per\b/i.test(price.per) ? price.per : `per ${price.per}`}`;
 }
 
 const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });

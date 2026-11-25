@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentSession, Detection, McpLaunch } from '@dashagent/agents';
@@ -184,9 +185,10 @@ export async function runSession(
   signal.addEventListener('abort', closeOnStop, { once: true });
   let exited!: () => void;
   const exit = new Promise<void>((resolve) => (exited = resolve));
-  const dropRequest = (requestId: string) => {
-    state.requests = state.requests.filter(({ request }) => request.requestId !== requestId);
+  const dropRequest = (agentRequestId: string) => {
+    state.requests = state.requests.filter((entry) => !(entry.session === session && entry.agentRequestId === agentRequestId));
   };
+  const ownId = () => `${stepId}:${randomUUID().slice(0, 8)}`;
 
   const off = session.onEvent((event) => {
     if (event.type === 'permission' && isOwnTool?.(event.toolName)) return;
@@ -205,12 +207,20 @@ export async function runSession(
         break;
       case 'permission': {
         const { requestId, toolName, kind: toolKind, title, detail, paths } = event;
-        state.requests.push({ request: { type: 'permission', requestId, stepId, toolName, kind: toolKind, title, detail, paths }, session });
+        state.requests.push({
+          request: { type: 'permission', requestId: ownId(), stepId, toolName, kind: toolKind, title, detail, paths },
+          session,
+          agentRequestId: requestId,
+        });
         kit.emitRun(record);
         break;
       }
       case 'question':
-        state.requests.push({ request: { type: 'question', requestId: event.requestId, stepId, questions: event.questions }, session });
+        state.requests.push({
+          request: { type: 'question', requestId: ownId(), stepId, questions: event.questions },
+          session,
+          agentRequestId: event.requestId,
+        });
         kit.emitRun(record);
         break;
       case 'requestCancelled':

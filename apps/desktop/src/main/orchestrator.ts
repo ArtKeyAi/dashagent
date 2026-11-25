@@ -43,14 +43,23 @@ export function createOrchestrator(
   let child: UtilityProcess | null = null;
   let client: RpcClient<OrchestratorApi> | null = null;
   let status: OrchestratorStatus = { state: 'stopped', info: null, error: null, since: Date.now() };
+  /** Set while the orchestrator starts, so requests made meanwhile wait for it instead of failing. */
+  let starting: Promise<OrchestratorStatus> | null = null;
 
   function setStatus(next: Omit<OrchestratorStatus, 'since'>): void {
     status = { ...next, since: Date.now() };
     onStatus(status);
   }
 
-  async function start(): Promise<OrchestratorStatus> {
-    if (child) return status;
+  function start(): Promise<OrchestratorStatus> {
+    if (child) return starting ?? Promise.resolve(status);
+    starting = launch().finally(() => {
+      starting = null;
+    });
+    return starting;
+  }
+
+  async function launch(): Promise<OrchestratorStatus> {
 
     const path = entryPath();
     if (!existsSync(path)) {
@@ -129,13 +138,12 @@ export function createOrchestrator(
   }
 
   /** Forwards a method to the running orchestrator. Its schema is checked again on the way out and back. */
-  function request<M extends MethodName<OrchestratorApi>>(
+  async function request<M extends MethodName<OrchestratorApi>>(
     method: M,
     params: Params<OrchestratorApi, M>,
   ): Promise<Result<OrchestratorApi, M>> {
-    if (!client || status.state !== 'running') {
-      return Promise.reject(new RpcError('unavailable', 'The orchestrator is not running.'));
-    }
+    if (starting) await starting;
+    if (!client || status.state !== 'running') throw new RpcError('unavailable', 'The orchestrator is not running.');
     return client.request(method, params, { timeoutMs: FORWARD_TIMEOUT_MS });
   }
 

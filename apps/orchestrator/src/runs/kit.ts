@@ -17,7 +17,11 @@ export interface Live {
   /** The step being worked on (steps run one at a time). */
   step: { stepId: string; startedAt: number | null; waitingFor: string | null } | null;
   /** Open requests from the step's agent or the coordinator, and the session that asked each one. */
-  requests: Array<{ request: RunRequest; session: AgentSession }>;
+  /**
+   * Open requests. `request.requestId` is ours and unique in the run; `agentRequestId` is the agent's own, which
+   * repeats across steps (Codex numbers each session's requests from 0).
+   */
+  requests: Array<{ request: RunRequest; session: AgentSession; agentRequestId: string }>;
   /** Gates the run waits at, by step id. */
   gates: Map<string, { promise: Promise<GateDecision>; decide: (decision: GateDecision) => void }>;
   /** Coordinator mode: steps going in the background, and the queue that runs them one at a time. */
