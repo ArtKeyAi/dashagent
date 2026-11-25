@@ -5,11 +5,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 ## Now
 
 - **Milestone:** M0 is done (2026-11-24). M1 is next.
-- **Open for you before M1 or M2:**
-  - **ISC licence:** may we use `which` and `semver`?
-  - **OpenCode:** is downloading the official binary on first use fine, given that it appears to bundle the proprietary Claude Agent SDK?
-  - **Leftovers:** should the test leftovers on this machine be cleaned up? The list is in `docs/milestones/M0.md`.
-  - **Anthropic and OpenAI:** ask both about third-party apps running the user's signed-in CLI (Anthropic's Agent SDK terms; OpenAI's app-server auth note).
+- **Open for you:** should the M0 test leftovers on this machine be cleaned up? The list is in `docs/milestones/M0.md`. They stay until you say so.
 
 ## Decisions
 
@@ -22,6 +18,14 @@ From the M0 interview (2026-11-24):
 - **Docs stay out of git.** All of `docs/` is local and gitignored. Git holds code, `AGENTS.md`, the skills and this file.
 - **Gemini CLI is dropped** (you say it's deprecated). Antigravity CLI (`agy`) takes its place everywhere the plan says Gemini.
 - **Live tests allowed** on Claude Code, Codex, OpenCode and Antigravity, using a little of your plans or keys.
+
+After M0 (2026-11-25):
+- **ISC:** `which` and `semver` may be used. The exception covers these two packages only; other ISC packages still need asking.
+- **OpenCode:** downloading the official binary on first use is fine, even though it appears to bundle the proprietary Claude Agent SDK.
+- **Claude Code and Codex sign-in:** fine, as long as the app runs on the user's own device and drives the official CLI installed there.
+  - Never offered as a hosted service.
+  - Never our own copy of the CLI.
+  - The orchestrator's later Linux-server mode must keep to this too: the CLI is installed and signed in by the user on that machine.
 
 ## Log
 
