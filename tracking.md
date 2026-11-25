@@ -4,19 +4,13 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** M1 is done (2026-11-25). M2 (agents, onboarding and the shared environment) is next.
+- **Milestone:** M2 is done (2026-11-25), with one done-check item open (below). M3 (pipeline chat and action panel) is next.
 - **Open for you:**
-  - **Installer metadata:** `ArtKey AI` is named as author and copyright holder, and the private repo URL is the deb homepage. Change either if you want something else.
-  - **App icon:** none yet, so the installers use Electron's default. It needs the final name.
-  - **Signing (M7):** start the Windows certificate (or Azure Trusted Signing) and the Apple Developer account. They take weeks.
-  - **`DESIGN.md` departures:** I accepted these from the UI work without asking you:
-    - the top-bar title is 14px body strong;
-    - no sidebar collapse until it has more than one section;
-    - starting and stopping use the idle grey;
-    - no shortcut on the disabled Import button;
-    - the wordmark sits in the sidebar's top row, next to the macOS traffic lights.
-  - **Licence:** `lightningcss` (MPL-2.0) is Tailwind 4's CSS compiler. It's a build tool only and never ships in the app. It's the only package outside the allowed list.
-  - **M0 leftovers:** should the M0 test leftovers on this machine be cleaned up? The list is in `docs/milestones/M0.md`.
+  - **OpenRouter (M2 done-check item 4):** the OpenRouter key stored in your own OpenCode has expired. Reconnect it there (`opencode auth login`, your key) and the check is one quick rerun; until then it ran on the free OpenCode Go model.
+  - **`/review-animations`:** the motion review in `AGENTS.md` can only be started by you.
+  - **MCP keys inside one Claude session:** every stdio MCP server in a session can read the other servers' keys. Accept it (each pipeline only gets the servers it declares), or isolate per server in M3.
+  - **Leftovers from M2's live tests:** test transcripts in `~/.claude/projects` (about 15, from the spikes and adapters), Codex test threads in `~/.codex/sessions` (5 from the spike), 2 tiny echo files and 5 snapshot folders in your OpenCode data folder, and probably one OpenCode test session from the crash check. Clean up or keep: your call.
+  - **Earlier items still open:** installer metadata, the app icon, signing (M7), the M0 leftovers, and asking Anthropic about the stream-json route.
 
 ## Decisions
 
@@ -306,4 +300,13 @@ After M0 (2026-11-25):
   - **Live on agy 1.5.16:** sign-in, Google AI Pro, 4 usage windows and 27 models without a prompt; streaming, allow, deny, interrupt with a card pending, resume into Auto; a write outside the folder (outside `%TEMP%`) asks and the deny holds.
   - **Left to show live:** Manual asking before an in-folder edit, Accept edits allowing one, and Manual asking again after Auto. 3 more prompts approved (28 of about 30 for agy).
   - **Known limit:** under strict, writes under `%TEMP%` may go unasked. Pipeline folders never live there.
+- **UI done (tasks 12 and 13, `9acfdd4`, `e24ea5e`):** the Agents and Environment pages, with standalone permission and question cards for M3, a searchable model picker, and linked provider keys. Their design departures are written into `DESIGN.md` (`c0efed8`).
+- **Contract fixes:** a forwarded "unavailable" keeps its code to the UI; `AgentInfo` lists which stored key each provider uses.
+- **Build-plan 2.2 updated** with the live mode table for all four agents.
+- **Done-check run on the installed build** (this PC, fresh app-data folder, started from Explorer so it runs like you'd start it):
+  - passes: tests (103), installer, landing on Agents, the scan, a test prompt with a permission card on all four agents, Codex on a fake API key, no global config changes, no orphans after a quit or a crash;
+  - **open:** OpenRouter through OpenCode, because your stored OpenRouter key has expired. The OpenCode test ran on the free OpenCode Go model;
+  - **fixed on the way:** the first run opened on Pipelines; agent rows showed "Your OpenCode" under every agent and raw ids; turbo reused a stale type-check, so CI caught a fixture error that passed here.
+  - Details: `docs/milestones/M2.md`.
+- **M2 done.** Prompts used in M2: Claude Code 23, Codex 18, OpenCode 17, Antigravity 29 (budget about 30 each).
 
