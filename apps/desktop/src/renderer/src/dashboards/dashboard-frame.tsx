@@ -6,6 +6,13 @@ import { platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
 import { frameEventFor, hello, keyEventFor, parseFrameMessage, type HostMessage } from './wire';
 
+/** An error the dashboard's code reported: its message, and where it happened when the frame knows. */
+export interface FrameError {
+  message: string;
+  stack: string | null;
+  componentStack: string | null;
+}
+
 /** How long a frame may take to say it rendered before the host shows it anyway. */
 const READY_TIMEOUT = 2500;
 /** The cross-fade between an old build and a new one (DESIGN.md: state changes, 180ms). */
@@ -34,7 +41,7 @@ export function DashboardFrame({
   /** The pipeline's edit job, handed to each frame with its port. */
   job: EditJob | null;
   title: string;
-  onError: (message: string) => void;
+  onError: (error: FrameError) => void;
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [mountError, setMountError] = useState<string | null>(null);
@@ -132,7 +139,7 @@ export function DashboardFrame({
           jobRef={jobRef}
           ports={ports.current}
           onReady={() => show(frame.key)}
-          onError={(message) => onErrorRef.current(message)}
+          onError={(error) => onErrorRef.current(error)}
           onBroken={() => {
             if (remounted.current !== version) {
               remounted.current = version;
@@ -201,7 +208,7 @@ function FrameView({
   jobRef: { current: EditJob | null };
   ports: Set<MessagePort>;
   onReady: () => void;
-  onError: (message: string) => void;
+  onError: (error: FrameError) => void;
   onBroken: () => void;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -250,7 +257,7 @@ function FrameView({
           markReady();
           return;
         case 'error':
-          latest.current.onError(message.message);
+          latest.current.onError({ message: message.message, stack: message.stack, componentStack: message.componentStack ?? null });
           return;
       }
     };

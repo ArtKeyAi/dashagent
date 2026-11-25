@@ -35,8 +35,10 @@ let orchestrator: DashboardRequest | null = null;
 export function registerDashboardScheme(): void {
   protocol.registerSchemesAsPrivileged([
     // `standard` makes the token the host (per-token CSP, relative URLs); `secure` gives crypto.subtle; `codeCache`
-    // lets V8 cache the runtime. Off on purpose: bypassCSP, corsEnabled, supportFetchAPI, stream, service workers.
-    { scheme: DASHBOARD_SCHEME, privileges: { standard: true, secure: true, codeCache: true } },
+    // lets V8 cache the runtime; `corsEnabled` lets the shell load its two scripts with `crossorigin` (Chromium refuses
+    // CORS requests to other schemes), so their errors aren't muted. Only those scripts answer with CORS, so nothing
+    // else of the folder becomes readable. Off on purpose: bypassCSP, supportFetchAPI, stream, service workers.
+    { scheme: DASHBOARD_SCHEME, privileges: { standard: true, secure: true, codeCache: true, corsEnabled: true } },
   ]);
 }
 
@@ -109,8 +111,10 @@ async function shellPage(request: DashboardRequest, pipelineId: PipelineId, head
     '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">',
     '<link rel="stylesheet" href="_app/kit.css"></head>',
     '<body><div id="root"></div>',
-    '<script src="_app/runtime.js"></script>',
-    `<script src="_app/app.js?b=${encodeURIComponent(build.buildId)}"></script>`,
+    // `crossorigin`, with the CORS header on the scripts: the frame's origin is opaque, so without it every script is
+    // cross-origin and the browser hides its errors behind "Script error." (an onClick that throws, for one).
+    '<script crossorigin src="_app/runtime.js"></script>',
+    `<script crossorigin src="_app/app.js?b=${encodeURIComponent(build.buildId)}"></script>`,
     '</body></html>',
   ].join('');
   return new Response(html, { headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } });
@@ -127,14 +131,20 @@ async function buildScript(
     build = await request('dashboards.bundle', { pipelineId });
     builds.set(pipelineId, build);
   }
-  return new Response(build.script, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
+  return new Response(build.script, { headers: { ...headers, ...SCRIPT_CORS, 'Content-Type': 'text/javascript; charset=utf-8' } });
 }
 
 function shipped(name: 'runtime.js' | 'kit.css', type: string, headers: Record<string, string>): Response {
   const file = join(runtimeDir(), name);
   if (!existsSync(file)) return plain('Not found', 404, headers);
-  return new Response(readFileSync(file), { headers: { ...headers, 'Content-Type': type } });
+  return new Response(readFileSync(file), { headers: { ...headers, ...(name === 'runtime.js' ? SCRIPT_CORS : {}), 'Content-Type': type } });
 }
+
+/**
+ * The frame's scripts may be read cross-origin, so its own error events carry the real message and stack. Only the
+ * scripts: they're our runtime and the pipeline's own compiled dashboard, and another token's frame is refused anyway.
+ */
+const SCRIPT_CORS = { 'Access-Control-Allow-Origin': '*' };
 
 /**
  * Where the shipped runtime lives: `runtime.js` and `kit.css`, built by `packages/dashboard` (M5 task 4).

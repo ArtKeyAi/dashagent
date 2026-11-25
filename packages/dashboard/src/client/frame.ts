@@ -47,6 +47,17 @@ export function forwardKeys(send: (message: KeyMessage) => void): () => void {
   return () => window.removeEventListener('keydown', onKey);
 }
 
+/**
+ * Marks how the user last acted in the frame (`data-modality` on `<html>`: `pointer` or `keyboard`), so focus rings
+ * show for the keyboard only. Chromium's own `:focus-visible` guess misfires in a cross-origin frame: the first click
+ * into it can leave a ring on a tab, and the next tabs inherit it.
+ */
+export function trackModality(): void {
+  const root = document.documentElement;
+  window.addEventListener('pointerdown', () => (root.dataset['modality'] = 'pointer'), { capture: true, passive: true });
+  window.addEventListener('keydown', () => (root.dataset['modality'] = 'keyboard'), { capture: true, passive: true });
+}
+
 const MAX_REPORTS = 20;
 
 /**
@@ -59,14 +70,14 @@ export function catchErrors() {
   const recent = new Map<string, number>();
   let sent = 0;
 
-  const report = (error: unknown) => {
+  const report = (error: unknown, componentStack?: string | null) => {
     const message = (error instanceof Error ? error.message : String(error)).slice(0, 4000) || 'Unknown error';
     const stack = error instanceof Error && error.stack ? error.stack.slice(0, 20000) : null;
     const now = Date.now();
     if ((recent.get(message) ?? 0) > now - 1000 || sent >= MAX_REPORTS) return;
     recent.set(message, now);
     sent += 1;
-    const item: ErrorMessage = { type: 'error', message, stack };
+    const item: ErrorMessage = { type: 'error', message, stack, componentStack: componentStack?.trim().slice(0, 10000) || null };
     if (send) send(item);
     else queue.push(item);
   };

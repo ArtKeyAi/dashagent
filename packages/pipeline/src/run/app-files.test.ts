@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { InputField } from '@dashagent/types';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadPipeline } from '../load';
-import { parameterValues, readAppFiles, splitFrontMatter, withParameterValues } from './app-files';
+import { parameterValues, readAppFiles, splitFrontMatter, withManifestParameters, withParameterValues } from './app-files';
 import { coordinatorPrompt, stepPrompt, taskPrompt } from './prompt';
 import { RunRecord } from './records';
 
@@ -122,5 +122,34 @@ describe('run records', () => {
     };
     expect(RunRecord.parse(old)).toMatchObject({ kind: 'pipeline' });
     expect(RunRecord.parse({ ...old, kind: 'script', script: { path: 'scripts/a.py', args: [] } })).toMatchObject({ kind: 'script' });
+  });
+});
+
+describe('parameters in pipeline.yaml', () => {
+  it('writes only the parameters: block, so comments, key order and formatting stay', () => {
+    const text = [
+      '# A comment at the top.',
+      'name: Sample pipeline',
+      'description: A description long enough that re-printing the whole document would fold it onto a second line, which it must not.',
+      'steps:',
+      '  - agent: ideas # why this step',
+      '    outputs: [notes/ideas.md]',
+      '# About the inputs.',
+      'inputs:',
+      '  topic: { type: text, title: Topic }',
+      '',
+    ].join('\n');
+    const tone = { tone: { type: 'choice', title: 'Tone', default: 'calm', options: ['calm', 'bold'] } };
+    const added = withManifestParameters(text, tone);
+    expect(added.startsWith(text)).toBe(true);
+    expect(added.slice(text.length)).toBe('parameters:\n  tone:\n    type: choice\n    title: Tone\n    default: calm\n    options:\n      - calm\n      - bold\n');
+
+    // Replacing it in the middle of the file keeps what follows, comment included.
+    const middle = text.replace('# About the inputs.', 'parameters:\n  old: { type: text, title: Old }\n# About the inputs.');
+    const replaced = withManifestParameters(middle, tone);
+    expect(replaced).toBe(text.replace('# About the inputs.', `${added.slice(text.length)}# About the inputs.`));
+
+    expect(withManifestParameters(added, {})).toBe(text);
+    expect(withManifestParameters(text.replace(/\n/g, '\r\n'), tone)).toBe(added.replace(/\n/g, '\r\n'));
   });
 });

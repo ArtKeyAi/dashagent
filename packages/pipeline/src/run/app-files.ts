@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { InputField, InputValue, InputValues } from '@dashagent/types';
-import { Document, isMap, parseDocument } from 'yaml';
+import { Document, isMap, isScalar, parseDocument, type Scalar } from 'yaml';
 import { LEARNED_RULES_FILE, PREFERENCES_FILE } from '../declares';
 import { checkInputs } from '../inputs';
 
@@ -97,10 +97,35 @@ export function appFileSections(files: AppFiles | undefined, parameters: InputFi
   return sections;
 }
 
-/** `pipeline.yaml`'s text with its `parameters:` replaced (removed when there are none); comments and the rest stay. */
+/**
+ * `pipeline.yaml`'s text with its `parameters:` replaced (removed when there are none). Only that block is written:
+ * the document locates it, and every other byte stays as the author wrote it (comments, key order, flow lists, long
+ * lines and line endings), which re-printing the whole document wouldn't keep.
+ */
 export function withManifestParameters(text: string, parameters: Record<string, unknown>): string {
   const doc = parseDocument(text);
-  if (Object.keys(parameters).length > 0) doc.set('parameters', parameters);
-  else doc.delete('parameters');
-  return doc.toString();
+  const root = doc.contents;
+  const crlf = text.includes('\r\n');
+  const block = Object.keys(parameters).length > 0 ? new Document({ parameters }).toString() : '';
+  const written = crlf ? block.replace(/\n/g, '\r\n') : block;
+  if (doc.errors.length > 0 || (root !== null && !isMap(root))) {
+    // Not a map we can edit in place: fall back to printing the document.
+    if (written) doc.set('parameters', parameters);
+    else doc.delete('parameters');
+    return doc.toString();
+  }
+  const pair = root?.items.find((item) => isScalar(item.key) && item.key.value === 'parameters');
+  if (!pair) {
+    if (!written) return text;
+    const gap = text.length === 0 || text.endsWith('\n') ? '' : crlf ? '\r\n' : '\n';
+    return `${text}${gap}${written}`;
+  }
+  const key = pair.key as Scalar;
+  const value = pair.value as { range?: [number, number, number] } | null;
+  // From the start of the key's line to the end of the value's last line (its line break included).
+  const start = text.lastIndexOf('\n', key.range![0] - 1) + 1;
+  const valueEnd = value?.range?.[1] ?? key.range![1];
+  const lineEnd = text.indexOf('\n', Math.max(valueEnd - 1, start));
+  const end = lineEnd === -1 ? text.length : lineEnd + 1;
+  return text.slice(0, start) + written + text.slice(end);
 }

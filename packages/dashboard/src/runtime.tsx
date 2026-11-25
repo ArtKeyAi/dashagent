@@ -5,7 +5,7 @@ import * as React from 'react';
 import { useEffect, type ComponentType } from 'react';
 import * as jsxRuntime from 'react/jsx-runtime';
 import * as ReactDOMClient from 'react-dom/client';
-import { catchErrors, connect, forwardKeys, type Connection } from './client';
+import { catchErrors, connect, forwardKeys, trackModality, type Connection } from './client';
 import * as dashboard from './index';
 import { ErrorBoundary } from './kit/boundary';
 import { AlertIcon } from './kit/icons';
@@ -37,6 +37,7 @@ declare global {
 const MOUNT_GRACE_MS = 4000;
 
 const errors = catchErrors();
+trackModality();
 const connecting = connect();
 let connection: Connection | null = null;
 let App: ComponentType | null = null;
@@ -74,11 +75,11 @@ function render() {
   // origin is opaque, so every script is cross-origin to it and the browser mutes the event to "Script error.".
   root ??= ReactDOMClient.createRoot(rootElement(), {
     onCaughtError: (error, info) => {
-      errors.report(error);
+      errors.report(error, info.componentStack);
       console.error(error, info.componentStack);
     },
     onUncaughtError: (error, info) => {
-      errors.report(error);
+      errors.report(error, info.componentStack);
       console.error(error, info.componentStack);
     },
   });

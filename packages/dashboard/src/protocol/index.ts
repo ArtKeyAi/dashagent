@@ -94,6 +94,8 @@ export const ErrorMessage = z.object({
   type: z.literal('error'),
   message: z.string().max(4000),
   stack: z.string().max(20000).nullable(),
+  /** For a render error: the React components it happened in, innermost first. */
+  componentStack: z.string().max(10000).nullable().optional(),
 });
 export type ErrorMessage = z.infer<typeof ErrorMessage>;
 

@@ -23,7 +23,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; title?: stri
         action={<Button onClick={() => this.setState({ error: null })}>Try again</Button>}
       >
         <span className="block">{error.message || 'An error with no message.'}</span>
-        <span className="mt-1 block text-caption text-fg-tertiary">The error is shown in the app too. Ask for a fix in the Edit box.</span>
+        <span className="mt-1 block text-caption text-fg-tertiary">The app shows it too, where the agent can fix it.</span>
       </EmptyState>
     );
   }

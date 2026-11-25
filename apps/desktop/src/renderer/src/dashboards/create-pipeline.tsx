@@ -179,10 +179,21 @@ export function useAgents(): AgentInfo[] | null {
 }
 
 /** What the chooser's button says: the agent, and the tier when it isn't the default. */
-function describeChoice(choice: CreateChoice, agents: AgentInfo[] | null): string {
+function describeChoice(choice: CreateChoice, agents: AgentInfo[] | null): { agent: string; tier: string | null } {
   const fallback = agents?.find((agent) => agent.isDefault);
   const agent = choice.agentId ? agentLabel(choice.agentId) : (fallback?.name ?? 'Default agent');
-  return choice.tier ? `${agent} · ${tiers.find((t) => t.value === choice.tier)?.label}` : agent;
+  return { agent, tier: choice.tier ? (tiers.find((t) => t.value === choice.tier)?.label ?? null) : null };
+}
+
+/** The agent's name gives way first in a narrow panel; the tier, the part just chosen, always shows whole. */
+function ChoiceLabel({ choice, agents }: { choice: CreateChoice; agents: AgentInfo[] | null }) {
+  const { agent, tier } = describeChoice(choice, agents);
+  return (
+    <span className="flex min-w-0 items-baseline" title={tier ? `${agent} · ${tier}` : agent}>
+      <span className="truncate">{agent}</span>
+      {tier && <span className="shrink-0 whitespace-pre"> · {tier}</span>}
+    </span>
+  );
 }
 
 /** The agent and tier for a Create, in a popover. */
@@ -214,7 +225,7 @@ export function CreateOptions({
       <PopoverTrigger asChild disabled={disabled}>
         {trigger ?? (
           <Button variant="ghost" size="sm" className="min-w-0 shrink" {...instant.trigger}>
-            <span className="truncate">{describeChoice(choice, agents)}</span>
+            <ChoiceLabel choice={choice} agents={agents} />
             <ChevronDown strokeWidth={1.75} aria-hidden />
           </Button>
         )}

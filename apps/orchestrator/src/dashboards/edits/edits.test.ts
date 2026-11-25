@@ -12,7 +12,7 @@ import { createService } from '../../service';
 import { defaultSettings, type SettingsStore } from '../../settings';
 import { templateFiles } from '@dashagent/dashboard/assets';
 import { POINTER_LINE } from './index';
-import { editPolicy } from './session';
+import { editPolicy, progressLine } from './session';
 
 const SAMPLE = fileURLToPath(new URL('../../../../../packages/pipeline/examples/sample', import.meta.url));
 
@@ -344,4 +344,20 @@ it('denies commands and anything outside the staging folder', () => {
   expect(permission('read', [join(root, 'pipeline', '..', '..', 'secret')])).toMatchObject({ decision: 'deny' });
   expect(permission('execute', [root])).toMatchObject({ decision: 'deny' });
   expect(permission('read', [])).toMatchObject({ decision: 'deny' });
+});
+
+it('shows the agent’s tool calls as short plain lines, with paths from the staged pipeline', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dashagent-progress-'));
+  mkdirSync(join(root, 'pipeline', 'dashboard'), { recursive: true });
+  writeFileSync(join(root, 'pipeline', 'dashboard', 'App.tsx'), '');
+  const line = (name: string, kind: 'read' | 'edit' | 'search' | 'other', title: string) => progressLine('claude', { name, kind, title }, root);
+  expect(line('Read', 'read', './pipeline/dashboard/App.tsx')).toBe('Reading dashboard/App.tsx');
+  expect(line('Read', 'read', join(root, 'AUTHORING.md'))).toBe('Reading the dashboard guide');
+  expect(line('Read', 'read', './pipeline')).toBe('Looking through the files');
+  expect(line('Glob', 'search', 'pipeline/**/*')).toBe('Looking through the files');
+  expect(line('Write', 'edit', 'pipeline/dashboard/pages/Notes.tsx')).toBe('Editing dashboard/pages/Notes.tsx');
+  expect(line('ToolSearch', 'other', 'select:mcp__dashagent__dashboard_check,mcp__dashagent__edit_submit')).toBeNull();
+  expect(line('mcp__dashagent__dashboard_check', 'other', 'mcp__dashagent__dashboard_check')).toBe('Checking the dashboard');
+  expect(line('mcp__dashagent__edit_submit', 'other', 'mcp__dashagent__edit_submit')).toBe('Finishing');
+  rmSync(root, { recursive: true, force: true });
 });

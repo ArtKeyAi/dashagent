@@ -31,8 +31,8 @@ import { hasSetup, SetupTab, usePipelineSetup, type SetupState } from '@/pipelin
 import { useRuns } from '@/pipelines/use-runs';
 import { ChangesView } from './changes-view';
 import { CreateOptions, useAgents, type CreateChoice } from './create-pipeline';
-import { DashboardFrame } from './dashboard-frame';
-import { fixRequest, problemPlace } from './describe';
+import { DashboardFrame, type FrameError } from './dashboard-frame';
+import { fixRequest, problemPlace, runtimeFixRequest } from './describe';
 import { EditBox } from './edit-box';
 import type { DashboardState } from './use-dashboard';
 
@@ -67,7 +67,7 @@ export function DashboardPage({
   const [chatOpened, setChatOpened] = useState(false);
   const [reloads, setReloads] = useState(0);
   const [layers, setLayers] = useState<Record<string, boolean>>({});
-  const [frameError, setFrameError] = useState<{ message: string; count: number } | null>(null);
+  const [frameError, setFrameError] = useState<(FrameError & { count: number }) | null>(null);
   const editRef = useRef<HTMLInputElement>(null);
 
   const open = (next: Panel | null, fromKeyboard: boolean) => {
@@ -185,7 +185,7 @@ export function DashboardPage({
             version={`${info.buildId}-${reloads}`}
             job={job}
             title={`${pipeline.name} dashboard`}
-            onError={(message) => setFrameError((current) => ({ message, count: current?.message === message ? current.count + 1 : 1 }))}
+            onError={(error) => setFrameError((current) => ({ ...error, count: current?.message === error.message ? current.count + 1 : 1 }))}
           />
         ) : info.status === 'failed' ? (
           <FirstBuildFailed pipeline={pipeline} info={info} />
@@ -206,16 +206,7 @@ export function DashboardPage({
           <Notices>
             {info.status === 'failed' && info.buildId && <BuildFailedNotice pipeline={pipeline} info={info} />}
             <FellBackNotice pipeline={pipeline} info={info} onDescribe={() => editRef.current?.focus()} />
-            {frameError && (
-              <FloatingNotice icon={TriangleAlert} onDismiss={() => setFrameError(null)}>
-                <p className="text-body text-fg">
-                  The dashboard hit an error{frameError.count > 1 ? ` (${frameError.count} times)` : ''}
-                </p>
-                <p className="mt-0.5 line-clamp-2 font-mono text-caption text-fg-secondary [overflow-wrap:anywhere]" title={frameError.message}>
-                  {frameError.message}
-                </p>
-              </FloatingNotice>
-            )}
+            {frameError && <FrameErrorNotice pipeline={pipeline} info={info} error={frameError} onDismiss={() => setFrameError(null)} />}
           </Notices>
         )}
 
@@ -549,6 +540,55 @@ function FloatingNotice({
         </Button>
       )}
     </div>
+  );
+}
+
+/** The running dashboard reported an error: what it said, and the agent to fix it (the same change job as the Edit box). */
+function FrameErrorNotice({
+  pipeline,
+  info,
+  error,
+  onDismiss,
+}: {
+  pipeline: PipelineDetail;
+  info: DashboardInfo;
+  error: FrameError & { count: number };
+  onDismiss: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const working = info.job?.status === 'working';
+  const ask = async () => {
+    setBusy(true);
+    setFailed(null);
+    try {
+      await call('dashboards.change', { pipelineId: pipeline.id, request: runtimeFixRequest(error) });
+      // The job shows in the Edit box from here.
+      onDismiss();
+    } catch (cause) {
+      setFailed(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <FloatingNotice icon={TriangleAlert} onDismiss={onDismiss}>
+      <p className="text-body text-fg">The dashboard hit an error{error.count > 1 ? ` (${error.count} times)` : ''}</p>
+      <p className="mt-0.5 line-clamp-2 font-mono text-caption text-fg-secondary [overflow-wrap:anywhere]" title={error.message}>
+        {error.message}
+      </p>
+      {failed && (
+        <Notice tone="failed" className="mt-2">
+          {failed}
+        </Notice>
+      )}
+      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        <LoadingButton size="sm" loading={busy} disabled={working} onClick={() => void ask()}>
+          Ask the agent to fix it
+        </LoadingButton>
+        {working && <span className="text-caption text-fg-tertiary">An edit is running.</span>}
+      </div>
+    </FloatingNotice>
   );
 }
 

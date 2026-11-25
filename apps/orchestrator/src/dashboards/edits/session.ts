@@ -1,9 +1,10 @@
-import { resolve } from 'node:path';
+import { statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import type { AgentSession, Detection } from '@dashagent/agents';
 import { Manifest } from '@dashagent/pipeline';
-import type { AgentEvent, AgentId, BuildProblem, EditKind, RequestAnswer, Usage } from '@dashagent/types';
+import type { AgentEvent, AgentId, BuildProblem, EditKind, RequestAnswer, ToolKind, Usage } from '@dashagent/types';
 import { z } from 'zod';
-import { inputSchema, isBridgeTool, type BridgeTool } from '../../bridge';
+import { agentToolName, inputSchema, isBridgeTool, type BridgeTool } from '../../bridge';
 import type { ServiceContext } from '../../context';
 import { isInside } from '../../runs/script';
 
@@ -154,6 +155,7 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
       const short = text.replaceAll(options.cwd, '.').replaceAll(options.cwd.replaceAll('\\', '/'), '.').replace(/\s+/g, ' ');
       return short.length > 160 ? `${short.slice(0, 159)}…` : short;
     };
+    let lastLine: string | null = null;
     // Ours first: the first listener gets the events the session queued at start.
     live.onEvent((event) => {
       const answer = editPolicy(agentId, event, tools, options.cwd);
@@ -161,7 +163,12 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
         if (event.type === 'permission' && answer.type === 'permission' && answer.decision === 'deny') say(`Denied: ${shown(event.title)}.`);
         live.answer((event as { requestId: string }).requestId, answer).catch(() => {});
       }
-      if (event.type === 'tool' && event.status === 'running' && !isBridgeTool(agentId, event.name, tools)) say(shown(event.title));
+      if (event.type === 'tool' && event.status === 'running') {
+        const line = progressLine(agentId, event, options.cwd);
+        // "Looking through the files" three times in a row says nothing new.
+        if (line && line !== lastLine) say(line);
+        if (line) lastLine = line;
+      }
       if (event.type === 'usage') {
         usage.inputTokens = add(usage.inputTokens, event.inputTokens);
         usage.outputTokens = add(usage.outputTokens, event.outputTokens);
@@ -203,6 +210,38 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
     await session?.close().catch(() => {});
     working();
   }
+}
+
+/**
+ * What the user reads for one of the agent's tool calls, or null to show nothing (tool searches and other plumbing).
+ * Paths are shown relative to the staged pipeline, the folder the user knows.
+ */
+export function progressLine(agentId: AgentId, event: { name: string; kind: ToolKind; title: string }, cwd: string): string | null {
+  if (event.name === agentToolName(agentId, 'dashboard_check')) return 'Checking the dashboard';
+  if (event.name === agentToolName(agentId, 'edit_submit')) return 'Finishing';
+  if (event.kind === 'search') return 'Looking through the files';
+  if (event.kind !== 'read' && event.kind !== 'edit') return null;
+  const file = stagedFile(event.title, cwd);
+  if (event.kind === 'edit') return file ? `Editing ${file}` : 'Editing a file';
+  if (file === 'AUTHORING.md') return 'Reading the dashboard guide';
+  return file ? `Reading ${file}` : 'Looking through the files';
+}
+
+/** A tool title as a file of the staged pipeline (`dashboard/App.tsx`), or null for a folder or something else. */
+function stagedFile(title: string, cwd: string): string | null {
+  const text = title.trim();
+  if (!text || /\s/.test(text) || /[*?]/.test(text)) return null;
+  const path = resolve(cwd, text);
+  if (!isInside(cwd, path)) return null;
+  try {
+    if (statSync(path).isDirectory()) return null;
+  } catch {
+    // Not there (yet): a file the agent is about to write, or a guess. Name it anyway.
+  }
+  const pipeline = join(cwd, 'pipeline');
+  const shownFrom = isInside(pipeline, path) ? pipeline : cwd;
+  const name = relative(shownFrom, path).replaceAll('\\', '/');
+  return name && name !== 'pipeline' ? name : null;
 }
 
 /**

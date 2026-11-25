@@ -10,6 +10,9 @@ import { errorMessage, modKey } from './util';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** The unsaved form, kept for as long as the dashboard is open: switching pages unmounts this block, not the draft. */
+let keptDraft: Draft | null = null;
+
 /**
  * The pipeline's parameters as a form. Save (Ctrl+Enter) stores the values and starts an agent that updates whatever
  * instructions need it; its progress shows here, then the change it made, with Undo.
@@ -18,7 +21,11 @@ export function Parameters() {
   const parameters = useParameters();
   const job = useJob();
   const form = useRef<HTMLDivElement>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraftState] = useState<Draft | null>(() => keptDraft);
+  const setDraft = (next: Draft | null) => {
+    keptDraft = next;
+    setDraftState(next);
+  };
   const [saving, setSaving] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [error, setError] = useState<string | null>(null);

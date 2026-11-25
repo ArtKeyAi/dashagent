@@ -22,6 +22,27 @@ export function fixRequest(problems: BuildProblem[]): string {
   return `The dashboard doesn't build. Fix these problems:\n${lines.join('\n')}${more}`.slice(0, 4000);
 }
 
+/**
+ * The request "Ask the agent to fix it" sends for an error the running dashboard hit: the message, then the frames
+ * that are the dashboard's own code (its compiled `app.js`). The runtime's frames (React, the kit) and the frame's
+ * token mean nothing to the agent, so they're left out.
+ */
+export function runtimeFixRequest(error: { message: string; stack: string | null; componentStack: string | null }): string {
+  const own = (text: string) =>
+    text
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => /\/_app\/app\.js/.test(line))
+      .map((line) => line.replace(/dashboard:\/\/[0-9a-f]+\/_app\/app\.js\?b=[0-9a-f]+/g, 'app.js'))
+      .slice(0, 8);
+  const parts = [`The dashboard hit an error while it ran. Find the cause in dashboard/ and fix it:\n${error.message}`];
+  const components = error.componentStack ? own(error.componentStack) : [];
+  if (components.length > 0) parts.push(`In these components, innermost first:\n${components.join('\n')}`);
+  const calls = error.stack ? own(error.stack) : [];
+  if (calls.length > 0) parts.push(`Called from (the compiled bundle, so line numbers don't match the source):\n${calls.join('\n')}`);
+  return parts.join('\n\n').slice(0, 4000);
+}
+
 /** What Undo asks before it reverts a change. */
 export function undoQuestion(change: PipelineChange): { title: string; body: string } {
   if (change.kind === 'create') {

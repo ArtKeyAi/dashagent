@@ -25,4 +25,9 @@
     caret-color: var(--fg);
     -webkit-font-smoothing: antialiased;
   }
+
+  /* Rings for the keyboard only (the runtime's `trackModality`). Text fields keep theirs: they show where typing goes. */
+  html[data-modality='pointer'] :focus-visible:not(input, textarea, select, [contenteditable='true']) {
+    outline: none;
+  }
 }

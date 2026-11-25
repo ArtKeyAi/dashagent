@@ -38,7 +38,8 @@ function Summary({ runs }: { runs: RunInfo[] }) {
   // Some agents (and coordinators) report no cost: show none rather than $0.00.
   const priced = recent.filter((run) => run.usage.costUsd !== null);
   const spend = priced.reduce((total, run) => total + (run.usage.costUsd ?? 0), 0);
-  const durations = completed.map((run) => run.usage.durationMs).sort((a, b) => a - b);
+  // Wall-clock time, start to end, as each run's own row shows it (waiting at a gate included).
+  const durations = completed.map((run) => (run.endedAt ?? run.startedAt) - run.startedAt).sort((a, b) => a - b);
   const median = durations.length > 0 ? durations[Math.floor(durations.length / 2)]! : null;
   const perDay = Array.from({ length: 14 }, (_, index) => {
     const start = new Date(now - (13 - index) * DAY).setHours(0, 0, 0, 0);
