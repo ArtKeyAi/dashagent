@@ -1,0 +1,82 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  effectiveSafety,
+  safetyChanges,
+  safetySettings,
+  undeclaredGatedScripts,
+  type EffectiveSafety,
+  type Pipeline,
+  type SafetySettings,
+} from '@dashagent/pipeline';
+import type { SafetyState } from '@dashagent/types';
+import { writeJsonAtomic } from '../runs/files';
+
+/**
+ * Pinned safety settings (M5b D10), in app data: `<data>/pipelines/<pipelineId>/safety.json`. Only an accepted import
+ * or update review (`pinSafety`) and the user's own click in the app (`pipelines.confirmSafety`) write it. Everything
+ * else that changes the pipeline's files (a dashboard, an edit job, the chat agent, a run's agent, the user's editor)
+ * leaves it alone, so the pinned settings stay in force until the user confirms: gates only tighten, reservations
+ * stay, a rewritten gated script doesn't run, and a new domain gets no key headers.
+ *
+ * A pipeline from before M5b has no file: its settings now are pinned the first time they're read.
+ */
+
+interface PinnedFile {
+  version: 1;
+  pinnedAt: number;
+  settings: SafetySettings;
+}
+
+export const safetyFile = (dataDir: string, pipelineId: string) => join(dataDir, 'pipelines', pipelineId, 'safety.json');
+
+export function readPinned(dataDir: string, pipelineId: string): PinnedFile | null {
+  const file = safetyFile(dataDir, pipelineId);
+  if (!existsSync(file)) return null;
+  try {
+    const value = JSON.parse(readFileSync(file, 'utf8')) as PinnedFile;
+    if (value?.version !== 1 || typeof value.settings !== 'object') throw new Error('unknown shape');
+    return value;
+  } catch (error) {
+    // A damaged file must not loosen anything: treat every gate as changed by refusing to guess.
+    throw new Error(`The pipeline's pinned safety settings can't be read (${(error as Error).message}). Confirm them again in the app.`);
+  }
+}
+
+/** The pipeline's settings now, with the gated scripts outside `scripts:` hashed from disk. */
+export async function currentSafety(pipeline: Pipeline): Promise<SafetySettings> {
+  const hashes: Record<string, string | null> = {};
+  for (const path of undeclaredGatedScripts(pipeline)) {
+    const bytes = await readFile(join(pipeline.folder, path)).catch(() => null);
+    hashes[path] = bytes ? createHash('sha256').update(bytes).digest('hex') : null;
+  }
+  return safetySettings(pipeline, hashes);
+}
+
+/** Pins the settings as they are now: after an accepted import or update review, after the user's confirm, or the first time. */
+export async function pinSafety(dataDir: string, pipelineId: string, pipeline: Pipeline, now = Date.now()): Promise<SafetySettings> {
+  const settings = await currentSafety(pipeline);
+  writeJsonAtomic(safetyFile(dataDir, pipelineId), { version: 1, pinnedAt: now, settings } satisfies PinnedFile);
+  return settings;
+}
+
+/** What applies to a run, a session or a dashboard call right now. Pins on first sight (pipelines from before M5b). */
+export async function effectiveFor(dataDir: string, pipelineId: string, pipeline: Pipeline): Promise<EffectiveSafety> {
+  const current = await currentSafety(pipeline);
+  let pinned = readPinned(dataDir, pipelineId)?.settings ?? null;
+  if (!pinned) pinned = await pinSafety(dataDir, pipelineId, pipeline);
+  return effectiveSafety(pinned, current);
+}
+
+/** For `pipelines.safety`: the differences from the pinned settings, which wait for the user's click. */
+export async function safetyState(dataDir: string, pipelineId: string, pipeline: Pipeline): Promise<SafetyState> {
+  const current = await currentSafety(pipeline);
+  const pinned = readPinned(dataDir, pipelineId);
+  if (!pinned) {
+    const settings = await pinSafety(dataDir, pipelineId, pipeline);
+    return { pipelineId, pinnedAt: Date.now(), changes: safetyChanges(settings, settings) };
+  }
+  return { pipelineId, pinnedAt: pinned.pinnedAt, changes: safetyChanges(pinned.settings, current) };
+}
