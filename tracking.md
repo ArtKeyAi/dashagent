@@ -258,4 +258,23 @@ After M0 (2026-11-25):
   - **Keychain proven in the installed build:** `@napi-rs/keyring` runs in the orchestrator, with its native file copied next to the bundle. A fake key went into Windows Credential Manager and back out on delete, and the settings file held only its name.
 - **Task 11 started early:** the agent registry and test sessions are written against the interface, ready for the adapters.
 - **Wave 1 running:** the four agent spikes, the environment services (task 10) and the UI (tasks 12 and 13, one subagent for both pages so they stay consistent).
+- **Spike 1 done (Claude Code 2.1.332, 10 prompts, about $0.03; notes in `docs/milestones/m2/claude-code.md`):**
+  - Every protocol check passes again. The only change is the reason code on a turn interrupted while a permission is pending.
+  - **Subagents (open item settled):** a subagent passed with `--agents` runs by name under full isolation, and its `model` and `tools` apply.
+  - **Modes:** Manual asks for file writes; Accept edits and Auto don't. `echo` counts as read-only and never asks, so a gated command still needs checking. Auto works on your account with every model except Haiku 4.5.
+  - Left on your machine: 7 test transcripts in `~/.claude/projects`. `~/.claude/settings.json` is unchanged.
+- **Task 10 done (environment services):** company basics; MCP Registry search, add, remove and test (the server's process tree always ends, keys masked in errors); the tools check found ffmpeg 8.0, Chrome 158, Python 3.13.5 and Node 22.16.0 here. A stored key can now sit inside a larger value, such as `Bearer {key}`. Tool installs weren't run.
+- **Spike 2 done (Codex 0.160.0, 6 prompts; `m2/codex.md`):**
+  - **Trust entry (open item settled):** `thread/start` writes it when the folder has a `.codex/` folder, no trust level is set, and the sandbox is `workspace-write`. Always sending the trust level in `thread/start` avoids it. `config.toml` never changed.
+  - **Manual vs subagents (settled):** in Manual, `.codex/agents` don't load, but roles passed with `-c agents.<name>.config_file=…` work, and the child still asks.
+  - **API key:** a custom provider reading the key from an environment variable works with no login, and the fake key fails with `invalid_api_key`. Your `codex login status` was unchanged, but Codex touched its own `auth.json` during the fake-key turns (most likely a token refresh). So the API-key mode uses a private Codex home.
+  - **Windows sandbox:** if it isn't set up, a command ran unsandboxed, so the adapter falls back to Manual then.
+  - Left on your machine: 5 test threads in `~/.codex/sessions`.
+- **Spike 3 done (OpenCode 2.3.2, 6 prompts; `m2/opencode.md`):**
+  - **Your own OpenCode works** from its real executable (behind a Bun shim), with your sign-ins kept, app-owned config, and nothing else leaking in. You have no saved "always" permissions.
+  - **Blocker for done-check item 4: your OpenRouter key stored in OpenCode has expired.** OpenRouter answered 401 "API key expired", though OpenCode still lists it as connected. Mode checks ran on the free OpenCode Go model instead.
+  - **Private copy works:** pinned v2.3.2, sha256 checked three ways, `opencode.exe` alone in the zip. Its OpenRouter key variable is `OPENROUTER_API_KEY`; the fake key was sent, refused, and written nowhere.
+  - **Key scrub works per session,** but each child session needs it again.
+  - Left in your OpenCode data folder: 2 tiny shell output files and 5 snapshot folders. Config unchanged, and the 5 test sessions were deleted.
+- **Adapters 6, 7 and 8 started** (Claude Code, Codex, OpenCode), each continuing its spike's subagent.
 
