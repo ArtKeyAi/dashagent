@@ -1,0 +1,150 @@
+import { basename } from 'node:path';
+import type { CopyReport } from '../copy';
+import type { Detection } from '../detect';
+import type { Draft } from '../draft';
+import { asString, isRecord, listFiles, readText } from '../files';
+import { parseMarkdown } from '../frontmatter';
+import { slug } from '../names';
+import type { SourceSummary } from '../summary';
+import { readArchon } from './archon';
+import { baselineDraft, type Meta } from './baseline';
+import { addKey, newBag, note, type Bag } from './collect';
+import { readGoose } from './goose';
+import { readMcpSource } from './mcp-server';
+import { readRules, readSkill } from './parts';
+import { readDashagent } from './pipeline';
+import { readPlugin, type PluginMeta } from './plugin';
+import { readProject } from './project';
+import { scanCode } from './scan';
+
+export interface ReadOptions {
+  /** The source's name in words (a folder or repo name), for sources whose files don't name themselves. */
+  name?: string;
+  /** A marketplace's chosen entry: the manifest when the plugin has none, and the kind the review shows. */
+  market?: { kind: 'claudeMarketplace' | 'codexMarketplace'; entry: Record<string, unknown> };
+  /** The safe copy's report: literal secrets it replaced become keys. */
+  copy?: CopyReport;
+}
+
+/** Reads a copied source into one `SourceSummary`. `root` is the folder the detection ran on. */
+export async function readSource(root: string, detection: Detection, options: ReadOptions = {}): Promise<SourceSummary> {
+  const files = await listFiles(root);
+  const bag = newBag(root, files);
+  const fallbackName = options.name ?? basename(root);
+  let meta: PluginMeta = { name: fallbackName, title: null, description: null, version: null, author: null, license: null };
+  let rules = await readRules(bag);
+  let draft: Partial<Draft> = {};
+  let fullDraft: Draft | null = null;
+
+  switch (detection.kind) {
+    case 'pipeline': {
+      const read = await readDashagent(bag);
+      meta = read.meta;
+      fullDraft = read.draft;
+      break;
+    }
+    case 'claudePlugin':
+    case 'codexPlugin':
+    case 'claudeMarketplace':
+    case 'codexMarketplace':
+      meta = await readPlugin(bag, fallbackName, options.market?.entry ?? null);
+      break;
+    case 'agentProject':
+      await readProject(bag);
+      meta = { ...meta, name: fallbackName };
+      break;
+    case 'skill': {
+      const entryFolder = detection.entry && detection.entry.includes('/') ? detection.entry.replace(/\/SKILL\.md$/i, '') : '';
+      await readSkill(bag, entryFolder);
+      const skill = bag.skills[0];
+      meta = { ...meta, name: skill?.name ?? fallbackName, description: skill?.description ?? null, ...(await skillMeta(bag, skill?.file)) };
+      rules = null;
+      break;
+    }
+    case 'mcpServer':
+      meta = await readMcpSource(bag, detection.entry ?? (files.includes('server.json') ? 'server.json' : '.mcp.json'));
+      break;
+    case 'gooseRecipe': {
+      const read = await readGoose(bag, detection.entry ?? 'recipe.yaml');
+      meta = read.meta;
+      draft = read.draft;
+      rules = { file: detection.entry ?? 'recipe.yaml', text: read.rules };
+      break;
+    }
+    case 'archonWorkflow': {
+      const entry = detection.entry ?? detection.workflows[0];
+      if (!entry) throw new Error('No Archon workflow was chosen.');
+      const read = await readArchon(bag, entry);
+      meta = read.meta;
+      draft = read.draft;
+      rules = { file: entry, text: read.rules };
+      break;
+    }
+  }
+
+  await scanCode(bag);
+  for (const secret of options.copy?.secretsRemoved ?? []) addKey(bag, secret.name, secret.path);
+  for (const name of await exampleKeyNames(bag)) addKey(bag, name.name, name.file, { required: false });
+  for (const text of detection.notes) note(bag, text);
+
+  const baseline = fullDraft ?? baselineDraft(bag, meta, rules?.text ?? null, draft);
+  return finish(bag, detection, options, meta, rules, baseline);
+}
+
+function finish(
+  bag: Bag,
+  detection: Detection,
+  options: ReadOptions,
+  meta: PluginMeta,
+  rules: { file: string; text: string } | null,
+  baseline: Draft,
+): SourceSummary {
+  return {
+    kind: options.market?.kind ?? detection.kind,
+    detectedBy: detection.detectedBy,
+    name: meta.name,
+    title: meta.title,
+    description: meta.description,
+    version: meta.version,
+    author: meta.author,
+    license: meta.license,
+    agents: bag.agents,
+    skills: bag.skills,
+    commands: bag.commands,
+    rules,
+    mcpServers: bag.mcp,
+    hooks: bag.hooks,
+    scripts: bag.scripts,
+    keys: [...bag.keys.values()],
+    domains: [...bag.domains.values()],
+    setup: bag.setup,
+    inputs: bag.inputs,
+    requirements: { tools: [...bag.tools].sort(), notes: null },
+    keep: bag.keep,
+    baseline,
+    notes: bag.notes,
+    files: [...bag.files].sort(),
+  };
+}
+
+/** Names in `.env.example` (copied with blank values). */
+async function exampleKeyNames(bag: Bag): Promise<Array<{ name: string; file: string }>> {
+  const names: Array<{ name: string; file: string }> = [];
+  for (const file of ['.env.example', '.env.sample', '.env.template']) {
+    if (!bag.files.has(file)) continue;
+    const text = (await readText(bag.root, file)) ?? '';
+    for (const match of text.matchAll(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/gm)) names.push({ name: match[1]!, file });
+  }
+  return names;
+}
+
+async function skillMeta(bag: Bag, file: string | undefined): Promise<Partial<Meta & { version: string | null; license: string | null }>> {
+  if (!file) return {};
+  const { data } = parseMarkdown((await readText(bag.root, file)) ?? '');
+  const metadata = isRecord(data.metadata) ? data.metadata : {};
+  const compatibility = asString(data.compatibility);
+  if (compatibility) note(bag, `Compatibility: ${compatibility}`);
+  const allowed = asString(data['allowed-tools']);
+  if (allowed) note(bag, `The skill asks for these tools: ${allowed}.`);
+  return { name: slug(asString(data.name) ?? bag.skills[0]?.name ?? 'skill'), version: asString(metadata.version) ?? asString(data.version), license: asString(data.license) };
+}
