@@ -588,3 +588,8 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - **Clean up:** config hashes unchanged, no agent history from edit jobs, no orphans after a quit mid-Create.
 - **Found by the hostile probe and fixed** (`3cd25cf`, a gap since M3): checkpoints followed junctions, so a junction inside a pipeline folder could pull an outside file into the checkpoint history. Links are now excluded, and the affected items were rerun on the final build.
 - **M5 done.** About 48 prompts (budget about 80). 288 tests pass. The final installed build is `3cd25cf`.
+- **After the done-check:**
+  - CI caught a Windows-only setup step in the new junction test on Linux. Fixed in `b8481e2`, which also makes the link check refuse a folder too big to check rather than skip part of it. **CI green:** run 45711464513 on `b8481e2`, all three systems.
+  - **Licence scan:** nothing new outside the allowed list. Only `lightningcss` (MPL-2.0, build-only), as since M1.
+  - **Three generic public bhived lessons** (ids in `docs/milestones/M5.md`); the three M5 agent lessons were read in full and are generic.
+  - No test process is left running.
