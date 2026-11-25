@@ -7,9 +7,28 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { EnvironmentPage } from '@/environment/environment-page';
 import { request } from '@/lib/api';
 
+// A per-install convenience: if storage is unavailable, the app simply opens on Agents again.
+const SEEN_AGENTS = 'dashagent.seenAgents';
+function seenAgents(): boolean {
+  try {
+    return localStorage.getItem(SEEN_AGENTS) === '1';
+  } catch {
+    return false;
+  }
+}
+function rememberSeenAgents(): void {
+  try {
+    localStorage.setItem(SEEN_AGENTS, '1');
+  } catch {
+    // Nothing to do: the first-run page shows again next time.
+  }
+}
+
 /** The window: sidebar and top bar in `bg-subtle` around the work area in `bg` (DESIGN.md "The shell"). */
 export function App() {
-  const [page, setPage] = useState<Page>('pipelines');
+  // The first run opens on Agents, chosen before the first render so nothing flashes.
+  const [firstRun] = useState(() => !seenAgents());
+  const [page, setPage] = useState<Page>(firstRun ? 'agents' : 'pipelines');
   const navigated = useRef(false);
 
   const navigate = (next: Page) => {
@@ -17,15 +36,19 @@ export function App() {
     setPage(next);
   };
 
-  // First run: while no agent is ready to use, open on Agents (unless the user has already moved).
+  // Later runs also open on Agents while no agent is ready to use.
   useEffect(() => {
+    if (firstRun) {
+      rememberSeenAgents();
+      return;
+    }
     request('agents.list', {}).then(
       (agents) => {
         if (!navigated.current && !agents.some((agent) => agent.isDefault)) setPage('agents');
       },
       () => {},
     );
-  }, []);
+  }, [firstRun]);
 
   // Ctrl+1..3 (⌘ on macOS) switch pages.
   useEffect(() => {
