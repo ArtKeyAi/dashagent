@@ -36,16 +36,8 @@ export interface RunsDeps {
 
 type DecideParams = { runId: string; stepId: string; decision: 'approve' | 'reject'; comment?: string };
 
-/** What other services in the same orchestrator may ask the runs for beyond the API. */
-export interface RunsInternals {
-  decide(params: DecideParams, options: { byDashboard: boolean }): Promise<RunInfo>;
-}
-
-/**
- * Each orchestrator's runs, by its service context, so the dashboard service (which gets only the context) can record a
- * decision as the dashboard's without a parameter on the public API.
- */
-export const runsInternals = new WeakMap<ServiceContext, RunsInternals>();
+/** A gate decision with what the public API doesn't carry: whether a dashboard made it (M5 decision 5). */
+export type DecideGate = (params: DecideParams, options: { byDashboard: boolean }) => Promise<RunInfo>;
 
 export function createRuns({ context, entry, pipelineIds, onStateChange, now = Date.now, toolWaitMs = TOOL_WAIT_MS }: RunsDeps) {
   const { dataDir, registry } = context;
@@ -314,10 +306,10 @@ export function createRuns({ context, entry, pipelineIds, onStateChange, now = D
     }));
   }
 
-  runsInternals.set(context, { decide });
-
   return {
     latest: history.latest,
+    /** For the dashboard service, through `service.ts`. */
+    decide: decide satisfies DecideGate,
     isActive: (pipelineId: string) => [...history.runsOf(pipelineId).values()].some(isActive),
     handlers: {
       'runs.start': start,

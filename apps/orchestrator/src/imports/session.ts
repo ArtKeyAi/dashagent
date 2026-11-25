@@ -141,6 +141,7 @@ export async function runImportSession(options: ImportSessionOptions): Promise<E
       mode: 'manual',
       model: options.model,
       persist: false,
+      shell: false,
       mcpServers: [access.launch],
     });
     const live = session;

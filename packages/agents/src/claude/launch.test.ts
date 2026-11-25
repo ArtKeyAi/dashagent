@@ -49,6 +49,18 @@ describe('Claude Code launch', () => {
     expect(launch({ mode: 'manual', model: null }).args).not.toContain('--settings');
   });
 
+  it('keeps a session without a shell to the file tools, and leaves the default tool set otherwise', () => {
+    const { args } = launch({ mode: 'acceptEdits', model: null, shell: false, mcpServers: [{ name: 'dashagent', type: 'http', url: 'http://127.0.0.1:1/mcp', headers: {} }] });
+    const tools = args[args.indexOf('--tools') + 1]?.split(',') ?? [];
+    expect(tools).toEqual(['Read', 'Edit', 'Write', 'Glob', 'Grep', 'NotebookEdit', 'ToolSearch']);
+    for (const runsCommands of ['Bash', 'PowerShell', 'Monitor', 'WebFetch', 'WebSearch', 'Task', 'Skill']) expect(tools).not.toContain(runsCommands);
+    // The bridge still comes in through the MCP config.
+    expect(args).toContain('--strict-mcp-config');
+    expect(JSON.parse(args[args.indexOf('--mcp-config') + 1] ?? '')).toMatchObject({ mcpServers: { dashagent: { type: 'http' } } });
+    expect(launch({ mode: 'acceptEdits', model: null }).args).not.toContain('--tools');
+    expect(launch({ mode: 'acceptEdits', model: null, shell: true }).args).not.toContain('--tools');
+  });
+
   it('keeps no transcript for a throwaway session', () => {
     expect(launch({ mode: 'manual', model: null, persist: false }).args).toContain('--no-session-persistence');
     expect(launch({ mode: 'manual', model: null }).args).not.toContain('--no-session-persistence');

@@ -184,7 +184,7 @@ describe('Create', () => {
     expect(staged).toContain('pipeline/AGENTS.md');
     expect(staged).not.toContain('AGENTS.md');
     expect(staged).not.toContain('pipeline/CLAUDE.md');
-    expect(seen.options[0]).toMatchObject({ mode: 'acceptEdits', persist: false, model: 'mid' });
+    expect(seen.options[0]).toMatchObject({ mode: 'acceptEdits', persist: false, shell: false, model: 'mid' });
     expect(seen.options[0]?.mcpServers).toHaveLength(1);
     expect(seen.options[0]?.env).toBeUndefined();
     expect(seen.options[0]?.hooks).toBeUndefined();

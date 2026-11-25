@@ -4,7 +4,7 @@ import { checkInputs, defaultRunner, loadPipeline, MANIFEST_FILE, NO_DECLARES, t
 import type { AgentId, InputValues, PermissionMode, PipelineDetail, PipelineSetup, PipelineSummary, RunnerKind } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
-import { createRuns, problemText } from '../runs';
+import { createRuns, problemText, type DecideGate } from '../runs';
 import { removeTree } from '../remove-tree';
 import { checkpointsGitDir, openCheckpoints, type Checkpoints } from './checkpoints';
 import { missingSetup, readSetup, saveSetup, setupState } from './setup';
@@ -60,6 +60,8 @@ export interface PipelineInternals {
   setMode(pipelineId: string, mode: PermissionMode): void;
   /** True while a run of the pipeline is going or waiting. */
   isActive(pipelineId: string): boolean;
+  /** Decides a gate, recording whether a dashboard did (M5 decision 5). */
+  decide: DecideGate;
   detail(pipelineId: string): Promise<PipelineDetail>;
 }
 
@@ -275,6 +277,7 @@ export function createPipelineService(
       emitPipelines();
     },
     isActive: (pipelineId) => runs.isActive(pipelineId),
+    decide: runs.decide,
     detail: (pipelineId) => detail(store.get(pipelineId)),
   };
 

@@ -39,7 +39,15 @@ export interface LaunchOptions {
   mcpServers?: McpLaunch[];
   hooks?: Record<string, unknown>;
   persist?: boolean;
+  shell?: boolean;
 }
+
+/**
+ * The built-in tools a session without a shell keeps: reading, searching and editing files, and `ToolSearch`, which
+ * loads deferred MCP tools (the app's bridge). Bash, PowerShell, Monitor, the web tools, subagents, skills and the
+ * rest are left out. MCP tools aren't built-in, so `--tools` doesn't touch them. Names from 2.1.332's `system/init`.
+ */
+export const FILE_TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'NotebookEdit', 'ToolSearch'];
 
 /**
  * `--setting-sources ""` plus `--strict-mcp-config` keep the user's CLAUDE.md, rules, plugins, skills,
@@ -47,7 +55,7 @@ export interface LaunchOptions {
  * (undocumented) routes permission requests to us as `can_use_tool` control requests.
  * A pipeline's hooks go in through `--settings`, which still applies under `--setting-sources ""` (M4 runtime spike).
  */
-export function launch({ mode, model, resumeId, mcpServers, hooks, persist = true }: LaunchOptions): { args: string[]; env: Record<string, string> } {
+export function launch({ mode, model, resumeId, mcpServers, hooks, persist = true, shell = true }: LaunchOptions): { args: string[]; env: Record<string, string> } {
   const mcp = mcpConfig(mcpServers);
   const args = [
     '-p',
@@ -65,6 +73,8 @@ export function launch({ mode, model, resumeId, mcpServers, hooks, persist = tru
   if (model) args.push('--model', model);
   if (resumeId) args.push('--resume', resumeId);
   if (!persist) args.push('--no-session-persistence');
+  // Claude Code runs read-only shell commands without asking, so a session that must not run commands has no shell.
+  if (!shell) args.push('--tools', FILE_TOOLS.join(','));
   return { args, env: mcp.env };
 }
 

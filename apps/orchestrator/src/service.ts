@@ -107,7 +107,7 @@ export function createService({
   const { closeAll: closePipelines, internals, ...pipelineHandlers } = createPipelineService(context);
   const imports = createImportService({ context, pipelines: internals, ...importOptions });
   const { closeAll: closeChats, ...chatHandlers } = createChatService(context);
-  const { closeAll: closeDashboards, ...dashboardHandlers } = createDashboardService(context);
+  const { closeAll: closeDashboards, ...dashboardHandlers } = createDashboardService(context, { runs: { decide: internals.decide } });
   const closeAll = async () => {
     await Promise.all([closeChats(), closeDashboards(), imports.closeAll(), closePipelines(), closeAgents()]);
     await bridge?.then((started) => started.stop()).catch(() => {});

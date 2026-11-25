@@ -58,6 +58,13 @@ export interface SessionOptions {
    * or thread in the user's own history, so the session can't be resumed. Defaults to true.
    */
   persist?: boolean;
+  /**
+   * False keeps the session to reading and editing files: no tool of the agent's own that runs commands or reaches
+   * the web (M5: edit jobs and imports, whose deny policy would never see a command the agent approves itself).
+   * Claude Code approves read-only shell commands without asking, so its adapter removes those tools. The other
+   * agents ask before every command, and the caller's policy denies them. Defaults to true.
+   */
+  shell?: boolean;
 }
 
 export interface AgentSession {

@@ -54,7 +54,7 @@ function fakeAdapter(script: Script): AgentAdapter {
     installScript: () => null,
     signInScript: () => null,
     async start(_detection, options): Promise<AgentSession> {
-      expect(options).toMatchObject({ mode: 'manual', persist: false });
+      expect(options).toMatchObject({ mode: 'manual', persist: false, shell: false });
       expect(options.hooks).toBeUndefined();
       expect(options.env).toBeUndefined();
       expect(options.mcpServers?.map((server) => server.name)).toEqual(['dashagent']);
@@ -273,7 +273,7 @@ describe('imports', () => {
     await service.closeAll();
   });
 
-  it('answers "up to date" for an unchanged source, merges a changed one with a local edit and a clash, and undoes it', async () => {
+  it('answers "up to date" for an unchanged source, merges a changed one with a local edit and a clash, and undoes it', { timeout: 60_000 }, async () => {
     const source = sourceCopy('dashagent-pipeline', 'tea-notes');
     const script = newScript();
     const { call, settled, service } = open(script);

@@ -1,5 +1,6 @@
 import type { EditJob, PipelineChange, PipelineDetail } from '@dashagent/types';
 import type { ServiceContext } from '../context';
+import type { DecideGate } from '../runs';
 import type { HandlerGroup } from '../handlers';
 import { openCheckpoints, type Checkpoints } from '../pipelines/checkpoints';
 import { createBuilds, type Builds, type Compiler } from './build';
@@ -41,13 +42,15 @@ export interface DashboardInternals {
 }
 
 export interface DashboardServiceOptions {
+  /** From the runs (wired in `service.ts`). */
+  runs: { decide: DecideGate };
   compiler?: Compiler;
   classes?: ReadonlySet<string> | null;
 }
 
 export function createDashboardService(
   context: ServiceContext,
-  options: DashboardServiceOptions = {},
+  options: DashboardServiceOptions,
 ): HandlerGroup<DashboardMethods> & { closeAll(): Promise<void> } {
   const { dataDir } = context;
   const changes = createChanges({ dataDir });
@@ -131,7 +134,7 @@ export function createDashboardService(
       return { path: existingPath((await detail(pipelineId)).folder, path) };
     },
     'dashboards.call': (request) =>
-      dashboardCall({ context, filesChanged: (pipelineId) => sendFrame(context, pipelineId, { type: 'changed', what: 'files' }) }, request),
+      dashboardCall({ context, decide: options.runs.decide, filesChanged: (pipelineId) => sendFrame(context, pipelineId, { type: 'changed', what: 'files' }) }, request),
     async 'pipelines.parameters'({ pipelineId }) {
       const pipeline = await detail(pipelineId);
       return readParameters(pipeline.folder, pipeline.declares.parameters);

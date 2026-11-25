@@ -4,7 +4,7 @@ import { checkCall, type CheckedCall } from '@dashagent/dashboard/check';
 import { dashboardSdk, type DashboardPipeline, type PipelineDetail } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import { readSetup } from '../pipelines/setup';
-import { runsInternals } from '../runs';
+import type { DecideGate } from '../runs';
 import { declaredKeyValues } from '../runs/keys';
 import { listScripts } from '../runs/script';
 import { deleteFile, forDashboard, listFiles, readText, writeText } from './files';
@@ -49,6 +49,8 @@ export function dashboardPipeline(detail: PipelineDetail, scripts: string[]): Da
 
 export interface CallDeps {
   context: ServiceContext;
+  /** The runs' own gate decision, which records that a dashboard decided. */
+  decide: DecideGate;
   /** A file the dashboard wrote or deleted: its frame lists files again. */
   filesChanged(pipelineId: string): void;
 }
@@ -98,9 +100,7 @@ async function run(deps: CallDeps, detail: PipelineDetail, scripts: string[], ch
     // Decision 5: a dashboard may approve gates and answer a step's requests, like the user.
     case 'runs.decide': {
       // Recorded as the dashboard's decision, through the runs themselves: the public API has no such parameter.
-      const runs = runsInternals.get(context);
-      if (!runs) throw new Error('The runs are still starting.');
-      return runs.decide(checked.params, { byDashboard: true });
+      return deps.decide(checked.params, { byDashboard: true });
     }
     case 'runs.answer':
       return context.call('runs.answer', checked.params);

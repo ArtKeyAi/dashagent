@@ -141,6 +141,7 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
       mode: 'acceptEdits',
       model: options.model,
       persist: false,
+      shell: false,
       mcpServers: [access.launch],
     });
     const live = session;
