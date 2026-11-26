@@ -64,7 +64,11 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
       "Approves or rejects a step's gate. Only when the user tells you to: it is their decision. Money, publish, send and delete gates are refused in a turn started by a dashboard message.",
   },
   { method: 'runs.feedback', description: 'Saves the user\'s feedback on a run (approve, reject or comment).' },
-  { method: 'runs.undo', description: "Undoes a pipeline's last run: its changes to the folder are reverted. The user confirms it in the chat first." },
+  {
+    method: 'runs.undo',
+    description:
+      "Undoes a pipeline's last run (only pipelineId is needed): its changes to the folder and its record changes are reverted. The user confirms it on a card in the chat, which also names what the undo can't take back (a message sent, a post published), so don't ask first.",
+  },
   { method: 'runs.estimate', description: 'The expected cost of each step of the next run.' },
   {
     method: 'runs.task',
