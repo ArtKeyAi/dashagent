@@ -85,6 +85,9 @@ describe('host keys', () => {
     expect(hostKey(key({ key: '2', ctrlKey: true }), false, false)).toBe('Mod+2');
     expect(hostKey(key({ key: '2', metaKey: true }), true, false)).toBe('Mod+2');
     expect(hostKey(key({ key: '2', ctrlKey: true }), true, false)).toBeNull();
+    expect(hostKey(key({ key: '5', ctrlKey: true }), false, false)).toBe('Mod+5');
+    expect(hostKey(key({ key: ',', ctrlKey: true }), false, false)).toBe('Mod+,');
+    expect(hostKey(key({ key: '6', ctrlKey: true }), false, false)).toBeNull();
     expect(hostKey(key({ key: 'Enter', ctrlKey: true, defaultPrevented: true }), false, false)).toBeNull();
     expect(hostKey(key({ key: 'r' }), false, false)).toBeNull();
   });

@@ -24,9 +24,9 @@ export function parseFrameMessage(raw: unknown): FrameMessage | null {
  */
 export function keyEventFor(key: FrameKey, mac: boolean): KeyboardEventInit | null {
   if (key === 'Escape') return { key: 'Escape' };
-  const digit = /^Mod\+([1-3])$/.exec(key)?.[1];
-  if (!digit) return null;
-  return { key: digit, ctrlKey: !mac, metaKey: mac };
+  const pressed = /^Mod\+([1-5,])$/.exec(key)?.[1];
+  if (!pressed) return null;
+  return { key: pressed, ctrlKey: !mac, metaKey: mac };
 }
 
 /** A `dashboards.frame` event, when it belongs to this frame's pipeline. */
