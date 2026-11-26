@@ -1,13 +1,14 @@
 import type { RunId } from '@dashagent/types';
 import { formatAgo, formatCount, Skeleton } from '@dashagent/ui';
 import { usePipeline, useRun } from '../../react/hooks';
+import { stepTitle } from '../../react/live';
 import { gateKindLabel, startedByLabels, usageParts } from '../format';
 
 const approvedIn = { host: 'approved in the app', chat: 'approved in the chat', dashboard: 'approved from the dashboard' } as const;
 
 /**
  * What a run was and what it did, in a few lines (M5b): its workflow or task, who started it, the subagents it used and
- * its turns, its cost (a task's includes its orchestrator), and the gated actions that ran.
+ * its turns, its cost (a task's includes its orchestrator), the gated actions that ran and the gates rejected.
  */
 export function RunFacts({ runId }: { runId: RunId }) {
   const run = useRun(runId).data;
@@ -24,6 +25,11 @@ export function RunFacts({ runId }: { runId: RunId }) {
   if (cost) rows.push(['Cost', run.kind === 'task' ? `${cost}, the orchestrator’s included` : cost]);
   for (const action of run.actions ?? []) {
     rows.push(['Ran', `${gateKindLabel(action.kind)}: ${action.label ?? action.target}${action.approvedBy ? `, ${approvedIn[action.approvedBy]}` : ''}`]);
+  }
+  for (const gate of run.gates) {
+    if (gate.state !== 'rejected') continue;
+    const what = [gate.spec.kind === 'approval' ? null : gateKindLabel(gate.spec.kind), gate.spec.label ?? stepTitle(run, gate.stepId)].filter(Boolean).join(': ');
+    rows.push(['Rejected', `${what}${gate.byDashboard ? ', from the dashboard' : ''}${gate.comment ? ` · “${gate.comment}”` : ''}`]);
   }
   return (
     <dl aria-label="About this run" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption select-text">

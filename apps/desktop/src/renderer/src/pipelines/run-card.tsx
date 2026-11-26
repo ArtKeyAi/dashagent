@@ -11,7 +11,7 @@ import { call, errorMessage } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
 import { formatAgo, formatCount } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
-import { agentNames, groupLabels, isActive, modeLabel, runMark, runTitle, startedByLabel, stepMark, stepNeedsYou, usageParts } from './describe';
+import { actionTarget, agentNames, groupLabels, isActive, modeLabel, runMark, runTitle, startedByLabel, stepMark, stepNeedsYou, usageParts } from './describe';
 import { DecidedGate, GateCard } from './gate-card';
 import { GatedActions, OverlapNotice, TaskFacts } from './run-details';
 import { MessageThread } from './run-thread';
@@ -134,7 +134,7 @@ function RunView({
   const cost = usageParts(run.usage)[1];
   const pendingGates = run.status === 'waiting' ? run.gates.filter((gate) => gate.state === 'pending') : [];
   const titleOf = (stepId: string) => run.steps.find((step) => step.id === stepId)?.title ?? stepId;
-  // Gates and requests that belong to no listed step (a coordinator's own approvals) still show.
+  // Decided gates no listed step holds still show: a subagent's or a script's (rejected ones too), or a coordinator's approval.
   const orphanGates = run.gates.filter((gate) => gate.state !== 'pending' && !run.steps.some((step) => step.id === gate.stepId));
 
   return (
@@ -272,7 +272,7 @@ function RunView({
       {orphanGates.length > 0 && (
         <div className="mt-2 flex flex-col gap-1">
           {orphanGates.map((gate) => (
-            <DecidedGate key={gate.stepId} gate={gate} now={now} />
+            <DecidedGate key={gate.stepId} gate={gate} now={now} target={actionTarget(gate.stepId.replace(/#\d+$/, ''))} />
           ))}
         </div>
       )}

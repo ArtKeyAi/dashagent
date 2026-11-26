@@ -103,16 +103,23 @@ export function GateCard({
   );
 }
 
-/** A gate already answered, folded to one line under its step. */
-export function DecidedGate({ gate, now }: { gate: GateState; now: number }) {
+/**
+ * A gate already answered, folded to one line under its step: approved or rejected (and whether by the dashboard), its
+ * kind and label, price, when, and the comment. `target` names what it held when no step row does.
+ */
+export function DecidedGate({ gate, now, target }: { gate: GateState; now: number; target?: string }) {
   const approved = gate.state === 'approved';
   const Icon = approved ? Check : Ban;
+  const what = [gate.spec.kind === 'approval' ? null : gateKindLabel(gate.spec.kind), gate.spec.label ?? target].filter(Boolean).join(': ');
   return (
     <p className="flex min-w-0 items-start gap-1.5 text-caption text-fg-secondary">
       <Icon className="mt-px size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        <span className="text-fg">{approved ? 'Approved' : 'Rejected'}</span>
-        {gate.spec.label && ` · ${gate.spec.label}`}
+        <span className="text-fg">
+          {approved ? 'Approved' : 'Rejected'}
+          {gate.byDashboard && ' by the dashboard'}
+        </span>
+        {what && ` · ${what}`}
         {gate.spec.cost && ` · ${formatPrice(gate.spec.cost)}`}
         {gate.decidedAt !== null && ` · ${formatAgo(Math.min(gate.decidedAt, now), now)}`}
         {gate.comment && <span className="text-fg-tertiary"> · “{gate.comment}”</span>}
