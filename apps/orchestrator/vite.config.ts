@@ -63,4 +63,6 @@ export default defineConfig({
     },
   },
   ssr: { noExternal: true, target: 'node' },
+  // Many tests drive real git checkpoints, which take seconds on a busy Windows machine; 5 s timed out under load.
+  test: { testTimeout: 30_000 },
 });
