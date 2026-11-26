@@ -35,6 +35,15 @@ describe('Codex PowerShell file commands', () => {
     expect(refusal(ps('Get-Content a.txt | Out-File b.txt -Append'))).toBeNull();
   });
 
+  it('allows the M5b done-check writer command, and asks for the same command aimed outside the folder', () => {
+    // Recorded on Codex 0.160 (gpt-6-luna@low) in Accept edits during M5b's open-item check: it ran with no card.
+    const script = (dir: string) =>
+      `New-Item -ItemType Directory -Force -Path ${dir} | Out-Null; @'\nCold brew steeps coffee in cold water for a smooth, mellow flavor.\nServe it over ice, and dilute to taste.\n'@ | Set-Content -Path ${dir}/cold-brew.md -Encoding utf8; Get-Content -Path ${dir}/cold-brew.md`;
+    expect(refusal(ps(script('posts')))).toBeNull();
+    expect(refusal(ps(script('..\\outside')))).not.toBeNull();
+    expect(refusal(ps(script('C:\\Users\\user\\Documents')))).not.toBeNull();
+  });
+
   it('asks for a command that reads or writes no file', () => {
     // Recorded on Codex (M2): the contract's Accept-edits command still asks.
     expect(refusal(`${POWERSHELL} -Command 'echo ACCEPT-echo'`)).toMatch(/doesn't read or write a file/);
