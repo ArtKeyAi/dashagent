@@ -77,6 +77,16 @@ it('imports a coordinator pipeline with no agents and no steps as it is', async 
   expect(result.review.steps).toEqual([]);
 });
 
+it('imports a pipeline with only named workflows (no top-level steps) as it is, with no agent', async () => {
+  const { summary, result } = await importFiles({
+    'pipeline.yaml': 'name: Ranks\nscripts:\n  check: { run: scripts/check.mjs }\nworkflows:\n  check:\n    steps:\n      - script: check\n',
+    'scripts/check.mjs': "console.log('ok');\n",
+    'AGENTS.md': '# Ranks\n',
+  });
+  expect(summary.kind).toBe('pipeline');
+  if (!result.ok) throw new Error(result.problems.join('\n'));
+});
+
 describe('removed secrets', () => {
   it("are listed, but don't become keys when they sit in code or tests rather than in a run-time config", async () => {
     const token = ['ghp', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'].join('_');

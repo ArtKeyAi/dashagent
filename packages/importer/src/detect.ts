@@ -120,7 +120,9 @@ export async function detectSource(root: string, entry: string | null = null): P
 }
 
 function hasPipelineShape(value: Record<string, unknown>): boolean {
-  return typeof value.name === 'string' && (Array.isArray(value.steps) || typeof value.runner === 'string');
+  if (typeof value.name !== 'string') return false;
+  // M5b: a pipeline may have no top-level steps, only named workflows, scripts or collections.
+  return Array.isArray(value.steps) || typeof value.runner === 'string' || ['workflows', 'scripts', 'collections'].some((key) => isRecord(value[key]));
 }
 
 /** The kind of a single file, from its content. */
