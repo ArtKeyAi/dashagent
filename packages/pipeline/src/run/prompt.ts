@@ -30,6 +30,66 @@ export interface ThreadMessage {
   text: string;
 }
 
+/**
+ * Another run of the same pipeline that is active at the same time (decision 2 after M5b): runs may overlap, so each
+ * run's agents hear what the others are doing. Gathered by the runner, best-effort.
+ */
+export interface OtherRun {
+  number: number;
+  /** What it runs, for example `the task "Ship a post"` or `the workflow "Write a post"`. */
+  what: string;
+  /** The subagents or steps working right now. */
+  working: string[];
+  /** True while it waits for the user's approval. */
+  waiting: boolean;
+  /** Files it changed so far, as far as the app can tell: its finished steps' outputs and the edits its agents reported. */
+  files: string[];
+  /** Collections it wrote records to. */
+  collections: string[];
+}
+
+/** The note shows at most this many runs, and this many names in each list, so it stays near 15 lines. */
+const OTHER_RUNS_SHOWN = 10;
+const NAMES_SHOWN = 5;
+
+const oneLine = (text: string, limit = 120) => {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > limit ? `${line.slice(0, limit - 1)}…` : line;
+};
+const listOf = (names: string[]) => {
+  const shown = names.slice(0, NAMES_SHOWN).map((name) => oneLine(name, 100));
+  return names.length > NAMES_SHOWN ? `${shown.join(', ')} and ${names.length - NAMES_SHOWN} more` : shown.join(', ');
+};
+
+/**
+ * A short note about the other active runs of the pipeline, for every agent prompt in a run: what each runs, who is
+ * working now, and the files and collections it has touched so far. Null when no other run is active.
+ */
+export function otherRunsNote(others: OtherRun[]): string | null {
+  if (others.length === 0) return null;
+  const sorted = [...others].sort((a, b) => a.number - b.number);
+  const lines = sorted.slice(0, OTHER_RUNS_SHOWN).map((run) => {
+    const now = run.working.length > 0 ? `${listOf(run.working)} working now` : run.waiting ? 'waiting for approval' : 'between turns';
+    const files = run.files.length > 0 ? `Files so far: ${listOf(run.files)}.` : 'No file changes reported yet.';
+    const records = run.collections.length > 0 ? ` Records in: ${listOf(run.collections)}.` : '';
+    return `- Run ${run.number}, ${oneLine(run.what)}: ${now}. ${files}${records}`;
+  });
+  if (sorted.length > OTHER_RUNS_SHOWN) lines.push(`- And ${sorted.length - OTHER_RUNS_SHOWN} more runs.`);
+  return [
+    '## Other runs working now',
+    '',
+    "Other runs of this pipeline are going at the same time as yours. Avoid editing files another run is working on; if you need to coordinate with one, do it through the records. File lists are best-effort: the app sees only finished steps' outputs and the edits agents report.",
+    '',
+    ...lines,
+  ].join('\n');
+}
+
+/** The note as a prompt section list: empty when no other run is active. */
+const othersSection = (others: OtherRun[] | undefined) => {
+  const note = otherRunsNote(others ?? []);
+  return note ? [note] : [];
+};
+
 const FINISH = [
   'End your reply with one line, exactly in this form:',
   'RESULT: ok - <one-line summary of what you did>',
@@ -59,11 +119,14 @@ export function stepPrompt(options: {
   appFiles?: AppFiles;
   /** The data row the run was started from (M5b). */
   row?: DataRow | null;
+  /** The pipeline's other active runs, right now. */
+  otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, runner, step, agent, position, inputs, fields, earlier, extra, setup = {}, appFiles, row } = options;
+  const { pipeline, runner, step, agent, position, inputs, fields, earlier, extra, setup = {}, appFiles, row, otherRuns } = options;
   const where = position ? `step ${position.index} of ${position.total}, "${step.id}"` : `the step "${step.id}"`;
   const sections = [
     `You are running ${where} of the pipeline "${pipeline.name}". Work only inside the current folder.`,
+    ...othersSection(otherRuns),
   ];
   if (pipeline.rules && !rulesAreCoordinator(pipeline, runner)) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
   sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
@@ -88,10 +151,12 @@ export function coordinatorPrompt(options: {
   setup?: InputValues;
   /** `rules.md` and `preferences.md` (M5). */
   appFiles?: AppFiles;
+  /** The pipeline's other active runs, right now. */
+  otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, inputs, fields, done, setup = {}, appFiles } = options;
+  const { pipeline, inputs, fields, done, setup = {}, appFiles, otherRuns } = options;
   const lead = pipeline.coordinator ? pipeline.agents.find((agent) => agent.name === pipeline.coordinator) : null;
-  const sections = [`You coordinate the pipeline "${pipeline.name}". Work only inside the current folder.`];
+  const sections = [`You coordinate the pipeline "${pipeline.name}". Work only inside the current folder.`, ...othersSection(otherRuns)];
   if (lead) {
     if (pipeline.rules) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
     sections.push(`## Your instructions\n\n${lead.body}`);
@@ -141,9 +206,11 @@ export function taskPrompt(options: {
   /** M5b: the task's free inputs and the data row it was started from. */
   inputs?: InputValues;
   row?: DataRow | null;
+  /** The pipeline's other active runs, right now. */
+  otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, task, setup = {}, appFiles, inputs = {}, row } = options;
-  const sections = [`You are doing a one-off task for the pipeline "${pipeline.name}". Work only inside the current folder.`];
+  const { pipeline, task, setup = {}, appFiles, inputs = {}, row, otherRuns } = options;
+  const sections = [`You are doing a one-off task for the pipeline "${pipeline.name}". Work only inside the current folder.`, ...othersSection(otherRuns)];
   if (pipeline.rules) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
   sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
   sections.push(...pipelineSections(pipeline, setup));
@@ -185,9 +252,11 @@ export function orchestratorPrompt(options: {
   resume?: { messages: ThreadMessage[]; done: EarlierStep[] } | null;
   setup?: InputValues;
   appFiles?: AppFiles;
+  /** The pipeline's other active runs, right now. */
+  otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, title, instruction, agents, inputs, fields, row, turns, scripts, resume, setup = {}, appFiles } = options;
-  const sections = [`You are the orchestrator of a task for the pipeline "${pipeline.name}". Work only inside the current folder.`];
+  const { pipeline, title, instruction, agents, inputs, fields, row, turns, scripts, resume, setup = {}, appFiles, otherRuns } = options;
+  const sections = [`You are the orchestrator of a task for the pipeline "${pipeline.name}". Work only inside the current folder.`, ...othersSection(otherRuns)];
   if (pipeline.rules) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
   sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
   sections.push(`## Your task: ${title.trim()}\n\n${instruction.trim()}`);
@@ -243,10 +312,13 @@ export function subagentPrompt(options: {
   tools?: { scripts: boolean; records: boolean };
   setup?: InputValues;
   appFiles?: AppFiles;
+  /** The pipeline's other active runs, right now. */
+  otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, agent, inputs, fields, row, thread, message, tools, setup = {}, appFiles } = options;
+  const { pipeline, agent, inputs, fields, row, thread, message, tools, setup = {}, appFiles, otherRuns } = options;
   const sections = [
     `You are the subagent "${agent.name}" in a task of the pipeline "${pipeline.name}". Work only inside the current folder. An orchestrator sends you messages, and your reply goes back to it.`,
+    ...othersSection(otherRuns),
   ];
   if (pipeline.rules) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
   sections.push(...appFileSections(appFiles, pipeline.declares.parameters));

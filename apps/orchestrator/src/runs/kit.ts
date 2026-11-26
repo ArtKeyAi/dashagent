@@ -44,6 +44,8 @@ export interface Live {
   /** Shutdown: leave the record as it is, for startup to label. */
   closing: boolean;
   done: Promise<void>;
+  /** Files its agents reported editing, relative to the folder: the other runs' notes name them (best-effort). */
+  touched: Set<string>;
 }
 
 /** Keeps a bridge call in the run's `calls` until it settles; returns it. */
@@ -69,7 +71,13 @@ export function newLive(): Live {
     calls: new Set(),
     closing: false,
     done: Promise.resolve(),
+    touched: new Set(),
   };
+}
+
+/** A run is active while it runs or waits, or while the runner holds it. */
+export function runIsActive(live: ReadonlyMap<string, Live>, record: RunRecord): boolean {
+  return record.status === 'running' || record.status === 'waiting' || live.has(record.id);
 }
 
 export interface RunKit {

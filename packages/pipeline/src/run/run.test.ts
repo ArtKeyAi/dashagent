@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { loadPipeline } from '../load';
 import { estimateStep, stepVersion, type UsageSample } from './estimate';
 import { firstMissing, gateCheck, gateWaits, parseResultLine } from './progress';
-import { coordinatorPrompt, stepPrompt } from './prompt';
+import { coordinatorPrompt, otherRunsNote, stepPrompt, type OtherRun } from './prompt';
 import type { StepResult } from './records';
 import { runOutputs } from './view';
 
@@ -108,6 +108,35 @@ describe('estimateStep', () => {
     expect(stepVersion(base)).toBe(stepVersion({ ...base }));
     expect(stepVersion(base)).not.toBe(stepVersion({ ...base, agent: { hash: 'b' } }));
     expect(stepVersion(base)).not.toBe(stepVersion({ ...base, model: 'sonnet' }));
+  });
+});
+
+describe('the note on other active runs', () => {
+  const run = (number: number, more: Partial<OtherRun> = {}): OtherRun => ({ number, what: 'the task "Ship"', working: [], waiting: false, files: [], collections: [], ...more });
+
+  it('names what each runs, who works now, and the files and collections it touched; nothing when none is active', () => {
+    expect(otherRunsNote([])).toBeNull();
+    const note = otherRunsNote([
+      run(4, { what: 'the workflow "Check\nrankings"', waiting: true }),
+      run(3, { working: ['writer', 'editor'], files: ['posts/tea.md'], collections: ['posts'] }),
+    ])!;
+    expect(note.split('\n').slice(0, 2)).toEqual(['## Other runs working now', '']);
+    expect(note).toContain('Avoid editing files another run is working on');
+    expect(note).toContain('best-effort');
+    // Oldest first, one line each, even when a title holds a line break.
+    expect(note.split('\n').slice(-2)).toEqual([
+      '- Run 3, the task "Ship": writer, editor working now. Files so far: posts/tea.md. Records in: posts.',
+      '- Run 4, the workflow "Check rankings": waiting for approval. No file changes reported yet.',
+    ]);
+  });
+
+  it('stays near 15 lines however many runs and files there are', () => {
+    const files = Array.from({ length: 40 }, (_, i) => `posts/post-${i}.md`);
+    const note = otherRunsNote(Array.from({ length: 30 }, (_, i) => run(i + 1, { files, working: ['writer'] })))!;
+    const lines = note.split('\n');
+    expect(lines.length).toBeLessThanOrEqual(15);
+    expect(lines.at(-1)).toBe('- And 20 more runs.');
+    expect(lines[4]).toContain('posts/post-4.md and 35 more.');
   });
 });
 

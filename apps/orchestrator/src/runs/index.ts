@@ -20,7 +20,7 @@ import { shortId, type PipelineEntry } from '../pipelines/store';
 import type { Records } from '../records';
 import { saveRun } from './files';
 import { createHistory } from './history';
-import { checkpointsOf, detectionOf, problemText, type Live, type RunKit } from './kit';
+import { checkpointsOf, detectionOf, problemText, runIsActive, type Live, type RunKit } from './kit';
 import { createLocks } from './locks';
 import { launch } from './loop';
 import { scriptCommand, scriptEnv, scriptFile } from './script';
@@ -114,9 +114,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     return agentId;
   }
 
-  function isActive(record: RunRecord): boolean {
-    return record.status === 'running' || record.status === 'waiting' || live.has(record.id);
-  }
+  const isActive = (record: RunRecord) => runIsActive(live, record);
 
   async function loadRunnable(item: PipelineEntry): Promise<Pipeline> {
     const loaded = await loadPipeline(item.folder);

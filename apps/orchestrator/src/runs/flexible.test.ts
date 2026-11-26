@@ -42,6 +42,8 @@ interface Script {
   hang?: Set<string>;
   /** Tool events a subagent's turn reports first, by its name. */
   tools?: Record<string, string[]>;
+  /** Files a session writes first, by its name, each reported as a finished edit tool (its title the path, as Claude Code's). */
+  edits?: Record<string, string[]>;
 }
 
 async function bridgeClient(launch: McpLaunch): Promise<{ call: Call; close: () => Promise<void> }> {
@@ -109,6 +111,12 @@ function fakeAdapter(script: Script, id: AgentId = 'claude'): AgentAdapter {
             if (script.hang?.has(name)) return;
             void (async () => {
               for (const tool of script.tools?.[name] ?? []) emit({ type: 'tool', id: tool, name: tool, kind: 'other', title: tool, status: 'running' });
+              for (const path of script.edits?.[name] ?? []) {
+                const file = join(options.cwd, path);
+                mkdirSync(dirname(file), { recursive: true });
+                writeFileSync(file, `${name} was here\n`);
+                emit({ type: 'tool', id: path, name: 'Write', kind: 'edit', title: file, status: 'done' });
+              }
               // A turn the run already stopped (the Antigravity backstop) can't reach the bridge any more.
               const client = bridge && !closed ? await bridgeClient(bridge).catch(() => null) : null;
               const calls = new Set<Promise<unknown>>();
@@ -239,6 +247,13 @@ const FILES: Record<string, string> = {
   'scripts/publish.mjs': envCheck('publish'),
   'scripts/leak.mjs': envCheck('leak'),
   'scripts/rank.mjs': RANK,
+  'scripts/others.mjs': [
+    "import { copyFileSync, mkdirSync } from 'node:fs';",
+    "mkdirSync('out', { recursive: true });",
+    "copyFileSync(process.env.DASHAGENT_OTHER_RUNS, 'out/others.json');",
+    "console.log('RESULT: ok - copied');",
+    '',
+  ].join('\n'),
 };
 
 async function open(script: Script, files: Record<string, string> = FILES, agentId: AgentId = 'claude') {
@@ -863,6 +878,48 @@ describe('pinned safety settings, beyond scripts', () => {
     expect(chat!.options.env?.['PUB_KEY']).toBeUndefined();
     expect(chat!.options.env?.['OTHER_KEY']).toBe(VALUES.TEST_OTHER);
     expect((chat!.options.mcpServers ?? []).map((server) => server.name)).not.toContain('blog');
+    await service.closeAll();
+  }, 60_000);
+});
+
+describe('overlapping runs (decision 2 after M5b)', () => {
+  it('tell each agent, in its prompt, and each script, in a file, what the other active runs are doing', async () => {
+    const script: Script = {
+      sessions: [],
+      hang: new Set(['editor']),
+      edits: { writer: ['posts/tea.md'] },
+      orchestrator: async (call) => {
+        await call('message_agent', { agent: 'writer', message: 'Draft a post about tea.' });
+        await call('message_agent', { agent: 'editor', message: 'Edit it.' });
+      },
+      subagent: async (name, call) => {
+        if (name === 'writer') await call('records_upsert', { collection: 'posts', fields: { slug: 'tea' } });
+      },
+    };
+    const { service, call, until, pipeline, pending } = await open(script);
+    await call('pipelines.update', { pipelineId: pipeline.id, mode: 'auto' });
+    const first = await call<RunInfo>('runs.task', { pipelineId: pipeline.id, title: 'Tea post', prompt: 'Write and edit a post on tea.', agents: ['writer', 'editor'] });
+    await until(first.id, (run) => run.steps.some((step) => step.id === 'editor' && step.status === 'running'), 'the editor at work');
+    // Alone, a run's prompts carry no note.
+    expect(sessionsOf(script, 'writer')[0]!.text).not.toContain('Other runs');
+
+    const second = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {}, workflow: 'release' });
+    await until(second.id, pending('publish'), 'the publish gate');
+    const step = sessionsOf(script, 'writer').find((seen) => seen.role === 'step')!.text;
+    expect(step).toContain('## Other runs working now');
+    expect(step).toContain('Avoid editing files another run is working on; if you need to coordinate with one, do it through the records.');
+    expect(step).toContain('- Run 1, the task "Tea post": editor working now. Files so far: posts/tea.md. Records in: posts.');
+
+    // A script gets the same facts as JSON, read when it starts: run 2 now waits at its gate.
+    const copy = await call<RunInfo>('runs.script', { pipelineId: pipeline.id, path: 'scripts/others.mjs' });
+    await until(copy.id, (run) => run.status === 'completed', 'completed');
+    const facts = JSON.parse(readFileSync(join(pipeline.folder, 'out', 'others.json'), 'utf8'));
+    expect(facts).toEqual([
+      { number: 1, what: 'the task "Tea post"', working: ['editor'], waiting: false, files: ['posts/tea.md'], collections: ['posts'] },
+      { number: 2, what: 'the workflow "release"', working: [], waiting: true, files: ['posts/tea.md'], collections: [] },
+    ]);
+    await call('runs.stop', { runId: second.id });
+    await call('runs.stop', { runId: first.id });
     await service.closeAll();
   }, 60_000);
 });

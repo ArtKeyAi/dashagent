@@ -26,6 +26,7 @@ import { oneStepVersion, removeResult, runDir, saveResult } from './files';
 import { askCard, cleared, nextScriptGateId, noteAction, passGate } from './gates';
 import { declaredKeyValues } from './keys';
 import { trackCall, type Live, type RunKit } from './kit';
+import { otherRunsOf } from './others';
 import { createReentry } from './reentry';
 import { runScript, scriptEnv, scriptFile } from './script';
 
@@ -154,14 +155,17 @@ export async function callScript(
   if (keys.problems.length > 0) return { status: 'failed', summary: null, error: `The script can't start: ${keys.problems.join(' ')}` };
 
   const dir = runDir(kit.dataDir, record.pipelineId, record.id);
+  const prefix = join(dir, 'records', `${stepId}-${randomUUID().slice(0, 8)}`);
+  mkdirSync(join(dir, 'records'), { recursive: true });
   const input = await kit.records.scriptInput(record.pipelineId).catch(() => null);
-  const files = input ? { in: join(dir, 'records', `${stepId}-${randomUUID().slice(0, 8)}-in.json`), out: '' } : null;
+  const files = input ? { in: `${prefix}-in.json`, out: `${prefix}-out.jsonl` } : null;
   if (files && input) {
-    files.out = files.in.replace(/-in\.json$/, '-out.jsonl');
-    mkdirSync(join(dir, 'records'), { recursive: true });
     writeFileSync(files.in, input.text, 'utf8');
     writeFileSync(files.out, '', 'utf8');
   }
+  // The pipeline's other active runs, as the agents' notes have them (decision 2 after M5b), beside the records files.
+  const othersFile = `${prefix}-other-runs.json`;
+  writeFileSync(othersFile, `${JSON.stringify(otherRunsOf(kit, record, pipeline), null, 2)}\n`, 'utf8');
 
   const timeoutS = resolved.declared?.timeoutSeconds ?? DEFAULT_SCRIPT_TIMEOUT_S;
   const control = new AbortController();
@@ -173,7 +177,10 @@ export async function callScript(
     control.abort();
   }, timeoutS * 1000);
   const folder = realpathSync.native(item.folder);
-  const recordsEnv: Record<string, string> = files ? { DASHAGENT_RECORDS_IN: files.in, DASHAGENT_RECORDS_OUT: files.out } : {};
+  const recordsEnv: Record<string, string> = {
+    ...(files ? { DASHAGENT_RECORDS_IN: files.in, DASHAGENT_RECORDS_OUT: files.out } : {}),
+    DASHAGENT_OTHER_RUNS: othersFile,
+  };
   let result;
   try {
     result = await runScript({

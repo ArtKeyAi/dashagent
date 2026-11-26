@@ -27,6 +27,7 @@ import type { StepOutcome } from './coordinator';
 import { removeResult, saveResult } from './files';
 import { cleared, noteAction, passGate, type GatePass } from './gates';
 import { dashboardStarted, detectionOf, tierModel, type Live, type RunKit } from './kit';
+import { noteEdits, otherRunsOf } from './others';
 import { runScriptStep, runScriptTool, type ScriptContext } from './script-call';
 
 /** One step (its gate, its locks, a fresh agent and its result file), and one turn of a fresh agent. */
@@ -204,6 +205,7 @@ export async function runStep(
           setup: setup.values,
           appFiles: readAppFiles(item.folder),
           row: record.record ? { ...record.record, fields: await kit.records.rowOf(record.pipelineId, record.record) } : null,
+          otherRuns: otherRunsOf(kit, record, pipeline),
           earlier: record.plan.slice(0, at === -1 ? record.plan.length : at).flatMap((planned) => {
             const result = done.get(planned.id);
             return result ? [{ id: planned.id, ok: result.ok, summary: result.summary, outputs: result.outputs }] : [];
@@ -328,6 +330,7 @@ export async function runSession(
 
   const off = session.onEvent((event) => {
     if (event.type === 'permission' && isOwnTool(event.toolName)) return;
+    noteEdits(state, event, cwd);
     context.emit({ name: 'runs.event', payload: { runId: record.id, pipelineId: record.pipelineId, event: { type: 'agent', stepId, event: scrub(event, secrets) } } });
     // Text after a tool call is a new message (Codex sends one per message, with no line break between them),
     // so it starts on a new line and the closing RESULT line stays at the start of one.

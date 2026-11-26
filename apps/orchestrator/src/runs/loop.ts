@@ -8,6 +8,7 @@ import { preApprove, waitForGate } from './gates';
 import { checkpointsOf, detectionOf, newLive, ORCHESTRATOR_ID, problemText, settleCalls, tierModel, type Live, type RunKit } from './kit';
 import { driveScript, driveTask } from './one-step';
 import { driveOrchestrator, orchestratorSpec, saveOrchestratorUsage } from './orchestrator';
+import { otherRunsOf } from './others';
 import { runScriptTool } from './script-call';
 import { runSession, runStep, turnError } from './step';
 
@@ -153,6 +154,7 @@ async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, pip
       fields: pipeline.inputs,
       setup: setup.values,
       appFiles: readAppFiles(item.folder),
+      otherRuns: otherRunsOf(kit, record, pipeline),
       done: record.plan.flatMap((planned) => {
         const result = kit.history.resultsOf(record).get(planned.id);
         return result?.ok ? [{ id: planned.id, ok: true, summary: result.summary, outputs: result.outputs }] : [];

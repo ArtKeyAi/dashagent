@@ -22,6 +22,7 @@ import { oneStepVersion, saveResult } from './files';
 import { noteAction, passGate, preApprove, waitForGate } from './gates';
 import { detectionOf, ORCHESTRATOR_ID, settleCalls, tierModel, trackCall, type Live, type RunKit } from './kit';
 import type { RunOutcome } from './loop';
+import { otherRunsOf } from './others';
 import { createReentry } from './reentry';
 import { runScriptTool } from './script-call';
 import { ownerRefusal, runSession, runStep, turnError, type Turn } from './step';
@@ -178,6 +179,7 @@ export async function driveOrchestrator(
       tools: { scripts: true, records: pipeline.collections.length > 0 },
       setup: setup.values,
       appFiles,
+      otherRuns: otherRunsOf(kit, record, pipeline),
     });
     const run = runStep(kit, { record, state, pipeline, item, step: coordinatorStep(pipeline, agent, stepId), position: null, turn: { pass, prompt } });
     state.steps.set(stepId, run);
@@ -265,6 +267,7 @@ export async function driveOrchestrator(
       },
       setup: setup.values,
       appFiles,
+      otherRuns: otherRunsOf(kit, record, pipeline),
     }),
     label: `${pipeline.name} · ${spec.title}`,
     kind: 'coordinator',
