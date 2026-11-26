@@ -1,0 +1,7 @@
+[
+  { "id": "cold-brew-at-home", "updatedAt": "2026-11-18T09:00:00Z", "slug": "cold-brew-at-home", "title": "Cold brew at home, step by step", "keyword": "cold brew at home", "volume": 2400, "status": "published" },
+  { "id": "latte-art-basics", "updatedAt": "2026-11-20T10:30:00Z", "slug": "latte-art-basics", "title": "Latte art basics for new baristas", "keyword": "latte art basics", "volume": 1300, "status": "writing" },
+  { "id": "local-seo-for-cafes", "updatedAt": "2026-11-22T08:15:00Z", "slug": "local-seo-for-cafes", "title": "Local SEO for cafés", "keyword": "local seo for cafes", "volume": 880, "status": "idea" },
+  { "id": "opening-hours-that-rank", "updatedAt": "2026-11-23T14:00:00Z", "slug": "opening-hours-that-rank", "title": "Opening hours that bring people in", "keyword": "coffee shop opening hours", "volume": 590, "status": "idea" },
+  { "id": "best-coffee-shop-near-me", "updatedAt": "2026-11-24T16:45:00Z", "slug": "best-coffee-shop-near-me", "title": "What “best coffee shop near me” really asks for", "keyword": "best coffee shop near me", "volume": 9900, "status": "idea" }
+]

@@ -37,7 +37,8 @@ function pricesOf(pipeline: DashboardPipeline | undefined, estimates: StepEstima
 
 /**
  * The pipeline's Run (R): with inputs, it opens the inputs form with what the run should cost; without, it starts at
- * once. One pipeline run at a time: while one goes, Run says so. Agent tasks and scripts don't block it.
+ * once. It runs the default workflow (`WorkflowButton` runs the others). Runs may overlap: one that's going doesn't
+ * block another, and the tooltip says so.
  */
 export function RunButton({
   label = 'Run',
@@ -65,7 +66,8 @@ export function RunButton({
   const current = draft ?? draftOf(fields);
   const errors = validate(fields, current);
   const active = runs?.find((run) => run.kind === 'pipeline' && isActive(run)) ?? null;
-  const blocked = !pipeline || !runs || active !== null || pipeline.needsSetup;
+  // Runs may overlap (M5b D12): a run that's going doesn't block another.
+  const blocked = !pipeline || !runs || pipeline.needsSetup;
   const estimate = estimateOf(pipeline, estimates);
   const prices = pricesOf(pipeline, estimates);
 
@@ -119,13 +121,7 @@ export function RunButton({
     }
   };
 
-  const why = !pipeline || !runs
-    ? 'Loading the pipeline'
-    : pipeline.needsSetup
-      ? 'Finish the pipeline’s setup to run it.'
-      : active
-        ? `${runTitle(active)} is still going. Run again once it ends.`
-        : null;
+  const why = !pipeline || !runs ? 'Loading the pipeline' : pipeline.needsSetup ? 'Finish the pipeline’s setup to run it.' : null;
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -148,6 +144,7 @@ export function RunButton({
                 Run the pipeline {shortcut && <Kbd variant="inverse">R</Kbd>}
               </span>
               {estimate.figure && <span className="opacity-80 tabular-nums">{estimate.figure}</span>}
+              {active && <span className="opacity-80">{runTitle(active)} is still going; this one runs beside it.</span>}
             </span>
           )}
         </TooltipContent>

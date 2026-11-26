@@ -1,0 +1,6 @@
+[
+  { "url": "https://guide.example.org/coffee/where-to-work", "site": "guide.example.org", "rating": 57, "note": "Lists cafés with good wifi." },
+  { "url": "https://weekend.example.com/city/brunch-and-coffee", "site": "weekend.example.com", "rating": 44, "note": "A weekend roundup that links to local blogs." },
+  { "url": "https://roasters.example.net/friends", "site": "roasters.example.net", "rating": 38, "note": "A roaster's page of partner cafés." },
+  { "url": "https://students.example.org/study-spots", "site": "students.example.org", "rating": 31, "note": "Study spots near the university." }
+]

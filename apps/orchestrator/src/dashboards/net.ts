@@ -58,10 +58,15 @@ function redact(text: string, keys: Record<string, string>): string {
 }
 
 /**
- * Makes the request. `keys` holds the values of the keys the call names (checked as declared by `checkCall`). With
- * keys in the headers, redirects aren't followed: the dashboard gets the 3xx, so a key never goes to another host.
+ * Makes the request. `keys` holds the values of the keys the call names (checked as declared, and not reserved, by
+ * `checkCall`). Key headers go only to `keyDomains`, the declared domains the user has confirmed (M5b D10): checked
+ * here again, so a slip in the call check still sends no key. With keys in the headers, redirects aren't followed:
+ * the dashboard gets the 3xx, so a key never goes to another host.
  */
-export async function netFetch(params: FetchParams, keys: Record<string, string>, domains: readonly string[]): Promise<FetchResult> {
+export async function netFetch(params: FetchParams, keys: Record<string, string>, domains: readonly string[], keyDomains: readonly string[]): Promise<FetchResult> {
+  if ((params.keyHeaders?.length ?? 0) > 0 && !keyDomains.some((domain) => hostMatches(domain, new URL(params.url)))) {
+    throw new Error(`${new URL(params.url).host} isn't a confirmed domain, so no key is sent to it.`);
+  }
   const headers = new Headers(params.headers ?? {});
   for (const { header, key, format } of params.keyHeaders ?? []) {
     const value = keys[key];

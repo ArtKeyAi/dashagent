@@ -1,4 +1,4 @@
-import type { EditJob, PipelineChange, RunInfo } from '@dashagent/types';
+import type { EditJob, PipelineChange, RecordRow, RunInfo } from '@dashagent/types';
 import type { SdkMethod, SdkParams, SdkResult } from '../protocol';
 import { current } from './dashboard';
 
@@ -17,7 +17,11 @@ async function runCall<M extends SdkMethod>(method: M, params: SdkParams<M>): Pr
 
 // ---- Runs --------------------------------------------------------------------------------------
 
-/** Starts a run of the pipeline. `inputs` are checked against the pipeline's `inputs:`. */
+/**
+ * Runs a workflow: `workflow` names one of `usePipeline().data.workflows` (the `default` one when left out), and
+ * `inputs` are checked against that workflow's inputs. `record` links the run to the data row its inputs came from
+ * (`{ collection, id }`), so the row's history shows the run.
+ */
 export const startRun = (options: SdkParams<'runs.start'>) => runCall('runs.start', options);
 
 export const stopRun = (options: SdkParams<'runs.stop'>) => runCall('runs.stop', options);
@@ -28,8 +32,10 @@ export const resumeRun = (options: SdkParams<'runs.resume'>) => runCall('runs.re
 export const undoLastRun = (options: SdkParams<'runs.undo'> = {}) => runCall('runs.undo', options);
 
 /**
- * Hands a one-off task to the pipeline's agent, in the pipeline folder with its rules, preferences, skills, setup,
- * keys and MCP servers. It's a run with one step (`kind: 'task'`), kept in history like any run.
+ * An ad-hoc task: `prompt` is the instruction. With `agents` (subagent names from `usePipeline().data.agents`, from
+ * any workflow), an orchestrator agent runs it and hands work to them by message, up to `maxTurns` subagent turns
+ * (20 by default). Without, the agent works alone. `inputs` and `record` work as in `startRun`. It's a run
+ * (`kind: 'task'`), kept in history with its messages, cost and Undo.
  */
 export const runTask = (options: SdkParams<'runs.task'>) => runCall('runs.task', options);
 
@@ -38,8 +44,16 @@ export const runScript = (options: SdkParams<'runs.script'>) => runCall('runs.sc
 
 // ---- Approvals and feedback --------------------------------------------------------------------
 
-/** Approves or rejects a gate. Rejecting ends the run (stopped, "Rejected at …"). */
+/**
+ * Approves or rejects an `approval` gate. Rejecting ends the run (stopped, "Rejected at …"). Money, publish, send and
+ * delete gates can't be decided by a dashboard (refused): open the app's approval sheet with `showApproval` instead.
+ */
 export const decide = (options: SdkParams<'runs.decide'>) => runCall('runs.decide', options);
+
+/** Opens the app's own approval sheet on a gate, where the user's click decides it. For money, publish, send and delete gates. */
+export async function showApproval(options: SdkParams<'approvals.show'>): Promise<void> {
+  await call('approvals.show', options);
+}
 
 /** Answers a step's permission or question request. */
 export async function answer(options: SdkParams<'runs.answer'>): Promise<void> {
@@ -79,6 +93,24 @@ export async function openFile(options: SdkParams<'files.open'>): Promise<void> 
 /** Shows a file in Explorer, Finder or the file manager. */
 export async function revealFile(options: SdkParams<'files.reveal'>): Promise<void> {
   await call('files.reveal', options);
+}
+
+// ---- Records -----------------------------------------------------------------------------------
+
+/**
+ * Creates or changes one row: `fields` are merged into it (null clears a field). In a keyed collection the key field
+ * names the row, so `id` can be left out. The change is kept in the collection's history, by the dashboard.
+ */
+export async function upsertRecord(options: SdkParams<'records.upsert'>): Promise<RecordRow> {
+  const row = await call('records.upsert', options);
+  current().store.invalidate(`records:${options.collection}`);
+  return row;
+}
+
+/** Deletes one row. Its history keeps the delete. */
+export async function deleteRecord(options: SdkParams<'records.delete'>): Promise<void> {
+  await call('records.delete', options);
+  current().store.invalidate(`records:${options.collection}`);
 }
 
 // ---- Network -----------------------------------------------------------------------------------

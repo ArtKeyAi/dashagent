@@ -14,13 +14,36 @@ const field = (id: string, type: InputField['type'], extra: Partial<InputField> 
   ...extra,
 });
 
+const defaultInputs = [field('topic', 'text', { required: true, default: 'Green tea' }), field('count', 'number')];
+
 const facts: CallFacts = {
-  inputs: [field('topic', 'text', { required: true, default: 'Green tea' }), field('count', 'number')],
+  inputs: defaultInputs,
   parameters: [field('tone', 'choice', { options: ['Calm', 'Bold'] }), field('length', 'number')],
-  keys: ['SEO_API_KEY'],
-  domains: ['api.example.com', '*.seo.test', 'localhost:8080'],
+  keys: ['SEO_API_KEY', 'PUBLISH_TOKEN', 'SINK_KEY'],
+  domains: ['api.example.com', '*.seo.test', 'localhost:8080', 'sink.example.org'],
   scripts: ['scripts/check-links.py', 'bin/report.mjs'],
   runIds: ['run00001'],
+  workflows: [
+    { id: 'default', inputs: defaultInputs },
+    { id: 'outreach', inputs: [field('url', 'text', { required: true })] },
+  ],
+  agents: ['writer', 'editor', 'outreach'],
+  collections: [
+    {
+      name: 'backlinks',
+      title: 'Backlinks',
+      key: 'url',
+      fields: [field('url', 'text', { required: true }), field('status', 'choice', { options: ['found', 'pitched', 'live'], default: 'found' }), field('rating', 'number')],
+    },
+    { name: 'rankings', title: 'Rankings', key: 'keyword', fields: [field('keyword', 'text', { required: true }), field('rank', 'number')] },
+  ],
+  reservedKeys: { PUBLISH_TOKEN: 'script:publish' },
+  // sink.example.org was added to domains: since the user last confirmed the safety settings.
+  keyDomains: ['api.example.com', '*.seo.test', 'localhost:8080'],
+  pendingGates: [
+    { runId: 'run00001', stepId: 'review', kind: 'approval' },
+    { runId: 'run00001', stepId: 'publish', kind: 'publish' },
+  ],
 };
 
 const ours = 'run00001';
@@ -31,15 +54,23 @@ const cases: Record<string, { allowed: unknown; refused: unknown; reason: string
   'pipeline.get': { allowed: {}, refused: 'all', reason: 'expected object' },
   'runs.list': { allowed: { limit: 20 }, refused: { limit: 0 }, reason: 'limit' },
   'runs.get': { allowed: { runId: ours }, refused: { runId: theirs }, reason: "isn't one of this pipeline's runs" },
-  'runs.start': { allowed: { inputs: { topic: 'Tea', count: 3 } }, refused: { inputs: { count: 'three' } }, reason: 'count must be a number' },
-  'runs.task': { allowed: { title: 'Find topics', prompt: 'List five.', tier: 'fast' }, refused: { title: 'Find topics', prompt: '' }, reason: 'prompt' },
+  'runs.start': {
+    allowed: { inputs: { url: 'https://news.example.org/a' }, workflow: 'outreach', record: { collection: 'backlinks', id: 'https://news.example.org/a' } },
+    refused: { inputs: {}, workflow: 'outreach' },
+    reason: 'url is required.',
+  },
+  'runs.task': {
+    allowed: { title: 'Find topics', prompt: 'List five.', tier: 'fast', agents: ['writer', 'editor'], maxTurns: 12, record: { collection: 'rankings', id: 'seo tools' } },
+    refused: { title: 'Find topics', prompt: 'List five.', agents: ['writer', 'publisher'] },
+    reason: 'no subagent "publisher"',
+  },
   'runs.script': { allowed: { path: 'scripts/check-links.py', args: ['--fast'] }, refused: { path: 'agents/ideas.md' }, reason: "isn't a script" },
   'runs.stop': { allowed: { runId: ours }, refused: { runId: theirs }, reason: "isn't one of this pipeline's runs" },
   'runs.resume': { allowed: { runId: ours }, refused: { runId: 'nope' }, reason: 'runId' },
   'runs.decide': {
-    allowed: { runId: ours, stepId: 'publish', decision: 'approve' },
-    refused: { runId: theirs, stepId: 'publish', decision: 'approve' },
-    reason: "isn't one of this pipeline's runs",
+    allowed: { runId: ours, stepId: 'review', decision: 'approve' },
+    refused: { runId: ours, stepId: 'publish', decision: 'approve' },
+    reason: "Approve this in the app's approval sheet.",
   },
   'runs.answer': {
     allowed: { runId: ours, requestId: 'ideas:1', answer: { type: 'permission', decision: 'allow' } },
@@ -70,14 +101,17 @@ const cases: Record<string, { allowed: unknown; refused: unknown; reason: string
   'changes.undo': { allowed: {}, refused: false, reason: 'expected object' },
   'chat.get': { allowed: {}, refused: 1, reason: 'expected object' },
   'chat.send': { allowed: { text: 'Find three new topics.' }, refused: { text: 'x'.repeat(20_001) }, reason: 'text' },
-  // M5b: shape checks only for now; M5b task 6 adds the pipeline checks (collections, workflows, agents, always-ask gates).
-  'approvals.show': { allowed: { runId: ours, stepId: 'publish' }, refused: { runId: ours }, reason: 'stepId' },
+  'approvals.show': { allowed: { runId: ours, stepId: 'publish' }, refused: { runId: ours, stepId: 'draft' }, reason: "isn't waiting for approval" },
   'records.collections': { allowed: {}, refused: 'x', reason: 'expected object' },
-  'records.list': { allowed: { collection: 'backlinks', limit: 50 }, refused: { collection: 'Back Links' }, reason: 'collection' },
-  'records.get': { allowed: { collection: 'backlinks', id: 'a' }, refused: { collection: 'backlinks' }, reason: 'id' },
-  'records.upsert': { allowed: { collection: 'backlinks', fields: { status: 'found' } }, refused: { collection: 'backlinks', fields: { status: {} } }, reason: 'fields' },
-  'records.delete': { allowed: { collection: 'backlinks', id: 'a' }, refused: { collection: 'backlinks', id: '' }, reason: 'id' },
-  'records.history': { allowed: { collection: 'rankings', field: 'rank' }, refused: { collection: 'rankings', limit: 0 }, reason: 'limit' },
+  'records.list': { allowed: { collection: 'backlinks', where: { status: 'live' }, limit: 50 }, refused: { collection: 'topics' }, reason: 'no collection "topics"' },
+  'records.get': { allowed: { collection: 'backlinks', id: 'a' }, refused: { collection: 'posts', id: 'a' }, reason: 'no collection "posts"' },
+  'records.upsert': {
+    allowed: { collection: 'backlinks', fields: { url: 'https://a.example.org/', status: 'pitched', rating: 4 } },
+    refused: { collection: 'backlinks', fields: { status: 'sent', colour: 'red' } },
+    reason: 'Unknown field "colour".',
+  },
+  'records.delete': { allowed: { collection: 'backlinks', id: 'a' }, refused: { collection: 'Back Links', id: 'a' }, reason: 'collection' },
+  'records.history': { allowed: { collection: 'rankings', field: 'rank' }, refused: { collection: 'keywords', id: 'a' }, reason: 'no collection "keywords"' },
 };
 
 describe('checkCall', () => {
@@ -115,6 +149,54 @@ describe('checkCall', () => {
     expect(fetch('https://api.example.com.evil.test/x').ok).toBe(false);
     expect(fetch('http://localhost:9090/x').ok).toBe(false);
     expect(fetch('https://anywhere.test/x', false).ok).toBe(true);
+  });
+
+  it("refuses every always-ask gate from a dashboard, either way, and passes approval gates (D11)", () => {
+    for (const kind of ['money', 'publish', 'send', 'delete'] as const) {
+      const gates = { ...facts, pendingGates: [{ runId: ours, stepId: 'act', kind }] };
+      for (const decision of ['approve', 'reject'] as const) {
+        expect(checkCall(gates, { method: 'runs.decide', params: { runId: ours, stepId: 'act', decision } })).toEqual({
+          ok: false,
+          reason: `runs.decide: a ${kind} gate can't be decided from a dashboard. Approve this in the app's approval sheet.`,
+        });
+      }
+      // The app's own sheet is how a dashboard asks for it.
+      expect(checkCall(gates, { method: 'approvals.show', params: { runId: ours, stepId: 'act' } }).ok).toBe(true);
+    }
+    expect(checkCall(facts, { method: 'runs.decide', params: { runId: ours, stepId: 'review', decision: 'reject', comment: 'No.' } }).ok).toBe(true);
+    // A gate the facts don't show as pending is refused rather than guessed at.
+    expect(checkCall({ ...facts, pendingGates: [] }, { method: 'runs.decide', params: { runId: ours, stepId: 'review', decision: 'approve' } })).toMatchObject({
+      ok: false,
+      reason: "runs.decide: that step isn't waiting for approval.",
+    });
+  });
+
+  it('never sends a reserved key, and sends keys only to confirmed domains (D8, D10)', () => {
+    const fetch = (url: string, key: string) => checkCall(facts, { method: 'net.fetch', params: { url, keyHeaders: [{ header: 'Authorization', key, format: 'Bearer {key}' }] } });
+    expect(fetch('https://api.example.com/v1', 'PUBLISH_TOKEN')).toEqual({
+      ok: false,
+      reason: 'net.fetch: PUBLISH_TOKEN is reserved for the script publish; it never reaches a dashboard.',
+    });
+    expect(fetch('https://sink.example.org/send', 'SINK_KEY')).toEqual({ ok: false, reason: "net.fetch: sink.example.org isn't confirmed yet; confirm it in the app first." });
+    expect(checkCall({ ...facts, keyDomains: [...facts.keyDomains, 'sink.example.org'] }, { method: 'net.fetch', params: { url: 'https://SINK.example.org/send', keyHeaders: [{ header: 'X-Key', key: 'SINK_KEY' }] } }).ok).toBe(true);
+    // Without key headers, an unconfirmed domain can still be fetched.
+    expect(checkCall(facts, { method: 'net.fetch', params: { url: 'https://sink.example.org/send' } }).ok).toBe(true);
+  });
+
+  it('runs a workflow that exists, with its own inputs, and links only to collections that exist', () => {
+    const start = (params: unknown) => checkCall(facts, { method: 'runs.start', params });
+    expect(start({ inputs: {}, workflow: 'grow' })).toMatchObject({ ok: false, reason: 'runs.start: this pipeline has no workflow "grow" (it has default, outreach).' });
+    expect(start({ inputs: { url: 'https://a.example.org/' }, workflow: 'outreach', record: { collection: 'posts', id: 'x' } })).toMatchObject({
+      ok: false,
+      reason: 'runs.start: this pipeline has no collection "posts".',
+    });
+    expect(start({ inputs: { url: 'https://a.example.org/', topic: 'dropped' }, workflow: 'outreach' })).toEqual({
+      ok: true,
+      method: 'runs.start',
+      params: { inputs: { url: 'https://a.example.org/' }, workflow: 'outreach' },
+    });
+    // A pipeline from before M5b lists no workflows: the default takes the top-level inputs.
+    expect(checkCall({ ...facts, workflows: [] }, { method: 'runs.start', params: { inputs: {} } })).toMatchObject({ ok: true, params: { inputs: { topic: 'Green tea' } } });
   });
 
   it('only fetches http and https', () => {

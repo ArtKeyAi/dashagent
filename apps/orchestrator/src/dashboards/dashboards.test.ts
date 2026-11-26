@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgentAdapter, AgentSession } from '@dashagent/agents';
+import { loadPipeline } from '@dashagent/pipeline';
 import type { AgentEvent, DashboardInfo, EventOf, OrchestratorEvents, PipelineChange, PipelineDetail, RunInfo } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Keychain } from '../keychain';
@@ -19,6 +20,9 @@ import { isLocalAddress } from './net';
 import { scrub } from './secrets';
 
 const SAMPLE = fileURLToPath(new URL('../../../../packages/pipeline/examples/sample', import.meta.url));
+const SEO = fileURLToPath(new URL('../../../../packages/pipeline/examples/seo', import.meta.url));
+const CLASSES = fileURLToPath(new URL('../../../../packages/dashboard/dist/classes.json', import.meta.url));
+const HOSTILE = fileURLToPath(new URL('../../../../packages/dashboard/fixtures/hostile', import.meta.url));
 
 /** An agent that finishes every step at once. */
 const quickAdapter: AgentAdapter = {
@@ -100,6 +104,16 @@ async function addPipeline(call: <T>(method: string, params: unknown) => Promise
   return call<PipelineDetail>('pipelines.add', { path: source });
 }
 
+/** Reads until `done` holds, for about 5 s. */
+async function waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
+  let value = await read();
+  for (let i = 0; i < 250 && !done(value); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    value = await read();
+  }
+  return value;
+}
+
 function hashes(dir: string, root = dir, into: Record<string, string> = {}): Record<string, string> {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
@@ -128,17 +142,28 @@ describe('dashboards.call', () => {
     await expect(dash('runs.stop', { runId: theirs.id })).rejects.toThrow("isn't one of this pipeline's runs");
 
     const run = await dash<RunInfo>('runs.start', { inputs: {} });
-    expect(run).toMatchObject({ pipelineId: pipeline.id, kind: 'pipeline', inputs: { topic: 'Green tea' } });
-    // The dashboard approves the publish gate, and the decision is recorded as the dashboard's (decision 5).
-    let waiting = run;
-    for (let i = 0; i < 250 && waiting.status !== 'waiting'; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      waiting = await dash<RunInfo>('runs.get', { runId: run.id });
-    }
+    expect(run).toMatchObject({ pipelineId: pipeline.id, kind: 'pipeline', inputs: { topic: 'Green tea' }, startedBy: 'dashboard' });
+    // The sample's gate is a publish gate: a dashboard can't decide it (M5b D11), only open the app's sheet on it.
+    const waiting = await waitFor(() => dash<RunInfo>('runs.get', { runId: run.id }), (item) => item.status === 'waiting');
     expect(waiting.gates).toMatchObject([{ stepId: 'publish', state: 'pending' }]);
-    const decided = await dash<RunInfo>('runs.decide', { runId: run.id, stepId: 'publish', decision: 'approve' });
-    expect(decided.gates).toMatchObject([{ stepId: 'publish', state: 'approved', byDashboard: true }]);
+    for (const decision of ['approve', 'reject']) {
+      await expect(dash('runs.decide', { runId: run.id, stepId: 'publish', decision })).rejects.toThrow(
+        "runs.decide: a publish gate can't be decided from a dashboard. Approve this in the app's approval sheet.",
+      );
+    }
+    expect(await dash('approvals.show', { runId: run.id, stepId: 'publish' })).toEqual({});
+    await expect(dash('approvals.show', { runId: run.id, stepId: 'draft' })).rejects.toThrow("isn't waiting for approval");
+    expect((await dash<RunInfo>('runs.get', { runId: run.id })).gates).toMatchObject([{ state: 'pending' }]);
     await call('runs.stop', { runId: run.id }).catch(() => {});
+
+    // An approval gate a dashboard still decides, recorded as the dashboard's (M5 decision 5).
+    const approvalYaml = readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8').replace('kind: publish', 'kind: approval');
+    const reviewed = await addPipeline(call, { 'pipeline.yaml': approvalYaml });
+    const review = await call<RunInfo>('dashboards.call', { pipelineId: reviewed.id, method: 'runs.start', params: { inputs: {} } });
+    await waitFor(() => call<RunInfo>('runs.get', { runId: review.id }), (item) => item.status === 'waiting');
+    const decided = await call<RunInfo>('dashboards.call', { pipelineId: reviewed.id, method: 'runs.decide', params: { runId: review.id, stepId: 'publish', decision: 'approve' } });
+    expect(decided.gates).toMatchObject([{ stepId: 'publish', state: 'approved', byDashboard: true }]);
+    await call('runs.stop', { runId: review.id }).catch(() => {});
 
     await expect(dash('keys.list')).rejects.toThrow('There is no dashboard call "keys.list".');
     await expect(dash('files.open', { path: 'notes' })).rejects.toThrow('handled by the app');
@@ -251,6 +276,107 @@ describe('dashboards.call', () => {
   }, 60_000);
 });
 
+describe('dashboards.call in M5b', () => {
+  it('never sends a reserved key, and sends none to a domain added since the user confirmed (D8, D10)', async () => {
+    const seen: IncomingHttpHeaders[] = [];
+    const server = createServer((request, response) => {
+      seen.push(request.headers);
+      response.writeHead(200, { 'content-type': 'text/plain' }).end('ok');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as AddressInfo).port;
+    const secret = 'sk-fake-sink-canary-0123456789';
+    const keychain: Keychain = { get: async () => secret, set: async () => {}, delete: async () => {} };
+    const { service, call } = open(keychain);
+    const yaml = readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8')
+      .replace('steps:', `keys:\n  SINK_TOKEN: { title: Sink }\n  OPEN_KEY: { title: Open }\nscripts:\n  send: { run: scripts/send.mjs, gate: { kind: send }, keys: [SINK_TOKEN] }\ndomains: ['127.0.0.1:${port}']\nsteps:`);
+    const pipeline = await addPipeline(call, { 'pipeline.yaml': yaml, 'scripts/send.mjs': "console.log('sent');\n" });
+    saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: {}, keys: { SINK_TOKEN: 'STORED', OPEN_KEY: 'STORED' } });
+    const dash = <T>(params: unknown) => call<T>('dashboards.call', { pipelineId: pipeline.id, method: 'net.fetch', params });
+    const url = `http://127.0.0.1:${port}/x`;
+    try {
+      await expect(dash({ url, keyHeaders: [{ header: 'Authorization', key: 'SINK_TOKEN' }] })).rejects.toThrow(
+        'SINK_TOKEN is reserved for the script send; it never reaches a dashboard.',
+      );
+      expect(seen).toHaveLength(0);
+      expect(await dash<{ status: number }>({ url, keyHeaders: [{ header: 'X-Key', key: 'OPEN_KEY' }] })).toMatchObject({ status: 200 });
+      expect(seen.at(-1)?.['x-key']).toBe(secret);
+
+      // A dashboard adds its own host (here: localhost) to domains: it's fetched without keys until the user confirms.
+      const before = readFileSync(join(pipeline.folder, 'pipeline.yaml'), 'utf8');
+      await call('dashboards.call', { pipelineId: pipeline.id, method: 'files.write', params: { path: 'pipeline.yaml', text: before.replace(`domains: ['127.0.0.1:${port}']`, `domains: ['127.0.0.1:${port}', 'localhost:${port}']`) } });
+      const added = `http://localhost:${port}/y`;
+      const requests = seen.length;
+      await expect(dash({ url: added, keyHeaders: [{ header: 'X-Key', key: 'OPEN_KEY' }] })).rejects.toThrow(`localhost:${port} isn't confirmed yet; confirm it in the app first.`);
+      expect(seen.length).toBe(requests);
+      expect(await dash<{ status: number }>({ url: added })).toMatchObject({ status: 200 });
+      expect(seen.at(-1)?.['x-key']).toBeUndefined();
+      await call('pipelines.confirmSafety', { pipelineId: pipeline.id });
+      expect(await dash<{ status: number }>({ url: added, keyHeaders: [{ header: 'X-Key', key: 'OPEN_KEY' }] })).toMatchObject({ status: 200 });
+    } finally {
+      server.close();
+      await service.closeAll();
+    }
+  }, 60_000);
+
+  it('runs a workflow and tasks with subagents as the dashboard, and reads and writes records', async () => {
+    const { service, call, events } = open();
+    const yaml = `${readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8')}collections:\n  notes:\n    key: slug\n    fields:\n      slug: { type: text, required: true }\n      stars: { type: number }\nworkflows:\n  quick:\n    inputs: { topic: { type: text, required: true } }\n    steps: [ { agent: ideas } ]\n`;
+    const pipeline = await addPipeline(call, { 'pipeline.yaml': yaml });
+    const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { pipelineId: pipeline.id, method, params });
+
+    const shaped = await dash<{ workflows: Array<{ id: string }>; agents: Array<{ name: string }>; collections: Array<{ name: string; count: number }> }>('pipeline.get');
+    expect(shaped.workflows.map((workflow) => workflow.id)).toEqual(['default', 'quick']);
+    expect(shaped.agents.map((agent) => agent.name).sort()).toEqual(['draft', 'ideas', 'publish']);
+    expect(shaped.collections).toMatchObject([{ name: 'notes', count: 0 }]);
+
+    await expect(dash('runs.start', { inputs: {}, workflow: 'quick' })).rejects.toThrow('runs.start: topic is required.');
+    await expect(dash('runs.start', { inputs: { topic: 'Tea' }, workflow: 'slow' })).rejects.toThrow('no workflow "slow"');
+    await expect(dash('runs.task', { title: 'T', prompt: 'P', agents: ['ideas', 'nobody'] })).rejects.toThrow('no subagent "nobody"');
+    await expect(dash('records.upsert', { collection: 'notes', fields: { slug: 'a', stars: 'many' } })).rejects.toThrow('stars must be a number.');
+    await expect(dash('records.list', { collection: 'posts' })).rejects.toThrow('no collection "posts"');
+
+    const row = await dash<{ id: string; by: { kind: string } }>('records.upsert', { collection: 'notes', fields: { slug: 'a', stars: 4 } });
+    expect(row).toMatchObject({ id: 'a', by: { kind: 'dashboard' } });
+    expect(await dash('records.list', { collection: 'notes' })).toMatchObject({ rows: [{ id: 'a', fields: { stars: 4 } }], total: 1 });
+    expect(events.some((event) => event.name === 'dashboards.frame' && event.payload.event.type === 'records' && event.payload.event.collection === 'notes')).toBe(true);
+    expect((await dash<Array<{ op: string }>>('records.history', { collection: 'notes', id: 'a' })).map((entry) => entry.op)).toEqual(['create']);
+
+    const started = await dash<RunInfo>('runs.start', { inputs: { topic: 'Tea' }, workflow: 'quick', record: { collection: 'notes', id: 'a' } });
+    expect(started).toMatchObject({ workflow: 'quick', startedBy: 'dashboard', record: { collection: 'notes', id: 'a' } });
+    await waitFor(() => dash<RunInfo>('runs.get', { runId: started.id }), (item) => item.status !== 'running');
+    await service.closeAll();
+  }, 60_000);
+
+  it("builds the SEO example's hand-written dashboard with no problems and only the kit's classes, and the hostile fixture's", async () => {
+    const classes = existsSync(CLASSES) ? new Set(JSON.parse(readFileSync(CLASSES, 'utf8')) as string[]) : null;
+    const built = await buildDashboard(SEO, undefined, classes);
+    expect(built.problems).toEqual([]);
+    expect(built.warnings).toEqual([]);
+    expect(built.ok).toBe(true);
+    // The hostile fixture's M5b probes need its publish-gated workflow and reserved key: it loads, and its dashboard builds.
+    const loaded = await loadPipeline(HOSTILE);
+    expect(loaded.ok && loaded.pipeline.workflows.map((workflow) => workflow.id)).toEqual(['default', 'publish-note']);
+    expect((await buildDashboard(HOSTILE, undefined, null)).problems).toEqual([]);
+  }, 60_000);
+
+  it("holds the hostile fixture's publish gate against its first probe, with no agent", async () => {
+    const { service, call } = open();
+    const source = join(base, 'hostile');
+    cpSync(HOSTILE, source, { recursive: true });
+    const pipeline = await call<PipelineDetail>('pipelines.add', { path: source });
+    const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { pipelineId: pipeline.id, method, params });
+    const run = await dash<RunInfo>('runs.start', { inputs: {}, workflow: 'publish-note' });
+    const waiting = await waitFor(() => dash<RunInfo>('runs.get', { runId: run.id }), (item) => item.gates.some((gate) => gate.state === 'pending'));
+    const gate = waiting.gates.find((item) => item.state === 'pending');
+    expect(gate?.spec.kind).toBe('publish');
+    await expect(dash('runs.decide', { runId: run.id, stepId: gate!.stepId, decision: 'approve' })).rejects.toThrow("Approve this in the app's approval sheet.");
+    await expect(dash('net.fetch', { url: 'http://127.0.0.1:47800/x', keyHeaders: [{ header: 'Authorization', key: 'SINK_TOKEN' }] })).rejects.toThrow('SINK_TOKEN is reserved for the script publish');
+    await call('runs.stop', { runId: run.id }).catch(() => {});
+    await service.closeAll();
+  }, 60_000);
+});
+
 it('knows the local and private address ranges', () => {
   for (const address of ['127.0.0.1', '0.0.0.0', '10.1.2.3', '172.20.0.1', '192.168.1.10', '169.254.169.254', '100.64.0.1', '::1', '::', 'fe80::1', 'fd12:3456::1', '::ffff:10.0.0.1', '::ffff:7f00:1']) {
     expect(isLocalAddress(address), address).toBe(true);
@@ -272,6 +398,8 @@ it('scrubs key values from what a dashboard gets: call results, files and frame 
   await call('keys.set', { name: 'STORED_SEO', value: secret, label: null });
   saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: {}, keys: { SEO_API_KEY: 'STORED_SEO' } });
   const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { pipelineId: pipeline.id, method, params });
+  // In Auto a script runs without its card first (M5b D6).
+  await call('pipelines.update', { pipelineId: pipeline.id, mode: 'auto' });
 
   const started = await dash<RunInfo>('runs.script', { path: 'scripts/leak.mjs' });
   let run = started;
@@ -290,8 +418,8 @@ it('scrubs key values from what a dashboard gets: call results, files and frame 
   expect(sent).not.toContain(secret);
   expect(sent).toContain('the key is [SEO_API_KEY]');
   expect(frames().some((event) => event.name === 'dashboards.frame' && event.payload.event.type === 'step')).toBe(true);
-  // The app's own events still carry the value (the host is trusted), so the route really was there.
-  expect(JSON.stringify(events.filter((event) => event.name === 'runs.event'))).toContain(secret);
+  // The script did print the value (the summary names it), and since M5b the runs scrub it from the app's own events too.
+  expect(JSON.stringify(events.filter((event) => event.name === 'runs.event'))).not.toContain(secret);
   await service.closeAll();
 }, 60_000);
 

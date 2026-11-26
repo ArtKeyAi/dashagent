@@ -4,7 +4,8 @@
  * an entry refetches it keeps its data, so nothing flashes. No data library: this is all the frame needs.
  */
 
-export type Topic = 'pipeline' | 'parameters' | 'changes' | 'files' | 'estimate' | 'chat';
+/** What makes a resource stale. `records:<collection>` is one collection's rows and history (M5b). */
+export type Topic = 'pipeline' | 'parameters' | 'changes' | 'files' | 'estimate' | 'chat' | `records:${string}`;
 
 export interface ResourceState<T> {
   /** The latest data, kept while it refetches. */

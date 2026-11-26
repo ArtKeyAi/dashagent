@@ -20,9 +20,16 @@ export { Feedback } from './blocks/feedback';
 export { History, UndoLastRun } from './blocks/history';
 export { latestWithOutputs, Outputs } from './blocks/outputs';
 export { Parameters } from './blocks/parameters';
+export { MessageThread } from './blocks/message-thread';
+export { NewTask } from './blocks/new-task';
+export { formatValue, RecordHistory, RecordTable } from './blocks/records';
 export { RunButton } from './blocks/run-button';
 export { currentRun, DecidedGate, Stages } from './blocks/stages';
-export { ScriptButton, TaskButton } from './blocks/task-button';
+export { ScriptButton, Started, TaskButton } from './blocks/task-button';
+export { WorkflowButton } from './blocks/workflow-button';
+
+// Records
+export { ALWAYS_ASK_KINDS, inputsFromRecord, isAlwaysAskKind, seriesFromHistory, type HistoryPoint } from './records';
 
 // Wording and icons
 export * from './format';

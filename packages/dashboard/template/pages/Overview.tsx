@@ -20,7 +20,9 @@ import {
   usePages,
   usePipeline,
   useRuns,
+  WorkflowButton,
   type RunInfo,
+  type WorkflowInfo,
 } from '@dashagent/dashboard';
 
 const DAY = 86_400_000;
@@ -66,11 +68,39 @@ function Summary({ runs }: { runs: RunInfo[] }) {
   );
 }
 
+/** What a workflow does, in a few words: its steps, or the subagents a free one may use. */
+function shape(workflow: WorkflowInfo): string {
+  if (workflow.kind === 'steps') return plural(workflow.steps.length, 'step', 'steps');
+  return `Free, with ${plural(workflow.agents.length, 'subagent', 'subagents')}`;
+}
+
+/** The pipeline's other workflows (the default one is Run), each with its own Run. */
+function Workflows({ workflows }: { workflows: WorkflowInfo[] }) {
+  return (
+    <ul className="divide-y divide-border">
+      {workflows.map((workflow) => (
+        <li key={workflow.id} className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
+          <div className="min-w-0 flex-1 basis-60">
+            <p className="text-body font-medium text-fg [overflow-wrap:anywhere]">{workflow.title}</p>
+            <p className="line-clamp-2 text-caption text-fg-secondary [overflow-wrap:anywhere]" title={workflow.description ?? undefined}>
+              {workflow.description ? `${shape(workflow)} · ${workflow.description}` : shape(workflow)}
+            </p>
+          </div>
+          <WorkflowButton workflow={workflow.id} size="sm">
+            Run
+          </WorkflowButton>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Overview() {
   const pipeline = usePipeline().data;
   const runs = useRuns({ limit: RUNS }).data;
   const waiting = useApprovals().data?.length ?? 0;
   const { go } = usePages();
+  const others = pipeline?.workflows.filter((workflow) => workflow.id !== 'default') ?? [];
 
   return (
     <Page
@@ -97,6 +127,11 @@ export function Overview() {
           <Section title="Current run" card>
             <Stages />
           </Section>
+          {others.length > 0 && (
+            <Section title="Workflows" count={others.length} description="Saved recipes over the pipeline's subagents and scripts.">
+              <Workflows workflows={others} />
+            </Section>
+          )}
           <Section
             title="Latest outputs"
             actions={

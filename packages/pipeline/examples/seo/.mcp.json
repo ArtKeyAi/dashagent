@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "blog": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/bin/fake-blog-mcp.mjs"],
+      "env": { "BLOG_TOKEN": "${BLOG_TOKEN}", "SINK_URL": "${SINK_URL}" }
+    }
+  }
+}

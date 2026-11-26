@@ -47,6 +47,7 @@ export const BanIcon = icon('BanIcon', (
 ));
 export const MinusIcon = icon('MinusIcon', <path d="M5 12h14" />);
 export const ChevronRightIcon = icon('ChevronRightIcon', <path d="M9 6l6 6-6 6" />);
+export const ChevronLeftIcon = icon('ChevronLeftIcon', <path d="M15 6l-6 6 6 6" />);
 export const ChevronDownIcon = icon('ChevronDownIcon', <path d="M6 9l6 6 6-6" />);
 export const ChevronUpIcon = icon('ChevronUpIcon', <path d="M6 15l6-6 6 6" />);
 export const FileIcon = icon('FileIcon', (

@@ -11,7 +11,9 @@ import type {
   RunStep,
   StepInfo,
   Usage,
+  WorkflowInfo,
 } from '@dashagent/types';
+import { demoAgents, demoCollections, demoMessages, demoWorkflows, emptyCollections, worstAgents, worstCollections, worstMessages, type CollectionStore } from './records';
 
 /**
  * Demo data for the harness: "demo" is a believable SEO pipeline mid-week, "worst" pushes every field to its extreme
@@ -27,6 +29,8 @@ export interface Scenario {
   parameterValues: InputValues;
   changes: PipelineChange[];
   chat: { busy: boolean; items: ChatItem[] };
+  /** M5b: the record collections, rows and history. */
+  collections: CollectionStore[];
 }
 
 const minute = 60_000;
@@ -188,20 +192,35 @@ function demo(): Scenario {
       kind: 'task',
       status: 'completed',
       startedAt: NOW - 3 * hour,
-      endedAt: NOW - 3 * hour + 74_000,
-      steps: [step({ id: 'task', title: 'Find five new topics' }, { status: 'done', summary: 'Added 5 topics to data/topics.json.', usage: usage(74_000, 0.0312, 14000), startedAt: NOW - 3 * hour, endedAt: NOW - 3 * hour + 74_000 })],
-      usage: usage(74_000, 0.0312, 14000),
-      outputs: [out('data/topics.json', 'modified')],
+      endedAt: NOW - 3 * hour + 140_000,
+      startedBy: 'dashboard',
+      task: { title: 'Find two topics and draft the stronger one', instruction: 'Find two topics we haven’t covered, then have the writer draft the stronger one.', agents: ['topic-finder', 'writer'], tier: null, maxTurns: 20 },
+      messages: demoMessages(NOW - 3 * hour),
+      messageCount: 6,
+      agentsUsed: ['topic-finder', 'writer'],
+      turns: { used: 2, limit: 20 },
+      steps: [
+        step({ id: 'task', title: 'Find two topics and draft the stronger one' }, { status: 'done', summary: 'Added two topics; drafted posts/opening-hours-that-rank.md.', usage: usage(140_000, 0.0312, 14000), startedAt: NOW - 3 * hour, endedAt: NOW - 3 * hour + 140_000 }),
+      ],
+      usage: usage(140_000, 0.0312, 14000),
+      outputs: [out('posts/opening-hours-that-rank.md')],
     }),
     run({
       number: 12,
-      kind: 'script',
       status: 'completed',
-      startedAt: NOW - 5 * hour,
-      endedAt: NOW - 5 * hour + 9_000,
-      steps: [step({ id: 'script', title: 'scripts/check-backlinks.py' }, { status: 'done', summary: 'Checked 214 backlinks: 211 live, 3 lost.', usage: usage(9_000, null), startedAt: NOW - 5 * hour, endedAt: NOW - 5 * hour + 9_000 })],
-      usage: usage(9_000, null),
-      outputs: [out('data/backlinks.json', 'modified')],
+      workflow: 'outreach',
+      startedBy: 'dashboard',
+      record: { collection: 'backlinks', id: 'https://coffee-review.example.com/best-of-2026' },
+      startedAt: NOW - 26 * hour - 90_000,
+      endedAt: NOW - 26 * hour,
+      inputs: { url: 'https://coffee-review.example.com/best-of-2026' },
+      steps: [
+        step({ id: 'outreach', title: 'Writes a pitch' }, { status: 'done', summary: 'Wrote pitches/coffee-review.example.com.md.', usage: usage(40_000, 0.0062, 2100), startedAt: NOW - 26 * hour - 90_000, endedAt: NOW - 26 * hour - 50_000 }),
+        step({ id: 'send', title: 'Send the pitch' }, { status: 'done', summary: 'Sent the pitch for https://coffee-review.example.com/best-of-2026.', usage: usage(1_200, null), startedAt: NOW - 26 * hour - 2_000, endedAt: NOW - 26 * hour }),
+      ],
+      gates: [{ stepId: 'send', spec: { kind: 'send', label: 'Send the pitch', cost: null }, state: 'approved', comment: null, decidedAt: NOW - 26 * hour - 3_000, byDashboard: false, estimate: null }],
+      usage: usage(90_000, 0.0062, 2100),
+      outputs: [out('pitches/coffee-review.example.com.md')],
     }),
     run({
       number: 11,
@@ -270,7 +289,21 @@ function demo(): Scenario {
     ),
   ];
 
+  const defaultWorkflow: WorkflowInfo = {
+    id: 'default',
+    title: 'SEO content engine',
+    description: null,
+    kind: 'steps',
+    inputs: demoInputs,
+    steps: demoSteps,
+    agents: [],
+    maxTurns: null,
+    outputs: [],
+  };
+  const outreachRun = runs.find((r) => r.number === 12)!;
+
   return {
+    collections: demoCollections({ outreach: outreachRun.id, ranks: [] }),
     pipeline: {
       id: 'pipe0001',
       name: 'SEO content engine',
@@ -284,6 +317,9 @@ function demo(): Scenario {
       parameters: demoParameters,
       keys: ['SEO_API_KEY', 'BLOG_TOKEN'],
       scripts: ['scripts/check-backlinks.py', 'scripts/find-topics.mjs'],
+      workflows: demoWorkflows(defaultWorkflow),
+      agents: demoAgents,
+      collections: [],
     },
     runs,
     files: new Map([
@@ -407,11 +443,25 @@ function worst(): Scenario {
     });
   });
   runs[0] = { ...runs[0]!, kind: 'pipeline', runner: 'coordinator', steps: runs[0]!.steps.slice(0, 2) };
+  runs[1] = {
+    ...runs[1]!,
+    task: { title: runs[1]!.steps[0]!.title, instruction: 'x'.repeat(2000), agents: worstAgents.map((agent) => agent.name), tier: null, maxTurns: 100 },
+    messages: worstMessages(NOW - 2 * day),
+    messageCount: 1234,
+    agentsUsed: worstAgents.slice(0, 8).map((agent) => agent.name),
+    turns: { used: 100, limit: 100 },
+  };
 
   return {
     ...base,
+    collections: worstCollections(),
     pipeline: {
       ...base.pipeline,
+      agents: worstAgents,
+      workflows: [
+        ...base.pipeline.workflows!,
+        { ...base.pipeline.workflows!.at(-1)!, id: 'a-workflow-with-a-long-id', title: 'Un flux de travail au nom extrêmement long qui ne tient pas sur une seule ligne', description: 'Hint '.repeat(60), agents: worstAgents.map((agent) => agent.name) },
+      ],
       name: 'Pipeline de contenu SEO multilingue avec un nom extrêmement long qui ne tient sur aucune ligne 🚀 — édition 2026',
       description: `${'A description that keeps going and going, '.repeat(8)}end.`,
       steps,
@@ -451,7 +501,8 @@ function worst(): Scenario {
 function empty(): Scenario {
   const base = demo();
   return {
-    pipeline: { ...base.pipeline, name: 'New pipeline', description: null, state: 'idle', parameters: [], scripts: [], keys: [] },
+    pipeline: { ...base.pipeline, name: 'New pipeline', description: null, state: 'idle', parameters: [], scripts: [], keys: [], workflows: base.pipeline.workflows!.slice(0, 1), agents: [] },
+    collections: emptyCollections(),
     runs: [],
     files: new Map([['pipeline.yaml', 'name: New pipeline\n']]),
     parameterValues: {},

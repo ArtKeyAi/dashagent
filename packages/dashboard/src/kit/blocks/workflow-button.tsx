@@ -1,0 +1,182 @@
+import type { InputValues, RecordRow, RunId, RunInfo } from '@dashagent/types';
+import {
+  Kbd,
+  LoadingButton,
+  Notice,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  useInstant,
+  type ButtonProps,
+} from '@dashagent/ui';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { startRun } from '../../react/actions';
+import { usePipeline } from '../../react/hooks';
+import { PlayIcon } from '../icons';
+import { inputsFromRecord } from '../records';
+import { draftOf, FieldsForm, toValues, validate, type Draft } from './fields';
+import { Started } from './task-button';
+import { errorMessage, modKey } from './util';
+
+type RowProps = { collection?: undefined; record?: undefined } | { collection: string; record: RecordRow };
+
+/**
+ * Runs one of the pipeline's workflows (`usePipeline().data.workflows`). With a data row (`collection` and `record`),
+ * the row's fields fill the inputs whose ids match, and the run is linked to the row, so its history shows the run.
+ * When every required input has a value it starts at once; otherwise it asks for the rest in a small form. Runs may
+ * overlap, so it never waits for another run. Its run's status shows beside it.
+ */
+export function WorkflowButton({
+  workflow,
+  inputs,
+  collection,
+  record,
+  children,
+  variant = 'secondary',
+  size,
+  disabled,
+  onStarted,
+}: {
+  /** The workflow's id, such as `outreach`. */
+  workflow: string;
+  /** Fixed input values. They win over the row's. */
+  inputs?: InputValues;
+  /** The label. Defaults to the workflow's title. */
+  children?: ReactNode;
+  variant?: ButtonProps['variant'];
+  /** `sm` in table rows: the status beside it shows without the time. */
+  size?: ButtonProps['size'];
+  disabled?: boolean;
+  onStarted?: (run: RunInfo) => void;
+} & RowProps) {
+  const pipeline = usePipeline().data;
+  const instant = useInstant();
+  const form = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [showErrors, setShowErrors] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [runId, setRunId] = useState<RunId | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const info = pipeline?.workflows.find((item) => item.id === workflow);
+  const fields = info?.inputs ?? [];
+  const given = { ...(record ? inputsFromRecord(fields, record.fields) : {}), ...inputs };
+  const current = draft ?? draftOf(fields, given);
+  const errors = validate(fields, current);
+  const missing = Object.keys(errors).length > 0;
+  const blocked = !pipeline || !info || pipeline.needsSetup || disabled;
+
+  const start = async () => {
+    if (starting || blocked) return;
+    if (missing) {
+      setShowErrors(open);
+      setOpen(true);
+      requestAnimationFrame(() => form.current?.querySelector<HTMLElement>(open ? '[aria-invalid="true"]' : 'input, textarea, button')?.focus());
+      return;
+    }
+    setStarting(true);
+    setError(null);
+    try {
+      const run = await startRun({ workflow, inputs: { ...given, ...toValues(fields, current) }, ...(collection && record ? { record: { collection, id: record.id } } : {}) });
+      setRunId(run.id);
+      setOpen(false);
+      setDraft(null);
+      setShowErrors(false);
+      onStarted?.(run);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const onFormKey = (event: KeyboardEvent) => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      instant.setInstant(true);
+      void start();
+    }
+  };
+
+  const why = !pipeline
+    ? 'Loading the pipeline'
+    : !info
+      ? `This pipeline has no workflow “${workflow}”.`
+      : pipeline.needsSetup
+        ? 'Finish the pipeline’s setup to run it.'
+        : null;
+  const label = children ?? info?.title ?? workflow;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <Popover
+          open={open}
+          onOpenChange={(next) => {
+            if (next) void start();
+            else {
+              setOpen(false);
+              setShowErrors(false);
+            }
+          }}
+        >
+          <Tooltip>
+            <TooltipTrigger asChild>
+              {/* A disabled button gets no pointer events, so the wrapper carries the tooltip that says why. */}
+              <span className="inline-flex shrink-0" tabIndex={blocked && why ? 0 : undefined}>
+                <PopoverTrigger asChild>
+                  <LoadingButton variant={variant} size={size} loading={starting && !open} disabled={blocked} {...instant.trigger}>
+                    <PlayIcon aria-hidden />
+                    {label}
+                  </LoadingButton>
+                </PopoverTrigger>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-72">
+              {why ?? info?.description ?? `Run ${info?.title ?? workflow}`}
+            </TooltipContent>
+          </Tooltip>
+          <PopoverContent
+            align="start"
+            className="flex max-h-[min(560px,calc(100vh-80px))] w-[min(380px,calc(100vw-32px))] flex-col overflow-y-auto p-4"
+            instant={instant.instant}
+            {...instant.content}
+            onKeyDown={onFormKey}
+          >
+            <h2 className="text-title-sm text-fg [overflow-wrap:anywhere]">{info?.title ?? workflow}</h2>
+            {info?.description && <p className="mt-0.5 text-caption text-fg-secondary [overflow-wrap:anywhere]">{info.description}</p>}
+            <div ref={form} className="mt-3">
+              <FieldsForm
+                fields={fields}
+                draft={current}
+                errors={showErrors ? errors : {}}
+                disabled={starting}
+                onChange={(id, value) => setDraft({ ...current, [id]: value })}
+              />
+            </div>
+            {error && (
+              <Notice tone="failed" className="mt-3">
+                Couldn't start the run: {error}
+              </Notice>
+            )}
+            <div className="mt-4 flex items-center justify-end gap-3">
+              <span className="text-caption text-fg-tertiary">
+                <Kbd>{modKey}</Kbd> <Kbd>Enter</Kbd>
+              </span>
+              <LoadingButton variant="primary" loading={starting} disabled={blocked} onClick={() => void start()}>
+                <PlayIcon aria-hidden />
+                Start run
+              </LoadingButton>
+            </div>
+          </PopoverContent>
+        </Popover>
+        {runId && <Started runId={runId} compact={size === 'sm'} />}
+      </div>
+      {error && !open && <Notice tone="failed">{error}</Notice>}
+    </div>
+  );
+}

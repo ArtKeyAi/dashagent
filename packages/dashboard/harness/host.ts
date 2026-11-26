@@ -1,16 +1,17 @@
 import { FrameMessage, isSdkMethod, PROTOCOL_VERSION, type HelloMessage } from '../src/protocol';
-import { createFakeHost } from './fake-host';
+import { createFakeHost, type SheetRequest } from './fake-host';
 import type { ScenarioName } from './scenarios';
 
 /**
  * The harness's host page: what the app's renderer does for a mounted dashboard, against the fake host. It hands the
  * frame a port on load, answers its calls, forwards events, and logs keys and errors in its bar.
- * Query: `?data=demo|worst|empty|one`, `?app=template|tailored`, `?bare=1` (no bar, for screenshots), `?sandbox=1`.
+ * Query: `?data=demo|worst|empty|one`, `?app=template|tailored|seo`, `?bare=1` (no bar, for screenshots), `?sandbox=1`.
+ * `approvals.show` opens a stand-in for the app's approval sheet, whose buttons decide as the host.
  */
 
 const query = new URLSearchParams(location.search);
 const data = (['demo', 'worst', 'empty', 'one'].includes(query.get('data') ?? '') ? query.get('data') : 'demo') as ScenarioName;
-const app = query.get('app') === 'tailored' ? 'tailored' : 'template';
+const app = query.get('app') === 'tailored' ? 'tailored' : query.get('app') === 'seo' ? 'seo' : 'template';
 const frame = document.getElementById('frame') as HTMLIFrameElement;
 const logLine = document.getElementById('log')!;
 
@@ -27,7 +28,27 @@ const log = (line: string, failed = false) => {
 
 let port: MessagePort | null = null;
 const send = (message: unknown) => port?.postMessage(message);
-const host = createFakeHost(data, (event) => send({ type: 'event', event }), log);
+const sheet = document.getElementById('sheet') as HTMLDialogElement;
+let sheetRequest: SheetRequest | null = null;
+const showSheet = (request: SheetRequest) => {
+  sheetRequest = request;
+  document.getElementById('sheet-title')!.textContent = request.gate.spec.label ?? `Approve “${request.gate.stepId}”`;
+  document.getElementById('sheet-detail')!.textContent = `Run ${request.run.number} waits for a ${request.gate.spec.kind} approval. Only a click here decides it.`;
+  if (!sheet.open) sheet.showModal();
+};
+const host = createFakeHost(data, (event) => send({ type: 'event', event }), log, showSheet);
+const decideInSheet = (decision: 'approve' | 'reject') => {
+  if (!sheetRequest) return;
+  try {
+    host.decideAsHost(sheetRequest.run.id, sheetRequest.gate.stepId, decision);
+    log(decision === 'approve' ? 'Approved in the app' : 'Rejected in the app');
+  } catch (error) {
+    log(error instanceof Error ? error.message : String(error), true);
+  }
+  sheet.close();
+};
+document.getElementById('sheet-approve')!.addEventListener('click', () => decideInSheet('approve'));
+document.getElementById('sheet-reject')!.addEventListener('click', () => decideInSheet('reject'));
 
 frame.addEventListener('load', () => {
   port?.close();

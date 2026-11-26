@@ -1,12 +1,17 @@
 import type {
+  CollectionInfo,
   DashboardFile,
   DashboardPipeline,
   EditJob,
   PipelineChange,
   PipelineParameters,
+  RecordHistoryEntry,
+  RecordRow,
+  RecordWhere,
   RunId,
   RunInfo,
   StepEstimate,
+  WorkflowInfo,
 } from '@dashagent/types';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_RUNS, type Dashboard } from './dashboard';
@@ -44,10 +49,27 @@ function useSnapshot() {
   return useSyncExternalStore(dashboard.subscribe, dashboard.snapshot);
 }
 
-/** The pipeline: name, steps, inputs, parameter fields, key names and scripts. */
-export function usePipeline(): Resource<DashboardPipeline> {
+/** The pipeline as `usePipeline` gives it: the M5b lists are always there (empty when the pipeline has none). */
+export type PipelineInfo = DashboardPipeline & {
+  workflows: WorkflowInfo[];
+  agents: Array<{ name: string; description: string | null }>;
+  collections: CollectionInfo[];
+};
+
+/**
+ * The pipeline: name, steps, inputs, parameter fields, key names and scripts, plus its workflows (`default` first),
+ * the subagents a task may use and its record collections with their row counts.
+ */
+export function usePipeline(): Resource<PipelineInfo> {
   const { call } = useDashboard();
-  return useResource('pipeline', () => call('pipeline.get', {}), ['pipeline']);
+  return useResource(
+    'pipeline',
+    async (): Promise<PipelineInfo> => {
+      const pipeline = await call('pipeline.get', {});
+      return { ...pipeline, workflows: pipeline.workflows ?? [], agents: pipeline.agents ?? [], collections: pipeline.collections ?? [] };
+    },
+    ['pipeline'],
+  );
 }
 
 /**
@@ -124,6 +146,60 @@ export function useJsonFile<T = unknown>(path: string | null): Resource<T> {
     }
   }, [file.data, path]);
   return { data: parsed.data, error: file.error ?? parsed.error, loading: file.loading, refresh: file.refresh };
+}
+
+export interface CollectionOptions {
+  /** Only rows whose fields equal these values, such as `{ status: 'live' }`. */
+  where?: RecordWhere;
+  /** Rows per page, 1 to 1,000. Default 100. */
+  limit?: number;
+  /** The last row id of the previous page (its `next`), for the page after it. */
+  cursor?: string;
+}
+
+export interface CollectionPage extends Resource<RecordRow[]> {
+  /** Rows that match, across every page. */
+  total: number | undefined;
+  /** The cursor of the next page, or null on the last one. */
+  next: string | null;
+}
+
+/**
+ * A record collection's rows, newest change first, kept current as steps, scripts, agents or the dashboard change
+ * them. `data` is the rows (`row.id`, `row.fields`, `row.updatedAt`, `row.by`); `total` and `next` sit beside it.
+ * Null reads nothing.
+ */
+export function useCollection(name: string | null, { where, limit = 100, cursor }: CollectionOptions = {}): CollectionPage {
+  const { call } = useDashboard();
+  const page = useResource(
+    name ? `records:${name}:${JSON.stringify([where ?? null, limit, cursor ?? null])}` : null,
+    () => call('records.list', { collection: name!, limit, ...(where ? { where } : {}), ...(cursor ? { cursor } : {}) }),
+    name ? [`records:${name}`] : [],
+  );
+  return { ...page, data: page.data?.rows, total: page.data?.total, next: page.data?.next ?? null };
+}
+
+/**
+ * A collection's changes, oldest first: each says which fields changed from what to what, when and by whom (a step,
+ * a script, the dashboard…, with its run). Narrow it to one row (`id`) or one field (`field`). Live. Null reads nothing.
+ */
+export function useRecordHistory(
+  name: string | null,
+  { id, field, since, limit }: { id?: string; field?: string; since?: number; limit?: number } = {},
+): Resource<RecordHistoryEntry[]> {
+  const { call } = useDashboard();
+  return useResource(
+    name ? `records-history:${name}:${JSON.stringify([id ?? null, field ?? null, since ?? null, limit ?? null])}` : null,
+    () =>
+      call('records.history', {
+        collection: name!,
+        ...(id !== undefined ? { id } : {}),
+        ...(field !== undefined ? { field } : {}),
+        ...(since !== undefined ? { since } : {}),
+        ...(limit !== undefined ? { limit } : {}),
+      }),
+    name ? [`records:${name}`] : [],
+  );
 }
 
 /** The parameter fields and their saved values (from `preferences.md`). */

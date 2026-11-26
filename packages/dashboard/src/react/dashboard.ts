@@ -111,6 +111,11 @@ export function createDashboard(connection: Connection) {
         job = event.job;
         emit();
         return;
+      case 'records':
+        // The collection's rows and history, and the pipeline for its row counts.
+        store.invalidate(`records:${event.collection}`);
+        store.invalidate('pipeline');
+        return;
     }
   };
   const stop = connection.onEvent(onEvent);

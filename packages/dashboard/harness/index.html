@@ -75,6 +75,40 @@
       body.bare header {
         display: none;
       }
+      dialog {
+        width: min(420px, calc(100vw - 32px));
+        padding: 24px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--bg);
+        color: var(--fg);
+        box-shadow: 0 16px 48px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06);
+      }
+      dialog::backdrop {
+        background: rgb(0 0 0 / 0.4);
+      }
+      dialog h2 {
+        margin: 0;
+        font-size: 16px;
+        line-height: 24px;
+        font-weight: 600;
+      }
+      dialog p {
+        margin: 4px 0 0;
+        color: var(--muted);
+      }
+      dialog menu {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin: 24px 0 0;
+        padding: 0;
+      }
+      #sheet-approve {
+        background: var(--fg);
+        color: var(--bg);
+        border-color: var(--fg);
+      }
     </style>
   </head>
   <body>
@@ -89,6 +123,7 @@
       <select id="app" aria-label="Dashboard">
         <option value="template">Template</option>
         <option value="tailored">Tailored (with Backlinks)</option>
+        <option value="seo">SEO studio (examples/seo)</option>
       </select>
       <button id="coordinator" type="button">Coordinator run</button>
       <button id="reload" type="button">Reload frame</button>
@@ -97,6 +132,15 @@
     <!-- Talks over a MessageChannel like the app's frame. `?sandbox=1` also sandboxes it like the app (scripts only, an
          opaque origin, no storage); some embedded browsers refuse to load a sandboxed frame from localhost. -->
     <iframe id="frame" title="Dashboard"></iframe>
+    <!-- A stand-in for the app's approval sheet (approvals.show): only its click decides an always-ask gate. -->
+    <dialog id="sheet" aria-labelledby="sheet-title">
+      <h2 id="sheet-title"></h2>
+      <p id="sheet-detail"></p>
+      <menu>
+        <button id="sheet-reject" type="button">Reject</button>
+        <button id="sheet-approve" type="button">Approve</button>
+      </menu>
+    </dialog>
     <script type="module" src="./host.ts"></script>
   </body>
 </html>

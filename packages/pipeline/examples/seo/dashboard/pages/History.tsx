@@ -1,0 +1,29 @@
+import { Feedback, Grid, History, MessageThread, Page, Section, useRun } from '@dashagent/dashboard';
+import { useState } from 'react';
+
+/** Every run, task and script, with its result, cost and feedback; a task's messages beside it. */
+export function HistoryPage() {
+  const [selected, setSelected] = useState<string | null>(null);
+  const run = useRun(selected).data;
+  return (
+    <Page title="History" description="Every workflow run, task and script: who started it, what it cost, and what it changed.">
+      <Grid columns="aside-main" gap={8}>
+        <History onSelect={(chosen) => setSelected(chosen.id)} selectedId={selected} />
+        {run ? (
+          <div className="flex min-w-0 flex-col gap-8">
+            <Section title="Feedback">
+              <Feedback runId={run.id} />
+            </Section>
+            {(run.messages?.length ?? 0) > 0 && (
+              <Section title="Messages">
+                <MessageThread runId={run.id} />
+              </Section>
+            )}
+          </div>
+        ) : (
+          <p className="text-body text-fg-secondary">Pick a run to see its messages and leave feedback.</p>
+        )}
+      </Grid>
+    </Page>
+  );
+}

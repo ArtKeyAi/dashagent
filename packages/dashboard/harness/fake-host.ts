@@ -1,6 +1,15 @@
-import type { AgentEvent, DashboardFrameEvent, EditJob, PipelineChange, RunInfo, RunStep, StepEstimate } from '@dashagent/types';
+import type { AgentEvent, DashboardFrameEvent, EditJob, GateState, PipelineChange, RecordAuthor, RunInfo, RunStep, StepEstimate, StepInfo } from '@dashagent/types';
 import type { SdkMethod, SdkParams, SdkResult } from '../src/protocol';
+import { applyChange, collectionInfo, serp, type CollectionStore } from './records';
 import { fileList, run, scenario, step, usage, type ScenarioName } from './scenarios';
+
+const ALWAYS_ASK = ['money', 'publish', 'send', 'delete'];
+
+/** The gate the app's approval sheet shows (`approvals.show`), with the run it's in. */
+export interface SheetRequest {
+  run: RunInfo;
+  gate: GateState;
+}
 
 type Handlers = { [M in SdkMethod]: (params: SdkParams<M>) => SdkResult<M> | Promise<SdkResult<M>> };
 
@@ -8,7 +17,13 @@ type Handlers = { [M in SdkMethod]: (params: SdkParams<M>) => SdkResult<M> | Pro
  * A fake orchestrator for the harness: answers every SDK call from the scenario's data and plays runs, tasks,
  * scripts, chat turns and parameter jobs with events, like the real one would.
  */
-export function createFakeHost(name: ScenarioName, emit: (event: DashboardFrameEvent) => void, log: (line: string) => void) {
+export function createFakeHost(
+  name: ScenarioName,
+  emit: (event: DashboardFrameEvent) => void,
+  log: (line: string) => void,
+  /** The host opens its approval sheet on a gate (the renderer does it in the app). */
+  showSheet: (request: SheetRequest) => void = () => {},
+) {
   const data = scenario(name);
   let job: EditJob | null = null;
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -46,9 +61,35 @@ export function createFakeHost(name: ScenarioName, emit: (event: DashboardFrameE
 
   const nextNumber = () => Math.max(0, ...data.runs.map((r) => r.number)) + 1;
 
+  const collection = (name: string): CollectionStore => {
+    const found = data.collections.find((item) => item.info.name === name);
+    if (!found) throw new Error(`This pipeline has no collection "${name}".`);
+    return found;
+  };
+
+  /** A change to a collection, as a step, a script or the dashboard makes it; the frame hears `records`. */
+  const change = (name: string, op: 'upsert' | 'delete', id: string, fields: Record<string, string | number | boolean | null>, by: RecordAuthor) => {
+    const row = applyChange(collection(name), op, id, fields, Date.now(), by);
+    emit({ type: 'records', collection: name });
+    return row;
+  };
+
+  const stepsOf = (workflow: string | null | undefined): StepInfo[] => data.pipeline.workflows?.find((w) => w.id === (workflow ?? 'default'))?.steps ?? data.pipeline.steps;
+
+  /** What a workflow's script step does to the records when it ends. */
+  const effects = (r: RunInfo, stepId: string) => {
+    const author: RecordAuthor = { kind: 'script', runId: r.id, stepId };
+    if (stepId === 'send' && typeof r.inputs.url === 'string') change('backlinks', 'upsert', r.inputs.url, { url: r.inputs.url, status: 'pitched' }, author);
+    if (stepId === 'rank-check') {
+      const day = Number(r.inputs.day ?? 1);
+      for (const { keyword, ranks } of serp) change('rankings', 'upsert', keyword, { keyword, rank: ranks[(day - 1) % ranks.length]! + Math.floor((day - 1) / ranks.length), day }, author);
+    }
+    if (stepId === 'publish' && typeof r.inputs.slug === 'string') change('posts', 'upsert', r.inputs.slug, { slug: r.inputs.slug, status: 'published', url: `http://127.0.0.1:47800/publish/${r.number}` }, author);
+  };
+
   /** Plays a pipeline run: each step works with a few tool lines, then the gated step waits for you. */
   const play = (r: RunInfo, index: number) => {
-    const info = data.pipeline.steps[index];
+    const info = stepsOf(r.workflow)[index];
     if (!info) {
       const outputs = ['out/post.md', 'out/cover.svg'].map((path) => ({ path, change: 'modified' as const, declared: true, exists: true }));
       const done = put({ ...find(r.id), status: 'completed', endedAt: Date.now(), canUndo: true, outputs });
@@ -65,10 +106,11 @@ export function createFakeHost(name: ScenarioName, emit: (event: DashboardFrameE
     put({ ...setStep(current, info.id, { status: 'running', startedAt }), status: 'running' });
     const lines = ['Reading the brief', `Searching for “${String(current.inputs.topic ?? 'the topic')}”`, 'Writing out/post.md'];
     lines.forEach((line, i) => later(700 * i + 200, () => tool(r.id, info.id, line)));
-    later(2600, () => {
+    later(info.script ? 900 : 2600, () => {
       turnEnd(r.id, info.id);
       const now = Date.now();
-      put(setStep(find(r.id), info.id, { status: 'done', endedAt: now, summary: `${info.title}: done.`, usage: usage(now - startedAt, 0.012, 4000) }));
+      effects(find(r.id), info.id);
+      put(setStep(find(r.id), info.id, { status: 'done', endedAt: now, summary: `${info.title}: done.`, usage: usage(now - startedAt, info.script ? null : 0.012, info.script ? 0 : 4000) }));
       play(r, index + 1);
     });
   };
@@ -97,19 +139,68 @@ export function createFakeHost(name: ScenarioName, emit: (event: DashboardFrameE
     return created;
   };
 
+  /** Decides a gate: the dashboard (approval gates only) or the app's sheet. */
+  const decideGate = (runId: string, stepId: string, decision: 'approve' | 'reject', comment: string | undefined, byDashboard: boolean): RunInfo => {
+    const current = find(runId);
+    const gates = current.gates.map((g) => (g.stepId === stepId ? { ...g, state: decision === 'approve' ? ('approved' as const) : ('rejected' as const), comment: comment ?? null, decidedAt: Date.now(), byDashboard } : g));
+    if (decision === 'reject') {
+      const title = current.steps.find((s) => s.id === stepId)?.title ?? stepId;
+      return put({ ...setStep({ ...current, gates }, stepId, { status: 'stopped' }), status: 'stopped', endedAt: Date.now(), error: `Rejected at “${title}”${comment ? `: ${comment}` : ''}` });
+    }
+    const approved = put({ ...current, gates, status: 'running' });
+    const index = stepsOf(current.workflow).findIndex((info) => info.id === stepId);
+    later(150, () => {
+      const startedAt = Date.now();
+      put(setStep(find(runId), stepId, { status: 'running', startedAt }));
+      later(300, () => tool(runId, stepId, 'Talking to the fake sink'));
+      later(1600, () => {
+        turnEnd(runId, stepId);
+        effects(find(runId), stepId);
+        put(setStep(find(runId), stepId, { status: 'done', endedAt: Date.now(), summary: 'Done.', usage: usage(Date.now() - startedAt, 0.008) }));
+        play(approved, index + 1);
+      });
+    });
+    return approved;
+  };
+
   const handlers: Handlers = {
-    'pipeline.get': () => data.pipeline,
+    'pipeline.get': () => ({ ...data.pipeline, collections: data.collections.map(collectionInfo) }),
     'runs.list': ({ limit }) => data.runs.slice(0, limit ?? 50),
     'runs.get': ({ runId }) => find(runId),
-    'runs.start': ({ inputs }) => {
-      if (data.runs.some((r) => r.kind === 'pipeline' && (r.status === 'running' || r.status === 'waiting'))) throw new Error('A run of this pipeline is still going.');
+    // Runs may overlap (M5b D12).
+    'runs.start': ({ inputs, workflow, record }) => {
       const created = put(
-        run({ number: nextNumber(), status: 'running', startedAt: Date.now(), inputs, steps: data.pipeline.steps.map((info) => step(info)) }),
+        run({
+          number: nextNumber(),
+          status: 'running',
+          startedAt: Date.now(),
+          inputs,
+          workflow: workflow ?? 'default',
+          record: record ?? null,
+          startedBy: 'dashboard',
+          steps: stepsOf(workflow).map((info) => step(info)),
+        }),
       );
       later(150, () => play(created, 0));
       return created;
     },
-    'runs.task': ({ title }) => oneStep('task', title, 'Added 5 topics to data/topics.json.'),
+    'runs.task': ({ title, prompt, agents, maxTurns }) => {
+      const created = oneStep('task', title, agents ? `Done with ${agents.length} subagents.` : 'Added 5 topics to data/topics.json.');
+      if (!agents || agents.length === 0) return created;
+      // A task with subagents: the orchestrator hands each one work by message, and they answer.
+      const task = { title, instruction: prompt, agents, tier: null, maxTurns: maxTurns ?? 20 };
+      const withTask = put({ ...find(created.id), task, messages: [], messageCount: 0, agentsUsed: [], turns: { used: 0, limit: task.maxTurns } });
+      agents.slice(0, 3).forEach((agent, i) => {
+        const message = (from: string, to: string, text: string) => {
+          const current = find(withTask.id);
+          const messages = [...(current.messages ?? []), { from, to, text, at: Date.now(), stepId: `${agent}-1` }];
+          put({ ...current, messages, messageCount: messages.length, agentsUsed: [...new Set([...(current.agentsUsed ?? []), agent])], turns: { used: Math.ceil(messages.length / 2), limit: task.maxTurns } });
+        };
+        later(500 + i * 900, () => message('orchestrator', agent, `Your part of “${title}”: do what you do best, then report back in one line.`));
+        later(900 + i * 900, () => message(agent, 'orchestrator', `${agent}: done.`));
+      });
+      return withTask;
+    },
     'runs.script': ({ path }) => {
       if (!data.pipeline.scripts.includes(path)) throw new Error(`${path} isn't a script of this pipeline.`);
       return oneStep('script', path, 'Checked 221 backlinks: 219 live, 2 lost.', () => {
@@ -127,30 +218,24 @@ export function createFakeHost(name: ScenarioName, emit: (event: DashboardFrameE
     'runs.resume': ({ runId }) => {
       const current = find(runId);
       const resumed = put({ ...current, status: 'running', canResume: false, error: null, endedAt: null });
-      const from = Math.max(0, data.pipeline.steps.findIndex((info) => current.steps.find((s) => s.id === info.id)?.status !== 'done'));
+      const from = Math.max(0, stepsOf(current.workflow).findIndex((info) => current.steps.find((s) => s.id === info.id)?.status !== 'done'));
       later(150, () => play(resumed, from));
       return resumed;
     },
     'runs.decide': ({ runId, stepId, decision, comment }) => {
+      const pending = find(runId).gates.find((g) => g.stepId === stepId && g.state === 'pending');
+      if (!pending) throw new Error("runs.decide: that step isn't waiting for approval.");
+      // As the orchestrator does (M5b D11): a dashboard can't decide an always-ask gate.
+      if (ALWAYS_ASK.includes(pending.spec.kind)) throw new Error(`runs.decide: a ${pending.spec.kind} gate can't be decided from a dashboard. Approve this in the app's approval sheet.`);
+      return decideGate(runId, stepId, decision, comment, true);
+    },
+    'approvals.show': ({ runId, stepId }) => {
       const current = find(runId);
-      const gates = current.gates.map((g) => (g.stepId === stepId ? { ...g, state: decision === 'approve' ? ('approved' as const) : ('rejected' as const), comment: comment ?? null, decidedAt: Date.now(), byDashboard: true } : g));
-      if (decision === 'reject') {
-        const title = current.steps.find((s) => s.id === stepId)?.title ?? stepId;
-        return put({ ...setStep({ ...current, gates }, stepId, { status: 'stopped' }), status: 'stopped', endedAt: Date.now(), error: `Rejected at “${title}”${comment ? `: ${comment}` : ''}` });
-      }
-      const approved = put({ ...current, gates, status: 'running' });
-      const index = data.pipeline.steps.findIndex((info) => info.id === stepId);
-      later(150, () => {
-        const startedAt = Date.now();
-        put(setStep(find(runId), stepId, { status: 'running', startedAt }));
-        later(300, () => tool(runId, stepId, 'Publishing to the blog'));
-        later(1600, () => {
-          turnEnd(runId, stepId);
-          put(setStep(find(runId), stepId, { status: 'done', endedAt: Date.now(), summary: 'Published.', usage: usage(Date.now() - startedAt, 0.008) }));
-          play(approved, index + 1);
-        });
-      });
-      return approved;
+      const gate = current.gates.find((g) => g.stepId === stepId && g.state === 'pending');
+      if (!gate) throw new Error("approvals.show: that step isn't waiting for approval.");
+      showSheet({ run: current, gate });
+      log(`The app's approval sheet opened on “${gate.spec.label ?? stepId}”`);
+      return {};
     },
     'runs.answer': ({ runId, requestId }) => {
       const current = find(runId);
@@ -257,26 +342,46 @@ export function createFakeHost(name: ScenarioName, emit: (event: DashboardFrameE
       });
       return {};
     },
-    // M5b calls: placeholders until the harness gets record data (M5b task 6).
-    'approvals.show': () => ({}),
-    'records.collections': () => [],
-    'records.list': () => ({ rows: [], next: null, total: 0 }),
-    'records.get': ({ id }) => {
-      throw new Error(`There is no row ${id}.`);
+    'records.collections': () => data.collections.map(collectionInfo),
+    'records.list': ({ collection: name, where, limit, cursor }) => {
+      const matching = collection(name)
+        .rows.filter((row) => Object.entries(where ?? {}).every(([key, value]) => (row.fields[key] ?? null) === value))
+        .sort((x, y) => y.updatedAt - x.updatedAt || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+      const from = cursor ? matching.findIndex((row) => row.id === cursor) + 1 : 0;
+      const rows = matching.slice(from, from + (limit ?? 100));
+      const next = from + rows.length < matching.length ? (rows.at(-1)?.id ?? null) : null;
+      return { rows, next, total: matching.length };
     },
-    'records.upsert': ({ id, fields }) => ({
-      id: id ?? `r${Date.now()}`,
-      fields,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      by: { kind: 'dashboard', runId: null, stepId: null },
-    }),
-    'records.delete': () => ({}),
-    'records.history': () => [],
+    'records.get': ({ collection: name, id }) => {
+      const row = collection(name).rows.find((item) => item.id === id);
+      if (!row) throw new Error(`There is no row ${id}.`);
+      return row;
+    },
+    'records.upsert': ({ collection: name, id, fields }) => {
+      const store = collection(name);
+      const key = store.info.key ? fields[store.info.key] : undefined;
+      const rowId = id ?? (key !== undefined && key !== null ? String(key) : `r${Date.now().toString(36)}`);
+      return change(name, 'upsert', rowId, fields, { kind: 'dashboard', runId: null, stepId: null })!;
+    },
+    'records.delete': ({ collection: name, id }) => {
+      change(name, 'delete', id, {}, { kind: 'dashboard', runId: null, stepId: null });
+      return {};
+    },
+    'records.history': ({ collection: name, id, field, since, limit }) => {
+      const picked = collection(name).history.flatMap((entry) => {
+        if ((id !== undefined && entry.id !== id) || (since !== undefined && entry.at < since)) return [];
+        if (field === undefined) return [entry];
+        const changes = entry.changes.filter((item) => item.field === field);
+        return changes.length > 0 ? [{ ...entry, changes }] : [];
+      });
+      return limit === undefined ? picked : picked.slice(-limit);
+    },
   };
 
   return {
     job: () => job,
+    /** The click in the app's approval sheet. */
+    decideAsHost: (runId: string, stepId: string, decision: 'approve' | 'reject') => decideGate(runId, stepId, decision, undefined, false),
     async handle(method: SdkMethod, params: unknown): Promise<unknown> {
       // Answered on a later task, like the real round trip (not a timer: a hidden harness tab throttles timers).
       await new Promise((resolve) => queueMicrotask(() => resolve(null)));

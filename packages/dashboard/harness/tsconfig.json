@@ -1,4 +1,13 @@
 {
   "extends": "../tsconfig.json",
-  "include": ["."]
+  "compilerOptions": {
+    // The SEO example's dashboard (`?app=seo`) and the hostile fixture's are type-checked here too: they live outside this
+    // package's sources, so their imports resolve to its SDK and React types, as the app's dashboard build gives them.
+    "paths": {
+      "@dashagent/dashboard": ["../src/index.ts"],
+      "react": ["../node_modules/@types/react/index.d.ts"],
+      "react/jsx-runtime": ["../node_modules/@types/react/jsx-runtime.d.ts"]
+    }
+  },
+  "include": [".", "../fixtures/hostile/dashboard"]
 }

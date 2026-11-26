@@ -57,6 +57,7 @@ export function Table<T>({
   onRowClick,
   selectedKey,
   caption,
+  minWidth,
   className,
 }: {
   rows: readonly T[] | undefined;
@@ -70,6 +71,8 @@ export function Table<T>({
   selectedKey?: string | null;
   /** Names the table for screen readers. */
   caption?: string;
+  /** Below this width (px) the table scrolls sideways instead of squeezing its columns. */
+  minWidth?: number;
   className?: string;
 }) {
   const [sort, setSort] = useState<Sort | null>(initialSort ?? null);
@@ -92,7 +95,7 @@ export function Table<T>({
 
   return (
     <div className={cn('min-w-0 overflow-x-auto', className)}>
-      <table className="w-full border-collapse text-left text-body">
+      <table className="w-full border-collapse text-left text-body" style={minWidth ? { minWidth } : undefined}>
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>
           <tr className="border-b border-border">

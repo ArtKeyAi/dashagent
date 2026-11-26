@@ -3,6 +3,7 @@ export {
   useApprovals,
   useChanges,
   useChat,
+  useCollection,
   useDashboard,
   useEstimate,
   useFile,
@@ -12,9 +13,13 @@ export {
   useNow,
   useParameters,
   usePipeline,
+  useRecordHistory,
   useRun,
   useRuns,
+  type CollectionOptions,
+  type CollectionPage,
   type LiveRun,
+  type PipelineInfo,
   type Resource,
 } from './hooks';
 export { approvalsOf, COORDINATOR, isActive, sortRuns, stepTitle, type Approval, type ChatState } from './live';
