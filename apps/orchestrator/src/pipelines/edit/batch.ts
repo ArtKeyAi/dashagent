@@ -5,6 +5,17 @@
 
 export const DASHBOARD_WRITE_DELAY_MS = 60_000;
 
+/** Every batch made, so a run can flush a pipeline's pending writes before its checkpoint (`flushPendingWrites`). */
+const batches = new Set<{ flush(pipelineId: string): Promise<void> }>();
+
+/**
+ * Commits a pipeline's pending dashboard writes as their own "Dashboard edits" change now. A run calls it before its
+ * "Changes before run N" checkpoint, so those writes keep an undo of their own instead of joining the run's commit.
+ */
+export async function flushPendingWrites(pipelineId: string): Promise<void> {
+  await Promise.all([...batches].map((batch) => batch.flush(pipelineId)));
+}
+
 export function createWriteBatch(commit: (pipelineId: string, paths: string[]) => Promise<void>, delayMs = DASHBOARD_WRITE_DELAY_MS) {
   const pending = new Map<string, { paths: Set<string>; timer: ReturnType<typeof setTimeout> | null }>();
 
@@ -20,7 +31,7 @@ export function createWriteBatch(commit: (pipelineId: string, paths: string[]) =
     }
   }
 
-  return {
+  const writeBatch = {
     add(pipelineId: string, path: string): void {
       const batch = pending.get(pipelineId) ?? { paths: new Set<string>(), timer: null };
       batch.paths.add(path);
@@ -34,4 +45,6 @@ export function createWriteBatch(commit: (pipelineId: string, paths: string[]) =
       await Promise.all([...pending.keys()].map(flush));
     },
   };
+  batches.add(writeBatch);
+  return writeBatch;
 }

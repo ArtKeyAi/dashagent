@@ -280,6 +280,19 @@ describe("a dashboard's file writes", () => {
   }, 60_000);
 });
 
+describe("a dashboard's file writes before a run", () => {
+  it('become their own change before the run starts, instead of joining its commit', async () => {
+    const { service, call, pipeline, folder, changes } = await open();
+    write(folder, 'scripts/hello.mjs', "console.log('RESULT: hello')\n");
+    await call('dashboards.call', { pipelineId: pipeline.id, method: 'files.write', params: { path: 'data/a.json', text: '[1]' } });
+    await call('runs.script', { pipelineId: pipeline.id, path: 'scripts/hello.mjs' });
+
+    const recorded = await waitFor(changes, (list) => list.length > 0);
+    expect(recorded[0]).toMatchObject({ kind: 'dashboardFiles', by: 'dashboard', files: [{ path: 'data/a.json', change: 'added' }] });
+    await service.closeAll();
+  }, 60_000);
+});
+
 describe('files and agents for the editor', () => {
   it('lists files with why some are read only, and shows an agent with the workflows using it', async () => {
     const { service, call, pipeline, folder } = await open();

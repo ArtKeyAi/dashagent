@@ -25,6 +25,7 @@ import { checkpointsOf, detectionOf, problemText, runIsActive, type Live, type R
 import { createLocks } from './locks';
 import { launch } from './loop';
 import { scriptCommand, scriptEnv, scriptFile } from './script';
+import { flushPendingWrites } from '../pipelines/edit/batch';
 import { learningWaits } from './learning-wait';
 import { createRunView } from './view';
 
@@ -208,6 +209,8 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
         previous.checkpoints.run = await checkpoints.checkpoint(`Run ${previous.number}`);
         saveRun(dataDir, previous);
       }
+      // A dashboard's pending file writes become their own change first, with their own undo (M6).
+      await flushPendingWrites(record.pipelineId);
       await checkpoints.checkpoint(`Changes before run ${record.number}`);
       record.checkpoints.before = await checkpoints.head();
       changed(record);
