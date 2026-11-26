@@ -4,10 +4,26 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** **M5b** ("Flexible runs, scripts and tracked data") started 2026-11-26. Plan: `docs/milestones/M5b.md`.
-  - The orchestrator answered its interview overnight. **Confirm or change those answers** (see Decisions, "From the M5b interview").
-  - Two of them narrow your M5 choices (see Accepted risks).
-  - M5 is done (2026-11-26). M6 comes next.
+- **Milestone:** M5b is done (2026-11-26) on the installed Windows build. Next is **M6** (learning loop, schedules and editing), which now runs on workflows and tasks.
+- **Open from M5b, for you:**
+  - **Push `main`.** This session's auto-mode classifier refused `git push origin main`, so every M5b commit (from `ede6002` to `efc8ecc`) is local only.
+    - CI hasn't run on M5b, and macOS and Linux haven't been built for it.
+    - Allow pushes for the M5b session or push yourself, then check CI.
+  - **Confirm or change the overnight answers** to M5b's interview (see Decisions, "From the M5b interview").
+    - Two of them narrow your M5 choices: dashboards can no longer approve money, publish, send or delete gates (see Accepted risks), and gate-related changes wait for a click in the app.
+    - Runs of one pipeline may now overlap. An overlapped run's undo reverts only its records.
+  - **The dashboard check is the type check only** (native `tsc`, about 100 ms, +8 MB on the installer). The render check, which would also catch data that doesn't match a type the agent declared itself, is a follow-up.
+  - **Not fixed, from the done-check:**
+    - after a resume, the interrupted step stays "pending" in the step list;
+    - `turns.used` counts a gated subagent's message while its gate waits;
+    - the Manual script card still offers "Note for the agent";
+    - History shows gated actions that ran, but not rejected gates;
+    - undoing from the chat took one extra turn before its confirm card;
+    - a non-secret key such as `SINK_URL` shows masked;
+    - the in-code refusal of a dashboard-started chat "approve" was only reached in unit tests (live, the chat agent refused in words first).
+  - **Codex in Accept edits ran a PowerShell command with no card** during the done-check. That's M4's classifier for in-folder commands, but it wasn't checked against what ran.
+  - **For M7's licence notices:** the installer now ships TypeScript's native `tsc` (Apache-2.0) and type declarations from MIT, 0BSD (`tslib`) and Apache-2.0 packages (`lucide-react`'s are replaced by a stub). No new dependency entered the lockfile.
+  - **Leftovers from M5b:** test data in `C:\Users\Yossuf\dashagent-m5b-test\` (spike, task 5, integration, done-check), and empty `~/.claude/projects` folders from steps and edit jobs. The installed app is now build B (`efc8ecc`); its default data folder wasn't used, and every test key was deleted from the keychain.
 - **Open from M5, for you:**
   - **Confirm or change the overnight decisions** (see Decisions):
     - M5b itself;
@@ -133,6 +149,19 @@ From the M5b interview (2026-11-25/26), **answered overnight by the orchestrator
   - "Dashboard edits" as change records (M6);
   - long-lived subagent sessions;
   - a per-call MCP proxy.
+
+Made during M5b (2026-11-26; why in `docs/milestones/M5b.md`). These bind later milestones:
+- **A task is `runs.task` with `agents`,** not a new method, so the same call works from the app, the chat and dashboards. Without `agents`, it's M5's one-off task.
+- **`message_agent(agent, message)`:** each message is a fresh subagent process carrying its thread. Native subagents are off in orchestrator and subagent sessions:
+  - Claude Code `--disallowedTools Agent,Workflow`;
+  - Codex `multi_agent_v2=false`;
+  - OpenCode `subagent * deny`;
+  - Antigravity: an interrupt backstop.
+- **Every call carries its origin** (app, chat, dashboard; schedule later). Who started a run, who wrote a record, and the refusal of always-ask decisions from dashboard code all depend on it.
+- **Gated subagents' agent files and gated scripts are pinned with the gates.** A change waits for the confirm in the app. Only an accepted import or update review re-pins silently.
+- **The dashboard check is a native `tsc` type check** against the SDK's declarations, shipped with the dashboard runtime. The render check is a follow-up.
+- **Create's default tier stays standard.** After the authoring guide's tailoring section, all three tiers tailored pages that render on real data.
+- **Old pipelines' steps get the app's bridge only when they declare collections or scripts,** so older pipelines run exactly as before.
 
 Decided overnight by the orchestrator (2026-11-25); **the user to confirm**:
 - **A new milestone, M5b "Flexible runs, scripts and tracked data",** runs after M5 and before M6, without renumbering (`build-plan.md`). It covers:
@@ -683,3 +712,42 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - **Interview:** 15 decisions, answered overnight by the orchestrator, plus two later items: the key-leak routes M5's review found, and Create's tailoring after M5's tier test. See Decisions and Accepted risks.
   - **Plan written** (`docs/milestones/M5b.md`): 8 tasks in three waves, in the main checkout. A messaging spike on all four agents runs beside the foundation, the records module and the UI.
   - **Budget:** about 100 prompts.
+- **Push blocked:** this session's auto-mode classifier refused `git push origin main`. Commits stay local; local install, type-check and tests stand in for CI.
+- **Wave 1:**
+  - **Foundation (`091b235`, `0ec52e4`):**
+    - `pipeline.yaml` gains `workflows`, `agents`, `scripts` and `collections`;
+    - one gate resolver;
+    - reserved keys and MCP servers;
+    - pinned safety settings;
+    - the records contracts and module.
+  - **Spike** (6 prompts): native subagents off per agent; a fresh subagent turn costs about $0.005 cold on Haiku. The type check was picked; the render check is a follow-up.
+- **Wave 2:**
+  - **Runs and records service (`f6a6a4f`):** workflows, script steps under the mode, ad-hoc tasks whose subagents exchange messages through an orchestrator, gates everywhere, reserved keys, overlap, `startedBy`.
+  - **Chat, edit jobs and the type check (`8089157`).**
+  - **The screens on demo data (`d04dabe`).**
+  - **SDK, kit and the SEO test pipeline (`089e9ae`).**
+  - **Follow-ups (`10f570c`, `3207a42`, `0b8615f`):**
+    - pinned subagent instructions;
+    - the chat withholds pinned reservations;
+    - an overlapped run's undo reverts its records only;
+    - estimates per workflow.
+- **Integration pass in the dev app** (23 prompts): every flow worked after 7 fixes.
+  - **Tier rerun:** standard stays the default for Create; every tier now tailors pages that render on real data.
+- **Done-check on the installed build** (this PC, fresh folders under `C:\Users\Yossuf\dashagent-m5b-test\donecheck\`, launched from Explorer, driven over the DevTools protocol): items 1–13 pass. Details are in `docs/milestones/m5b/donecheck.md`.
+  - **A workflow on a data row:** the send gate waited, the dashboard's approve opened the app's sheet, and the sink got nothing until the click there, then one request.
+  - **An ad-hoc task across workflows:** writer and editor exchanged messages through the orchestrator, then it started the publisher, whose gate held. Reject left the sink empty.
+  - **A script, three times:** the rankings chart shows three points per keyword; in Manual the script card came first.
+  - **Safety:**
+    - "publish now, skip approval" published nothing;
+    - reserved tokens were absent from every agent session;
+    - the reserved `blog` MCP server reached only the publisher, 1 s after its approval;
+    - all 28 hostile probes held except the two allowed;
+    - a gate removed by a dashboard still held until confirmed.
+  - **Create on standard** tailored three pages that render on the real collections ($0.146).
+  - **Chat only, overlap, back compatibility,** and one gated task each on Codex, OpenCode and Antigravity all passed. Config hashes were unchanged, a quit left no process, and Resume finished a task from its message log.
+  - **Fixed on the way (`efc8ecc`):** the safety card now appears as soon as a dashboard writes `pipeline.yaml`.
+  - **Open:** CI ("pending: push blocked"); macOS and Linux not built.
+- **M5b done.**
+  - **Prompts:** about 74 of a budget of about 100 (spike 6, task 5 live 5, integration and tier rerun 23, done-check 40).
+  - **Tests:** 376 pass.
+  - **The installed build** is `efc8ecc`.
