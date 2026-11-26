@@ -4,7 +4,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** M5b is done (2026-11-26) on the installed Windows build. Next is **M6** (learning loop, schedules and editing), which now runs on workflows and tasks.
+- **Milestone:** **M6** (learning loop, schedules and editing) is in progress, from 2026-11-26. The plan is in `docs/milestones/M6.md`, and your interview answers are under Decisions. M5b is done (2026-11-26) on the installed Windows build.
 - **Open from M5b, for you:**
   - **Push the rest of `main`.** The orchestrator pushed up to `dc2304d` at your request. The follow-up batch (`7c11cbb` to `8c26dcb`) is local, because this session can't push. CI hasn't reported on M5b yet; check all three systems once it's pushed.
   - **Confirm or change the overnight answers** to M5b's interview (see Decisions, "From the M5b interview"). Your three decisions after the done-check are built (see Decisions, "From the user"):
@@ -75,6 +75,34 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Earlier items still open:** installer metadata, the app icon, signing (M7), the M0 leftovers, and asking Anthropic about the stream-json route.
 
 ## Decisions
+
+From the M6 interview (2026-11-26, answered by you in the question dialog; why and alternatives: `docs/milestones/M6.md`):
+- **Pre-approved schedules: yes, set by you only.**
+  - A "Skip approval" switch on the schedule form, or your own words in a chat turn you typed.
+  - A schedule a dashboard or an agent made can't carry it, and their edit clears it.
+- **Who schedules: you; dashboards and agents propose.** In your words: "they starts on or you get a popup to accept them starting".
+  - **Built as:** a proposal opens a popup in the app (an OS notification when the window is hidden), with Turn on and Decline.
+  - Its runs count as dashboard-started: no reserved keys, and gates wait for your click.
+- **Missed runs: run once on wake.** The latest missed fire runs once; older ones show as missed.
+- **Closing the window never quits:** Dashagent stays in the tray, and Quit is in the tray menu (and Ctrl+Q). **This changes M1's "closing the last window quits".** Start at login is a setting, off by default, and never turned on in tests.
+- **Usage guard: scheduled runs only, until 100%.** A scheduled run goes on until a plan window is used up, then holds until the reset and continues. Runs you start aren't held.
+- **Rules come from your words:**
+  - feedback comments;
+  - the reason you give when you reject a gate or a step card;
+  - "from now on…" in a chat turn you typed.
+
+  They're applied at once with undo, shown before and after.
+- **Consolidation:** on the strong tier when `rules.md` passes 2,000 words ("for now"), plus "Tidy rules" on demand.
+- **Editors: everything, raw files too:** steps, workflows, agents, instructions, the rules list, and raw `pipeline.yaml`, scripts and dashboard files, with version history (before and after, undo of any change that doesn't clash).
+- **Outcomes,** in your words: "in the things that can be monitored like number of views in videos the agents should be auto collecting it for other things there should be a feedback button and also of course can be added from the chat".
+  - **Built as:** measured values live on the item's collection row, kept up to date by a scheduled collecting workflow.
+  - The rest are `outcomes:` fields recorded per run (a button, the chat or a dashboard).
+- **Budget:** about 90 prompts. The test pipeline is M5b's SEO example, plus the M3 sample.
+
+Made in M6's plan and accepted by the orchestrator (2026-11-26). **The user to confirm:**
+- **Schedules use croner (MIT) and our own store in app data, not OpenWorkflow.** OpenWorkflow is a pre-1.0 durable-execution engine that would compete with our file-based runner. The spike confirms croner before it's Final in `stack-decisions.md`.
+- **A pre-approved schedule stops skipping approval when its target changes,** your own edit included, until you switch it back on. Without this, a dashboard could rewrite the workflow and get your pre-approval for something else.
+- **Chat edits to the pipeline end in a review card** (Keep, Discard), as the build plan says. The editor and the dashboard's Edit box apply with undo.
 
 From the user, after M5b's done-check (2026-11-26), relayed by the orchestrator. These replace the overnight answers below where they differ:
 - **You control approval fully.** In your words: "we should control the full approval".
@@ -790,3 +818,7 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - **Live, through the built orchestrator (5 prompts):** your own skip published through linked global keys with no click; a dashboard's "skip approval" still waited; a new task's writer quoted the note on the other run.
   - **Tests:** 393 pass on `8c26dcb`.
   - **Prompts in M5b now:** about 80 of about 100.
+- **M6 started.**
+  - **Interview:** 11 questions, answered by you in the question dialog (see Decisions, "From the M6 interview").
+  - **Plan written** (`docs/milestones/M6.md`): 11 tasks in three waves, in the main checkout. A spike on croner, the tray, notifications, usage readings and the editor libraries runs first, beside the foundation and the UI on demo data.
+  - **Budget:** about 90 prompts.
