@@ -30,6 +30,7 @@ import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { UPSTREAM_REF, UndoConflictError, openCheckpoints } from '../pipelines/checkpoints';
 import type { PipelineInternals } from '../pipelines';
+import { noteAppWrite } from '../pipelines/edit/app-writes';
 import { pinSafety } from '../pipelines/safety';
 import { readSetup, saveSetup } from '../pipelines/setup';
 import type { SourceRecord } from '../pipelines/source';
@@ -447,6 +448,8 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     const plan = await planUpdate(options);
     const applied = await applyUpdate({ ...options, plan, previousGenerated: record.generated });
     const commit = await checkpoints.checkpoint('Update from source');
+    // The update is the app's own write: a chat turn going on now doesn't sweep it into a review (M6).
+    if (commit) noteAppWrite(item.id, (await checkpoints.changedFiles(`${commit}~1`, commit)).map((file) => file.path));
     // The merged folder must still load; if it doesn't, the update is taken back at once.
     const merged = await loadPipeline(item.folder);
     if (!merged.ok) {
@@ -501,6 +504,7 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     if (last.commit) {
       try {
         await checkpoints.undo(last.commit, 'Undo update from source');
+        noteAppWrite(pipelineId, (await checkpoints.changedFiles(`${last.commit}~1`, last.commit)).map((file) => file.path));
       } catch (error) {
         if (error instanceof UndoConflictError) throw new Error(`Can't undo the update: ${error.files.join(', ') || 'some files'} changed since.`);
         throw error;
