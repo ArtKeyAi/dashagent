@@ -1,9 +1,40 @@
-import type { ServiceContext } from '../context';
-import { notBuilt, type HandlerGroup } from '../handlers';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { CATCH_UP_MS, dueFires, fireAction, LATE_MS, MISSED_CAP, skipReason } from '@dashagent/pipeline';
+import { Schedule, type RunInfo, type ScheduleEvent } from '@dashagent/types';
+import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
+import type { HandlerGroup } from '../handlers';
+import { readRuns } from '../runs/files';
+import { SKIP_ONLY_YOU } from '../runs';
+import { readingText, timeText } from '../usage/text';
+import { addSchedule, checkCron, checkTarget, loadTargetPipeline, targetHash } from './create';
+import { cronOf, cronProblem, previewFires, systemZone } from './cron';
+import {
+  findSchedule,
+  readPaused,
+  readSchedules,
+  schedulePipelines,
+  updateSchedule,
+  updateSchedules,
+  withEvent,
+  writePaused,
+  type StoredSchedule,
+} from './store';
 
 /**
- * Schedules (M6 task 3): workflows on a timetable, kept in app data, fired by the orchestrator as `startedBy:
- * schedule`. A skeleton until task 3 lands.
+ * Schedules (M6): workflows on a timetable, kept in app data and fired by the orchestrator as `startedBy: schedule`.
+ *
+ * - **One timer** for the soonest fire, at most 60 s ahead, checked again on start, on wake (`system.resumed`) and on
+ *   any change. It compares wall-clock times, so sleep and clock changes are handled.
+ * - **Missed** (decision 3): a fire more than 2 minutes late runs once, 60 s after start or wake (the latest one); the
+ *   older ones are logged as `missed`, with a count.
+ * - **No pile-up:** while the schedule's last run is still going, waiting or held, its fire is skipped.
+ * - **Who may do what:** you (the app, or a chat turn you typed) make, change, switch on, accept and pre-approve. A
+ *   dashboard (or a chat turn a dashboard started) proposes, pauses any, and removes only a dashboard's proposals. An
+ *   agent in a run proposes through `schedule_propose`.
+ * - **Pre-approval is pinned** to the target's hash: a change pauses it until you switch it on again.
+ * - **Held runs** (the usage guard, `runs/hold.ts`) are continued here at their reset, or every 15 minutes when none
+ *   is known, across a restart too.
  */
 export type ScheduleMethods =
   | 'schedules.list'
@@ -18,19 +49,436 @@ export type ScheduleMethods =
   | 'schedules.preview'
   | 'system.resumed';
 
-export function createScheduleService(_context: ServiceContext): HandlerGroup<ScheduleMethods> & { closeAll(): Promise<void> } {
+/** The delays, as an object so tests can shorten them. */
+export const scheduleTimings = {
+  /** A fire later than this is missed. */
+  lateMs: LATE_MS,
+  /** The latest missed fire runs this long after start or wake. */
+  catchUpMs: CATCH_UP_MS,
+  /** The timer never sleeps longer than this, so a wall-clock jump is noticed within a minute. */
+  maxWaitMs: 60_000,
+  /** A held run with no known reset is tried again this often. */
+  heldRecheckMs: 15 * 60_000,
+  /** A held run still closing its loop when its time comes is tried again this soon. */
+  heldRetryMs: 1_000,
+};
+
+export const ONLY_YOU_SCHEDULE = 'Only you can do that, in the app or in your own words in the chat.';
+
+/** The app's own UI, or a chat turn the user typed. */
+const yours = (origin: CallOrigin) => (origin.by === 'host' || origin.by === 'chat') && !origin.fromDashboard;
+const byDashboard = (origin: CallOrigin) => origin.by === 'dashboard' || origin.fromDashboard === true;
+
+const shownFields = Schedule.omit({ nextFireAt: true });
+
+interface HeldRun {
+  pipelineId: string;
+  scheduleId: string | null;
+  at: number;
+}
+
+export function createScheduleService(context: ServiceContext, now: () => number = Date.now): HandlerGroup<ScheduleMethods> & { closeAll(): Promise<void> } {
+  const { dataDir } = context;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let closed = false;
+  /** Late schedules waiting for their one catch-up fire, by id. */
+  const catchUps = new Map<string, number>();
+  const firing = new Set<string>();
+  const held = new Map<string, HeldRun>();
+  /** Holds already logged on their schedule, as `runId:until`. */
+  const loggedHolds = new Set<string>();
+  /** The pipelines in the app; a removed pipeline's schedules are left alone. */
+  let known: Set<string> | null = null;
+
+  const changed = (pipelineId: string | null) => context.emit({ name: 'schedules.changed', payload: { pipelineId } });
+
+  async function pipelines(): Promise<Set<string>> {
+    known ??= new Set((await context.call('pipelines.list', {})).map((item) => item.id));
+    return known;
+  }
+
+  /** Fires are counted from the later of the last fire and when it was armed. */
+  const base = (schedule: StoredSchedule) => Math.max(schedule.lastFireAt ?? 0, schedule.armedAt);
+  const live = (schedule: StoredSchedule) => schedule.on && schedule.proposal === null;
+
+  function nextFire(schedule: StoredSchedule, paused: boolean): number | null {
+    if (!live(schedule) || paused) return null;
+    const catchUp = catchUps.get(schedule.id);
+    if (catchUp !== undefined) return catchUp;
+    try {
+      return cronOf(schedule.cron, schedule.timezone).next(base(schedule));
+    } catch {
+      return null;
+    }
+  }
+
+  /** As the API shows it: the store-only fields dropped, the next fire worked out. */
+  function toSchedule(schedule: StoredSchedule, paused = readPaused(dataDir)): Schedule {
+    return { ...shownFields.parse(schedule), nextFireAt: nextFire(schedule, paused) };
+  }
+
+  function stored(pipelineIds: Iterable<string>): StoredSchedule[] {
+    return [...pipelineIds].flatMap((pipelineId) => readSchedules(dataDir, pipelineId));
+  }
+
+  // ---- The timer ----------------------------------------------------------------------------------
+
+  function plan(): void {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    if (closed) return;
+    if (!known) {
+      void pipelines().then(plan, () => {});
+      return;
+    }
+    const paused = readPaused(dataDir);
+    let at = Infinity;
+    for (const schedule of stored(schedulePipelines(dataDir).filter((id) => known?.has(id)))) {
+      const next = nextFire(schedule, paused);
+      if (next !== null && !firing.has(schedule.id)) at = Math.min(at, next);
+    }
+    for (const run of held.values()) at = Math.min(at, run.at);
+    if (at === Infinity) return;
+    timer = setTimeout(() => void check(), Math.min(Math.max(0, at - now()), scheduleTimings.maxWaitMs));
+    timer.unref?.();
+  }
+
+  /** Fires what's due, starts catch-ups for what's late, continues held runs whose time came, then arms the timer. */
+  async function check(): Promise<void> {
+    if (closed) return;
+    try {
+      const ids = await pipelines();
+      const at = now();
+      if (!readPaused(dataDir)) {
+        for (const schedule of stored(schedulePipelines(dataDir).filter((id) => ids.has(id)))) {
+          if (!live(schedule) || firing.has(schedule.id)) continue;
+          let times;
+          try {
+            times = cronOf(schedule.cron, schedule.timezone);
+          } catch {
+            continue;
+          }
+          const due = dueFires(times.next, base(schedule), at, MISSED_CAP, times.last);
+          if (due.count === 0 || due.latest === null) {
+            catchUps.delete(schedule.id);
+            continue;
+          }
+          const catchUp = catchUps.get(schedule.id);
+          if (catchUp !== undefined) {
+            if (at >= catchUp) {
+              catchUps.delete(schedule.id);
+              void fire(schedule, due.latest, due.count - 1);
+            }
+            continue;
+          }
+          const action = fireAction(due, at, scheduleTimings.lateMs);
+          if (action === 'fire') void fire(schedule, due.latest, due.count - 1);
+          else if (action === 'late') catchUps.set(schedule.id, at + scheduleTimings.catchUpMs);
+        }
+      }
+      for (const [runId, run] of held) {
+        if (at < run.at) continue;
+        held.delete(runId);
+        void continueHeld(runId, run);
+      }
+    } catch (error) {
+      if (!closed) console.error("[orchestrator] Couldn't check the schedules:", error);
+    }
+    plan();
+  }
+
+  // ---- Firing -------------------------------------------------------------------------------------
+
+  /** Whether the schedule's pre-approval still holds: yours, on, and its target unchanged. A change pauses it. */
+  async function vouch(schedule: StoredSchedule): Promise<boolean> {
+    if (schedule.createdBy !== 'you' || !schedule.preApproved || schedule.preApprovalPaused) return false;
+    let hash: string | null = null;
+    try {
+      hash = await targetHash(await loadTargetPipeline(context, schedule.pipelineId), schedule.target);
+    } catch {
+      // A pipeline that doesn't load can't be vouched for; the run's start says why.
+      return false;
+    }
+    if (hash !== null && hash === schedule.approvedHash) return true;
+    updateSchedule(dataDir, schedule, (item) => ({ ...item, preApprovalPaused: true }));
+    changed(schedule.pipelineId);
+    return false;
+  }
+
+  const event = (kind: ScheduleEvent['kind'], fields: Partial<ScheduleEvent> = {}): ScheduleEvent => ({ at: now(), kind, runId: null, count: null, reason: null, ...fields });
+
+  async function previousRun(runId: string | null): Promise<RunInfo | null> {
+    if (!runId) return null;
+    return context.call('runs.get', { runId }).catch(() => null);
+  }
+
+  /** Runs the schedule's target once for the fire at `at`, logging `missed` older fires first. */
+  async function fire(schedule: StoredSchedule, at: number, missed: number): Promise<void> {
+    firing.add(schedule.id);
+    try {
+      // The fire is recorded first, so no other check fires it again.
+      let current = updateSchedule(dataDir, schedule, (item) => {
+        const next = { ...item, lastFireAt: at };
+        return missed > 0 ? withEvent(next, event('missed', { count: missed })) : next;
+      });
+      const previous = await previousRun(current.lastRunId);
+      const skip = skipReason(previous && { number: previous.number, status: previous.status, held: previous.held ?? null }, (time) => timeText(time, now()));
+      if (skip) {
+        updateSchedule(dataDir, current, (item) => withEvent(item, event('skipped', { runId: previous?.id ?? null, reason: skip })));
+        return;
+      }
+      const skipApproval = await vouch(current);
+      current = findSchedule(dataDir, current.id);
+      if (closed) {
+        // The app is quitting: this fire is left for the next start, which counts it as due again.
+        updateSchedule(dataDir, current, (item) => ({ ...item, lastFireAt: schedule.lastFireAt }));
+        return;
+      }
+      try {
+        const run = await context.call(
+          'runs.start',
+          { pipelineId: current.pipelineId, workflow: current.target.workflow, inputs: current.target.inputs, ...(current.target.record ? { record: current.target.record } : {}), ...(skipApproval ? { skipApproval } : {}) },
+          { by: 'schedule', scheduleId: current.id, fromDashboard: current.createdBy !== 'you' },
+        );
+        const reading = readingText(context.registry.limits.get(run.agentId));
+        updateSchedule(dataDir, current, (item) => withEvent({ ...item, lastRunId: run.id, problem: null }, event('fired', { runId: run.id, reason: `Started under ${reading}.` })));
+      } catch (error) {
+        const reason = (error as Error).message;
+        updateSchedule(dataDir, current, (item) => withEvent({ ...item, problem: reason }, event('failed', { reason })));
+      }
+    } catch (error) {
+      // The schedule was removed meanwhile.
+      if (!closed) console.error(`[orchestrator] Schedule ${schedule.id} couldn't fire:`, error);
+    } finally {
+      firing.delete(schedule.id);
+      if (!closed) {
+        changed(schedule.pipelineId);
+        plan();
+      }
+    }
+  }
+
+  // ---- Held runs ----------------------------------------------------------------------------------
+
+  /** Continues a held run as its scheduler, vouching for its pre-approval only while the schedule's target is unchanged. */
+  async function continueHeld(runId: string, run: HeldRun): Promise<void> {
+    let schedule: StoredSchedule | null = null;
+    try {
+      schedule = run.scheduleId ? findSchedule(dataDir, run.scheduleId) : null;
+    } catch {
+      schedule = null;
+    }
+    const vouched = schedule ? await vouch(schedule) : false;
+    const origin: CallOrigin = { by: 'schedule', ...(vouched && schedule ? { scheduleId: schedule.id } : {}), ...(schedule && schedule.createdBy !== 'you' ? { fromDashboard: true } : {}) };
+    // Quitting: the run stays held on disk, and the next start continues it.
+    if (closed) return;
+    try {
+      await context.call('runs.resume', { runId }, origin);
+    } catch {
+      // Still closing its loop: try again in a moment. Stopped or gone: nothing to continue.
+      const info = await context.call('runs.get', { runId }).catch(() => null);
+      if (info?.held && info.status === 'running' && !closed) {
+        held.set(runId, { ...run, at: now() + scheduleTimings.heldRetryMs });
+        plan();
+      }
+    }
+  }
+
+  /** When a run is held, it's continued at its reset (or rechecked); a hold is logged once on its schedule. */
+  function trackHeld(run: RunInfo): void {
+    if (!run.held || run.status !== 'running') {
+      if (held.delete(run.id)) plan();
+      return;
+    }
+    if (!held.has(run.id)) {
+      held.set(run.id, { pipelineId: run.pipelineId, scheduleId: run.scheduleId ?? null, at: run.held.until ?? now() + scheduleTimings.heldRecheckMs });
+      plan();
+    }
+    const key = `${run.id}:${run.held.until ?? 'none'}`;
+    if (run.scheduleId && !loggedHolds.has(key)) {
+      loggedHolds.add(key);
+      try {
+        const schedule = findSchedule(dataDir, run.scheduleId);
+        const until = run.held.until ? ` Held until ${timeText(run.held.until, now())}.` : '';
+        updateSchedule(dataDir, schedule, (item) => withEvent(item, event('held', { runId: run.id, reason: `${run.held?.reason ?? ''}${until}`.trim() })));
+        changed(schedule.pipelineId);
+      } catch {
+        // The schedule is gone; the run still continues.
+      }
+    }
+  }
+
+  /** At start: runs held when the app closed, read from their records, to continue at their reset. */
+  function heldOnDisk(): Array<[string, HeldRun]> {
+    const dir = join(dataDir, 'runs');
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .flatMap((entry) =>
+        readRuns(dataDir, entry.name).flatMap((record): Array<[string, HeldRun]> =>
+          record.status === 'running' && record.held
+            ? [[record.id, { pipelineId: record.pipelineId, scheduleId: record.scheduleId ?? null, at: record.held.until ?? now() + scheduleTimings.heldRecheckMs }]]
+            : [],
+        ),
+      );
+  }
+
+  const off = context.on((emitted) => {
+    if (closed) return;
+    if (emitted.name === 'pipelines.changed') {
+      known = new Set(emitted.payload.map((item) => item.id));
+      plan();
+    } else if (emitted.name === 'schedules.changed') {
+      plan();
+    } else if (emitted.name === 'runs.event' && emitted.payload.event.type === 'run') {
+      trackHeld(emitted.payload.event.run);
+    }
+  });
+
+  // Checked once start-up is over (services call each other only then), and only when there's anything to do.
+  const starting = setTimeout(() => {
+    void (async () => {
+      try {
+        const holding = heldOnDisk();
+        if (schedulePipelines(dataDir).length === 0 && holding.length === 0) return;
+        const ids = await pipelines();
+        for (const [runId, run] of holding) if (ids.has(run.pipelineId) && !held.has(runId)) held.set(runId, run);
+        await check();
+      } catch (error) {
+        if (!closed) console.error("[orchestrator] Couldn't start the schedules:", error);
+      }
+    })();
+  }, 0);
+  starting.unref?.();
+
+  // ---- The API ------------------------------------------------------------------------------------
+
+  function mustBeYours(origin: CallOrigin): void {
+    if (!yours(origin)) throw new Error(ONLY_YOU_SCHEDULE);
+  }
+
+  /** Saves a change made by `origin`, and arms the timer again. */
+  function save(schedule: StoredSchedule, change: (item: StoredSchedule) => StoredSchedule): Schedule {
+    const saved = updateSchedule(dataDir, schedule, change);
+    changed(schedule.pipelineId);
+    return toSchedule(saved);
+  }
+
   return {
-    'schedules.list': () => notBuilt('schedules.list'),
-    'schedules.create': () => notBuilt('schedules.create'),
-    'schedules.update': () => notBuilt('schedules.update'),
-    'schedules.setOn': () => notBuilt('schedules.setOn'),
-    'schedules.remove': () => notBuilt('schedules.remove'),
-    'schedules.accept': () => notBuilt('schedules.accept'),
-    'schedules.decline': () => notBuilt('schedules.decline'),
-    'schedules.pauseAll': () => notBuilt('schedules.pauseAll'),
-    'schedules.paused': () => ({ paused: false }),
-    'schedules.preview': () => notBuilt('schedules.preview'),
-    'system.resumed': () => ({}),
-    closeAll: async () => {},
+    'schedules.list': async ({ pipelineId }) => {
+      const ids = await pipelines();
+      const paused = readPaused(dataDir);
+      const from = pipelineId ? [pipelineId] : schedulePipelines(dataDir).filter((id) => ids.has(id));
+      return stored(from).map((schedule) => toSchedule(schedule, paused));
+    },
+
+    'schedules.create': async (params, origin: CallOrigin = HOST_ORIGIN) => {
+      if (params.skipApproval && !yours(origin)) throw new Error(SKIP_ONLY_YOU);
+      const schedule = await addSchedule(context, params, yours(origin) ? 'you' : 'dashboard', now());
+      return toSchedule(schedule);
+    },
+
+    'schedules.update': async (params, origin: CallOrigin = HOST_ORIGIN) => {
+      mustBeYours(origin);
+      const schedule = findSchedule(dataDir, params.scheduleId);
+      if (params.skipApproval && schedule.createdBy !== 'you') throw new Error("A schedule a dashboard or an agent proposed can't skip approval.");
+      const timezone = params.timezone ?? schedule.timezone;
+      const cron = params.cron?.trim() ?? schedule.cron;
+      if (params.cron !== undefined || params.timezone !== undefined) checkCron(cron, timezone);
+      const pipeline = params.target || params.skipApproval ? await loadTargetPipeline(context, schedule.pipelineId) : null;
+      const target = pipeline && params.target ? checkTarget(pipeline, params.target).target : schedule.target;
+      const approvedHash = params.skipApproval && pipeline ? await targetHash(pipeline, target) : null;
+      const timing = cron !== schedule.cron || timezone !== schedule.timezone;
+      if (timing) catchUps.delete(schedule.id);
+      return save(schedule, (item) => ({
+        ...item,
+        title: params.title?.trim() || item.title,
+        target,
+        cron,
+        timezone,
+        ...(timing ? { armedAt: now() } : {}),
+        ...(params.skipApproval === true ? { preApproved: true, preApprovalPaused: false, approvedHash } : {}),
+        ...(params.skipApproval === false ? { preApproved: false, preApprovalPaused: false, approvedHash: null } : {}),
+        problem: null,
+      }));
+    },
+
+    'schedules.setOn': async ({ scheduleId, on }, origin: CallOrigin = HOST_ORIGIN) => {
+      const schedule = findSchedule(dataDir, scheduleId);
+      if (on) {
+        mustBeYours(origin);
+        // Switching on a proposal accepts it; counting starts now, so the time it was off isn't "missed".
+        return save(schedule, (item) => ({ ...item, on: true, proposal: null, armedAt: now(), problem: null }));
+      }
+      catchUps.delete(scheduleId);
+      // Anyone may pause. A pause by anyone but you is their edit, so it ends your pre-approval (decision 1).
+      return save(schedule, (item) => ({
+        ...item,
+        on: false,
+        ...(yours(origin) ? {} : { preApproved: false, preApprovalPaused: false, approvedHash: null }),
+      }));
+    },
+
+    'schedules.remove': async ({ scheduleId }, origin: CallOrigin = HOST_ORIGIN) => {
+      const schedule = findSchedule(dataDir, scheduleId);
+      if (!yours(origin) && !(byDashboard(origin) && schedule.createdBy === 'dashboard')) {
+        throw new Error('A dashboard removes only the schedules it proposed. Pause this one instead.');
+      }
+      catchUps.delete(scheduleId);
+      updateSchedules(dataDir, schedule.pipelineId, (list) => list.filter((item) => item.id !== scheduleId));
+      changed(schedule.pipelineId);
+      return {};
+    },
+
+    'schedules.accept': async ({ scheduleId }, origin: CallOrigin = HOST_ORIGIN) => {
+      mustBeYours(origin);
+      const schedule = findSchedule(dataDir, scheduleId);
+      if (schedule.proposal === null) throw new Error("That schedule isn't a proposal.");
+      return save(schedule, (item) => ({ ...item, on: true, proposal: null, armedAt: now(), problem: null }));
+    },
+
+    'schedules.decline': async ({ scheduleId }, origin: CallOrigin = HOST_ORIGIN) => {
+      mustBeYours(origin);
+      const schedule = findSchedule(dataDir, scheduleId);
+      if (schedule.proposal === null) throw new Error("That schedule isn't a proposal.");
+      catchUps.delete(scheduleId);
+      return save(schedule, (item) => ({ ...item, on: false, proposal: 'declined' }));
+    },
+
+    'schedules.pauseAll': async ({ paused }, origin: CallOrigin = HOST_ORIGIN) => {
+      // Anyone may pause everything; only you resume.
+      if (!paused) mustBeYours(origin);
+      const was = readPaused(dataDir);
+      writePaused(dataDir, paused);
+      if (was && !paused) {
+        // Fires while paused were paused, not missed: counting starts again now.
+        const at = now();
+        for (const pipelineId of schedulePipelines(dataDir)) updateSchedules(dataDir, pipelineId, (list) => list.map((item) => ({ ...item, armedAt: at })));
+      }
+      catchUps.clear();
+      changed(null);
+      return { paused };
+    },
+
+    'schedules.paused': () => ({ paused: readPaused(dataDir) }),
+
+    'schedules.preview': ({ cron, timezone, count }) => {
+      const zone = timezone ?? systemZone();
+      const error = cronProblem(cron, zone);
+      return error ? { valid: false, error, next: [] } : { valid: true, error: null, next: previewFires(cron, zone, count ?? 3, now()) };
+    },
+
+    'system.resumed': async () => {
+      await check();
+      return {};
+    },
+
+    closeAll: async () => {
+      closed = true;
+      off();
+      clearTimeout(starting);
+      if (timer) clearTimeout(timer);
+      timer = null;
+    },
   };
 }

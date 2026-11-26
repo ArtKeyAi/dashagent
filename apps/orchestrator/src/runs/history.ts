@@ -4,7 +4,8 @@ import { appendMessage, readMessages, readResults, readRuns, readSamples, sample
 
 /**
  * The runs the app knows, read from disk once and kept in memory: the records, their step results, and the
- * samples estimates learn from. A run left `running` by an app that closed is stopped when it's first read.
+ * samples estimates learn from. A run left `running` by an app that closed is stopped when it's first read, unless the
+ * usage guard held it (M6).
  */
 export function createHistory({ dataDir, pipelineIds, now }: { dataDir: string; pipelineIds: () => string[]; now: () => number }) {
   const records = new Map<string, Map<string, RunRecord>>();
@@ -17,7 +18,8 @@ export function createHistory({ dataDir, pipelineIds, now }: { dataDir: string; 
     if (!runs) {
       runs = new Map();
       for (const record of readRuns(dataDir, pipelineId)) {
-        if (record.status === 'running') {
+        // M6: a run the usage guard held stays `running`; the scheduler continues it.
+        if (record.status === 'running' && !record.held) {
           Object.assign(record, { status: 'stopped', error: 'The app closed during this run.', endedAt: record.endedAt ?? now() });
           saveRun(dataDir, record);
         }

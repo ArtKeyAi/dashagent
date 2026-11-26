@@ -26,8 +26,10 @@ import type { PipelineEntry } from '../pipelines/store';
 import type { StepOutcome } from './coordinator';
 import { removeResult, saveResult } from './files';
 import { cleared, noteAction, passGate, type GatePass } from './gates';
+import { afterLimit, holdIfLimited } from './hold';
 import { dashboardStarted, detectionOf, tierModel, type Live, type RunKit } from './kit';
 import { noteEdits, otherRunsOf } from './others';
+import { scheduleProposeTool } from './propose';
 import { runScriptStep, runScriptTool, type ScriptContext } from './script-call';
 
 /** One step (its gate, its locks, a fresh agent and its result file), and one turn of a fresh agent. */
@@ -100,7 +102,7 @@ export function turnError(turn: Turn): string | null {
 export function sessionTools(kit: RunKit, context: ScriptContext, stepId: string): BridgeTool[] {
   const { record, pipeline } = context;
   const records = pipeline.collections.length > 0 ? kit.records.tools(record.pipelineId, { kind: 'step', runId: record.id, stepId }, { id: record.id, number: record.number }) : [];
-  return [runScriptTool(kit, context, stepId), ...records];
+  return [runScriptTool(kit, context, stepId), ...records, scheduleProposeTool(kit, record)];
 }
 
 export async function runStep(
@@ -280,6 +282,11 @@ export async function runSession(
   const { context } = kit;
   const { signal } = state.abort;
   const turn: Turn = { text: '', reportedModel: null, usage: { inputTokens: null, outputTokens: null, costUsd: null }, turnEnd: null, failure: null };
+  // M6: a scheduled run holds before any agent turn while a plan window is used up (callers see the run stopped).
+  if (holdIfLimited(kit, record, state)) {
+    turn.failure = record.held?.reason ?? 'The run is held.';
+    return turn;
+  }
 
   const cwd = realpathSync.native(item.folder);
   const effective = await effectiveFor(kit.dataDir, record.pipelineId, pipeline);
@@ -368,6 +375,10 @@ export async function runSession(
       case 'turnEnd':
         turn.turnEnd = event;
         break;
+      case 'limits':
+        // M6: the usage guard's readings come mostly from here, free, every turn.
+        context.registry.limits.note(agentId, event.usage);
+        break;
       case 'exit':
         exited();
         break;
@@ -391,5 +402,7 @@ export async function runSession(
   }
   // What is saved, shown or passed on from here keeps no stored key value.
   turn.text = scrub(turn.text, secrets);
+  // M6: the agent's usage limit holds a scheduled run (this turn runs again after the reset) and words a run you started's error.
+  if (turn.turnEnd?.status === 'failed') turn.turnEnd = { ...turn.turnEnd, error: afterLimit(kit, record, state, turn.turnEnd.error) };
   return turn;
 }

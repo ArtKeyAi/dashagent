@@ -54,6 +54,21 @@ export function createClaudeAdapter(context: AdapterContext): AgentAdapter {
       }
     },
 
+    // M6: one short process with no prompt and no `auth status` (about 4 s). A signed-out CLI, an error or a timeout is null.
+    async readUsage(detection) {
+      if (!detection.path) return null;
+      const cwd = join(context.dataDir, 'claude-probe');
+      await mkdir(cwd, { recursive: true });
+      const session = await startClaudeSession(detection.path, { cwd, mode: 'manual', model: null, persist: false }).catch(() => null);
+      if (!session) return null;
+      try {
+        const reply = await session.control({ subtype: 'get_usage' }).catch(() => null);
+        return reply ? usageFromGetUsage(reply, Date.now()) : null;
+      } finally {
+        await session.close();
+      }
+    },
+
     defaultTiers,
 
     installScript(platform) {

@@ -99,6 +99,11 @@ export interface AgentAdapter {
   readonly name: string;
   detect(): Promise<Detection>;
   inspect(detection: Detection): Promise<Inspection>;
+  /**
+   * M6: the plan windows only, never a model turn, as cheaply as the agent allows. Null when the agent has no plan
+   * windows (OpenCode; Codex on an API key) or the read fails. Optional: an adapter without it has no reading.
+   */
+  readUsage?(detection: Detection): Promise<UsageLimits | null>;
   /** Strong, standard and fast picks from the agent's own model list, or null if it can't tell. */
   defaultTiers(models: ModelInfo[]): Tiers | null;
   /** The official install command for this platform, run in a visible terminal. Null when the app installs it itself. */

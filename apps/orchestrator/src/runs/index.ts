@@ -64,6 +64,9 @@ export const SKIP_ONLY_YOU = 'Only you can skip approval, from the app or in you
  */
 export function preApprovalOf(skipApproval: boolean | undefined, origin: CallOrigin = HOST_ORIGIN): RunRecord['preApproved'] {
   if (!skipApproval) return undefined;
+  // M6: the scheduler passes a schedule's pre-approval, naming the schedule, only when you set it and its target is
+  // unchanged. A schedule a dashboard or an agent made (`fromDashboard`) never carries one.
+  if (origin.by === 'schedule' && !origin.fromDashboard && origin.scheduleId) return { by: 'schedule' };
   if (!usersOwn(origin)) throw new Error(SKIP_ONLY_YOU);
   return { by: origin.by === 'chat' ? 'chat' : 'host' };
 }
@@ -71,11 +74,23 @@ export function preApprovalOf(skipApproval: boolean | undefined, origin: CallOri
 /** The app's own UI, or a chat turn the user typed: the only callers that act on the user's own word. */
 const usersOwn = (origin: CallOrigin) => (origin.by === 'host' || origin.by === 'chat') && !origin.fromDashboard;
 
+/**
+ * M6: the scheduler continuing its own schedule's run (after a usage hold), vouching that the schedule's pre-approval
+ * still holds (its target unchanged). It sends no `scheduleId` when it can't vouch, and the run's skip ends.
+ */
+const schedulersOwn = (origin: CallOrigin, record: RunRecord) =>
+  origin.by === 'schedule' && !origin.fromDashboard && !!origin.scheduleId && origin.scheduleId === record.scheduleId;
+
 export function createRuns({ context, entry, pipelineIds, records, onStateChange, now = Date.now, toolWaitMs = TOOL_WAIT_MS }: RunsDeps) {
   const { dataDir, registry } = context;
   const history = createHistory({ dataDir, pipelineIds, now });
   const live = new Map<string, Live>();
   const undoing = new Set<string>();
+  /** Shutdown has begun: no run starts or continues after `closeAll` took its list of live runs. */
+  let closing = false;
+  const notClosing = () => {
+    if (closing) throw new Error('The app is closing.');
+  };
   const view = createRunView({ context, entry, history, live });
   const { info } = view;
   const waitForLearning = learningWaits(context);
@@ -87,6 +102,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
   };
   const finish: RunKit['finish'] = (record, status, error) => {
     Object.assign(record, { status, error, endedAt: now() });
+    delete record.held;
     changed(record, true);
   };
   const kit: RunKit = {
@@ -118,6 +134,13 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     return agentId;
   }
 
+  /** M6: a scheduled run starts on a fresh usage reading (one older than 5 minutes is read again), which its schedule logs. */
+  async function pickAgentFor(item: PipelineEntry, origin: CallOrigin | undefined): Promise<AgentId> {
+    const agentId = await pickAgent(item);
+    if (origin?.by === 'schedule') await registry.limits.fresh(agentId).catch(() => null);
+    return agentId;
+  }
+
   const isActive = (record: RunRecord) => runIsActive(live, record);
 
   async function loadRunnable(item: PipelineEntry): Promise<Pipeline> {
@@ -145,6 +168,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
    */
   function begin(item: PipelineEntry, fields: BeginFields, origin: CallOrigin = HOST_ORIGIN): RunRecord {
     const pipelineId = item.id;
+    notClosing();
     if (undoing.has(pipelineId)) throw new Error('The last run is being undone.');
     const runs = history.runsOf(pipelineId);
     const active = [...runs.values()].filter(isActive);
@@ -165,6 +189,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       error: null,
       startedBy: origin.by,
       ...(origin.fromDashboard ? { fromDashboard: true } : {}),
+      ...(origin.by === 'schedule' && origin.scheduleId ? { scheduleId: origin.scheduleId } : {}),
       ...(active.length > 0 ? { overlappedWith: active.map((other) => other.number) } : {}),
       ...fields,
     };
@@ -210,7 +235,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       await waitForLearning(item.id);
       const checked = checkInputs(pipeline.inputs, params.inputs);
       if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
-      const agentId = await pickAgent(item);
+      const agentId = await pickAgentFor(item, origin);
       const plan = runner === 'steps' ? pipeline.steps.map((step) => ({ id: step.id, agent: step.agent })) : [];
       const record = begin(item, { kind: 'pipeline', runner, agentId, inputs: checked.values, plan, workflow: DEFAULT_WORKFLOW, record: link, preApproved }, origin);
       return info(record, pipeline);
@@ -219,7 +244,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
     if (workflow.kind === 'steps' && workflow.steps.length === 0) throw new Error(`Every step of ${workflow.title} is turned off. Turn one on to run it.`);
     await waitForLearning(item.id);
-    const agentId = await pickAgent(item);
+    const agentId = await pickAgentFor(item, origin);
     const free = workflow.kind === 'free';
     const record = begin(
       item,
@@ -313,6 +338,8 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     if (state) {
       state.abort.abort();
       await state.done;
+      // Held just as it was stopped: Stop wins.
+      if (record.held) finish(record, 'stopped', null);
     } else if (record.status === 'running' || record.status === 'waiting') {
       finish(record, 'stopped', null);
     } else {
@@ -321,15 +348,26 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     return info(record);
   }
 
+  /**
+   * Resumes a stopped or failed run (the latest). M6: the scheduler also continues a run the usage guard held, keeping
+   * its pre-approval when it vouches for its own schedule (`schedulersOwn`); nothing else continues a held run.
+   */
   async function resume({ runId }: { runId: string }, origin: CallOrigin = HOST_ORIGIN): Promise<RunInfo> {
     const record = history.findRun(runId);
-    const { canResume } = runFlags(record, history.latest(record.pipelineId)?.id === record.id, live.has(runId));
-    if (!canResume) throw new Error(`Run ${record.number} can't be resumed.`);
+    notClosing();
+    const held = !!record.held && record.status === 'running' && !live.has(runId);
+    if (held) {
+      if (origin.by !== 'schedule') throw new Error(`Run ${record.number} is held until the plan limit resets; it continues on its own.`);
+    } else {
+      const { canResume } = runFlags(record, history.latest(record.pipelineId)?.id === record.id, live.has(runId));
+      if (!canResume) throw new Error(`Run ${record.number} can't be resumed.`);
+    }
     // A skip of approval was the user's, for the run they started: resumed by anything else, its gates wait again.
-    if (record.preApproved && !usersOwn(origin)) delete record.preApproved;
+    if (record.preApproved && !usersOwn(origin) && !schedulersOwn(origin, record)) delete record.preApproved;
     // A step's gate that was rejected asks again. A coordinator's own approvals stay, so asking again gets the same answer.
     const gates = record.gates.filter((gate) => gate.state !== 'rejected' || gate.stepId.startsWith('approval-'));
     Object.assign(record, { status: 'running', error: null, endedAt: null, gates });
+    delete record.held;
     changed(record, true);
     launch(kit, record);
     return info(record);
@@ -480,6 +518,9 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     /** For the dashboard service, through `service.ts`: `byDashboard` is a dashboard origin. */
     decide: ((params, { byDashboard }) => decide(params, byDashboard ? { by: 'dashboard' } : HOST_ORIGIN)) satisfies DecideGate,
     isActive: (pipelineId: string) => [...history.runsOf(pipelineId).values()].some(isActive),
+    /** M6: true while any run of the pipeline waits for you (a gate, or a step's card), not only the latest. */
+    waiting: (pipelineId: string) =>
+      [...history.runsOf(pipelineId).values()].some((record) => record.status === 'waiting' || (live.get(record.id)?.requests.length ?? 0) > 0),
     /** M6: keeps the outcome you recorded on the run (the outcomes service checks the fields first). Null clears a field. */
     async setOutcome(runId: string, values: Record<string, string | number | boolean | null>): Promise<RunInfo> {
       const record = history.findRun(runId);
@@ -508,6 +549,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     },
     /** Ends every agent the runs started, for shutdown. Records stay as they are; startup labels them. */
     async closeAll(): Promise<void> {
+      closing = true;
       const states = [...live.values()];
       for (const state of states) {
         state.closing = true;

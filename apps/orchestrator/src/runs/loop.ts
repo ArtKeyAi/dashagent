@@ -5,6 +5,7 @@ import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import { coordinatorTools } from './coordinator';
 import { preApprove, waitForGate } from './gates';
+import { holdAtStart, holdIfLimited } from './hold';
 import { checkpointsOf, detectionOf, newLive, ORCHESTRATOR_ID, problemText, settleCalls, tierModel, type Live, type RunKit } from './kit';
 import { driveScript, driveTask } from './one-step';
 import { driveOrchestrator, orchestratorSpec, saveOrchestratorUsage } from './orchestrator';
@@ -27,7 +28,7 @@ export function launch(kit: RunKit, record: RunRecord, prepare?: (checkpoints: C
   kit.live.set(record.id, state);
   state.done = drive(kit, record, state, prepare)
     .catch((error: unknown) => {
-      if (!state.closing) kit.finish(record, 'failed', (error as Error).message);
+      if (!state.closing && !state.held) kit.finish(record, 'failed', (error as Error).message);
     })
     .finally(() => {
       kit.live.delete(record.id);
@@ -50,6 +51,11 @@ async function drive(kit: RunKit, record: RunRecord, state: Live, prepare?: (che
   if (named && !workflow) return kit.finish(record, 'failed', `The workflow "${named}" isn't in the pipeline any more.`);
   const orchestrated = orchestratorSpec(record, workflow);
 
+  // M6: a scheduled run that will use its agent holds at its start while a plan window is used up.
+  const steps = workflow?.steps ?? (record.runner === 'steps' ? pipeline.steps : null);
+  const usesAgent = record.kind !== 'script' && (orchestrated !== null || record.kind === 'task' || steps === null || steps.some((step) => !step.script));
+  if (usesAgent && (await holdAtStart(kit, record, state))) return;
+
   // A task or a script is a run of its own; the pipeline's steps never run in it.
   const outcome = orchestrated
     ? await driveOrchestrator(kit, record, state, pipeline, item, orchestrated)
@@ -64,7 +70,8 @@ async function drive(kit: RunKit, record: RunRecord, state: Live, prepare?: (che
             : await driveCoordinator(kit, record, state, pipeline, item);
   if (outcome === 'stopped') {
     // On shutdown the record stays as it is: a gate wait survives, a running step becomes "stopped" at startup.
-    if (!state.closing) kit.finish(record, 'stopped', null);
+    // A held run stays `running` with `held` saved, for the scheduler to continue.
+    if (!state.closing && !state.held) kit.finish(record, 'stopped', null);
   } else if (outcome === 'rejected') {
     kit.finish(record, 'stopped', record.error);
   } else if (outcome.ok) {
@@ -85,6 +92,8 @@ async function driveSteps(kit: RunKit, record: RunRecord, state: Live, pipeline:
     if (index === -1) return { ok: true, error: null };
     const step = steps.find((candidate) => candidate.id === record.plan[index]?.id);
     if (!step) throw new Error(`Step ${record.plan[index]?.id} isn't in the pipeline any more.`);
+    // M6: before its gate and locks, so a held run neither asks you nor holds a lock.
+    if (!step.script && holdIfLimited(kit, record, state)) return 'stopped';
     const outcome = await runStep(kit, { record, state, pipeline, item, step, position: { index: index + 1, total: record.plan.length } });
     if (outcome === 'stopped' || outcome === 'rejected') return outcome;
     if (!outcome.result.ok) return { ok: false, error: outcome.result.error };

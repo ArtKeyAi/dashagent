@@ -111,7 +111,13 @@ export function createAgents({
       return registry.info(agentId);
     },
 
-    'agents.usage': async ({ agentId }) => (await registry.rescan(agentId)).usage,
+    // M6: a cheap read of the plan windows where the agent has one; a full check otherwise.
+    'agents.usage': async ({ agentId }) => {
+      if (!registry.adapter(agentId).readUsage || !registry.detection(agentId)?.installed) return (await registry.rescan(agentId)).usage;
+      const usage = await registry.limits.fresh(agentId, 0);
+      registry.changed();
+      return usage;
+    },
 
     'session.start': (params) => sessions.start(params),
     'session.answer': (params) => sessions.answer(params),

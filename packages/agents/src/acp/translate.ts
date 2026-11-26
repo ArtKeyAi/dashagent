@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AgentEvent, ToolKind } from '@dashagent/types';
+import { usageLimitError } from '../limits';
 import { isInside, normalizePath, normalizeText } from './paths';
 
 /** ACP messages to our events. Lenient: unknown update types are skipped, and a malformed message becomes an `error` event. */
@@ -159,6 +160,14 @@ export function createTranslator(agentName: string, cwd: string, platform: NodeJ
 export type Translator = ReturnType<typeof createTranslator>;
 
 /** The events that close a `session/prompt` turn, from its reply. */
+/** Antigravity's quota errors (M6 spike §3: the message, or gRPC's status). Its shape over ACP wasn't observed. */
+const QUOTA = /exhausted your quota|out of quota|RESOURCE_EXHAUSTED/i;
+
+/** The error of a failed `session/prompt`: a used-up quota is marked as the usage limit, with no reset (agy gives none). */
+export function promptFailure(message: string): string {
+  return QUOTA.test(message) ? usageLimitError(message, null) : message;
+}
+
 export function turnEndEvents(response: unknown): AgentEvent[] {
   const reply = record(response);
   const events: AgentEvent[] = [];

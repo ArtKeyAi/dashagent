@@ -88,11 +88,15 @@ export function usageFromGetUsage(response: Record<string, unknown> | undefined,
   return windows.length ? { windows, checkedAt: now } : null;
 }
 
-/** Plan windows from a `rate_limit_event`. Utilization is a fraction (0–1) and resets are epoch seconds there. */
+/**
+ * Plan windows from a `rate_limit_event`. Utilization is a fraction (0–1) and resets are epoch seconds there. A window
+ * the server calls `rejected` is used up, whatever its rounded utilization says (M6 spike §3).
+ */
 export function usageFromRateLimit(windows: Record<string, z.infer<typeof RateLimitWindow>> | undefined, now: number): UsageLimits | null {
   const list = Object.keys(WINDOWS).flatMap((id) => {
     const raw = windows?.[id];
-    const item = window(id, raw?.utilization === undefined ? undefined : raw.utilization * 100, raw?.resetsAt ? raw.resetsAt * 1000 : null);
+    const used = raw?.status === 'rejected' ? 1 : raw?.utilization;
+    const item = window(id, used === undefined ? undefined : used * 100, raw?.resetsAt ? raw.resetsAt * 1000 : null);
     return item ? [item] : [];
   });
   return list.length ? { windows: list, checkedAt: now } : null;

@@ -1,5 +1,6 @@
 import { isAbsolute, resolve } from 'node:path';
 import type { AgentEvent, Question, RequestAnswer, ToolKind } from '@dashagent/types';
+import { usageLimitError } from '../limits';
 import { parseEvent, type EventData, type FormField } from './protocol';
 
 /** Turns OpenCode server events into AgentEvents for one root session and its subagent children. */
@@ -32,6 +33,13 @@ const TOOL_KINDS: Record<string, ToolKind> = {
   question: 'question',
 };
 const kindOf = (name: string): ToolKind => TOOL_KINDS[name] ?? 'other';
+
+/**
+ * M6: `session.execution.failed` error types that mean a plan or quota is used up (strings in OpenCode 2.3.2). The
+ * budget variant's exact name wasn't found, so any `provider.…budget…` type counts.
+ */
+const USAGE_LIMITS = new Set(['provider.quota', 'provider.free-limit', 'provider.go-limit', 'provider.rate-limit']);
+const isUsageLimit = (type: string) => USAGE_LIMITS.has(type) || /^provider\..*budget/.test(type);
 /** OpenCode 2.3's Code Mode: MCP tools are called from code the model runs in this one tool. */
 const CODE_MODE_TOOL = 'execute';
 
@@ -143,6 +151,9 @@ export function createTranslator({ cwd }: { cwd: string }) {
       const text = `${who} rejected its sign-in or key${status ? ` (${status})` : ''}: ${message}`;
       events.push({ type: 'error', message: text });
       endTurn(events, 'failed', text);
+    } else if (isUsageLimit(type)) {
+      // OpenCode gives no reset time; a rate limit that reaches here is one it stopped retrying.
+      endTurn(events, 'failed', usageLimitError(message, null));
     } else {
       endTurn(events, 'failed', message);
     }

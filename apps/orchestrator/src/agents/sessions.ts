@@ -59,6 +59,7 @@ export function createSessions({
     const done = activity.start({ kind: 'test', agentId, pipelineId: null, label: `Testing ${registry.info(agentId).name}` });
     session.onEvent((event) => {
       emit({ name: 'session.event', payload: { sessionId, agentId, event } });
+      if (event.type === 'limits') registry.limits.note(agentId, event.usage);
       if (event.type === 'exit') {
         running.delete(sessionId);
         done();

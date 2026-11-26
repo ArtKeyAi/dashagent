@@ -20,9 +20,11 @@ import type { PipelineEntry } from '../pipelines/store';
 import { askApprovalTool, coordinatorStep, nextStepId } from './coordinator';
 import { oneStepVersion, saveResult } from './files';
 import { noteAction, passGate, preApprove, waitForGate } from './gates';
+import { holdIfLimited } from './hold';
 import { detectionOf, ORCHESTRATOR_ID, settleCalls, tierModel, trackCall, type Live, type RunKit } from './kit';
 import type { RunOutcome } from './loop';
 import { otherRunsOf } from './others';
+import { scheduleProposeTool } from './propose';
 import { createReentry } from './reentry';
 import { runScriptTool } from './script-call';
 import { ownerRefusal, runSession, runStep, turnError, type Turn } from './step';
@@ -139,6 +141,8 @@ export async function driveOrchestrator(
       .map(({ from, to, text }) => ({ from, to, text }));
 
   async function subagentTurn(agent: string, sent: string): Promise<TurnReport> {
+    // M6: a scheduled run holds before the turn counts or its gate asks; the orchestrator resends after the reset.
+    if (holdIfLimited(kit, record, state)) return { status: 'stopped', agent, message: 'The run is held until the plan limit resets.' };
     // What the orchestrator sends is saved and passed on without stored key values, like every agent's text.
     const message = scrub(sent, await kit.secrets.forPipeline(record.pipelineId));
     const target = `agent:${agent}`;
@@ -220,6 +224,7 @@ export async function driveOrchestrator(
     ...(pipeline.collections.length > 0
       ? kit.records.tools(record.pipelineId, { kind: 'orchestrator', runId: record.id, stepId: ORCHESTRATOR_ID }, { id: record.id, number: record.number })
       : []),
+    scheduleProposeTool(kit, record),
   ];
 
   const effective = await effectiveFor(kit.dataDir, record.pipelineId, pipeline);

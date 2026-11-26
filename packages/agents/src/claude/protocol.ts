@@ -29,10 +29,24 @@ const ModelUsage = z.object({
   costUSD: z.number().optional(),
 });
 
+/** M6: what the CLI says about a plan limit (`rate_limit_event`, and an assistant error's `apiErrorParams`). */
+const RateLimitInfo = z.object({
+  /** `allowed`, `allowed_warning` or `rejected` (the plan window is used up). */
+  status: z.string().optional(),
+  /** Epoch seconds. */
+  resetsAt: z.number().optional(),
+  rateLimitType: z.string().optional(),
+  isUsingOverage: z.boolean().optional(),
+});
+
 const Assistant = z.object({
   type: z.literal('assistant'),
   parent_tool_use_id: parent,
   message: z.object({ id: z.string().optional(), model: z.string().optional(), content: z.array(ContentBlock) }),
+  /** M6, from the binary (not seen on the wire): `rate_limit` on a 429, with `apiError: usage_limit_reached` for a plan window. */
+  error: z.string().optional(),
+  apiError: z.string().optional(),
+  apiErrorParams: z.object({ rate_limit_info: RateLimitInfo.optional() }).optional(),
 });
 
 const User = z.object({
@@ -88,11 +102,11 @@ const Result = z.object({
     .optional(),
 });
 
-export const RateLimitWindow = z.object({ utilization: z.number().optional(), resetsAt: z.number().optional() });
+export const RateLimitWindow = z.object({ utilization: z.number().optional(), resetsAt: z.number().optional(), status: z.string().optional() });
 
 const RateLimit = z.object({
   type: z.literal('rate_limit_event'),
-  rate_limit_info: z.object({ unifiedWindows: z.record(z.string(), RateLimitWindow).optional() }),
+  rate_limit_info: RateLimitInfo.extend({ unifiedWindows: z.record(z.string(), RateLimitWindow).optional() }),
 });
 
 const ControlRequest = z.object({

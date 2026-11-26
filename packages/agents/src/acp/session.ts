@@ -17,7 +17,7 @@ import { createEmitter } from '../emitter';
 import { readLines, spawnAgent, stopChild } from '../process';
 import { configShows, modelWrites, readConfig } from './models';
 import { autoAllows } from './modes';
-import { createTranslator, turnEndEvents, type PermissionAsk } from './translate';
+import { createTranslator, promptFailure, turnEndEvents, type PermissionAsk } from './translate';
 
 /** One ACP agent: how to launch it for a mode. Everything else about the protocol is shared. */
 export interface AcpAgent {
@@ -327,7 +327,7 @@ export async function startAcpSession(file: string, agent: AcpAgent, options: Se
         });
         endTurn(turnEndEvents(result));
       } catch (error) {
-        endTurn([{ type: 'turnEnd', status: 'failed', error: errorText(error) }]);
+        endTurn([{ type: 'turnEnd', status: 'failed', error: promptFailure(errorText(error)) }]);
       }
       await done;
     },

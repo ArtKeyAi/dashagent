@@ -71,6 +71,26 @@ export function createCodexAdapter(context: AdapterContext): AgentAdapter {
       }
     },
 
+    // M6: `account/rateLimits/read` alone (about 1.2 s). On an API key there are no plan windows, so nothing starts.
+    async readUsage(detection) {
+      if (!detection.path) return null;
+      const launch = await profile();
+      if (launch.apiKey) return null;
+      await mkdir(context.dataDir, { recursive: true });
+      const server = await openServer(
+        detection.path,
+        { cwd: context.dataDir, env: codexEnv(detection.path, launch), args: launchArgs(launch, process.platform) },
+        quietHandlers,
+      ).catch(() => null);
+      if (!server) return null;
+      try {
+        const reply = RateLimitsReply.safeParse(await server.rpc.request('account/rateLimits/read', {}).catch(() => null));
+        return reply.success ? usageFromRateLimits(reply.data.rateLimits, Date.now()) : null;
+      } finally {
+        await server.close();
+      }
+    },
+
     defaultTiers,
 
     installScript(platform) {

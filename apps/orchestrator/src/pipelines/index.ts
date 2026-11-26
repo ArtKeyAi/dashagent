@@ -146,7 +146,8 @@ export function createPipelineService(
     const result = loaded ?? (await load(item.folder));
     const pipeline = result.ok ? result.pipeline : null;
     const last = runs.latest(item.id);
-    const state = last?.status === 'running' || last?.status === 'waiting' || last?.status === 'failed' ? last.status : 'idle';
+    // M6: waiting when any run waits for you, not only the latest; otherwise where the latest run stands.
+    const state = runs.waiting(item.id) ? 'waiting' : last?.status === 'running' || last?.status === 'failed' ? last.status : 'idle';
     return {
       id: item.id,
       name: pipeline?.name ?? (result.ok ? item.id : result.name),

@@ -5,7 +5,7 @@ import { invokeScript } from '../terminal';
 import { agyDirs, agyPrintEnv, antigravityAgent, defaultTiers, findAgy, planOf } from './antigravity';
 import { toModelInfo } from './models';
 import { startAcpSession } from './session';
-import { parseUsage } from './usage';
+import { parseUsage, type UsageCheck } from './usage';
 
 const notInstalled: Detection = { installed: false, path: null, version: null, source: null };
 
@@ -13,6 +13,13 @@ const notInstalled: Detection = { installed: false, path: null, version: null, s
 export function createAntigravityAdapter(context: AdapterContext): AgentAdapter {
   const dirs = agyDirs(context.dataDir);
   const agent = antigravityAgent(dirs);
+
+  /** A slash command in print mode: it reads usage without a model turn (checked by `num_turns`). */
+  async function usageCheck(file: string): Promise<UsageCheck> {
+    await mkdir(dirs.home, { recursive: true });
+    const result = await runCommand(file, ['-p', '/usage', '--output-format', 'json'], { cwd: dirs.home, env: agyPrintEnv(dirs), timeoutMs: 45_000 });
+    return parseUsage(result, Date.now());
+  }
 
   return {
     id: agent.id,
@@ -29,14 +36,7 @@ export function createAntigravityAdapter(context: AdapterContext): AgentAdapter 
 
     async inspect(detection): Promise<Inspection> {
       if (!detection.path) throw new Error('Antigravity isn\'t installed.');
-      await mkdir(dirs.home, { recursive: true });
-      // A slash command in print mode: it reads usage without a model turn (checked by `num_turns`).
-      const result = await runCommand(detection.path, ['-p', '/usage', '--output-format', 'json'], {
-        cwd: dirs.home,
-        env: agyPrintEnv(dirs),
-        timeoutMs: 45_000,
-      });
-      const check = parseUsage(result, Date.now());
+      const check = await usageCheck(detection.path);
       if (check.problem) throw new Error(check.problem);
       if (check.auth.state !== 'signedIn') return { auth: check.auth, providers: [], usage: null, models: [] };
 
@@ -48,6 +48,13 @@ export function createAntigravityAdapter(context: AdapterContext): AgentAdapter 
       } finally {
         await session.close();
       }
+    },
+
+    // M6: the `/usage` command alone (about 3.2 s), with no ACP session.
+    async readUsage(detection) {
+      if (!detection.path) return null;
+      const check = await usageCheck(detection.path).catch(() => null);
+      return check && !check.problem ? check.usage : null;
     },
 
     defaultTiers,

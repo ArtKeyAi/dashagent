@@ -43,6 +43,8 @@ export interface Live {
   calls: Set<Promise<unknown>>;
   /** Shutdown: leave the record as it is, for startup to label. */
   closing: boolean;
+  /** M6: the usage guard held the run: its loop ends and the record stays `running` with `held` (see `hold.ts`). */
+  held: boolean;
   done: Promise<void>;
   /** Files its agents reported editing, relative to the folder: the other runs' notes name them (best-effort). */
   touched: Set<string>;
@@ -70,6 +72,7 @@ export function newLive(): Live {
     queue: Promise.resolve(),
     calls: new Set(),
     closing: false,
+    held: false,
     done: Promise.resolve(),
     touched: new Set(),
   };

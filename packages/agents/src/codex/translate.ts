@@ -1,4 +1,5 @@
 import type { AgentEvent, PermissionMode, RequestAnswer, ToolKind } from '@dashagent/types';
+import { usageLimitError } from '../limits';
 import { usageFromRateLimits } from './account';
 import { editsInside } from './modes';
 import { fileCommandRefusal } from './powershell';
@@ -15,6 +16,7 @@ import {
   TurnCompleted,
   TurnStarted,
   type Item,
+  type RateLimitSnapshot,
   type TurnError,
 } from './protocol';
 import type { RpcId } from './rpc';
@@ -99,10 +101,24 @@ function inFolderFileCommand(request: CommandApproval, options: TranslatorOption
   return fileCommandRefusal(command, { folder: options.cwd, cwd, platform: options.platform }) === null;
 }
 
-export function errorText(error: TurnError, apiKey: boolean): string {
+/**
+ * A turn error as the app shows it. M6: the plan's usage limit (`codexErrorInfo: usageLimitExceeded`, not the
+ * short-term `rateLimitExceeded`) is marked as such, with the reset of `snapshot`'s used-up window when there is one.
+ */
+export function errorText(error: TurnError, apiKey: boolean, snapshot: RateLimitSnapshot | null = null): string {
   const text = `${error.message} ${error.additionalDetails ?? ''}`;
   if (apiKey && /invalid_api_key|Incorrect API key/i.test(text)) return 'OpenAI rejected the API key (invalid_api_key). Check the key and try again.';
+  const info = error.codexErrorInfo;
+  if (info === 'usageLimitExceeded' || (typeof info === 'object' && info !== null && 'usageLimitExceeded' in info)) {
+    return usageLimitError(error.message, usedUpReset(snapshot));
+  }
   return error.message;
+}
+
+/** The latest reset of a window at 100 %, in epoch ms, or null. */
+function usedUpReset(snapshot: RateLimitSnapshot | null): number | null {
+  const resets = [snapshot?.primary, snapshot?.secondary].flatMap((window) => (window && window.usedPercent >= 100 && window.resetsAt ? [window.resetsAt * 1000] : []));
+  return resets.length > 0 ? Math.max(...resets) : null;
 }
 
 export function createTranslator(options: TranslatorOptions) {
@@ -113,8 +129,10 @@ export function createTranslator(options: TranslatorOptions) {
   const mcpCalls = new Map<string, McpCall>();
   let turnTokens: { input: number; output: number } | null = null;
   let turnFailure: string | null = null;
+  /** The latest plan windows Codex sent, for a usage-limit error's reset time. */
+  let snapshot: RateLimitSnapshot | null = null;
 
-  const from = (thread: string) => (thread === threadId ? undefined : thread);
+  const from =(thread: string) => (thread === threadId ? undefined : thread);
   const subagent = (thread: string) => {
     const id = from(thread);
     return id === undefined ? {} : { subagent: id };
@@ -199,6 +217,7 @@ export function createTranslator(options: TranslatorOptions) {
         }
         case 'account/rateLimits/updated': {
           const parsed = RateLimitsNotification.safeParse(params);
+          if (parsed.success) snapshot = parsed.data.rateLimits;
           const usage = parsed.success ? usageFromRateLimits(parsed.data.rateLimits, Date.now()) : null;
           return { events: usage ? [{ type: 'limits', usage }] : [] };
         }
@@ -207,7 +226,7 @@ export function createTranslator(options: TranslatorOptions) {
           // Codex retries on its own and says so; only a final error is news.
           if (!parsed.success || parsed.data.willRetry) return { events: [] };
           if (parsed.data.threadId && parsed.data.threadId !== threadId) return { events: [] };
-          turnFailure = errorText(parsed.data.error, options.apiKey);
+          turnFailure = errorText(parsed.data.error, options.apiKey, snapshot);
           return { events: [{ type: 'error', message: turnFailure }] };
         }
         case 'serverRequest/resolved': {
@@ -224,7 +243,7 @@ export function createTranslator(options: TranslatorOptions) {
           const events: AgentEvent[] = cancelPending();
           if (turnTokens) events.push({ type: 'usage', inputTokens: turnTokens.input, outputTokens: turnTokens.output, costUsd: null });
           const status = TURN_STATUS[turn.status] ?? 'failed';
-          const error = turn.error ? errorText(turn.error, options.apiKey) : status === 'failed' ? (turnFailure ?? 'The turn failed.') : null;
+          const error = turn.error ? errorText(turn.error, options.apiKey, snapshot) : status === 'failed' ? (turnFailure ?? 'The turn failed.') : null;
           events.push({ type: 'turnEnd', status, error });
           turnTokens = null;
           return { events, turnEnded: true };

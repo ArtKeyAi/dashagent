@@ -1,4 +1,5 @@
 import type { AgentEvent, Question, ToolKind } from '@dashagent/types';
+import { usageLimitError } from '../limits';
 import { usageFromRateLimit } from './account';
 import {
   CanUseTool,
@@ -28,6 +29,9 @@ const KINDS: Record<string, ToolKind> = {
   WebFetch: 'fetch',
   AskUserQuestion: 'question',
 };
+
+/** Plan windows (`five_hour`, `seven_day`, `seven_day_opus`…). A plain 429 or `overage` alone isn't the plan. */
+const PLAN_WINDOWS = /^(five_hour|seven_day)/;
 
 export function toolKind(name: string): ToolKind {
   return KINDS[name] ?? 'other';
@@ -97,10 +101,12 @@ export function createTranslator() {
   /** Agent tool_use id to the subagent's task id, so its tool calls can name it. */
   const tasks = new Map<string, string>();
   const pending = new Map<string, PendingRequest>();
+  let limitHit: { resetsAt: number | null } | null = null;
 
   const subagentFor = (parentId: string | null | undefined) => (parentId ? (tasks.get(parentId) ?? parentId) : undefined);
 
   function onAssistant(message: Extract<CliMessage, { type: 'assistant' }>, events: AgentEvent[]) {
+    if (message.apiError === 'usage_limit_reached') noteLimit({ status: 'rejected', ...message.apiErrorParams?.rate_limit_info });
     const topLevel = !message.parent_tool_use_id;
     const alreadyStreamed = message.message.id !== undefined && streamed.has(message.message.id);
     for (const block of message.message.content) {
@@ -156,11 +162,22 @@ export function createTranslator() {
     }
     const succeeded = message.subtype === 'success' && !message.is_error;
     const aborted = interrupting || (message.terminal_reason?.startsWith('aborted') ?? false);
+    const hit = limitHit;
     interrupting = false;
+    limitHit = null;
     streamed.clear();
     if (succeeded) events.push({ type: 'turnEnd', status: 'completed', error: null });
     else if (aborted) events.push({ type: 'turnEnd', status: 'interrupted', error: null });
-    else events.push({ type: 'turnEnd', status: 'failed', error: text(message.result) ?? message.errors?.[0] ?? message.subtype });
+    else {
+      const error = text(message.result) ?? message.errors?.[0] ?? message.subtype;
+      events.push({ type: 'turnEnd', status: 'failed', error: hit ? usageLimitError(error, hit.resetsAt) : error });
+    }
+  }
+
+  /** M6: a plan window the server rejected in this turn (`rate_limit_event` or the assistant's usage-limit error). */
+  function noteLimit(info: { status?: string; rateLimitType?: string; resetsAt?: number } | undefined): void {
+    if (info?.status !== 'rejected' || !PLAN_WINDOWS.test(info.rateLimitType ?? 'five_hour')) return;
+    limitHit = { resetsAt: info.resetsAt ? info.resetsAt * 1000 : (limitHit?.resetsAt ?? null) };
   }
 
   function onControlRequest(message: Extract<CliMessage, { type: 'control_request' }>, events: AgentEvent[]): object | undefined {
@@ -237,6 +254,7 @@ export function createTranslator() {
           onResult(message, events);
           return { events };
         case 'rate_limit_event': {
+          noteLimit(message.rate_limit_info);
           const usage = usageFromRateLimit(message.rate_limit_info.unifiedWindows, now);
           return { events: usage ? [{ type: 'limits', usage }] : [] };
         }

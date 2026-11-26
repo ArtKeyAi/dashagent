@@ -59,6 +59,9 @@ export function createOpenCodeAdapter(context: AdapterContext, seams: OpenCodeSe
       return existsSync(file) ? { installed: true, path: file, version: OPENCODE_VERSION, source: 'private' } : notInstalled;
     },
 
+    // M6: OpenCode has no plan windows; only its usage-limit errors hold a scheduled run.
+    readUsage: async () => null,
+
     async inspect(detection): Promise<Inspection> {
       if (!detection.path) throw new Error('OpenCode isn\'t installed.');
       const cwd = join(context.dataDir, 'opencode', 'probe');

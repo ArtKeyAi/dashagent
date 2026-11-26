@@ -60,7 +60,11 @@ export type RateLimitSnapshot = z.infer<typeof RateLimitSnapshot>;
 export const RateLimitsNotification = z.object({ rateLimits: RateLimitSnapshot });
 export const RateLimitsReply = z.object({ rateLimits: RateLimitSnapshot });
 
-const TurnError = z.object({ message: str, additionalDetails: str.nullish() });
+/**
+ * `codexErrorInfo` (M6) is a `CodexErrorInfo`: a string such as `usageLimitExceeded` (the plan) or `rateLimitExceeded`
+ * (short-term), or an object keyed by one for the variants that carry data.
+ */
+const TurnError = z.object({ message: str, additionalDetails: str.nullish(), codexErrorInfo: z.unknown().optional() });
 export type TurnError = z.infer<typeof TurnError>;
 export const ErrorNotification = z.object({ error: TurnError, willRetry: z.boolean().optional(), threadId: str.optional() });
 export const TurnStarted = z.object({ threadId: str, turn: z.object({ id: str }) });

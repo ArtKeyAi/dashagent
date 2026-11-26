@@ -2,6 +2,7 @@ import type { AgentAdapter, Detection, Inspection } from '@dashagent/agents';
 import type { AgentId, AgentInfo, Tiers } from '@dashagent/types';
 import type { Emit } from '../handlers';
 import type { SettingsStore } from '../settings';
+import { createUsageCache } from '../usage/cache';
 
 /** Build order from build-plan 2.3: it also decides the default agent until the user picks one. */
 export const AGENT_ORDER: AgentId[] = ['claude', 'opencode', 'codex', 'antigravity'];
@@ -32,6 +33,13 @@ export function createRegistry(adapters: AgentAdapter[], settings: SettingsStore
   const byId = new Map(adapters.map((adapter) => [adapter.id, adapter]));
   const states = new Map<AgentId, AgentState>();
   let scanning: Promise<AgentInfo[]> | null = null;
+  // M6: plan windows per agent, for the usage guard and the Agents page: the newest of checks, session events and reads.
+  const limits = createUsageCache(async (id) => {
+    const item = adapter(id);
+    const detection = states.get(id)?.detection;
+    if (!item.readUsage || !detection?.installed) return null;
+    return withTimeout(item.readUsage(detection), INSPECT_TIMEOUT_MS, `Reading ${item.name}'s usage`);
+  }, now);
 
   function adapter(id: AgentId): AgentAdapter {
     const found = byId.get(id);
@@ -79,7 +87,7 @@ export function createRegistry(adapters: AgentAdapter[], settings: SettingsStore
         .get()
         .providers.filter((link) => link.agentId === item.id)
         .map(({ provider, keyName }) => ({ provider, keyName })),
-      usage: state?.inspection?.usage ?? null,
+      usage: limits.get(item.id),
       models: state?.inspection?.models ?? [],
       tiers: tiersFor(item, state),
       isDefault: defaultAgent() === item.id,
@@ -102,7 +110,9 @@ export function createRegistry(adapters: AgentAdapter[], settings: SettingsStore
   function scan(): Promise<AgentInfo[]> {
     scanning ??= Promise.all(
       adapters.map(async (item) => {
-        states.set(item.id, await check(item));
+        const state = await check(item);
+        states.set(item.id, state);
+        limits.note(item.id, state.inspection?.usage ?? null);
       }),
     )
       .then(changed)
@@ -113,7 +123,9 @@ export function createRegistry(adapters: AgentAdapter[], settings: SettingsStore
   }
 
   async function rescan(id: AgentId): Promise<AgentInfo> {
-    states.set(id, await check(adapter(id)));
+    const state = await check(adapter(id));
+    states.set(id, state);
+    limits.note(id, state.inspection?.usage ?? null);
     changed();
     return info(adapter(id));
   }
@@ -129,6 +141,8 @@ export function createRegistry(adapters: AgentAdapter[], settings: SettingsStore
     defaultAgent,
     detection: (id: AgentId) => states.get(id)?.detection ?? null,
     tiers: (id: AgentId) => tiersFor(adapter(id), states.get(id)),
+    /** M6: the usage guard's readings. */
+    limits,
   };
 }
 
