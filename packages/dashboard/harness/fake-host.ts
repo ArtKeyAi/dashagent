@@ -1,6 +1,6 @@
-import type { AgentEvent, DashboardFrameEvent, EditJob, GateState, PipelineChange, RecordAuthor, RunInfo, RunStep, StepEstimate, StepInfo } from '@dashagent/types';
+import type { AgentEvent, DashboardFrameEvent, EditJob, GateState, PipelineChange, RecordAuthor, RunInfo, RunStep, Schedule, StepEstimate, StepInfo } from '@dashagent/types';
 import type { SdkMethod, SdkParams, SdkResult } from '../src/protocol';
-import { applyChange, collectionInfo, serp, type CollectionStore } from './records';
+import { applyChange, collectionInfo, serp, viewsOn, type CollectionStore } from './records';
 import { fileList, run, scenario, step, usage, type ScenarioName } from './scenarios';
 
 const ALWAYS_ASK = ['money', 'publish', 'send', 'delete'];
@@ -74,7 +74,9 @@ export function createFakeHost(
     return row;
   };
 
-  const stepsOf = (workflow: string | null | undefined): StepInfo[] => data.pipeline.workflows?.find((w) => w.id === (workflow ?? 'default'))?.steps ?? data.pipeline.steps;
+  /** The steps a run of the workflow takes: one turned off (M6) is skipped, as the runner does. */
+  const stepsOf = (workflow: string | null | undefined): StepInfo[] =>
+    (data.pipeline.workflows?.find((w) => w.id === (workflow ?? 'default'))?.steps ?? data.pipeline.steps).filter((info) => info.enabled !== false);
 
   /** What a workflow's script step does to the records when it ends. */
   const effects = (r: RunInfo, stepId: string) => {
@@ -85,6 +87,26 @@ export function createFakeHost(
       for (const { keyword, ranks } of serp) change('rankings', 'upsert', keyword, { keyword, rank: ranks[(day - 1) % ranks.length]! + Math.floor((day - 1) / ranks.length), day }, author);
     }
     if (stepId === 'publish' && typeof r.inputs.slug === 'string') change('posts', 'upsert', r.inputs.slug, { slug: r.inputs.slug, status: 'published', url: `http://127.0.0.1:47800/publish/${r.number}` }, author);
+    if (stepId === 'check-views') {
+      // As the SEO example's check-views script: each published post's views from the sink's stats, a little higher each time.
+      checks += 1;
+      for (const row of collection('posts').rows.filter((item) => item.fields.status === 'published')) {
+        const before = typeof row.fields.views === 'number' ? row.fields.views : 0;
+        change('posts', 'upsert', row.id, { views: before + viewsOn(1, 0.3 + (checks % 3) * 0.2) }, author);
+      }
+    }
+  };
+  let checks = 0;
+
+  const putSchedule = (next: Schedule) => {
+    data.schedules = data.schedules.some((item) => item.id === next.id) ? data.schedules.map((item) => (item.id === next.id ? next : item)) : [...data.schedules, next];
+    emit({ type: 'changed', what: 'schedules' });
+    return next;
+  };
+  const findSchedule = (scheduleId: string) => {
+    const found = data.schedules.find((item) => item.id === scheduleId);
+    if (!found) throw new Error("that schedule isn't one of this pipeline's.");
+    return found;
   };
 
   /** Plays a pipeline run: each step works with a few tool lines, then the gated step waits for you. */
@@ -252,7 +274,7 @@ export function createFakeHost(
       return put({ ...last, status: 'undone', canUndo: false });
     },
     'runs.estimate': () =>
-      data.pipeline.steps.map(
+      data.pipeline.steps.filter((info) => info.enabled !== false).map(
         (info, index): StepEstimate => ({
           stepId: info.id,
           estimate: { basis: data.runs.length > 0 ? 'sameVersion' : 'none', runs: 6, costUsd: [0.0218, 0.0467, 0.0081][index] ?? 0.01, tokens: null, durationMs: [50_000, 99_000, 20_000][index] ?? 30_000 },
@@ -376,18 +398,56 @@ export function createFakeHost(
       });
       return limit === undefined ? picked : picked.slice(-limit);
     },
-    // M6 task 6 replaces these with demo schedules, outcomes and rules.
-    'schedules.list': () => [],
-    'schedules.propose': () => {
-      throw new Error('Schedules come with M6.');
+    // M6: a dashboard proposes (off, waiting for you in the app), pauses any schedule and removes only its own.
+    'schedules.list': () => data.schedules,
+    'schedules.propose': ({ title, target, cron, timezone }) => {
+      const workflow = data.pipeline.workflows?.find((item) => item.id === target.workflow);
+      if (!workflow) throw new Error(`schedules.propose: this pipeline has no workflow "${target.workflow}".`);
+      if (cron.trim().split(/\s+/).length !== 5) throw new Error(`The cron "${cron}" needs five fields.`);
+      log(`The app asks you to turn on “${title ?? workflow.title}”`);
+      return putSchedule({
+        id: `sch${Date.now().toString(36).slice(-5)}`,
+        pipelineId: data.pipeline.id,
+        title: title ?? workflow.title,
+        target: { workflow: target.workflow, inputs: target.inputs, record: target.record ?? null },
+        cron,
+        timezone: timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+        on: false,
+        preApproved: false,
+        preApprovalPaused: false,
+        createdBy: 'dashboard',
+        proposal: 'pending',
+        createdAt: Date.now(),
+        nextFireAt: null,
+        lastFireAt: null,
+        lastRunId: null,
+        problem: null,
+        events: [],
+      });
     },
-    'schedules.pause': () => {
-      throw new Error('Schedules come with M6.');
+    'schedules.pause': ({ scheduleId }) => putSchedule({ ...findSchedule(scheduleId), on: false, nextFireAt: null }),
+    'schedules.remove': ({ scheduleId }) => {
+      if (findSchedule(scheduleId).createdBy !== 'dashboard') throw new Error('schedules.remove: a dashboard removes only the schedules it proposed. Pause this one instead.');
+      data.schedules = data.schedules.filter((item) => item.id !== scheduleId);
+      emit({ type: 'changed', what: 'schedules' });
+      return {};
     },
-    'schedules.remove': () => ({}),
-    'outcomes.get': () => ({ fields: [], values: {} }),
-    'outcomes.set': ({ runId }) => find(runId),
-    'rules.list': () => ({ rules: [] }),
+    'outcomes.get': ({ runId }) => ({ fields: data.outcomes, values: find(runId).outcome ?? {} }),
+    'outcomes.set': ({ runId, values }) => {
+      const current = find(runId);
+      const unknown = Object.keys(values).filter((id) => !data.outcomes.some((field) => field.id === id));
+      if (unknown.length > 0) throw new Error(`outcomes.set: Unknown field "${unknown[0]}".`);
+      const outcome = { ...(current.outcome ?? {}) };
+      for (const [id, value] of Object.entries(values)) {
+        if (value === null) delete outcome[id];
+        else outcome[id] = value;
+      }
+      if (data.collections.some((item) => item.info.name === 'outcomes')) {
+        change('outcomes', 'upsert', runId, { ...values, ...(current.workflow ? { _workflow: current.workflow } : {}) }, { kind: 'dashboard', runId: null, stepId: null });
+      }
+      return put({ ...current, outcome: Object.keys(outcome).length > 0 ? outcome : null });
+    },
+    'rules.list': () => ({ rules: data.rules }),
   };
 
   return {

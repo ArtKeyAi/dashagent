@@ -22,15 +22,19 @@ import { errorMessage, modKey, useHotkey } from './util';
 
 const PRICES_SHOWN = 3;
 
+/** The steps a run takes: a step turned off (M6, `enabled: false`) is skipped. */
+const stepsOn = (pipeline: DashboardPipeline | undefined) => pipeline?.steps.filter((step) => step.enabled !== false) ?? [];
+
 function estimateOf(pipeline: DashboardPipeline | undefined, estimates: StepEstimate[] | undefined) {
   if (pipeline && pipeline.steps.length === 0) return { figure: null, basis: 'No estimate yet: the coordinator picks the steps as it goes.' };
+  if (pipeline && stepsOn(pipeline).length === 0) return { figure: null, basis: 'Every step is turned off, so a run has nothing to do.' };
   if (!estimates) return { figure: null, basis: 'Estimating the cost' };
   return describeRunEstimate(estimates);
 }
 
 function pricesOf(pipeline: DashboardPipeline | undefined, estimates: StepEstimate[] | undefined) {
   return (estimates ?? []).flatMap((item) => {
-    const step = pipeline?.steps.find((s) => s.id === item.stepId);
+    const step = stepsOn(pipeline).find((s) => s.id === item.stepId);
     return item.price && step ? [{ id: item.stepId, label: step.gate?.label ?? step.title, price: formatPrice(item.price) }] : [];
   });
 }

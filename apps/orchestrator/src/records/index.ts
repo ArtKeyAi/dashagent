@@ -8,6 +8,7 @@ import {
   historyOf,
   loadPipeline,
   logLine,
+  OUTCOMES_COLLECTION,
   queryRows,
   recordsInText,
   rowId,
@@ -21,6 +22,7 @@ import {
   InputValue,
   RecordId,
   type CollectionInfo,
+  type InputField,
   type RecordAuthor,
   type RecordFields,
   type RecordProblem,
@@ -56,6 +58,41 @@ interface Fold {
   problems: RecordProblem[];
 }
 
+/**
+ * The reserved `outcomes` collection (M6): one row per run (the row id is the run id), whose fields are the
+ * pipeline's `outcomes:`, every one optional, plus the run's workflow and data row. Those two start with `_`, which
+ * no declared field can, so they never clash. Only `runs.outcome` writes it (`writeOutcome`), so the rows always
+ * match the outcomes kept on the runs.
+ */
+export const OUTCOME_WORKFLOW = '_workflow';
+export const OUTCOME_RECORD = '_record';
+
+const metaField = (id: string, title: string, description: string): InputField => ({
+  id,
+  type: 'text',
+  title,
+  description,
+  required: false,
+  default: null,
+  options: [],
+});
+
+export function outcomesSpec(outcomes: readonly InputField[]): CollectionSpec {
+  return {
+    name: OUTCOMES_COLLECTION,
+    title: 'Outcomes',
+    key: null,
+    fields: [
+      ...outcomes.map((field) => ({ ...field, required: false, default: null })),
+      metaField(OUTCOME_WORKFLOW, 'Workflow', "The run's workflow."),
+      metaField(OUTCOME_RECORD, 'Data row', 'The data row the run came from, as collection/id.'),
+    ],
+  };
+}
+
+/** What a write to `outcomes` other than `runs.outcome` gets. */
+export const OUTCOMES_READ_ONLY = 'Outcomes are recorded on a run: use runs.outcome (recordOutcome in a dashboard, runs_outcome in the chat).';
+
 /** Who wrote a change made through the API. */
 export function authorOf(origin: CallOrigin | undefined): RecordAuthor {
   const kind = origin?.by === 'chat' ? 'chat' : origin?.by === 'dashboard' ? 'dashboard' : 'user';
@@ -77,7 +114,8 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
     const { folder } = entry(pipelineId);
     const loaded = await loadPipeline(folder);
     if (!loaded.ok) throw new Error(`This pipeline doesn't load: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
-    return { folder, specs: loaded.pipeline.collections };
+    const outcomes = loaded.pipeline.declares.outcomes ?? [];
+    return { folder, specs: outcomes.length > 0 ? [...loaded.pipeline.collections, outcomesSpec(outcomes)] : loaded.pipeline.collections };
   }
 
   async function collectionOf(pipelineId: string, collection: string): Promise<{ folder: string; spec: CollectionSpec }> {
@@ -105,8 +143,12 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
     context.emit({ name: 'dashboards.frame', payload: { pipelineId, event: { type: 'records', collection } } });
   }
 
-  /** One change, checked against the collection's fields. Returns the row after an upsert. */
-  function write(pipelineId: string, collection: string, change: RecordWrite, by: RecordAuthor, run: RunRef | null): Promise<RecordRow | null> {
+  /**
+   * One change, checked against the collection's fields. Returns the row after an upsert. `outcome` is set only by
+   * `writeOutcome`: every other writer (the API, agents' tools, scripts) is refused the `outcomes` collection.
+   */
+  function write(pipelineId: string, collection: string, change: RecordWrite, by: RecordAuthor, run: RunRef | null, outcome = false): Promise<RecordRow | null> {
+    if (collection === OUTCOMES_COLLECTION && !outcome) return Promise.reject(new Error(OUTCOMES_READ_ONLY));
     return serialized(pipelineId, async () => {
       const { folder, spec } = await collectionOf(pipelineId, collection);
       const rows = read(folder, spec).rows;
@@ -269,6 +311,9 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
 
   return {
     write,
+    /** `runs.outcome`'s write (the outcomes service checks the values first): the run's row in the day's edits log. */
+    writeOutcome: (pipelineId: string, runId: string, fields: RecordFields, by: RecordAuthor) =>
+      write(pipelineId, OUTCOMES_COLLECTION, { op: 'upsert', id: runId, fields }, by, null, true),
     applyChanges,
     removeRunLogs,
     rowOf,

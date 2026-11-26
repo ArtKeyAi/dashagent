@@ -17,6 +17,7 @@ export { AgentBox } from './blocks/agent-box';
 export { Approvals, GateCard } from './blocks/approvals';
 export { ChangeHistory, UndoChangeButton } from './blocks/changes';
 export { Feedback } from './blocks/feedback';
+export { Outcome } from './blocks/outcome';
 export { History, UndoLastRun } from './blocks/history';
 export { latestWithOutputs, Outputs } from './blocks/outputs';
 export { Parameters } from './blocks/parameters';
@@ -25,12 +26,16 @@ export { NewTask } from './blocks/new-task';
 export { formatValue, RecordHistory, RecordTable } from './blocks/records';
 export { RunButton } from './blocks/run-button';
 export { RunFacts } from './blocks/run-facts';
+export { ProposeScheduleButton, Schedules } from './blocks/schedules';
 export { currentRun, DecidedGate, Stages } from './blocks/stages';
 export { ScriptButton, Started, TaskButton } from './blocks/task-button';
 export { WorkflowButton } from './blocks/workflow-button';
 
 // Records
 export { ALWAYS_ASK_KINDS, inputsFromRecord, isAlwaysAskKind, seriesFromHistory, type HistoryPoint } from './records';
+
+// Schedules' wording
+export { cronOf, describeCron, scheduleState, whenOf, whenText, type When } from './schedule';
 
 // Wording and icons
 export * from './format';

@@ -9,11 +9,24 @@ import type {
   PipelineChange,
   RunInfo,
   RunStep,
+  Schedule,
   StepInfo,
   Usage,
   WorkflowInfo,
 } from '@dashagent/types';
-import { demoAgents, demoCollections, demoMessages, demoWorkflows, emptyCollections, worstAgents, worstCollections, worstMessages, type CollectionStore } from './records';
+import {
+  demoAgents,
+  demoCollections,
+  demoMessages,
+  demoOutcomeFields,
+  demoWorkflows,
+  emptyCollections,
+  outcomesStore,
+  worstAgents,
+  worstCollections,
+  worstMessages,
+  type CollectionStore,
+} from './records';
 
 /**
  * Demo data for the harness: "demo" is a believable SEO pipeline mid-week, "worst" pushes every field to its extreme
@@ -31,6 +44,10 @@ export interface Scenario {
   chat: { busy: boolean; items: ChatItem[] };
   /** M5b: the record collections, rows and history. */
   collections: CollectionStore[];
+  /** M6: the outcome fields (`outcomes:`), the schedules and the learned rules. */
+  outcomes: InputField[];
+  schedules: Schedule[];
+  rules: string[];
 }
 
 const minute = 60_000;
@@ -91,6 +108,8 @@ const demoSteps: StepInfo[] = [
     outputs: ['out/published.json'],
     locks: [],
   },
+  // M6: turned off, so runs skip it and the kit doesn't list it.
+  { id: 'social', agent: 'social', title: 'Write the social post', tier: 'fast', gate: null, outputs: ['out/social.txt'], locks: [], enabled: false },
 ];
 
 const demoInputs: InputField[] = [
@@ -214,6 +233,7 @@ function demo(): Scenario {
       startedAt: NOW - 26 * hour - 90_000,
       endedAt: NOW - 26 * hour,
       inputs: { url: 'https://coffee-review.example.com/best-of-2026' },
+      outcome: { replied: true },
       steps: [
         step({ id: 'outreach', title: 'Writes a pitch' }, { status: 'done', summary: 'Wrote pitches/coffee-review.example.com.md.', usage: usage(40_000, 0.0062, 2100), startedAt: NOW - 26 * hour - 90_000, endedAt: NOW - 26 * hour - 50_000 }),
         step({ id: 'send', title: 'Send the pitch' }, { status: 'done', summary: 'Sent the pitch for https://coffee-review.example.com/best-of-2026.', usage: usage(1_200, null), startedAt: NOW - 26 * hour - 2_000, endedAt: NOW - 26 * hour }),
@@ -301,9 +321,20 @@ function demo(): Scenario {
     outputs: [],
   };
   const outreachRun = runs.find((r) => r.number === 12)!;
+  const outcomes = outcomesStore([
+    { runId: outreachRun.id, workflow: 'outreach', record: 'backlinks/https://coffee-review.example.com/best-of-2026', values: { replied: true }, at: NOW - 20 * hour },
+  ]);
 
   return {
-    collections: demoCollections({ outreach: outreachRun.id, ranks: [] }),
+    collections: [...demoCollections({ outreach: outreachRun.id, ranks: [] }), outcomes],
+    outcomes: demoOutcomeFields,
+    schedules: demoSchedules(runs),
+    rules: [
+      'Keep intros under 60 words.',
+      'Never pitch the same site twice in one month.',
+      'Use “café”, not “coffee shop”, in titles.',
+      'Link two older posts from every new one.',
+    ],
     pipeline: {
       id: 'pipe0001',
       name: 'SEO content engine',
@@ -454,7 +485,9 @@ function worst(): Scenario {
 
   return {
     ...base,
-    collections: worstCollections(),
+    collections: [...worstCollections(), outcomesStore([])],
+    schedules: worstSchedules(),
+    rules: Array.from({ length: 50 }, (_, i) => (i === 0 ? `${'Always write in a calm, practical voice and never promise results you cannot show. '.repeat(6)}` : i % 7 === 3 ? 'コーヒーではなくカフェと書く。' : `Rule ${i + 1}: keep it short.`)),
     pipeline: {
       ...base.pipeline,
       agents: worstAgents,
@@ -503,6 +536,9 @@ function empty(): Scenario {
   return {
     pipeline: { ...base.pipeline, name: 'New pipeline', description: null, state: 'idle', parameters: [], scripts: [], keys: [], workflows: base.pipeline.workflows!.slice(0, 1), agents: [] },
     collections: emptyCollections(),
+    outcomes: demoOutcomeFields,
+    schedules: [],
+    rules: [],
     runs: [],
     files: new Map([['pipeline.yaml', 'name: New pipeline\n']]),
     parameterValues: {},
@@ -518,8 +554,98 @@ function one(): Scenario {
     ...base,
     pipeline: { ...base.pipeline, state: 'idle', parameters: base.pipeline.parameters.slice(0, 1) },
     runs: [{ ...only, outputs: only.outputs.slice(0, 1), feedback: only.feedback.slice(0, 1) }],
+    schedules: base.schedules.slice(0, 1),
+    rules: base.rules.slice(0, 1),
     changes: [{ ...base.changes[0]!, files: base.changes[0]!.files.slice(0, 1) }],
   };
+}
+
+// ---- Schedules (M6) ---------------------------------------------------------------------------
+
+function schedule(partial: Partial<Schedule> & Pick<Schedule, 'id' | 'title' | 'cron' | 'target'>): Schedule {
+  return {
+    pipelineId: 'pipe0001',
+    timezone: 'Europe/Berlin',
+    on: true,
+    preApproved: false,
+    preApprovalPaused: false,
+    createdBy: 'you',
+    proposal: null,
+    createdAt: NOW - 10 * day,
+    nextFireAt: null,
+    lastFireAt: null,
+    lastRunId: null,
+    problem: null,
+    events: [],
+    ...partial,
+  };
+}
+
+/** The next time the clock reads `h:m`, today or tomorrow. */
+function nextAt(h: number, m = 0): number {
+  const at = new Date(NOW);
+  at.setHours(h, m, 0, 0);
+  return at.getTime() > NOW ? at.getTime() : at.getTime() + day;
+}
+
+function demoSchedules(runs: RunInfo[]): Schedule[] {
+  const ranked = runs.find((r) => r.number === 11)!;
+  return [
+    schedule({
+      id: 'sch00001',
+      title: 'Check rankings',
+      cron: '0 7 * * *',
+      target: { workflow: 'track-rankings', inputs: { day: 1 }, record: null },
+      nextFireAt: nextAt(7),
+      lastFireAt: NOW - 1 * day,
+      lastRunId: ranked.id,
+      events: [{ at: NOW - 1 * day, kind: 'fired', runId: ranked.id, count: null, reason: null }],
+    }),
+    schedule({
+      id: 'sch00002',
+      title: 'Check views every day',
+      cron: '0 9 * * *',
+      target: { workflow: 'check-views', inputs: {}, record: null },
+      on: false,
+      createdBy: 'dashboard',
+      proposal: 'pending',
+      createdAt: NOW - 5 * minute,
+    }),
+    schedule({
+      id: 'sch00003',
+      title: 'Pitch a backlink on Mondays',
+      cron: '30 10 * * 1',
+      target: { workflow: 'outreach', inputs: { url: 'https://blog.example.net/brewing-tips' }, record: null },
+      on: false,
+      createdBy: 'dashboard',
+      events: [{ at: NOW - 3 * day, kind: 'failed', runId: null, count: null, reason: 'SEND_TOKEN isn’t set up yet.' }],
+    }),
+  ];
+}
+
+/** Long titles, custom crons, one that never fires, one that can't, declined and missed, and 40 of them. */
+function worstSchedules(): Schedule[] {
+  const kinds: Schedule['events'][number]['kind'][] = ['fired', 'missed', 'skipped', 'failed', 'held'];
+  return Array.from({ length: 40 }, (_, i) =>
+    schedule({
+      id: `sch${String(i).padStart(5, '0')}`,
+      title:
+        i === 0
+          ? 'Vérifier chaque matin les vues de tous les articles locaux et régionaux avant la réunion hebdomadaire de l’équipe'
+          : i === 1
+            ? '毎朝のランキング確認'
+            : `Schedule ${i + 1}`,
+      cron: i === 2 ? '0 0 31 2 *' : i % 6 === 5 ? '*/7 3-5 1,15 * 1-5' : i % 3 === 0 ? '0 9 * * 1-5' : '15 * * * *',
+      target: { workflow: i % 5 === 4 ? 'track-rankings' : 'check-views', inputs: {}, record: null },
+      // A proposal, waiting or declined, is always off.
+      on: i % 5 !== 4 && i !== 6 && i !== 8,
+      createdBy: i % 2 || i === 6 || i === 8 ? 'dashboard' : 'you',
+      proposal: i === 6 ? 'pending' : i === 8 ? 'declined' : null,
+      nextFireAt: i === 2 ? null : NOW + (i + 1) * 3 * hour,
+      problem: i === 3 ? `${'The workflow “track-rankings” no longer loads: pipeline.yaml line 42. '.repeat(3)}` : null,
+      events: [{ at: NOW - i * hour, kind: kinds[i % 5]!, runId: null, count: i % 5 === 1 ? 1234 : null, reason: i % 5 === 3 ? 'x'.repeat(400) : i % 5 === 2 ? 'Run 9999 is still waiting for you.' : null }],
+    }),
+  );
 }
 
 export function scenario(name: ScenarioName): Scenario {

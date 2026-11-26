@@ -84,7 +84,9 @@ export function LineChart<T>({
   const styles = lines.map(lineStyle);
   const lastValues = values.map((list) => [...list].reverse().find((value) => value !== null) ?? null);
   const endLabel = single && lastValues[0] !== null ? format(lastValues[0]!) : null;
-  const left = Math.max(...ticks.map((tick) => textWidth(format(tick)))) + 10;
+  // A narrow range of huge values reads the same compact (10B, 10B): the axis then shows full figures.
+  const tickText = new Set(ticks.map((tick) => format(tick))).size < ticks.length ? (tick: number) => tick.toLocaleString() : format;
+  const left = Math.max(...ticks.map((tick) => textWidth(tickText(tick)))) + 10;
   const right = endLabel ? textWidth(endLabel) + 14 : 10;
   const plotWidth = Math.max(10, width - left - right);
   const bottom = height - MARGIN.bottom;
@@ -168,7 +170,7 @@ export function LineChart<T>({
               <g key={tick}>
                 <line x1={left} x2={left + plotWidth} y1={yScale(tick)} y2={yScale(tick)} stroke="var(--border)" strokeWidth="1" shapeRendering="crispEdges" />
                 <text x={left - 8} y={yScale(tick)} dy="0.32em" textAnchor="end" className="fill-fg-tertiary text-caption tabular-nums">
-                  {format(tick)}
+                  {tickText(tick)}
                 </text>
               </g>
             ))}

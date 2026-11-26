@@ -49,6 +49,10 @@ scripts:
     gate: { kind: send, label: Send the pitch }
     keys: [SEND_TOKEN]
     timeout: 60
+  check-views:
+    run: scripts/check-views.mjs
+    title: Check views
+    timeout: 60
 
 collections:
   topics:
@@ -69,6 +73,8 @@ collections:
       path: { type: text, title: File }
       status: { type: choice, title: Status, options: [draft, edited, published], default: draft }
       url: { type: text, title: Address }
+      # M6: measured, not recorded: the check-views workflow keeps it current from the blog's stats.
+      views: { type: number, title: Views }
   backlinks:
     title: Backlinks
     key: url
@@ -114,6 +120,11 @@ workflows:
     steps:
       - script: rank-check
         args: ['--day', '{{inputs.day}}']
+  check-views:
+    title: Check views
+    description: Reads each published post's views from the blog's stats and records them on the post.
+    steps:
+      - script: check-views
   grow:
     title: Grow traffic
     description: Finds a topic, writes and publishes a post, then pitches it to two backlinks.
@@ -122,3 +133,7 @@ workflows:
       pitch the post to them. Keep the topics, posts and backlinks collections up to date as you go.
     agents: [topic-finder, writer, editor, publisher, prospector, outreach]
     maxTurns: 30
+
+# M6: what you record on a run yourself (a pitch's reply). Measured numbers, like a post's views, are collection fields.
+outcomes:
+  replied: { type: toggle, title: Got a reply }

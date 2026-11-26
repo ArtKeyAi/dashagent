@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { feedback } from '../../react/actions';
 import { useRun } from '../../react/hooks';
 import { CheckIcon, MessageIcon, XIcon } from '../icons';
+import { Outcome } from './outcome';
 import { errorMessage } from './util';
 
 const SHOWN = 3;
@@ -14,7 +15,10 @@ const verdicts: Record<FeedbackVerdict, { label: string; icon: typeof CheckIcon 
   comment: { label: 'Comment', icon: MessageIcon },
 };
 
-/** What you thought of a run: approve, reject or comment, and what you already said. It's kept with the run. */
+/**
+ * What you thought of a run: approve, reject or comment, and what you already said. It's kept with the run. Under
+ * it, the run's Outcome (M6) when the pipeline declares `outcomes:`.
+ */
 export function Feedback({ runId }: { runId: RunId }) {
   const fieldId = useId();
   const run = useRun(runId).data;
@@ -102,6 +106,9 @@ export function Feedback({ runId }: { runId: RunId }) {
           Couldn't save your feedback: {error}
         </Notice>
       )}
+      <div className="mt-6 empty:hidden">
+        <Outcome runId={runId} />
+      </div>
     </section>
   );
 }

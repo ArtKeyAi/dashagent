@@ -4,8 +4,9 @@ import { scrub, type SecretsCache } from './secrets';
 
 /**
  * The events a pipeline's dashboard frame gets (`dashboards.frame`), shaped from the orchestrator's own: its runs
- * (whole runs and the step agents' streams), its chat, and "fetch again" when the pipeline changes. The host forwards
- * each one into that pipeline's frame only. Every event is scrubbed of key values first, in order per pipeline.
+ * (whole runs and the step agents' streams), its chat, and "fetch again" when the pipeline, its changes, its schedules
+ * or its rules change. The host forwards each one into that pipeline's frame only. Every event is scrubbed of key
+ * values first, in order per pipeline.
  */
 export function createFrames(context: ServiceContext, secrets: SecretsCache) {
   const queues = new Map<string, Promise<void>>();
@@ -40,6 +41,27 @@ export function createFrames(context: ServiceContext, secrets: SecretsCache) {
           secrets.invalidate();
           for (const pipeline of event.payload) send(pipeline.id, { type: 'changed', what: 'pipeline' });
           onPipelines(event.payload);
+          return;
+        // M6. A change of any kind (an undo of a learned rule, a rules list edit) may change the rules too.
+        case 'history.changed':
+          send(event.payload.pipelineId, { type: 'changed', what: 'changes' });
+          send(event.payload.pipelineId, { type: 'changed', what: 'rules' });
+          return;
+        case 'schedules.changed': {
+          const { pipelineId } = event.payload;
+          if (pipelineId) {
+            send(pipelineId, { type: 'changed', what: 'schedules' });
+            return;
+          }
+          // Every schedule was paused or resumed: every pipeline's frame reads its schedules again.
+          void context
+            .call('pipelines.list', {})
+            .then((pipelines) => pipelines.forEach((pipeline) => send(pipeline.id, { type: 'changed', what: 'schedules' })))
+            .catch((error: unknown) => console.error(`[orchestrator] Couldn't list the pipelines: ${(error as Error).message}`));
+          return;
+        }
+        case 'learning.changed':
+          if (event.payload.status === 'done') send(event.payload.pipelineId, { type: 'changed', what: 'rules' });
           return;
         default:
           // Our own dashboards.* events come back here too; they're never forwarded again.

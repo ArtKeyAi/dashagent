@@ -1,7 +1,7 @@
 // Node side only: `@dashagent/pipeline` reads files, so this entry needs Node's types (the frame never imports it).
 /// <reference types="node" />
-import { checkFields, checkInputs, isAlwaysAsk, type CollectionSpec } from '@dashagent/pipeline';
-import { DEFAULT_WORKFLOW, dashboardSdk, type DashboardSdk, type GateKind, type InputField, type InputValues } from '@dashagent/types';
+import { checkFields, checkInputs, isAlwaysAsk, OUTCOMES_COLLECTION, type CollectionSpec } from '@dashagent/pipeline';
+import { DEFAULT_WORKFLOW, dashboardSdk, type DashboardSdk, type GateKind, type InputField, type InputValues, type ScheduleCreator } from '@dashagent/types';
 import type { z } from 'zod';
 import { globProblem, pathProblem } from './paths';
 
@@ -44,6 +44,10 @@ export interface CallFacts {
   keyDomains: readonly string[];
   /** M5b: the pending gates of the run a `runs.decide` or `approvals.show` names. */
   pendingGates: readonly PendingGate[];
+  /** M6: the outcome fields (`outcomes:`). With any, `collections` holds the reserved `outcomes` collection too. */
+  outcomes: readonly InputField[];
+  /** M6: this pipeline's schedules and who made each, read for `schedules.pause` and `schedules.remove`. */
+  schedules: ReadonlyArray<{ id: string; createdBy: ScheduleCreator }>;
 }
 
 export type SdkMethodName = keyof DashboardSdk & string;
@@ -53,6 +57,9 @@ export type CheckedCall =
 
 /** What a dashboard reads when it tries to decide an always-ask gate (M5b D11). */
 export const APPROVE_IN_APP = "Approve this in the app's approval sheet.";
+
+/** What a dashboard reads when it writes the `outcomes` collection directly (M6): only a run's outcome writes it. */
+export const RECORD_OUTCOME = 'outcomes are recorded on a run: use recordOutcome.';
 
 const refuse = (reason: string): CheckedCall => ({ ok: false, reason });
 const quoted = (text: string) => JSON.stringify(text.slice(0, 64));
@@ -99,6 +106,22 @@ function pipelineProblem(facts: CallFacts, method: SdkMethodName, params: Record
       const path = params['path'] as string;
       return pathProblem(path, 'read') ?? (facts.scripts.includes(path) ? null : `${JSON.stringify(path)} isn't a script under scripts/ or bin/.`);
     }
+    case 'schedules.pause':
+    case 'schedules.remove': {
+      // A schedule id carries no pipeline, so only this check keeps a dashboard to its own pipeline's schedules.
+      const schedule = facts.schedules.find((item) => item.id === params['scheduleId']);
+      if (!schedule) return "that schedule isn't one of this pipeline's.";
+      if (method === 'schedules.remove' && schedule.createdBy !== 'dashboard') return 'a dashboard removes only the schedules it proposed. Pause this one instead.';
+      return null;
+    }
+    case 'outcomes.set': {
+      if (facts.outcomes.length === 0) return 'this pipeline records no outcomes. Declare them under outcomes: in pipeline.yaml.';
+      const spec: CollectionSpec = { name: OUTCOMES_COLLECTION, title: 'Outcomes', key: null, fields: facts.outcomes.map((field) => ({ ...field, required: false })) };
+      const checked = checkFields(spec, params['values'] as Record<string, unknown>, { creating: false });
+      if (!checked.ok) return checked.problems.join(' ');
+      params['values'] = checked.fields;
+      return null;
+    }
     case 'runs.decide':
     case 'approvals.show': {
       // Fail closed: a gate this call can't see (decided already, or never there) isn't decided or shown from here.
@@ -124,10 +147,13 @@ function pipelineProblem(facts: CallFacts, method: SdkMethodName, params: Record
       return fetchProblem(facts, params);
     case 'records.list':
     case 'records.get':
-    case 'records.delete':
     case 'records.history':
       return collectionOf(facts, params) ? null : `this pipeline has no collection ${quoted(params['collection'] as string)}.`;
+    case 'records.delete':
+      if (params['collection'] === OUTCOMES_COLLECTION) return RECORD_OUTCOME;
+      return collectionOf(facts, params) ? null : `this pipeline has no collection ${quoted(params['collection'] as string)}.`;
     case 'records.upsert': {
+      if (params['collection'] === OUTCOMES_COLLECTION) return RECORD_OUTCOME;
       const spec = collectionOf(facts, params);
       if (!spec) return `this pipeline has no collection ${quoted(params['collection'] as string)}.`;
       // Types and field names only: whether the row exists (and so which fields it still needs) is the records service's.

@@ -80,7 +80,7 @@ block's own) while loading, a `Notice tone="failed"` on error, and a useful empt
 
 | Hook | Data |
 |---|---|
-| `usePipeline()` | `name`, `description`, `steps` (`id`, `title`, `gate`, `outputs`), `inputs`, `parameters`, `keys` (names only), `scripts`, `needsSetup`, `state`, and always (empty when none): `workflows` (`id`, `title`, `description`, `kind`: `steps` or `free`, `inputs`, `steps`, `agents`), `agents` (`name`, `description`: the subagents a task may use) and `collections` (`name`, `title`, `key`, `fields`, `count`) |
+| `usePipeline()` | `name`, `description`, `steps` (`id`, `title`, `gate`, `outputs`, and `enabled: false` on a step turned off, which runs skip), `inputs`, `parameters`, `keys` (names only), `scripts`, `needsSetup`, `state`, and always (empty when none): `workflows` (`id`, `title`, `description`, `kind`: `steps` or `free`, `inputs`, `steps`, `agents`), `agents` (`name`, `description`: the subagents a task may use) and `collections` (`name`, `title`, `key`, `fields`, `count`) |
 | `useCollection(name, { where?, limit?, cursor? })` | `data` is the rows, **an array of `RecordRow`** (`row.id`, `row.fields.status`, `row.updatedAt`, `row.by`), newest change first; `total` and `next` (the next page's cursor) sit beside it. `limit` is 100 by default, at most 1,000. Live |
 | `useRecordHistory(name, { id?, field? })` | `RecordHistoryEntry[]`, oldest first: `at`, `id`, `op` (`create`, `update`, `delete`), `changes` (`field`, `from`, `to`), `by` (`kind`, `runId`, `stepId`). Live |
 | `useRuns({ limit? })` | `RunInfo[]`, newest first, live. Includes agent tasks and scripts: `run.kind` is `pipeline`, `task` or `script` |
@@ -91,7 +91,10 @@ block's own) while loading, a `Notice tone="failed"` on error, and a useful empt
 | `useFile(path)` | `data` **is the text itself, a string** (UTF-8, up to 5 MB), and `truncated` sits beside it: `const { data: text, truncated } = useFile('out/report.md')`, then `text?.trim()`. (`readFile` is the one that returns `{ text, truncated, size }`.) |
 | `useJsonFile<T>(path)` | The file parsed as JSON (plain data files; prefer collections) |
 | `useParameters()` | `{ fields, values }` |
-| `useChanges()` | `PipelineChange[]`: the app's edits (Create, dashboard changes, parameter saves) |
+| `useChanges()` | `PipelineChange[]`: the app's edits (Create, dashboard changes, parameter saves, the editor, learned rules…), each with `canUndo` |
+| `useSchedules()` | `Schedule[]`: `title`, `target` (`workflow`, `inputs`, `record`), `cron`, `on`, `nextFireAt`, `createdBy` (`you`, `dashboard`, `agent`), `proposal` (`pending` while it waits for you, `declined`, or null), `problem`, `events` (what happened, newest last). Live |
+| `useOutcomes(runId)` | `{ fields, values }`: the pipeline's `outcomes:` fields and what's recorded on that run (empty `fields` when it declares none). Live |
+| `useRules()` | `string[]`: the rules the pipeline learned from your words, one line each. Read only |
 | `useChat()` | `{ busy, items }`: the pipeline chat |
 | `useJob()` | The running edit job (a parameter save), or `null` |
 | `useNow(active)` | The time, ticking each second while `active`, for elapsed times |
@@ -117,12 +120,16 @@ reason when the app refuses (show it with `Notice tone="failed"`). Runs they ret
 | `deleteRecord({ collection, id })` | Deletes one row (its history keeps the delete) |
 | `answer({ runId, requestId, answer })` | Answers a step's permission or question request |
 | `feedback({ runId, verdict, comment? })` | `verdict: 'approve' \| 'reject' \| 'comment'`, kept with the run |
+| `recordOutcome({ runId, values })` | Records how a run turned out: `values` sets `outcomes:` fields (`null` clears one). Kept on the run and in the `outcomes` collection, with history |
+| `proposeSchedule({ target: { workflow, inputs?, record? }, cron, title? })` | Proposes a schedule (below). It stays off until you turn it on in the app |
+| `pauseSchedule({ scheduleId })` | Switches a schedule off. Only you switch it on again, in the app |
+| `removeSchedule({ scheduleId })` | Removes a schedule this dashboard proposed (others are refused: pause them) |
 | `readFile({ path })` | `{ text, truncated, size }` |
 | `writeFile({ path, text })`, `writeJsonFile({ path, data })` | Writes inside the pipeline folder (folders are created) |
 | `deleteFile({ path })`, `openFile({ path })`, `revealFile({ path })` | Open uses the system's app; reveal shows it in its folder |
 | `netFetch({ url, method?, headers?, body?, keyHeaders?, timeoutMs? })` | An HTTP request made by the app (below) |
 | `saveParameters({ values })` | Saves parameter values; an agent then updates the instructions (watch `useJob()`) |
-| `undoChange()` | Undoes the app's latest change to the pipeline |
+| `undoChange({ changeId? })` | Undoes one change (`useChanges`), or the latest one not undone |
 | `ask({ text })` | Sends a message to the pipeline's chat agent; the reply shows in `useChat()` |
 
 `fileUrl(path)` gives a URL for `<img>`, `<video>` and `<audio>` previews of a file in the folder.
@@ -143,13 +150,18 @@ const [error, setError] = useState<string | null>(null);
 - `WorkflowButton workflow collection? record? inputs?`: runs one workflow. With a row (`collection` and `record`), the
   row's fields fill the inputs whose ids match and the run is linked to the row. It starts at once when every required
   input has a value, else asks for the rest. `size="sm"` in table rows.
-- `Stages runId?`: a run's steps, live, with each step's tool line; before the first run, the pipeline's steps.
+- `Stages runId?`: a run's steps, live, with each step's tool line; before the first run, the steps it will take.
 - `Approvals`: gate cards (price, expected usage, Approve and Reject) and permission and question cards. Renders nothing
   when nothing waits. A money, publish, send or delete gate's card has one button, Approve in the app, which opens the
   app's approval sheet (`showApproval`).
 - `Outputs runId? limit?`: a run's files with previews (image, video, audio, Markdown, text), Open, Show in folder, Copy.
 - `History onSelect? selectedId?`: every run, task and script with status, time, cost and feedback; Undo last run.
-- `Feedback runId`, `Parameters`, `ChangeHistory`, `AgentBox` (ask the agent, see its latest answer).
+- `Feedback runId`, `Parameters`, `ChangeHistory`, `AgentBox` (ask the agent, see its latest answer). `Feedback` ends
+  with the run's `Outcome` (record and edit the `outcomes:` fields) when the pipeline declares any; `Outcome runId` is
+  that form on its own.
+- `Schedules workflow? propose?`: the pipeline's schedules (or one workflow's): when each runs, its next fire or what
+  waits, what happened last, Pause, and Remove for the ones the dashboard proposed. `ProposeScheduleButton workflow?
+  cron? title? inputs? size?` (small by default; `size="md"` beside a page's Run) opens the Propose form (the workflow, when, and its inputs) starting from `cron`.
 - `TaskButton title prompt agents? maxTurns? tier?`, `ScriptButton path args?`: start a task or script and show its
   status beside the button.
 - `RecordTable collection fields? render? rowActions? where? pageSize? empty?`: a collection as a table (a column per
@@ -269,6 +281,95 @@ A pipeline is a library (subagents in `agents/`, scripts, collections) with save
   the turn limit. Without subagents, the agent works alone.
 - Every workflow run and task is a run: History shows who started it (the dashboard, the chat, the app), its subagents,
   messages, cost and approvals.
+
+## Schedules
+
+A workflow can run on a timetable, from the tray, with the window closed. **Only the user switches a schedule on.** A
+dashboard proposes one; the app asks the user at once (a popup, or a notification when the window is hidden), and it
+runs only after they accept. A dashboard can never switch one on, change one or skip its approvals.
+
+- `proposeSchedule({ title: 'Check views every day', target: { workflow: 'check-views' }, cron: '0 9 * * *' })`, or
+  the kit's `ProposeScheduleButton`. `cron` has five fields: minute, hour, day of month, month, day of week
+  (`0 9 * * 1-5` is weekdays at 09:00). The inputs are checked like a run's. Times are the user's time zone.
+- A proposed schedule's runs count as started by the dashboard: their gates wait for the user, and they get no
+  reserved key. So schedule what needs no gate (a script that reads stats) or let its gate wait in the app.
+- `pauseSchedule` switches any of the pipeline's schedules off; `removeSchedule` removes only the ones the dashboard
+  proposed.
+- Read them with `useSchedules()` (or show `Schedules`). Propose once: check for one on the same workflow first, so a
+  second click doesn't stack proposals.
+
+## Outcomes: measured and recorded
+
+How the pipeline's work turned out is tracked two ways, and a dashboard shows both over time.
+
+- **Measured** (a post's views, a video's plays, a keyword's rank): a **field on the item's collection row**, kept
+  fresh by a collecting workflow (a script, or an agent) that runs on a schedule. Each run writes the current number;
+  the row's history keeps every one, so `useRecordHistory` charts it. Nothing else is needed in `pipeline.yaml`:
+  ```yaml
+  collections:
+    posts: { key: slug, fields: { slug: { type: text, required: true }, views: { type: number, title: Views } } }
+  scripts:
+    check-views: { run: scripts/check-views.mjs, title: Check views }   # reads the stats, writes views through DASHAGENT_RECORDS_OUT
+  workflows:
+    check-views: { title: Check views, steps: [ { script: check-views } ] }
+  ```
+  Then offer a "Check views every day" `ProposeScheduleButton`.
+- **Recorded** (a reply, a signed contract, anything only the user knows): `outcomes:` fields on a run, with the input
+  field types. The user records them in the kit's `Feedback` (its Outcome form), in the app or the chat; a dashboard
+  with `recordOutcome`.
+  ```yaml
+  outcomes:
+    replied: { type: toggle, title: Got a reply }
+  ```
+  They're kept in the reserved collection `outcomes`: one row per run (the row id is the run id) with the fields, plus
+  `_workflow` (the run's workflow) and `_record` (its data row, as `collection/id`). Read them across runs with
+  `useCollection('outcomes')` and `useRecordHistory('outcomes')`; write them only with `recordOutcome` (a direct
+  `upsertRecord` on `outcomes` is refused).
+
+### A patterns page
+
+```tsx
+// pages/Patterns.tsx: posts have `views` (kept by the check-views workflow) and runs record `replied`.
+import { BarChart, Grid, LineChart, Page, ProposeScheduleButton, Section, seriesFromHistory, useCollection, usePipeline, useRecordHistory, useSchedules } from '@dashagent/dashboard';
+
+export function Patterns() {
+  // Measured: one point per check of each post, from the posts collection's history.
+  const views = useRecordHistory('posts', { field: 'views' });
+  const points = seriesFromHistory(views.data ?? [], 'views');
+  const posts = [...new Set(points.map((point) => point.id))];
+  // Recorded: each outcome row names its run's workflow.
+  const outcomes = useCollection('outcomes', { limit: 1000 });
+  const workflows = usePipeline().data?.workflows ?? [];
+  const replies = workflows
+    .map((workflow) => {
+      const rows = (outcomes.data ?? []).filter((row) => row.fields._workflow === workflow.id);
+      return { workflow: workflow.title, yes: rows.filter((row) => row.fields.replied === true).length, no: rows.filter((row) => row.fields.replied === false).length };
+    })
+    .filter((item) => item.yes + item.no > 0);
+  // Propose once: a schedule for check-views (on, or waiting for you) hides the button.
+  const schedules = useSchedules();
+  const scheduled = schedules.data?.some((schedule) => schedule.target.workflow === 'check-views' && schedule.proposal !== 'declined');
+
+  return (
+    <Page
+      title="Patterns"
+      description="Views per post over time, and which workflows get replies."
+      actions={schedules.data && !scheduled && <ProposeScheduleButton workflow="check-views" cron="0 9 * * *" title="Check views every day" size="md">Check views every day</ProposeScheduleButton>}
+    >
+      <Section title="Replies by workflow">
+        <BarChart data={replies} x="workflow" series={[{ key: 'yes', label: 'Got a reply' }, { key: 'no', label: 'No reply' }]} label="Replies by workflow" empty="Record outcomes on runs (History, Feedback) to see them here." />
+      </Section>
+      <Grid columns={2}>
+        {posts.map((post) => (
+          <Section key={post} title={post}>
+            <LineChart data={points.filter((point) => point.id === post)} x="at" series={[{ key: 'value', label: 'Views' }]} label={`Views of ${post} over time`} />
+          </Section>
+        ))}
+      </Grid>
+    </Page>
+  );
+}
+```
 
 ## Gates and approvals
 
@@ -421,7 +522,8 @@ workflow's send step waits at its gate; the dashboard's Approvals card opens the
 
 - At least one page is this pipeline's own (its collections, workflows or outputs), not only the template's.
 - Every page handles loading, error and empty, with real wording.
-- Nothing names a step id, a step title or an input id; nothing assumes a fixed number of steps.
+- Nothing names a step id, a step title or an input id; nothing assumes a fixed number of steps, and lists of steps
+  skip the ones turned off (`step.enabled === false`).
 - Long names, many runs and huge numbers still fit: `min-w-0` on flex children, `truncate` or `line-clamp-*` with a
   `title`, `wrap-anywhere` for paths and URLs, formatted numbers.
 - One primary button per page; destructive actions confirm in an `AlertDialog`.

@@ -50,6 +50,7 @@ export const collectionInfos: CollectionStore['info'][] = [
       field('path', 'text', 'File'),
       field('status', 'choice', 'Status', { options: ['draft', 'edited', 'published'], default: 'draft' }),
       field('url', 'text', 'Address'),
+      field('views', 'number', 'Views'),
     ],
   },
   {
@@ -69,7 +70,22 @@ export const collectionInfos: CollectionStore['info'][] = [
     key: 'keyword',
     fields: [field('keyword', 'text', 'Keyword', { required: true }), field('rank', 'number', 'Rank'), field('day', 'number', 'Day')],
   },
+  // M6: the reserved collection of recorded outcomes (`outcomes: { replied }`), one row per run, as the records service
+  // makes it.
+  {
+    name: 'outcomes',
+    title: 'Outcomes',
+    key: null,
+    fields: [
+      field('replied', 'toggle', 'Got a reply'),
+      field('_workflow', 'text', 'Workflow', { description: "The run's workflow." }),
+      field('_record', 'text', 'Data row', { description: 'The data row the run came from, as collection/id.' }),
+    ],
+  },
 ];
+
+/** The outcome fields the harness's pipeline declares (`outcomes:` in the SEO example). */
+export const demoOutcomeFields: InputField[] = [field('replied', 'toggle', 'Got a reply')];
 
 const valueOf = (fields: RecordFields, name: string): InputValue | null => (Object.hasOwn(fields, name) ? (fields[name] ?? null) : null);
 
@@ -114,6 +130,18 @@ export const serp: Array<{ keyword: string; ranks: number[] }> = [
   { keyword: 'coffee shop opening hours', ranks: [5, 7, 4] },
 ];
 
+/** A post's views after `days` days: quick at first, then slower, scaled by how well it pulls. */
+export const viewsOn = (days: number, pull: number) => Math.round(pull * (60 * days + 900 * Math.log1p(days) + 25 * Math.sin(days)));
+
+/** The `outcomes` collection: a row per run with a recorded outcome, as `runs.outcome` writes it. */
+export function outcomesStore(rows: Array<{ runId: string; workflow: string | null; record: string | null; values: RecordFields; at: number }>): CollectionStore {
+  const outcomes = store('outcomes');
+  for (const { runId, workflow, record, values, at } of rows) {
+    applyChange(outcomes, 'upsert', runId, { ...values, ...(workflow ? { _workflow: workflow } : {}), ...(record ? { _record: record } : {}) }, at, by('user'));
+  }
+  return outcomes;
+}
+
 /** `runIds` names the runs that made changes: [the outreach run, the rank-check runs…]. */
 export function demoCollections(runIds: { outreach: string; ranks: string[] }): CollectionStore[] {
   const topics = store('topics');
@@ -130,9 +158,19 @@ export function demoCollections(runIds: { outreach: string; ranks: string[] }): 
   applyChange(topics, 'upsert', 'latte-art-basics', { status: 'writing' }, NOW - 3 * hour, by('step', null, 'writer'));
 
   const posts = store('posts');
-  applyChange(posts, 'upsert', 'cold-brew-at-home', { slug: 'cold-brew-at-home', title: 'Cold brew at home, without the gear', path: 'posts/cold-brew-at-home.md', status: 'draft' }, NOW - 3 * day, by('step', null, 'writer'));
-  applyChange(posts, 'upsert', 'cold-brew-at-home', { status: 'edited' }, NOW - 3 * day + 20 * minute, by('step', null, 'editor'));
-  applyChange(posts, 'upsert', 'cold-brew-at-home', { status: 'published', url: 'http://127.0.0.1:47800/publish/1' }, NOW - 3 * day + 40 * minute, by('script', null, 'publish'));
+  // Published a while apart; check-views has read each one's views every morning since.
+  const published: Array<[string, string, number, number]> = [
+    ['cold-brew-at-home', 'Cold brew at home, without the gear', 14, 1.0],
+    ['opening-hours-that-rank', 'Opening hours that rank on maps', 9, 0.55],
+    ['local-seo-for-cafes', 'Local SEO for cafés: a practical guide', 4, 1.6],
+  ];
+  published.forEach(([slug, title, age, pull], index) => {
+    const at = NOW - age * day;
+    applyChange(posts, 'upsert', slug, { slug, title, path: `posts/${slug}.md`, status: 'draft' }, at - 2 * hour, by('step', null, 'writer'));
+    applyChange(posts, 'upsert', slug, { status: 'edited' }, at - hour, by('step', null, 'editor'));
+    applyChange(posts, 'upsert', slug, { status: 'published', url: `http://127.0.0.1:47800/publish/${index + 1}` }, at, by('script', null, 'publish'));
+    for (let d = 1; d <= age; d++) applyChange(posts, 'upsert', slug, { views: viewsOn(d, pull) }, at + d * day - 15 * hour, by('script', null, 'check-views'));
+  });
   applyChange(posts, 'upsert', 'latte-art-basics', { slug: 'latte-art-basics', title: 'Latte art basics for new baristas', path: 'posts/latte-art-basics.md', status: 'draft' }, NOW - 2 * hour, by('step', null, 'writer'));
 
   const backlinks = store('backlinks');
@@ -194,7 +232,16 @@ export function worstCollections(): CollectionStore[] {
   for (let d = 0; d < 365; d++) {
     keywords.forEach((keyword, i) => applyChange(rankings, 'upsert', keyword, { keyword, rank: 1 + ((d * (i + 3) + i * 7) % 99), day: d + 1 }, NOW - (365 - d) * day + i * 1000, snapshot));
   }
-  return [topics, store('posts'), backlinks, rankings];
+  // 24 posts with three months of views: long and non-Latin titles, none, a few, and absurd counts.
+  const posts = store('posts');
+  for (let i = 0; i < 24; i++) {
+    const slug = i === 0 ? 'a-very-long-post-slug-that-keeps-going-and-going-without-any-natural-break-point-at-all-2026' : i === 1 ? 'コーヒー' : `post-${i + 1}`;
+    const title = i === 0 ? 'Recherche approfondie des intentions de recherche locales pour les cafés indépendants et les torréfacteurs artisanaux' : i === 1 ? '自宅で作るコールドブリュー' : `Post ${i + 1}`;
+    applyChange(posts, 'upsert', slug, { slug, title, status: 'published', url: `https://example.com/${slug}` }, NOW - 91 * day, snapshot);
+    if (i === 3) continue; // Published, never checked.
+    for (let d = 1; d <= 90; d++) applyChange(posts, 'upsert', slug, { views: i === 2 ? 0 : i === 4 ? 9_876_543_210 + d * 1_234_567 : viewsOn(d, 0.2 + i * 0.4) }, NOW - (91 - d) * day, snapshot);
+  }
+  return [topics, posts, backlinks, rankings];
 }
 
 export function emptyCollections(): CollectionStore[] {
@@ -240,7 +287,13 @@ export function demoWorkflows(defaultWorkflow: WorkflowInfo): WorkflowInfo[] {
       description: 'The writer drafts a post for a topic, the editor tightens it, then the publish script posts it.',
       kind: 'steps',
       inputs: [field('slug', 'text', 'Topic slug', { required: true, description: 'The topic’s slug; the post goes to posts/<slug>.md.' }), field('title', 'text', 'Title')],
-      steps: [agentStep('writer', 'Writes a post for a topic'), agentStep('editor', 'Tightens the draft'), scriptStep('publish', 'Publish the post', { kind: 'publish', label: 'Publish the post to the blog', cost: null })],
+      // M6: the fact-check step is turned off (`enabled: false`): runs skip it, and its count leaves it out.
+      steps: [
+        agentStep('writer', 'Writes a post for a topic'),
+        agentStep('editor', 'Tightens the draft'),
+        { ...agentStep('fact-check', 'Checks every claim against its source'), enabled: false },
+        scriptStep('publish', 'Publish the post', { kind: 'publish', label: 'Publish the post to the blog', cost: null }),
+      ],
     },
     {
       ...base,
@@ -259,6 +312,14 @@ export function demoWorkflows(defaultWorkflow: WorkflowInfo): WorkflowInfo[] {
       kind: 'steps',
       inputs: [field('day', 'number', 'Day', { default: 1 })],
       steps: [scriptStep('rank-check', 'Check rankings')],
+    },
+    {
+      ...base,
+      id: 'check-views',
+      title: 'Check views',
+      description: 'Reads each published post’s views from the blog’s stats and records them on the post.',
+      kind: 'steps',
+      steps: [scriptStep('check-views', 'Check views')],
     },
     {
       ...base,

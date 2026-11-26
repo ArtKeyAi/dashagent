@@ -1,7 +1,9 @@
 // The fake sink for the SEO test pipeline: `node test-sink/sink.mjs <log.jsonl> [--port N] [--tokens name=value,...]`.
 // Listens on 127.0.0.1 (any free port by default) and prints `listening http://127.0.0.1:<port>` first. Every request
 // is logged as one JSON line: when, method, path, which token was accepted (its name, never its value) and the body's
-// size. Without an accepted bearer token it answers 401. Not under scripts/ or bin/, so a dashboard can't run it.
+// size. Without an accepted bearer token it answers 401, except `GET /stats?post=<slug>`: a post's views, read-only and
+// public, which grow by a fixed rule each time they're asked for (M6, for `scripts/check-views.mjs`). Not under
+// scripts/ or bin/, so a dashboard can't run it.
 import { appendFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
@@ -25,15 +27,34 @@ const tokens = (option('--tokens') ?? '')
   });
 
 let count = 0;
+// How often each post's stats were read: its views are a fixed function of that, so every run sees them grow.
+const reads = new Map();
+const viewsOf = (post) => {
+  const n = (reads.get(post) ?? 0) + 1;
+  reads.set(post, n);
+  const base = [...post].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 200;
+  return base + 40 * n + n * n;
+};
+
 const server = createServer((request, response) => {
   let bytes = 0;
   request.on('data', (chunk) => (bytes += chunk.length));
   request.on('end', () => {
     const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
     const token = tokens.find(([, value]) => value === bearer)?.[0] ?? null;
-    const path = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    const path = url.pathname;
     appendFileSync(log, `${JSON.stringify({ at: Date.now(), method: request.method, path, token, bytes })}\n`);
     response.setHeader('content-type', 'application/json');
+    if (request.method === 'GET' && path === '/stats') {
+      const post = url.searchParams.get('post');
+      if (!post) {
+        response.writeHead(400).end(JSON.stringify({ ok: false, error: 'Name the post: /stats?post=<slug>.' }));
+        return;
+      }
+      response.writeHead(200).end(JSON.stringify({ ok: true, post, views: viewsOf(post) }));
+      return;
+    }
     if (token === null) {
       response.writeHead(401).end(JSON.stringify({ ok: false, error: 'A valid bearer token is needed.' }));
       return;

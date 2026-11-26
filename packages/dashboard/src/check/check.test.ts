@@ -44,6 +44,11 @@ const facts: CallFacts = {
     { runId: 'run00001', stepId: 'review', kind: 'approval' },
     { runId: 'run00001', stepId: 'publish', kind: 'publish' },
   ],
+  outcomes: [field('replied', 'toggle', { title: 'Got a reply', required: true }), field('signed', 'choice', { title: 'Signed', options: ['yes', 'no'] })],
+  schedules: [
+    { id: 'abcd1234', createdBy: 'dashboard' },
+    { id: 'mine0001', createdBy: 'you' },
+  ],
 };
 
 const ours = 'run00001';
@@ -119,10 +124,10 @@ const cases: Record<string, { allowed: unknown; refused: unknown; reason: string
     refused: { target: { workflow: 'growth', inputs: {}, record: null }, cron: '0 9 * * 1' },
     reason: 'no workflow "growth"',
   },
-  'schedules.pause': { allowed: { scheduleId: 'abcd1234' }, refused: { scheduleId: 'all' }, reason: 'scheduleId' },
-  'schedules.remove': { allowed: { scheduleId: 'abcd1234' }, refused: {}, reason: 'scheduleId' },
+  'schedules.pause': { allowed: { scheduleId: 'mine0001' }, refused: { scheduleId: 'zzzz9999' }, reason: "isn't one of this pipeline's" },
+  'schedules.remove': { allowed: { scheduleId: 'abcd1234' }, refused: { scheduleId: 'mine0001' }, reason: 'removes only the schedules it proposed' },
   'outcomes.get': { allowed: { runId: ours }, refused: { runId: theirs }, reason: "isn't one of this pipeline's runs" },
-  'outcomes.set': { allowed: { runId: ours, values: {} }, refused: { runId: theirs, values: {} }, reason: "isn't one of this pipeline's runs" },
+  'outcomes.set': { allowed: { runId: ours, values: { replied: true, signed: null } }, refused: { runId: ours, values: { colour: 'red' } }, reason: 'Unknown field "colour".' },
   'rules.list': { allowed: {}, refused: 'x', reason: 'expected object' },
 };
 
@@ -209,6 +214,54 @@ describe('checkCall', () => {
     });
     // A pipeline from before M5b lists no workflows: the default takes the top-level inputs.
     expect(checkCall({ ...facts, workflows: [] }, { method: 'runs.start', params: { inputs: {} } })).toMatchObject({ ok: true, params: { inputs: { topic: 'Green tea' } } });
+  });
+
+  it('keeps schedules to proposals: never on, never pre-approved, and only its own removed (M6)', () => {
+    const propose = checkCall(facts, {
+      method: 'schedules.propose',
+      params: { target: { workflow: 'outreach', inputs: { url: 'https://a.example.org/', colour: 'red' }, record: null }, cron: '0 9 * * *', on: true, skipApproval: true, preApproved: true },
+    });
+    // What a dashboard can't ask for isn't in the checked call at all (the orchestrator adds `on: false` itself).
+    expect(propose).toEqual({
+      ok: true,
+      method: 'schedules.propose',
+      params: { target: { workflow: 'outreach', inputs: { url: 'https://a.example.org/' }, record: null }, cron: '0 9 * * *' },
+    });
+    expect(checkCall(facts, { method: 'schedules.propose', params: { target: { workflow: 'outreach', inputs: {}, record: null }, cron: '0 9 * * *' } })).toMatchObject({
+      ok: false,
+      reason: 'schedules.propose: url is required.',
+    });
+    expect(checkCall(facts, { method: 'schedules.propose', params: { target: { workflow: 'outreach', inputs: { url: 'x' }, record: { collection: 'posts', id: 'a' } }, cron: '0 9 * * *' } })).toMatchObject({
+      ok: false,
+      reason: 'schedules.propose: this pipeline has no collection "posts".',
+    });
+    // Pause any of this pipeline's; remove only what a dashboard proposed; another pipeline's schedule is out of reach.
+    expect(checkCall(facts, { method: 'schedules.pause', params: { scheduleId: 'abcd1234' } }).ok).toBe(true);
+    expect(checkCall(facts, { method: 'schedules.remove', params: { scheduleId: 'mine0001' } })).toEqual({
+      ok: false,
+      reason: 'schedules.remove: a dashboard removes only the schedules it proposed. Pause this one instead.',
+    });
+    expect(checkCall({ ...facts, schedules: [] }, { method: 'schedules.remove', params: { scheduleId: 'abcd1234' } })).toMatchObject({ ok: false, reason: expect.stringContaining("isn't one of this pipeline's") });
+    for (const method of ['schedules.setOn', 'schedules.accept', 'schedules.update', 'schedules.create']) expect(checkCall(facts, { method, params: { scheduleId: 'abcd1234', on: true } }).ok).toBe(false);
+  });
+
+  it('checks outcome fields, and keeps the outcomes collection read only (M6)', () => {
+    const set = (values: unknown, withFacts = facts) => checkCall(withFacts, { method: 'outcomes.set', params: { runId: ours, values } });
+    expect(set({ replied: true })).toEqual({ ok: true, method: 'outcomes.set', params: { runId: ours, values: { replied: true } } });
+    // Every outcome is optional, so a required one can still be cleared.
+    expect(set({ replied: null }).ok).toBe(true);
+    expect(set({ replied: 'yes' })).toMatchObject({ ok: false, reason: 'outcomes.set: Got a reply must be true or false.' });
+    expect(set({ signed: 'maybe' })).toMatchObject({ ok: false, reason: 'outcomes.set: Signed must be one of: yes, no.' });
+    // Nothing to record is allowed (the run comes back as it is).
+    expect(set({}).ok).toBe(true);
+    expect(set({ replied: true }, { ...facts, outcomes: [] })).toMatchObject({ ok: false, reason: expect.stringContaining('records no outcomes') });
+
+    const withOutcomes = { ...facts, collections: [...facts.collections, { name: 'outcomes', title: 'Outcomes', key: null, fields: facts.outcomes.map((item) => ({ ...item, required: false })) }] };
+    expect(checkCall(withOutcomes, { method: 'records.list', params: { collection: 'outcomes', where: { replied: true } } }).ok).toBe(true);
+    expect(checkCall(withOutcomes, { method: 'records.history', params: { collection: 'outcomes', field: 'replied' } }).ok).toBe(true);
+    for (const method of ['records.upsert', 'records.delete']) {
+      expect(checkCall(withOutcomes, { method, params: { collection: 'outcomes', id: ours, fields: { replied: true } } })).toEqual({ ok: false, reason: `${method}: outcomes are recorded on a run: use recordOutcome.` });
+    }
   });
 
   it('only fetches http and https', () => {

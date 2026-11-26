@@ -56,19 +56,22 @@ function StagesSkeleton() {
   );
 }
 
-/** Before the first run: the steps the pipeline will take, and which ones ask first. */
+/** Before the first run: the steps the pipeline will take (not the ones turned off), and which ones ask first. */
 function Plan({ pipeline }: { pipeline: DashboardPipeline }) {
+  const steps = pipeline.steps.filter((step) => step.enabled !== false);
   return (
     <div>
       <p className="text-body font-medium text-fg">Not run yet</p>
       <p className="text-caption text-fg-secondary">
         {pipeline.steps.length === 0
           ? 'A coordinator picks the steps as it goes. They show here once it starts.'
-          : 'Each step shows here live once you run the pipeline.'}
+          : steps.length === 0
+            ? 'Every step is turned off. Turn one on in the app to run the pipeline.'
+            : 'Each step shows here live once you run the pipeline.'}
       </p>
-      {pipeline.steps.length > 0 && (
+      {steps.length > 0 && (
         <ol aria-label="Steps" className="mt-3 flex flex-col gap-0.5">
-          {pipeline.steps.map((step) => (
+          {steps.map((step) => (
             <li key={step.id} className="flex min-w-0 gap-2.5 py-1.5">
               <StatusMark mark={{ tone: 'idle', label: 'Not run' }} className="mt-[3px]" />
               <div className="min-w-0 flex-1">

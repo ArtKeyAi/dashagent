@@ -5,6 +5,7 @@ import { loadPipeline } from '@dashagent/pipeline';
 import { dashboardSdk, type CollectionInfo, type DashboardPipeline, type PipelineDetail } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import { effectiveFor, pinSafety, safetyFile } from '../pipelines/safety';
+import { outcomesSpec } from '../records';
 import { readSetup } from '../pipelines/setup';
 import type { DecideGate } from '../runs';
 import { declaredKeyValues } from '../runs/keys';
@@ -83,10 +84,16 @@ async function callFacts(context: ServiceContext, detail: PipelineDetail, script
     runIds,
     workflows: (detail.workflows ?? []).map((workflow) => ({ id: workflow.id, inputs: workflow.inputs })),
     agents: detail.agents.map((agent) => agent.name),
-    collections: (detail.declares.collections ?? []).map(({ name, title, key, fields }) => ({ name, title, key, fields })),
+    collections: [
+      ...(detail.declares.collections ?? []).map(({ name, title, key, fields }) => ({ name, title, key, fields })),
+      // M6: the reserved collection of recorded outcomes, readable like any other (writes go through outcomes.set).
+      ...((detail.declares.outcomes ?? []).length > 0 ? [outcomesSpec(detail.declares.outcomes ?? [])] : []),
+    ],
     reservedKeys: {},
     keyDomains: [],
     pendingGates: [],
+    outcomes: detail.declares.outcomes ?? [],
+    schedules: [],
   };
   if (request.method === 'net.fetch') {
     // A pipeline that doesn't load declares no keys (NO_DECLARES), so every key header is refused already.
@@ -96,6 +103,10 @@ async function callFacts(context: ServiceContext, detail: PipelineDetail, script
       facts.reservedKeys = Object.fromEntries(safety.reservedKeys);
       facts.keyDomains = [...safety.keyDomains];
     }
+  }
+  if (request.method === 'schedules.pause' || request.method === 'schedules.remove') {
+    // A schedule id names no pipeline: checkCall keeps the dashboard to its own pipeline's schedules.
+    facts.schedules = (await context.call('schedules.list', { pipelineId: detail.id }, DASHBOARD)).map(({ id, createdBy }) => ({ id, createdBy }));
   }
   const runId = (request.params as { runId?: unknown } | null)?.runId;
   if ((request.method === 'runs.decide' || request.method === 'approvals.show') && typeof runId === 'string' && runIds.includes(runId)) {
@@ -201,6 +212,24 @@ async function run(deps: CallDeps, detail: PipelineDetail, scripts: string[], fa
       return context.call('pipelines.changes', { pipelineId }, DASHBOARD);
     case 'changes.undo':
       return context.call('pipelines.undoChange', { pipelineId, changeId: checked.params.changeId }, DASHBOARD);
+    // Schedules (M6 decision 2): a dashboard proposes (off, never pre-approved), pauses, and removes only its own.
+    case 'schedules.list':
+      return context.call('schedules.list', { pipelineId }, DASHBOARD);
+    case 'schedules.propose':
+      return context.call('schedules.create', { ...checked.params, pipelineId, on: false }, DASHBOARD);
+    case 'schedules.pause':
+      return context.call('schedules.setOn', { scheduleId: checked.params.scheduleId, on: false }, DASHBOARD);
+    case 'schedules.remove':
+      await context.call('schedules.remove', checked.params, DASHBOARD);
+      return {};
+    case 'outcomes.get': {
+      const run = await context.call('runs.get', checked.params, DASHBOARD);
+      return { fields: facts.outcomes, values: run.outcome ?? {} };
+    }
+    case 'outcomes.set':
+      return context.call('runs.outcome', checked.params, DASHBOARD);
+    case 'rules.list':
+      return { rules: (await context.call('rules.list', { pipelineId }, DASHBOARD)).rules };
     case 'chat.get': {
       const chat = await context.call('chat.open', { chatId: pipelineId }, DASHBOARD);
       return { busy: chat.busy, items: chat.items.slice(-CHAT_ITEMS) };

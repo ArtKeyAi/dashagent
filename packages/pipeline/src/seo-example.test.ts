@@ -69,6 +69,7 @@ describe('the SEO example', () => {
       ['write-post', 'steps'],
       ['outreach', 'steps'],
       ['track-rankings', 'steps'],
+      ['check-views', 'steps'],
       ['grow', 'free'],
     ]);
     const workflow = (id: string) => pipeline.workflows.find((item) => item.id === id)!;
@@ -85,6 +86,12 @@ describe('the SEO example', () => {
     expect(gateFor(pipeline, { kind: 'script', ref: 'send' })?.kind).toBe('send');
     expect(gateFor(pipeline, { kind: 'agent', name: 'publisher' })?.kind).toBe('publish');
     expect(gateFor(pipeline, { kind: 'script', ref: 'rank-check' })).toBeNull();
+    // M6: views are measured by an ungated script with no reserved key, so a proposed schedule can run it; a pitch's
+    // reply is recorded by you, as an outcome.
+    expect(workflow('check-views').steps.map((step) => step.script?.ref)).toEqual(['check-views']);
+    expect(gateFor(pipeline, { kind: 'script', ref: 'check-views' })).toBeNull();
+    expect(pipeline.collections.find((collection) => collection.name === 'posts')?.fields.find((field) => field.id === 'views')).toMatchObject({ type: 'number' });
+    expect(pipeline.declares.outcomes).toEqual([{ id: 'replied', type: 'toggle', title: 'Got a reply', description: null, required: false, default: null, options: [] }]);
     expect(pipeline.declares.mcpServers).toMatchObject([{ name: 'blog', type: 'stdio', command: 'node' }]);
     expect(pipeline.collections.map((collection) => [collection.name, collection.key])).toEqual([
       ['topics', 'slug'],
@@ -172,6 +179,51 @@ describe('the SEO example', () => {
       const send = await runNode(join(SEO, 'scripts', 'send.mjs'), ['https://news.example.org/tips'], folder, { SINK_URL: url! });
       expect(send.code).not.toBe(0);
       expect(lines()).toHaveLength(1);
+    } finally {
+      sink.kill();
+    }
+  }, 20_000);
+
+  it('checks the views of published posts against the fake sink, with no token and no agent, higher each time', async () => {
+    const pipeline = await seo();
+    const log = join(temp, 'sink.jsonl');
+    const sink = spawn(process.execPath, [join(SEO, 'test-sink', 'sink.mjs'), log, '--tokens', 'publish=tok-publish-test-0123'], { env: envWith({}), shell: false });
+    try {
+      const url = /^listening (http:\/\/127\.0\.0\.1:\d+)$/.exec(await firstLine(sink))?.[1];
+      expect(url).toBeDefined();
+      const input = join(temp, 'in.json');
+      writeFileSync(
+        input,
+        JSON.stringify({
+          posts: [
+            { id: 'cold-brew-at-home', slug: 'cold-brew-at-home', status: 'published', views: 12 },
+            { id: 'latte-art', slug: 'latte-art', status: 'draft' },
+            { id: 'opening-hours', slug: 'opening-hours', status: 'published' },
+          ],
+        }),
+      );
+      const check = async (day: number) => {
+        const out = join(temp, `views-${day}.jsonl`);
+        const result = await runNode(join(SEO, 'scripts', 'check-views.mjs'), [], SEO, { SINK_URL: url!, DASHAGENT_RECORDS_IN: input, DASHAGENT_RECORDS_OUT: out });
+        expect(result.code, result.stderr).toBe(0);
+        expect(result.stdout.trim().split('\n').at(-1)).toBe('Checked the views of 2 posts.');
+        const parsed = parseRecordsOut(readFileSync(out, 'utf8'), pipeline.collections);
+        expect(parsed.problems).toEqual([]);
+        return Object.fromEntries(parsed.changes.map((change) => [change.id, change.fields!['views'] as number]));
+      };
+      const first = await check(1);
+      const second = await check(2);
+      // Only the published posts, and each count grows.
+      expect(Object.keys(first)).toEqual(['cold-brew-at-home', 'opening-hours']);
+      for (const slug of Object.keys(first)) expect(second[slug]!, slug).toBeGreaterThan(first[slug]!);
+      // Public stats: no token was sent or needed, and nothing but reads reached the sink.
+      const lines = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+      expect(lines).toHaveLength(4);
+      for (const line of lines) expect(line).toMatchObject({ method: 'GET', path: '/stats', token: null });
+
+      const unset = await runNode(join(SEO, 'scripts', 'check-views.mjs'), [], SEO, { DASHAGENT_RECORDS_IN: input, DASHAGENT_RECORDS_OUT: join(temp, 'none.jsonl') });
+      expect(unset.code).toBe(1);
+      expect(unset.stderr).toContain("SINK_URL isn't set");
     } finally {
       sink.kill();
     }

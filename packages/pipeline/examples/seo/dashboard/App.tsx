@@ -6,6 +6,7 @@ import { Overview } from './pages/Overview';
 import { Posts } from './pages/Posts';
 import { Rankings } from './pages/Rankings';
 import { Topics } from './pages/Topics';
+import { Views } from './pages/Views';
 
 /**
  * SEO studio's own dashboard (hand-written for the M5b test pipeline). It's built from the SDK and the kit only, and
@@ -22,6 +23,7 @@ export default function App() {
         { id: 'topics', title: 'Topics', content: <Topics /> },
         { id: 'posts', title: 'Posts', content: <Posts /> },
         { id: 'backlinks', title: 'Backlinks', content: <Backlinks /> },
+        { id: 'views', title: 'Views', content: <Views /> },
         { id: 'rankings', title: 'Rankings', content: <Rankings /> },
         { id: 'task', title: 'New task', content: <NewTaskPage /> },
         { id: 'history', title: 'History', content: <HistoryPage /> },

@@ -1,4 +1,4 @@
-import type { EditJob, PipelineChange, RecordRow, RunInfo } from '@dashagent/types';
+import type { EditJob, InputValues, PipelineChange, RecordLink, RecordRow, RunInfo, Schedule } from '@dashagent/types';
 import type { SdkMethod, SdkParams, SdkResult } from '../protocol';
 import { current } from './dashboard';
 
@@ -63,6 +63,45 @@ export async function answer(options: SdkParams<'runs.answer'>): Promise<void> {
 /** What you thought of a run: approve, reject or comment. Kept with the run. */
 export const feedback = ({ comment = null, ...options }: Omit<SdkParams<'runs.feedback'>, 'comment'> & { comment?: string | null }) =>
   runCall('runs.feedback', { ...options, comment });
+
+/**
+ * Records how a run turned out (M6): `values` sets the pipeline's `outcomes:` fields (null clears one). Kept on the
+ * run and as the run's row of the `outcomes` collection, with history, by the dashboard.
+ */
+export async function recordOutcome(options: SdkParams<'outcomes.set'>): Promise<RunInfo> {
+  const run = await runCall('outcomes.set', options);
+  current().store.invalidate('records:outcomes');
+  return run;
+}
+
+// ---- Schedules ---------------------------------------------------------------------------------
+
+/**
+ * Proposes a schedule (M6): `target.workflow` runs at the times `cron` gives (5 fields, such as `0 9 * * *` for every
+ * day at 09:00), with `target.inputs` (checked like a run's) or a data row (`target.record`). It stays off until you
+ * turn it on in the app, which asks you at once; a dashboard can't switch one on or skip its approvals.
+ */
+export async function proposeSchedule({
+  target: { workflow, inputs = {}, record = null },
+  ...options
+}: Omit<SdkParams<'schedules.propose'>, 'target'> & { target: { workflow: string; inputs?: InputValues; record?: RecordLink | null } }): Promise<Schedule> {
+  const schedule = await call('schedules.propose', { ...options, target: { workflow, inputs, record } });
+  current().store.invalidate('schedules');
+  return schedule;
+}
+
+/** Switches a schedule off. Only you switch it on again, in the app. */
+export async function pauseSchedule(options: SdkParams<'schedules.pause'>): Promise<Schedule> {
+  const schedule = await call('schedules.pause', options);
+  current().store.invalidate('schedules');
+  return schedule;
+}
+
+/** Removes a schedule this dashboard proposed (any other is refused: pause it instead). */
+export async function removeSchedule(options: SdkParams<'schedules.remove'>): Promise<void> {
+  await call('schedules.remove', options);
+  current().store.invalidate('schedules');
+}
 
 // ---- Files -------------------------------------------------------------------------------------
 
@@ -130,13 +169,14 @@ export async function saveParameters(options: SdkParams<'parameters.save'>): Pro
   return job;
 }
 
-/** Undoes the latest change the app made to the pipeline (Create, a dashboard change, a parameter save). */
+/** Undoes a change the app made to the pipeline (`changeId`, from `useChanges`), or the latest one not undone. */
 export async function undoChange(options: SdkParams<'changes.undo'> = {}): Promise<PipelineChange> {
   const change = await call('changes.undo', options);
   const { store } = current();
   store.invalidate('changes');
   store.invalidate('parameters');
   store.invalidate('files');
+  store.invalidate('rules');
   return change;
 }
 

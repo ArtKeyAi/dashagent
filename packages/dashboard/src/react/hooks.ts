@@ -3,6 +3,8 @@ import type {
   DashboardFile,
   DashboardPipeline,
   EditJob,
+  InputField,
+  OutcomeValues,
   PipelineChange,
   PipelineParameters,
   RecordHistoryEntry,
@@ -10,6 +12,7 @@ import type {
   RecordWhere,
   RunId,
   RunInfo,
+  Schedule,
   StepEstimate,
   WorkflowInfo,
 } from '@dashagent/types';
@@ -212,6 +215,38 @@ export function useParameters(): Resource<PipelineParameters> {
 export function useChanges(): Resource<PipelineChange[]> {
   const { call } = useDashboard();
   return useResource('changes', () => call('changes.list', {}), ['changes']);
+}
+
+/**
+ * The pipeline's schedules (M6): each one's workflow (`target`), when it fires (`cron`, `nextFireAt`), whether it's
+ * `on`, and what happened last (`events`). A proposal waits for you in the app (`proposal: 'pending'`). Live.
+ */
+export function useSchedules(): Resource<Schedule[]> {
+  const { call } = useDashboard();
+  return useResource('schedules', () => call('schedules.list', {}), ['schedules']);
+}
+
+/** What you can record on a run (the pipeline's `outcomes:` fields) and what's recorded on it so far. */
+export interface Outcomes {
+  fields: InputField[];
+  values: OutcomeValues;
+}
+
+/**
+ * The outcome recorded on a run (M6): `fields` are the pipeline's `outcomes:` (empty when it declares none), `values`
+ * what's set. Each run's values are also its row of the `outcomes` collection (the row id is the run id), so
+ * `useCollection('outcomes')` and `useRecordHistory('outcomes')` read them across runs. Live. Null reads nothing.
+ */
+export function useOutcomes(runId: RunId | null | undefined): Resource<Outcomes> {
+  const { call } = useDashboard();
+  return useResource(runId ? `outcomes:${runId}` : null, () => call('outcomes.get', { runId: runId! }), ['records:outcomes', 'pipeline']);
+}
+
+/** The rules the pipeline learned from your words, one line each, in `rules.md`'s order (M6). Read only. Live. */
+export function useRules(): Resource<string[]> {
+  const { call } = useDashboard();
+  const rules = useResource('rules', () => call('rules.list', {}), ['rules']);
+  return { ...rules, data: rules.data?.rules };
 }
 
 /** The pipeline chat: its items and whether the agent is working. Live. */

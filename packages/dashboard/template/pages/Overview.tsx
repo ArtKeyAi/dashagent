@@ -68,9 +68,9 @@ function Summary({ runs }: { runs: RunInfo[] }) {
   );
 }
 
-/** What a workflow does, in a few words: its steps, or the subagents a free one may use. */
+/** What a workflow does, in a few words: the steps it runs (not those turned off), or the subagents a free one may use. */
 function shape(workflow: WorkflowInfo): string {
-  if (workflow.kind === 'steps') return plural(workflow.steps.length, 'step', 'steps');
+  if (workflow.kind === 'steps') return plural(workflow.steps.filter((step) => step.enabled !== false).length, 'step', 'steps');
   return `Free, with ${plural(workflow.agents.length, 'subagent', 'subagents')}`;
 }
 
