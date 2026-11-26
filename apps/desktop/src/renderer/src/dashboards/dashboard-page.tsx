@@ -1,5 +1,5 @@
 import type { BuildProblem, DashboardInfo, PipelineDetail, RunId } from '@dashagent/types';
-import { Ellipsis, FolderOpen, History, Info, MessageSquare, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { CalendarClock, Ellipsis, FolderOpen, History, Info, MessageSquare, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
@@ -30,6 +30,9 @@ import { PipelineSettings } from '@/pipelines/pipeline-settings';
 import { useSafety } from '@/pipelines/safety-card';
 import { hasSetup, SetupTab, usePipelineSetup, type SetupState } from '@/pipelines/setup-tab';
 import { useRuns } from '@/pipelines/use-runs';
+import { LearningNotices, useLearning } from '@/pipelines/learning';
+import { SchedulesSheet } from '@/schedules/pipeline-schedules';
+import { PendingReviews } from '@/pipelines/review-card';
 import { ApprovalsSheet, pendingGates, type ApprovalFocus } from './approvals-sheet';
 import { ChangesView } from './changes-view';
 import { CreateOptions, useAgents, type CreateChoice } from './create-pipeline';
@@ -38,9 +41,9 @@ import { fixRequest, problemPlace, runtimeFixRequest } from './describe';
 import { EditBox } from './edit-box';
 import type { DashboardState } from './use-dashboard';
 
-type Panel = 'approvals' | 'chat' | 'history' | 'settings';
+type Panel = 'approvals' | 'chat' | 'history' | 'settings' | 'schedules';
 
-const panelTitles: Record<Panel, string> = { approvals: 'Approvals', chat: 'Chat', history: 'History', settings: 'Settings' };
+const panelTitles: Record<Panel, string> = { approvals: 'Approvals', chat: 'Chat', history: 'History', settings: 'Settings', schedules: 'Schedules' };
 
 /**
  * A Created pipeline: its dashboard fills the work area. The host bar above it carries the request box (Edit),
@@ -75,6 +78,7 @@ export function DashboardPage({
   const editRef = useRef<HTMLInputElement>(null);
   const { runs, put } = useRuns(pipeline.id);
   const safety = useSafety(pipeline.id);
+  const learning = useLearning(pipeline.id);
   const pending = pendingGates(runs);
   const approvals = pending.length + (safety.changes.length > 0 ? 1 : 0);
 
@@ -168,8 +172,9 @@ export function DashboardPage({
           <PanelButton icon={History} label="History" shortcut="H" active={panel === 'history'} onClick={(kb) => toggle('history', kb)} />
           <PanelButton icon={MessageSquare} label="Chat" shortcut="C" active={panel === 'chat'} onClick={(kb) => toggle('chat', kb)} />
           <PageMenu
-            settingsOpen={panel === 'settings'}
+            settingsOpen={panel === 'settings' || panel === 'schedules'}
             onSettings={(kb) => open('settings', kb)}
+            onSchedules={(kb) => open('schedules', kb)}
             onReload={() => {
               setFrameError(null);
               setReloads((n) => n + 1);
@@ -230,6 +235,7 @@ export function DashboardPage({
             {info.status === 'failed' && info.buildId && <BuildFailedNotice pipeline={pipeline} info={info} />}
             <FellBackNotice pipeline={pipeline} info={info} onDescribe={() => editRef.current?.focus()} />
             {frameError && <FrameErrorNotice pipeline={pipeline} info={info} error={frameError} onDismiss={() => setFrameError(null)} />}
+            <LearningNotices pipelineId={pipeline.id} learning={learning} />
           </Notices>
         )}
 
@@ -253,12 +259,18 @@ export function DashboardPage({
           )}
           {panel === 'history' && (
             <div className="min-h-0 flex-1 overflow-y-auto">
+              <PendingReviews pipelineId={pipeline.id} className="border-b border-border px-4 pt-4 pb-5" />
               <ChangesView pipelineId={pipeline.id} version={historyVersion} now={Date.now()} />
             </div>
           )}
           {panel === 'settings' && (
             <div className="min-h-0 flex-1 overflow-y-auto">
               <SettingsSheet pipeline={pipeline} setup={setup} onPipeline={onPipeline} onRemoved={onRemoved} />
+            </div>
+          )}
+          {panel === 'schedules' && (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <SchedulesSheet pipeline={pipeline} runs={runs} />
             </div>
           )}
         </SidePanel>
@@ -351,12 +363,14 @@ function ApprovalsButton({
 function PageMenu({
   settingsOpen,
   onSettings,
+  onSchedules,
   onReload,
   folder,
   onLayer,
 }: {
   settingsOpen: boolean;
   onSettings: (fromKeyboard: boolean) => void;
+  onSchedules: (fromKeyboard: boolean) => void;
   onReload: () => void;
   folder: string;
   onLayer: (open: boolean) => void;
@@ -380,13 +394,17 @@ function PageMenu({
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end">
-          {error ? `Couldn’t open the folder: ${error}` : 'Settings, reload and folder'}
+          {error ? `Couldn’t open the folder: ${error}` : 'Settings, schedules, reload and folder'}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent instant={instant.instant} align="end" {...instant.content}>
         <DropdownMenuItem onSelect={() => onSettings(instant.instant)}>
           <Settings2 strokeWidth={1.75} aria-hidden />
           Settings
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onSchedules(instant.instant)}>
+          <CalendarClock strokeWidth={1.75} aria-hidden />
+          Schedules
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onReload}>
           <RotateCw strokeWidth={1.75} aria-hidden />
@@ -407,7 +425,7 @@ function PageMenu({
   );
 }
 
-/** The right-hand panel: Chat, History or Settings. It slides over the dashboard, so the frame keeps its size. */
+/** The right-hand panel: Approvals, Chat, History, Settings or Schedules. It slides over the dashboard, so the frame keeps its size. */
 function SidePanel({
   panel,
   instant,

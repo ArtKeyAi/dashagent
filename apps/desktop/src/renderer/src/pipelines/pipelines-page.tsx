@@ -11,6 +11,8 @@ import { call, errorMessage, listen, useServiceRunning } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
 import { useHotkey } from '@/lib/use-hotkey';
 import { cn } from '@dashagent/ui';
+import { useWaitingPipelines } from '@/attention/use-attention';
+import { donePipelineRequest, usePipelineRequest } from '@/lib/navigate';
 import { PipelineList } from './pipeline-list';
 import { PipelineView } from './pipeline-view';
 
@@ -54,6 +56,17 @@ function Pipelines() {
   }, [service.running, load]);
 
   useHotkey('i', () => flow.open(true), { enabled: open === null && reviewing === null && service.running && pipelines !== null });
+
+  // A pipeline asked for from elsewhere (the top bar's waiting list, the Schedules page) opens here.
+  const asked = usePipelineRequest();
+  useEffect(() => {
+    if (!asked) return;
+    if (reviewing) closeReview();
+    setOpen((current) => (current?.id === asked.pipelineId ? current : { id: asked.pipelineId, initial: null, instant: false }));
+    donePipelineRequest(asked);
+  }, [asked?.seq]);
+  // Any waiting run counts, not only the latest (M6 attention).
+  const waiting = useWaitingPipelines();
 
   const back = useCallback((instant: boolean) => {
     setListInstant(instant);
@@ -99,6 +112,7 @@ function Pipelines() {
     <div className={cn('h-full', !listInstant && 'transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120')}>
       <PipelineList
         pipelines={pipelines}
+        waiting={waiting}
         loadError={loadError}
         imports={openImports.length > 0 ? <ImportRows imports={openImports} pipelines={pipelines} now={now} onOpen={openImport} /> : null}
         now={now}

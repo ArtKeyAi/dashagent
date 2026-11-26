@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { formatDuration } from '@/lib/format';
 import { formatAgo, formatCount, Segmented } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
-import { groupLabels, isActive, runGroup, runMark, runTitle, startedByLabel, usageParts, type RunGroup } from './describe';
+import { groupLabels, heldUntil, isActive, isHeld, runGroup, runMarkOf, runTitle, startedByLabel, usageParts, type RunGroup } from './describe';
 import { StatusMark } from './status-mark';
 
 type Filter = 'all' | RunGroup;
@@ -59,7 +59,7 @@ export function RunHistory({
       </div>
       <ul aria-label="Runs" className="px-2 pb-4">
         {listed.map((run) => {
-          const mark = runMark(run.status);
+          const mark = runMarkOf(run);
           const cost = usageParts(run.usage)[1];
           const elapsed = (run.endedAt ?? now) - run.startedAt;
           const current = run.id === shownId;
@@ -88,7 +88,7 @@ export function RunHistory({
                     </span>
                   </span>
                   <span className="block truncate text-caption text-fg-tertiary">
-                    <span className="text-fg-secondary">{mark.label}</span>
+                    <span className="text-fg-secondary">{isHeld(run) ? heldUntil(run.held) : mark.label}</span>
                     {title && active === 'all' && ` · ${groupLabels[title.group]}`}
                     {starter && ` · ${starter}`}
                     {` · ${formatAgo(run.startedAt, now).replace(/^on /, '')}`}

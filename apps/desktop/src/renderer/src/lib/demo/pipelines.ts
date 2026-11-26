@@ -54,6 +54,7 @@ type Method =
   | 'runs.feedback'
   | 'runs.undo'
   | 'runs.estimate'
+  | 'runs.outcome'
   | 'activity.list'
   | 'files.open'
   | 'files.reveal'
@@ -638,6 +639,21 @@ export function pipelinesDemo(context: DemoContext): Record<string, Handler> {
       emitRun(run);
       return structuredClone(run);
     },
+    'runs.outcome': async ({ runId, values }) => {
+      await sleep(300);
+      const { entry, run } = runOf(runId);
+      const fields = entry.detail.declares.outcomes ?? [];
+      if (fields.length === 0) throw new Error('This pipeline declares no outcomes. Add them under outcomes: in pipeline.yaml.');
+      const next = { ...run.outcome };
+      for (const [id, value] of Object.entries(values)) {
+        if (!fields.some((f) => f.id === id)) throw new Error(`“${id}” isn’t one of this pipeline’s outcomes.`);
+        if (value === null) delete next[id];
+        else next[id] = value;
+      }
+      run.outcome = Object.keys(next).length > 0 ? next : null;
+      emitRun(run);
+      return structuredClone(run);
+    },
     'runs.undo': async ({ pipelineId }) => {
       await sleep(900);
       const entry = entryOf(pipelineId);
@@ -707,7 +723,8 @@ function summaryOf(entry: Entry): PipelineSummary {
   const { detail } = entry;
   const latest = entry.runs[0];
   const state =
-    latest?.status === 'running' ? 'running' : latest?.status === 'waiting' ? 'waiting' : latest?.status === 'failed' ? 'failed' : 'idle';
+    // A run held for the agent's plan limit (M6) is idle: nothing works and nothing waits for the user.
+    latest?.status === 'running' && !latest.held ? 'running' : latest?.status === 'waiting' ? 'waiting' : latest?.status === 'failed' ? 'failed' : 'idle';
   return {
     id: detail.id,
     name: detail.name,
@@ -940,6 +957,21 @@ type Ending =
   | { kind: 'lock'; at: number; waitingFor: string }
   | { kind: 'failed'; at: number; error: string }
   | { kind: 'stopped'; at: number };
+
+/** A scheduled run held before its first step until the agent's plan limit resets (M6): idle, nothing waits for the user. */
+function heldRun(
+  entry: Entry,
+  number: number,
+  startedAt: number,
+  workflow: string,
+  inputs: RunInfo['inputs'],
+  scheduleId: string,
+  held: NonNullable<RunInfo['held']>,
+): RunInfo {
+  const run = pastRun(entry, number, startedAt, { kind: 'completed' }, { workflow, inputs, patch: { startedBy: 'schedule', scheduleId } });
+  run.steps = run.steps.map((step) => ({ ...step, status: 'pending', summary: null, usage: null, startedAt: null, endedAt: null }));
+  return { ...run, status: 'running', held, endedAt: null, outputs: [], actions: [], gates: [], usage: total(run.steps), canResume: false, canUndo: false };
+}
 
 /** A run from history, finished or paused where `ending` says. */
 function pastRun(
@@ -1269,7 +1301,7 @@ function demoEntries(now: number): Entry[] {
       ending: { kind: 'gate', agent: 'publish', spec: { kind: 'send', label: 'Send the teaser to the Team list (14 people)', cost: null } },
       overlapped: true,
     }),
-    pastRun(newsletter, 12, now - 6 * minute, { kind: 'gate', at: 2 }, { inputs: tea, patch: { overlapped: true } }),
+    pastRun(newsletter, 12, now - 6 * minute, { kind: 'gate', at: 2 }, { inputs: tea, patch: { overlapped: true, startedBy: 'schedule', scheduleId: 'sch00011' } }),
     pastRun(newsletter, 11, now - 2 * day, { kind: 'completed' }, {
       inputs: { ...tea, topic: 'Coffee' },
       feedback: [{ verdict: 'approve', comment: 'Good tone. Keep the links short.', at: now - 2 * day + 20 * minute }],
@@ -1460,6 +1492,10 @@ function seoEntry(now: number): Entry {
       ],
       declares: {
         collections: seoCollections,
+        outcomes: [
+          field('replied', 'toggle', 'Got a reply', { description: 'The site answered the pitch.' }),
+          field('linked', 'choice', 'Linked back', { options: ['yes', 'no', 'pending'] }),
+        ],
         scripts: [
           { name: 'publish', path: 'scripts/publish.mjs', title: 'Publish to the blog', gate: { kind: 'publish', label: 'Publish to the blog', cost: null }, keys: ['SINK_TOKEN'], timeoutSeconds: 600 },
           { name: 'send', path: 'scripts/send.mjs', title: 'Send a pitch', gate: sendGate, keys: [], timeoutSeconds: 600 },
@@ -1511,7 +1547,13 @@ function seoEntry(now: number): Entry {
     pastRun(seo, 8, now - 9 * minute, { kind: 'completed' }, {
       workflow: 'outreach',
       inputs: { url: brewing, post: 'Cold brew ratios' },
-      patch: { startedBy: 'dashboard', record: { collection: 'backlinks', id: brewing }, overlapped: true },
+      patch: {
+        startedBy: 'schedule',
+        scheduleId: 'sch00002',
+        record: { collection: 'backlinks', id: brewing },
+        overlapped: true,
+        outcome: { replied: true, linked: 'pending' },
+      },
     }),
     pastRun(seo, 7, now - 1 * day, { kind: 'completed' }, { workflow: 'track-rankings', inputs: { day: 3 }, patch: { startedBy: 'dashboard' } }),
     scriptRun(seo, 6, now - 2 * day, 'scripts/rank-check.mjs', ['--day', '2'], 'Checked 6 keywords: 3 moved up, 1 moved down.'),
@@ -1578,6 +1620,9 @@ function seoEntry(now: number): Entry {
     }),
     pastRun(seo, 1, now - 20 * day, { kind: 'completed' }, { workflow: 'default', inputs: { topic: 'Green tea basics' }, first: true }),
   ];
+  // M6: this morning's scheduled rankings check waits for Claude Code's plan limit to reset.
+  const resets = Math.ceil((now + 2 * hour) / (5 * minute)) * 5 * minute;
+  seo.runs.unshift(heldRun(seo, 10, now - 25 * minute, 'track-rankings', { day: 4 }, 'sch00001', { until: resets, agentId: 'claude', reason: 'Claude Code’s 5-hour limit is used up' }));
   return seo;
 }
 
@@ -1857,6 +1902,14 @@ function worstSeo(now: number): Entry {
       workflows: flows,
       declares: {
         collections: worstSeoCollections,
+        outcomes: [
+          field('replied', 'toggle', 'Got a reply from the editor, the partner manager or anyone else at the site within ten working days'),
+          field('linked', 'choice', 'Linked', { options: ['yes', 'no', 'pending', 'linked to a competitor instead, after reading our pitch'] }),
+          field('value', 'number', 'Deal value (EUR)'),
+          field('contact', 'text', 'Contact'),
+          field('notes', 'longText', 'Notes'),
+          field('n', 'toggle', 'N'),
+        ],
         agentPolicies: [{ agent: 'publisher', gate: longGate, tier: 'fast', locks: [], keys: ['SINK_TOKEN'], mcp: ['blog'] }],
       },
     }),
@@ -1922,6 +1975,14 @@ function worstSeo(now: number): Entry {
     }),
     ...history,
   ];
+  // M6: held with no reset time (the agent didn't give one).
+  seo.runs.unshift(
+    heldRun(seo, 62, now - 10 * minute, 'a', {}, 'wsch0001', {
+      until: null,
+      agentId: 'codex',
+      reason: 'Codex’s weekly limit is used up, and Codex didn’t say when it resets. The run continues once a reading shows room again',
+    }),
+  );
   return seo;
 }
 

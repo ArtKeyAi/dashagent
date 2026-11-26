@@ -16,6 +16,7 @@ import type {
 } from '@dashagent/types';
 import { formatCount, formatUsd, type StatusTone } from '@dashagent/ui';
 import { formatDuration } from '@/lib/format';
+import { formatUntil } from '@/schedules/describe';
 
 /** How pipelines, runs and costs read in the UI. Wording only: every figure comes from the API. */
 
@@ -53,6 +54,23 @@ const runMarks: Record<RunStatus, Mark> = {
 
 export const runMark = (status: RunStatus): Mark => runMarks[status];
 
+/**
+ * A run's mark. A scheduled run held for the agent's plan limit (M6) is idle grey: nothing works and nothing waits
+ * for the user, it continues by itself at the reset.
+ */
+export function runMarkOf(run: Pick<RunInfo, 'status' | 'held'>): Mark {
+  if (isHeld(run)) return { tone: 'idle', label: 'Held' };
+  return runMarks[run.status];
+}
+
+export const isHeld = (run: Pick<RunInfo, 'status' | 'held'>): run is Pick<RunInfo, 'status'> & { held: NonNullable<RunInfo['held']> } =>
+  Boolean(run.held) && (run.status === 'running' || run.status === 'waiting');
+
+/** "Held until 14:05", or "Held until the limit resets" when the agent gave no time. */
+export function heldUntil(held: NonNullable<RunInfo['held']>): string {
+  return held.until === null ? 'Held until the limit resets' : `Held until ${formatUntil(held.until)}`;
+}
+
 export const isActive = (run: Pick<RunInfo, 'status'>) => run.status === 'running' || run.status === 'waiting';
 
 /** True when the step waits for the user (its gate or its agent's request), not for a lock. */
@@ -81,8 +99,10 @@ export function stepMark(step: RunStep, run: RunInfo): Mark {
   }
 }
 
-export function pipelineMark(pipeline: PipelineSummary): Mark {
+/** `waiting`: something in the pipeline waits for the user (M6 attention), in any run, not only the latest. */
+export function pipelineMark(pipeline: PipelineSummary, waiting = false): Mark {
   if (pipeline.problems.length > 0) return { tone: 'failed', label: "Doesn't load" };
+  if (waiting) return { tone: 'waiting', label: 'Waiting for you' };
   switch (pipeline.state) {
     case 'running':
       return { tone: 'running', pulse: true, label: 'Running' };

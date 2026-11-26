@@ -1,5 +1,5 @@
 import type { RequestAnswer, RunId, RunInfo, RunRequest, RunStep, WorkflowInfo } from '@dashagent/types';
-import { CircleAlert, CircleMinus, Play, Square } from 'lucide-react';
+import { CircleAlert, CircleMinus, Hourglass, Play, Square } from 'lucide-react';
 import { useState } from 'react';
 import { PermissionCard, type PermissionState } from '@dashagent/ui';
 import { QuestionCard, type QuestionState } from '@dashagent/ui';
@@ -11,7 +11,7 @@ import { call, errorMessage } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
 import { formatAgo, formatCount } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
-import { actionTarget, agentNames, groupLabels, isActive, modeLabel, runMark, runTitle, startedByLabel, stepMark, stepNeedsYou, usageParts } from './describe';
+import { actionTarget, agentNames, groupLabels, heldUntil, isActive, isHeld, modeLabel, runMarkOf, runTitle, startedByLabel, stepMark, stepNeedsYou, usageParts } from './describe';
 import { DecidedGate, GateCard } from './gate-card';
 import { GatedActions, OverlapNotice, TaskFacts } from './run-details';
 import { MessageThread } from './run-thread';
@@ -103,7 +103,7 @@ function RunView({
   const [actionError, setActionError] = useState<string | null>(null);
   const [requests, setRequests] = useState<Record<string, RequestUi>>({});
   const agentName = agentNames[run.agentId];
-  const mark = runMark(run.status);
+  const mark = runMarkOf(run);
   const title = runTitle(run, useWorkflows(run.pipelineId, workflows));
   const starter = startedByLabel(run.startedBy);
   const messages = run.messages ?? [];
@@ -201,6 +201,15 @@ function RunView({
         // Neutral even on a failed run: the run's dot and the failed step's dot already carry the red.
         <Notice icon={run.status === 'failed' ? CircleAlert : CircleMinus} className="mt-3">
           {run.error}
+        </Notice>
+      )}
+      {isHeld(run) && (
+        // Idle grey, never amber: nothing waits for the user, and there's no "run anyway" (past the limit the agent would only fail).
+        <Notice icon={Hourglass} className="mt-3">
+          <span className="text-fg">
+            {heldUntil(run.held)}: {run.held.reason.replace(/\.$/, '')}.
+          </span>{' '}
+          It continues by itself then. Stop ends it as usual.
         </Notice>
       )}
       <OverlapNotice run={run} className="mt-3" />

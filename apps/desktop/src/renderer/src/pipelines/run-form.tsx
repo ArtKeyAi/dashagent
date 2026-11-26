@@ -1,7 +1,8 @@
 import { DEFAULT_WORKFLOW, type PipelineDetail, type RunInfo, type StepEstimate, type WorkflowInfo } from '@dashagent/types';
 import { ChevronRight, Play } from 'lucide-react';
+import { ScheduleForm, type ScheduleDraft } from '@/schedules/schedule-form';
 import { useId, useRef, useState } from 'react';
-import { formatCount, Kbd, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, useInstant } from '@dashagent/ui';
+import { Button, formatCount, Kbd, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, useInstant } from '@dashagent/ui';
 import { Notice } from '@dashagent/ui';
 import { LoadingButton } from '@dashagent/ui';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
@@ -54,6 +55,7 @@ export function RunForm({
   const [error, setError] = useState<string | null>(null);
   const [skip, setSkip] = useState(false);
   const skipId = useId();
+  const [scheduling, setScheduling] = useState<{ draft: ScheduleDraft; instant: boolean } | null>(null);
   // After a workflow switch by pointer, its inputs fade in; from the keyboard they swap at once. Nothing fades on mount.
   const [swap, setSwap] = useState<'none' | 'fade' | 'instant'>('none');
   const form = useRef<HTMLDivElement>(null);
@@ -63,15 +65,28 @@ export function RunForm({
   const workflows = pipeline.workflows ?? [];
   const named = workflow !== null && workflow.id !== DEFAULT_WORKFLOW;
 
+  /** Shows what to fix in the inputs; true when they're fine. */
+  const inputsReady = () => {
+    if (Object.keys(errors).length === 0) return true;
+    setShowErrors(true);
+    onExpanded(true);
+    // Focus the first field to fix once the form has opened.
+    requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+    return false;
+  };
+
+  /** The schedule form, for the chosen workflow and the inputs as they are now (M6). */
+  const schedule = (fromKeyboard: boolean) => {
+    if (!inputsReady()) return;
+    setScheduling({
+      draft: { kind: 'new', pipelineId: pipeline.id, workflow: workflow?.id ?? DEFAULT_WORKFLOW, inputs: toValues(fields, draft) },
+      instant: fromKeyboard,
+    });
+  };
+
   const start = async (fromKeyboard: boolean) => {
     if (starting) return;
-    if (Object.keys(errors).length > 0) {
-      setShowErrors(true);
-      onExpanded(true);
-      // Focus the first field to fix once the form has opened.
-      requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
-      return;
-    }
+    if (!inputsReady()) return;
     setStarting(true);
     setError(null);
     try {
@@ -99,6 +114,14 @@ export function RunForm({
       void start(true);
     },
     { enabled: !busy && !starting },
+  );
+  useHotkey(
+    's',
+    () => {
+      onShow();
+      schedule(true);
+    },
+    { enabled: scheduling === null },
   );
 
   // The estimate covers the default workflow's steps (`runs.estimate` takes no workflow yet). A named workflow lists
@@ -181,8 +204,9 @@ export function RunForm({
         <Switch id={skipId} aria-describedby={`${skipId}-hint`} className="mt-0.5" checked={skip} disabled={starting} onCheckedChange={setSkip} />
       </div>
 
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 pt-0.5 text-caption tabular-nums">
+      {/* The estimate takes the panel's width; Schedule… and Run sit under it, Run last (M6). */}
+      <div className="flex flex-col gap-3">
+        <div className="min-w-0 text-caption tabular-nums">
           {estimate.figure && <p className="text-fg [overflow-wrap:anywhere]">{estimate.figure}</p>}
           <p className="text-fg-secondary [overflow-wrap:anywhere]">{estimate.basis}</p>
           {prices.slice(0, PRICES_SHOWN).map((item) => (
@@ -198,6 +222,17 @@ export function RunForm({
             <p className="text-fg-tertiary">and {prices.length - PRICES_SHOWN} more paid actions</p>
           )}
         </div>
+        <div className="flex items-center justify-end gap-2">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button disabled={starting} onClick={(event) => schedule(event.detail === 0)}>
+              Schedule…
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" align="end" className="flex max-w-64 items-center gap-2">
+            Run {named ? `“${workflow.title}”` : 'it'} on a timetable, with these inputs <Kbd variant="inverse">S</Kbd>
+          </TooltipContent>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
             <LoadingButton
@@ -220,9 +255,11 @@ export function RunForm({
             )}
           </TooltipContent>
         </Tooltip>
+        </div>
       </div>
 
       {error && <Notice tone="failed">Couldn't start the run: {error}</Notice>}
+      <ScheduleForm draft={scheduling?.draft ?? null} instant={scheduling?.instant} onClose={() => setScheduling(null)} />
     </section>
   );
 }

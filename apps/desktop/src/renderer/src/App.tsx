@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { AgentsPage } from '@/agents/agents-page';
+import { ProposalPopup } from '@/attention/proposal-popup';
 import { ChatPage } from '@/chat/chat-page';
-import { pages, Sidebar, type Page } from '@/components/sidebar';
+import { pages, settingsPage, Sidebar, type Page } from '@/components/sidebar';
 import { TopBar } from '@/components/top-bar';
 import { TooltipProvider } from '@dashagent/ui';
 import { EnvironmentPage } from '@/environment/environment-page';
 import { request } from '@/lib/api';
+import { followPipelineHash, usePipelineRequest } from '@/lib/navigate';
 import { TopBarTitleProvider, useTopBarSlot } from '@/lib/top-bar';
 import { PipelinesPage } from '@/pipelines/pipelines-page';
+import { SchedulesPage } from '@/schedules/schedules-page';
+import { SettingsPage } from '@/settings/settings-page';
 
 // A per-install convenience: if storage is unavailable, the app simply opens on Agents again.
 const SEEN_AGENTS = 'dashagent.seenAgents';
@@ -52,11 +56,11 @@ export function App() {
     );
   }, [firstRun]);
 
-  // Ctrl+1..4 (⌘ on macOS) switch pages.
+  // Ctrl+1..5 (⌘ on macOS) switch pages; Ctrl+, opens Settings.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-      const target = pages[Number(event.key) - 1];
+      const target = event.key === ',' ? settingsPage : pages[Number(event.key) - 1];
       if (!target) return;
       event.preventDefault();
       navigate(target.id);
@@ -65,8 +69,16 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Opening a pipeline from elsewhere (the waiting list, the Schedules page, or main's `#pipeline=<id>` from the tray or
+  // a notification) switches to Pipelines first; the Pipelines page then opens it.
+  useEffect(() => followPipelineHash(), []);
+  const pipelineRequest = usePipelineRequest();
+  useEffect(() => {
+    if (pipelineRequest) navigate('pipelines');
+  }, [pipelineRequest?.seq]);
+
   const [pageTitle, setPageTitle] = useTopBarSlot();
-  const title = pageTitle ?? pages.find((item) => item.id === page)?.label ?? '';
+  const title = pageTitle ?? [...pages, settingsPage].find((item) => item.id === page)?.label ?? '';
 
   return (
     <TooltipProvider delayDuration={500} skipDelayDuration={300}>
@@ -76,12 +88,16 @@ export function App() {
         <main className="overflow-auto rounded-tl-md select-text border-t border-l border-border bg-bg">
           <TopBarTitleProvider value={setPageTitle}>
             {page === 'pipelines' && <PipelinesPage />}
+            {page === 'schedules' && <SchedulesPage />}
             {page === 'chat' && <ChatPage />}
             {page === 'agents' && <AgentsPage />}
             {page === 'environment' && <EnvironmentPage />}
+            {page === 'settings' && <SettingsPage />}
           </TopBarTitleProvider>
         </main>
       </div>
+      {/* Above every page: a dashboard's or an agent's schedule proposal, waiting for Turn on or Decline. */}
+      <ProposalPopup />
     </TooltipProvider>
   );
 }

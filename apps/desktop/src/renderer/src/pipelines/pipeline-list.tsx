@@ -1,4 +1,4 @@
-import type { PipelineSummary } from '@dashagent/types';
+import type { PipelineId, PipelineSummary } from '@dashagent/types';
 import { Import, TriangleAlert, Workflow } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Skeleton } from '@dashagent/ui';
@@ -19,6 +19,7 @@ const columns = 'grid-cols-[minmax(0,1fr)_minmax(0,9.5rem)_minmax(0,9rem)]';
  */
 export function PipelineList({
   pipelines,
+  waiting,
   loadError,
   imports,
   now,
@@ -27,6 +28,8 @@ export function PipelineList({
   onRetry,
 }: {
   pipelines: PipelineSummary[] | null;
+  /** Pipelines with anything waiting for the user (`attention.list`), whichever run it's in. */
+  waiting: ReadonlySet<PipelineId>;
   loadError: string | null;
   /** The open imports' rows, or nothing. */
   imports: ReactNode;
@@ -117,7 +120,7 @@ export function PipelineList({
       ) : (
         <ul aria-label="Pipelines" className={`${imports ? 'mt-2' : 'mt-4'} border-t border-border`}>
           {pipelines.map((pipeline) => (
-            <PipelineRow key={pipeline.id} pipeline={pipeline} now={now} onOpen={onOpen} />
+            <PipelineRow key={pipeline.id} pipeline={pipeline} waiting={waiting.has(pipeline.id)} now={now} onOpen={onOpen} />
           ))}
         </ul>
       )}
@@ -127,14 +130,16 @@ export function PipelineList({
 
 function PipelineRow({
   pipeline,
+  waiting,
   now,
   onOpen,
 }: {
   pipeline: PipelineSummary;
+  waiting: boolean;
   now: number;
   onOpen: (pipeline: PipelineSummary, instant: boolean) => void;
 }) {
-  const mark = pipelineMark(pipeline);
+  const mark = pipelineMark(pipeline, waiting);
   const problem = pipeline.problems[0];
   const detail = problem
     ? `${problem.file}${problem.line !== null ? `:${problem.line}` : ''} · ${problem.message}`

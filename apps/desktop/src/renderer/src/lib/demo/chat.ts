@@ -1,5 +1,6 @@
 import type { AgentEvent, AgentId, ChatAnswer, ChatId, ChatInfo, ChatItem, PermissionMode, RunInfo } from '@dashagent/types';
 import { RpcError } from '@dashagent/types';
+import { reviewChat } from './learning';
 import type { DemoContext, Handler } from './backend';
 
 /**
@@ -67,11 +68,12 @@ export function chatDemo(context: DemoContext): Record<string, Handler> {
     }
     return 'wrst0run';
   };
+  // M6: a pipeline chat opens on the chat edits waiting for review (Keep or Discard).
   const open = async (id: ChatId): Promise<Chat> => {
-    if (mode !== 'worst') return get(id);
+    if (mode !== 'worst') return chats.get(id) ?? create(id, reviewChat(id, context.fixture));
     worstRun ??= worstRunId();
     const runId = await worstRun;
-    return chats.get(id) ?? create(id, worstHistory(runId));
+    return chats.get(id) ?? create(id, [...worstHistory(runId), ...reviewChat(id, context.fixture)]);
   };
 
   const info = (chat: Chat): ChatInfo => ({

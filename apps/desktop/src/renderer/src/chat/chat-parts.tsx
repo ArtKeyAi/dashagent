@@ -28,6 +28,7 @@ import { Notice } from '@dashagent/ui';
 import { Spinner } from '@dashagent/ui';
 import { formatCount, formatUsd, plural } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
+import { LiveReviewCard } from '@/pipelines/review-card';
 import { RunCard } from '@/pipelines/run-card';
 import { ConfirmCard, KeyCard } from './action-cards';
 import { useChatActions } from './chat-context';
@@ -40,7 +41,7 @@ export type PartData =
 
 /** One part of an agent's turn, other than its text and thinking. */
 export function DataPart({ data }: { data: PartData }) {
-  const { openedAt } = useChatActions();
+  const { openedAt, chatId } = useChatActions();
   if ('turn' in data) return <TurnFooter {...data.turn} />;
   const { part, outcome } = data;
   // Saved history appears at once; what arrives while the chat is open fades in.
@@ -61,6 +62,8 @@ export function DataPart({ data }: { data: PartData }) {
           <RunCard runId={part.runId} variant="chat" />
         </div>
       );
+    case 'review':
+      return <LiveReviewCard reviewId={part.reviewId} pipelineId={chatId === 'app' ? null : chatId} className={enter} />;
     case 'confirm':
       return <ConfirmCard part={part} />;
     case 'keyInput':

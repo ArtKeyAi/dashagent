@@ -23,6 +23,7 @@ import { useInstant } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
 import { modes } from './describe';
 import { SourceSection } from './source-section';
+import { RulesSection } from './learning';
 
 type Change = { mode?: PipelineDetail['settings']['mode']; runner?: RunnerKind; alwaysAsk?: boolean; agentId?: AgentId | null };
 
@@ -167,6 +168,10 @@ export function PipelineSettings({
             Approval gates still wait.
           </Notice>
         )}
+      </Setting>
+
+      <Setting title="Rules">
+        <RulesSection pipelineId={pipeline.id} />
       </Setting>
 
       {pipeline.source && <SourceSection pipeline={pipeline} source={pipeline.source} running={running} onPipeline={onPipeline} />}

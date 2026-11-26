@@ -27,6 +27,8 @@ import { dashboardsDemo } from './dashboards';
 import { importsDemo } from './imports';
 import { pipelinesDemo } from './pipelines';
 import { recordsDemo } from './records';
+import { learningDemo } from './learning';
+import { schedulesDemo } from './schedules';
 
 /**
  * Development only: an in-memory stand-in for the orchestrator, so every state of the Agents and Environment
@@ -43,6 +45,8 @@ export interface DemoContext {
   mode: Exclude<DataMode, 'live'>;
   fixture: FixtureMode;
   emit: (event: AppEvent) => void;
+  /** Hears every event the backend sends (M6: attention follows runs, safety, schedules and reviews). */
+  tap: (listener: Listener) => () => void;
   sleep: (ms: number) => Promise<void>;
   request: (method: string, params: unknown) => Promise<unknown>;
 }
@@ -64,9 +68,17 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
   const fixture: FixtureMode = mode === 'offline' ? 'demo' : mode;
   const startedAt = Date.now();
   const listeners = new Set<Listener>();
+  const taps = new Set<Listener>();
   const emit = (event: AppEvent) => {
     for (const listener of listeners) listener(event);
+    for (const listener of taps) listener(event);
   };
+  const tap = (listener: Listener) => {
+    taps.add(listener);
+    return () => void taps.delete(listener);
+  };
+  // M6: the app's own settings live in main; the demo keeps them in memory, off by default.
+  let appSettings = { startAtLogin: false };
 
   let agents = agentsFixture(fixture, startedAt);
   let keys = keysFixture(fixture, startedAt);
@@ -94,6 +106,19 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
   const sessions = createSessions(fixture, emit, (id) => find(id));
 
   const handlers: Record<string, Handler> = {
+    'app.settings': async () => {
+      await sleep(150);
+      return { ...appSettings };
+    },
+    'app.setSettings': async ({ startAtLogin }: { startAtLogin?: boolean }) => {
+      await sleep(300);
+      if (mode === 'worst') throw new Error("Couldn't change the login item: Windows refused the change (access denied). Try again, or check Settings > Apps > Startup.");
+      if (startAtLogin !== undefined) appSettings = { ...appSettings, startAtLogin };
+      return { ...appSettings };
+    },
+    // The demo never quits the app.
+    'app.quit': async () => ({}),
+
     'orchestrator.status': () => status(),
     'orchestrator.restart': async () => {
       await sleep(900);
@@ -274,12 +299,15 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
   };
 
   // The M3 areas keep their demo state in their own modules, and may call each other through `request`.
-  const context: DemoContext = { mode, fixture, emit, sleep, request: (method, params) => request(method, params) };
+  const context: DemoContext = { mode, fixture, emit, tap, sleep, request: (method, params) => request(method, params) };
   Object.assign(handlers, importsDemo(context, pipelinesDemo), chatDemo(context));
   // Dashboards (M5) wrap the pipeline and import handlers above, so they register last.
   Object.assign(handlers, dashboardsDemo(context, { ...handlers }));
   // Records and safety settings (M5b) register last.
   Object.assign(handlers, recordsDemo(context, { ...handlers }));
+  // Schedules, attention, the learning loop and chat reviews (M6) wrap everything above.
+  Object.assign(handlers, schedulesDemo(context, { ...handlers }));
+  Object.assign(handlers, learningDemo(context, { ...handlers }));
 
   async function request(method: string, params: unknown): Promise<unknown> {
     const handler = handlers[method];
@@ -327,7 +355,8 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
 
   return {
     async request(method, params) {
-      if (mode === 'offline' && !method.startsWith('orchestrator.')) {
+      // Main answers its own methods (the orchestrator's status, the app's settings) without the orchestrator.
+      if (mode === 'offline' && !method.startsWith('orchestrator.') && !method.startsWith('app.')) {
         await sleep(100);
         throw new RpcError('unavailable', 'The orchestrator is not running.');
       }

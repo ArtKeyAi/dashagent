@@ -42,6 +42,8 @@ export type ChatPart = { key: string; at: number } & (
   | { type: 'permission'; requestId: string; request: PermissionRequest; state: RequestState; fromSubagent: boolean; answer: RequestAnswer | null }
   | { type: 'question'; requestId: string; questions: Question[]; state: RequestState; fromSubagent: boolean; answer: RequestAnswer | null }
   | { type: 'run'; runId: RunId }
+  /** M6: a chat edit waiting for Keep or Discard; the card loads and follows the review itself. */
+  | { type: 'review'; reviewId: string }
   | { type: 'confirm'; requestId: string; title: string; detail: string | null; state: 'pending' | 'confirmed' | 'cancelled' }
   | { type: 'keyInput'; requestId: string; name: string; label: string | null; state: 'pending' | 'saved' | 'cancelled' }
   | { type: 'notice'; level: 'info' | 'error'; text: string }
@@ -91,8 +93,7 @@ export function applyItem(log: ChatMessage[], item: ChatItem): ChatMessage[] {
     case 'run':
       return addPart(log, item.at, { type: 'run', runId: item.runId });
     case 'review':
-      // M6 task 8a draws the review card (Keep, Discard) here.
-      return log;
+      return addPart(log, item.at, { type: 'review', reviewId: item.reviewId });
     case 'confirm': {
       const card = { type: 'confirm' as const, requestId: item.requestId, title: item.title, detail: item.detail, state: item.state };
       return replaceCard(log, item.requestId, card) ?? addPart(log, item.at, card);
@@ -317,7 +318,7 @@ export function appAction(name: string): AppAction | null {
 export function settle(message: AgentMessage, tools: 'done' | 'stopped'): AgentMessage {
   if (message.closed) return message;
   const finish = (tool: ToolEntry): ToolEntry => (tool.status === 'running' ? { ...tool, status: tools } : tool);
-  const lastAgentPart = message.parts.findLastIndex((part) => part.type !== 'run' && part.type !== 'notice');
+  const lastAgentPart = message.parts.findLastIndex((part) => part.type !== 'run' && part.type !== 'review' && part.type !== 'notice');
   const parts = message.parts.map((part, index): ChatPart => {
     const requests: RequestState = tools === 'done' || index < lastAgentPart ? 'resolved' : 'cancelled';
     switch (part.type) {

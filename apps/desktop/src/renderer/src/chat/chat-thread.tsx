@@ -15,6 +15,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Rea
 import { Button } from '@dashagent/ui';
 import { EmptyState } from '@dashagent/ui';
 import { Notice } from '@dashagent/ui';
+import { pages } from '@/components/sidebar';
 import { ServiceDown } from '@/components/ui/service-down';
 import { LoadingButton, Spinner } from '@dashagent/ui';
 import { platform } from '@/lib/api';
@@ -38,7 +39,7 @@ export function ChatThread({ chatId }: { chatId: ChatId }) {
 type Loaded = { info: Omit<ChatInfo, 'items'>; log: ChatMessage[]; openedAt: number; generation: number };
 
 const agentNames: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' };
-const agentsShortcut = platform === 'darwin' ? '⌘3' : 'Ctrl+3';
+const agentsShortcut = `${platform === 'darwin' ? '⌘' : 'Ctrl+'}${pages.findIndex((page) => page.id === 'agents') + 1}`;
 
 function Chat({ chatId }: { chatId: ChatId }) {
   const service = useServiceRunning();

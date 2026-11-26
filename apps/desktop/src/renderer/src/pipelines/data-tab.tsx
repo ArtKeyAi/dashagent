@@ -18,7 +18,7 @@ import {
   Skeleton,
   useInstant,
 } from '@dashagent/ui';
-import { recordValue, runMark } from './describe';
+import { recordValue, runMarkOf } from './describe';
 import { Folding } from './run-details';
 import { StatusMark } from './status-mark';
 import { useCollections, useRecord, useRecordPages } from './use-records';
@@ -366,7 +366,7 @@ function RowView({
         ) : (
           <ul className="-mx-2 mt-1">
             {started.map((run) => {
-              const mark = runMark(run.status);
+              const mark = runMarkOf(run);
               return (
                 <li key={run.id}>
                   <button

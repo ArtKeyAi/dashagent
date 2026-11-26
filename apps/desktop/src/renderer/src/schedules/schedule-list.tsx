@@ -1,0 +1,217 @@
+import type { RunInfo, Schedule, WorkflowInfo } from '@dashagent/types';
+import { Ellipsis, Pencil, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  Badge,
+  Button,
+  cn,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  LoadingButton,
+  Notice,
+  StatusDot,
+  Switch,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  useInstant,
+} from '@dashagent/ui';
+import { call, errorMessage } from '@/lib/data';
+import { capitalize, lastText, nextText, proposerLabel, scheduleTone, whenText, workflowTitle } from './describe';
+
+type Busy = 'switch' | 'accept' | 'decline' | 'skip' | 'remove' | null;
+
+/**
+ * One schedule: its name, when it repeats and the next fire, what happened last, a switch and a menu (Edit, Remove).
+ * Only state gets colour: a fire that couldn't start (red), a proposal or a paused Skip approval waiting for you
+ * (amber). A healthy schedule has no dot; its switch says whether it's on.
+ */
+export function ScheduleRow({
+  schedule,
+  pausedAll,
+  runs,
+  workflows,
+  showWorkflow = false,
+  onEdit,
+  onChanged,
+  onRemoved,
+}: {
+  schedule: Schedule;
+  pausedAll: boolean;
+  /** The pipeline's runs, to say how the last fire's run went. */
+  runs?: RunInfo[] | null;
+  workflows?: WorkflowInfo[] | null;
+  /** Name the workflow under the title (the Schedules page, where rows from many workflows mix). */
+  showWorkflow?: boolean;
+  onEdit: (schedule: Schedule, fromKeyboard: boolean) => void;
+  onChanged: (schedule: Schedule) => void;
+  onRemoved: (scheduleId: string) => void;
+}) {
+  const [busy, setBusy] = useState<Busy>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const menu = useInstant();
+  const tone = scheduleTone(schedule);
+  const when = whenText(schedule.cron);
+  const last = lastText(schedule, runs);
+  const proposer = proposerLabel(schedule.createdBy);
+  const pending = schedule.proposal === 'pending';
+  const skipping = schedule.preApproved && !schedule.preApprovalPaused;
+  const on = schedule.on && schedule.proposal === null;
+  const workflow = workflowTitle(schedule.target.workflow, workflows);
+
+  const act = async (kind: Exclude<Busy, null>, run: () => Promise<Schedule | null>) => {
+    setBusy(kind);
+    setError(null);
+    try {
+      const next = await run();
+      if (next) onChanged(next);
+      else onRemoved(schedule.id);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <li className="flex min-w-0 items-start gap-3 py-3">
+      <div className="min-w-0 flex-1">
+        <p className="flex min-w-0 items-center gap-2">
+          {tone && <StatusDot tone={tone} />}
+          <span className={cn('min-w-0 truncate text-body font-medium', on || pending ? 'text-fg' : 'text-fg-secondary')} title={schedule.title}>
+            {schedule.title}
+          </span>
+          {skipping && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Badge tabIndex={0}>Skip approval</Badge>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="max-w-64">
+                Its publish, send, pay and delete gates go ahead without asking, as pre-approved by you.
+              </TooltipContent>
+            </Tooltip>
+          )}
+        </p>
+        {showWorkflow && (workflows?.length ?? 0) > 1 && workflow !== schedule.title && (
+          <p className="truncate text-caption text-fg-secondary" title={workflow}>
+            {schedule.target.workflow === 'default' ? 'Runs the pipeline' : `Runs “${workflow}”`}
+          </p>
+        )}
+        <p className="min-w-0 text-caption text-fg-secondary tabular-nums [overflow-wrap:anywhere]">
+          {when.custom ? <span className="font-mono">{when.text}</span> : capitalize(when.text)}{' '}
+          {/* The separator wraps with what follows it, never at a line's end. */}
+          <span className={cn('whitespace-nowrap', !on && !pending && 'text-fg-tertiary')}>· {nextText(schedule, pausedAll)}</span>
+        </p>
+        {pending ? (
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <p className="text-caption text-fg-secondary">Proposed by {proposer}. Its gates will wait for you.</p>
+            <div className="flex items-center gap-1.5">
+              <LoadingButton size="sm" loading={busy === 'accept'} disabled={busy !== null && busy !== 'accept'} onClick={() => void act('accept', () => call('schedules.accept', { scheduleId: schedule.id }))}>
+                Turn on
+              </LoadingButton>
+              <LoadingButton variant="ghost" size="sm" loading={busy === 'decline'} disabled={busy !== null && busy !== 'decline'} onClick={() => void act('decline', () => call('schedules.decline', { scheduleId: schedule.id }))}>
+                Decline
+              </LoadingButton>
+            </div>
+          </div>
+        ) : (
+          <>
+            {schedule.on && schedule.problem ? (
+              <p className="line-clamp-3 text-caption text-fg-secondary [overflow-wrap:anywhere]" title={schedule.problem}>
+                {schedule.problem}
+              </p>
+            ) : (
+              last && (
+                <p className="line-clamp-2 text-caption text-fg-tertiary [overflow-wrap:anywhere]" title={last.length > 80 ? last : undefined}>
+                  {last}
+                </p>
+              )
+            )}
+            {proposer && <p className="text-caption text-fg-tertiary">Proposed by {proposer}</p>}
+          </>
+        )}
+        {schedule.preApproved && schedule.preApprovalPaused && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-caption text-fg-secondary">Skip approval paused: the workflow changed.</p>
+            <LoadingButton
+              size="sm"
+              loading={busy === 'skip'}
+              disabled={busy !== null && busy !== 'skip'}
+              onClick={() => void act('skip', () => call('schedules.update', { scheduleId: schedule.id, skipApproval: true }))}
+            >
+              Skip approval again
+            </LoadingButton>
+          </div>
+        )}
+        {error && (
+          <Notice tone="failed" className="mt-1.5">
+            {error}
+          </Notice>
+        )}
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1 pt-0.5">
+        <Switch
+          aria-label={on ? `Turn off “${schedule.title}”` : `Turn on “${schedule.title}”`}
+          checked={on}
+          disabled={busy !== null}
+          onCheckedChange={(next) => void act('switch', () => call('schedules.setOn', { scheduleId: schedule.id, on: next }))}
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" aria-label={`More for “${schedule.title}”`} className="ml-1 w-7 px-0" {...menu.trigger}>
+              <Ellipsis strokeWidth={1.75} aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" instant={menu.instant} {...menu.content}>
+            <DropdownMenuItem onSelect={() => onEdit(schedule, menu.instant)}>
+              <Pencil strokeWidth={1.75} aria-hidden />
+              Edit
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="text-status-failed [&_svg]:text-status-failed" onSelect={() => setConfirming(true)}>
+              <Trash2 strokeWidth={1.75} aria-hidden />
+              Remove
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogTitle>Remove “{schedule.title}”?</AlertDialogTitle>
+          <AlertDialogDescription>It stops firing. Runs it already started stay in History.</AlertDialogDescription>
+          <div className="mt-6 flex justify-end gap-2">
+            <AlertDialogCancel asChild>
+              <Button variant="ghost">Keep it</Button>
+            </AlertDialogCancel>
+            <AlertDialogAction asChild>
+              <Button
+                className="text-status-failed"
+                onClick={() =>
+                  void act('remove', async () => {
+                    await call('schedules.remove', { scheduleId: schedule.id });
+                    return null;
+                  })
+                }
+              >
+                <Trash2 strokeWidth={1.75} aria-hidden />
+                Remove
+              </Button>
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+    </li>
+  );
+}

@@ -1,9 +1,9 @@
-import type { FeedbackVerdict, RunInfo } from '@dashagent/types';
+import type { FeedbackVerdict, LearningJob, RunInfo } from '@dashagent/types';
 import { MessageSquare, ThumbsDown, ThumbsUp, type LucideIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Textarea } from '@dashagent/ui';
 import { Notice } from '@dashagent/ui';
-import { LoadingButton } from '@dashagent/ui';
+import { LoadingButton, Spinner } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { formatAgo, formatCount } from '@dashagent/ui';
 
@@ -15,8 +15,11 @@ const verdicts: Record<FeedbackVerdict, { label: string; icon: LucideIcon }> = {
   comment: { label: 'Comment', icon: MessageSquare },
 };
 
-/** What the user thought of a finished run: approve, reject or comment, and what they already said. */
-export function RunFeedback({ run, onRun }: { run: RunInfo; onRun: (run: RunInfo) => void }) {
+/**
+ * What the user thought of a finished run: approve, reject or comment, and what they already said. A comment becomes a
+ * rule (M6); while that job works, a quiet line says so here, where the words were given.
+ */
+export function RunFeedback({ run, onRun, learning = [] }: { run: RunInfo; onRun: (run: RunInfo) => void; learning?: LearningJob[] }) {
   const fieldId = useId();
   const [text, setText] = useState('');
   const [sending, setSending] = useState<FeedbackVerdict | null>(null);
@@ -97,6 +100,12 @@ export function RunFeedback({ run, onRun }: { run: RunInfo; onRun: (run: RunInfo
           Approve
         </LoadingButton>
       </div>
+      {learning.length > 0 && (
+        <p role="status" className="mt-2 flex items-center gap-2 text-caption text-fg-tertiary">
+          <Spinner />
+          Learning from your feedback…
+        </p>
+      )}
       {error && (
         <Notice tone="failed" className="mt-2">
           Couldn't save your feedback: {error}

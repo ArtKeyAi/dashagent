@@ -24,6 +24,10 @@ import { SetupGate, SetupTab, usePipelineSetup } from './setup-tab';
 import { TaskTab } from './task-tab';
 import { UndoRun } from './undo-run';
 import { useEstimate, useRuns } from './use-runs';
+import { LearningNotices, useLearning } from './learning';
+import { RunOutcome } from './run-outcome';
+import { PendingReviews } from './review-card';
+import { RunTabSchedules } from '@/schedules/pipeline-schedules';
 
 type Tab = 'run' | 'task' | 'data' | 'history' | 'setup' | 'settings';
 
@@ -49,6 +53,7 @@ export function ActionPanel({
   const { runs, error, retry, put } = useRuns(pipeline.id);
   const setup = usePipelineSetup(pipeline, onPipeline);
   const safety = useSafety(pipeline.id);
+  const learning = useLearning(pipeline.id);
   const [tab, setTab] = useState<Tab>(pipeline.needsSetup && setup.enabled ? 'setup' : 'run');
   const [picked, setPicked] = useState<RunId | null>(null);
   const workflows = pipeline.workflows ?? [];
@@ -155,6 +160,11 @@ export function ActionPanel({
         </TabsList>
       </div>
 
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      {/* The learning loop's notices float over the bottom of the panel, so nothing under them moves (M6). */}
+      <div aria-live="polite" className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-col gap-2">
+        <LearningNotices pipelineId={pipeline.id} learning={learning} working={false} />
+      </div>
       <div ref={scroller} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
         {/* Kept mounted on the other tabs, so R starts a run from anywhere in the panel. */}
         <TabsContent value="run" forceMount className="outline-none data-[state=inactive]:hidden">
@@ -197,6 +207,8 @@ export function ActionPanel({
                 onStarted={started}
               />
             )}
+
+            {!broken && <RunTabSchedules pipeline={pipeline} runs={runs} />}
 
             {runs === null ? (
               error ? (
@@ -248,7 +260,8 @@ export function ActionPanel({
                 >
                   <RunCard runId={shown.id} variant="panel" initial={shown} workflows={pipeline.workflows ?? null} />
                   <RunOutputs run={shown} folder={pipeline.folder} />
-                  {!isActive(shown) && <RunFeedback run={shown} onRun={put} />}
+                  {!isActive(shown) && <RunFeedback run={shown} onRun={put} learning={learning.jobs.filter((job) => job.runId === shown.id)} />}
+                  {!isActive(shown) && <RunOutcome run={shown} fields={pipeline.declares.outcomes ?? []} onRun={put} />}
                   {shown === latest && shown.canUndo && (
                     <div className="border-t border-border pt-4">
                       <UndoRun pipelineId={pipeline.id} run={shown} onUndone={put} />
@@ -286,6 +299,7 @@ export function ActionPanel({
         )}
 
         <TabsContent value="history" className="outline-none">
+          <PendingReviews pipelineId={pipeline.id} className="border-b border-border px-4 pt-4 pb-5" />
           {runs ? (
             <RunHistory runs={runs} shownId={shown?.id ?? null} workflows={pipeline.workflows ?? null} onPick={pick} />
           ) : (
@@ -302,6 +316,7 @@ export function ActionPanel({
         <TabsContent value="settings" className="outline-none">
           <PipelineSettings pipeline={pipeline} running={active !== null} onPipeline={onPipeline} onRemoved={onRemoved} />
         </TabsContent>
+      </div>
       </div>
       {footer}
     </Tabs>

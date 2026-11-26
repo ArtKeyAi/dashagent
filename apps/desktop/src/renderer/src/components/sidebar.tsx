@@ -1,15 +1,20 @@
-import { Layers, MessageSquare, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { CalendarClock, Layers, MessageSquare, Settings, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { platform } from '@/lib/api';
 import { cn } from '@dashagent/ui';
 
-export type Page = 'pipelines' | 'chat' | 'agents' | 'environment';
+export type Page = 'pipelines' | 'schedules' | 'chat' | 'agents' | 'environment' | 'settings';
 
+/** The main pages, in order: Ctrl+1 to Ctrl+5 (⌘ on macOS). */
 export const pages: Array<{ id: Page; label: string; icon: LucideIcon }> = [
   { id: 'pipelines', label: 'Pipelines', icon: Workflow },
+  { id: 'schedules', label: 'Schedules', icon: CalendarClock },
   { id: 'chat', label: 'Chat', icon: MessageSquare },
   { id: 'agents', label: 'Agents', icon: SquareTerminal },
   { id: 'environment', label: 'Environment', icon: Layers },
 ];
+
+/** The app's own settings sit at the bottom of the sidebar, apart from the pages: Ctrl+, (⌘, on macOS). */
+export const settingsPage = { id: 'settings' as const, label: 'Settings', icon: Settings };
 
 const shortcutKey = platform === 'darwin' ? '⌘' : 'Ctrl+';
 
@@ -21,27 +26,38 @@ export function Sidebar({ page, onNavigate }: { page: Page; onNavigate: (page: P
       <div className={cn('drag flex h-11 shrink-0 items-center pr-4', platform === 'darwin' ? 'pl-20' : 'pl-4')}>
         <span className="text-body font-semibold tracking-[-0.01em] text-fg">Dashagent</span>
       </div>
-      <nav aria-label="Main" className="flex flex-col gap-0.5 px-2 pt-2">
-        {pages.map(({ id, label, icon: Icon }, index) => {
-          const current = id === page;
-          return (
-            <button
-              key={id}
-              type="button"
-              aria-current={current ? 'page' : undefined}
-              title={`${label} (${shortcutKey}${index + 1})`}
-              onClick={() => onNavigate(id)}
-              className={cn(
-                'flex h-8 items-center gap-2 rounded-sm px-2 text-body font-medium transition-colors duration-150 ease-out',
-                current ? 'bg-bg-emphasis text-fg' : 'text-fg-secondary hover:bg-bg-muted hover:text-fg',
-              )}
-            >
-              <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
-              {label}
-            </button>
-          );
-        })}
+      <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-0.5 px-2 pt-2 pb-2">
+        {pages.map(({ id, label, icon }, index) => (
+          <NavItem key={id} label={label} icon={icon} current={id === page} shortcut={`${shortcutKey}${index + 1}`} onClick={() => onNavigate(id)} />
+        ))}
+        <div className="mt-auto">
+          <NavItem
+            label={settingsPage.label}
+            icon={settingsPage.icon}
+            current={page === 'settings'}
+            shortcut={`${shortcutKey},`}
+            onClick={() => onNavigate('settings')}
+          />
+        </div>
       </nav>
     </aside>
+  );
+}
+
+function NavItem({ label, icon: Icon, current, shortcut, onClick }: { label: string; icon: LucideIcon; current: boolean; shortcut: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-current={current ? 'page' : undefined}
+      title={`${label} (${shortcut})`}
+      onClick={onClick}
+      className={cn(
+        'flex h-8 w-full items-center gap-2 rounded-sm px-2 text-body font-medium transition-colors duration-150 ease-out',
+        current ? 'bg-bg-emphasis text-fg' : 'text-fg-secondary hover:bg-bg-muted hover:text-fg',
+      )}
+    >
+      <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+      {label}
+    </button>
   );
 }
