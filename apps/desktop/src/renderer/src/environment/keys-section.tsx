@@ -1,7 +1,7 @@
 import { KeyName, type KeyInfo } from '@dashagent/types';
 import { KeyRound, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useId, useState } from 'react';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, EmptyState, Field, formatAgo, Input, Kbd, LoadingButton, Notice, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, EmptyState, Field, formatAgo, formatCount, Input, Kbd, LoadingButton, Notice, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
 import { allNames, pipelineNames } from './key-uses';
@@ -416,7 +416,8 @@ function KeyForm({
       <div className="mt-4 flex items-center justify-end gap-2">
         <p className="mr-auto min-w-0 text-caption text-fg-tertiary [overflow-wrap:anywhere]" title={usedBy.length > 0 ? allNames(usedBy) : undefined}>
           Stored in your system keychain. It won't be shown again.
-          {usedBy.length > 0 && ` ${pipelineNames(usedBy)} ${usedBy.length === 1 ? 'gets' : 'get'} the new value too.`}
+          {usedBy.length === 1 && ` ${usedBy[0]!.name} gets the new value too.`}
+          {usedBy.length > 1 && ` The ${formatCount(usedBy.length)} pipelines that use it get the new value too.`}
         </p>
         <Button variant="ghost" onClick={onCancel}>
           Cancel
