@@ -16,12 +16,15 @@ import {
   type RpcClient,
 } from '@dashagent/types';
 import { app, utilityProcess, type UtilityProcess } from 'electron';
+import { createRestartLimit } from './background';
 import { pipelinesDir } from './files';
 
 const STOP_TIMEOUT_MS = 2_000;
 const REQUEST_TIMEOUT_MS = 5_000;
 // Forwarded calls can start agents, scan the machine or test an MCP server.
 const FORWARD_TIMEOUT_MS = 120_000;
+const RESTART_DELAY_MS = 1_000;
+const RESTARTS_PER_HOUR = 3;
 
 function entryPath(): string {
   return app.isPackaged
@@ -45,6 +48,10 @@ export function createOrchestrator(
   let status: OrchestratorStatus = { state: 'stopped', info: null, error: null, since: Date.now() };
   /** Set while the orchestrator starts, so requests made meanwhile wait for it instead of failing. */
   let starting: Promise<OrchestratorStatus> | null = null;
+  /** True from start() to stop(): an unexpected exit in between restarts it. */
+  let wanted = false;
+  let restartTimer: ReturnType<typeof setTimeout> | undefined;
+  const mayRestart = createRestartLimit(RESTARTS_PER_HOUR, 60 * 60_000);
 
   function setStatus(next: Omit<OrchestratorStatus, 'since'>): void {
     status = { ...next, since: Date.now() };
@@ -52,6 +59,8 @@ export function createOrchestrator(
   }
 
   function start(): Promise<OrchestratorStatus> {
+    wanted = true;
+    clearTimeout(restartTimer);
     if (child) return starting ?? Promise.resolve(status);
     starting = launch().finally(() => {
       starting = null;
@@ -106,6 +115,14 @@ export function createOrchestrator(
           ? { state: 'stopped', info: null, error: null }
           : { state: 'failed', info: null, error: `The orchestrator exited with code ${code}.` },
       );
+      // Schedules fire with the window closed, where nobody can click Restart: restart it, at most 3 times an hour.
+      // Past that it stays failed until the user restarts it.
+      if (!expected && wanted && mayRestart(Date.now())) {
+        console.warn('[main] The orchestrator exited unexpectedly; restarting it.');
+        restartTimer = setTimeout(() => {
+          if (wanted && !child) void start();
+        }, RESTART_DELAY_MS);
+      }
     });
 
     try {
@@ -122,6 +139,8 @@ export function createOrchestrator(
 
   /** Asks the orchestrator to shut down, and kills it if it hasn't exited after two seconds. */
   async function stop(): Promise<OrchestratorStatus> {
+    wanted = false;
+    clearTimeout(restartTimer);
     const proc = child;
     if (!proc) return status;
 

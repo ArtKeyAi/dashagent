@@ -1,0 +1,128 @@
+import type { EventOf, OrchestratorEvents, OrchestratorStatus, PipelineId } from '@dashagent/types';
+import { powerMonitor, powerSaveBlocker } from 'electron';
+import { createNotifier } from './notify';
+import type { Orchestrator } from './orchestrator';
+import { createAppTray, type AppTray, type TrayState } from './tray';
+
+/** Allows `max` events in any `periodMs`: the orchestrator's automatic restarts (3 an hour). */
+export function createRestartLimit(max: number, periodMs: number) {
+  const times: number[] = [];
+  return (now: number): boolean => {
+    while (times.length > 0 && now - times[0]! >= periodMs) times.shift();
+    if (times.length >= max) return false;
+    times.push(now);
+    return true;
+  };
+}
+
+const warn =
+  (what: string) =>
+  (error: unknown): undefined => {
+    console.warn(`[main] ${what}: ${(error as Error).message}`);
+    return undefined;
+  };
+
+/**
+ * What main does for the app while it runs, window or not: the tray, notifications, keeping the computer awake while
+ * agents work, and telling the orchestrator when the computer wakes. It hears every orchestrator event and status,
+ * including while there's no window to forward them to.
+ */
+export function createBackground(deps: {
+  request: Orchestrator['request'];
+  isWindowActive: () => boolean;
+  showWindow: (pipelineId?: PipelineId) => void;
+  quit: () => void;
+}) {
+  const { request, showWindow } = deps;
+  const notifier = createNotifier({ isWindowActive: deps.isWindowActive, open: showWindow });
+  let tray: AppTray | null = null;
+  let trayState: TrayState = { waiting: [], schedulesPaused: null };
+  /** Counts `attention.changed` events, so a list read at start that an event overtook is dropped. */
+  let attentionVersion = 0;
+  let blockerId: number | null = null;
+  let disposed = false;
+
+  const setTray = (patch: Partial<TrayState>) => {
+    trayState = { ...trayState, ...patch };
+    tray?.update(trayState);
+  };
+
+  // An idle computer doesn't suspend while an agent works. A closed lid still does.
+  const keepAwake = (busy: boolean) => {
+    if (busy && blockerId === null) blockerId = powerSaveBlocker.start('prevent-app-suspension');
+    if (!busy && blockerId !== null) {
+      powerSaveBlocker.stop(blockerId);
+      blockerId = null;
+    }
+  };
+
+  const readPaused = () =>
+    request('schedules.paused', {}).then(
+      ({ paused }) => setTray({ schedulesPaused: paused }),
+      warn('Reading whether schedules are paused failed'),
+    );
+
+  // Events only arrive on change, so each (re)start reads the current state once.
+  async function seed(): Promise<void> {
+    const version = attentionVersion;
+    void readPaused();
+    void request('activity.list', {}).then((items) => keepAwake(items.length > 0), warn('Reading activity failed'));
+    const waiting = await request('attention.list', {}).catch(warn('Reading what waits for you failed'));
+    if (!waiting || version !== attentionVersion) return;
+    setTray({ waiting });
+    notifier.update(waiting, false);
+  }
+
+  void createAppTray({
+    open: () => showWindow(),
+    openItem: (item) => showWindow(item.pipelineId),
+    setSchedulesPaused: (paused) => {
+      void request('schedules.pauseAll', { paused }).then(
+        (result) => setTray({ schedulesPaused: result.paused }),
+        warn('Pausing schedules failed'),
+      );
+    },
+    quit: deps.quit,
+  }).then((created) => {
+    if (disposed) return created.destroy();
+    tray = created;
+    tray.update(trayState);
+  }, warn('The tray icon could not be created'));
+
+  // Missed schedules are checked at once on wake. The orchestrator's timer also catches up within a minute.
+  powerMonitor.on('resume', () => void request('system.resumed', {}).catch(warn('system.resumed failed')));
+
+  return {
+    onStatus(status: OrchestratorStatus): void {
+      if (status.state === 'running') {
+        void seed();
+        return;
+      }
+      // After a crash no empty `activity.changed` comes.
+      keepAwake(false);
+      setTray({ schedulesPaused: null });
+    },
+    onEvent(event: EventOf<OrchestratorEvents>): void {
+      if (event.name === 'attention.changed') {
+        attentionVersion++;
+        setTray({ waiting: event.payload });
+        notifier.update(event.payload, true);
+      } else if (event.name === 'schedules.changed' && event.payload.pipelineId === null) {
+        void readPaused();
+      } else if (event.name === 'activity.changed') {
+        keepAwake(event.payload.length > 0);
+      }
+    },
+    showTrayNotice: () => notifier.showTrayNotice(),
+    /** On quit: the tray icon goes at once, and no toast outlives the app. */
+    dispose(): void {
+      disposed = true;
+      tray?.destroy();
+      tray = null;
+      notifier.closeAll();
+      keepAwake(false);
+    },
+  };
+}
+
+export type Background = ReturnType<typeof createBackground>;

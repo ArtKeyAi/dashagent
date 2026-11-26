@@ -11,7 +11,8 @@ function chromeColors() {
     : { background: '#F7F7F7', symbol: '#171717' };
 }
 
-export function createMainWindow(): BrowserWindow {
+/** `hash` opens the window on a place in the app, for example `pipeline=<id>` from the tray or a notification. */
+export function createMainWindow(hash?: string): BrowserWindow {
   const isMac = process.platform === 'darwin';
   const colors = chromeColors();
 
@@ -59,9 +60,11 @@ export function createMainWindow(): BrowserWindow {
 
   const devServerUrl = process.env['ELECTRON_RENDERER_URL'];
   if (!app.isPackaged && devServerUrl) {
-    void window.loadURL(devServerUrl);
+    const url = new URL(devServerUrl);
+    if (hash) url.hash = hash;
+    void window.loadURL(url.toString());
   } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'));
+    void window.loadFile(join(__dirname, '../renderer/index.html'), hash ? { hash } : undefined);
   }
 
   return window;
