@@ -1,6 +1,10 @@
 packages:
   - apps/*
   - packages/*
+# M6: one copy of CodeMirror's state and view, or the editor breaks ("multiple instances of @codemirror/state").
+overrides:
+  '@codemirror/state': 6.7.6
+  '@codemirror/view': 6.43.15
 minimumReleaseAgeExclude:
   - '@types/react@19.3.1'
   - electron@45.5.0
