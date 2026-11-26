@@ -1,4 +1,4 @@
-import type { EditKind, PipelineChange } from '@dashagent/types';
+import type { ChangeKind, PipelineChange } from '@dashagent/types';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,10 +24,16 @@ import { agentNames } from '../format';
 import { PenIcon, UndoIcon } from '../icons';
 import { errorMessage } from './util';
 
-export const changeKinds: Record<EditKind, string> = {
+export const changeKinds: Record<ChangeKind, string> = {
   create: 'Create pipeline',
   dashboard: 'Dashboard change',
   parameters: 'Parameters',
+  rule: 'New rule',
+  consolidate: 'Rules tidied',
+  rules: 'Rules edited',
+  edit: 'Pipeline edit',
+  chat: 'Chat edit',
+  dashboardFiles: 'Dashboard edits',
 };
 
 /**

@@ -1,0 +1,38 @@
+import { z } from 'zod';
+import { PipelineId, RunId, ShortId } from './pipelines';
+import type { Contract } from './rpc';
+
+/**
+ * What waits for you, across every pipeline (M6): for the tray menu, the top bar's count, OS notifications and the
+ * pipeline list.
+ * - `gate`: a gate waiting for approval;
+ * - `request`: a step's permission or question card;
+ * - `safety`: "Safety settings changed";
+ * - `proposal`: a dashboard's or an agent's schedule, waiting for Turn on or Decline;
+ * - `fireFailed`: a schedule that couldn't start its run;
+ * - `review`: a chat edit waiting for Keep or Discard.
+ */
+export const AttentionKind = z.enum(['gate', 'request', 'safety', 'proposal', 'fireFailed', 'review']);
+export type AttentionKind = z.infer<typeof AttentionKind>;
+
+export const AttentionItem = z.object({
+  /** Stable while the item waits, so notifications fire once per item. */
+  id: z.string(),
+  kind: AttentionKind,
+  pipelineId: PipelineId,
+  pipelineName: z.string(),
+  /** One line, for example "Publish a post · Run 12". */
+  title: z.string(),
+  runId: RunId.nullable(),
+  scheduleId: ShortId.nullable(),
+  /** True when it came from a scheduled run or a schedule. */
+  scheduled: z.boolean(),
+  since: z.number(),
+});
+export type AttentionItem = z.infer<typeof AttentionItem>;
+
+export const attentionApi = {
+  /** Oldest first. */
+  'attention.list': { params: z.object({}), result: z.array(AttentionItem) },
+} satisfies Contract;
+export type AttentionApi = typeof attentionApi;

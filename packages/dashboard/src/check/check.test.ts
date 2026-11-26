@@ -112,6 +112,18 @@ const cases: Record<string, { allowed: unknown; refused: unknown; reason: string
   },
   'records.delete': { allowed: { collection: 'backlinks', id: 'a' }, refused: { collection: 'Back Links', id: 'a' }, reason: 'collection' },
   'records.history': { allowed: { collection: 'rankings', field: 'rank' }, refused: { collection: 'keywords', id: 'a' }, reason: 'no collection "keywords"' },
+  // M6.
+  'schedules.list': { allowed: {}, refused: 'x', reason: 'expected object' },
+  'schedules.propose': {
+    allowed: { target: { workflow: 'outreach', inputs: { url: 'https://news.example.org/a' }, record: null }, cron: '0 9 * * 1' },
+    refused: { target: { workflow: 'growth', inputs: {}, record: null }, cron: '0 9 * * 1' },
+    reason: 'no workflow "growth"',
+  },
+  'schedules.pause': { allowed: { scheduleId: 'abcd1234' }, refused: { scheduleId: 'all' }, reason: 'scheduleId' },
+  'schedules.remove': { allowed: { scheduleId: 'abcd1234' }, refused: {}, reason: 'scheduleId' },
+  'outcomes.get': { allowed: { runId: ours }, refused: { runId: theirs }, reason: "isn't one of this pipeline's runs" },
+  'outcomes.set': { allowed: { runId: ours, values: {} }, refused: { runId: theirs, values: {} }, reason: "isn't one of this pipeline's runs" },
+  'rules.list': { allowed: {}, refused: 'x', reason: 'expected object' },
 };
 
 describe('checkCall', () => {

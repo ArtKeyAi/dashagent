@@ -9,3 +9,7 @@ export * from './bridge';
 export * from './imports';
 export * from './dashboards';
 export * from './records';
+export * from './schedules';
+export * from './learning';
+export * from './attention';
+export * from './editing';

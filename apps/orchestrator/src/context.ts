@@ -13,8 +13,13 @@ import type { SettingsStore } from './settings';
  */
 export interface CallOrigin {
   by: 'host' | 'chat' | 'dashboard' | 'schedule';
-  /** A chat turn started by a dashboard's `chat.send`. */
+  /**
+   * A chat turn started by a dashboard's `chat.send`. M6: also a run fired by a schedule that a dashboard or an agent
+   * proposed, so it gets no reserved keys and can't be pre-approved.
+   */
   fromDashboard?: boolean;
+  /** M6: the schedule that fired this call (`by: 'schedule'`). */
+  scheduleId?: string;
 }
 
 export const HOST_ORIGIN: CallOrigin = { by: 'host' };

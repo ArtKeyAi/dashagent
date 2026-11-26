@@ -1,4 +1,4 @@
-import type { BuildProblem, EditJob, EditKind, PipelineChange } from '@dashagent/types';
+import type { BuildProblem, ChangeKind, EditJob, EditKind, PipelineChange } from '@dashagent/types';
 
 /** How dashboards, edit jobs and changes read in the UI. Wording only: every fact comes from the API. */
 
@@ -8,7 +8,16 @@ const kinds: Record<EditKind, { change: string; working: string; done: string }>
   parameters: { change: 'Parameters', working: 'Applying your parameters', done: 'Applied your parameters' },
 };
 
-export const changeKindLabel = (kind: EditKind) => kinds[kind].change;
+const otherKinds: Record<Exclude<ChangeKind, EditKind>, string> = {
+  rule: 'New rule',
+  consolidate: 'Rules tidied',
+  rules: 'Rules edited',
+  edit: 'Pipeline edit',
+  chat: 'Chat edit',
+  dashboardFiles: 'Dashboard edits',
+};
+
+export const changeKindLabel = (kind: ChangeKind) => (kind in kinds ? kinds[kind as EditKind].change : otherKinds[kind as Exclude<ChangeKind, EditKind>]);
 export const jobWorkingLabel = (job: Pick<EditJob, 'kind'>) => kinds[job.kind].working;
 export const jobDoneLabel = (job: Pick<EditJob, 'kind'>) => kinds[job.kind].done;
 

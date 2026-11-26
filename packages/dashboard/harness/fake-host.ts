@@ -376,6 +376,18 @@ export function createFakeHost(
       });
       return limit === undefined ? picked : picked.slice(-limit);
     },
+    // M6 task 6 replaces these with demo schedules, outcomes and rules.
+    'schedules.list': () => [],
+    'schedules.propose': () => {
+      throw new Error('Schedules come with M6.');
+    },
+    'schedules.pause': () => {
+      throw new Error('Schedules come with M6.');
+    },
+    'schedules.remove': () => ({}),
+    'outcomes.get': () => ({ fields: [], values: {} }),
+    'outcomes.set': ({ runId }) => find(runId),
+    'rules.list': () => ({ rules: [] }),
   };
 
   return {

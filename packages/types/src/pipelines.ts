@@ -64,6 +64,8 @@ export const StepInfo = z.object({
   locks: z.array(z.string()),
   /** A script step (M5b): the script's name in `scripts:`, or its path. Absent or null for an agent step. */
   script: z.string().nullable().optional(),
+  /** M6: false for a step turned off (`enabled: false`). Runs skip it; its gate still counts. Absent: on. */
+  enabled: z.boolean().optional(),
 });
 export type StepInfo = z.infer<typeof StepInfo>;
 
@@ -210,6 +212,8 @@ export const PipelineDeclares = z.object({
   agentPolicies: z.array(AgentPolicy).optional(),
   /** Record collections from `collections:` (M5b). */
   collections: z.array(DeclaredCollection).optional(),
+  /** Outcome fields from `outcomes:` (M6): what you record on a run (a reply, a signature). */
+  outcomes: z.array(InputField).optional(),
 });
 export type PipelineDeclares = z.infer<typeof PipelineDeclares>;
 
@@ -420,8 +424,18 @@ export type OutputFile = z.infer<typeof OutputFile>;
 export const FeedbackVerdict = z.enum(['approve', 'reject', 'comment']);
 export type FeedbackVerdict = z.infer<typeof FeedbackVerdict>;
 
-export const Feedback = z.object({ verdict: FeedbackVerdict, comment: z.string().nullable(), at: z.number() });
+export const Feedback = z.object({
+  verdict: FeedbackVerdict,
+  comment: z.string().nullable(),
+  at: z.number(),
+  /** M6: where it was given. Absent in older records. */
+  by: z.enum(['host', 'chat', 'dashboard']).optional(),
+});
 export type Feedback = z.infer<typeof Feedback>;
+
+/** Outcome values (M6): a field that is absent was never set; null clears it. */
+export const OutcomeValues = z.record(z.string(), InputValue.nullable());
+export type OutcomeValues = z.infer<typeof OutcomeValues>;
 
 /** A run of the pipeline's steps, or a one-off agent task or script started from a dashboard or the chat (M5). */
 export const RunKind = z.enum(['pipeline', 'task', 'script']);
@@ -491,8 +505,17 @@ export const RunInfo = z.object({
   actions: z.array(GatedAction).optional(),
   /** True when another run of the pipeline ran at the same time; its undo is refused. */
   overlapped: z.boolean().optional(),
-  /** The user skipped approval for this run when they started it, in the app or in their own words in the chat. */
-  preApproved: z.object({ by: z.enum(['host', 'chat']) }).nullable().optional(),
+  /**
+   * The user skipped approval for this run when they started it, in the app or in their own words in the chat, or
+   * (M6) when they pre-approved the schedule that started it.
+   */
+  preApproved: z.object({ by: z.enum(['host', 'chat', 'schedule']) }).nullable().optional(),
+  /** M6: the schedule that started it. */
+  scheduleId: ShortId.nullable().optional(),
+  /** M6: a scheduled run waiting for the agent's plan limit to reset. `until` is null when the agent gave no reset time. */
+  held: z.object({ until: z.number().nullable(), agentId: AgentId, reason: z.string() }).nullable().optional(),
+  /** M6: the outcome you recorded (`outcomes:` fields). */
+  outcome: OutcomeValues.nullable().optional(),
   /** 1, 2, 3… per pipeline. */
   number: z.number().int().positive(),
   status: RunStatus,

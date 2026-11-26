@@ -37,11 +37,17 @@ import {
   RunId,
   RunInfo,
   RunnerKind,
+  OutcomeValues,
   RecordLink,
   SafetyState,
+  ShortId,
   StepEstimate,
 } from './pipelines';
 import { RecordsChanged, recordsApi } from './records';
+import { SchedulesChanged, schedulesApi } from './schedules';
+import { LearningJob, learningApi } from './learning';
+import { AttentionItem, attentionApi } from './attention';
+import { editingApi, HistoryChanged } from './editing';
 import { ImportId, ImportInfo, ImportSource, PipelineSetup } from './imports';
 import { DashboardFrameEvent, DashboardInfo, EditJob, PipelineChange, PipelineParameters } from './dashboards';
 import type { Contract, EventContract } from './rpc';
@@ -75,6 +81,8 @@ const skipApproval = z.boolean().optional();
 export const orchestratorApi = {
   'system.info': { params: none, result: SystemInfo },
   'system.shutdown': { params: none, result: none },
+  /** Main tells the orchestrator the computer woke up (M6), so missed schedules are checked at once. */
+  'system.resumed': { params: none, result: none },
 
   // Agents and onboarding.
   'agents.list': { params: none, result: z.array(AgentInfo) },
@@ -232,6 +240,8 @@ export const orchestratorApi = {
   },
   /** Undoes the pipeline's last run: its changes to the folder are reverted. */
   'runs.undo': { params: pipeline, result: RunInfo },
+  /** Records the outcome of a run (M6, the pipeline's `outcomes:` fields). Null clears a field. */
+  'runs.outcome': { params: z.object({ runId: RunId, values: OutcomeValues }), result: RunInfo },
   /** The expected cost of each step of the next run. */
   /** Per step of the workflow's next run (M5b: `default` when absent). */
   'runs.estimate': { params: pipeline.extend({ workflow: z.string().min(1).max(40).optional() }), result: z.array(StepEstimate) },
@@ -307,14 +317,23 @@ export const orchestratorApi = {
   },
   /** The app's edits to the pipeline (Create, dashboard changes, parameter saves), newest first. */
   'pipelines.changes': { params: pipeline, result: z.array(PipelineChange) },
-  /** Undoes the latest change not yet undone. A clash with later edits is refused, with the folder unchanged. */
-  'pipelines.undoChange': { params: pipeline, result: PipelineChange },
+  /**
+   * Undoes a change (M6: any one, by id), or the latest not yet undone. A clash with later edits is refused, with the
+   * folder unchanged.
+   */
+  'pipelines.undoChange': { params: pipeline.extend({ changeId: ShortId.optional() }), result: PipelineChange },
 
   // Agents at work, across steps, coordinators, chats and agent tests.
   'activity.list': { params: none, result: z.array(ActivityItem) },
 
   // Record collections (M5b).
   ...recordsApi,
+
+  // M6: schedules, the learning loop, what waits for you, and editing without the chat.
+  ...schedulesApi,
+  ...learningApi,
+  ...attentionApi,
+  ...editingApi,
 
   // Safety settings (M5b): gates and reservations are pinned. Confirming is the app's own click: never a chat tool or a dashboard call.
   'pipelines.safety': { params: pipeline, result: SafetyState },
@@ -345,5 +364,13 @@ export const orchestratorEvents = {
   'dashboards.frame': z.object({ pipelineId: PipelineId, event: DashboardFrameEvent }),
   /** A collection's rows changed (M5b). */
   'records.changed': RecordsChanged,
+  /** M6: a pipeline's schedules changed, or every schedule was paused or resumed. */
+  'schedules.changed': SchedulesChanged,
+  /** M6: a learning job was queued, started or ended. */
+  'learning.changed': LearningJob,
+  /** M6: what waits for you changed. Carries the whole list. */
+  'attention.changed': z.array(AttentionItem),
+  /** M6: a pipeline's changes or chat reviews changed. */
+  'history.changed': HistoryChanged,
 } satisfies EventContract;
 export type OrchestratorEvents = typeof orchestratorEvents;

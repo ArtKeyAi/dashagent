@@ -24,6 +24,11 @@ import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from './context';
 import type { Emit, OrchestratorHandlers } from './handlers';
 import { createImportService, type ImportServiceOptions } from './imports';
 import { createPipelineService } from './pipelines';
+import { createEditingService } from './pipelines/edit';
+import { createScheduleService } from './schedules';
+import { createLearningService } from './learning';
+import { createAttention } from './attention';
+import { createOutcomes } from './outcomes';
 import { keyUses } from './pipelines/setup';
 import type { Keychain } from './keychain';
 import type { SettingsStore } from './settings';
@@ -110,8 +115,16 @@ export function createService({
   const imports = createImportService({ context, pipelines: internals, ...importOptions });
   const { closeAll: closeChats, ...chatHandlers } = createChatService(context);
   const { closeAll: closeDashboards, ...dashboardHandlers } = createDashboardService(context, { runs: { decide: internals.decide } });
+  // M6: schedules, the learning loop, what waits for you, outcomes and editing.
+  const { closeAll: closeSchedules, ...scheduleHandlers } = createScheduleService(context);
+  const { closeAll: closeLearning, ...learningHandlers } = createLearningService(context);
+  const { closeAll: closeEditing, ...editingHandlers } = createEditingService(context);
+  const attention = createAttention(context);
+  const outcomes = createOutcomes(context);
   const closeAll = async () => {
-    await Promise.all([closeChats(), closeDashboards(), imports.closeAll(), closePipelines(), closeAgents()]);
+    // Schedules first, so nothing fires while the rest stops.
+    await closeSchedules();
+    await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), imports.closeAll(), closePipelines(), closeAgents()]);
     await bridge?.then((started) => started.stop()).catch(() => {});
   };
 
@@ -135,6 +148,11 @@ export function createService({
     ...chatHandlers,
     ...imports.handlers,
     ...dashboardHandlers,
+    ...scheduleHandlers,
+    ...learningHandlers,
+    ...editingHandlers,
+    ...attention,
+    ...outcomes,
     'activity.list': () => activity.list(),
   };
   handlers = all;

@@ -52,6 +52,13 @@ if (!app.requestSingleInstanceLock()) {
       {
         'orchestrator.status': () => orchestrator.getStatus(),
         'orchestrator.restart': () => orchestrator.restart(),
+        // M6 task 9 replaces these with the tray, login item and settings store.
+        'app.settings': () => ({ startAtLogin: false }),
+        'app.setSettings': () => ({ startAtLogin: false }),
+        'app.quit': () => {
+          app.quit();
+          return {};
+        },
         ...fileHandlers(() => mainWindow),
         ...dashboardHandlers(),
         ...forwardHandlers((method, params) => orchestrator.request(method, params as never)),

@@ -4,6 +4,7 @@ import {
   ChatItem,
   FeedbackVerdict,
   InputField,
+  OutcomeValues,
   InputValues,
   PipelineId,
   PipelineState,
@@ -18,6 +19,7 @@ import {
   WorkflowInfo,
 } from './pipelines';
 import { CollectionInfo, CollectionName, RecordFields, RecordId, recordsApi, RecordWhere } from './records';
+import { Schedule, ScheduleId, ScheduleTarget } from './schedules';
 import type { Contract } from './rpc';
 
 /**
@@ -57,13 +59,30 @@ export const EditJob = z.object({
 });
 export type EditJob = z.infer<typeof EditJob>;
 
+/**
+ * Every kind of change in a pipeline's history (M6 adds all but M5's three):
+ * - `rule`, `consolidate`: the learning loop;
+ * - `rules`: your own edit of the rules list;
+ * - `edit`: the editor;
+ * - `chat`: a chat edit you kept;
+ * - `dashboardFiles`: a dashboard's own file writes, gathered into one change.
+ */
+export const ChangeKind = z.enum(['create', 'dashboard', 'parameters', 'rule', 'consolidate', 'rules', 'edit', 'chat', 'dashboardFiles']);
+export type ChangeKind = z.infer<typeof ChangeKind>;
+
+/** Who made a change. */
+export const ChangeAuthor = z.enum(['you', 'chat', 'dashboard', 'learned', 'agent']);
+export type ChangeAuthor = z.infer<typeof ChangeAuthor>;
+
 export const ChangedPath = z.object({ path: z.string(), change: z.enum(['added', 'modified', 'deleted']) });
 export type ChangedPath = z.infer<typeof ChangedPath>;
 
 /** One versioned edit the app made to a pipeline's folder. Newest first in lists. */
 export const PipelineChange = z.object({
   id: ShortId,
-  kind: EditKind,
+  kind: ChangeKind,
+  /** M6. Absent in older records. */
+  by: ChangeAuthor.optional(),
   /** What changed, in a sentence (from the agent, or the app). */
   summary: z.string(),
   request: z.string().nullable(),
@@ -73,7 +92,7 @@ export const PipelineChange = z.object({
   tier: Tier.nullable(),
   usage: Usage.nullable(),
   undone: z.boolean(),
-  /** True for the change `pipelines.undoChange` would undo next. */
+  /** True while it can be undone (M6: any change not undone yet; a clash with later edits is refused then). */
   canUndo: z.boolean(),
 });
 export type PipelineChange = z.infer<typeof PipelineChange>;
@@ -245,7 +264,28 @@ export const dashboardSdk = {
   /** Saves the values; an agent then updates the instruction files that need it (an edit job). */
   'parameters.save': { params: z.object({ values: InputValues }), result: EditJob },
   'changes.list': { params: none, result: z.array(PipelineChange) },
-  'changes.undo': { params: none, result: PipelineChange },
+  /** Undoes a change (M6: any one, by id), or the latest not undone. */
+  'changes.undo': { params: z.object({ changeId: ShortId.optional() }), result: PipelineChange },
+  // Schedules (M6). A dashboard proposes; only you switch a proposal on, in the app. It never pre-approves.
+  'schedules.list': { params: none, result: z.array(Schedule) },
+  /** A proposal: it stays off until you accept it in the app's popup. Its runs count as dashboard-started. */
+  'schedules.propose': {
+    params: z.object({
+      title: z.string().min(1).max(200).optional(),
+      target: ScheduleTarget,
+      cron: z.string().min(9).max(200),
+      timezone: z.string().min(1).max(100).optional(),
+    }),
+    result: Schedule,
+  },
+  'schedules.pause': { params: z.object({ scheduleId: ScheduleId }), result: Schedule },
+  /** Only a schedule this pipeline's dashboard proposed. */
+  'schedules.remove': { params: z.object({ scheduleId: ScheduleId }), result: none },
+  // Outcomes (M6): the `outcomes:` fields you record on a run.
+  'outcomes.get': { params: run, result: z.object({ fields: z.array(InputField), values: OutcomeValues }) },
+  'outcomes.set': { params: z.object({ runId: RunId, values: OutcomeValues }), result: RunInfo },
+  /** The learned rules, one line each (M6). Read only. */
+  'rules.list': { params: none, result: z.object({ rules: z.array(z.string()) }) },
   /** The pipeline's chat: its latest items and whether the agent is working. */
   'chat.get': { params: none, result: z.object({ busy: z.boolean(), items: z.array(ChatItem) }) },
   /** Sends a message to the pipeline's chat agent, marked as coming from the dashboard. */
@@ -287,7 +327,7 @@ export const DashboardFrameEvent = z.discriminatedUnion('type', [
   /** A step's agent streamed something (for live stages). */
   z.object({ type: z.literal('step'), runId: RunId, stepId: z.string(), event: AgentEvent }),
   /** Something the dashboard reads changed: fetch it again. */
-  z.object({ type: z.literal('changed'), what: z.enum(['pipeline', 'parameters', 'changes', 'files']) }),
+  z.object({ type: z.literal('changed'), what: z.enum(['pipeline', 'parameters', 'changes', 'files', 'schedules', 'rules']) }),
   z.object({ type: z.literal('chat'), item: ChatItem }),
   z.object({ type: z.literal('chatBusy'), busy: z.boolean() }),
   z.object({ type: z.literal('job'), job: EditJob.nullable() }),

@@ -83,6 +83,14 @@ function pipelineProblem(facts: CallFacts, method: SdkMethodName, params: Record
   switch (method) {
     case 'runs.start':
       return startProblem(facts, params);
+    case 'schedules.propose': {
+      // M6: a proposal names a workflow that exists, with inputs that fit it (checked like a run's).
+      const target = params['target'] as { workflow: string; inputs: InputValues; record: { collection: string } | null };
+      if (target.record && !facts.collections.some((collection) => collection.name === target.record!.collection)) {
+        return `this pipeline has no collection ${quoted(target.record.collection)}.`;
+      }
+      return startProblem(facts, target as unknown as Record<string, unknown>);
+    }
     case 'runs.task': {
       const unknown = ((params['agents'] as string[] | undefined) ?? []).filter((agent) => !facts.agents.includes(agent));
       return unknown.length > 0 ? `this pipeline has no subagent ${[...new Set(unknown)].map(quoted).join(', ')}.` : null;

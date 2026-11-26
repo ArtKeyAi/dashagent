@@ -19,13 +19,24 @@ export const OrchestratorStatus = z.object({
 });
 export type OrchestratorStatus = z.infer<typeof OrchestratorStatus>;
 
-const { 'system.shutdown': _shutdown, 'system.info': _info, ...forwarded } = orchestratorApi;
+const { 'system.shutdown': _shutdown, 'system.info': _info, 'system.resumed': _resumed, ...forwarded } = orchestratorApi;
 
 /** The orchestrator methods main forwards unchanged, checked against the same schema on both edges. */
 export const forwardedApi = forwarded satisfies Contract;
 export type ForwardedApi = typeof forwardedApi;
 
+/** The app's own settings, kept by main (M6). */
+export const AppSettings = z.object({
+  /** Off by default; only the user turns it on. Starts Dashagent in the tray at login. */
+  startAtLogin: z.boolean(),
+});
+export type AppSettings = z.infer<typeof AppSettings>;
+
 export const appApi = {
+  'app.settings': { params: z.object({}), result: AppSettings },
+  'app.setSettings': { params: z.object({ startAtLogin: z.boolean().optional() }), result: AppSettings },
+  /** Quits Dashagent: closing the window only hides it in the tray (M6). */
+  'app.quit': { params: z.object({}), result: z.object({}) },
   'orchestrator.status': { params: z.object({}), result: OrchestratorStatus },
   'orchestrator.restart': { params: z.object({}), result: OrchestratorStatus },
   /** Opens a file or folder with the system's app. Only paths inside the pipelines folder. */
