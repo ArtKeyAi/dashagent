@@ -13,6 +13,7 @@ import { useHotkey } from '@/lib/use-hotkey';
 import { cn } from '@dashagent/ui';
 import { useWaitingPipelines } from '@/attention/use-attention';
 import { donePipelineRequest, usePipelineRequest } from '@/lib/navigate';
+import { whenLeaving } from '@/lib/leave-guard';
 import { PipelineList } from './pipeline-list';
 import { PipelineView } from './pipeline-view';
 
@@ -59,11 +60,15 @@ function Pipelines() {
 
   // A pipeline asked for from elsewhere (the top bar's waiting list, the Schedules page) opens here.
   const asked = usePipelineRequest();
+  // Another pipeline replaces the open one, so an editor's unsaved draft asks first.
   useEffect(() => {
     if (!asked) return;
-    if (reviewing) closeReview();
-    setOpen((current) => (current?.id === asked.pipelineId ? current : { id: asked.pipelineId, initial: null, instant: false }));
     donePipelineRequest(asked);
+    if (open?.id === asked.pipelineId && !reviewing) return;
+    whenLeaving(() => {
+      if (reviewing) closeReview();
+      setOpen((current) => (current?.id === asked.pipelineId ? current : { id: asked.pipelineId, initial: null, instant: false }));
+    });
   }, [asked?.seq]);
   // Any waiting run counts, not only the latest (M6 attention).
   const waiting = useWaitingPipelines();

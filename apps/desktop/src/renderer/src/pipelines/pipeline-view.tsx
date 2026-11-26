@@ -1,6 +1,6 @@
 import type { PipelineDetail, PipelineId, PipelineSummary } from '@dashagent/types';
-import { ChevronLeft, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, Pencil, TriangleAlert } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatThread } from '@/chat/chat-thread';
 import { CreatePipeline } from '@/dashboards/create-pipeline';
 import { DashboardPage } from '@/dashboards/dashboard-page';
@@ -13,9 +13,15 @@ import { LoadingButton } from '@dashagent/ui';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { call, errorMessage, listen } from '@/lib/data';
 import { useTopBarTitle } from '@/lib/top-bar';
+import { useHotkey } from '@/lib/use-hotkey';
+import { whenLeaving } from '@/lib/leave-guard';
+import type { Focus } from '@/editor/context';
 import { cn } from '@dashagent/ui';
 import { ActionPanel } from './action-panel';
 import { modeLabel } from './describe';
+
+// The pipeline editor (M6) is its own chunk, with `motion`; CodeMirror is a further one inside it.
+const EditorPage = lazy(() => import('@/editor/editor-page'));
 
 /** What the list knows that the open pipeline must follow: a change here means the folder or settings changed. */
 const watched = (p: PipelineSummary) => JSON.stringify([p.name, p.description, p.folder, p.settings, p.problems]);
@@ -44,6 +50,11 @@ export function PipelineView({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const dashboard = useDashboard(pipelineId);
+  // The editor page (M6) opens over the pipeline: P, the top bar's Edit pipeline, or a Created page's More menu.
+  const [editing, setEditing] = useState<(Focus & { instant: boolean }) | null>(null);
+  const openEditor = useCallback((instant: boolean, focus: Focus = { section: 'workflows' }) => setEditing({ ...focus, instant }), []);
+  const closeEditor = useCallback(() => setEditing(null), []);
+  useHotkey('p', () => openEditor(true), { enabled: editing === null && pipeline !== null });
 
   const load = async () => {
     setLoading(true);
@@ -64,11 +75,19 @@ export function PipelineView({
 
   const current = useRef(pipeline);
   current.current = pipeline;
+  const editingNow = useRef(false);
+  editingNow.current = editing !== null;
 
-  // Follow the folder and settings: removed, renamed, fixed or broken.
+  // Follow the folder and settings: removed, renamed, fixed or broken. A change in its history (an edit, a chat edit
+  // kept, an undo, "Save as workflow") can change its workflows too, so the detail is read again, except while the
+  // editor is open: it reads the detail after its own saves, and a refresh mid-edit would reset its draft.
   useEffect(
     () =>
       listen((event) => {
+        if (event.name === 'history.changed' && event.payload.pipelineId === pipelineId && !editingNow.current) {
+          void call('pipelines.get', { pipelineId }).then(setPipeline, () => {});
+          return;
+        }
         if (event.name !== 'pipelines.changed') return;
         const next = event.payload.find((p) => p.id === pipelineId);
         if (!next) {
@@ -84,7 +103,9 @@ export function PipelineView({
 
   // Escape goes back to the list. In a text field (the chat's composer) the first Escape only leaves the field, unless
   // the field used the key itself; dialogs and menus close first.
+  // While the editor is open, it owns Escape (back to the pipeline, after asking about unsaved edits).
   useEffect(() => {
+    if (editing) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')) return;
@@ -97,7 +118,7 @@ export function PipelineView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onBack]);
+  }, [onBack, editing]);
 
   // Created or not: the dashboard's status once known, else what the detail says (null while neither has loaded).
   const created = dashboard.info ? dashboard.info.status !== 'none' : (pipeline?.declares.hasDashboard ?? null);
@@ -115,35 +136,87 @@ export function PipelineView({
   }, [created, pipelineId]);
 
   const name = pipeline?.name ?? summary?.name ?? '';
+  const hasDetail = pipeline !== null;
   const mode = pipeline?.settings.mode ?? summary?.settings.mode ?? null;
+  const isEditing = editing !== null;
   const title = useMemo(
-    () => (
-      <div className="flex min-w-0 items-center gap-2">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="Back to Pipelines"
-              className="-ml-2 w-7 shrink-0 px-0"
-              onClick={(event) => onBack(event.detail === 0)}
-            >
-              <ChevronLeft strokeWidth={1.75} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" align="start" className="flex items-center gap-2">
-            Back to Pipelines <Kbd variant="inverse">Esc</Kbd>
-          </TooltipContent>
-        </Tooltip>
-        <h1 className="min-w-0 truncate text-body font-medium text-fg" title={name}>
-          {name}
-        </h1>
-        {mode && <Badge>{modeLabel(mode)}</Badge>}
-      </div>
-    ),
-    [name, mode, onBack],
+    () =>
+      isEditing ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={`Back to ${name}`}
+                className="-ml-2 w-7 shrink-0 px-0"
+                onClick={() => whenLeaving(closeEditor)}
+              >
+                <ChevronLeft strokeWidth={1.75} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" align="start" className="flex items-center gap-2">
+              Back to the pipeline <Kbd variant="inverse">Esc</Kbd>
+            </TooltipContent>
+          </Tooltip>
+          <span className="min-w-0 truncate text-body text-fg-secondary" title={name}>
+            {name}
+          </span>
+          <span aria-hidden className="text-fg-tertiary">
+            /
+          </span>
+          <h1 className="shrink-0 text-body font-medium text-fg">Edit pipeline</h1>
+        </div>
+      ) : (
+        <div className="flex min-w-0 items-center gap-2">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Back to Pipelines"
+                className="-ml-2 w-7 shrink-0 px-0"
+                onClick={(event) => onBack(event.detail === 0)}
+              >
+                <ChevronLeft strokeWidth={1.75} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" align="start" className="flex items-center gap-2">
+              Back to Pipelines <Kbd variant="inverse">Esc</Kbd>
+            </TooltipContent>
+          </Tooltip>
+          <h1 className="min-w-0 truncate text-body font-medium text-fg" title={name}>
+            {name}
+          </h1>
+          {mode && <Badge>{modeLabel(mode)}</Badge>}
+          {hasDetail && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="sm" className="ml-1 shrink-0" onClick={(event) => openEditor(event.detail === 0)}>
+                  <Pencil strokeWidth={1.75} aria-hidden />
+                  Edit pipeline
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="flex items-center gap-2">
+                Workflows, agents, instructions, rules and files <Kbd variant="inverse">P</Kbd>
+              </TooltipContent>
+            </Tooltip>
+          )}
+        </div>
+      ),
+    [name, mode, onBack, isEditing, hasDetail, openEditor, closeEditor],
   );
   useTopBarTitle(title);
+
+  if (editing && pipeline) {
+    return (
+      <div className={cn('h-full min-h-0', !editing.instant && 'transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120')}>
+        <Suspense fallback={null}>
+          <EditorPage pipeline={pipeline} onPipeline={setPipeline} onClose={closeEditor} initial={editing} />
+        </Suspense>
+      </div>
+    );
+  }
 
   // Nothing to show until we know which page this is; both answers come quickly, so no skeleton flashes.
   if (created === null && !error) return null;
@@ -157,6 +230,7 @@ export function PipelineView({
         dashboard={dashboard}
         onRemoved={() => onBack(false)}
         instant={instant && !switched}
+        onEdit={(fromKeyboard) => openEditor(fromKeyboard)}
       />
     );
   }

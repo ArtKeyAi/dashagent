@@ -1,6 +1,6 @@
-import type { ChangedPath, PipelineChange, PipelineId } from '@dashagent/types';
+import type { ChangeAuthor, ChangedPath, FileDiff, PipelineChange, PipelineId } from '@dashagent/types';
 import { ChevronRight, FileMinus, FilePen, FilePlus, History, Undo2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,21 +17,58 @@ import {
   LoadingButton,
   Notice,
   Skeleton,
+  Spinner,
   useInstant,
 } from '@dashagent/ui';
-import { call, errorMessage } from '@/lib/data';
+import { call, errorMessage, listen } from '@/lib/data';
 import { agentNames, usageParts } from '@/pipelines/describe';
+import { FileDiffView } from '@/pipelines/review-card';
 import { tierLabel } from '@/imports/describe';
 import { changeKindLabel, undoQuestion } from './describe';
 
+const authors: Record<ChangeAuthor, string> = {
+  you: 'by you',
+  chat: 'by the chat',
+  dashboard: 'by the dashboard',
+  learned: 'learned',
+  agent: 'by an agent',
+};
+
 /**
- * History: every edit the app made to this pipeline (Create, dashboard changes, parameter saves), newest first. The
- * latest one not yet undone has Undo, behind a confirm. Reloads when the dashboard's build or job moves on.
+ * History: every change to this pipeline's folder, newest first (M6: Create, dashboard and parameter changes, rules
+ * learned or edited, editor saves, chat edits you kept, a dashboard's own writes). Each says what it was, who made it
+ * and which files it touched; each file opens its before and after. Any change not undone has Undo, behind a confirm;
+ * one that clashes with a later change is refused, and the confirm shows why. Reloads on `history.changed`.
+ * `wide` is the editor page's Changes; the default fits the 400px History panel.
  */
-export function ChangesView({ pipelineId, version, now }: { pipelineId: PipelineId; version: string; now: number }) {
+export function ChangesView({
+  pipelineId,
+  version,
+  now,
+  wide = false,
+  onUndone,
+}: {
+  pipelineId: PipelineId;
+  version: string;
+  now: number;
+  wide?: boolean;
+  onUndone?: (change: PipelineChange) => void;
+}) {
   const [changes, setChanges] = useState<PipelineChange[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+
+  const load = useCallback(
+    () =>
+      call('pipelines.changes', { pipelineId }).then(
+        (next) => {
+          setChanges(next);
+          setError(null);
+        },
+        (cause: unknown) => setError(errorMessage(cause)),
+      ),
+    [pipelineId],
+  );
 
   useEffect(() => {
     let live = true;
@@ -40,10 +77,14 @@ export function ChangesView({ pipelineId, version, now }: { pipelineId: Pipeline
       (next) => live && setChanges(next),
       (cause: unknown) => live && setError(errorMessage(cause)),
     );
+    const stop = listen((event) => {
+      if (event.name === 'history.changed' && event.payload.pipelineId === pipelineId) void load();
+    });
     return () => {
       live = false;
+      stop();
     };
-  }, [pipelineId, version, attempt]);
+  }, [pipelineId, version, attempt, load]);
 
   if (!changes) {
     return error ? (
@@ -68,7 +109,7 @@ export function ChangesView({ pipelineId, version, now }: { pipelineId: Pipeline
   if (changes.length === 0) {
     return (
       <EmptyState icon={History} title="No changes yet">
-        Changes you ask for in the Edit box or the chat show here, each with the files it touched. The latest can be undone.
+        Every change to this pipeline shows here: your edits, the chat’s once you keep them, rules it learns and the dashboard’s own writes. Each can be undone.
       </EmptyState>
     );
   }
@@ -81,7 +122,13 @@ export function ChangesView({ pipelineId, version, now }: { pipelineId: Pipeline
           pipelineId={pipelineId}
           change={change}
           now={now}
-          onUndone={(undone) => setChanges((current) => current?.map((c) => (c.id === undone.id ? undone : { ...c, canUndo: false })) ?? null)}
+          wide={wide}
+          onUndone={(undone) => {
+            // Others may become undoable (or not) once this one is undone: read the list again.
+            setChanges((current) => current?.map((c) => (c.id === undone.id ? undone : c)) ?? null);
+            void load();
+            onUndone?.(undone);
+          }}
         />
       ))}
     </ol>
@@ -92,11 +139,13 @@ function ChangeRow({
   pipelineId,
   change,
   now,
+  wide,
   onUndone,
 }: {
   pipelineId: PipelineId;
   change: PipelineChange;
   now: number;
+  wide: boolean;
   onUndone: (change: PipelineChange) => void;
 }) {
   const [filesOpen, setFilesOpen] = useState(false);
@@ -109,13 +158,16 @@ function ChangeRow({
   return (
     <li className="min-w-0 border-b border-border py-4 last:border-b-0">
       <div className="flex min-w-0 items-center gap-2">
-        <span className="text-label text-fg">{changeKindLabel(change.kind)}</span>
-        <time className="text-caption text-fg-tertiary" dateTime={new Date(change.at).toISOString()} title={new Date(change.at).toLocaleString()}>
-          {formatAgo(change.at, now)}
-        </time>
-        {change.undone && <Badge>Undone</Badge>}
-        {change.canUndo && (
-          <span className="ml-auto">
+        <span className="shrink-0 text-label text-fg">{changeKindLabel(change.kind)}</span>
+        <span className="min-w-0 truncate text-caption text-fg-tertiary">
+          {change.by && `${authors[change.by]} · `}
+          <time dateTime={new Date(change.at).toISOString()} title={new Date(change.at).toLocaleString()}>
+            {formatAgo(change.at, now)}
+          </time>
+        </span>
+        {change.undone && <Badge className="shrink-0">Undone</Badge>}
+        {change.canUndo && !change.undone && (
+          <span className="ml-auto shrink-0">
             <UndoChange pipelineId={pipelineId} change={change} onUndone={onUndone} />
           </span>
         )}
@@ -136,10 +188,11 @@ function ChangeRow({
             onClick={() => setFilesOpen((open) => !open)}
             className="-ml-1 flex items-center gap-1 rounded-xs px-1 text-caption text-fg-secondary transition-colors duration-120 ease-out hover:text-fg"
           >
-            <ChevronRight className={cn('size-3.5 transition-transform duration-180 ease-out', filesOpen && 'rotate-90')} strokeWidth={1.75} aria-hidden />
+            <ChevronRight className={cn('size-3.5 transition-transform duration-180 ease-out motion-reduce:transition-none', filesOpen && 'rotate-90')} strokeWidth={1.75} aria-hidden />
             {change.files.length === 1 ? '1 file' : `${change.files.length} files`}
+            <span className="text-fg-tertiary">· before and after</span>
           </button>
-          {filesOpen && <FileList files={change.files} />}
+          {filesOpen && <ChangeFiles pipelineId={pipelineId} change={change} wide={wide} />}
         </div>
       )}
       {facts.length > 0 && <p className="mt-2 text-caption text-fg-tertiary tabular-nums">{facts.join(' · ')}</p>}
@@ -148,22 +201,108 @@ function ChangeRow({
 }
 
 const fileIcons = { added: FilePlus, modified: FilePen, deleted: FileMinus } as const;
-const fileWords = { added: 'added', modified: 'changed', deleted: 'deleted' } as const;
+const fileWords = { added: 'Added', modified: 'Changed', deleted: 'Deleted' } as const;
+/** Files listed before "Show all", so a change of hundreds of files stays short. */
+const FILES_SHOWN = 8;
 
-function FileList({ files }: { files: ChangedPath[] }) {
+/** A change's files, each opening its line diff. `pipelines.changeDiff` is read once, on the first open. */
+function ChangeFiles({ pipelineId, change, wide }: { pipelineId: PipelineId; change: PipelineChange; wide: boolean }) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(change.files.length === 1 ? [change.files[0]!.path] : []));
+  const [diffs, setDiffs] = useState<FileDiff[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const wanted = open.size > 0;
+
+  useEffect(() => {
+    if (!wanted || diffs) return;
+    let live = true;
+    call('pipelines.changeDiff', { pipelineId, changeId: change.id }).then(
+      (next) => live && setDiffs(next),
+      (cause: unknown) => live && setError(errorMessage(cause)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [wanted, diffs, pipelineId, change.id]);
+
+  const folded = !all && change.files.length > FILES_SHOWN + 1;
+  const files = folded ? change.files.slice(0, FILES_SHOWN) : change.files;
+  const toggle = (path: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+
   return (
-    <ul aria-label="Files" className="appear mt-1.5 flex flex-col gap-1 pl-5 select-text">
-      {files.map((file) => {
-        const Icon = fileIcons[file.change];
-        return (
-          <li key={file.path} className="flex min-w-0 items-start gap-1.5">
-            <Icon className="mt-0.5 size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
-            <span className="min-w-0 font-mono text-caption text-fg-secondary [overflow-wrap:anywhere]">{file.path}</span>
-            <span className="sr-only">({fileWords[file.change]})</span>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="appear mt-1.5">
+      <ul aria-label="Files" className="flex flex-col select-text">
+        {files.map((file) => (
+          <ChangeFile key={file.path} file={file} open={open.has(file.path)} onToggle={() => toggle(file.path)} diff={diffs?.find((d) => d.path === file.path) ?? null} loaded={diffs !== null} error={error} wide={wide} />
+        ))}
+      </ul>
+      {folded && (
+        <button type="button" onClick={() => setAll(true)} className="mt-1 ml-1 text-caption text-fg underline underline-offset-2 tabular-nums">
+          Show all {change.files.length} files
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ChangeFile({
+  file,
+  open,
+  onToggle,
+  diff,
+  loaded,
+  error,
+  wide,
+}: {
+  file: ChangedPath;
+  open: boolean;
+  onToggle: () => void;
+  diff: FileDiff | null;
+  loaded: boolean;
+  error: string | null;
+  wide: boolean;
+}) {
+  const Icon = fileIcons[file.change];
+  const cut = file.path.lastIndexOf('/') + 1;
+  return (
+    <li className="min-w-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-sm px-1 text-left transition-colors duration-120 ease-out hover:bg-bg-muted"
+      >
+        <ChevronRight className={cn('size-3.5 shrink-0 text-fg-tertiary transition-transform duration-180 ease-out motion-reduce:transition-none', open && 'rotate-90')} strokeWidth={1.75} aria-hidden />
+        <Icon className="size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
+        <span className="min-w-0 flex-1 truncate font-mono text-caption" title={file.path}>
+          <span className="text-fg-tertiary">{file.path.slice(0, cut)}</span>
+          <span className="text-fg">{file.path.slice(cut)}</span>
+        </span>
+        <span className="shrink-0 text-caption text-fg-tertiary">{fileWords[file.change]}</span>
+      </button>
+      {open && (
+        <div className={cn('appear mt-1 mb-2', wide ? 'pl-6' : 'pl-1')}>
+          {diff ? (
+            <FileDiffView diff={diff} />
+          ) : error ? (
+            <Notice tone="failed">Couldn’t load the before and after: {error}</Notice>
+          ) : loaded ? (
+            <p className="text-caption text-fg-tertiary">The app kept no before and after for this file.</p>
+          ) : (
+            <p className="flex items-center gap-2 text-caption text-fg-tertiary">
+              <Spinner />
+              Loading the before and after
+            </p>
+          )}
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -186,7 +325,7 @@ function UndoChange({
     setBusy(true);
     setError(null);
     try {
-      onUndone(await call('pipelines.undoChange', { pipelineId }));
+      onUndone(await call('pipelines.undoChange', { pipelineId, changeId: change.id }));
       setOpen(false);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -217,7 +356,7 @@ function UndoChange({
         </p>
         {error && (
           <Notice tone="failed" className="mt-3">
-            {error}
+            Not undone: {error}
           </Notice>
         )}
         <div className="mt-6 flex justify-end gap-2">

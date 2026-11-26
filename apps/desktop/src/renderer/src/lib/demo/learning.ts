@@ -50,6 +50,8 @@ interface Review {
 }
 
 const words = (lines: string[]) => lines.join(' ').split(/\s+/).filter(Boolean).length;
+const rulesText = (rules: string[], notes: string[]) =>
+  `# Rules\n\nLearned from your feedback. Every agent follows them.\n\n${rules.map((rule) => `- ${rule}`).join('\n')}${notes.length > 0 ? `\n\n${notes.join('\n')}` : ''}\n`;
 
 export function learningDemo(context: DemoContext, previous: Record<string, Handler>): Record<string, Handler> {
   const { emit, sleep, fixture } = context;
@@ -205,6 +207,43 @@ export function learningDemo(context: DemoContext, previous: Record<string, Hand
       change.record = { ...change.record, undone: true, canUndo: false };
       emit({ name: 'history.changed', payload: { pipelineId: change.pipelineId } });
       return structuredClone(change.record);
+    },
+
+    // Added by the editor demo (8b): your own edit of the list (`pipelines.edit` with `rules.set`), and each change's
+    // rules.md before and after. Null when the list is the same.
+    'demo.rules.set': async ({ pipelineId, rules: next, summary }: { pipelineId: string; rules: string[]; summary?: string }) => {
+      const rules = rulesOf(pipelineId);
+      if (JSON.stringify(rules.rules) === JSON.stringify(next)) return null;
+      const record: PipelineChange = {
+        id: nextId('rch'),
+        kind: 'rules',
+        by: 'you',
+        summary: summary ?? `Edited the rules: ${next.length} ${next.length === 1 ? 'rule' : 'rules'}`,
+        request: null,
+        files: [{ path: 'rules.md', change: 'modified' }],
+        at: Date.now(),
+        agentId: null,
+        tier: null,
+        usage: null,
+        undone: false,
+        canUndo: true,
+      };
+      changes.unshift({ pipelineId, record, before: [...rules.rules], after: [...next] });
+      rules.rules = [...next];
+      emit({ name: 'history.changed', payload: { pipelineId } });
+      return structuredClone(record);
+    },
+    'pipelines.changeDiff': async ({ changeId }: { pipelineId: string; changeId: string }) => {
+      await sleep(250);
+      const change = changes.find((c) => c.record.id === changeId);
+      if (!change) return [];
+      if (change.record.kind === 'chat') {
+        const kept = [...reviews.values()].find((r) => r.review.changeId === changeId);
+        return structuredClone(kept?.diff ?? []);
+      }
+      const notes = rulesOf(change.pipelineId).notes;
+      const diff: FileDiff = { path: 'rules.md', change: 'modified', before: rulesText(change.before, notes), after: rulesText(change.after, notes), binary: false, truncated: false };
+      return [diff];
     },
 
     'pipelines.reviews': async ({ pipelineId }: { pipelineId: string }) => {

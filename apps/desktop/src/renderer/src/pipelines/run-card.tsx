@@ -18,6 +18,7 @@ import { MessageThread } from './run-thread';
 import { StatusMark } from './status-mark';
 import { useNow, useRun } from './use-runs';
 import { useWorkflows } from './use-workflows';
+import { SaveTaskAsWorkflow } from './save-task';
 
 type Variant = 'panel' | 'chat';
 
@@ -177,6 +178,7 @@ function RunView({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {!chat && !active && run.kind === 'task' && run.task && !run.workflow && <SaveTaskAsWorkflow run={{ ...run, task: run.task }} />}
           {active && (
             <LoadingButton size="sm" loading={busy === 'stop'} disabled={busy === 'resume'} onClick={() => void act('stop')}>
               <Square strokeWidth={1.75} aria-hidden />

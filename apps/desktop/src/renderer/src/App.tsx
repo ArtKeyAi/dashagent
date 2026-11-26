@@ -7,6 +7,7 @@ import { TopBar } from '@/components/top-bar';
 import { TooltipProvider } from '@dashagent/ui';
 import { EnvironmentPage } from '@/environment/environment-page';
 import { request } from '@/lib/api';
+import { whenLeaving } from '@/lib/leave-guard';
 import { followPipelineHash, usePipelineRequest } from '@/lib/navigate';
 import { TopBarTitleProvider, useTopBarSlot } from '@/lib/top-bar';
 import { PipelinesPage } from '@/pipelines/pipelines-page';
@@ -36,10 +37,17 @@ export function App() {
   const [firstRun] = useState(() => !seenAgents());
   const [page, setPage] = useState<Page>(firstRun ? 'agents' : 'pipelines');
   const navigated = useRef(false);
+  const current = useRef(page);
+  current.current = page;
 
+  // Leaving the page drops an editor's unsaved draft, so that asks first (M6).
   const navigate = (next: Page) => {
-    navigated.current = true;
-    setPage(next);
+    const go = () => {
+      navigated.current = true;
+      setPage(next);
+    };
+    if (next === current.current) go();
+    else whenLeaving(go);
   };
 
   // Later runs also open on Agents while no agent is ready to use.

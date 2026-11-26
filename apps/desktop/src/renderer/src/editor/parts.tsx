@@ -1,0 +1,191 @@
+import type { PipelineProblem } from '@dashagent/types';
+import { Plus } from 'lucide-react';
+import { motion } from 'motion/react';
+import type { ReactNode } from 'react';
+import { Button, cn, Kbd, LoadingButton, Notice, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { platform } from '@/lib/api';
+import { useHotkey } from '@/lib/use-hotkey';
+
+export const modKey = platform === 'darwin' ? '⌘' : 'Ctrl';
+
+/**
+ * A list on the left (240px) and what's picked on the right, each scrolling on its own. The right side holds the
+ * floating save bar, so a long form never pushes it out of reach.
+ */
+export function TwoPane({ list, children, bar, label }: { list: ReactNode; children: ReactNode; bar?: ReactNode; label: string }) {
+  return (
+    <div className="grid h-full min-h-0 grid-cols-[240px_minmax(0,1fr)]">
+      <nav aria-label={label} className="min-h-0 overflow-y-auto border-r border-border px-2 py-3">
+        {list}
+      </nav>
+      <div className="relative min-h-0 min-w-0">
+        {children}
+        {bar}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The right side's scroller: page padding, forms capped at 720px, and room under the last field for the save bar.
+ * `layoutScroll` lets a reorder inside it measure rows correctly while it's scrolled.
+ */
+export function Detail({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <motion.div layoutScroll className="h-full min-h-0 overflow-y-auto">
+      <div className={cn('max-w-[720px] px-6 pt-5 pb-24', className)}>{children}</div>
+    </motion.div>
+  );
+}
+
+/** A list's top: what it lists and the button that adds one, with N. */
+export function ListHeader({ label, count, action, onAdd }: { label: string; count?: number; action: string; onAdd: () => void }) {
+  return (
+    <div className="mb-1 flex h-8 items-center justify-between gap-2 pr-0.5 pl-2">
+      <h2 className="text-label text-fg">
+        {label}
+        {count !== undefined && <span className="ml-1.5 font-normal text-fg-tertiary tabular-nums">{count}</span>}
+      </h2>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="ghost" size="sm" aria-label={action} className="w-7 px-0" onClick={onAdd}>
+            <Plus strokeWidth={1.75} aria-hidden />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="flex items-center gap-2">
+          {action} <Kbd variant="inverse">N</Kbd>
+        </TooltipContent>
+      </Tooltip>
+    </div>
+  );
+}
+
+/** One row of a section's list: selected rows fill with `bg-emphasis`, like the sidebar. */
+export function ListRow({
+  selected,
+  onClick,
+  title,
+  caption,
+  aside,
+  muted,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  title: ReactNode;
+  caption?: ReactNode;
+  aside?: ReactNode;
+  muted?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={selected || undefined}
+      onClick={onClick}
+      className={cn(
+        'flex w-full min-w-0 items-start gap-2 rounded-sm px-2 py-1.5 text-left transition-colors duration-120 ease-out',
+        selected ? 'bg-bg-emphasis' : 'hover:bg-bg-muted',
+      )}
+    >
+      <span className="min-w-0 flex-1">
+        <span className={cn('block truncate text-body', selected ? 'font-medium text-fg' : muted ? 'text-fg-tertiary' : 'text-fg')} title={typeof title === 'string' ? title : undefined}>
+          {title}
+        </span>
+        {caption && (
+          <span className="block truncate text-caption text-fg-tertiary" title={typeof caption === 'string' ? caption : undefined}>
+            {caption}
+          </span>
+        )}
+      </span>
+      {aside}
+    </button>
+  );
+}
+
+/** A group heading inside a form. */
+export function Group({ title, aside, children, className }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section aria-label={title} className={cn('mt-8 first:mt-0', className)}>
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h3 className="text-title-sm text-fg">{title}</h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * Floats at the bottom of the pane while there's something to save: Discard, and Save as the screen's one primary,
+ * with Ctrl+S. It rises 8px into place; from the keyboard (Ctrl+S) it simply goes.
+ */
+export function SaveBar({
+  dirty,
+  saving,
+  onSave,
+  onDiscard,
+  label = 'Unsaved changes',
+}: {
+  dirty: boolean;
+  saving: boolean;
+  onSave: () => void;
+  onDiscard: () => void;
+  label?: string;
+}) {
+  useHotkey('s', onSave, { mod: true, enabled: dirty && !saving });
+  if (!dirty) return null;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center px-6">
+      <div
+        role="region"
+        aria-label="Save"
+        className="pointer-events-auto flex items-center gap-2 rounded-md border border-border bg-bg py-1.5 pr-1.5 pl-3 shadow-layer transition-[opacity,translate] duration-180 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0"
+      >
+        <span className="mr-2 text-caption text-fg-secondary">{label}</span>
+        <Button size="sm" variant="ghost" disabled={saving} onClick={onDiscard}>
+          Discard
+        </Button>
+        <LoadingButton size="sm" variant="primary" loading={saving} onClick={onSave}>
+          Save
+          <Kbd variant="inherit">{modKey === '⌘' ? '⌘S' : 'Ctrl S'}</Kbd>
+        </LoadingButton>
+      </div>
+    </div>
+  );
+}
+
+/** A refused save: nothing was written, and each problem with its file and line. */
+export function ProblemsNotice({ problems, error, className, onOpen }: { problems: PipelineProblem[] | null; error?: string | null; className?: string; onOpen?: (problem: PipelineProblem) => void }) {
+  if (error) {
+    return (
+      <Notice tone="failed" className={className}>
+        Couldn’t save: {error}
+      </Notice>
+    );
+  }
+  if (!problems || problems.length === 0) return null;
+  return (
+    <Notice tone="failed" className={className}>
+      <span className="text-fg">Nothing was saved.</span> {problems.length === 1 ? 'The pipeline wouldn’t load with this change:' : 'The pipeline wouldn’t load with these changes:'}
+      {problems.slice(0, 6).map((problem, index) => (
+        <span key={index} className="mt-0.5 block">
+          {onOpen ? (
+            <button type="button" onClick={() => onOpen(problem)} className="font-mono text-fg underline underline-offset-2">
+              {problem.file}
+              {problem.line !== null && `:${problem.line}`}
+            </button>
+          ) : (
+            <span className="font-mono text-fg">
+              {problem.file}
+              {problem.line !== null && `:${problem.line}`}
+            </span>
+          )}{' '}
+          {problem.message}
+        </span>
+      ))}
+      {problems.length > 6 && <span className="mt-0.5 block text-fg-tertiary tabular-nums">and {problems.length - 6} more</span>}
+    </Notice>
+  );
+}
+
+/** A destructive secondary button: the label and icon in the failed hue, never a red fill (DESIGN.md buttons). */
+export const destructive = 'text-status-failed enabled:hover:text-status-failed';

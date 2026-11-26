@@ -1,5 +1,5 @@
 import type { BuildProblem, DashboardInfo, PipelineDetail, RunId } from '@dashagent/types';
-import { CalendarClock, Ellipsis, FolderOpen, History, Info, MessageSquare, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { CalendarClock, Ellipsis, FolderOpen, History, Info, MessageSquare, Pencil, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
@@ -58,6 +58,7 @@ export function DashboardPage({
   dashboard,
   onRemoved,
   instant,
+  onEdit,
 }: {
   pipeline: PipelineDetail;
   onPipeline: (pipeline: PipelineDetail) => void;
@@ -65,6 +66,8 @@ export function DashboardPage({
   onRemoved: () => void;
   /** Opened from the keyboard: appear at once. */
   instant: boolean;
+  /** Opens the pipeline editor (M6, also P). */
+  onEdit: (fromKeyboard: boolean) => void;
 }) {
   const { info, error: infoError, retry } = dashboard;
   const setup = usePipelineSetup(pipeline, onPipeline);
@@ -175,6 +178,7 @@ export function DashboardPage({
             settingsOpen={panel === 'settings' || panel === 'schedules'}
             onSettings={(kb) => open('settings', kb)}
             onSchedules={(kb) => open('schedules', kb)}
+            onEdit={onEdit}
             onReload={() => {
               setFrameError(null);
               setReloads((n) => n + 1);
@@ -364,6 +368,7 @@ function PageMenu({
   settingsOpen,
   onSettings,
   onSchedules,
+  onEdit,
   onReload,
   folder,
   onLayer,
@@ -371,6 +376,7 @@ function PageMenu({
   settingsOpen: boolean;
   onSettings: (fromKeyboard: boolean) => void;
   onSchedules: (fromKeyboard: boolean) => void;
+  onEdit: (fromKeyboard: boolean) => void;
   onReload: () => void;
   folder: string;
   onLayer: (open: boolean) => void;
@@ -394,10 +400,16 @@ function PageMenu({
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end">
-          {error ? `Couldn’t open the folder: ${error}` : 'Settings, schedules, reload and folder'}
+          {error ? `Couldn’t open the folder: ${error}` : 'Edit pipeline, settings, schedules, reload and folder'}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent instant={instant.instant} align="end" {...instant.content}>
+        <DropdownMenuItem onSelect={() => onEdit(instant.instant)}>
+          <Pencil strokeWidth={1.75} aria-hidden />
+          Edit pipeline
+          <Kbd className="ml-auto">P</Kbd>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => onSettings(instant.instant)}>
           <Settings2 strokeWidth={1.75} aria-hidden />
           Settings
