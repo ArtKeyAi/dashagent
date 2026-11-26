@@ -6,22 +6,22 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 - **Milestone:** M5b is done (2026-11-26) on the installed Windows build. Next is **M6** (learning loop, schedules and editing), which now runs on workflows and tasks.
 - **Open from M5b, for you:**
-  - **Push `main`.** This session's auto-mode classifier refused `git push origin main`, so every M5b commit (from `ede6002` to the latest) is local only.
-    - CI hasn't run on M5b, and macOS and Linux haven't been built for it.
-    - Allow pushes for the M5b session or push yourself, then check CI.
-  - **Confirm or change the overnight answers** to M5b's interview (see Decisions, "From the M5b interview").
-    - Two of them narrow your M5 choices: dashboards can no longer approve money, publish, send or delete gates (see Accepted risks), and gate-related changes wait for a click in the app.
-    - Runs of one pipeline may now overlap. An overlapped run's undo reverts only its records.
-  - **The dashboard check is the type check only** (native `tsc`, about 100 ms, +8 MB on the installer). The render check, which would also catch data that doesn't match a type the agent declared itself, is a follow-up.
-  - **Not fixed, from the done-check:**
-    - after a resume, the interrupted step stays "pending" in the step list;
-    - `turns.used` counts a gated subagent's message while its gate waits;
-    - the Manual script card still offers "Note for the agent";
-    - History shows gated actions that ran, but not rejected gates;
-    - undoing from the chat took one extra turn before its confirm card;
-    - a non-secret key such as `SINK_URL` shows masked;
-    - the in-code refusal of a dashboard-started chat "approve" was only reached in unit tests (live, the chat agent refused in words first).
-  - **Codex in Accept edits ran a PowerShell command with no card** during the done-check. That's M4's classifier for in-folder commands, but it wasn't checked against what ran.
+  - **Push the rest of `main`.** The orchestrator pushed up to `dc2304d` at your request. The follow-up batch (`7c11cbb` to `8c26dcb`) is local, because this session can't push. CI hasn't reported on M5b yet; check all three systems once it's pushed.
+  - **Confirm or change the overnight answers** to M5b's interview (see Decisions, "From the M5b interview"). Your three decisions after the done-check are built (see Decisions, "From the user"):
+    - skip approval;
+    - runs that know about each other;
+    - global keys in setup.
+  - **Decide: should "skip approval" also answer the agents' own permission prompts and the script cards in that run?** Today it covers gates only (money, publish, send, delete and approval gates), so an agent's prompt in Manual or Accept edits, or an ungated script's card, still asks. Answering those too would make the run behave like Auto.
+  - **The dashboard check is the type check only** (native `tsc`, about 100 ms, +8 MB on the installer). The render check, which would also catch data that doesn't match a type the agent declared itself, is a follow-up: it needs a new channel from the orchestrator to the app window.
+  - **Built after the done-check, not yet checked on an installed build** (the installed app is `efc8ecc`; 393 tests pass on `8c26dcb`; live checks ran through the built orchestrator only):
+    - the skip-approval toggles on the Run form and the Task tab, and "Pre-approved by you" in History;
+    - the global-key picker in Setup, and "Used by" on the Environment page;
+    - rejected gates in History;
+    - a script card without the note field;
+    - the chat calling undo directly (the extra turn came from the model; the chat now has one standing line about it);
+    - the "other runs" note's file paths from a live run (unit-tested; the live check showed its run and state lines).
+  - **Answered:** the Codex PowerShell write the done-check saw run with no card is within M4's in-folder rule. A one-prompt rerun recorded the command: make a folder, write a file from a here-string, read it back. It's now a classifier test, and the same command aimed outside the folder asks.
+  - **Still only unit-tested:** the in-code refusal of an "approve" in a chat turn a dashboard started (live, the chat agent refused in words first).
   - **For M7's licence notices:** the installer now ships TypeScript's native `tsc` (Apache-2.0) and type declarations from MIT, 0BSD (`tslib`) and Apache-2.0 packages (`lucide-react`'s are replaced by a stub). No new dependency entered the lockfile.
   - **Leftovers from M5b:** test data in `C:\Users\Yossuf\dashagent-m5b-test\` (spike, task 5, integration, done-check), and empty `~/.claude/projects` folders from steps and edit jobs. The installed app is now build B (`efc8ecc`); its default data folder wasn't used, and every test key was deleted from the keychain.
 - **Open from M5, for you:**
@@ -773,3 +773,20 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - **Prompts:** about 74 of a budget of about 100 (spike 6, task 5 live 5, integration and tier rerun 23, done-check 40).
   - **Tests:** 379 pass on `1ca6bae`.
   - **The installed build** is `efc8ecc`.
+- **The orchestrator pushed `main` up to `dc2304d`** at your request.
+- **Done-check open items fixed** (`d71b151` to `3554061`, `4d507c9`):
+  - a step a stop cut off shows stopped after a resume;
+  - a turn counts when it starts, not while it waits at a gate;
+  - script cards have no note field;
+  - History shows rejected gates;
+  - the chat calls undo directly;
+  - keys can be `secret: false`, so their values show.
+  - The Codex PowerShell question is answered: within M4's rule (`dc2304d`, 1 prompt).
+  - The render check stays a follow-up.
+- **Your three decisions built:**
+  - skip approval for runs you start (`f223ce4`, `7d44dea`);
+  - every agent and script told about the pipeline's other active runs (`2ec084c`);
+  - setup links any saved global key, with "Used by" on every key screen (`86e28bd`, `2619134`, `8c26dcb`), and a saved key behind a reserved key can't also back an unreserved one (`0c474c5`).
+  - **Live, through the built orchestrator (5 prompts):** your own skip published through linked global keys with no click; a dashboard's "skip approval" still waited; a new task's writer quoted the note on the other run.
+  - **Tests:** 393 pass on `8c26dcb`.
+  - **Prompts in M5b now:** about 80 of about 100.
