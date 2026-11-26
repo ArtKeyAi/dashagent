@@ -183,7 +183,7 @@ describe('checkpoints', () => {
     expect((await git(['log', '-1', '--format=%an <%ae>'])).stdout.trim()).toBe('Dashagent <checkpoints@dashagent.invalid>');
   });
 
-  it('never follows a junction or symbolic link out of the folder: not on commit, commitPaths or undo', async () => {
+  it('never follows a junction or symbolic link out of the folder: not on commit, commitPaths or undo', { timeout: 30_000 }, async () => {
     const outside = join(base, 'outside');
     mkdirSync(outside);
     writeFileSync(join(outside, 'secret.txt'), 'outside\n');

@@ -15,6 +15,7 @@ import { DEFAULT_WORKFLOW, type AgentId, type FeedbackVerdict, type InputValues,
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import { createSecrets } from '../dashboards/secrets';
 import { UndoConflictError } from '../pipelines/checkpoints';
+import { noteAppWrite } from '../pipelines/edit/app-writes';
 import { missingSetup, readSetup } from '../pipelines/setup';
 import { shortId, type PipelineEntry } from '../pipelines/store';
 import type { Records } from '../records';
@@ -453,6 +454,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       if (record.overlappedWith?.length) {
         // Its file changes can't be told apart from the other runs', so they stay; its own record logs are its alone (D7, D12).
         const removed = await records.removeRunLogs(pipelineId, record);
+        noteAppWrite(pipelineId, removed);
         record.checkpoints.undo = removed.length > 0 ? await checkpoints.commitPaths(removed, `Undo the records of run ${record.number}`) : null;
         const others = record.overlappedWith.map((number) => `run ${number}`).join(', ');
         record.status = 'undone';
@@ -465,6 +467,12 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
         record.checkpoints.run = await checkpoints.checkpoint(`Run ${record.number}`);
       }
       if (record.checkpoints.run) {
+        // The app's own write (M6): the chat's after-turn sweep leaves the files the revert puts back alone.
+        const reverted = await checkpoints.changedFiles(`${record.checkpoints.run}~1`, record.checkpoints.run).catch(() => []);
+        noteAppWrite(
+          pipelineId,
+          reverted.map((file) => file.path),
+        );
         try {
           record.checkpoints.undo = await checkpoints.undo(record.checkpoints.run, `Undo run ${record.number}`);
         } catch (error) {

@@ -51,6 +51,8 @@ export const EditJob = z.object({
   error: z.string().nullable(),
   /** The change it made, once done. */
   changeId: ShortId.nullable(),
+  /** M6: the review a chat change parked (Keep or Discard), instead of a change. */
+  reviewId: ShortId.nullable().optional(),
   /** Create only: the agent's dashboard didn't build, so the template stayed. */
   fellBack: z.boolean(),
   /** Create only (M5b): the dashboard has at least one page made for this pipeline, beyond the template's. */

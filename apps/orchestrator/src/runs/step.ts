@@ -31,6 +31,7 @@ import { dashboardStarted, detectionOf, tierModel, type Live, type RunKit } from
 import { noteEdits, otherRunsOf } from './others';
 import { scheduleProposeTool } from './propose';
 import { runScriptStep, runScriptTool, type ScriptContext } from './script-call';
+import { watchWrites } from './writes';
 
 /** One step (its gate, its locks, a fresh agent and its result file), and one turn of a fresh agent. */
 
@@ -304,6 +305,7 @@ export async function runSession(
   const secrets = await kit.secrets.forPipeline(record.pipelineId);
   const access = tools ? (await context.bridge()).open({ label: `run:${record.id}:${stepId}`, tools }) : null;
   const mcpServers = [...(access ? [access.launch] : []), ...launch.mcpServers];
+  const noteWrites = watchWrites(record.pipelineId, cwd);
   let session: AgentSession;
   try {
     session = await context.registry.adapter(agentId).start(detection, {
@@ -337,7 +339,7 @@ export async function runSession(
 
   const off = session.onEvent((event) => {
     if (event.type === 'permission' && isOwnTool(event.toolName)) return;
-    noteEdits(state, event, cwd);
+    noteEdits(state, event, cwd, record.pipelineId);
     context.emit({ name: 'runs.event', payload: { runId: record.id, pipelineId: record.pipelineId, event: { type: 'agent', stepId, event: scrub(event, secrets) } } });
     // Text after a tool call is a new message (Codex sends one per message, with no line break between them),
     // so it starts on a new line and the closing RESULT line stays at the start of one.
@@ -394,6 +396,7 @@ export async function runSession(
   } finally {
     signal.removeEventListener('abort', closeOnStop);
     await session.close().catch(() => {});
+    noteWrites();
     off();
     offTools();
     access?.close();

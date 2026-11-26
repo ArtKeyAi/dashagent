@@ -29,6 +29,7 @@ import { trackCall, type Live, type RunKit } from './kit';
 import { otherRunsOf } from './others';
 import { createReentry } from './reentry';
 import { runScript, scriptEnv, scriptFile } from './script';
+import { watchWrites } from './writes';
 
 /**
  * Every script a run starts goes through `callScript` (M5b D6, D8): a script step, `runs.script`, and `run_script` from
@@ -181,6 +182,7 @@ export async function callScript(
     ...(files ? { DASHAGENT_RECORDS_IN: files.in, DASHAGENT_RECORDS_OUT: files.out } : {}),
     DASHAGENT_OTHER_RUNS: othersFile,
   };
+  const noteWrites = watchWrites(record.pipelineId, folder);
   let result;
   try {
     result = await runScript({
@@ -200,6 +202,7 @@ export async function callScript(
   } finally {
     clearTimeout(timer);
     signal.removeEventListener('abort', stop);
+    noteWrites();
   }
   // The log keeps no stored key value either.
   if (secrets.length > 0 && existsSync(logFile)) writeFileSync(logFile, scrub(readFileSync(logFile, 'utf8'), secrets), 'utf8');

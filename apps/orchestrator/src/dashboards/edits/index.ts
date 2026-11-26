@@ -461,6 +461,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
           after: change === 'deleted' ? null : readFileSync(join(stage, path)),
         })),
       });
+      job.reviewId = review.id;
       say(`Waiting for your review (Keep or Discard): ${review.summary}`);
       return;
     }

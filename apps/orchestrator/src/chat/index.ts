@@ -1,15 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { AgentSession } from '@dashagent/agents';
+import { parseUsageLimit, type AgentSession } from '@dashagent/agents';
 import { loadPipeline } from '@dashagent/pipeline';
 import type { AgentEvent, AgentId, ChatId, ChatInfo, ChatItem, PermissionMode, PipelineDetail } from '@dashagent/types';
 import { allowBridgeTools, isBridgeTool, type BridgeAccess, type BridgeTool } from '../bridge';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
+import { snapshotTurn, sweepTurn, type TurnSnapshot } from '../pipelines/edit/sweep';
 import { pipelineLaunch, type Withhold } from '../pipelines/launch';
 import { withholdFor } from '../pipelines/safety';
 import { readSetup } from '../pipelines/setup';
+import { limitMessage } from '../usage/text';
 import { OPTIMIZE_INSTRUCTION, OPTIMIZE_LABEL, preamble, promptText } from './prompts';
 import { chatFolder, openChatStore, type ChatMeta, type ChatStore } from './store';
 import { chatTools, type Call, type Method } from './tools';
@@ -20,6 +22,8 @@ export type ChatMethods = 'chat.open' | 'chat.send' | 'chat.stop' | 'chat.answer
 
 /** The agent's process closes after this long without a turn; the next message resumes its session. */
 export const IDLE_CLOSE_MS = 10 * 60_000;
+/** How long quitting waits for turns being cut off to finish their after-turn sweep. */
+const CLOSE_SWEEP_MS = 5_000;
 
 const CHAT_ORIGIN: CallOrigin = { by: 'chat' };
 const DASHBOARD_TURN: CallOrigin = { by: 'chat', fromDashboard: true };
@@ -50,8 +54,12 @@ interface Chat {
   items: ChatItem[];
   meta: ChatMeta;
   runs: Set<string>;
+  /** The reviews the chat shows a card for. */
+  reviews: Set<string>;
   live: Live | null;
   busy: boolean;
+  /** The turn going on, with its after-turn sweep; null between turns. */
+  turn: Promise<void> | null;
   /**
    * Who the chat's tool calls come from: the chat, and while the latest message came from a dashboard's `chat.send`,
    * a dashboard turn, which can't decide an always-ask gate (M5b D11). Set by each message, never reset at a turn's
@@ -80,6 +88,8 @@ export function createChatService(
 ): HandlerGroup<ChatMethods> & { closeAll(): Promise<void> } {
   const { registry } = context;
   const chats = new Map<ChatId, Promise<Chat>>();
+  /** Edit jobs the chats started, until they end: a job that parks a review shows its card in the chat that asked. */
+  const jobChats = new Map<string, ChatId>();
   const callAs = (origin: CallOrigin): Call => (method, params) =>
     (context.call as (method: Method, params: unknown, origin: CallOrigin) => Promise<unknown>)(method, params, origin);
   /** The chat service's own reads (the pipeline, the run list). */
@@ -92,7 +102,9 @@ export function createChatService(
         const store = openChatStore(chatFolder(context.dataDir, id));
         const items = await store.items();
         const runs = new Set(items.flatMap((item) => (item.type === 'run' ? [item.runId] : [])));
-        return { id, pipelineId: id === 'app' ? null : id, store, items, meta: await store.meta(), runs, live: null, busy: false, origin: CHAT_ORIGIN };
+        const reviews = new Set(items.flatMap((item) => (item.type === 'review' ? [item.reviewId] : [])));
+        const meta = await store.meta();
+        return { id, pipelineId: id === 'app' ? null : id, store, items, meta, runs, reviews, live: null, busy: false, turn: null, origin: CHAT_ORIGIN };
       })();
       chats.set(id, chat);
       chat.catch(() => chats.delete(id));
@@ -104,6 +116,7 @@ export function createChatService(
   function add(chat: Chat, item: ChatItem): void {
     const index = chat.items.push(item) - 1;
     if (item.type === 'run') chat.runs.add(item.runId);
+    if (item.type === 'review') chat.reviews.add(item.reviewId);
     void chat.store.append(item);
     context.emit({ name: 'chat.event', payload: { chatId: chat.id, index, item } });
   }
@@ -114,6 +127,17 @@ export function createChatService(
 
   function runCard(chat: Chat, runId: string): void {
     if (!chat.runs.has(runId)) add(chat, { type: 'run', runId, at: now() });
+  }
+
+  /** The card for a change waiting for Keep or Discard; the UI draws it live from the review, in its pipeline. */
+  function reviewCard(chat: Chat, reviewId: string, pipelineId: string): void {
+    if (!chat.reviews.has(reviewId)) add(chat, { type: 'review', reviewId, pipelineId, at: now() });
+  }
+
+  /** An error the chat shows: a usage-limit failure in words, with its reset time, instead of the adapter's marker. */
+  function shownError(agentId: AgentId | null, text: string): string {
+    const limit = parseUsageLimit(text);
+    return limit ? limitMessage(agentId ? registry.info(agentId).name : 'The agent', limit) : text;
   }
 
   async function target(chat: Chat): Promise<Target> {
@@ -147,6 +171,11 @@ export function createChatService(
       if (chat.live === live) void closeLive(chat);
       return;
     }
+    if (event.type === 'limits') {
+      // M6: the usage guard's readings stay fresh from chat turns too. The chat doesn't show them.
+      registry.limits.note(live.agentId, event.usage);
+      return;
+    }
     if (event.type === 'started' && event.sessionId) {
       chat.meta.agentId = live.agentId;
       chat.meta.sessionId = event.sessionId;
@@ -155,7 +184,11 @@ export function createChatService(
     const stored =
       event.type === 'permission' || event.type === 'question' || event.type === 'requestCancelled'
         ? { ...event, requestId: `${live.prefix}:${event.requestId}` }
-        : event;
+        : event.type === 'turnEnd' && event.error
+          ? { ...event, error: shownError(live.agentId, event.error) }
+          : event.type === 'error'
+            ? { ...event, message: shownError(live.agentId, event.message) }
+            : event;
     add(chat, { type: 'agent', event: stored, at: now() });
   }
 
@@ -184,6 +217,8 @@ export function createChatService(
         add(chat, { type: 'keyInput', requestId: randomUUID(), name, label, state: 'pending', at: now() });
       },
       runStarted: (runId: string) => runCard(chat, runId),
+      reviewed: (reviewId: string, pipelineId: string) => reviewCard(chat, reviewId, pipelineId),
+      jobStarted: (jobId: string) => void jobChats.set(jobId, chat.id),
     };
   }
 
@@ -287,6 +322,8 @@ export function createChatService(
     const live = await ready(chat, wanted);
     if (live.idle) clearTimeout(live.idle);
     live.idle = null;
+    // M6: the pipeline's definition files as the turn starts. The real clock: app writes are noted with it.
+    const snapshot = wanted.pipeline ? snapshotTurn(wanted.pipeline.id, wanted.pipeline.folder) : null;
     const stopActivity = context.activity.start({
       kind: 'chat',
       agentId: live.agentId,
@@ -308,6 +345,8 @@ export function createChatService(
         live.idle = setTimeout(() => void closeLive(chat), idleCloseMs);
         live.idle.unref?.();
       }
+      // A failed or stopped turn is swept too.
+      if (snapshot) await sweep(chat, snapshot);
     }
     // A pipeline's chat may have changed its files.
     if (chat.pipelineId) {
@@ -318,6 +357,23 @@ export function createChatService(
     }
   }
 
+  /**
+   * After a pipeline-chat turn (M6): the definition files the agent wrote itself go back as they were, and its versions
+   * wait in a review card for Keep or Discard. The app's own writes meanwhile (rules, runs, kept edits) stay.
+   */
+  async function sweep(chat: Chat, snapshot: TurnSnapshot): Promise<void> {
+    try {
+      const review = await sweepTurn(context, snapshot);
+      if (!review) return;
+      reviewCard(chat, review.id, review.pipelineId);
+      const files = review.files.map((file) => file.path).join(', ');
+      chat.meta.notes.push(`Your own edits to ${files} were put back; they wait for the user's Keep or Discard on a review card.`);
+      await saveMeta(chat);
+    } catch (error) {
+      notice(chat, 'error', `Couldn't check the files the agent changed: ${(error as Error).message}`);
+    }
+  }
+
   /** Shows `shown` as the user's message and sends `prompt` to the agent. Returns once the message is stored. */
   async function send(chatId: ChatId, shown: string, prompt: string, fromDashboard = false): Promise<void> {
     const chat = await load(chatId);
@@ -325,9 +381,12 @@ export function createChatService(
     chat.origin = fromDashboard ? DASHBOARD_TURN : CHAT_ORIGIN;
     setBusy(chat, true);
     add(chat, { type: 'user', id: randomUUID(), text: shown, at: now() });
-    void turn(chat, prompt)
-      .catch((error: unknown) => notice(chat, 'error', (error as Error).message))
-      .finally(() => setBusy(chat, false));
+    chat.turn = turn(chat, prompt)
+      .catch((error: unknown) => notice(chat, 'error', shownError(chat.live?.agentId ?? chat.meta.agentId, (error as Error).message)))
+      .finally(() => {
+        chat.turn = null;
+        setBusy(chat, false);
+      });
   }
 
   function pendingCard<T extends Card['type']>(chat: Chat, type: T, requestId: string): Extract<Card, { type: T }> {
@@ -370,13 +429,26 @@ export function createChatService(
     await saveMeta(chat);
   }
 
-  // Run cards: a pipeline's chat shows every run of its pipeline; the app chat shows the runs it started.
   const off = context.on((event) => {
-    if (event.name !== 'runs.event' || event.payload.event.type !== 'run') return;
-    const { runId, pipelineId } = event.payload;
-    void load(pipelineId)
-      .then((chat) => runCard(chat, runId))
-      .catch(() => {});
+    // Run cards: a pipeline's chat shows every run of its pipeline; the app chat shows the runs it started.
+    if (event.name === 'runs.event' && event.payload.event.type === 'run') {
+      const { runId, pipelineId } = event.payload;
+      void load(pipelineId)
+        .then((chat) => runCard(chat, runId))
+        .catch(() => {});
+    }
+    // A chat's change job that parked a review, even after its tool stopped waiting.
+    const job = event.name === 'dashboards.changed' ? event.payload.job : null;
+    const chatId = job ? jobChats.get(job.id) : undefined;
+    if (job && chatId) {
+      if (job.status !== 'working') jobChats.delete(job.id);
+      const { reviewId, pipelineId } = job;
+      if (reviewId) {
+        void load(chatId)
+          .then((chat) => reviewCard(chat, reviewId, pipelineId))
+          .catch(() => {});
+      }
+    }
   });
 
   return {
@@ -422,6 +494,10 @@ export function createChatService(
       off();
       const loaded = (await Promise.allSettled(chats.values())).flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
       await Promise.all(loaded.map((chat) => closeLive(chat)));
+      // A turn cut off by quitting is still swept: its snapshot is in memory only. Quitting never waits long for it.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([Promise.all(loaded.map((chat) => chat.turn)), new Promise((resolve) => (timer = setTimeout(resolve, CLOSE_SWEEP_MS)))]);
+      clearTimeout(timer);
       // The closing sessions' last events (an interrupted turn's end) are on disk before the process exits.
       await Promise.all(loaded.map((chat) => chat.store.flushed()));
     },

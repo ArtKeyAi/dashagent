@@ -11,6 +11,7 @@ import { exec } from 'dugite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Keychain } from '../keychain';
 import { checkpointsGitDir, gitEnvironment } from '../pipelines/checkpoints';
+import { appWritesSince } from '../pipelines/edit/app-writes';
 import { saveSetup } from '../pipelines/setup';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
@@ -413,6 +414,24 @@ describe('one-step runs (M5)', () => {
       }
     }
     expect(alive).toBe(false);
+    await service.closeAll();
+  }, 60_000);
+
+  it("notes a script's writes to the pipeline's own files, and its undo's, so a chat turn's sweep leaves them alone", async () => {
+    const { service, call, until } = open({ prompts: [], hang: new Set() });
+    const pipeline = await call<PipelineDetail>('pipelines.add', {
+      path: source({ 'scripts/seen.mjs': "import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('bin', { recursive: true });\nwriteFileSync('bin/seen.txt', 'seen');\n" }),
+    });
+    await call('pipelines.update', { pipelineId: pipeline.id, mode: 'auto' });
+    const ranAt = Date.now();
+    const run = await call<RunInfo>('runs.script', { pipelineId: pipeline.id, path: 'scripts/seen.mjs' });
+    await until(run.id, (info) => info.canUndo);
+    expect(appWritesSince(pipeline.id, ranAt)).toEqual(new Set(['bin/seen.txt']));
+    const undoneAt = Date.now() + 1;
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    await call('runs.undo', { pipelineId: pipeline.id });
+    expect(existsSync(join(pipeline.folder, 'bin', 'seen.txt'))).toBe(false);
+    expect(appWritesSince(pipeline.id, undoneAt)).toEqual(new Set(['bin/seen.txt']));
     await service.closeAll();
   }, 60_000);
 

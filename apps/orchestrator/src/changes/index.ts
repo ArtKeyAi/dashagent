@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   AgentId,
@@ -11,6 +11,7 @@ import {
   type FileDiff,
   type PipelineChange,
 } from '@dashagent/types';
+import { LEARNED_RULES_FILE, parseRules, printRules, ruleKey } from '@dashagent/pipeline';
 import { z } from 'zod';
 import type { Emit } from '../handlers';
 import { UndoConflictError, type Checkpoints } from '../pipelines/checkpoints';
@@ -152,7 +153,13 @@ export function recordChange(deps: ChangeDeps, pipelineId: string, change: NewCh
  * Reverts a change (by id; without one, the latest not undone) with a commit of just the revert. Later changes stay.
  * A clash with a later edit, committed or not, throws `UndoConflictError` with the folder unchanged.
  */
-export function undoChange(deps: ChangeDeps, pipelineId: string, checkpoints: Checkpoints, changeId?: string): Promise<PipelineChange> {
+export function undoChange(
+  deps: ChangeDeps,
+  pipelineId: string,
+  checkpoints: Checkpoints,
+  changeId?: string,
+  folder?: string,
+): Promise<PipelineChange> {
   const { dataDir, emit } = deps;
   return serialized(changesFile(dataDir, pipelineId), async () => {
     const changes = readChanges(dataDir, pipelineId);
@@ -161,7 +168,13 @@ export function undoChange(deps: ChangeDeps, pipelineId: string, checkpoints: Ch
     if (change.undone) throw new Error(`"${change.summary}" is undone already.`);
     let undoCommit: string | null;
     try {
-      undoCommit = await checkpoints.undoChange(change.commit, `Undo ${CHANGE_KINDS[change.kind].title.toLowerCase()}: ${change.summary}`);
+      // A learned rule is undone by taking just that rule back out (and putting back what it merged away), so an
+      // older rule undoes cleanly even though every later rule rewrote rules.md.
+      const ruleUndo = folder && change.kind === 'rule' ? await undoRule(change, checkpoints, folder) : undefined;
+      undoCommit =
+        ruleUndo !== undefined
+          ? ruleUndo
+          : await checkpoints.undoChange(change.commit, `Undo ${CHANGE_KINDS[change.kind].title.toLowerCase()}: ${change.summary}`);
     } catch (error) {
       if (error instanceof UndoConflictError) {
         error.message = `Can't undo "${change.summary}": ${error.files.join(', ') || 'some files'} changed since, in ways that clash with it. Nothing was changed.`;
@@ -173,6 +186,27 @@ export function undoChange(deps: ChangeDeps, pipelineId: string, checkpoints: Ch
     emit?.({ name: 'history.changed', payload: { pipelineId } });
     return view(change);
   });
+}
+
+/**
+ * Undoes one learned rule (M6): the rules it added come out of `rules.md` as it is now, and the rules it merged or
+ * replaced come back, unless they're already there. Committed alone. Undefined when the change isn't a plain
+ * `rules.md` edit, so the caller falls back to reverting the commit.
+ */
+async function undoRule(change: ChangeRecord, checkpoints: Checkpoints, folder: string): Promise<string | null | undefined> {
+  if (change.files.length !== 1 || change.files[0]!.path !== LEARNED_RULES_FILE) return undefined;
+  const read = async (commit: string) => (await checkpoints.blob(commit, LEARNED_RULES_FILE).catch(() => Buffer.from(''))).toString('utf8');
+  const before = parseRules(await read(`${change.commit}~1`)).rules;
+  const after = parseRules(await read(change.commit)).rules;
+  const keys = (rules: string[]) => new Set(rules.map(ruleKey));
+  const [beforeKeys, afterKeys] = [keys(before), keys(after)];
+  const file = join(folder, LEARNED_RULES_FILE);
+  const now = parseRules(existsSync(file) ? readFileSync(file, 'utf8') : '');
+  const kept = now.rules.filter((rule) => beforeKeys.has(ruleKey(rule)) || !afterKeys.has(ruleKey(rule)));
+  const keptKeys = keys(kept);
+  const restored = before.filter((rule) => !afterKeys.has(ruleKey(rule)) && !keptKeys.has(ruleKey(rule)));
+  writeFileSync(file, printRules({ rules: [...kept, ...restored], notes: now.notes }));
+  return checkpoints.commitPaths([LEARNED_RULES_FILE], `Undo new rule: ${change.summary}`);
 }
 
 /** Each side of a file diff is cut here. */

@@ -57,6 +57,23 @@ async function change(files: Record<string, string | Buffer | null>, summary: st
 }
 
 describe('the change history (M6)', () => {
+  it('undoes an older learned rule by taking just that rule out, though later rules rewrote rules.md', async () => {
+    const intro = '# Rules\n\nRules learned from your feedback land here, one per line. Every step follows them.\n\n';
+    const rules = (...lines: string[]) => `${intro}${lines.map((line) => `- ${line}`).join('\n')}\n`;
+    const learned = { kind: 'rule' as const, by: 'learned' as const };
+    await change({ 'rules.md': rules('Keep posts under 800 words.') }, 'New rule: short posts', learned);
+    const dates = await change({ 'rules.md': rules('Keep posts under 800 words.', 'Write dates as YYYY-MM-DD.') }, 'New rule: dates', learned);
+    await change({ 'rules.md': rules('Keep posts under 700 words.', 'Write dates as YYYY-MM-DD.', 'End with a one-line summary.') }, 'Merged: shorter posts', learned);
+
+    const undone = await undoChange(deps, PIPELINE, checkpoints, dates.id, folder);
+    expect(undone.undone).toBe(true);
+    const text = readFileSync(join(folder, 'rules.md'), 'utf8');
+    expect(text).not.toContain('YYYY-MM-DD');
+    expect(text).toContain('- Keep posts under 700 words.');
+    expect(text).toContain('- End with a one-line summary.');
+    expect(await checkpoints.pendingChanges((await checkpoints.head())!)).toEqual([]);
+  }, 60_000);
+
   it('undoes an older change by id while a later one stays, once, and tells the app', async () => {
     const first = await change({ 'rules.md': '- Be brief.\n' }, 'Added a rule', { kind: 'rule', by: 'learned' });
     const second = await change({ 'AGENTS.md': '# Notes\n\nWrite long notes.\n' }, 'Asked for long notes');

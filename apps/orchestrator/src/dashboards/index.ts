@@ -198,7 +198,7 @@ export function createDashboardService(
     async 'pipelines.undoChange'({ pipelineId, changeId }) {
       if (internals.editing.has(pipelineId)) throw new Error('An edit is still being made to this pipeline. Wait for it to finish, or stop it.');
       const { folder } = await detail(pipelineId);
-      const undone = await undoChange(context, pipelineId, await internals.checkpoints(pipelineId), changeId);
+      const undone = await undoChange(context, pipelineId, await internals.checkpoints(pipelineId), changeId, folder);
       // Your undo is the app's own write: a chat turn going on now doesn't sweep it.
       noteAppWrite(
         pipelineId,

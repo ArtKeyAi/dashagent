@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { collectionOfPath, isLogPath, ONE_STEP_ID, type OtherRun, type Pipeline, type RunRecord } from '@dashagent/pipeline';
 import { DEFAULT_WORKFLOW, type AgentEvent } from '@dashagent/types';
+import { noteAppWrite } from '../pipelines/edit/app-writes';
 import { runLogFiles } from '../records/files';
 import { runIsActive, type Live, type RunKit } from './kit';
 
@@ -78,7 +79,12 @@ export function editedPaths(event: AgentEvent, folder: string): string[] {
   });
 }
 
-/** Keeps what a session's agent edits on the run, for the other runs' notes. */
-export function noteEdits(state: Live, event: AgentEvent, folder: string): void {
-  for (const path of editedPaths(event, folder)) state.touched.add(path);
+/**
+ * Keeps what a session's agent edits on the run, for the other runs' notes. A finished edit is also the app's own
+ * write (M6), so the chat's after-turn sweep leaves it alone.
+ */
+export function noteEdits(state: Live, event: AgentEvent, folder: string, pipelineId: string): void {
+  const paths = editedPaths(event, folder);
+  for (const path of paths) state.touched.add(path);
+  if (event.type === 'tool' && paths.length > 0) noteAppWrite(pipelineId, paths);
 }

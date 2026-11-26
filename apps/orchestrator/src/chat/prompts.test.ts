@@ -23,9 +23,9 @@ it("gives a pipeline's chat its learned rules and preferences, and leaves them o
   expect(text).toContain('## Learned rules (rules.md)');
   expect(text).toContain('- Never publish on Fridays.');
   expect(text).toContain("## The user's preferences (preferences.md)\n\nShort posts, plain words.\n\nCurrent settings:\n- Tone: Bold");
-  expect(text).toContain('use dashboards_change instead of editing the files yourself');
+  expect(text).toContain("instead of editing this pipeline's files yourself");
   expect(preamble(null)).not.toContain('preferences');
-  expect(preamble(null)).not.toContain('dashboards_change');
+  expect(preamble(null)).not.toContain('editing this pipeline');
 });
 
 it('has both chats start workflows and tasks as runs, use the records tools, and leave always-ask approvals to the user', () => {
