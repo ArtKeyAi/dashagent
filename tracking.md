@@ -132,14 +132,14 @@ From the M5b interview (2026-11-25/26), **answered overnight by the orchestrator
 
   See Accepted risks: this narrows your M5 decision 5.
 - **Runs of one pipeline may overlap,** for row buttons on many rows, and later schedules beside gated runs.
-  - Undo is refused, with the reason, for a run that overlapped another.
+  - **As built:** undoing a run that overlapped another leaves its file changes as they are, and reverts only the records it wrote, saying why.
   - **The cost:** a run waiting at a gate overlaps every run that finishes meanwhile, so most gated runs lose file undo. Their records still revert.
   - The logged alternative is a queue.
 
   **This changes M5's overnight "one run at a time".**
 - **Runs record who started them** (`startedBy`: dashboard, chat, app or schedule), shown in History.
 - **Create must tailor:**
-  - `dashboard_check` renders every page on real data (or type-checks);
+  - `dashboard_check` type-checks the agent's dashboard against the SDK's declarations (the render check is a follow-up);
   - Create's first submit is asked for at least one pipeline-specific page and its parameters;
   - the default tier for Create is picked again after a rerun of M5's comparison.
 - **Test pipeline:** a synthetic SEO pipeline with a hand-written dashboard, and scripts and an MCP server that only reach a local fake sink.
