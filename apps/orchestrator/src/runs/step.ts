@@ -9,6 +9,7 @@ import {
   stepVersion,
   targetKey,
   withheldFor,
+  type EffectiveSafety,
   type Holder,
   type Pipeline,
   type PipelineStep,
@@ -46,6 +47,17 @@ export const NATIVE_SUBAGENT_FAILURE = 'Antigravity started its own subagent; us
 
 /** A gated subagent's agent file changed since its pin (D10): it doesn't run until the user confirms in the app. */
 export const AGENT_CHANGED = "This subagent's instructions changed since you reviewed them; confirm the change in the app first.";
+export const serverChanged = (name: string) => `The MCP server ${name} changed since you reviewed it; confirm the change in the app first.`;
+
+/**
+ * Why a subagent must not run now, or null: its pinned instructions changed, or a reserved MCP server it owns changed
+ * (D10). It isn't started without the server either: the user confirms in the app first.
+ */
+export function ownerRefusal(effective: EffectiveSafety, agent: string): string | null {
+  if (effective.changedAgents.has(agent)) return AGENT_CHANGED;
+  const server = [...effective.changedServers].find((name) => effective.reservedServers.get(name) === `agent:${agent}`);
+  return server ? serverChanged(server) : null;
+}
 
 /** A step that was refused before it ran: a failed result, so the run (or the coordinator) hears why. */
 function refusedStep(kit: RunKit, record: RunRecord, step: PipelineStep, error: string): StepOutcome {
@@ -119,7 +131,8 @@ export async function runStep(
     const target = targetKey(pipeline, { kind: 'agent', name: step.agent });
     const effective = await effectiveFor(dataDir, record.pipelineId, pipeline);
     // The prompt uses this same loaded file, so what would run is exactly what changed since the review.
-    if (effective.changedAgents.has(step.agent)) return refusedStep(kit, record, step, AGENT_CHANGED);
+    const refusal = ownerRefusal(effective, step.agent);
+    if (refusal) return refusedStep(kit, record, step, refusal);
     const spec = effective.gate(target);
     pass = await passGate(kit, record, state, step.id, spec);
     if (pass === 'rejected' || pass === 'stopped') return pass;
@@ -271,8 +284,10 @@ export async function runSession(
   const reserved = { keys: effective.reservedKeys, servers: effective.reservedServers };
   const withheld = withheldFor(pipeline, reserved, holder, options.cleared);
   const withhold = { keys: dashboardStarted(record) ? [...reserved.keys.keys()] : withheld.keys, servers: withheld.servers };
+  // A session left holding any reserved key or server runs no hook: hooks are files anyone with write access can change.
+  const holds = [...reserved.keys.keys()].some((key) => !withhold.keys.includes(key)) || [...reserved.servers.keys()].some((server) => !withhold.servers.includes(server));
   // Key values are read here and go only into the agent's environment and its MCP servers.
-  const { launch, problems } = await pipelineLaunch({ folder: cwd, declares: pipeline.declares, setup, keychain: context.keychain, withhold });
+  const { launch, problems } = await pipelineLaunch({ folder: cwd, declares: pipeline.declares, setup, keychain: context.keychain, withhold, withHooks: !holds });
   if (problems.length > 0) {
     turn.failure = `${kind === 'step' ? 'The step' : 'The coordinator'} can't start: ${problems.join(' ')}`;
     return turn;

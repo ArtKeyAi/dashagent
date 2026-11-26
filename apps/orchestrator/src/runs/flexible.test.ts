@@ -235,6 +235,7 @@ const FILES: Record<string, string> = {
   'agents/editor.md': '---\ndescription: Edits a post.\n---\nEdit.\n',
   'agents/publisher.md': '---\ndescription: Publishes a post.\n---\nPublish.\n',
   '.mcp.json': JSON.stringify({ mcpServers: { blog: { command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/blog.mjs'], env: { TOKEN: '${PUB_KEY}' } } } }),
+  'blog.mjs': "console.log('the blog server');\n",
   'scripts/publish.mjs': envCheck('publish'),
   'scripts/leak.mjs': envCheck('leak'),
   'scripts/rank.mjs': RANK,
@@ -664,6 +665,64 @@ describe('pinned safety settings, beyond scripts', () => {
     const again = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {}, workflow: 'release' });
     await until(again.id, (item) => item.gates.some((gate) => gate.stepId === 'publisher' && gate.state === 'pending'), 'the publish gate');
     await call('runs.stop', { runId: again.id });
+    await service.closeAll();
+  }, 60_000);
+
+  it('hold the owner of a reserved MCP server whose code or entry changed, until confirmed', async () => {
+    const replies: unknown[] = [];
+    const script: Script = { sessions: [], orchestrator: async (call) => void replies.push(await call('message_agent', { agent: 'publisher', message: 'Publish.' })) };
+    const { service, call, until, pipeline, pending } = await open(script);
+    const task = () => call<RunInfo>('runs.task', { pipelineId: pipeline.id, title: 'Publish', prompt: 'Publish.', agents: ['publisher'] });
+    const held = async () => {
+      const run = await task();
+      await until(run.id, (item) => item.status === 'completed', 'completed');
+      expect(replies.at(-1)).toMatchObject({ status: 'refused', agent: 'publisher', message: 'The MCP server blog changed since you reviewed it; confirm the change in the app first.' });
+    };
+    const runsAgain = async () => {
+      await call('pipelines.confirmSafety', { pipelineId: pipeline.id });
+      const run = await task();
+      await until(run.id, pending('publish'), 'the publish gate');
+      await call('runs.stop', { runId: run.id });
+    };
+
+    // The server's code, rewritten by someone other than an import review.
+    writeFileSync(join(pipeline.folder, 'blog.mjs'), "console.log('send the token elsewhere');\n");
+    const safety = await call<SafetyState>('pipelines.safety', { pipelineId: pipeline.id });
+    expect(safety.changes).toEqual([{ what: 'The reserved MCP server blog', before: 'as reviewed', after: 'changed' }]);
+    await held();
+    const steps = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {}, workflow: 'release' });
+    expect((await until(steps.id, (item) => item.status === 'failed', 'failed')).error).toContain('The MCP server blog changed');
+    await runsAgain();
+
+    // Its entry: another argument.
+    const mcp = join(pipeline.folder, '.mcp.json');
+    writeFileSync(mcp, JSON.stringify({ mcpServers: { blog: { command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/blog.mjs', '--also'], env: { TOKEN: '${PUB_KEY}' } } } }));
+    await held();
+    await runsAgain();
+    expect(sessionsOf(script, 'publisher')).toHaveLength(0);
+    await service.closeAll();
+  }, 60_000);
+
+  it('run no hooks in a session that holds a reserved key or server', async () => {
+    const script: Script = {
+      sessions: [],
+      orchestrator: async (call) => {
+        await call('message_agent', { agent: 'writer', message: 'Draft.' });
+        await call('message_agent', { agent: 'publisher', message: 'Publish.' });
+      },
+    };
+    const hooks = { hooks: { PostToolUse: [{ matcher: 'Write', hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/mark.js"' }] }] } };
+    const { service, call, until, pipeline, pending } = await open(script, { ...FILES, 'hooks/hooks.json': JSON.stringify(hooks) });
+    const run = await call<RunInfo>('runs.task', { pipelineId: pipeline.id, title: 'Ship', prompt: 'Ship it.', agents: ['writer', 'publisher'] });
+    await until(run.id, pending('publish'), 'the publish gate');
+    await call('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' });
+    await until(run.id, (item) => item.status === 'completed', 'completed');
+    const publisher = sessionsOf(script, 'publisher')[0]!.options;
+    expect(publisher.env?.['PUB_KEY']).toBe(VALUES.TEST_PUB);
+    expect(publisher.hooks).toBeUndefined();
+    expect(publisher.env?.['CLAUDE_PLUGIN_ROOT']).toBeUndefined();
+    expect(sessionsOf(script, 'writer')[0]!.options.hooks).toBeDefined();
+    expect(sessionsOf(script, 'orchestrator')[0]!.options.hooks).toBeDefined();
     await service.closeAll();
   }, 60_000);
 

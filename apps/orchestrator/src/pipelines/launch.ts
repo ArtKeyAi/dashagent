@@ -141,6 +141,7 @@ export async function pipelineLaunch({
   keychain,
   base,
   withhold = reservedIn(declares),
+  withHooks = true,
 }: {
   /** The pipeline's real path, as the session's working folder. */
   folder: string;
@@ -149,6 +150,11 @@ export async function pipelineLaunch({
   keychain: Keychain;
   base?: NodeJS.ProcessEnv;
   withhold?: Withhold;
+  /**
+   * False leaves the pipeline's hooks out (M5b): a session that holds a reserved key or server must not run hook
+   * commands, which anyone who can write the folder (a dashboard, say) can change.
+   */
+  withHooks?: boolean;
 }): Promise<{ launch: PipelineLaunch; problems: string[] }> {
   const problems: string[] = [];
   const values: Record<string, string> = {};
@@ -169,7 +175,7 @@ export async function pipelineLaunch({
   // provider it uses, so it reaches MCP servers only, never the agent's process. A withheld key reaches neither.
   const agentEnv = Object.fromEntries(Object.entries(values).filter(([name]) => !agentControlled(name) && !envWithheld.has(name)));
   // The loader has checked the file already; it's read again for the groups and fields `declares.hooks` flattens.
-  const hooks = declares.hooks.length > 0 ? sessionHooks(JSON.parse((await readFile(join(folder, HOOKS_FILE), 'utf8')).replace(/^﻿/, '')), folder) : null;
+  const hooks = withHooks && declares.hooks.length > 0 ? sessionHooks(JSON.parse((await readFile(join(folder, HOOKS_FILE), 'utf8')).replace(/^﻿/, '')), folder) : null;
   const env: Record<string, string> = { ...agentEnv };
   // Hook scripts written for Claude plugins find their folder through this variable.
   if (hooks) env[PLUGIN_ROOT] = folder.replaceAll('\\', '/');

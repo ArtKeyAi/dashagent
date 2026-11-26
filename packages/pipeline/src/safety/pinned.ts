@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { GateSpec, SafetyChange } from '@dashagent/types';
+import type { GateSpec, PipelineMcpServer, SafetyChange } from '@dashagent/types';
 import type { Pipeline } from '../load';
 import { gateFor, mergeGates, targetKey, type GateTarget } from './gates';
 import { reservations } from './reserve';
@@ -25,11 +25,67 @@ export interface SafetySettings {
    * instructions don't run unconfirmed. Absent in pins made before this field existed.
    */
   agentHashes?: Record<string, string>;
+  /**
+   * Each reserved MCP server as reviewed: a reserved server holds keys only its owner may use, so a rewritten command
+   * or code must not run with them unconfirmed. Absent in pins made before this field existed (nothing is compared).
+   */
+  servers?: Record<string, PinnedServer>;
   /** Hosts `net.fetch` may send key headers to: the declared `domains:`. */
   keyDomains: string[];
 }
 
+/** A reserved MCP server as pinned. */
+export interface PinnedServer {
+  /** Stable JSON of its name, type, command or URL, args, and env or header names (never their values). */
+  entry: string;
+  /** Files under the pipeline folder its command or args point to, with their sha256 (null when missing). */
+  files: Record<string, string | null>;
+}
+
 type SafetyPipeline = Pick<Pipeline, 'steps' | 'workflows' | 'agentPolicies' | 'scripts' | 'declares' | 'agents'>;
+
+const PLUGIN_ROOT_REF = '${CLAUDE_PLUGIN_ROOT}';
+
+/**
+ * The file in the pipeline folder a command or argument names, relative with `/`: through `${CLAUDE_PLUGIN_ROOT}`, or
+ * as a relative path with a folder in it (`./server.mjs`, `bin/server.mjs`). Null for anything else (`node`, `-y`, a URL).
+ */
+function folderFile(value: string): string | null {
+  let path: string;
+  const at = value.indexOf(PLUGIN_ROOT_REF);
+  if (at !== -1) path = value.slice(at + PLUGIN_ROOT_REF.length).replace(/^[\\/]+/, '');
+  else if (/^\.[\\/]/.test(value)) path = value.slice(2);
+  else if (/^[A-Za-z0-9_.-]+[\\/]/.test(value)) path = value;
+  else return null;
+  path = path.replaceAll('\\', '/');
+  const parts = path.split('/');
+  if (!path || path.includes(':') || parts.includes('..') || parts.includes('')) return null;
+  return path;
+}
+
+/** The reserved MCP servers the pipeline declares. */
+function reservedServers(pipeline: SafetyPipeline): PipelineMcpServer[] {
+  const reserved = reservations(pipeline).servers;
+  return pipeline.declares.mcpServers.filter((server) => reserved.has(server.name));
+}
+
+function serverFiles(server: PipelineMcpServer): string[] {
+  if (server.type !== 'stdio') return [];
+  return [...new Set([server.command, ...server.args].map(folderFile).filter((path): path is string => path !== null))];
+}
+
+/** Files the reserved MCP servers run from the pipeline folder: the caller hashes them, as for undeclared gated scripts. */
+export function reservedServerFiles(pipeline: SafetyPipeline): string[] {
+  return [...new Set(reservedServers(pipeline).flatMap(serverFiles))];
+}
+
+function serverEntry(server: PipelineMcpServer): string {
+  return JSON.stringify(
+    server.type === 'stdio'
+      ? { name: server.name, type: server.type, command: server.command, args: server.args, env: Object.keys(server.env).sort() }
+      : { name: server.name, type: server.type, url: server.url, headers: Object.keys(server.headers).sort() },
+  );
+}
 
 /** Every subagent and script that could run. */
 function targets(pipeline: SafetyPipeline): GateTarget[] {
@@ -54,7 +110,7 @@ export function undeclaredGatedScripts(pipeline: SafetyPipeline): string[] {
   return [...paths];
 }
 
-/** The pipeline's settings now. `hashes` covers `undeclaredGatedScripts`. */
+/** The pipeline's settings now. `hashes` covers `undeclaredGatedScripts` and `reservedServerFiles`. */
 export function safetySettings(pipeline: SafetyPipeline, hashes: Record<string, string | null> = {}): SafetySettings {
   const gates: Record<string, GateSpec> = {};
   for (const target of targets(pipeline)) {
@@ -67,10 +123,15 @@ export function safetySettings(pipeline: SafetyPipeline, hashes: Record<string, 
   const agentHashes: Record<string, string> = {};
   for (const agent of pipeline.agents) agentHashes[agent.name] = agent.hash;
   const reserved = reservations(pipeline);
+  const servers: Record<string, PinnedServer> = {};
+  for (const server of reservedServers(pipeline)) {
+    servers[server.name] = { entry: serverEntry(server), files: sortKeys(Object.fromEntries(serverFiles(server).map((path) => [path, hashes[path] ?? null]))) };
+  }
   return {
     version: 1,
     gates: sortKeys(gates),
     agentHashes: sortKeys(agentHashes),
+    servers: sortKeys(servers),
     reservedKeys: sortKeys(Object.fromEntries(reserved.keys)),
     reservedServers: sortKeys(Object.fromEntries(reserved.servers)),
     scriptHashes: sortKeys(scriptHashes),
@@ -96,6 +157,8 @@ export interface EffectiveSafety {
   changedScripts: Set<string>;
   /** Gated subagents whose agent file changed since it was pinned: they don't run until the user confirms. */
   changedAgents: Set<string>;
+  /** Reserved MCP servers whose entry or files changed since they were pinned: their owner doesn't run until the user confirms. */
+  changedServers: Set<string>;
 }
 
 export function effectiveSafety(pinned: SafetySettings | null, current: SafetySettings): EffectiveSafety {
@@ -107,9 +170,11 @@ export function effectiveSafety(pinned: SafetySettings | null, current: SafetySe
       keyDomains: new Set(current.keyDomains),
       changedScripts: new Set(),
       changedAgents: new Set(),
+      changedServers: new Set(),
     };
   }
   const changedAgents = new Set(changedGatedAgents(pinned, current));
+  const changedServers = new Set(changedReservedServers(pinned, current));
   const changedScripts = new Set(
     Object.entries(current.scriptHashes)
       .filter(([path, hash]) => path in pinned.scriptHashes && pinned.scriptHashes[path] !== hash)
@@ -122,7 +187,16 @@ export function effectiveSafety(pinned: SafetySettings | null, current: SafetySe
     keyDomains: new Set(current.keyDomains.filter((host) => pinned.keyDomains.includes(host))),
     changedScripts,
     changedAgents,
+    changedServers,
   };
+}
+
+/** Reserved servers pinned whose entry or files differ now, or that are gone. */
+function changedReservedServers(pinned: SafetySettings, current: SafetySettings): string[] {
+  if (!pinned.servers) return [];
+  return Object.entries(pinned.servers)
+    .filter(([name, server]) => JSON.stringify(server) !== JSON.stringify(current.servers?.[name] ?? null))
+    .map(([name]) => name);
 }
 
 /** Subagents gated when pinned whose agent file changed or went away since. */
@@ -171,6 +245,9 @@ export function safetyChanges(pinned: SafetySettings, current: SafetySettings): 
   }
   for (const name of changedGatedAgents(pinned, current)) {
     changes.push({ what: `The gated subagent ${name}'s instructions`, before: 'as reviewed', after: current.agentHashes?.[name] ? 'changed' : 'removed' });
+  }
+  for (const name of changedReservedServers(pinned, current)) {
+    changes.push({ what: `The reserved MCP server ${name}`, before: 'as reviewed', after: current.servers?.[name] ? 'changed' : 'removed' });
   }
   for (const host of current.keyDomains.filter((item) => !pinned.keyDomains.includes(item))) {
     changes.push({ what: `Key headers to ${host}`, before: 'not allowed', after: 'allowed' });

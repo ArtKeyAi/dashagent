@@ -24,7 +24,7 @@ import { detectionOf, ORCHESTRATOR_ID, settleCalls, tierModel, trackCall, type L
 import type { RunOutcome } from './loop';
 import { createReentry } from './reentry';
 import { runScriptTool } from './script-call';
-import { AGENT_CHANGED, runSession, runStep, turnError, type Turn } from './step';
+import { ownerRefusal, runSession, runStep, turnError, type Turn } from './step';
 
 /**
  * The orchestrator of a task with subagents or a free workflow (M5b D2–D5). One agent session runs the instruction;
@@ -142,10 +142,11 @@ export async function driveOrchestrator(
     const message = scrub(sent, await kit.secrets.forPipeline(record.pipelineId));
     const target = `agent:${agent}`;
     const effective = await effectiveFor(kit.dataDir, record.pipelineId, pipeline);
-    if (effective.changedAgents.has(agent)) {
+    const refusal = ownerRefusal(effective, agent);
+    if (refusal) {
       turns.used = Math.max(0, turns.used - 1);
       kit.changed(record);
-      return { status: 'refused', agent, message: AGENT_CHANGED };
+      return { status: 'refused', agent, message: refusal };
     }
     const gate = effective.gate(target);
     // A gated subagent asks once per run, before its first turn, whoever messages it and in whatever order.

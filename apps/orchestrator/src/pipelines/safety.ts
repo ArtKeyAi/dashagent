@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   effectiveSafety,
+  reservedServerFiles,
   safetyChanges,
   safetySettings,
   undeclaredGatedScripts,
@@ -48,13 +49,19 @@ export function readPinned(dataDir: string, pipelineId: string): PinnedFile | nu
   }
 }
 
-/** The pipeline's settings now, with the gated scripts outside `scripts:` hashed from disk. */
+/** A file's sha256, or null when it's missing or isn't a plain file (a link is never read through). */
+async function fileHash(folder: string, path: string): Promise<string | null> {
+  const full = join(folder, ...path.split('/'));
+  const found = await lstat(full).catch(() => null);
+  if (!found?.isFile()) return null;
+  const bytes = await readFile(full).catch(() => null);
+  return bytes ? createHash('sha256').update(bytes).digest('hex') : null;
+}
+
+/** The pipeline's settings now, with the gated scripts outside `scripts:` and the reserved servers' files hashed from disk. */
 export async function currentSafety(pipeline: Pipeline): Promise<SafetySettings> {
   const hashes: Record<string, string | null> = {};
-  for (const path of undeclaredGatedScripts(pipeline)) {
-    const bytes = await readFile(join(pipeline.folder, path)).catch(() => null);
-    hashes[path] = bytes ? createHash('sha256').update(bytes).digest('hex') : null;
-  }
+  for (const path of new Set([...undeclaredGatedScripts(pipeline), ...reservedServerFiles(pipeline)])) hashes[path] = await fileHash(pipeline.folder, path);
   return safetySettings(pipeline, hashes);
 }
 
@@ -77,8 +84,7 @@ export async function effectiveFor(dataDir: string, pipelineId: string, pipeline
   const effective = effectiveSafety(pinned, current);
   for (const [path, hash] of Object.entries(pinned.scriptHashes)) {
     if (path in current.scriptHashes) continue;
-    const bytes = await readFile(join(pipeline.folder, path)).catch(() => null);
-    if ((bytes ? createHash('sha256').update(bytes).digest('hex') : null) !== hash) effective.changedScripts.add(path);
+    if ((await fileHash(pipeline.folder, path)) !== hash) effective.changedScripts.add(path);
   }
   // A pinned gated script now pointing at another file is a changed script too: its card would name the old one.
   for (const script of pipeline.scripts) {

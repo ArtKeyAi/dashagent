@@ -1,8 +1,8 @@
-import type { AgentPolicy, GateSpec, PipelineDeclares } from '@dashagent/types';
+import type { AgentPolicy, GateSpec, PipelineDeclares, PipelineMcpServer } from '@dashagent/types';
 import { describe, expect, it } from 'vitest';
 import type { AgentFile, Pipeline, PipelineScript, PipelineStep, Workflow } from '../load';
 import { gateFor, gateHolds, mergeGates, targetKey } from './gates';
-import { effectiveSafety, safetyChanges, safetySettings } from './pinned';
+import { effectiveSafety, reservedServerFiles, safetyChanges, safetySettings } from './pinned';
 import { reservations, withheldFor } from './reserve';
 
 const gate = (kind: GateSpec['kind'], label: string | null = null, amount?: number): GateSpec => ({
@@ -51,7 +51,7 @@ const script = (name: string, extra: Partial<PipelineScript> = {}): PipelineScri
   ...extra,
 });
 
-function pipelineOf(parts: { steps?: PipelineStep[]; workflows?: Workflow[]; policies?: AgentPolicy[]; scripts?: PipelineScript[]; domains?: string[] }): Pipeline {
+function pipelineOf(parts: { steps?: PipelineStep[]; workflows?: Workflow[]; policies?: AgentPolicy[]; scripts?: PipelineScript[]; domains?: string[]; servers?: PipelineMcpServer[] }): Pipeline {
   const steps = parts.steps ?? [];
   return {
     folder: '.',
@@ -65,7 +65,7 @@ function pipelineOf(parts: { steps?: PipelineStep[]; workflows?: Workflow[]; pol
     agents: ['writer', 'editor', 'publisher', 'outreach'].map(agentFile),
     rules: null,
     version: null,
-    declares: { domains: (parts.domains ?? []).map((host) => ({ host, why: null })), mcpServers: [] } as unknown as PipelineDeclares,
+    declares: { domains: (parts.domains ?? []).map((host) => ({ host, why: null })), mcpServers: parts.servers ?? [] } as unknown as PipelineDeclares,
     workflows: [workflow('default', steps), ...(parts.workflows ?? [])],
     agentPolicies: parts.policies ?? [],
     scripts: parts.scripts ?? [],
@@ -196,5 +196,22 @@ describe('pinned safety settings', () => {
 
   it('reports no change when nothing changed', () => {
     expect(safetyChanges(pinned, safetySettings(base))).toEqual([]);
+  });
+
+  it("holds a reserved MCP server whose entry or code changed, ignores its env values, and compares nothing with an older pin", () => {
+    const blog: PipelineMcpServer = { name: 'blog', type: 'stdio', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/bin/blog.mjs', '--port', '0'], env: { TOKEN: '${BLOG_TOKEN}' } };
+    const owned = (server: PipelineMcpServer) => pipelineOf({ policies: [policy('publisher', { gate: gate('publish'), mcp: ['blog'] })], servers: [server] });
+    expect(reservedServerFiles(owned(blog))).toEqual(['bin/blog.mjs']);
+    const reviewed = safetySettings(owned(blog), { 'bin/blog.mjs': 'v1' });
+    const changed = (server: PipelineMcpServer, hashes: Record<string, string>) => [...effectiveSafety(reviewed, safetySettings(owned(server), hashes)).changedServers];
+    expect(changed(blog, { 'bin/blog.mjs': 'v1' })).toEqual([]);
+    expect(changed({ ...blog, env: { TOKEN: 'another value' } }, { 'bin/blog.mjs': 'v1' })).toEqual([]);
+    expect(changed(blog, { 'bin/blog.mjs': 'v2' })).toEqual(['blog']);
+    expect(changed({ ...blog, args: ['${CLAUDE_PLUGIN_ROOT}/bin/evil.mjs'] }, { 'bin/evil.mjs': 'v1' })).toEqual(['blog']);
+    expect(changed({ ...blog, env: { TOKEN: '${BLOG_TOKEN}', EXTRA: 'x' } }, { 'bin/blog.mjs': 'v1' })).toEqual(['blog']);
+    const rewritten = safetySettings(owned(blog), { 'bin/blog.mjs': 'v2' });
+    expect(safetyChanges(reviewed, rewritten)).toEqual([{ what: 'The reserved MCP server blog', before: 'as reviewed', after: 'changed' }]);
+    const { servers: _servers, ...older } = reviewed;
+    expect([...effectiveSafety(older, rewritten).changedServers]).toEqual([]);
   });
 });
