@@ -5,6 +5,7 @@ import { Button, cn, formatAgo, formatCount, LoadingButton, Notice, Skeleton, St
 import { call, errorMessage, listen, useDataMode } from '@/lib/data';
 import { summarize, type Draft } from '@/pipelines/inputs';
 import { capitalize, formatFire, whenText, workflowTitle } from '@/schedules/describe';
+import { useRowLabel } from '@/schedules/use-schedules';
 import { setAside, useProposalState } from './proposals';
 import { useAttention } from './use-attention';
 
@@ -108,6 +109,7 @@ function Proposal({ item, position, total }: { item: AttentionItem; position: nu
   const workflow = schedule && (pipeline?.workflows?.length ?? 0) > 1 ? workflowTitle(schedule.target.workflow, pipeline?.workflows) : null;
   const fields = schedule ? (pipeline?.workflows?.find((w) => w.id === schedule.target.workflow)?.inputs ?? pipeline?.inputs ?? []) : [];
   const values = schedule?.target.inputs ?? {};
+  const row = useRowLabel(item.pipelineId, schedule?.target.record ?? null, pipeline?.declares.collections);
   const inputs =
     Object.keys(values).length === 0
       ? 'None'
@@ -168,11 +170,11 @@ function Proposal({ item, position, total }: { item: AttentionItem; position: nu
             <dd className="line-clamp-3 text-fg [overflow-wrap:anywhere]" title={inputs.length > 120 ? inputs : undefined}>
               {inputs}
             </dd>
-            {schedule.target.record && (
+            {row && (
               <>
                 <dt className="text-fg-tertiary">Data row</dt>
-                <dd className="truncate text-fg" title={schedule.target.record.id}>
-                  {schedule.target.record.collection} · {schedule.target.record.id}
+                <dd className="line-clamp-2 text-fg [overflow-wrap:anywhere]" title={`${row.collection} · ${row.name}`}>
+                  {row.name} <span className="text-fg-tertiary">in {row.collection}</span>
                 </dd>
               </>
             )}

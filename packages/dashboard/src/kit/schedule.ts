@@ -157,7 +157,9 @@ export function eventText(event: ScheduleEvent, runs?: readonly RunInfo[] | null
   const run = event.runId ? runs?.find((item) => item.id === event.runId) : undefined;
   switch (event.kind) {
     case 'fired':
-      return run ? `Run ${run.number} started ${when}${run.status === 'waiting' ? ', waiting for you' : run.status === 'failed' ? ', failed' : ''}` : `Fired ${when}`;
+      return run
+        ? `Run ${run.number} started ${when}${run.held && run.status === 'running' ? ', held' : run.status === 'waiting' ? ', waiting for you' : run.status === 'failed' ? ', failed' : ''}`
+        : `Fired ${when}`;
     case 'missed':
       return `Missed ${formatCount(event.count ?? 1)} ${event.count === 1 ? 'fire' : 'fires'} while the app was off; the latest ran ${when}`;
     case 'skipped':

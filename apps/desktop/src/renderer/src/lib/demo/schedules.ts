@@ -425,7 +425,8 @@ function lastAt(now: number, h: number, m: number): number {
 
 function demoSchedules(now: number): Schedule[] {
   const brewing = 'https://www.teaforum.example/threads/cold-brew-ratios';
-  const tea = { topic: 'Tea', audience: 'Customers', length: 300, links: true };
+  const matcha = 'https://matcha-journal.example/guides';
+  const tea ={ topic: 'Tea', audience: 'Customers', length: 300, links: true };
   const support = lastAt(now, 8, 0);
   return [
     schedule('sch00001', 'seostdo1', 'Check rankings', '0 7 * * *', { workflow: 'track-rankings', inputs: { day: 4 } }, {
@@ -463,6 +464,15 @@ function demoSchedules(now: number): Schedule[] {
       proposal: 'pending',
       createdAt: now - 50 * minute,
     }),
+    // A proposal that runs with a data row, so the popup names it.
+    schedule(
+      'sch00005',
+      'seostdo1',
+      'Follow up with Matcha Journal',
+      '0 9 * * 1',
+      { workflow: 'outreach', inputs: { url: matcha, post: 'Matcha at home' }, record: { collection: 'backlinks', id: matcha } },
+      { on: false, createdBy: 'dashboard', proposal: 'pending', createdAt: now - 30 * minute },
+    ),
     schedule('sch00011', 'nwslttr1', 'Weekly issue', '0 8 * * 4', { workflow: 'default', inputs: tea }, {
       lastFireAt: now - 6 * minute,
       lastRunId: 'nwsl0012',

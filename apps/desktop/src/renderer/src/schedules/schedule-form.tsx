@@ -1,20 +1,24 @@
 import {
   DEFAULT_WORKFLOW,
+  type DeclaredCollection,
   type InputField,
   type InputValues,
   type PipelineDetail,
   type PipelineId,
   type PipelineSummary,
   type RecordLink,
+  type RecordRow,
   type Schedule,
   type SchedulePreview,
 } from '@dashagent/types';
 import { CalendarX2, ChevronRight } from 'lucide-react';
 import { ToggleGroup } from 'radix-ui';
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   Button,
   cn,
+  Combobox,
+  type ComboboxOption,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -24,7 +28,9 @@ import {
   Kbd,
   Label,
   LoadingButton,
+  formatCount,
   Notice,
+  Segmented,
   Select,
   SelectContent,
   SelectItem,
@@ -39,7 +45,8 @@ import {
 } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
-import { initialDraft, summarize, toValues, validate, type Draft } from '@/pipelines/inputs';
+import { leadField, recordValue } from '@/pipelines/describe';
+import { fillFromRow, initialDraft, summarize, toValues, validate, type Draft } from '@/pipelines/inputs';
 import { InputsForm } from '@/pipelines/inputs-form';
 import { dayName, defaultWhen, fromCron, presets, toCron, whenError, type Preset, type When } from './cron';
 import { formatFire } from './describe';
@@ -57,13 +64,17 @@ export type ScheduleDraft =
     }
   | { kind: 'edit'; schedule: Schedule };
 
+/** What fills the inputs: values set in the form, or a data row's fields. */
+type Source = 'inputs' | 'row';
+
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const modKey = platform === 'darwin' ? '⌘' : 'Ctrl';
 /** Monday first, as calendars here read. */
 const week = [1, 2, 3, 4, 5, 6, 0];
 
 /**
- * The schedule form, in a dialog: what runs (the pipeline, the workflow and its inputs), when (presets, each composed
+ * The schedule form, in a dialog: what runs (the pipeline, the workflow and its inputs, typed or filled from a data row
+ * its runs are linked to), when (presets, each composed
  * into a 5-field cron, or a cron of your own), the next three fire times live from `schedules.preview`, Skip approval
  * (only on schedules you make) and On. Save is the dialog's primary action (Ctrl+Enter).
  */
@@ -109,7 +120,11 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [workflowId, setWorkflowId] = useState<string | null>(editing?.target.workflow ?? (draft.kind === 'new' ? (draft.workflow ?? null) : null));
   const startInputs = editing?.target.inputs ?? (draft.kind === 'new' ? draft.inputs : undefined);
-  const record = editing?.target.record ?? (draft.kind === 'new' ? (draft.record ?? null) : null);
+  const startRecord = editing?.target.record ?? (draft.kind === 'new' ? (draft.record ?? null) : null);
+  // A row's fields fill the inputs when it's picked; a fire runs on the inputs saved here, linked to the row.
+  const [source, setSource] = useState<Source>(startRecord ? 'row' : 'inputs');
+  const [collectionName, setCollectionName] = useState<string | null>(startRecord?.collection ?? null);
+  const [rowId, setRowId] = useState<string | null>(startRecord?.id ?? null);
   // Inputs carried over from the Run tab (or the schedule) start folded to one line; picked here, they start open.
   const [inputsOpen, setInputsOpen] = useState(startInputs === undefined);
   const [edits, setEdits] = useState<Record<string, Draft>>({});
@@ -154,14 +169,42 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
 
   const workflows = pipeline?.workflows ?? [];
   const workflow = workflows.find((w) => w.id === workflowId) ?? null;
-  const fields: InputField[] = workflow?.inputs ?? pipeline?.inputs ?? [];
+  const fieldsOf = (id: string | null): InputField[] => workflows.find((w) => w.id === id)?.inputs ?? pipeline?.inputs ?? [];
+  const fields = fieldsOf(workflowId);
   const workflowName = workflow?.title ?? pipeline?.name ?? '';
   const draftKey = workflowId ?? '';
-  const inputs = useMemo(() => {
-    const carried = workflowId === (editing?.target.workflow ?? (draft.kind === 'new' ? draft.workflow : undefined)) ? startInputs : undefined;
-    return { ...initialDraft(fields), ...(carried ? toDraft(carried) : {}), ...edits[draftKey] };
-  }, [fields, edits, draftKey, workflowId]);
+  const carriedWorkflow = editing?.target.workflow ?? (draft.kind === 'new' ? draft.workflow : undefined);
+  // A workflow's inputs: its defaults, then what was carried in for it, then what was typed or filled here.
+  const draftOf = (id: string | null, current = edits): Draft => ({
+    ...initialDraft(fieldsOf(id)),
+    ...(id === carriedWorkflow && startInputs ? toDraft(startInputs) : {}),
+    ...current[id ?? ''],
+  });
+  const inputs = draftOf(workflowId);
   const inputErrors = validate(fields, inputs);
+
+  const collections = pipeline?.declares.collections ?? [];
+  const named = collections.find((c) => c.name === collectionName);
+  const collection = named ?? collections[0] ?? null;
+  const fromRow = source === 'row' && collection !== null;
+  // A saved row whose collection is gone isn't carried over to another collection: it asks for a row again.
+  const chosenRow = collectionName === null || named ? rowId : null;
+  const rows = useRowList(pipelineId, fromRow ? collection.name : null);
+  const record: RecordLink | null = fromRow && chosenRow ? { collection: collection.name, id: chosenRow } : null;
+  // Only picking a row (or a workflow while a row is chosen) fills the inputs, never opening the form, so a save that
+  // changes something else keeps the inputs as they were.
+  const fill = (id: string | null, row: RecordRow) =>
+    setEdits((current) => ({ ...current, [id ?? '']: fillFromRow(fieldsOf(id), row.fields, draftOf(id, current)) }));
+  const pickRow = (row: RecordRow) => {
+    if (collection) setCollectionName(collection.name);
+    setRowId(row.id);
+    fill(workflowId, row);
+  };
+  const pickWorkflow = (id: string) => {
+    setWorkflowId(id);
+    const row = fromRow ? rows.list?.find((r) => r.id === chosenRow) : undefined;
+    if (row) fill(id, row);
+  };
   const name = title ?? workflowName;
   const cron = toCron(when);
   const preset = whenError(when);
@@ -172,8 +215,9 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
     name: name.trim() ? null : 'Give the schedule a name.',
     when: preset ?? (preview.result && !preview.result.valid ? (preview.result.error ?? 'That cron doesn’t parse.') : null),
     inputs: Object.keys(inputErrors).length > 0,
+    row: fromRow && !chosenRow ? 'Pick the row it runs with.' : null,
   };
-  const blocked = problems.pipeline || problems.name || problems.when || problems.inputs || !pipeline;
+  const blocked = problems.pipeline || problems.name || problems.when || problems.inputs || problems.row || !pipeline;
 
   const save = async () => {
     if (saving) return;
@@ -240,16 +284,37 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
             setPipelineId(next);
             setWorkflowId(null);
             setEdits({});
+            setSource('inputs');
+            setCollectionName(null);
+            setRowId(null);
           }} />
         )}
 
         {pipeline && workflows.length > 1 && (
-          <WorkflowSelect id={`${id}-workflow`} value={workflowId ?? workflows[0]!.id} workflows={workflows} onChange={setWorkflowId} />
+          <WorkflowSelect id={`${id}-workflow`} value={workflowId ?? workflows[0]!.id} workflows={workflows} onChange={pickWorkflow} />
         )}
 
         <Field id={`${id}-name`} label="Name" error={showErrors ? problems.name : null} hint="Shown on the Schedules page and in each run.">
           <Input id={`${id}-name`} value={name} maxLength={200} invalid={showErrors && Boolean(problems.name)} onChange={(event) => setTitle(event.target.value)} />
         </Field>
+
+        {pipeline && collections.length > 0 && (
+          <RowSource
+            id={`${id}-source`}
+            source={source}
+            onSource={setSource}
+            collections={collections}
+            collection={collection}
+            onCollection={(name) => {
+              setCollectionName(name);
+              setRowId(null);
+            }}
+            rows={rows}
+            rowId={chosenRow}
+            onRow={pickRow}
+            error={showErrors ? problems.row : null}
+          />
+        )}
 
         {pipeline && fields.length > 0 && (
           <div className="min-w-0">
@@ -279,11 +344,6 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
               </div>
             )}
           </div>
-        )}
-        {record && (
-          <p className="-mt-3 truncate text-caption text-fg-tertiary" title={record.id}>
-            From the {record.collection} row {record.id}
-          </p>
         )}
 
         <WhenFields id={id} when={when} onChange={setWhen} error={showErrors || when.preset === 'cron' ? problems.when : preset} />
@@ -331,6 +391,186 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
         </Tooltip>
       </footer>
     </form>
+  );
+}
+
+/** The rows offered at most: the ones changed most recently. */
+const ROWS = 1000;
+
+interface RowList {
+  list: RecordRow[] | null;
+  total: number;
+  error: string | null;
+}
+
+/** A collection's rows for the picker, newest change first. A null `collection` loads nothing. */
+function useRowList(pipelineId: PipelineId | null, collection: string | null): RowList {
+  const [rows, setRows] = useState<RowList>({ list: null, total: 0, error: null });
+  useEffect(() => {
+    setRows({ list: null, total: 0, error: null });
+    if (!pipelineId || !collection) return;
+    let live = true;
+    call('records.list', { pipelineId, collection, limit: ROWS }).then(
+      (page) => live && setRows({ list: page.rows, total: page.total, error: null }),
+      (cause: unknown) => live && setRows({ list: null, total: 0, error: errorMessage(cause) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [pipelineId, collection]);
+  return rows;
+}
+
+/** Runs with: inputs set here, or a row of one of the pipeline's collections, picked from a searchable list. */
+function RowSource({
+  id,
+  source,
+  onSource,
+  collections,
+  collection,
+  onCollection,
+  rows,
+  rowId,
+  onRow,
+  error,
+}: {
+  id: string;
+  source: Source;
+  onSource: (source: Source) => void;
+  collections: DeclaredCollection[];
+  collection: DeclaredCollection | null;
+  onCollection: (name: string) => void;
+  rows: RowList;
+  rowId: string | null;
+  onRow: (row: RecordRow) => void;
+  error: string | null;
+}) {
+  const instant = useInstant();
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <p aria-hidden className="text-label text-fg">
+        Runs with
+      </p>
+      <Segmented
+        aria-label="Runs with"
+        value={source}
+        onValueChange={onSource}
+        options={[
+          { value: 'inputs', label: 'Inputs' },
+          { value: 'row', label: 'A data row' },
+        ]}
+        className="w-fit"
+      />
+      {source === 'row' && collection && (
+        <div className="appear mt-2 flex min-w-0 flex-col gap-4">
+          {collections.length > 1 && (
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <Label htmlFor={`${id}-collection`}>Collection</Label>
+              <Select value={collection.name} onValueChange={onCollection}>
+                <SelectTrigger id={`${id}-collection`} {...instant.trigger}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent instant={instant.instant} {...instant.content}>
+                  {collections.map((c) => (
+                    <SelectItem key={c.name} value={c.name}>
+                      {c.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          <RowPicker
+            id={`${id}-row`}
+            label={collections.length > 1 ? 'Row' : `Row in ${collection.title}`}
+            collection={collection}
+            rows={rows}
+            rowId={rowId}
+            onRow={onRow}
+            error={error}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The row: named by its key (or first text) field, with up to two short fields under it, as the Data tab's table. */
+function RowPicker({
+  id,
+  label,
+  collection,
+  rows,
+  rowId,
+  onRow,
+  error,
+}: {
+  id: string;
+  label: string;
+  collection: DeclaredCollection;
+  rows: RowList;
+  rowId: string | null;
+  onRow: (row: RecordRow) => void;
+  error: string | null;
+}) {
+  if (rows.error) return <Notice tone="failed">Couldn’t load {collection.title}: {rows.error}</Notice>;
+  if (!rows.list) {
+    return (
+      <Field id={id} label={label}>
+        <Skeleton className="h-8 w-full" />
+      </Field>
+    );
+  }
+  const list = rows.list;
+  const lead = leadField(collection);
+  const side = collection.fields.filter((f) => f !== lead && (f.type === 'choice' || f.type === 'number' || f.type === 'toggle')).slice(0, 2);
+  const options: ComboboxOption[] = list.map((row) => ({
+    value: row.id,
+    label: (lead && recordValue(row.fields[lead.id])) || row.id,
+    description:
+      side
+        .map((f) => {
+          const value = recordValue(row.fields[f.id]);
+          return value ? `${f.title}: ${value}` : null;
+        })
+        .filter(Boolean)
+        .join(' · ') || null,
+  }));
+  const complete = list.length >= rows.total;
+  // The saved row stays chosen when it's past the rows listed, or was removed since.
+  if (rowId && !options.some((option) => option.value === rowId)) {
+    options.unshift({ value: rowId, label: rowId, description: complete ? `No longer in ${collection.title}` : null });
+  }
+  if (options.length === 0) {
+    return (
+      <Field id={id} label={label} error={error}>
+        <p className="text-caption text-fg-tertiary">
+          No rows in {collection.title} yet. They appear when a run, a script, the chat or the dashboard adds them.
+        </p>
+      </Field>
+    );
+  }
+  return (
+    <Field
+      id={id}
+      label={label}
+      error={error}
+      hint={`${complete ? '' : `Lists the ${formatCount(list.length)} rows changed most recently. `}Picking one fills the inputs below. Each run is linked to the row.`}
+    >
+      <Combobox
+        id={id}
+        value={rowId ?? ''}
+        onValueChange={(next) => {
+          const row = list.find((r) => r.id === next);
+          if (row) onRow(row);
+        }}
+        options={options}
+        placeholder="Choose a row"
+        searchLabel={`Find a row in ${collection.title}`}
+        noun={['row', 'rows']}
+        invalid={Boolean(error)}
+      />
+    </Field>
   );
 }
 

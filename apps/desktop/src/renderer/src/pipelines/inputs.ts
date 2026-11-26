@@ -1,4 +1,4 @@
-import type { InputField, InputValues } from '@dashagent/types';
+import type { InputField, InputValues, RecordFields } from '@dashagent/types';
 
 /** The run form's values while the user edits them: numbers stay text until the run starts. */
 export type Draft = Record<string, string | boolean>;
@@ -43,6 +43,28 @@ export function toValues(fields: InputField[], draft: Draft): InputValues {
     else values[field.id] = field.type === 'number' ? Number(value) : value;
   }
   return values;
+}
+
+/**
+ * `draft` with the inputs a data row fills: each input whose id matches one of the row's fields and whose value fits
+ * its type, the way the dashboard kit's `inputsFromRecord` fills a run's. The rest keep their value.
+ */
+export function fillFromRow(fields: InputField[], row: RecordFields, draft: Draft): Draft {
+  const next = { ...draft };
+  for (const field of fields) {
+    const value = row[field.id];
+    if (value === null || value === undefined) continue;
+    if (field.type === 'toggle') {
+      if (typeof value === 'boolean') next[field.id] = value;
+    } else if (field.type === 'choice') {
+      if (typeof value === 'string' && field.options.includes(value)) next[field.id] = value;
+    } else if (field.type === 'number') {
+      if (typeof value !== 'boolean' && String(value).trim() !== '' && Number.isFinite(Number(value))) next[field.id] = String(value);
+    } else if (typeof value !== 'boolean') {
+      next[field.id] = String(value);
+    }
+  }
+  return next;
 }
 
 /** "Topic: Tea · Links: On", for the folded form. */

@@ -164,6 +164,7 @@ function Schedules() {
                 schedule={schedule}
                 pausedAll={paused === true}
                 workflows={pipelines.details.get(schedule.pipelineId)?.workflows ?? null}
+                collections={pipelines.details.get(schedule.pipelineId)?.declares.collections}
                 showWorkflow
                 onEdit={(s, instant) => setForm({ draft: { kind: 'edit', schedule: s }, instant })}
                 onChanged={put}
@@ -178,7 +179,7 @@ function Schedules() {
   );
 }
 
-/** The pipelines' names, and the details of those with schedules (for workflow titles). */
+/** The pipelines' names, and the details of those with schedules (for workflow and collection titles). */
 function usePipelines(schedules: Schedule[] | null) {
   const [summaries, setSummaries] = useState<PipelineSummary[] | null>(null);
   const [details, setDetails] = useState(new Map<PipelineId, PipelineDetail>());

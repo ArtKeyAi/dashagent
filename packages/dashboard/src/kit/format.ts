@@ -10,6 +10,7 @@ import type {
   Usage,
 } from '@dashagent/types';
 import { formatCount, formatUsd, type StatusTone } from '@dashagent/ui';
+import { formatFire } from './schedule';
 
 /** How runs, costs and times read in the kit: the app's own wording, so a dashboard reads like the app. */
 
@@ -64,8 +65,28 @@ const runMarks: Record<RunStatus, Mark> = {
 /** A run you ended by rejecting one of its gates: a decision, not a failure. */
 export const isRejected = (run: RunInfo) => run.status === 'stopped' && run.gates.some((gate) => gate.state === 'rejected');
 
+type Held = NonNullable<RunInfo['held']>;
+
+/**
+ * A scheduled run held until the agent's plan limit resets (M6). It stays `running`, but nothing works and nothing
+ * waits for you: it continues by itself at the reset, so it reads in the idle grey, like the app's run card.
+ */
+export const isHeld = (run: Pick<RunInfo, 'status' | 'held'>): run is Pick<RunInfo, 'status'> & { held: Held } =>
+  Boolean(run.held) && (run.status === 'running' || run.status === 'waiting');
+
+/** "Held until 14:05" (with its day when that isn't today), or "Held until the limit resets" when the agent gave no time. */
+export function heldUntil(held: Held, now = Date.now()): string {
+  if (held.until === null) return 'Held until the limit resets';
+  const when = formatFire(held.until, now);
+  return `Held until ${when.startsWith('today at ') ? when.slice('today at '.length) : when}`;
+}
+
+/** Why it's held, as a sentence: "Claude Code’s 5-hour limit is used up." */
+export const heldReason = (held: Held) => `${held.reason.replace(/\.$/, '')}.`;
+
 export function runMark(run: RunInfo): Mark {
   if (isRejected(run)) return { tone: 'idle', label: 'Rejected' };
+  if (isHeld(run)) return { tone: 'idle', label: heldUntil(run.held) };
   return runMarks[run.status];
 }
 
@@ -109,7 +130,8 @@ export function stepMark(step: RunStep, run: RunInfo): Mark {
     case 'waiting':
       return stepNeedsYou(step, run) ? { tone: 'waiting', label: 'Waiting for you' } : { tone: 'idle', label: 'Waiting' };
     case 'running':
-      return { tone: 'running', pulse: true, label: 'Running' };
+      // A held run's step isn't working: it runs again once the limit resets.
+      return isHeld(run) ? { tone: 'idle', label: 'Held' } : { tone: 'running', pulse: true, label: 'Running' };
     case 'done':
       return { tone: 'running', done: true, label: 'Done' };
     case 'failed':

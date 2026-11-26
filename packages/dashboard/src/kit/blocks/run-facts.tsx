@@ -2,7 +2,7 @@ import type { RunId, RunInfo } from '@dashagent/types';
 import { formatAgo, formatCount, Skeleton } from '@dashagent/ui';
 import { usePipeline, useRun } from '../../react/hooks';
 import { stepTitle } from '../../react/live';
-import { gateKindLabel, startedByLabels, usageParts } from '../format';
+import { gateKindLabel, heldReason, heldUntil, isHeld, startedByLabels, usageParts } from '../format';
 
 const approvedIn = { host: 'approved in the app', chat: 'approved in the chat', dashboard: 'approved from the dashboard', preapproved: 'pre-approved by you' } as const;
 
@@ -16,8 +16,8 @@ function gateTarget(run: RunInfo, gateId: string): string {
 }
 
 /**
- * What a run was and what it did, in a few lines (M5b): its workflow or task, who started it, the subagents it used and
- * its turns, its cost (a task's includes its orchestrator), the gated actions that ran and the gates rejected.
+ * What a run was and what it did, in a few lines (M5b): its workflow or task, who started it, why it's held (M6), the
+ * subagents it used and its turns, its cost (a task's includes its orchestrator), the gated actions that ran and the gates rejected.
  */
 export function RunFacts({ runId }: { runId: RunId }) {
   const run = useRun(runId).data;
@@ -29,6 +29,7 @@ export function RunFacts({ runId }: { runId: RunId }) {
   const rows: Array<[string, string]> = [];
   if (what) rows.push(['What', what]);
   rows.push(['Started', [run.startedBy ? startedByLabels[run.startedBy] : null, formatAgo(run.startedAt)].filter(Boolean).join(', ')]);
+  if (isHeld(run)) rows.push(['Held', `${heldUntil(run.held).replace(/^Held u/, 'U')}. ${heldReason(run.held)}`]);
   if (run.agentsUsed && run.agentsUsed.length > 0) rows.push(['Subagents', run.agentsUsed.join(', ')]);
   if (run.turns) rows.push(['Turns', `${formatCount(run.turns.used)} of ${formatCount(run.turns.limit)}`]);
   if (cost) rows.push(['Cost', run.kind === 'task' ? `${cost}, the orchestrator’s included` : cost]);

@@ -24,7 +24,10 @@ import { formatDuration } from '@/lib/format';
 import { tiers } from '@/imports/describe';
 import { useNow } from '@/pipelines/use-runs';
 
-/** The agent and tier a Create runs on. Null is the default: the app's default agent, and the tier the app picks. */
+/**
+ * The agent and tier a Create runs on. Null is the default: the pipeline's own agent when its settings name one, else
+ * the app's default agent, and the tier the app picks.
+ */
 export interface CreateChoice {
   agentId: AgentId | null;
   tier: Tier | null;
@@ -92,7 +95,7 @@ export function CreatePipeline({ pipeline, job }: { pipeline: PipelineDetail; jo
           <LayoutDashboard strokeWidth={1.75} aria-hidden />
           {failed || stopped ? 'Try again' : 'Create pipeline'}
         </LoadingButton>
-        <CreateOptions choice={choice} onChoice={setChoice} agents={agents} disabled={broken || starting} />
+        <CreateOptions choice={choice} onChoice={setChoice} agents={agents} pipelineAgent={pipeline.settings.agentId} disabled={broken || starting} />
       </div>
       {(failed || stopped) && (
         <button type="button" className="mt-2 text-caption text-fg-tertiary underline underline-offset-2" onClick={() => setDismissed(create!.id)}>
@@ -178,16 +181,20 @@ export function useAgents(): AgentInfo[] | null {
   return agents;
 }
 
-/** What the chooser's button says: the agent, and the tier when it isn't the default. */
-function describeChoice(choice: CreateChoice, agents: AgentInfo[] | null): { agent: string; tier: string | null } {
+/**
+ * What the chooser's button says: the agent the job will run on (the one picked, else the pipeline's own, else the app's
+ * default), and the tier when it isn't the default.
+ */
+function describeChoice(choice: CreateChoice, agents: AgentInfo[] | null, pipelineAgent: AgentId | null): { agent: string; tier: string | null } {
   const fallback = agents?.find((agent) => agent.isDefault);
-  const agent = choice.agentId ? agentLabel(choice.agentId) : (fallback?.name ?? 'Default agent');
+  const agentId = choice.agentId ?? pipelineAgent;
+  const agent = agentId ? agentLabel(agentId) : (fallback?.name ?? 'Default agent');
   return { agent, tier: choice.tier ? (tiers.find((t) => t.value === choice.tier)?.label ?? null) : null };
 }
 
 /** The agent's name gives way first in a narrow panel; the tier, the part just chosen, always shows whole. */
-function ChoiceLabel({ choice, agents }: { choice: CreateChoice; agents: AgentInfo[] | null }) {
-  const { agent, tier } = describeChoice(choice, agents);
+function ChoiceLabel({ choice, agents, pipelineAgent }: { choice: CreateChoice; agents: AgentInfo[] | null; pipelineAgent: AgentId | null }) {
+  const { agent, tier } = describeChoice(choice, agents, pipelineAgent);
   return (
     <span className="flex min-w-0 items-baseline" title={tier ? `${agent} · ${tier}` : agent}>
       <span className="truncate">{agent}</span>
@@ -201,6 +208,7 @@ export function CreateOptions({
   choice,
   onChoice,
   agents,
+  pipelineAgent,
   disabled,
   trigger,
   footer,
@@ -208,6 +216,8 @@ export function CreateOptions({
   choice: CreateChoice;
   onChoice: (choice: CreateChoice) => void;
   agents: AgentInfo[] | null;
+  /** The agent the pipeline's settings name (null: the app's default): what the job runs on when none is picked. */
+  pipelineAgent: AgentId | null;
   disabled?: boolean;
   /** Replaces the default "Agent · tier" button. */
   trigger?: ReactNode;
@@ -225,7 +235,7 @@ export function CreateOptions({
       <PopoverTrigger asChild disabled={disabled}>
         {trigger ?? (
           <Button variant="ghost" size="sm" className="min-w-0 shrink" {...instant.trigger}>
-            <ChoiceLabel choice={choice} agents={agents} />
+            <ChoiceLabel choice={choice} agents={agents} pipelineAgent={pipelineAgent} />
             <ChevronDown strokeWidth={1.75} aria-hidden />
           </Button>
         )}
@@ -245,9 +255,15 @@ export function CreateOptions({
             <SelectValue placeholder={agents ? 'Choose an agent' : 'Checking your agents'} />
           </SelectTrigger>
           <SelectContent instant={select.instant} {...select.content}>
-            <SelectItem value={DEFAULT} description="Follows the default you set on the Agents page.">
-              Default agent{fallback ? ` (${fallback.name})` : ''}
-            </SelectItem>
+            {pipelineAgent ? (
+              <SelectItem value={DEFAULT} description="The agent set in this pipeline’s Settings.">
+                This pipeline’s agent ({agentLabel(pipelineAgent)})
+              </SelectItem>
+            ) : (
+              <SelectItem value={DEFAULT} description="Follows the default you set on the Agents page.">
+                Default agent{fallback ? ` (${fallback.name})` : ''}
+              </SelectItem>
+            )}
             {installed.length > 0 && <SelectSeparator />}
             {installed.map((agent) => (
               <SelectItem key={agent.id} value={agent.id}>

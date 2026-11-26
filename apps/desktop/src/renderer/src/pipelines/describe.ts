@@ -1,8 +1,10 @@
 import type {
   AgentId,
   CostEstimate,
+  DeclaredCollection,
   GateDecider,
   GateKind,
+  InputField,
   PermissionMode,
   PipelineSummary,
   Price,
@@ -271,6 +273,10 @@ export function taskTitle(instruction: string): string {
   const space = cut.lastIndexOf(' ');
   return `${(space > 40 ? cut.slice(0, space) : cut).replace(/[\s,.;:–-]+$/, '')}…`;
 }
+
+/** The field that names a collection's rows: its key, else its first text field. */
+export const leadField = (spec: DeclaredCollection): InputField | undefined =>
+  spec.fields.find((f) => f.id === spec.key) ?? spec.fields.find((f) => f.type === 'text') ?? spec.fields[0];
 
 /** A record field's value as text, or null when it's unset. */
 export function recordValue(value: unknown): string | null {

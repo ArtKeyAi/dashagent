@@ -4,15 +4,30 @@ import { useState } from 'react';
 import { resumeRun, stopRun } from '../../react/actions';
 import { useNow, usePipeline, useRun, useRuns } from '../../react/hooks';
 import { isActive } from '../../react/live';
-import { agentNames, formatDuration, formatPrice, isRejected, kindLabels, runFullTitle, runMark, runTitle, stepMark, stepNeedsYou, usageParts } from '../format';
-import { AlertIcon, BanIcon, CheckIcon, PlayIcon, StopIcon } from '../icons';
+import {
+  agentNames,
+  formatDuration,
+  formatPrice,
+  heldReason,
+  isHeld,
+  isRejected,
+  kindLabels,
+  runFullTitle,
+  runMark,
+  runTitle,
+  stepMark,
+  stepNeedsYou,
+  usageParts,
+} from '../format';
+import { AlertIcon, BanIcon, CheckIcon, ClockIcon, PlayIcon, StopIcon } from '../icons';
 import { StatusMark } from '../status-mark';
 import { errorMessage } from './util';
 
-/** The run Stages shows by default: the running one (pipeline runs first), else the latest. */
+/** The run Stages shows by default: the running one (pipeline runs first), then a held one, else the latest. */
 export function currentRun(runs: readonly RunInfo[] | undefined): RunInfo | null {
   if (!runs || runs.length === 0) return null;
-  return runs.find((run) => run.kind === 'pipeline' && isActive(run)) ?? runs.find(isActive) ?? runs[0]!;
+  const going = (run: RunInfo) => isActive(run) && !isHeld(run);
+  return runs.find((run) => run.kind === 'pipeline' && going(run)) ?? runs.find(going) ?? runs.find(isActive) ?? runs[0]!;
 }
 
 /**
@@ -92,6 +107,8 @@ function Plan({ pipeline }: { pipeline: DashboardPipeline }) {
 
 function RunStages({ run, activity, lead }: { run: RunInfo; activity: Readonly<Record<string, string>>; lead: string | null }) {
   const active = isActive(run);
+  // Held for the agent's plan limit: still going (Stop ends it), but nothing works until the reset.
+  const held = isHeld(run);
   const now = useNow(active);
   const [busy, setBusy] = useState<'stop' | 'resume' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -167,7 +184,14 @@ function RunStages({ run, activity, lead }: { run: RunInfo; activity: Readonly<R
         </Notice>
       )}
 
-      {lead && active && (
+      {held && (
+        // Idle grey, never amber: nothing waits for you, and it continues by itself.
+        <Notice icon={ClockIcon} className="mt-3">
+          <span className="text-fg">{heldReason(run.held)}</span> It continues by itself when the limit resets. Stop ends it as usual.
+        </Notice>
+      )}
+
+      {lead && active && !held && (
         <p className="mt-3 flex min-w-0 items-center gap-2 text-caption text-fg-secondary">
           <Spinner className="text-fg-tertiary" />
           <span className="shrink-0 text-fg">Coordinator</span>
@@ -185,7 +209,9 @@ function RunStages({ run, activity, lead }: { run: RunInfo; activity: Readonly<R
         </ol>
       ) : (
         <p className="mt-3 flex items-center gap-2 text-caption text-fg-tertiary">
-          {active ? (
+          {held ? (
+            'No step has started yet.'
+          ) : active ? (
             <>
               <Spinner />
               {run.runner === 'coordinator' ? 'The coordinator is planning the first step' : 'Starting'}
@@ -219,7 +245,7 @@ function stepDetail(step: RunStep, run: RunInfo, activity: string | undefined): 
     if (step.waitingFor) return { text: `Waiting for ${step.waitingFor}`, tone: 'text-fg-tertiary' };
     return { text: 'Waiting', tone: 'text-fg-tertiary' };
   }
-  if (step.status === 'running') return { text: activity ?? 'Working', tone: 'text-fg-tertiary' };
+  if (step.status === 'running') return { text: isHeld(run) ? 'Runs again when the limit resets' : (activity ?? 'Working'), tone: 'text-fg-tertiary' };
   if (step.status === 'stopped') return { text: 'Stopped', tone: 'text-fg-tertiary' };
   if (step.status === 'done' && step.summary) return { text: step.summary, tone: 'text-fg-secondary' };
   return null;
@@ -228,7 +254,8 @@ function stepDetail(step: RunStep, run: RunInfo, activity: string | undefined): 
 function StepRow({ step, run, activity, now }: { step: RunStep; run: RunInfo; activity: string | undefined; now: number }) {
   const mark = stepMark(step, run);
   const decided = run.gates.find((gate) => gate.stepId === step.id && gate.state !== 'pending');
-  const parts = step.status === 'running' && step.startedAt !== null ? [formatDuration(now - step.startedAt)] : usageParts(step.usage);
+  const working = step.status === 'running' && !isHeld(run);
+  const parts = working && step.startedAt !== null ? [formatDuration(now - step.startedAt)] : usageParts(step.usage);
   const detail = stepDetail(step, run, activity);
 
   return (
@@ -247,7 +274,7 @@ function StepRow({ step, run, activity, now }: { step: RunStep; run: RunInfo; ac
         <span className="sr-only">{mark.label}</span>
         {detail && (
           <p
-            className={cn('min-w-0 text-caption [overflow-wrap:anywhere]', detail.tone, step.status === 'running' ? 'line-clamp-1' : 'line-clamp-3')}
+            className={cn('min-w-0 text-caption [overflow-wrap:anywhere]', detail.tone, working ? 'line-clamp-1' : 'line-clamp-3')}
             title={detail.text.length > 80 ? detail.text : undefined}
           >
             {detail.text}

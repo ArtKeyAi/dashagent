@@ -15,7 +15,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { startRun } from '../../react/actions';
 import { useEstimate, usePipeline, useRuns } from '../../react/hooks';
 import { isActive } from '../../react/live';
-import { describeRunEstimate, formatPrice, runTitle } from '../format';
+import { describeRunEstimate, formatPrice, heldUntil, isHeld, runTitle } from '../format';
 import { PlayIcon } from '../icons';
 import { draftOf, FieldsForm, toValues, validate, type Draft } from './fields';
 import { errorMessage, modKey, useHotkey } from './util';
@@ -148,7 +148,11 @@ export function RunButton({
                 Run the pipeline {shortcut && <Kbd variant="inverse">R</Kbd>}
               </span>
               {estimate.figure && <span className="opacity-80 tabular-nums">{estimate.figure}</span>}
-              {active && <span className="opacity-80">{runTitle(active)} is still going; this one runs beside it.</span>}
+              {active && (
+                <span className="opacity-80">
+                  {runTitle(active)} is {isHeld(active) ? heldUntil(active.held).replace(/^H/, 'h') : 'still going'}; this one runs beside it.
+                </span>
+              )}
             </span>
           )}
         </TooltipContent>

@@ -184,7 +184,9 @@ const [error, setError] = useState<string | null>(null);
 Icons: `PlayIcon`, `StopIcon`, `CheckIcon`, `XIcon`, `FileIcon`, `FolderIcon`, `OpenIcon`, `CopyIcon`, `UndoIcon`,
 `MessageIcon`, `TerminalIcon`, `ClockIcon`, `ChartIcon`, `TableIcon`, `InboxIcon`, `PenIcon`, `SlidersIcon` and more.
 Formatters: `formatUsd`, `formatCount`, `formatNumber`, `formatDuration`, `formatAgo`, `formatBytes`, `plural`,
-`runTitle`, `runMark`, `formatValue(value, field?)` (a record field's value as a cell shows it). Records:
+`runTitle`, `runMark` (use it rather than `run.status`: a scheduled run held for the agent's plan limit stays
+`running` but reads "Held until 14:05" in grey; `isHeld(run)`, `heldUntil(run.held)`), `formatValue(value, field?)` (a
+record field's value as a cell shows it). Records:
 `seriesFromHistory(history, field)` (below), `inputsFromRecord(inputs, row.fields)`.
 
 ### Tables

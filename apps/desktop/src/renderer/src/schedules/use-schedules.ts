@@ -1,6 +1,7 @@
-import type { PipelineId, Schedule } from '@dashagent/types';
+import type { DeclaredCollection, PipelineId, RecordLink, Schedule } from '@dashagent/types';
 import { useCallback, useEffect, useState } from 'react';
 import { call, errorMessage, listen } from '@/lib/data';
+import { leadField, recordValue } from '@/pipelines/describe';
 
 /**
  * One pipeline's schedules, or every pipeline's when `pipelineId` is left out, kept current by `schedules.changed`.
@@ -53,6 +54,34 @@ export function useSchedules(pipelineId?: PipelineId) {
   const drop = useCallback((scheduleId: string) => setSchedules((current) => current?.filter((s) => s.id !== scheduleId) ?? current), []);
 
   return { schedules, error, retry, put, drop };
+}
+
+/**
+ * The data row a schedule runs with, as its collection's title and the row's name. A keyed collection's id is the key's
+ * value, so it names the row; otherwise the row is read once for its lead field (the id stays until then, or if it's gone).
+ */
+export function useRowLabel(
+  pipelineId: PipelineId,
+  record: RecordLink | null,
+  collections: DeclaredCollection[] | null | undefined,
+): { collection: string; name: string } | null {
+  const spec = record ? collections?.find((c) => c.name === record.collection) : undefined;
+  const lead = spec && spec.key === null ? leadField(spec) : undefined;
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    setName(null);
+    if (!record || !lead) return;
+    let live = true;
+    call('records.get', { pipelineId, collection: record.collection, id: record.id }).then(
+      (row) => live && setName(recordValue(row.fields[lead.id])),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [pipelineId, record?.collection, record?.id, lead?.id]);
+  if (!record) return null;
+  return { collection: spec?.title ?? record.collection, name: name ?? record.id };
 }
 
 /** Whether every schedule is paused (`schedules.pauseAll`), kept current by `schedules.changed`. */

@@ -18,7 +18,7 @@ import {
   Skeleton,
   useInstant,
 } from '@dashagent/ui';
-import { recordValue, runMarkOf } from './describe';
+import { leadField, recordValue, runMarkOf } from './describe';
 import { Folding } from './run-details';
 import { StatusMark } from './status-mark';
 import { useCollections, useRecord, useRecordPages } from './use-records';
@@ -136,7 +136,7 @@ export function DataTab({
 // ---- The table ----
 
 function columnsOf(spec: DeclaredCollection): { lead: InputField; side: InputField[] } {
-  const lead = spec.fields.find((f) => f.id === spec.key) ?? spec.fields.find((f) => f.type === 'text') ?? spec.fields[0]!;
+  const lead = leadField(spec)!;
   const side = spec.fields.filter((f) => f !== lead && (f.type === 'choice' || f.type === 'number' || f.type === 'toggle')).slice(0, SIDE_COLUMNS);
   return { lead, side };
 }

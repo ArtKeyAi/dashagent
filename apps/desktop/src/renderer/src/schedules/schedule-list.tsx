@@ -1,4 +1,4 @@
-import type { RunInfo, Schedule, WorkflowInfo } from '@dashagent/types';
+import type { DeclaredCollection, RunInfo, Schedule, WorkflowInfo } from '@dashagent/types';
 import { Ellipsis, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -27,6 +27,7 @@ import {
 } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { capitalize, lastText, nextText, proposerLabel, scheduleTone, whenText, workflowTitle } from './describe';
+import { useRowLabel } from './use-schedules';
 
 type Busy = 'switch' | 'accept' | 'decline' | 'skip' | 'remove' | null;
 
@@ -40,6 +41,7 @@ export function ScheduleRow({
   pausedAll,
   runs,
   workflows,
+  collections,
   showWorkflow = false,
   onEdit,
   onChanged,
@@ -50,6 +52,8 @@ export function ScheduleRow({
   /** The pipeline's runs, to say how the last fire's run went. */
   runs?: RunInfo[] | null;
   workflows?: WorkflowInfo[] | null;
+  /** The pipeline's collections, to name a data row by its collection's title. */
+  collections?: DeclaredCollection[] | null;
   /** Name the workflow under the title (the Schedules page, where rows from many workflows mix). */
   showWorkflow?: boolean;
   onEdit: (schedule: Schedule, fromKeyboard: boolean) => void;
@@ -68,6 +72,7 @@ export function ScheduleRow({
   const skipping = schedule.preApproved && !schedule.preApprovalPaused;
   const on = schedule.on && schedule.proposal === null;
   const workflow = workflowTitle(schedule.target.workflow, workflows);
+  const row = useRowLabel(schedule.pipelineId, schedule.target.record, collections);
 
   const act = async (kind: Exclude<Busy, null>, run: () => Promise<Schedule | null>) => {
     setBusy(kind);
@@ -105,6 +110,17 @@ export function ScheduleRow({
         {showWorkflow && (workflows?.length ?? 0) > 1 && workflow !== schedule.title && (
           <p className="truncate text-caption text-fg-secondary" title={workflow}>
             {schedule.target.workflow === 'default' ? 'Runs the pipeline' : `Runs “${workflow}”`}
+          </p>
+        )}
+        {row && (
+          // The row's name gives way last: a long collection title is capped, so it can't push the name out.
+          <p className="flex min-w-0 gap-1 text-caption text-fg-secondary">
+            <span className="min-w-0 truncate" title={row.name}>
+              With the row {row.name}
+            </span>
+            <span className="max-w-[40%] shrink-0 truncate text-fg-tertiary" title={row.collection}>
+              in {row.collection}
+            </span>
           </p>
         )}
         <p className="min-w-0 text-caption text-fg-secondary tabular-nums [overflow-wrap:anywhere]">

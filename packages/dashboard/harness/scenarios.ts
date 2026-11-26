@@ -190,8 +190,25 @@ Fill in every field. Categories matter more than the description: pick *Café* f
 `;
 
 function demo(): Scenario {
+  const r15 = NOW - 4 * minute;
   const r14 = NOW - 6 * minute;
   const runs: RunInfo[] = [
+    // M6: a scheduled run held after its first step until the agent's plan limit resets.
+    run({
+      number: 15,
+      status: 'running',
+      startedAt: r15,
+      startedBy: 'schedule',
+      inputs: { topic: 'Cold brew at home', tone: 'Friendly', images: true },
+      held: { until: Math.ceil((NOW + 2 * hour) / (5 * minute)) * 5 * minute, agentId: 'claude', reason: 'Claude Code’s 5-hour limit is used up' },
+      steps: [
+        step(demoSteps[0]!, { status: 'done', summary: 'Found 4 angles; “cold brew at home” has the clearest intent.', usage: usage(48_000, 0.0209, 9400), startedAt: r15, endedAt: r15 + 48_000 }),
+        step(demoSteps[1]!),
+        step(demoSteps[2]!),
+      ],
+      usage: usage(48_000, 0.0209, 9400),
+      outputs: [out('out/brief.md', 'modified')],
+    }),
     run({
       number: 14,
       status: 'waiting',
@@ -474,6 +491,16 @@ function worst(): Scenario {
     });
   });
   runs[0] = { ...runs[0]!, kind: 'pipeline', runner: 'coordinator', steps: runs[0]!.steps.slice(0, 2) };
+  // M6: held with no reset time, caught while its second step still reads `running` (it must not look like it works).
+  runs[4] = {
+    ...runs[4]!,
+    status: 'running',
+    endedAt: null,
+    startedBy: 'schedule',
+    held: { until: null, agentId: 'claude', reason: 'Claude Code’s usage limit is reached, and it gave no time for the reset.' },
+    steps: runs[4]!.steps.map((s, i) => ({ ...s, status: i === 0 ? 'done' : i === 1 ? 'running' : 'pending', summary: i === 0 ? s.summary : null, usage: i === 0 ? s.usage : null })),
+    outputs: [],
+  };
   runs[1] = {
     ...runs[1]!,
     task: { title: runs[1]!.steps[0]!.title, instruction: 'x'.repeat(2000), agents: worstAgents.map((agent) => agent.name), tier: null, maxTurns: 100 },

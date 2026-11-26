@@ -49,6 +49,7 @@ export function RunTabSchedules({ pipeline, runs }: { pipeline: PipelineDetail; 
             pausedAll={paused === true}
             runs={runs}
             workflows={pipeline.workflows}
+            collections={pipeline.declares.collections}
             onEdit={(s, instant) => setEditing({ draft: { kind: 'edit', schedule: s }, instant })}
             onChanged={put}
             onRemoved={drop}
@@ -143,6 +144,7 @@ export function SchedulesSheet({ pipeline, runs }: { pipeline: PipelineDetail; r
             pausedAll={paused === true}
             runs={runs}
             workflows={pipeline.workflows}
+            collections={pipeline.declares.collections}
             showWorkflow
             onEdit={(s, instant) => setForm({ draft: { kind: 'edit', schedule: s }, instant })}
             onChanged={put}
