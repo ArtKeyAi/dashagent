@@ -78,6 +78,7 @@ export async function readDeclares(
       title: key.title ?? name,
       description: key.description ?? null,
       required: key.required ?? true,
+      ...(key.secret === false ? { secret: false } : {}),
     })),
     domains: (manifest?.domains ?? []).map((domain) =>
       typeof domain === 'string' ? { host: domain, why: null } : { host: domain.host, why: domain.why ?? null },

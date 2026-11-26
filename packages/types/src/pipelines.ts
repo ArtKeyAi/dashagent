@@ -107,6 +107,8 @@ export const DeclaredKey = z.object({
   title: z.string(),
   description: z.string().nullable(),
   required: z.boolean(),
+  /** False for a value that isn't secret (`secret: false`): runs and dashboards show it unmasked. Absent: secret. */
+  secret: z.boolean().optional(),
 });
 export type DeclaredKey = z.infer<typeof DeclaredKey>;
 

@@ -146,6 +146,27 @@ describe('workflows (M5b)', () => {
     );
   });
 
+  it('accepts `secret: false` on a key, but not on a reserved one', async () => {
+    const yaml = (sinkToken: string) =>
+      [
+        'name: Plain keys',
+        'steps: [ { agent: writer } ]',
+        `keys: { SINK_URL: { secret: false }, SINK_TOKEN: { ${sinkToken} } }`,
+        'scripts:',
+        '  publish: { run: scripts/publish.mjs, gate: { kind: publish }, keys: [SINK_TOKEN] }',
+      ].join('\n');
+    const loaded = await loadPipeline(await folderWith({ ...library, 'pipeline.yaml': yaml('title: Sink') }));
+    if (!loaded.ok) throw new Error(JSON.stringify(loaded.problems));
+    expect(loaded.pipeline.declares.keys).toEqual([
+      { name: 'SINK_URL', title: 'SINK_URL', description: null, required: true, secret: false },
+      { name: 'SINK_TOKEN', title: 'Sink', description: null, required: true },
+    ]);
+
+    const refused = await loadPipeline(await folderWith({ ...library, 'pipeline.yaml': yaml('secret: false') }));
+    if (refused.ok) throw new Error('expected problems');
+    expect(refused.problems).toEqual([expect.objectContaining({ line: 3, message: 'SINK_TOKEN is reserved by script publish, so it stays secret; remove `secret: false`.' })]);
+  });
+
   it('loads the M3 examples and every importer fixture pipeline unchanged, each with a default workflow', async () => {
     const steps = await loadPipeline(join(examples, 'sample'));
     const coordinator = await loadPipeline(join(examples, 'sample-coordinator'));

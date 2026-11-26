@@ -111,6 +111,8 @@ const ManifestKey = z.strictObject({
   title: z.string().min(1).max(100).optional(),
   description: z.string().max(500).optional(),
   required: z.boolean().optional(),
+  /** `false` for a value that isn't secret (an address): it isn't masked in what runs and dashboards show. Secret by default. */
+  secret: z.boolean().optional(),
 });
 
 const Host = z

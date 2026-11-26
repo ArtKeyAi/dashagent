@@ -11,6 +11,7 @@ keys:
     title: Sink address
     description: Where the fake sink listens, such as http://127.0.0.1:47800. Not secret.
     required: false
+    secret: false
   PUBLISH_TOKEN:
     title: Publish token
     description: The fake sink's token for the publish script. Only that script gets it, after its gate.

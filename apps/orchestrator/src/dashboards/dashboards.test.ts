@@ -388,19 +388,21 @@ it('knows the local and private address ranges', () => {
   for (const address of ['8.8.8.8', '172.32.0.1', '100.128.0.1', '2606:4700::1111', '::ffff:8.8.8.8']) expect(isLocalAddress(address), address).toBe(false);
 });
 
-it('scrubs key values from what a dashboard gets: call results, files and frame events', async () => {
+it('scrubs key values from what a dashboard gets: call results, files and frame events; not a key declared non-secret', async () => {
   const secret = 'sk-fake-scrub-canary-0123456789';
+  const address = 'http://127.0.0.1:47800/sink';
   const values = new Map<string, string>();
   const keychain: Keychain = { get: async (name) => values.get(name) ?? null, set: async (name, value) => void values.set(name, value), delete: async (name) => void values.delete(name) };
   const { service, call, events } = open(keychain);
-  const yaml = readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8').replace('steps:', 'keys:\n  SEO_API_KEY: { title: SEO API }\nsteps:');
+  const yaml = readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8').replace('steps:', 'keys:\n  SEO_API_KEY: { title: SEO API }\n  SINK_URL: { secret: false }\nsteps:');
   const pipeline = await addPipeline(call, {
     'pipeline.yaml': yaml,
-    'scripts/leak.mjs': "console.log('the key is ' + process.env.SEO_API_KEY);\n",
+    'scripts/leak.mjs': "console.log('the key is ' + process.env.SEO_API_KEY + ' at ' + process.env.SINK_URL);\n",
     'notes/secret.md': `key: ${secret}\n`,
   });
   await call('keys.set', { name: 'STORED_SEO', value: secret, label: null });
-  saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: {}, keys: { SEO_API_KEY: 'STORED_SEO' } });
+  await call('keys.set', { name: 'STORED_SINK', value: address, label: null });
+  saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: {}, keys: { SEO_API_KEY: 'STORED_SEO', SINK_URL: 'STORED_SINK' } });
   const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { pipelineId: pipeline.id, method, params });
   // In Auto a script runs without its card first (M5b D6).
   await call('pipelines.update', { pipelineId: pipeline.id, mode: 'auto' });
@@ -412,7 +414,7 @@ it('scrubs key values from what a dashboard gets: call results, files and frame 
     run = await dash<RunInfo>('runs.get', { runId: started.id });
   }
   expect(run.status).toBe('completed');
-  expect(run.steps[0]?.summary).toBe('the key is [SEO_API_KEY]');
+  expect(run.steps[0]?.summary).toBe(`the key is [SEO_API_KEY] at ${address}`);
   expect(await dash('files.read', { path: 'notes/secret.md' })).toMatchObject({ text: 'key: [SEO_API_KEY]\n' });
 
   const frames = () => events.filter((event) => event.name === 'dashboards.frame' && event.payload.pipelineId === pipeline.id);
@@ -420,7 +422,7 @@ it('scrubs key values from what a dashboard gets: call results, files and frame 
   for (let i = 0; i < 100 && !completed(); i++) await new Promise((resolve) => setTimeout(resolve, 20));
   const sent = JSON.stringify(frames());
   expect(sent).not.toContain(secret);
-  expect(sent).toContain('the key is [SEO_API_KEY]');
+  expect(sent).toContain(`the key is [SEO_API_KEY] at ${address}`);
   expect(frames().some((event) => event.name === 'dashboards.frame' && event.payload.event.type === 'step')).toBe(true);
   // The script did print the value (the summary names it), and since M5b the runs scrub it from the app's own events too.
   expect(JSON.stringify(events.filter((event) => event.name === 'runs.event'))).not.toContain(secret);

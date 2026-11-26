@@ -1,4 +1,5 @@
 import type { ServiceContext } from '../context';
+import { readPinned } from '../pipelines/safety';
 import { readSetup } from '../pipelines/setup';
 
 /**
@@ -6,6 +7,7 @@ import { readSetup } from '../pipelines/setup';
  * pipeline's keys as environment variables, and a dashboard may write and run any script, so a value can reach a step's
  * summary, its stream, a file or the chat. Every `dashboards.call` result and every frame event is scrubbed: each stored
  * key's value (8 characters or more) becomes `[NAME]`. An encoded or split copy still gets through (an accepted risk).
+ * A value the pipeline declares `secret: false` (an address) is left as it is.
  */
 
 /** Values to replace, longest first, with what replaces each. */
@@ -41,6 +43,7 @@ export function scrub<T>(value: T, secrets: Secrets): T {
  */
 export function createSecrets(context: ServiceContext, now: () => number = Date.now) {
   let cache: { at: number; values: Promise<Map<string, string>> } | null = null;
+  const plainCache = new Map<string, { at: number; names: Promise<Set<string>> }>();
 
   function stored(): Promise<Map<string, string>> {
     if (!cache || now() - cache.at > TTL_MS) {
@@ -56,19 +59,44 @@ export function createSecrets(context: ServiceContext, now: () => number = Date.
     return cache.values;
   }
 
+  /** The pipeline's declared keys marked `secret: false`, but none a pinned reservation still holds. */
+  function plainKeys(pipelineId: string): Promise<Set<string>> {
+    const hit = plainCache.get(pipelineId);
+    if (hit && now() - hit.at <= TTL_MS) return hit.names;
+    const names = context
+      .call('pipelines.get', { pipelineId })
+      .then(({ declares }) => {
+        const reserved = readPinned(context.dataDir, pipelineId)?.settings.reservedKeys ?? {};
+        return new Set(declares.keys.filter((key) => key.secret === false && !(key.name in reserved)).map((key) => key.name));
+      })
+      .catch(() => new Set<string>());
+    plainCache.set(pipelineId, { at: now(), names });
+    return names;
+  }
+
   return {
     async forPipeline(pipelineId: string): Promise<Secrets> {
       const values = await stored().catch(() => new Map<string, string>());
       if (values.size === 0) return NO_SECRETS;
+      const plain = await plainKeys(pipelineId);
       const declared = new Map<string, string>();
-      for (const [name, bound] of Object.entries(readSetup(context.dataDir, pipelineId).keys)) if (bound) declared.set(bound, name);
+      // A stored key is left unmasked only when every declared key bound to it is non-secret.
+      const unmasked = new Set<string>();
+      const masked = new Set<string>();
+      for (const [name, bound] of Object.entries(readSetup(context.dataDir, pipelineId).keys)) {
+        if (!bound) continue;
+        declared.set(bound, name);
+        (plain.has(name) ? unmasked : masked).add(bound);
+      }
       return [...values]
+        .filter(([name]) => !unmasked.has(name) || masked.has(name))
         .map(([name, value]) => ({ value, label: `[${declared.get(name) ?? name}]` }))
         .sort((a, b) => b.value.length - a.value.length);
     },
-    /** Setup or keys may have changed: read the values again next time. */
+    /** Setup, keys or the pipeline may have changed: read them again next time. */
     invalidate(): void {
       cache = null;
+      plainCache.clear();
     },
   };
 }

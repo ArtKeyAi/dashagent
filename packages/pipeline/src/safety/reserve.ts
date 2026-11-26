@@ -70,6 +70,13 @@ export function checkReservations(pipeline: ReservePipeline): ReserveProblem[] {
       serverOwners.set(server, owner);
     }
   }
+  // A reserved key is a secret: its value would otherwise show unmasked in its owner's output.
+  for (const key of pipeline.declares.keys) {
+    const owner = keyOwners.get(key.name);
+    if (owner && key.secret === false) {
+      problems.push({ path: ['keys', key.name, 'secret'], message: `${key.name} is reserved by ${owner.replace(':', ' ')}, so it stays secret; remove \`secret: false\`.` });
+    }
+  }
   for (const server of pipeline.declares.mcpServers) {
     if (serverOwners.has(server.name)) continue;
     const values = server.type === 'stdio' ? [...Object.values(server.env), server.command, ...server.args] : [...Object.values(server.headers), server.url];
