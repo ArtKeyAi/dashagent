@@ -48,7 +48,8 @@ type PermissionCardProps = {
 
 /**
  * An agent asking before it acts: what it wants to do, Allow or Deny, and an optional note for the agent sent with
- * Deny. Standalone, so the chat (M3) shows the same card. Once answered it folds to one line.
+ * Deny (not on a script card: no agent reads it). Standalone, so the chat (M3) shows the same card. Once answered it
+ * folds to one line.
  */
 export function PermissionCard({ request, agentName, state, note, error, onAllow, onDeny, className }: PermissionCardProps) {
   const titleId = useId();
@@ -74,10 +75,10 @@ export function PermissionCard({ request, agentName, state, note, error, onAllow
   const paths = showAllPaths ? request.paths : request.paths.slice(0, PATHS_SHOWN);
   const hidden = request.paths.length - paths.length;
   // A script card (M5b) comes from the app, not from an agent: the pipeline asks before running one of its own scripts.
-  const sentence =
-    request.toolName === 'script'
-      ? 'The pipeline wants to run one of its scripts.'
-      : `${agentName ?? 'The agent'} ${asks[request.kind]}${request.kind === 'other' ? `: ${request.toolName}` : ''}.`;
+  const script = request.toolName === 'script';
+  const sentence = script
+    ? 'The pipeline wants to run one of its scripts.'
+    : `${agentName ?? 'The agent'} ${asks[request.kind]}${request.kind === 'other' ? `: ${request.toolName}` : ''}.`;
 
   return (
     <section
@@ -124,30 +125,32 @@ export function PermissionCard({ request, agentName, state, note, error, onAllow
         </ul>
       )}
 
-      <div className="mt-4">
-        <label htmlFor={noteId} className="sr-only">
-          Note for the agent, sent with Deny
-        </label>
-        <Input
-          id={noteId}
-          value={draft}
-          disabled={busy}
-          maxLength={2000}
-          placeholder="Add a note for the agent (sent if you deny)"
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && draft.trim()) onDeny(draft.trim());
-          }}
-        />
-      </div>
-      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+      {!script && (
+        <div className="mt-4">
+          <label htmlFor={noteId} className="sr-only">
+            Note for the agent, sent with Deny
+          </label>
+          <Input
+            id={noteId}
+            value={draft}
+            disabled={busy}
+            maxLength={2000}
+            placeholder="Add a note for the agent (sent if you deny)"
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && draft.trim()) onDeny(draft.trim());
+            }}
+          />
+        </div>
+      )}
+      <div className={cn('flex flex-wrap items-center justify-end gap-2', script ? 'mt-4' : 'mt-3')}>
         {error && (
           <p role="alert" className="mr-auto min-w-0 flex-1 text-caption text-fg-secondary [overflow-wrap:anywhere]">
             <StatusDot tone="failed" className="mr-2 inline-block align-middle" />
             {error}
           </p>
         )}
-        <LoadingButton loading={state === 'denying'} disabled={state === 'allowing'} onClick={() => onDeny(draft.trim())}>
+        <LoadingButton loading={state === 'denying'} disabled={state === 'allowing'} onClick={() => onDeny(script ? '' : draft.trim())}>
           Deny
         </LoadingButton>
         <LoadingButton variant="primary" loading={state === 'allowing'} disabled={state === 'denying'} onClick={onAllow}>
