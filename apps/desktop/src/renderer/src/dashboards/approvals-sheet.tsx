@@ -89,6 +89,8 @@ export function ApprovalsSheet({
   };
 
   const empty = order.length === 0 && safetyChanges.length === 0;
+  // Step questions and the script cards are answered on the dashboard itself; the sheet only counts them.
+  const openRequests = (runs ?? []).reduce((total, run) => total + run.requests.length, 0);
   // The gate the dashboard asked about leads, above the safety card, so the sheet opens on it without scrolling. It
   // stays there while the sheet is open (not tied to the mark), so nothing moves under the pointer.
   const leading = focusKey !== null && order[0] === focusKey;
@@ -101,8 +103,10 @@ export function ApprovalsSheet({
       {missing && <Notice>That approval was already answered, or its run ended.</Notice>}
       {!leading && safetyCard}
       {empty ? (
-        <EmptyState icon={Stamp} title="Nothing waits for you" className="px-2">
-          Gates that need your click show here, from every run of this pipeline. The dashboard’s approve buttons open this sheet.
+        <EmptyState icon={Stamp} title={openRequests > 0 ? 'No gates wait for you' : 'Nothing waits for you'} className="px-2">
+          {openRequests > 0
+            ? `${openRequests === 1 ? 'One step asks' : `${openRequests} steps ask`} a question or before running something; answer on the dashboard.`
+            : 'Gates that need your click show here, from every run of this pipeline. The dashboard’s approve buttons open this sheet.'}
         </EmptyState>
       ) : (
         order.map((key, index) => {
