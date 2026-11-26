@@ -1,0 +1,38 @@
+import type { RunId } from '@dashagent/types';
+import { formatAgo, formatCount, Skeleton } from '@dashagent/ui';
+import { usePipeline, useRun } from '../../react/hooks';
+import { gateKindLabel, startedByLabels, usageParts } from '../format';
+
+const approvedIn = { host: 'approved in the app', chat: 'approved in the chat', dashboard: 'approved from the dashboard' } as const;
+
+/**
+ * What a run was and what it did, in a few lines (M5b): its workflow or task, who started it, the subagents it used and
+ * its turns, its cost (a task's includes its orchestrator), and the gated actions that ran.
+ */
+export function RunFacts({ runId }: { runId: RunId }) {
+  const run = useRun(runId).data;
+  const workflows = usePipeline().data?.workflows ?? [];
+  if (!run) return <Skeleton aria-hidden className="h-16 w-full" />;
+  const workflow = run.workflow ? (workflows.find((w) => w.id === run.workflow)?.title ?? run.workflow) : null;
+  const what = run.task ? `Task: ${run.task.title}` : workflow ? `Workflow: ${workflow}` : null;
+  const cost = usageParts(run.usage).join(' · ');
+  const rows: Array<[string, string]> = [];
+  if (what) rows.push(['What', what]);
+  rows.push(['Started', [run.startedBy ? startedByLabels[run.startedBy] : null, formatAgo(run.startedAt)].filter(Boolean).join(', ')]);
+  if (run.agentsUsed && run.agentsUsed.length > 0) rows.push(['Subagents', run.agentsUsed.join(', ')]);
+  if (run.turns) rows.push(['Turns', `${formatCount(run.turns.used)} of ${formatCount(run.turns.limit)}`]);
+  if (cost) rows.push(['Cost', run.kind === 'task' ? `${cost}, the orchestrator’s included` : cost]);
+  for (const action of run.actions ?? []) {
+    rows.push(['Ran', `${gateKindLabel(action.kind)}: ${action.label ?? action.target}${action.approvedBy ? `, ${approvedIn[action.approvedBy]}` : ''}`]);
+  }
+  return (
+    <dl aria-label="About this run" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption select-text">
+      {rows.map(([term, value], index) => (
+        <div key={index} className="contents">
+          <dt className="text-fg-tertiary">{term}</dt>
+          <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

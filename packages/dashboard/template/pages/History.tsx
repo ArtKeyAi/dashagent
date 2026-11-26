@@ -6,6 +6,7 @@ import {
   Feedback,
   Grid,
   History,
+  RunFacts,
   isActive,
   Outputs,
   Page,
@@ -43,6 +44,7 @@ function RunDetails({ runId }: { runId: RunId }) {
   const run = useRun(runId).data;
   return (
     <Stack gap={6}>
+      <RunFacts runId={runId} />
       <Stages runId={runId} />
       <Outputs runId={runId} empty={<p className="text-caption text-fg-tertiary">This run left no files.</p>} />
       {run && !isActive(run) && <Feedback runId={runId} />}

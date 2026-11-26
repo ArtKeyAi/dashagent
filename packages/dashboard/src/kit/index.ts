@@ -24,6 +24,7 @@ export { MessageThread } from './blocks/message-thread';
 export { NewTask } from './blocks/new-task';
 export { formatValue, RecordHistory, RecordTable } from './blocks/records';
 export { RunButton } from './blocks/run-button';
+export { RunFacts } from './blocks/run-facts';
 export { currentRun, DecidedGate, Stages } from './blocks/stages';
 export { ScriptButton, Started, TaskButton } from './blocks/task-button';
 export { WorkflowButton } from './blocks/workflow-button';

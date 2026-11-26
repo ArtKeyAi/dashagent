@@ -159,6 +159,8 @@ const [error, setError] = useState<string | null>(null);
 - `NewTask agents? maxTurns?`: an instruction, the pipeline's subagents as checkboxes (`agents` ticked to start with), a
   turn limit and Start task (Ctrl+Enter); the task's messages show under it once it starts.
 - `MessageThread runId`: a task's or free workflow's messages (from → to, when, folded when long). Live.
+- `RunFacts runId`: what a run was and did: its workflow or task, who started it, the subagents and turns, its cost
+  (a task's includes the orchestrator's) and the gated actions that ran. Put it beside `Stages` in a History page.
 
 **Layout:** `Page`, `Section`, `Stack direction? gap?`, `Grid columns={1|2|3|4|'main-aside'|'aside-main'}`,
 `Metrics` with `Metric label value hint? trend?`, `Table`, `Markdown basePath?`, `ErrorBoundary`.

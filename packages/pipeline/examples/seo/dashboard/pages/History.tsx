@@ -1,4 +1,4 @@
-import { Feedback, Grid, History, MessageThread, Page, Section, useRun } from '@dashagent/dashboard';
+import { Feedback, Grid, History, MessageThread, Page, RunFacts, Section, useRun } from '@dashagent/dashboard';
 import { useState } from 'react';
 
 /** Every run, task and script, with its result, cost and feedback; a task's messages beside it. */
@@ -11,6 +11,9 @@ export function HistoryPage() {
         <History onSelect={(chosen) => setSelected(chosen.id)} selectedId={selected} />
         {run ? (
           <div className="flex min-w-0 flex-col gap-8">
+            <Section title="This run">
+              <RunFacts runId={run.id} />
+            </Section>
             <Section title="Feedback">
               <Feedback runId={run.id} />
             </Section>
