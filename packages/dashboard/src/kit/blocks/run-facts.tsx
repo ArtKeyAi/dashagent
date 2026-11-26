@@ -1,10 +1,19 @@
-import type { RunId } from '@dashagent/types';
+import type { RunId, RunInfo } from '@dashagent/types';
 import { formatAgo, formatCount, Skeleton } from '@dashagent/ui';
 import { usePipeline, useRun } from '../../react/hooks';
 import { stepTitle } from '../../react/live';
 import { gateKindLabel, startedByLabels, usageParts } from '../format';
 
 const approvedIn = { host: 'approved in the app', chat: 'approved in the chat', dashboard: 'approved from the dashboard' } as const;
+
+/** What a gate held, from its id: a subagent's name, "the <name> script" or a step's title. */
+function gateTarget(run: RunInfo, gateId: string): string {
+  const [kind, ...rest] = gateId.replace(/#\d+$/, '').split(':');
+  const name = rest.join(':');
+  if (kind === 'agent' && name) return name;
+  if (kind === 'script' && name) return `the ${name} script`;
+  return stepTitle(run, gateId);
+}
 
 /**
  * What a run was and what it did, in a few lines (M5b): its workflow or task, who started it, the subagents it used and
@@ -28,7 +37,7 @@ export function RunFacts({ runId }: { runId: RunId }) {
   }
   for (const gate of run.gates) {
     if (gate.state !== 'rejected') continue;
-    const what = [gate.spec.kind === 'approval' ? null : gateKindLabel(gate.spec.kind), gate.spec.label ?? stepTitle(run, gate.stepId)].filter(Boolean).join(': ');
+    const what = [gate.spec.kind === 'approval' ? null : gateKindLabel(gate.spec.kind), gate.spec.label ?? gateTarget(run, gate.stepId)].filter(Boolean).join(': ');
     rows.push(['Rejected', `${what}${gate.byDashboard ? ', from the dashboard' : ''}${gate.comment ? ` · “${gate.comment}”` : ''}`]);
   }
   return (
