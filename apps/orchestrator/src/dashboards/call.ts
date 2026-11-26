@@ -62,8 +62,8 @@ export interface CallDeps {
   decide: DecideGate;
   /** The key values to scrub from what goes back to the frame. */
   secrets(pipelineId: string): Promise<Secrets>;
-  /** A file the dashboard wrote or deleted: its frame lists files again. */
-  filesChanged(pipelineId: string): void;
+  /** A file the dashboard wrote or deleted (its path in the folder): its frame lists files again. */
+  filesChanged(pipelineId: string, path: string): void;
 }
 
 type Request = { pipelineId: string; method: string; params: unknown };
@@ -176,12 +176,12 @@ async function run(deps: CallDeps, detail: PipelineDetail, scripts: string[], fa
       return forDashboard(checked.params.path, () => readText(folder, checked.params.path, checked.params.maxBytes));
     case 'files.write': {
       const file = await forDashboard(checked.params.path, () => writeText(folder, checked.params.path, checked.params.text));
-      deps.filesChanged(pipelineId);
+      deps.filesChanged(pipelineId, file.path);
       return file;
     }
     case 'files.delete':
       await forDashboard(checked.params.path, () => deleteFile(folder, checked.params.path));
-      deps.filesChanged(pipelineId);
+      deps.filesChanged(pipelineId, checked.params.path);
       return {};
     case 'net.fetch': {
       // Only the named keys that aren't reserved are read at all (checkCall refused the reserved ones already).

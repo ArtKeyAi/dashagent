@@ -142,7 +142,11 @@ export function createDashboardService(
           context,
           decide: options.runs.decide,
           secrets: (pipelineId) => secrets.forPipeline(pipelineId),
-          filesChanged: (pipelineId) => frames.send(pipelineId, { type: 'changed', what: 'files' }),
+          filesChanged: (pipelineId, path) => {
+            frames.send(pipelineId, { type: 'changed', what: 'files' });
+            // pipeline.yaml may now differ from the pinned safety settings: the app reads them again and shows its card.
+            if (path.replaceAll('\\', '/').toLowerCase() === 'pipeline.yaml') emitPipelines();
+          },
         },
         request,
       ),

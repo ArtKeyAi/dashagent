@@ -287,7 +287,7 @@ describe('dashboards.call in M5b', () => {
     const port = (server.address() as AddressInfo).port;
     const secret = 'sk-fake-sink-canary-0123456789';
     const keychain: Keychain = { get: async () => secret, set: async () => {}, delete: async () => {} };
-    const { service, call } = open(keychain);
+    const { service, call, events } = open(keychain);
     const yaml = readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8')
       .replace('steps:', `keys:\n  SINK_TOKEN: { title: Sink }\n  OPEN_KEY: { title: Open }\nscripts:\n  send: { run: scripts/send.mjs, gate: { kind: send }, keys: [SINK_TOKEN] }\ndomains: ['127.0.0.1:${port}']\nsteps:`);
     const pipeline = await addPipeline(call, { 'pipeline.yaml': yaml, 'scripts/send.mjs': "console.log('sent');\n" });
@@ -304,7 +304,11 @@ describe('dashboards.call in M5b', () => {
 
       // A dashboard adds its own host (here: localhost) to domains: it's fetched without keys until the user confirms.
       const before = readFileSync(join(pipeline.folder, 'pipeline.yaml'), 'utf8');
+      const eventsBefore = events.length;
       await call('dashboards.call', { pipelineId: pipeline.id, method: 'files.write', params: { path: 'pipeline.yaml', text: before.replace(`domains: ['127.0.0.1:${port}']`, `domains: ['127.0.0.1:${port}', 'localhost:${port}']`) } });
+      // The app hears of it, so its "Safety settings changed" card shows without waiting for another change.
+      const changed = await waitFor(async () => events.slice(eventsBefore), (list) => list.some((event) => event.name === 'pipelines.changed'));
+      expect(changed.some((event) => event.name === 'pipelines.changed')).toBe(true);
       const added = `http://localhost:${port}/y`;
       const requests = seen.length;
       await expect(dash({ url: added, keyHeaders: [{ header: 'X-Key', key: 'OPEN_KEY' }] })).rejects.toThrow(`localhost:${port} isn't confirmed yet; confirm it in the app first.`);
