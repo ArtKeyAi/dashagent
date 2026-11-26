@@ -79,7 +79,7 @@ const MessageAgentArgs = z.object({
 
 export interface MessageAgentDeps {
   agents: string[];
-  /** Reserves a turn and starts it. Called synchronously when no turn of that agent is going. */
+  /** Starts a turn, after the subagent's gate. Called synchronously when no turn of that agent is going. */
   start(agent: string, message: string): Promise<TurnReport>;
   waitMs: number;
 }
@@ -143,28 +143,23 @@ export async function driveOrchestrator(
     const target = `agent:${agent}`;
     const effective = await effectiveFor(kit.dataDir, record.pipelineId, pipeline);
     const refusal = ownerRefusal(effective, agent);
-    if (refusal) {
-      turns.used = Math.max(0, turns.used - 1);
-      kit.changed(record);
-      return { status: 'refused', agent, message: refusal };
-    }
+    if (refusal) return { status: 'refused', agent, message: refusal };
     const gate = effective.gate(target);
     // A gated subagent asks once per run, before its first turn, whoever messages it and in whatever order.
     const pass = await passGate(kit, record, state, target, gate);
     if (pass === 'rejected' || pass === 'stopped') {
-      turns.used = Math.max(0, turns.used - 1);
-      kit.changed(record);
       return pass === 'rejected'
         ? { status: 'rejected', agent, message: `The user rejected ${agent} for this run. Don't use it, and don't do its work another way.` }
         : { status: 'stopped', agent, message: 'The run was stopped.' };
     }
+    const file = pipeline.agents.find((candidate) => candidate.name === agent);
+    if (!file) return { status: 'failed', agent, stepId: '', reply: '', error: `There is no agents/${agent}.md.` };
+    // A turn counts when it starts, not while its call waits at a gate. No await from the check to the count, so turns
+    // starting side by side can't go past the limit.
+    if (turns.used >= turns.limit) return { status: 'limit', agent, message: TURN_LIMIT };
+    turns.used += 1;
     noteAction(kit, record, { gateId: target, target, spec: gate, pass });
 
-    const file = pipeline.agents.find((candidate) => candidate.name === agent);
-    if (!file) {
-      turns.used = Math.max(0, turns.used - 1);
-      return { status: 'failed', agent, stepId: '', reply: '', error: `There is no agents/${agent}.md.` };
-    }
     const stepId = nextStepId(record, agent);
     const thread = threadOf(agent);
     record.plan.push({ id: stepId, agent });
@@ -202,10 +197,8 @@ export async function driveOrchestrator(
     messageAgentTool({
       agents: spec.agents,
       start(agent, message) {
-        // Reserved before anything waits, so side-by-side calls can't go past the limit.
+        // Checked again when the turn starts (`subagentTurn`), which is when it counts.
         if (turns.used >= turns.limit) return Promise.resolve({ status: 'limit', agent, message: TURN_LIMIT });
-        turns.used += 1;
-        kit.changed(record);
         const turn = subagentTurn(agent, message).catch((error: unknown): TurnReport => ({ status: 'failed', agent, stepId: '', reply: '', error: (error as Error).message }));
         return trackCall(state, turn);
       },

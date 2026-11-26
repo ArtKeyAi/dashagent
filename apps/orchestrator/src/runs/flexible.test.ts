@@ -464,6 +464,26 @@ describe('the orchestrator', () => {
     await service.closeAll();
   }, 60_000);
 
+  it('counts a turn when it starts: a call waiting at a gate uses none, and a rejected one never does', async () => {
+    const replies: unknown[] = [];
+    const script: Script = {
+      sessions: [],
+      orchestrator: async (call) => {
+        replies.push(...(await Promise.all([call('message_agent', { agent: 'publisher', message: 'Publish it.' }), call('message_agent', { agent: 'writer', message: 'Draft.' })])));
+      },
+    };
+    const { service, call, until, pipeline, pending } = await open(script);
+    const run = await call<RunInfo>('runs.task', { pipelineId: pipeline.id, title: 'One turn', prompt: 'Draft and publish.', agents: ['writer', 'publisher'], maxTurns: 1 });
+    const waiting = await until(run.id, (item) => pending('publish')(item) && item.steps.some((step) => step.id === 'writer' && step.status === 'done'), 'the writer done beside the gate');
+    expect(waiting.turns).toEqual({ used: 1, limit: 1 });
+    await call('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'reject' });
+    const done = await until(run.id, (item) => item.status === 'completed', 'completed');
+    expect(replies).toMatchObject([{ status: 'rejected', agent: 'publisher' }, { status: 'ok', agent: 'writer' }]);
+    expect(done.turns).toEqual({ used: 1, limit: 1 });
+    expect(sessionsOf(script, 'publisher')).toHaveLength(0);
+    await service.closeAll();
+  }, 60_000);
+
   it('stops an Antigravity turn that starts its own subagent', async () => {
     const replies: unknown[] = [];
     const script: Script = {
