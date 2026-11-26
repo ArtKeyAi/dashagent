@@ -24,6 +24,7 @@ import { checkpointsOf, detectionOf, problemText, runIsActive, type Live, type R
 import { createLocks } from './locks';
 import { launch } from './loop';
 import { scriptCommand, scriptEnv, scriptFile } from './script';
+import { learningWaits } from './learning-wait';
 import { createRunView } from './view';
 
 export { problemText } from './kit';
@@ -77,6 +78,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
   const undoing = new Set<string>();
   const view = createRunView({ context, entry, history, live });
   const { info } = view;
+  const waitForLearning = learningWaits(context);
 
   const changed = (record: RunRecord, stateChange = false) => {
     saveRun(dataDir, record);
@@ -202,7 +204,10 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     const link = checkLink(pipeline, params.record);
     if (workflowId === DEFAULT_WORKFLOW) {
       const runner = item.settings.runner ?? defaultRunner(pipeline);
-      if (runner === 'steps' && pipeline.steps.length === 0) throw new Error('This pipeline has no steps. Run it with a coordinator.');
+      if (runner === 'steps' && pipeline.steps.length === 0) {
+        throw new Error(pipeline.allSteps.length > 0 ? 'Every step is turned off. Turn one on to run it.' : 'This pipeline has no steps. Run it with a coordinator.');
+      }
+      await waitForLearning(item.id);
       const checked = checkInputs(pipeline.inputs, params.inputs);
       if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
       const agentId = await pickAgent(item);
@@ -212,6 +217,8 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     }
     const checked = checkInputs(workflow.inputs, params.inputs);
     if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
+    if (workflow.kind === 'steps' && workflow.steps.length === 0) throw new Error(`Every step of ${workflow.title} is turned off. Turn one on to run it.`);
+    await waitForLearning(item.id);
     const agentId = await pickAgent(item);
     const free = workflow.kind === 'free';
     const record = begin(
@@ -258,6 +265,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     for (const agent of agents ?? []) {
       if (!pipeline.agents.some((file) => file.name === agent)) throw new Error(`There is no agents/${agent}.md.`);
     }
+    await waitForLearning(item.id);
     const agentId = await pickAgent(item);
     const maxTurns = params.maxTurns ?? DEFAULT_MAX_TURNS;
     const record = begin(
@@ -369,13 +377,22 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     if (!state || !open) throw new Error('That request is no longer open.');
     await open.answer(reply);
     state.requests = state.requests.filter((entry) => entry !== open);
-    view.emitRun(record);
+    // M6: a reason given on a step's card is kept, so the learning loop can turn it into a rule.
+    if (reply.type === 'permission' && reply.message?.trim()) {
+      const kept = { requestId, stepId: open.request.stepId, decision: reply.decision, message: reply.message.trim(), at: now() };
+      record.answers = [...(record.answers ?? []), kept];
+      changed(record);
+    } else {
+      view.emitRun(record);
+    }
     return {};
   }
 
-  async function feedback({ runId, verdict, comment }: { runId: string; verdict: FeedbackVerdict; comment: string | null }) {
+  async function feedback({ runId, verdict, comment }: { runId: string; verdict: FeedbackVerdict; comment: string | null }, origin: CallOrigin = HOST_ORIGIN) {
     const record = history.findRun(runId);
-    record.feedback = [...record.feedback, { verdict, comment: comment?.trim() || null, at: now() }];
+    // M6: where it was given (the learning loop counts every source; a schedule never gives feedback).
+    const by = origin.by === 'dashboard' || origin.fromDashboard ? 'dashboard' : origin.by === 'chat' ? 'chat' : 'host';
+    record.feedback = [...record.feedback, { verdict, comment: comment?.trim() || null, at: now(), by }];
     changed(record);
     return info(record);
   }
