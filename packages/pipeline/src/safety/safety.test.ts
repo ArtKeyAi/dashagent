@@ -1,8 +1,8 @@
 import type { AgentPolicy, GateSpec, PipelineDeclares, PipelineMcpServer } from '@dashagent/types';
 import { describe, expect, it } from 'vitest';
-import type { AgentFile, Pipeline, PipelineScript, PipelineStep, Workflow } from '../load';
+import type { AgentFile, DeclaredStep, Pipeline, PipelineScript, Workflow } from '../load';
 import { gateFor, gateHolds, mergeGates, targetKey } from './gates';
-import { effectiveSafety, reservedServerFiles, safetyChanges, safetySettings } from './pinned';
+import { effectiveSafety, fingerprintOf, reservedServerFiles, safetyChanges, safetySettings } from './pinned';
 import { reservations, withheldFor } from './reserve';
 
 const gate = (kind: GateSpec['kind'], label: string | null = null, amount?: number): GateSpec => ({
@@ -11,7 +11,7 @@ const gate = (kind: GateSpec['kind'], label: string | null = null, amount?: numb
   cost: amount === undefined ? null : { amount, currency: 'USD', per: null },
 });
 
-const step = (id: string, extra: Partial<PipelineStep> = {}): PipelineStep => ({
+const step = (id: string, extra: Partial<DeclaredStep> = {}): DeclaredStep => ({
   id,
   agent: id,
   script: null,
@@ -20,16 +20,18 @@ const step = (id: string, extra: Partial<PipelineStep> = {}): PipelineStep => ({
   outputs: [],
   locks: [],
   spec: '{}',
+  enabled: true,
   ...extra,
 });
 
-const workflow = (id: string, steps: PipelineStep[]): Workflow => ({
+const workflow = (id: string, steps: DeclaredStep[]): Workflow => ({
   id,
   title: id,
   description: null,
   kind: 'steps',
   inputs: [],
-  steps,
+  steps: steps.filter((item) => item.enabled),
+  allSteps: steps,
   instructions: null,
   agents: [],
   tier: null,
@@ -51,7 +53,7 @@ const script = (name: string, extra: Partial<PipelineScript> = {}): PipelineScri
   ...extra,
 });
 
-function pipelineOf(parts: { steps?: PipelineStep[]; workflows?: Workflow[]; policies?: AgentPolicy[]; scripts?: PipelineScript[]; domains?: string[]; servers?: PipelineMcpServer[] }): Pipeline {
+function pipelineOf(parts: { steps?: DeclaredStep[]; workflows?: Workflow[]; policies?: AgentPolicy[]; scripts?: PipelineScript[]; domains?: string[]; servers?: PipelineMcpServer[] }): Pipeline {
   const steps = parts.steps ?? [];
   return {
     folder: '.',
@@ -61,7 +63,8 @@ function pipelineOf(parts: { steps?: PipelineStep[]; workflows?: Workflow[]; pol
     declaredRunner: null,
     coordinator: null,
     inputs: [],
-    steps,
+    steps: steps.filter((item) => item.enabled),
+    allSteps: steps,
     agents: ['writer', 'editor', 'publisher', 'outreach'].map(agentFile),
     rules: null,
     version: null,
@@ -117,6 +120,32 @@ describe('gateFor: gates follow subagents and scripts, not positions', () => {
       true,
       false,
     ]);
+  });
+});
+
+describe('turned off steps (M6)', () => {
+  const notify = (enabled: boolean) => step('notify', { agent: 'notify', script: { ref: 'bin/notify.mjs', args: [] }, gate: gate('send', 'Notify'), enabled });
+  const withSteps = (enabled: boolean) =>
+    pipelineOf({
+      steps: [step('writer'), step('publisher', { gate: gate('publish', 'Publish', 0.1), enabled })],
+      workflows: [workflow('pitch', [step('outreach'), notify(enabled)])],
+    });
+  const on = withSteps(true);
+  const off = withSteps(false);
+
+  it.each([
+    ['a gated agent step', { kind: 'agent', name: 'publisher' }, gate('publish', 'Publish', 0.1)],
+    ['an undeclared gated script step, by path', { kind: 'script', ref: 'bin/notify.mjs' }, gate('send', 'Notify')],
+  ] as const)('still gate: %s', (_name, target, expected) => {
+    expect(off.steps.map((item) => item.id)).toEqual(['writer']);
+    expect(gateFor(on, target)).toEqual(expected);
+    expect(gateFor(off, target)).toEqual(expected);
+  });
+
+  it('leave the safety settings and their fingerprint unchanged', () => {
+    const hashes = { 'bin/notify.mjs': 'v1' };
+    expect(safetySettings(off, hashes).scriptHashes).toEqual({ 'bin/notify.mjs': 'v1' });
+    expect(fingerprintOf(safetySettings(off, hashes))).toBe(fingerprintOf(safetySettings(on, hashes)));
   });
 });
 

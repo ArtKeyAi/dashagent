@@ -220,7 +220,7 @@ describe('Create', () => {
     expect(await call('pipelines.parameters', { pipelineId: pipeline.id })).toMatchObject({ fields: [{ id: 'tone' }], values: { tone: 'Calm' } });
     expect(await call<DashboardInfo>('dashboards.get', { pipelineId: pipeline.id })).toMatchObject({ status: 'ready', problems: [] });
     const [change] = await call<PipelineChange[]>('pipelines.changes', { pipelineId: pipeline.id });
-    expect(change).toMatchObject({ kind: 'create', summary: 'Tailored the dashboard with a Topics page', canUndo: true, agentId: 'claude', tier: 'standard' });
+    expect(change).toMatchObject({ kind: 'create', by: 'you', summary: 'Tailored the dashboard with a Topics page', canUndo: true, agentId: 'claude', tier: 'standard' });
     expect(change?.files.map((file) => file.path)).toEqual(
       expect.arrayContaining(['AGENTS.md', 'dashboard/App.tsx', 'dashboard/pages/Topics.tsx', 'pipeline.yaml', 'preferences.md', 'rules.md']),
     );
@@ -502,7 +502,7 @@ describe('changes and parameter saves', () => {
     expect(readFileSync(join(pipeline.folder, 'preferences.md'), 'utf8')).toBe('---\ntone: Bold\n---\nBe bold.\n');
     expect(readFileSync(join(pipeline.folder, 'AGENTS.md'), 'utf8')).toContain('Write boldly.');
     expect(await call('pipelines.changes', { pipelineId: pipeline.id })).toMatchObject([
-      { kind: 'parameters', summary: 'Made the notes bold', request: 'Tone: Calm → Bold', files: [{ path: 'AGENTS.md' }, { path: 'preferences.md' }] },
+      { kind: 'parameters', by: 'dashboard', summary: 'Made the notes bold', request: 'Tone: Calm → Bold', files: [{ path: 'AGENTS.md' }, { path: 'preferences.md' }] },
     ]);
 
     await call('pipelines.undoChange', { pipelineId: pipeline.id });

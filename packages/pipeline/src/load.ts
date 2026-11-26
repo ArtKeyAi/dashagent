@@ -18,7 +18,7 @@ import {
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml';
 import type { ZodError } from 'zod';
 import { readDeclares } from './declares';
-import { AgentFrontmatter, frontmatterTier, Manifest, type ManifestStep } from './manifest';
+import { AgentFrontmatter, frontmatterTier, Manifest, OUTCOMES_COLLECTION, type ManifestStep } from './manifest';
 import { checkReservations } from './safety/reserve';
 
 /** Reads a pipeline folder into one validated value (M3 "The pipeline format"). */
@@ -50,9 +50,12 @@ export interface PipelineStep {
   gate: GateSpec | null;
   outputs: string[];
   locks: string[];
-  /** The step's entry in `pipeline.yaml`, as JSON, for step versions. */
+  /** The step's entry in `pipeline.yaml`, as JSON, for step versions. `enabled` is left out: turning a step off and on doesn't change it. */
   spec: string;
 }
+
+/** M6: a step as declared, on or off (`enabled: false`). Off steps don't run, but their gates count. */
+export type DeclaredStep = PipelineStep & { enabled: boolean };
 
 export interface Pipeline {
   folder: string;
@@ -63,7 +66,10 @@ export interface Pipeline {
   /** The coordinating agent's name, or null when `AGENTS.md` coordinates. */
   coordinator: string | null;
   inputs: InputField[];
+  /** The top-level steps that run: those not turned off. */
   steps: PipelineStep[];
+  /** M6: every top-level step in file order, turned off ones included (for gates, safety and the editor). */
+  allSteps: DeclaredStep[];
   agents: AgentFile[];
   /** `AGENTS.md`, when the folder has one. */
   rules: string | null;
@@ -87,7 +93,10 @@ export interface Workflow {
   description: string | null;
   kind: WorkflowKind;
   inputs: InputField[];
+  /** The steps that run: those not turned off. */
   steps: PipelineStep[];
+  /** M6: every step in file order, turned off ones included. Empty for a free workflow. */
+  allSteps: DeclaredStep[];
   /** A free workflow's instructions. Null for the default free workflow, which follows the coordinator or `AGENTS.md`. */
   instructions: string | null;
   /** A free workflow's subagents. */
@@ -126,9 +135,12 @@ const REQUEST_INPUT: InputField = {
   options: [],
 };
 
-/** The runner a pipeline uses unless the user picks one: its own choice, else steps when it lists any. */
-export function defaultRunner(pipeline: Pick<Pipeline, 'declaredRunner' | 'steps'>): RunnerKind {
-  return pipeline.declaredRunner ?? (pipeline.steps.length > 0 ? 'steps' : 'coordinator');
+/**
+ * The runner a pipeline uses unless the user picks one: its own choice, else steps when it lists any. Turned off
+ * steps count, so switching steps off never flips a pipeline to its coordinator.
+ */
+export function defaultRunner(pipeline: Pick<Pipeline, 'declaredRunner' | 'allSteps'>): RunnerKind {
+  return pipeline.declaredRunner ?? (pipeline.allSteps.length > 0 ? 'steps' : 'coordinator');
 }
 
 export async function loadPipeline(folder: string): Promise<LoadResult> {
@@ -161,6 +173,7 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
         coordinator: null,
         inputs: [REQUEST_INPUT],
         steps: [],
+        allSteps: [],
         agents,
         rules,
         version: null,
@@ -181,7 +194,9 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
   const scripts = await loadScripts(folder, manifest, lineOf, problems);
   const scriptNames = new Set(scripts.map((script) => script.name));
   const stepContext: StepContext = { folder, agents, known, scriptNames, lineOf, problems };
-  const steps = parseSteps(manifest.steps ?? [], ['steps'], stepContext);
+  // Turned off steps count as declared here, so switching the last one off never fails the load or changes the runner.
+  const allSteps = parseSteps(manifest.steps ?? [], ['steps'], stepContext);
+  const steps = enabledOf(allSteps);
 
   if (manifest.coordinator && !known.has(manifest.coordinator)) {
     problems.push({
@@ -191,23 +206,24 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
     });
   }
   const runner = manifest.runner ?? null;
-  if (runner === 'steps' && steps.length === 0) {
+  if (runner === 'steps' && allSteps.length === 0) {
     problems.push({ file: MANIFEST_FILE, line: lineOf(['runner']), message: 'The steps runner needs at least one step.' });
   }
-  if (steps.length === 0 && !manifest.coordinator && rules === null) {
+  if (allSteps.length === 0 && !manifest.coordinator && rules === null) {
     problems.push({
       file: MANIFEST_FILE,
       line: null,
       message: `Nothing to run: list steps, name a coordinator, or add ${RULES_FILE}.`,
     });
   }
-  const declares = await readDeclares(folder, { manifest, lineOf }, steps.map((step) => step.id), problems);
+  const declares = await readDeclares(folder, { manifest, lineOf }, allSteps.map((step) => step.id), problems);
   const agentPolicies = parsePolicies(manifest, known, declares, lineOf, problems);
   const collections = parseCollections(manifest, lineOf, problems);
+  const outcomes = toFields(manifest.outcomes);
   const inputs = toFields(manifest.inputs);
-  const defaultInputs = inputs.length > 0 || steps.length > 0 ? inputs : [REQUEST_INPUT];
+  const defaultInputs = inputs.length > 0 || allSteps.length > 0 ? inputs : [REQUEST_INPUT];
   const workflows: Workflow[] = [];
-  if (steps.length > 0) {
+  if (allSteps.length > 0) {
     workflows.push({
       id: DEFAULT_WORKFLOW,
       title: manifest.name,
@@ -215,6 +231,7 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
       kind: 'steps',
       inputs: defaultInputs,
       steps,
+      allSteps,
       instructions: null,
       agents: [],
       tier: null,
@@ -234,13 +251,15 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
       if (!known.has(agent)) problems.push({ file: MANIFEST_FILE, line: lineOf([...at, 'agents']), message: `There is no ${AGENTS_DIR}/${agent}.md.` });
     }
     const workflowInputs = toFields(workflow.inputs);
+    const declared = workflow.steps ? parseSteps(workflow.steps, [...at, 'steps'], stepContext, workflowInputs) : [];
     workflows.push({
       id,
       title: workflow.title ?? id,
       description: workflow.description ?? null,
       kind: workflow.steps ? 'steps' : 'free',
       inputs: workflowInputs,
-      steps: workflow.steps ? parseSteps(workflow.steps, [...at, 'steps'], stepContext, workflowInputs) : [],
+      steps: enabledOf(declared),
+      allSteps: declared,
       instructions: workflow.instructions ?? null,
       agents: workflow.agents ?? agents.map((agent) => agent.name),
       tier: workflow.tier ?? null,
@@ -259,15 +278,17 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
     coordinator: manifest.coordinator ?? null,
     inputs: defaultInputs,
     steps,
+    allSteps,
     agents,
     rules,
     version: manifest.version ?? null,
-    // The M5b lists appear only when declared, so older pipelines' declares stay exactly as they were.
+    // The M5b and M6 lists appear only when declared, so older pipelines' declares stay exactly as they were.
     declares: {
       ...declares,
       ...(scripts.length > 0 ? { scripts: scripts.map(({ hash: _hash, args: _args, ...script }) => script) } : {}),
       ...(agentPolicies.length > 0 ? { agentPolicies } : {}),
       ...(collections.length > 0 ? { collections } : {}),
+      ...(outcomes.length > 0 ? { outcomes } : {}),
     },
     workflows,
     agentPolicies,
@@ -290,6 +311,7 @@ function defaultFreeWorkflow(name: string, description: string | null, agents: A
     kind: 'free',
     inputs,
     steps: [],
+    allSteps: [],
     instructions: null,
     agents: agents.filter((agent) => agent.name !== coordinator).map((agent) => agent.name),
     tier: null,
@@ -311,10 +333,16 @@ interface StepContext {
 
 const INPUT_REFERENCE = /\{\{\s*inputs\.([A-Za-z][A-Za-z0-9_]*)\s*\}\}/g;
 
-/** A list of steps (the top-level one, or a workflow's), checked against the agents and scripts. */
-function parseSteps(entries: ManifestStep[], at: Array<string | number>, context: StepContext, inputs?: InputField[]): PipelineStep[] {
+/** The steps that run: those not turned off (the same objects, so they compare equal). */
+const enabledOf = (steps: DeclaredStep[]): PipelineStep[] => steps.filter((step) => step.enabled);
+
+/**
+ * A list of steps (the top-level one, or a workflow's), checked against the agents and scripts. Turned off steps are
+ * checked like the others: their ids still name result files, and their gates still count.
+ */
+function parseSteps(entries: ManifestStep[], at: Array<string | number>, context: StepContext, inputs?: InputField[]): DeclaredStep[] {
   const { known, scriptNames, lineOf, problems, agents } = context;
-  const steps: PipelineStep[] = [];
+  const steps: DeclaredStep[] = [];
   const ids = new Set<string>();
   entries.forEach((step, index) => {
     const here = [...at, index];
@@ -346,6 +374,7 @@ function parseSteps(entries: ManifestStep[], at: Array<string | number>, context
       }
     }
     const agent = step.agent ? agents.find((item) => item.name === step.agent) : undefined;
+    const { enabled, ...spec } = step;
     steps.push({
       id,
       agent: name,
@@ -354,7 +383,8 @@ function parseSteps(entries: ManifestStep[], at: Array<string | number>, context
       gate: gateOf(step.gate),
       outputs: (step.outputs ?? []).map((path) => path.replaceAll('\\', '/')),
       locks: step.locks ?? [],
-      spec: JSON.stringify(step),
+      spec: JSON.stringify(spec),
+      enabled: enabled ?? true,
     });
   });
   return steps;
@@ -419,6 +449,9 @@ function parsePolicies(manifest: Manifest, known: Set<string>, declares: Pipelin
 
 function parseCollections(manifest: Manifest, lineOf: LineOf, problems: PipelineProblem[]): DeclaredCollection[] {
   return Object.entries(manifest.collections ?? {}).map(([name, collection]) => {
+    if (name === OUTCOMES_COLLECTION) {
+      problems.push({ file: MANIFEST_FILE, line: lineOf(['collections', name]), message: `"${name}" is reserved for run outcomes. Give this collection another name.` });
+    }
     if (collection.key && !collection.fields[collection.key]) {
       problems.push({ file: MANIFEST_FILE, line: lineOf(['collections', name, 'key']), message: `The key "${collection.key}" isn't one of the fields.` });
     }

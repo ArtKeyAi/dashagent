@@ -1,18 +1,21 @@
-import type { EditJob, PipelineChange, PipelineDetail } from '@dashagent/types';
-import type { ServiceContext } from '../context';
+import type { ChangeAuthor, EditJob, PipelineChange, PipelineDetail } from '@dashagent/types';
+import { listChanges, recordChange, undoChange, type NewChange } from '../changes';
+import type { CallOrigin, ServiceContext } from '../context';
 import type { DecideGate } from '../runs';
 import type { HandlerGroup } from '../handlers';
 import { openCheckpoints, type Checkpoints } from '../pipelines/checkpoints';
 import { createBuilds, type Builds, type Compiler } from './build';
 import { dashboardCall } from './call';
-import { createChanges, type NewChange } from './changes';
 import { createEdits } from './edits';
 import { createFrames } from './events';
 import { existingPath } from './files';
 import { readParameters } from './parameters';
 import { createSecrets } from './secrets';
 
-/** Dashboards, parameters, changes (M5 task 5) and the edit jobs that make changes (task 6, `edits/`). */
+/**
+ * Dashboards, parameters, the changes API (M5 task 5; the history itself is `../changes`) and the edit jobs that make
+ * changes (task 6, `edits/`).
+ */
 
 export type DashboardMethods =
   | 'pipelines.create'
@@ -42,6 +45,11 @@ export interface DashboardInternals {
   editing: Set<string>;
 }
 
+/** Who an edit job's change is by: you in the app, the chat, or a dashboard (its parameter form is your typing there). */
+export function authorOf(origin: CallOrigin | undefined): ChangeAuthor {
+  return origin?.by === 'chat' ? 'chat' : origin?.by === 'dashboard' ? 'dashboard' : 'you';
+}
+
 export interface DashboardServiceOptions {
   /** From the runs (wired in `service.ts`). */
   runs: { decide: DecideGate };
@@ -54,7 +62,6 @@ export function createDashboardService(
   options: DashboardServiceOptions,
 ): HandlerGroup<DashboardMethods> & { closeAll(): Promise<void> } {
   const { dataDir } = context;
-  const changes = createChanges({ dataDir });
   const jobs = new Map<string, EditJob>();
   const builds = createBuilds({
     dataDir,
@@ -93,7 +100,7 @@ export function createDashboardService(
     },
     async recordChange(pipelineId, change) {
       const { folder } = await detail(pipelineId);
-      const recorded = await changes.record(pipelineId, change, await internals.checkpoints(pipelineId));
+      const recorded = await recordChange(context, pipelineId, change, await internals.checkpoints(pipelineId));
       changed(pipelineId, folder);
       return recorded;
     },
@@ -115,9 +122,11 @@ export function createDashboardService(
   });
 
   return {
-    'pipelines.create': ({ pipelineId, agentId, tier }) => edits.start('create', { pipelineId, agentId, tier }),
-    'dashboards.change': ({ pipelineId, request, agentId, tier }) => edits.start('dashboard', { pipelineId, request, agentId, tier }),
-    'pipelines.setParameters': ({ pipelineId, values, agentId, tier }) => edits.start('parameters', { pipelineId, values, agentId, tier }),
+    'pipelines.create': ({ pipelineId, agentId, tier }, origin?: CallOrigin) => edits.start('create', { pipelineId, agentId, tier, by: authorOf(origin) }),
+    'dashboards.change': ({ pipelineId, request, agentId, tier }, origin?: CallOrigin) =>
+      edits.start('dashboard', { pipelineId, request, agentId, tier, by: authorOf(origin) }),
+    'pipelines.setParameters': ({ pipelineId, values, agentId, tier }, origin?: CallOrigin) =>
+      edits.start('parameters', { pipelineId, values, agentId, tier, by: authorOf(origin) }),
     async 'dashboards.stop'({ pipelineId }) {
       await edits.stop(pipelineId);
       return {};
@@ -156,12 +165,12 @@ export function createDashboardService(
     },
     async 'pipelines.changes'({ pipelineId }) {
       await detail(pipelineId);
-      return changes.list(pipelineId);
+      return listChanges(dataDir, pipelineId);
     },
-    async 'pipelines.undoChange'({ pipelineId }) {
+    async 'pipelines.undoChange'({ pipelineId, changeId }) {
       if (internals.editing.has(pipelineId)) throw new Error('An edit is still being made to this pipeline. Wait for it to finish, or stop it.');
       const { folder } = await detail(pipelineId);
-      const undone = await changes.undo(pipelineId, await internals.checkpoints(pipelineId));
+      const undone = await undoChange(context, pipelineId, await internals.checkpoints(pipelineId), changeId);
       changed(pipelineId, folder);
       return undone;
     },

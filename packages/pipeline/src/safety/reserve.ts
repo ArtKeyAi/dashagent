@@ -14,7 +14,7 @@ export interface Reservations {
   servers: Map<string, string>;
 }
 
-type ReservePipeline = Pick<Pipeline, 'steps' | 'workflows' | 'agentPolicies' | 'scripts' | 'declares'>;
+type ReservePipeline = Pick<Pipeline, 'allSteps' | 'workflows' | 'agentPolicies' | 'scripts' | 'declares'>;
 
 export function reservations(pipeline: ReservePipeline): Reservations {
   const keys = new Map<string, string>();

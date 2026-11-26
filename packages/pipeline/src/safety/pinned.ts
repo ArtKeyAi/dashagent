@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { GateSpec, PipelineMcpServer, SafetyChange } from '@dashagent/types';
 import type { Pipeline } from '../load';
-import { gateFor, mergeGates, targetKey, type GateTarget } from './gates';
+import { everyStep, gateFor, mergeGates, targetKey, type GateTarget } from './gates';
 import { reservations } from './reserve';
 
 /**
@@ -42,7 +42,7 @@ export interface PinnedServer {
   files: Record<string, string | null>;
 }
 
-type SafetyPipeline = Pick<Pipeline, 'steps' | 'workflows' | 'agentPolicies' | 'scripts' | 'declares' | 'agents'>;
+type SafetyPipeline = Pick<Pipeline, 'allSteps' | 'workflows' | 'agentPolicies' | 'scripts' | 'declares' | 'agents'>;
 
 const PLUGIN_ROOT_REF = '${CLAUDE_PLUGIN_ROOT}';
 
@@ -87,24 +87,20 @@ function serverEntry(server: PipelineMcpServer): string {
   );
 }
 
-/** Every subagent and script that could run. */
+/** Every subagent and script that could run, turned off steps included (M6): turning one off changes no setting. */
 function targets(pipeline: SafetyPipeline): GateTarget[] {
   const list: GateTarget[] = pipeline.agents.map((agent) => ({ kind: 'agent', name: agent.name }));
   for (const script of pipeline.scripts) list.push({ kind: 'script', ref: script.name });
-  for (const workflow of pipeline.workflows) {
-    for (const step of workflow.steps) if (step.script) list.push({ kind: 'script', ref: step.script.ref });
-  }
+  for (const step of everyStep(pipeline)) if (step.script) list.push({ kind: 'script', ref: step.script.ref });
   return list;
 }
 
 /** Gated script paths that aren't declared under `scripts:`: the caller hashes them (declared scripts carry their hash). */
 export function undeclaredGatedScripts(pipeline: SafetyPipeline): string[] {
   const paths = new Set<string>();
-  for (const workflow of pipeline.workflows) {
-    for (const step of workflow.steps) {
-      if (step.script && step.gate && !pipeline.scripts.some((script) => script.name === step.script!.ref || script.path === step.script!.ref)) {
-        paths.add(step.script.ref);
-      }
+  for (const step of everyStep(pipeline)) {
+    if (step.script && step.gate && !pipeline.scripts.some((script) => script.name === step.script!.ref || script.path === step.script!.ref)) {
+      paths.add(step.script.ref);
     }
   }
   return [...paths];

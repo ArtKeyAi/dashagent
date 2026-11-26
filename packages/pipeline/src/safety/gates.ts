@@ -1,5 +1,5 @@
 import { ALWAYS_ASK_KINDS, isAlwaysAskKind, type GateKind, type GateSpec } from '@dashagent/types';
-import type { Pipeline, PipelineScript } from '../load';
+import type { Pipeline, PipelineScript, PipelineStep } from '../load';
 
 /**
  * Gates follow subagents and scripts, not positions (M5b D8). A gate declared anywhere for a subagent or script (its
@@ -40,25 +40,28 @@ export function mergeGates(gates: Array<GateSpec | null | undefined>): GateSpec 
   return { kind, label: labels.length > 0 ? labels.join('; ') : null, cost };
 }
 
-/** Every step of every workflow (the top-level steps are the default workflow's). */
-function allSteps(pipeline: Pick<Pipeline, 'steps' | 'workflows'>) {
-  const steps = [...pipeline.steps];
+/**
+ * Every declared step of every workflow, turned off ones included (M6), so switching a gated step off never loosens
+ * its gate. The top-level steps are the default workflow's.
+ */
+export function everyStep(pipeline: Pick<Pipeline, 'allSteps' | 'workflows'>): PipelineStep[] {
+  const steps: PipelineStep[] = [...pipeline.allSteps];
   for (const workflow of pipeline.workflows) {
-    for (const step of workflow.steps) if (!steps.includes(step)) steps.push(step);
+    for (const step of workflow.allSteps) if (!steps.includes(step)) steps.push(step);
   }
   return steps;
 }
 
 /** The gate that holds before this subagent or script runs, wherever it runs. */
-export function gateFor(pipeline: Pick<Pipeline, 'steps' | 'workflows' | 'agentPolicies' | 'scripts'>, target: GateTarget): GateSpec | null {
+export function gateFor(pipeline: Pick<Pipeline, 'allSteps' | 'workflows' | 'agentPolicies' | 'scripts'>, target: GateTarget): GateSpec | null {
   if (target.kind === 'agent') {
     const policy = pipeline.agentPolicies.find((item) => item.agent === target.name)?.gate;
-    const steps = allSteps(pipeline).filter((step) => !step.script && step.agent === target.name).map((step) => step.gate);
+    const steps = everyStep(pipeline).filter((step) => !step.script && step.agent === target.name).map((step) => step.gate);
     return mergeGates([policy, ...steps]);
   }
   const key = targetKey(pipeline, target);
   const declared = scriptOf(pipeline, target.ref)?.gate;
-  const steps = allSteps(pipeline)
+  const steps = everyStep(pipeline)
     .filter((step) => step.script && targetKey(pipeline, { kind: 'script', ref: step.script.ref }) === key)
     .map((step) => step.gate);
   return mergeGates([declared, ...steps]);

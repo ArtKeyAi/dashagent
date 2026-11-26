@@ -14,7 +14,7 @@ import {
   withParameterValues,
   type SafetySettings,
 } from '@dashagent/pipeline';
-import { EditJob, type AgentId, type BuildProblem, type EditKind, type InputValues, type PipelineDetail, type Tier, type Usage } from '@dashagent/types';
+import { EditJob, type AgentId, type BuildProblem, type ChangeAuthor, type EditKind, type InputValues, type PipelineDetail, type Tier, type Usage } from '@dashagent/types';
 import type { ServiceContext } from '../../context';
 import { currentSafety } from '../../pipelines/safety';
 import { shortId } from '../../pipelines/store';
@@ -77,6 +77,8 @@ interface StartParams {
   agentId?: AgentId | null;
   tier?: Tier;
   values?: InputValues;
+  /** Who asked, for the change record (M6). */
+  by: ChangeAuthor;
 }
 
 const prefixed = (problem: BuildProblem): BuildProblem => ({ ...problem, file: `pipeline/${problem.file}` });
@@ -300,7 +302,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     // Never rejects: the job's end is always recorded and sent, and a staging folder Windows still holds only logs.
     const finish = async () => {
       try {
-        await work(job, detail, { saved, values }, dir, abort.signal);
+        await work(job, detail, { saved, values, by: params.by }, dir, abort.signal);
         job.status = 'done';
       } catch (error) {
         const stopped = error instanceof EditStopped || abort.signal.aborted;
@@ -325,7 +327,13 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     return { ...job };
   }
 
-  async function work(job: EditJob, detail: PipelineDetail, { saved, values }: { saved: InputValues; values: InputValues }, dir: string, signal: AbortSignal) {
+  async function work(
+    job: EditJob,
+    detail: PipelineDetail,
+    { saved, values, by }: { saved: InputValues; values: InputValues; by: ChangeAuthor },
+    dir: string,
+    signal: AbortSignal,
+  ) {
     const say = (line: string) => {
       job.progress = [...job.progress, line].slice(-50);
       internals.jobChanged(job.pipelineId);
@@ -453,6 +461,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
         : '';
     const change = await internals.recordChange(job.pipelineId, {
       kind: job.kind,
+      by,
       summary: `${summary ?? message}${safetyNote}`,
       request: job.request,
       commit,

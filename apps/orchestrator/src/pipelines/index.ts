@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { checkInputs, defaultRunner, gateFor, loadPipeline, MANIFEST_FILE, NO_DECLARES, type LoadResult, type Pipeline, type PipelineStep } from '@dashagent/pipeline';
+import { checkInputs, defaultRunner, gateFor, loadPipeline, MANIFEST_FILE, NO_DECLARES, type DeclaredStep, type LoadResult, type Pipeline } from '@dashagent/pipeline';
 import type { AgentId, InputValues, PermissionMode, PipelineDetail, PipelineSetup, PipelineSummary, RunnerKind, StepInfo, WorkflowInfo } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
@@ -47,16 +47,32 @@ export type PipelineMethods =
 
 const samePath = (a: string, b: string) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
 
-/** A step as the app shows it. Its gate is the one that holds for its agent or script wherever it runs (M5b D8). */
-function stepInfo(pipeline: Pipeline, step: PipelineStep): StepInfo {
+/** M6: `enabled: false` on a step turned off; absent on one that runs. */
+const offFlag = (step: DeclaredStep) => (step.enabled ? {} : { enabled: false });
+
+/**
+ * A step as the app shows it, on or off (M6). Its gate is the one that holds for its agent or script wherever it runs
+ * (M5b D8).
+ */
+function stepInfo(pipeline: Pipeline, step: DeclaredStep): StepInfo {
   const target = step.script ? { kind: 'script' as const, ref: step.script.ref } : { kind: 'agent' as const, name: step.agent };
   const title = step.script
     ? (pipeline.scripts.find((script) => script.name === step.script?.ref)?.title ?? step.script.ref)
     : (pipeline.agents.find((agent) => agent.name === step.agent)?.description ?? step.agent);
-  return { id: step.id, agent: step.agent, title, tier: step.tier, gate: gateFor(pipeline, target), outputs: step.outputs, locks: step.locks, script: step.script?.ref ?? null };
+  return {
+    id: step.id,
+    agent: step.agent,
+    title,
+    tier: step.tier,
+    gate: gateFor(pipeline, target),
+    outputs: step.outputs,
+    locks: step.locks,
+    script: step.script?.ref ?? null,
+    ...offFlag(step),
+  };
 }
 
-/** The workflows (M5b), `default` first. */
+/** The workflows (M5b), `default` first, each with every step, turned off ones marked (M6). */
 function workflowInfos(pipeline: Pipeline): WorkflowInfo[] {
   return pipeline.workflows.map((workflow) => ({
     id: workflow.id,
@@ -64,7 +80,7 @@ function workflowInfos(pipeline: Pipeline): WorkflowInfo[] {
     description: workflow.description,
     kind: workflow.kind,
     inputs: workflow.inputs,
-    steps: workflow.steps.map((step) => stepInfo(pipeline, step)),
+    steps: workflow.allSteps.map((step) => stepInfo(pipeline, step)),
     agents: workflow.agents,
     maxTurns: workflow.maxTurns,
     outputs: workflow.outputs,
@@ -161,8 +177,9 @@ export function createPipelineService(
       declaredRunner: pipeline?.declaredRunner ?? null,
       coordinator: pipeline?.coordinator ?? null,
       inputs: pipeline?.inputs ?? [],
+      // Every top-level step, turned off ones marked (M6), as the default workflow lists them.
       steps:
-        pipeline?.steps.map((step) => ({
+        pipeline?.allSteps.map((step) => ({
           id: step.id,
           agent: step.agent,
           title: description(step.agent),
@@ -170,6 +187,7 @@ export function createPipelineService(
           gate: step.gate,
           outputs: step.outputs,
           locks: step.locks,
+          ...offFlag(step),
         })) ?? [],
       agents: pipeline?.agents.map((agent) => ({ name: agent.name, description: agent.description })) ?? [],
       workflows: pipeline ? workflowInfos(pipeline) : [],

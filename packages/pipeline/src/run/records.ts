@@ -5,9 +5,11 @@ import {
   GateDecider,
   GateSpec,
   InputValues,
+  OutcomeValues,
   PermissionMode,
   PipelineId,
   RunId,
+  ShortId,
   RunKind,
   RunnerKind,
   RecordLink,
@@ -75,6 +77,16 @@ export type TaskSpec = z.infer<typeof TaskSpec>;
 export const ScriptSpec = z.object({ path: z.string(), args: z.array(z.string()) });
 export type ScriptSpec = z.infer<typeof ScriptSpec>;
 
+/** M6: a step card (a permission or question) answered with a message, kept in the run record. */
+export const StepAnswer = z.object({
+  requestId: z.string(),
+  stepId: z.string(),
+  decision: z.enum(['allow', 'deny']),
+  message: z.string().nullable(),
+  at: z.number(),
+});
+export type StepAnswer = z.infer<typeof StepAnswer>;
+
 /** The step id of a one-step run, by kind. */
 export const ONE_STEP_ID = { task: 'task', script: 'script' } as const;
 
@@ -123,7 +135,19 @@ export const RunRecord = z.object({
   actions: z.array(GatedAction).optional(),
   /** Numbers of the runs that were active at the same time: such a run can't be undone. */
   overlappedWith: z.array(z.number().int().positive()).optional(),
-  /** The user skipped approval for this run when they started it: every gate is approved as it comes. */
-  preApproved: z.object({ by: z.enum(['host', 'chat']) }).optional(),
+  /**
+   * The user skipped approval for this run when they started it, or (M6) when they pre-approved the schedule that
+   * started it: every gate is approved as it comes.
+   */
+  preApproved: z.object({ by: z.enum(['host', 'chat', 'schedule']) }).optional(),
+  // M6, all optional so older records read unchanged.
+  /** The schedule that started the run. */
+  scheduleId: ShortId.nullable().optional(),
+  /** A scheduled run waiting for the agent's plan limit to reset. `until` is null when the agent gave no reset time. */
+  held: z.object({ until: z.number().nullable(), agentId: AgentId, reason: z.string() }).nullable().optional(),
+  /** The outcome you recorded (`outcomes:` fields). A null field was cleared. */
+  outcome: OutcomeValues.nullable().optional(),
+  /** Step-card answers given with a message (a deny's reason): kept for the learning loop. */
+  answers: z.array(StepAnswer).optional(),
 });
 export type RunRecord = z.infer<typeof RunRecord>;

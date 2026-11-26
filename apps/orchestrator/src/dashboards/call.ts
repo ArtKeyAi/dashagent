@@ -200,7 +200,7 @@ async function run(deps: CallDeps, detail: PipelineDetail, scripts: string[], fa
     case 'changes.list':
       return context.call('pipelines.changes', { pipelineId }, DASHBOARD);
     case 'changes.undo':
-      return context.call('pipelines.undoChange', { pipelineId }, DASHBOARD);
+      return context.call('pipelines.undoChange', { pipelineId, changeId: checked.params.changeId }, DASHBOARD);
     case 'chat.get': {
       const chat = await context.call('chat.open', { chatId: pipelineId }, DASHBOARD);
       return { busy: chat.busy, items: chat.items.slice(-CHAT_ITEMS) };

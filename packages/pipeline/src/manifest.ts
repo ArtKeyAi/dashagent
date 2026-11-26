@@ -73,6 +73,8 @@ const ManifestStep = z
     gate: ManifestGate.optional(),
     outputs: z.array(RelativePath).optional(),
     locks: z.array(LockName).optional(),
+    /** M6: `false` turns the step off. Runs skip it; its gate still counts. */
+    enabled: z.boolean().optional(),
   })
   .superRefine((step, context) => {
     if (!step.agent === !step.script) {
@@ -161,6 +163,9 @@ const ManifestScript = z.strictObject({
   timeout: z.number().int().min(1).max(86_400).optional(),
 });
 
+/** M6: the reserved collection that holds the outcomes you record on runs (one row per run). */
+export const OUTCOMES_COLLECTION = 'outcomes';
+
 /** A record collection (M5b `collections:`). */
 export const CollectionNameText = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Use lowercase letters, digits and -, starting with a letter.');
 const ManifestCollection = z.strictObject({
@@ -226,6 +231,8 @@ export const Manifest = z.strictObject({
   scripts: z.record(ScriptName, ManifestScript).optional(),
   /** M5b: record collections shared by steps, scripts and dashboards. */
   collections: z.record(CollectionNameText, ManifestCollection).optional(),
+  /** M6: the outcome fields you record on a run (a reply, a signature), with the field types of `inputs:`. */
+  outcomes: z.record(InputId, ManifestInput).optional(),
 });
 export type Manifest = z.infer<typeof Manifest>;
 export type ManifestStep = z.infer<typeof ManifestStep>;

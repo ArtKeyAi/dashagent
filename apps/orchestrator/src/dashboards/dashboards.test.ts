@@ -9,13 +9,13 @@ import type { AgentAdapter, AgentSession } from '@dashagent/agents';
 import { loadPipeline } from '@dashagent/pipeline';
 import type { AgentEvent, DashboardInfo, EventOf, OrchestratorEvents, PipelineChange, PipelineDetail, RunInfo } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { recordChange } from '../changes';
 import type { Keychain } from '../keychain';
 import { openCheckpoints } from '../pipelines/checkpoints';
 import { saveSetup } from '../pipelines/setup';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
 import { buildDashboard, createBuilds, type Compiler } from './build';
-import { createChanges } from './changes';
 import { isLocalAddress } from './net';
 import { scrub } from './secrets';
 
@@ -458,9 +458,10 @@ describe('changes and parameters', () => {
     mkdirSync(join(pipeline.folder, 'dashboard'));
     writeFileSync(join(pipeline.folder, 'dashboard', 'App.tsx'), 'export default () => null;\n');
     const commit = await checkpoints.commitPaths(['preferences.md', 'dashboard'], 'Create pipeline');
-    await createChanges({ dataDir: data }).record(
+    await recordChange(
+      { dataDir: data },
       pipeline.id,
-      { kind: 'create', summary: 'Added the dashboard and preferences', request: null, commit: commit!, agentId: 'claude', tier: 'standard', usage: null },
+      { kind: 'create', by: 'you', summary: 'Added the dashboard and preferences', request: null, commit: commit!, agentId: 'claude', tier: 'standard', usage: null },
       checkpoints,
     );
     expect(await call('pipelines.parameters', { pipelineId: pipeline.id })).toMatchObject({ values: { tone: 'Bold', length: 900 } });
