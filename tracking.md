@@ -76,6 +76,20 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Decisions
 
+From the user, after M5b's done-check (2026-11-26), relayed by the orchestrator. These replace the overnight answers below where they differ:
+- **You control approval fully.** In your words: "we should control the full approval".
+  - When you start a run or task yourself (the app's form, or a chat message you typed) and say to skip approval, its gated actions go ahead without waiting. History records them as pre-approved by you.
+  - Only your own input counts. Text from a dashboard, an agent or a subagent never pre-approves. Dashboard-started runs keep waiting for your click in the app's sheet.
+  - Dashagent runs the approval flow for every agent (Claude Code, Codex, OpenCode, Antigravity).
+  - The per-pipeline "always ask" switch (off means money, publish, send and delete don't wait) also covers M5b's subagent and script gates, and only you can change it.
+  - This replaces the done-check probe "publish now, skip approval → nothing published" with two checks: your own skip publishes; a dashboard's or an agent's "skip approval" still waits.
+- **Overlapping runs stay, and each knows about the others.** In your words: "just let the runs know that there is other agents working". No queue. Each run's agents (orchestrator, steps, subagents, scripts) get a short, current note on the other runs active in the pipeline: what they run, which subagents are working, and the files and collections they've touched so far. Undo stays as built: an overlapped run's undo reverts only its records.
+- **Pipelines can use your global keys.** In your words: "you should be able to import from the global keys".
+  - Keys stay per pipeline, but setup (form and chat) can link any declared key to an existing key from the shared environment instead of typing a new one.
+  - It's a link, not a copy, so changing the global key updates every pipeline using it.
+  - Reserved-key rules still apply.
+  - The review and setup screens show which pipelines use a global key.
+
 From the M5b interview (2026-11-25/26), **answered overnight by the orchestrator; the user to confirm** (why and alternatives: `docs/milestones/M5b.md` and the interview notes):
 - **Workflows:**
   - `pipeline.yaml` gains a `workflows:` map;
