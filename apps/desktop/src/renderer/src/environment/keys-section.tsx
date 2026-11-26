@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, EmptyState, Field, formatAgo, Input, Kbd, LoadingButton, Notice, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
+import { allNames, pipelineNames } from './key-uses';
 import { SectionHeader, ShortcutHint } from './section-header';
 
 /** Keys: names and labels only. Values go to the system keychain and never come back. */
@@ -39,7 +40,11 @@ export function KeysSection({ draft, onDraftUsed }: { draft: string | null; onDr
   useHotkey('n', () => startAdding(true), { enabled: keys !== null && adding === null && replacing === null });
 
   const saved = (info: KeyInfo) => {
-    setKeys((current) => [...(current ?? []).filter((k) => k.name !== info.name), info].sort((a, b) => a.name.localeCompare(b.name)));
+    setKeys((current) => {
+      // `keys.set` doesn't say which pipelines use the key; a new value doesn't change that.
+      const usedBy = info.usedBy ?? current?.find((k) => k.name === info.name)?.usedBy;
+      return [...(current ?? []).filter((k) => k.name !== info.name), { ...info, usedBy }].sort((a, b) => a.name.localeCompare(b.name));
+    });
     setAdding(null);
     setReplacing(null);
   };
@@ -167,12 +172,22 @@ function KeyRow({
   const now = Date.now();
   // A missing or future timestamp (clock skew) says nothing useful; show nothing, or "just now".
   const updated = info.updatedAt > 0 ? `Updated ${formatAgo(Math.min(info.updatedAt, now), now)}` : null;
+  const uses = info.usedBy ?? [];
 
   return (
     <li className="col-span-4 grid grid-cols-subgrid items-center border-b border-border py-2">
       <span className="min-w-0 py-1 font-mono text-mono text-fg [overflow-wrap:anywhere] select-text">{info.name}</span>
-      <span className="min-w-0 truncate text-body text-fg-secondary" title={info.label ?? undefined}>
-        {info.label}
+      <span className="flex min-w-0 flex-col">
+        {info.label && (
+          <span className="truncate text-body text-fg-secondary" title={info.label}>
+            {info.label}
+          </span>
+        )}
+        {uses.length > 0 && (
+          <span className="truncate text-caption text-fg-tertiary" title={allNames(uses)}>
+            Used by {pipelineNames(uses)}
+          </span>
+        )}
       </span>
       <span className="text-caption whitespace-nowrap text-fg-tertiary tabular-nums">{updated}</span>
       <span className="flex items-center justify-end gap-1">
@@ -186,6 +201,7 @@ function KeyRow({
           mode="replace"
           initialName={info.name}
           initialLabel={info.label ?? ''}
+          usedBy={uses}
           existing={existing}
           onSaved={onSaved}
           onCancel={onCancel}
@@ -197,6 +213,7 @@ function KeyRow({
 }
 
 function DeleteKey({ info, onRemoved }: { info: KeyInfo; onRemoved: () => void }) {
+  const uses = info.usedBy ?? [];
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -238,7 +255,24 @@ function DeleteKey({ info, onRemoved }: { info: KeyInfo; onRemoved: () => void }
         <AlertDialogTitle>Delete {info.name}?</AlertDialogTitle>
         <AlertDialogDescription>
           It's removed from your system keychain. Agents and MCP servers that use it stop working until you add it again.
+          {uses.length > 0 && ` ${uses.length === 1 ? 'This pipeline links it' : `These ${uses.length} pipelines link it`} and lose it until you link another key in their Setup:`}
         </AlertDialogDescription>
+        {uses.length > 0 && (
+          <ul aria-label={`Pipelines that use ${info.name}`} className="mt-3 flex max-h-40 flex-col gap-1 overflow-y-auto text-body text-fg">
+            {uses.map((use) => (
+              <li key={use.pipelineId} className="flex min-w-0 items-baseline gap-2">
+                <span className="min-w-0 truncate" title={use.name}>
+                  {use.name}
+                </span>
+                {use.keyNames.some((name) => name !== info.name) && (
+                  <span className="min-w-0 shrink-[2] truncate font-mono text-caption text-fg-tertiary" title={use.keyNames.join(', ')}>
+                    as {use.keyNames.join(', ')}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         {error && (
           <Notice tone="failed" className="mt-3">
             Couldn't delete it: {error}
@@ -272,6 +306,7 @@ function KeyForm({
   mode,
   initialName,
   initialLabel = '',
+  usedBy = [],
   existing,
   onSaved,
   onCancel,
@@ -280,6 +315,8 @@ function KeyForm({
   mode: 'add' | 'replace';
   initialName: string;
   initialLabel?: string;
+  /** Replace: the pipelines that get the new value. */
+  usedBy?: KeyInfo['usedBy'];
   existing: KeyInfo[];
   onSaved: (info: KeyInfo) => void;
   onCancel: () => void;
@@ -377,7 +414,10 @@ function KeyForm({
         </Notice>
       )}
       <div className="mt-4 flex items-center justify-end gap-2">
-        <p className="mr-auto text-caption text-fg-tertiary">Stored in your system keychain. It won't be shown again.</p>
+        <p className="mr-auto min-w-0 text-caption text-fg-tertiary [overflow-wrap:anywhere]" title={usedBy.length > 0 ? allNames(usedBy) : undefined}>
+          Stored in your system keychain. It won't be shown again.
+          {usedBy.length > 0 && ` ${pipelineNames(usedBy)} ${usedBy.length === 1 ? 'gets' : 'get'} the new value too.`}
+        </p>
         <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>

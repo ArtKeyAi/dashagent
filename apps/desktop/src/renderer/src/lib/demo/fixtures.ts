@@ -224,10 +224,20 @@ export function agentsFixture(mode: FixtureMode, now: number): AgentInfo[] {
 export function keysFixture(mode: FixtureMode, now: number): KeyInfo[] {
   if (mode === 'empty') return [];
   if (mode === 'demo') {
+    // Which pipelines use each key matches the setups the imports demo seeds (`lib/demo/imports.ts`). It's fixed:
+    // the demo's `keys.list` lives in `backend.ts` and doesn't follow later links.
     return [
-      { name: 'OPENROUTER_API_KEY', label: 'OpenRouter, personal', updatedAt: now - 2 * day },
-      { name: 'GITHUB_TOKEN', label: 'GitHub MCP server', updatedAt: now - 19 * day },
-      { name: 'OPENAI_API_KEY', label: null, updatedAt: now - 5 * hour },
+      { name: 'OPENROUTER_API_KEY', label: 'OpenRouter, personal', updatedAt: now - 2 * day, usedBy: [] },
+      {
+        name: 'GITHUB_TOKEN',
+        label: 'GitHub MCP server',
+        updatedAt: now - 19 * day,
+        usedBy: [
+          { pipelineId: 'nwslttr1', name: 'Weekly newsletter', keyNames: ['GITHUB_TOKEN'] },
+          { pipelineId: 'photos01', name: 'Product photos', keyNames: ['GH_RELEASE_TOKEN'] },
+        ],
+      },
+      { name: 'OPENAI_API_KEY', label: null, updatedAt: now - 5 * hour, usedBy: [] },
     ];
   }
   const names = [
@@ -244,10 +254,23 @@ export function keysFixture(mode: FixtureMode, now: number): KeyInfo[] {
     '王秀英的密钥',
     '<script>alert(1)</script> &amp; **bold**',
   ];
+  // The extremes of who uses a key: a long name under four declared names, and one key shared by 23 pipelines.
+  const longPipeline = 'Wiśniewska-Kowalczyk quarterly investor update with board-approved figures, translated into German, French and Japanese (draft for legal review)';
+  const usedBy = (i: number) =>
+    i === 0
+      ? [{ pipelineId: 'wrst0001', name: longPipeline, keyNames: ['NORTHWIND_INDUSTRIES_HOLDINGS_ENTERPRISE_ANALYTICS_WAREHOUSE_READ', 'WAREHOUSE', 'LEDGER_READ', 'A'] }]
+      : i === 2
+        ? Array.from({ length: 23 }, (_, n) => ({
+            pipelineId: `wrst01${String(n).padStart(2, '0')}`,
+            name: n === 0 ? '四半期レポートの自動作成と配信' : n === 1 ? longPipeline : `Client ${n} weekly digest`,
+            keyNames: ['OPENROUTER_API_KEY'],
+          }))
+        : [];
   return Array.from({ length: 28 }, (_, i) => ({
     name: i < names.length ? names[i]! : `SERVICE_${String(i).padStart(2, '0')}_API_KEY`,
     label: i < labels.length ? labels[i]! : i % 3 === 0 ? null : `Service ${i} production key`,
     updatedAt: i === 1 ? 0 : i === 2 ? now + 3 * day : now - i * 37 * hour,
+    usedBy: usedBy(i),
   }));
 }
 

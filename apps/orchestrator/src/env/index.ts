@@ -2,7 +2,7 @@ import type { HandlerGroup } from '../handlers';
 import type { Keychain } from '../keychain';
 import type { SettingsStore } from '../settings';
 import type { LaunchTerminal } from '../terminal';
-import { createKeys } from './keys';
+import { createKeys, type KeyUses } from './keys';
 import { createMcp } from './mcp';
 import { createTools } from './tools';
 
@@ -26,11 +26,13 @@ export interface EnvironmentDeps {
   settings: SettingsStore;
   keychain: Keychain;
   launchTerminal: LaunchTerminal;
+  /** Which pipelines link each key, for `keys.list`. */
+  keyUses?: KeyUses;
 }
 
-export function createEnvironment({ settings, keychain, launchTerminal }: EnvironmentDeps): HandlerGroup<EnvironmentMethods> {
+export function createEnvironment({ settings, keychain, launchTerminal, keyUses }: EnvironmentDeps): HandlerGroup<EnvironmentMethods> {
   return {
-    ...createKeys(settings, keychain),
+    ...createKeys(settings, keychain, keyUses),
     'company.get': () => settings.get().company,
     'company.set': async (company) => (await settings.update((current) => ({ ...current, company }))).company,
     ...createMcp(settings, keychain),

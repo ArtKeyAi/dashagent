@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkInputs } from '@dashagent/pipeline';
-import { InputValues, KeyName, type PipelineDeclares, type PipelineSetup } from '@dashagent/types';
+import { InputValues, KeyName, type KeyUse, type PipelineDeclares, type PipelineSetup } from '@dashagent/types';
 import { z } from 'zod';
+import type { ServiceContext } from '../context';
 import { writeJsonAtomic } from '../runs/files';
 
 /**
@@ -61,6 +62,30 @@ export function missingSetup(declares: PipelineDeclares, setup: SetupFile, store
     else if (!storedKeys.includes(bound)) missing.push(`${label}: ${bound} isn't in the keychain`);
   }
   return missing;
+}
+
+/**
+ * Which pipelines link each stored key, by keychain key name, read from the registered pipelines' saved setups (a
+ * removed pipeline's leftover file isn't read). Only declared keys count, so a binding left over from a key an update
+ * dropped doesn't; a pipeline that doesn't load counts every binding, because it uses them again once it loads.
+ */
+export async function keyUses(dataDir: string, call: ServiceContext['call']): Promise<Map<string, KeyUse[]>> {
+  const pipelines = await call('pipelines.list', {});
+  const details = await Promise.all(pipelines.map((item) => call('pipelines.get', { pipelineId: item.id }).catch(() => null)));
+  const uses = new Map<string, KeyUse[]>();
+  for (const pipeline of details) {
+    if (!pipeline) continue;
+    const declared = pipeline.problems.length > 0 ? null : pipeline.declares.keys.map((key) => key.name);
+    const byKey = new Map<string, string[]>();
+    for (const [name, bound] of Object.entries(readSetup(dataDir, pipeline.id).keys)) {
+      if (bound === null || (declared && !declared.includes(name))) continue;
+      byKey.set(bound, [...(byKey.get(bound) ?? []), name]);
+    }
+    for (const [key, keyNames] of byKey) {
+      uses.set(key, [...(uses.get(key) ?? []), { pipelineId: pipeline.id, name: pipeline.name, keyNames: keyNames.sort() }]);
+    }
+  }
+  return uses;
 }
 
 /** The setup as `pipelines.setup` shows it. */

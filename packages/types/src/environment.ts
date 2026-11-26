@@ -1,14 +1,28 @@
 import { z } from 'zod';
+import { PipelineId } from './pipelines';
 
 /** The shared environment: keys, company basics, MCP servers and shared tools. */
 
 /** Key names are environment-variable names, because that's how pipelines receive them. */
 export const KeyName = z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/, 'Use capitals, digits and underscores, starting with a letter.');
 
+/** A pipeline whose setup links a stored key, and the declared names it receives the key under. */
+export const KeyUse = z.object({
+  pipelineId: PipelineId,
+  name: z.string(),
+  keyNames: z.array(z.string()),
+});
+export type KeyUse = z.infer<typeof KeyUse>;
+
 export const KeyInfo = z.object({
   name: KeyName,
   label: z.string().nullable(),
   updatedAt: z.number(),
+  /**
+   * The pipelines whose setup links this key (a link, not a copy: a new value reaches all of them). Only `keys.list`
+   * fills it; agents and MCP servers that use the key aren't counted.
+   */
+  usedBy: z.array(KeyUse).optional(),
 });
 export type KeyInfo = z.infer<typeof KeyInfo>;
 

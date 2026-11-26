@@ -705,6 +705,22 @@ function seedOverlays(fixture: DemoContext['fixture'], now: number): Array<[stri
         },
       ],
       [
+        // Linked to a saved key under another name (M5b decision: pipelines can use the global keys).
+        'photos01',
+        {
+          name: null,
+          description: null,
+          declares: {
+            ...blankDeclares(),
+            keys: [{ name: 'GH_RELEASE_TOKEN', title: 'GitHub releases', description: 'Attaches the finished photos to the shop’s release notes.', required: true }],
+          },
+          source: null,
+          values: {},
+          bindings: { GH_RELEASE_TOKEN: 'GITHUB_TOKEN' },
+          previous: null,
+        },
+      ],
+      [
         'socials1',
         {
           name: null,

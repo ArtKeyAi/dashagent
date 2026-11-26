@@ -1,7 +1,9 @@
-import type { ImportReview, InputField, ReviewFile, ReviewScript } from '@dashagent/types';
+import type { ImportReview, InputField, KeyInfo, KeyUse, ReviewFile, ReviewScript } from '@dashagent/types';
 import { Check, ChevronRight, FileText } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Badge, cn, formatBytes, formatCount, StatusDot } from '@dashagent/ui';
+import { allNames, pipelineNames, usesOf } from '@/environment/key-uses';
+import { call } from '@/lib/data';
 import { formatPrice, gateKindLabel } from '@/pipelines/describe';
 import { fieldTypeLabel, scriptKindLabel, tierLabel } from './describe';
 
@@ -258,7 +260,21 @@ export function ScriptsSection({ scripts }: { scripts: ReviewScript[] }) {
   );
 }
 
-export function KeysSection({ keys }: { keys: ImportReview['keys'] }) {
+/** `updateOf`: the pipeline an update changes, which doesn't count as another user of its own keys. */
+export function KeysSection({ keys, updateOf }: { keys: ImportReview['keys']; updateOf: string | null }) {
+  // The keychain as it is now, for which pipelines already use each key. Without it the rows just say less.
+  const [saved, setSaved] = useState<KeyInfo[]>([]);
+  useEffect(() => {
+    let live = true;
+    call('keys.list', {}).then(
+      (list) => live && setSaved(list),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+
   return (
     <Section id="keys" title="Keys" count={keys.length} hint="Each step gets these as environment variables, from your keychain. Values are never written to the pipeline.">
       <Rows label="Keys">
@@ -277,21 +293,30 @@ export function KeysSection({ keys }: { keys: ImportReview['keys'] }) {
                 {key.description}
               </p>
             )}
-            <p className="mt-1 flex items-center gap-1.5 text-caption text-fg-secondary">
-              {key.stored ? (
-                <>
-                  <Check className="size-3.5 text-status-running" strokeWidth={2} aria-hidden />
-                  In your keychain. You’ll confirm it in Setup.
-                </>
-              ) : (
-                'Not in your keychain yet. You’ll add it in Setup.'
-              )}
-            </p>
+            <KeyState stored={key.stored} uses={usesOf(saved.find((item) => item.name === key.name), updateOf)} anySaved={saved.length > 0} />
             <FoundIn files={key.foundIn} />
           </Row>
         ))}
       </Rows>
     </Section>
+  );
+}
+
+function KeyState({ stored, uses, anySaved }: { stored: boolean; uses: KeyUse[]; anySaved: boolean }) {
+  if (!stored) {
+    return (
+      <p className="mt-1 text-caption text-fg-secondary">
+        {anySaved ? 'Not in your keychain under this name. In Setup, link one of your saved keys or add a new one.' : 'Not in your keychain yet. You’ll add it in Setup.'}
+      </p>
+    );
+  }
+  return (
+    <p className="mt-1 flex items-start gap-1.5 text-caption text-fg-secondary">
+      <Check className="mt-px size-3.5 shrink-0 text-status-running" strokeWidth={2} aria-hidden />
+      <span className="min-w-0 [overflow-wrap:anywhere]" title={uses.length > 0 ? allNames(uses) : undefined}>
+        In your keychain{uses.length > 0 && `, also used by ${pipelineNames(uses)}`}. You’ll confirm it in Setup.
+      </span>
+    </p>
   );
 }
 

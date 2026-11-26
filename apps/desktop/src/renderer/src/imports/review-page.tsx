@@ -215,7 +215,7 @@ function Review({
             <StepsSection review={review} />
             {review.scripts.length > 0 && <ScriptsSection scripts={review.scripts} />}
             {review.hasDashboard && <DashboardSection />}
-            {review.keys.length > 0 && <KeysSection keys={review.keys} />}
+            {review.keys.length > 0 && <KeysSection keys={review.keys} updateOf={info.updateOf} />}
             {review.domains.length > 0 && <DomainsSection domains={review.domains} />}
             {review.paidActions.length > 0 && <PaidSection review={review} />}
             {review.mcpServers.length > 0 && <McpSection servers={review.mcpServers} />}

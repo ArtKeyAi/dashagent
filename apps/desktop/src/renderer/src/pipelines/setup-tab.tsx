@@ -159,10 +159,13 @@ export function SetupTab({ pipeline, state }: { pipeline: PipelineDetail; state:
 
       {setup.keys.length > 0 && (
         <section aria-labelledby="setup-keys" className="min-w-0">
-          <h3 id="setup-keys" className="mb-3 text-label text-fg">
+          <h3 id="setup-keys" className="text-label text-fg">
             Keys
           </h3>
-          <SetupKeys keys={setup.keys} stored={stored} pipelineName={pipeline.name} onBind={bind} />
+          <p className="mt-0.5 mb-3 text-caption text-fg-tertiary">
+            Each links to a key in your keychain. A new value for a key, on the Environment page, reaches every pipeline that uses it.
+          </p>
+          <SetupKeys keys={setup.keys} stored={stored} pipelineId={pipeline.id} pipelineName={pipeline.name} onBind={bind} />
         </section>
       )}
 

@@ -24,6 +24,7 @@ import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from './context';
 import type { Emit, OrchestratorHandlers } from './handlers';
 import { createImportService, type ImportServiceOptions } from './imports';
 import { createPipelineService } from './pipelines';
+import { keyUses } from './pipelines/setup';
 import type { Keychain } from './keychain';
 import type { SettingsStore } from './settings';
 import { launchTerminal as defaultLaunchTerminal, type LaunchTerminal } from './terminal';
@@ -77,7 +78,8 @@ export function createService({
 
   const activity = createActivity(send, now);
   const agents = createAgents({ dataDir, settings, keychain, emit: send, activity, launchTerminal, adapters });
-  const environment = createEnvironment({ settings, keychain, launchTerminal });
+  // Called only after start-up, once `context` exists: `keys.list` reads which pipelines link each key.
+  const environment = createEnvironment({ settings, keychain, launchTerminal, keyUses: () => keyUses(dataDir, context.call) });
   const { closeAll: closeAgents, registry, ...agentHandlers } = agents;
 
   let bridge: Promise<Bridge> | null = null;
