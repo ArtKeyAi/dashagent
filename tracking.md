@@ -4,9 +4,35 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** **M6** (learning loop, schedules and editing) is in progress, from 2026-11-26. The plan is in `docs/milestones/M6.md`, and your interview answers are under Decisions. M5b is done (2026-11-26) on the installed Windows build.
+- **Milestone:** **M6 is done** (2026-11-26) on the installed Windows build. Next is **M7** (hardening and public release). Results: `docs/milestones/M6.md`, and the done-check in `docs/milestones/m6/donecheck.md`.
+- **Open from M6, for you:**
+  - **Confirm or change three plan choices** (Decisions, "Made in M6's plan"):
+    - croner instead of OpenWorkflow;
+    - a pre-approved schedule pauses its Skip approval whenever what it runs changes, your own edits included;
+    - chat edits end in a review card.
+  - **Your installed Dashagent is build C** (`9d9c7b9` plus the done-check's UI fixes, now in `818c92f`).
+    - Test builds share the installed app's notification id, so clicking a test notification after the test app quit started your own Dashagent on your real data once. Quit it from the tray (closing the window only hides it) before a done-check installs.
+  - **Not built, or only partly:**
+    - no edit changes an existing step's gate or tier (remove the step and add it again);
+    - `pipelines.edit` has no base version, so a draft left open while the folder changes elsewhere could move the wrong steps;
+    - a chat agent's write that lands while a run's step works counts as the run's (not reviewed); a run's shell write that ends after the chat turn is swept (Keep restores it);
+    - a learning job that fails or is cut off by a quit isn't retried; the 2,000-word trigger counts rules only, not hand-written notes;
+    - a held run with no reset time retries 15 minutes after each orchestrator start;
+    - the usage-limit cause travels as a marker in the error text, not a typed field;
+    - the dashboard kit has no "New rule" notice of its own (the app's shows over the dashboard).
+  - **Checked only by unit tests or not at all:**
+    - the Task tab's skip-approval switch (seen, not used live);
+    - start at login switched on (never, by rule);
+    - the tray, login items and notifications on macOS and Linux;
+    - a quit while an agent is mid-turn on the final build (part A covered it on the earlier build).
+  - **Leftovers from M6:**
+    - test data in `C:\Users\Yossuf\dashagent-m6-test\`;
+    - 3 OpenCode chat sessions in your OpenCode history (pipeline chats persist by design);
+    - two notification registry keys Windows made on the first test toasts (`HKCU\…\Notifications\Settings\app.dashagent.desktop` and `electron.app.Electron`);
+    - empty `~/.claude/projects` folders from 2 live Claude prompts.
+
+    No schedules, fake keys or processes are left.
 - **Open from M5b, for you:**
-  - **Push the rest of `main`.** The orchestrator pushed up to `dc2304d` at your request. The follow-up batch (`7c11cbb` to `8c26dcb`) is local, because this session can't push. CI hasn't reported on M5b yet; check all three systems once it's pushed.
   - **Confirm or change the overnight answers** to M5b's interview (see Decisions, "From the M5b interview"). Your three decisions after the done-check are built (see Decisions, "From the user"):
     - skip approval;
     - runs that know about each other;
@@ -822,3 +848,47 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - **Interview:** 11 questions, answered by you in the question dialog (see Decisions, "From the M6 interview").
   - **Plan written** (`docs/milestones/M6.md`): 11 tasks in three waves, in the main checkout. A spike on croner, the tray, notifications, usage readings and the editor libraries runs first, beside the foundation and the UI on demo data.
   - **Budget:** about 90 prompts.
+- **Pushes:** this session's pushes were refused by the auto-mode classifier at first; the orchestrator pushed up to `43d09b3`, and this session has pushed itself since its permission mode changed (`0b07ee7` on).
+- **Found by the spike:** your Claude Code weekly window was at 94–95% (resets 2026-11-29), so M6's live checks ran on OpenCode's free and Go models, Codex and Antigravity. Claude Code got 5 prompts in all (3 in the spike, 2 in the learning task).
+- **Built** (one commit per task; details in `docs/milestones/M6.md`, Results):
+  - **foundation:** steps can be turned off (their gates still count), `outcomes:` fields, the run record's new fields, a byte-preserving YAML block writer, one change history with undo of any change and before and after per file;
+  - **schedules:** croner plus our own store in app data; proposals from dashboards and agents, with the app's popup; pre-approval pinned to what it runs; missed runs once on wake; a schedule's fire skipped while its last run goes;
+  - **the usage guard:** scheduled runs hold at a used-up plan window and continue after the reset; usage-limit errors mapped per agent;
+  - **what waits for you** across pipelines (the tray, the top bar, notifications);
+  - **the tray:** closing keeps Dashagent running; Quit from the tray or Ctrl+Q; `--hidden`; start at login (off); notifications; wake; the orchestrator restarts on its own;
+  - **the learning loop:** your words become rules on the fast tier (duplicates merged), consolidation past 2,000 words on the strong tier, and an older rule undoes on its own;
+  - **outcomes:** measured values collected by scheduled workflows on the item's row; recorded outcomes per run from History, a dashboard or the chat;
+  - **editing:** the editor page (workflows, agents, instructions, rules, raw files in CodeMirror, version history); typed edits with the save confirm for safety changes and pre-approved schedules; a dashboard's writes as their own change;
+  - **chat:** the same tools, with chat edits and the agent's own writes ending in review cards;
+  - **the SEO example** collects post views on a schedule and records replies.
+- **Done-check on the installed build** (this PC, fresh folders under `C:\Users\Yossuf\dashagent-m6-test\`, launched from Explorer, driven over the DevTools protocol):
+  - **Part A, build A (`375ec8c`), 9 prompts:**
+    - a schedule fired with the window closed and waited at its gate; one notification; one send after your click;
+    - your pre-approval sent without asking, and paused after the workflow changed;
+    - the dashboard's proposal opened the popup;
+    - missed runs ran once on relaunch and on wake;
+    - the tray's Quit left no process; a killed orchestrator restarted with the window closed;
+    - an interrupted Create showed stopped.
+  - **Part B, build C (`9d9c7b9` plus 3 UI fixes), 31 prompts:**
+    - rules from a comment, a rejected gate and the chat, followed by the next run, with no duplicate; an older rule undone alone;
+    - consolidation 2,339 → 59 words, and undo restored the file;
+    - the editor's reorder, step off and new agent held in the next run; a raw edit was refused with its line;
+    - chat edits as reviews, Keep and Discard, the swept direct write;
+    - a dashboard's writes as one change;
+    - outcomes collected twice and charted;
+    - Codex, OpenCode and Antigravity each held their gate and sent once;
+    - M5b's follow-ups.
+  - **Fixed on the way** (`4492336`, `9d9c7b9`, `818c92f`):
+    - a schedule from a data row;
+    - a dashboard's writes before a run;
+    - held runs on dashboards;
+    - the Create chooser's agent;
+    - doubled labels;
+    - the Data tab's outcomes;
+    - a rejection's doubled full stop.
+  - **Part B waited for you to quit your own Dashagent,** because the installer force-closes a running app.
+- **M6 done.**
+  - **Prompts:** about 46 of about 90 (spike 3, live task checks 3, done-check 40). By agent: Claude Code 5, OpenCode 33, Codex 6, Antigravity 2.
+  - **Tests:** 517 pass on `818c92f`.
+  - **The installed build** is C.
+  - **CI:** green on `9d9c7b9` (run 45795159783). The run on `818c92f`, the last code commit (45819981307), was in progress at the end; the orchestrator watches it.
