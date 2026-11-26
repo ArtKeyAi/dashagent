@@ -2,6 +2,7 @@ import {
   AgentId,
   Feedback,
   GatedAction,
+  GateDecider,
   GateSpec,
   InputValues,
   PermissionMode,
@@ -52,8 +53,8 @@ export const GateRecord = z.object({
   decidedAt: z.number().nullable(),
   /** M5: set when a dashboard decided it. Missing in older records. */
   byDashboard: z.boolean().optional(),
-  /** M5b: who decided it. Missing in older records. */
-  decidedBy: StartedBy.nullable().optional(),
+  /** M5b: who decided it (`preapproved`: the user skipped approval for the run). Missing in older records. */
+  decidedBy: z.union([GateDecider, StartedBy]).nullable().optional(),
 });
 export type GateRecord = z.infer<typeof GateRecord>;
 
@@ -122,5 +123,7 @@ export const RunRecord = z.object({
   actions: z.array(GatedAction).optional(),
   /** Numbers of the runs that were active at the same time: such a run can't be undone. */
   overlappedWith: z.array(z.number().int().positive()).optional(),
+  /** The user skipped approval for this run when they started it: every gate is approved as it comes. */
+  preApproved: z.object({ by: z.enum(['host', 'chat']) }).optional(),
 });
 export type RunRecord = z.infer<typeof RunRecord>;

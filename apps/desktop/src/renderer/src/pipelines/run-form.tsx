@@ -1,7 +1,7 @@
 import { DEFAULT_WORKFLOW, type PipelineDetail, type RunInfo, type StepEstimate, type WorkflowInfo } from '@dashagent/types';
 import { ChevronRight, Play } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
-import { formatCount, Kbd, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useInstant } from '@dashagent/ui';
+import { formatCount, Kbd, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, useInstant } from '@dashagent/ui';
 import { Notice } from '@dashagent/ui';
 import { LoadingButton } from '@dashagent/ui';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
@@ -20,6 +20,7 @@ const PRICES_SHOWN = 3;
  * the pipeline has run), what the next run should cost, and Run (R). Runs may overlap (M5b D12): while one is going,
  * Run stays available but turns secondary, so a waiting gate's Approve is the one primary, and its tooltip says that
  * overlapping runs can't be undone. R only starts a run when none is going, so a stray key never overlaps one.
+ * "Skip approvals for this run" (off by default, and off again after each start) approves the run's gates as they come.
  */
 export function RunForm({
   pipeline,
@@ -51,6 +52,8 @@ export function RunForm({
   const [starting, setStarting] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [skip, setSkip] = useState(false);
+  const skipId = useId();
   // After a workflow switch by pointer, its inputs fade in; from the keyboard they swap at once. Nothing fades on mount.
   const [swap, setSwap] = useState<'none' | 'fade' | 'instant'>('none');
   const form = useRef<HTMLDivElement>(null);
@@ -76,8 +79,10 @@ export function RunForm({
         pipelineId: pipeline.id,
         inputs: toValues(fields, draft),
         ...(named ? { workflow: workflow.id } : {}),
+        ...(skip ? { skipApproval: true } : {}),
       });
       setShowErrors(false);
+      setSkip(false);
       onExpanded(false);
       onStarted(run, fromKeyboard);
     } catch (cause) {
@@ -163,6 +168,18 @@ export function RunForm({
           )}
         </div>
       )}
+
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <label htmlFor={skipId} className="text-label text-fg">
+            Skip approvals for this run
+          </label>
+          <p id={`${skipId}-hint`} className="text-caption text-fg-tertiary">
+            Gated actions, such as publishing and sending, go ahead without asking you.
+          </p>
+        </div>
+        <Switch id={skipId} aria-describedby={`${skipId}-hint`} className="mt-0.5" checked={skip} disabled={starting} onCheckedChange={setSkip} />
+      </div>
 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 pt-0.5 text-caption tabular-nums">

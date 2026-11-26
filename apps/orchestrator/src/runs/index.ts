@@ -55,6 +55,18 @@ type DecideParams = { runId: string; stepId: string; decision: 'approve' | 'reje
 export type DecideGate = (params: DecideParams, options: { byDashboard: boolean }) => Promise<RunInfo>;
 
 export const APPROVE_IN_APP = "Approve this in the app's approval sheet.";
+export const SKIP_ONLY_YOU = 'Only you can skip approval, from the app or in your own words in the chat.';
+
+/**
+ * Whether a run starts pre-approved (decision 1, after M5b): only when the user asks for it themselves, from the app's
+ * own UI or a chat turn they typed. A dashboard, a chat turn a dashboard's message started, or anything else is refused.
+ */
+export function preApprovalOf(skipApproval: boolean | undefined, origin: CallOrigin = HOST_ORIGIN): RunRecord['preApproved'] {
+  if (!skipApproval) return undefined;
+  if (origin.by === 'host' && !origin.fromDashboard) return { by: 'host' };
+  if (origin.by === 'chat' && !origin.fromDashboard) return { by: 'chat' };
+  throw new Error(SKIP_ONLY_YOU);
+}
 
 export function createRuns({ context, entry, pipelineIds, records, onStateChange, now = Date.now, toolWaitMs = TOOL_WAIT_MS }: RunsDeps) {
   const { dataDir, registry } = context;
@@ -123,7 +135,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
   }
 
   type BeginFields = Pick<RunRecord, 'kind' | 'runner' | 'agentId' | 'inputs' | 'plan'> &
-    Partial<Pick<RunRecord, 'task' | 'script' | 'workflow' | 'record' | 'turns'>>;
+    Partial<Pick<RunRecord, 'task' | 'script' | 'workflow' | 'record' | 'turns' | 'preApproved'>>;
 
   /**
    * Creates the run's record and starts its loop. Runs of a pipeline may overlap (D12): both are marked, and neither
@@ -154,6 +166,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       ...(active.length > 0 ? { overlappedWith: active.map((other) => other.number) } : {}),
       ...fields,
     };
+    if (!record.preApproved) delete record.preApproved;
     for (const other of active) {
       other.overlappedWith = [...(other.overlappedWith ?? []), record.number];
       changed(other);
@@ -176,7 +189,11 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
   }
 
   /** Runs a workflow; `default` (the top-level steps or coordinator) when none is named, exactly as before M5b. */
-  async function start(params: { pipelineId: string; inputs: InputValues; workflow?: string; record?: RecordLink }, origin?: CallOrigin): Promise<RunInfo> {
+  async function start(
+    params: { pipelineId: string; inputs: InputValues; workflow?: string; record?: RecordLink; skipApproval?: boolean },
+    origin?: CallOrigin,
+  ): Promise<RunInfo> {
+    const preApproved = preApprovalOf(params.skipApproval, origin);
     const item = entry(params.pipelineId);
     const pipeline = await loadRunnable(item);
     const workflowId = params.workflow ?? DEFAULT_WORKFLOW;
@@ -190,7 +207,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
       const agentId = await pickAgent(item);
       const plan = runner === 'steps' ? pipeline.steps.map((step) => ({ id: step.id, agent: step.agent })) : [];
-      const record = begin(item, { kind: 'pipeline', runner, agentId, inputs: checked.values, plan, workflow: DEFAULT_WORKFLOW, record: link }, origin);
+      const record = begin(item, { kind: 'pipeline', runner, agentId, inputs: checked.values, plan, workflow: DEFAULT_WORKFLOW, record: link, preApproved }, origin);
       return info(record, pipeline);
     }
     const checked = checkInputs(workflow.inputs, params.inputs);
@@ -208,6 +225,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
         workflow: workflow.id,
         record: link,
         turns: free ? { used: 0, limit: workflow.maxTurns ?? DEFAULT_MAX_TURNS } : null,
+        preApproved,
       },
       origin,
     );
@@ -219,9 +237,20 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
    * it's M5's one-off task: one agent with the pipeline's whole context.
    */
   async function task(
-    params: { pipelineId: string; title: string; prompt: string; tier?: Tier; agents?: string[]; inputs?: InputValues; maxTurns?: number; record?: RecordLink },
+    params: {
+      pipelineId: string;
+      title: string;
+      prompt: string;
+      tier?: Tier;
+      agents?: string[];
+      inputs?: InputValues;
+      maxTurns?: number;
+      record?: RecordLink;
+      skipApproval?: boolean;
+    },
     origin?: CallOrigin,
   ): Promise<RunInfo> {
+    const preApproved = preApprovalOf(params.skipApproval, origin);
     const item = entry(params.pipelineId);
     const pipeline = await loadRunnable(item);
     const link = checkLink(pipeline, params.record);
@@ -243,6 +272,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
         script: undefined,
         record: link,
         turns: agents ? { used: 0, limit: maxTurns } : null,
+        preApproved,
       },
       origin,
     );

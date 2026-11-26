@@ -352,6 +352,13 @@ export const CostEstimate = z.object({
 });
 export type CostEstimate = z.infer<typeof CostEstimate>;
 
+/**
+ * Who decided a gate: the app's sheet (`host`), the chat on the user's words, a dashboard (approval-kind gates only),
+ * or `preapproved`: the user skipped approval for the run when they started it.
+ */
+export const GateDecider = z.enum(['host', 'chat', 'dashboard', 'preapproved']);
+export type GateDecider = z.infer<typeof GateDecider>;
+
 export const GateState = z.object({
   stepId: z.string(),
   spec: GateSpec,
@@ -360,6 +367,8 @@ export const GateState = z.object({
   decidedAt: z.number().nullable(),
   /** True when a dashboard made the decision (M5 decision 5: a dashboard may approve). */
   byDashboard: z.boolean(),
+  /** Who decided it; null while pending, and for records from before it was kept. */
+  decidedBy: GateDecider.nullable().optional(),
   /** The agent usage expected for the gated step. */
   estimate: CostEstimate.nullable(),
 });
@@ -441,8 +450,11 @@ export const GatedAction = z.object({
   target: z.string(),
   kind: GateKind,
   label: z.string().nullable(),
-  /** Where the approval came from: the app's sheet, the chat on the user's words, or a dashboard (approval-kind gates only). */
-  approvedBy: z.enum(['host', 'chat', 'dashboard']).nullable(),
+  /**
+   * Where the approval came from: the app's sheet, the chat on the user's words, a dashboard (approval-kind gates only),
+   * or the user's skip of approval for this run (`preapproved`). Null when no gate held.
+   */
+  approvedBy: GateDecider.nullable(),
   at: z.number(),
 });
 export type GatedAction = z.infer<typeof GatedAction>;
@@ -479,6 +491,8 @@ export const RunInfo = z.object({
   actions: z.array(GatedAction).optional(),
   /** True when another run of the pipeline ran at the same time; its undo is refused. */
   overlapped: z.boolean().optional(),
+  /** The user skipped approval for this run when they started it, in the app or in their own words in the chat. */
+  preApproved: z.object({ by: z.enum(['host', 'chat']) }).nullable().optional(),
   /** 1, 2, 3… per pipeline. */
   number: z.number().int().positive(),
   status: RunStatus,

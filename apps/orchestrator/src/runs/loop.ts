@@ -4,7 +4,7 @@ import type { Checkpoints } from '../pipelines/checkpoints';
 import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import { coordinatorTools } from './coordinator';
-import { waitForGate } from './gates';
+import { preApprove, waitForGate } from './gates';
 import { checkpointsOf, detectionOf, newLive, ORCHESTRATOR_ID, problemText, settleCalls, tierModel, type Live, type RunKit } from './kit';
 import { driveScript, driveTask } from './one-step';
 import { driveOrchestrator, orchestratorSpec, saveOrchestratorUsage } from './orchestrator';
@@ -117,6 +117,7 @@ async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, pip
       waitForGate: (stepId) => waitForGate(kit, record, state, stepId),
       addGate(gate: GateRecord) {
         record.gates.push(gate);
+        preApprove(kit, record, gate);
         kit.changed(record);
       },
       atGate: (stepId) => state.gates.has(stepId),

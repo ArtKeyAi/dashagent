@@ -130,7 +130,12 @@ export function createRunView({
       startedAt: record.startedAt,
       endedAt: record.endedAt,
       steps: runSteps(record, done, view, title),
-      gates: record.gates.map((gate) => ({ ...gate, byDashboard: gate.byDashboard ?? false, estimate: estimateFor(pipeline, record.pipelineId, gate.stepId, record.agentId, workflowSteps) })),
+      gates: record.gates.map((gate) => ({
+        ...gate,
+        byDashboard: gate.byDashboard ?? false,
+        decidedBy: gate.decidedBy === 'schedule' ? null : (gate.decidedBy ?? null),
+        estimate: estimateFor(pipeline, record.pipelineId, gate.stepId, record.agentId, workflowSteps),
+      })),
       requests: view?.requests ?? [],
       usage: sumUsage(done.values()),
       outputs: runOutputs(declared, changed, (path) => folder !== null && existsSync(join(folder, path))),
@@ -150,6 +155,7 @@ export function createRunView({
       turns: record.turns ?? null,
       actions: record.actions ?? [],
       overlapped: (record.overlappedWith?.length ?? 0) > 0,
+      preApproved: record.preApproved ?? null,
     };
   }
 

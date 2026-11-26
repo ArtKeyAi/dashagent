@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { gateHolds, type RunRecord } from '@dashagent/pipeline';
+import { gateHolds, type GateRecord, type RunRecord } from '@dashagent/pipeline';
 import type { GateSpec, RequestAnswer, RunRequest } from '@dashagent/types';
 import type { GateDecision } from './coordinator';
 import { dashboardStarted, type Live, type RunKit } from './kit';
@@ -51,11 +51,24 @@ export async function passGate(kit: RunKit, record: RunRecord, state: Live, gate
   if (!gateHolds(spec, record.alwaysAsk) || !spec) return 'none';
   const existing = record.gates.find((gate) => gate.stepId === gateId);
   if (existing?.state === 'approved' || existing?.state === 'rejected') return existing.state;
-  if (!existing) {
-    record.gates.push({ stepId: gateId, spec, state: 'pending', comment: null, decidedAt: null });
+  const gate = existing ?? { stepId: gateId, spec, state: 'pending' as const, comment: null, decidedAt: null };
+  if (!existing) record.gates.push(gate);
+  if (preApprove(kit, record, gate)) {
     kit.changed(record);
+    return 'approved';
   }
+  if (!existing) kit.changed(record);
   return waitForGate(kit, record, state, gateId);
+}
+
+/**
+ * In a run the user started with approval skipped, a pending gate is approved as it comes, recorded as pre-approved
+ * (the caller saves the record). Only the user's own start sets `preApproved`; nothing an agent writes can.
+ */
+export function preApprove(kit: RunKit, record: RunRecord, gate: GateRecord): boolean {
+  if (!record.preApproved || gate.state !== 'pending') return false;
+  Object.assign(gate, { state: 'approved', decidedAt: kit.now(), byDashboard: false, decidedBy: 'preapproved' });
+  return true;
 }
 
 /** The next per-call gate id of a script: one more than the highest so far, so a rejected-and-dropped one is never reused. */
@@ -78,7 +91,7 @@ export function noteAction(kit: RunKit, record: RunRecord, options: { gateId: st
   const { gateId, target, spec, pass } = options;
   if (!spec || (record.actions ?? []).some((action) => action.gateId === gateId)) return;
   const decidedBy = pass === 'approved' ? record.gates.find((gate) => gate.stepId === gateId)?.decidedBy : null;
-  const approvedBy = decidedBy === 'host' || decidedBy === 'chat' || decidedBy === 'dashboard' ? decidedBy : null;
+  const approvedBy = decidedBy === 'schedule' ? null : (decidedBy ?? null);
   record.actions = [...(record.actions ?? []), { gateId, target, kind: spec.kind, label: spec.label, approvedBy, at: kit.now() }];
   kit.changed(record);
 }

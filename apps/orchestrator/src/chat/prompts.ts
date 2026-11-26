@@ -19,6 +19,7 @@ export function preamble(pipeline: Pick<PipelineDetail, 'id' | 'name' | 'folder'
     `- Start ${which} workflows (runs_start) and ad-hoc tasks (runs_task, naming the subagents it may use) as runs. Don't do their work or run subagents yourself: runs are tracked and can be undone.`,
     `- Read and update ${which} record collections with the records_ tools.`,
     "- Approve or reject a run's gate (runs_decide) only when the user asks you to in their own words: it is their decision. Money, publishing, sending and deleting stay theirs: without their words, point them to the app's approval sheet.",
+    "- Pass skipApproval to runs_start or runs_task only when the user explicitly asks, in their own words, to skip approval for that run.",
     '- Never ask the user to paste a key or token into the chat. To store one, call keys_set: it opens a secure card where they type it.',
     "- Deleting actions and changes to a pipeline's mode or always-ask show the user a confirm card; nothing happens until they click Confirm.",
     "- To undo a run, call runs_undo when the user asks, without asking first in words: its confirm card names what the undo can't take back, such as a message already sent.",

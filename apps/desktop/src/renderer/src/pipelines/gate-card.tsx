@@ -116,7 +116,7 @@ export function DecidedGate({ gate, now, target }: { gate: GateState; now: numbe
       <Icon className="mt-px size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
       <span className="min-w-0 [overflow-wrap:anywhere]">
         <span className="text-fg">
-          {approved ? 'Approved' : 'Rejected'}
+          {approved ? (gate.decidedBy === 'preapproved' ? 'Pre-approved by you' : 'Approved') : 'Rejected'}
           {gate.byDashboard && ' by the dashboard'}
         </span>
         {what && ` · ${what}`}

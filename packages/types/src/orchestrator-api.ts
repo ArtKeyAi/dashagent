@@ -66,6 +66,11 @@ const agent = z.object({ agentId: AgentId });
 const pipeline = z.object({ pipelineId: PipelineId });
 const run = z.object({ runId: RunId });
 const chat = z.object({ chatId: ChatId });
+/**
+ * The user skips approval for a run they start themselves: its gates are approved as they come. App only (never in the
+ * dashboard SDK); honoured from the app's own UI or a chat turn the user typed, refused from anything else.
+ */
+const skipApproval = z.boolean().optional();
 
 export const orchestratorApi = {
   'system.info': { params: none, result: SystemInfo },
@@ -199,6 +204,7 @@ export const orchestratorApi = {
       inputs: InputValues,
       workflow: z.string().min(1).max(40).optional(),
       record: RecordLink.optional(),
+      skipApproval,
     }),
     result: RunInfo,
   },
@@ -243,6 +249,7 @@ export const orchestratorApi = {
       inputs: InputValues.optional(),
       maxTurns: z.number().int().min(1).max(100).optional(),
       record: RecordLink.optional(),
+      skipApproval,
     }),
     result: RunInfo,
   },

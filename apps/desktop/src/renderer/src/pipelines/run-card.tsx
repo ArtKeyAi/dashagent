@@ -167,6 +167,7 @@ function RunView({
             <p className="mt-0.5 text-caption text-fg-tertiary">
               {agentName} · {modeLabel(run.mode)} · Started {formatAgo(run.startedAt, now)}
               {starter && ` ${starter}`}
+              {run.preApproved && ' · Approvals skipped'}
             </p>
           )}
           {!chat && run.record && (

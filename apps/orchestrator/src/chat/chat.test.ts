@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentAdapter, AgentSession, SessionOptions } from '@dashagent/agents';
-import type { AgentEvent, ChatItem, EventOf, OrchestratorEvents } from '@dashagent/types';
+import { dashboardSdk, type AgentEvent, type ChatItem, type EventOf, type OrchestratorEvents } from '@dashagent/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActivity } from '../activity';
 import type { BridgeContext } from '../bridge';
@@ -266,6 +266,30 @@ describe('chat service', () => {
     });
     await service['chat.answer']({ chatId: 'app', requestId: (card as { requestId: string }).requestId, answer: { type: 'confirm', ok: true } });
     expect(fake.calls.filter((call) => call.method === 'records.delete')).toMatchObject([{ origin: { by: 'chat' } }]);
+    await service.closeAll();
+  });
+
+  it('leaves approval to the user: always ask changes on a confirm card, and skipApproval only on their own words', async () => {
+    dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
+    const pipeline = { id: 'pipe0001', name: 'SEO', folder: dataDir, settings: { mode: 'manual', runner: 'steps', alwaysAsk: true, agentId: null } };
+    const agent = fakeAdapter();
+    const fake = fakeContext(dataDir, agent.adapter, { 'pipelines.get': () => pipeline });
+    const service = createChatService(fake.context);
+    await service['chat.send']({ chatId: 'app', text: 'hello' });
+    await fake.idle();
+    const signal = new AbortController().signal;
+
+    expect(await fake.tool('pipelines_update').run({ pipelineId: 'pipe0001', alwaysAsk: false }, signal)).toBe(CONFIRM_REPLY);
+    expect(fake.items().filter((item) => item.type === 'confirm').at(-1)).toMatchObject({ title: 'Change the settings of "SEO"', detail: 'Always ask: on → off' });
+    expect(fake.calls.some((call) => call.method === 'pipelines.update')).toBe(false);
+    // A dashboard can't change it at all.
+    expect(Object.hasOwn(dashboardSdk, 'pipelines.update')).toBe(false);
+
+    for (const name of ['runs_start', 'runs_task']) {
+      const tool = fake.tool(name);
+      expect(Object.keys(tool.inputSchema['properties'] as object)).toContain('skipApproval');
+      expect(tool.description).toContain('only when the user explicitly asks, in their own words, to skip approval');
+    }
     await service.closeAll();
   });
 

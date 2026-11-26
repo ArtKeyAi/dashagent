@@ -19,7 +19,7 @@ import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import { askApprovalTool, coordinatorStep, nextStepId } from './coordinator';
 import { oneStepVersion, saveResult } from './files';
-import { noteAction, passGate, waitForGate } from './gates';
+import { noteAction, passGate, preApprove, waitForGate } from './gates';
 import { detectionOf, ORCHESTRATOR_ID, settleCalls, tierModel, trackCall, type Live, type RunKit } from './kit';
 import type { RunOutcome } from './loop';
 import { createReentry } from './reentry';
@@ -210,6 +210,7 @@ export async function driveOrchestrator(
       waitForGate: (gateId) => waitForGate(kit, record, state, gateId),
       addGate(gate: GateRecord) {
         record.gates.push(gate);
+        preApprove(kit, record, gate);
         kit.changed(record);
       },
       waitMs: kit.toolWaitMs,

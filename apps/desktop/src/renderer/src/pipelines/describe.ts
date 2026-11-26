@@ -1,6 +1,7 @@
 import type {
   AgentId,
   CostEstimate,
+  GateDecider,
   GateKind,
   PermissionMode,
   PipelineSummary,
@@ -239,8 +240,8 @@ export function actionTarget(target: string): string {
   return kind === 'script' ? `the ${name} script` : name;
 }
 
-const approvers = { host: 'approved in the app', chat: 'approved in the chat', dashboard: 'approved by the dashboard' } as const;
-export const approvedByLabel = (by: 'host' | 'chat' | 'dashboard' | null) => (by ? approvers[by] : 'ran without a click');
+const approvers = { host: 'approved in the app', chat: 'approved in the chat', dashboard: 'approved by the dashboard', preapproved: 'pre-approved by you' } as const;
+export const approvedByLabel = (by: GateDecider | null) => (by ? approvers[by] : 'ran without a click');
 
 /** A title for a task from its instruction: the first line, cut at a word under 80 characters. */
 export function taskTitle(instruction: string): string {

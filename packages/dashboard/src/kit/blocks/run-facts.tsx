@@ -4,7 +4,7 @@ import { usePipeline, useRun } from '../../react/hooks';
 import { stepTitle } from '../../react/live';
 import { gateKindLabel, startedByLabels, usageParts } from '../format';
 
-const approvedIn = { host: 'approved in the app', chat: 'approved in the chat', dashboard: 'approved from the dashboard' } as const;
+const approvedIn = { host: 'approved in the app', chat: 'approved in the chat', dashboard: 'approved from the dashboard', preapproved: 'pre-approved by you' } as const;
 
 /** What a gate held, from its id: a subagent's name, "the <name> script" or a step's title. */
 function gateTarget(run: RunInfo, gateId: string): string {
@@ -32,6 +32,7 @@ export function RunFacts({ runId }: { runId: RunId }) {
   if (run.agentsUsed && run.agentsUsed.length > 0) rows.push(['Subagents', run.agentsUsed.join(', ')]);
   if (run.turns) rows.push(['Turns', `${formatCount(run.turns.used)} of ${formatCount(run.turns.limit)}`]);
   if (cost) rows.push(['Cost', run.kind === 'task' ? `${cost}, the orchestrator’s included` : cost]);
+  if (run.preApproved) rows.push(['Approvals', `Pre-approved by you ${run.preApproved.by === 'chat' ? 'in the chat' : 'in the app'}`]);
   for (const action of run.actions ?? []) {
     rows.push(['Ran', `${gateKindLabel(action.kind)}: ${action.label ?? action.target}${action.approvedBy ? `, ${approvedIn[action.approvedBy]}` : ''}`]);
   }

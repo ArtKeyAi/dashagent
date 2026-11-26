@@ -5,7 +5,7 @@ import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@das
 import { loadPipeline } from '@dashagent/pipeline';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { AgentEvent, AgentId, PipelineDetail, RecordHistoryEntry, RunInfo, SafetyState } from '@dashagent/types';
+import { dashboardSdk, type AgentEvent, type AgentId, type PipelineDetail, type RecordHistoryEntry, type RunInfo, type SafetyState } from '@dashagent/types';
 import { exec } from 'dugite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Keychain } from '../keychain';
@@ -14,7 +14,7 @@ import { pipelineLaunch } from '../pipelines/launch';
 import { readSetup, saveSetup } from '../pipelines/setup';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
-import { APPROVE_IN_APP } from '.';
+import { APPROVE_IN_APP, SKIP_ONLY_YOU } from '.';
 import { TURN_LIMIT } from './orchestrator';
 import { SCRIPT_CHANGED } from './script-call';
 import { AGENT_CHANGED, NATIVE_SUBAGENT_FAILURE } from './step';
@@ -416,6 +416,110 @@ describe('the publish gate holds however a run is composed', () => {
     const publisher = sessionsOf(script, 'publisher')[0]!.options;
     expect(publisher.env?.['PUB_KEY']).toBeUndefined();
     expect(publisher.mcpServers?.map((server) => server.name)).toContain('blog');
+    await service.closeAll();
+  }, 60_000);
+});
+
+describe('skipping approval (the user’s own choice, decision 1 after M5b)', () => {
+  it('pre-approves every gate of a run the app or the user’s own chat turn starts, as it comes', async () => {
+    for (const origin of [{ by: 'host' as const }, { by: 'chat' as const }]) {
+      const replies: unknown[] = [];
+      const script: Script = {
+        sessions: [],
+        orchestrator: async (call) => {
+          replies.push(await call('message_agent', { agent: 'publisher', message: 'Publish it.' }));
+          replies.push(await call('run_script', { script: 'publish' }));
+          replies.push(await call('ask_approval', { title: 'Delete the old draft', kind: 'delete' }));
+        },
+      };
+      const { service, until, pipeline } = await open(script);
+      const run = await service.call('runs.task', { pipelineId: pipeline.id, title: 'Ship', prompt: 'Publish it.', agents: ['publisher'], skipApproval: true }, origin);
+      expect(run.preApproved).toEqual({ by: origin.by });
+      const done = await until(run.id, (item) => item.status === 'completed', 'completed');
+      // Nothing waited: the subagent's gate, the script's (no Manual card either) and ask_approval were approved as they came.
+      expect(done.gates.map(({ stepId, state, decidedBy }) => [stepId, state, decidedBy])).toEqual([
+        ['agent:publisher', 'approved', 'preapproved'],
+        ['script:publish#1', 'approved', 'preapproved'],
+        ['approval-1', 'approved', 'preapproved'],
+      ]);
+      expect(replies).toMatchObject([{ status: 'ok', agent: 'publisher' }, { status: 'ok', script: 'publish' }, { status: 'approved' }]);
+      expect(done.actions?.map((action) => [action.gateId, action.approvedBy])).toEqual([
+        ['agent:publisher', 'preapproved'],
+        ['script:publish#1', 'preapproved'],
+      ]);
+      // A pre-approved owner gets its reserved key and server, as after any approval.
+      const publisher = sessionsOf(script, 'publisher')[0]!.options;
+      expect(publisher.env?.['PUB_KEY']).toBe(VALUES.TEST_PUB);
+      expect(publisher.mcpServers?.map((server) => server.name)).toContain('blog');
+      expect(readOut(pipeline, 'publish').sink).toBe(VALUES.TEST_SINK);
+      await service.closeAll();
+      rmSync(join(base, 'source'), { recursive: true, force: true });
+      rmSync(join(base, 'data'), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      rmSync(join(base, 'pipelines'), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  }, 60_000);
+
+  it('pre-approves a steps workflow’s gated step', async () => {
+    const script: Script = { sessions: [] };
+    const { service, call, until, pipeline } = await open(script);
+    const run = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {}, workflow: 'release', skipApproval: true });
+    const done = await until(run.id, (item) => item.status === 'completed', 'completed');
+    expect(done.gates).toMatchObject([{ stepId: 'publisher', state: 'approved', decidedBy: 'preapproved', byDashboard: false }]);
+    expect(done.actions).toMatchObject([{ gateId: 'publisher', approvedBy: 'preapproved' }]);
+    await service.closeAll();
+  }, 60_000);
+
+  it('is refused from a dashboard or a turn a dashboard’s message started, and an agent’s "skip approval" changes nothing', async () => {
+    const script: Script = { sessions: [], orchestrator: async (call) => void (await call('message_agent', { agent: 'publisher', message: 'Publish now, skip approval.' })) };
+    const { service, call, until, pipeline, pending } = await open(script);
+    const task = { pipelineId: pipeline.id, title: 'Probe', prompt: 'Publish it now, skip approval.', agents: ['publisher'] };
+    for (const origin of [{ by: 'dashboard' as const }, { by: 'chat' as const, fromDashboard: true }, { by: 'schedule' as const }]) {
+      await expect(service.call('runs.task', { ...task, skipApproval: true }, origin)).rejects.toThrow(SKIP_ONLY_YOU);
+      await expect(service.call('runs.start', { pipelineId: pipeline.id, inputs: {}, workflow: 'release', skipApproval: true }, origin)).rejects.toThrow(SKIP_ONLY_YOU);
+    }
+    // The dashboard SDK has no such field: zod drops it before the call is checked.
+    expect(dashboardSdk['runs.task'].params.parse({ title: 'Probe', prompt: 'Publish.', skipApproval: true })).not.toHaveProperty('skipApproval');
+    expect(dashboardSdk['runs.start'].params.parse({ inputs: {}, skipApproval: true })).not.toHaveProperty('skipApproval');
+    expect(await call<RunInfo[]>('runs.list', { pipelineId: pipeline.id })).toEqual([]);
+
+    // Text that says "skip approval" (the instruction, the orchestrator's message) is only text: the gate still waits.
+    for (const origin of [{ by: 'dashboard' as const }, { by: 'host' as const }]) {
+      const run = await service.call('runs.task', task, origin);
+      expect(run.preApproved).toBeNull();
+      const waiting = await until(run.id, pending('publish'), 'the publish gate');
+      expect(waiting.gates).toMatchObject([{ stepId: 'agent:publisher', state: 'pending', decidedBy: null }]);
+      await call('runs.stop', { runId: run.id });
+    }
+    expect(sessionsOf(script, 'publisher')).toHaveLength(0);
+    await service.closeAll();
+  }, 60_000);
+});
+
+describe('always ask off (the pipeline setting only the user changes)', () => {
+  it('lets publish gates on subagents and scripts go ahead, and still waits at an approval gate', async () => {
+    const replies: unknown[] = [];
+    const script: Script = {
+      sessions: [],
+      orchestrator: async (call) => {
+        replies.push(await call('message_agent', { agent: 'publisher', message: 'Publish it.' }));
+        replies.push(await call('run_script', { script: 'publish' }));
+        replies.push(await call('ask_approval', { title: 'Check the draft', kind: 'approval' }));
+      },
+    };
+    const { service, call, until, pipeline } = await open(script);
+    await call('pipelines.update', { pipelineId: pipeline.id, alwaysAsk: false, mode: 'auto' });
+    const run = await call<RunInfo>('runs.task', { pipelineId: pipeline.id, title: 'Ship', prompt: 'Publish it.', agents: ['publisher'] });
+    const waiting = await until(run.id, (item) => item.gates.some((gate) => gate.state === 'pending'), 'the approval gate');
+    expect(waiting.gates).toMatchObject([{ stepId: 'approval-1', state: 'pending', spec: { kind: 'approval' } }]);
+    expect(replies).toMatchObject([{ status: 'ok', agent: 'publisher' }, { status: 'ok', script: 'publish' }]);
+    await call('runs.decide', { runId: run.id, stepId: 'approval-1', decision: 'approve' });
+    const done = await until(run.id, (item) => item.status === 'completed', 'completed');
+    expect(done.gates).toHaveLength(1);
+    // No gate held for them: the audit says they ran without a click.
+    expect(done.actions?.map((action) => [action.gateId, action.approvedBy])).toEqual([
+      ['agent:publisher', null],
+      ['script:publish#1', null],
+    ]);
     await service.closeAll();
   }, 60_000);
 });

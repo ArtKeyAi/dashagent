@@ -13,6 +13,7 @@ import {
   Label,
   LoadingButton,
   Notice,
+  Switch,
   Textarea,
   Tooltip,
   TooltipContent,
@@ -30,7 +31,8 @@ type Pair = { id: number; key: string; value: string };
 /**
  * An ad-hoc task (M5b D2): an instruction, the subagents it may use (all by default; none means the orchestrator works
  * alone), optional inputs and a turn limit. Start (Ctrl+Enter) calls `runs.task`; the run then shows in the Run tab like
- * any other. The task's title is the instruction's first line, so there's one box to fill, not two.
+ * any other. The task's title is the instruction's first line, so there's one box to fill, not two. "Skip approvals for
+ * this run" (off by default, and off again after each start) approves the task's gates as they come.
  */
 export function TaskTab({
   pipeline,
@@ -51,6 +53,7 @@ export function TaskTab({
   const [showErrors, setShowErrors] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [skip, setSkip] = useState(false);
   const counter = useRef(0);
   const instructionRef = useRef<HTMLTextAreaElement>(null);
   const broken = pipeline.problems.length > 0;
@@ -83,9 +86,11 @@ export function TaskTab({
         // No subagents means the orchestrator works alone: the contract reads a missing list that way.
         ...(chosen.length > 0 ? { agents: chosen } : {}),
         ...(Object.keys(inputs).length > 0 ? { inputs } : {}),
+        ...(skip ? { skipApproval: true } : {}),
       });
       setInstruction('');
       setPairs([]);
+      setSkip(false);
       setShowErrors(false);
       onStarted(run, fromKeyboard);
     } catch (cause) {
@@ -288,12 +293,26 @@ export function TaskTab({
         />
       </Field>
 
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <label htmlFor={`${ids}-skip`} className="text-label text-fg">
+            Skip approvals for this run
+          </label>
+          <p id={`${ids}-skip-hint`} className="text-caption text-fg-tertiary">
+            Gated actions, such as publishing and sending, go ahead without asking you.
+          </p>
+        </div>
+        <Switch id={`${ids}-skip`} aria-describedby={`${ids}-skip-hint`} className="mt-0.5" checked={skip} disabled={starting} onCheckedChange={setSkip} />
+      </div>
+
       <div className="flex flex-col gap-3 border-t border-border pt-4">
         <div className="flex items-start justify-between gap-3">
           <p className="min-w-0 pt-0.5 text-caption text-fg-secondary [overflow-wrap:anywhere]">
             {broken
               ? 'This pipeline doesn’t load, so it can’t run a task. Fix the problems on the Run tab first.'
-              : 'The orchestrator runs on the standard tier. Gates still wait for you, whoever asks for them.'}
+              : skip
+                ? 'The orchestrator runs on the standard tier. Its gates are approved as they come, and history marks them pre-approved by you.'
+                : 'The orchestrator runs on the standard tier. Gates still wait for you, whoever asks for them.'}
           </p>
           <Tooltip>
             <TooltipTrigger asChild>
