@@ -388,7 +388,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     if (isAlwaysAsk(gate.spec.kind) && (origin.by === 'dashboard' || origin.fromDashboard)) throw new Error(APPROVE_IN_APP);
     const decision = params.decision === 'approve' ? 'approved' : 'rejected';
     Object.assign(gate, { state: decision, comment: params.comment?.trim() || null, decidedAt: now(), byDashboard: origin.by === 'dashboard', decidedBy: origin.by });
-    const reason = `Rejected at "${gate.spec.label ?? params.stepId}"${gate.comment ? `: ${gate.comment}` : ''}.`;
+    const reason = `Rejected at "${gate.spec.label ?? params.stepId}"${gate.comment ? `: ${gate.comment.replace(/[.!?]+$/, '')}` : ''}.`;
 
     const state = live.get(record.id);
     const waiter = state?.gates.get(params.stepId);

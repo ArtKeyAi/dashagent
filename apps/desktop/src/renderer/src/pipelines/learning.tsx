@@ -3,6 +3,7 @@ import { Check, Info, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { Button, cn, formatCount, LoadingButton, Notice, Spinner, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { call, errorMessage, listen } from '@/lib/data';
+import { ruleNotice } from '@/dashboards/describe';
 
 /** Rules shown before "Show all". */
 const RULES_SHOWN = 5;
@@ -154,7 +155,7 @@ function EndedNotice({ pipelineId, job, onDismiss }: { pipelineId: PipelineId; j
     );
   }
 
-  const lead = job.kind === 'consolidate' ? 'Rules tidied' : job.change === 'added' ? 'New rule' : job.change === 'merged' ? 'Rule updated' : 'Rule replaced';
+  const line = ruleNotice(job.kind === 'consolidate' ? 'Rules tidied' : job.change === 'added' ? 'New rule' : job.change === 'merged' ? 'Rule updated' : 'Rule replaced', job.summary);
   return (
     <Card icon={undo === 'done' ? Undo2 : Check} onDismiss={onDismiss} {...hold}>
       {undo === 'done' ? (
@@ -162,7 +163,7 @@ function EndedNotice({ pipelineId, job, onDismiss }: { pipelineId: PipelineId; j
       ) : (
         <div className="flex min-w-0 items-start gap-2">
           <p className="line-clamp-4 min-w-0 flex-1 text-body text-fg [overflow-wrap:anywhere]">
-            <span className="font-medium">{lead}:</span> {job.summary}
+            <span className="font-medium">{line.lead}:</span> {line.text}
           </p>
           <Tooltip>
             <TooltipTrigger asChild>

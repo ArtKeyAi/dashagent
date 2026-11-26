@@ -18,6 +18,7 @@ import {
   Skeleton,
   useInstant,
 } from '@dashagent/ui';
+import { dataCollections } from './data-collections';
 import { leadField, recordValue, runMarkOf } from './describe';
 import { Folding } from './run-details';
 import { StatusMark } from './status-mark';
@@ -47,7 +48,7 @@ export function DataTab({
   onPickRun: (run: RunInfo, fromKeyboard: boolean) => void;
   onNewTask: () => void;
 }) {
-  const declared = pipeline.declares.collections ?? [];
+  const declared = dataCollections(pipeline.declares);
   const { collections, error: listError, retry } = useCollections(pipeline.id);
   const [name, setName] = useState(declared[0]?.name ?? '');
   const [view, setView] = useState<View>({ row: null, direction: 'forward', instant: false });

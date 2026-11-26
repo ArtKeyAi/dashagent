@@ -130,8 +130,17 @@ export function UndoChangeButton({ change }: { change: PipelineChange }) {
       <AlertDialogContent instant={instant.instant} onEscapeKeyDown={() => instant.setInstant(true)}>
         <AlertDialogTitle>Undo this change?</AlertDialogTitle>
         <AlertDialogDescription>
-          {changeKinds[change.kind]}: {change.summary} The {plural(change.files.length, 'file', 'files')} it changed go back to how they
-          were. If you changed them since, the undo is refused and nothing changes.
+          {change.kind === 'rule' ? (
+            <>
+              {change.summary} The rule comes out of rules.md, and any rule it merged away comes back. The other rules stay as they are.
+            </>
+          ) : (
+            <>
+              {change.summary.startsWith(changeKinds[change.kind]) ? change.summary : `${changeKinds[change.kind]}: ${change.summary}`} The{' '}
+              {plural(change.files.length, 'file', 'files')} it changed go back to how they were. If you changed them since, the undo is
+              refused and nothing changes.
+            </>
+          )}
         </AlertDialogDescription>
         {error && (
           <Notice tone="failed" className="mt-3">

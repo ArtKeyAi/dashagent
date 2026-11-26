@@ -384,7 +384,7 @@ describe('the publish gate holds however a run is composed', () => {
     await call('runs.decide', { runId: run.id, stepId: 'script:publish#1', decision: 'approve' });
     // The second call asks again, and a rejection is heard, not run.
     await until(run.id, (item) => item.gates.some((gate) => gate.stepId === 'script:publish#2' && gate.state === 'pending'), 'the second script gate');
-    await call('runs.decide', { runId: run.id, stepId: 'script:publish#2', decision: 'reject', comment: 'Once is enough' });
+    await call('runs.decide', { runId: run.id, stepId: 'script:publish#2', decision: 'reject', comment: 'Once is enough.' });
     const done = await until(run.id, (item) => item.status === 'completed', 'completed');
     // Approved in Manual mode: the gate counted as the click, so no card was shown.
     expect(results[0]).toMatchObject({ status: 'ok', summary: 'wrote it', script: 'publish' });

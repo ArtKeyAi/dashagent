@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dashagent/ui';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { formatCount } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
+import { dataCollections } from './data-collections';
 import { DataTab } from './data-tab';
 import { isActive } from './describe';
 import { initialDraft, validate, type Draft } from './inputs';
@@ -86,7 +87,7 @@ export function ActionPanel({
   const version = `${runs?.filter((run) => !isActive(run)).length ?? 0}-${pipeline.settings.agentId}-${pipeline.steps.length}`;
   const estimates = useEstimate(pipeline.id, version);
   const broken = pipeline.problems.length > 0;
-  const hasData = (pipeline.declares.collections?.length ?? 0) > 0;
+  const hasData = dataCollections(pipeline.declares).length > 0;
   // Six tabs don't fit 360px at the usual padding: they tighten, and Settings becomes its icon.
   const crowded = 4 + (hasData ? 1 : 0) + (setup.enabled ? 1 : 0) >= 5;
   const trigger = cn('h-7', crowded && 'px-2');

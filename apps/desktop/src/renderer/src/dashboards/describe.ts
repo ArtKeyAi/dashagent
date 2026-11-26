@@ -60,9 +60,24 @@ export function undoQuestion(change: PipelineChange): { title: string; body: str
       body: 'The dashboard, its parameters, rules.md and preferences.md are removed, and the pipeline opens on its chat and action panel again.',
     };
   }
-  const files = change.files.length === 1 ? '1 file goes' : `${change.files.length} files go`;
+  if (change.kind === 'rule') {
+    return {
+      title: 'Undo this rule?',
+      body: 'The rule comes out of rules.md, and any rule it merged away comes back. The other rules stay as they are.',
+    };
+  }
+  const one = change.files.length === 1;
   return {
     title: 'Undo this change?',
-    body: `${files} back to how they were before it. If something else changed them since, nothing is undone and the folder stays as it is.`,
+    body: `${one ? '1 file goes back to how it was' : `${change.files.length} files go back to how they were`} before it. If something else changed ${one ? 'it' : 'them'} since, nothing is undone and the folder stays as it is.`,
   };
+}
+
+/**
+ * A learned rule's notice: its bold lead and its text. The orchestrator's summary already starts with its own label
+ * ("New rule: …", "Tidied the rules: …"), which then leads, so the label isn't said twice.
+ */
+export function ruleNotice(lead: string, summary: string | null): { lead: string; text: string } {
+  const labelled = summary ? /^(New rule|Merged rule|Changed rule|Tidied the rules): ([\s\S]*)$/.exec(summary) : null;
+  return labelled ? { lead: labelled[1] ?? lead, text: labelled[2] ?? '' } : { lead, text: summary ?? '' };
 }

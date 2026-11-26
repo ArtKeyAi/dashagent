@@ -117,7 +117,7 @@ export async function callScript(
   if (pass === 'stopped') return stopped;
   if (pass === 'rejected') {
     const gate = record.gates.find((item) => item.stepId === gateId);
-    return { status: 'rejected', summary: null, error: `Rejected at "${spec?.label ?? resolved.path}"${gate?.comment ? `: ${gate.comment}` : ''}.` };
+    return { status: 'rejected', summary: null, error: `Rejected at "${spec?.label ?? resolved.path}"${gate?.comment ? `: ${gate.comment.replace(/[.!?]+$/, '')}` : ''}.` };
   }
 
   const secrets = await kit.secrets.forPipeline(record.pipelineId);
