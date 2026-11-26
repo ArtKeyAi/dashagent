@@ -120,7 +120,7 @@ export function createService({
   const { closeAll: closeLearning, ...learningHandlers } = createLearningService(context);
   const { closeAll: closeEditing, ...editingHandlers } = createEditingService(context);
   const attention = createAttention(context);
-  const outcomes = createOutcomes(context);
+  const outcomes = createOutcomes(context, internals);
   const closeAll = async () => {
     // Schedules first, so nothing fires while the rest stops.
     await closeSchedules();

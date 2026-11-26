@@ -480,6 +480,18 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     /** For the dashboard service, through `service.ts`: `byDashboard` is a dashboard origin. */
     decide: ((params, { byDashboard }) => decide(params, byDashboard ? { by: 'dashboard' } : HOST_ORIGIN)) satisfies DecideGate,
     isActive: (pipelineId: string) => [...history.runsOf(pipelineId).values()].some(isActive),
+    /** M6: keeps the outcome you recorded on the run (the outcomes service checks the fields first). Null clears a field. */
+    async setOutcome(runId: string, values: Record<string, string | number | boolean | null>): Promise<RunInfo> {
+      const record = history.findRun(runId);
+      const merged = { ...(record.outcome ?? {}) };
+      for (const [field, value] of Object.entries(values)) {
+        if (value === null) delete merged[field];
+        else merged[field] = value;
+      }
+      record.outcome = Object.keys(merged).length > 0 ? merged : null;
+      changed(record);
+      return info(record);
+    },
     handlers: {
       'runs.start': start,
       'runs.stop': stop,

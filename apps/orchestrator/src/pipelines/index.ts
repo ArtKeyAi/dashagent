@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { checkInputs, defaultRunner, gateFor, loadPipeline, MANIFEST_FILE, NO_DECLARES, type DeclaredStep, type LoadResult, type Pipeline } from '@dashagent/pipeline';
-import type { AgentId, InputValues, PermissionMode, PipelineDetail, PipelineSetup, PipelineSummary, RunnerKind, StepInfo, WorkflowInfo } from '@dashagent/types';
+import type { AgentId, InputValues, PermissionMode, PipelineDetail, PipelineSetup, PipelineSummary, RunInfo, RunnerKind, StepInfo, WorkflowInfo } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { createRecords } from '../records';
@@ -113,6 +113,8 @@ export interface PipelineInternals {
   isActive(pipelineId: string): boolean;
   /** Decides a gate, recording whether a dashboard did (M5 decision 5). */
   decide: DecideGate;
+  /** M6: keeps a run's recorded outcome. */
+  setOutcome(runId: string, values: Record<string, string | number | boolean | null>): Promise<RunInfo> | RunInfo;
   detail(pipelineId: string): Promise<PipelineDetail>;
 }
 
@@ -374,6 +376,7 @@ export function createPipelineService(
     },
     isActive: (pipelineId) => runs.isActive(pipelineId),
     decide: runs.decide,
+    setOutcome: (runId, values) => runs.setOutcome(runId, values),
     detail: (pipelineId) => detail(store.get(pipelineId)),
   };
 
