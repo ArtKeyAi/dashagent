@@ -5,6 +5,7 @@ import {
   type DashboardInfo,
   type EditJob,
   type ImportInfo,
+  type KeyInfo,
   type MethodName,
   type OrchestratorApi,
   type PermissionMode,
@@ -31,7 +32,11 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   { method: 'agents.setDefault', description: "Makes an agent the app's default." },
   { method: 'agents.setTiers', description: "Sets an agent's strong, standard and fast models, by model id from agents_list." },
   { method: 'agents.usage', description: "Reads an agent's plan usage limits." },
-  { method: 'keys.list', description: 'Lists the stored keys by name and label. Key values never come back.' },
+  {
+    method: 'keys.list',
+    description:
+      'Lists stored keys by name and label, with usedBy: the pipelines whose setup links each one, and under which declared names. Key values never come back.',
+  },
   { method: 'keys.delete', description: 'Deletes a stored key. The user confirms it in the chat first.' },
   { method: 'company.get', description: "Reads the user's company basics that pipelines use (name, website, description, country, currency, language)." },
   { method: 'company.set', description: 'Saves the company basics. Send every field.' },
@@ -134,7 +139,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   {
     method: 'pipelines.setSetup',
     description:
-      "Saves a pipeline's setup values (every field at once) and binds each declared key to a stored key by name (null unbinds). Key values are stored with keys_set, never here.",
+      "Saves a pipeline's setup values (every field at once). Links each declared key to any stored key by name, even a differently named one (a link, not a copy: changing the stored key changes it everywhere); null unlinks. Key values are stored with keys_set, never here.",
   },
   { method: 'pipelines.undoUpdate', description: "Reverts a pipeline's latest update from source. The user confirms it in the chat first." },
 ];
@@ -218,8 +223,18 @@ export async function confirmFor(method: Method, params: unknown, call: Call, fr
       const verb = answer.type === 'permission' ? (answer.decision === 'allow' ? 'Allow' : 'Deny') : 'Answer';
       return { title: `${verb} a request in run ${run.number}`, detail: `${what}\nAsked from a message the dashboard sent.` };
     }
-    case 'keys.delete':
-      return { title: `Delete the key ${String(values['name'])}`, detail: 'Pipelines and MCP servers that use it stop working until it is added again.' };
+    case 'keys.delete': {
+      const listed = await call('keys.list', {}).catch(() => []);
+      const users = (Array.isArray(listed) ? (listed as KeyInfo[]) : []).find((key) => key.name === values['name'])?.usedBy ?? [];
+      const named = users.slice(0, 5).map((use) => `"${use.name}"`);
+      const pipelines = users.length > 5 ? `${named.join(', ')} and ${users.length - 5} more` : named.join(', ');
+      return {
+        title: `Delete the key ${String(values['name'])}`,
+        detail: users.length > 0
+          ? `Linked in ${users.length === 1 ? 'the pipeline' : 'the pipelines'} ${pipelines}: they stop working until it is added again, and so do MCP servers that use it.`
+          : 'Pipelines and MCP servers that use it stop working until it is added again.',
+      };
+    }
     case 'mcp.remove': {
       const servers = (await call('mcp.list', {}).catch(() => [])) as { id: string; name: string }[];
       const name = servers.find((server) => server.id === values['id'])?.name ?? String(values['id']);

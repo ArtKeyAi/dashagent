@@ -273,7 +273,8 @@ describe('chat service', () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
     const pipeline = { id: 'pipe0001', name: 'SEO', folder: dataDir, settings: { mode: 'manual', runner: 'steps', alwaysAsk: true, agentId: null } };
     const agent = fakeAdapter();
-    const fake = fakeContext(dataDir, agent.adapter, { 'pipelines.get': () => pipeline });
+    const usedBy = [{ pipelineId: 'pipe0001', name: 'SEO', keyNames: ['PUBLISH_TOKEN'] }];
+    const fake = fakeContext(dataDir, agent.adapter, { 'pipelines.get': () => pipeline, 'keys.list': () => [{ name: 'MY_TOKEN', label: null, updatedAt: 1, usedBy }] });
     const service = createChatService(fake.context);
     await service['chat.send']({ chatId: 'app', text: 'hello' });
     await fake.idle();
@@ -284,6 +285,10 @@ describe('chat service', () => {
     expect(fake.calls.some((call) => call.method === 'pipelines.update')).toBe(false);
     // A dashboard can't change it at all.
     expect(Object.hasOwn(dashboardSdk, 'pipelines.update')).toBe(false);
+
+    // Deleting a stored key names the pipelines whose setup links it.
+    expect(await fake.tool('keys_delete').run({ name: 'MY_TOKEN' }, signal)).toBe(CONFIRM_REPLY);
+    expect(fake.items().filter((item) => item.type === 'confirm').at(-1)).toMatchObject({ title: 'Delete the key MY_TOKEN', detail: expect.stringContaining('Linked in the pipeline "SEO"') });
 
     for (const name of ['runs_start', 'runs_task']) {
       const tool = fake.tool(name);
