@@ -489,6 +489,35 @@ A pipeline is now a library with saved workflows, ad-hoc tasks and record collec
   - **Departure:** "Keep these changes" is a secondary button even though the card waits for the user. Accepting a change the user didn't make is the risky choice, and leaving it unconfirmed is safe. Open folder sits beside it as a ghost.
   - It sits at the top of an Imported pipeline's Run tab, whose label then carries the waiting dot, and in a Created pipeline's approval sheet.
 
+### Schedules, learning and the editor (added in M6)
+Pipelines now run on a timetable, learn from the user's words and can be edited without the chat. These are the additions and the departures from the rules above (details in `docs/milestones/m6/ui-a.md` and `ui-b.md`).
+- **Pages and shortcuts:** the sidebar gains Schedules (second), so Ctrl+1–5 switch pages, and Settings sits at the sidebar's foot with Ctrl+,. Dashboards pass all six on.
+- **Schedules:**
+  - "Schedule…" (S) sits beside Run as a secondary.
+  - **Departure:** the schedule form is a modal: several fields and one save, and nothing else should change under it.
+  - A row shows the repeat in words ("Every weekday at 09:00"), the next fire, the last event and a switch. A custom cron is mono.
+  - A paused pre-approval is a neutral line with "Skip approval again", not a colour: nothing is broken.
+- **The proposal popup:**
+  - a floating card, oldest first, with Turn on (primary), Decline and Later.
+  - **Departure:** while it shows, there are two primaries on screen: its own and the page's. It's a separate layer and its own decision, like the approval sheet's cards.
+- **Held runs** use the idle grey ("Held until 14:05: …"), because nothing waits for the user.
+- **What waits for you:** "N waiting" with the waiting dot in the top bar, opening a list.
+- **Learning:**
+  - the "New rule: … · Undo" notice fades after 12 s, never while hovered;
+  - a learning job in progress is a quiet line under Feedback, not a floating card;
+  - **departure:** notices also float inside the action panel (M5 had them only over a dashboard).
+- **Review cards** (a chat edit waiting for Keep or Discard): the state and time on one line, then the summary, the files and a diff folded at 80 rows.
+  - **Departure:** a diff's added and removed lines are grey tints, not hues: they aren't states.
+- **The editor page** (P, or "Edit pipeline"):
+  - **departure:** its own 44px section bar, the dashboard host bar's shape without the request box, with sections on 1–6;
+  - **departure:** two-pane sections, a 240px list (260px for files) plus the detail, with forms capped at 720px;
+  - **departure:** a floating save bar at the bottom of a pane: a layer, so it gets a border and the layer shadow. Ctrl+S saves the whole draft as one change;
+  - **departure:** Markdown fields (instructions, `AGENTS.md`, preferences) are code editors in mono, so instructions read as the file they are;
+  - **departure:** syntax highlighting is greys only. The one hue is a refused save's problem, underlined at its line;
+  - Delete is a neutral ghost button; red appears only on its confirm.
+  - **Motion:** drag to reorder follows a spring (about 300 ms to settle) and stays interruptible; Alt+↑/↓ moves instantly; under reduced motion, rows swap without movement.
+- **The save confirm** for a safety change lists each change as before and after, and the pre-approved schedules whose Skip approval will pause. "Save and confirm" is the primary here, unlike "Keep these changes" (M5b): the user made this change themselves, in the editor.
+
 ### Browser surfaces
 These are part of the design, not leftovers:
 - text selection uses `selection`;
