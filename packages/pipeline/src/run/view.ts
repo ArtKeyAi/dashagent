@@ -1,4 +1,5 @@
 import type { OutputFile, RunRequest, RunStatus, RunStep, Usage } from '@dashagent/types';
+import { isLogPath } from '../records/paths';
 import { firstMissing } from './progress';
 import type { RunRecord, StepResult } from './records';
 
@@ -92,7 +93,10 @@ export function runFlags(record: RunRecord, latest: boolean, live: boolean): { c
   };
 }
 
-/** The declared outputs (whether they exist or not), then every other file the run changed. */
+/**
+ * The declared outputs (whether they exist or not), then every other file the run changed, except its record
+ * collections' logs (`data/<collection>/run-…jsonl`): those are records, shown as data, not files.
+ */
 export function runOutputs(
   declared: readonly string[],
   changed: ReadonlyArray<{ path: string; change: 'added' | 'modified' | 'deleted' }>,
@@ -107,7 +111,7 @@ export function runOutputs(
     outputs.push({ path, change: changes.get(path) ?? null, declared: true, exists: exists(path) });
   }
   for (const file of changed) {
-    if (seen.has(file.path)) continue;
+    if (seen.has(file.path) || isLogPath(file.path)) continue;
     seen.add(file.path);
     outputs.push({ path: file.path, change: file.change, declared: false, exists: exists(file.path) });
   }

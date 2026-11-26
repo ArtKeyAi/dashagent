@@ -6,6 +6,7 @@ import { estimateStep, stepVersion, type UsageSample } from './estimate';
 import { firstMissing, gateCheck, gateWaits, parseResultLine } from './progress';
 import { coordinatorPrompt, stepPrompt } from './prompt';
 import type { StepResult } from './records';
+import { runOutputs } from './view';
 
 const usage = (costUsd: number | null, durationMs: number, tokens: number | null = null): Usage => ({
   inputTokens: tokens,
@@ -59,6 +60,11 @@ describe('gates', () => {
     expect(gateCheck('publish', publish, true, decided)).toBe('approved');
     expect(gateCheck('publish', publish, false, [])).toBe('none');
   });
+});
+
+it("lists a run's changed files as outputs, but not its records logs", () => {
+  const outputs = runOutputs([], [{ path: 'notes/a.md', change: 'added' }, { path: 'data/rankings/run-3-abcd1234.jsonl', change: 'added' }], () => true);
+  expect(outputs.map((file) => file.path)).toEqual(['notes/a.md']);
 });
 
 describe('parseResultLine', () => {
