@@ -7,4 +7,5 @@ The page's URL is in the run's inputs (`url`), or in the message you got. Its ho
 the next `/` (for `https://news.example.org/tips` it's `news.example.org`).
 
 Write `pitches/<host>.md`: a subject line, then at most 80 words asking the site to link to our newest published
-post (from the `posts` collection). Don't send it: the `send` script does that after the user approves.
+post (from the `posts` collection), or to the blog itself if none is published yet.
+Always write the file. Don't send it: the `send` script does that after the user approves.

@@ -11,6 +11,7 @@ import {
   WorkflowButton,
   type HistoryPoint,
 } from '@dashagent/dashboard';
+import { Waiting } from '../components/Waiting';
 
 /** How a keyword moved between its first and its latest check. Lower ranks are better. */
 function movement(points: HistoryPoint[]): string {
@@ -24,7 +25,7 @@ function movement(points: HistoryPoint[]): string {
 
 /**
  * Each keyword's rank over the days checked, from the rankings collection's history: one chart per keyword, a point
- * per check. Check rankings runs the `track-rankings` script for the next day.
+ * per check. Check rankings runs the `track-rankings` script for the next day; in Manual its script card shows here.
  */
 export function Rankings() {
   const history = useRecordHistory('rankings');
@@ -44,6 +45,7 @@ export function Rankings() {
         </WorkflowButton>
       }
     >
+      <Waiting />
       {history.error || current.error ? (
         <Notice tone="failed">{history.error ?? current.error}</Notice>
       ) : !history.data || !current.data ? (

@@ -109,6 +109,8 @@ describe('the SEO example', () => {
     expect(topics).toHaveLength(5);
     const backlinks = fold('backlinks');
     expect(backlinks).toHaveLength(6);
+    // One published post, so a pitch has something to point at.
+    expect(fold('posts').map((row) => row.fields['status'])).toEqual(['published']);
     // Each row carries its key field, so a row button fills the workflow's input (write-post's slug, outreach's url).
     for (const row of topics) expect(row.fields['slug']).toBe(row.id);
     for (const row of backlinks) expect(row.fields['url']).toBe(row.id);
