@@ -123,6 +123,17 @@ describe('global keys linked in setup', () => {
     await call('keys.set', { name: 'SHARED_API', value: 'value-2', label: null });
     expect(await launchEnv(writer)).toEqual({ WRITER_API_KEY: 'value-2' });
     expect(await launchEnv(captions)).toEqual({ CAPTIONS_KEY: 'value-2' });
+
+    // One saved key can't sit behind a reserved key and an unreserved one: the reservation would leak through the other.
+    await expect(
+      call('pipelines.setSetup', { pipelineId: writer.id, values: {}, keys: { WRITER_API_KEY: 'SHARED_SINK' } }),
+    ).rejects.toThrow('The saved key SHARED_SINK is linked to SINK_TOKEN, which script publish reserves, so it can\'t also be linked to WRITER_API_KEY.');
+    // Links are the user's call: a dashboard, or a chat turn a dashboard started, can't change them.
+    for (const origin of [{ by: 'dashboard' as const }, { by: 'chat' as const, fromDashboard: true }]) {
+      await expect(
+        service.call('pipelines.setSetup', { pipelineId: captions.id, values: {}, keys: { CAPTIONS_KEY: 'SHARED_SINK' } }, origin),
+      ).rejects.toThrow('Only you can link keys');
+    }
     await service.closeAll();
   }, 30_000);
 });

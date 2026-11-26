@@ -8,7 +8,7 @@ import { createRecords } from '../records';
 import { createRuns, problemText, type DecideGate } from '../runs';
 import { removeTree } from '../remove-tree';
 import { checkpointsGitDir, openCheckpoints, type Checkpoints } from './checkpoints';
-import { pinSafety, safetyState } from './safety';
+import { effectiveFor, pinSafety, safetyState } from './safety';
 import { missingSetup, readSetup, saveSetup, setupState } from './setup';
 import { pipelineSource, type SourceRecord } from './source';
 import { copyPipelineFolder, folderSlug, openPipelineStore, shortId, type PipelineEntry } from './store';
@@ -276,7 +276,7 @@ export function createPipelineService(
   }
 
   /** Saves the setup values (each checked like a run input) and which stored key each declared key uses. */
-  async function setSetup(params: { pipelineId: string; values: InputValues; keys: Record<string, string | null> }): Promise<PipelineSetup> {
+  async function setSetup(params: { pipelineId: string; values: InputValues; keys: Record<string, string | null> }, origin?: CallOrigin): Promise<PipelineSetup> {
     const item = store.get(params.pipelineId);
     const loaded = await load(item.folder);
     if (!loaded.ok) throw new Error(`This pipeline doesn't load: ${problemText(loaded.problems)}`);
@@ -299,6 +299,24 @@ export function createPipelineService(
       if (!declares.keys.some((key) => key.name === name)) problems.push(`${name} isn't a key this pipeline declares.`);
       else if (bound !== null && !stored.includes(bound)) problems.push(`There is no stored key named ${bound}. Store it first.`);
       else keys[name] = bound;
+    }
+    // Which saved key a declared key uses is the user's call: a dashboard, or a chat turn a dashboard started, can't change it.
+    const current = readSetup(dataDir, item.id).keys;
+    const relinked = Object.keys(params.keys).some((name) => (current[name] ?? null) !== (keys[name] ?? null));
+    if (relinked && (origin?.by === 'dashboard' || origin?.fromDashboard)) {
+      problems.push('Only you can link keys, from the app or in your own words in the chat.');
+    }
+    // A saved key linked to a reserved key can't also be linked to a key its owner doesn't reserve: its value would
+    // reach the sessions the reservation keeps it from. Pinned reservations count until the user confirms a change.
+    const reserved = (await effectiveFor(dataDir, item.id, loaded.pipeline)).reservedKeys;
+    const byStored = new Map<string, string[]>();
+    for (const [name, bound] of Object.entries(keys)) if (bound) byStored.set(bound, [...(byStored.get(bound) ?? []), name]);
+    for (const [bound, names] of byStored) {
+      const owners = new Set(names.map((name) => reserved.get(name) ?? 'none'));
+      if (owners.size > 1) {
+        const owned = names.find((name) => reserved.has(name))!;
+        problems.push(`The saved key ${bound} is linked to ${owned}, which ${reserved.get(owned)!.replace(':', ' ')} reserves, so it can't also be linked to ${names.filter((name) => name !== owned).join(', ')}.`);
+      }
     }
     if (problems.length > 0) throw new Error(problems.join(' '));
     saveSetup(dataDir, item.id, { version: 1, values, keys });
