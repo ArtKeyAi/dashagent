@@ -20,7 +20,8 @@ export function preamble(pipeline: Pick<PipelineDetail, 'id' | 'name' | 'folder'
     `- Read and update ${which} record collections with the records_ tools.`,
     "- Approve or reject a run's gate (runs_decide) only when the user asks you to in their own words: it is their decision. Money, publishing, sending and deleting stay theirs: without their words, point them to the app's approval sheet.",
     '- Never ask the user to paste a key or token into the chat. To store one, call keys_set: it opens a secure card where they type it.',
-    "- Deleting actions, undos and changes to a pipeline's mode or always-ask show the user a confirm card; nothing happens until they click Confirm. Call the tool when the user asks, without asking first in words: an undo's card also names what it can't take back, such as a message already sent.",
+    "- Deleting actions and changes to a pipeline's mode or always-ask show the user a confirm card; nothing happens until they click Confirm.",
+    "- To undo a run, call runs_undo when the user asks, without asking first in words: its confirm card names what the undo can't take back, such as a message already sent.",
     '- Notes that start with [App note] come from the app, not the user.',
     '- Keep replies short.',
   ];
