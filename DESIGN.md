@@ -437,6 +437,19 @@ A Created pipeline opens on its dashboard: a sandboxed frame that fills the work
   - Escape and Ctrl+1–3 work everywhere, because the runtime passes them on from the frame.
 - **The import review** lists a source's own dashboard as a risky row, with the waiting dot, stating its full powers. It leads the banner's list.
 
+### Pipeline dashboards are SaaS apps (principles, 2026-11-26)
+The rule for everything inside a dashboard frame: **real SaaS, invisible agents** (`docs/product.md` 6.5). A dashboard should read as a product for its field, not as an agent workflow runner. M6b turns these principles into the template, `packages/dashboard/AUTHORING.md` and the host chrome.
+- **Domain first:**
+  - the primary navigation is the field's own pages (Backlinks, Keywords, Content, Rankings), never generic workflow tabs;
+  - actions use the field's verbs ("Find prospects", "Send pitch");
+  - tables, charts, previews and outputs carry the page.
+- **Agents underneath:**
+  - runs, stages, subagents, message threads, run details, scripts, the permission mode and raw files live in a secondary Activity drawer or an "Under the hood" view;
+  - they're reachable in one step, and are never the first thing on a page.
+- **Approvals read as domain decisions,** with their cost: "Send 3 pitches · $0.00", not a tool or a step id. Status still uses only the status colours.
+- **Suggestions are quiet.** An agent's dashboard update proposal arrives in the dashboard's own chat as a card, with Apply, Adjust in chat and Dismiss. It never takes over the page. A badge on the chat toggle is the only signal.
+- **The same system everywhere:** the dashboards use the same tokens, type scale and calm. There's no field-specific colour, and no AI look.
+
 ### Workflows, tasks, data and approvals (added in M5b)
 A pipeline is now a library with saved workflows, ad-hoc tasks and record collections. These are the additions and the departures from the rules above.
 - **The action panel's tabs:** Run, Task, Data (only when the pipeline declares collections), History, Setup (when it has any), Settings.
@@ -535,6 +548,7 @@ These are part of the design, not leftovers:
 - **Do** follow the operating system's light or dark setting, and check both themes for every change.
 - **Do** keep motion short, ease-out, interruptible, and limited to transform and opacity.
 - **Do** use the platform's own controls and conventions: the native window controls, the native context menu where it fits, and standard keyboard shortcuts.
+- **Do** make a pipeline dashboard read like a SaaS product for its field: domain pages and verbs first, with the agent details one step away.
 
 ### Don't:
 - **Don't** use purple, violet or indigo, blue-to-purple gradients, gradient text, decorative gradient backgrounds, neon glows or glowing borders.
