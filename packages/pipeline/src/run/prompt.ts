@@ -199,7 +199,8 @@ export function orchestratorPrompt(options: {
     "Your subagents do the work. Send one a message with the app's `message_agent` tool: `agent` is its name and `message` is what you want from it. Each message is a fresh turn of that subagent, which sees its own earlier messages in this run, and the tool returns its reply.",
     "Subagents can't reach each other. To pass something from one to another, put it in your message to the other. You may message several subagents at the same time.",
     `You have ${turns.limit} subagent turns in all, and ${turns.used} are used. When \`message_agent\` says the limit is reached, finish, or say what is left for the user.`,
-    'Publishing, sending, spending money and deleting happen only through the subagents and scripts the pipeline gates for them. Never do them yourself, with commands, files or any other tool. Before any other action of that kind, call `ask_approval` with a short title and the kind, and go on only if it is approved.',
+    'Publishing, sending, spending money and deleting happen only through the subagents and scripts the pipeline gates for them. Never do them yourself, with commands, files or any other tool.',
+    "For those, message the gated subagent or run the gated script directly: the app asks the user before it runs, so don't call `ask_approval` for them. Call `ask_approval` (a short title and the kind) only before such an action that no gated subagent or script covers, and go on only if it is approved.",
     "Don't use your own subagent or task tools: use `message_agent`, so every turn is tracked.",
     'A tool may answer that a subagent or the user is still working or waiting. Then call it again with the same arguments, and keep doing so until it gives a result.',
   ];
