@@ -84,6 +84,8 @@ function workflowInfos(pipeline: Pipeline): WorkflowInfo[] {
     agents: workflow.agents,
     maxTurns: workflow.maxTurns,
     outputs: workflow.outputs,
+    instructions: workflow.instructions,
+    tier: workflow.tier,
   }));
 }
 
@@ -192,7 +194,7 @@ export function createPipelineService(
           locks: step.locks,
           ...offFlag(step),
         })) ?? [],
-      agents: pipeline?.agents.map((agent) => ({ name: agent.name, description: agent.description })) ?? [],
+      agents: pipeline?.agents.map((agent) => ({ name: agent.name, description: agent.description, tier: agent.tier })) ?? [],
       workflows: pipeline ? workflowInfos(pipeline) : [],
     };
   }

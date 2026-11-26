@@ -94,6 +94,10 @@ export const WorkflowInfo = z.object({
   /** A free workflow's limit on subagent turns. */
   maxTurns: z.number().int().nullable(),
   outputs: z.array(z.string()),
+  /** M6: a free workflow's instructions (null: it follows the coordinator or `AGENTS.md`), for the editor. */
+  instructions: z.string().nullable().optional(),
+  /** M6: a free workflow's orchestrator tier, when it sets one. */
+  tier: Tier.nullable().optional(),
 });
 export type WorkflowInfo = z.infer<typeof WorkflowInfo>;
 
@@ -318,7 +322,7 @@ export const PipelineDetail = PipelineSummary.extend({
   inputs: z.array(InputField),
   steps: z.array(StepInfo),
   /** Every agent file in `agents/`, for the coordinator and for the review. */
-  agents: z.array(z.object({ name: z.string(), description: z.string().nullable() })),
+  agents: z.array(z.object({ name: z.string(), description: z.string().nullable(), tier: Tier.nullable().optional() })),
   /** Named workflows (M5b), `default` first when the pipeline has one. */
   workflows: z.array(WorkflowInfo).optional(),
 });

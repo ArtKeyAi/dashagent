@@ -22,6 +22,7 @@ import {
   Skeleton,
   Textarea,
 } from '@dashagent/ui';
+import { tierLabel } from '@/imports/describe';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
 import { Code } from './code';
@@ -110,7 +111,7 @@ export function AgentsSection() {
                   selected={agent.name === selected}
                   onClick={() => agent.name !== selected && confirmLeave(() => setSelected(agent.name))}
                   title={agent.name}
-                  caption={[usesOf(pipeline, agent.name), agent.description].filter(Boolean).join(' · ')}
+                  caption={[usesOf(pipeline, agent.name), agent.tier ? tierLabel(agent.tier) : null, agent.description].filter(Boolean).join(' · ')}
                   aside={gatesOf(pipeline, agent.name).length > 0 ? <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-label="Gated" /> : null}
                 />
               ))}

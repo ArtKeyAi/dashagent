@@ -176,7 +176,7 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
   const setFields = (change: Partial<WorkflowFields>) => setDraft((current) => ({ ...current, fields: { ...current.fields, ...change } }));
 
   const titleProblem = !fields.title.trim() ? (isDefault ? 'The pipeline needs a name.' : 'Give the workflow a title.') : null;
-  const instructionsProblem = free && !isDefault && fields.instructions !== null && !fields.instructions.trim() ? 'Say what the orchestrator should do.' : null;
+  const instructionsProblem = free && !isDefault && !fields.instructions.trim() ? 'Say what the orchestrator should do.' : null;
   const stepsProblem = !free && !isDefault && draft.steps.length === 0 ? 'Add at least one step, or delete the workflow.' : null;
   const inputsBroken = fields.inputs.some((field) => inputProblem(field, fields.inputs) !== null);
   const blocked = titleProblem ?? instructionsProblem ?? stepsProblem ?? (inputsBroken ? 'Fix the inputs marked below.' : null);
@@ -296,31 +296,25 @@ function FreeFields({
   tried: boolean;
   instructionsProblem: string | null;
 }) {
-  const { pipeline, go } = useEditor();
+  const { pipeline } = useEditor();
   const fields = draft.fields;
   const every = fields.agents === null || fields.agents.length === 0;
   const chosen = new Set(fields.agents ?? []);
   return (
     <>
       <Group title="Instructions" className="mt-6">
-        {fields.instructions === null ? (
-          <Notice icon={FileCode2} action={<Button size="sm" onClick={() => go({ section: 'files', target: 'pipeline.yaml' })}>Open pipeline.yaml</Button>}>
-            This workflow’s instructions live in pipeline.yaml. Edit them there.
-          </Notice>
-        ) : (
-          <Field id="workflow-instructions" label="What the orchestrator does" error={tried ? instructionsProblem : null}>
-            <Code
-              docKey={`workflow-${draft.id}`}
-              value={fields.instructions}
-              onChange={(instructions) => setFields({ instructions })}
-              language="markdown"
-              label="Instructions"
-              lineNumbers={false}
-              grow
-              placeholder="Find a topic, have it written and edited, then publish it."
-            />
-          </Field>
-        )}
+        <Field id="workflow-instructions" label="What the orchestrator does" error={tried ? instructionsProblem : null}>
+          <Code
+            docKey={`workflow-${draft.id}`}
+            value={fields.instructions}
+            onChange={(instructions) => setFields({ instructions })}
+            language="markdown"
+            label="Instructions"
+            lineNumbers={false}
+            grow
+            placeholder="Find a topic, have it written and edited, then publish it."
+          />
+        </Field>
       </Group>
       <Group title="Subagents" aside={<span className="text-caption text-fg-tertiary">Who it may hand work to</span>}>
         <Segmented
@@ -466,7 +460,7 @@ function NewWorkflow({ state, taken, onClose, onCreate }: { state: { instant: bo
     onCreate({
       id: shownId,
       kind,
-      fields: { title: title.trim(), description: '', inputs: [], instructions: kind === 'free' ? '' : null, agents: null, maxTurns: kind === 'free' ? 20 : null, tier: null },
+      fields: { title: title.trim(), description: '', inputs: [], instructions: '', agents: null, maxTurns: kind === 'free' ? 20 : null, tier: null },
       steps: [],
     });
     setTitle('');

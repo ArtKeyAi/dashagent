@@ -58,32 +58,27 @@ export function moved<T>(list: T[], from: number, to: number): T[] {
 
 // ---- Workflows ---------------------------------------------------------------------------------
 
-/**
- * A workflow as the editor edits it. The contract's `WorkflowInfo` doesn't carry a free workflow's instructions or
- * tier yet (reported in ui-b.md); they're read here when the detail has them, and are null when it doesn't.
- */
+/** A workflow as the editor edits it. A free workflow's instructions and tier come with `WorkflowInfo` (M6). */
 export interface WorkflowFields {
   title: string;
   description: string;
   inputs: InputField[];
-  instructions: string | null;
+  /** A free workflow's instructions; empty for a steps workflow, or one that has none yet. */
+  instructions: string;
   agents: string[] | null;
   maxTurns: number | null;
   tier: Tier | null;
 }
 
-type WithExtras = WorkflowInfo & { instructions?: unknown; tier?: unknown };
-
 export function workflowFields(workflow: WorkflowInfo): WorkflowFields {
-  const extras = workflow as WithExtras;
   return {
     title: workflow.title,
     description: workflow.description ?? '',
     inputs: workflow.inputs,
-    instructions: typeof extras.instructions === 'string' ? extras.instructions : null,
+    instructions: workflow.instructions ?? '',
     agents: workflow.kind === 'free' ? workflow.agents : null,
     maxTurns: workflow.maxTurns,
-    tier: extras.tier === 'fast' || extras.tier === 'standard' || extras.tier === 'strong' ? extras.tier : null,
+    tier: workflow.tier ?? null,
   };
 }
 
@@ -95,7 +90,7 @@ export function workflowChanges(kind: WorkflowInfo['kind'], before: WorkflowFiel
   if (isNew || before.description !== after.description) input.description = after.description.trim() || null;
   if (isNew ? after.inputs.length > 0 : JSON.stringify(before.inputs) !== JSON.stringify(after.inputs)) input.inputs = after.inputs;
   if (kind === 'free') {
-    if (after.instructions !== null && (isNew || before.instructions !== after.instructions)) input.instructions = after.instructions;
+    if (isNew || before.instructions !== after.instructions) input.instructions = after.instructions;
     if (isNew || JSON.stringify(before.agents) !== JSON.stringify(after.agents)) input.agents = after.agents;
     if (isNew || before.maxTurns !== after.maxTurns) input.maxTurns = after.maxTurns;
     if (isNew || before.tier !== after.tier) input.tier = after.tier;

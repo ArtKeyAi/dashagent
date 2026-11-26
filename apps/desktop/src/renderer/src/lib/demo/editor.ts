@@ -42,7 +42,7 @@ import type { DemoContext, Handler } from './backend';
  *   runs don't follow edits.
  */
 
-type Workflow = WorkflowInfo & { instructions?: string; tier?: Tier | null };
+type Workflow = WorkflowInfo;
 
 interface FileRec {
   text: string;
@@ -146,7 +146,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
       workflows,
       steps: fallback?.steps ?? [],
       inputs: fallback?.inputs ?? [],
-      agents: agents.map(({ name, description }) => ({ name, description })),
+      agents: agents.map(({ name, description, tier }) => ({ name, description, tier })),
     } as T;
   }
 
@@ -576,7 +576,7 @@ function setWorkflow(folder: Folder, id: string, input: WorkflowInput): string {
 }
 
 function blankWorkflow(id: string, title: string, kind: Workflow['kind']): Workflow {
-  return { id, title, description: null, kind, inputs: [], steps: [], agents: [], maxTurns: null, outputs: [], ...(kind === 'free' ? { instructions: '', tier: null } : {}) };
+  return { id, title, description: null, kind, inputs: [], steps: [], agents: [], maxTurns: null, outputs: [], instructions: kind === 'free' ? '' : null, tier: null };
 }
 
 function fieldsFrom(values: InputValues): InputField[] {
@@ -814,6 +814,9 @@ function seedFolder(detail: PipelineDetail, worst: boolean, now: number): Folder
       );
   for (const workflow of workflows) {
     if (workflow.id === 'default') workflow.title = detail.name;
+    // Steps workflows and a free default (it follows AGENTS.md) carry no instructions or tier.
+    workflow.instructions = null;
+    workflow.tier = null;
     if (workflow.kind === 'free' && workflow.id !== 'default') {
       workflow.instructions =
         workflow.id === 'growth'
