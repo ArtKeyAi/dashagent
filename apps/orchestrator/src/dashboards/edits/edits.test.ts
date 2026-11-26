@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { AgentEvent, DashboardInfo, EditJob, PipelineChange, PipelineDetail } from '@dashagent/types';
+import type { AgentEvent, DashboardInfo, EditJob, PendingReview, PipelineChange, PipelineDetail } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createService } from '../../service';
 import { defaultSettings, type SettingsStore } from '../../settings';
@@ -384,6 +384,31 @@ it('lists a gate it removed in the change record, and leaves the pinned settings
     'Removed the approval before publishing Waiting for your confirmation in the app: Gate on the subagent publish: publish (Publish the note), 0.1 USD → none.',
   );
   expect(readFileSync(safetyFile(join(base, 'data'), pipeline.id), 'utf8')).toBe(pinned);
+  await service.closeAll();
+}, 60_000);
+
+it('parks a change the chat asked for as a review, applied only on Keep (M6)', async () => {
+  const { service, call, settled } = open(async ({ cwd, text, tool }) => {
+    // A turned off step is still listed, marked as such.
+    expect(text).toMatch(/ideas: .*\(turned off: runs skip it\)/);
+    write(cwd, 'pipeline/agents/draft.md', 'Write a shorter draft.\n');
+    expect(await tool('edit_submit', { summary: 'Shortened the draft step' })).toContain('Accepted');
+  });
+  const pipeline = await addPipeline(call);
+  expect(await call('pipelines.edit', { pipelineId: pipeline.id, ops: [{ op: 'step.toggle', workflow: 'default', index: 0, enabled: false }] })).toMatchObject({ status: 'applied' });
+  const before = hashes(pipeline.folder);
+  const job = (await service.call('dashboards.change', { pipelineId: pipeline.id, request: 'Shorter drafts' }, { by: 'chat' })) as EditJob;
+  const done = await settled(pipeline.id, job.id);
+  expect(done, done.error ?? '').toMatchObject({ status: 'done', changeId: null });
+  expect(done.progress.at(-1)).toBe('Waiting for your review (Keep or Discard): Shortened the draft step');
+  expect(hashes(pipeline.folder)).toEqual(before);
+  expect(await call<PipelineChange[]>('pipelines.changes', { pipelineId: pipeline.id })).toMatchObject([{ kind: 'edit' }]);
+
+  const [review] = await call<PendingReview[]>('pipelines.reviews', { pipelineId: pipeline.id });
+  expect(review).toMatchObject({ source: 'job', state: 'pending', summary: 'Shortened the draft step', files: [{ path: 'agents/draft.md', change: 'modified' }] });
+  await call('pipelines.review', { reviewId: review!.id, keep: true });
+  expect(readFileSync(join(pipeline.folder, 'agents', 'draft.md'), 'utf8')).toBe('Write a shorter draft.\n');
+  expect(await call<PipelineChange[]>('pipelines.changes', { pipelineId: pipeline.id })).toMatchObject([{ kind: 'chat', by: 'chat', summary: 'Shortened the draft step' }, { kind: 'edit' }]);
   await service.closeAll();
 }, 60_000);
 

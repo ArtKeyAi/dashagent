@@ -4,6 +4,8 @@ import type { CallOrigin, ServiceContext } from '../context';
 import type { DecideGate } from '../runs';
 import type { HandlerGroup } from '../handlers';
 import { openCheckpoints, type Checkpoints } from '../pipelines/checkpoints';
+import { noteAppWrite } from '../pipelines/edit/app-writes';
+import { createWriteBatch, DASHBOARD_WRITE_DELAY_MS } from '../pipelines/edit/batch';
 import { createBuilds, type Builds, type Compiler } from './build';
 import { dashboardCall } from './call';
 import { createEdits } from './edits';
@@ -14,7 +16,7 @@ import { createSecrets } from './secrets';
 
 /**
  * Dashboards, parameters, the changes API (M5 task 5; the history itself is `../changes`) and the edit jobs that make
- * changes (task 6, `edits/`).
+ * changes (task 6, `edits/`). M6: a dashboard's own file writes are gathered into "Dashboard edits" changes.
  */
 
 export type DashboardMethods =
@@ -55,6 +57,14 @@ export interface DashboardServiceOptions {
   runs: { decide: DecideGate };
   compiler?: Compiler;
   classes?: ReadonlySet<string> | null;
+  /** How long a dashboard's writes gather before they're committed as one change (tests shorten it). */
+  writeDelayMs?: number;
+}
+
+/** A "Dashboard edits" change's summary: the paths, the first few by name. */
+function writesSummary(paths: string[]): string {
+  const shown = paths.slice(0, 3).join(', ');
+  return `The dashboard changed ${shown}${paths.length > 3 ? ` and ${paths.length - 3} more files` : ''}`;
 }
 
 export function createDashboardService(
@@ -115,6 +125,20 @@ export function createDashboardService(
 
   const edits = createEdits({ context, internals, compiler: options.compiler, classes: options.classes });
 
+  // A dashboard's files.write and files.delete, committed as one change once its writes pause, or before an edit job
+  // starts and when the app closes. Paths a run's checkpoint took meanwhile commit nothing, and make no change.
+  const writes = createWriteBatch(async (pipelineId, paths) => {
+    const checkpoints = await internals.checkpoints(pipelineId);
+    const commit = await checkpoints.commitPaths(paths, 'Dashboard edits');
+    if (!commit) return;
+    await internals.recordChange(pipelineId, { kind: 'dashboardFiles', by: 'dashboard', summary: writesSummary(paths), request: null, commit });
+  }, options.writeDelayMs ?? DASHBOARD_WRITE_DELAY_MS);
+  /** An edit job starts with the dashboard's writes recorded, so its own change holds only its edits. */
+  const startEdit = async (...args: Parameters<typeof edits.start>) => {
+    await writes.flush(args[1].pipelineId);
+    return edits.start(...args);
+  };
+
   // Dashboards in use rebuild when their pipeline changes (a chat agent may have edited dashboard/).
   const inUse = new Set<string>();
   const off = frames.forward((pipelines) => {
@@ -122,11 +146,11 @@ export function createDashboardService(
   });
 
   return {
-    'pipelines.create': ({ pipelineId, agentId, tier }, origin?: CallOrigin) => edits.start('create', { pipelineId, agentId, tier, by: authorOf(origin) }),
+    'pipelines.create': ({ pipelineId, agentId, tier }, origin?: CallOrigin) => startEdit('create', { pipelineId, agentId, tier, by: authorOf(origin) }),
     'dashboards.change': ({ pipelineId, request, agentId, tier }, origin?: CallOrigin) =>
-      edits.start('dashboard', { pipelineId, request, agentId, tier, by: authorOf(origin) }),
+      startEdit('dashboard', { pipelineId, request, agentId, tier, by: authorOf(origin) }),
     'pipelines.setParameters': ({ pipelineId, values, agentId, tier }, origin?: CallOrigin) =>
-      edits.start('parameters', { pipelineId, values, agentId, tier, by: authorOf(origin) }),
+      startEdit('parameters', { pipelineId, values, agentId, tier, by: authorOf(origin) }),
     async 'dashboards.stop'({ pipelineId }) {
       await edits.stop(pipelineId);
       return {};
@@ -152,9 +176,13 @@ export function createDashboardService(
           decide: options.runs.decide,
           secrets: (pipelineId) => secrets.forPipeline(pipelineId),
           filesChanged: (pipelineId, path) => {
+            const relative = path.replaceAll('\\', '/');
+            // The app's own write: the chat's after-turn sweep leaves it alone.
+            noteAppWrite(pipelineId, [relative]);
+            writes.add(pipelineId, relative);
             frames.send(pipelineId, { type: 'changed', what: 'files' });
             // pipeline.yaml may now differ from the pinned safety settings: the app reads them again and shows its card.
-            if (path.replaceAll('\\', '/').toLowerCase() === 'pipeline.yaml') emitPipelines();
+            if (relative.toLowerCase() === 'pipeline.yaml') emitPipelines();
           },
         },
         request,
@@ -171,11 +199,17 @@ export function createDashboardService(
       if (internals.editing.has(pipelineId)) throw new Error('An edit is still being made to this pipeline. Wait for it to finish, or stop it.');
       const { folder } = await detail(pipelineId);
       const undone = await undoChange(context, pipelineId, await internals.checkpoints(pipelineId), changeId);
+      // Your undo is the app's own write: a chat turn going on now doesn't sweep it.
+      noteAppWrite(
+        pipelineId,
+        undone.files.map((file) => file.path),
+      );
       changed(pipelineId, folder);
       return undone;
     },
     async closeAll() {
       off();
+      await writes.flushAll();
       await edits.closeAll();
       await builds.closeAll();
     },

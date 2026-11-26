@@ -5,7 +5,8 @@ import type { DeclaredCollection, EditKind, InputField, InputValue, InputValues,
 export interface EditFacts {
   name: string;
   description: string | null;
-  steps: Array<{ id: string; title: string; gate: string | null }>;
+  /** Every default step; `off` for one turned off (M6): runs skip it, its gate still counts. */
+  steps: Array<{ id: string; title: string; gate: string | null; off?: boolean }>;
   inputs: InputField[];
   /** Setup field ids: parameters can't reuse them. */
   setup: string[];
@@ -33,7 +34,9 @@ const list = (items: string[], none = 'none') => (items.length > 0 ? items.join(
 const reserved = (keys: string[], mcp: string[] = []) => (keys.length + mcp.length > 0 ? `, reserves ${[...keys, ...mcp.map((name) => `MCP ${name}`)].join(', ')}` : '');
 
 function factsSection(facts: EditFacts): string {
-  const steps = facts.steps.map((step) => `  - ${step.id}: ${step.title}${step.gate ? ` (waits for approval: ${step.gate})` : ''}`);
+  const steps = facts.steps.map(
+    (step) => `  - ${step.id}: ${step.title}${step.gate ? ` (waits for approval: ${step.gate})` : ''}${step.off ? ' (turned off: runs skip it)' : ''}`,
+  );
   const fields = (fields: InputField[]) => list(fields.map((field) => `${field.id} (${field.type}${field.options.length > 0 ? `: ${field.options.join(' | ')}` : ''})`));
   const workflows = facts.workflows.map(
     (workflow) => `  - ${workflow.id}${workflow.title !== workflow.id ? ` "${workflow.title}"` : ''}: ${workflow.kind === 'free' ? 'free, over' : 'steps'} ${list(workflow.runs)}`,

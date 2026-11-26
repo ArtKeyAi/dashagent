@@ -78,17 +78,31 @@ export function changedSince(folder: string, snapshot: Snapshot, changes: Change
 
 /** Copies the changed files back into the pipeline folder, each path checked like a dashboard's write. */
 export function applyChanges(stage: string, folder: string, changes: ChangedPath[]): void {
+  writeFiles(
+    folder,
+    changes.map(({ path, change }) => ({ path, data: change === 'deleted' ? null : readFileSync(join(stage, path)) })),
+  );
+}
+
+/** Writes files into the pipeline folder (null deletes one), each path checked like a dashboard's write. */
+export function writeFiles(folder: string, files: Array<{ path: string; data: Buffer | null }>): void {
   const root = realpathSync.native(folder);
-  for (const { path, change } of changes) {
+  for (const { path, data } of files) {
     const target = resolvePath(root, path, 'write');
-    if (change === 'deleted') {
+    if (data === null) {
       rmSync(target, { force: true });
       removeEmptyParents(root, dirname(target));
     } else {
       mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, readFileSync(join(stage, path)));
+      writeFileSync(target, data);
     }
   }
+}
+
+/** A file's bytes in the folder, or null when it isn't there (or isn't a plain file). */
+export function fileBytes(folder: string, path: string): Buffer | null {
+  const full = join(folder, ...path.split('/'));
+  return lstatSync(full, { throwIfNoEntry: false })?.isFile() ? readFileSync(full) : null;
 }
 
 /** A folder emptied by deletes goes too, so an undone Create leaves no empty `dashboard/` behind. */

@@ -16,6 +16,8 @@ import {
 } from '@dashagent/pipeline';
 import { EditJob, type AgentId, type BuildProblem, type ChangeAuthor, type EditKind, type InputValues, type PipelineDetail, type Tier, type Usage } from '@dashagent/types';
 import type { ServiceContext } from '../../context';
+import { noteAppWrite } from '../../pipelines/edit/app-writes';
+import { createReview } from '../../pipelines/edit/reviews';
 import { currentSafety } from '../../pipelines/safety';
 import { shortId } from '../../pipelines/store';
 import { writeJsonAtomic } from '../../runs/files';
@@ -28,7 +30,7 @@ import { readParameters } from '../parameters';
 import { authoring, templateFiles } from '@dashagent/dashboard/assets';
 import { editPrompt, type EditFacts } from './prompt';
 import { EditStopped, runEditSession, type Submission } from './session';
-import { applyChanges, changedSince, stagedChanges, stagePipeline, type Snapshot } from './staging';
+import { applyChanges, changedSince, fileBytes, stagedChanges, stagePipeline, type Snapshot } from './staging';
 import { isTailored, tailoringNudge } from './tailoring';
 import { findTypeChecker, shown, typeCheckDashboard, type TypeChecker } from './typecheck';
 
@@ -36,6 +38,7 @@ import { findTypeChecker, shown, typeCheckDashboard, type TypeChecker } from './
  * Edit jobs (M5 task 6): Create, a dashboard change and a parameter save run on one engine. The pipeline is copied to
  * `<data>/edits/<id>/pipeline/`, the agent edits the copy, and code checks it (it loads, its dashboard builds), copies
  * back exactly the files the job changed, commits those paths alone and records the change. One job per pipeline.
+ * M6: a dashboard change the chat asked for isn't applied; its result waits in a review for Keep or Discard.
  */
 
 export const EDIT_TIMEOUT_MS = 15 * 60_000;
@@ -214,7 +217,8 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     return {
       name: detail.name,
       description: detail.description,
-      steps: detail.steps.map((step) => ({ id: step.id, title: step.title, gate: step.gate?.kind ?? null })),
+      // Turned off steps are listed (their gates still count), marked so the agent doesn't count on them running.
+      steps: detail.steps.map((step) => ({ id: step.id, title: step.title, gate: step.gate?.kind ?? null, off: step.enabled === false })),
       inputs: detail.inputs,
       setup: declares.setup.map((field) => field.id),
       parameters: declares.parameters,
@@ -226,7 +230,10 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
         id: workflow.id,
         title: workflow.title,
         kind: workflow.kind,
-        runs: workflow.kind === 'free' ? workflow.agents : workflow.steps.map((step) => (step.script ? `script ${step.script}` : step.agent)),
+        runs:
+          workflow.kind === 'free'
+            ? workflow.agents
+            : workflow.steps.map((step) => `${step.script ? `script ${step.script}` : step.agent}${step.enabled === false ? ' (turned off)' : ''}`),
       })),
       subagents: detail.agents.map((agent) => agent.name),
       collections: declares.collections ?? [],
@@ -440,6 +447,23 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     if (moved.length > 0) throw new Error(`${moved.join(', ')} changed in the folder while the edit was made. Nothing was applied; try again.`);
     const safetyAfter = safetyBefore ? await stageSafety(stage) : null;
     const safety = safetyBefore && safetyAfter ? safetyChanges(safetyBefore, safetyAfter) : [];
+    if (job.kind === 'dashboard' && by === 'chat') {
+      // From the chat: parked for Keep or Discard (copied out now: the stage goes when the job ends). No change yet.
+      const review = createReview(context, {
+        pipelineId: job.pipelineId,
+        source: 'job',
+        summary: summary ?? job.request ?? 'A change from the chat',
+        safety,
+        files: changes.map(({ path, change }) => ({
+          path,
+          change,
+          before: fileBytes(detail.folder, path),
+          after: change === 'deleted' ? null : readFileSync(join(stage, path)),
+        })),
+      });
+      say(`Waiting for your review (Keep or Discard): ${review.summary}`);
+      return;
+    }
     if (safety.length > 0) say('It changes safety settings: they wait for your confirmation in the app.');
     // From here the job finishes: a stop no longer applies, so the folder never gets half an edit.
     const checkpoints = await internals.checkpoints(job.pipelineId);
@@ -447,6 +471,11 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     await checkpoints.commitPaths(
       changes.filter((change) => change.change !== 'added').map((change) => change.path),
       'Changes before the edit',
+    );
+    // The app's own write: the chat's after-turn sweep leaves these paths alone.
+    noteAppWrite(
+      job.pipelineId,
+      changes.map((change) => change.path),
     );
     applyChanges(stage, detail.folder, changes);
     const message = job.kind === 'create' ? 'Create pipeline' : job.kind === 'dashboard' ? `Change: ${summary}` : `Parameters: ${job.request}`;

@@ -5,6 +5,7 @@ import { Document, isMap, parseDocument } from 'yaml';
 import { LEARNED_RULES_FILE, PREFERENCES_FILE } from '../declares';
 import { setTopLevelBlock } from '../edit/yaml';
 import { checkInputs } from '../inputs';
+import { parseRules, rulesForPrompt } from '../learn/rules';
 
 /**
  * The app's own files in a pipeline folder (M5): `rules.md` (learned rules) and `preferences.md` ("Your preferences":
@@ -83,11 +84,15 @@ export function withParameterValues(text: string, values: InputValues): string {
 
 const formatValue = (value: InputValue) => (typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value));
 
-/** The prompt sections for the app's files: learned rules, then preferences with the parameter values. Empty ones are left out. */
+/**
+ * The prompt sections for the app's files: learned rules, then preferences with the parameter values. Empty ones are
+ * left out. Only `rules.md`'s rules and notes go in (M6), never its heading or Create's intro line.
+ */
 export function appFileSections(files: AppFiles | undefined, parameters: InputField[]): string[] {
   if (!files) return [];
   const sections: string[] = [];
-  if (files.rules) sections.push(`## Learned rules (rules.md)\n\nFollow these rules, learned from the user's feedback.\n\n${files.rules}`);
+  const rules = files.rules ? rulesForPrompt(parseRules(files.rules)) : '';
+  if (rules) sections.push(`## Learned rules (rules.md)\n\nFollow these rules, learned from the user's feedback.\n\n${rules}`);
   if (files.preferences) {
     const values = parameterValues(parameters, files.preferences.values);
     const lines = parameters.flatMap((field) => {

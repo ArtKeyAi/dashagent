@@ -10,4 +10,6 @@ export * from './declares';
 export * from './safety';
 export * from './records';
 export * from './edit/yaml';
+export * from './edit/ops';
+export * from './learn/rules';
 export * from './schedule/target';
