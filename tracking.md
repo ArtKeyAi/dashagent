@@ -6,7 +6,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 - **Milestone:** M5b is done (2026-11-26) on the installed Windows build. Next is **M6** (learning loop, schedules and editing), which now runs on workflows and tasks.
 - **Open from M5b, for you:**
-  - **Push `main`.** This session's auto-mode classifier refused `git push origin main`, so every M5b commit (from `ede6002` to `efc8ecc`) is local only.
+  - **Push `main`.** This session's auto-mode classifier refused `git push origin main`, so every M5b commit (from `ede6002` to the latest) is local only.
     - CI hasn't run on M5b, and macOS and Linux haven't been built for it.
     - Allow pushes for the M5b session or push yourself, then check CI.
   - **Confirm or change the overnight answers** to M5b's interview (see Decisions, "From the M5b interview").
@@ -747,7 +747,15 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - **Chat only, overlap, back compatibility,** and one gated task each on Codex, OpenCode and Antigravity all passed. Config hashes were unchanged, a quit left no process, and Resume finished a task from its message log.
   - **Fixed on the way (`efc8ecc`):** the safety card now appears as soon as a dashboard writes `pipeline.yaml`.
   - **Open:** CI ("pending: push blocked"); macOS and Linux not built.
+- **After the done-check:**
+  - **The final review found one more dashboard route, now closed (`1ca6bae`).**
+    - A reserved MCP server's `.mcp.json` entry and the code file it runs weren't pinned, so a dashboard could change the code that would get the reserved token after an approval.
+    - A hook could also run in a session holding reserved keys.
+    - **Now:** reserved servers' entries and files are pinned, and sessions that hold reserved keys or servers run without hooks.
+    - Covered by unit tests; it isn't in the installed build (`efc8ecc`).
+  - The decisions text was corrected to match what was built (`ca9f990`).
+  - **The new tests** have no Windows-only steps: the link test only `lstat`s, the type-check test skips without a checker, and the build script picks the platform's `tsc`. They're still unverified on macOS and Linux until CI runs.
 - **M5b done.**
   - **Prompts:** about 74 of a budget of about 100 (spike 6, task 5 live 5, integration and tier rerun 23, done-check 40).
-  - **Tests:** 376 pass.
+  - **Tests:** 379 pass on `1ca6bae`.
   - **The installed build** is `efc8ecc`.
