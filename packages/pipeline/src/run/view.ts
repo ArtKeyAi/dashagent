@@ -19,6 +19,8 @@ export interface LiveState {
   active: ActiveStep[];
   /** Open permission and question requests, from the step's agent or the coordinator (step id `coordinator`). */
   requests: RunRequest[];
+  /** Steps of a coordinator or orchestrator started since the run (re)started that haven't ended: running, queued or at their gate. */
+  inFlight: string[];
 }
 
 /** A request from an agent makes the run wait. On disk it stays `running`, so a restart stops it. */
@@ -62,10 +64,15 @@ export function runSteps(
       };
     }
     if (result) return { ...base, status: result.ok ? 'done' : 'failed' };
-    if (index === next && record.status === 'waiting') {
-      const gate = record.gates.find((item) => item.stepId === step.id && item.state === 'pending');
-      return { ...base, status: 'waiting', waitingFor: gate ? `approval: ${gate.spec.label ?? gate.spec.kind}` : null };
+    const gate = record.gates.find((item) => item.stepId === step.id && item.state === 'pending');
+    const waiting: RunStep = { ...base, status: 'waiting', waitingFor: gate ? `approval: ${gate.spec.label ?? gate.spec.kind}` : null };
+    if (record.runner === 'coordinator') {
+      // A coordinator or orchestrator plans a step as it starts it, so one with no result that isn't going now was cut
+      // off by a stop. An orchestrator's resume never runs that turn again: it starts a new one.
+      if (gate && record.status === 'waiting') return waiting;
+      return live?.inFlight.includes(step.id) ? base : { ...base, status: 'stopped' };
     }
+    if (index === next && record.status === 'waiting') return waiting;
     if (index === next && record.status === 'stopped') return { ...base, status: 'stopped' };
     return base;
   });

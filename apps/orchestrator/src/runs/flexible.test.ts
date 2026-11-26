@@ -816,4 +816,26 @@ describe('overlap and resume', () => {
     expect(existsSync(join(base, 'data', 'runs', pipeline.id, run.id, 'messages.jsonl'))).toBe(true);
     await service.closeAll();
   }, 60_000);
+
+  it('shows a subagent turn a stop cut off as stopped, after the resume that ran it again', async () => {
+    let writerTurns = 0;
+    const script: Script = {
+      sessions: [],
+      orchestrator: async (call) => void (await call('message_agent', { agent: 'writer', message: 'Draft.' })),
+      subagent: async () => {
+        if (++writerTurns === 1) await new Promise(() => {}); // stopped here
+      },
+    };
+    const { service, call, until, pipeline } = await open(script);
+    const run = await call<RunInfo>('runs.task', { pipelineId: pipeline.id, title: 'Draft', prompt: 'Draft.', agents: ['writer'] });
+    await until(run.id, (item) => item.steps[0]?.status === 'running', 'the writer turn');
+    await call('runs.stop', { runId: run.id });
+    await call('runs.resume', { runId: run.id });
+    const done = await until(run.id, (item) => item.status === 'completed', 'completed');
+    expect(done.steps.map((step) => [step.id, step.status])).toEqual([
+      ['writer', 'stopped'],
+      ['writer-2', 'done'],
+    ]);
+    await service.closeAll();
+  }, 60_000);
 });

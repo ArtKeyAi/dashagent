@@ -93,6 +93,7 @@ export function createRunView({
       ? {
           active: [...state.active].map(([stepId, step]) => ({ stepId, ...step })),
           requests: state.requests.map(({ request }) => request),
+          inFlight: [...state.steps.keys()],
         }
       : null;
     // A task or a script declares no outputs; it lists the files it changed.
