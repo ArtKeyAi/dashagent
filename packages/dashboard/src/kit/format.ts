@@ -72,7 +72,8 @@ export function runMark(run: RunInfo): Mark {
 /** "Run 12" for a pipeline run, a task's own title, or a script's file name (its folders carry no meaning here). */
 export function runTitle(run: RunInfo): string {
   if (run.kind === 'pipeline') return `Run ${formatCount(run.number)}`;
-  const title = run.steps[0]?.title?.trim();
+  // M5b: a task names itself; its first step is one of its subagents.
+  const title = (run.kind === 'task' ? run.task?.title : null)?.trim() || run.steps[0]?.title?.trim();
   if (!title) return run.kind === 'task' ? 'Agent task' : 'Script';
   return run.kind === 'script' ? (title.split(/[\\/]/).at(-1) ?? title) : title;
 }
@@ -88,6 +89,9 @@ export function middleTruncate(name: string, max = 28): string {
 }
 
 export const kindLabels: Record<RunInfo['kind'], string> = { pipeline: 'Pipeline run', task: 'Agent task', script: 'Script' };
+
+/** Who started a run, as the end of a sentence (M5b). */
+export const startedByLabels: Record<NonNullable<RunInfo['startedBy']>, string> = { host: 'by you', chat: 'from the chat', dashboard: 'from the dashboard', schedule: 'on a schedule' };
 
 /** True when the step waits for you (its gate or its agent's request), not for a lock. */
 export function stepNeedsYou(step: RunStep, run: RunInfo): boolean {

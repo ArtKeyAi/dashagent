@@ -20,9 +20,9 @@ import {
 } from '@dashagent/ui';
 import { useState, type ReactNode } from 'react';
 import { undoLastRun } from '../../react/actions';
-import { useNow, useRuns } from '../../react/hooks';
+import { useNow, usePipeline, useRuns } from '../../react/hooks';
 import { isActive } from '../../react/live';
-import { formatDuration, kindLabels, runFullTitle, runMark, runTitle, usageParts } from '../format';
+import { formatDuration, kindLabels, runFullTitle, runMark, runTitle, startedByLabels, usageParts } from '../format';
 import { ClockIcon, UndoIcon } from '../icons';
 import { StatusMark } from '../status-mark';
 import { errorMessage } from './util';
@@ -55,6 +55,7 @@ export function History({
   empty?: ReactNode;
 }) {
   const runs = useRuns({ limit });
+  const workflows = usePipeline().data?.workflows ?? [];
   const [filter, setFilter] = useState<Filter>('all');
   const now = useNow((runs.data ?? []).some(isActive));
 
@@ -120,7 +121,7 @@ export function History({
         <ul aria-label="Runs" className="-mx-2 flex flex-col">
           {shown.map((run) => (
             <li key={run.id}>
-              <HistoryRow run={run} now={now} selected={run.id === selectedId} onSelect={onSelect} />
+              <HistoryRow run={run} now={now} selected={run.id === selectedId} onSelect={onSelect} workflow={run.workflow && run.workflow !== 'default' ? (workflows.find((w) => w.id === run.workflow)?.title ?? run.workflow) : null} />
             </li>
           ))}
         </ul>
@@ -129,7 +130,20 @@ export function History({
   );
 }
 
-function HistoryRow({ run, now, selected, onSelect }: { run: RunInfo; now: number; selected: boolean; onSelect?: (run: RunInfo) => void }) {
+function HistoryRow({
+  run,
+  now,
+  selected,
+  onSelect,
+  workflow,
+}: {
+  run: RunInfo;
+  now: number;
+  selected: boolean;
+  onSelect?: (run: RunInfo) => void;
+  /** The named workflow's title, for a run of one other than `default`. */
+  workflow: string | null;
+}) {
   const mark = runMark(run);
   const cost = usageParts(run.usage)[1];
   const elapsed = (run.endedAt ?? now) - run.startedAt;
@@ -149,6 +163,8 @@ function HistoryRow({ run, now, selected, onSelect }: { run: RunInfo; now: numbe
         <span className="block truncate text-caption text-fg-tertiary">
           <span className="text-fg-secondary">{mark.label}</span>
           {run.kind !== 'pipeline' && ` · ${kindLabels[run.kind]}`}
+          {workflow && ` · ${workflow}`}
+          {run.startedBy && ` · ${startedByLabels[run.startedBy]}`}
           {` · ${formatAgo(run.startedAt, now).replace(/^on /, '')}`}
           {note && ` · ${note}`}
         </span>
