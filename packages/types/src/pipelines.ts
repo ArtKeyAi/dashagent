@@ -565,6 +565,8 @@ export const ChatItem = z.discriminatedUnion('type', [
   z.object({ type: z.literal('answer'), requestId: z.string(), answer: RequestAnswer, at: z.number() }),
   /** A run started in this pipeline: the UI shows its live card here. */
   z.object({ type: z.literal('run'), runId: RunId, at: z.number() }),
+  /** M6: a chat edit waiting for Keep or Discard (`pipelines.reviews`); the UI shows its live review card here. */
+  z.object({ type: z.literal('review'), reviewId: ShortId, at: z.number() }),
   /** A deleting action the chat agent asked for, waiting for the user's click. Later items with the same id replace it. */
   z.object({
     type: z.literal('confirm'),

@@ -90,6 +90,9 @@ export function applyItem(log: ChatMessage[], item: ChatItem): ChatMessage[] {
       return applyEvent(log, item.event, item.at);
     case 'run':
       return addPart(log, item.at, { type: 'run', runId: item.runId });
+    case 'review':
+      // M6 task 8a draws the review card (Keep, Discard) here.
+      return log;
     case 'confirm': {
       const card = { type: 'confirm' as const, requestId: item.requestId, title: item.title, detail: item.detail, state: item.state };
       return replaceCard(log, item.requestId, card) ?? addPart(log, item.at, card);
