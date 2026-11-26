@@ -508,6 +508,24 @@ describe('skipping approval (the user’s own choice, decision 1 after M5b)', ()
     expect(sessionsOf(script, 'publisher')).toHaveLength(0);
     await service.closeAll();
   }, 60_000);
+
+  it('ends when a dashboard resumes the run: its gates wait again', async () => {
+    const script: Script = {
+      sessions: [],
+      hang: new Set(['writer']),
+      orchestrator: async (call, turn) => void (await call('message_agent', turn === 0 ? { agent: 'writer', message: 'Draft.' } : { agent: 'publisher', message: 'Publish.' })),
+    };
+    const { service, call, until, pipeline, pending } = await open(script);
+    const run = await call<RunInfo>('runs.task', { pipelineId: pipeline.id, title: 'Ship', prompt: 'Ship it.', agents: ['writer', 'publisher'], skipApproval: true });
+    await until(run.id, (item) => item.steps.some((step) => step.id === 'writer' && step.status === 'running'), 'the writer at work');
+    await call('runs.stop', { runId: run.id });
+    const resumed = await service.call('runs.resume', { runId: run.id }, { by: 'dashboard' });
+    expect(resumed.preApproved).toBeNull();
+    const waiting = await until(run.id, pending('publish'), 'the publish gate');
+    expect(waiting.gates).toMatchObject([{ stepId: 'agent:publisher', state: 'pending' }]);
+    await call('runs.stop', { runId: run.id });
+    await service.closeAll();
+  }, 60_000);
 });
 
 describe('always ask off (the pipeline setting only the user changes)', () => {

@@ -63,10 +63,12 @@ export const SKIP_ONLY_YOU = 'Only you can skip approval, from the app or in you
  */
 export function preApprovalOf(skipApproval: boolean | undefined, origin: CallOrigin = HOST_ORIGIN): RunRecord['preApproved'] {
   if (!skipApproval) return undefined;
-  if (origin.by === 'host' && !origin.fromDashboard) return { by: 'host' };
-  if (origin.by === 'chat' && !origin.fromDashboard) return { by: 'chat' };
-  throw new Error(SKIP_ONLY_YOU);
+  if (!usersOwn(origin)) throw new Error(SKIP_ONLY_YOU);
+  return { by: origin.by === 'chat' ? 'chat' : 'host' };
 }
+
+/** The app's own UI, or a chat turn the user typed: the only callers that act on the user's own word. */
+const usersOwn = (origin: CallOrigin) => (origin.by === 'host' || origin.by === 'chat') && !origin.fromDashboard;
 
 export function createRuns({ context, entry, pipelineIds, records, onStateChange, now = Date.now, toolWaitMs = TOOL_WAIT_MS }: RunsDeps) {
   const { dataDir, registry } = context;
@@ -311,10 +313,12 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     return info(record);
   }
 
-  async function resume({ runId }: { runId: string }): Promise<RunInfo> {
+  async function resume({ runId }: { runId: string }, origin: CallOrigin = HOST_ORIGIN): Promise<RunInfo> {
     const record = history.findRun(runId);
     const { canResume } = runFlags(record, history.latest(record.pipelineId)?.id === record.id, live.has(runId));
     if (!canResume) throw new Error(`Run ${record.number} can't be resumed.`);
+    // A skip of approval was the user's, for the run they started: resumed by anything else, its gates wait again.
+    if (record.preApproved && !usersOwn(origin)) delete record.preApproved;
     // A step's gate that was rejected asks again. A coordinator's own approvals stay, so asking again gets the same answer.
     const gates = record.gates.filter((gate) => gate.state !== 'rejected' || gate.stepId.startsWith('approval-'));
     Object.assign(record, { status: 'running', error: null, endedAt: null, gates });
