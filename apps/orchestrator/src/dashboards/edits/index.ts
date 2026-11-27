@@ -411,13 +411,13 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
         job.usage = usage;
       },
     };
-    // TODO(M6b 4b): pass `failureOf` once routing.session takes it; runEditSession throws on an agent's error today.
+    // runEditSession throws on the agent's error, which routing.session reads: a usage limit moves the job once.
     const session = context.routing.session(routed, route, async (used) => {
       // The route that really runs (a retry may move it), for the job and its change record.
       Object.assign(job, { agentId: used.agentId, route: used });
       internals.jobChanged(job.pipelineId);
       return runEditSession({ ...options, agentId: used.agentId, detection: await detectionOf(registry, used.agentId), model: used.model, modelLabel: used.modelLabel });
-    });
+    }, () => null);
     // Create always ends with a dashboard: an agent that fails or times out leaves the template (decision 2).
     const outcome =
       job.kind === 'create'

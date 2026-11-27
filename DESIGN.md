@@ -545,7 +545,7 @@ Dashboards improve themselves, and every piece of work shows the model that ran 
   - **Departure:** while it shows, there are two primaries on screen, its own and the dashboard's. It's a separate layer and its own decision, like the proposal popup.
   - **It never covers a notice:** notices stack above it on the left.
   - **Motion:** it rises 8px with opacity in 200ms ease-out, and steps between suggestions with a 150ms cross-fade of its text, never a slide of the whole bar. Accept and Discard cross-fade the frame (180ms) as a new build does. Reduced motion: opacity only.
-- **The `Suggested` mark** (inside the frame, from the kit): a 1px dashed `border-strong` outline with a small "Suggested" label in `text-caption`, set on the part's top edge, and the waiting dot. It's grey, not amber: the bar already carries the state.
+- **The `Suggested` mark** (inside the frame, from the kit): a 1px dashed `border-strong` outline just outside the part, with a small "Suggested" label in `text-caption` on its top edge. It's greys only, with no dot: the bar already carries the waiting state.
 - **The chat's suggestion card:** one compact card per suggestion, with the state and time, the title, the why, the files, and the same three buttons while it waits. Once decided, it folds to one line ("Accepted · Undo in History").
 - **Model names, never tier words:**
   - Wherever a model shows or is picked (run details, jobs, the Create chooser, the editor, Settings → Models), it's the model's name ("Sonnet", "GPT-6 Sol"), never strong, standard or fast.

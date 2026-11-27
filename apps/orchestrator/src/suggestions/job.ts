@@ -80,7 +80,7 @@ export async function runSuggestionJob({ context, detail, jobId, prompt, draft, 
     let usage: Usage | null = null;
     // The route that really ran (a retry may move it) is the suggestion's.
     let ran = route;
-    // TODO(M6b 4b): pass `failureOf` once routing.session takes it; runEditSession throws on an agent's error today.
+    // runEditSession throws on the agent's error, which routing.session reads: a usage limit moves the job once.
     const outcome = await context.routing.session(work, route, async (used) => {
       ran = used;
       return runEditSession({
@@ -102,7 +102,7 @@ export async function runSuggestionJob({ context, detail, jobId, prompt, draft, 
         say: () => {},
         onUsage: (latest) => (usage = latest),
       });
-    });
+    }, () => null);
     if (outcome.none !== undefined) return { none: outcome.none, route: ran };
     if (!outcome.accepted) throw new Error(`The draft didn't pass the checks after its tries: ${outcome.problems.join(' ')}`);
     // The agent may have kept editing after its submit: the final state is checked again.
