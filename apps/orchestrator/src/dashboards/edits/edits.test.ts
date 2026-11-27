@@ -10,7 +10,7 @@ import type { AgentEvent, DashboardInfo, EditJob, PendingReview, PipelineChange,
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createService } from '../../service';
 import { defaultSettings, type SettingsStore } from '../../settings';
-import { templateFiles } from '@dashagent/dashboard/assets';
+import { authoring, templateFiles } from '@dashagent/dashboard/assets';
 import { safetyFile } from '../../pipelines/safety';
 import { APP_CLOSED, jobFile, POINTER_LINE } from './index';
 import { editPolicy, progressLine } from './session';
@@ -162,11 +162,12 @@ const PARAMETERS = { tone: { type: 'choice', title: 'Tone', description: 'How th
 /** The template's App.tsx with one more page, from `pages/<name>.tsx`. */
 function appWith(name: string): string {
   const template = templateFiles['App.tsx']!;
-  const app = template
-    .replace("import { Overview } from './pages/Overview';", `import { Overview } from './pages/Overview';\nimport { ${name} } from './pages/${name}';`)
-    .replace("{ id: 'outputs',", `{ id: '${name.toLowerCase()}', title: '${name}', content: <${name} /> },\n        { id: 'outputs',`);
-  expect(app).not.toBe(template);
-  return app;
+  const [importAt, pagesAt] = ["import { WorkPage } from './pages/Work';", 'pages={[...pages, '];
+  expect(template).toContain(importAt);
+  expect(template).toContain(pagesAt);
+  return template
+    .replace(importAt, `${importAt}\nimport { ${name} } from './pages/${name}';`)
+    .replace(pagesAt, `pages={[{ id: '${name.toLowerCase()}', title: '${name}', content: <${name} /> }, ...pages, `);
 }
 const TOPICS_PAGE = "import { Page } from '@dashagent/dashboard';\nexport function Topics() {\n  return <Page title=\"Topics\">Topics come here.</Page>;\n}\n";
 const checker = findTypeChecker();
@@ -363,6 +364,46 @@ it("tells a Create on the SEO example its workflows, collections and policies", 
   expect(prompt).toContain('the subagent publisher: publish, reserves BLOG_TOKEN, MCP blog');
   expect(prompt).toContain('the script send (scripts/send.mjs): send, reserves SEND_TOKEN');
   expect(prompt).not.toContain('Steps: none');
+  await service.closeAll();
+}, 60_000);
+
+it("accepts a Create that declares its field's collections, with AUTHORING.md's contract-review example as written", async () => {
+  // The guide's example, so its YAML loads and its pages build and type-check as every Create reads them.
+  const section = authoring.slice(authoring.indexOf('## Worked example: a contract-review tool'));
+  const yaml = /```yaml\n([\s\S]*?)```/.exec(section)![1]!.replace('agent: legal', 'agent: draft');
+  const tsx = /```tsx\n([\s\S]*?)```/.exec(section)![1]!;
+  const pages = tsx
+    .split(/^\/\/ pages\//m)
+    .filter(Boolean)
+    .map((chunk) => [chunk.slice(0, chunk.indexOf('.tsx')), chunk.slice(chunk.indexOf('\n') + 1)] as const);
+  expect(pages.map(([name]) => name)).toEqual(['Contracts', 'Playbook', 'Redlines']);
+  const app = [
+    "import { Pages } from '@dashagent/dashboard';",
+    ...pages.map(([name]) => `import { ${name} } from './pages/${name}';`),
+    'export default function App() {',
+    `  return <Pages layout="sidebar" pages={[${pages.map(([name]) => `{ id: '${name.toLowerCase()}', title: '${name}', content: <${name} /> }`).join(', ')}]} />;`,
+    '}',
+    '',
+  ].join('\n');
+  const answers: string[] = [];
+  const { service, call, settled } = open(async ({ cwd, tool }) => {
+    write(cwd, 'pipeline/pipeline.yaml', `${readFileSync(join(cwd, 'pipeline/pipeline.yaml'), 'utf8')}${yaml}`);
+    for (const [name, text] of pages) write(cwd, `pipeline/dashboard/pages/${name}.tsx`, text);
+    write(cwd, 'pipeline/dashboard/App.tsx', app);
+    answers.push(await tool('dashboard_check', {}));
+    answers.push(await tool('edit_submit', { summary: 'A contract-review tool', parameters: PARAMETERS }));
+  });
+  const pipeline = await addPipeline(call);
+  const job = await call<EditJob>('pipelines.create', { pipelineId: pipeline.id });
+  const done = await settled(pipeline.id, job.id);
+  expect(answers[0]).toMatch(/^No problems\./);
+  expect(answers[1]).toContain('Accepted');
+  expect(done, done.error ?? '').toMatchObject({ status: 'done', fellBack: false, tailored: true });
+  const created = await call<PipelineDetail>('pipelines.get', { pipelineId: pipeline.id });
+  expect(created.problems).toEqual([]);
+  expect(created.declares.collections?.map((collection) => collection.name)).toEqual(['contracts']);
+  expect(created.workflows?.map((workflow) => workflow.id)).toContain('review-contract');
+  expect(created.declares.parameters.map((field) => field.id)).toEqual(['tone']);
   await service.closeAll();
 }, 60_000);
 

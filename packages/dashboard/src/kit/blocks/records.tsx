@@ -1,10 +1,13 @@
 import type { CollectionInfo, InputField, InputValue, RecordAuthor, RecordHistoryEntry, RecordRow, RecordWhere, RunInfo } from '@dashagent/types';
-import { Button, formatAgo, Notice, Skeleton } from '@dashagent/ui';
-import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { Button, cn, formatAgo, formatCount, Notice, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, useInstant } from '@dashagent/ui';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useCollection, usePipeline, useRecordHistory, useRuns } from '../../react/hooks';
 import { runTitle } from '../format';
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from '../icons';
+import { matchesTerms, searchTerms, searchText } from '../search';
+import { Sheet } from '../sheet';
 import { Table, type Column } from '../table';
+import { SearchInput, Toolbar } from '../toolbar';
 
 /** A field's value as a cell shows it. */
 export function formatValue(value: InputValue | null | undefined, field?: InputField): string {
@@ -107,9 +110,34 @@ function HistoryItem({ entry, author, fieldOf }: { entry: RecordHistoryEntry; au
   );
 }
 
-/** The row a details panel shows, with its fields and history. */
+/** A row's name: its key field's value, or its id. */
+const rowName = (info: CollectionInfo, row: RecordRow) => (info.key ? formatValue(row.fields[info.key] ?? row.id) : row.id);
+
+/** A row's fields, then its history: beside each other in the inline panel, one under the other in a sheet. */
+function RecordBody({ info, row, render, stacked }: { info: CollectionInfo; row: RecordRow; render: Record<string, (row: RecordRow) => ReactNode>; stacked: boolean }) {
+  return (
+    <div className={cn('grid min-w-0 grid-cols-1 gap-6', !stacked && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]')}>
+      <dl className="grid min-w-0 grid-cols-[minmax(0,auto)_minmax(0,1fr)] content-start gap-x-4 gap-y-1.5 text-body">
+        {info.fields.map((field) => (
+          <div key={field.id} className="contents">
+            <dt className="max-w-48 truncate text-fg-secondary" title={field.title}>
+              {field.title}
+            </dt>
+            <dd className="min-w-0 text-fg tabular-nums whitespace-pre-wrap select-text [overflow-wrap:anywhere]">{render[field.id]?.(row) ?? formatValue(row.fields[field.id], field)}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="min-w-0">
+        <h4 className="mb-2 text-label font-medium text-fg-secondary">History</h4>
+        <RecordHistory collection={info.name} id={row.id} />
+      </div>
+    </div>
+  );
+}
+
+/** The row a details panel shows under the table, with its fields and history. */
 function RecordDetails({ info, row, render, onClose }: { info: CollectionInfo; row: RecordRow; render: Record<string, (row: RecordRow) => ReactNode>; onClose: () => void }) {
-  const name = info.key ? formatValue(row.fields[info.key] ?? row.id) : row.id;
+  const name = rowName(info, row);
   const panel = useRef<HTMLElement>(null);
   // Under a long page of rows the panel would open out of sight: bring it into view (no smooth scroll if motion is reduced).
   useEffect(() => {
@@ -129,32 +157,64 @@ function RecordDetails({ info, row, render, onClose }: { info: CollectionInfo; r
           <XIcon aria-hidden />
         </Button>
       </header>
-      <div className="mt-4 grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <dl className="grid min-w-0 grid-cols-[minmax(0,auto)_minmax(0,1fr)] content-start gap-x-4 gap-y-1.5 text-body">
-          {info.fields.map((field) => (
-            <div key={field.id} className="contents">
-              <dt className="max-w-48 truncate text-fg-secondary" title={field.title}>
-                {field.title}
-              </dt>
-              <dd className="min-w-0 text-fg tabular-nums whitespace-pre-wrap select-text [overflow-wrap:anywhere]">{render[field.id]?.(row) ?? formatValue(row.fields[field.id], field)}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="min-w-0">
-          <h4 className="mb-2 text-label font-medium text-fg-secondary">History</h4>
-          <RecordHistory collection={info.name} id={row.id} />
-        </div>
+      <div className="mt-4">
+        <RecordBody info={info} row={row} render={render} stacked={false} />
       </div>
     </section>
   );
 }
 
 const PAGE = 25;
+/** What a search looks through: the newest rows, at most this many (one read). */
+const SEARCHED = 1000;
+/** A filter's "All" (Segmented and Select can't take an empty value). */
+const ALL = '__all';
+
+type Filter = { field: string; label?: string };
+
+/** The rows that match a filter value: a choice's option, or a toggle's yes or no. */
+function filterValue(field: InputField, value: string): InputValue {
+  return field.type === 'toggle' ? value === 'yes' : value;
+}
+
+/** One filter: a segmented control for up to four options, else a select. Choice and toggle fields only. */
+function FilterControl({ field, label, value, onChange }: { field: InputField; label: string; value: string; onChange: (value: string) => void }) {
+  const instant = useInstant();
+  const options = [
+    { value: ALL, label: 'All' },
+    ...(field.type === 'toggle'
+      ? [
+          { value: 'yes', label: 'Yes' },
+          { value: 'no', label: 'No' },
+        ]
+      : field.options.map((option) => ({ value: option, label: formatValue(option, field) }))),
+  ];
+  if (options.length <= 5) return <Segmented aria-label={label} value={value} onValueChange={onChange} options={options} className="max-w-full overflow-x-auto" />;
+  const chosen = options.find((option) => option.value === value)?.label ?? 'All';
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger aria-label={label} className="w-auto max-w-64 min-w-36" {...instant.trigger}>
+        <SelectValue>
+          <span className="text-fg-secondary">{label}:</span> {chosen}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent instant={instant.instant} {...instant.content}>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
 
 /**
  * A record collection as a table: a column per field (or the `fields` you name, in order), newest change first, in
  * pages. `render` replaces a field's cell; `rowActions` adds buttons at the end of each row, such as a
- * `WorkflowButton` on the row. Clicking a row opens its fields and history under the table. Live.
+ * `WorkflowButton` on the row. Clicking a row opens its fields and history under the table, or in a sheet
+ * (`details="sheet"`). `search` adds a search field over the newest 1,000 rows; `filters` adds a control per choice or
+ * toggle field, with All. Live.
  */
 export function RecordTable({
   collection,
@@ -165,6 +225,9 @@ export function RecordTable({
   pageSize = PAGE,
   empty,
   caption,
+  search,
+  filters,
+  details = 'inline',
 }: {
   /** The collection's name in `pipeline.yaml`. */
   collection: string;
@@ -172,7 +235,7 @@ export function RecordTable({
   fields?: string[];
   /** A cell of your own for a field, by field id. */
   render?: Record<string, (row: RecordRow) => ReactNode>;
-  /** Buttons at the end of each row. */
+  /** Buttons at the end of each row (and in its sheet). */
   rowActions?: (row: RecordRow) => ReactNode;
   /** Only rows whose fields equal these values. */
   where?: RecordWhere;
@@ -181,26 +244,77 @@ export function RecordTable({
   /** What an empty collection says: what belongs here and how it fills. */
   empty?: ReactNode;
   caption?: string;
+  /**
+   * A search field above the table, over the newest 1,000 rows (matching `where` and the filters). `true` searches
+   * every text and choice field; `fields` names them.
+   */
+  search?: boolean | { fields: string[]; placeholder?: string };
+  /** A control per field above the table: a choice's options (or a toggle's Yes and No), with All. */
+  filters?: Filter[];
+  /** Where a clicked row's fields and history open: under the table (default) or in a sheet over the page. */
+  details?: 'inline' | 'sheet';
 }) {
   const pipeline = usePipeline().data;
   const info = pipeline?.collections.find((item) => item.name === collection);
   // Pages are reached by cursor: each page's cursor is the last row id of the one before it.
   const [cursors, setCursors] = useState<Array<string | undefined>>([undefined]);
   const [selected, setSelected] = useState<RecordRow | null>(null);
-  const filter = JSON.stringify(where ?? null);
+  // A sheet keeps showing its row while it slides out.
+  const [sheetRow, setSheetRow] = useState<RecordRow | null>(null);
+  const [query, setQuery] = useState('');
+  const [searchPage, setSearchPage] = useState(0);
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+
+  // The filters' fields that exist and can filter, with the value chosen for each.
+  const filterFields = (filters ?? []).flatMap((filter) => {
+    const field = info?.fields.find((item) => item.id === filter.field && (item.type === 'choice' || item.type === 'toggle'));
+    return field ? [{ field, label: filter.label ?? field.title }] : [];
+  });
+  const filtered: RecordWhere = { ...where };
+  for (const { field } of filterFields) {
+    const value = chosen[field.id];
+    if (value && value !== ALL) filtered[field.id] = filterValue(field, value);
+  }
+  const hasWhere = Object.keys(filtered).length > 0;
+  const filter = JSON.stringify(hasWhere ? filtered : null);
   useEffect(() => {
     setCursors([undefined]);
     setSelected(null);
+    setSearchPage(0);
   }, [collection, filter, pageSize]);
 
   const pageIndex = cursors.length - 1;
-  const page = useCollection(info ? collection : null, { ...(where ? { where } : {}), limit: pageSize, ...(cursors[pageIndex] ? { cursor: cursors[pageIndex] } : {}) });
+  const page = useCollection(info ? collection : null, { ...(hasWhere ? { where: filtered } : {}), limit: pageSize, ...(cursors[pageIndex] ? { cursor: cursors[pageIndex] } : {}) });
+
+  // Searching reads the newest rows once (from the field's first focus) and filters them here.
+  const [searchOpened, setSearchOpened] = useState(false);
+  const termKey = searchTerms(query).join(' ');
+  const searching = Boolean(search) && termKey !== '';
+  const pool = useCollection(info && search && (searchOpened || searching) ? collection : null, { ...(hasWhere ? { where: filtered } : {}), limit: SEARCHED });
+  const searchFields = info
+    ? typeof search === 'object'
+      ? search.fields
+      : [...new Set([...(info.key ? [info.key] : []), ...info.fields.filter((field) => field.type === 'text' || field.type === 'longText' || field.type === 'choice').map((field) => field.id)])]
+    : [];
+  const fieldsKey = searchFields.join('\n');
+  const index = useMemo(
+    () => (pool.data ?? []).map((row) => ({ row, text: searchText([row.id, ...fieldsKey.split('\n').map((id) => row.fields[id])]) })),
+    [pool.data, fieldsKey],
+  );
+  const matches = useMemo(() => {
+    const terms = termKey ? termKey.split(' ') : [];
+    return index.filter((item) => matchesTerms(item.text, terms)).map((item) => item.row);
+  }, [index, termKey]);
+  useEffect(() => setSearchPage(0), [termKey]);
 
   if (pipeline && !info) return <Notice tone="failed">This pipeline has no collection “{collection}”. Declare it under collections: in pipeline.yaml.</Notice>;
-  if (page.error) return <Notice tone="failed">Couldn't read {info?.title ?? collection}: {page.error}</Notice>;
+  const error = page.error ?? (searching ? pool.error : null);
+  if (error) return <Notice tone="failed">Couldn't read {info?.title ?? collection}: {error}</Notice>;
 
-  // A selected row shows its latest fields while it's on this page.
-  const current = selected ? (page.data?.find((row) => row.id === selected.id) ?? selected) : null;
+  const rows = searching ? (pool.data ? matches.slice(searchPage * pageSize, (searchPage + 1) * pageSize) : undefined) : page.data;
+  // A selected row shows its latest fields while it's loaded.
+  const latest = (row: RecordRow | null) => (row ? (page.data?.find((item) => item.id === row.id) ?? pool.data?.find((item) => item.id === row.id) ?? row) : null);
+  const current = latest(selected);
   const fields = info ? (only ? only.flatMap((id) => info.fields.filter((field) => field.id === id)) : info.fields) : [];
   const columns: Column<RecordRow>[] = [
     ...fields.map(
@@ -253,42 +367,115 @@ export function RecordTable({
       : []),
   ];
 
-  const total = page.total ?? 0;
-  const from = pageIndex * pageSize;
-  const shownTo = from + (page.data?.length ?? 0);
+  // Paging: by cursor over the collection, or over the search's matches.
+  const total = searching ? matches.length : (page.total ?? 0);
+  const at = searching ? searchPage : pageIndex;
+  const from = at * pageSize;
+  const shownTo = from + (rows?.length ?? 0);
+  const hasOlder = searching ? shownTo < matches.length : Boolean(page.next);
+  const older = () => (searching ? setSearchPage(searchPage + 1) : page.next && setCursors([...cursors, page.next]));
+  const newer = () => (searching ? setSearchPage(searchPage - 1) : setCursors(cursors.slice(0, -1)));
+  const capped = searching && pool.total !== undefined && pool.total > (pool.data?.length ?? 0);
+  const title = info?.title.toLowerCase() ?? 'rows';
+  const filtering = filterFields.some(({ field }) => (chosen[field.id] ?? ALL) !== ALL);
+  const clear = (what: 'search' | 'filters') => (what === 'search' ? setQuery('') : setChosen({}));
+
+  const sheet = details === 'sheet';
+  const open = (row: RecordRow) => {
+    if (current?.id === row.id && !sheet) {
+      setSelected(null);
+      return;
+    }
+    setSelected(row);
+    if (sheet) setSheetRow(row);
+  };
+  const sheetShown = latest(sheetRow);
 
   return (
     <div className="min-w-0">
+      {/* An empty collection has nothing to search or filter: the table's empty state speaks instead. */}
+      {(search || filterFields.length > 0) && (info?.count !== 0 || searching || filtering) && (
+        <Toolbar
+          className="mb-3"
+          end={
+            info &&
+            (searching || filtering) && (
+              <span className="text-caption text-fg-tertiary tabular-nums" aria-live="polite">
+                {searching && !pool.data
+                  ? 'Searching…'
+                  : `${formatCount(total)} ${total === 1 ? 'match' : 'matches'}${capped ? ` in the newest ${formatCount(pool.data?.length ?? 0)} of ${formatCount(pool.total ?? 0)}` : ''}`}
+              </span>
+            )
+          }
+        >
+          {search && (
+            <div className="contents" onFocus={() => setSearchOpened(true)}>
+              <SearchInput value={query} onChange={setQuery} placeholder={(typeof search === 'object' && search.placeholder) || `Search ${title}`} />
+            </div>
+          )}
+          {filterFields.map(({ field, label }) => (
+            <FilterControl
+              key={field.id}
+              field={field}
+              label={label}
+              value={chosen[field.id] ?? ALL}
+              onChange={(value) => setChosen((before) => ({ ...before, [field.id]: value }))}
+            />
+          ))}
+        </Toolbar>
+      )}
       <Table<RecordRow>
-        rows={page.data}
-        loading={!info || page.loading}
+        rows={rows}
+        loading={!info || (searching ? !pool.data : page.loading)}
         columns={columns}
         rowKey={(row) => row.id}
         caption={caption ?? info?.title}
         // Text columns keep about 140px each; a narrower frame scrolls the table sideways.
         minWidth={Math.max(560, columns.length * 140)}
         selectedKey={current?.id ?? null}
-        onRowClick={(row) => setSelected(current?.id === row.id ? null : row)}
-        empty={empty ?? (where ? 'No rows match.' : `No ${info?.title.toLowerCase() ?? 'rows'} yet. Steps, scripts and agents add them as they work.`)}
+        onRowClick={open}
+        empty={
+          searching || filtering ? (
+            <span>
+              {searching ? `No ${title} match “${query.trim()}”${filtering ? ' with these filters' : ''}.` : 'No rows match these filters.'}{' '}
+              <button type="button" className="text-fg underline underline-offset-2" onClick={() => clear(searching ? 'search' : 'filters')}>
+                {searching ? 'Clear the search' : 'Clear the filters'}
+              </button>
+            </span>
+          ) : (
+            (empty ?? (where ? 'No rows match.' : `No ${title} yet. Steps, scripts and agents add them as they work.`))
+          )
+        }
       />
       {total > pageSize && (
         <div className="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
           <p className="text-caption text-fg-tertiary tabular-nums" aria-live="polite">
-            {(from + 1).toLocaleString()}–{shownTo.toLocaleString()} of {total.toLocaleString()}
+            {formatCount(from + 1)}–{formatCount(shownTo)} of {formatCount(total)}
           </p>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="sm" disabled={pageIndex === 0} onClick={() => setCursors(cursors.slice(0, -1))}>
+            <Button variant="ghost" size="sm" disabled={at === 0} onClick={newer}>
               <ChevronLeftIcon aria-hidden />
               Newer
             </Button>
-            <Button variant="ghost" size="sm" disabled={!page.next} onClick={() => page.next && setCursors([...cursors, page.next])}>
+            <Button variant="ghost" size="sm" disabled={!hasOlder} onClick={older}>
               Older
               <ChevronRightIcon aria-hidden />
             </Button>
           </div>
         </div>
       )}
-      {info && current && <RecordDetails key={current.id} info={info} row={current} render={render} onClose={() => setSelected(null)} />}
+      {info && !sheet && current && <RecordDetails key={current.id} info={info} row={current} render={render} onClose={() => setSelected(null)} />}
+      {info && sheet && sheetShown && (
+        <Sheet
+          open={selected !== null}
+          onOpenChange={(next) => !next && setSelected(null)}
+          title={rowName(info, sheetShown)}
+          description={`Added ${formatAgo(sheetShown.createdAt)} · changed ${formatAgo(sheetShown.updatedAt)}`}
+          actions={rowActions?.(sheetShown) ?? undefined}
+        >
+          <RecordBody key={sheetShown.id} info={info} row={sheetShown} render={render} stacked />
+        </Sheet>
+      )}
     </div>
   );
 }

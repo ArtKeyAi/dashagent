@@ -51,6 +51,8 @@ export interface ServiceOptions {
   now?: () => number;
   /** Tests: local repos for GitHub, a fake registry, a shorter import timeout. */
   importOptions?: Pick<ImportServiceOptions, 'fetch' | 'timeoutMs'>;
+  /** M6b: remove old-template dashboards once at start (default on). */
+  retireOnStart?: boolean;
 }
 
 /** The four agents, in build order (build-plan 2.3). */
@@ -73,6 +75,7 @@ export function createService({
   adapters = realAdapters,
   now = Date.now,
   importOptions = {},
+  retireOnStart = true,
 }: ServiceOptions) {
   const startedAt = now();
 
@@ -119,7 +122,7 @@ export function createService({
   const { closeAll: closePipelines, internals, ...pipelineHandlers } = createPipelineService(context);
   const imports = createImportService({ context, pipelines: internals, ...importOptions });
   const { closeAll: closeChats, ...chatHandlers } = createChatService(context);
-  const { closeAll: closeDashboards, ...dashboardHandlers } = createDashboardService(context, { runs: { decide: internals.decide } });
+  const { closeAll: closeDashboards, ...dashboardHandlers } = createDashboardService(context, { runs: { decide: internals.decide }, retireOnStart });
   // M6: schedules, the learning loop, what waits for you, outcomes and editing.
   const { closeAll: closeSchedules, ...scheduleHandlers } = createScheduleService(context);
   const { closeAll: closeLearning, ...learningHandlers } = createLearningService(context);

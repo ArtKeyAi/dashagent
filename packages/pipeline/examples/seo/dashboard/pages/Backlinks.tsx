@@ -1,32 +1,30 @@
-import { Page, RecordTable, TaskButton, WorkflowButton } from '@dashagent/dashboard';
+import { Page, RecordTable, WorkflowButton } from '@dashagent/dashboard';
 import { Link, Status } from '../components/Status';
 import { Waiting } from '../components/Waiting';
 
 /**
  * Pages that could link to the blog. Pitch runs the `outreach` workflow on the row: its page fills the workflow's
- * `url` input, the outreach agent writes a pitch, and the send script waits for your approval in the app.
+ * `url` input, the outreach agent writes a pitch, and the send waits for your approval here.
  */
 export function Backlinks() {
   return (
     <Page
       title="Backlinks"
-      description="Pages that link to the blog, or could. Pitch writes a short pitch and sends it once you approve it in the app."
+      description="Pages that link to the blog, or could. Pitch writes a short pitch and sends it once you approve it."
       actions={
-        <TaskButton
-          title="Find backlink pages"
-          prompt="Find two pages that could link to our latest post (fixtures/prospects.json lists candidates) and add them to backlinks with status found."
-          agents={['prospector']}
-          tier="fast"
-        >
+        <WorkflowButton workflow="find-pages" variant="primary">
           Find pages
-        </TaskButton>
+        </WorkflowButton>
       }
     >
-      <Waiting />
+      <Waiting kinds={['send']} title="Pitches to send" />
       <RecordTable
         collection="backlinks"
         fields={['url', 'site', 'rating', 'status']}
         render={{ url: (row) => <Link href={row.fields.url} />, status: (row) => <Status row={row} /> }}
+        search={{ fields: ['url', 'site'], placeholder: 'Search pages or sites' }}
+        filters={[{ field: 'status' }]}
+        details="sheet"
         rowActions={(row) =>
           row.fields.status === 'found' || row.fields.status === 'replied' ? (
             <WorkflowButton workflow="outreach" collection="backlinks" record={row} size="sm">
@@ -34,7 +32,7 @@ export function Backlinks() {
             </WorkflowButton>
           ) : null
         }
-        empty="No backlink pages yet. Find pages adds a few candidates."
+        empty="No backlink pages yet. Find pages adds a few candidates from the prospects list."
       />
     </Page>
   );

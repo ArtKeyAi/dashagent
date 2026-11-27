@@ -31,3 +31,78 @@
     outline: none;
   }
 }
+
+/*
+ * The kit's Sheet (M6b): the app's dialog, docked to the right edge at full height, sliding in over the page. These
+ * rules are unlayered on purpose: they must beat the dialog's own layered position, size and scale transition (and
+ * its utility classes), so every state of `.dialog` is restated here: open, entering, closed, reduced motion, instant.
+ * 240ms in and 180ms out (DESIGN.md panels), as transitions so a sheet reverses mid-flight; the closed state holds the
+ * node with `layer-hold` (ui styles.css) for exactly the exit, as Radix only waits for an animation.
+ */
+.sheet {
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(480px, calc(100vw - 48px));
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  transition:
+    opacity 240ms var(--ease-out),
+    transform 240ms var(--ease-out);
+}
+.sheet.sheet-lg {
+  width: min(720px, calc(100vw - 48px));
+}
+@starting-style {
+  .sheet {
+    opacity: 0;
+    transform: translateX(calc(100% + 24px));
+  }
+}
+.sheet[data-state='closed'] {
+  opacity: 0;
+  transform: translateX(calc(100% + 24px));
+  pointer-events: none;
+  transition-duration: 180ms;
+  animation: layer-hold 180ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet {
+    transition: opacity 120ms var(--ease-out);
+  }
+  @starting-style {
+    .sheet {
+      transform: none;
+    }
+  }
+  .sheet[data-state='closed'] {
+    transform: none;
+    transition-duration: 90ms;
+    animation-duration: 90ms;
+  }
+}
+/* Opened or closed from the keyboard: at once. Last, so it beats every state above. */
+.sheet[data-instant] {
+  transition: none;
+  animation: none;
+}
+
+/*
+ * The `Suggested` mark (M6b): drawn only while the frame runs a suggested update's draft. It fades in (opacity only:
+ * it marks, it doesn't move) and sits outside the part's box, so marking adds no space and moves nothing.
+ */
+.suggested-mark {
+  transition: opacity 240ms var(--ease-out);
+}
+@starting-style {
+  .suggested-mark {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .suggested-mark {
+    transition-duration: 120ms;
+  }
+}

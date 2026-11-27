@@ -142,3 +142,119 @@ export const TableIcon = icon('TableIcon', (
   </>
 ));
 export const ListIcon = icon('ListIcon', <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />);
+
+// SaaS navigation (M6b): page icons for a dashboard's sidebar, in the same 24px grid and stroke.
+export const HomeIcon = icon('HomeIcon', (
+  <>
+    <path d="M15 21v-7a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v7" />
+    <path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  </>
+));
+export const LinkIcon = icon('LinkIcon', (
+  <>
+    <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+    <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+  </>
+));
+export const SearchIcon = icon('SearchIcon', (
+  <>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-4-4" />
+  </>
+));
+/** A document with lines of text: contracts, reports, posts. */
+export const DocumentIcon = icon('DocumentIcon', (
+  <>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5M9 13h6M9 17h6M9 9h1" />
+  </>
+));
+/** A document with a change marked in it: redlines, edited copy. */
+export const FileDiffIcon = icon('FileDiffIcon', (
+  <>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5M9 11h6M12 8v6M9 17h6" />
+  </>
+));
+export const BookIcon = icon('BookIcon', (
+  <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a2.5 2.5 0 0 1 0-5H20" />
+));
+export const ClipboardCheckIcon = icon('ClipboardCheckIcon', (
+  <>
+    <rect x="8" y="2" width="8" height="4" rx="1" />
+    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+    <path d="M9 14l2 2 4-4" />
+  </>
+));
+export const UsersIcon = icon('UsersIcon', (
+  <>
+    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+    <circle cx="9" cy="7" r="4" />
+    <path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" />
+  </>
+));
+export const SettingsIcon = icon('SettingsIcon', (
+  <>
+    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+    <circle cx="12" cy="12" r="3" />
+  </>
+));
+/** A pulse line: activity, runs, what happened lately. */
+export const ActivityIcon = icon('ActivityIcon', <path d="M22 12h-4l-3 9L9 3l-3 9H2" />);
+export const GlobeIcon = icon('GlobeIcon', (
+  <>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 3a13.5 13.5 0 0 0 0 18 13.5 13.5 0 0 0 0-18M3 12h18" />
+  </>
+));
+export const TagIcon = icon('TagIcon', (
+  <>
+    <path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z" />
+    <circle cx="7.5" cy="7.5" r="1" />
+  </>
+));
+export const TrendingUpIcon = icon('TrendingUpIcon', <path d="M16 7h6v6M22 7l-8.5 8.5-5-5L2 17" />);
+export const CalendarIcon = icon('CalendarIcon', (
+  <>
+    <rect x="3" y="4" width="18" height="18" rx="2" />
+    <path d="M8 2v4M16 2v4M3 10h18" />
+  </>
+));
+export const MailIcon = icon('MailIcon', (
+  <>
+    <rect x="2" y="4" width="20" height="16" rx="2" />
+    <path d="M22 7l-9 5.7a2 2 0 0 1-2 0L2 7" />
+  </>
+));
+export const NewspaperIcon = icon('NewspaperIcon', (
+  <>
+    <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2" />
+    <path d="M18 14h-8M15 18h-5" />
+    <rect x="10" y="6" width="8" height="4" rx="1" />
+  </>
+));
+export const LightbulbIcon = icon('LightbulbIcon', (
+  <>
+    <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+    <path d="M9 18h6M10 22h4" />
+  </>
+));
+export const EyeIcon = icon('EyeIcon', (
+  <>
+    <path d="M2.1 12.3a1 1 0 0 1 0-.7 10.8 10.8 0 0 1 19.8 0 1 1 0 0 1 0 .7 10.8 10.8 0 0 1-19.8 0" />
+    <circle cx="12" cy="12" r="3" />
+  </>
+));
+export const BriefcaseIcon = icon('BriefcaseIcon', (
+  <>
+    <path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+    <rect x="2" y="6" width="20" height="14" rx="2" />
+  </>
+));
+export const LayersIcon = icon('LayersIcon', (
+  <>
+    <path d="M12.8 2.2a2 2 0 0 0-1.6 0L2.6 6.1a1 1 0 0 0 0 1.8l8.6 3.9a2 2 0 0 0 1.6 0l8.6-3.9a1 1 0 0 0 0-1.8z" />
+    <path d="M22 12.7l-9.2 4.1a2 2 0 0 1-1.6 0L2 12.7M22 17.7l-9.2 4.1a2 2 0 0 1-1.6 0L2 17.7" />
+  </>
+));
+export const FilterIcon = icon('FilterIcon', <path d="M22 3H2l8 9.5V19l4 2v-8.5z" />);

@@ -266,6 +266,20 @@ export function useJob(): EditJob | null {
   return useSnapshot().job;
 }
 
+/** The suggested update whose draft this frame runs (M6b): its id and title. */
+export interface Draft {
+  suggestionId: string;
+  title: string;
+}
+
+/**
+ * The suggested update whose draft this frame runs instead of the dashboard's own build, or null. The kit's
+ * `Suggested` marks the drafted parts only then. Null outside the runtime's provider too.
+ */
+export function useDraft(): Draft | null {
+  return useContext(DashboardContext)?.connection.hello.draft ?? null;
+}
+
 /** The current time, ticking every second while `active`: for elapsed times of running things. */
 export function useNow(active = true): number {
   const [now, setNow] = useState(() => Date.now());

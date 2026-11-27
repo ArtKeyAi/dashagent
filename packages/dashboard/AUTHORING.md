@@ -1,8 +1,32 @@
 # Writing a pipeline dashboard
 
-A dashboard is the pipeline's own app: pages that run its workflows, hand tasks to its subagents, run its scripts and
-track what they produce in its record collections. You write it in React (TSX) in the pipeline's `dashboard/` folder. The app compiles it and shows it
-in a sandboxed frame that talks to the app only through `@dashagent/dashboard`.
+A dashboard is the pipeline's own app: a **real SaaS product for its field**, with the agents underneath. An SEO
+pipeline's dashboard is an SEO tool (topics, posts, backlinks, rankings); a contract-review pipeline's is a
+contract-review tool (contracts, a playbook, redlines). You write it in React (TSX) in the pipeline's `dashboard/`
+folder. The app compiles it and shows it in a sandboxed frame that talks to the app only through `@dashagent/dashboard`.
+
+## Real SaaS, invisible agents
+
+Advice, not a rule: nothing checks it, and a dashboard may break it when the field needs to.
+
+- **Name the field first.** From the pipeline's name, description, skills and collections, say in a few words what
+  product this is ("an SEO tool", "a contract-review tool"), then build the dashboard that product would have.
+- **Pages are the field's own.** The sidebar lists what people in the field work in: Topics, Posts, Backlinks,
+  Rankings; Contracts, Playbook, Redlines. Not Overview, Outputs, Runs or History.
+- **Actions are the field's verbs.** "Write post", "Find pages", "Pitch", "Review contract", "Send for signature";
+  not "Run", "Start workflow" or a workflow's id.
+- **Tables, documents, charts, previews and detail sheets carry the page.** A row opens in a `Sheet`; a document reads
+  in place; a number that changes gets a chart.
+- **Approvals read as domain decisions, with their cost,** on the page where the decision is: "Ready to publish" on
+  Posts, "Pitches to send" on Backlinks, with the waiting dot on that page in the sidebar.
+- **Agent plumbing** (runs, subagents, message threads, `NewTask`, `RunFacts`, `Stages`, `History`) only if it helps
+  someone, and then somewhere secondary: an Activity page in the sidebar's `secondary` group, a row's status, or a
+  sheet. Leave it out when nothing needs it: the app's chat shows every run as a card, and More → Edit pipeline holds
+  the subagents, scripts and files.
+- **The host bar above the frame is the app's** (Dashboard, the request box, Approvals, History, Chat, More). Don't
+  rebuild it inside the frame. Everything under it is yours.
+- **The same calm everywhere:** the app's greys and status colours, its type scale, no field-specific colour (Style,
+  below).
 
 ## Files
 
@@ -21,55 +45,50 @@ scripts/             # scripts the dashboard runs (runScript, or a workflow's sc
 - **Never hard-code step ids, step titles or input ids.** An update from the source can rename them. Read them at run
   time from `usePipeline()`. Workflow ids and collection names may be written in a page (they're the pipeline's own
   names, from `pipeline.yaml`): the kit's blocks show a notice, not a crash, when one is missing.
+- **The template** (what Create starts from, and what a Create that fails falls back to) is a plain shell laid out at
+  run time by `dashboard/model.ts`: a page per collection with its workflows, a Documents page when steps declare
+  outputs, and Settings at the foot; with no collections, one page titled after the pipeline with its actions, its
+  documents and its latest work. It's a starting point, not something to keep: replace its pages with the field's.
 
 ## The page pattern
 
 ```tsx
-// App.tsx
-import { Pages, StatusDot, useApprovals } from '@dashagent/dashboard';
-import { Overview } from './pages/Overview';
+// App.tsx (SEO studio's): the field's pages with icons, the product's name on top, the agents' side at the foot.
+import { ActivityIcon, LightbulbIcon, LinkIcon, NewspaperIcon, Pages, StatusDot, TrendingUpIcon, useApprovals, usePipeline } from '@dashagent/dashboard';
+import { Activity } from './pages/Activity';
+import { Backlinks } from './pages/Backlinks';
+import { Posts } from './pages/Posts';
 import { Rankings } from './pages/Rankings';
+import { Topics } from './pages/Topics';
 
 export default function App() {
-  const waiting = (useApprovals().data?.length ?? 0) > 0;
+  const name = usePipeline().data?.name ?? '';
+  const approvals = useApprovals().data ?? [];
+  // The waiting dot sits on the page where the decision is: a publish on Posts.
+  const publish = approvals.some((item) => item.type === 'gate' && item.gate.spec.kind === 'publish');
   return (
     <Pages
+      layout="sidebar"
+      header={{ title: name }}
       pages={[
-        { id: 'overview', title: 'Overview', content: <Overview />, badge: waiting ? <StatusDot tone="waiting" /> : undefined },
-        { id: 'rankings', title: 'Rankings', content: <Rankings /> },
+        { id: 'topics', title: 'Topics', icon: <LightbulbIcon />, content: <Topics /> },
+        { id: 'posts', title: 'Posts', icon: <NewspaperIcon />, content: <Posts />, badge: publish ? <StatusDot tone="waiting" /> : undefined },
+        { id: 'backlinks', title: 'Backlinks', icon: <LinkIcon />, content: <Backlinks /> },
+        { id: 'rankings', title: 'Rankings', icon: <TrendingUpIcon />, content: <Rankings /> },
+        { id: 'activity', title: 'Activity', icon: <ActivityIcon />, group: 'secondary', content: <Activity /> },
       ]}
     />
   );
 }
 ```
 
-```tsx
-// pages/Rankings.tsx: pipeline.yaml has the collection `rankings` (key `keyword`; fields rank, day) and the workflow
-// `track-rankings` (a script step that records each keyword's rank for a day).
-import { LineChart, Page, Section, seriesFromHistory, useRecordHistory, WorkflowButton } from '@dashagent/dashboard';
-
-export function Rankings() {
-  const history = useRecordHistory('rankings');
-  const points = seriesFromHistory(history.data ?? [], 'rank');
-  const keywords = [...new Set(points.map((point) => point.id))];
-  return (
-    <Page title="Rankings" description="Where each keyword ranks, day by day. Lower is better." actions={<WorkflowButton workflow="track-rankings" variant="primary">Check rankings</WorkflowButton>}>
-      {keywords.map((keyword) => (
-        <Section key={keyword} title={keyword}>
-          <LineChart data={points.filter((point) => point.id === keyword)} x="day" series={[{ key: 'value', label: 'Rank' }]} label={`Rank of ${keyword} by day`} empty="Check rankings to start tracking." />
-        </Section>
-      ))}
-    </Page>
-  );
-}
-```
-
-- `Pages` switches pages in place (`layout="sidebar"` for a left list once there are more than five). `usePages().go(id)`
-  shows another page, for "See all" links. Pages never change the frame's address.
+- `Pages` switches pages in place. `layout="sidebar"` (the SaaS layout) is a list on the left that becomes a tab row on
+  narrow frames; the default is a tab row. `header={{ title, subtitle? }}` names the product at the top. Each page
+  takes `icon` (a kit icon as an element, `<LinkIcon />`), `badge` (state beside the title, such as the waiting dot),
+  `hidden`, and `group: 'secondary'` to sit at the sidebar's foot under a divider (settings, the agents' activity).
+  `usePages().go(id)` shows another page. Pages never change the frame's address.
 - Each page is one `<Page title description actions>`: at most one primary action, in `actions`. Group content in
   `<Section title>`; `card` draws a bordered panel (cards never nest: no card inside a card).
-- Keep the template's pages (Overview, Outputs, Data, History, Parameters) unless asked; add pages for this pipeline's
-  job (see "Tailoring" below).
 
 ## Data hooks
 
@@ -80,14 +99,14 @@ block's own) while loading, a `Notice tone="failed"` on error, and a useful empt
 
 | Hook | Data |
 |---|---|
-| `usePipeline()` | `name`, `description`, `steps` (`id`, `title`, `gate`, `outputs`, and `enabled: false` on a step turned off, which runs skip), `inputs`, `parameters`, `keys` (names only), `scripts`, `needsSetup`, `state`, and always (empty when none): `workflows` (`id`, `title`, `description`, `kind`: `steps` or `free`, `inputs`, `steps`, `agents`), `agents` (`name`, `description`: the subagents a task may use) and `collections` (`name`, `title`, `key`, `fields`, `count`) |
+| `usePipeline()` | `name`, `description`, `steps` (`id`, `title`, `gate`, `outputs`, and `enabled: false` on a step turned off, which runs skip), `inputs`, `parameters`, `keys` (names only), `scripts`, `needsSetup`, `state`, and always (empty when none): `workflows` (`id`, `title`, `description`, `kind`: `steps` or `free`, `inputs`, `steps`, `agents`, `outputs`), `agents` (`name`, `description`: the subagents a task may use) and `collections` (`name`, `title`, `key`, `fields`, `count`; the reserved `outcomes` is among them when the pipeline records outcomes) |
 | `useCollection(name, { where?, limit?, cursor? })` | `data` is the rows, **an array of `RecordRow`** (`row.id`, `row.fields.status`, `row.updatedAt`, `row.by`), newest change first; `total` and `next` (the next page's cursor) sit beside it. `limit` is 100 by default, at most 1,000. Live |
 | `useRecordHistory(name, { id?, field? })` | `RecordHistoryEntry[]`, oldest first: `at`, `id`, `op` (`create`, `update`, `delete`), `changes` (`field`, `from`, `to`), `by` (`kind`, `runId`, `stepId`). Live |
 | `useRuns({ limit? })` | `RunInfo[]`, newest first, live. Includes agent tasks and scripts: `run.kind` is `pipeline`, `task` or `script` |
 | `useRun(runId)` | One run, live, plus `activity` (each running step's current tool line) and `lead` (a coordinator's own line) |
-| `useApprovals()` | `Approval[]`: pending gates and steps' permission and question requests across runs |
+| `useApprovals()` | `Approval[]`: pending gates (`type: 'gate'`, with `gate.spec.kind` and `gate.spec.label`) and steps' permission and question requests across runs |
 | `useEstimate()` | `StepEstimate[]`: the next run's expected cost per step, and declared prices |
-| `useFiles(glob?)` | `DashboardFile[]` (`path`, `size`, `modifiedAt`) in the pipeline folder, e.g. `useFiles('out/**')` |
+| `useFiles(glob?)` | `DashboardFile[]` (`path`, `size`, `modifiedAt`) in the pipeline folder, e.g. `useFiles('contracts/**')` |
 | `useFile(path)` | `data` **is the text itself, a string** (UTF-8, up to 5 MB), and `truncated` sits beside it: `const { data: text, truncated } = useFile('out/report.md')`, then `text?.trim()`. (`readFile` is the one that returns `{ text, truncated, size }`.) |
 | `useJsonFile<T>(path)` | The file parsed as JSON (plain data files; prefer collections) |
 | `useParameters()` | `{ fields, values }` |
@@ -97,6 +116,7 @@ block's own) while loading, a `Notice tone="failed"` on error, and a useful empt
 | `useRules()` | `string[]`: the rules the pipeline learned from your words, one line each. Read only |
 | `useChat()` | `{ busy, items }`: the pipeline chat |
 | `useJob()` | The running edit job (a parameter save), or `null` |
+| `useDraft()` | The suggested update this frame runs as a draft (`suggestionId`, `title`), or `null` (Suggested updates, below) |
 | `useNow(active)` | The time, ticking each second while `active`, for elapsed times |
 
 A run's `steps` are not fixed: a coordinator run adds steps as it goes (its own activity streams as `lead`), and a
@@ -144,50 +164,63 @@ const [error, setError] = useState<string | null>(null);
 
 ## The kit
 
-**Blocks** (data included; drop them in):
-- `RunButton`: Run (R) for the `default` workflow. Opens the inputs form with the estimate and declared prices. Runs may
-  overlap, so a run that's going doesn't block another.
-- `WorkflowButton workflow collection? record? inputs?`: runs one workflow. With a row (`collection` and `record`), the
-  row's fields fill the inputs whose ids match and the run is linked to the row. It starts at once when every required
-  input has a value, else asks for the rest. `size="sm"` in table rows.
-- `Stages runId?`: a run's steps, live, with each step's tool line; before the first run, the steps it will take.
-- `Approvals`: gate cards (price, expected usage, Approve and Reject) and permission and question cards. Renders nothing
-  when nothing waits. A money, publish, send or delete gate's card has one button, Approve in the app, which opens the
-  app's approval sheet (`showApproval`).
-- `Outputs runId? limit?`: a run's files with previews (image, video, audio, Markdown, text), Open, Show in folder, Copy.
-- `History onSelect? selectedId?`: every run, task and script with status, time, cost and feedback; Undo last run.
-- `Feedback runId`, `Parameters`, `ChangeHistory`, `AgentBox` (ask the agent, see its latest answer). `Feedback` ends
-  with the run's `Outcome` (record and edit the `outcomes:` fields) when the pipeline declares any; `Outcome runId` is
-  that form on its own.
-- `Schedules workflow? propose?`: the pipeline's schedules (or one workflow's): when each runs, its next fire or what
-  waits, what happened last, Pause, and Remove for the ones the dashboard proposed. `ProposeScheduleButton workflow?
-  cron? title? inputs? size?` (small by default; `size="md"` beside a page's Run) opens the Propose form (the workflow, when, and its inputs) starting from `cron`.
+**Blocks for the field's pages** (data included; drop them in):
+- `RecordTable collection fields? render? rowActions? where? pageSize? empty? search? filters? details?`: a collection as
+  a table (a column per field, newest change first, in pages of 25). `render` replaces a field's cell
+  (`{ status: (row) => … }`); `rowActions` adds buttons at the end of each row (and in its sheet). `search` adds a
+  search field over the newest 1,000 rows (`true` for every text and choice field, or `{ fields, placeholder }`);
+  `filters={[{ field: 'status' }]}` adds a control per choice or toggle field, with All. `details="sheet"` opens a
+  clicked row's fields and history in a sheet over the page (the default, `inline`, opens them under the table; don't
+  put an inline one in a `card` section). `RecordHistory collection id` is that history on its own.
+- `Documents glob title? empty? render?`: the files under a glob (`contracts/**`) as a documents table, newest first,
+  with search once there are more than 10. A row opens the file in a sheet: Markdown and text read in place, images,
+  video and audio preview, anything else offers Open and Show in folder. `render(file)` replaces the sheet's preview
+  (return `null` to keep it), for a redline or a post with its figures.
+- `TextDiff before after mode? label?`: before and after text, word by word, for redlines and edited copy. `inline`
+  strikes removals and underlines additions in one text; `split` shows Before and After side by side. Unchanged
+  stretches fold. Grey, never red and green; it draws its own border.
+- `WorkflowButton workflow collection? record? inputs?`: runs one workflow, labelled with your verb. With a row
+  (`collection` and `record`), the row's fields fill the inputs whose ids match and the run is linked to the row. It
+  starts at once when every required input has a value, else asks for the rest. `size="sm"` in table rows.
 - `TaskButton title prompt agents? maxTurns? tier?`, `ScriptButton path args?`: start a task or script and show its
   status beside the button.
-- `RecordTable collection fields? render? rowActions? where? pageSize? empty?`: a collection as a table (a column per
-  field, newest change first, in pages of 25). `render` replaces a field's cell (`{ status: (row) => … }`), `rowActions`
-  adds buttons at the end of each row. Clicking a row opens its fields and history under the table. Don't put it in a
-  `card` section (its details panel is a card). `RecordHistory collection id` is that history on its own.
-- `NewTask agents? maxTurns?`: an instruction, the pipeline's subagents as checkboxes (`agents` ticked to start with), a
-  turn limit and Start task (Ctrl+Enter); the task's messages show under it once it starts.
-- `MessageThread runId`: a task's or free workflow's messages (from → to, when, folded when long). Live.
-- `RunFacts runId`: what a run was and did: its workflow or task, who started it, the subagents and turns, its cost
-  (a task's includes the orchestrator's) and the gated actions that ran. Put it beside `Stages` in a History page.
+- `GateCard run gate stepTitle`: one waiting gate as a decision card (what it does, its declared price and expected
+  usage). A money, publish, send or delete gate's one button, Approve in the app, opens the app's approval sheet.
+  `Approvals` lists every gate, permission and question that waits (nothing when nothing does).
+- `Schedules workflow? propose?`, `ProposeScheduleButton workflow? cron? title? inputs? size?`: the schedules, and the
+  Propose form.
+- `Parameters`, `Outputs runId? limit?` (a run's files with previews), `Feedback runId` (ends with the run's
+  `Outcome` form when the pipeline declares `outcomes:`), `ChangeHistory`, `AgentBox`.
+
+**Agent plumbing** (for an Activity page or a sheet, if at all): `RunButton` (Run, R, for the `default` workflow),
+`Stages runId?` (a run's steps, live), `History onSelect? selectedId?` (every run, task and script), `RunFacts runId`
+(what a run was and did, its cost and gated actions), `NewTask agents? maxTurns?` (an instruction, the subagents as
+checkboxes, Start task), `MessageThread runId` (a task's messages).
 
 **Layout:** `Page`, `Section`, `Stack direction? gap?`, `Grid columns={1|2|3|4|'main-aside'|'aside-main'}`,
 `Metrics` with `Metric label value hint? trend?`, `Table`, `Markdown basePath?`, `ErrorBoundary`.
+- `Sheet open onOpenChange title description? actions? size?`: a details panel that slides over the page from the
+  right, for a row, a document or a keyword's chart. `md` is 480px, `lg` 720px. Escape, its X or a click beside it
+  closes it. Keep what it shows in its own state, so it doesn't empty while it slides out (the Rankings example).
+- `Toolbar end?` with `SearchInput value onChange placeholder?`: the row above a list you filter yourself (Escape
+  clears the search). `RecordTable` and `Documents` bring their own.
 
 **Primitives** (the app's own): `Button` (`variant="primary"` once per page, else secondary or `ghost`),
 `LoadingButton loading`, `Input`, `Textarea`, `Field`, `Label`, `Select…`, `Switch`, `Segmented`, `Tabs…`,
 `Tooltip…`, `Popover…`, `Dialog…`, `AlertDialog…` (confirm anything destructive), `DropdownMenu…`, `Badge`, `Kbd`,
 `Notice tone?`, `EmptyState icon title action?`, `Skeleton`, `Spinner`, `Meter`, `StatusDot tone`, `StatusMark`.
-Icons: `PlayIcon`, `StopIcon`, `CheckIcon`, `XIcon`, `FileIcon`, `FolderIcon`, `OpenIcon`, `CopyIcon`, `UndoIcon`,
-`MessageIcon`, `TerminalIcon`, `ClockIcon`, `ChartIcon`, `TableIcon`, `InboxIcon`, `PenIcon`, `SlidersIcon` and more.
-Formatters: `formatUsd`, `formatCount`, `formatNumber`, `formatDuration`, `formatAgo`, `formatBytes`, `plural`,
+
+**Icons**, for pages and buttons: `HomeIcon`, `DocumentIcon`, `FileDiffIcon`, `BookIcon`, `ClipboardCheckIcon`,
+`LinkIcon`, `NewspaperIcon`, `LightbulbIcon`, `TrendingUpIcon`, `EyeIcon`, `UsersIcon`, `MailIcon`, `CalendarIcon`,
+`TagIcon`, `GlobeIcon`, `BriefcaseIcon`, `LayersIcon`, `ActivityIcon`, `SettingsIcon`, `SearchIcon`, `FilterIcon`,
+`ChartIcon`, `TableIcon`, `InboxIcon`, `PenIcon`, `SlidersIcon`, `PlayIcon`, `StopIcon`, `CheckIcon`, `XIcon`,
+`FileIcon`, `FolderIcon`, `OpenIcon`, `CopyIcon`, `UndoIcon`, `MessageIcon`, `TerminalIcon`, `ClockIcon` and more.
+
+**Formatters:** `formatUsd`, `formatCount`, `formatNumber`, `formatDuration`, `formatAgo`, `formatBytes`, `plural`,
 `runTitle`, `runMark` (use it rather than `run.status`: a scheduled run held for the agent's plan limit stays
 `running` but reads "Held until 14:05" in grey; `isHeld(run)`, `heldUntil(run.held)`), `formatValue(value, field?)` (a
-record field's value as a cell shows it). Records:
-`seriesFromHistory(history, field)` (below), `inputsFromRecord(inputs, row.fields)`.
+record field's value as a cell shows it). Records: `seriesFromHistory(history, field)` (below),
+`inputsFromRecord(inputs, row.fields)`.
 
 ### Tables
 
@@ -206,7 +239,7 @@ record field's value as a cell shows it). Records:
 />
 ```
 Columns sort by clicking their header (`sortable: false` to stop it); `value` sets what a rendered column sorts by.
-`onRowClick` and `selectedKey` make a list-and-details page.
+`onRowClick` and `selectedKey` make a list that opens a `Sheet`.
 
 ### Charts for tracking
 
@@ -218,10 +251,229 @@ Columns sort by clicking their header (`sortable: false` to stop it); `value` se
   means that state (failed runs in red). More series than that: make several charts.
 - Hover or arrow keys show values; don't print a number on every point.
 
+## Worked example: an SEO tool
+
+SEO studio (`packages/pipeline/examples/seo`) has the collections `topics`, `posts`, `backlinks` and `rankings`, and
+the workflows `write-post` (inputs `slug`, `title`), `outreach` (`url`), `find-pages`, `track-rankings` (`day`),
+`check-views` and `grow`. Its dashboard is Topics, Posts, Backlinks, Rankings and Performance, with Activity (a new
+task, the runs) at the sidebar's foot.
+
+A list page: the field's rows, searched and filtered, a verb on each row, a details sheet.
+
+```tsx
+// pages/Topics.tsx
+import { Page, RecordTable, TaskButton, WorkflowButton } from '@dashagent/dashboard';
+import { Status } from '../components/Status';
+
+export function Topics() {
+  return (
+    <Page
+      title="Topics"
+      description="What people search for that the blog could answer. Write a post for one, and it’s published once you approve it."
+      actions={
+        <TaskButton title="Find new topics" prompt="Find three new topics about cafés that aren't in the topics collection yet, and add them with status idea." agents={['topic-finder']} tier="fast" variant="primary">
+          Find topics
+        </TaskButton>
+      }
+    >
+      <RecordTable
+        collection="topics"
+        fields={['title', 'keyword', 'volume', 'status']}
+        render={{ status: (row) => <Status row={row} /> }}
+        search={{ fields: ['title', 'keyword', 'slug'], placeholder: 'Search topics or keywords' }}
+        filters={[{ field: 'status' }]}
+        details="sheet"
+        rowActions={(row) =>
+          row.fields.status === 'published' ? null : (
+            // The row's slug and title fill the workflow's inputs, and the run is linked to the row.
+            <WorkflowButton workflow="write-post" collection="topics" record={row} size="sm">
+              Write post
+            </WorkflowButton>
+          )
+        }
+        empty="No topics yet. Find topics adds a few to start with."
+      />
+    </Page>
+  );
+}
+```
+
+`Status` (in `components/`) shows a status field in sentence case, with a `StatusDot` only where the value is a
+state: `published` and `live` finished well (`running`), `lost` failed. Every other value stays grey text.
+
+An approval as a domain decision, on the page where it belongs, and the files themselves:
+
+```tsx
+// components/Waiting.tsx: the gates of some kinds, as decision cards ("Ready to publish" on Posts).
+import { GateCard, Section, useApprovals, type GateKind } from '@dashagent/dashboard';
+
+export function Waiting({ kinds, title }: { kinds: GateKind[]; title: string }) {
+  const gates = (useApprovals().data ?? []).flatMap((approval) => (approval.type === 'gate' && kinds.includes(approval.gate.spec.kind) ? [approval] : []));
+  if (gates.length === 0) return null;
+  return (
+    <Section title={title} count={gates.length}>
+      <div className="flex flex-col gap-3">
+        {gates.map((approval) => <GateCard key={approval.key} run={approval.run} gate={approval.gate} stepTitle={approval.stepTitle} />)}
+      </div>
+    </Section>
+  );
+}
+
+// pages/Posts.tsx
+<Page title="Posts" description="Every post from draft to published, with how many people read it." actions={<WorkflowButton workflow="write-post" variant="primary">Write post</WorkflowButton>}>
+  <Waiting kinds={['publish']} title="Ready to publish" />
+  <RecordTable collection="posts" fields={['title', 'status', 'views', 'url']} search={{ fields: ['title', 'slug', 'url'] }} filters={[{ field: 'status' }]} details="sheet" empty="No posts yet. Write post turns a topic into a draft." />
+  <Section title="Files" description="The posts as the writer and editor left them, in posts/.">
+    <Documents glob="posts/**" empty="Each post’s Markdown file lands here once the writer drafts it." />
+  </Section>
+</Page>
+```
+
+A list that opens a chart in a sheet (Rankings): each keyword's rank now and since the first check, from the
+collection and its history; a keyword opens with its rank over the days. The sheet keeps its keyword in state of its
+own, so it doesn't empty while it slides out.
+
+```tsx
+const history = useRecordHistory('rankings');
+const current = useCollection('rankings', { limit: 1000 });
+const [open, setOpen] = useState(false);
+const [shownId, setShownId] = useState<string | null>(null);
+const points = seriesFromHistory(history.data ?? [], 'rank');
+const shown = current.data?.find((row) => row.id === shownId);
+
+<Table<RecordRow>
+  rows={current.data}
+  loading={!current.data}
+  rowKey={(row) => row.id}
+  selectedKey={open ? shownId : null}
+  onRowClick={(row) => {
+    setShownId(row.id);
+    setOpen(true);
+  }}
+  columns={[
+    { key: 'keyword', title: 'Keyword', render: (row) => String(row.fields.keyword ?? row.id) },
+    { key: 'rank', title: 'Rank', numeric: true, value: (row) => Number(row.fields.rank ?? 0), render: (row) => String(row.fields.rank ?? '–') },
+  ]}
+/>
+<Sheet open={open && shown !== undefined} onOpenChange={setOpen} title={String(shown?.fields.keyword ?? '')}>
+  {shown && <LineChart data={points.filter((point) => point.id === shown.id)} x="day" series={[{ key: 'value', label: 'Rank' }]} label={`Rank of ${String(shown.fields.keyword)} by day`} />}
+</Sheet>
+```
+
+The rest of the studio follows the same pattern: Backlinks is Topics' shape with Find pages (the `find-pages`
+workflow) on top and Pitch (`outreach`) on each found row, with "Pitches to send" for the send gate; Performance has
+the figures (views, published posts, live backlinks, average rank), a views chart per post and a schedule for
+`check-views`; Activity, in the secondary group, holds `NewTask`, `Approvals` and `History`, whose run opens in a
+`Sheet` with `RunFacts`, `Feedback` and `MessageThread`.
+
+## Worked example: a contract-review tool
+
+A skills-only plugin (here, a legal one: skills such as `review-contract` and `triage-nda`, and one agent, `legal`)
+tracks nothing until Create gives it the data its field needs. Create adds a collection and a workflow to
+`pipeline.yaml`:
+
+```yaml
+collections:
+  contracts:
+    title: Contracts
+    key: file
+    fields:
+      file: { type: text, title: File, required: true }        # contracts/<name>.md, the contract as received
+      counterparty: { type: text, title: Counterparty }
+      kind: { type: choice, title: Type, options: [nda, msa, order form, other], default: other }
+      status: { type: choice, title: Status, options: [received, in review, redlined, signed, declined], default: received }
+      risk: { type: choice, title: Risk, options: [low, medium, high] }
+workflows:
+  review-contract:
+    title: Review contract
+    description: Reviews a contract against the playbook, writes redlines/<name>.md and sets the contract's status and risk.
+    inputs:
+      file: { type: text, title: Contract, description: "The contract's file, under contracts/.", required: true }
+    steps:
+      - agent: legal
+```
+
+Then Contracts, Playbook and Redlines are its pages:
+
+```tsx
+// pages/Contracts.tsx
+import { Documents, Page, RecordTable, Section, WorkflowButton } from '@dashagent/dashboard';
+
+export function Contracts() {
+  return (
+    <Page title="Contracts" description="Every contract from received to signed, with its risk against the playbook.">
+      <RecordTable
+        collection="contracts"
+        fields={['counterparty', 'kind', 'status', 'risk']}
+        search={{ fields: ['counterparty', 'file'], placeholder: 'Search contracts or counterparties' }}
+        filters={[{ field: 'status' }, { field: 'risk' }]}
+        details="sheet"
+        rowActions={(row) =>
+          row.fields.status === 'received' ? (
+            <WorkflowButton workflow="review-contract" collection="contracts" record={row} size="sm">
+              Review
+            </WorkflowButton>
+          ) : null
+        }
+        empty="No contracts yet. Add one to contracts/ and it shows here once it's tracked."
+      />
+      <Section title="Files">
+        <Documents glob="contracts/**" empty="Contracts you add to the contracts folder show here." />
+      </Section>
+    </Page>
+  );
+}
+
+// pages/Playbook.tsx: the positions the review checks against, read in place.
+import { EmptyState, Markdown, Notice, openFile, Page, Skeleton, Button, BookIcon, useFile } from '@dashagent/dashboard';
+
+export function Playbook() {
+  const playbook = useFile('playbook.md');
+  return (
+    <Page title="Playbook" description="Your standard positions. Every review checks contracts against them." actions={<Button onClick={() => void openFile({ path: 'playbook.md' })}>Open to edit</Button>}>
+      {playbook.error ? (
+        <EmptyState icon={BookIcon} title="No playbook yet">Write your positions in playbook.md, and reviews follow them.</EmptyState>
+      ) : playbook.data === undefined ? (
+        <Skeleton className="h-64 w-full" />
+      ) : playbook.data.trim() ? (
+        <div className="max-w-[640px]"><Markdown>{playbook.data}</Markdown></div>
+      ) : (
+        <Notice>playbook.md is empty. Write your positions there.</Notice>
+      )}
+    </Page>
+  );
+}
+
+// pages/Redlines.tsx: each redline opens as a word diff against the contract it marks up.
+import { Documents, Markdown, Notice, Page, Skeleton, TextDiff, useFile, type DashboardFile } from '@dashagent/dashboard';
+
+function Redline({ file }: { file: DashboardFile }) {
+  const after = useFile(file.path);
+  const before = useFile(file.path.replace(/^redlines\//, 'contracts/'));
+  if (after.error) return <Notice tone="failed">Couldn't read {file.path}: {after.error}</Notice>;
+  if (after.data === undefined || (before.data === undefined && !before.error)) return <Skeleton className="h-48 w-full" />;
+  // Without the original contract there's nothing to compare: the redline reads as it is.
+  if (before.data === undefined) return <Markdown>{after.data}</Markdown>;
+  return <TextDiff before={before.data} after={after.data} label="Contract → redline" />;
+}
+
+export function Redlines() {
+  return (
+    <Page title="Redlines" description="What the review would change in each contract, against the playbook.">
+      <Documents glob="redlines/**" render={(file) => <Redline file={file} />} empty="Review contract writes a redline here for each contract it reviews." />
+    </Page>
+  );
+}
+```
+
+`render` replaces the whole preview, so `Redline` handles its own states: an error, loading, and no original contract
+(`before.error`: the redline reads as Markdown). A signature request (`signature-request`, which sends) is a `send` gate: show it on Contracts as "Ready
+to send for signature" with the SEO `Waiting` component, never with `decide`.
+
 ## Record collections
 
-Data the pipeline tracks (backlinks with a status, topics, posts, rankings) is a **collection**, declared in
-`pipeline.yaml`. Steps, scripts, subagents (their `records_*` tools), the chat and the dashboard all change the same
+Data the pipeline tracks (backlinks with a status, topics, posts, rankings, contracts) is a **collection**, declared
+in `pipeline.yaml`. Steps, scripts, subagents (their `records_*` tools), the chat and the dashboard all change the same
 rows, and every change is kept: who made it, in which run, from what to what.
 
 ```yaml
@@ -236,6 +488,9 @@ collections:
 ```
 
 - Field types are the input types: `text`, `longText`, `number`, `toggle`, `choice`. Writes are checked against them.
+- **Create may declare collections** when the field needs tracked data the pipeline doesn't have yet (contracts with
+  a status), as in the contract-review example, and a workflow or a task that fills them. `pipeline.yaml` must still
+  load: the check reports a problem with its file and line.
 - **Read** with `useCollection('backlinks')` (`data` is the rows: `row.fields.url`), one row's or one field's changes
   with `useRecordHistory('backlinks', { id })`. **Write** with `upsertRecord` and `deleteRecord`. Show them with
   `RecordTable`.
@@ -271,18 +526,18 @@ named by environment variables:
 ## Workflows, tasks and subagents
 
 A pipeline is a library (subagents in `agents/`, scripts, collections) with saved recipes over it, the **workflows** in
-`pipeline.yaml`. The top-level `steps` (or `AGENTS.md`) are the workflow `default`.
+`pipeline.yaml`. The top-level `steps` (or `AGENTS.md`) are the workflow `default`, titled after the pipeline.
 
 - A **steps** workflow runs its steps in order; a step is `{ agent }` or `{ script, args }` (`{{inputs.url}}` in an
   argument is the run's input). A **free** workflow has `instructions` and the `agents` it may use, and an orchestrator
   agent runs it.
-- Run one with `WorkflowButton` (or `startRun({ workflow, inputs })`). From a data row, pass the row: its fields fill the
-  inputs with the same ids, and the row's history shows the run.
+- Run one with `WorkflowButton` (or `startRun({ workflow, inputs })`), named with the field's verb. From a data row,
+  pass the row: its fields fill the inputs with the same ids, and the row's history shows the run.
 - An **ad-hoc task** (`NewTask`, `TaskButton agents`, `runTask({ agents })`) is an instruction plus the subagents it may
   use, from any workflow. The orchestrator hands them work by message (`MessageThread` shows the messages) and stops at
   the turn limit. Without subagents, the agent works alone.
-- Every workflow run and task is a run: History shows who started it (the dashboard, the chat, the app), its subagents,
-  messages, cost and approvals.
+- Every workflow run and task is a run: the app's chat shows each as a card, and `History` lists who started it, its
+  subagents, messages, cost and approvals.
 
 ## Schedules
 
@@ -315,7 +570,7 @@ How the pipeline's work turned out is tracked two ways, and a dashboard shows bo
   workflows:
     check-views: { title: Check views, steps: [ { script: check-views } ] }
   ```
-  Then offer a "Check views every day" `ProposeScheduleButton`.
+  Then offer a "Check every day" `ProposeScheduleButton` beside Check views.
 - **Recorded** (a reply, a signed contract, anything only the user knows): `outcomes:` fields on a run, with the input
   field types. The user records them in the kit's `Feedback` (its Outcome form), in the app or the chat; a dashboard
   with `recordOutcome`.
@@ -326,51 +581,20 @@ How the pipeline's work turned out is tracked two ways, and a dashboard shows bo
   They're kept in the reserved collection `outcomes`: one row per run (the row id is the run id) with the fields, plus
   `_workflow` (the run's workflow) and `_record` (its data row, as `collection/id`). Read them across runs with
   `useCollection('outcomes')` and `useRecordHistory('outcomes')`; write them only with `recordOutcome` (a direct
-  `upsertRecord` on `outcomes` is refused).
-
-### A patterns page
+  `upsertRecord` on `outcomes` is refused). It's data, not a page of its own: chart it where the field reads it
+  ("Replies by pitch" on Backlinks).
 
 ```tsx
-// pages/Patterns.tsx: posts have `views` (kept by the check-views workflow) and runs record `replied`.
-import { BarChart, Grid, LineChart, Page, ProposeScheduleButton, Section, seriesFromHistory, useCollection, usePipeline, useRecordHistory, useSchedules } from '@dashagent/dashboard';
-
-export function Patterns() {
-  // Measured: one point per check of each post, from the posts collection's history.
-  const views = useRecordHistory('posts', { field: 'views' });
-  const points = seriesFromHistory(views.data ?? [], 'views');
-  const posts = [...new Set(points.map((point) => point.id))];
-  // Recorded: each outcome row names its run's workflow.
-  const outcomes = useCollection('outcomes', { limit: 1000 });
-  const workflows = usePipeline().data?.workflows ?? [];
-  const replies = workflows
-    .map((workflow) => {
-      const rows = (outcomes.data ?? []).filter((row) => row.fields._workflow === workflow.id);
-      return { workflow: workflow.title, yes: rows.filter((row) => row.fields.replied === true).length, no: rows.filter((row) => row.fields.replied === false).length };
-    })
-    .filter((item) => item.yes + item.no > 0);
-  // Propose once: a schedule for check-views (on, or waiting for you) hides the button.
-  const schedules = useSchedules();
-  const scheduled = schedules.data?.some((schedule) => schedule.target.workflow === 'check-views' && schedule.proposal !== 'declined');
-
-  return (
-    <Page
-      title="Patterns"
-      description="Views per post over time, and which workflows get replies."
-      actions={schedules.data && !scheduled && <ProposeScheduleButton workflow="check-views" cron="0 9 * * *" title="Check views every day" size="md">Check views every day</ProposeScheduleButton>}
-    >
-      <Section title="Replies by workflow">
-        <BarChart data={replies} x="workflow" series={[{ key: 'yes', label: 'Got a reply' }, { key: 'no', label: 'No reply' }]} label="Replies by workflow" empty="Record outcomes on runs (History, Feedback) to see them here." />
-      </Section>
-      <Grid columns={2}>
-        {posts.map((post) => (
-          <Section key={post} title={post}>
-            <LineChart data={points.filter((point) => point.id === post)} x="at" series={[{ key: 'value', label: 'Views' }]} label={`Views of ${post} over time`} />
-          </Section>
-        ))}
-      </Grid>
-    </Page>
-  );
-}
+// Replies per workflow, from the recorded outcomes: a bar chart on the page where the pitches are.
+const outcomes = useCollection('outcomes', { limit: 1000 });
+const workflows = usePipeline().data?.workflows ?? [];
+const replies = workflows
+  .map((workflow) => {
+    const rows = (outcomes.data ?? []).filter((row) => row.fields._workflow === workflow.id);
+    return { workflow: workflow.title, yes: rows.filter((row) => row.fields.replied === true).length, no: rows.filter((row) => row.fields.replied === false).length };
+  })
+  .filter((item) => item.yes + item.no > 0);
+<BarChart data={replies} x="workflow" series={[{ key: 'yes', label: 'Got a reply' }, { key: 'no', label: 'No reply' }]} label="Replies by workflow" empty="Record a reply on a pitch to see it here." />
 ```
 
 ## Gates and approvals
@@ -379,8 +603,10 @@ export function Patterns() {
   task or `runScript` that reaches it.
 - **A dashboard can't approve a money, publish, send or delete gate.** `decide` refuses it ("Approve this in the app's
   approval sheet."), and so does a chat turn started by `ask`. Use `showApproval({ runId, stepId })` (or the kit's
-  `Approvals`/`GateCard`, which does): the app opens its own sheet and the user's click decides. `approval` gates can
-  still be decided with `decide`.
+  `GateCard` and `Approvals`, which do): the app opens its own sheet and the user's click decides. `approval` gates
+  can still be decided with `decide`.
+- Show a gate as the field's decision, on its page: the gate's `label` and price say what it does and costs ("Publish
+  the post · $0.10 per post"), and the page's sidebar entry carries the waiting dot while it waits.
 - Reserved keys and MCP servers (`keys:` and `mcp:` on a gated script or subagent) reach only their owner after its gate.
   A dashboard, a task it starts and any other script never get them.
 
@@ -395,9 +621,9 @@ export function Patterns() {
   shows a card before a script runs (the run waits for it).
 - **Agent tasks** (`runTask`, `TaskButton`) give a one-off job to the pipeline's agent. Say exactly what to do and which
   rows or files to write ("add 5 topics to the topics collection with status idea", "write posts/<slug>.md"). Use `tier: 'fast'` for
-  small jobs. Tasks and scripts are runs: they show in History with their cost, and can be undone.
+  small jobs. Tasks and scripts are runs: the chat shows them with their cost, and they can be undone.
 - Prefer a script for anything mechanical (checking links, fetching an API, counting) and a task for judgement
-  (finding topics, writing, deciding).
+  (finding topics, writing, reviewing).
 
 ## Network
 
@@ -416,19 +642,38 @@ export function Patterns() {
   dashboard".
 - Never put key values in code or data files.
 
+## Suggested updates
+
+When the app suggests a change to a dashboard, an agent drafts it and the frame runs the draft while the user decides
+(Accept, Discard or Adjust in chat, in a bar the app draws under the frame). While you draft one, wrap each new or
+changed block in `<Suggested>`, on lines of its own:
+
+```tsx
+<Suggested note="Views per post">
+  <Section title="Views over time">…</Section>
+</Suggested>
+```
+
+While the frame runs the draft, `Suggested` marks the part (a dashed outline, a "Suggested" label and the waiting
+dot); otherwise it renders its children as they are, and Accept strips the wrappers. Don't wrap a whole page, and
+don't put a hook call in the wrapper's lines. `useDraft()` says whether this frame is a draft; a dashboard can't list,
+accept or discard suggestions.
+
 ## Style (from DESIGN.md)
 
 - **Near-monochrome.** Black, white and greys carry everything. Colour appears only for a state: `running` green
   (working, or finished well), `waiting` amber (needs the user), `failed` red, `idle` grey. Put it on a `StatusDot` or
-  icon, never on a whole card, heading or button (one red thing, not a red region).
+  icon, never on a whole card, heading or button (one red thing, not a red region). No colour of the field's own.
 - **Never:** purple, violet or indigo; gradients of any kind; glows; glassy blur; emoji or Unicode symbols as icons;
   coloured bars down one side of a box; small uppercase labels above headings; numbered sections.
 - **Type:** `text-title` (page title), `text-title-sm` (sections), `text-body` (14px default), `text-label`,
   `text-caption` (metadata), `text-mono` (code, paths, logs only). Hierarchy by size and weight, not colour. Numbers
   that line up get `tabular-nums`. Sentence case everywhere; buttons name their action ("Check backlinks", not "OK").
 - **Shape:** 1px borders (`border border-border`), small radii (`rounded-sm` controls, `rounded-md` panels), no shadows
-  except floating layers. Spacing on a 4px grid: related things 4–8px apart, groups 16–24px, sections 32px.
-- **Motion:** state changes only, 120–240ms ease-out, transform and opacity. The kit already animates; add little.
+  except floating layers (a `Sheet` has its own). Spacing on a 4px grid: related things 4–8px apart, groups 16–24px,
+  sections 32px.
+- **Motion:** state changes only, 120–240ms ease-out, transform and opacity. The kit already animates (sheets, pages,
+  rows); add little.
 - **Empty states** say what belongs there and offer the action that fills it.
 - **Styling:** the kit, the classes in the kit's set below, and inline `style` with the token variables
   (`var(--fg-secondary)`, `var(--border)`, `var(--status-failed)`…). The CSS is compiled ahead of time, so any other
@@ -436,8 +681,8 @@ export function Patterns() {
   - layout: `flex inline-flex grid block hidden flex-row flex-col flex-wrap flex-1 shrink-0 items-* justify-*
     grid-cols-{1-6,12} col-span-*` (with `sm: md: lg: xl:`), `gap-* p-* px-* py-* m-* mt-* mb-* space-y-*`
     (0, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 16), `mx-auto ml-auto`
-  - size: `w-full h-full w-fit min-w-0 max-w-{xs…5xl,full} size-{3…16} aspect-square aspect-video`, `w-`/`h-` in
-    {4…64} steps
+  - size: `w-full h-full w-fit min-w-0 max-w-{xs…5xl,full} max-w-[640px] size-{3…16} aspect-square aspect-video`,
+    `w-`/`h-` in {4…64} steps
   - text: `text-{display,title,title-sm,body,label,caption,mono} font-{normal,medium,semibold,mono} text-{left,center,right}
     truncate line-clamp-{1,2,3,4,6} whitespace-nowrap whitespace-pre-wrap wrap-anywhere text-balance tabular-nums underline`
   - colour: `text-{fg,fg-secondary,fg-tertiary,fg-disabled}`, `bg-{bg,bg-subtle,bg-muted,bg-emphasis}`,
@@ -457,77 +702,33 @@ The frame has no origin of its own and a strict content policy:
 - PDFs and other documents show as file rows with Open (they open in the system's viewer); they can't be embedded.
 - Don't change `location` or navigate; links to `https://` open in the user's browser (`<a href target="_blank">`).
 - No camera, microphone, notifications or other permission prompts.
-- Keyboard: R runs (from `RunButton`); Escape and Ctrl+1–3 belong to the app. If a page needs Ctrl+Enter itself (a
-  form), call `event.preventDefault()` in its handler.
+- Keyboard: R runs (from `RunButton`); Escape and Ctrl+1–3 belong to the app (Escape closes a `Sheet` first). If a page
+  needs Ctrl+Enter itself (a form), call `event.preventDefault()` in its handler.
 
-## Tailoring: pages for this pipeline
+## Tailoring: the field's own product
 
-The template fits every pipeline; what makes a dashboard this pipeline's own is **at least one page built for its own
-workflows, collections or outputs**. Read what it has from `usePipeline()` (`workflows`, `collections`, `steps`
-outputs) and give the most important ones a page:
+The template fits every pipeline and is nobody's product. What makes a dashboard this pipeline's own is **pages for
+its field**, built from its collections, workflows, outputs and skills:
 
-- **A collection** the pipeline tracks: a page with its `RecordTable`, the `render` cells that carry state (a `StatusDot`
-  for `live` or `lost`), row actions that run the workflow made for a row, and a figure or chart where it helps.
-- **A workflow** people start often: a button where its data is (a row action, a page action), not only on Overview.
-- **Outputs** a step writes (posts, reports, images): a list-and-details page with `Outputs` or previews.
-- **Subagents**: a `NewTask` with the subagents a common job needs ticked.
-
-A worked example: a collection page with a row action that runs a workflow on the row.
-
-```tsx
-// pages/Backlinks.tsx: pipeline.yaml has the collection `backlinks` (key `url`; status found/pitched/replied/live/lost;
-// rating) and the workflow `outreach` with the input `url`.
-import { Page, RecordTable, StatusDot, TaskButton, WorkflowButton, type RecordRow } from '@dashagent/dashboard';
-
-function Status({ row }: { row: RecordRow }) {
-  const status = row.fields.status;
-  if (typeof status !== 'string') return <span className="text-fg-tertiary">–</span>;
-  const tone = status === 'live' ? 'running' : status === 'lost' ? 'failed' : null;
-  return (
-    <span className="inline-flex items-center gap-2 whitespace-nowrap">
-      {tone && <StatusDot tone={tone} />}
-      {status.charAt(0).toUpperCase() + status.slice(1)}
-    </span>
-  );
-}
-
-export function Backlinks() {
-  return (
-    <Page
-      title="Backlinks"
-      description="Pages that link to the blog, or could. Pitch writes a short pitch and sends it once you approve it in the app."
-      actions={<TaskButton title="Find backlink pages" prompt="Find two pages that could link to our latest post and add them to backlinks with status found." agents={['prospector']}>Find pages</TaskButton>}
-    >
-      <RecordTable
-        collection="backlinks"
-        fields={['url', 'rating', 'status']}
-        render={{ status: (row) => <Status row={row} /> }}
-        rowActions={(row) =>
-          row.fields.status === 'found' ? (
-            // The row's `url` fills the workflow's `url` input, and the run is linked to the row.
-            <WorkflowButton workflow="outreach" collection="backlinks" record={row} size="sm">
-              Pitch
-            </WorkflowButton>
-          ) : null
-        }
-        empty="No backlink pages yet. Find pages adds a few candidates."
-      />
-    </Page>
-  );
-}
-```
-
-Add it to `App.tsx`'s `Pages` (`{ id: 'backlinks', title: 'Backlinks', content: <Backlinks /> }`). The `outreach`
-workflow's send step waits at its gate; the dashboard's Approvals card opens the app's sheet for it.
+- **A collection** the field tracks: its own page, named for it, with a `RecordTable` (search, the filters that
+  matter, a details sheet), `render` cells that carry state (a `StatusDot` for `live` or `lost`), the verb made for a
+  row on each row, and a chart where a number moves.
+- **Documents** the steps write (posts, contracts, reports, redlines): a page or section with `Documents`, and `render`
+  for the field's own preview (a `TextDiff` for a redline).
+- **A workflow** people start often: a button with the field's verb where its data is (a row action, a page action).
+- **Data the field needs but the pipeline lacks:** a collection in `pipeline.yaml` and a way to fill it.
+- **The agents' side**, if anything needs it: an Activity page in the `secondary` group with `NewTask` and `History`.
 
 ## Before you finish
 
-- At least one page is this pipeline's own (its collections, workflows or outputs), not only the template's.
+- The pages are the field's own (its collections, documents and verbs), not the template's shell or generic workflow
+  tabs.
 - Every page handles loading, error and empty, with real wording.
 - Nothing names a step id, a step title or an input id; nothing assumes a fixed number of steps, and lists of steps
   skip the ones turned off (`step.enabled === false`).
-- Long names, many runs and huge numbers still fit: `min-w-0` on flex children, `truncate` or `line-clamp-*` with a
+- Long names, many rows and huge numbers still fit: `min-w-0` on flex children, `truncate` or `line-clamp-*` with a
   `title`, `wrap-anywhere` for paths and URLs, formatted numbers.
 - One primary button per page; destructive actions confirm in an `AlertDialog`.
-- Nothing calls `decide` for a money, publish, send or delete gate: `showApproval` (or `Approvals`) does it.
+- Nothing calls `decide` for a money, publish, send or delete gate: `GateCard`, `Approvals` or `showApproval` does it.
+- `pipeline.yaml` still loads if you changed it, and its gates, keys and domains are as strict as before.
 - Only `react`, `@dashagent/dashboard` and relative imports.

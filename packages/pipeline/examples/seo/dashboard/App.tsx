@@ -1,32 +1,53 @@
-import { Pages, StatusDot, useApprovals } from '@dashagent/dashboard';
+import {
+  ActivityIcon,
+  EyeIcon,
+  LightbulbIcon,
+  LinkIcon,
+  NewspaperIcon,
+  Pages,
+  StatusDot,
+  TrendingUpIcon,
+  useApprovals,
+  usePipeline,
+  type Approval,
+} from '@dashagent/dashboard';
+import { Activity } from './pages/Activity';
 import { Backlinks } from './pages/Backlinks';
-import { HistoryPage } from './pages/History';
-import { NewTaskPage } from './pages/NewTask';
-import { Overview } from './pages/Overview';
+import { Performance } from './pages/Performance';
 import { Posts } from './pages/Posts';
 import { Rankings } from './pages/Rankings';
 import { Topics } from './pages/Topics';
-import { Views } from './pages/Views';
 
 /**
- * SEO studio's own dashboard (hand-written for the M5b test pipeline). It's built from the SDK and the kit only, and
- * reads the workflows, subagents and collections at run time, so a renamed field or workflow shows as a notice rather
- * than a crash.
+ * SEO studio's own dashboard (hand-written for the M5b test pipeline, rewritten for M6b): an SEO tool, not a workflow
+ * runner. Its pages are the field's own (topics become posts, posts earn backlinks, rankings and views show what
+ * worked), its actions are the field's verbs, and the agents' work (tasks, runs, messages) sits apart in Activity, at
+ * the sidebar's foot. It reads the workflows and collections at run time, so a renamed one shows a notice, not a crash.
  */
 export default function App() {
-  const waiting = (useApprovals().data?.length ?? 0) > 0;
+  const name = usePipeline().data?.name ?? '';
+  const approvals = useApprovals().data ?? [];
+  // The waiting dot sits on the page where the decision is: a publish on Posts, a send on Backlinks, the rest in Activity.
+  const kindOf = (approval: Approval) => (approval.type === 'gate' ? approval.gate.spec.kind : null);
+  const dot = (waits: boolean) => (waits ? <StatusDot tone="waiting" /> : undefined);
   return (
     <Pages
       layout="sidebar"
+      header={{ title: name }}
       pages={[
-        { id: 'overview', title: 'Overview', content: <Overview />, badge: waiting ? <StatusDot tone="waiting" /> : undefined },
-        { id: 'topics', title: 'Topics', content: <Topics /> },
-        { id: 'posts', title: 'Posts', content: <Posts /> },
-        { id: 'backlinks', title: 'Backlinks', content: <Backlinks /> },
-        { id: 'views', title: 'Views', content: <Views /> },
-        { id: 'rankings', title: 'Rankings', content: <Rankings /> },
-        { id: 'task', title: 'New task', content: <NewTaskPage /> },
-        { id: 'history', title: 'History', content: <HistoryPage /> },
+        { id: 'topics', title: 'Topics', icon: <LightbulbIcon />, content: <Topics /> },
+        { id: 'posts', title: 'Posts', icon: <NewspaperIcon />, content: <Posts />, badge: dot(approvals.some((item) => kindOf(item) === 'publish')) },
+        { id: 'backlinks', title: 'Backlinks', icon: <LinkIcon />, content: <Backlinks />, badge: dot(approvals.some((item) => kindOf(item) === 'send')) },
+        { id: 'rankings', title: 'Rankings', icon: <TrendingUpIcon />, content: <Rankings /> },
+        { id: 'performance', title: 'Performance', icon: <EyeIcon />, content: <Performance /> },
+        {
+          id: 'activity',
+          title: 'Activity',
+          icon: <ActivityIcon />,
+          group: 'secondary',
+          content: <Activity />,
+          badge: dot(approvals.some((item) => kindOf(item) !== 'publish' && kindOf(item) !== 'send')),
+        },
       ]}
     />
   );

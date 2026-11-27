@@ -14,6 +14,7 @@ import type {
   Usage,
   WorkflowInfo,
 } from '@dashagent/types';
+import { demoDocuments, worstDocuments } from './documents';
 import {
   demoAgents,
   demoCollections,
@@ -383,6 +384,7 @@ function demo(): Scenario {
       ['data/backlink-sources.json', sources(18)],
       ['data/topics.json', '[]\n'],
       ['scripts/check-backlinks.py', 'print("Checked 214 backlinks")\n'],
+      ...demoDocuments(),
     ]),
     parameterValues: { voice: 'Warm and practical. Short sentences, no jargon, one clear tip per section.', perWeek: 2, audience: 'Small businesses', links: true },
     changes: [
@@ -535,7 +537,7 @@ function worst(): Scenario {
       ],
     },
     runs,
-    files: new Map([...base.files, ['data/backlinks.json', backlinks(365, true)], ['data/backlink-sources.json', sources(120, true)]]),
+    files: new Map([...base.files, ['data/backlinks.json', backlinks(365, true)], ['data/backlink-sources.json', sources(120, true)], ...worstDocuments()]),
     parameterValues: { voice: 'x'.repeat(2000), perWeek: 9_999_999, audience: 'Developers', links: false },
     changes: Array.from({ length: 40 }, (_, i) => ({
       ...base.changes[i % 3]!,

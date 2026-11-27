@@ -1,10 +1,16 @@
 // The frame side of the harness: the real runtime, then the dashboard, handed over the way a compiled dashboard
-// script does it (`window.__dashagent.mount`).
+// script does it (`window.__dashagent.mount`). Each app loads on its own, so one that doesn't compile (a template
+// mid-rewrite) leaves the others working.
 import '../src/kit.css';
+import type { ComponentType } from 'react';
 import { mount } from '../src/runtime';
-import TemplateApp from '../template/App';
-import SeoApp from '../../pipeline/examples/seo/dashboard/App';
-import { TailoredApp } from './tailored';
 
-const app = new URLSearchParams(location.search).get('app');
-mount(app === 'tailored' ? TailoredApp : app === 'seo' ? SeoApp : TemplateApp);
+const apps: Record<string, () => Promise<ComponentType>> = {
+  template: () => import('../template/App').then((module) => module.default),
+  tailored: () => import('./tailored').then((module) => module.TailoredApp),
+  seo: () => import('../../pipeline/examples/seo/dashboard/App').then((module) => module.default),
+  kit: () => import('./kit').then((module) => module.KitApp),
+};
+
+const app = new URLSearchParams(location.search).get('app') ?? 'template';
+(apps[app] ?? apps.template!)().then(mount, (error: unknown) => console.error(`The harness couldn't load the ${app} dashboard`, error));

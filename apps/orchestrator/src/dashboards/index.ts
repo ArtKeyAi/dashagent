@@ -12,6 +12,7 @@ import { createEdits } from './edits';
 import { createFrames } from './events';
 import { existingPath } from './files';
 import { readParameters } from './parameters';
+import { retireOldDashboards } from './retire';
 import { createSecrets } from './secrets';
 import { yieldSuggestions } from '../suggestions';
 import { draftBundle } from '../suggestions/store';
@@ -61,6 +62,8 @@ export interface DashboardServiceOptions {
   classes?: ReadonlySet<string> | null;
   /** How long a dashboard's writes gather before they're committed as one change (tests shorten it). */
   writeDelayMs?: number;
+  /** M6b: remove old-template dashboards once at start (default on; a test that drives the removal itself turns it off). */
+  retireOnStart?: boolean;
 }
 
 /** A "Dashboard edits" change's summary: the paths, the first few by name. */
@@ -150,6 +153,10 @@ export function createDashboardService(
   const off = frames.forward((pipelines) => {
     for (const pipeline of pipelines) if (inUse.has(pipeline.id)) void builds.refresh(pipeline.id, pipeline.folder);
   });
+
+  // M6b (decision 2): once, at start, a dashboard still made from the old generic template is removed as one undoable
+  // change. Deferred a tick, so every handler exists before it lists the pipelines.
+  if (options.retireOnStart ?? true) setImmediate(() => void retireOldDashboards(context, internals));
 
   return {
     'pipelines.create': ({ pipelineId, agentId, tier, model }, origin?: CallOrigin) => startEdit('create', { pipelineId, agentId, tier, model, by: authorOf(origin) }),

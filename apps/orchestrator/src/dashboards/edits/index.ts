@@ -228,6 +228,8 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       setup: declares.setup.map((field) => field.id),
       parameters: declares.parameters,
       values,
+      // M6b: the skills say what field the pipeline works in (a skills-only plugin has no collections to go by).
+      skills: declares.skills.map(({ name, description }) => ({ name, description })),
       scripts: listScripts(folder),
       data,
       hasManifest: detail.hasManifest,

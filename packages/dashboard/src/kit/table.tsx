@@ -1,4 +1,4 @@
-import { cn, Skeleton } from '@dashagent/ui';
+import { Button, cn, formatCount, Skeleton } from '@dashagent/ui';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDownIcon, ChevronUpIcon } from './icons';
 
@@ -58,6 +58,7 @@ export function Table<T>({
   selectedKey,
   caption,
   minWidth,
+  limit,
   className,
 }: {
   rows: readonly T[] | undefined;
@@ -73,9 +74,12 @@ export function Table<T>({
   caption?: string;
   /** Below this width (px) the table scrolls sideways instead of squeezing its columns. */
   minWidth?: number;
+  /** Rows shown at first (after sorting), with "Show more" for the next as many. Default: every row. */
+  limit?: number;
   className?: string;
 }) {
   const [sort, setSort] = useState<Sort | null>(initialSort ?? null);
+  const [shownCount, setShownCount] = useState(limit ?? Infinity);
 
   const sorted = useMemo(() => {
     const list = [...(rows ?? [])];
@@ -92,6 +96,7 @@ export function Table<T>({
     );
 
   const busy = loading && (rows?.length ?? 0) === 0;
+  const visible = sorted.length > shownCount ? sorted.slice(0, shownCount) : sorted;
 
   return (
     <div className={cn('min-w-0 overflow-x-auto', className)}>
@@ -152,7 +157,7 @@ export function Table<T>({
               </td>
             </tr>
           )}
-          {sorted.map((row, index) => {
+          {visible.map((row, index) => {
             const key = rowKey(row, index);
             const selected = selectedKey === key;
             return (
@@ -193,6 +198,16 @@ export function Table<T>({
           })}
         </tbody>
       </table>
+      {limit && sorted.length > visible.length && (
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <p className="text-caption text-fg-tertiary tabular-nums">
+            {formatCount(visible.length)} of {formatCount(sorted.length)}
+          </p>
+          <Button variant="ghost" size="sm" onClick={() => setShownCount(visible.length + limit)}>
+            Show {formatCount(Math.min(limit, sorted.length - visible.length))} more
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -27,10 +27,17 @@ export interface EditFacts {
   /** M5b: `agents:` policies. */
   policies: Array<{ agent: string; gate: string | null; keys: string[]; mcp: string[] }>;
   domains: string[];
+  /** M6b: the skills (`skills/<name>/SKILL.md`), which say what field the pipeline works in. */
+  skills?: Array<{ name: string; description: string | null }>;
 }
 
 const show = (value: InputValue | undefined) => (value === undefined ? 'not set' : JSON.stringify(value));
 const list = (items: string[], none = 'none') => (items.length > 0 ? items.join(', ') : none);
+/** A skill's description on one line, cut where it gets long: it names the field, it doesn't teach it. */
+const oneLine = (text: string) => {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > 160 ? `${flat.slice(0, 159)}…` : flat;
+};
 const reserved = (keys: string[], mcp: string[] = []) => (keys.length + mcp.length > 0 ? `, reserves ${[...keys, ...mcp.map((name) => `MCP ${name}`)].join(', ')}` : '');
 
 function factsSection(facts: EditFacts): string {
@@ -58,6 +65,9 @@ function factsSection(facts: EditFacts): string {
         : '- Steps: none (a coordinator runs it).',
     `- Run inputs: ${fields(facts.inputs)}`,
     `- Subagents (an ad-hoc task may use any): ${list(facts.subagents)}`,
+    facts.skills && facts.skills.length > 0
+      ? `- Skills:\n${facts.skills.map((skill) => `  - ${skill.name}${skill.description ? `: ${oneLine(skill.description)}` : ''}`).join('\n')}`
+      : null,
     collections.length > 0 ? `- Collections (rows with their history):\n${collections.join('\n')}` : '- Collections: none',
     gated.length > 0 ? `- Policies (agents: and scripts:): ${gated.join('; ')}` : null,
     `- Domains: ${list(facts.domains)}`,
@@ -90,11 +100,15 @@ export function editPrompt({ kind, request, facts, oldValues }: { kind: EditKind
     job = [
       '## Your job: create the pipeline\'s dashboard',
       '',
-      "1. The dashboard template is in pipeline/dashboard/. Tailor it to this pipeline: keep what fits, and add at least one page of its own, listed in App.tsx, built from its workflows, collections or outputs (AUTHORING.md, Tailoring), with the metrics and buttons that help someone run it and track its results. Keep it simple and calm.",
+      '1. Name the field. From the name, description, skills and collections below, decide in a few words what product this is for the people who use it ("an SEO tool", "a contract-review tool"). Build the dashboard that product would have: a real SaaS app for its field, with the agents underneath (AUTHORING.md, "Real SaaS, invisible agents").',
+      "2. Use the field's own pages and verbs. The template in pipeline/dashboard/ is a plain shell generated from the pipeline at run time (a page per collection, the documents, settings): a starting point, not something to keep. In App.tsx, list the pages people in this field work in (topics, posts, backlinks and rankings; contracts, a playbook and redlines), with icons and the product's name in the header, and name each action with the field's verb (\"Write post\", \"Review contract\"). Tables, documents, charts, previews and detail sheets carry the pages; follow AUTHORING.md's patterns and worked examples. Runs, subagents and message threads are plumbing: leave them out, or put them where they help in a secondary place (the sidebar's secondary group, a row's status, a sheet). Keep it simple and calm.",
       facts.hasManifest
-        ? '2. Propose the pipeline\'s parameters: the few taste settings the user will want to change between runs (for example tone, length or audience). Send them with edit_submit as `parameters`, in pipeline.yaml\'s format: each one has a type (text, longText, number, toggle or choice, with options for a choice), a title, a description and a default. None may reuse a setup field id. Send none if nothing fits.'
-        : '2. This pipeline has no pipeline.yaml, so it has no parameters: send none with edit_submit.',
-      '3. Write pipeline/preferences.md below its front matter: "Your preferences" in a few plain sentences, stating each parameter\'s default as a preference every step follows. The app writes the front matter, rules.md and the line in AGENTS.md itself.',
+        ? "3. If the field needs tracked data the pipeline doesn't declare yet (contracts with a status, for example), add it under collections: in pipeline.yaml (AUTHORING.md, Record collections), and give a workflow or a task a way to fill it. pipeline.yaml must still load."
+        : "3. This pipeline has no pipeline.yaml, so it can't declare collections: keep any data the field needs in plain data files under data/ (AUTHORING.md, Record collections).",
+      facts.hasManifest
+        ? '4. Propose the pipeline\'s parameters: the few taste settings the user will want to change between runs (for example tone, length or audience). Send them with edit_submit as `parameters`, in pipeline.yaml\'s format: each one has a type (text, longText, number, toggle or choice, with options for a choice), a title, a description and a default. None may reuse a setup field id. Send none if nothing fits.'
+        : '4. This pipeline has no pipeline.yaml, so it has no parameters: send none with edit_submit.',
+      '5. Write pipeline/preferences.md below its front matter: "Your preferences" in a few plain sentences, stating each parameter\'s default as a preference every step follows. The app writes the front matter, rules.md and the line in AGENTS.md itself.',
     ].join('\n');
   } else if (kind === 'dashboard') {
     job = [

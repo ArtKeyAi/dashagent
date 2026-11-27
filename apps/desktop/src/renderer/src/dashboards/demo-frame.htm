@@ -34,10 +34,20 @@
       :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
       ::-webkit-scrollbar { width: 8px; height: 8px; }
       ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 9999px; }
-      nav { display: flex; gap: 4px; padding: 12px 24px 0; border-bottom: 1px solid var(--border); }
-      nav button { all: unset; cursor: default; padding: 6px 8px 10px; color: var(--fg-secondary); font-weight: 500; border-bottom: 1px solid transparent; margin-bottom: -1px; }
-      nav button[aria-current='page'] { color: var(--fg); border-color: var(--fg); }
-      main { padding: 20px 24px 48px; display: grid; gap: 32px; max-width: 1080px; }
+      /* M6b: the SaaS shell the template draws (kit `Pages layout="sidebar"`): the product's name, its own pages, Settings at the foot. */
+      .shell { display: flex; min-height: 100%; }
+      nav { position: sticky; top: 0; height: 100vh; width: 224px; flex: none; display: flex; flex-direction: column; background: var(--bg-subtle); border-right: 1px solid var(--border); }
+      nav .product { margin: 0; padding: 16px 16px 8px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      nav .group { display: flex; flex-direction: column; gap: 2px; padding: 8px; min-height: 0; }
+      nav .group.primary { flex: 1; overflow-y: auto; }
+      nav .group.secondary { border-top: 1px solid var(--border); }
+      nav button { all: unset; cursor: default; display: flex; align-items: center; height: 32px; padding: 0 8px; border-radius: 6px; color: var(--fg-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      nav button:hover { background: var(--bg-muted); color: var(--fg); }
+      nav button[aria-current='page'] { background: var(--bg-emphasis); color: var(--fg); font-weight: 500; }
+      main { flex: 1; min-width: 0; padding: 20px 24px 48px; display: grid; gap: 32px; align-content: start; max-width: 1080px; }
+      table { width: 100%; border-collapse: collapse; }
+      th { text-align: left; font-size: 13px; font-weight: 500; color: var(--fg-secondary); padding: 8px 12px 8px 0; border-bottom: 1px solid var(--border); }
+      td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
       h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0 0 8px; }
       .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
       .muted { color: var(--fg-secondary); }
@@ -45,36 +55,42 @@
       .btn { all: unset; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 6px; font-weight: 500; border: 1px solid var(--border-strong); background: var(--bg); color: var(--fg); transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1); }
       .btn:active { transform: scale(0.97); }
       .btn.primary { background: var(--inverse-bg); color: var(--inverse-fg); border-color: transparent; }
-      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; }
-      .panel { border: 1px solid var(--border); border-radius: 8px; padding: 16px; min-width: 0; }
       ul { list-style: none; margin: 0; padding: 0; }
       li { display: flex; align-items: center; gap: 8px; min-height: 32px; border-bottom: 1px solid var(--border); }
       li:last-child { border-bottom: 0; }
       .dot { width: 8px; height: 8px; border-radius: 9999px; flex: none; background: var(--idle); }
       .dot.running { background: var(--running); } .dot.waiting { background: var(--waiting); } .dot.failed { background: var(--failed); }
       .gate { background: var(--waiting-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; }
-      .bars { display: flex; align-items: flex-end; gap: 6px; height: 96px; padding-top: 8px; }
-      .bars span { flex: 1; background: var(--fg-tertiary); min-height: 2px; opacity: 0.55; }
-      .bars span:last-child { opacity: 1; }
       .mono { font: 13px/20px ui-monospace, 'Cascadia Mono', Consolas, monospace; overflow-wrap: anywhere; }
       .num { font-variant-numeric: tabular-nums; }
       .empty { padding: 48px 0; text-align: center; }
+      /* M6b: a suggested update's draft part (`hello.draft`), standing in for the kit's Suggested mark. */
+      .suggested { position: relative; border: 1px dashed var(--border-strong); border-radius: 8px; padding: 20px 16px 12px; min-width: 0; }
+      .suggested-label { position: absolute; top: -9px; left: 12px; display: flex; align-items: center; gap: 6px; padding: 0 6px; background: var(--bg); font-size: 12px; line-height: 16px; color: var(--fg-secondary); }
+      .suggested h2 { overflow-wrap: anywhere; }
     </style>
   </head>
   <body>
-    <nav aria-label="Pages"></nav>
-    <main id="page"><p class="caption">Connecting…</p></main>
+    <div class="shell">
+      <nav aria-label="Pages"></nav>
+      <main id="page"><p class="caption">Connecting…</p></main>
+    </div>
     <script>
       (function () {
         'use strict';
         var port = null;
         var nextId = 1;
         var waiting = new Map();
-        var pages = ['Overview', 'Outputs', 'History', 'Parameters'];
-        var current = 'Overview';
+        // M6b: the field's own pages, as the template lays them out: one per record collection (or the pipeline's own
+        // work, titled after it, when it has none), and Settings at the sidebar's foot. Ids are collection names.
+        var pages = [];
+        var current = null;
+        var rows = {};
         var pipeline = null;
         var runs = [];
         var readySent = false;
+        // M6b: the suggested update this frame runs the draft of (`hello.draft`), or null.
+        var draft = null;
         // What the host answered a decide with (M5b: always-ask gates are decided in the app's sheet), shown by the gate.
         var gateNote = null;
 
@@ -97,22 +113,31 @@
           return node;
         }
 
-        function tone(status) {
-          return status === 'running' || status === 'done' || status === 'completed' ? 'running'
-            : status === 'waiting' ? 'waiting' : status === 'failed' ? 'failed' : 'idle';
+        function layoutPages() {
+          var collections = ((pipeline && pipeline.collections) || []).filter(function (c) { return c.name !== 'outcomes'; });
+          pages = collections.length
+            ? collections.map(function (c) { return { id: c.name, title: c.title, collection: c }; })
+            : [{ id: '', title: pipeline ? pipeline.name : 'Pipeline', collection: null }];
+          pages.push({ id: '#settings', title: 'Settings', secondary: true });
+          if (!pages.some(function (page) { return page.id === current; })) current = pages[0].id;
         }
 
         function renderNav() {
           var nav = document.querySelector('nav');
-          nav.replaceChildren.apply(nav, pages.map(function (name) {
-            var attrs = { text: name, onclick: function () { show(name); } };
-            if (name === current) attrs['aria-current'] = 'page';
+          var item = function (page) {
+            var attrs = { text: page.title, title: page.title, onclick: function () { show(page.id); } };
+            if (page.id === current) attrs['aria-current'] = 'page';
             return el('button', attrs);
-          }));
+          };
+          nav.replaceChildren(
+            el('p', { class: 'product', text: pipeline ? pipeline.name : '', title: pipeline ? pipeline.name : '' }),
+            el('div', { class: 'group primary' }, pages.filter(function (page) { return !page.secondary; }).map(item)),
+            el('div', { class: 'group secondary' }, pages.filter(function (page) { return page.secondary; }).map(item))
+          );
         }
 
-        function show(name) {
-          current = name;
+        function show(id) {
+          current = id;
           render();
         }
 
@@ -122,17 +147,20 @@
           return values;
         }
 
-        function overview() {
+        // A page of the field's own: its title and Run, what waits for you (first page only), then its rows, or, for a
+        // pipeline with no collections, the documents its latest work wrote.
+        function domainPage(page) {
+          var first = page.id === pages[0].id;
           var latest = runs[0];
-          var gate = latest && latest.gates.find(function (g) { return g.state === 'pending'; });
+          var gate = first && latest && latest.gates.find(function (g) { return g.state === 'pending'; });
           var start = el('button', { class: 'btn primary', text: 'Run', onclick: function () {
             call('runs.start', { inputs: defaults() }).then(load, function (error) { report(error.message); });
           } });
           var head = el('section', {}, [
             el('div', { class: 'row' }, [
-              el('div', {}, [
-                el('h2', { text: pipeline ? pipeline.name : 'Pipeline' }),
-                el('p', { class: 'muted', style: 'margin:0', text: pipeline && pipeline.description ? pipeline.description : 'Runs, approvals and outputs in one place.' }),
+              el('div', { style: 'min-width:0' }, [
+                el('h2', { text: page.title, style: 'overflow-wrap:anywhere' }),
+                el('p', { class: 'muted', style: 'margin:0', text: page.collection ? page.collection.count + ' ' + page.title.toLowerCase() + ', newest change first.' : pipeline && pipeline.description ? pipeline.description : 'What it wrote, and what waits for you.' }),
               ]),
               start,
             ]),
@@ -153,22 +181,28 @@
               ]),
             ]),
           ]) : null;
-          var stages = el('div', { class: 'panel' }, [
-            el('h2', { text: latest ? 'Run ' + latest.number : 'Stages' }),
-            latest ? el('ul', {}, latest.steps.map(function (step) {
-              return el('li', {}, [el('span', { class: 'dot ' + tone(step.status) }), el('span', { style: 'flex:1', text: step.title }), el('span', { class: 'caption', text: step.status })]);
-            })) : el('p', { class: 'caption', text: 'No runs yet. Run it to see each stage here.' }),
-          ]);
-          var weeks = [3, 5, 2, 6, 4, 7, 5, Math.max(1, runs.length)];
-          var chart = el('div', { class: 'panel' }, [
-            el('h2', { text: 'Runs per week' }),
-            el('div', { class: 'bars', role: 'img', 'aria-label': 'Runs per week over the last 8 weeks' }, weeks.map(function (n) {
-              return el('span', { style: 'height:' + Math.round((n / 7) * 100) + '%' });
+          return [head, approval, page.collection ? table(page.collection) : documents(latest)];
+        }
+
+        function table(collection) {
+          var list = rows[collection.name];
+          if (!list) return el('p', { class: 'caption', text: 'Loading ' + collection.title.toLowerCase() + '…' });
+          if (!list.length) return el('p', { class: 'caption', text: 'No ' + collection.title.toLowerCase() + ' yet. Steps, scripts and agents add them as they work.' });
+          var fields = collection.fields.slice(0, 3);
+          return el('table', { 'aria-label': collection.title }, [
+            el('thead', {}, [el('tr', {}, fields.map(function (field) { return el('th', { text: field.title }); }))]),
+            el('tbody', {}, list.map(function (row) {
+              return el('tr', {}, fields.map(function (field) {
+                var value = row.fields[field.id];
+                return el('td', { text: value === undefined || value === null || value === '' ? '–' : String(value) });
+              }));
             })),
-            el('p', { class: 'caption num', style: 'margin:8px 0 0', text: weeks[weeks.length - 1] + ' this week' }),
           ]);
-          var outputs = el('div', { class: 'panel' }, [
-            el('h2', { text: 'Latest outputs' }),
+        }
+
+        function documents(latest) {
+          return el('section', {}, [
+            el('h2', { text: 'Documents' }),
             latest && latest.outputs.length ? el('ul', {}, latest.outputs.map(function (file) {
               return el('li', {}, [
                 el('span', { class: 'mono', style: 'flex:1', text: file.path }),
@@ -176,28 +210,35 @@
                   call('files.open', { path: file.path }).catch(function (error) { report(error.message); });
                 } }),
               ]);
-            })) : el('p', { class: 'caption', text: 'Outputs from the latest run show here.' }),
+            })) : el('p', { class: 'caption', text: 'What the latest work writes shows here.' }),
           ]);
-          return [head, approval, el('div', { class: 'grid' }, [stages, chart, outputs])];
         }
 
-        function history() {
+        function settings() {
           return [el('section', {}, [
-            el('h2', { text: 'History' }),
-            runs.length ? el('ul', {}, runs.map(function (run) {
-              return el('li', {}, [el('span', { class: 'dot ' + tone(run.status) }), el('span', { class: 'num', style: 'flex:1', text: 'Run ' + run.number }), el('span', { class: 'caption', text: run.status })]);
-            })) : el('p', { class: 'caption', text: 'No runs yet.' }),
+            el('h2', { text: 'Settings' }),
+            el('p', { class: 'muted', style: 'margin:0', text: 'Preferences and schedules for this pipeline. The real dashboard draws them from the kit.' }),
           ])];
         }
 
-        function placeholder(name) {
-          return [el('div', { class: 'empty' }, [el('h2', { text: name }), el('p', { class: 'muted', text: 'This page is part of the template.' })])];
+        // M6b: the drafted part, on every page, while the frame runs a suggestion's draft.
+        function suggested() {
+          if (!draft) return null;
+          return el('section', { class: 'suggested', 'aria-label': 'Suggested: ' + draft.title }, [
+            el('span', { class: 'suggested-label' }, [el('span', { class: 'dot' }), document.createTextNode('Suggested')]),
+            el('h2', { text: draft.title }),
+            el('ul', {}, ['Drafted row one', 'Drafted row two', 'Drafted row three'].map(function (text) {
+              return el('li', {}, [el('span', { class: 'muted', text: text })]);
+            })),
+          ]);
         }
 
         function render() {
           renderNav();
           var main = document.getElementById('page');
-          var parts = current === 'Overview' ? overview() : current === 'History' ? history() : placeholder(current);
+          var page = pages.find(function (item) { return item.id === current; });
+          var parts = !page ? [el('p', { class: 'caption', text: 'Connecting…' })] : page.secondary ? settings() : domainPage(page);
+          parts = [suggested()].concat(parts);
           main.replaceChildren.apply(main, parts.filter(Boolean));
           if (!readySent) {
             readySent = true;
@@ -219,7 +260,16 @@
           return Promise.all([call('pipeline.get'), call('runs.list', { limit: 20 })]).then(function (results) {
             pipeline = results[0];
             runs = results[1];
+            layoutPages();
             render();
+            // Each collection's newest rows, for its table.
+            pages.forEach(function (page) {
+              if (!page.collection) return;
+              call('records.list', { collection: page.collection.name, limit: 8 }).then(function (result) {
+                rows[page.collection.name] = result.rows;
+                render();
+              }, function (error) { report(error.message); });
+            });
           }, function (error) { report(error.message); render(); });
         }
 
@@ -247,6 +297,7 @@
           if (event.source !== window.parent || !event.data || event.data.type !== 'hello' || !event.ports[0]) return;
           port = event.ports[0];
           port.onmessage = onHostMessage;
+          draft = event.data.draft || null;
           void load();
           if (location.hash === '#worst') {
             setTimeout(function () {

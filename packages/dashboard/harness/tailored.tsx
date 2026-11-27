@@ -2,12 +2,14 @@ import {
   formatAgo,
   Grid,
   LineChart,
+  LinkIcon,
   Metric,
   Metrics,
   Page,
   Pages,
   ScriptButton,
   Section,
+  SettingsIcon,
   Sparkline,
   StatusDot,
   Table,
@@ -15,16 +17,16 @@ import {
   useApprovals,
   useJsonFile,
   usePipeline,
+  type PageEntry,
 } from '@dashagent/dashboard';
-import { HistoryPage } from '../template/pages/History';
-import { OutputsPage } from '../template/pages/Outputs';
-import { Overview } from '../template/pages/Overview';
-import { ParametersPage } from '../template/pages/Parameters';
+import { collectionIcon, collectionPageId, plan } from '../template/model';
+import { CollectionPage } from '../template/pages/Collection';
+import { SettingsPage } from '../template/pages/Settings';
 
 /**
- * What a tailored dashboard looks like: the template's pages plus one the agent added for this pipeline, reading a
- * data collection (`data/<name>.json`, records with `id` and `updatedAt`) into a chart and a table, with buttons
- * that run a script and hand a task to the agent.
+ * What a tailored dashboard looks like: a page the agent added for this pipeline first (Backlinks over time, reading
+ * plain data files, `data/<name>.json` with `id` and `updatedAt`, into figures, a chart and a table, with buttons that
+ * run a script and hand a task to the agent), then the template's collection pages and its settings.
  */
 
 interface DayRecord {
@@ -116,15 +118,19 @@ function Backlinks() {
 export function TailoredApp() {
   const pipeline = usePipeline().data;
   const waiting = (useApprovals().data?.length ?? 0) > 0;
+  const layout = pipeline ? plan(pipeline) : null;
+  const collections: PageEntry[] = (layout?.collections ?? []).map((item, index) => {
+    const Icon = collectionIcon(item.collection);
+    return { id: collectionPageId(item.collection), title: item.collection.title, icon: <Icon />, content: <CollectionPage plan={item} more={index === 0 ? layout!.general : []} /> };
+  });
   return (
     <Pages
       layout="sidebar"
+      header={{ title: pipeline?.name ?? '' }}
       pages={[
-        { id: 'overview', title: 'Overview', content: <Overview />, badge: waiting ? <StatusDot tone="waiting" /> : undefined },
-        { id: 'backlinks', title: 'Backlinks', content: <Backlinks /> },
-        { id: 'outputs', title: 'Outputs', content: <OutputsPage /> },
-        { id: 'history', title: 'History', content: <HistoryPage /> },
-        { id: 'parameters', title: 'Parameters', content: <ParametersPage />, hidden: !pipeline || pipeline.parameters.length === 0 },
+        { id: 'links', title: 'Backlinks over time', icon: <LinkIcon />, content: <Backlinks />, badge: waiting ? <StatusDot tone="waiting" /> : undefined },
+        ...collections,
+        { id: 'settings', title: 'Settings', icon: <SettingsIcon />, group: 'secondary', content: <SettingsPage /> },
       ]}
     />
   );

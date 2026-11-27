@@ -138,30 +138,34 @@ export function ChartTooltip({
 
 /** The chart's table twin, for screen readers: every value the chart draws. */
 export function ChartTable({ label, xTitle, series, rows }: { label: string; xTitle: string; series: Series[]; rows: Array<{ x: string; values: string[] }> }) {
+  // The wrapper is the 1px clipped box: a table ignores `width`, so `sr-only` on the table itself would still widen
+  // the page by its columns (365 points, say).
   return (
-    <table className="sr-only">
-      <caption>{label}</caption>
-      <thead>
-        <tr>
-          <th scope="col">{xTitle}</th>
-          {series.map((s) => (
-            <th key={s.key} scope="col">
-              {s.label}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row, index) => (
-          <tr key={index}>
-            <th scope="row">{row.x}</th>
-            {row.values.map((value, i) => (
-              <td key={i}>{value}</td>
+    <div className="sr-only">
+      <table>
+        <caption>{label}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{xTitle}</th>
+            {series.map((s) => (
+              <th key={s.key} scope="col">
+                {s.label}
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={index}>
+              <th scope="row">{row.x}</th>
+              {row.values.map((value, i) => (
+                <td key={i}>{value}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

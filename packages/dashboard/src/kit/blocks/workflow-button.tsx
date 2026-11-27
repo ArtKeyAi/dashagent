@@ -129,9 +129,17 @@ export function WorkflowButton({
               {/* A disabled button gets no pointer events, so the wrapper carries the tooltip that says why. */}
               <span className="inline-flex shrink-0" tabIndex={blocked && why ? 0 : undefined}>
                 <PopoverTrigger asChild>
-                  <LoadingButton variant={variant} size={size} loading={starting && !open} disabled={blocked} {...instant.trigger}>
+                  <LoadingButton
+                    variant={variant}
+                    size={size}
+                    loading={starting && !open}
+                    disabled={blocked}
+                    title={typeof label === 'string' ? label : undefined}
+                    {...instant.trigger}
+                  >
                     <PlayIcon aria-hidden />
-                    {label}
+                    {/* A long workflow title is cut, never the page: it would scroll sideways at 720px. */}
+                    <span className="max-w-60 truncate">{label}</span>
                   </LoadingButton>
                 </PopoverTrigger>
               </span>

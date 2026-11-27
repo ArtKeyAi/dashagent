@@ -5,6 +5,10 @@ export { Markdown } from './markdown';
 export { Pages, usePages, type PageEntry } from './pages';
 export { StatusMark } from './status-mark';
 export { ErrorBoundary } from './boundary';
+export { Sheet } from './sheet';
+export { SearchInput, Toolbar } from './toolbar';
+export { TextDiff } from './diff-view';
+export { Suggested } from './suggested';
 
 // Charts
 export { LineChart, type ChartProps } from './charts/line-chart';
@@ -16,6 +20,7 @@ export type { Series, Tone } from './charts/parts';
 export { AgentBox } from './blocks/agent-box';
 export { Approvals, GateCard } from './blocks/approvals';
 export { ChangeHistory, UndoChangeButton } from './blocks/changes';
+export { Documents } from './blocks/documents';
 export { Feedback } from './blocks/feedback';
 export { Outcome } from './blocks/outcome';
 export { History, UndoLastRun } from './blocks/history';

@@ -45,8 +45,13 @@ import { errorMessage, modKey } from './util';
 
 const rank = (schedule: Schedule) => (schedule.proposal === 'pending' ? 0 : schedule.on && schedule.problem ? 1 : schedule.proposal === 'declined' ? 3 : 2);
 
-const workflowTitle = (id: string, workflows: readonly WorkflowInfo[] | undefined) =>
-  workflows?.find((item) => item.id === id)?.title ?? (id === 'default' ? 'The default workflow' : id);
+/** A workflow's title. One the pipeline no longer has gets plain words, not its old id. */
+const workflowTitle = (id: string, workflows: readonly WorkflowInfo[] | undefined) => {
+  const found = workflows?.find((item) => item.id === id);
+  if (found) return found.title;
+  if (id === 'default') return 'The default workflow';
+  return workflows ? 'A workflow that no longer exists' : id;
+};
 
 /**
  * The pipeline's schedules (or one workflow's, with `workflow`): when each runs, its next fire or why it doesn't, and
