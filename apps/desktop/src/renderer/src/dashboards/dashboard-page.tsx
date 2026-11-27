@@ -22,6 +22,7 @@ import {
   useInstant,
 } from '@dashagent/ui';
 import { ChatThread } from '@/chat/chat-thread';
+import { prefillComposer } from '@/chat/composer-prefill';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
 import { isActive } from '@/pipelines/describe';
@@ -39,6 +40,8 @@ import { CreateOptions, useAgents, type CreateChoice } from './create-pipeline';
 import { DashboardFrame, type FrameError, type FrameHost } from './dashboard-frame';
 import { fixRequest, problemPlace, runtimeFixRequest } from './describe';
 import { EditBox } from './edit-box';
+import { SuggestionBar } from './suggestion-bar';
+import { adjustText, useSuggestionFlow, type SuggestionFlow, type SuggestionNotice } from './suggestion-state';
 import type { DashboardState } from './use-dashboard';
 
 type Panel = 'approvals' | 'chat' | 'history' | 'settings' | 'schedules';
@@ -84,6 +87,9 @@ export function DashboardPage({
   const learning = useLearning(pipeline.id);
   const pending = pendingGates(runs);
   const approvals = pending.length + (safety.changes.length > 0 ? 1 : 0);
+  // M6b: suggested updates. While one waits, the frame runs its draft and the bar floats over the frame.
+  const suggestions = useSuggestionFlow(pipeline.id, info?.buildId ?? null);
+  const [barHeight, setBarHeight] = useState(0);
 
   const open = (next: Panel | null, fromKeyboard: boolean) => {
     setPanelInstant(fromKeyboard);
@@ -212,12 +218,18 @@ export function DashboardPage({
           ) : null
         ) : info.buildId ? (
           <DashboardFrame
+            key={pipeline.id}
             pipelineId={pipeline.id}
-            version={`${info.buildId}-${reloads}`}
+            draft={suggestions.shown}
+            version={`${suggestions.shown?.version ?? info.buildId}-${reloads}`}
             job={job}
             title={`${pipeline.name} dashboard`}
             host={host}
-            onError={(error) => setFrameError((current) => ({ ...error, count: current?.message === error.message ? current.count + 1 : 1 }))}
+            onError={(error, draft) => {
+              // A suggestion's draft that breaks is set aside with its own notice; the dashboard's own errors keep theirs.
+              if (draft && suggestions.fail(draft, error.message)) return;
+              setFrameError((current) => ({ ...error, count: current?.message === error.message ? current.count + 1 : 1 }));
+            }}
           />
         ) : info.status === 'failed' ? (
           <FirstBuildFailed pipeline={pipeline} info={info} />
@@ -235,12 +247,27 @@ export function DashboardPage({
         {Object.values(layers).some(Boolean) && <div aria-hidden className="absolute inset-0 z-10" />}
 
         {ready && !broken && info && (
-          <Notices>
+          <Notices lift={info.buildId && barHeight ? barHeight + 8 : 0}>
             {info.status === 'failed' && info.buildId && <BuildFailedNotice pipeline={pipeline} info={info} />}
             <FellBackNotice pipeline={pipeline} info={info} onDescribe={() => editRef.current?.focus()} />
             {frameError && <FrameErrorNotice pipeline={pipeline} info={info} error={frameError} onDismiss={() => setFrameError(null)} />}
+            <SuggestionNotices flow={suggestions} />
             <LearningNotices pipelineId={pipeline.id} learning={learning} />
           </Notices>
+        )}
+
+        {ready && !broken && info?.buildId && (
+          <SuggestionBar
+            flow={suggestions}
+            panelOpen={panel !== null}
+            panelInstant={panelInstant}
+            onHeight={setBarHeight}
+            onAdjust={(suggestion, fromKeyboard) => {
+              // The chat opens with the message started; the user says what to change, and the chat agent revises it.
+              prefillComposer(pipeline.id, adjustText(suggestion.title), { suggestionId: suggestion.id });
+              open('chat', fromKeyboard);
+            }}
+          />
         )}
 
         <SidePanel panel={panel} instant={panelInstant} onClose={(kb) => open(null, kb)}>
@@ -619,9 +646,43 @@ function ProblemList({ problems, fold, className }: { problems: BuildProblem[]; 
   );
 }
 
-/** The floating notices' stack, bottom left, over the frame (so the frame never resizes for them). */
-function Notices({ children }: { children: ReactNode }) {
-  return <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex w-[min(440px,calc(100%-32px))] flex-col gap-2 [&>*]:pointer-events-auto">{children}</div>;
+/**
+ * The floating notices' stack, bottom left, over the frame (so the frame never resizes for them). While the suggestion
+ * bar shows, the stack stands above it (`lift`, its height and a gap), moving with the bar's own rise. A stack taller
+ * than the room left scrolls instead of running off the top, held at its newest end (the reversed column); its
+ * padding leaves room for the cards' shadows.
+ */
+function Notices({ lift = 0, children }: { lift?: number; children: ReactNode }) {
+  return (
+    <div
+      className="pointer-events-none absolute bottom-0 left-0 z-10 flex max-h-full w-[min(472px,100%)] flex-col-reverse overflow-y-auto overscroll-contain p-4 transition-transform duration-200 ease-out motion-reduce:transition-none"
+      style={{ transform: lift ? `translateY(${-lift}px)` : undefined, maxHeight: lift ? `calc(100% - ${lift}px)` : undefined }}
+    >
+      <div className="flex flex-col gap-2 [&>*]:pointer-events-auto">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * What happened to a suggestion after it left the bar: its draft broke in the frame (it's set aside, and the frame is
+ * back on the dashboard or the next draft), or Accept was refused (outdated, for one). Neutral: nothing here is
+ * broken in the user's dashboard.
+ */
+function SuggestionNotices({ flow }: { flow: SuggestionFlow }) {
+  return flow.notices.map((notice: SuggestionNotice) => (
+    <FloatingNotice key={notice.id} icon={notice.kind === 'failed' ? TriangleAlert : Info} onDismiss={() => flow.dismissNotice(notice.id)}>
+      <p className="line-clamp-2 text-body text-fg [overflow-wrap:anywhere]" title={notice.title.length > 80 ? notice.title : undefined}>
+        {notice.kind === 'failed' ? `The suggested update “${notice.title}” didn’t load` : `“${notice.title}” wasn’t applied`}
+      </p>
+      {notice.kind === 'failed' && <p className="mt-0.5 text-caption text-fg-secondary">Its draft hit an error, so it was set aside. Your dashboard is unchanged.</p>}
+      <p
+        className={cn('mt-1 line-clamp-3 text-caption text-fg-secondary [overflow-wrap:anywhere]', notice.kind === 'failed' && 'font-mono')}
+        title={notice.message.length > 120 ? notice.message : undefined}
+      >
+        {notice.message}
+      </p>
+    </FloatingNotice>
+  ));
 }
 
 function FloatingNotice({

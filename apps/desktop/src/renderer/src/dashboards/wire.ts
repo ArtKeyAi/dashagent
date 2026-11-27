@@ -8,8 +8,9 @@ import { FrameMessage, PROTOCOL_VERSION, type FrameKey, type HelloMessage, type 
 
 export type { HostMessage };
 
-export function hello(job: EditJob | null): HelloMessage {
-  return { type: 'hello', version: PROTOCOL_VERSION, job };
+/** The hello that carries a frame's port: the pipeline's edit job, and the suggestion whose draft it runs (M6b), if any. */
+export function hello(job: EditJob | null, draft: HelloMessage['draft'] = null): HelloMessage {
+  return { type: 'hello', version: PROTOCOL_VERSION, job, draft: draft ?? null };
 }
 
 /** A message from a frame's port, or null for anything that isn't exactly one of the protocol's shapes. */

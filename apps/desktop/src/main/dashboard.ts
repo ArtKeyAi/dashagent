@@ -10,7 +10,8 @@ import { fileResponse } from './dashboard-files';
  * the token is a random capability for that pipeline only. Per token, main serves:
  * - `/index.html`: a shell page that loads the runtime, its CSS, then the pipeline's compiled dashboard;
  * - `/_app/runtime.js` and `/_app/kit.css`: the runtime we ship (React, the SDK, the kit);
- * - `/_app/app.js`: the current build, from the orchestrator, cached by build id;
+ * - `/_app/app.js`: the current build, from the orchestrator, cached by build id. A token mounted with a suggestion
+ *   (M6b) serves that suggestion's draft build instead (`dashboards.bundle { suggestionId }`);
  * - `/files/<path>`: a file inside the pipeline folder, once the orchestrator approves the path, as data only, with Range.
  * Every response carries a strict CSP for its token: scripts only from that token's `_app/`, data from anywhere on the
  * network (the user's decision), no frames, workers or forms. The guards stop a dashboard frame from navigating,
@@ -25,11 +26,23 @@ type DashboardRequest = <M extends 'dashboards.bundle' | 'dashboards.filePath'>(
   params: Params<OrchestratorApi, M>,
 ) => Promise<Result<OrchestratorApi, M>>;
 
-/** token → the pipeline its frame shows, for every frame the UI mounted and hasn't unmounted. */
-const mounts = new Map<string, PipelineId>();
-/** The last build fetched per pipeline, served again while its id matches. */
-const builds = new Map<PipelineId, { buildId: string; script: string }>();
+/**
+ * What a token's frame shows: a pipeline's dashboard, or (M6b) a suggested update's draft of it. A draft is served
+ * under its own token, so its build never reaches the dashboard's frame or the other way round.
+ */
+interface Mount {
+  pipelineId: PipelineId;
+  suggestionId: string | null;
+}
+
+/** token → what its frame shows, for every frame the UI mounted and hasn't unmounted. */
+const mounts = new Map<string, Mount>();
+/** The last build fetched per mount target (`buildKey`), served again while its id matches. */
+const builds = new Map<string, { buildId: string; script: string }>();
 let orchestrator: DashboardRequest | null = null;
+
+const buildKey = (mount: Mount) => `${mount.pipelineId}:${mount.suggestionId ?? ''}`;
+const bundleParams = (mount: Mount) => ({ pipelineId: mount.pipelineId, ...(mount.suggestionId ? { suggestionId: mount.suggestionId } : {}) });
 
 /** Must run before `app` is ready: Electron fixes scheme privileges at start-up. */
 export function registerDashboardScheme(): void {
@@ -51,17 +64,17 @@ export function startDashboards(request: DashboardRequest): void {
 
 export function dashboardHandlers(): Pick<Handlers<AppApi>, 'dashboards.mount' | 'dashboards.unmount'> {
   return {
-    'dashboards.mount': ({ pipelineId }) => {
+    'dashboards.mount': ({ pipelineId, suggestionId }) => {
       if (!orchestrator) throw new Error('Dashboards are not started yet.');
       const token = randomBytes(16).toString('hex');
-      mounts.set(token, pipelineId);
+      mounts.set(token, { pipelineId, suggestionId: suggestionId ?? null });
       return { url: `${DASHBOARD_SCHEME}://${token}/index.html` };
     },
     'dashboards.unmount': ({ url }) => {
       const token = parse(url)?.protocol === `${DASHBOARD_SCHEME}:` ? parse(url)!.hostname : null;
-      const pipelineId = token ? mounts.get(token) : undefined;
+      const mount = token ? mounts.get(token) : undefined;
       if (token) mounts.delete(token);
-      if (pipelineId && ![...mounts.values()].includes(pipelineId)) builds.delete(pipelineId);
+      if (mount && ![...mounts.values()].some((other) => buildKey(other) === buildKey(mount))) builds.delete(buildKey(mount));
       return {};
     },
   };
@@ -73,8 +86,9 @@ async function serve(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const token = url.hostname;
   const headers = securityHeaders(token);
-  const pipelineId = mounts.get(token);
-  if (!pipelineId || !orchestrator) return plain('Not found', 404, headers);
+  const mount = mounts.get(token);
+  if (!mount || !orchestrator) return plain('Not found', 404, headers);
+  const { pipelineId } = mount;
 
   // Encoded separators and dots got agent-written code past the path-exact script-src in the spike
   // (`_app/..%2ffiles/x.js`): refuse them before decoding anything, then refuse `\` and `..` after.
@@ -88,8 +102,8 @@ async function serve(request: Request): Promise<Response> {
   if (path.includes('\\') || path.split('/').includes('..')) return plain('Bad path', 400, headers);
 
   try {
-    if (path === '/' || path === '/index.html') return await shellPage(orchestrator, pipelineId, headers);
-    if (path === '/_app/app.js') return await buildScript(orchestrator, pipelineId, url.searchParams.get('b'), headers);
+    if (path === '/' || path === '/index.html') return await shellPage(orchestrator, mount, headers);
+    if (path === '/_app/app.js') return await buildScript(orchestrator, mount, url.searchParams.get('b'), headers);
     if (path === '/_app/runtime.js') return shipped('runtime.js', 'text/javascript; charset=utf-8', headers);
     if (path === '/_app/kit.css') return shipped('kit.css', 'text/css; charset=utf-8', headers);
     if (path.startsWith('/files/')) {
@@ -103,9 +117,9 @@ async function serve(request: Request): Promise<Response> {
   }
 }
 
-async function shellPage(request: DashboardRequest, pipelineId: PipelineId, headers: Record<string, string>): Promise<Response> {
-  const build = await request('dashboards.bundle', { pipelineId });
-  builds.set(pipelineId, build);
+async function shellPage(request: DashboardRequest, mount: Mount, headers: Record<string, string>): Promise<Response> {
+  const build = await request('dashboards.bundle', bundleParams(mount));
+  builds.set(buildKey(mount), build);
   const html = [
     '<!doctype html>',
     '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">',
@@ -122,14 +136,14 @@ async function shellPage(request: DashboardRequest, pipelineId: PipelineId, head
 
 async function buildScript(
   request: DashboardRequest,
-  pipelineId: PipelineId,
+  mount: Mount,
   buildId: string | null,
   headers: Record<string, string>,
 ): Promise<Response> {
-  let build = builds.get(pipelineId);
+  let build = builds.get(buildKey(mount));
   if (!build || build.buildId !== buildId) {
-    build = await request('dashboards.bundle', { pipelineId });
-    builds.set(pipelineId, build);
+    build = await request('dashboards.bundle', bundleParams(mount));
+    builds.set(buildKey(mount), build);
   }
   return new Response(build.script, { headers: { ...headers, ...SCRIPT_CORS, 'Content-Type': 'text/javascript; charset=utf-8' } });
 }

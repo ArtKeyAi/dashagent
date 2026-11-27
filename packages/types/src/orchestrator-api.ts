@@ -278,7 +278,15 @@ export const orchestratorApi = {
 
   // Chats: one per pipeline, plus the app chat (`app`).
   'chat.open': { params: chat, result: ChatInfo },
-  'chat.send': { params: z.object({ chatId: ChatId, text: z.string().min(1).max(20000) }), result: none },
+  'chat.send': {
+    params: z.object({
+      chatId: ChatId,
+      text: z.string().min(1).max(20000),
+      /** M6b: Adjust in chat: the message is about this suggested update, so the agent revises that one. */
+      about: z.object({ suggestionId: ShortId }).optional(),
+    }),
+    result: none,
+  },
   'chat.stop': { params: chat, result: none },
   'chat.answer': { params: z.object({ chatId: ChatId, requestId: z.string(), answer: ChatAnswer }), result: none },
   /** Starts a new conversation. The old one is kept on disk. */

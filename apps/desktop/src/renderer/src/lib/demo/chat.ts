@@ -1,6 +1,7 @@
 import type { AgentEvent, AgentId, ChatAnswer, ChatId, ChatInfo, ChatItem, PermissionMode, RunInfo } from '@dashagent/types';
 import { RpcError } from '@dashagent/types';
 import { reviewChat } from './learning';
+import { adjustReply, suggestionChat } from './suggestions';
 import type { DemoContext, Handler } from './backend';
 
 /**
@@ -70,10 +71,12 @@ export function chatDemo(context: DemoContext): Record<string, Handler> {
   };
   // M6: a pipeline chat opens on the chat edits waiting for review (Keep or Discard).
   const open = async (id: ChatId): Promise<Chat> => {
-    if (mode !== 'worst') return chats.get(id) ?? create(id, reviewChat(id, context.fixture));
+    // M6b: and on its suggested dashboard updates' record cards.
+    const cards = [...reviewChat(id, context.fixture), ...suggestionChat(id, context.fixture)];
+    if (mode !== 'worst') return chats.get(id) ?? create(id, cards);
     worstRun ??= worstRunId();
     const runId = await worstRun;
-    return chats.get(id) ?? create(id, [...worstHistory(runId), ...reviewChat(id, context.fixture)]);
+    return chats.get(id) ?? create(id, [...worstHistory(runId), ...cards]);
   };
 
   const info = (chat: Chat): ChatInfo => ({
@@ -116,7 +119,10 @@ export function chatDemo(context: DemoContext): Record<string, Handler> {
     const s: Turn = { chat, agent, stream, pause, wait, card, context };
 
     const script =
-      mode === 'worst'
+      // M6b: Adjust in chat fills the composer with this; the agent revises the suggestion.
+      /^About the suggestion “/.test(text)
+        ? adjustReply
+        : mode === 'worst'
         ? worstReply
         : /\bkey\b/i.test(text)
           ? keyReply

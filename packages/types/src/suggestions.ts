@@ -46,9 +46,10 @@ export type SuggestionState = z.infer<typeof SuggestionState>;
 export const Suggestion = z.object({
   id: ShortId,
   pipelineId: PipelineId,
-  title: z.string(),
-  /** Why it helps, in one or two sentences. */
-  why: z.string(),
+  /** Short: the drafting agent's submit is held to 120 characters. */
+  title: z.string().max(120),
+  /** Why it helps, in one or two sentences (at most 600 characters). */
+  why: z.string().max(600),
   saves: SuggestionSaves,
   signals: z.array(SuggestionSignal),
   state: SuggestionState,
@@ -78,6 +79,8 @@ export const suggestionsApi = {
   /** Keeps the draft as one change you can undo. From the app, or the chat behind a confirm card; never a dashboard. */
   'suggestions.accept': { params: suggestion, result: Suggestion },
   'suggestions.discard': { params: suggestion, result: Suggestion },
+  /** The host: the draft threw in the frame. It's marked failed (its signals stay quiet) and the dashboard goes back to its own build. */
+  'suggestions.fail': { params: suggestion.extend({ error: z.string().max(2000) }), result: Suggestion },
   /** Adjust in chat: the chat agent revises the draft as asked; the result replaces it. */
   'suggestions.revise': { params: suggestion.extend({ request: z.string().min(1).max(4000) }), result: Suggestion },
 } satisfies Contract;

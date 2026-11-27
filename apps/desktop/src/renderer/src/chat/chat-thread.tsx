@@ -26,6 +26,7 @@ import { ChatActionsContext, type Answer, type ChatActions } from './chat-contex
 import { applyItem, fold, hasRecordedAnswers, inferPermission, waitsForUser, withBusy, type ChatMessage } from './chat-log';
 import { DataPart, Thinking, type PartData } from './chat-parts';
 import { Composer } from './composer';
+import { aboutFor, ComposerPrefill, forgetAbout } from './composer-prefill';
 import { MarkdownText } from './markdown';
 
 /**
@@ -155,7 +156,10 @@ function Chat({ chatId }: { chatId: ChatId }) {
   const send = useCallback(
     async (text: string) => {
       setSendError(null);
-      await call('chat.send', { chatId, text });
+      // M6b: a message Adjust in chat started says which suggestion it's about.
+      const about = aboutFor(chatId, text);
+      await call('chat.send', { chatId, text, ...(about ? { about } : {}) });
+      forgetAbout(chatId);
     },
     [chatId],
   );
@@ -295,6 +299,7 @@ function ChatRuntime({ log, busy, stopping, resetting, pipeline, reason, sendErr
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
+      <ComposerPrefill />
       <ChatLayout
         thread={
           <>

@@ -44,6 +44,8 @@ export type ChatPart = { key: string; at: number } & (
   | { type: 'run'; runId: RunId }
   /** M6: a chat edit waiting for Keep or Discard; the card loads and follows the review itself. */
   | { type: 'review'; reviewId: string }
+  /** M6b: a suggested dashboard update's record card; it loads and follows the suggestion itself. */
+  | { type: 'suggestion'; suggestionId: string; pipelineId: string }
   | { type: 'confirm'; requestId: string; title: string; detail: string | null; state: 'pending' | 'confirmed' | 'cancelled' }
   | { type: 'keyInput'; requestId: string; name: string; label: string | null; state: 'pending' | 'saved' | 'cancelled' }
   | { type: 'notice'; level: 'info' | 'error'; text: string }
@@ -94,6 +96,11 @@ export function applyItem(log: ChatMessage[], item: ChatItem): ChatMessage[] {
       return addPart(log, item.at, { type: 'run', runId: item.runId });
     case 'review':
       return addPart(log, item.at, { type: 'review', reviewId: item.reviewId });
+    case 'suggestion': {
+      // One card per suggestion: it follows the suggestion's own state, so a repeat adds nothing.
+      const known = log.some((message) => message.role === 'assistant' && message.parts.some((part) => part.type === 'suggestion' && part.suggestionId === item.suggestionId));
+      return known ? log : addPart(log, item.at, { type: 'suggestion', suggestionId: item.suggestionId, pipelineId: item.pipelineId });
+    }
     case 'confirm': {
       const card = { type: 'confirm' as const, requestId: item.requestId, title: item.title, detail: item.detail, state: item.state };
       return replaceCard(log, item.requestId, card) ?? addPart(log, item.at, card);
@@ -110,9 +117,6 @@ export function applyItem(log: ChatMessage[], item: ChatItem): ChatMessage[] {
           ? { ...part, answer: item.answer, state: 'resolved' }
           : null,
       );
-    case 'suggestion':
-      // M6b: the suggestion card lands with task 7a.
-      return log;
   }
 }
 
@@ -295,6 +299,11 @@ const appTitles: Record<string, string> = {
   'runs.undo': 'Undo the last run',
   'runs.estimate': 'Estimate a run’s cost',
   'activity.list': 'List working agents',
+  'suggestions.list': 'List suggested updates',
+  'suggestions.diff': 'Read a suggested update’s changes',
+  'suggestions.accept': 'Accept a suggested update',
+  'suggestions.discard': 'Discard a suggested update',
+  'suggestions.revise': 'Adjust a suggested update',
 };
 
 /**
@@ -321,7 +330,7 @@ export function appAction(name: string): AppAction | null {
 export function settle(message: AgentMessage, tools: 'done' | 'stopped'): AgentMessage {
   if (message.closed) return message;
   const finish = (tool: ToolEntry): ToolEntry => (tool.status === 'running' ? { ...tool, status: tools } : tool);
-  const lastAgentPart = message.parts.findLastIndex((part) => part.type !== 'run' && part.type !== 'review' && part.type !== 'notice');
+  const lastAgentPart = message.parts.findLastIndex((part) => part.type !== 'run' && part.type !== 'review' && part.type !== 'suggestion' && part.type !== 'notice');
   const parts = message.parts.map((part, index): ChatPart => {
     const requests: RequestState = tools === 'done' || index < lastAgentPart ? 'resolved' : 'cancelled';
     switch (part.type) {

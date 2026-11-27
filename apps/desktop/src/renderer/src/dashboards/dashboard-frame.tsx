@@ -5,6 +5,7 @@ import { Button, cn, Spinner } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
 import { isAlwaysAsk } from '@/pipelines/describe';
+import type { FrameDraft } from './suggestion-state';
 import { frameEventFor, hello, keyEventFor, parseFrameMessage, type HostMessage } from './wire';
 
 /** An error the dashboard's code reported: its message, and where it happened when the frame knows. */
@@ -28,6 +29,15 @@ const READY_TIMEOUT = 2500;
 /** The cross-fade between an old build and a new one (DESIGN.md: state changes, 180ms). */
 const FADE = 180;
 
+/** A frame on screen or on its way: the mounted URL it loads, and the suggestion whose draft it runs (M6b), if any. */
+interface Frame {
+  key: number;
+  src: string;
+  url: string;
+  draft: FrameDraft | null;
+  shown: boolean;
+}
+
 /**
  * A pipeline's dashboard in a sandboxed iframe: scripts, and pop-ups that main sends to the user's browser (https only);
  * no same-origin, forms, downloads or top navigation. Main
@@ -36,10 +46,13 @@ const FADE = 180;
  * names a pipeline), results and this pipeline's events come back.
  *
  * A new build (or Reload) loads a second frame underneath; once it says it rendered, it fades in over the old one and
- * the old one goes, so the dashboard never flashes empty or shifts.
+ * the old one goes, so the dashboard never flashes empty or shifts. A suggested update's draft (M6b) is the same move:
+ * main mounts the draft under its own token, the draft's frame fades in over the dashboard, and back again on Discard.
+ * Each frame keeps its token until it has faded out. Mount it with `key={pipelineId}`: it doesn't follow a new pipeline.
  */
 export function DashboardFrame({
   pipelineId,
+  draft,
   version,
   job,
   title,
@@ -47,64 +60,94 @@ export function DashboardFrame({
   onError,
 }: {
   pipelineId: PipelineId;
-  /** Changes when the frame should load again: a new build id, or Reload. */
+  /** M6b: the suggestion whose draft to run instead of the dashboard's own build, or null. */
+  draft: FrameDraft | null;
+  /** Changes when the frame should load again: a new build id (the draft's, while one shows), or Reload. */
   version: string;
   /** The pipeline's edit job, handed to each frame with its port. */
   job: EditJob | null;
   title: string;
   host: FrameHost;
-  onError: (error: FrameError) => void;
+  /** An error the frame reported, with the draft it was running (null for the dashboard's own build). */
+  onError: (error: FrameError, draft: FrameDraft | null) => void;
 }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const [target, setTarget] = useState<{ url: string; draft: FrameDraft | null } | null>(null);
   const [mountError, setMountError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [frames, setFrames] = useState<Array<{ key: number; src: string; shown: boolean }>>([]);
+  const [frames, setFrames] = useState<Frame[]>([]);
   const [broken, setBroken] = useState(false);
   const [retries, setRetries] = useState(0);
   // A frame that broke is remounted once on its own; if the new one breaks too, the host says so and offers Reload.
   const remounted = useRef<string | null>(null);
   const counter = useRef(0);
   const ports = useRef(new Set<MessagePort>());
+  // Every URL main minted for this page and not yet forgotten.
+  const mounted = useRef(new Set<string>());
   const jobRef = useRef(job);
   jobRef.current = job;
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   // Read through a ref by each call, so a new host object never reconnects a frame's port.
   const hostRef = useRef(host);
   hostRef.current = host;
+  const suggestionId = draft?.suggestionId ?? null;
 
-  // Main mints a token per mount; it's forgotten when the page leaves. A mount that answers after we left is let go.
+  // Main mints a token per mount: one for the dashboard's own build, one per draft shown. A mount that answers after
+  // we moved on is let go.
   useEffect(() => {
     let live = true;
-    let mounted: string | null = null;
     setMountError(null);
-    call('dashboards.mount', { pipelineId }).then(
+    call('dashboards.mount', { pipelineId, ...(suggestionId ? { suggestionId } : {}) }).then(
       (result) => {
         if (!live) {
           void call('dashboards.unmount', { url: result.url }).catch(() => {});
           return;
         }
-        mounted = result.url;
-        setUrl(result.url);
+        mounted.current.add(result.url);
+        setTarget({ url: result.url, draft: draftRef.current });
       },
-      (cause: unknown) => live && setMountError(errorMessage(cause)),
+      (cause: unknown) => {
+        if (!live) return;
+        // A draft that can't be mounted counts as a draft that broke; the dashboard's own build says so in place.
+        if (draftRef.current) onErrorRef.current({ message: errorMessage(cause), stack: null, componentStack: null }, draftRef.current);
+        else setMountError(errorMessage(cause));
+      },
     );
     return () => {
       live = false;
-      setUrl(null);
-      setFrames([]);
-      if (mounted) void call('dashboards.unmount', { url: mounted }).catch(() => {});
     };
-  }, [pipelineId, attempt]);
+  }, [pipelineId, suggestionId, attempt]);
 
-  // Each new version is a new frame on top, hidden until it's ready.
+  // Each new version is a new frame on top, hidden until it's ready. The shown frame stays under it; one still on its
+  // way is dropped, so stepping quickly never leaves the area empty.
   useEffect(() => {
-    if (!url) return;
+    if (!target || (target.draft?.suggestionId ?? null) !== suggestionId) return;
     counter.current += 1;
     const key = counter.current;
     setBroken(false);
-    setFrames((current) => [...current.slice(-1), { key, src: versioned(url, key), shown: false }]);
-  }, [url, version, retries]);
+    setFrames((current) => [
+      ...current.filter((frame) => frame.shown).slice(-1),
+      { key, src: versioned(target.url, key), url: target.url, draft: target.draft, shown: false },
+    ]);
+  }, [target, suggestionId, version, retries]);
+
+  // A token is forgotten once no frame uses it and it isn't the one to show; all of them when the page goes.
+  useEffect(() => {
+    for (const url of mounted.current) {
+      if (url === target?.url || frames.some((frame) => frame.url === url)) continue;
+      mounted.current.delete(url);
+      void call('dashboards.unmount', { url }).catch(() => {});
+    }
+  }, [frames, target]);
+  useEffect(() => {
+    const urls = mounted.current;
+    return () => {
+      for (const url of urls) void call('dashboards.unmount', { url }).catch(() => {});
+      urls.clear();
+    };
+  }, []);
 
   // This pipeline's events go to every connected frame.
   useEffect(
@@ -123,6 +166,12 @@ export function DashboardFrame({
     setFrames((current) => current.map((frame) => (frame.key === key ? { ...frame, shown: true } : frame)));
     // The older frame goes once the new one has faded in over it.
     window.setTimeout(() => setFrames((current) => current.filter((frame) => frame.key >= key)), FADE + 40);
+  };
+
+  const failed = (frame: Frame, error: FrameError) => {
+    // A draft that breaks before it showed never fades in: the page moves on, and this frame goes.
+    if (frame.draft && !frame.shown) setFrames((current) => current.filter((other) => other.key !== frame.key));
+    onErrorRef.current(error, frame.draft);
   };
 
   if (mountError) {
@@ -146,8 +195,9 @@ export function DashboardFrame({
         <FrameView
           key={frame.key}
           src={frame.src}
-          title={title}
+          title={frame.draft ? `${title}, running the suggested update “${frame.draft.title}”` : title}
           pipelineId={pipelineId}
+          draft={frame.draft}
           shown={frame.shown}
           // Only the newest frame takes input; an outgoing one is inert while it fades.
           current={index === frames.length - 1}
@@ -155,7 +205,7 @@ export function DashboardFrame({
           hostRef={hostRef}
           ports={ports.current}
           onReady={() => show(frame.key)}
-          onError={(error) => onErrorRef.current(error)}
+          onError={(error) => failed(frame, error)}
           onBroken={() => {
             if (remounted.current !== version) {
               remounted.current = version;
@@ -208,6 +258,7 @@ function FrameView({
   src,
   title,
   pipelineId,
+  draft,
   shown,
   current,
   jobRef,
@@ -220,6 +271,8 @@ function FrameView({
   src: string;
   title: string;
   pipelineId: PipelineId;
+  /** The draft this frame runs, told to it in the hello. Fixed for the frame's life. */
+  draft: FrameDraft | null;
   shown: boolean;
   current: boolean;
   jobRef: { current: EditJob | null };
@@ -232,6 +285,7 @@ function FrameView({
   const ref = useRef<HTMLIFrameElement>(null);
   const latest = useRef({ onReady, onError, onBroken });
   latest.current = { onReady, onError, onBroken };
+  const draftRef = useRef(draft);
 
   useEffect(() => {
     const iframe = ref.current;
@@ -300,7 +354,7 @@ function FrameView({
       port.onmessage = onMessage(port);
       ports.add(port);
       // The frame's origin is opaque (sandboxed without same-origin), so '*' is the only target that reaches it.
-      iframe.contentWindow?.postMessage(hello(jobRef.current), '*', [channel.port2]);
+      iframe.contentWindow?.postMessage(hello(jobRef.current, draftRef.current), '*', [channel.port2]);
       window.clearTimeout(readyTimer);
       readyTimer = window.setTimeout(markReady, READY_TIMEOUT);
     };

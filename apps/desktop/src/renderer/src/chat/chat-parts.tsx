@@ -10,6 +10,7 @@ import {
   Globe,
   Info,
   Layers,
+  LayoutDashboard,
   ListTree,
   MessageSquare,
   Pencil,
@@ -31,6 +32,7 @@ import { cn } from '@dashagent/ui';
 import { LiveReviewCard } from '@/pipelines/review-card';
 import { RunCard } from '@/pipelines/run-card';
 import { ConfirmCard, KeyCard } from './action-cards';
+import { LiveSuggestionCard } from './suggestion-card';
 import { useChatActions } from './chat-context';
 import type { ChatPart, ToolEntry, ToolStatus, TurnEnd, TurnUsage } from './chat-log';
 
@@ -64,6 +66,8 @@ export function DataPart({ data }: { data: PartData }) {
       );
     case 'review':
       return <LiveReviewCard reviewId={part.reviewId} pipelineId={chatId === 'app' ? null : chatId} className={enter} />;
+    case 'suggestion':
+      return <LiveSuggestionCard suggestionId={part.suggestionId} pipelineId={part.pipelineId} className={enter} />;
     case 'confirm':
       return <ConfirmCard part={part} />;
     case 'keyInput':
@@ -109,6 +113,7 @@ const areaIcon: Record<string, LucideIcon> = {
   chat: MessageSquare,
   activity: Activity,
   system: Activity,
+  suggestions: LayoutDashboard,
 };
 
 function ToolStatusIcon({ status }: { status: ToolStatus }) {
