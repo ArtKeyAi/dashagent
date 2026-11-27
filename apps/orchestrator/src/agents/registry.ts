@@ -1,8 +1,11 @@
-import type { AgentAdapter, Detection, Inspection } from '@dashagent/agents';
-import type { AgentId, AgentInfo, Tiers } from '@dashagent/types';
+import { billingOf, estimateCost, type AgentAdapter, type Detection, type Inspection } from '@dashagent/agents';
+import type { AgentId, AgentInfo, ModelInfo, Tiers } from '@dashagent/types';
 import type { Emit } from '../handlers';
 import type { SettingsStore } from '../settings';
 import { createUsageCache } from '../usage/cache';
+import { createSpend } from '../usage/spend';
+import { testUsage } from '../usage/test-usage';
+import { watchAdapter, type TurnSpend } from './watch';
 
 /** Build order from build-plan 2.3: it also decides the default agent until the user picks one. */
 export const AGENT_ORDER: AgentId[] = ['claude', 'opencode', 'codex', 'antigravity'];
@@ -28,18 +31,56 @@ function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<
 
 const notInstalled: Detection = { installed: false, path: null, version: null, source: null };
 
+export interface RegistryOptions {
+  /** Where `spend.json` lives; empty keeps spend in memory (tests). */
+  dataDir?: string;
+  /** For the done-check's injected usage readings (`DASHAGENT_TEST_USAGE`, in a test instance only). */
+  env?: NodeJS.ProcessEnv;
+}
+
 /** Finds each agent, checks its sign-in, usage and models, and turns that into the list the UI shows. */
-export function createRegistry(adapters: AgentAdapter[], settings: SettingsStore, emit: Emit, now = Date.now) {
-  const byId = new Map(adapters.map((adapter) => [adapter.id, adapter]));
+export function createRegistry(given: AgentAdapter[], settings: SettingsStore, emit: Emit, now = Date.now, { dataDir = '', env = process.env }: RegistryOptions = {}) {
   const states = new Map<AgentId, AgentState>();
   let scanning: Promise<AgentInfo[]> | null = null;
   // M6: plan windows per agent, for the usage guard and the Agents page: the newest of checks, session events and reads.
-  const limits = createUsageCache(async (id) => {
-    const item = adapter(id);
-    const detection = states.get(id)?.detection;
-    if (!item.readUsage || !detection?.installed) return null;
-    return withTimeout(item.readUsage(detection), INSPECT_TIMEOUT_MS, `Reading ${item.name}'s usage`);
-  }, now);
+  const limits = createUsageCache(
+    async (id) => {
+      const item = adapter(id);
+      // M6b: an agent never checked is checked in full first. Its usage then comes with its models, which Antigravity's
+      // per-group windows are mapped through (a bare read before that would limit the whole agent).
+      if (!states.get(id)?.inspection) return (await rescan(id)).usage;
+      const detection = states.get(id)?.detection;
+      if (!item.readUsage || !detection?.installed) return null;
+      return withTimeout(item.readUsage(detection), INSPECT_TIMEOUT_MS, `Reading ${item.name}'s usage`);
+    },
+    now,
+    testUsage(env),
+  );
+  // M6b: pay-per-token spend this month, against the paid-fallback cap.
+  const spend = createSpend(dataDir, now);
+
+  /** A listed model of the agent's, by id. */
+  function modelInfo(agentId: AgentId, model: string | null): ModelInfo | null {
+    return model ? (states.get(agentId)?.inspection?.models.find((item) => item.id === model) ?? null) : null;
+  }
+
+  /** A turn on a pay-per-token model adds what it cost (the agent's figure, else the estimate) to this month's spend. */
+  function noteSpend(agentId: AgentId, turn: TurnSpend): void {
+    const info = modelInfo(agentId, turn.model);
+    if (!info || billingOf(info) !== 'key') return;
+    const usd = turn.costUsd ?? estimateCost({ model: info, inputTokens: turn.inputTokens, outputTokens: turn.outputTokens, textChars: turn.textChars }).usd;
+    spend.add(usd);
+  }
+
+  // M6b: every session any part of the app starts is watched here: its readings, its usage-limit failures and its spend.
+  const adapters = given.map((item) =>
+    watchAdapter(item, {
+      limits: (agentId, usage) => limits.note(agentId, usage),
+      failed: (agentId, error) => limits.noteError(agentId, error),
+      turn: noteSpend,
+    }),
+  );
+  const byId = new Map(adapters.map((item) => [item.id, item]));
 
   function adapter(id: AgentId): AgentAdapter {
     const found = byId.get(id);
@@ -135,14 +176,18 @@ export function createRegistry(adapters: AgentAdapter[], settings: SettingsStore
     scan,
     rescan,
     changed,
-    /** The cached list, scanning first if nothing has been checked yet. */
-    list: () => (states.size === 0 ? scan() : Promise.resolve(list())),
+    /** The cached list, scanning first if nothing has been checked yet (or waiting for the scan going now). */
+    list: () => scanning ?? (states.size === 0 ? scan() : Promise.resolve(list())),
     info: (id: AgentId) => info(adapter(id)),
+    /** M6b: the list as checked so far, without waiting (routing reads it on every pick). */
+    current: list,
     defaultAgent,
     detection: (id: AgentId) => states.get(id)?.detection ?? null,
     tiers: (id: AgentId) => tiersFor(adapter(id), states.get(id)),
-    /** M6: the usage guard's readings. */
+    /** M6: the usage guard's readings. M6b: and the usage-limit failures, for routing. */
     limits,
+    /** M6b: pay-per-token spend this month. */
+    spend,
   };
 }
 

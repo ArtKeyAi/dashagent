@@ -51,18 +51,13 @@ export function createSessions({
     await mkdir(cwd, { recursive: true });
     await rm(join(cwd, 'hello.txt'), { force: true });
 
-    const session = await registry.adapter(agentId).start(detection, {
-      cwd,
-      mode,
-      model: routing().on(agentId, { kind: 'test', tier: 'fast', wanted: agentId }).model,
-      persist: false,
-    });
+    const route = routing().on(agentId, { kind: 'test', tier: 'fast', wanted: agentId });
+    const session = await registry.adapter(agentId).start(detection, { cwd, mode, model: route.model, persist: false });
     const sessionId = randomUUID();
     running.set(sessionId, { agentId, session });
-    const done = activity.start({ kind: 'test', agentId, pipelineId: null, label: `Testing ${registry.info(agentId).name}` });
+    const done = activity.start({ kind: 'test', agentId, pipelineId: null, label: `Testing ${registry.info(agentId).name}`, modelLabel: route.modelLabel });
     session.onEvent((event) => {
       emit({ name: 'session.event', payload: { sessionId, agentId, event } });
-      if (event.type === 'limits') registry.limits.note(agentId, event.usage);
       if (event.type === 'exit') {
         running.delete(sessionId);
         done();

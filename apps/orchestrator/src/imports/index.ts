@@ -288,24 +288,33 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
       const route = await context.routing.pick(routed);
       set(job, { status: 'importing', agentId: route.agentId, route });
       mkdirSync(dirs.work, { recursive: true });
-      result = await context.routing.session(routed, route, async (used) =>
-        runImportSession({
-          context,
-          label: job.info.id,
-          agentId: used.agentId,
-          detection: await detectionOf(registry, used.agentId),
-          model: used.model,
-          cwd: realpathSync.native(dirs.work),
-          root,
-          summary,
-          copy,
-          stage: dirs.stage,
-          storedKeys: storedKeys(),
-          signal,
-          timeoutMs,
-          say: (line) => say(job, line),
-          onUsage: (usage) => set(job, { usage }),
-        }),
+      result = await context.routing.session(
+        routed,
+        route,
+        async (used) => {
+          // M6b: the route the session runs on, as the import shows it.
+          set(job, { agentId: used.agentId, route: used });
+          return runImportSession({
+            context,
+            label: job.info.id,
+            agentId: used.agentId,
+            detection: await detectionOf(registry, used.agentId),
+            model: used.model,
+            modelLabel: used.modelLabel,
+            cwd: realpathSync.native(dirs.work),
+            root,
+            summary,
+            copy,
+            stage: dirs.stage,
+            storedKeys: storedKeys(),
+            signal,
+            timeoutMs,
+            say: (line) => say(job, line),
+            onUsage: (usage) => set(job, { usage }),
+          });
+        },
+        // A session ends in a thrown error, never a failed result; an import stays on the agent you chose.
+        () => null,
       );
       set(job, { status: 'building' });
     }

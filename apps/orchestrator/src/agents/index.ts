@@ -58,7 +58,10 @@ export function createAgents({
       return keys;
     },
   });
-  const registry = createRegistry(adapters(context), settings, emit);
+  const registry = createRegistry(adapters(context), settings, emit, Date.now, { dataDir });
+  // M6b: every agent is checked again at start. Routing needs each model's billing and strength from this version's
+  // adapters, and Antigravity's per-group windows need its model list before its usage is read.
+  void registry.scan().catch((error: unknown) => console.error(`[orchestrator] The first check of the agents failed: ${(error as Error).message}`));
   const sessions = createSessions({ registry, routing, dataDir, emit, activity });
 
   return {

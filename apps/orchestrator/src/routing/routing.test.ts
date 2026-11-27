@@ -1,96 +1,151 @@
-import type { AgentAdapter } from '@dashagent/agents';
-import type { AgentId } from '@dashagent/types';
+import { usageLimitError, type AgentSession } from '@dashagent/agents';
+import type { AgentEvent, EventOf, OrchestratorEvents, RouteInfo } from '@dashagent/types';
 import { describe, expect, it } from 'vitest';
 import { createRegistry } from '../agents/registry';
-import { defaultSettings, type SettingsStore } from '../settings';
+import { watchSession } from '../agents/watch';
+import { defaultSettings, type Settings, type SettingsStore } from '../settings';
+import { fakeAgent, model, twoAgents, type FakeAgent, type FakeTurn } from './fake-agents';
 import { createRouting, type Work } from '.';
 
-/** An agent that is found and signed in (unless told otherwise), with three models and no sessions. */
-function fakeAdapter(id: AgentId, name: string, { signedIn = true } = {}): AgentAdapter {
-  return {
-    id,
-    name,
-    detect: async () => ({ installed: true, path: id, version: '1', source: 'user' as const }),
-    inspect: async () => ({
-      auth: { state: signedIn ? 'signedIn' : 'signedOut', method: null, plan: null },
-      providers: [],
-      usage: null,
-      models: [
-        { id: `${id}-big`, label: 'Big', description: null },
-        { id: `${id}-mid`, label: 'Mid', description: null },
-      ],
-    }),
-    defaultTiers: () => ({ strong: `${id}-big`, standard: `${id}-mid`, fast: `${id}-small` }),
-    installScript: () => null,
-    signInScript: () => null,
-    start: async () => {
-      throw new Error('No agent runs in these tests.');
-    },
-  };
+function memorySettings(): SettingsStore {
+  let current: Settings = defaultSettings();
+  return { get: () => current, update: async (change) => (current = change(current)) };
 }
 
-function routingWith(adapters: AgentAdapter[]) {
-  const settings: SettingsStore = { get: defaultSettings, update: async () => defaultSettings() };
-  const registry = createRegistry(adapters, settings, () => {});
-  return createRouting({ registry, settings, dataDir: '', emit: () => {} });
+function routingWith(agents: FakeAgent[]) {
+  const settings = memorySettings();
+  const events: EventOf<OrchestratorEvents>[] = [];
+  const registry = createRegistry(agents.map(fakeAgent), settings, () => {});
+  const routing = createRouting({ registry, settings, dataDir: '', emit: (event) => events.push(event) });
+  return { routing, registry, settings, events };
 }
 
 const STEP: Work = { kind: 'step', tier: 'standard' };
 
-describe('routing (today: the agent asked for, else the default, on the tier model)', () => {
-  it('picks the agent asked for, on its tier model, and says why', async () => {
-    const routing = routingWith([fakeAdapter('claude', 'Fake Claude'), fakeAdapter('codex', 'Fake Codex')]);
-    expect(await routing.pick({ ...STEP, wanted: 'codex' })).toEqual({
-      agentId: 'codex',
-      model: 'codex-mid',
-      modelLabel: 'Mid',
-      role: 'general',
-      reason: 'the agent you chose',
+describe('routing (M6b): the facade over the router', () => {
+  it('picks a model by the kind of work on the default agent, or the agent asked for, and says why', async () => {
+    const { claude, codex } = twoAgents([]);
+    const { routing } = routingWith([claude, codex]);
+    expect(await routing.pick({ kind: 'dashboard', tier: 'standard' })).toEqual({
+      agentId: 'claude',
+      model: 'sonnet',
+      modelLabel: 'SONNET',
+      role: 'code',
+      reason: 'your default agent',
       movedFrom: null,
       pinned: false,
     });
+    expect(await routing.pick({ kind: 'consolidate', tier: 'strong' })).toMatchObject({ model: 'opus', role: 'writing' });
     expect(await routing.pick({ kind: 'rule', tier: 'fast', wanted: 'codex', wantedBy: 'pipeline' })).toMatchObject({
-      model: 'codex-small',
-      modelLabel: 'codex-small',
+      agentId: 'codex',
+      model: 'gpt-small',
       role: 'extraction',
       reason: "this pipeline's agent",
     });
-  });
-
-  it('falls back to the default agent: the first signed-in one', async () => {
-    const routing = routingWith([fakeAdapter('claude', 'Fake Claude', { signedIn: false }), fakeAdapter('codex', 'Fake Codex')]);
-    expect(await routing.pick({ kind: 'create', tier: 'standard', wanted: null })).toMatchObject({
-      agentId: 'codex',
-      model: 'codex-mid',
-      role: 'code',
-      reason: 'your default agent',
-    });
+    // A task's instruction tells its role; a tier is a floor, never lower.
+    expect(await routing.pick({ kind: 'task', tier: null, about: { name: 'Tag the pages', instruction: 'Classify each page.' } })).toMatchObject({ model: 'haiku', role: 'extraction' });
+    expect(await routing.pick({ kind: 'task', tier: 'strong', about: { instruction: 'Classify each page.' } })).toMatchObject({ model: 'opus' });
   });
 
   it("refuses an agent that isn't signed in, and says when none is ready", async () => {
-    const routing = routingWith([fakeAdapter('claude', 'Fake Claude', { signedIn: false })]);
-    await expect(routing.pick({ ...STEP, wanted: 'claude' })).rejects.toThrow("Fake Claude isn't signed in.");
+    const seen: FakeTurn[] = [];
+    const { routing } = routingWith([{ ...twoAgents(seen).claude, signedIn: false }]);
+    await expect(routing.pick({ ...STEP, wanted: 'claude' })).rejects.toThrow("Claude Code isn't signed in");
+    await expect(routing.pick({ kind: 'chat', tier: 'standard', wanted: 'claude' })).rejects.toThrow("Claude Code isn't signed in.");
     await expect(routing.pick(STEP)).rejects.toThrow('No agent is ready. Install one and sign in on the Agents page.');
     await expect(routing.pick({ kind: 'import', tier: 'strong' })).rejects.toThrow('No agent is ready to import. Install one and sign in on the Agents page.');
   });
 
-  it('uses a model you picked as is, pinned', async () => {
-    const routing = routingWith([fakeAdapter('codex', 'Fake Codex')]);
-    expect(await routing.pick({ ...STEP, wanted: 'codex', model: 'codex-big' })).toMatchObject({ model: 'codex-big', modelLabel: 'Big', pinned: true });
+  it('uses a model you picked for the job as is, pinned', async () => {
+    const { codex } = twoAgents([]);
+    const { routing } = routingWith([codex]);
+    expect(await routing.pick({ ...STEP, wanted: 'codex', model: 'gpt-big' })).toMatchObject({ model: 'gpt-big', modelLabel: 'GPT-BIG', pinned: true, reason: 'the model you chose' });
     expect(routing.on('codex', { ...STEP, model: 'my-own-model' })).toMatchObject({ model: 'my-own-model', modelLabel: 'my-own-model', pinned: true });
   });
 
-  it("names the agent's default model when no model is known, and never throws", async () => {
-    const routing = routingWith([fakeAdapter('claude', 'Fake Claude')]);
+  it("runs an agent that lists no models on its tier model, and never throws on a fixed agent", async () => {
+    const { routing } = routingWith([{ id: 'claude', name: 'Claude Code', models: [], tiers: { strong: 'big', standard: 'mid', fast: 'small' }, seen: [] }]);
     // Nothing checked yet: no tiers, so the agent's own default runs.
-    expect(routing.on('claude', STEP)).toMatchObject({ agentId: 'claude', model: null, modelLabel: "Fake Claude's default model" });
-    // An agent the app has no adapter for.
-    expect(routing.on('antigravity', STEP)).toMatchObject({ model: null, modelLabel: "antigravity's default model" });
+    expect(routing.on('claude', STEP)).toMatchObject({ agentId: 'claude', model: null, modelLabel: "Claude Code's default model" });
+    expect(routing.on('antigravity', STEP)).toMatchObject({ model: null, modelLabel: "Antigravity's default model" });
+    expect(await routing.pick({ kind: 'rule', tier: 'fast' })).toMatchObject({ model: 'small', role: 'extraction' });
+    expect(routing.on('claude', { kind: 'chat', tier: 'standard' })).toMatchObject({ model: 'mid', role: 'general' });
   });
 
-  it('runs a session on the route it was given', async () => {
-    const routing = routingWith([fakeAdapter('codex', 'Fake Codex')]);
-    const route = await routing.pick({ ...STEP, wanted: 'codex' });
-    expect(await routing.session(STEP, route, async (used) => used)).toBe(route);
+  it('runs a session once more on the fallback when it fails on the usage limit, unless the work is pinned', async () => {
+    const { claude, codex } = twoAgents([]);
+    const { routing, registry, events } = routingWith([claude, codex]);
+    const limit = usageLimitError("You've hit your limit.", Date.now() + 60_000);
+    const used: RouteInfo[] = [];
+    // A failed result on the limit: the registry's watcher has noted it when the turn ended.
+    const run = async (route: RouteInfo) => {
+      used.push(route);
+      if (route.agentId === 'claude') registry.limits.noteError('claude', limit);
+      return route.agentId === 'claude' ? limit : null;
+    };
+    const route = await routing.pick(STEP);
+    expect(await routing.session(STEP, route, run, (error) => error)).toBeNull();
+    expect(used.map((item) => item.agentId)).toEqual(['claude', 'codex']);
+    expect(used[1]).toMatchObject({ model: 'gpt-mid', movedFrom: 'claude', reason: 'moved from Claude Code (it hit its usage limit)' });
+    expect(events.some((event) => event.name === 'models.changed')).toBe(true);
+    // Claude is limited now: movable work starts elsewhere; a pin stays and isn't retried.
+    expect(await routing.pick(STEP)).toMatchObject({ agentId: 'codex', movedFrom: 'claude' });
+    used.length = 0;
+    const pinned = await routing.pick({ ...STEP, wanted: 'claude', model: 'opus' });
+    expect(await routing.session(STEP, pinned, run, (error) => error)).toBe(limit);
+    expect(used.map((item) => item.agentId)).toEqual(['claude']);
+  });
+});
+
+describe("the registry's session watch (M6b)", () => {
+  /** A session that queues its first events until someone listens, as OpenCode's and ACP's do. */
+  function queuedSession(events: AgentEvent[]): AgentSession & { emit(event: AgentEvent): void } {
+    const listeners = new Set<(event: AgentEvent) => void>();
+    let queue: AgentEvent[] | null = [...events];
+    return {
+      agentId: 'opencode',
+      sessionId: 'abc',
+      onEvent(listener) {
+        listeners.add(listener);
+        if (queue) {
+          const waiting = queue;
+          queue = null;
+          for (const event of waiting) listeners.forEach((each) => each(event));
+        }
+        return () => listeners.delete(listener);
+      },
+      emit: (event) => listeners.forEach((listener) => listener(event)),
+      prompt: async () => {},
+      answer: async () => {},
+      setMode: async () => {},
+      interrupt: async () => {},
+      close: async () => {},
+    };
+  }
+
+  it('notes readings and usage limits, sums pay-per-token spend, and leaves queued events to the caller', async () => {
+    const paid: FakeAgent = { id: 'opencode', name: 'OpenCode', models: [model('openrouter/pricey', 2, { billing: 'key', price: { inputPerM: 10, outputPerM: 10 } })], seen: [] };
+    const { registry } = routingWith([paid]);
+    await registry.scan();
+    const reading = { windows: [{ id: 'seven_day', label: 'Weekly limit', usedPercent: 50, resetsAt: null, kind: 'weekly' as const }], checkedAt: Date.now() };
+    const inner = queuedSession([{ type: 'started', sessionId: 'abc', model: null }, { type: 'limits', usage: reading }]);
+    const session = watchSession(inner, 'openrouter/pricey', {
+      limits: (agentId, usage) => registry.limits.note(agentId, usage),
+      failed: (agentId, error) => registry.limits.noteError(agentId, error),
+      turn: () => {},
+    });
+    const heard: string[] = [];
+    session.onEvent((event) => heard.push(event.type));
+    expect(heard).toEqual(['started', 'limits']);
+    expect(session.sessionId).toBe('abc');
+    expect(registry.limits.get('opencode')?.windows[0]?.usedPercent).toBe(50);
+    inner.emit({ type: 'turnEnd', status: 'failed', error: usageLimitError('Out of credit.', null) });
+    expect(registry.limits.errors()).toHaveLength(1);
+
+    // Through the registry's own adapter: a turn on a pay-per-token model adds its cost (estimated when none is given).
+    const started = await registry.adapter('opencode').start(registry.detection('opencode')!, { cwd: '.', mode: 'manual', model: 'openrouter/pricey' });
+    started.onEvent(() => {});
+    await started.prompt('Do "the step "x"".');
+    expect(registry.spend.spent()).toBeCloseTo((100 * 10 + 10 * 10) / 1_000_000);
   });
 });

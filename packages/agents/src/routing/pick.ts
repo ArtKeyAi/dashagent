@@ -116,12 +116,20 @@ export function pickHinted(models: ModelInfo[], { hint, target, floor, cap, know
 }
 
 /**
- * The automatic model per role among one agent's models, or one OpenCode provider's (`provider`), by the same rules
- * as routing on the agent you chose: free and plan models before pay-per-token ones when they fit equally, then the
- * tier mapping's pick (`tiers`), then the cheapest.
+ * Decision 11 on the agent you chose: its pay-per-token models count only when paid fallback is on and under its cap
+ * (`paidOk`), or when it has no free or plan model at all (Codex on an API key: you chose a key).
  */
-export function roleDefaults(models: ModelInfo[], provider?: string, tiers?: Tiers | null): Partial<Record<Role, string>> {
-  const pool = (provider ? models.filter((model) => model.id.startsWith(`${provider}/`)) : models).filter(priced);
+export const keysAllowed = (models: ModelInfo[], paidOk: boolean): boolean => paidOk || models.every((model) => billingOf(model) === 'key');
+
+/**
+ * The automatic model per role among one agent's models, or one OpenCode provider's (`provider`), by the same rules
+ * as routing on the agent you chose: pay-per-token models only as `keysAllowed` says (judged on that agent's or
+ * provider's models), free and plan models before them when they fit equally, then the tier mapping's pick (`tiers`),
+ * then the cheapest. `paidOk`: paid fallback is on and under its cap.
+ */
+export function roleDefaults(models: ModelInfo[], provider?: string, tiers?: Tiers | null, paidOk = false): Partial<Record<Role, string>> {
+  const listed = provider ? models.filter((model) => model.id.startsWith(`${provider}/`)) : models;
+  const pool = listed.filter((model) => priced(model) && (keysAllowed(listed, paidOk) || billingOf(model) !== 'key'));
   const defaults: Partial<Record<Role, string>> = {};
   for (const role of Role.options) {
     const model = pickModel(pool, ROLE_TARGET[role], undefined, tiers);

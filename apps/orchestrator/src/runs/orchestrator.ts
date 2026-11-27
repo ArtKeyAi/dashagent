@@ -17,11 +17,11 @@ import { scrub } from '../dashboards/secrets';
 import { effectiveFor } from '../pipelines/safety';
 import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
-import type { Work } from '../routing';
+import { orchestratorWork, subagentWork } from '../routing/work';
 import { askApprovalTool, coordinatorStep, nextStepId } from './coordinator';
 import { oneStepVersion, saveResult } from './files';
 import { noteAction, passGate, preApprove, waitForGate } from './gates';
-import { holdIfLimited } from './hold';
+import { guarded, holdIfLimited } from './hold';
 import { detectionOf, ORCHESTRATOR_ID, settleCalls, trackCall, type Live, type RunKit } from './kit';
 import type { RunOutcome } from './loop';
 import { otherRunsOf } from './others';
@@ -42,6 +42,8 @@ export interface OrchestratorSpec {
   instruction: string;
   agents: string[];
   tier: Tier;
+  /** M6b: the declared tier only (a task's or free workflow's), the strength floor; null when none is declared. */
+  floor: Tier | null;
   maxTurns: number;
   /** The fields the inputs fill, for labels. */
   fields: InputField[];
@@ -51,7 +53,7 @@ export interface OrchestratorSpec {
 export function orchestratorSpec(record: RunRecord, workflow: Workflow | null): OrchestratorSpec | null {
   const task = record.task;
   if (record.kind === 'task' && task?.agents?.length) {
-    return { title: task.title, instruction: task.prompt, agents: task.agents, tier: task.tier, maxTurns: task.maxTurns ?? DEFAULT_MAX_TURNS, fields: [] };
+    return { title: task.title, instruction: task.prompt, agents: task.agents, tier: task.tier, floor: task.tier, maxTurns: task.maxTurns ?? DEFAULT_MAX_TURNS, fields: [] };
   }
   if (record.kind === 'pipeline' && workflow?.kind === 'free' && workflow.instructions) {
     return {
@@ -59,6 +61,7 @@ export function orchestratorSpec(record: RunRecord, workflow: Workflow | null): 
       instruction: workflow.instructions,
       agents: workflow.agents,
       tier: workflow.tier ?? 'standard',
+      floor: workflow.tier,
       maxTurns: workflow.maxTurns ?? DEFAULT_MAX_TURNS,
       fields: workflow.inputs,
     };
@@ -142,8 +145,10 @@ export async function driveOrchestrator(
       .map(({ from, to, text }) => ({ from, to, text }));
 
   async function subagentTurn(agent: string, sent: string): Promise<TurnReport> {
-    // M6: a scheduled run holds before the turn counts or its gate asks; the orchestrator resends after the reset.
-    if (holdIfLimited(kit, record, state)) return { status: 'stopped', agent, message: 'The run is held until the plan limit resets.' };
+    // M6: a scheduled run holds before the turn counts or its gate asks; the orchestrator resends after the reset. M6b: on
+    // the agent this subagent's turn routes to (each turn routes on its own).
+    const routed = guarded(record) ? await routing.pick(subagentWork({ pipeline, pipelineId: record.pipelineId, agentId: item.settings.agentId, mode: record.mode, agent })).catch(() => null) : null;
+    if (holdIfLimited(kit, record, state, routed?.agentId ?? record.agentId)) return { status: 'stopped', agent, message: 'The run is held until the plan limit resets.' };
     // What the orchestrator sends is saved and passed on without stored key values, like every agent's text.
     const message = scrub(sent, await kit.secrets.forPipeline(record.pipelineId));
     const target = `agent:${agent}`;
@@ -234,7 +239,17 @@ export async function driveOrchestrator(
     return gate ? `${gate.kind}${gate.label ? `, ${gate.label}` : ''}` : null;
   };
   const results = history.resultsOf(record);
-  const work: Work = { kind: 'orchestrator', tier: spec.tier, pipelineId: record.pipelineId, wanted: item.settings.agentId, wantedBy: 'pipeline' };
+  // The orchestrator keeps the run's agent; its subagents' turns route one by one.
+  const work = orchestratorWork({
+    pipeline,
+    pipelineId: record.pipelineId,
+    agentId: item.settings.agentId,
+    mode: record.mode,
+    workflow: record.kind === 'pipeline' ? (pipeline.workflows.find((candidate) => candidate.id === record.workflow) ?? null) : null,
+    title: spec.title,
+    instruction: spec.instruction,
+    tier: spec.floor,
+  });
   const route = routing.on(record.agentId, work);
   const startedAt = kit.now();
   const turn = await runSession(kit, {
@@ -280,7 +295,7 @@ export async function driveOrchestrator(
   });
   // The orchestrator may have stopped waiting on a turn or a gate; the run ends when they do.
   await settleCalls(state);
-  saveOrchestratorUsage(kit, record, turn, startedAt, route.model);
+  saveOrchestratorUsage(kit, record, turn, startedAt);
   if (signal.aborted) return 'stopped';
   return { ok: turnError(turn) === null, error: turnError(turn) };
 }
@@ -289,7 +304,7 @@ export async function driveOrchestrator(
  * The orchestrator's (or coordinator's) own usage, as a result under `orchestrator`, so the run's usage counts it
  * (M5b; the M4 gap). A resumed run adds to it. It isn't in the plan, so it isn't shown as a step.
  */
-export function saveOrchestratorUsage(kit: RunKit, record: RunRecord, turn: Turn, startedAt: number, model: string | null): void {
+export function saveOrchestratorUsage(kit: RunKit, record: RunRecord, turn: Turn, startedAt: number): void {
   const results = kit.history.resultsOf(record);
   const previous = results.get(ORCHESTRATOR_ID);
   const add = (total: number | null | undefined, value: number | null) => (value === null ? (total ?? null) : (total ?? 0) + value);
@@ -309,8 +324,8 @@ export function saveOrchestratorUsage(kit: RunKit, record: RunRecord, turn: Turn
       costUsd: add(previous?.usage.costUsd, turn.usage.costUsd),
       durationMs: (previous?.usage.durationMs ?? 0) + (endedAt - startedAt),
     },
-    agentId: record.agentId,
-    model: model ?? turn.reportedModel,
+    agentId: turn.route.agentId,
+    model: turn.route.model ?? turn.reportedModel,
     stepVersion: oneStepVersion('orchestrator'),
     startedAt: previous?.startedAt ?? startedAt,
     endedAt,

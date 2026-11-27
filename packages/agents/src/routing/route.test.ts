@@ -168,16 +168,22 @@ describe('route: paid fallback', () => {
   const { usage, limited } = claudeUsedUp();
   const onlyKeysLeft = (paid: RouteRequest['paid']) => route(request({ role: 'code', usage, limited, paid, agents: [agent('claude'), agent('opencode', keysOnly)] }));
 
-  it('prefers free and plan models on the agent you chose when they fit as well as pay-per-token ones', () => {
-    for (const paid of [PAID_OFF, { ...PAID_OFF, on: true }]) {
-      for (const role of ['code', 'writing', 'extraction', 'summary', 'general'] as Role[]) {
-        for (const floor of [1, 2, 3] as const) {
-          const pick = routed(route(request({ role, floor, paid, preferred: 'opencode' })));
-          expect(models.opencode.find((model) => model.id === pick.model)?.billing).not.toBe('key');
-          expect(pick.model?.startsWith('openrouter/')).toBe(false);
-        }
+  it('never uses a mixed agent\'s pay-per-token models with paid fallback off, even when one fits better', () => {
+    // The user's OpenCode: free (opencode), plans (opencode-go, github-copilot) and pay-per-token (openrouter).
+    for (const role of ['code', 'writing', 'extraction', 'summary', 'general'] as Role[]) {
+      for (const floor of [1, 2, 3] as const) {
+        const pick = routed(route(request({ role, floor, preferred: 'opencode' })));
+        expect(models.opencode.find((model) => model.id === pick.model)?.billing).not.toBe('key');
+        expect(pick.model?.startsWith('openrouter/')).toBe(false);
       }
     }
+    // Free Seaglass (strength 2) and OpenRouter's Opus (3): writing stays on Seaglass until paid fallback is on.
+    const mixed = [agent('opencode', models.opencode.filter((model) => model.id === 'opencode/seaglass-alpha-free' || model.id === 'openrouter/anthropic/claude-opus-5.5'))];
+    expect(modelFor({ role: 'writing', preferred: 'opencode', agents: mixed })).toBe('opencode/seaglass-alpha-free');
+    expect(modelFor({ role: 'writing', preferred: 'opencode', agents: mixed, paid: { ...PAID_OFF, on: true } })).toBe('openrouter/anthropic/claude-opus-5.5');
+    expect(modelFor({ role: 'writing', preferred: 'opencode', agents: mixed, paid: { ...PAID_OFF, on: true, spentUsd: 20 } })).toBe('opencode/seaglass-alpha-free');
+    // With paid fallback on, free and plan models still win when they fit as well.
+    expect(modelFor({ role: 'code', preferred: 'opencode', paid: { ...PAID_OFF, on: true } })).toBe('opencode/seaglass-alpha-free');
   });
 
   it('falls back to a pay-per-token model only when paid fallback is on and under its cap; else the work stays and waits', () => {
@@ -230,6 +236,10 @@ describe('roleDefaults', () => {
       general: 'github-copilot/claude-sonnet-5.5',
     });
     expect(roleDefaults(models.opencode, 'opencode-go')).toMatchObject({ code: 'opencode-go/hy3', writing: 'opencode-go/deepseek-v4-pro' });
-    expect(roleDefaults(models.opencode, 'openrouter')).toMatchObject({ writing: 'openrouter/anthropic/claude-opus-5.5' });
+    // OpenRouter has free models, so its keys count only with paid fallback on; a purely key-billed list always counts.
+    expect(roleDefaults(models.opencode, 'openrouter')).toMatchObject({ writing: 'openrouter/google/gemma-4-31b-it:free' });
+    expect(roleDefaults(models.opencode, 'openrouter', null, true)).toMatchObject({ writing: 'openrouter/anthropic/claude-opus-5.5' });
+    expect(roleDefaults(models.opencode.filter((model) => model.billing === 'key'))).toMatchObject({ writing: 'openrouter/anthropic/claude-opus-5.5' });
+    expect(Object.values(roleDefaults(models.opencode)).some((id) => id.startsWith('openrouter/'))).toBe(false);
   });
 });

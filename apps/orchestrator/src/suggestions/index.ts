@@ -490,6 +490,8 @@ export function createSuggestionService(
           by: 'you',
           summary: suggestion.title,
           request: suggestion.why || null,
+          agentId: suggestion.route?.agentId ?? null,
+          modelLabel: suggestion.route?.modelLabel ?? null,
         });
         const accepted: StoredSuggestion = { ...suggestion, state: 'accepted', changeId: change?.id ?? null, error: null, updatedAt: now() };
         removeBuild(dataDir, accepted);

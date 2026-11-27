@@ -33,6 +33,8 @@ export interface ImportSessionOptions {
   agentId: AgentId;
   detection: Detection;
   model: string | null;
+  /** M6b: the model's name, for the top bar's activity. */
+  modelLabel?: string | null;
   /** An empty folder the agent runs in. */
   cwd: string;
   /** The folder the summary was read from. */
@@ -145,7 +147,7 @@ export async function runImportSession(options: ImportSessionOptions): Promise<E
       mcpServers: [access.launch],
     });
     const live = session;
-    working = context.activity.start({ kind: 'import', agentId, pipelineId: null, label: `Import · ${options.label}` });
+    working = context.activity.start({ kind: 'import', agentId, pipelineId: null, label: `Import · ${options.label}`, modelLabel: options.modelLabel ?? null });
     let exited!: () => void;
     const exit = new Promise<void>((resolve) => (exited = resolve));
     const usage: Usage = { inputTokens: null, outputTokens: null, costUsd: null, durationMs: 0 };

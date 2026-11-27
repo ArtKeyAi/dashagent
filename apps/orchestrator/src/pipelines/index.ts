@@ -12,6 +12,7 @@ import { effectiveFor, pinSafety, safetyState } from './safety';
 import { missingSetup, readSetup, saveSetup, setupState } from './setup';
 import { pipelineSource, type SourceRecord } from './source';
 import { copyPipelineFolder, folderSlug, openPipelineStore, shortId, type PipelineEntry } from './store';
+import { stepRouting } from '../routing/work';
 
 /** Pipelines and their runs (M3 task 4), with their onboarding setup (M4). */
 
@@ -69,6 +70,8 @@ function stepInfo(pipeline: Pipeline, step: DeclaredStep): StepInfo {
     locks: step.locks,
     script: step.script?.ref ?? null,
     ...offFlag(step),
+    // M6b: the kind of work (declared or inferred) and the model hint, for the editor's model picker.
+    ...(step.script ? {} : stepRouting(pipeline, step)),
   };
 }
 

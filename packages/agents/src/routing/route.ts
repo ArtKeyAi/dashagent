@@ -11,7 +11,7 @@ import type {
   Tiers,
   UsageWindow,
 } from '@dashagent/types';
-import { billingOf, pickHinted, pickModel, priced, strengthOf } from './pick';
+import { billingOf, keysAllowed, pickHinted, pickModel, priced, strengthOf } from './pick';
 import { ROLE_TARGET, ROLE_WORDS } from './roles';
 import { clampStrength, type Strength } from './strength';
 import { AGENT_NAMES, NUDGE_PERCENT, exhausted, usedPercent, windowKind, windowWords, windowsFor, type UsageByAgent } from './usage';
@@ -109,8 +109,10 @@ const blocked = (pool: Pool, agentId: AgentId, model: ModelInfo) => windowsFor(p
 /**
  * An agent's models that work may run on (never a pay-per-token model with no known price, which nothing could hold
  * under a cap):
- * - `own`: the agent the user chose (the pipeline's or the default): every model, pay-per-token included; the pick
- *   still prefers free and plan models when they fit equally;
+ * - `own`: the agent the user chose (the pipeline's or the default): its free and plan models; its pay-per-token ones
+ *   too when paid fallback is on and under its cap, or when it has no free or plan model at all (Codex on an API key).
+ *   A mixed agent (OpenCode with OpenRouter beside Copilot) never uses its keys with paid fallback off, even when a
+ *   key model would fit better. The pick still prefers free and plan models when they fit equally;
  * - `moving`: an agent the work moves onto (a Move, a fallback, another agent): free and plan models, and
  *   pay-per-token ones only when paid fallback is on and under its cap and nothing else is left;
  * - a billing kind: only those (the fallback's stages).
@@ -120,7 +122,7 @@ function modelsOf(pool: Pool, agent: RouteAgent, which: Billing | 'own' | 'movin
   const usable = agent.models.filter(
     (model) => priced(model) && (!auto || auto.has(model.id)) && (!windows || !blocked(pool, agent.id, model)),
   );
-  if (which === 'own') return usable;
+  if (which === 'own') return keysAllowed(agent.models, pool.paidOk) ? usable : usable.filter((model) => billingOf(model) !== 'key');
   if (which !== 'moving') return usable.filter((model) => billingOf(model) === which);
   const unpaid = usable.filter((model) => billingOf(model) !== 'key');
   return unpaid.length || !pool.paidOk ? unpaid : usable;

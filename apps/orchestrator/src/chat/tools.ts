@@ -23,6 +23,7 @@ import { contractTools, inputSchema, type BridgeTool, type ToolEntry } from '../
 import { NOT_YOUR_WORDS } from '../learning';
 import { SKIP_ONLY_YOU } from '../runs';
 import { ONLY_YOU_SCHEDULE } from '../schedules';
+import { modelTools } from './models-tools';
 import { suggestionTools } from './suggestion-tools';
 import { timeText } from '../usage/text';
 
@@ -604,5 +605,5 @@ export function chatTools(hooks: ChatToolHooks): BridgeTool[] {
       return KEY_REPLY;
     },
   };
-  return [...generated, keysSet, rulesAdd, ...suggestionTools(hooks)];
+  return [...generated, keysSet, rulesAdd, ...suggestionTools(hooks), ...modelTools(hooks)];
 }

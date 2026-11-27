@@ -13,13 +13,14 @@ import {
   type Pipeline,
   type RunRecord,
 } from '@dashagent/pipeline';
-import type { AgentId, CostEstimate, RunInfo } from '@dashagent/types';
+import { DEFAULT_WORKFLOW, type CostEstimate, type RouteInfo, type RunInfo, type RunStep } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import type { ChangedFile, Checkpoints } from '../pipelines/checkpoints';
 import type { PipelineEntry } from '../pipelines/store';
+import { stepWork } from '../routing/work';
+import type { RoutedResult } from './files';
 import type { History } from './history';
 import { checkpointsOf, type Live } from './kit';
-import { stepWork } from './step';
 
 /** The latest messages a run shows (M5b), each cut to a length a card can show; the whole log stays on disk. */
 const MESSAGES_SHOWN = 200;
@@ -50,15 +51,42 @@ export function createRunView({
     }
   }
 
-  /** An agent step's expected usage; `steps` is the workflow's (the top-level steps by default). A script step has none. */
-  function estimateFor(pipeline: Pipeline | null, pipelineId: string, stepId: string, agentId: AgentId | null, steps = pipeline?.steps): CostEstimate {
+  /**
+   * An agent step's expected usage on the agent and model it would route to now (M6b); `steps` is the workflow's (the
+   * top-level steps by default). A script step has none.
+   */
+  async function estimateFor(pipeline: Pipeline | null, pipelineId: string, stepId: string, workflow: string, steps = pipeline?.steps): Promise<CostEstimate> {
     const none: CostEstimate = { basis: 'none', runs: 0, costUsd: null, tokens: null, durationMs: null };
     const step = steps?.find((item) => item.id === stepId && !item.script);
     const agent = pipeline?.agents.find((item) => item.name === step?.agent);
-    if (!pipeline || !step || !agent || !agentId) return none;
-    const model = context.routing.on(agentId, stepWork(pipelineId, step)).model;
+    if (!pipeline || !step || !agent) return none;
+    let settings: PipelineEntry['settings'] | null = null;
+    try {
+      settings = entry(pipelineId).settings;
+    } catch {
+      return none;
+    }
+    const work = stepWork({ pipeline, pipelineId, agentId: settings.agentId, mode: settings.mode, step, workflow });
+    const route = await context.routing.pick(work).catch(() => null);
+    if (!route) return none;
+    const { agentId, model } = route;
     const version = stepVersion({ pipeline, step, agent, agentId, model });
     return estimateStep(history.samples(), { pipelineId, stepId, stepVersion: version, agentId, model });
+  }
+
+  /**
+   * Where each step runs (M6b `RunStep.route`): a finished step's saved route, a running one's live route, null for a
+   * script. A step that hasn't started has none yet.
+   */
+  function withRoutes(record: RunRecord, steps: RunStep[], state: Live | null, isScript: (stepId: string) => boolean): RunStep[] {
+    const done = history.resultsOf(record);
+    return steps.map((step) => {
+      if (isScript(step.id)) return { ...step, route: null };
+      const saved = (done.get(step.id) as RoutedResult | undefined)?.route ?? undefined;
+      const active = step.status === 'running' || step.status === 'waiting';
+      const route: RouteInfo | undefined = active ? (state?.routes.get(step.id) ?? saved) : saved;
+      return route ? { ...step, route } : step;
+    });
   }
 
   /** Files the run changed: from its commit, or from the folder while it has none yet. */
@@ -117,6 +145,8 @@ export function createRunView({
     const workflowSteps = pipeline?.workflows.find((workflow) => workflow.id === record.workflow)?.steps ?? pipeline?.steps;
     const changed = item ? await changedFiles(record, checkpointsOf(context.dataDir, item)) : [];
     const folder = item?.folder ?? null;
+    const isScript = (stepId: string) =>
+      record.kind === 'script' || (record.runner === 'steps' && !!workflowSteps?.find((step) => step.id === stepId)?.script);
 
     return {
       id: record.id,
@@ -130,13 +160,15 @@ export function createRunView({
       inputs: record.inputs,
       startedAt: record.startedAt,
       endedAt: record.endedAt,
-      steps: runSteps(record, done, view, title),
-      gates: record.gates.map((gate) => ({
-        ...gate,
-        byDashboard: gate.byDashboard ?? false,
-        decidedBy: gate.decidedBy === 'schedule' ? null : (gate.decidedBy ?? null),
-        estimate: estimateFor(pipeline, record.pipelineId, gate.stepId, record.agentId, workflowSteps),
-      })),
+      steps: withRoutes(record, runSteps(record, done, view, title), state, isScript),
+      gates: await Promise.all(
+        record.gates.map(async (gate) => ({
+          ...gate,
+          byDashboard: gate.byDashboard ?? false,
+          decidedBy: gate.decidedBy === 'schedule' ? null : (gate.decidedBy ?? null),
+          estimate: await estimateFor(pipeline, record.pipelineId, gate.stepId, record.workflow ?? DEFAULT_WORKFLOW, workflowSteps),
+        })),
+      ),
       requests: view?.requests ?? [],
       usage: sumUsage(done.values()),
       outputs: runOutputs(declared, changed, (path) => folder !== null && existsSync(join(folder, path))),

@@ -2,8 +2,24 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AgentId, CompanyBasics, KeyInfo, KeyName, McpServer, Tiers } from '@dashagent/types';
+import { AgentId, CompanyBasics, KeyInfo, KeyName, McpServer, ModelPick, Role, RouteMove, Tiers } from '@dashagent/types';
 import { z } from 'zod';
+
+/** M6b: smart model choosing's own settings. Every field is optional, so a `settings.json` from before M6b loads. */
+export const RoutingSettings = z.object({
+  /** Your global pick per role (Settings → Models). Absent: Automatic. */
+  picks: z.partialRecord(Role, ModelPick).optional(),
+  /** Pay-per-token providers as a fallback: off until you switch them on, up to a monthly cap. */
+  paid: z.object({ on: z.boolean(), capUsd: z.number().min(0).max(10000) }).optional(),
+  /** Moves you accepted at 80%: movable work leaves `from` for `to` until the window resets. */
+  moves: z.array(RouteMove).optional(),
+  /** 80% suggestions answered "Not now", by nudge id (`<agentId>:<window>:<resetsAt>`). */
+  dismissed: z.array(z.string()).optional(),
+});
+export type RoutingSettings = z.infer<typeof RoutingSettings>;
+
+/** Paid fallback until you set it: off, with a $5 cap ready for when you switch it on. */
+export const DEFAULT_PAID = { on: false, capUsd: 5 } as const;
 
 /** Everything the app remembers between runs, except key values (those live only in the keychain). */
 export const Settings = z.object({
@@ -16,6 +32,7 @@ export const Settings = z.object({
   keys: z.array(KeyInfo),
   company: CompanyBasics,
   mcpServers: z.array(McpServer),
+  routing: RoutingSettings.optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 

@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { RunRecord, StepResult, type UsageSample } from '@dashagent/pipeline';
-import { RunMessage } from '@dashagent/types';
+import { RouteInfo, RunMessage } from '@dashagent/types';
 import type { z } from 'zod';
 
 /**
@@ -9,6 +9,10 @@ import type { z } from 'zod';
  * `steps/<stepId>.json` per finished step. Files are read back through their schemas; a damaged
  * one is reported in the log and skipped.
  */
+
+/** M6b: a step's result with where it ran and why (the agent, the model, the reason), shown as `RunStep.route`. */
+export const RoutedResult = StepResult.extend({ route: RouteInfo.nullable().optional() });
+export type RoutedResult = z.infer<typeof RoutedResult>;
 
 export const runDir = (dataDir: string, pipelineId: string, runId: string) => join(dataDir, 'runs', pipelineId, runId);
 const resultFile = (dataDir: string, pipelineId: string, runId: string, stepId: string) =>
@@ -58,13 +62,13 @@ export function readResults(dataDir: string, pipelineId: string, runId: string):
   const results = new Map<string, StepResult>();
   if (!existsSync(dir)) return results;
   for (const name of readdirSync(dir).filter((item) => item.endsWith('.json'))) {
-    const result = readJson(join(dir, name), StepResult);
+    const result = readJson(join(dir, name), RoutedResult);
     if (result && `${result.stepId}.json` === name) results.set(result.stepId, result);
   }
   return results;
 }
 
-export function saveResult(dataDir: string, pipelineId: string, runId: string, result: StepResult): void {
+export function saveResult(dataDir: string, pipelineId: string, runId: string, result: RoutedResult): void {
   writeJsonAtomic(resultFile(dataDir, pipelineId, runId, result.stepId), result);
 }
 

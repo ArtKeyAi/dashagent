@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadPipeline, safetyChanges, scheduleTargetHash, type SafetySettings } from '@dashagent/pipeline';
-import type { ChangeAuthor, ChangeKind, PipelineChange, PipelineProblem, SafetyChange, Schedule } from '@dashagent/types';
+import type { AgentId, ChangeAuthor, ChangeKind, PipelineChange, PipelineProblem, SafetyChange, Schedule } from '@dashagent/types';
 import { CHANGE_KINDS, recordChange, type ChangeDeps } from '../../changes';
 import { jobFile } from '../../dashboards/edits';
 import { fileBytes, stagePipeline, writeFiles } from '../../dashboards/edits/staging';
@@ -121,6 +121,9 @@ export interface ChangeFields {
   by: ChangeAuthor;
   summary: string;
   request?: string | null;
+  /** M6b: the agent and model that made it, when one did (an accepted suggestion). */
+  agentId?: AgentId | null;
+  modelLabel?: string | null;
 }
 
 /**
@@ -148,7 +151,16 @@ export async function applyWrites(deps: ChangeDeps, pipelineId: string, folder: 
   return recordChange(
     deps,
     pipelineId,
-    { kind: fields.kind, by: fields.by, summary: fields.summary, request: fields.request ?? null, commit, files: files.map(({ path, change }) => ({ path, change })) },
+    {
+      kind: fields.kind,
+      by: fields.by,
+      summary: fields.summary,
+      request: fields.request ?? null,
+      commit,
+      files: files.map(({ path, change }) => ({ path, change })),
+      agentId: fields.agentId ?? null,
+      modelLabel: fields.modelLabel ?? null,
+    },
     checkpoints,
   );
 }

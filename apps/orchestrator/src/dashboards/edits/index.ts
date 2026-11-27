@@ -518,6 +518,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       commit,
       agentId: job.agentId,
       tier: job.tier,
+      modelLabel: job.route?.modelLabel ?? null,
       usage: job.usage,
       files: changes,
     });

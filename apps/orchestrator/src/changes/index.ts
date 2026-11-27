@@ -51,6 +51,8 @@ export const ChangeRecord = z.object({
   at: z.number(),
   agentId: AgentId.nullable(),
   tier: Tier.nullable(),
+  /** M6b: the model's name, for changes an agent made. Absent in older records. */
+  modelLabel: z.string().nullable().optional(),
   usage: Usage.nullable(),
   /** The change's commit in the checkpoint history. */
   commit: z.string(),
@@ -70,9 +72,10 @@ export interface NewChange {
   request: string | null;
   commit: string;
   files?: ChangedPath[];
-  /** The agent, tier and usage of the job that made it, when one did. */
+  /** The agent, tier, model and usage of the job that made it, when one did. */
   agentId?: AgentId | null;
   tier?: Tier | null;
+  modelLabel?: string | null;
   usage?: Usage | null;
 }
 
@@ -140,6 +143,7 @@ export function recordChange(deps: ChangeDeps, pipelineId: string, change: NewCh
       at: now(),
       agentId: change.agentId ?? null,
       tier: change.tier ?? null,
+      ...(change.modelLabel ? { modelLabel: change.modelLabel } : {}),
       usage: change.usage ?? null,
       commit: change.commit,
       undone: false,

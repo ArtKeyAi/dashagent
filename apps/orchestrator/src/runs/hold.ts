@@ -26,41 +26,47 @@ const agentName = (kit: RunKit, agentId: AgentId) => {
 };
 
 /** Saves the hold on the record, then ends the live loop: every part of the run sees it as stopped, and `drive` leaves the record as it is. */
-function enterHold(kit: RunKit, record: RunRecord, state: Live, until: number | null, reason: string): void {
-  record.held = { until, agentId: record.agentId, reason };
+function enterHold(kit: RunKit, record: RunRecord, state: Live, agentId: AgentId, until: number | null, reason: string): void {
+  record.held = { until, agentId, reason };
   record.status = 'running';
   state.held = true;
   kit.changed(record, true);
   state.abort.abort();
 }
 
-/** Holds a scheduled run while the agent's latest reading has a used-up window. True when it held. */
-export function holdIfLimited(kit: RunKit, record: RunRecord, state: Live): boolean {
+/**
+ * Holds a scheduled run while the agent its next session runs on has a used-up window. True when it held. M6b: routing
+ * moves movable work off a used-up agent first, so this holds only pinned or unmovable work, or work with nowhere to go.
+ */
+export function holdIfLimited(kit: RunKit, record: RunRecord, state: Live, agentId: AgentId = record.agentId): boolean {
   if (!guarded(record) || state.abort.signal.aborted) return false;
-  const hold = usageHold(kit.context.registry.limits.get(record.agentId), kit.now());
+  const hold = usageHold(kit.context.registry.limits.get(agentId), kit.now());
   if (!hold) return false;
-  enterHold(kit, record, state, hold.until, usedUpReason(agentName(kit, record.agentId), hold.windows));
+  enterHold(kit, record, state, agentId, hold.until, usedUpReason(agentName(kit, agentId), hold.windows));
   return true;
 }
 
-/** At a scheduled run's start (or continuation): the reading, refreshed when older than 5 minutes, then the check. */
-export async function holdAtStart(kit: RunKit, record: RunRecord, state: Live): Promise<boolean> {
+/**
+ * At a scheduled run's start (or continuation): the reading, refreshed when older than 5 minutes, then the check. M6b:
+ * on the agent the run's next session routes to (an orchestrator or a coordinator keeps the run's agent).
+ */
+export async function holdAtStart(kit: RunKit, record: RunRecord, state: Live, agentId: AgentId = record.agentId): Promise<boolean> {
   if (!guarded(record)) return false;
-  const reading = await kit.context.registry.limits.fresh(record.agentId).catch(() => null);
-  console.log(`[orchestrator] Scheduled run ${record.number} of ${record.pipelineId} starts under ${agentName(kit, record.agentId)}: ${readingText(reading)}.`);
-  return holdIfLimited(kit, record, state);
+  const reading = await kit.context.registry.limits.fresh(agentId).catch(() => null);
+  console.log(`[orchestrator] Scheduled run ${record.number} of ${record.pipelineId} starts under ${agentName(kit, agentId)}: ${readingText(reading)}.`);
+  return holdIfLimited(kit, record, state, agentId);
 }
 
 /**
  * After a turn that failed with the agent's usage limit: a scheduled run holds until the reset (the turn runs again
  * when it continues); a run you started fails, with the reset time in its message. Returns the error to keep.
  */
-export function afterLimit(kit: RunKit, record: RunRecord, state: Live, error: string | null): string | null {
+export function afterLimit(kit: RunKit, record: RunRecord, state: Live, error: string | null, agentId: AgentId = record.agentId): string | null {
   const limit = parseUsageLimit(error);
   if (!limit) return error;
-  const name = agentName(kit, record.agentId);
+  const name = agentName(kit, agentId);
   if (guarded(record) && !state.abort.signal.aborted) {
-    enterHold(kit, record, state, limit.resetsAt !== null && limit.resetsAt > kit.now() ? limit.resetsAt : null, `${name}'s usage limit is reached.`);
+    enterHold(kit, record, state, agentId, limit.resetsAt !== null && limit.resetsAt > kit.now() ? limit.resetsAt : null, `${name}'s usage limit is reached.`);
   }
   return limitMessage(name, limit, kit.now());
 }

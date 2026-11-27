@@ -1,9 +1,10 @@
 import { join } from 'node:path';
 import { ONE_STEP_ID, parseResultLine, readAppFiles, taskPrompt, type Pipeline, type RunRecord, type StepResult } from '@dashagent/pipeline';
-import type { Usage } from '@dashagent/types';
+import type { AgentId, RouteInfo, Usage } from '@dashagent/types';
 import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import type { Work } from '../routing';
+import { taskWork } from '../routing/work';
 import { oneStepVersion, removeResult, runDir, saveResult } from './files';
 import { detectionOf, type Live, type RunKit } from './kit';
 import type { RunOutcome } from './loop';
@@ -36,10 +37,10 @@ function saveStep(
   kit: RunKit,
   record: RunRecord,
   { stepId, startedAt }: Begun,
-  result: { ok: boolean; summary: string | null; error: string | null; usage: Omit<Usage, 'durationMs'>; model: string | null },
+  result: { ok: boolean; summary: string | null; error: string | null; usage: Omit<Usage, 'durationMs'>; model: string | null; agentId?: AgentId; route: RouteInfo | null },
 ): void {
   const endedAt = kit.now();
-  const step: StepResult = {
+  const step: StepResult & { route: RouteInfo | null } = {
     version: 1,
     stepId,
     agent: stepId,
@@ -48,14 +49,21 @@ function saveStep(
     error: result.error,
     outputs: [],
     usage: { ...result.usage, durationMs: endedAt - startedAt },
-    agentId: record.agentId,
+    agentId: result.agentId ?? record.agentId,
     model: result.model,
     stepVersion: oneStepVersion(record.kind === 'script' ? 'script' : 'task'),
     startedAt,
     endedAt,
+    route: result.route,
   };
   saveResult(kit.dataDir, record.pipelineId, record.id, step);
   kit.history.resultsOf(record).set(stepId, step);
+}
+
+/** What a one-step task run asks of routing. */
+export function taskRunWork(record: RunRecord, item: PipelineEntry, pipeline: Pipeline): Work {
+  const task = record.task;
+  return taskWork({ pipeline, pipelineId: record.pipelineId, agentId: item.settings.agentId, mode: record.mode, title: task?.title ?? '', instruction: task?.prompt ?? '', tier: task?.tier ?? null });
 }
 
 export async function driveTask(kit: RunKit, record: RunRecord, state: Live, pipeline: Pipeline, item: PipelineEntry): Promise<RunOutcome> {
@@ -63,9 +71,9 @@ export async function driveTask(kit: RunKit, record: RunRecord, state: Live, pip
   if (!task) throw new Error('This task run has no task.');
   if (state.abort.signal.aborted) return 'stopped';
   const { registry, routing } = kit.context;
-  const work: Work = { kind: 'task', tier: task.tier, pipelineId: record.pipelineId, wanted: item.settings.agentId, wantedBy: 'pipeline' };
-  const route = routing.on(record.agentId, work);
-  // Checked before the task clears its last result.
+  // M6b: a task routes at its own fresh session, like a step (checked before it clears its last result).
+  const work = taskRunWork(record, item, pipeline);
+  const route = await routing.pick(work);
   await detectionOf(registry, route.agentId);
   const begun = begin(kit, record, state, ONE_STEP_ID.task);
   try {
@@ -86,6 +94,7 @@ export async function driveTask(kit: RunKit, record: RunRecord, state: Live, pip
       prompt: taskPrompt({ pipeline, task, setup: setup.values, appFiles: readAppFiles(item.folder), inputs: record.inputs, row, otherRuns: otherRunsOf(kit, record, pipeline) }),
       label: `${pipeline.name} · ${task.title}`,
       kind: 'step',
+      retry: true,
     });
     if (state.abort.signal.aborted) return 'stopped';
     const error = turnError(turn);
@@ -94,7 +103,9 @@ export async function driveTask(kit: RunKit, record: RunRecord, state: Live, pip
       summary: parseResultLine(turn.text)?.summary || null,
       error,
       usage: turn.usage,
-      model: route.model ?? turn.reportedModel,
+      agentId: turn.route.agentId,
+      model: turn.route.model ?? turn.reportedModel,
+      route: turn.route,
     });
     return { ok: error === null, error };
   } finally {
@@ -121,7 +132,7 @@ export async function driveScript(kit: RunKit, record: RunRecord, state: Live, p
       return 'rejected';
     }
     const ok = call.status === 'ok';
-    saveStep(kit, record, begun, { ok, summary: call.summary, error: call.error, usage: none, model: null });
+    saveStep(kit, record, begun, { ok, summary: call.summary, error: call.error, usage: none, model: null, route: null });
     return { ok, error: call.error };
   } finally {
     state.active.delete(begun.stepId);

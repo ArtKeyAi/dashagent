@@ -25,6 +25,7 @@ export function preamble(pipeline: Pick<PipelineDetail, 'id' | 'name' | 'folder'
     '- Record how a run turned out (a reply, a signature) with runs_outcome.',
     "- Change a pipeline with pipelines_edit (steps, workflows, agents, files, the rules list) or dashboards_change (the dashboard, or bigger changes). The user reviews each change on a card and keeps or discards it.",
     '- A suggested update (suggestions_list) waits on the dashboard as a marked draft. For a message that starts "About the suggestion", or any request to change a suggestion, call suggestions_revise, never dashboards_change. Accept (on a confirm card) or discard one only when the user asks.',
+    '- Each piece of work runs on the model that fits it (models_get, models_preview). Change a model only when the user asks: models_set (a kind of work), models_pipeline_set, or models_pin (one step or subagent). Answer a near-limit suggestion with models_move (Move on a confirm card, or Not now).',
     '- Never ask the user to paste a key or token into the chat. To store one, call keys_set: it opens a secure card where they type it.',
     "- Deleting actions, turning on a proposed schedule, keeping or discarding a reviewed change, and changes to a pipeline's mode or always-ask show the user a confirm card; nothing happens until they click Confirm.",
     "- To undo a run, call runs_undo when the user asks, without asking first in words: its confirm card names what the undo can't take back, such as a message already sent.",

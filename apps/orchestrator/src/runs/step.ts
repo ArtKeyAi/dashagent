@@ -20,6 +20,7 @@ import type { AgentEvent, RouteInfo } from '@dashagent/types';
 import { allowBridgeTools, isBridgeTool, type BridgeTool } from '../bridge';
 import { scrub } from '../dashboards/secrets';
 import type { Work } from '../routing';
+import { stepWork } from '../routing/work';
 import { pipelineLaunch } from '../pipelines/launch';
 import { effectiveFor } from '../pipelines/safety';
 import { readSetup, type SetupFile } from '../pipelines/setup';
@@ -37,6 +38,8 @@ import { watchWrites } from './writes';
 /** One step (its gate, its locks, a fresh agent and its result file), and one turn of a fresh agent. */
 
 export interface Turn {
+  /** M6b: where the turn ran: the route `routing.session` handed it (the fallback's, after a retry). */
+  route: RouteInfo;
   text: string;
   reportedModel: string | null;
   usage: { inputTokens: number | null; outputTokens: number | null; costUsd: number | null };
@@ -164,11 +167,10 @@ export async function runStep(
     if (signal.aborted) return 'stopped';
     const agentFile = pipeline.agents.find((agent) => agent.name === step.agent);
     if (!agentFile) throw new Error(`There is no agents/${step.agent}.md.`);
-    const work: Work = { ...stepWork(record.pipelineId, step, !!subagent), wanted: item.settings.agentId, wantedBy: 'pipeline' };
-    const route = kit.context.routing.on(record.agentId, work);
-    const { agentId, model } = route;
-    // Checked before the step clears its last result.
-    await detectionOf(registry, agentId);
+    // M6b: each step picks its agent and model at its own fresh session (checked before it clears its last result).
+    const work = runWork(record, item, pipeline, step, !!subagent);
+    const route = await kit.context.routing.pick(work);
+    await detectionOf(registry, route.agentId);
 
     // A rerun starts clean: a killed step leaves no result, so "first missing" stays exact.
     removeResult(dataDir, record.pipelineId, record.id, step.id);
@@ -196,6 +198,7 @@ export async function runStep(
       cleared: cleared(record, pass),
       tools,
       noSubagents: record.runner === 'coordinator',
+      retry: true,
       prompt:
         subagent?.prompt ??
         stepPrompt({
@@ -225,7 +228,8 @@ export async function runStep(
     const missing = step.outputs.filter((path) => !existsSync(join(item.folder, path)));
     const error =
       turnError(turn) ?? (missing.length > 0 ? `Missing ${missing.length === 1 ? 'output' : 'outputs'}: ${missing.join(', ')}.` : null);
-    const result: StepResult = {
+    const { agentId, model } = turn.route;
+    const result: StepResult & { route: RouteInfo } = {
       version: 1,
       stepId: step.id,
       agent: step.agent,
@@ -240,6 +244,7 @@ export async function runStep(
       stepVersion: stepVersion({ pipeline, step, agent: agentFile, agentId, model }),
       startedAt,
       endedAt,
+      route: turn.route,
     };
     saveResult(dataDir, record.pipelineId, record.id, result);
     history.resultsOf(record).set(step.id, result);
@@ -252,9 +257,9 @@ export async function runStep(
   }
 }
 
-/** What a step (or a subagent's turn) asks of routing. Estimates (`view.ts`) ask the same, so they match what runs. */
-export function stepWork(pipelineId: string, step: PipelineStep, subagent = false): Work {
-  return { kind: subagent ? 'subagent' : 'step', tier: step.tier, pipelineId };
+/** What a step (or a subagent's turn) of this run asks of routing. Estimates and `models.preview` ask the same. */
+export function runWork(record: RunRecord, item: PipelineEntry, pipeline: Pipeline, step: PipelineStep, subagent = false): Work {
+  return stepWork({ pipeline, pipelineId: record.pipelineId, agentId: item.settings.agentId, mode: record.mode, step, workflow: record.workflow ?? null, subagent });
 }
 
 interface SessionOptions {
@@ -277,9 +282,14 @@ interface SessionOptions {
   tools?: BridgeTool[];
   /** The agent's own subagent tools off (orchestrator and subagent sessions). */
   noSubagents?: boolean;
+  /** M6b: a turn that fails on the agent's usage limit runs once more on the fallback (steps, subagent turns, tasks). */
+  retry?: boolean;
 }
 
-const newTurn = (): Turn => ({ text: '', reportedModel: null, usage: { inputTokens: null, outputTokens: null, costUsd: null }, turnEnd: null, failure: null });
+const newTurn = (route: RouteInfo): Turn => ({ route, text: '', reportedModel: null, usage: { inputTokens: null, outputTokens: null, costUsd: null }, turnEnd: null, failure: null });
+
+/** Why a turn failed, as the agent said it (a usage limit keeps its `[usage_limit]` marker here). */
+const failureOf = (turn: Turn) => (turn.turnEnd?.status === 'failed' ? turn.turnEnd.error : turn.failure);
 
 /**
  * One turn of a fresh agent: streams its events (scrubbed of stored key values), turns its requests into the run's,
@@ -288,9 +298,13 @@ const newTurn = (): Turn => ({ text: '', reportedModel: null, usage: { inputToke
  */
 export async function runSession(kit: RunKit, options: SessionOptions): Promise<Turn> {
   const { record, state } = options;
-  // M6: a scheduled run holds before any agent turn while a plan window is used up (callers see the run stopped).
-  if (holdIfLimited(kit, record, state)) return { ...newTurn(), failure: record.held?.reason ?? 'The run is held.' };
-  return kit.context.routing.session(options.work, options.route, (route) => runTurn(kit, options, route));
+  // M6: a scheduled run holds before any agent turn while a plan window of its agent is used up (callers see the run stopped).
+  if (holdIfLimited(kit, record, state, options.route.agentId)) return { ...newTurn(options.route), failure: record.held?.reason ?? 'The run is held.' };
+  const turn = await kit.context.routing.session(options.work, options.route, (route) => runTurn(kit, options, route), options.retry ? failureOf : undefined);
+  // M6: the agent's usage limit (after any retry on the fallback) holds a scheduled run (this turn runs again after the
+  // reset) and words a run you started's error.
+  if (turn.turnEnd?.status === 'failed') turn.turnEnd = { ...turn.turnEnd, error: afterLimit(kit, record, state, turn.turnEnd.error, turn.route.agentId) };
+  return turn;
 }
 
 /** The turn itself, on the route it was given: everything that depends on the agent reads it from `route`. */
@@ -299,8 +313,10 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
   const { agentId, model } = route;
   const { context } = kit;
   const { signal } = state.abort;
-  const turn = newTurn();
+  const turn = newTurn(route);
   const detection = await detectionOf(context.registry, agentId);
+  state.routes.set(stepId, route);
+  kit.emitRun(record);
 
   const cwd = realpathSync.native(item.folder);
   const effective = await effectiveFor(kit.dataDir, record.pipelineId, pipeline);
@@ -335,7 +351,7 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
     access?.close();
     throw error;
   }
-  const working = context.activity.start({ kind, agentId, pipelineId: record.pipelineId, label });
+  const working = context.activity.start({ kind, agentId, pipelineId: record.pipelineId, label, modelLabel: route.modelLabel });
   const closeOnStop = () => void session.close().catch(() => {});
   signal.addEventListener('abort', closeOnStop, { once: true });
   let exited!: () => void;
@@ -390,10 +406,6 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
       case 'turnEnd':
         turn.turnEnd = event;
         break;
-      case 'limits':
-        // M6: the usage guard's readings come mostly from here, free, every turn.
-        context.registry.limits.note(agentId, event.usage);
-        break;
       case 'exit':
         exited();
         break;
@@ -416,9 +428,7 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
     working();
     state.requests = state.requests.filter((entry) => entry.session !== session);
   }
-  // What is saved, shown or passed on from here keeps no stored key value.
+  // What is saved, shown or passed on from here keeps no stored key value. (The registry notes its plan readings.)
   turn.text = scrub(turn.text, secrets);
-  // M6: the agent's usage limit holds a scheduled run (this turn runs again after the reset) and words a run you started's error.
-  if (turn.turnEnd?.status === 'failed') turn.turnEnd = { ...turn.turnEnd, error: afterLimit(kit, record, state, turn.turnEnd.error) };
   return turn;
 }

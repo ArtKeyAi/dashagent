@@ -1,18 +1,18 @@
 import { coordinatorPrompt, firstMissing, loadPipeline, readAppFiles, type GateRecord, type Pipeline, type PipelineStep, type RunRecord } from '@dashagent/pipeline';
 import { DEFAULT_WORKFLOW } from '@dashagent/types';
 import type { Checkpoints } from '../pipelines/checkpoints';
-import type { Work } from '../routing';
+import { coordinatorWork } from '../routing/work';
 import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import { coordinatorTools } from './coordinator';
 import { preApprove, waitForGate } from './gates';
-import { holdAtStart, holdIfLimited } from './hold';
+import { guarded, holdAtStart, holdIfLimited } from './hold';
 import { checkpointsOf, detectionOf, newLive, ORCHESTRATOR_ID, problemText, settleCalls, type Live, type RunKit } from './kit';
-import { driveScript, driveTask } from './one-step';
+import { driveScript, driveTask, taskRunWork } from './one-step';
 import { driveOrchestrator, orchestratorSpec, saveOrchestratorUsage } from './orchestrator';
 import { otherRunsOf } from './others';
 import { runScriptTool } from './script-call';
-import { runSession, runStep, turnError } from './step';
+import { runSession, runStep, runWork, turnError } from './step';
 
 /**
  * The run loop. A steps workflow runs its steps in order (agent and script steps); a free workflow or a task with
@@ -52,10 +52,19 @@ async function drive(kit: RunKit, record: RunRecord, state: Live, prepare?: (che
   if (named && !workflow) return kit.finish(record, 'failed', `The workflow "${named}" isn't in the pipeline any more.`);
   const orchestrated = orchestratorSpec(record, workflow);
 
-  // M6: a scheduled run that will use its agent holds at its start while a plan window is used up.
+  // M6: a scheduled run that will use its agent holds at its start while a plan window is used up. M6b: a steps run's
+  // agent (and a one-step task's) is routed at each session, so it holds on the agent its next session routes to, on
+  // a fresh reading of the preferred agent; each later session checks its own routed agent.
   const steps = workflow?.steps ?? (record.runner === 'steps' ? pipeline.steps : null);
   const usesAgent = record.kind !== 'script' && (orchestrated !== null || record.kind === 'task' || steps === null || steps.some((step) => !step.script));
-  if (usesAgent && (await holdAtStart(kit, record, state))) return;
+  if (usesAgent && guarded(record) && !orchestrated && (record.kind === 'task' || (record.kind === 'pipeline' && steps !== null))) {
+    const { registry, routing } = kit.context;
+    await registry.limits.fresh(item.settings.agentId ?? registry.defaultAgent() ?? record.agentId).catch(() => null);
+    const next = steps?.find((step) => !step.script && !kit.history.resultsOf(record).get(step.id)?.ok);
+    const work = record.kind === 'task' ? taskRunWork(record, item, pipeline) : next ? runWork(record, item, pipeline, next) : null;
+    const agentId = work ? ((await routing.pick(work).catch(() => null))?.agentId ?? record.agentId) : record.agentId;
+    if (await holdAtStart(kit, record, state, agentId)) return;
+  } else if (usesAgent && (await holdAtStart(kit, record, state))) return;
 
   // A task or a script is a run of its own; the pipeline's steps never run in it.
   const outcome = orchestrated
@@ -93,8 +102,12 @@ async function driveSteps(kit: RunKit, record: RunRecord, state: Live, pipeline:
     if (index === -1) return { ok: true, error: null };
     const step = steps.find((candidate) => candidate.id === record.plan[index]?.id);
     if (!step) throw new Error(`Step ${record.plan[index]?.id} isn't in the pipeline any more.`);
-    // M6: before its gate and locks, so a held run neither asks you nor holds a lock.
-    if (!step.script && holdIfLimited(kit, record, state)) return 'stopped';
+    // M6: before its gate and locks, so a held run neither asks you nor holds a lock. M6b: on the agent the step routes
+    // to, which is a used-up one only for a pinned step or one with nowhere else to go.
+    if (!step.script && guarded(record)) {
+      const route = await kit.context.routing.pick(runWork(record, item, pipeline, step)).catch(() => null);
+      if (holdIfLimited(kit, record, state, route?.agentId ?? record.agentId)) return 'stopped';
+    }
     const outcome = await runStep(kit, { record, state, pipeline, item, step, position: { index: index + 1, total: record.plan.length } });
     if (outcome === 'stopped' || outcome === 'rejected') return outcome;
     if (!outcome.result.ok) return { ok: false, error: outcome.result.error };
@@ -105,7 +118,6 @@ async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, pip
   const { signal } = state.abort;
   const { registry, routing } = kit.context;
   await detectionOf(registry, record.agentId);
-  const lead = pipeline.agents.find((agent) => agent.name === pipeline.coordinator);
   const context = { record, state, pipeline, item };
   const tools = [
     ...coordinatorTools({
@@ -141,7 +153,8 @@ async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, pip
   ];
 
   const setup = readSetup(kit.dataDir, record.pipelineId);
-  const work: Work = { kind: 'coordinator', tier: lead?.tier ?? 'standard', pipelineId: record.pipelineId, wanted: item.settings.agentId, wantedBy: 'pipeline' };
+  // A coordinator keeps the run's agent; the steps it starts route one by one.
+  const work = coordinatorWork({ pipeline, pipelineId: record.pipelineId, agentId: item.settings.agentId, mode: record.mode });
   const route = routing.on(record.agentId, work);
   const startedAt = kit.now();
   const turn = await runSession(kit, {
@@ -174,7 +187,7 @@ async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, pip
   });
   // The coordinator may have stopped waiting on a step; the run ends when its steps and calls do.
   await settleCalls(state);
-  saveOrchestratorUsage(kit, record, turn, startedAt, route.model);
+  saveOrchestratorUsage(kit, record, turn, startedAt);
   if (signal.aborted) return 'stopped';
   return { ok: turnError(turn) === null, error: turnError(turn) };
 }

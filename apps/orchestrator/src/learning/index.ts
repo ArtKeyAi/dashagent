@@ -251,21 +251,30 @@ export function createLearningService(context: ServiceContext, { now = Date.now 
       let spent: Usage | null = null;
       let submission: RulesSubmission;
       try {
-        submission = await context.routing.session(routed, route, async (used) =>
-          runRulesSession({
-            context,
-            pipelineId,
-            label: `${detail.name} · ${job.kind === 'rule' ? 'learning a rule' : 'tidying the rules'}`,
-            agentId: used.agentId,
-            detection: await detectionOf(registry, used.agentId),
-            model: used.model,
-            cwd: dir,
-            prompt: promptFor(job, detail, current.rules),
-            check: (given) => checkSubmission(job.kind, current.rules, given),
-            signal,
-            timeoutMs: TIMEOUT_MS[job.kind],
-            onUsage: (latest) => (spent = latest),
-          }),
+        submission = await context.routing.session(
+          routed,
+          route,
+          async (used) => {
+            // M6b: the route the session runs on (a fallback's after a usage limit), for the job and its change.
+            route = job.route = used;
+            return runRulesSession({
+              context,
+              pipelineId,
+              label: `${detail.name} · ${job.kind === 'rule' ? 'learning a rule' : 'tidying the rules'}`,
+              agentId: used.agentId,
+              detection: await detectionOf(registry, used.agentId),
+              model: used.model,
+              modelLabel: used.modelLabel,
+              cwd: dir,
+              prompt: promptFor(job, detail, current.rules),
+              check: (given) => checkSubmission(job.kind, current.rules, given),
+              signal,
+              timeoutMs: TIMEOUT_MS[job.kind],
+              onUsage: (latest) => (spent = latest),
+            });
+          },
+          // A rules session ends in a thrown error, never a failed result.
+          () => null,
         );
       } finally {
         usage = addUsage(usage, spent);
@@ -300,7 +309,7 @@ export function createLearningService(context: ServiceContext, { now = Date.now 
       const change = await recordChange(
         { dataDir, emit: context.emit, now },
         pipelineId,
-        { kind: job.kind, by: 'learned', summary, request: job.text, commit, agentId: route.agentId, tier, usage },
+        { kind: job.kind, by: 'learned', summary, request: job.text, commit, agentId: route.agentId, tier, modelLabel: route.modelLabel, usage },
         checkpoints,
       );
       Object.assign(job, { change: job.kind === 'rule' ? submission.change : 'merged', summary, changeId: change.id });

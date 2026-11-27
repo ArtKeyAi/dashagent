@@ -25,6 +25,8 @@ function options(overrides: Partial<ServiceOptions> = {}): ServiceOptions {
     keychain: { get: async () => null, set: async () => {}, delete: async () => {} },
     launchTerminal: async (script) => ({ started: false, command: script, error: 'test' }),
     adapters: () => [],
+    // No data folder here: the start-up pass over old dashboards would write its marker into ./unused.
+    retireOnStart: false,
     ...overrides,
   };
 }

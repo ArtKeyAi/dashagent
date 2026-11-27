@@ -240,7 +240,8 @@ export function createScheduleService(context: ServiceContext, now: () => number
           { pipelineId: current.pipelineId, workflow: current.target.workflow, inputs: current.target.inputs, ...(current.target.record ? { record: current.target.record } : {}), ...(skipApproval ? { skipApproval } : {}) },
           { by: 'schedule', scheduleId: current.id, fromDashboard: current.createdBy !== 'you' },
         );
-        const reading = readingText(context.registry.limits.get(run.agentId));
+        // M6b: a run that held at once names the agent it holds on (a step's routed agent), else its first agent.
+        const reading = readingText(context.registry.limits.get(run.held?.agentId ?? run.agentId));
         updateSchedule(dataDir, current, (item) => withEvent({ ...item, lastRunId: run.id, problem: null }, event('fired', { runId: run.id, reason: `Started under ${reading}.` })));
       } catch (error) {
         const reason = (error as Error).message;

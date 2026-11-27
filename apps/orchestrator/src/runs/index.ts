@@ -9,7 +9,9 @@ import {
   runFlags,
   scriptOf,
   type Pipeline,
+  type PipelineStep,
   type RunRecord,
+  type Workflow,
 } from '@dashagent/pipeline';
 import { DEFAULT_WORKFLOW, type AgentId, type FeedbackVerdict, type InputValues, type RecordLink, type RequestAnswer, type RunInfo, type StepEstimate, type Tier } from '@dashagent/types';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
@@ -19,7 +21,8 @@ import { noteAppWrite } from '../pipelines/edit/app-writes';
 import { missingSetup, readSetup } from '../pipelines/setup';
 import { shortId, type PipelineEntry } from '../pipelines/store';
 import type { Records } from '../records';
-import type { WorkKind } from '../routing';
+import type { Work } from '../routing';
+import { coordinatorWork, orchestratorWork, stepWork, taskWork } from '../routing/work';
 import { saveRun } from './files';
 import { createHistory } from './history';
 import { checkpointsOf, problemText, runIsActive, type Live, type RunKit } from './kit';
@@ -124,11 +127,32 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     finish,
   };
 
-  /** The run's agent: the pipeline's, else the default. Each session's model is routed when it starts. */
-  async function runAgent(item: PipelineEntry, kind: WorkKind, tier: Tier = 'standard'): Promise<AgentId> {
-    const route = await context.routing.pick({ kind, tier, pipelineId: item.id, wanted: item.settings.agentId, wantedBy: 'pipeline' });
-    return route.agentId;
+  /**
+   * The run's agent (M6b): where its first agent session would run now. A steps run's steps each route at their own
+   * session, so this is its first agent step's; an orchestrator or coordinator keeps it for the whole run.
+   */
+  async function runAgent(work: Work): Promise<AgentId> {
+    return (await context.routing.pick(work)).agentId;
   }
+
+  /** A steps run's first agent step, as routing sees it; a run of scripts only still names an agent (it needs none signed in). */
+  function firstStepWork(item: PipelineEntry, pipeline: Pipeline, steps: PipelineStep[], workflow: string): Work {
+    const first = steps.find((step) => !step.script);
+    const base = { pipeline, pipelineId: item.id, agentId: item.settings.agentId, mode: item.settings.mode };
+    return first ? stepWork({ ...base, step: first, workflow }) : { kind: 'step', tier: null, pipelineId: item.id, wanted: item.settings.agentId, wantedBy: 'pipeline' };
+  }
+
+  const freeWork = (item: PipelineEntry, pipeline: Pipeline, workflow: Workflow) =>
+    orchestratorWork({
+      pipeline,
+      pipelineId: item.id,
+      agentId: item.settings.agentId,
+      mode: item.settings.mode,
+      workflow,
+      title: workflow.title,
+      instruction: workflow.instructions ?? '',
+      tier: workflow.tier,
+    });
 
   /** M6: a scheduled run starts on a fresh usage reading (one older than 5 minutes is read again), which its schedule logs. */
   async function freshForSchedule(agentId: AgentId, origin: CallOrigin | undefined): Promise<void> {
@@ -231,7 +255,8 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       await waitForLearning(item.id);
       const checked = checkInputs(pipeline.inputs, params.inputs);
       if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
-      const agentId = await runAgent(item, runner === 'steps' ? 'step' : 'coordinator');
+      const base = { pipeline, pipelineId: item.id, agentId: item.settings.agentId, mode: item.settings.mode };
+      const agentId = await runAgent(runner === 'steps' ? firstStepWork(item, pipeline, pipeline.steps, DEFAULT_WORKFLOW) : coordinatorWork(base));
       await freshForSchedule(agentId, origin);
       const plan = runner === 'steps' ? pipeline.steps.map((step) => ({ id: step.id, agent: step.agent })) : [];
       const record = begin(item, { kind: 'pipeline', runner, agentId, inputs: checked.values, plan, workflow: DEFAULT_WORKFLOW, record: link, preApproved }, origin);
@@ -242,7 +267,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     if (workflow.kind === 'steps' && workflow.steps.length === 0) throw new Error(`Every step of ${workflow.title} is turned off. Turn one on to run it.`);
     await waitForLearning(item.id);
     const free = workflow.kind === 'free';
-    const agentId = await runAgent(item, free ? 'orchestrator' : 'step');
+    const agentId = await runAgent(free ? freeWork(item, pipeline, workflow) : firstStepWork(item, pipeline, workflow.steps, workflow.id));
     await freshForSchedule(agentId, origin);
     const record = begin(
       item,
@@ -289,7 +314,8 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       if (!pipeline.agents.some((file) => file.name === agent)) throw new Error(`There is no agents/${agent}.md.`);
     }
     await waitForLearning(item.id);
-    const agentId = await runAgent(item, agents ? 'orchestrator' : 'task', params.tier ?? 'standard');
+    const base = { pipeline, pipelineId: item.id, agentId: item.settings.agentId, mode: item.settings.mode, title: params.title.trim(), instruction: params.prompt, tier: params.tier ?? null };
+    const agentId = await runAgent(agents ? orchestratorWork({ ...base, workflow: null }) : taskWork(base));
     const maxTurns = params.maxTurns ?? DEFAULT_MAX_TURNS;
     const record = begin(
       item,
@@ -510,11 +536,14 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       if (found.kind === 'free') return [];
       steps = found.steps;
     }
-    const agentId = item.settings.agentId ?? registry.defaultAgent();
-    return steps.map((step) =>
-      step.script
-        ? { stepId: step.id, estimate: view.estimateFor(null, pipelineId, step.id, null), price: gateFor(pipeline, { kind: 'script', ref: step.script.ref })?.cost ?? null }
-        : { stepId: step.id, estimate: view.estimateFor(pipeline, pipelineId, step.id, agentId, steps), price: step.gate?.cost ?? null },
+    // M6b: each step's estimate is for the agent and model it would route to now.
+    const flow = workflow ?? DEFAULT_WORKFLOW;
+    return Promise.all(
+      steps.map(async (step) =>
+        step.script
+          ? { stepId: step.id, estimate: await view.estimateFor(null, pipelineId, step.id, flow), price: gateFor(pipeline, { kind: 'script', ref: step.script.ref })?.cost ?? null }
+          : { stepId: step.id, estimate: await view.estimateFor(pipeline, pipelineId, step.id, flow, steps), price: step.gate?.cost ?? null },
+      ),
     );
   }
 

@@ -1,6 +1,6 @@
 import type { AgentSession, Detection } from '@dashagent/agents';
 import type { RunRecord } from '@dashagent/pipeline';
-import type { AgentId, PipelineProblem, RequestAnswer, RunRequest } from '@dashagent/types';
+import type { AgentId, PipelineProblem, RequestAnswer, RouteInfo, RunRequest } from '@dashagent/types';
 import type { Registry } from '../agents/registry';
 import type { ServiceContext } from '../context';
 import type { SecretsCache } from '../dashboards/secrets';
@@ -48,6 +48,8 @@ export interface Live {
   done: Promise<void>;
   /** Files its agents reported editing, relative to the folder: the other runs' notes name them (best-effort). */
   touched: Set<string>;
+  /** M6b: where each step's session runs (or ran) in this run, by step id, for `RunStep.route` while it works. */
+  routes: Map<string, RouteInfo>;
 }
 
 /** Keeps a bridge call in the run's `calls` until it settles; returns it. */
@@ -75,6 +77,7 @@ export function newLive(): Live {
     held: false,
     done: Promise.resolve(),
     touched: new Set(),
+    routes: new Map(),
   };
 }
 
