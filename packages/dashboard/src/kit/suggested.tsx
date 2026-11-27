@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useDraft } from '../react/hooks';
 
 /**
@@ -10,16 +10,24 @@ import { useDraft } from '../react/hooks';
  */
 export function Suggested({ note, children }: { note?: string; children: ReactNode }) {
   const draft = useDraft();
+  const ref = useRef<HTMLDivElement>(null);
+  // A part at the very top of the frame (a whole page, wrapped) has no room above it: its label sits just inside the
+  // outline instead, or the frame would clip it.
+  const [atTop, setAtTop] = useState(false);
+  useLayoutEffect(() => {
+    if (draft && ref.current) setAtTop(ref.current.getBoundingClientRect().top < 24);
+  }, [draft]);
   if (!draft) return <>{children}</>;
   const label = note ? `Suggested: ${note}` : 'Suggested';
   return (
-    <div role="group" aria-label={label} className="relative min-w-0">
-      {/* Outside the part's box (8px), so the mark adds no space and moves nothing. */}
-      <div aria-hidden className="suggested-mark pointer-events-none absolute -inset-2 z-10 rounded-md border border-dashed border-border-strong">
+    <div ref={ref} role="group" aria-label={label} className="relative min-w-0">
+      {/* The outline is drawn 8px outside the part's box (kit.css), so the mark adds no space, moves nothing and never
+          makes the page scroll sideways. */}
+      <div aria-hidden className="suggested-mark pointer-events-none absolute inset-0 z-10 rounded-md">
         <span
           title={note}
           // The label takes the pointer (the mark doesn't), so a cut note shows whole on hover.
-          className="pointer-events-auto absolute top-0 left-3 flex max-w-[calc(100%-24px)] -translate-y-1/2 items-center gap-1.5 rounded-xs bg-bg px-1.5 text-caption whitespace-nowrap text-fg-secondary"
+          className={`pointer-events-auto absolute left-3 flex max-w-[calc(100%-24px)] items-center gap-1.5 rounded-xs bg-bg px-1.5 text-caption whitespace-nowrap text-fg-secondary ${atTop ? 'top-1' : '-top-2 -translate-y-1/2'}`}
         >
           <span className="shrink-0">Suggested</span>
           {note && <span className="max-w-80 min-w-0 truncate text-fg-tertiary">· {note}</span>}

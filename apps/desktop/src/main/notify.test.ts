@@ -72,4 +72,17 @@ describe('notifications', () => {
     notifier.update([item('1')], true);
     expect(toasts.shown[0]!.closed).toBe(true);
   });
+
+  it("a done-check instance records its toasts and never creates a real one (M6b: Electron would write a Start-menu shortcut)", () => {
+    toasts.shown.length = 0;
+    const recorded: Array<{ title: string; body: string }> = [];
+    const notifier = createNotifier({ isWindowActive: () => false, open: vi.fn(), record: (toast) => recorded.push(toast) });
+
+    notifier.update([item('1')], true);
+    notifier.showTrayNotice();
+    notifier.update([], true);
+    notifier.closeAll();
+    expect(toasts.shown).toEqual([]);
+    expect(recorded.map((toast) => toast.title)).toEqual(['Waiting for your approval', 'Dashagent keeps running in the tray']);
+  });
 });

@@ -32,6 +32,8 @@ const usd = (value: number) =>
 /** "Free", "Plan" (calls cost quota, not money), "$2 / $10 per M tokens", or null when the catalog doesn't say. */
 export function priceText(model: ModelInfo): string | null {
   if (model.free) return 'Free';
+  // A plan's price is notional (its calls cost quota, M6b decision 13), so it must never read as pay-per-token.
+  if (model.billing === 'plan') return 'Plan';
   if (model.price) return `${usd(model.price.inputPerM)} / ${usd(model.price.outputPerM)} per M tokens`;
   if (model.price === null) return 'Plan';
   return null;

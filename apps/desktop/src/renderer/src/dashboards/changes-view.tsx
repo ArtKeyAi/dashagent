@@ -176,7 +176,9 @@ function ChangeRow({
       </p>
       {change.request && (
         <p dir="auto" className="mt-1 line-clamp-2 text-caption text-fg-secondary [overflow-wrap:anywhere]" title={change.request}>
-          You asked: {change.request}
+          {/* A suggestion's request is its drafting agent's why, not something you asked. */}
+          {change.kind === 'suggestion' ? 'Why: ' : 'You asked: '}
+          {change.request}
         </p>
       )}
       {change.files.length > 0 && (

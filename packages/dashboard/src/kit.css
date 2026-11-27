@@ -94,6 +94,9 @@
  * it marks, it doesn't move) and sits outside the part's box, so marking adds no space and moves nothing.
  */
 .suggested-mark {
+  /* An outline, not a border on a box that sticks out: outlines add no scrollable overflow. */
+  outline: 1px dashed var(--color-border-strong);
+  outline-offset: 8px;
   transition: opacity 240ms var(--ease-out);
 }
 @starting-style {

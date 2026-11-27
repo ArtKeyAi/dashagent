@@ -399,8 +399,17 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
         await registry.list();
         const waiting = nudges(live()).filter((nudge) => nudge.agentId === agentId);
         const name = nameOf(agentId);
-        if (waiting.length === 0) throw new Error(`${name} isn't near a limit now, so there's nothing to move.`);
         const at = now();
+        // Stop on an active Move (Settings → Models): a moved agent has no nudge, so "not now" ends its Move. Its
+        // windows' nudges are answered too, so work comes back without being asked again until they reset.
+        if (!accept && waiting.length === 0 && live().moves.some((move) => move.from === agentId)) {
+          await update((routing) => ({ ...routing, moves: (routing.moves ?? []).filter((move) => move.from !== agentId) }));
+          const again = nudges(live()).filter((nudge) => nudge.agentId === agentId).map((nudge) => nudge.id);
+          if (again.length) await update((routing) => ({ ...routing, dismissed: [...new Set([...(routing.dismissed ?? []), ...again])] }));
+          changed();
+          return state();
+        }
+        if (waiting.length === 0) throw new Error(`${name} isn't near a limit now, so there's nothing to move.`);
         if (accept) {
           const to = waiting.find((nudge) => nudge.to)?.to;
           if (!to) throw new Error(`No other signed-in agent can take ${name}'s work now.`);

@@ -203,6 +203,11 @@ describe('routing in runs (M6b)', () => {
       { agentId: 'claude', model: 'haiku', reason: 'your pick for this step' },
     ]);
     expect(done.agentId).toBe('codex');
+
+    // Stop (Settings → Models): a moved agent has no nudge, yet its Move ends, and the window stays quiet until it resets.
+    const stopped = await call<ModelsState>('models.move', { agentId: 'claude', accept: false });
+    expect(stopped.moves).toEqual([]);
+    expect(stopped.nudges).toEqual([]);
     await service.closeAll();
   }, 60_000);
 

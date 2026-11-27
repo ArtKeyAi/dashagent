@@ -2,6 +2,23 @@ import type { AttentionItem, AttentionKind, PipelineId } from '@dashagent/types'
 import { Notification } from 'electron';
 import { notificationTitle } from './identity';
 
+/** What a toast needs from Electron's `Notification`. */
+type Toast = Pick<Notification, 'on' | 'show' | 'close'>;
+
+/**
+ * A done-check instance's stand-in for a toast (M6b): it writes what it would show and never reaches Windows. Creating a
+ * real notification under an id no Start-menu shortcut carries makes Electron write one, which once replaced the
+ * installed app's shortcut with the test build's. A click can't happen, so a recorded toast never opens anything.
+ */
+function recordedToast(options: { title: string; body: string }, record: (toast: { title: string; body: string }) => void): Toast {
+  const toast = {
+    on: () => toast,
+    show: () => record(options),
+    close: () => {},
+  };
+  return toast as unknown as Toast;
+}
+
 const titles: Record<AttentionKind, string> = {
   gate: 'Waiting for your approval',
   request: 'A step needs your answer',
@@ -15,17 +32,24 @@ const titles: Record<AttentionKind, string> = {
  * OS notifications for what waits for you: one per item, and only while the window is closed, hidden or unfocused.
  * Every id is remembered once seen, so an item that arrived while you were looking never notifies later.
  */
-export function createNotifier(options: { isWindowActive: () => boolean; open: (pipelineId?: PipelineId) => void }) {
+export function createNotifier(options: {
+  isWindowActive: () => boolean;
+  open: (pipelineId?: PipelineId) => void;
+  /** A done-check instance: record each toast instead of showing it (see `recordedToast`). */
+  record?: (toast: { title: string; body: string }) => void;
+}) {
+  const supported = () => (options.record ? true : Notification.isSupported());
+  const toastOf = (toast: { title: string; body: string }): Toast => (options.record ? recordedToast(toast, options.record) : new Notification(toast));
   const seen = new Set<string>();
-  let notice: Notification | null = null;
+  let notice: Toast | null = null;
   /**
    * Kept until clicked or resolved: a collected Notification loses its click handler. Windows can report `close` while
    * the toast stays in the notification center, so `close` isn't taken as a dismissal.
    */
-  const shown = new Map<string, Notification>();
+  const shown = new Map<string, Toast>();
 
   function show(item: AttentionItem): void {
-    const notification = new Notification({ title: notificationTitle(titles[item.kind]), body: `${item.pipelineName} · ${item.title}` });
+    const notification = toastOf({ title: notificationTitle(titles[item.kind]), body: `${item.pipelineName} · ${item.title}` });
     notification.on('click', () => {
       shown.delete(item.id);
       options.open(item.pipelineId);
@@ -47,13 +71,13 @@ export function createNotifier(options: { isWindowActive: () => boolean; open: (
       const fresh = items.filter((item) => !seen.has(item.id));
       seen.clear();
       for (const id of ids) seen.add(id);
-      if (!notify || fresh.length === 0 || options.isWindowActive() || !Notification.isSupported()) return;
+      if (!notify || fresh.length === 0 || options.isWindowActive() || !supported()) return;
       for (const item of fresh) show(item);
     },
     /** The one-time notice on the first close. Clicking it opens the window again. */
     showTrayNotice(): void {
-      if (!Notification.isSupported()) return;
-      notice = new Notification({
+      if (!supported()) return;
+      notice = toastOf({
         title: notificationTitle('Dashagent keeps running in the tray'),
         body: 'Your schedules still run. To quit, use Quit Dashagent in the tray menu.',
       });

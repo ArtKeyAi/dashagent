@@ -1,4 +1,4 @@
-import type { AgentId, AgentInfo, EditJob, PipelineDetail, Tier } from '@dashagent/types';
+import type { AgentId, AgentInfo, EditJob, PipelineDetail, PipelineSettings, Tier } from '@dashagent/types';
 import { ChevronDown, LayoutDashboard } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import {
@@ -113,7 +113,7 @@ export function CreatePipeline({ pipeline, job }: { pipeline: PipelineDetail; jo
           <LayoutDashboard strokeWidth={1.75} aria-hidden />
           {failed || stopped ? 'Try again' : 'Create pipeline'}
         </LoadingButton>
-        <CreateOptions choice={choice} onChoice={setChoice} agents={agents} pipelineAgent={pipeline.settings.agentId} disabled={broken || starting} />
+        <CreateOptions choice={choice} onChoice={setChoice} agents={agents} pipelineAgent={pipeline.settings.agentId} pipelineModels={pipeline.settings.models} disabled={broken || starting} />
       </div>
       {(failed || stopped) && (
         <button type="button" className="mt-2 text-caption text-fg-tertiary underline underline-offset-2" onClick={() => setDismissed(create!.id)}>
@@ -215,6 +215,7 @@ export function CreateOptions({
   onChoice,
   agents,
   pipelineAgent,
+  pipelineModels,
   disabled,
   trigger,
   footer,
@@ -224,6 +225,8 @@ export function CreateOptions({
   agents: AgentInfo[] | null;
   /** The agent the pipeline's settings name (null: the app's default): what the job runs on when none is picked. */
   pipelineAgent: AgentId | null;
+  /** The pipeline's own model picks: one for UI code (or all work) pins the job. */
+  pipelineModels?: PipelineSettings['models'];
   disabled?: boolean;
   /** Replaces the default "Agent · model" button. */
   trigger?: ReactNode;
@@ -240,6 +243,17 @@ export function CreateOptions({
   // Create and dashboard changes are UI code (M6b): Automatic names its pick when it runs on this agent.
   const auto = models?.roles.find((row) => row.role === 'code')?.auto ?? null;
   const autoHere = auto && agentId && (auto.movedFrom ?? auto.agentId) === agentId ? auto : null;
+  // A pick of yours for UI code (this pipeline's, else Settings') pins Create and dashboard changes whatever Automatic
+  // would choose, so the chooser names it rather than the automatic model.
+  const ownPin = pipelineModels?.code ?? pipelineModels?.all ?? null;
+  const pin = ownPin ?? models?.roles.find((row) => row.role === 'code')?.pick ?? null;
+  const pinName = pin ? pickName(pin, agents) : null;
+  const autoLabel = pinName ? `Your pick (${pinName.model})` : autoHere ? `Automatic (${autoHere.modelLabel})` : 'Automatic';
+  const autoHint = pinName
+    ? `${pinName.model} on ${pinName.agent}: your pick for ${ownPin ? 'this pipeline' : 'UI code'}`
+    : autoHere
+      ? `${modelOn(autoHere)}: ${autoHere.reason}`
+      : 'The model this agent fits to UI code';
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -292,8 +306,8 @@ export function CreateOptions({
           onChange={(pick) => onChoice({ ...choice, model: pick?.model ?? null })}
           agents={agents}
           only={agentId}
-          autoLabel={autoHere ? `Automatic (${autoHere.modelLabel})` : 'Automatic'}
-          autoHint={autoHere ? `${modelOn(autoHere)}: ${autoHere.reason}` : 'The model this agent fits to UI code'}
+          autoLabel={autoLabel}
+          autoHint={autoHint}
           disabled={!agents || !agentId}
         />
         {footer && <div className="mt-4 flex justify-end">{footer(() => setOpen(false))}</div>}

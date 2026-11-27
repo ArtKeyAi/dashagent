@@ -845,6 +845,7 @@ function FellBackNotice({ pipeline, info, onDescribe }: { pipeline: PipelineDeta
           onChoice={setChoice}
           agents={agents}
           pipelineAgent={pipeline.settings.agentId}
+          pipelineModels={pipeline.settings.models}
           trigger={
             <Button size="sm">
               <RotateCw strokeWidth={1.75} aria-hidden />

@@ -1,5 +1,8 @@
 import type { EventOf, OrchestratorEvents, OrchestratorStatus, PipelineId } from '@dashagent/types';
-import { powerMonitor, powerSaveBlocker } from 'electron';
+import { appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { app, powerMonitor, powerSaveBlocker } from 'electron';
+import { isTestInstance } from './identity';
 import { createNotifier } from './notify';
 import type { Orchestrator } from './orchestrator';
 import { createAppTray, type AppTray, type TrayState } from './tray';
@@ -34,7 +37,17 @@ export function createBackground(deps: {
   quit: () => void;
 }) {
   const { request, showWindow } = deps;
-  const notifier = createNotifier({ isWindowActive: deps.isWindowActive, open: showWindow });
+  // A done-check instance never shows a real toast (M6b): it records each one in its data folder for the harness.
+  const record = isTestInstance()
+    ? (toast: { title: string; body: string }) => {
+        try {
+          appendFileSync(join(app.getPath('userData'), 'test-notifications.jsonl'), `${JSON.stringify({ ...toast, at: Date.now() })}\n`);
+        } catch (error) {
+          warn('Recording a test notification')(error);
+        }
+      }
+    : undefined;
+  const notifier = createNotifier({ isWindowActive: deps.isWindowActive, open: showWindow, ...(record ? { record } : {}) });
   let tray: AppTray | null = null;
   let trayState: TrayState = { waiting: [], schedulesPaused: null };
   /** Counts `attention.changed` events, so a list read at start that an event overtook is dropped. */
