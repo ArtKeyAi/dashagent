@@ -1,8 +1,9 @@
 import { mkdir } from 'node:fs/promises';
+import type { ModelInfo } from '@dashagent/types';
 import type { AdapterContext, AgentAdapter, Detection, Inspection } from '../adapter';
-import { runCommand } from '../process';
+import { runCommand, type CommandResult } from '../process';
 import { invokeScript } from '../terminal';
-import { agyDirs, agyPrintEnv, antigravityAgent, defaultTiers, findAgy, planOf } from './antigravity';
+import { agyDirs, agyPrintEnv, antigravityAgent, antigravityModels, defaultTiers, findAgy, planOf } from './antigravity';
 import { toModelInfo } from './models';
 import { startAcpSession } from './session';
 import { parseUsage, type UsageCheck } from './usage';
@@ -14,11 +15,17 @@ export function createAntigravityAdapter(context: AdapterContext): AgentAdapter 
   const dirs = agyDirs(context.dataDir);
   const agent = antigravityAgent(dirs);
 
+  // The last check's models: `/usage` names each group's models, and `readUsage` has no session to list them.
+  let knownModels: ModelInfo[] = [];
+
   /** A slash command in print mode: it reads usage without a model turn (checked by `num_turns`). */
-  async function usageCheck(file: string): Promise<UsageCheck> {
+  async function usageRun(file: string): Promise<CommandResult> {
     await mkdir(dirs.home, { recursive: true });
-    const result = await runCommand(file, ['-p', '/usage', '--output-format', 'json'], { cwd: dirs.home, env: agyPrintEnv(dirs), timeoutMs: 45_000 });
-    return parseUsage(result, Date.now());
+    return runCommand(file, ['-p', '/usage', '--output-format', 'json'], { cwd: dirs.home, env: agyPrintEnv(dirs), timeoutMs: 45_000 });
+  }
+
+  async function usageCheck(file: string): Promise<UsageCheck> {
+    return parseUsage(await usageRun(file), Date.now(), knownModels);
   }
 
   return {
@@ -36,7 +43,8 @@ export function createAntigravityAdapter(context: AdapterContext): AgentAdapter 
 
     async inspect(detection): Promise<Inspection> {
       if (!detection.path) throw new Error('Antigravity isn\'t installed.');
-      const check = await usageCheck(detection.path);
+      const result = await usageRun(detection.path);
+      const check = parseUsage(result, Date.now(), knownModels);
       if (check.problem) throw new Error(check.problem);
       if (check.auth.state !== 'signedIn') return { auth: check.auth, providers: [], usage: null, models: [] };
 
@@ -44,7 +52,10 @@ export function createAntigravityAdapter(context: AdapterContext): AgentAdapter 
       await mkdir(dirs.probe, { recursive: true });
       const session = await startAcpSession(detection.path, agent, { cwd: dirs.probe, mode: 'manual', model: null });
       try {
-        return { auth: { ...check.auth, plan: planOf(session.reply) }, providers: [], usage: check.usage, models: toModelInfo(session.reply) };
+        const models = antigravityModels(toModelInfo(session.reply));
+        if (models.length) knownModels = models;
+        const usage = parseUsage(result, Date.now(), models).usage;
+        return { auth: { ...check.auth, plan: planOf(session.reply) }, providers: [], usage, models };
       } finally {
         await session.close();
       }

@@ -55,9 +55,9 @@ export function createCodexAdapter(context: AdapterContext): AgentAdapter {
       );
       try {
         const listed = ModelListReply.parse(await server.rpc.request('model/list', { includeHidden: false, limit: 100 }));
-        const models = toModelInfo(listed.data);
-        if (launch.apiKey) return { auth: SIGNED_IN_WITH_KEY, providers: [], usage: null, models };
+        if (launch.apiKey) return { auth: SIGNED_IN_WITH_KEY, providers: [], usage: null, models: toModelInfo(listed.data, 'key') };
         const auth = authFromAccount(AccountReply.parse(await server.rpc.request('account/read', { refreshToken: false })));
+        const models = toModelInfo(listed.data, auth.method === 'chatgpt' ? 'plan' : auth.method === 'api key' ? 'key' : undefined);
         const usage =
           auth.method === 'chatgpt'
             ? await server.rpc.request('account/rateLimits/read', {}).then(

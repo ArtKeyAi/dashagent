@@ -37,7 +37,7 @@ describe('Claude Code account', () => {
   it('lists models from initialize, without the default alias, and picks opus, sonnet and haiku as tiers', () => {
     const models = toModelInfo(initModels(controlReplies().get('initialize')));
     expect(models.map((model) => model.id).slice(0, 4)).toEqual(['opus', 'fable', 'sonnet', 'haiku']);
-    expect(models.find((model) => model.id === 'haiku')).toEqual({ id: 'haiku', label: 'Haiku 5.5', description: 'Fastest for quick answers' });
+    expect(models.find((model) => model.id === 'haiku')).toMatchObject({ id: 'haiku', label: 'Haiku 5.5', description: 'Fastest for quick answers' });
     expect(models.some((model) => model.id === 'default')).toBe(false);
     expect(defaultTiers(models)).toEqual({ strong: 'opus', standard: 'sonnet', fast: 'haiku' });
     expect(defaultTiers([])).toBeNull();
@@ -46,8 +46,8 @@ describe('Claude Code account', () => {
   it('reads the five-hour and weekly windows from get_usage as percents with ISO reset times', () => {
     expect(usageFromGetUsage(controlReplies().get('get_usage'), 5)).toEqual({
       windows: [
-        { id: 'five_hour', label: '5-hour limit', usedPercent: 27, resetsAt: Date.parse('2026-11-25T06:59:59.970619+00:00') },
-        { id: 'seven_day', label: 'Weekly limit', usedPercent: 28, resetsAt: Date.parse('2026-11-29T12:59:59.970640+00:00') },
+        { id: 'five_hour', label: '5-hour limit', usedPercent: 27, resetsAt: Date.parse('2026-11-25T06:59:59.970619+00:00'), kind: 'fiveHour' },
+        { id: 'seven_day', label: 'Weekly limit', usedPercent: 28, resetsAt: Date.parse('2026-11-29T12:59:59.970640+00:00'), kind: 'weekly' },
       ],
       checkedAt: 5,
     });

@@ -13,7 +13,7 @@ describe('OpenCode catalog', () => {
   it('lists active providers and their tool-capable models as provider/model ids', () => {
     expect(providers).toEqual(['opencode', 'github-copilot', 'openrouter', 'opencode-go']);
     expect(defaultId).toBe('openrouter/upstage/solar-mini-4-5');
-    expect(models.find((model) => model.id === 'opencode-go/hy4-flash-free')).toEqual({
+    expect(models.find((model) => model.id === 'opencode-go/hy4-flash-free')).toMatchObject({
       id: 'opencode-go/hy4-flash-free',
       label: expect.stringContaining('(opencode-go)') as unknown as string,
       description: 'Free',

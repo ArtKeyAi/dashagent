@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import type { AgentAuth, ModelInfo, Tiers, UsageLimits, UsageWindow } from '@dashagent/types';
+import type { AgentAuth, ModelInfo, Tiers, UsageLimits, UsageWindow, UsageWindowKind } from '@dashagent/types';
+import { familyFromId } from '../routing/families';
+import { familyPrice } from '../routing/prices';
+import { tierStrengths } from '../routing/strength';
 import { RateLimitWindow } from './protocol';
 
 /** Sign-in, models and plan usage, read from `claude auth status` and the free control requests. */
@@ -45,25 +48,63 @@ export function initModels(response: Record<string, unknown> | undefined): InitM
   });
 }
 
-/** `default` is an alias of another listed model, so it isn't offered on its own. */
-export function toModelInfo(models: InitModel[]): ModelInfo[] {
-  return models
-    .filter((model) => model.value !== 'default')
-    .map((model) => ({ id: model.value, label: model.displayName ?? model.value, description: model.description ?? null }));
+/** How Claude Code's calls are paid for: a claude.ai subscription is a plan; anything else is unknown (counts as a key). */
+export function claudeBilling(auth: AgentAuth): 'plan' | undefined {
+  return auth.state === 'signedIn' && (auth.plan || auth.method === 'claude.ai') ? 'plan' : undefined;
+}
+
+/** `claude-opus`, `claude-sonnet`… from the model the alias resolves to, in the catalogs' family words. */
+function familyOf(model: InitModel): string {
+  const family = familyFromId(model.resolvedModel ?? model.value);
+  return family.startsWith('claude') ? family : `claude-${family}`;
+}
+
+/**
+ * `default` is an alias of another listed model, so it isn't offered on its own. Strength comes from the tier mapping
+ * (opus 3, sonnet 2, haiku 1; other families by their estimated price), and the price is the family table's estimate:
+ * on a plan, calls cost quota, not money.
+ */
+export function toModelInfo(models: InitModel[], billing?: 'plan'): ModelInfo[] {
+  const listed = models.filter((model) => model.value !== 'default');
+  const entries = listed.map((model) => {
+    const family = familyOf(model);
+    return { id: model.value, family, effort: null, price: familyPrice(family) };
+  });
+  const strengths = tierStrengths(entries, defaultTiers(entries));
+  return listed.map((model, index) => {
+    const entry = entries[index]!;
+    return {
+      id: model.value,
+      label: model.displayName ?? model.value,
+      description: model.description ?? null,
+      family: entry.family,
+      strength: strengths[index],
+      price: entry.price,
+      free: false,
+      ...(billing ? { billing } : {}),
+    };
+  });
 }
 
 const TIERS: Tiers = { strong: 'opus', standard: 'sonnet', fast: 'haiku' };
 
-export function defaultTiers(models: ModelInfo[]): Tiers | null {
+export function defaultTiers(models: Array<Pick<ModelInfo, 'id'>>): Tiers | null {
   const ids = new Set(models.map((model) => model.id));
   return Object.values(TIERS).every((id) => ids.has(id)) ? { ...TIERS } : null;
 }
 
 const WINDOWS: Record<string, string> = { five_hour: '5-hour limit', seven_day: 'Weekly limit' };
+const KINDS: Record<string, UsageWindowKind> = { five_hour: 'fiveHour', seven_day: 'weekly' };
 
 function window(id: string, usedPercent: number | undefined, resetsAt: number | null): UsageWindow | null {
   if (usedPercent === undefined || !Number.isFinite(usedPercent)) return null;
-  return { id, label: WINDOWS[id] ?? id, usedPercent: Math.min(100, Math.max(0, Math.round(usedPercent * 100) / 100)), resetsAt };
+  return {
+    id,
+    label: WINDOWS[id] ?? id,
+    usedPercent: Math.min(100, Math.max(0, Math.round(usedPercent * 100) / 100)),
+    resetsAt,
+    kind: KINDS[id] ?? 'other',
+  };
 }
 
 const GetUsageWindow = z.object({ utilization: z.number().nullish(), resets_at: z.string().nullish() });

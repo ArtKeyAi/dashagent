@@ -16,6 +16,7 @@ describe('/usage', () => {
       label: 'Gemini Models: 5-hour limit',
       usedPercent: 0.35,
       resetsAt: Date.parse('2026-11-25T10:31:01Z'),
+      kind: 'fiveHour',
     });
     // An unused window reports its reset at the epoch.
     expect(check.usage?.windows[2]).toMatchObject({ label: 'Claude and GPT models: Weekly limit', usedPercent: 0, resetsAt: null });

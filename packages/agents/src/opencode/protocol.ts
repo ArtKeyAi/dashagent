@@ -99,15 +99,21 @@ export function createSseParser() {
 export const SessionInfo = z.object({ data: z.object({ id: z.string(), model: ModelRef.optional() }) });
 export const AgentList = z.object({ data: z.array(z.object({ id: z.string(), permissions: z.array(Rule).default([]) })) });
 export const ProviderList = z.object({ data: z.array(z.object({ id: z.string(), name: z.string().optional() })) });
+/** One `GET /api/model` entry: only the fields the app reads (M6b spike §2). Prices are US dollars per million tokens. */
 export const CatalogModel = z.object({
   id: z.string(),
   modelID: z.string().optional(),
   providerID: z.string(),
   name: z.string().optional(),
+  family: z.string().nullish().catch(null),
   enabled: z.boolean().optional(),
   status: z.string().optional(),
   capabilities: z.object({ tools: z.boolean().optional() }).optional(),
+  /** `cost[0]` is the base price; later entries are context tiers (`tier: { type: "context", size }`). */
   cost: z.array(z.object({ input: z.number(), output: z.number() })).optional(),
+  limit: z.object({ context: z.number().nullish() }).nullish().catch(null),
+  /** Reasoning settings (`low`, `high`, `max`…); none for a model without reasoning. */
+  variants: z.array(z.object({ id: z.string() })).nullish().catch(null),
 });
 export type CatalogModel = z.infer<typeof CatalogModel>;
 export const ModelList = z.object({ data: z.array(z.unknown()) });

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AgentAuth, UsageLimits, UsageWindow } from '@dashagent/types';
+import type { AgentAuth, ModelInfo, UsageLimits, UsageWindow, UsageWindowKind } from '@dashagent/types';
 import type { CommandResult } from '../process';
 
 /** Sign-in and plan windows from `agy -p /usage --output-format json`, which answers without a model turn. */
@@ -11,7 +11,7 @@ const Bucket = z.object({
   remaining_fraction: z.number(),
   reset_time: z.string().nullish(),
 });
-const Group = z.object({ name: z.string(), buckets: z.array(z.unknown()) });
+const Group = z.object({ name: z.string(), description: z.string().nullish(), buckets: z.array(z.unknown()) });
 const Reply = z.object({
   status: z.string().nullish(),
   num_turns: z.number(),
@@ -29,8 +29,22 @@ export interface UsageCheck {
 }
 
 const WINDOW_LABELS: Record<string, string> = { '5h': '5-hour limit', weekly: 'Weekly limit' };
+const WINDOW_KINDS: Record<string, UsageWindowKind> = { '5h': 'fiveHour', weekly: 'weekly' };
 
-function toWindow(group: string, raw: unknown): UsageWindow | null {
+/**
+ * The ids of the models a group's windows limit. agy names them in the group's description ("Models within this group:
+ * Gemini 4 Neon, …, Gemini 3.8 Flash"), and a model's label is that name plus its thinking level ("Gemini 4 Neon
+ * (High)"). Undefined without the model list or the names: the window then limits the whole agent.
+ */
+export function groupModels(description: string | null | undefined, models: ModelInfo[]): string[] | undefined {
+  const listed = /models within this group:\s*(.+)$/i.exec(description ?? '')?.[1];
+  if (!listed || !models.length) return undefined;
+  const names = listed.split(',').map((name) => name.trim().replace(/\.$/, '')).filter(Boolean);
+  const ids = models.filter((model) => names.some((name) => model.label === name || model.label.startsWith(`${name} (`))).map((model) => model.id);
+  return ids.length ? ids : undefined;
+}
+
+function toWindow(group: string, raw: unknown, models: string[] | undefined): UsageWindow | null {
   const bucket = Bucket.safeParse(raw);
   if (!bucket.success) return null;
   const { id, name, window, remaining_fraction: remaining, reset_time: reset } = bucket.data;
@@ -41,10 +55,13 @@ function toWindow(group: string, raw: unknown): UsageWindow | null {
     usedPercent: Math.min(100, Math.max(0, Math.round((1 - remaining) * 10_000) / 100)),
     // agy reports an unused window with a reset at the epoch.
     resetsAt: Number.isNaN(resetsAt) || resetsAt <= 0 ? null : resetsAt,
+    kind: WINDOW_KINDS[window ?? ''] ?? 'other',
+    ...(models ? { models } : {}),
   };
 }
 
-export function parseUsage(result: Pick<CommandResult, 'code' | 'stdout' | 'stderr'>, now: number): UsageCheck {
+/** `models`: the agent's model list (from the last check), so each group's windows name the models they limit. */
+export function parseUsage(result: Pick<CommandResult, 'code' | 'stdout' | 'stderr'>, now: number, models: ModelInfo[] = []): UsageCheck {
   const unknown: AgentAuth = { state: 'unknown', method: null, plan: null };
   let json: unknown;
   try {
@@ -62,7 +79,9 @@ export function parseUsage(result: Pick<CommandResult, 'code' | 'stdout' | 'stde
   if (reply.data.command?.name !== 'usage') return { auth: unknown, usage: null, problem: null };
   const windows = reply.data.command.data.groups.flatMap((raw) => {
     const group = Group.safeParse(raw);
-    return group.success ? group.data.buckets.flatMap((bucket) => toWindow(group.data.name, bucket) ?? []) : [];
+    if (!group.success) return [];
+    const limits = groupModels(group.data.description, models);
+    return group.data.buckets.flatMap((bucket) => toWindow(group.data.name, bucket, limits) ?? []);
   });
   return {
     auth: { state: 'signedIn', method: null, plan: null },

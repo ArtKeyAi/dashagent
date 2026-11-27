@@ -7,3 +7,4 @@ export { createClaudeAdapter } from './claude';
 export { createCodexAdapter } from './codex';
 export { createOpenCodeAdapter } from './opencode';
 export { createAntigravityAdapter } from './acp';
+export * from './routing';

@@ -1,0 +1,131 @@
+import { Role, type ModelInfo, type Tiers } from '@dashagent/types';
+import { effortRank, familyFromId, nameKey, splitEffort, versionOf } from './families';
+import { modelPriceScore } from './prices';
+import { ROLE_TARGET } from './roles';
+import { clampStrength, type Strength } from './strength';
+
+/** A model's strength; unknown counts as the middle. */
+export const strengthOf = (model: ModelInfo): Strength => clampStrength(model.strength ?? 2);
+
+/** How a model is paid for; unknown counts as a pay-per-token key (the contract's rule). */
+export const billingOf = (model: ModelInfo): 'plan' | 'key' | 'free' => model.billing ?? 'key';
+
+/**
+ * A pay-per-token model with no known price (OpenRouter's routers) can't be held under a cap or estimated, so nothing
+ * picks it automatically; only a pin reaches it.
+ */
+export const priced = (model: ModelInfo): boolean => billingOf(model) !== 'key' || Number.isFinite(modelPriceScore(model));
+
+/** The tier that names each strength in an agent's mapping. */
+const TIER_OF: Record<Strength, keyof Tiers> = { 3: 'strong', 2: 'standard', 1: 'fast' };
+
+/** True when the agent's tier mapping (the adapter's, or the user's `agents.setTiers`) names this model for its strength. */
+const tierPick = (model: ModelInfo, tiers: Tiers | null | undefined) => !!tiers && tiers[TIER_OF[strengthOf(model)]] === model.id;
+
+/**
+ * The best of equally fitting models: free or plan before pay-per-token, then the one the agent's tier mapping names
+ * for that strength, then the cheapest (catalog price, else the family table; unknown last), then the lower effort,
+ * then catalog order.
+ */
+function bestOf(models: ModelInfo[], order: ModelInfo[], tiers?: Tiers | null): ModelInfo | null {
+  const rank = (model: ModelInfo) =>
+    [
+      billingOf(model) === 'key' ? 1 : 0,
+      tierPick(model, tiers) ? 0 : 1,
+      modelPriceScore(model),
+      effortRank(splitEffort(model.id).effort),
+      order.indexOf(model),
+    ] as const;
+  return (
+    [...models].sort((a, b) => {
+      const [x, y] = [rank(a), rank(b)];
+      return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || x[3] - y[3] || x[4] - y[4];
+    })[0] ?? null
+  );
+}
+
+/**
+ * The model for work aiming at `target`: the closest strength at or above it (else the strongest there is), then the
+ * best of those (`bestOf`: free or plan, the tier pick, the cheapest). `cap` is a ceiling on the model itself: with
+ * only a 1 and a 3 and `cap: 2`, it picks the 1.
+ */
+export function pickModel(models: ModelInfo[], target: Strength, cap?: Strength, tiers?: Tiers | null): ModelInfo | null {
+  if (!models.length) return null;
+  let pool = cap ? models.filter((model) => strengthOf(model) <= cap) : models;
+  if (!pool.length) {
+    const lowest = Math.min(...models.map(strengthOf));
+    pool = models.filter((model) => strengthOf(model) === lowest);
+  }
+  const reaching = pool.filter((model) => strengthOf(model) >= target);
+  const strength = reaching.length ? Math.min(...reaching.map(strengthOf)) : Math.max(...pool.map(strengthOf));
+  return bestOf(
+    pool.filter((model) => strengthOf(model) === strength),
+    models,
+    tiers,
+  );
+}
+
+/** The version a model shows: its id's, or its name's when the id is an alias (Claude Code's `sonnet`). */
+const versionText = (model: ModelInfo) => (/\d/.test(splitEffort(model.id).base) ? model.id.slice(model.id.lastIndexOf('/') + 1) : model.label);
+
+/**
+ * The models that are the hinted one: the same id (OpenCode's with any provider), else the same name
+ * (`claude-sonnet-5.5` = `claude-sonnet-5-5-high`), else the same family and version (`sonnet`, "Sonnet 5.5").
+ */
+export function hintMatches(models: ModelInfo[], hint: string): ModelInfo[] {
+  const exact = models.filter((model) => model.id === hint || model.id.endsWith(`/${hint}`));
+  if (exact.length) return exact;
+  const key = nameKey(hint);
+  const family = familyFromId(hint);
+  const version = versionOf(hint.slice(hint.lastIndexOf('/') + 1));
+  return models.filter(
+    (model) => nameKey(model.id) === key || (!!version && model.family === family && versionOf(versionText(model)) === version),
+  );
+}
+
+export interface HintedPick {
+  hint: string;
+  target: Strength;
+  floor: Strength;
+  cap?: Strength;
+  /** Every agent's models, to learn the hinted model's family and strength when this agent doesn't offer it. */
+  known: ModelInfo[];
+  tiers?: Tiers | null;
+}
+
+/**
+ * A `model:` hint on one agent's models: the hinted model when it's offered within the floor and cap (the one nearest
+ * the target if several efforts match), else the same family's model nearest the hinted strength. Null when the agent
+ * has nothing of that family: the caller picks as usual.
+ */
+export function pickHinted(models: ModelInfo[], { hint, target, floor, cap, known, tiers }: HintedPick): ModelInfo | null {
+  const fits = (model: ModelInfo) => strengthOf(model) >= floor && (!cap || strengthOf(model) <= cap);
+  const offered = hintMatches(models, hint).filter(fits);
+  if (offered.length) return pickModel(offered, target, cap, tiers);
+  const elsewhere = hintMatches(known, hint)[0];
+  const family = elsewhere?.family ?? familyFromId(hint);
+  const strength = elsewhere ? strengthOf(elsewhere) : target;
+  const same = models.filter((model) => model.family === family && fits(model));
+  if (!same.length) return null;
+  const nearest = Math.min(...same.map((model) => Math.abs(strengthOf(model) - strength)));
+  return bestOf(
+    same.filter((model) => Math.abs(strengthOf(model) - strength) === nearest),
+    models,
+    tiers,
+  );
+}
+
+/**
+ * The automatic model per role among one agent's models, or one OpenCode provider's (`provider`), by the same rules
+ * as routing on the agent you chose: free and plan models before pay-per-token ones when they fit equally, then the
+ * tier mapping's pick (`tiers`), then the cheapest.
+ */
+export function roleDefaults(models: ModelInfo[], provider?: string, tiers?: Tiers | null): Partial<Record<Role, string>> {
+  const pool = (provider ? models.filter((model) => model.id.startsWith(`${provider}/`)) : models).filter(priced);
+  const defaults: Partial<Record<Role, string>> = {};
+  for (const role of Role.options) {
+    const model = pickModel(pool, ROLE_TARGET[role], undefined, tiers);
+    if (model) defaults[role] = model.id;
+  }
+  return defaults;
+}

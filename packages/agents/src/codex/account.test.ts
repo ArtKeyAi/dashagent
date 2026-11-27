@@ -12,14 +12,14 @@ describe('Codex account, usage and models', () => {
 
   it('turns rate limits into plan windows', () => {
     const usage = usageFromRateLimits(RateLimitsReply.parse(resultOf('account', 'account/rateLimits/read')).rateLimits, 1);
-    expect(usage).toEqual({ windows: [{ id: 'primary', label: '30-day', usedPercent: 2, resetsAt: 1797815361000 }], checkedAt: 1 });
+    expect(usage).toEqual({ windows: [{ id: 'primary', label: '30-day', usedPercent: 2, resetsAt: 1797815361000, kind: 'other' }], checkedAt: 1 });
   });
 
   it('lists each model at three efforts and picks tiers from the plan\'s list', () => {
     const free = ModelListReply.parse(resultOf('account', 'model/list')).data;
     const models = toModelInfo(free);
     expect(models.slice(0, 3).map((model) => model.id)).toEqual(['gpt-6-luna@low', 'gpt-6-luna@medium', 'gpt-6-luna@high']);
-    expect(models[0]).toEqual({ id: 'gpt-6-luna@low', label: 'GPT-6-Luna (low)', description: 'Fast and affordable model for easier tasks.' });
+    expect(models[0]).toMatchObject({ id: 'gpt-6-luna@low', label: 'GPT-6-Luna (low)', description: 'Fast and affordable model for easier tasks.' });
     expect(defaultTiers(models)).toEqual({ strong: 'gpt-6-luna@high', standard: 'gpt-6-luna@medium', fast: 'gpt-6-luna@low' });
 
     const full = ModelListReply.parse(resultOf('signed-out', 'model/list')).data;

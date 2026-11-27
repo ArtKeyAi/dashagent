@@ -58,8 +58,8 @@ describe('Claude Code stream translation', () => {
         type: 'limits',
         usage: {
           windows: [
-            { id: 'five_hour', label: '5-hour limit', usedPercent: 32, resetsAt: 1_795_590_000_000 },
-            { id: 'seven_day', label: 'Weekly limit', usedPercent: 28, resetsAt: 1_795_957_200_000 },
+            { id: 'five_hour', label: '5-hour limit', usedPercent: 32, resetsAt: 1_795_590_000_000, kind: 'fiveHour' },
+            { id: 'seven_day', label: 'Weekly limit', usedPercent: 28, resetsAt: 1_795_957_200_000, kind: 'weekly' },
           ],
           checkedAt: NOW,
         },

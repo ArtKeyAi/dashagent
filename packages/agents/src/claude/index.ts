@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { AdapterContext, AgentAdapter, Detection, Inspection } from '../adapter';
 import { findOnPath, needsShell, runCommand } from '../process';
 import { invokeScript } from '../terminal';
-import { defaultTiers, parseAuthStatus, toModelInfo, usageFromGetUsage } from './account';
+import { claudeBilling, defaultTiers, parseAuthStatus, toModelInfo, usageFromGetUsage } from './account';
 import { claudeEnv } from './launch';
 import { startClaudeSession } from './session';
 
@@ -48,7 +48,7 @@ export function createClaudeAdapter(context: AdapterContext): AgentAdapter {
                 () => null,
               )
             : null;
-        return { auth, providers: [], usage, models: toModelInfo(session.models) };
+        return { auth, providers: [], usage, models: toModelInfo(session.models, claudeBilling(auth)) };
       } finally {
         await session.close();
       }
