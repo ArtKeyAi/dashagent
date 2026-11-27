@@ -4,7 +4,21 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** **M6 is done** (2026-11-26) on the installed Windows build. Next is **M7** (hardening and public release). Results: `docs/milestones/M6.md`, and the done-check in `docs/milestones/m6/donecheck.md`.
+- **Milestone:** **M6b is done** (2026-11-27) on the installed Windows build. Next is **M7** (hardening and public release). Results: `docs/milestones/M6b.md`, and the done-check in `docs/milestones/m6b/donecheck.md`.
+- **Open from M6b, for you:**
+  - **Confirm:** because a pipeline's `tier:` is now a floor (your decision 13), a step inferred as writing goes up to the strongest model, and an author's `tier: fast` no longer lowers anything.
+  - **Your installed Dashagent is build B of M6b** (`42edd9c`). Its first start on your real data removes the dashboards made from the old generic template (your decision), one undoable "Removed the old dashboard (M6b)" change each; for a pipeline left with no dashboard, the change is under Edit pipeline › Changes.
+  - **Your Start-menu shortcut was rewritten twice for a few minutes during part A** (08:52–09:02 and 10:00–10:02 on 2026-11-27) by a test instance's notification, then restored. Both shortcuts now point at the installed app with its own id. Test instances no longer create real notifications.
+  - **Follow-ups found in M6b (not built):**
+    - the import review can't leave out MCP servers you don't want (the legal plugin's were removed in the editor after accept);
+    - saving `.mcp.json` in the editor doesn't regenerate each agent's copy of the MCP config;
+    - work moved onto Codex fails steps whose instructions forbid commands (Codex reads files through its shell);
+    - a task's orchestrator can't reach the pipeline's collections (from M5b);
+    - raw model ids, not names, in the chat footer and the Agents test panel; a Create job's reason shows only through the API;
+    - agent-built dashboard tables can overflow and break words;
+    - repeated feedback counts only when the rule agent rewords a duplicate (an unchanged duplicate ends "none");
+    - a free workflow's or the Task tab's orchestrator can't be pinned to a model (no `workflow` target); "Automatic" names the default agent's pick only; tasks always get a standard floor; Claude's auto mode can't be limited to the models that support it.
+  - **Leftovers from M6b:** test data in `C:\Users\Yossuf\dashagent-m6b-test\` (runA, runB, the harness and the legal fixtures); a read-only notification-settings registry entry for `app.dashagent.desktop.test`; OpenCode chat sessions from the live checks (chats persist). No schedules, keys or processes are left.
 - **Open from M6, for you:**
   - **Confirm or change three plan choices** (Decisions, "Made in M6's plan"):
     - croner instead of OpenWorkflow;
@@ -101,6 +115,32 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Earlier items still open:** installer metadata, the app icon, signing (M7), the M0 leftovers, and asking Anthropic about the stream-json route.
 
 ## Decisions
+
+From the M6b interview (2026-11-26/27; you answered the text interview in the chat, then four follow-ups in the dialog; record: shared notes `m6b-interview.md`, plan: `docs/milestones/M6b.md`):
+- **The host bar is the only fixed chrome.** In your words: "the only constant is this [the host bar] everything else should be customizable as a full saas grade also i don't even want an activity page you can add some general instructions to the builder agent but not enforced and it can break it as it sees and nothing more".
+  - No Activity drawer and no "Under the hood" view; `AUTHORING.md` advises domain pages with plumbing secondary, and nothing enforces it.
+  - Subagents, scripts and raw files stay one click away through More → Edit pipeline; runs show as the chat's run cards.
+- **Dashboards made before M6b are removed on upgrade** ("remove them"; follow-up: delete them), once, as an undoable `retire` change.
+- **The second test field is Anthropic's legal plugin** (`anthropics/knowledge-work-plugins`, `legal`), imported through the app.
+- **Suggested updates:**
+  - all four signals: the workflow's shape, repeated feedback, recurring manual work, outcomes worth showing;
+  - in your words: "only when is a good indicator find a useful update that would save clicks, time or show useful data and it can be more than one at a time" (no fixed rate limit);
+  - built first, then "shown on the dashboard highlighted as the user is using it normally with a button to accept or discard it": the dashboard runs the draft with the new parts marked, and a bar offers Accept, Discard and Adjust in chat.
+- **Smart model choosing:**
+  - at 80% of a 5-hour or weekly window, Dashagent **suggests** a Move; at 100%, movable work falls back by itself;
+  - anything not pinned may move, at a fresh session; you're told in run details;
+  - paid (pay-per-token) fallback is opt-in with a monthly cap; moves between plans (Claude Code to Codex) are fine;
+  - a pipeline's `tier:` is a hint (a minimum), and the app shows **real model names everywhere** ("add the models names themselves");
+  - costs: plans by quota (notional ≈), keys by price, estimates marked ≈; provider defaults filled from the live catalog.
+  - **OpenCode Go and GitHub Copilot are plan quota** (your answer, 2026-11-27).
+- **Budget:** about 80 prompts. Live checks on OpenCode (Go, Zen, Copilot), Codex and Antigravity; Claude Code with Sonnet allowed for dashboard building.
+
+Made in M6b (2026-11-27; why in `docs/milestones/M6b.md`). These bind later milestones:
+- **Test instances (`DASHAGENT_TEST_INSTANCE=1`, set only by the done-check's launchers) never create a real notification;** they record each toast in `test-notifications.jsonl`. Electron 45 writes a Start-menu shortcut when a notification is created under an app id no shortcut carries: in part A it replaced your `Dashagent.lnk` with the test build's for a few minutes (restored). Production is unchanged.
+- **Every agent and model choice goes through one routing module** (`apps/orchestrator/src/routing`) on the pure router in `packages/agents/src/routing`. A step's role is declared (`role:`) or inferred; a job's own model pick wins, then your pins (step, pipeline, global); the strength floor comes only from a tier the pipeline declares.
+- **Pay-per-token models on a mixed agent** (your OpenCode, with OpenRouter beside free and plan models) are used only when pinned or with paid fallback on; an agent with only key models (Codex on an API key) routes there normally.
+- **Suggestions only touch `dashboard/**`,** run on their own lock that always yields to your work, and Accept rebases first (refusing only on a clash).
+- **To confirm:** because `tier:` is a floor, a step inferred as writing goes up to the strongest model, and an author's `tier: fast` no longer lowers anything.
 
 From the M6 interview (2026-11-26, answered by you in the question dialog; why and alternatives: `docs/milestones/M6.md`):
 - **Pre-approved schedules: yes, set by you only.**
@@ -892,3 +932,52 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - **Tests:** 517 pass on `818c92f`.
   - **The installed build** is C.
   - **CI:** green on `9d9c7b9` (run 45795159783). The run on `818c92f`, the last code commit (45819981307), was in progress at the end; the orchestrator watches it.
+
+### 2026-11-27
+
+- **M6b: SaaS-first dashboards, suggested updates and smart model choosing** (`docs/milestones/M6b.md`). You answered the interview in the chat (2026-11-26), then four follow-ups in the dialog; the record is in the shared notes (`m6b-interview.md`).
+- **Built and pushed** (`da8328c` … `f9e6799`):
+  - **SaaS dashboards:**
+    - the kit gains `Pages` headers, icons and groups, `Sheet`, `Toolbar`, search and filters in `RecordTable`, `Documents`, `TextDiff` and `Suggested`;
+    - the template lays out the pipeline's own pages at run time, with no generic tabs;
+    - `AUTHORING.md` is rewritten as advice ("real SaaS, invisible agents");
+    - Create names the field;
+    - the SEO example has a new dashboard;
+    - old-template dashboards are removed once at start, with undo.
+    - The host bar is unchanged, and there's no Activity drawer (your decision).
+  - **Suggested updates:**
+    - four signals, detected in code;
+    - a drafting job that yields to your work;
+    - the dashboard runs the draft with the new parts marked, and a bar offers Accept (undoable), Discard and Adjust in chat;
+    - drafts rebase when the dashboard changes;
+    - chat cards and tools.
+  - **Smart model choosing:**
+    - work is routed by kind, strength floor, hints and your pins (step, pipeline, global), using live plan usage;
+    - the 80% nudge (Move, Not now), and fallback at 100%;
+    - paid fallback is opt-in with a cap;
+    - model names everywhere, in Settings → Models, the pipeline's Models and the editor's picker.
+  - **Test instances** (`DASHAGENT_TEST_INSTANCE=1`) get their own app id and record their toasts instead of showing them.
+- **The done-check:**
+  - **Part A, on `win-unpacked`** (scratch data, a test instance; 31 prompts): 8 of 10 items passed.
+    - The other 2 found that a test instance's notification made Electron 45 rewrite your Start-menu shortcut to the test build, twice for a few minutes. It was restored, and fixed in `42edd9c`.
+    - Five small UI and routing fixes went into the same commit.
+  - **Part B, on the installed build B** (`42edd9c`, 174,218,265 bytes; 4 prompts): every item passed.
+    - The install matched `win-unpacked`.
+    - The old-template dashboard seeded with build C was removed on the first start, undo brought it back, and it wasn't removed again.
+    - Test toasts were recorded, with no real notification and the shortcut unchanged.
+    - The Create, routing (three kinds of work on three models), suggestion Accept and undo, and the nudge with Move and Stop worked.
+    - No OpenRouter route was saved.
+    - Config hashes and the Run key were unchanged, and no process was left.
+- **You confirmed** that OpenCode Go and GitHub Copilot are plan quota.
+- **Prompts:** about 38 of about 80 (live wiring checks 3, part A 31, part B 4). By agent:
+  - GitHub Copilot through OpenCode: 24;
+  - OpenCode Go and free models: 10;
+  - Codex: 4;
+  - Claude Code and Antigravity: none.
+- **Tests:** on a clean checkout of `42edd9c`, CI's commands pass: types 15, agents 184, pipeline 123, importer 37, dashboard 73, desktop 28, orchestrator 189.
+- **CI:** `1e8b504`, `751f0fc` and `42edd9c` failed on Linux only. The causes were two test races:
+  - the orchestrator now sends events at start;
+  - a run that holds at once logged its hold before its fire.
+
+  Both were fixed in `f9e6799`, and the hold fix also corrects what the schedule shows last.
+- **M6b done.** The installed build is M6b's build B.
