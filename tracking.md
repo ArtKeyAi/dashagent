@@ -4,7 +4,10 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** **M6b is done** (2026-11-27) on the installed Windows build. Next is **M7** (hardening and public release). Results: `docs/milestones/M6b.md`, and the done-check in `docs/milestones/m6b/donecheck.md`.
+- **Milestone:** **M6b is done** (2026-11-27). Next is **M7** (hardening and public release). Results: `docs/milestones/M6b.md`, and the done-check in `docs/milestones/m6b/donecheck.md`.
+  - **Where each check ran:** part A ran every item on the built app (`win-unpacked`, scratch data). Part B repeated the install-only items and a smoke of each area on the installed build B (`42edd9c`).
+  - **Seen only on `win-unpacked`:** the legal import and its Create, Discard, Adjust in chat, two suggestions waiting at once, the 100% fallback, overrides at each level, and chat parity. They ran on an earlier build than `42edd9c` (the same code plus part A's fixes, which part B ran on).
+  - **Not in the installed build:** `f9e6799`'s schedule-event order and test fixes.
 - **Open from M6b, for you:**
   - **Confirm:** because a pipeline's `tier:` is now a floor (your decision 13), a step inferred as writing goes up to the strongest model, and an author's `tier: fast` no longer lowers anything.
   - **Your installed Dashagent is build B of M6b** (`42edd9c`). Its first start on your real data removes the dashboards made from the old generic template (your decision), one undoable "Removed the old dashboard (M6b)" change each; for a pipeline left with no dashboard, the change is under Edit pipeline › Changes.
@@ -24,8 +27,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - croner instead of OpenWorkflow;
     - a pre-approved schedule pauses its Skip approval whenever what it runs changes, your own edits included;
     - chat edits end in a review card.
-  - **Your installed Dashagent is build C** (`9d9c7b9` plus the done-check's UI fixes, now in `818c92f`).
-    - Test builds share the installed app's notification id, so clicking a test notification after the test app quit started your own Dashagent on your real data once. Quit it from the tray (closing the window only hides it) before a done-check installs.
+  - **Resolved in M6b:** test builds no longer share the installed app's notification id, and they never show a real notification (they record them). Still quit your Dashagent from the tray before a done-check installs: the installer force-closes it.
   - **Not built, or only partly:**
     - no edit changes an existing step's gate or tier (remove the step and add it again);
     - `pipelines.edit` has no base version, so a draft left open while the folder changes elsewhere could move the wrong steps;
@@ -980,4 +982,5 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - a run that holds at once logged its hold before its fire.
 
   Both were fixed in `f9e6799`, and the hold fix also corrects what the schedule shows last.
+  - **CI is green on `f9e6799`,** the last code commit (run 45970707991, Linux, macOS and Windows).
 - **M6b done.** The installed build is M6b's build B.
