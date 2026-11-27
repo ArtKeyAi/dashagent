@@ -110,6 +110,9 @@ export function applyItem(log: ChatMessage[], item: ChatItem): ChatMessage[] {
           ? { ...part, answer: item.answer, state: 'resolved' }
           : null,
       );
+    case 'suggestion':
+      // M6b: the suggestion card lands with task 7a.
+      return log;
   }
 }
 

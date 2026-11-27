@@ -11,6 +11,8 @@ const kinds: Record<ActivityItem['kind'], string> = {
   test: 'Agent test',
   import: 'Import',
   edit: 'Dashboard edit',
+  suggestion: 'Suggesting an update',
+  learning: 'Learning',
 };
 
 const agentNames: Record<ActivityItem['agentId'], string> = {
