@@ -65,6 +65,31 @@ const addUsage = (total: Usage | null, more: Usage | null): Usage | null =>
 const sum = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : a + b);
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
+/** M6b: a rule job that merged your words into a rule: the rule it wrote and the rules it replaced. */
+export interface RuleMerged {
+  pipelineId: string;
+  rule: string;
+  merged: string[];
+  at: number;
+}
+
+const mergeListeners = new WeakMap<ServiceContext, Set<(merge: RuleMerged) => void>>();
+
+/** M6b: hears every merge the learning loop applies (the suggestions' repeated-feedback signal), until called back. */
+export function onRuleMerged(context: ServiceContext, listener: (merge: RuleMerged) => void): () => void {
+  const listeners = mergeListeners.get(context) ?? new Set();
+  mergeListeners.set(context, listeners.add(listener));
+  return () => listeners.delete(listener);
+}
+
+function ruleMerged(context: ServiceContext, pipelineId: string, before: readonly string[], after: readonly string[], at: number): void {
+  const [old, kept] = [new Set(before.map(ruleKey)), new Set(after.map(ruleKey))];
+  const rule = after.find((item) => !old.has(ruleKey(item)));
+  if (!rule) return;
+  const merge = { pipelineId, rule, merged: before.filter((item) => !kept.has(ruleKey(item))), at };
+  for (const listener of mergeListeners.get(context) ?? []) listener(merge);
+}
+
 /** Code's checks of what the agent hands in. The rules come back cleaned (bullets, blanks and exact repeats removed). */
 function checkSubmission(kind: LearningJobKind, current: readonly string[], given: RulesSubmission): { problems: string[]; submission: RulesSubmission } {
   const submission = { ...given, rules: cleanRules(given.rules) };
@@ -279,6 +304,7 @@ export function createLearningService(context: ServiceContext, { now = Date.now 
         checkpoints,
       );
       Object.assign(job, { change: job.kind === 'rule' ? submission.change : 'merged', summary, changeId: change.id });
+      if (job.kind === 'rule' && submission.change === 'merged') ruleMerged(context, pipelineId, current.rules, next, now());
       return;
     }
   }

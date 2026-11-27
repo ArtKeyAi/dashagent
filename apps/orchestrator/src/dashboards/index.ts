@@ -13,7 +13,8 @@ import { createFrames } from './events';
 import { existingPath } from './files';
 import { readParameters } from './parameters';
 import { createSecrets } from './secrets';
-import { SUGGESTIONS_NOT_BUILT } from '../suggestions';
+import { yieldSuggestions } from '../suggestions';
+import { draftBundle } from '../suggestions/store';
 
 /**
  * Dashboards, parameters, the changes API (M5 task 5; the history itself is `../changes`) and the edit jobs that make
@@ -134,8 +135,12 @@ export function createDashboardService(
     if (!commit) return;
     await internals.recordChange(pipelineId, { kind: 'dashboardFiles', by: 'dashboard', summary: writesSummary(paths), request: null, commit });
   }, options.writeDelayMs ?? DASHBOARD_WRITE_DELAY_MS);
-  /** An edit job starts with the dashboard's writes recorded, so its own change holds only its edits. */
+  /**
+   * An edit job starts with the dashboard's writes recorded, so its own change holds only its edits. A suggestion job
+   * working on the pipeline stops at once (M6b): yours never waits for it.
+   */
   const startEdit = async (...args: Parameters<typeof edits.start>) => {
+    yieldSuggestions(dataDir, args[1].pipelineId);
     await writes.flush(args[1].pipelineId);
     return edits.start(...args);
   };
@@ -163,8 +168,9 @@ export function createDashboardService(
       return builds.get(pipelineId, folder);
     },
     async 'dashboards.bundle'({ pipelineId, suggestionId }) {
-      if (suggestionId) throw new Error(SUGGESTIONS_NOT_BUILT);
       const { folder } = await detail(pipelineId);
+      // M6b: a waiting suggestion's draft, built into its own folder.
+      if (suggestionId) return draftBundle(dataDir, pipelineId, suggestionId);
       inUse.add(pipelineId);
       return builds.bundle(pipelineId, folder);
     },
@@ -199,6 +205,7 @@ export function createDashboardService(
     },
     async 'pipelines.undoChange'({ pipelineId, changeId }) {
       if (internals.editing.has(pipelineId)) throw new Error('An edit is still being made to this pipeline. Wait for it to finish, or stop it.');
+      yieldSuggestions(dataDir, pipelineId);
       const { folder } = await detail(pipelineId);
       const undone = await undoChange(context, pipelineId, await internals.checkpoints(pipelineId), changeId, folder);
       // Your undo is the app's own write: a chat turn going on now doesn't sweep it.

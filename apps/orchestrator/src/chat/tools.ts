@@ -23,6 +23,7 @@ import { contractTools, inputSchema, type BridgeTool, type ToolEntry } from '../
 import { NOT_YOUR_WORDS } from '../learning';
 import { SKIP_ONLY_YOU } from '../runs';
 import { ONLY_YOU_SCHEDULE } from '../schedules';
+import { suggestionTools } from './suggestion-tools';
 import { timeText } from '../usage/text';
 
 /** The chat's tools: the app's own methods over the bridge, with the chat's policy. */
@@ -603,5 +604,5 @@ export function chatTools(hooks: ChatToolHooks): BridgeTool[] {
       return KEY_REPLY;
     },
   };
-  return [...generated, keysSet, rulesAdd];
+  return [...generated, keysSet, rulesAdd, ...suggestionTools(hooks)];
 }

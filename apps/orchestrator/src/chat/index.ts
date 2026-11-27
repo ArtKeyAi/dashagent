@@ -3,7 +3,7 @@ import { mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseUsageLimit, type AgentSession } from '@dashagent/agents';
 import { loadPipeline } from '@dashagent/pipeline';
-import type { AgentEvent, AgentId, ChatId, ChatInfo, ChatItem, PermissionMode, PipelineDetail } from '@dashagent/types';
+import type { AgentEvent, AgentId, ChatId, ChatInfo, ChatItem, PermissionMode, PipelineDetail, Suggestion } from '@dashagent/types';
 import { allowBridgeTools, isBridgeTool, type BridgeAccess, type BridgeTool } from '../bridge';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
@@ -14,6 +14,7 @@ import { readSetup } from '../pipelines/setup';
 import { limitMessage } from '../usage/text';
 import { OPTIMIZE_INSTRUCTION, OPTIMIZE_LABEL, preamble, promptText } from './prompts';
 import { chatFolder, openChatStore, type ChatMeta, type ChatStore } from './store';
+import { findSuggestion } from '../suggestions/store';
 import { chatTools, type Call, type Method } from './tools';
 
 /** The chats: one per pipeline, plus the app chat (M3 task 5). */
@@ -56,6 +57,8 @@ interface Chat {
   runs: Set<string>;
   /** The reviews the chat shows a card for. */
   reviews: Set<string>;
+  /** M6b: the suggested dashboard updates the chat shows a card for. */
+  suggestions: Set<string>;
   live: Live | null;
   busy: boolean;
   /** The turn going on, with its after-turn sweep; null between turns. */
@@ -103,8 +106,9 @@ export function createChatService(
         const items = await store.items();
         const runs = new Set(items.flatMap((item) => (item.type === 'run' ? [item.runId] : [])));
         const reviews = new Set(items.flatMap((item) => (item.type === 'review' ? [item.reviewId] : [])));
+        const suggestions = new Set(items.flatMap((item) => (item.type === 'suggestion' ? [item.suggestionId] : [])));
         const meta = await store.meta();
-        return { id, pipelineId: id === 'app' ? null : id, store, items, meta, runs, reviews, live: null, busy: false, turn: null, origin: CHAT_ORIGIN };
+        return { id, pipelineId: id === 'app' ? null : id, store, items, meta, runs, reviews, suggestions, live: null, busy: false, turn: null, origin: CHAT_ORIGIN };
       })();
       chats.set(id, chat);
       chat.catch(() => chats.delete(id));
@@ -117,6 +121,7 @@ export function createChatService(
     const index = chat.items.push(item) - 1;
     if (item.type === 'run') chat.runs.add(item.runId);
     if (item.type === 'review') chat.reviews.add(item.reviewId);
+    if (item.type === 'suggestion') chat.suggestions.add(item.suggestionId);
     void chat.store.append(item);
     context.emit({ name: 'chat.event', payload: { chatId: chat.id, index, item } });
   }
@@ -132,6 +137,22 @@ export function createChatService(
   /** The card for a change waiting for Keep or Discard; the UI draws it live from the review, in its pipeline. */
   function reviewCard(chat: Chat, reviewId: string, pipelineId: string): void {
     if (!chat.reviews.has(reviewId)) add(chat, { type: 'review', reviewId, pipelineId, at: now() });
+  }
+
+  /** M6b: a card for each new suggested update of the chat's pipeline; the UI draws it live, with its buttons. */
+  async function suggestionCards(pipelineId: string): Promise<void> {
+    const chat = await load(pipelineId);
+    const suggestions = (await call('suggestions.list', { pipelineId })) as Suggestion[];
+    for (const suggestion of suggestions) {
+      if (suggestion.state === 'pending' && !chat.suggestions.has(suggestion.id)) add(chat, { type: 'suggestion', suggestionId: suggestion.id, pipelineId, at: now() });
+    }
+  }
+
+  /** M6b, Adjust in chat: the turn's note naming the suggestion the message is about, so the agent revises that one. */
+  function aboutSuggestion(suggestionId: string): string {
+    const suggestion = findSuggestion(context.dataDir, suggestionId);
+    if (!suggestion) return `The user's message is about a suggested update (suggestionId ${suggestionId}) that no longer exists; say so.`;
+    return `The user's message is about the suggested update "${suggestion.title}" (suggestionId ${suggestion.id}, revision ${suggestion.revision}, ${suggestion.state}, pipeline ${suggestion.pipelineId}). To change it, call suggestions_revise with this suggestionId and their request; never dashboards_change.`;
   }
 
   /** An error the chat shows: a usage-limit failure in words, with its reset time, instead of the adapter's marker. */
@@ -374,10 +395,14 @@ export function createChatService(
     }
   }
 
-  /** Shows `shown` as the user's message and sends `prompt` to the agent. Returns once the message is stored. */
-  async function send(chatId: ChatId, shown: string, prompt: string, fromDashboard = false): Promise<void> {
+  /**
+   * Shows `shown` as the user's message and sends `prompt` to the agent. Returns once the message is stored. `note`
+   * goes to the agent with this turn, as an app note.
+   */
+  async function send(chatId: ChatId, shown: string, prompt: string, fromDashboard = false, note: string | null = null): Promise<void> {
     const chat = await load(chatId);
     if (chat.busy) throw new Error('The agent is still working on the last message. Stop it, or wait for it to finish.');
+    if (note) chat.meta.notes.push(note);
     chat.origin = fromDashboard ? DASHBOARD_TURN : CHAT_ORIGIN;
     setBusy(chat, true);
     add(chat, { type: 'user', id: randomUUID(), text: shown, at: now() });
@@ -437,6 +462,7 @@ export function createChatService(
         .then((chat) => runCard(chat, runId))
         .catch(() => {});
     }
+    if (event.name === 'suggestions.changed') void suggestionCards(event.payload.pipelineId).catch(() => {});
     // A chat's change job that parked a review, even after its tool stopped waiting.
     const job = event.name === 'dashboards.changed' ? event.payload.job : null;
     const chatId = job ? jobChats.get(job.id) : undefined;
@@ -456,8 +482,9 @@ export function createChatService(
       return info(await load(chatId));
     },
     // A dashboard's `chat.send` arrives with the dashboard's origin: the whole turn it starts is marked.
-    async 'chat.send'({ chatId, text }, origin?: CallOrigin) {
-      await send(chatId, text, text, origin?.by === 'dashboard' || origin?.fromDashboard === true);
+    async 'chat.send'({ chatId, text, about }, origin?: CallOrigin) {
+      const fromDashboard = origin?.by === 'dashboard' || origin?.fromDashboard === true;
+      await send(chatId, text, text, fromDashboard, about && !fromDashboard ? aboutSuggestion(about.suggestionId) : null);
       return {};
     },
     async 'chat.stop'({ chatId }) {
@@ -482,6 +509,7 @@ export function createChatService(
       await chat.store.archive(now());
       chat.items = [];
       chat.runs.clear();
+      chat.suggestions.clear();
       chat.meta = await chat.store.meta();
       return info(chat);
     },

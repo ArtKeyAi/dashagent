@@ -67,7 +67,48 @@ export interface EditsDeps {
 }
 
 /** A type problem without its column, which moves with any edit above it. */
-const problemKey = (problem: BuildProblem) => `${problem.file}|${problem.message.replace(/, column \d+\)/, ')')}`;
+export const problemKey = (problem: BuildProblem) => `${problem.file}|${problem.message.replace(/, column \d+\)/, ')')}`;
+
+/** A job's type check: where its tsconfig goes (outside `pipeline/`), and the problems the dashboard had before it. */
+export interface StageTypes {
+  checker: TypeChecker | null;
+  configDir: string;
+  before: Set<string>;
+}
+
+export interface StageCheck {
+  problems: BuildProblem[];
+  warnings: BuildProblem[];
+  note: string | null;
+}
+
+/**
+ * The staged pipeline's problems (it must load; a dashboard must build and type-check) and warnings. Build problems
+ * come first, then type problems. A type problem the dashboard already had before the job is only a warning, so a
+ * change isn't blocked by someone else's old mistake. M6b: the suggestion job checks its drafts with it too.
+ */
+export async function checkStage(
+  stage: string,
+  needsBuild: boolean,
+  types: StageTypes,
+  { compiler, classes }: { compiler?: Compiler; classes?: ReadonlySet<string> | null } = {},
+): Promise<StageCheck> {
+  const loaded = await loadPipeline(stage);
+  const problems = loaded.ok ? [] : loaded.problems.map(prefixed);
+  if (!needsBuild || !existsSync(join(stage, 'dashboard'))) return { problems, warnings: [], note: null };
+  const built = await buildDashboard(stage, compiler, classes);
+  const typed = await typeCheckDashboard(stage, types.configDir, { checker: types.checker });
+  const old = typed.problems.filter((problem) => types.before.has(problemKey(problem)));
+  const fresh = typed.problems.filter((problem) => !types.before.has(problemKey(problem)));
+  return {
+    problems: [...problems, ...built.problems.map(prefixed), ...shown(fresh).map(prefixed)],
+    warnings: [
+      ...built.warnings.map(prefixed),
+      ...shown(old.map((problem) => ({ ...problem, message: `${problem.message} (there before this edit)` })), 10).map(prefixed),
+    ],
+    note: typed.unavailable ? `The type check is unavailable (${typed.unavailable}), so only the build was checked.` : null,
+  };
+}
 
 /** The staged pipeline's safety settings, or null when it doesn't load. */
 async function stageSafety(stage: string): Promise<SafetySettings | null> {
@@ -129,35 +170,8 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
   }
   restoreJobs();
 
-  /** A job's type check: where its tsconfig goes (outside `pipeline/`), and the problems the dashboard had before it. */
-  interface Types {
-    checker: TypeChecker | null;
-    configDir: string;
-    before: Set<string>;
-  }
-
-  /**
-   * The staged pipeline's problems (it must load; a dashboard must build and type-check) and warnings. Build problems
-   * come first, then type problems. A type problem the dashboard already had before the job is only a warning, so a
-   * change isn't blocked by someone else's old mistake.
-   */
-  async function checkStage(stage: string, needsBuild: boolean, types: Types): Promise<{ problems: BuildProblem[]; warnings: BuildProblem[]; note: string | null }> {
-    const loaded = await loadPipeline(stage);
-    const problems = loaded.ok ? [] : loaded.problems.map(prefixed);
-    if (!needsBuild || !existsSync(join(stage, 'dashboard'))) return { problems, warnings: [], note: null };
-    const built = await buildDashboard(stage, compiler, classes);
-    const typed = await typeCheckDashboard(stage, types.configDir, { checker: types.checker });
-    const old = typed.problems.filter((problem) => types.before.has(problemKey(problem)));
-    const fresh = typed.problems.filter((problem) => !types.before.has(problemKey(problem)));
-    return {
-      problems: [...problems, ...built.problems.map(prefixed), ...shown(fresh).map(prefixed)],
-      warnings: [
-        ...built.warnings.map(prefixed),
-        ...shown(old.map((problem) => ({ ...problem, message: `${problem.message} (there before this edit)` })), 10).map(prefixed),
-      ],
-      note: typed.unavailable ? `The type check is unavailable (${typed.unavailable}), so only the build was checked.` : null,
-    };
-  }
+  type Types = StageTypes;
+  const checkJob = (stage: string, needsBuild: boolean, types: Types) => checkStage(stage, needsBuild, types, { compiler, classes });
 
   function writeTemplate(stage: string): void {
     rmSync(join(stage, 'dashboard'), { recursive: true, force: true });
@@ -381,11 +395,11 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       pipelineId: job.pipelineId,
       cwd: dir,
       prompt: editPrompt({ kind: job.kind, request: job.request, facts: facts(detail, detail.folder, values), oldValues: saved }),
-      check: () => checkStage(stage, true, types),
+      check: () => checkJob(stage, true, types),
       async submit(submission: Submission) {
         const refused = job.kind === 'create' ? writeParameters(stage, submission.parameters ?? {}) : [];
         if (refused.length > 0) return refused;
-        return (await checkStage(stage, needsBuild(), types)).problems.map(problemLine);
+        return (await checkJob(stage, needsBuild(), types)).problems.map(problemLine);
       },
       ...(job.kind === 'create' ? { nudge: (submission: Submission) => tailoringNudge(stage, submission.parameters, detail.hasManifest) } : {}),
       signal,
@@ -395,9 +409,13 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
         job.usage = usage;
       },
     };
-    const session = context.routing.session(routed, route, async (used) =>
-      runEditSession({ ...options, agentId: used.agentId, detection: await detectionOf(registry, used.agentId), model: used.model }),
-    );
+    // TODO(M6b 4b): pass `failureOf` once routing.session takes it; runEditSession throws on an agent's error today.
+    const session = context.routing.session(routed, route, async (used) => {
+      // The route that really runs (a retry may move it), for the job and its change record.
+      Object.assign(job, { agentId: used.agentId, route: used });
+      internals.jobChanged(job.pipelineId);
+      return runEditSession({ ...options, agentId: used.agentId, detection: await detectionOf(registry, used.agentId), model: used.model, modelLabel: used.modelLabel });
+    });
     // Create always ends with a dashboard: an agent that fails or times out leaves the template (decision 2).
     const outcome =
       job.kind === 'create'
@@ -415,7 +433,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     }
     let summary = outcome.accepted?.summary ?? null;
     // The agent may have kept editing after its submit: the final state is checked again.
-    let problems = outcome.accepted ? (await checkStage(stage, needsBuild(), types)).problems : [];
+    let problems = outcome.accepted ? (await checkJob(stage, needsBuild(), types)).problems : [];
     if (job.kind === 'create') {
       if (!outcome.accepted || problems.length > 0) {
         // Decision 2: the template stays. First only the dashboard goes back; if the pipeline still doesn't load,

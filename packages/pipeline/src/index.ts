@@ -14,3 +14,4 @@ export * from './edit/ops';
 export * from './learn/rules';
 export * from './schedule/target';
 export * from './schedule/fires';
+export * from './suggest';
