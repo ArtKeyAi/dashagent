@@ -41,9 +41,18 @@ describe('orchestrator process', () => {
     child = proc;
     await started(proc);
 
-    const answer = once(proc, 'message');
+    // The orchestrator may send events first (M6b: it checks every agent at start), so wait for this request's reply.
+    const answer = new Promise<unknown>((resolve) => {
+      const onMessage = (message: unknown) => {
+        const { type, id } = message as { type?: unknown; id?: unknown };
+        if (type !== 'response' || id !== 1) return;
+        proc.off('message', onMessage);
+        resolve(message);
+      };
+      proc.on('message', onMessage);
+    });
     proc.send({ type: 'request', id: 1, method: 'system.info', params: {} });
-    const response = ResponseMessage.parse((await answer)[0]);
+    const response = ResponseMessage.parse(await answer);
     if (!response.ok) throw new Error(`system.info failed: ${response.error.message}`);
     const info = SystemInfo.parse(response.result);
     expect(response.id).toBe(1);

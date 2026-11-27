@@ -242,7 +242,13 @@ export function createScheduleService(context: ServiceContext, now: () => number
         );
         // M6b: a run that held at once names the agent it holds on (a step's routed agent), else its first agent.
         const reading = readingText(context.registry.limits.get(run.held?.agentId ?? run.agentId));
-        updateSchedule(dataDir, current, (item) => withEvent({ ...item, lastRunId: run.id, problem: null }, event('fired', { runId: run.id, reason: `Started under ${reading}.` })));
+        updateSchedule(dataDir, current, (item) => {
+          const fired = withEvent({ ...item, lastRunId: run.id, problem: null }, event('fired', { runId: run.id, reason: `Started under ${reading}.` }));
+          // A run that held at its start may log its hold before \`runs.start\` returns: keep "fired" before that "held",
+          // so the schedule's last event is still the hold.
+          const [held, firedEvent] = fired.events.slice(-2);
+          return held?.kind === 'held' && held.runId === run.id && firedEvent ? { ...fired, events: [...fired.events.slice(0, -2), firedEvent, held] } : fired;
+        });
       } catch (error) {
         const reason = (error as Error).message;
         updateSchedule(dataDir, current, (item) => withEvent({ ...item, problem: reason }, event('failed', { reason })));
