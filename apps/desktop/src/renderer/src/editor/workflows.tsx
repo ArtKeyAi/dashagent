@@ -33,7 +33,10 @@ import { useDirty, useEditor } from './context';
 import { InputsEditor, inputProblem } from './inputs-editor';
 import { draftSteps, stepOps, WORKFLOW_ID, workflowChanges, workflowFields, workflowId, type DraftStep, type WorkflowFields } from './ops';
 import { destructive, Detail, Group, ListHeader, ListRow, ProblemsNotice, SaveBar, TwoPane } from './parts';
-import { AddStep, StepList, TierSelect } from './steps';
+import { useEditorModels } from './models';
+import { AddStep, StepList } from './steps';
+import { roleInfo, roleModelText } from '@/agents/models';
+import { useAgentList, useModels } from '@/agents/use-models';
 
 interface Draft {
   id: string;
@@ -154,6 +157,7 @@ export function WorkflowsSection() {
 
 function WorkflowEditor({ original, initial, onDiscardNew }: { original: WorkflowInfo | null; initial: Draft | null; onDiscardNew?: () => void }) {
   const { pipeline, save, saving, go } = useEditor();
+  const models = useEditorModels(pipeline);
   const fresh = useMemo(() => (original ? draftOf(original) : initial!), [original, initial]);
   const [draft, setDraft] = useState<Draft>(fresh);
   const [base, setBase] = useState(fresh);
@@ -235,8 +239,13 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
               )
             }
           >
+            {models.error && (
+              <Notice tone="failed" className="mb-3">
+                Couldn’t change the model: {models.error}
+              </Notice>
+            )}
             {draft.steps.length > 0 ? (
-              <StepList steps={draft.steps} onChange={(steps) => setDraft((current) => ({ ...current, steps }))} />
+              <StepList steps={draft.steps} workflow={draft.id} models={models} onChange={(steps) => setDraft((current) => ({ ...current, steps }))} />
             ) : (
               !adding && <p className="text-body text-fg-secondary">No steps yet. A run does them in order, top to bottom.</p>
             )}
@@ -368,12 +377,30 @@ function FreeFields({
               }}
             />
           </Field>
-          <Field id="workflow-tier" label="Tier" aside="Optional">
-            <TierSelect id="workflow-tier" value={fields.tier} onChange={(tier) => setFields({ tier })} none="The pipeline’s default" />
-          </Field>
+          <OrchestratorModel />
         </div>
       </Group>
     </>
+  );
+}
+
+/**
+ * The orchestrator does general work, so it runs on this pipeline's pick for general (or all) work, else yours in
+ * Settings → Models, else Automatic. There's no pick per free workflow (M6b's targets are steps and subagents).
+ */
+function OrchestratorModel() {
+  const { pipeline } = useEditor();
+  const { models } = useModels();
+  const agents = useAgentList();
+  const { text, pinned } = roleModelText('general', models, agents, pipeline.settings);
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-label text-fg">Orchestrator’s model</span>
+      <p className="flex h-8 min-w-0 items-center truncate text-body text-fg" title={text}>
+        {pinned || text.startsWith('Automatic') ? text : `Automatic (${text})`}
+      </p>
+      <p className="text-caption text-fg-tertiary">{roleInfo.general.label}. Pick it in this pipeline’s Settings → Models.</p>
+    </div>
   );
 }
 

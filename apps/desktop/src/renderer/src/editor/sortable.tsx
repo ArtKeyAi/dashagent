@@ -64,7 +64,7 @@ export function Sortable<T>({
           onChange(next);
         }}
         aria-label={label}
-        className="flex flex-col rounded-md border border-border"
+        className="@container flex flex-col rounded-md border border-border"
       >
         {items.map((item, index) => (
           <SortableRow key={keyOf(item)} value={item} index={index} name={nameOf(item)} keyboard={keyboard} numberClass={numberClass} onPointer={() => setKeyboard(false)} onMove={move}>

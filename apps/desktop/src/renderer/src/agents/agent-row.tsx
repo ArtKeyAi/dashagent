@@ -7,7 +7,7 @@ import { call, errorMessage } from '@/lib/data';
 import { ConnectForm } from './connect-form';
 import { actionLabel, connectableProviders, providerName, type AgentDisplay, type RowAction } from './describe';
 import { TestPanel } from './test-panel';
-import { TiersForm } from './tiers-form';
+import { AgentModels } from './agent-models';
 
 type Panel = 'models' | 'connect';
 type RowNotice = { kind: 'terminal'; launch: TerminalLaunch; what: string } | { kind: 'error'; message: string };
@@ -205,10 +205,10 @@ export function AgentRow({ agent, display, download, primary, testing, onToggleT
           <PopoverContent
             align="end"
             instant={menu.instant}
-            className="w-[min(380px,calc(100vw-32px))] p-4"
+            className={cn(panel === 'models' ? 'w-[min(440px,calc(100vw-32px))]' : 'w-[min(380px,calc(100vw-32px))]', 'p-4')}
             onEscapeKeyDown={() => menu.setInstant(true)}
           >
-            {panel === 'models' && <TiersForm agent={agent} onDone={() => setPanel(null)} />}
+            {panel === 'models' && <AgentModels agent={agent} onDone={() => setPanel(null)} />}
             {panel === 'connect' && <ConnectForm agent={agent} onDone={() => setPanel(null)} />}
           </PopoverContent>
         </Popover>

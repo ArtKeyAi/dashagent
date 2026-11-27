@@ -1,15 +1,17 @@
-import type { AgentId, AgentInfo, ImportId, ImportInfo, ImportReview, PermissionMode, PipelineDetail, Tier } from '@dashagent/types';
+import type { AgentId, AgentInfo, ImportId, ImportInfo, ImportReview, PermissionMode, PipelineDetail } from '@dashagent/types';
 import { Check, ChevronLeft, RotateCcw, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Badge, Button, cn, EmptyState, formatUsd, Kbd, LoadingButton, Notice, Popover, PopoverContent, PopoverTrigger, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Badge, Button, cn, EmptyState, formatUsd, Kbd, LoadingButton, Notice, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
 import { useTopBarTitle } from '@/lib/top-bar';
 import { useHotkey } from '@/lib/use-hotkey';
 import { agentNames, modeLabel } from '@/pipelines/describe';
-import { importMark, risksOf, shortLabel, sourceKindLabel, tierLabel, tiers } from './describe';
+import { importMark, risksOf, shortLabel, sourceKindLabel } from './describe';
+import { ModelPicker } from '@/agents/model-picker';
+import { modelOn } from '@/agents/models';
 import { FileViewer } from './file-viewer';
 import { useImportFlow } from './import-flow';
 import {
@@ -246,7 +248,7 @@ function Header({ info, review, onBack }: { info: ImportInfo; review: ImportRevi
   ].filter((fact): fact is string => Boolean(fact));
   const usage = info.usage;
   const readBy = info.agentId
-    ? `Read by ${agentNames[info.agentId]} on the ${tierLabel(info.tier).toLowerCase()}${usage ? ` in ${formatDuration(usage.durationMs)}` : ''}${usage?.costUsd != null ? `, ${formatUsd(usage.costUsd)}` : ''}.`
+    ? `Read by ${info.route ? modelOn(info.route) : agentNames[info.agentId]}${usage ? ` in ${formatDuration(usage.durationMs)}` : ''}${usage?.costUsd != null ? `, ${formatUsd(usage.costUsd)}` : ''}.`
     : 'It already held a Dashagent pipeline, so no agent read it.';
 
   return (
@@ -503,13 +505,14 @@ function Discard({ info, onDiscarded }: { info: ImportInfo; onDiscarded: () => v
   );
 }
 
-/** "Import again with…": another agent or tier reads the same source. This review is thrown away. */
+/** "Import again with…": another agent or model reads the same source. This review is thrown away. */
 function ImportAgain({ info, onLeave }: { info: ImportInfo; onLeave: () => void }) {
   const flow = useImportFlow();
   const [open, setOpen] = useState(false);
   const [agents, setAgents] = useState<AgentInfo[] | null>(null);
   const [agentId, setAgentId] = useState<AgentId | null>(info.agentId);
-  const [tier, setTier] = useState<Tier>(info.tier);
+  // An import runs on the model picked here, or on Automatic's pick for writing on that agent (M6b).
+  const [model, setModel] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const instant = useInstant();
@@ -531,9 +534,9 @@ function ImportAgain({ info, onLeave }: { info: ImportInfo; onLeave: () => void 
         ? await call('imports.update', {
             pipelineId: info.updateOf,
             agentId,
-            tier,
+            ...(model ? { model } : {}),
           })
-        : await call('imports.start', { source: info.source, agentId, tier });
+        : await call('imports.start', { source: info.source, agentId, ...(model ? { model } : {}) });
       void call('imports.discard', { importId: info.id }).catch(() => {});
       setOpen(false);
       onLeave();
@@ -544,7 +547,8 @@ function ImportAgain({ info, onLeave }: { info: ImportInfo; onLeave: () => void 
     }
   };
 
-  const same = agentId === info.agentId && tier === info.tier;
+  const same = agentId === info.agentId && model === null;
+  const lastRoute = info.route && info.route.agentId === agentId ? info.route : null;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -555,11 +559,18 @@ function ImportAgain({ info, onLeave }: { info: ImportInfo; onLeave: () => void 
       </PopoverTrigger>
       <PopoverContent instant={instant.instant} align="end" className="w-80 p-4" {...instant.content}>
         <p className="text-body font-medium text-fg">Import again</p>
-        <p className="mt-0.5 text-caption text-fg-secondary">Another agent or tier reads the same source. This review is thrown away.</p>
+        <p className="mt-0.5 text-caption text-fg-secondary">Another agent or model reads the same source. This review is thrown away.</p>
         <label htmlFor="again-agent" className="mt-4 mb-1.5 block text-label text-fg">
           Agent
         </label>
-        <Select value={agentId ?? ''} onValueChange={(next) => setAgentId(next as AgentId)} disabled={!agents}>
+        <Select
+          value={agentId ?? ''}
+          onValueChange={(next) => {
+            setAgentId(next as AgentId);
+            setModel(null);
+          }}
+          disabled={!agents}
+        >
           <SelectTrigger id="again-agent" {...select.trigger}>
             <SelectValue placeholder={agents ? 'Choose an agent' : 'Checking your agents'} />
           </SelectTrigger>
@@ -571,10 +582,19 @@ function ImportAgain({ info, onLeave }: { info: ImportInfo; onLeave: () => void 
             ))}
           </SelectContent>
         </Select>
-        <p className="mt-4 mb-1.5 text-label text-fg" id="again-tier">
-          Tier
-        </p>
-        <Segmented aria-label="Tier" value={tier} onValueChange={setTier} options={tiers} />
+        <label htmlFor="again-model" className="mt-4 mb-1.5 block text-label text-fg">
+          Model
+        </label>
+        <ModelPicker
+          id="again-model"
+          value={model && agentId ? { agentId, model } : null}
+          onChange={(pick) => setModel(pick?.model ?? null)}
+          agents={agents}
+          only={agentId}
+          autoLabel={lastRoute ? `Automatic (${lastRoute.modelLabel})` : 'Automatic'}
+          autoHint={lastRoute ? `Last time: ${modelOn(lastRoute)}, ${lastRoute.reason}` : 'The model this agent fits to writing and judgment'}
+          disabled={!agents || !agentId}
+        />
         {error && (
           <Notice tone="failed" className="mt-3">
             {error}

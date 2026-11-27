@@ -22,6 +22,8 @@ import {
 import { call, errorMessage } from '@/lib/data';
 import { platform } from '@/lib/api';
 import { gateKindLabel, taskTitle } from './describe';
+import { roleModelText } from '@/agents/models';
+import { useAgentList, useModels } from '@/agents/use-models';
 
 const DEFAULT_TURNS = 20;
 const MAX_TURNS = 100;
@@ -57,6 +59,11 @@ export function TaskTab({
   const counter = useRef(0);
   const instructionRef = useRef<HTMLTextAreaElement>(null);
   const broken = pipeline.problems.length > 0;
+  const { models } = useModels();
+  const modelAgents = useAgentList();
+  // The orchestrator does general work (M6b): named by the pipeline's picks, then yours, then Automatic's.
+  const orchestrator = roleModelText('general', models, modelAgents, pipeline.settings);
+  const runsOn = orchestrator.phrase;
 
   const limit = Number(turns);
   const errors = {
@@ -311,8 +318,8 @@ export function TaskTab({
             {broken
               ? 'This pipeline doesn’t load, so it can’t run a task. Fix the problems on the Run tab first.'
               : skip
-                ? 'The orchestrator runs on the standard tier. Its gates are approved as they come, and history marks them pre-approved by you.'
-                : 'The orchestrator runs on the standard tier. Gates still wait for you, whoever asks for them.'}
+                ? `The orchestrator runs on ${runsOn}. Its gates are approved as they come, and history marks them pre-approved by you.`
+                : `The orchestrator runs on ${runsOn}. Gates still wait for you, whoever asks for them.`}
           </p>
           <Tooltip>
             <TooltipTrigger asChild>

@@ -1,4 +1,4 @@
-import type { ImportInfo, ImportReview, ImportSource, ImportStatus, InputField, ReviewScript, SourceKind, Tier } from '@dashagent/types';
+import type { ImportInfo, ImportReview, ImportSource, ImportStatus, InputField, ReviewScript, SourceKind } from '@dashagent/types';
 import { plural } from '@dashagent/ui';
 import type { Mark } from '@/pipelines/describe';
 
@@ -19,13 +19,6 @@ const kinds: Record<SourceKind, string> = {
 
 export const sourceKindLabel = (kind: SourceKind) => kinds[kind];
 
-export const tiers: Array<{ value: Tier; label: string }> = [
-  { value: 'fast', label: 'Fast' },
-  { value: 'standard', label: 'Standard' },
-  { value: 'strong', label: 'Strong' },
-];
-
-export const tierLabel = (tier: Tier) => `${tiers.find((t) => t.value === tier)?.label ?? tier} tier`;
 
 /** Still working: fetching, reading, importing or building. */
 export const isWorking = (status: ImportStatus) =>

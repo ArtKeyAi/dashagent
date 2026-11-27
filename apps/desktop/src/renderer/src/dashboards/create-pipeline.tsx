@@ -1,6 +1,6 @@
 import type { AgentId, AgentInfo, EditJob, PipelineDetail, Tier } from '@dashagent/types';
 import { ChevronDown, LayoutDashboard } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Button,
   cn,
@@ -9,7 +9,6 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-  Segmented,
   Select,
   SelectContent,
   SelectItem,
@@ -19,18 +18,37 @@ import {
   StatusDot,
   useInstant,
 } from '@dashagent/ui';
-import { call, errorMessage, listen } from '@/lib/data';
+import { call, errorMessage } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
-import { tiers } from '@/imports/describe';
+import { ModelPicker } from '@/agents/model-picker';
+import { modelOn, pickName } from '@/agents/models';
+import { useAgentList, useModels } from '@/agents/use-models';
 import { useNow } from '@/pipelines/use-runs';
 
 /**
- * The agent and tier a Create runs on. Null is the default: the pipeline's own agent when its settings name one, else
- * the app's default agent, and the tier the app picks.
+ * The agent and model a Create runs on. Null is the default: the pipeline's own agent when its settings name one, else
+ * the app's default agent, and the model Automatic picks (M6b). `tier` stays for callers that still send one; this
+ * chooser never sets it.
  */
 export interface CreateChoice {
   agentId: AgentId | null;
   tier: Tier | null;
+  /** One of the agent's models, which pins this job to it. */
+  model?: string | null;
+}
+
+/** The agent a choice runs on: the one picked, else the pipeline's, else the app's default. */
+const agentOfChoice = (choice: CreateChoice, agents: AgentInfo[] | null, pipelineAgent: AgentId | null): AgentId | null =>
+  choice.agentId ?? pipelineAgent ?? agents?.find((agent) => agent.isDefault)?.id ?? null;
+
+/** What `pipelines.create` and `dashboards.change` take for a choice. A picked model names its agent too. */
+export function choiceParams(choice: CreateChoice, agents: AgentInfo[] | null, pipelineAgent: AgentId | null) {
+  const model = choice.model ?? null;
+  return {
+    agentId: choice.agentId ?? (model ? agentOfChoice(choice, agents, pipelineAgent) : null),
+    ...(model ? { model } : {}),
+    ...(choice.tier ? { tier: choice.tier } : {}),
+  };
 }
 
 const DEFAULT = 'default';
@@ -38,7 +56,7 @@ const LINES_SHOWN = 4;
 
 /**
  * "Create pipeline" at the foot of the action panel, on every tab. It's secondary: Run stays the panel's primary
- * action. One click starts it on the default agent and tier; the chooser beside it picks others. While the agent works,
+ * action. One click starts it on the default agent and model; the chooser beside it picks others. While the agent works,
  * its latest progress lines show here with Stop, and when it's done the page turns into the dashboard.
  */
 export function CreatePipeline({ pipeline, job }: { pipeline: PipelineDetail; job: EditJob | null }) {
@@ -57,7 +75,7 @@ export function CreatePipeline({ pipeline, job }: { pipeline: PipelineDetail; jo
     setStartError(null);
     try {
       setDismissed(null);
-      await call('pipelines.create', { pipelineId: pipeline.id, agentId: choice.agentId, ...(choice.tier ? { tier: choice.tier } : {}) });
+      await call('pipelines.create', { pipelineId: pipeline.id, ...choiceParams(choice, agents, pipeline.settings.agentId) });
     } catch (cause) {
       setStartError(errorMessage(cause));
     } finally {
@@ -155,7 +173,7 @@ function Working({ job, pipelineId }: { job: EditJob; pipelineId: PipelineDetail
       )}
       <div className="mt-3 flex items-center justify-between gap-2">
         <span className="min-w-0 truncate text-caption text-fg-tertiary">
-          {agentLabel(job.agentId)} · {tierName(job.tier)}
+          {job.route ? modelOn(job.route) : agentLabel(job.agentId)}
         </span>
         <LoadingButton size="sm" loading={stopping} onClick={() => void stop()}>
           Stop
@@ -167,43 +185,31 @@ function Working({ job, pipelineId }: { job: EditJob; pipelineId: PipelineDetail
 
 const agentLabels: Record<AgentId, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' };
 const agentLabel = (agentId: AgentId) => agentLabels[agentId];
-const tierName = (tier: Tier) => `${tiers.find((t) => t.value === tier)?.label ?? tier} tier`;
-
-export function useAgents(): AgentInfo[] | null {
-  const [agents, setAgents] = useState<AgentInfo[] | null>(null);
-  useEffect(() => {
-    const stop = listen((event) => {
-      if (event.name === 'agents.changed') setAgents(event.payload);
-    });
-    call('agents.list', {}).then(setAgents, () => setAgents([]));
-    return stop;
-  }, []);
-  return agents;
-}
+/** Every agent the app knows, kept current. */
+export const useAgents = useAgentList;
 
 /**
  * What the chooser's button says: the agent the job will run on (the one picked, else the pipeline's own, else the app's
- * default), and the tier when it isn't the default.
+ * default), and the model when one is picked.
  */
-function describeChoice(choice: CreateChoice, agents: AgentInfo[] | null, pipelineAgent: AgentId | null): { agent: string; tier: string | null } {
-  const fallback = agents?.find((agent) => agent.isDefault);
-  const agentId = choice.agentId ?? pipelineAgent;
-  const agent = agentId ? agentLabel(agentId) : (fallback?.name ?? 'Default agent');
-  return { agent, tier: choice.tier ? (tiers.find((t) => t.value === choice.tier)?.label ?? null) : null };
+function describeChoice(choice: CreateChoice, agents: AgentInfo[] | null, pipelineAgent: AgentId | null): { agent: string; model: string | null } {
+  const agentId = agentOfChoice(choice, agents, pipelineAgent);
+  const agent = agentId ? agentLabel(agentId) : 'Default agent';
+  return { agent, model: choice.model && agentId ? pickName({ agentId, model: choice.model }, agents).model : null };
 }
 
-/** The agent's name gives way first in a narrow panel; the tier, the part just chosen, always shows whole. */
+/** The agent's name gives way first in a narrow panel; the model, the part just chosen, always shows whole. */
 function ChoiceLabel({ choice, agents, pipelineAgent }: { choice: CreateChoice; agents: AgentInfo[] | null; pipelineAgent: AgentId | null }) {
-  const { agent, tier } = describeChoice(choice, agents, pipelineAgent);
+  const { agent, model } = describeChoice(choice, agents, pipelineAgent);
   return (
-    <span className="flex min-w-0 items-baseline" title={tier ? `${agent} · ${tier}` : agent}>
+    <span className="flex min-w-0 items-baseline" title={model ? `${model} on ${agent}` : agent}>
       <span className="truncate">{agent}</span>
-      {tier && <span className="shrink-0 whitespace-pre"> · {tier}</span>}
+      {model && <span className="max-w-[60%] shrink-0 truncate whitespace-pre"> · {model}</span>}
     </span>
   );
 }
 
-/** The agent and tier for a Create, in a popover. */
+/** The agent and model for a Create, in a popover. */
 export function CreateOptions({
   choice,
   onChoice,
@@ -219,7 +225,7 @@ export function CreateOptions({
   /** The agent the pipeline's settings name (null: the app's default): what the job runs on when none is picked. */
   pipelineAgent: AgentId | null;
   disabled?: boolean;
-  /** Replaces the default "Agent · tier" button. */
+  /** Replaces the default "Agent · model" button. */
   trigger?: ReactNode;
   /** An action under the choices, such as "Create again". */
   footer?: (close: () => void) => ReactNode;
@@ -229,6 +235,11 @@ export function CreateOptions({
   const select = useInstant();
   const installed = (agents ?? []).filter((agent) => agent.installed);
   const fallback = agents?.find((agent) => agent.isDefault);
+  const { models } = useModels();
+  const agentId = agentOfChoice(choice, agents, pipelineAgent);
+  // Create and dashboard changes are UI code (M6b): Automatic names its pick when it runs on this agent.
+  const auto = models?.roles.find((row) => row.role === 'code')?.auto ?? null;
+  const autoHere = auto && agentId && (auto.movedFrom ?? auto.agentId) === agentId ? auto : null;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -242,13 +253,13 @@ export function CreateOptions({
       </PopoverTrigger>
       <PopoverContent instant={instant.instant} align="end" className="w-80 p-4" {...instant.content}>
         <p className="text-body font-medium text-fg">Who builds it</p>
-        <p className="mt-0.5 text-caption text-fg-secondary">The agent writes the dashboard. A stronger tier tailors it more, and costs more.</p>
+        <p className="mt-0.5 text-caption text-fg-secondary">The agent and model that write the dashboard. A more capable model tailors it more, and costs more.</p>
         <label htmlFor="create-agent" className="mt-4 mb-1.5 block text-label text-fg">
           Agent
         </label>
         <Select
           value={choice.agentId ?? DEFAULT}
-          onValueChange={(next) => onChoice({ ...choice, agentId: next === DEFAULT ? null : (next as AgentId) })}
+          onValueChange={(next) => onChoice({ ...choice, agentId: next === DEFAULT ? null : (next as AgentId), model: null })}
           disabled={!agents}
         >
           <SelectTrigger id="create-agent" {...select.trigger}>
@@ -272,14 +283,18 @@ export function CreateOptions({
             ))}
           </SelectContent>
         </Select>
-        <p className="mt-4 mb-1.5 text-label text-fg" id="create-tier">
-          Tier
-        </p>
-        <Segmented
-          aria-label="Tier"
-          value={choice.tier ?? DEFAULT}
-          onValueChange={(next) => onChoice({ ...choice, tier: next === DEFAULT ? null : (next as Tier) })}
-          options={[{ value: DEFAULT, label: 'Default' }, ...tiers]}
+        <label htmlFor="create-model" className="mt-4 mb-1.5 block text-label text-fg">
+          Model
+        </label>
+        <ModelPicker
+          id="create-model"
+          value={choice.model && agentId ? { agentId, model: choice.model } : null}
+          onChange={(pick) => onChoice({ ...choice, model: pick?.model ?? null })}
+          agents={agents}
+          only={agentId}
+          autoLabel={autoHere ? `Automatic (${autoHere.modelLabel})` : 'Automatic'}
+          autoHint={autoHere ? `${modelOn(autoHere)}: ${autoHere.reason}` : 'The model this agent fits to UI code'}
+          disabled={!agents || !agentId}
         />
         {footer && <div className="mt-4 flex justify-end">{footer(() => setOpen(false))}</div>}
       </PopoverContent>

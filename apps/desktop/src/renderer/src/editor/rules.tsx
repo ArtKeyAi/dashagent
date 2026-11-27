@@ -21,6 +21,8 @@ import {
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
 import { useLearning } from '@/pipelines/learning';
+import { modelOn, roleModelText } from '@/agents/models';
+import { useAgentList, useModels } from '@/agents/use-models';
 import { useDirty, useEditor } from './context';
 import { countWords, ruleProblem } from './ops';
 import { Detail, ProblemsNotice, SaveBar } from './parts';
@@ -36,7 +38,7 @@ const toItems = (rules: string[]): Rule[] => rules.map((text) => ({ key: `r${++k
 
 /**
  * Rules: the learned list (`rules.md`), yours to add to, edit, delete and reorder, saved as one `rules.set`. The word
- * count runs against the 2,000-word mark where the strong tier tidies them; Tidy rules runs it now. A rule learned
+ * count runs against the 2,000-word mark where the model for writing tidies them; Tidy rules runs it now. A rule learned
  * while you edit doesn't overwrite your draft: a note says so, and Save replaces the list with yours.
  */
 export function RulesSection() {
@@ -68,6 +70,12 @@ export function RulesSection() {
   const words = useMemo(() => countWords([...(texts ?? []), ...(info?.notes ?? [])]), [texts, info?.notes]);
   const invalid = draft?.find((rule) => ruleProblem(rule.text) !== null) ?? null;
   const tidying = learning.jobs.some((job) => job.kind === 'consolidate');
+  const { models } = useModels();
+  const agents = useAgentList();
+  // Named by the running job's route, else by your picks for writing (M6b: model names, never tier words).
+  const tidyJob = learning.jobs.find((job) => job.kind === 'consolidate');
+  const writing = roleModelText('writing', models, agents, pipeline.settings);
+  const tidyModel = tidyJob?.route ? modelOn(tidyJob.route) : writing.phrase;
   const learningNow = learning.jobs.some((job) => job.kind === 'rule');
 
   const submit = async () => {
@@ -142,7 +150,7 @@ export function RulesSection() {
                 </span>
               </TooltipTrigger>
               <TooltipContent side="bottom" align="end" className="max-w-64">
-                {dirty ? 'Save or discard your edits first.' : 'Merges duplicates and shortens the list on the strong tier. You can undo it.'}
+                {dirty ? 'Save or discard your edits first.' : `Merges duplicates and shortens the list with ${tidyModel}. You can undo it.`}
               </TooltipContent>
             </Tooltip>
           </div>
@@ -158,13 +166,13 @@ export function RulesSection() {
             </span>
           </p>
           <Meter value={words / info.consolidateAt} label="Words against the tidy mark" />
-          <p className="text-caption text-fg-tertiary">{words >= info.consolidateAt ? 'Past the mark: the next learned rule tidies them on the strong tier.' : 'Past the mark, they’re tidied on the strong tier.'}</p>
+          <p className="text-caption text-fg-tertiary">{words >= info.consolidateAt ? `Past the mark: after the next learned rule, ${tidyModel} tidies them.` : `Past the mark, ${tidyModel} tidies them.`}</p>
         </div>
 
         {(tidying || learningNow) && (
           <p className="mt-4 flex items-center gap-2 text-caption text-fg-tertiary" aria-live="polite">
             <Spinner />
-            {tidying ? 'Tidying the rules on the strong tier…' : 'Learning from your feedback…'}
+            {tidying ? `Tidying the rules with ${tidyModel}…` : 'Learning from your feedback…'}
           </p>
         )}
         {moved && dirty && (

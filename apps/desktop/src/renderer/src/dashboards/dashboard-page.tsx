@@ -36,7 +36,7 @@ import { SchedulesSheet } from '@/schedules/pipeline-schedules';
 import { PendingReviews } from '@/pipelines/review-card';
 import { ApprovalsSheet, pendingGates, type ApprovalFocus } from './approvals-sheet';
 import { ChangesView } from './changes-view';
-import { CreateOptions, useAgents, type CreateChoice } from './create-pipeline';
+import { choiceParams, CreateOptions, useAgents, type CreateChoice } from './create-pipeline';
 import { DashboardFrame, type FrameError, type FrameHost } from './dashboard-frame';
 import { fixRequest, problemPlace, runtimeFixRequest } from './describe';
 import { EditBox } from './edit-box';
@@ -818,8 +818,7 @@ function FellBackNotice({ pipeline, info, onDescribe }: { pipeline: PipelineDeta
       await call('dashboards.change', {
         pipelineId: pipeline.id,
         request: 'Tailor this dashboard to the pipeline. Create kept the plain template because the first attempt did not build.',
-        agentId: choice.agentId,
-        ...(choice.tier ? { tier: choice.tier } : {}),
+        ...choiceParams(choice, agents, pipeline.settings.agentId),
       });
       close();
     } catch (cause) {
@@ -833,7 +832,7 @@ function FellBackNotice({ pipeline, info, onDescribe }: { pipeline: PipelineDeta
     <FloatingNotice icon={Info} onDismiss={() => setDismissed(job.id)}>
       <p className="text-body text-fg">The template is in use</p>
       <p className="mt-0.5 text-caption text-fg-secondary">
-        The agent’s own dashboard didn’t build, so this is the working template. Try again, maybe on a stronger tier, or describe a change.
+        The agent’s own dashboard didn’t build, so this is the working template. Try again, maybe on a more capable model, or describe a change.
       </p>
       {error && (
         <Notice tone="failed" className="mt-2">

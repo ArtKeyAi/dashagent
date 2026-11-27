@@ -1,5 +1,5 @@
 import type { RequestAnswer, RunId, RunInfo, RunRequest, RunStep, WorkflowInfo } from '@dashagent/types';
-import { CircleAlert, CircleMinus, Hourglass, Play, Square } from 'lucide-react';
+import { ArrowRightLeft, CircleAlert, CircleMinus, Hourglass, Play, Square } from 'lucide-react';
 import { useState } from 'react';
 import { PermissionCard, type PermissionState } from '@dashagent/ui';
 import { QuestionCard, type QuestionState } from '@dashagent/ui';
@@ -18,6 +18,7 @@ import { MessageThread } from './run-thread';
 import { StatusMark } from './status-mark';
 import { useNow, useRun } from './use-runs';
 import { useWorkflows } from './use-workflows';
+import { modelOn, roleInfo } from '@/agents/models';
 import { SaveTaskAsWorkflow } from './save-task';
 
 type Variant = 'panel' | 'chat';
@@ -104,6 +105,8 @@ function RunView({
   const [actionError, setActionError] = useState<string | null>(null);
   const [requests, setRequests] = useState<Record<string, RequestUi>>({});
   const agentName = agentNames[run.agentId];
+  // M6b: each step picks its own agent, so the run names every agent its steps ran on.
+  const ranOn = [...new Set([run.agentId, ...run.steps.flatMap((step) => (step.route ? [step.route.agentId] : []))])].map((id) => agentNames[id]);
   const mark = runMarkOf(run);
   const title = runTitle(run, useWorkflows(run.pipelineId, workflows));
   const starter = startedByLabel(run.startedBy);
@@ -166,7 +169,7 @@ function RunView({
           )}
           {!chat && (
             <p className="mt-0.5 text-caption text-fg-tertiary">
-              {agentName} · {modeLabel(run.mode)} · Started {formatAgo(run.startedAt, now)}
+              {ranOn.join(', ')} · {modeLabel(run.mode)} · Started {formatAgo(run.startedAt, now)}
               {starter && ` ${starter}`}
               {run.preApproved && ' · Approvals skipped'}
             </p>
@@ -306,6 +309,21 @@ function RunView({
   );
 }
 
+/**
+ * Where a step ran and why (M6b): "Sonnet 5.5 on Claude Code · UI code · your default agent". A step that left its agent
+ * says so as its reason, with the move icon; it's grey, because nothing waits for you. The chat's compact card keeps
+ * the model and agent only.
+ */
+function RouteLine({ route, compact }: { route: NonNullable<RunStep['route']>; compact: boolean }) {
+  const line = compact ? modelOn(route) : `${modelOn(route)} · ${roleInfo[route.role].short} · ${route.reason}`;
+  return (
+    <p className="flex min-w-0 items-start gap-1 text-caption text-fg-tertiary" title={`${modelOn(route)} · ${roleInfo[route.role].short} · ${route.reason}`}>
+      {route.movedFrom && <ArrowRightLeft className="mt-0.5 size-3 shrink-0" strokeWidth={1.75} aria-label="Moved" />}
+      <span className={cn('min-w-0 [overflow-wrap:anywhere]', compact ? 'truncate' : 'line-clamp-2')}>{line}</span>
+    </p>
+  );
+}
+
 function StepRow({
   step,
   run,
@@ -370,6 +388,7 @@ function StepRow({
             {detail.text}
           </p>
         )}
+        {step.route && <RouteLine route={step.route} compact={compact} />}
         {decided && !compact && (
           <div className="mt-0.5">
             <DecidedGate gate={decided} now={now} />

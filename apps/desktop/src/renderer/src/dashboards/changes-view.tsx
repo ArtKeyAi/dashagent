@@ -23,7 +23,6 @@ import {
 import { call, errorMessage, listen } from '@/lib/data';
 import { agentNames, usageParts } from '@/pipelines/describe';
 import { FileDiffView } from '@/pipelines/review-card';
-import { tierLabel } from '@/imports/describe';
 import { changeKindLabel, undoQuestion } from './describe';
 
 const authors: Record<ChangeAuthor, string> = {
@@ -150,8 +149,8 @@ function ChangeRow({
 }) {
   const [filesOpen, setFilesOpen] = useState(false);
   const facts = [
-    change.agentId ? agentNames[change.agentId] : null,
-    change.tier ? tierLabel(change.tier) : null,
+    // M6b: the model's name, never the tier it was asked for.
+    change.agentId ? (change.modelLabel ? `${change.modelLabel} on ${agentNames[change.agentId]}` : agentNames[change.agentId]) : null,
     ...usageParts(change.usage),
   ].filter((fact): fact is string => Boolean(fact));
 

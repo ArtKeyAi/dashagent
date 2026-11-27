@@ -1,6 +1,6 @@
 import type { AttentionItem, PipelineDetail, Schedule } from '@dashagent/types';
 import { X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Button, cn, formatAgo, formatCount, LoadingButton, Notice, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { call, errorMessage, listen, useDataMode } from '@/lib/data';
 import { summarize, type Draft } from '@/pipelines/inputs';
@@ -29,11 +29,15 @@ export function ProposalPopup() {
   }, [current?.id]);
   const open = current !== null;
   const position = shown ? queue.findIndex((item) => item.id === shown.id) : -1;
+  const card = useRef<HTMLElement>(null);
+  const lift = useClearOfSuggestionBar(card);
 
   return (
     <section
+      ref={card}
       aria-label="Schedule proposal"
       inert={!open || undefined}
+      style={lift > 0 ? { transform: `translateY(${-lift}px)` } : undefined}
       className={cn(
         'no-drag fixed right-4 bottom-4 z-40 w-[400px] max-w-[calc(100vw-32px)] rounded-md border border-border bg-bg p-4 text-fg shadow-layer select-text',
         'transition-[opacity,transform] duration-240 ease-out motion-reduce:transition-opacity motion-reduce:duration-120',
@@ -45,6 +49,65 @@ export function ProposalPopup() {
       {shown && <Proposal key={shown.id} item={shown} position={position} total={queue.length} />}
     </section>
   );
+}
+
+const EDGE = 16;
+const GAP = 8;
+// The top bar (44px) and a gap: the card never lifts under it.
+const TOP = 52;
+const BAR = 'section[data-suggestion-bar]';
+
+/**
+ * A dashboard's suggestion bar (M6b, task 7a) floats at the bottom centre of the frame, and at 1280px and below this
+ * card would cover its Accept. While a bar shows and the two would overlap, the card rises above it (a transform, so
+ * nothing reflows; it eases with the card's own transition, and jumps under reduced motion). The bar is
+ * `section[data-suggestion-bar]`, and only counts while its `data-state` is `open`.
+ */
+function useClearOfSuggestionBar(card: RefObject<HTMLElement | null>): number {
+  const [lift, setLift] = useState(0);
+  useEffect(() => {
+    // Measured as the DOM changes, not on the next frame: a window behind others gets no frames, and the card must
+    // already be clear when it's brought forward. With no open bar it reads no layout at all.
+    const measure = () => {
+      const own = card.current;
+      const bar = document.querySelector<HTMLElement>(`${BAR}[data-state="open"]`);
+      if (!own || !bar || bar.getClientRects().length === 0) {
+        setLift(0);
+        return;
+      }
+      // Its resting top: its holder's bottom less its height, so an entry still easing in doesn't count.
+      const box = bar.getBoundingClientRect();
+      const top = (bar.parentElement?.getBoundingClientRect().bottom ?? box.bottom) - bar.offsetHeight;
+      const right = window.innerWidth - EDGE;
+      const left = right - own.offsetWidth;
+      const overlaps = box.width > 0 && box.right > left && box.left < right;
+      const wanted = overlaps ? Math.max(0, window.innerHeight - EDGE - (top - GAP)) : 0;
+      const room = Math.max(0, window.innerHeight - EDGE - own.offsetHeight - TOP);
+      setLift(Math.round(Math.min(wanted, room)));
+    };
+    // The bar comes and goes with the dashboard, its suggestions and the side panel. Only changes to a bar, its holder
+    // (which slides aside for the side panel) or this card count, so a streaming chat never makes it read layout.
+    const isBar = (node: Node) => node instanceof Element && (node.matches(BAR) || node.querySelector(BAR) !== null);
+    const touches = (node: Node | EventTarget | null) =>
+      node instanceof Element && (node === card.current || node.matches(BAR) || node.firstElementChild?.matches(BAR) === true);
+    const observer = new MutationObserver((records) => {
+      const relevant = records.some((record) =>
+        record.type === 'attributes' ? touches(record.target) : [...record.addedNodes, ...record.removedNodes].some(isBar),
+      );
+      if (relevant) measure();
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'data-state'] });
+    const onTransition = (event: TransitionEvent) => touches(event.target) && measure();
+    window.addEventListener('resize', measure);
+    document.addEventListener('transitionend', onTransition, true);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+      document.removeEventListener('transitionend', onTransition, true);
+    };
+  }, [card]);
+  return lift;
 }
 
 function Proposal({ item, position, total }: { item: AttentionItem; position: number; total: number }) {

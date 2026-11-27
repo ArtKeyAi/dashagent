@@ -17,13 +17,15 @@ import {
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
+import { ModelsSettings } from './models-section';
 
 const quitKeys = platform === 'darwin' ? '⌘Q' : 'Ctrl+Q';
 const signIn = platform === 'win32' ? 'sign in to Windows' : platform === 'darwin' ? 'log in to your Mac' : 'log in';
 
 /**
- * The app's own settings (M6), kept by main rather than the orchestrator, so they answer while it's down: Start at
- * login (off by default; only the user turns it on), and how Dashagent keeps running in the tray.
+ * The app's settings: which models do which work (M6b, from the orchestrator), then the app's own settings (M6), kept
+ * by main rather than the orchestrator, so they answer while it's down: Start at login (off by default; only the user
+ * turns it on), and how Dashagent keeps running in the tray.
  */
 export function SettingsPage() {
   return (
@@ -70,7 +72,8 @@ function Settings() {
 
   return (
     <div className="px-6 pt-5 pb-16">
-      <div className="flex max-w-[640px] flex-col gap-8">
+      <div className="flex max-w-[640px] flex-col gap-10">
+        <ModelsSettings />
         <section aria-labelledby={`${loginId}-background`}>
           <h2 id={`${loginId}-background`} className="text-title-sm text-fg">
             In the background

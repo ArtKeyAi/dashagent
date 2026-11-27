@@ -11,7 +11,7 @@ import { formatDuration } from '@/lib/format';
 import { cn } from '@dashagent/ui';
 import { agentNames, type Mark } from '@/pipelines/describe';
 import { StatusMark } from '@/pipelines/status-mark';
-import { isWorking, shortLabel, sourceKindLabel, tierLabel } from './describe';
+import { isWorking, shortLabel, sourceKindLabel } from './describe';
 import { useImport } from './use-imports';
 
 type StageId = 'fetching' | 'reading' | 'choosing' | 'importing' | 'building';
@@ -218,7 +218,7 @@ function Stages({ info, failedAt }: { info: ImportInfo; failedAt: StageId }) {
     {
       id: 'importing',
       label: info.kind === 'pipeline' ? 'No agent needed: it’s already a pipeline' : agent ? `Import with ${agent}` : 'Import with your default agent',
-      meta: agent ? tierLabel(info.tier) : null,
+      meta: agent ? (info.route?.modelLabel ?? null) : null,
     },
     { id: 'building', label: update ? 'Merge with your edits' : 'Write the pipeline', meta: null },
   ];

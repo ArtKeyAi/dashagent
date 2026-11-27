@@ -157,7 +157,7 @@ export function TestPanel({ agent, onClose }: { agent: AgentInfo; onClose: () =>
         <div className="min-w-0">
           <h3 className="text-body font-medium text-fg">Test {agent.name}</h3>
           <p className="text-caption text-fg-secondary [overflow-wrap:anywhere]">
-            Asks it to create hello.txt in a scratch folder, on its fast model
+            Asks it to create hello.txt in a scratch folder, on its quickest model
             {log.model ? <span className="font-mono"> {log.model}</span> : null}.
           </p>
         </div>

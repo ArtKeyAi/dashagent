@@ -1,8 +1,12 @@
-import type { AttentionItem, AttentionKind } from '@dashagent/types';
-import { CalendarClock, FileDiff, MessageCircleQuestion, ShieldAlert, Stamp, type LucideIcon } from 'lucide-react';
-import { useState } from 'react';
-import { cn, formatAgo, formatCount, Popover, PopoverContent, PopoverTrigger, StatusDot, useInstant } from '@dashagent/ui';
+import type { AttentionItem, AttentionKind, RouteNudge } from '@dashagent/types';
+import { CalendarClock, Check, FileDiff, MessageCircleQuestion, ShieldAlert, Stamp, type LucideIcon } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { cn, formatAgo, formatCount, LoadingButton, Popover, PopoverContent, PopoverTrigger, StatusDot, useInstant } from '@dashagent/ui';
+import { useModels } from '@/agents/use-models';
+import { call, errorMessage } from '@/lib/data';
 import { openPipeline } from '@/lib/navigate';
+import { agentNames } from '@/pipelines/describe';
+import { formatUntil } from '@/schedules/describe';
 import { showProposal } from './proposals';
 import { useAttention } from './use-attention';
 
@@ -17,23 +21,60 @@ const kinds: Record<AttentionKind, { label: string | null; icon: LucideIcon | nu
   review: { label: 'Chat edit to review', icon: FileDiff },
 };
 
+/** How long a Move's confirmation stays in the list before it goes. */
+const SETTLED_MS = 2400;
+
+type Settled = { id: string; since: number; text: string };
+type Row =
+  | { type: 'item'; since: number; item: AttentionItem }
+  | { type: 'nudge'; since: number; nudge: RouteNudge }
+  | { type: 'settled'; since: number; settled: Settled };
+
 /**
  * The top bar's waiting count: everything across the pipelines that waits for the user (gates, step cards, safety
  * changes, schedule proposals, fires that couldn't start, chat edits to review), with the amber dot. Hidden at zero.
  * Its list opens a pipeline, or brings a proposal's popup back.
+ *
+ * M6b adds the 80% nudges from `models.get`: "Claude Code is at 82% of its weekly window", answered in place with Move
+ * or Not now. A nudge never notifies the OS, and it has no pipeline to open. After Move, its row says where the work
+ * goes for a moment before it leaves.
  */
 export function AttentionButton() {
   const items = useAttention();
+  const { models, setModels } = useModels();
   const [open, setOpen] = useState(false);
+  const [settled, setSettled] = useState<Settled[]>([]);
   const instant = useInstant();
-  const count = items?.length ?? 0;
-  if (count === 0) return null;
+  const nudges = models?.nudges ?? [];
+  const count = (items?.length ?? 0) + nudges.length + settled.length;
+  const shown = useLinger(count > 0, 200);
+
+  // The last one answered: close first, so the list leaves with its exit instead of vanishing.
+  useEffect(() => {
+    if (count === 0) setOpen(false);
+  }, [count]);
+
+  if (!shown) return null;
   const now = Date.now();
+  const rows: Row[] = [
+    ...(items ?? []).map((item): Row => ({ type: 'item', since: item.since, item })),
+    ...nudges.map((nudge): Row => ({ type: 'nudge', since: nudge.since, nudge })),
+    // A Move's confirmation keeps the nudge's place in the list until it goes.
+    ...settled.map((row): Row => ({ type: 'settled', since: row.since, settled: row })),
+  ].sort((a, b) => a.since - b.since);
 
   const go = (item: AttentionItem) => {
     setOpen(false);
     if (item.kind === 'proposal' && item.scheduleId) showProposal(item.scheduleId);
     else openPipeline(item.pipelineId);
+  };
+
+  const moved = (nudge: RouteNudge) => {
+    if (!nudge.to) return;
+    const until = nudge.resetsAt === null ? 'its window resets' : formatUntil(nudge.resetsAt);
+    const id = `settled-${nudge.id}`;
+    setSettled((current) => [...current, { id, since: nudge.since, text: `Movable work goes to ${agentNames[nudge.to!]} until ${until}.` }]);
+    setTimeout(() => setSettled((current) => current.filter((row) => row.id !== id)), SETTLED_MS);
   };
 
   return (
@@ -42,7 +83,10 @@ export function AttentionButton() {
         <button
           type="button"
           aria-label={`${formatCount(count)} waiting for you`}
-          className="pressable no-drag flex h-7 items-center gap-2 rounded-sm px-2 text-body text-fg-secondary tabular-nums transition-opacity duration-180 ease-out hover:bg-bg-muted hover:text-fg aria-expanded:bg-bg-emphasis aria-expanded:text-fg starting:opacity-0"
+          className={cn(
+            'pressable no-drag flex h-7 items-center gap-2 rounded-sm px-2 text-body text-fg-secondary tabular-nums transition-opacity duration-180 ease-out hover:bg-bg-muted hover:text-fg aria-expanded:bg-bg-emphasis aria-expanded:text-fg starting:opacity-0',
+            count === 0 && 'opacity-0',
+          )}
           {...instant.trigger}
         >
           <StatusDot tone="waiting" />
@@ -52,7 +96,21 @@ export function AttentionButton() {
       <PopoverContent align="end" instant={instant.instant} {...instant.content} className="flex max-h-[min(480px,calc(100vh-72px))] w-96 flex-col p-1">
         <p className="px-2 pt-1.5 pb-1 text-caption text-fg-tertiary">Waiting for you, oldest first</p>
         <ul aria-label="Waiting for you" className="min-h-0 overflow-y-auto">
-          {items!.map((item) => {
+          {rows.map((row) => {
+            if (row.type === 'nudge') {
+              return <NudgeRow key={row.nudge.id} nudge={row.nudge} now={now} onAnswered={setModels} onMoved={moved} />;
+            }
+            if (row.type === 'settled') {
+              return (
+                <li key={row.settled.id} role="status" className="appear flex min-w-0 items-start gap-2.5 rounded-sm px-2 py-1.5">
+                  <span className="flex h-5 w-4 shrink-0 items-center justify-center">
+                    <Check className="size-4 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1 text-body text-fg [overflow-wrap:anywhere]">{row.settled.text}</span>
+                </li>
+              );
+            }
+            const { item } = row;
             const { label, icon: Icon } = kinds[item.kind];
             return (
               <li key={item.id}>
@@ -83,4 +141,81 @@ export function AttentionButton() {
       </PopoverContent>
     </Popover>
   );
+}
+
+/**
+ * One 80% nudge, answered in place. Move sends movable work to the agent the orchestrator named until the window
+ * resets; Not now stays quiet until then. With no agent to move to, only Not now is offered, and the row says why.
+ */
+function NudgeRow({
+  nudge,
+  now,
+  onAnswered,
+  onMoved,
+}: {
+  nudge: RouteNudge;
+  now: number;
+  onAnswered: (state: NonNullable<ReturnType<typeof useModels>['models']>) => void;
+  onMoved: (nudge: RouteNudge) => void;
+}) {
+  const [busy, setBusy] = useState<'move' | 'later' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const from = agentNames[nudge.agentId];
+  const percent = Math.min(100, Math.floor(nudge.usedPercent));
+
+  const answer = async (accept: boolean) => {
+    setBusy(accept ? 'move' : 'later');
+    setError(null);
+    try {
+      const state = await call('models.move', { agentId: nudge.agentId, accept });
+      if (accept) onMoved(nudge);
+      onAnswered(state);
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setBusy(null);
+    }
+  };
+
+  return (
+    <li className="flex min-w-0 items-start gap-2.5 rounded-sm px-2 py-1.5" aria-label={`${from} is at ${percent}% of its ${nudge.windowLabel}`}>
+      <span className="flex h-5 w-4 shrink-0 items-center justify-center">
+        <StatusDot tone="waiting" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="line-clamp-2 text-body text-fg [overflow-wrap:anywhere]">
+          {from} is at {percent}% of its {nudge.windowLabel}.
+        </p>
+        <p className="text-caption text-fg-secondary [overflow-wrap:anywhere]">
+          {nudge.to ? `Move movable work to ${agentNames[nudge.to]} until it resets?` : 'No other signed-in agent can take its movable work now, so it stays.'}
+        </p>
+        {error && <p className="mt-1 text-caption text-fg [overflow-wrap:anywhere]">Couldn’t answer: {error}</p>}
+        <div className="mt-2 flex items-center gap-1.5">
+          {nudge.to && (
+            <LoadingButton size="sm" loading={busy === 'move'} disabled={busy === 'later'} onClick={() => void answer(true)}>
+              Move
+            </LoadingButton>
+          )}
+          <LoadingButton variant="ghost" size="sm" loading={busy === 'later'} disabled={busy === 'move'} onClick={() => void answer(false)}>
+            Not now
+          </LoadingButton>
+        </div>
+      </div>
+      <span className="shrink-0 pt-0.5 text-caption whitespace-nowrap text-fg-tertiary tabular-nums">{formatAgo(Math.min(nudge.since, now), now).replace(/^on /, '')}</span>
+    </li>
+  );
+}
+
+/** True while `on`, and for `ms` after it turns off, so a closing layer can finish its exit. */
+function useLinger(on: boolean, ms: number): boolean {
+  const [shown, setShown] = useState(on);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (timer.current) clearTimeout(timer.current);
+    if (on) setShown(true);
+    else timer.current = setTimeout(() => setShown(false), ms);
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [on, ms]);
+  return on || shown;
 }

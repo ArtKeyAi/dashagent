@@ -221,7 +221,7 @@ function Card({
 
 /**
  * The rules section of a pipeline's Settings: how many rules it follows and how close the list is to being tidied
- * automatically, the rules themselves (read only; the editor page edits them), and Tidy rules on the strong tier.
+ * automatically, the rules themselves (read only; the editor page edits them), and Tidy rules (on a capable model, picked like any other work).
  */
 export function RulesSection({ pipelineId }: { pipelineId: PipelineId }) {
   const learning = useLearning(pipelineId);
@@ -291,7 +291,7 @@ export function RulesSection({ pipelineId }: { pipelineId: PipelineId }) {
       {(tidying || learningNow) && (
         <p className="flex items-center gap-2 text-caption text-fg-tertiary" aria-live="polite">
           <Spinner />
-          {tidying ? 'Tidying the rules on the strong tier…' : 'Learning from your feedback…'}
+          {tidying ? 'Tidying the rules…' : 'Learning from your feedback…'}
         </p>
       )}
       <div className="mt-1 flex items-center gap-2">
@@ -304,7 +304,7 @@ export function RulesSection({ pipelineId }: { pipelineId: PipelineId }) {
             </span>
           </TooltipTrigger>
           <TooltipContent side="bottom" align="start" className="max-w-64">
-            {rules.length === 0 ? 'Nothing to tidy yet.' : 'Merges duplicates and shortens the list on the strong tier. You can undo it.'}
+            {rules.length === 0 ? 'Nothing to tidy yet.' : 'Merges duplicates and shortens the list. You can undo it.'}
           </TooltipContent>
         </Tooltip>
       </div>

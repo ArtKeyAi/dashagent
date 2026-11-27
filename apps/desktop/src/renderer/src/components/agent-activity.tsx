@@ -22,7 +22,10 @@ const agentNames: Record<ActivityItem['agentId'], string> = {
   antigravity: 'Antigravity',
 };
 
-/** How many agents are working right now, across steps, coordinators, chats and agent tests. Hidden at zero. */
+/**
+ * How many agents are working right now, across steps, coordinators, chats, jobs and agent tests, each with its model's
+ * name (M6b). Hidden at zero.
+ */
 export function AgentActivity() {
   const [items, setItems] = useState<ActivityItem[]>([]);
   const [now, setNow] = useState(() => Date.now());
@@ -68,9 +71,11 @@ export function AgentActivity() {
           {items.map((item) => (
             <li key={item.id} className="flex items-center gap-3 rounded-sm px-2 py-1.5">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-body text-fg">{item.label}</p>
+                <p className="truncate text-body text-fg" title={item.label}>
+                  {item.label}
+                </p>
                 <p className="truncate text-caption text-fg-tertiary">
-                  {kinds[item.kind]} · {agentNames[item.agentId]}
+                  {kinds[item.kind]} · {item.modelLabel ? `${item.modelLabel} on ${agentNames[item.agentId]}` : agentNames[item.agentId]}
                 </p>
               </div>
               <span className="shrink-0 text-caption text-fg-tertiary tabular-nums">{formatDuration(now - item.since)}</span>

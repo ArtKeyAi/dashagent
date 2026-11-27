@@ -5,7 +5,7 @@ import { Badge, cn, formatBytes, formatCount, StatusDot } from '@dashagent/ui';
 import { allNames, pipelineNames, usesOf } from '@/environment/key-uses';
 import { call } from '@/lib/data';
 import { formatPrice, gateKindLabel } from '@/pipelines/describe';
-import { fieldTypeLabel, scriptKindLabel, tierLabel } from './describe';
+import { fieldTypeLabel, scriptKindLabel } from './describe';
 
 /**
  * The review's sections, each shown only when it has something to say. Rows, not cards: a quiet list per section,
@@ -177,7 +177,7 @@ export function StepsSection({ review }: { review: ImportReview }) {
     );
   }
   return (
-    <Section id="steps" title="Steps" count={review.steps.length} hint="In order. Each step runs as a fresh agent, on the model of its tier.">
+    <Section id="steps" title="Steps" count={review.steps.length} hint="In order. Each step runs as a fresh agent, on the model that fits its work.">
       <ol aria-label="Steps" className="border-t border-border">
         {review.steps.map((step, index) => (
           <li key={step.id} className="grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)] border-b border-border py-3">
@@ -187,7 +187,6 @@ export function StepsSection({ review }: { review: ImportReview }) {
                 <span dir="auto" className="min-w-0 text-body font-medium text-fg [overflow-wrap:anywhere]">
                   {step.title}
                 </span>
-                <span className="shrink-0 text-caption text-fg-secondary">{tierLabel(step.tier)}</span>
               </div>
               <p className="mt-0.5 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
                 <span className="font-mono">agents/{step.agent}.md</span>

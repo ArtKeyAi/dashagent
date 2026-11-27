@@ -1,4 +1,4 @@
-import type { AgentDetail, GateSpec, PipelineDetail, PipelineProblem, Tier } from '@dashagent/types';
+import type { AgentDetail, GateSpec, PipelineDetail, PipelineProblem } from '@dashagent/types';
 import { Bot, ShieldCheck, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -22,14 +22,15 @@ import {
   Skeleton,
   Textarea,
 } from '@dashagent/ui';
-import { tierLabel } from '@/imports/describe';
+import { pickName, roleInfo } from '@/agents/models';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
 import { Code } from './code';
 import { useDirty, useEditor } from './context';
 import { AGENT_NAME } from './ops';
 import { destructive, Detail, Group, ListHeader, ListRow, ProblemsNotice, SaveBar, TwoPane } from './parts';
-import { GateBadge, TierSelect } from './steps';
+import { TargetModel, useEditorModels, type EditorModels } from './models';
+import { GateBadge } from './steps';
 
 /** The gates an agent runs behind: its own policy in `agents:`, and any step's gate that runs it. */
 function gatesOf(pipeline: PipelineDetail, name: string): GateSpec[] {
@@ -55,15 +56,21 @@ function usesOf(pipeline: PipelineDetail, name: string): string {
 }
 
 /**
- * Agents: every `agents/<name>.md`, with its description, tier, gates and the workflows that use it. Its front matter
- * (description, tier) and instructions save as one change. Delete is refused while a workflow uses the agent; the
- * reason shows in the confirm.
+ * Agents: every `agents/<name>.md`, with its description, model, gates and the workflows that use it. Its front matter
+ * (description) and instructions save as one change; its model pin saves at once, in the app (M6b), and its `tier:`
+ * stays as written. Delete is refused while a workflow uses the agent; the reason shows in the confirm.
  */
 export function AgentsSection() {
   const { pipeline, focus, confirmLeave } = useEditor();
   const agents = pipeline.agents;
   const [selected, setSelected] = useState<string | null>(focus.target ?? agents[0]?.name ?? null);
   const [creating, setCreating] = useState<{ instant: boolean } | null>(null);
+  const models = useEditorModels(pipeline);
+  const modelOf = (name: string) => {
+    const item = models.find({ kind: 'agent', agent: name });
+    if (item?.pick) return pickName(item.pick, models.agents).model;
+    return item?.route?.modelLabel ?? null;
+  };
 
   useEffect(() => {
     if (selected && !agents.some((a) => a.name === selected)) setSelected(agents[0]?.name ?? null);
@@ -111,7 +118,7 @@ export function AgentsSection() {
                   selected={agent.name === selected}
                   onClick={() => agent.name !== selected && confirmLeave(() => setSelected(agent.name))}
                   title={agent.name}
-                  caption={[usesOf(pipeline, agent.name), agent.tier ? tierLabel(agent.tier) : null, agent.description].filter(Boolean).join(' · ')}
+                  caption={[usesOf(pipeline, agent.name), modelOf(agent.name), agent.description].filter(Boolean).join(' · ')}
                   aside={gatesOf(pipeline, agent.name).length > 0 ? <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-label="Gated" /> : null}
                 />
               ))}
@@ -119,7 +126,7 @@ export function AgentsSection() {
           </>
         }
       >
-        {selected && <AgentEditor key={selected} name={selected} />}
+        {selected && <AgentEditor key={selected} name={selected} models={models} />}
       </TwoPane>
       <NewAgent state={creating} taken={agents.map((a) => a.name)} onClose={() => setCreating(null)} onCreated={created} />
     </>
@@ -128,11 +135,10 @@ export function AgentsSection() {
 
 interface Draft {
   description: string;
-  tier: Tier | null;
   instructions: string;
 }
 
-function AgentEditor({ name }: { name: string }) {
+function AgentEditor({ name, models }: { name: string; models: EditorModels }) {
   const { pipeline, save, saving, go } = useEditor();
   const [detail, setDetail] = useState<AgentDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -157,14 +163,13 @@ function AgentEditor({ name }: { name: string }) {
 
   if (detail !== base) {
     setBase(detail);
-    if (detail) setDraft({ description: detail.description ?? '', tier: detail.tier, instructions: detail.instructions });
+    if (detail) setDraft({ description: detail.description ?? '', instructions: detail.instructions });
   }
 
   const changes = useMemo(() => {
     if (!detail || !draft) return null;
-    const agent: { description?: string | null; tier?: Tier | null; instructions?: string } = {};
+    const agent: { description?: string | null; instructions?: string } = {};
     if (draft.description !== (detail.description ?? '')) agent.description = draft.description.trim() || null;
-    if (draft.tier !== detail.tier) agent.tier = draft.tier;
     if (draft.instructions !== detail.instructions) agent.instructions = draft.instructions;
     return Object.keys(agent).length > 0 ? agent : null;
   }, [detail, draft]);
@@ -240,15 +245,12 @@ function AgentEditor({ name }: { name: string }) {
         <ProblemsNotice problems={problems} error={error} className="mt-4" onOpen={(problem) => go({ section: 'files', target: problem.file })} />
 
         <Group title="Front matter" className="mt-8">
-          <div className="grid grid-cols-[minmax(0,1fr)_200px] gap-4">
-            <Field id="agent-description" label="Description" hint="What it’s for. Steps show it as their title." aside="Optional">
-              <Input id="agent-description" value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
-            </Field>
-            <Field id="agent-tier" label="Tier" aside="Optional">
-              <TierSelect id="agent-tier" value={draft.tier} onChange={(tier) => setDraft({ ...draft, tier })} none="The pipeline’s default" />
-            </Field>
-          </div>
+          <Field id="agent-description" label="Description" hint="What it’s for. Steps show it as their title." aside="Optional">
+            <Input id="agent-description" value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
+          </Field>
         </Group>
+
+        <AgentModel name={name} models={models} />
 
         <Group title="Instructions">
           <Code
@@ -271,10 +273,38 @@ function AgentEditor({ name }: { name: string }) {
         onDiscard={() => {
           setProblems(null);
           setError(null);
-          setDraft({ description: detail.description ?? '', tier: detail.tier, instructions: detail.instructions });
+          setDraft({ description: detail.description ?? '', instructions: detail.instructions });
         }}
       />
     </>
+  );
+}
+
+/** Where this subagent runs, wherever a step or free workflow uses it, and your pick for it. Saves at once. */
+function AgentModel({ name, models }: { name: string; models: EditorModels }) {
+  const target = { kind: 'agent', agent: name } as const;
+  const item = models.find(target);
+  const route = item?.route ?? null;
+  const status = item?.pick
+    ? 'Your pick: wherever it runs, it uses this model, even near a limit.'
+    : route
+      ? `Automatic: ${route.reason}.`
+      : 'Automatic.';
+  return (
+    <Group title="Model" aside={<span className="text-caption text-fg-tertiary">Kept in the app, not in its file</span>}>
+      <div className="flex max-w-[480px] flex-col gap-1.5">
+        <TargetModel models={models} target={target} name={name} variant="field" id="agent-model" />
+        <p className="text-caption text-fg-tertiary [overflow-wrap:anywhere]" aria-live="polite">
+          {route && <span className="text-fg-secondary">{roleInfo[route.role].label} · </span>}
+          {status}
+        </p>
+        {models.error && (
+          <Notice tone="failed" className="mt-1">
+            Couldn’t change the model: {models.error}
+          </Notice>
+        )}
+      </div>
+    </Group>
   );
 }
 
@@ -335,7 +365,6 @@ function NewAgent({ state, taken, onClose, onCreated }: { state: { instant: bool
   const { save, saving } = useEditor();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [tier, setTier] = useState<Tier | null>(null);
   const [instructions, setInstructions] = useState('');
   const [tried, setTried] = useState(false);
   const [problems, setProblems] = useState<PipelineProblem[] | null>(null);
@@ -350,7 +379,6 @@ function NewAgent({ state, taken, onClose, onCreated }: { state: { instant: bool
   const reset = () => {
     setName('');
     setDescription('');
-    setTier(null);
     setInstructions('');
     setTried(false);
     setProblems(null);
@@ -361,7 +389,7 @@ function NewAgent({ state, taken, onClose, onCreated }: { state: { instant: bool
     setProblems(null);
     setError(null);
     if (nameProblem || instructionsProblem) return;
-    const result = await save([{ op: 'agent.set', name, agent: { description: description.trim() || null, tier, instructions } }]);
+    const result = await save([{ op: 'agent.set', name, agent: { description: description.trim() || null, instructions } }]);
     if (result.status === 'applied') {
       reset();
       onCreated(name);
@@ -390,14 +418,9 @@ function NewAgent({ state, taken, onClose, onCreated }: { state: { instant: bool
             void create();
           }}
         >
-          <div className="grid grid-cols-[minmax(0,1fr)_180px] gap-4">
-            <Field id="new-agent-name" label="Name" error={tried ? nameProblem : null}>
-              <Input id="new-agent-name" autoFocus className="font-mono" value={name} invalid={tried && nameProblem !== null} onChange={(event) => setName(event.target.value.trim())} placeholder="link-checker" />
-            </Field>
-            <Field id="new-agent-tier" label="Tier" aside="Optional">
-              <TierSelect id="new-agent-tier" value={tier} onChange={setTier} none="Pipeline default" />
-            </Field>
-          </div>
+          <Field id="new-agent-name" label="Name" hint="Pick its model once it’s created." error={tried ? nameProblem : null}>
+            <Input id="new-agent-name" autoFocus className="font-mono" value={name} invalid={tried && nameProblem !== null} onChange={(event) => setName(event.target.value.trim())} placeholder="link-checker" />
+          </Field>
           <Field id="new-agent-description" label="Description" aside="Optional">
             <Input id="new-agent-description" value={description} onChange={(event) => setDescription(event.target.value)} />
           </Field>

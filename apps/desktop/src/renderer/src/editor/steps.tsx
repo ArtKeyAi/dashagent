@@ -1,4 +1,4 @@
-import type { GateKind, GateSpec, PipelineDetail, StepInput, Tier } from '@dashagent/types';
+import type { GateKind, GateSpec, PipelineDetail, StepInput } from '@dashagent/types';
 import { ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
@@ -19,10 +19,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@dashagent/ui';
-import { tierLabel, tiers } from '@/imports/describe';
+import { roleInfo } from '@/agents/models';
 import { call } from '@/lib/data';
 import { formatPrice } from '@/pipelines/describe';
 import { AGENT_NAME, type DraftStep } from './ops';
+import { TargetModel, type EditorModels } from './models';
 import { Sortable } from './sortable';
 
 const gateWords: Record<GateKind, string> = { approval: 'Asks first', money: 'Spends money', publish: 'Publishes', send: 'Sends', delete: 'Deletes' };
@@ -55,10 +56,21 @@ export function GateBadge({ gate }: { gate: Pick<GateSpec, 'kind' | 'label' | 'c
 }
 
 /**
- * A workflow's steps in order (drag a handle, or Alt+↑/↓), each with its switch and Remove. A turned off step stays
- * in the list, muted with "Off": runs skip it, and its gate still counts.
+ * A workflow's steps in order (drag a handle, or Alt+↑/↓), each with its model, its switch and Remove. A turned off
+ * step stays in the list, muted with "Off": runs skip it, and its gate still counts. The model picker pins at once
+ * (M6b); everything else waits for Save.
  */
-export function StepList({ steps, onChange }: { steps: DraftStep[]; onChange: (steps: DraftStep[]) => void }) {
+export function StepList({
+  steps,
+  onChange,
+  workflow,
+  models,
+}: {
+  steps: DraftStep[];
+  onChange: (steps: DraftStep[]) => void;
+  workflow: string;
+  models: EditorModels;
+}) {
   const [said, setSaid] = useState('');
   return (
     <>
@@ -66,6 +78,8 @@ export function StepList({ steps, onChange }: { steps: DraftStep[]; onChange: (s
         {(step) => (
           <StepContent
             step={step}
+            workflow={workflow}
+            models={models}
             onToggle={(enabled) => onChange(steps.map((s) => (s.key === step.key ? { ...s, enabled } : s)))}
             onRemove={() => {
               onChange(steps.filter((s) => s.key !== step.key));
@@ -83,17 +97,32 @@ export function StepList({ steps, onChange }: { steps: DraftStep[]; onChange: (s
 
 export const nameOf = (step: DraftStep) => (step.kind === 'existing' ? step.info.title : (step.step.agent ?? step.step.script ?? 'step'));
 
-function StepContent({ step, onToggle, onRemove }: { step: DraftStep; onToggle: (enabled: boolean) => void; onRemove: () => void }) {
+function StepContent({
+  step,
+  workflow,
+  models,
+  onToggle,
+  onRemove,
+}: {
+  step: DraftStep;
+  workflow: string;
+  models: EditorModels;
+  onToggle: (enabled: boolean) => void;
+  onRemove: () => void;
+}) {
   const off = !step.enabled;
   const gate = step.kind === 'existing' ? step.info.gate : step.step.gate ? { kind: step.step.gate.kind, label: step.step.gate.label ?? null, cost: step.step.gate.cost ?? null } : null;
   const title = nameOf(step);
+  const script = step.kind === 'existing' ? Boolean(step.info.script) : Boolean(step.step.script);
+  const target = step.kind === 'existing' ? ({ kind: 'step', workflow, step: step.info.id } as const) : null;
+  const role = target ? (models.find(target)?.route?.role ?? (step.kind === 'existing' ? step.info.role : undefined)) : undefined;
   const caption =
     step.kind === 'existing'
-      ? [step.info.script ? `Script ${step.info.script}` : step.info.agent !== step.info.title ? step.info.agent : null, tierLabel(step.info.tier)].filter(Boolean).join(' · ')
-      : [step.newAgent ? 'A new agent' : step.step.script ? 'Script' : 'Agent', step.step.tier ? tierLabel(step.step.tier) : null, 'Not saved yet'].filter(Boolean).join(' · ');
+      ? [step.info.script ? `Script ${step.info.script}` : step.info.agent !== step.info.title ? step.info.agent : null, role ? roleInfo[role].short : null].filter(Boolean).join(' · ')
+      : [step.newAgent ? 'A new agent' : step.step.script ? 'Script' : 'Agent', 'Not saved yet'].filter(Boolean).join(' · ');
   return (
     <>
-      <div className="min-w-0 flex-1 pl-1">
+      <div className="min-w-28 flex-1 pl-1">
         <p className={cn('truncate text-body', off ? 'text-fg-tertiary' : 'text-fg')} title={title}>
           {title}
         </p>
@@ -105,6 +134,7 @@ function StepContent({ step, onToggle, onRemove }: { step: DraftStep; onToggle: 
         {gate && <GateBadge gate={gate} />}
         {off && <Badge>Off</Badge>}
       </div>
+      {!script && <TargetModel models={models} target={target} name={title} />}
       <Tooltip>
         <TooltipTrigger asChild>
           <span className="flex h-8 items-center px-1.5">
@@ -135,9 +165,7 @@ interface StepForm {
   script: string;
   name: string;
   description: string;
-  agentTier: Tier | 'none';
   instructions: string;
-  tier: Tier | 'own';
   gate: boolean;
   gateKind: GateKind;
   gateLabel: string;
@@ -151,9 +179,7 @@ const blank: StepForm = {
   script: '',
   name: '',
   description: '',
-  agentTier: 'none',
   instructions: '',
-  tier: 'own',
   gate: false,
   gateKind: 'approval',
   gateLabel: '',
@@ -162,8 +188,9 @@ const blank: StepForm = {
 };
 
 /**
- * Add step, inline under the list: an existing agent, a script, or a new agent (its name, description, tier and
- * instructions), and an optional gate. Adding puts it in the draft; Save writes it.
+ * Add step, inline under the list: an existing agent, a script, or a new agent (its name, description and
+ * instructions), and an optional gate. Adding puts it in the draft; Save writes it. Its model is picked on its row once
+ * it's saved (M6b): a model pick needs the step's id.
  */
 export function AddStep({ pipeline, onAdd, onCancel }: { pipeline: PipelineDetail; onAdd: (step: DraftStep) => void; onCancel: () => void }) {
   const [form, setForm] = useState<StepForm>({ ...blank, agent: pipeline.agents[0]?.name ?? '', source: pipeline.agents.length > 0 ? 'agent' : 'new' });
@@ -193,7 +220,6 @@ export function AddStep({ pipeline, onAdd, onCancel }: { pipeline: PipelineDetai
     if (form.source === 'agent') step.agent = form.agent;
     if (form.source === 'new') step.agent = form.name;
     if (form.source === 'script') step.script = form.script;
-    if (form.source !== 'script' && form.tier !== 'own') step.tier = form.tier;
     if (form.gate) {
       step.gate = {
         kind: form.gateKind,
@@ -207,7 +233,7 @@ export function AddStep({ pipeline, onAdd, onCancel }: { pipeline: PipelineDetai
       step,
       enabled: true,
       ...(form.source === 'new'
-        ? { newAgent: { description: form.description.trim() || null, tier: form.agentTier === 'none' ? null : form.agentTier, instructions: form.instructions } }
+        ? { newAgent: { description: form.description.trim() || null, instructions: form.instructions } }
         : {}),
     });
   };
@@ -263,11 +289,8 @@ export function AddStep({ pipeline, onAdd, onCancel }: { pipeline: PipelineDetai
         )}
         {form.source === 'new' && (
           <>
-            <Field id={id('name')} label="Name" hint="Its file is agents/<name>.md." error={shown('name')}>
+            <Field id={id('name')} label="Name" hint="Its file is agents/<name>.md." error={shown('name')} className="col-span-2 max-w-[320px]">
               <Input id={id('name')} value={form.name} invalid={Boolean(shown('name'))} onChange={(event) => set('name', event.target.value.trim())} className="font-mono" placeholder="link-checker" />
-            </Field>
-            <Field id={id('agent-tier')} label="Its tier" aside="Optional">
-              <TierSelect id={id('agent-tier')} value={form.agentTier === 'none' ? null : form.agentTier} onChange={(tier) => set('agentTier', tier ?? 'none')} none="The pipeline’s default" />
             </Field>
             <Field id={id('description')} label="Description" aside="Optional" className="col-span-2">
               <Input id={id('description')} value={form.description} onChange={(event) => set('description', event.target.value)} placeholder="Checks every link in a draft before it’s published." />
@@ -283,11 +306,6 @@ export function AddStep({ pipeline, onAdd, onCancel }: { pipeline: PipelineDetai
               />
             </Field>
           </>
-        )}
-        {form.source !== 'script' && (
-          <Field id={id('tier')} label="Tier for this step" aside="Optional" className="col-span-2 max-w-[320px]">
-            <TierSelect id={id('tier')} value={form.tier === 'own' ? null : form.tier} onChange={(tier) => set('tier', tier ?? 'own')} none="The agent’s own" />
-          </Field>
         )}
       </div>
 
@@ -335,24 +353,6 @@ export function AddStep({ pipeline, onAdd, onCancel }: { pipeline: PipelineDetai
         <Button onClick={add}>Add step</Button>
       </div>
     </section>
-  );
-}
-
-export function TierSelect({ id, value, onChange, none }: { id: string; value: Tier | null; onChange: (tier: Tier | null) => void; none: string }) {
-  return (
-    <Select value={value ?? 'none'} onValueChange={(next) => onChange(next === 'none' ? null : (next as Tier))}>
-      <SelectTrigger id={id}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="none">{none}</SelectItem>
-        {tiers.map((tier) => (
-          <SelectItem key={tier.value} value={tier.value}>
-            {tier.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   );
 }
 

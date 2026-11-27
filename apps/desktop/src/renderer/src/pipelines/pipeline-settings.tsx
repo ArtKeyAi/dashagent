@@ -1,4 +1,4 @@
-import type { AgentId, AgentInfo, PipelineDetail, RunnerKind } from '@dashagent/types';
+import type { AgentId, AgentInfo, ModelPick, ModelsState, PipelineDetail, PipelineSettings as Settings, Role, RunnerKind } from '@dashagent/types';
 import { Check, FolderOpen, ListTree, Trash2, TriangleAlert } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useEffect, useId, useState, type ReactNode } from 'react';
@@ -24,8 +24,11 @@ import { cn } from '@dashagent/ui';
 import { modes } from './describe';
 import { SourceSection } from './source-section';
 import { RulesSection } from './learning';
+import { ModelPicker } from '@/agents/model-picker';
+import { pickName, roleInfo, roleModelText, roleOrder } from '@/agents/models';
+import { useModels } from '@/agents/use-models';
 
-type Change = { mode?: PipelineDetail['settings']['mode']; runner?: RunnerKind; alwaysAsk?: boolean; agentId?: AgentId | null };
+type Change = { mode?: PipelineDetail['settings']['mode']; runner?: RunnerKind; alwaysAsk?: boolean; agentId?: AgentId | null; models?: Settings['models'] };
 
 const runners: Array<{ value: RunnerKind; label: string; hint: string }> = [
   { value: 'steps', label: 'Steps', hint: 'Each step runs as a fresh agent, in the order pipeline.yaml lists them.' },
@@ -34,7 +37,7 @@ const runners: Array<{ value: RunnerKind; label: string; hint: string }> = [
 
 const DEFAULT_AGENT = 'default';
 
-/** How the pipeline runs: mode, agent, runner and the always-ask gates. Every change saves at once. */
+/** How the pipeline runs: mode, agent, models, runner and the always-ask gates. Every change saves at once. */
 export function PipelineSettings({
   pipeline,
   running,
@@ -113,7 +116,16 @@ export function PipelineSettings({
           disabled={saving !== null}
           onChange={(agentId) => void save({ agentId })}
         />
-        <p className="mt-1.5 text-caption text-fg-tertiary">Each step uses the model of its tier on this agent.</p>
+        <p className="mt-1.5 text-caption text-fg-tertiary">Automatic picks run on this agent. A model pick below, or in Settings → Models, wins over it.</p>
+      </Setting>
+
+      <Setting title="Models" busy={saving === 'models'}>
+        <PipelineModels
+          settings={settings}
+          agents={agents}
+          disabled={saving !== null}
+          onChange={(models) => void save({ models })}
+        />
       </Setting>
 
       <Setting title="Runner" busy={saving === 'runner'}>
@@ -292,6 +304,78 @@ function AgentPicker({
       </SelectContent>
     </Select>
   );
+}
+
+const pipelineRows: Array<{ key: Role | 'all'; label: string }> = [
+  { key: 'all', label: 'All work' },
+  ...roleOrder.map((role) => ({ key: role, label: roleInfo[role].short })),
+];
+
+/**
+ * This pipeline's model picks (M6b): one for all its work, or one per kind of work. A pick pins that work here, before
+ * your picks in Settings → Models. Without one, each row says what it follows. Kept in app data, not in the folder.
+ */
+function PipelineModels({
+  settings,
+  agents,
+  disabled,
+  onChange,
+}: {
+  settings: Settings;
+  agents: AgentInfo[] | null;
+  disabled: boolean;
+  onChange: (models: Settings['models']) => void;
+}) {
+  const { models } = useModels();
+  const picks = settings.models ?? {};
+  const set = (key: Role | 'all', pick: ModelPick | null) => {
+    const next = { ...picks };
+    if (pick) next[key] = pick;
+    else delete next[key];
+    onChange(next);
+  };
+  return (
+    <>
+      <p className="mb-2.5 text-caption text-fg-tertiary">A pick pins this pipeline’s work of that kind to one model, even near a limit.</p>
+      <ul aria-label="Models for this pipeline" className="flex flex-col gap-1.5">
+        {pipelineRows.map(({ key, label }) => {
+          const pick = picks[key] ?? null;
+          const name = pick && agents ? pickName(pick, agents) : null;
+          return (
+          <li key={key} className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+            <label htmlFor={`pipeline-model-${key}`} className="truncate text-body text-fg-secondary">
+              {label}
+            </label>
+            <ModelPicker
+              id={`pipeline-model-${key}`}
+              value={picks[key] ?? null}
+              onChange={(pick) => set(key, pick)}
+              agents={agents}
+              autoLabel={inheritedLabel(key, picks, models, agents, settings.agentId)}
+              autoHint={key === 'all' ? 'Each kind of work follows its own row' : 'No pick of this pipeline’s own'}
+              disabled={disabled || agents === null}
+            />
+            {name && !name.listed && (
+              <p className="col-start-2 text-caption text-fg [overflow-wrap:anywhere]">
+                <span aria-hidden className="mr-1.5 inline-block size-2 rounded-full bg-status-failed align-middle" />
+                {name.agent} doesn’t list it now. Pick another model, or go back to Automatic.
+              </p>
+            )}
+          </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+/** What a row without a pick follows: all work's pick, your pick in Settings, or Automatic. Short: the panel is narrow. */
+function inheritedLabel(key: Role | 'all', picks: NonNullable<Settings['models']>, models: ModelsState | null, agents: AgentInfo[] | null, agentId: AgentId | null): string {
+  if (key === 'all') return 'Automatic, by kind of work';
+  if (picks.all) return `As all work (${pickName(picks.all, agents).model})`;
+  const { short, pinned } = roleModelText(key, models, agents, { agentId });
+  if (pinned) return `As in Settings (${short})`;
+  return short ? `Automatic (${short})` : 'Automatic';
 }
 
 function RemovePipeline({ pipeline, onRemoved }: { pipeline: PipelineDetail; onRemoved: () => void }) {
