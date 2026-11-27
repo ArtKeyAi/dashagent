@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AgentEvent, AgentId, PermissionMode, RequestAnswer, Tier } from './agents';
+import { AgentEvent, AgentId, PermissionMode, RequestAnswer, RouteInfo, Tier } from './agents';
 import {
   ChatItem,
   FeedbackVerdict,
@@ -43,7 +43,10 @@ export const EditJob = z.object({
   /** What the user asked for (a dashboard change), or a short description of the parameter change. */
   request: z.string().nullable(),
   agentId: AgentId,
+  /** The strength floor the job asked for. M6b shows `modelLabel` instead, never the tier. */
   tier: Tier,
+  /** M6b: the model it runs on and why. Absent in older jobs. */
+  route: RouteInfo.nullable().optional(),
   /** The latest progress lines, oldest first. */
   progress: z.array(z.string()),
   startedAt: z.number(),
@@ -68,8 +71,23 @@ export type EditJob = z.infer<typeof EditJob>;
  * - `edit`: the editor;
  * - `chat`: a chat edit you kept;
  * - `dashboardFiles`: a dashboard's own file writes, gathered into one change.
+ * M6b adds:
+ * - `suggestion`: a suggested dashboard update you accepted;
+ * - `retire`: the app removed a dashboard made from the old generic template (decision 2).
  */
-export const ChangeKind = z.enum(['create', 'dashboard', 'parameters', 'rule', 'consolidate', 'rules', 'edit', 'chat', 'dashboardFiles']);
+export const ChangeKind = z.enum([
+  'create',
+  'dashboard',
+  'parameters',
+  'rule',
+  'consolidate',
+  'rules',
+  'edit',
+  'chat',
+  'dashboardFiles',
+  'suggestion',
+  'retire',
+]);
 export type ChangeKind = z.infer<typeof ChangeKind>;
 
 /** Who made a change. */
@@ -92,6 +110,8 @@ export const PipelineChange = z.object({
   at: z.number(),
   agentId: AgentId.nullable(),
   tier: Tier.nullable(),
+  /** M6b: the model's name, for changes an agent made. Absent in older records. */
+  modelLabel: z.string().nullable().optional(),
   usage: Usage.nullable(),
   undone: z.boolean(),
   /** True while it can be undone (M6: any change not undone yet; a clash with later edits is refused then). */

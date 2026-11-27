@@ -3,8 +3,9 @@ import { ONE_STEP_ID, parseResultLine, readAppFiles, taskPrompt, type Pipeline, 
 import type { Usage } from '@dashagent/types';
 import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
+import type { Work } from '../routing';
 import { oneStepVersion, removeResult, runDir, saveResult } from './files';
-import { detectionOf, tierModel, type Live, type RunKit } from './kit';
+import { detectionOf, type Live, type RunKit } from './kit';
 import type { RunOutcome } from './loop';
 import { otherRunsOf } from './others';
 import { callScript } from './script-call';
@@ -61,10 +62,11 @@ export async function driveTask(kit: RunKit, record: RunRecord, state: Live, pip
   const task = record.task;
   if (!task) throw new Error('This task run has no task.');
   if (state.abort.signal.aborted) return 'stopped';
-  const { registry } = kit.context;
-  const { agentId } = record;
-  const detection = await detectionOf(registry, agentId);
-  const model = tierModel(registry, agentId, task.tier);
+  const { registry, routing } = kit.context;
+  const work: Work = { kind: 'task', tier: task.tier, pipelineId: record.pipelineId, wanted: item.settings.agentId, wantedBy: 'pipeline' };
+  const route = routing.on(record.agentId, work);
+  // Checked before the task clears its last result.
+  await detectionOf(registry, route.agentId);
   const begun = begin(kit, record, state, ONE_STEP_ID.task);
   try {
     const setup = readSetup(kit.dataDir, record.pipelineId);
@@ -73,12 +75,11 @@ export async function driveTask(kit: RunKit, record: RunRecord, state: Live, pip
       record,
       state,
       stepId: begun.stepId,
-      agentId,
-      detection,
+      work,
+      route,
       item,
       pipeline,
       setup,
-      model,
       // A one-step task is nobody's owner: it gets no reserved key or server.
       holder: { kind: 'task' },
       cleared: false,
@@ -93,7 +94,7 @@ export async function driveTask(kit: RunKit, record: RunRecord, state: Live, pip
       summary: parseResultLine(turn.text)?.summary || null,
       error,
       usage: turn.usage,
-      model: model ?? turn.reportedModel,
+      model: route.model ?? turn.reportedModel,
     });
     return { ok: error === null, error };
   } finally {

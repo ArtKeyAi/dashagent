@@ -30,6 +30,8 @@ import { recordsDemo } from './records';
 import { learningDemo } from './learning';
 import { schedulesDemo } from './schedules';
 import { editorDemo } from './editor';
+import { modelsDemo } from './models';
+import { suggestionsDemo } from './suggestions';
 
 /**
  * Development only: an in-memory stand-in for the orchestrator, so every state of the Agents and Environment
@@ -311,6 +313,9 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
   Object.assign(handlers, learningDemo(context, { ...handlers }));
   // The pipeline editor (M6 task 8b) wraps them all: it overlays its own workflows, agents and files on the detail.
   Object.assign(handlers, editorDemo(context, { ...handlers }));
+  // M6b: model choosing (task 7b) and suggested dashboard updates (task 7a) wrap everything above.
+  Object.assign(handlers, modelsDemo(context, { ...handlers }));
+  Object.assign(handlers, suggestionsDemo(context, { ...handlers }));
 
   async function request(method: string, params: unknown): Promise<unknown> {
     const handler = handlers[method];

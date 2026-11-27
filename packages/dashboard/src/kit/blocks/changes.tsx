@@ -34,6 +34,8 @@ export const changeKinds: Record<ChangeKind, string> = {
   edit: 'Pipeline edit',
   chat: 'Chat edit',
   dashboardFiles: 'Dashboard edits',
+  suggestion: 'Suggested update',
+  retire: 'Old dashboard removed',
 };
 
 /**

@@ -18,7 +18,8 @@ import type { ServiceContext } from '../context';
 import type { ChangedFile, Checkpoints } from '../pipelines/checkpoints';
 import type { PipelineEntry } from '../pipelines/store';
 import type { History } from './history';
-import { checkpointsOf, tierModel, type Live } from './kit';
+import { checkpointsOf, type Live } from './kit';
+import { stepWork } from './step';
 
 /** The latest messages a run shows (M5b), each cut to a length a card can show; the whole log stays on disk. */
 const MESSAGES_SHOWN = 200;
@@ -55,7 +56,7 @@ export function createRunView({
     const step = steps?.find((item) => item.id === stepId && !item.script);
     const agent = pipeline?.agents.find((item) => item.name === step?.agent);
     if (!pipeline || !step || !agent || !agentId) return none;
-    const model = tierModel(context.registry, agentId, step.tier);
+    const model = context.routing.on(agentId, stepWork(pipelineId, step)).model;
     const version = stepVersion({ pipeline, step, agent, agentId, model });
     return estimateStep(history.samples(), { pipelineId, stepId, stepVersion: version, agentId, model });
   }

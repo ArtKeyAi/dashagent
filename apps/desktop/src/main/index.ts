@@ -4,6 +4,7 @@ import { createSettingsStore } from './app-settings';
 import { createBackground, type Background } from './background';
 import { dashboardHandlers, guardDashboardWindow, registerDashboardScheme, startDashboards } from './dashboard';
 import { fileHandlers } from './files';
+import { appUserModelId, isTestInstance } from './identity';
 import { forwardHandlers, registerApi, sendEvent } from './ipc';
 import { HIDDEN_ARG, setStartAtLogin, startsHidden } from './login';
 import { createOrchestrator } from './orchestrator';
@@ -15,8 +16,10 @@ let background: Background | null = null;
 let quitting = false;
 
 // Windows ties notifications to the installed Start-menu shortcut through this id (electron-builder's appId). A
-// development run keeps Electron's own, so a toast clicked after it exits can't launch the installed app.
-if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('app.dashagent.desktop');
+// development run keeps Electron's own, and a done-check instance (DASHAGENT_TEST_INSTANCE=1) takes an id no shortcut
+// carries, so a toast clicked after either exits can't launch the installed app on the user's real data (M6b).
+const modelId = appUserModelId({ platform: process.platform, packaged: app.isPackaged, test: isTestInstance() });
+if (modelId) app.setAppUserModelId(modelId);
 
 // Development only: DASHAGENT_THEME=light|dark overrides the OS theme, to check both themes.
 const devTheme = process.env['DASHAGENT_THEME'];

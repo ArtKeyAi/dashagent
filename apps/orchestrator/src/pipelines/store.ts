@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, readFileSync, renameSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { WINDOWS_RESERVED } from '@dashagent/pipeline';
-import { AgentId, PermissionMode, PipelineId, RunnerKind } from '@dashagent/types';
+import { AgentId, PermissionMode, PipelineId, PipelineSettings, RunnerKind } from '@dashagent/types';
 import { z } from 'zod';
 import { writeJsonAtomic } from '../runs/files';
 import { SourceRecord } from './source';
@@ -20,6 +20,8 @@ export const PipelineEntry = z.object({
     alwaysAsk: z.boolean(),
     /** Null runs on the app's default agent. */
     agentId: AgentId.nullable(),
+    /** M6b: your model picks for this pipeline, per role or for all its work. Absent: none. */
+    models: PipelineSettings.shape.models,
   }),
   addedAt: z.number(),
   /** Set for an imported pipeline (M4). Optional, so registries from before M4 still load. */

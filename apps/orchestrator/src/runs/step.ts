@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AgentSession, Detection } from '@dashagent/agents';
+import type { AgentSession } from '@dashagent/agents';
 import {
   parseResultLine,
   readAppFiles,
@@ -16,9 +16,10 @@ import {
   type RunRecord,
   type StepResult,
 } from '@dashagent/pipeline';
-import type { AgentEvent, AgentId } from '@dashagent/types';
+import type { AgentEvent, RouteInfo } from '@dashagent/types';
 import { allowBridgeTools, isBridgeTool, type BridgeTool } from '../bridge';
 import { scrub } from '../dashboards/secrets';
+import type { Work } from '../routing';
 import { pipelineLaunch } from '../pipelines/launch';
 import { effectiveFor } from '../pipelines/safety';
 import { readSetup, type SetupFile } from '../pipelines/setup';
@@ -27,7 +28,7 @@ import type { StepOutcome } from './coordinator';
 import { removeResult, saveResult } from './files';
 import { cleared, noteAction, passGate, type GatePass } from './gates';
 import { afterLimit, holdIfLimited } from './hold';
-import { dashboardStarted, detectionOf, tierModel, type Live, type RunKit } from './kit';
+import { dashboardStarted, detectionOf, type Live, type RunKit } from './kit';
 import { noteEdits, otherRunsOf } from './others';
 import { scheduleProposeTool } from './propose';
 import { runScriptStep, runScriptTool, type ScriptContext } from './script-call';
@@ -163,9 +164,11 @@ export async function runStep(
     if (signal.aborted) return 'stopped';
     const agentFile = pipeline.agents.find((agent) => agent.name === step.agent);
     if (!agentFile) throw new Error(`There is no agents/${step.agent}.md.`);
-    const { agentId } = record;
-    const detection = await detectionOf(registry, agentId);
-    const model = tierModel(registry, agentId, step.tier);
+    const work: Work = { ...stepWork(record.pipelineId, step, !!subagent), wanted: item.settings.agentId, wantedBy: 'pipeline' };
+    const route = kit.context.routing.on(record.agentId, work);
+    const { agentId, model } = route;
+    // Checked before the step clears its last result.
+    await detectionOf(registry, agentId);
 
     // A rerun starts clean: a killed step leaves no result, so "first missing" stays exact.
     removeResult(dataDir, record.pipelineId, record.id, step.id);
@@ -184,12 +187,11 @@ export async function runStep(
       record,
       state,
       stepId: step.id,
-      agentId,
-      detection,
+      work,
+      route,
       item,
       pipeline,
       setup,
-      model,
       holder: { kind: 'agent', name: step.agent },
       cleared: cleared(record, pass),
       tools,
@@ -233,7 +235,7 @@ export async function runStep(
       outputs: step.outputs.filter((path) => !missing.includes(path)),
       usage: { ...turn.usage, durationMs: endedAt - startedAt },
       agentId,
-      // The tier's model, so estimates match it; what the agent reported when no tier is set.
+      // The routed model, so estimates match it; what the agent reported when none is set.
       model: model ?? turn.reportedModel,
       stepVersion: stepVersion({ pipeline, step, agent: agentFile, agentId, model }),
       startedAt,
@@ -250,44 +252,55 @@ export async function runStep(
   }
 }
 
+/** What a step (or a subagent's turn) asks of routing. Estimates (`view.ts`) ask the same, so they match what runs. */
+export function stepWork(pipelineId: string, step: PipelineStep, subagent = false): Work {
+  return { kind: subagent ? 'subagent' : 'step', tier: step.tier, pipelineId };
+}
+
+interface SessionOptions {
+  record: RunRecord;
+  state: Live;
+  stepId: string;
+  /** What routing was asked, and its answer: the session runs on the route `routing.session` hands it. */
+  work: Work;
+  route: RouteInfo;
+  item: PipelineEntry;
+  pipeline: Pipeline;
+  setup: SetupFile;
+  prompt: string;
+  label: string;
+  kind: 'step' | 'coordinator';
+  holder: Holder;
+  /** The holder's gate is approved in this run (or none holds): it may have its own reservations. */
+  cleared: boolean;
+  /** The app's tools for this session, through the bridge. Their permission prompts are answered here, never shown. */
+  tools?: BridgeTool[];
+  /** The agent's own subagent tools off (orchestrator and subagent sessions). */
+  noSubagents?: boolean;
+}
+
+const newTurn = (): Turn => ({ text: '', reportedModel: null, usage: { inputTokens: null, outputTokens: null, costUsd: null }, turnEnd: null, failure: null });
+
 /**
  * One turn of a fresh agent: streams its events (scrubbed of stored key values), turns its requests into the run's,
  * and closes it. The session gets what its holder may have (M5b D8): every reserved key and MCP server is left out
  * except the holder's own once `cleared`, and a dashboard-started run never puts a reserved key in an agent's env.
  */
-export async function runSession(
-  kit: RunKit,
-  options: {
-    record: RunRecord;
-    state: Live;
-    stepId: string;
-    agentId: AgentId;
-    detection: Detection;
-    item: PipelineEntry;
-    pipeline: Pipeline;
-    setup: SetupFile;
-    model: string | null;
-    prompt: string;
-    label: string;
-    kind: 'step' | 'coordinator';
-    holder: Holder;
-    /** The holder's gate is approved in this run (or none holds): it may have its own reservations. */
-    cleared: boolean;
-    /** The app's tools for this session, through the bridge. Their permission prompts are answered here, never shown. */
-    tools?: BridgeTool[];
-    /** The agent's own subagent tools off (orchestrator and subagent sessions). */
-    noSubagents?: boolean;
-  },
-): Promise<Turn> {
-  const { record, state, stepId, agentId, detection, item, pipeline, setup, model, prompt, label, kind, holder, tools, noSubagents } = options;
+export async function runSession(kit: RunKit, options: SessionOptions): Promise<Turn> {
+  const { record, state } = options;
+  // M6: a scheduled run holds before any agent turn while a plan window is used up (callers see the run stopped).
+  if (holdIfLimited(kit, record, state)) return { ...newTurn(), failure: record.held?.reason ?? 'The run is held.' };
+  return kit.context.routing.session(options.work, options.route, (route) => runTurn(kit, options, route));
+}
+
+/** The turn itself, on the route it was given: everything that depends on the agent reads it from `route`. */
+async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): Promise<Turn> {
+  const { record, state, stepId, item, pipeline, setup, prompt, label, kind, holder, tools, noSubagents } = options;
+  const { agentId, model } = route;
   const { context } = kit;
   const { signal } = state.abort;
-  const turn: Turn = { text: '', reportedModel: null, usage: { inputTokens: null, outputTokens: null, costUsd: null }, turnEnd: null, failure: null };
-  // M6: a scheduled run holds before any agent turn while a plan window is used up (callers see the run stopped).
-  if (holdIfLimited(kit, record, state)) {
-    turn.failure = record.held?.reason ?? 'The run is held.';
-    return turn;
-  }
+  const turn = newTurn();
+  const detection = await detectionOf(context.registry, agentId);
 
   const cwd = realpathSync.native(item.folder);
   const effective = await effectiveFor(kit.dataDir, record.pipelineId, pipeline);

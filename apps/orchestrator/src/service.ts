@@ -29,6 +29,8 @@ import { createScheduleService } from './schedules';
 import { createLearningService } from './learning';
 import { createAttention } from './attention';
 import { createOutcomes } from './outcomes';
+import { createRouting, type Routing } from './routing';
+import { createSuggestionService } from './suggestions';
 import { keyUses } from './pipelines/setup';
 import type { Keychain } from './keychain';
 import type { SettingsStore } from './settings';
@@ -82,10 +84,12 @@ export function createService({
   };
 
   const activity = createActivity(send, now);
-  const agents = createAgents({ dataDir, settings, keychain, emit: send, activity, launchTerminal, adapters });
+  // Test sessions read the routing lazily: it needs the registry, which `createAgents` makes.
+  const agents = createAgents({ dataDir, settings, keychain, emit: send, activity, launchTerminal, adapters, routing: () => routing });
   // Called only after start-up, once `context` exists: `keys.list` reads which pipelines link each key.
   const environment = createEnvironment({ settings, keychain, launchTerminal, keyUses: () => keyUses(dataDir, context.call) });
   const { closeAll: closeAgents, registry, ...agentHandlers } = agents;
+  const routing: Routing = createRouting({ registry, settings, dataDir, emit: send, now });
 
   let bridge: Promise<Bridge> | null = null;
 
@@ -102,6 +106,7 @@ export function createService({
       return () => listeners.delete(listener);
     },
     registry,
+    routing,
     activity,
     bridge: () => (bridge ??= createBridge()),
     async call(method, params, origin = HOST_ORIGIN) {
@@ -121,10 +126,11 @@ export function createService({
   const { closeAll: closeEditing, ...editingHandlers } = createEditingService(context);
   const attention = createAttention(context);
   const outcomes = createOutcomes(context, internals);
+  const { closeAll: closeSuggestions, ...suggestionHandlers } = createSuggestionService(context);
   const closeAll = async () => {
     // Schedules first, so nothing fires while the rest stops.
     await closeSchedules();
-    await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), imports.closeAll(), closePipelines(), closeAgents()]);
+    await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), closeSuggestions(), imports.closeAll(), closePipelines(), closeAgents()]);
     await bridge?.then((started) => started.stop()).catch(() => {});
   };
 
@@ -153,6 +159,8 @@ export function createService({
     ...editingHandlers,
     ...attention,
     ...outcomes,
+    ...routing.handlers,
+    ...suggestionHandlers,
     'activity.list': () => activity.list(),
   };
   handlers = all;

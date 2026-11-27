@@ -4,6 +4,7 @@ import type { Registry } from './agents/registry';
 import type { Bridge } from './bridge';
 import type { Emit } from './handlers';
 import type { Keychain } from './keychain';
+import type { Routing } from './routing';
 import type { SettingsStore } from './settings';
 
 /**
@@ -35,6 +36,8 @@ export interface ServiceContext {
   emit: Emit;
   on(listener: (event: EventOf<OrchestratorEvents>) => void): () => void;
   registry: Registry;
+  /** M6b: which agent and model run each piece of work. */
+  routing: Routing;
   activity: Activity;
   /**
    * The bridge that gives chat and coordinator sessions the app's tools, started on first use.

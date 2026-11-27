@@ -32,6 +32,7 @@ import {
   InputValues,
   PipelineDetail,
   PipelineId,
+  PipelineSettings,
   PipelineSummary,
   RunEvent,
   RunId,
@@ -47,6 +48,8 @@ import { RecordsChanged, recordsApi } from './records';
 import { SchedulesChanged, schedulesApi } from './schedules';
 import { LearningJob, learningApi } from './learning';
 import { AttentionItem, attentionApi } from './attention';
+import { modelsApi, ModelsChanged } from './models';
+import { suggestionsApi, SuggestionsChanged } from './suggestions';
 import { editingApi, HistoryChanged } from './editing';
 import { ImportId, ImportInfo, ImportSource, PipelineSetup } from './imports';
 import { DashboardFrameEvent, DashboardInfo, EditJob, PipelineChange, PipelineParameters } from './dashboards';
@@ -70,6 +73,8 @@ export type SystemInfo = z.infer<typeof SystemInfo>;
 const none = z.object({});
 const agent = z.object({ agentId: AgentId });
 const pipeline = z.object({ pipelineId: PipelineId });
+/** M6b: a model id the user picked from the agent's list (a pin for that job). */
+const modelId = z.string().min(1).max(200);
 const run = z.object({ runId: RunId });
 const chat = z.object({ chatId: ChatId });
 /**
@@ -158,6 +163,8 @@ export const orchestratorApi = {
       runner: RunnerKind.optional(),
       alwaysAsk: z.boolean().optional(),
       agentId: AgentId.nullable().optional(),
+      /** M6b: your model picks for this pipeline (per role, or all); replaces the whole set. */
+      models: PipelineSettings.shape.models,
     }),
     result: PipelineDetail,
   },
@@ -178,12 +185,12 @@ export const orchestratorApi = {
   // Imports (M4): a source becomes a pipeline after the user's review.
   /** Starts importing a source. The import runs in the background; follow it with `imports.changed`. */
   'imports.start': {
-    params: z.object({ source: ImportSource, agentId: AgentId.nullable().optional(), tier: Tier.optional() }),
+    params: z.object({ source: ImportSource, agentId: AgentId.nullable().optional(), tier: Tier.optional(), model: modelId.optional() }),
     result: ImportInfo,
   },
   /** Re-imports a pipeline from where it came from, for a three-way merge with local edits. */
   'imports.update': {
-    params: z.object({ pipelineId: PipelineId, agentId: AgentId.nullable().optional(), tier: Tier.optional() }),
+    params: z.object({ pipelineId: PipelineId, agentId: AgentId.nullable().optional(), tier: Tier.optional(), model: modelId.optional() }),
     result: ImportInfo,
   },
   /** Picks a marketplace's plugin, for an import waiting in `choosing`. */
@@ -280,7 +287,7 @@ export const orchestratorApi = {
   // Dashboards and the app's own edits (M5). An edit job runs an agent on a staged copy and commits one change.
   /** "Create pipeline": adds the dashboard, the parameters, `rules.md` and `preferences.md`. Runs in the background. */
   'pipelines.create': {
-    params: z.object({ pipelineId: PipelineId, agentId: AgentId.nullable().optional(), tier: Tier.optional() }),
+    params: z.object({ pipelineId: PipelineId, agentId: AgentId.nullable().optional(), tier: Tier.optional(), model: modelId.optional() }),
     result: EditJob,
   },
   'dashboards.get': { params: pipeline, result: DashboardInfo },
@@ -291,13 +298,14 @@ export const orchestratorApi = {
       request: z.string().min(1).max(4000),
       agentId: AgentId.nullable().optional(),
       tier: Tier.optional(),
+      model: modelId.optional(),
     }),
     result: EditJob,
   },
   /** Stops the pipeline's running edit job; nothing it did is kept. */
   'dashboards.stop': { params: pipeline, result: none },
   /** The current build's script, for main to serve into the frame. */
-  'dashboards.bundle': { params: pipeline, result: z.object({ buildId: z.string(), script: z.string() }) },
+  'dashboards.bundle': { params: pipeline.extend({ suggestionId: ShortId.optional() }), result: z.object({ buildId: z.string(), script: z.string() }) },
   /** A file inside the pipeline folder, as an absolute path, for main to serve or open. Refused outside the folder. */
   'dashboards.filePath': {
     params: z.object({ pipelineId: PipelineId, path: z.string().min(1).max(500) }),
@@ -333,6 +341,8 @@ export const orchestratorApi = {
   ...schedulesApi,
   ...learningApi,
   ...attentionApi,
+  ...modelsApi,
+  ...suggestionsApi,
   ...editingApi,
 
   // Safety settings (M5b): gates and reservations are pinned. Confirming is the app's own click: never a chat tool or a dashboard call.
@@ -372,5 +382,9 @@ export const orchestratorEvents = {
   'attention.changed': z.array(AttentionItem),
   /** M6: a pipeline's changes or chat reviews changed. */
   'history.changed': HistoryChanged,
+  /** M6b: model picks, moves, nudges or limits changed. */
+  'models.changed': ModelsChanged,
+  /** M6b: a pipeline's suggestions changed. */
+  'suggestions.changed': SuggestionsChanged,
 } satisfies EventContract;
 export type OrchestratorEvents = typeof orchestratorEvents;

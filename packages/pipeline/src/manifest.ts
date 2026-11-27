@@ -1,4 +1,4 @@
-import { GateKind, InputType, InputValue, RunnerKind, Tier } from '@dashagent/types';
+import { GateKind, InputType, InputValue, Role, RunnerKind, Tier } from '@dashagent/types';
 import { z } from 'zod';
 
 /**
@@ -57,6 +57,9 @@ const ManifestGate = z.strictObject({
   cost: ManifestPrice.optional(),
 });
 
+/** M6b: a model the pipeline would like (`model:`): a hint, used when the routed agent offers it. */
+export const ModelHint = z.string().min(1).max(200);
+
 /** A script's name in `scripts:` (M5b). */
 export const ScriptName = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Use lowercase letters, digits and -, starting with a letter.');
 
@@ -75,6 +78,10 @@ const ManifestStep = z
     locks: z.array(LockName).optional(),
     /** M6: `false` turns the step off. Runs skip it; its gate still counts. */
     enabled: z.boolean().optional(),
+    /** M6b: the kind of work (code, writing, extraction, summary, general), for model choosing. */
+    role: Role.optional(),
+    /** M6b: a model hint. */
+    model: ModelHint.optional(),
   })
   .superRefine((step, context) => {
     if (!step.agent === !step.script) {
@@ -82,6 +89,8 @@ const ManifestStep = z
     }
     if (step.agent && step.args) context.addIssue({ code: 'custom', path: ['args'], message: 'Only a script step takes args.' });
     if (step.script && step.tier) context.addIssue({ code: 'custom', path: ['tier'], message: 'A script step has no tier.' });
+    if (step.script && step.model) context.addIssue({ code: 'custom', path: ['model'], message: 'A script step has no model.' });
+    if (step.script && step.role) context.addIssue({ code: 'custom', path: ['role'], message: 'A script step has no role.' });
   });
 
 /** Variables the system and the app set themselves. A key can't take their name. */
@@ -148,6 +157,9 @@ const ManifestAgentPolicy = z.strictObject({
   keys: z.array(EnvName).optional(),
   /** MCP servers (from `.mcp.json`) only this subagent's sessions get, after its gate. */
   mcp: z.array(z.string().min(1).max(100)).optional(),
+  /** M6b: the kind of work and a model hint, wherever the subagent runs. */
+  role: Role.optional(),
+  model: ModelHint.optional(),
 });
 
 /** A named script (M5b `scripts:`). */
@@ -187,6 +199,8 @@ const ManifestWorkflow = z
     instructions: z.string().min(1).max(20_000).optional(),
     agents: z.array(AgentName).min(1).optional(),
     tier: Tier.optional(),
+    /** M6b: a free workflow's orchestrator model hint. */
+    model: ModelHint.optional(),
     maxTurns: z.number().int().min(1).max(100).optional(),
     outputs: z.array(RelativePath).optional(),
   })
@@ -194,8 +208,8 @@ const ManifestWorkflow = z
     if (!workflow.steps === !workflow.instructions) {
       context.addIssue({ code: 'custom', path: [], message: 'A workflow has either steps or instructions (a free workflow).' });
     }
-    if (workflow.steps && (workflow.agents || workflow.maxTurns || workflow.tier)) {
-      context.addIssue({ code: 'custom', path: [], message: 'agents, tier and maxTurns belong to a free workflow (with instructions).' });
+    if (workflow.steps && (workflow.agents || workflow.maxTurns || workflow.tier || workflow.model)) {
+      context.addIssue({ code: 'custom', path: [], message: 'agents, tier, model and maxTurns belong to a free workflow (with instructions).' });
     }
   });
 
@@ -243,8 +257,10 @@ export const AgentFrontmatter = z.looseObject({
   name: z.string().optional(),
   description: z.string().optional(),
   tier: Tier.optional(),
-  /** Claude's model aliases, mapped onto tiers. */
+  /** Claude's model aliases, mapped onto tiers. M6b: any value is also the agent's model hint. */
   model: z.string().optional(),
+  /** M6b: the kind of work this agent does. */
+  role: Role.optional(),
 });
 export type AgentFrontmatter = z.infer<typeof AgentFrontmatter>;
 

@@ -43,6 +43,11 @@ export const HelloMessage = z.object({
   type: z.literal('hello'),
   version: z.literal(PROTOCOL_VERSION),
   job: EditJob.nullable(),
+  /**
+   * M6b: set when the frame runs a suggested update's draft instead of the dashboard's own build. The kit's
+   * `Suggested` marks the drafted parts only then. Absent or null: the dashboard's own build.
+   */
+  draft: z.object({ suggestionId: z.string(), title: z.string() }).nullable().optional(),
 });
 export type HelloMessage = z.infer<typeof HelloMessage>;
 

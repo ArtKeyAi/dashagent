@@ -19,9 +19,10 @@ import { noteAppWrite } from '../pipelines/edit/app-writes';
 import { missingSetup, readSetup } from '../pipelines/setup';
 import { shortId, type PipelineEntry } from '../pipelines/store';
 import type { Records } from '../records';
+import type { WorkKind } from '../routing';
 import { saveRun } from './files';
 import { createHistory } from './history';
-import { checkpointsOf, detectionOf, problemText, runIsActive, type Live, type RunKit } from './kit';
+import { checkpointsOf, problemText, runIsActive, type Live, type RunKit } from './kit';
 import { createLocks } from './locks';
 import { launch } from './loop';
 import { scriptCommand, scriptEnv, scriptFile } from './script';
@@ -123,24 +124,15 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     finish,
   };
 
-  async function pickAgent(item: PipelineEntry): Promise<AgentId> {
-    let agentId = item.settings.agentId ?? registry.defaultAgent();
-    if (!agentId) {
-      await registry.list();
-      agentId = registry.defaultAgent();
-    }
-    if (!agentId) throw new Error('No agent is ready. Install one and sign in on the Agents page.');
-    await detectionOf(registry, agentId);
-    const agent = registry.info(agentId);
-    if (agent.auth.state === 'signedOut') throw new Error(`${agent.name} isn't signed in.`);
-    return agentId;
+  /** The run's agent: the pipeline's, else the default. Each session's model is routed when it starts. */
+  async function runAgent(item: PipelineEntry, kind: WorkKind, tier: Tier = 'standard'): Promise<AgentId> {
+    const route = await context.routing.pick({ kind, tier, pipelineId: item.id, wanted: item.settings.agentId, wantedBy: 'pipeline' });
+    return route.agentId;
   }
 
   /** M6: a scheduled run starts on a fresh usage reading (one older than 5 minutes is read again), which its schedule logs. */
-  async function pickAgentFor(item: PipelineEntry, origin: CallOrigin | undefined): Promise<AgentId> {
-    const agentId = await pickAgent(item);
+  async function freshForSchedule(agentId: AgentId, origin: CallOrigin | undefined): Promise<void> {
     if (origin?.by === 'schedule') await registry.limits.fresh(agentId).catch(() => null);
-    return agentId;
   }
 
   const isActive = (record: RunRecord) => runIsActive(live, record);
@@ -239,7 +231,8 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       await waitForLearning(item.id);
       const checked = checkInputs(pipeline.inputs, params.inputs);
       if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
-      const agentId = await pickAgentFor(item, origin);
+      const agentId = await runAgent(item, runner === 'steps' ? 'step' : 'coordinator');
+      await freshForSchedule(agentId, origin);
       const plan = runner === 'steps' ? pipeline.steps.map((step) => ({ id: step.id, agent: step.agent })) : [];
       const record = begin(item, { kind: 'pipeline', runner, agentId, inputs: checked.values, plan, workflow: DEFAULT_WORKFLOW, record: link, preApproved }, origin);
       return info(record, pipeline);
@@ -248,8 +241,9 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
     if (workflow.kind === 'steps' && workflow.steps.length === 0) throw new Error(`Every step of ${workflow.title} is turned off. Turn one on to run it.`);
     await waitForLearning(item.id);
-    const agentId = await pickAgentFor(item, origin);
     const free = workflow.kind === 'free';
+    const agentId = await runAgent(item, free ? 'orchestrator' : 'step');
+    await freshForSchedule(agentId, origin);
     const record = begin(
       item,
       {
@@ -295,7 +289,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       if (!pipeline.agents.some((file) => file.name === agent)) throw new Error(`There is no agents/${agent}.md.`);
     }
     await waitForLearning(item.id);
-    const agentId = await pickAgent(item);
+    const agentId = await runAgent(item, agents ? 'orchestrator' : 'task', params.tier ?? 'standard');
     const maxTurns = params.maxTurns ?? DEFAULT_MAX_TURNS;
     const record = begin(
       item,

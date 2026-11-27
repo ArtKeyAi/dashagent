@@ -437,17 +437,24 @@ A Created pipeline opens on its dashboard: a sandboxed frame that fills the work
   - Escape and Ctrl+1–3 work everywhere, because the runtime passes them on from the frame.
 - **The import review** lists a source's own dashboard as a risky row, with the waiting dot, stating its full powers. It leads the banner's list.
 
-### Pipeline dashboards are SaaS apps (principles, 2026-11-26)
-The rule for everything inside a dashboard frame: **real SaaS, invisible agents** (`docs/product.md` 6.5). A dashboard should read as a product for its field, not as an agent workflow runner. M6b turns these principles into the template, `packages/dashboard/AUTHORING.md` and the host chrome.
-- **Domain first:**
-  - the primary navigation is the field's own pages (Backlinks, Keywords, Content, Rankings), never generic workflow tabs;
-  - actions use the field's verbs ("Find prospects", "Send pitch");
-  - tables, charts, previews and outputs carry the page.
-- **Agents underneath:**
-  - runs, stages, subagents, message threads, run details, scripts, the permission mode and raw files live in a secondary Activity drawer or an "Under the hood" view;
-  - they're reachable in one step, and are never the first thing on a page.
+### Pipeline dashboards are SaaS apps (M6b)
+The rule for everything inside a dashboard frame: **real SaaS, invisible agents** (`docs/product.md` 6.5, as decided in M6b). A dashboard reads as a product for its field, not as an agent workflow runner.
+- **The host bar is the only fixed chrome** (the user's M6b decision): Dashboard, the "Describe a change…" box, Approvals, History, Chat and More, exactly as above.
+  - There's no host Activity drawer and no "Under the hood" view.
+  - Everything inside the frame is the dashboard's own and fully customisable, to full SaaS grade.
+  - Subagents, scripts and raw files stay one click away through More → Edit pipeline, and runs through the chat's run cards.
+- **Domain first** (advice to the dashboard's builder in `AUTHORING.md`, not a rule the app enforces):
+  - the primary navigation is the field's own pages (Backlinks, Keywords, Content, Rankings; Contracts, Playbook, Redlines), not generic workflow tabs;
+  - actions use the field's verbs ("Find prospects", "Send pitch", "Review contract");
+  - tables, charts, documents and previews carry the page;
+  - agent plumbing (runs, subagents, message threads, scripts), if a dashboard shows it at all, goes in a secondary place: a quiet group at the foot of the sidebar, a row's status, or a details sheet.
 - **Approvals read as domain decisions,** with their cost: "Send 3 pitches · $0.00", not a tool or a step id. Status still uses only the status colours.
-- **Suggestions are quiet.** An agent's dashboard update proposal arrives in the dashboard's own chat as a card, with Apply, Adjust in chat and Dismiss. It never takes over the page. A badge on the chat toggle is the only signal.
+- **Suggested updates show on the dashboard itself** (M6b):
+  - while a suggestion waits, the frame runs its draft, and the new or changed parts carry the `Suggested` mark;
+  - a floating bar at the bottom of the frame says what and why, with Discard, Adjust in chat and Accept;
+  - the user keeps working normally; the bar never blocks the page, and several suggestions step through it ("1 of 3");
+  - the chat keeps a record card for each.
+  - Details are under "Suggested updates and model names (added in M6b)".
 - **The same system everywhere:** the dashboards use the same tokens, type scale and calm. There's no field-specific colour, and no AI look.
 
 ### Workflows, tasks, data and approvals (added in M5b)
@@ -531,6 +538,21 @@ Pipelines now run on a timetable, learn from the user's words and can be edited 
   - **Motion:** drag to reorder follows a spring (about 300 ms to settle) and stays interruptible; Alt+↑/↓ moves instantly; under reduced motion, rows swap without movement.
 - **The save confirm** for a safety change lists each change as before and after, and the pre-approved schedules whose Skip approval will pause. "Save and confirm" is the primary here, unlike "Keep these changes" (M5b): the user made this change themselves, in the editor.
 
+### Suggested updates and model names (added in M6b)
+Dashboards improve themselves, and every piece of work shows the model that ran it. These are the additions and the departures from the rules above (details land with tasks 7a and 7b in `docs/milestones/m6b/`).
+- **The suggestion bar:**
+  - **What it holds:** a floating layer at the bottom of the frame, centred, at most 640px wide, with the layer shadow and a 1px border. It holds the waiting dot (a suggestion waits for the user), "Suggested: *title*", the why on one line (folded, with the rest on hover or focus), "1 of N" with previous and next when several wait, and Discard (ghost), Adjust in chat (secondary) and Accept (primary).
+  - **Departure:** while it shows, there are two primaries on screen, its own and the dashboard's. It's a separate layer and its own decision, like the proposal popup.
+  - **It never covers a notice:** notices stack above it on the left.
+  - **Motion:** it rises 8px with opacity in 200ms ease-out, and steps between suggestions with a 150ms cross-fade of its text, never a slide of the whole bar. Accept and Discard cross-fade the frame (180ms) as a new build does. Reduced motion: opacity only.
+- **The `Suggested` mark** (inside the frame, from the kit): a 1px dashed `border-strong` outline with a small "Suggested" label in `text-caption`, set on the part's top edge, and the waiting dot. It's grey, not amber: the bar already carries the state.
+- **The chat's suggestion card:** one compact card per suggestion, with the state and time, the title, the why, the files, and the same three buttons while it waits. Once decided, it folds to one line ("Accepted · Undo in History").
+- **Model names, never tier words:**
+  - Wherever a model shows or is picked (run details, jobs, the Create chooser, the editor, Settings → Models), it's the model's name ("Sonnet", "GPT-6 Sol"), never strong, standard or fast.
+  - A run step's line is "*Model* on *Agent* · *the kind of work* · *why*", in `text-caption`, and the why is plain words ("your default agent", "moved from Claude Code, weekly 96%").
+  - Pickers say "Automatic (*model*)" for the routed choice, then each agent's models.
+- **The 80% nudge** sits in the top bar's "N waiting" list with the waiting dot ("Claude Code is at 82% of its weekly window"), with Move and Not now. It never notifies the OS: nothing breaks if it waits.
+
 ### Browser surfaces
 These are part of the design, not leftovers:
 - text selection uses `selection`;
@@ -548,7 +570,7 @@ These are part of the design, not leftovers:
 - **Do** follow the operating system's light or dark setting, and check both themes for every change.
 - **Do** keep motion short, ease-out, interruptible, and limited to transform and opacity.
 - **Do** use the platform's own controls and conventions: the native window controls, the native context menu where it fits, and standard keyboard shortcuts.
-- **Do** make a pipeline dashboard read like a SaaS product for its field: domain pages and verbs first, with the agent details one step away.
+- **Do** make a pipeline dashboard read like a SaaS product for its field: domain pages and verbs first, with the agent details, if shown at all, one step away.
 
 ### Don't:
 - **Don't** use purple, violet or indigo, blue-to-purple gradients, gradient text, decorative gradient backgrounds, neon glows or glowing borders.

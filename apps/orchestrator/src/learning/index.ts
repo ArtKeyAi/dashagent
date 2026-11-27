@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { cleanRules, LEARNED_RULES_FILE, parseRules, printRules, ruleKey, ruleProblems, rulesWords, StepAnswer } from '@dashagent/pipeline';
 import {
   CONSOLIDATE_WORDS,
-  type AgentId,
   type LearningJob,
   type LearningJobKind,
   type LearningSource,
   type PipelineDetail,
+  type RouteInfo,
   type RunInfo,
   type Tier,
   type Usage,
@@ -22,7 +22,8 @@ import { openCheckpoints } from '../pipelines/checkpoints';
 import { noteAppWrite } from '../pipelines/edit/app-writes';
 import { shortId } from '../pipelines/store';
 import { runDir } from '../runs/files';
-import { detectionOf, tierModel } from '../runs/kit';
+import { detectionOf } from '../runs/kit';
+import type { Work } from '../routing';
 import { wordsInRun, type Words } from './capture';
 import { consolidatePrompt, rulePrompt } from './prompt';
 import { LearningStopped, runRulesSession, type RulesSubmission } from './session';
@@ -187,18 +188,6 @@ export function createLearningService(context: ServiceContext, { now = Date.now 
     if (!closing) void checkSize(job.pipelineId);
   }
 
-  async function pickAgent(wanted: AgentId | null): Promise<AgentId> {
-    let agentId = wanted ?? registry.defaultAgent();
-    if (!agentId) {
-      await registry.list();
-      agentId = registry.defaultAgent();
-    }
-    if (!agentId) throw new Error('No agent is ready. Install one and sign in on the Agents page.');
-    await detectionOf(registry, agentId);
-    if (registry.info(agentId).auth.state === 'signedOut') throw new Error(`${registry.info(agentId).name} isn't signed in.`);
-    return agentId;
-  }
-
   function promptFor(job: LearningJob, detail: PipelineDetail, rules: string[]): string {
     if (job.kind === 'consolidate') return consolidatePrompt({ pipeline: detail.name, rules, words: rulesWords(rules) });
     const words = wordsOf.get(job.id);
@@ -215,7 +204,8 @@ export function createLearningService(context: ServiceContext, { now = Date.now 
     const state = stateOf(pipelineId);
     const tier = TIERS[job.kind];
     const end = (summary: string) => Object.assign(job, { change: 'none', summary: clip(summary, 400) });
-    let agentId: AgentId | null = null;
+    const routed: Work = { kind: job.kind, tier, pipelineId, wanted: detail.settings.agentId, wantedBy: 'pipeline' };
+    let route: RouteInfo | null = null;
     let usage: Usage | null = null;
     // A second pass only when rules.md changed on disk while the agent worked (decision: rerun once on the new text).
     for (let pass = 0; ; pass++) {
@@ -227,26 +217,31 @@ export function createLearningService(context: ServiceContext, { now = Date.now 
         if (current.rules.length === 0) return void end('There are no rules to tidy.');
         if (job.source === 'size' && rulesWords(current.rules) <= CONSOLIDATE_WORDS) return void end('The rules are short enough already.');
       }
-      agentId ??= await pickAgent(detail.settings.agentId);
+      if (!route) {
+        route = await context.routing.pick(routed);
+        job.route = route;
+      }
       const dir = join(dataDir, 'learning', job.id);
       mkdirSync(dir, { recursive: true });
       let spent: Usage | null = null;
       let submission: RulesSubmission;
       try {
-        submission = await runRulesSession({
-          context,
-          pipelineId,
-          label: `${detail.name} · ${job.kind === 'rule' ? 'learning a rule' : 'tidying the rules'}`,
-          agentId,
-          detection: await detectionOf(registry, agentId),
-          model: tierModel(registry, agentId, tier),
-          cwd: dir,
-          prompt: promptFor(job, detail, current.rules),
-          check: (given) => checkSubmission(job.kind, current.rules, given),
-          signal,
-          timeoutMs: TIMEOUT_MS[job.kind],
-          onUsage: (latest) => (spent = latest),
-        });
+        submission = await context.routing.session(routed, route, async (used) =>
+          runRulesSession({
+            context,
+            pipelineId,
+            label: `${detail.name} · ${job.kind === 'rule' ? 'learning a rule' : 'tidying the rules'}`,
+            agentId: used.agentId,
+            detection: await detectionOf(registry, used.agentId),
+            model: used.model,
+            cwd: dir,
+            prompt: promptFor(job, detail, current.rules),
+            check: (given) => checkSubmission(job.kind, current.rules, given),
+            signal,
+            timeoutMs: TIMEOUT_MS[job.kind],
+            onUsage: (latest) => (spent = latest),
+          }),
+        );
       } finally {
         usage = addUsage(usage, spent);
         await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch((error: unknown) =>
@@ -280,7 +275,7 @@ export function createLearningService(context: ServiceContext, { now = Date.now 
       const change = await recordChange(
         { dataDir, emit: context.emit, now },
         pipelineId,
-        { kind: job.kind, by: 'learned', summary, request: job.text, commit, agentId, tier, usage },
+        { kind: job.kind, by: 'learned', summary, request: job.text, commit, agentId: route.agentId, tier, usage },
         checkpoints,
       );
       Object.assign(job, { change: job.kind === 'rule' ? submission.change : 'merged', summary, changeId: change.id });

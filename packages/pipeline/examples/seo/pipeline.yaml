@@ -31,6 +31,9 @@ agents:
     tier: fast
     keys: [BLOG_TOKEN]
     mcp: [blog]
+  # M6b: the kind of work, for model choosing. Pulling pages out of a list is extraction, wherever it runs.
+  prospector:
+    role: extraction
 
 scripts:
   rank-check:
@@ -120,6 +123,11 @@ workflows:
     steps:
       - script: rank-check
         args: ['--day', '{{inputs.day}}']
+  find-pages:
+    title: Find backlink pages
+    description: The prospector adds up to two new backlink pages from the prospects list.
+    steps:
+      - agent: prospector
   check-views:
     title: Check views
     description: Reads each published post's views from the blog's stats and records them on the post.

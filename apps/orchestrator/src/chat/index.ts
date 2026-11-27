@@ -256,7 +256,7 @@ export function createChatService(
     const options = {
       cwd,
       mode,
-      model: registry.tiers(agentId)?.standard ?? null,
+      model: context.routing.on(agentId, { kind: 'chat', tier: 'standard', pipelineId: pipeline?.id ?? null, wanted: pipeline?.settings.agentId, wantedBy: 'pipeline' }).model,
       persist: true,
       mcpServers: [access.launch, ...(launch?.mcpServers ?? [])],
       ...(Object.keys(env).length > 0 ? { env } : {}),

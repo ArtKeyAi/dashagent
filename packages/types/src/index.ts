@@ -13,3 +13,5 @@ export * from './schedules';
 export * from './learning';
 export * from './attention';
 export * from './editing';
+export * from './models';
+export * from './suggestions';

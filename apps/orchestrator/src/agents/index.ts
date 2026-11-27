@@ -4,6 +4,7 @@ import type { Activity } from '../activity';
 import type { Emit, HandlerGroup } from '../handlers';
 import type { Keychain } from '../keychain';
 import type { SettingsStore } from '../settings';
+import type { Routing } from '../routing';
 import type { LaunchTerminal } from '../terminal';
 import { createRegistry, type Registry } from './registry';
 import { createSessions } from './sessions';
@@ -32,6 +33,8 @@ export interface AgentsDeps {
   launchTerminal: LaunchTerminal;
   /** Builds the adapters. Tests pass fakes; the app passes the real four. */
   adapters?: (context: (agentId: AgentId) => AdapterContext) => AgentAdapter[];
+  /** Routing, made once the registry exists: test sessions take their model from it. */
+  routing: () => Routing;
 }
 
 export function createAgents({
@@ -42,6 +45,7 @@ export function createAgents({
   activity,
   launchTerminal,
   adapters = () => [],
+  routing,
 }: AgentsDeps): HandlerGroup<AgentMethods> & { closeAll(): Promise<void>; registry: Registry } {
   const context = (agentId: AgentId): AdapterContext => ({
     dataDir,
@@ -55,7 +59,7 @@ export function createAgents({
     },
   });
   const registry = createRegistry(adapters(context), settings, emit);
-  const sessions = createSessions({ registry, dataDir, emit, activity });
+  const sessions = createSessions({ registry, routing, dataDir, emit, activity });
 
   return {
     'agents.list': () => registry.list(),

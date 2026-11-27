@@ -36,7 +36,8 @@ import { readSetup, saveSetup } from '../pipelines/setup';
 import type { SourceRecord } from '../pipelines/source';
 import { folderSlug, shortId } from '../pipelines/store';
 import { writeJsonAtomic } from '../runs/files';
-import { detectionOf, tierModel } from '../runs/kit';
+import { detectionOf } from '../runs/kit';
+import type { Work } from '../routing';
 import { fetchSource, scrubbedSource, sourceLabel, type FetchDeps } from './fetch';
 import { runImportSession } from './session';
 import { applyUpdate, planUpdate } from './update';
@@ -84,6 +85,9 @@ const JobData = z.object({
 });
 type JobData = z.infer<typeof JobData>;
 const JobFile = z.object({ version: z.literal(1), info: ImportInfo, data: JobData });
+
+/** The agent and model an import was asked to use, if any. */
+type Want = Pick<Work, 'wanted' | 'wantedBy' | 'model' | 'pipelineId'>;
 
 interface Job {
   info: ImportInfo;
@@ -208,8 +212,11 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     });
   }
 
-  /** `original` is the source as given (pasted text unscrubbed, so the copy reports what it replaced); records keep the scrubbed one. */
-  async function drive(job: Job, agentId: AgentId | null | undefined, original: ImportSource = job.data.location): Promise<void> {
+  /**
+   * `want` is the agent and model asked for, if any. `original` is the source as given (pasted text unscrubbed, so the
+   * copy reports what it replaced); records keep the scrubbed one.
+   */
+  async function drive(job: Job, want: Want, original: ImportSource = job.data.location): Promise<void> {
     const { signal } = job.abort;
     const dirs = folders(job.info.id);
     const fetched = await fetchSource({ dataDir, ...fetchDeps }, original, dirs, (line) => say(job, line), signal);
@@ -277,26 +284,29 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
       if (!built.ok) throw new Error(`The pipeline couldn't be built: ${built.problems.join(' ')}`);
       result = built;
     } else {
-      const picked = await pickAgent(agentId);
-      set(job, { status: 'importing', agentId: picked });
+      const routed: Work = { kind: 'import', tier: job.info.tier, ...want };
+      const route = await context.routing.pick(routed);
+      set(job, { status: 'importing', agentId: route.agentId, route });
       mkdirSync(dirs.work, { recursive: true });
-      result = await runImportSession({
-        context,
-        label: job.info.id,
-        agentId: picked,
-        detection: await detectionOf(registry, picked),
-        model: tierModel(registry, picked, job.info.tier),
-        cwd: realpathSync.native(dirs.work),
-        root,
-        summary,
-        copy,
-        stage: dirs.stage,
-        storedKeys: storedKeys(),
-        signal,
-        timeoutMs,
-        say: (line) => say(job, line),
-        onUsage: (usage) => set(job, { usage }),
-      });
+      result = await context.routing.session(routed, route, async (used) =>
+        runImportSession({
+          context,
+          label: job.info.id,
+          agentId: used.agentId,
+          detection: await detectionOf(registry, used.agentId),
+          model: used.model,
+          cwd: realpathSync.native(dirs.work),
+          root,
+          summary,
+          copy,
+          stage: dirs.stage,
+          storedKeys: storedKeys(),
+          signal,
+          timeoutMs,
+          say: (line) => say(job, line),
+          onUsage: (usage) => set(job, { usage }),
+        }),
+      );
       set(job, { status: 'building' });
     }
 
@@ -317,21 +327,8 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     set(job, { status: 'ready', review, endedAt: now() });
   }
 
-  async function pickAgent(wanted: AgentId | null | undefined): Promise<AgentId> {
-    let agentId = wanted ?? registry.defaultAgent();
-    if (!agentId) {
-      await registry.list();
-      agentId = registry.defaultAgent();
-    }
-    if (!agentId) throw new Error('No agent is ready to import. Install one and sign in on the Agents page.');
-    await detectionOf(registry, agentId);
-    const agent = registry.info(agentId);
-    if (agent.auth.state === 'signedOut') throw new Error(`${agent.name} isn't signed in.`);
-    return agentId;
-  }
-
-  function launch(job: Job, agentId: AgentId | null | undefined, original?: ImportSource): void {
-    job.running = drive(job, agentId, original)
+  function launch(job: Job, want: Want, original?: ImportSource): void {
+    job.running = drive(job, want, original)
       .catch((error: unknown) => {
         if (job.info.status === 'discarded') return;
         fail(job, job.abort.signal.aborted ? 'The import was stopped.' : (error as Error).message);
@@ -342,19 +339,24 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
       });
   }
 
-  async function start(params: { source: ImportSource; agentId?: AgentId | null; tier?: Tier }): Promise<ImportInfo> {
+  async function start(params: { source: ImportSource; agentId?: AgentId | null; tier?: Tier; model?: string }): Promise<ImportInfo> {
     const job = newJob(params.source, { updateOf: null, label: sourceLabel(params.source), tier: params.tier ?? DEFAULT_IMPORT_TIER, plugin: null });
-    launch(job, params.agentId, params.source);
+    launch(job, { wanted: params.agentId, model: params.model }, params.source);
     return job.info;
   }
 
-  async function update(params: { pipelineId: string; agentId?: AgentId | null; tier?: Tier }): Promise<ImportInfo> {
+  async function update(params: { pipelineId: string; agentId?: AgentId | null; tier?: Tier; model?: string }): Promise<ImportInfo> {
     const item = pipelines.entry(params.pipelineId);
     if (!item.source) throw new Error("This pipeline wasn't imported, so there's no source to update it from.");
     const busy = [...jobs.values()].find((job) => job.info.updateOf === item.id && (UNFINISHED.has(job.info.status) || job.info.status === 'ready'));
     if (busy) throw new Error('An update of this pipeline is already open. Accept or discard it first.');
     const job = newJob(item.source.location, { updateOf: item.id, label: sourceLabel(item.source.location), tier: params.tier ?? DEFAULT_IMPORT_TIER, plugin: item.source.plugin });
-    launch(job, params.agentId ?? item.settings.agentId);
+    launch(job, {
+      wanted: params.agentId ?? item.settings.agentId,
+      wantedBy: params.agentId ? 'request' : 'pipeline',
+      model: params.model,
+      pipelineId: item.id,
+    });
     return job.info;
   }
 

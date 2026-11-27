@@ -13,6 +13,7 @@ import { createFrames } from './events';
 import { existingPath } from './files';
 import { readParameters } from './parameters';
 import { createSecrets } from './secrets';
+import { SUGGESTIONS_NOT_BUILT } from '../suggestions';
 
 /**
  * Dashboards, parameters, the changes API (M5 task 5; the history itself is `../changes`) and the edit jobs that make
@@ -146,9 +147,9 @@ export function createDashboardService(
   });
 
   return {
-    'pipelines.create': ({ pipelineId, agentId, tier }, origin?: CallOrigin) => startEdit('create', { pipelineId, agentId, tier, by: authorOf(origin) }),
-    'dashboards.change': ({ pipelineId, request, agentId, tier }, origin?: CallOrigin) =>
-      startEdit('dashboard', { pipelineId, request, agentId, tier, by: authorOf(origin) }),
+    'pipelines.create': ({ pipelineId, agentId, tier, model }, origin?: CallOrigin) => startEdit('create', { pipelineId, agentId, tier, model, by: authorOf(origin) }),
+    'dashboards.change': ({ pipelineId, request, agentId, tier, model }, origin?: CallOrigin) =>
+      startEdit('dashboard', { pipelineId, request, agentId, tier, model, by: authorOf(origin) }),
     'pipelines.setParameters': ({ pipelineId, values, agentId, tier }, origin?: CallOrigin) =>
       startEdit('parameters', { pipelineId, values, agentId, tier, by: authorOf(origin) }),
     async 'dashboards.stop'({ pipelineId }) {
@@ -161,7 +162,8 @@ export function createDashboardService(
       inUse.add(pipelineId);
       return builds.get(pipelineId, folder);
     },
-    async 'dashboards.bundle'({ pipelineId }) {
+    async 'dashboards.bundle'({ pipelineId, suggestionId }) {
+      if (suggestionId) throw new Error(SUGGESTIONS_NOT_BUILT);
       const { folder } = await detail(pipelineId);
       inUse.add(pipelineId);
       return builds.bundle(pipelineId, folder);

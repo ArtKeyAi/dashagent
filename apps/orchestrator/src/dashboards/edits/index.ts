@@ -14,14 +14,15 @@ import {
   withParameterValues,
   type SafetySettings,
 } from '@dashagent/pipeline';
-import { EditJob, type AgentId, type BuildProblem, type ChangeAuthor, type EditKind, type InputValues, type PipelineDetail, type Tier, type Usage } from '@dashagent/types';
+import { EditJob, type AgentId, type BuildProblem, type ChangeAuthor, type EditKind, type InputValues, type PipelineDetail, type RouteInfo, type Tier, type Usage } from '@dashagent/types';
 import type { ServiceContext } from '../../context';
 import { noteAppWrite } from '../../pipelines/edit/app-writes';
 import { createReview } from '../../pipelines/edit/reviews';
 import { currentSafety } from '../../pipelines/safety';
 import { shortId } from '../../pipelines/store';
 import { writeJsonAtomic } from '../../runs/files';
-import { detectionOf, problemText, tierModel } from '../../runs/kit';
+import { detectionOf, problemText } from '../../runs/kit';
+import type { Work } from '../../routing';
 import { listScripts } from '../../runs/script';
 import { buildDashboard, type Compiler } from '../build';
 import { listFiles } from '../files';
@@ -29,7 +30,7 @@ import type { DashboardInternals } from '../index';
 import { readParameters } from '../parameters';
 import { authoring, templateFiles } from '@dashagent/dashboard/assets';
 import { editPrompt, type EditFacts } from './prompt';
-import { EditStopped, runEditSession, type Submission } from './session';
+import { EditStopped, runEditSession, type EditSessionOptions, type Submission } from './session';
 import { applyChanges, changedSince, fileBytes, stagedChanges, stagePipeline, type Snapshot } from './staging';
 import { isTailored, tailoringNudge } from './tailoring';
 import { findTypeChecker, shown, typeCheckDashboard, type TypeChecker } from './typecheck';
@@ -79,6 +80,8 @@ interface StartParams {
   request?: string;
   agentId?: AgentId | null;
   tier?: Tier;
+  /** M6b: a model you picked for this job, used as is. */
+  model?: string;
   values?: InputValues;
   /** Who asked, for the change record (M6). */
   by: ChangeAuthor;
@@ -125,18 +128,6 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     }
   }
   restoreJobs();
-
-  async function pickAgent(wanted: AgentId | null | undefined): Promise<AgentId> {
-    let agentId = wanted ?? registry.defaultAgent();
-    if (!agentId) {
-      await registry.list();
-      agentId = registry.defaultAgent();
-    }
-    if (!agentId) throw new Error('No agent is ready. Install one and sign in on the Agents page.');
-    await detectionOf(registry, agentId);
-    if (registry.info(agentId).auth.state === 'signedOut') throw new Error(`${registry.info(agentId).name} isn't signed in.`);
-    return agentId;
-  }
 
   /** A job's type check: where its tsconfig goes (outside `pipeline/`), and the problems the dashboard had before it. */
   interface Types {
@@ -279,8 +270,16 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       if (changed.length === 0) throw new Error('Those are the saved values already.');
       request = changed.map((field) => `${field.title}: ${String(saved[field.id] ?? 'not set')} → ${String(values[field.id])}`).join('; ');
     }
-    const agentId = await pickAgent(params.agentId ?? detail.settings.agentId);
     const tier = params.tier ?? DEFAULT_TIERS[kind];
+    const routed: Work = {
+      kind,
+      tier,
+      pipelineId,
+      wanted: params.agentId ?? detail.settings.agentId,
+      wantedBy: params.agentId ? 'request' : 'pipeline',
+      model: params.model ?? null,
+    };
+    const route = await context.routing.pick(routed);
     // Checked again after the awaits, so two starts can't both pass.
     if (internals.editing.has(pipelineId)) throw new Error('An edit is already being made to this pipeline. Wait for it to finish, or stop it.');
 
@@ -290,8 +289,9 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       kind,
       status: 'working',
       request,
-      agentId,
+      agentId: route.agentId,
       tier,
+      route,
       progress: [],
       startedAt: now(),
       endedAt: null,
@@ -309,7 +309,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     // Never rejects: the job's end is always recorded and sent, and a staging folder Windows still holds only logs.
     const finish = async () => {
       try {
-        await work(job, detail, { saved, values, by: params.by }, dir, abort.signal);
+        await work(job, detail, { saved, values, by: params.by, routed, route }, dir, abort.signal);
         job.status = 'done';
       } catch (error) {
         const stopped = error instanceof EditStopped || abort.signal.aborted;
@@ -337,7 +337,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
   async function work(
     job: EditJob,
     detail: PipelineDetail,
-    { saved, values, by }: { saved: InputValues; values: InputValues; by: ChangeAuthor },
+    { saved, values, by, routed, route }: { saved: InputValues; values: InputValues; by: ChangeAuthor; routed: Work; route: RouteInfo },
     dir: string,
     signal: AbortSignal,
   ) {
@@ -372,15 +372,13 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       if (before.unavailable) say(`The type check is unavailable (${before.unavailable}); the build alone checks the dashboard.`);
     }
 
-    const agentId = job.agentId;
-    const session = runEditSession({
+    // Checked before the session: a missing agent fails the job, Create's too, instead of leaving the template.
+    await detectionOf(registry, route.agentId);
+    const options: Omit<EditSessionOptions, 'agentId' | 'detection' | 'model'> = {
       context,
       kind: job.kind,
       label: `${detail.name} · ${job.kind === 'create' ? 'Create' : job.kind === 'dashboard' ? 'change' : 'parameters'}`,
       pipelineId: job.pipelineId,
-      agentId,
-      detection: await detectionOf(registry, agentId),
-      model: tierModel(registry, agentId, job.tier),
       cwd: dir,
       prompt: editPrompt({ kind: job.kind, request: job.request, facts: facts(detail, detail.folder, values), oldValues: saved }),
       check: () => checkStage(stage, true, types),
@@ -396,7 +394,10 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       onUsage: (usage: Usage) => {
         job.usage = usage;
       },
-    });
+    };
+    const session = context.routing.session(routed, route, async (used) =>
+      runEditSession({ ...options, agentId: used.agentId, detection: await detectionOf(registry, used.agentId), model: used.model }),
+    );
     // Create always ends with a dashboard: an agent that fails or times out leaves the template (decision 2).
     const outcome =
       job.kind === 'create'
@@ -495,7 +496,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       summary: `${summary ?? message}${safetyNote}`,
       request: job.request,
       commit,
-      agentId,
+      agentId: job.agentId,
       tier: job.tier,
       usage: job.usage,
       files: changes,

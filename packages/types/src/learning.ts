@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RouteInfo } from './agents';
 import { PipelineId, RunId, ShortId } from './pipelines';
 import type { Contract } from './rpc';
 
@@ -41,6 +42,8 @@ export const LearningJob = z.object({
   error: z.string().nullable(),
   queuedAt: z.number(),
   endedAt: z.number().nullable(),
+  /** M6b: the model it runs on and why, once picked. Absent in older jobs. */
+  route: RouteInfo.nullable().optional(),
 });
 export type LearningJob = z.infer<typeof LearningJob>;
 

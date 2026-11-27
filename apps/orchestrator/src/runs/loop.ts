@@ -1,12 +1,13 @@
 import { coordinatorPrompt, firstMissing, loadPipeline, readAppFiles, type GateRecord, type Pipeline, type PipelineStep, type RunRecord } from '@dashagent/pipeline';
 import { DEFAULT_WORKFLOW } from '@dashagent/types';
 import type { Checkpoints } from '../pipelines/checkpoints';
+import type { Work } from '../routing';
 import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import { coordinatorTools } from './coordinator';
 import { preApprove, waitForGate } from './gates';
 import { holdAtStart, holdIfLimited } from './hold';
-import { checkpointsOf, detectionOf, newLive, ORCHESTRATOR_ID, problemText, settleCalls, tierModel, type Live, type RunKit } from './kit';
+import { checkpointsOf, detectionOf, newLive, ORCHESTRATOR_ID, problemText, settleCalls, type Live, type RunKit } from './kit';
 import { driveScript, driveTask } from './one-step';
 import { driveOrchestrator, orchestratorSpec, saveOrchestratorUsage } from './orchestrator';
 import { otherRunsOf } from './others';
@@ -102,9 +103,8 @@ async function driveSteps(kit: RunKit, record: RunRecord, state: Live, pipeline:
 
 async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, pipeline: Pipeline, item: PipelineEntry): Promise<RunOutcome> {
   const { signal } = state.abort;
-  const { agentId } = record;
-  const { registry } = kit.context;
-  const detection = await detectionOf(registry, agentId);
+  const { registry, routing } = kit.context;
+  await detectionOf(registry, record.agentId);
   const lead = pipeline.agents.find((agent) => agent.name === pipeline.coordinator);
   const context = { record, state, pipeline, item };
   const tools = [
@@ -141,18 +141,18 @@ async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, pip
   ];
 
   const setup = readSetup(kit.dataDir, record.pipelineId);
-  const model = tierModel(registry, agentId, lead?.tier ?? 'standard');
+  const work: Work = { kind: 'coordinator', tier: lead?.tier ?? 'standard', pipelineId: record.pipelineId, wanted: item.settings.agentId, wantedBy: 'pipeline' };
+  const route = routing.on(record.agentId, work);
   const startedAt = kit.now();
   const turn = await runSession(kit, {
     record,
     state,
     stepId: 'coordinator',
-    agentId,
-    detection,
+    work,
+    route,
     item,
     pipeline,
     setup,
-    model,
     holder: { kind: 'orchestrator' },
     cleared: false,
     tools,
@@ -174,7 +174,7 @@ async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, pip
   });
   // The coordinator may have stopped waiting on a step; the run ends when its steps and calls do.
   await settleCalls(state);
-  saveOrchestratorUsage(kit, record, turn, startedAt, model);
+  saveOrchestratorUsage(kit, record, turn, startedAt, route.model);
   if (signal.aborted) return 'stopped';
   return { ok: turnError(turn) === null, error: turnError(turn) };
 }

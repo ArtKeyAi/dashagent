@@ -1,6 +1,6 @@
 import type { AgentSession, Detection } from '@dashagent/agents';
 import type { RunRecord } from '@dashagent/pipeline';
-import type { AgentId, PipelineProblem, RequestAnswer, RunRequest, Tier } from '@dashagent/types';
+import type { AgentId, PipelineProblem, RequestAnswer, RunRequest } from '@dashagent/types';
 import type { Registry } from '../agents/registry';
 import type { ServiceContext } from '../context';
 import type { SecretsCache } from '../dashboards/secrets';
@@ -117,15 +117,6 @@ export function problemText(problems: PipelineProblem[]): string {
 
 export function checkpointsOf(dataDir: string, item: PipelineEntry): Checkpoints {
   return openCheckpoints({ dataDir, pipelineId: item.id, folder: item.folder });
-}
-
-/** The model for a tier on that agent, or null when the agent's tiers aren't known yet. */
-export function tierModel(registry: Registry, agentId: AgentId, tier: Tier): string | null {
-  try {
-    return registry.tiers(agentId)?.[tier] ?? null;
-  } catch {
-    return null;
-  }
 }
 
 export async function detectionOf(registry: Registry, agentId: AgentId): Promise<Detection> {

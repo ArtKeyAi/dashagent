@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AgentEvent, AgentId, PermissionMode, Question, RequestAnswer, Tier, ToolKind } from './agents';
+import { AgentEvent, AgentId, ModelPick, PermissionMode, Question, RequestAnswer, Role, RouteInfo, Tier, ToolKind } from './agents';
 
 /** Pipelines, runs, chats and agents at work (M3). Shared by the orchestrator, the UI and the chat's tools. */
 
@@ -66,6 +66,10 @@ export const StepInfo = z.object({
   script: z.string().nullable().optional(),
   /** M6: false for a step turned off (`enabled: false`). Runs skip it; its gate still counts. Absent: on. */
   enabled: z.boolean().optional(),
+  /** M6b: the kind of work, declared (`role:`) or inferred. Absent: not worked out yet. */
+  role: Role.optional(),
+  /** M6b: the pipeline's model hint (`model:`), used when the routed agent offers it. */
+  model: z.string().nullable().optional(),
 });
 export type StepInfo = z.infer<typeof StepInfo>;
 
@@ -98,6 +102,8 @@ export const WorkflowInfo = z.object({
   instructions: z.string().nullable().optional(),
   /** M6: a free workflow's orchestrator tier, when it sets one. */
   tier: Tier.nullable().optional(),
+  /** M6b: a free workflow's orchestrator model hint (`model:`), when it sets one. */
+  model: z.string().nullable().optional(),
 });
 export type WorkflowInfo = z.infer<typeof WorkflowInfo>;
 
@@ -176,6 +182,9 @@ export const AgentPolicy = z.object({
   locks: z.array(z.string()),
   keys: z.array(z.string()),
   mcp: z.array(z.string()),
+  /** M6b: `role:` and `model:` (a hint) wherever the subagent runs. */
+  role: Role.nullable().optional(),
+  model: z.string().nullable().optional(),
 });
 export type AgentPolicy = z.infer<typeof AgentPolicy>;
 
@@ -247,6 +256,8 @@ export const PipelineSettings = z.object({
   alwaysAsk: z.boolean(),
   /** Null runs on the app's default agent. */
   agentId: AgentId.nullable(),
+  /** M6b: the user's model picks for this pipeline, per role or for `all` its work. They pin what they cover. */
+  models: z.partialRecord(z.enum([...Role.options, 'all']), ModelPick).optional(),
 });
 export type PipelineSettings = z.infer<typeof PipelineSettings>;
 
@@ -411,6 +422,8 @@ export const RunStep = z.object({
   endedAt: z.number().nullable(),
   /** What a waiting step waits for, for example "the gpu lock (used by Weekly video)". */
   waitingFor: z.string().nullable(),
+  /** M6b: the agent and model it ran on (or will), and why. Null for a script; absent in older runs. */
+  route: RouteInfo.nullable().optional(),
 });
 export type RunStep = z.infer<typeof RunStep>;
 
@@ -594,6 +607,8 @@ export const ChatItem = z.discriminatedUnion('type', [
   }),
   /** Something the app says in the chat, for example that the agent couldn't start. */
   z.object({ type: z.literal('notice'), level: z.enum(['info', 'error']), text: z.string(), at: z.number() }),
+  /** M6b: a suggested dashboard update (`suggestions.list`); the UI shows its live card here. */
+  z.object({ type: z.literal('suggestion'), suggestionId: ShortId, pipelineId: PipelineId, at: z.number() }),
 ]);
 export type ChatItem = z.infer<typeof ChatItem>;
 
@@ -620,11 +635,13 @@ export type ChatAnswer = z.infer<typeof ChatAnswer>;
 
 export const ActivityItem = z.object({
   id: z.string(),
-  kind: z.enum(['step', 'coordinator', 'chat', 'test', 'import', 'edit']),
+  kind: z.enum(['step', 'coordinator', 'chat', 'test', 'import', 'edit', 'suggestion', 'learning']),
   agentId: AgentId,
   pipelineId: PipelineId.nullable(),
   /** For example "Sample pipeline · draft". */
   label: z.string(),
+  /** M6b: the model's name ("Sonnet"), when known. */
+  modelLabel: z.string().nullable().optional(),
   since: z.number(),
 });
 export type ActivityItem = z.infer<typeof ActivityItem>;

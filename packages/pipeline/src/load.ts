@@ -11,6 +11,7 @@ import {
   type InputField,
   type PipelineDeclares,
   type PipelineProblem,
+  type Role,
   type RunnerKind,
   type Tier,
   type WorkflowKind,
@@ -34,6 +35,9 @@ export interface AgentFile {
   description: string | null;
   /** From `tier` or Claude's `model` alias; null when the file doesn't say. */
   tier: Tier | null;
+  /** M6b: the front matter's `role`, and its `model` as a hint; null when the file doesn't say. */
+  role?: Role | null;
+  model?: string | null;
   /** The instructions: the file without its frontmatter. */
   body: string;
   /** Hash of the whole file, for step versions. */
@@ -47,6 +51,10 @@ export interface PipelineStep {
   /** M5b: a script step runs this script (a name in `scripts:` or a path) with these arguments, without an agent. */
   script: { ref: string; args: string[] } | null;
   tier: Tier;
+  /** M6b: declared on the step, else on the agent file; null: inferred when routed. */
+  role?: Role | null;
+  /** M6b: the step's model hint, else the agent file's. */
+  model?: string | null;
   gate: GateSpec | null;
   outputs: string[];
   locks: string[];
@@ -102,6 +110,8 @@ export interface Workflow {
   /** A free workflow's subagents. */
   agents: string[];
   tier: Tier | null;
+  /** M6b: a free workflow's orchestrator model hint. */
+  model?: string | null;
   maxTurns: number | null;
   outputs: string[];
 }
@@ -235,6 +245,7 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
       instructions: null,
       agents: [],
       tier: null,
+      model: null,
       maxTurns: null,
       outputs: [],
     });
@@ -263,6 +274,7 @@ export async function loadPipeline(folder: string): Promise<LoadResult> {
       instructions: workflow.instructions ?? null,
       agents: workflow.agents ?? agents.map((agent) => agent.name),
       tier: workflow.tier ?? null,
+      model: workflow.model ?? null,
       maxTurns: workflow.instructions ? (workflow.maxTurns ?? DEFAULT_MAX_TURNS) : null,
       outputs: (workflow.outputs ?? []).map((path) => path.replaceAll('\\', '/')),
     });
@@ -315,6 +327,7 @@ function defaultFreeWorkflow(name: string, description: string | null, agents: A
     instructions: null,
     agents: agents.filter((agent) => agent.name !== coordinator).map((agent) => agent.name),
     tier: null,
+    model: null,
     maxTurns: null,
     outputs: [],
   };
@@ -380,6 +393,8 @@ function parseSteps(entries: ManifestStep[], at: Array<string | number>, context
       agent: name,
       script: script ? { ref: script, args: step.args ?? [] } : null,
       tier: step.tier ?? agent?.tier ?? DEFAULT_TIER,
+      role: step.role ?? agent?.role ?? null,
+      model: step.model ?? agent?.model ?? null,
       gate: gateOf(step.gate),
       outputs: (step.outputs ?? []).map((path) => path.replaceAll('\\', '/')),
       locks: step.locks ?? [],
@@ -443,7 +458,16 @@ function parsePolicies(manifest: Manifest, known: Set<string>, declares: Pipelin
         problems.push({ file: MANIFEST_FILE, line: lineOf([...at, 'mcp']), message: `There is no MCP server "${server}" in .mcp.json.` });
       }
     }
-    return { agent, gate: gateOf(policy.gate), tier: policy.tier ?? null, locks: policy.locks ?? [], keys: policy.keys ?? [], mcp: policy.mcp ?? [] };
+    return {
+      agent,
+      gate: gateOf(policy.gate),
+      tier: policy.tier ?? null,
+      locks: policy.locks ?? [],
+      keys: policy.keys ?? [],
+      mcp: policy.mcp ?? [],
+      ...(policy.role ? { role: policy.role } : {}),
+      ...(policy.model ? { model: policy.model } : {}),
+    };
   });
 }
 
@@ -551,6 +575,8 @@ async function loadAgents(folder: string, problems: PipelineProblem[]): Promise<
       file,
       description: parsed.frontmatter.description?.trim() || null,
       tier: frontmatterTier(parsed.frontmatter),
+      role: parsed.frontmatter.role ?? null,
+      model: parsed.frontmatter.model?.trim() || null,
       body: parsed.body,
       hash: createHash('sha256').update(text).digest('hex'),
     });

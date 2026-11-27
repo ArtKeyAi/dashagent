@@ -1,5 +1,6 @@
 import type { AttentionItem, AttentionKind, PipelineId } from '@dashagent/types';
 import { Notification } from 'electron';
+import { notificationTitle } from './identity';
 
 const titles: Record<AttentionKind, string> = {
   gate: 'Waiting for your approval',
@@ -24,7 +25,7 @@ export function createNotifier(options: { isWindowActive: () => boolean; open: (
   const shown = new Map<string, Notification>();
 
   function show(item: AttentionItem): void {
-    const notification = new Notification({ title: titles[item.kind], body: `${item.pipelineName} · ${item.title}` });
+    const notification = new Notification({ title: notificationTitle(titles[item.kind]), body: `${item.pipelineName} · ${item.title}` });
     notification.on('click', () => {
       shown.delete(item.id);
       options.open(item.pipelineId);
@@ -53,7 +54,7 @@ export function createNotifier(options: { isWindowActive: () => boolean; open: (
     showTrayNotice(): void {
       if (!Notification.isSupported()) return;
       notice = new Notification({
-        title: 'Dashagent keeps running in the tray',
+        title: notificationTitle('Dashagent keeps running in the tray'),
         body: 'Your schedules still run. To quit, use Quit Dashagent in the tray menu.',
       });
       notice.on('click', () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AgentId, Tier } from './agents';
+import { AgentId, RouteInfo, Tier } from './agents';
 import { KeyName } from './environment';
 import {
   DeclaredDomain,
@@ -172,6 +172,8 @@ export const ImportInfo = z.object({
   /** The agent and tier that ran (or run) the import; null for imports that need no agent. */
   agentId: AgentId.nullable(),
   tier: Tier,
+  /** M6b: the model it runs on and why; null for imports that need no agent. Absent in older imports. */
+  route: RouteInfo.nullable().optional(),
   startedAt: z.number(),
   endedAt: z.number().nullable(),
   /** Short lines, newest last: what the import is doing. */

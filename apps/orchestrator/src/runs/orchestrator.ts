@@ -17,11 +17,12 @@ import { scrub } from '../dashboards/secrets';
 import { effectiveFor } from '../pipelines/safety';
 import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
+import type { Work } from '../routing';
 import { askApprovalTool, coordinatorStep, nextStepId } from './coordinator';
 import { oneStepVersion, saveResult } from './files';
 import { noteAction, passGate, preApprove, waitForGate } from './gates';
 import { holdIfLimited } from './hold';
-import { detectionOf, ORCHESTRATOR_ID, settleCalls, tierModel, trackCall, type Live, type RunKit } from './kit';
+import { detectionOf, ORCHESTRATOR_ID, settleCalls, trackCall, type Live, type RunKit } from './kit';
 import type { RunOutcome } from './loop';
 import { otherRunsOf } from './others';
 import { scheduleProposeTool } from './propose';
@@ -122,10 +123,10 @@ export async function driveOrchestrator(
   item: PipelineEntry,
   spec: OrchestratorSpec,
 ): Promise<RunOutcome> {
-  const { registry } = kit.context;
+  const { registry, routing } = kit.context;
   const { signal } = state.abort;
   if (signal.aborted) return 'stopped';
-  const detection = await detectionOf(registry, record.agentId);
+  await detectionOf(registry, record.agentId);
   const setup = readSetup(kit.dataDir, record.pipelineId);
   const appFiles = readAppFiles(item.folder);
   const row = record.record ? { ...record.record, fields: await kit.records.rowOf(record.pipelineId, record.record) } : null;
@@ -233,18 +234,18 @@ export async function driveOrchestrator(
     return gate ? `${gate.kind}${gate.label ? `, ${gate.label}` : ''}` : null;
   };
   const results = history.resultsOf(record);
-  const model = tierModel(registry, record.agentId, spec.tier);
+  const work: Work = { kind: 'orchestrator', tier: spec.tier, pipelineId: record.pipelineId, wanted: item.settings.agentId, wantedBy: 'pipeline' };
+  const route = routing.on(record.agentId, work);
   const startedAt = kit.now();
   const turn = await runSession(kit, {
     record,
     state,
     stepId: ORCHESTRATOR_ID,
-    agentId: record.agentId,
-    detection,
+    work,
+    route,
     item,
     pipeline,
     setup,
-    model,
     holder: { kind: 'orchestrator' },
     cleared: false,
     tools,
@@ -279,7 +280,7 @@ export async function driveOrchestrator(
   });
   // The orchestrator may have stopped waiting on a turn or a gate; the run ends when they do.
   await settleCalls(state);
-  saveOrchestratorUsage(kit, record, turn, startedAt, model);
+  saveOrchestratorUsage(kit, record, turn, startedAt, route.model);
   if (signal.aborted) return 'stopped';
   return { ok: turnError(turn) === null, error: turnError(turn) };
 }

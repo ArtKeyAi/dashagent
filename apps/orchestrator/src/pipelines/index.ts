@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { checkInputs, defaultRunner, gateFor, loadPipeline, MANIFEST_FILE, NO_DECLARES, type DeclaredStep, type LoadResult, type Pipeline } from '@dashagent/pipeline';
-import type { AgentId, InputValues, PermissionMode, PipelineDetail, PipelineSetup, PipelineSummary, RunInfo, RunnerKind, StepInfo, WorkflowInfo } from '@dashagent/types';
+import type { AgentId, InputValues, PermissionMode, PipelineDetail, PipelineSettings, PipelineSetup, PipelineSummary, RunInfo, RunnerKind, StepInfo, WorkflowInfo } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { createRecords } from '../records';
@@ -160,6 +160,7 @@ export function createPipelineService(
         runner: item.settings.runner ?? (pipeline ? defaultRunner(pipeline) : 'steps'),
         alwaysAsk: item.settings.alwaysAsk,
         agentId: item.settings.agentId,
+        ...(item.settings.models ? { models: item.settings.models } : {}),
       },
       state,
       lastRunAt: last?.startedAt ?? null,
@@ -272,6 +273,7 @@ export function createPipelineService(
     runner?: RunnerKind;
     alwaysAsk?: boolean;
     agentId?: AgentId | null;
+    models?: PipelineSettings['models'];
   }): Promise<PipelineDetail> {
     const item = store.get(params.pipelineId);
     if (params.runner === 'steps') {
@@ -285,6 +287,7 @@ export function createPipelineService(
     if (params.runner !== undefined) change.runner = params.runner;
     if (params.alwaysAsk !== undefined) change.alwaysAsk = params.alwaysAsk;
     if (params.agentId !== undefined) change.agentId = params.agentId;
+    if (params.models !== undefined) change.models = params.models;
     const next = store.update(params.pipelineId, change);
     emitPipelines();
     return detail(next);

@@ -69,6 +69,7 @@ describe('the SEO example', () => {
       ['write-post', 'steps'],
       ['outreach', 'steps'],
       ['track-rankings', 'steps'],
+      ['find-pages', 'steps'],
       ['check-views', 'steps'],
       ['grow', 'free'],
     ]);
@@ -77,6 +78,9 @@ describe('the SEO example', () => {
     expect(workflow('write-post').steps.map((step) => step.script?.ref ?? step.agent)).toEqual(['writer', 'editor', 'publish']);
     expect(workflow('outreach').steps.at(-1)?.script).toEqual({ ref: 'send', args: ['{{inputs.url}}'] });
     expect(workflow('track-rankings').inputs).toMatchObject([{ id: 'day', type: 'number', default: 1 }]);
+    // M6b: the prospector's policy declares its kind of work, so routing puts it on an extraction model.
+    expect(workflow('find-pages').steps.map((step) => [step.agent, step.role ?? null])).toEqual([['prospector', null]]);
+    expect(pipeline.agentPolicies.find((policy) => policy.agent === 'prospector')?.role).toBe('extraction');
     expect(workflow('grow')).toMatchObject({ maxTurns: 30, agents: ['topic-finder', 'writer', 'editor', 'publisher', 'prospector', 'outreach'] });
 
     const reserved = reservations(pipeline);

@@ -36,6 +36,8 @@ export const CHANGE_KINDS: Record<ChangeKind, { title: string }> = {
   edit: { title: 'Edit' },
   chat: { title: 'Chat edit' },
   dashboardFiles: { title: 'Dashboard edits' },
+  suggestion: { title: 'Suggested update' },
+  retire: { title: 'Removed the old dashboard' },
 };
 
 export const ChangeRecord = z.object({

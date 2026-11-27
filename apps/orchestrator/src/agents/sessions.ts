@@ -5,6 +5,7 @@ import type { AgentSession } from '@dashagent/agents';
 import type { AgentId, PermissionMode, RequestAnswer } from '@dashagent/types';
 import type { Activity } from '../activity';
 import type { Emit } from '../handlers';
+import type { Routing } from '../routing';
 import type { Registry } from './registry';
 
 /** A harmless prompt that needs one permission: writing a file inside the test folder. */
@@ -22,11 +23,13 @@ interface Running {
  */
 export function createSessions({
   registry,
+  routing,
   dataDir,
   emit,
   activity,
 }: {
   registry: Registry;
+  routing: () => Routing;
   dataDir: string;
   emit: Emit;
   activity: Activity;
@@ -51,7 +54,7 @@ export function createSessions({
     const session = await registry.adapter(agentId).start(detection, {
       cwd,
       mode,
-      model: registry.tiers(agentId)?.fast ?? null,
+      model: routing().on(agentId, { kind: 'test', tier: 'fast', wanted: agentId }).model,
       persist: false,
     });
     const sessionId = randomUUID();

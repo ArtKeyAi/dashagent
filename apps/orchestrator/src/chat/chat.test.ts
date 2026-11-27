@@ -10,6 +10,8 @@ import type { BridgeContext, BridgeTool } from '../bridge';
 import type { CallOrigin, ServiceContext } from '../context';
 import { noteAppWrite } from '../pipelines/edit/app-writes';
 import { findReview } from '../pipelines/edit/reviews';
+import { createRouting } from '../routing';
+import { defaultSettings } from '../settings';
 import { watchWrites } from '../runs/writes';
 import { createChatService } from '.';
 import { CHAT_METHODS, CONFIRM_REPLY, KEY_REPLY, REVIEW_REPLY } from './tools';
@@ -112,6 +114,7 @@ function fakeContext(dataDir: string, adapter: AgentAdapter, answers: Record<str
       return answers[method]?.(params, origin) ?? {};
     },
   } as unknown as ServiceContext;
+  context.routing = createRouting({ registry: context.registry, settings: { get: defaultSettings, update: async () => defaultSettings() }, dataDir, emit });
   const tool = (name: string) => {
     const found = opened?.tools.find((candidate) => candidate.name === name);
     if (!found) throw new Error(`No tool ${name}`);
