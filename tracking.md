@@ -1036,3 +1036,4 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
     - suggestion drafts don't get context yet;
     - agent-built tables still overflow (from M6b).
   - **Your blog and sales dashboards aren't rebuilt.** To get a keyword workflow on your blog, use Describe a change, as the check did on the copy.
+- **CI is green on `62745d2`,** M6c's last code commit (run 46123670589, Linux, macOS and Windows). Installer E is built from it (174,366,742 bytes) and isn't installed. Part B waits for the orchestrator's go, after import gaps' installed check.
