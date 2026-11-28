@@ -149,12 +149,14 @@ function open(script: Script) {
     return response.result as T;
   }
   async function poll<T>(get: () => Promise<T>, check: (value: T) => boolean, what: string): Promise<T> {
+    let last: T | undefined;
     for (let i = 0; i < 2000; i++) {
-      const value = await get();
-      if (check(value)) return value;
+      last = await get();
+      if (check(last)) return last;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    throw new Error(`${what} never happened.`);
+    // What it last saw, so a failure on a slow runner can be told apart from a lost event.
+    throw new Error(`${what} never happened. Last seen: ${JSON.stringify(last).slice(0, 1500)}`);
   }
   const until = (runId: string, check: (run: RunInfo) => boolean) => poll(() => call<RunInfo>('runs.get', { runId }), check, `Run ${runId}`);
   /** Waits until `count` jobs have ended and none is pending; returns them, oldest first. */
