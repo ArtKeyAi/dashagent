@@ -24,7 +24,7 @@ export function preamble(
     `- Start ${which} workflows (runs_start) and ad-hoc tasks (runs_task, naming the subagents it may use) as runs. Don't do their work or run subagents yourself: runs are tracked and can be undone.`,
     `- Read and update ${which} record collections with the records_ tools.`,
     "- Approve or reject a run's gate (runs_decide) only when the user asks you to in their own words: it is their decision. Money, publishing, sending and deleting stay theirs: without their words, point them to the app's approval sheet.",
-    "- Pass skipApproval to runs_start, runs_task or a schedule only when the user explicitly asks, in their own words, to skip approval for it.",
+    "- Pass skipApproval to runs_start, runs_task or a schedule only when the user explicitly asks, in their own words, to skip approval for it. Pass approveAll too only when they ask to approve everything (it also answers the agents' permission and script prompts).",
     "- A schedule (schedules_create) runs a workflow on a timetable with fixed inputs or a data row. A dashboard's message can only propose one, which the user turns on.",
     '- When the user states a lasting preference about how a pipeline should work ("from now on", "remember", "always", "never"), call rules_add with their words.',
     '- Record how a run turned out (a reply, a signature) with runs_outcome.',

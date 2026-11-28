@@ -1,3 +1,4 @@
+import { ALLOWED_ACTION_PREFIX } from '@dashagent/types';
 import type { PipelineId, RunInfo } from '@dashagent/types';
 import { Undo2 } from 'lucide-react';
 import { useState } from 'react';
@@ -44,8 +45,8 @@ export function UndoRun({ pipelineId, run, onUndone }: { pipelineId: PipelineId;
           {run.overlapped
             ? `Run ${run.number} ran at the same time as another run, so its file changes can't be told apart and stay as they are. This undoes only the records it wrote.`
             : `This puts back the files run ${run.number} changed in the pipeline's folder, as they were before it ran, and the records it wrote.`}{' '}
-          {(run.actions?.length ?? 0) > 0
-            ? `It already ran ${run.actions!.map((action) => action.label ?? action.target.replace(/^\w+:/, '')).join(', ')}; undo can't take that back.`
+          {gatedActions(run).length > 0
+            ? `It already ran ${gatedActions(run).map((action) => action.label ?? action.target.replace(/^\w+:/, '')).join(', ')}; undo can't take that back.`
             : "Anything the run sent or published, such as emails or posts, can't be undone."}{' '}
           The run stays in history, marked undone.
         </AlertDialogDescription>
@@ -75,4 +76,9 @@ export function UndoRun({ pipelineId, run, onUndone }: { pipelineId: PipelineId;
       </AlertDialogContent>
     </AlertDialog>
   );
+}
+
+/** The gated actions a run already did (a publish, a send). Cards "Approve everything" answered aren't listed: undo reverts their file changes. */
+function gatedActions(run: RunInfo) {
+  return (run.actions ?? []).filter((action) => !action.gateId.startsWith(ALLOWED_ACTION_PREFIX));
 }

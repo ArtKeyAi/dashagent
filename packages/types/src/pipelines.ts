@@ -531,6 +531,7 @@ export type RunMessage = z.infer<typeof RunMessage>;
 
 /** A gated subagent or script that ran in this run, for the audit and the undo warning (M5b). */
 export const GatedAction = z.object({
+  /** The gate, or `allow:<request>` for a card "Approve everything" answered (`ALLOWED_ACTION_PREFIX`). */
   gateId: z.string(),
   /** `agent:<name>` or `script:<name or path>`. */
   target: z.string(),
@@ -707,3 +708,6 @@ export const ActivityItem = z.object({
   since: z.number(),
 });
 export type ActivityItem = z.infer<typeof ActivityItem>;
+
+/** The `gateId` prefix of an action "Approve everything" allowed (a permission or script card, not a gate). */
+export const ALLOWED_ACTION_PREFIX = 'allow:';

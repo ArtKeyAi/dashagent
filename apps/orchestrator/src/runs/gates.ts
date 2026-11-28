@@ -1,3 +1,4 @@
+import { ALLOWED_ACTION_PREFIX } from '@dashagent/types';
 import { randomUUID } from 'node:crypto';
 import { gateHolds, type GateRecord, type RunRecord } from '@dashagent/pipeline';
 import type { GateSpec, RequestAnswer, RunRequest } from '@dashagent/types';
@@ -96,7 +97,7 @@ export function preApprove(kit: RunKit, record: RunRecord, gate: GateRecord): bo
 export const approvesAll = (record: RunRecord): boolean => record.preApproved?.all === true;
 
 /** An auto-answered card's id in the run's actions, so History can tell it from a gated subagent or script. */
-export const ALLOWED_PREFIX = 'allow:';
+export const ALLOWED_PREFIX = ALLOWED_ACTION_PREFIX;
 const ALLOWED_DETAIL_MAX = 160;
 
 /**

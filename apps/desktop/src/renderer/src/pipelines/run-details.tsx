@@ -1,3 +1,4 @@
+import { ALLOWED_ACTION_PREFIX } from '@dashagent/types';
 import type { GatedAction, RunInfo } from '@dashagent/types';
 import { Check, Layers } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -125,7 +126,7 @@ export function GatedActions({ actions, now, compact }: { actions: GatedAction[]
       <h3 className="text-label text-fg">Gated actions that ran</h3>
       <ul className="mt-1.5 flex flex-col gap-1.5">
         {shown.map((action, index) => {
-          const allowed = action.gateId.startsWith('allow:');
+          const allowed = action.gateId.startsWith(ALLOWED_ACTION_PREFIX);
           return (
             <li key={`${action.gateId}-${index}`} className="flex min-w-0 items-start gap-1.5">
               <Check className="mt-0.5 size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
