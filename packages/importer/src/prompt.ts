@@ -29,7 +29,7 @@ Your job: read the source and submit a better draft. You can't run anything, and
 - import_submit: submit the draft (JSON). It answers with problems to fix, or that the draft was accepted.
 
 ## What to infer
-- Steps: which agents run, in which order, and what each writes (outputs, relative paths such as out/notes.md). A run fails when a listed output is missing, so list only files a step writes on every run, whatever the user asks; a step driven by a free-form request has no outputs.
+- Steps: which agents run, in which order, and what each writes (outputs, relative paths such as out/notes.md). A run fails when a listed output is missing, so list only files a step writes on every run, whatever the user asks, at a fixed path (never a placeholder such as <date> or {slug}); a step driven by a free-form request has no outputs.
 - Gates: a step that spends money, publishes, posts, sends a message or deletes gets a gate (kind money, publish, send or delete; approval for "ask before going on"). Give its price in cost when the text says one.
 - paidActions: every such action, with its kind, the step that does it and the price if the text says one.
 - Inputs (asked for each run, such as a topic) versus setup fields (asked once, such as a brand name or a style).

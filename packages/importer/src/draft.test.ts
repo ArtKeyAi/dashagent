@@ -43,6 +43,14 @@ describe('checkDraft', () => {
     expect(check.warnings).toHaveLength(1);
   });
 
+  it('leaves out an output whose path changes from run to run, and says so', () => {
+    const draft = { ...base(), steps: [{ agent: 'drafter', outputs: ['out/notes.md', 'issues/<date>/issue.md', 'posts/{slug}/post.md'] }, { agent: 'publisher' }] };
+    const check = checkDraft(draft, summary);
+    if (!check.ok) throw new Error(check.problems.join('\n'));
+    expect(check.draft.steps?.[0]?.outputs).toEqual(['out/notes.md']);
+    expect(check.warnings.join(' ')).toContain('issues/<date>/issue.md');
+  });
+
   it('lists problems the agent can fix', () => {
     const check = checkDraft(
       {

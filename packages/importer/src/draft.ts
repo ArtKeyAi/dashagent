@@ -170,6 +170,12 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
     if (stepIds.has(id.toLowerCase())) problems.push(`steps.${index}: two steps are called "${id}"; give one an id.`);
     if (WINDOWS_RESERVED.test(id)) problems.push(`steps.${index}: Windows reserves "${id}"; give the step another id.`);
     stepIds.add(id.toLowerCase());
+    // A run checks each output by its exact path, so one with a placeholder (issues/<date>/x.md) would always be missing.
+    const placeholders = (step.outputs ?? []).filter((output) => /[<>{}*?[]]/.test(output));
+    if (placeholders.length > 0) {
+      step.outputs = (step.outputs ?? []).filter((output) => !placeholders.includes(output));
+      warnings.push(`The step "${id}" doesn't list ${placeholders.join(', ')} as an output: it changes from run to run, and a run checks outputs by their exact path.`);
+    }
   }
   if (draft.coordinator && !known.has(draft.coordinator)) problems.push(`coordinator: there is no agent "${draft.coordinator}".`);
   if (draft.runner === 'steps' && (draft.steps ?? []).length === 0) problems.push('runner: the steps runner needs at least one step.');
