@@ -17,7 +17,8 @@ export async function declaredKeyValues(
   const values: Record<string, string> = {};
   const problems: string[] = [];
   for (const key of declares.keys) {
-    if (withheld.includes(key.name)) continue;
+    // A key the user set to "Run without it" isn't passed.
+    if (withheld.includes(key.name) || (setup.skip ?? []).includes(`key:${key.name}`)) continue;
     const bound = boundKey(setup, key.name);
     const value = bound ? await keychain.get(bound) : null;
     if (value !== null) values[key.name] = value;

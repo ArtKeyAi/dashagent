@@ -5,6 +5,7 @@ import type { Registry } from '../agents/registry';
 import type { ServiceContext } from '../context';
 import type { SecretsCache } from '../dashboards/secrets';
 import { openCheckpoints, type Checkpoints } from '../pipelines/checkpoints';
+import type { ConnectDeps } from '../pipelines/requirements';
 import type { PipelineEntry } from '../pipelines/store';
 import type { Records } from '../records';
 import type { GateDecision, StepOutcome } from './coordinator';
@@ -45,6 +46,8 @@ export interface Live {
   closing: boolean;
   /** M6: the usage guard held the run: its loop ends and the record stays `running` with `held` (see `hold.ts`). */
   held: boolean;
+  /** Something the run needs went missing before a gate (`passGate`): the loop stops and the run fails with this. */
+  blocked: string | null;
   done: Promise<void>;
   /** Files its agents reported editing, relative to the folder: the other runs' notes name them (best-effort). */
   touched: Set<string>;
@@ -75,6 +78,7 @@ export function newLive(): Live {
     calls: new Set(),
     closing: false,
     held: false,
+    blocked: null,
     done: Promise.resolve(),
     touched: new Set(),
     routes: new Map(),
@@ -99,6 +103,8 @@ export interface RunKit {
   secrets: SecretsCache;
   /** How long a bridge tool waits before it answers "still waiting, call again". */
   toolWaitMs: number;
+  /** MCP sign-in and the source project, for the requirements check and the launches. */
+  connect: ConnectDeps;
   /** Sends the run's state to the app, in order. */
   emitRun(record: RunRecord): void;
   /** Saves the record and sends it; a state change also refreshes the pipelines list. */

@@ -2,6 +2,7 @@ import { coordinatorPrompt, firstMissing, loadPipeline, readAppFiles, type GateR
 import { DEFAULT_WORKFLOW } from '@dashagent/types';
 import type { Checkpoints } from '../pipelines/checkpoints';
 import { coordinatorWork } from '../routing/work';
+import { checkRequirements, missingRefusal, requirementsInput, skippedNames } from '../pipelines/requirements';
 import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import { coordinatorTools } from './coordinator';
@@ -29,7 +30,7 @@ export function launch(kit: RunKit, record: RunRecord, prepare?: (checkpoints: C
   kit.live.set(record.id, state);
   state.done = drive(kit, record, state, prepare)
     .catch((error: unknown) => {
-      if (!state.closing && !state.held) kit.finish(record, 'failed', (error as Error).message);
+      if (!state.closing && !state.held) kit.finish(record, 'failed', state.blocked ?? (error as Error).message);
     })
     .finally(() => {
       kit.live.delete(record.id);
@@ -46,6 +47,9 @@ async function drive(kit: RunKit, record: RunRecord, state: Live, prepare?: (che
   const loaded = await loadPipeline(item.folder);
   if (!loaded.ok) return kit.finish(record, 'failed', problemText(loaded.problems));
   const pipeline = loaded.pipeline;
+  // Every way into the loop (a start, a resume, an approval after a restart) checks what the run needs first.
+  const refusal = missingRefusal(checkRequirements(await requirementsInput(kit.context, item.id, pipeline, kit.connect)));
+  if (refusal) return kit.finish(record, 'failed', refusal);
 
   const named = record.workflow && record.workflow !== DEFAULT_WORKFLOW ? record.workflow : null;
   const workflow = named ? (pipeline.workflows.find((candidate) => candidate.id === named) ?? null) : null;
@@ -80,8 +84,10 @@ async function drive(kit: RunKit, record: RunRecord, state: Live, prepare?: (che
             : await driveCoordinator(kit, record, state, pipeline, item);
   if (outcome === 'stopped') {
     // On shutdown the record stays as it is: a gate wait survives, a running step becomes "stopped" at startup.
-    // A held run stays `running` with `held` saved, for the scheduler to continue.
-    if (!state.closing && !state.held) kit.finish(record, 'stopped', null);
+    // A held run stays `running` with `held` saved, for the scheduler to continue. A run stopped before a gate because
+    // something it needs went missing fails, saying what.
+    if (state.blocked) kit.finish(record, 'failed', state.blocked);
+    else if (!state.closing && !state.held) kit.finish(record, 'stopped', null);
   } else if (outcome === 'rejected') {
     kit.finish(record, 'stopped', record.error);
   } else if (outcome.ok) {
@@ -175,6 +181,7 @@ async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, pip
       inputs: record.inputs,
       fields: pipeline.inputs,
       setup: setup.values,
+      skipped: skippedNames(pipeline.declares, setup),
       appFiles: readAppFiles(item.folder),
       otherRuns: otherRunsOf(kit, record, pipeline),
       done: record.plan.flatMap((planned) => {

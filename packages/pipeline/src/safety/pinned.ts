@@ -36,7 +36,10 @@ export interface SafetySettings {
 
 /** A reserved MCP server as pinned. */
 export interface PinnedServer {
-  /** Stable JSON of its name, type, command or URL, args, and env or header names (never their values). */
+  /**
+   * Stable JSON of its name, type, command or URL, args, and env or header names (never their values). For a reserved
+   * MCP need met by a linked shared server: its name, the server id and the server's env or header names.
+   */
   entry: string;
   /** Files under the pipeline folder its command or args point to, with their sha256 (null when missing). */
   files: Record<string, string | null>;
@@ -67,6 +70,20 @@ function folderFile(value: string): string | null {
 function reservedServers(pipeline: SafetyPipeline): PipelineMcpServer[] {
   const reserved = reservations(pipeline).servers;
   return pipeline.declares.mcpServers.filter((server) => reserved.has(server.name));
+}
+
+/** What an MCP need (`requirements.mcp`) is linked to in setup: a shared server's id and its slot names, never values. */
+export interface NeedLink {
+  server: string | null;
+  slots: string[];
+}
+
+/** Reserved names that are MCP needs with no bundled server: a shared server linked in setup meets them. */
+function reservedNeeds(pipeline: SafetyPipeline): string[] {
+  const reserved = reservations(pipeline).servers;
+  return (pipeline.declares.requirements?.mcp ?? [])
+    .map((need) => need.name)
+    .filter((name) => reserved.has(name) && !pipeline.declares.mcpServers.some((server) => server.name === name));
 }
 
 function serverFiles(server: PipelineMcpServer): string[] {
@@ -106,8 +123,11 @@ export function undeclaredGatedScripts(pipeline: SafetyPipeline): string[] {
   return [...paths];
 }
 
-/** The pipeline's settings now. `hashes` covers `undeclaredGatedScripts` and `reservedServerFiles`. */
-export function safetySettings(pipeline: SafetyPipeline, hashes: Record<string, string | null> = {}): SafetySettings {
+/**
+ * The pipeline's settings now. `hashes` covers `undeclaredGatedScripts` and `reservedServerFiles`; `links` says what each
+ * MCP need is linked to, so relinking a reserved need holds its owner until the user confirms, like a changed server.
+ */
+export function safetySettings(pipeline: SafetyPipeline, hashes: Record<string, string | null> = {}, links: Record<string, NeedLink> = {}): SafetySettings {
   const gates: Record<string, GateSpec> = {};
   for (const target of targets(pipeline)) {
     const gate = gateFor(pipeline, target);
@@ -122,6 +142,10 @@ export function safetySettings(pipeline: SafetyPipeline, hashes: Record<string, 
   const servers: Record<string, PinnedServer> = {};
   for (const server of reservedServers(pipeline)) {
     servers[server.name] = { entry: serverEntry(server), files: sortKeys(Object.fromEntries(serverFiles(server).map((path) => [path, hashes[path] ?? null]))) };
+  }
+  for (const name of reservedNeeds(pipeline)) {
+    const link = Object.hasOwn(links, name) ? links[name] : undefined;
+    servers[name] = { entry: JSON.stringify({ name, link: link?.server ?? null, slots: [...(link?.slots ?? [])].sort() }), files: {} };
   }
   return {
     version: 1,

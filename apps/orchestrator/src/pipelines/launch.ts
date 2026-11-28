@@ -2,10 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import type { McpLaunch } from '@dashagent/agents';
 import { agentControlled, BIN_DIR, HOOKS_FILE } from '@dashagent/pipeline';
-import type { PipelineDeclares, PipelineMcpServer } from '@dashagent/types';
+import type { McpServer, PipelineDeclares, PipelineMcpServer } from '@dashagent/types';
 import { BRIDGE_NAME } from '../bridge';
+import { resolveServer } from '../env/mcp-test';
 import type { Keychain } from '../keychain';
-import { boundKey, type SetupFile } from './setup';
+import { boundKey, linkedServer, type SetupFile } from './setup';
 
 /**
  * What every session a pipeline starts gets (M4 "What a step gets at run time"): its declared keys as environment
@@ -125,9 +126,52 @@ function serverKeys(server: PipelineMcpServer): string[] {
 }
 
 /**
+ * The MCP needs (`requirements.mcp`) linked to shared servers, each resolved (key slots from the keychain, an OAuth
+ * server's bearer) and named after the need, so `mcp__<need>__<tool>` resolves. A need met by a bundled server, a
+ * withheld one and one the user set to "Run without it" aren't passed. Problems name needs and keys, never values.
+ */
+async function linkedNeeds(
+  declares: PipelineDeclares,
+  setup: SetupFile,
+  options: { keychain: Keychain; servers: McpServer[]; authHeader?: (serverId: string) => Promise<string | null>; withheld: Set<string>; skipped: Set<string> },
+): Promise<{ servers: McpLaunch[]; problems: string[] }> {
+  const servers: McpLaunch[] = [];
+  const problems: string[] = [];
+  for (const need of declares.requirements.mcp ?? []) {
+    const { name, required } = need;
+    if (declares.mcpServers.some((server) => server.name === name) || options.withheld.has(name) || options.skipped.has(`mcp:${name}`)) continue;
+    const linkedId = linkedServer(setup, name);
+    const server = linkedId ? options.servers.find((candidate) => candidate.id === linkedId) : undefined;
+    if (!server) {
+      if (required) problems.push(linkedId ? `The MCP server ${name} is linked to a server that was removed.` : `The MCP server ${name} isn't connected.`);
+      continue;
+    }
+    let launch: McpLaunch;
+    try {
+      launch = { ...(await resolveServer(server, options.keychain)), name };
+    } catch (error) {
+      if (required) problems.push(`The MCP server ${name} can't start: ${(error as Error).message}`);
+      continue;
+    }
+    if (server.auth === 'oauth' && launch.type === 'http') {
+      const bearer = options.authHeader ? await options.authHeader(server.id).catch(() => null) : null;
+      if (!bearer) {
+        if (required) problems.push(`Sign in to the MCP server ${name} first.`);
+        continue;
+      }
+      const headers = Object.fromEntries(Object.entries(launch.headers).filter(([header]) => header.toLowerCase() !== 'authorization'));
+      launch = { ...launch, headers: { ...headers, Authorization: bearer } };
+    }
+    servers.push(launch);
+  }
+  return { servers, problems };
+}
+
+/**
  * Builds a session's launch for a pipeline: each declared key bound to a stored key, under its declared name (no other
- * key), the MCP servers, the hooks and PATH. `problems` lists what's missing: a step fails on any; a chat runs without it.
- * Only steps, coordinators and the pipeline's chat use it: import sessions never get a pipeline's hooks.
+ * key), the MCP servers (its own, and the shared servers its needs are linked to), the hooks and PATH. `problems` lists
+ * what's missing: a step fails on any; a chat runs without it. Keys and servers the user set to "Run without it" aren't
+ * passed. Only steps, coordinators and the pipeline's chat use it: import sessions never get a pipeline's hooks.
  *
  * `withhold` (M5b) says which reserved keys and servers this session's holder may not have. A withheld key isn't read
  * at all unless a server the session keeps needs it (the owner's own server, for example), and it never reaches the
@@ -142,6 +186,8 @@ export async function pipelineLaunch({
   base,
   withhold = reservedIn(declares),
   withHooks = true,
+  sharedServers,
+  authHeader,
 }: {
   /** The pipeline's real path, as the session's working folder. */
   folder: string;
@@ -155,14 +201,24 @@ export async function pipelineLaunch({
    * commands, which anyone who can write the folder (a dashboard, say) can change.
    */
   withHooks?: boolean;
+  /** The app's shared MCP servers, for the needs linked in setup. Absent: linked needs aren't passed. */
+  sharedServers?: McpServer[];
+  /** The `Authorization` header for an `oauth` server (Dashagent's own sign-in); null when signed out. */
+  authHeader?: (serverId: string) => Promise<string | null>;
 }): Promise<{ launch: PipelineLaunch; problems: string[] }> {
   const problems: string[] = [];
   const values: Record<string, string> = {};
   const envWithheld = new Set(withhold.keys);
   const serversWithheld = new Set(withhold.servers);
-  const servers = declares.mcpServers.filter((server) => !serversWithheld.has(server.name));
+  const skipped = new Set(setup.skip ?? []);
+  const isSkipped = (key: string) => skipped.has(`key:${key}`);
+  // A server whose key the user chose to run without is left out with it, like a skipped server.
+  const servers = declares.mcpServers.filter(
+    (server) => !serversWithheld.has(server.name) && !skipped.has(`mcp:${server.name}`) && !serverKeys(server).some(isSkipped),
+  );
   const forServers = new Set(servers.flatMap(serverKeys));
   for (const key of declares.keys) {
+    if (isSkipped(key.name)) continue;
     const withheld = envWithheld.has(key.name);
     if (withheld && !forServers.has(key.name)) continue;
     const bound = boundKey(setup, key.name);
@@ -171,6 +227,9 @@ export async function pipelineLaunch({
     else if (key.required && !withheld) problems.push(bound ? `The key ${key.name} uses ${bound}, which isn't in the keychain.` : `The key ${key.name} isn't set up.`);
   }
   const mcp = resolveMcpServers(servers, { folder, declared: declares.keys.map((key) => key.name), values });
+  const needs = sharedServers
+    ? await linkedNeeds(declares, setup, { keychain, servers: sharedServers, ...(authHeader ? { authHeader } : {}), withheld: serversWithheld, skipped })
+    : { servers: [], problems: [] };
   // A key named like an agent's own variable (ANTHROPIC_API_KEY…) would change how the agent signs in or which
   // provider it uses, so it reaches MCP servers only, never the agent's process. A withheld key reaches neither.
   const agentEnv = Object.fromEntries(Object.entries(values).filter(([name]) => !agentControlled(name) && !envWithheld.has(name)));
@@ -181,5 +240,5 @@ export async function pipelineLaunch({
   if (hooks) env[PLUGIN_ROOT] = folder.replaceAll('\\', '/');
   // PATH last, so it wins over any spelling a key might use.
   if (declares.hasBin) env['PATH'] = binPath(folder, base);
-  return { launch: { env, mcpServers: mcp.servers, hooks }, problems: [...problems, ...mcp.problems] };
+  return { launch: { env, mcpServers: [...mcp.servers, ...needs.servers], hooks }, problems: [...problems, ...mcp.problems, ...needs.problems] };
 }

@@ -54,6 +54,47 @@ describe('pipelineLaunch', () => {
     expect(problems).toEqual(["The key GONE_KEY uses MISSING, which isn't in the keychain."]);
   });
 
+  it('passes linked MCP needs under their names with the sign-in bearer, a bundled server over a link, and nothing skipped', async () => {
+    const keychain = { get: async (name: string) => (name === 'STORED_A' ? 'value-a' : null), set: async () => {}, delete: async () => {} };
+    const need = (name: string, required = true) => ({ name, title: null, why: null, tools: [], required });
+    const declares = {
+      ...NO_DECLARES,
+      keys: [{ name: 'API_KEY', title: 'API', description: null, required: true }],
+      mcpServers: [{ name: 'archive', type: 'stdio' as const, command: 'node', args: ['archive.mjs'], env: {} }],
+      requirements: { ...NO_DECLARES.requirements, mcp: [need('archive'), need('remote'), need('skipped'), need('unsigned', false), need('unlinked')] },
+    };
+    const server = (id: string, auth: 'none' | 'oauth') => ({
+      id,
+      name: `${id}-server`,
+      title: null,
+      registryName: null,
+      addedAt: 0,
+      auth,
+      transport: { type: 'http' as const, url: `https://${id}.example.test/mcp`, headers: { authorization: { value: 'stale' } } },
+    });
+    const setup = {
+      version: 1 as const,
+      values: {},
+      keys: { API_KEY: 'STORED_A' },
+      mcp: { archive: 'remote', remote: 'remote', skipped: 'remote', unsigned: 'other' },
+      skip: ['mcp:skipped', 'key:API_KEY'],
+    };
+    const { launch, problems } = await pipelineLaunch({
+      folder: FOLDER,
+      declares,
+      setup,
+      keychain,
+      sharedServers: [server('remote', 'oauth'), server('other', 'oauth')],
+      authHeader: async (id) => (id === 'remote' ? 'Bearer token-1' : null),
+    });
+    expect(launch.mcpServers).toEqual([
+      { name: 'archive', type: 'stdio', command: 'node', args: ['archive.mjs'], env: {} },
+      { name: 'remote', type: 'http', url: 'https://remote.example.test/mcp', headers: { Authorization: 'Bearer token-1' } },
+    ]);
+    expect(launch.env).toEqual({});
+    expect(problems).toEqual(["The MCP server unlinked isn't connected."]);
+  });
+
   it('puts bin/ alone on PATH when nothing is inherited', () => {
     expect(binPath(FOLDER, {})).toBe(join(FOLDER, 'bin'));
   });

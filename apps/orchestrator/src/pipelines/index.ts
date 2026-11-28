@@ -1,14 +1,32 @@
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { checkInputs, defaultRunner, gateFor, loadPipeline, MANIFEST_FILE, NO_DECLARES, type DeclaredStep, type LoadResult, type Pipeline } from '@dashagent/pipeline';
-import type { AgentId, InputValues, PermissionMode, PipelineDetail, PipelineSettings, PipelineSetup, PipelineSummary, RunInfo, RunnerKind, StepInfo, WorkflowInfo } from '@dashagent/types';
+import type {
+  AgentId,
+  InputValues,
+  McpServer,
+  PermissionMode,
+  PipelineDetail,
+  PipelineSettings,
+  PipelineSetup,
+  PipelineSummary,
+  RequirementItem,
+  RunInfo,
+  RunnerKind,
+  StepInfo,
+  TerminalLaunch,
+  WorkflowInfo,
+} from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { createRecords } from '../records';
 import { createRuns, problemText, type DecideGate } from '../runs';
 import { removeTree } from '../remove-tree';
 import { checkpointsGitDir, openCheckpoints, type Checkpoints } from './checkpoints';
-import { effectiveFor, pinSafety, safetyState } from './safety';
+import { launchTerminal as defaultLaunchTerminal, type LaunchTerminal } from '../terminal';
+import { findPackages, installDepsScript } from './deps';
+import { checkRequirements, requirementIds, requirementsInput, type ConnectDeps } from './requirements';
+import { effectiveFor, pinSafety, registerSharedServers, safetyState } from './safety';
 import { missingSetup, readSetup, saveSetup, setupState } from './setup';
 import { pipelineSource, type SourceRecord } from './source';
 import { copyPipelineFolder, folderSlug, openPipelineStore, shortId, type PipelineEntry } from './store';
@@ -24,6 +42,8 @@ export type PipelineMethods =
   | 'pipelines.update'
   | 'pipelines.setup'
   | 'pipelines.setSetup'
+  | 'pipelines.requirements'
+  | 'pipelines.installDeps'
   | 'runs.start'
   | 'runs.stop'
   | 'runs.resume'
@@ -123,12 +143,37 @@ export interface PipelineInternals {
   detail(pipelineId: string): Promise<PipelineDetail>;
 }
 
+/** What the pipeline service gets from the rest of the app: MCP sign-in and the source project, and the visible terminal. */
+export interface PipelineServiceDeps extends ConnectDeps {
+  launchTerminal?: LaunchTerminal;
+}
+
+/**
+ * Names linked to one stored key or shared server where one name is reserved and another isn't (or is someone else's):
+ * the reserved value would reach sessions the reservation keeps it from.
+ */
+function sharedLinks(what: string, links: Record<string, string | null>, reserved: Map<string, string>, servers: McpServer[] = []): string[] {
+  const byTarget = new Map<string, string[]>();
+  for (const [name, target] of Object.entries(links)) if (target) byTarget.set(target, [...(byTarget.get(target) ?? []), name]);
+  const problems: string[] = [];
+  for (const [target, names] of byTarget) {
+    if (new Set(names.map((name) => reserved.get(name) ?? 'none')).size < 2) continue;
+    const owned = names.find((name) => reserved.has(name))!;
+    const shown = servers.find((server) => server.id === target)?.name ?? target;
+    problems.push(`The ${what} ${shown} is linked to ${owned}, which ${reserved.get(owned)!.replace(':', ' ')} reserves, so it can't also be linked to ${names.filter((name) => name !== owned).join(', ')}.`);
+  }
+  return problems;
+}
+
 export function createPipelineService(
   context: ServiceContext,
   now: () => number = Date.now,
+  { launchTerminal = defaultLaunchTerminal, ...connect }: PipelineServiceDeps = {},
 ): HandlerGroup<PipelineMethods> & { closeAll(): Promise<void>; internals: PipelineInternals } {
   const { dataDir, pipelinesDir } = context;
   const store = openPipelineStore(dataDir);
+  // Reserved MCP needs pin the slot names of the shared server they're linked to (`needLinks`).
+  registerSharedServers(dataDir, () => context.settings.get().mcpServers);
 
   let emitting: Promise<void> = Promise.resolve();
   function emitPipelines(): void {
@@ -145,6 +190,7 @@ export function createPipelineService(
     records,
     onStateChange: emitPipelines,
     now,
+    connect,
   });
 
   async function summary(item: PipelineEntry, loaded?: LoadResult): Promise<PipelineSummary> {
@@ -304,59 +350,103 @@ export function createPipelineService(
     return setupState(loaded.ok ? loaded.pipeline.declares : NO_DECLARES, readSetup(dataDir, pipelineId), storedKeys());
   }
 
-  /** Saves the setup values (each checked like a run input) and which stored key each declared key uses. */
+  /**
+   * Saves what's given, each part checked; absent parts stay as saved. The setup values (each checked like a run input),
+   * which stored key each declared key uses, which shared server each MCP need is linked to, and what the user set to
+   * "Run without it". Links and skips are the user's call: a dashboard, or a chat turn a dashboard started, can't change them.
+   */
   async function setSetup(
-    input: { pipelineId: string; values?: InputValues; keys?: Record<string, string | null>; mcp?: Record<string, string | null>; skip?: string[] },
+    params: { pipelineId: string; values?: InputValues; keys?: Record<string, string | null>; mcp?: Record<string, string | null>; skip?: string[] },
     origin?: CallOrigin,
   ): Promise<PipelineSetup> {
-    // Absent parts stay as saved. (The MCP links and skips are applied by the requirements work.)
-    const saved = readSetup(dataDir, input.pipelineId);
-    const params = { pipelineId: input.pipelineId, values: input.values ?? saved.values, keys: input.keys ?? {} };
     const item = store.get(params.pipelineId);
     const loaded = await load(item.folder);
     if (!loaded.ok) throw new Error(`This pipeline doesn't load: ${problemText(loaded.problems)}`);
     const { declares } = loaded.pipeline;
-    const values: InputValues = {};
+    const saved = readSetup(dataDir, item.id);
+    const byDashboard = origin?.by === 'dashboard' || !!origin?.fromDashboard;
     const problems: string[] = [];
-    for (const field of declares.setup) {
-      const value = params.values[field.id];
-      if (value === undefined || value === '') continue;
-      // A required field may stay empty while the form is being filled in; the run checks it. Types are checked here.
-      const checked = checkInputs([{ ...field, required: false, default: null }], { [field.id]: value });
-      if (checked.ok) Object.assign(values, checked.values);
-      else problems.push(...checked.problems.map((problem) => problem.message));
+
+    let values = saved.values;
+    if (params.values) {
+      values = {};
+      for (const field of declares.setup) {
+        const value = params.values[field.id];
+        if (value === undefined || value === '') continue;
+        // A required field may stay empty while the form is being filled in; the run checks it. Types are checked here.
+        const checked = checkInputs([{ ...field, required: false, default: null }], { [field.id]: value });
+        if (checked.ok) Object.assign(values, checked.values);
+        else problems.push(...checked.problems.map((problem) => problem.message));
+      }
+      const unknown = Object.keys(params.values).filter((id) => !declares.setup.some((field) => field.id === id));
+      if (unknown.length > 0) problems.push(`This pipeline has no setup field ${unknown.join(', ')}.`);
     }
-    const unknown = Object.keys(params.values).filter((id) => !declares.setup.some((field) => field.id === id));
-    if (unknown.length > 0) problems.push(`This pipeline has no setup field ${unknown.join(', ')}.`);
+
     const stored = storedKeys();
-    const keys = { ...readSetup(dataDir, item.id).keys };
-    for (const [name, bound] of Object.entries(params.keys)) {
+    const keys = { ...saved.keys };
+    for (const [name, bound] of Object.entries(params.keys ?? {})) {
       if (!declares.keys.some((key) => key.name === name)) problems.push(`${name} isn't a key this pipeline declares.`);
       else if (bound !== null && !stored.includes(bound)) problems.push(`There is no stored key named ${bound}. Store it first.`);
       else keys[name] = bound;
     }
-    // Which saved key a declared key uses is the user's call: a dashboard, or a chat turn a dashboard started, can't change it.
-    const current = readSetup(dataDir, item.id).keys;
-    const relinked = Object.keys(params.keys).some((name) => (current[name] ?? null) !== (keys[name] ?? null));
-    if (relinked && (origin?.by === 'dashboard' || origin?.fromDashboard)) {
+    if (byDashboard && Object.keys(params.keys ?? {}).some((name) => (saved.keys[name] ?? null) !== (keys[name] ?? null))) {
       problems.push('Only you can link keys, from the app or in your own words in the chat.');
     }
-    // A saved key linked to a reserved key can't also be linked to a key its owner doesn't reserve: its value would
-    // reach the sessions the reservation keeps it from. Pinned reservations count until the user confirms a change.
-    const reserved = (await effectiveFor(dataDir, item.id, loaded.pipeline)).reservedKeys;
-    const byStored = new Map<string, string[]>();
-    for (const [name, bound] of Object.entries(keys)) if (bound) byStored.set(bound, [...(byStored.get(bound) ?? []), name]);
-    for (const [bound, names] of byStored) {
-      const owners = new Set(names.map((name) => reserved.get(name) ?? 'none'));
-      if (owners.size > 1) {
-        const owned = names.find((name) => reserved.has(name))!;
-        problems.push(`The saved key ${bound} is linked to ${owned}, which ${reserved.get(owned)!.replace(':', ' ')} reserves, so it can't also be linked to ${names.filter((name) => name !== owned).join(', ')}.`);
-      }
+
+    const mcp = { ...(saved.mcp ?? {}) };
+    const servers = context.settings.get().mcpServers;
+    for (const [need, serverId] of Object.entries(params.mcp ?? {})) {
+      if (!(declares.requirements.mcp ?? []).some((item) => item.name === need)) problems.push(`${need} isn't an MCP server this pipeline needs.`);
+      else if (serverId !== null && !servers.some((server) => server.id === serverId)) problems.push(`There is no MCP server ${serverId} in the app. Add it on the Environment page first.`);
+      else mcp[need] = serverId;
     }
+    if (byDashboard && Object.keys(params.mcp ?? {}).some((need) => (saved.mcp?.[need] ?? null) !== (mcp[need] ?? null))) {
+      problems.push('Only you can link MCP servers, from the app or in your own words in the chat.');
+    }
+
+    let skip = saved.skip ?? [];
+    if (params.skip) {
+      const known = requirementIds(declares, findPackages(item.folder));
+      const unknown = params.skip.filter((id) => !known.has(id));
+      if (unknown.length > 0) problems.push(`This pipeline doesn't need ${unknown.join(', ')}. Use ids from its requirements, such as mcp:<name> or key:<NAME>.`);
+      const next = [...new Set(params.skip)];
+      if (byDashboard && (next.length !== skip.length || next.some((id) => !skip.includes(id)))) {
+        problems.push('Only you can choose to run without something, from the app or in your own words in the chat.');
+      }
+      skip = next;
+    }
+
+    // A saved key or shared server linked to a reserved key or need can't also be linked to one its owner doesn't
+    // reserve: its value would reach the sessions the reservation keeps it from. Pinned reservations count until the
+    // user confirms a change.
+    const effective = await effectiveFor(dataDir, item.id, loaded.pipeline);
+    problems.push(...sharedLinks('saved key', keys, effective.reservedKeys), ...sharedLinks('MCP server', mcp, effective.reservedServers, servers));
     if (problems.length > 0) throw new Error(problems.join(' '));
-    saveSetup(dataDir, item.id, { ...readSetup(dataDir, item.id), version: 1, values, keys });
+    saveSetup(dataDir, item.id, {
+      ...saved,
+      version: 1,
+      values,
+      keys,
+      ...(Object.keys(mcp).length > 0 ? { mcp } : {}),
+      ...(skip.length > 0 || saved.skip ? { skip } : {}),
+    });
     emitPipelines();
     return setupState(declares, readSetup(dataDir, item.id), stored);
+  }
+
+  /** What a run needs, met or not, with the ways to meet each (onboarding's checklist, the chat's `pipelines_requirements`). */
+  async function requirements({ pipelineId }: { pipelineId: string }): Promise<RequirementItem[]> {
+    return checkRequirements(await requirementsInput(context, pipelineId, await loadOrThrow(pipelineId), connect));
+  }
+
+  /** Runs `npm install --ignore-scripts` in a visible terminal, in a folder the requirements check found (`deps:<folder>`). */
+  async function installDeps({ pipelineId, folder }: { pipelineId: string; folder: string }): Promise<TerminalLaunch> {
+    const item = store.get(pipelineId);
+    const wanted = folder.replaceAll('\\', '/').replace(/\/+$/, '') || '.';
+    const found = findPackages(item.folder).find((pkg) => pkg.folder === wanted);
+    if (!found) throw new Error(`There's no package.json with dependencies at ${wanted} in this pipeline.`);
+    const label = found.folder === '.' ? 'the pipeline folder' : found.folder;
+    return launchTerminal(installDepsScript(join(item.folder, ...found.folder.split('/'))), `Install dependencies in ${label}`);
   }
 
   const internals: PipelineInternals = {
@@ -409,6 +499,8 @@ export function createPipelineService(
     'pipelines.update': update,
     'pipelines.setup': setup,
     'pipelines.setSetup': setSetup,
+    'pipelines.requirements': requirements,
+    'pipelines.installDeps': installDeps,
     'pipelines.safety': safety,
     'pipelines.confirmSafety': confirmSafety,
     ...runs.handlers,

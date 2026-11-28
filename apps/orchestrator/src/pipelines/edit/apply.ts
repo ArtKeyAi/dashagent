@@ -8,7 +8,7 @@ import { jobFile } from '../../dashboards/edits';
 import { fileBytes, stagePipeline, writeFiles } from '../../dashboards/edits/staging';
 import { resolvePath } from '../../dashboards/files';
 import { openCheckpoints } from '../checkpoints';
-import { currentSafety, readPinned } from '../safety';
+import { currentSafety, needLinks, readPinned } from '../safety';
 import { shortId } from '../store';
 import { noteAppWrite } from './app-writes';
 import { changedFiles, type FileEdit } from './reviews';
@@ -75,7 +75,7 @@ export async function checkWrites(
   try {
     stagePipeline(folder, stage);
     const loadedBefore = await loadPipeline(stage);
-    let before: SafetySettings | null = loadedBefore.ok ? await currentSafety(loadedBefore.pipeline) : null;
+    let before: SafetySettings | null = loadedBefore.ok ? await currentSafety(loadedBefore.pipeline, needLinks(dataDir, pipelineId, loadedBefore.pipeline)) : null;
     if (!before) {
       try {
         before = readPinned(dataDir, pipelineId)?.settings ?? null;
@@ -92,7 +92,7 @@ export async function checkWrites(
     );
     const loaded = await loadPipeline(stage);
     if (!loaded.ok) return { files, problems: loaded.problems, safety: [], after: null, schedules: [] };
-    const after = await currentSafety(loaded.pipeline);
+    const after = await currentSafety(loaded.pipeline, needLinks(dataDir, pipelineId, loaded.pipeline));
     return {
       files,
       problems: [],

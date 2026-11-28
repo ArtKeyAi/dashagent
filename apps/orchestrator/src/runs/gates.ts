@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { gateHolds, type GateRecord, type RunRecord } from '@dashagent/pipeline';
 import type { GateSpec, RequestAnswer, RunRequest } from '@dashagent/types';
+import { missingText, requirementsFor } from '../pipelines/requirements';
 import type { GateDecision } from './coordinator';
 import { dashboardStarted, type Live, type RunKit } from './kit';
 
@@ -42,15 +43,29 @@ function syncWaiting(kit: RunKit, record: RunRecord, state: Live): void {
 /** `none`: no gate holds (none declared, or the pipeline turned always-ask off). */
 export type GatePass = 'none' | 'approved' | 'rejected' | 'stopped';
 
+/** Why the run must stop before a gate: something it needs went missing since it started. Null when nothing did. */
+async function missingBeforeGate(kit: RunKit, record: RunRecord, label: string): Promise<string | null> {
+  const checked = await requirementsFor(kit.context, kit.entry(record.pipelineId), kit.connect);
+  const missing = checked?.items.filter((item) => item.state === 'missing') ?? [];
+  return missing.length > 0 ? `Stopped before "${label}": the pipeline needs ${missingText(missing)}. Connect it, then resume the run.` : null;
+}
+
 /**
  * Passes a gate: at once when none holds or it was decided before (an approval survives a restart), else after the
  * user's decision. `gateId` names the gate in the run: a step's id, `agent:<name>` (once per run) or
- * `script:<name>#<n>` (once per call).
+ * `script:<name>#<n>` (once per call). What the run needs is checked again first: when something went missing, the run
+ * stops before the gate is offered (or pre-approved), so nothing is approved or spent for a step that can't start.
  */
 export async function passGate(kit: RunKit, record: RunRecord, state: Live, gateId: string, spec: GateSpec | null): Promise<GatePass> {
   if (!gateHolds(spec, record.alwaysAsk) || !spec) return 'none';
   const existing = record.gates.find((gate) => gate.stepId === gateId);
   if (existing?.state === 'approved' || existing?.state === 'rejected') return existing.state;
+  const blocked = await missingBeforeGate(kit, record, spec.label ?? gateId);
+  if (blocked) {
+    state.blocked = blocked;
+    state.abort.abort();
+    return 'stopped';
+  }
   const gate = existing ?? { stepId: gateId, spec, state: 'pending' as const, comment: null, decidedAt: null };
   if (!existing) record.gates.push(gate);
   if (preApprove(kit, record, gate)) {

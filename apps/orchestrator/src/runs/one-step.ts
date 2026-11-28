@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { ONE_STEP_ID, parseResultLine, readAppFiles, taskPrompt, type Pipeline, type RunRecord, type StepResult } from '@dashagent/pipeline';
 import type { AgentId, RouteInfo, Usage } from '@dashagent/types';
+import { skippedNames } from '../pipelines/requirements';
 import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import type { Work } from '../routing';
@@ -91,7 +92,7 @@ export async function driveTask(kit: RunKit, record: RunRecord, state: Live, pip
       // A one-step task is nobody's owner: it gets no reserved key or server.
       holder: { kind: 'task' },
       cleared: false,
-      prompt: taskPrompt({ pipeline, task, setup: setup.values, appFiles: readAppFiles(item.folder), inputs: record.inputs, row, otherRuns: otherRunsOf(kit, record, pipeline) }),
+      prompt: taskPrompt({ pipeline, task, setup: setup.values, skipped: skippedNames(pipeline.declares, setup), appFiles: readAppFiles(item.folder), inputs: record.inputs, row, otherRuns: otherRunsOf(kit, record, pipeline) }),
       label: `${pipeline.name} · ${task.title}`,
       kind: 'step',
       retry: true,

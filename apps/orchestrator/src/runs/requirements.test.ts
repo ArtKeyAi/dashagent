@@ -1,0 +1,311 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { AgentAdapter, AgentSession, SessionOptions } from '@dashagent/agents';
+import type { AgentEvent, AttentionItem, McpServer, PipelineDetail, PipelineSetup, RunInfo, SafetyState, Schedule } from '@dashagent/types';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Keychain } from '../keychain';
+import { requirementChecks } from '../pipelines/requirements';
+import { createService } from '../service';
+import { defaultSettings, type SettingsStore } from '../settings';
+
+/**
+ * Import gaps, the run side: what a pipeline needs is checked at every way into a run and again before a gate, linked
+ * MCP needs reach the step under the need's name, and "Run without it" runs and tells the steps.
+ */
+
+interface Seen {
+  name: string;
+  options: SessionOptions;
+  text: string;
+}
+interface Script {
+  sessions: Seen[];
+  /** Steps that wait until this resolves (or the session closes). */
+  holds: Map<string, Promise<void>>;
+}
+
+const stepName = (text: string) => /(?:step \d+ of \d+, |the step )"([^"]+)"/.exec(text)?.[1] ?? 'task';
+
+function fakeAdapter(script: Script): AgentAdapter {
+  return {
+    id: 'claude',
+    name: 'Fake Claude',
+    detect: async () => ({ installed: true, path: 'fake', version: '1', source: 'user' as const }),
+    inspect: async () => ({ auth: { state: 'signedIn', method: null, plan: null }, providers: [], usage: null, models: [] }),
+    defaultTiers: () => ({ strong: 'big', standard: 'mid', fast: 'small' }),
+    installScript: () => null,
+    signInScript: () => null,
+    async start(_detection, options): Promise<AgentSession> {
+      const listeners = new Set<(event: AgentEvent) => void>();
+      const emit = (event: AgentEvent) => listeners.forEach((listener) => listener(event));
+      let closed: () => void = () => {};
+      const closing = new Promise<void>((resolve) => (closed = resolve));
+      return {
+        agentId: 'claude',
+        sessionId: null,
+        onEvent(listener) {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        async prompt(text) {
+          const name = stepName(text);
+          script.sessions.push({ name, options, text });
+          emit({ type: 'started', sessionId: null, model: options.model });
+          const hold = script.holds.get(name);
+          if (hold) {
+            if ((await Promise.race([hold.then(() => 'go'), closing.then(() => 'closed')])) === 'closed') {
+              emit({ type: 'turnEnd', status: 'interrupted', error: null });
+              return;
+            }
+          }
+          emit({ type: 'text', delta: `${name} did it.\nRESULT: ok - ${name} done` });
+          emit({ type: 'turnEnd', status: 'completed', error: null });
+        },
+        answer: async () => {},
+        setMode: async () => {},
+        interrupt: async () => {},
+        close: async () => {
+          closed();
+          emit({ type: 'exit', code: 0 });
+        },
+      };
+    },
+  };
+}
+
+const FILES: Record<string, string> = {
+  'pipeline.yaml': [
+    'name: Studio',
+    'keys:',
+    '  NOTES_LOGIN: { title: Notes login }',
+    'requirements:',
+    '  tools: [dashagent-test-tool]',
+    '  files: [templates/issue.md]',
+    '  mcp:',
+    '    notes: { title: Notes, why: Reads the notes }',
+    '    archive: { title: Archive }',
+    '    blog: { title: Blog }',
+    '    search: { title: Search, required: false }',
+    'steps:',
+    '  - agent: writer',
+    'agents:',
+    '  publisher:',
+    '    gate: { kind: publish, label: Publish a post }',
+    '    mcp: [blog]',
+    'workflows:',
+    '  release:',
+    '    steps: [ { agent: writer }, { agent: publisher } ]',
+    '',
+  ].join('\n'),
+  '.mcp.json': JSON.stringify({ mcpServers: { archive: { command: 'node', args: ['archive.mjs'] } } }),
+  'agents/writer.md': '---\ndescription: Writes a post.\n---\nWrite.\n',
+  'agents/publisher.md': '---\ndescription: Publishes a post.\n---\nPublish.\n',
+  'helpers/package.json': JSON.stringify({ name: 'helpers', dependencies: { 'left-pad': '1.3.0' } }),
+};
+
+const onPath = requirementChecks.onPath;
+let tools: Set<string>;
+let base: string;
+beforeEach(() => {
+  base = mkdtempSync(join(tmpdir(), 'dash-needs-'));
+  tools = new Set();
+  requirementChecks.onPath = (name) => tools.has(name);
+});
+afterEach(() => {
+  requirementChecks.onPath = onPath;
+  rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
+function memorySettings(): SettingsStore {
+  let current = defaultSettings();
+  return { get: () => current, update: async (change) => (current = change(current)) };
+}
+
+async function open() {
+  const source = join(base, 'source');
+  for (const [path, text] of Object.entries(FILES)) {
+    mkdirSync(dirname(join(source, path)), { recursive: true });
+    writeFileSync(join(source, path), text);
+  }
+  const values = new Map<string, string>();
+  const keychain: Keychain = { get: async (name) => values.get(name) ?? null, set: async (name, value) => void values.set(name, value), delete: async (name) => void values.delete(name) };
+  const script: Script = { sessions: [], holds: new Map() };
+  const service = createService({
+    onShutdown: () => {},
+    emit: () => {},
+    dataDir: join(base, 'data'),
+    pipelinesDir: join(base, 'pipelines'),
+    settings: memorySettings(),
+    keychain,
+    launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
+    adapters: () => [fakeAdapter(script)],
+  });
+  let id = 0;
+  /** Calls as the app; a refusal keeps its error code. */
+  async function call<T>(method: string, params: unknown): Promise<T> {
+    const response = await service.dispatch({ type: 'request', id: ++id, method, params });
+    if (!response?.ok) throw Object.assign(new Error(response ? response.error.message : 'no response'), { code: response?.error.code });
+    return response.result as T;
+  }
+  async function until<T>(read: () => Promise<T>, check: (value: T) => boolean, what: string): Promise<T> {
+    let value: T | undefined;
+    for (let i = 0; i < 400; i++) {
+      value = await read();
+      if (check(value)) return value;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error(`Never reached ${what}: ${JSON.stringify(value)}`);
+  }
+  const runOf = (runId: string) => call<RunInfo>('runs.get', { runId });
+  const pipeline = await call<PipelineDetail>('pipelines.add', { path: source });
+
+  /** Connects everything the fixture needs: keys, shared servers linked to its needs, the tool, the file and the dependencies. */
+  async function connect(): Promise<{ notes: McpServer; blog: McpServer }> {
+    await call('keys.set', { name: 'TEST_LOGIN', value: 'login-secret-0123', label: null });
+    await call('keys.set', { name: 'TEST_NOTES', value: 'notes-secret-4567', label: null });
+    await call('keys.set', { name: 'TEST_BLOG', value: 'blog-secret-8901', label: null });
+    const notes = await call<McpServer>('mcp.add', {
+      name: 'notes',
+      title: 'Notes',
+      registryName: null,
+      transport: { type: 'stdio', command: 'node', args: ['notes.mjs'], env: { NOTES_TOKEN: { key: 'TEST_NOTES' }, MODE: { value: 'read' } } },
+    });
+    const blog = await call<McpServer>('mcp.add', {
+      name: 'blog-server',
+      title: 'Blog',
+      registryName: null,
+      transport: { type: 'http', url: 'https://blog.example.test/mcp', headers: { Authorization: { key: 'TEST_BLOG', template: 'Bearer {key}' } } },
+    });
+    await call('pipelines.setSetup', { pipelineId: pipeline.id, keys: { NOTES_LOGIN: 'TEST_LOGIN' }, mcp: { notes: notes.id, blog: blog.id } });
+    tools.add('dashagent-test-tool');
+    mkdirSync(join(pipeline.folder, 'templates'), { recursive: true });
+    writeFileSync(join(pipeline.folder, 'templates', 'issue.md'), '# Issue\n');
+    mkdirSync(join(pipeline.folder, 'helpers', 'node_modules'), { recursive: true });
+    return { notes, blog };
+  }
+  return { service, call, until, runOf, pipeline, script, values, connect };
+}
+
+const refusal = (error: unknown) => ({ code: (error as { code?: string }).code, message: (error as Error).message });
+
+describe('what a run needs', () => {
+  it('refuses a start, a dashboard start, a schedule fire and a resume while anything required is missing, naming each item', async () => {
+    const { service, call, until, runOf, pipeline, script, connect } = await open();
+    const missing = await call('runs.start', { pipelineId: pipeline.id, inputs: {} }).catch(refusal);
+    expect(missing).toMatchObject({ code: 'requirements_missing' });
+    expect((missing as { message: string }).message).toBe(
+      'Connect what this pipeline needs first: Notes (MCP server, not connected), Blog (MCP server, not connected), NOTES_LOGIN (key, not linked), ' +
+        'dashagent-test-tool (tool, not found on this computer), templates/issue.md (file, not in the pipeline folder), helpers (dependencies, not installed).',
+    );
+    // A dashboard's call is refused the same way, with the same code.
+    await expect(service.call('runs.start', { pipelineId: pipeline.id, inputs: {} }, { by: 'dashboard' })).rejects.toMatchObject({ code: 'requirements_missing' });
+
+    // A schedule's fire doesn't start: the schedule keeps the reason, and attention shows it couldn't start.
+    const schedule = await call<Schedule>('schedules.create', { pipelineId: pipeline.id, target: { workflow: 'default', inputs: {}, record: null }, cron: '* * * * *' });
+    const file = join(base, 'data', 'pipelines', pipeline.id, 'schedules.json');
+    const stored = JSON.parse(readFileSync(file, 'utf8')) as { schedules: Array<{ armedAt: number }> };
+    for (const item of stored.schedules) item.armedAt -= 61_000;
+    writeFileSync(file, JSON.stringify(stored));
+    await call('system.resumed', {});
+    const failed = await until(() => call<Schedule[]>('schedules.list', {}).then((list) => list[0]!), (item) => item.problem !== null, 'the failed fire');
+    expect(failed.lastRunId).toBeNull();
+    expect(failed.problem).toContain('Connect what this pipeline needs first: Notes (MCP server, not connected)');
+    expect((await call<AttentionItem[]>('attention.list', {})).map((item) => item.id)).toContain(`fireFailed:${schedule.id}`);
+    await call('schedules.remove', { scheduleId: schedule.id });
+
+    // Connected, it runs; stopped mid-step and the file gone, its resume is refused and the run stays stopped.
+    await connect();
+    let release!: () => void;
+    script.holds.set('writer', new Promise<void>((resolve) => (release = resolve)));
+    const run = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    await until(() => runOf(run.id), (item) => item.steps[0]?.status === 'running', 'the writer working');
+    await call('runs.stop', { runId: run.id });
+    rmSync(join(pipeline.folder, 'templates', 'issue.md'));
+    const resumed = await call('runs.resume', { runId: run.id }).catch(refusal);
+    expect(resumed).toEqual({
+      code: 'requirements_missing',
+      message: 'Connect what this pipeline needs first: templates/issue.md (file, not in the pipeline folder).',
+    });
+    expect((await runOf(run.id)).status).toBe('stopped');
+    release();
+    await service.closeAll();
+  }, 60_000);
+
+  it('passes linked needs under their names with their keys, gives a reserved one only to its owner after the gate, and holds the owner after a relink', async () => {
+    const { service, call, until, runOf, pipeline, script, connect } = await open();
+    const { blog } = await connect();
+    // The first link of a reserved need is a safety change too: the gated owner waits for the user's confirm.
+    const changes = await call<SafetyState>('pipelines.safety', { pipelineId: pipeline.id });
+    expect(changes.changes).toMatchObject([{ what: 'The reserved MCP server blog', before: 'as reviewed', after: 'changed' }]);
+    await call('pipelines.confirmSafety', { pipelineId: pipeline.id });
+
+    const run = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, workflow: 'release', inputs: {} });
+    await until(() => runOf(run.id), (item) => item.gates.some((gate) => gate.state === 'pending'), 'the publish gate');
+    const writer = script.sessions.find((session) => session.name === 'writer')!;
+    const archive = { name: 'archive', type: 'stdio', command: 'node', args: ['archive.mjs'], env: {} };
+    const notes = { name: 'notes', type: 'stdio', command: 'node', args: ['notes.mjs'], env: { NOTES_TOKEN: 'notes-secret-4567', MODE: 'read' } };
+    // The linked need reaches the step under the need's name, its key resolved; the reserved need doesn't reach it.
+    expect(writer.options.mcpServers).toEqual([archive, notes]);
+    expect(writer.options.env?.['NOTES_LOGIN']).toBe('login-secret-0123');
+
+    await call('runs.decide', { runId: run.id, stepId: 'publisher', decision: 'approve' });
+    expect((await until(() => runOf(run.id), (item) => item.status !== 'running' && item.status !== 'waiting', 'the end')).status).toBe('completed');
+    const publisher = script.sessions.find((session) => session.name === 'publisher')!;
+    expect(publisher.options.mcpServers).toEqual([
+      archive,
+      notes,
+      { name: 'blog', type: 'http', url: 'https://blog.example.test/mcp', headers: { Authorization: 'Bearer blog-secret-8901' } },
+    ]);
+
+    // Relinked to another server, the owner is held until the user confirms the change in the app.
+    const other = await call<McpServer>('mcp.add', { name: 'blog-two', title: null, registryName: null, transport: { ...blog.transport } });
+    await call('pipelines.setSetup', { pipelineId: pipeline.id, mcp: { blog: other.id } });
+    expect((await call<SafetyState>('pipelines.safety', { pipelineId: pipeline.id })).changes.map((change) => change.what)).toEqual(['The reserved MCP server blog']);
+    // A dashboard can't relink or choose to run without something.
+    await expect(service.call('pipelines.setSetup', { pipelineId: pipeline.id, mcp: { blog: blog.id } }, { by: 'dashboard' })).rejects.toThrow('Only you can link MCP servers');
+    await expect(service.call('pipelines.setSetup', { pipelineId: pipeline.id, skip: ['mcp:notes'] }, { by: 'dashboard' })).rejects.toThrow('Only you can choose to run without something');
+    await service.closeAll();
+  }, 60_000);
+
+  it('runs without a skipped item, and the step prompt says it isn\'t connected', async () => {
+    const { service, call, until, runOf, pipeline, script, connect } = await open();
+    await connect();
+    const setup = await call<PipelineSetup>('pipelines.setSetup', { pipelineId: pipeline.id, mcp: { notes: null }, skip: ['mcp:notes', 'tool:dashagent-test-tool'] });
+    expect(setup.skip).toEqual(['mcp:notes', 'tool:dashagent-test-tool']);
+    expect(setup.mcp).toMatchObject([
+      { name: 'notes', linkedTo: null, bundled: false },
+      { name: 'archive', bundled: true },
+      { name: 'blog', bundled: false },
+      { name: 'search', required: false, linkedTo: null },
+    ]);
+    await expect(call('pipelines.setSetup', { pipelineId: pipeline.id, skip: ['mcp:nothing'] })).rejects.toThrow("This pipeline doesn't need mcp:nothing.");
+    tools.clear();
+
+    const run = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    expect((await until(() => runOf(run.id), (item) => item.status === 'completed' || item.status === 'failed', 'the end')).status).toBe('completed');
+    const writer = script.sessions.find((session) => session.name === 'writer')!;
+    expect(writer.text).toContain('## Setup\n\nNot connected (the user chose to run without it): notes, dashagent-test-tool');
+    expect(writer.options.mcpServers?.map((server) => server.name)).toEqual(['archive']);
+    await service.closeAll();
+  }, 60_000);
+
+  it('stops the run before a gate when a key goes missing meanwhile: no gate is offered or approved', async () => {
+    const { service, call, until, runOf, pipeline, script, values, connect } = await open();
+    await connect();
+    await call('pipelines.confirmSafety', { pipelineId: pipeline.id });
+    let release!: () => void;
+    script.holds.set('writer', new Promise<void>((resolve) => (release = resolve)));
+    // Even a run started with approval skipped gets no approval for the gate.
+    const run = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, workflow: 'release', inputs: {}, skipApproval: true });
+    await until(() => runOf(run.id), (item) => item.steps[0]?.status === 'running', 'the writer working');
+    values.delete('TEST_LOGIN');
+    release();
+    const ended = await until(() => runOf(run.id), (item) => item.status !== 'running' && item.status !== 'waiting', 'the end');
+    expect(ended.status).toBe('failed');
+    expect(ended.error).toBe('Stopped before "Publish a post": the pipeline needs NOTES_LOGIN (key, TEST_LOGIN isn\'t in the keychain). Connect it, then resume the run.');
+    expect(ended.gates).toEqual([]);
+    expect(script.sessions.map((session) => session.name)).toEqual(['writer']);
+    await service.closeAll();
+  }, 60_000);
+});

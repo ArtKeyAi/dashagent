@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkInputs } from '@dashagent/pipeline';
-import { InputValues, KeyName, type KeyUse, type PipelineDeclares, type PipelineSetup } from '@dashagent/types';
+import { InputValues, KeyName, type KeyUse, type McpServer, type PipelineDeclares, type PipelineSetup } from '@dashagent/types';
 import { z } from 'zod';
 import type { ServiceContext } from '../context';
 import { writeJsonAtomic } from '../runs/files';
@@ -23,6 +23,9 @@ export const SetupFile = z.object({
   skip: z.array(z.string()).optional(),
 });
 export type SetupFile = z.infer<typeof SetupFile>;
+
+/** A pipeline that links a shared server, and the needs it meets there (`McpServer.usedBy`). */
+export type McpUse = NonNullable<McpServer['usedBy']>[number];
 
 export const emptySetup = (): SetupFile => ({ version: 1, values: {}, keys: {} });
 
@@ -73,17 +76,21 @@ export function linkSetup(
 }
 
 /**
- * What's still missing before the pipeline can run, in words: required setup fields (or ones with an invalid value),
- * and required keys that aren't bound to a stored key. `storedKeys` are the names in the keychain.
+ * What's still missing in the setup, in words: required setup fields (or ones with an invalid value), and required keys
+ * that aren't bound to a stored key. `storedKeys` are the names in the keychain. (A run checks more: `requirements.ts`.)
  */
 export function missingSetup(declares: PipelineDeclares, setup: SetupFile, storedKeys: string[]): string[] {
   const missing: string[] = [];
+  // What the user set to "Run without it" counts as done.
+  const skipped = new Set(setup.skip ?? []);
   const checked = checkInputs(declares.setup, setup.values);
   if (!checked.ok) {
-    for (const problem of checked.problems) missing.push(declares.setup.find((field) => field.id === problem.id)?.title ?? problem.id);
+    for (const problem of checked.problems) {
+      if (!skipped.has(`setup:${problem.id}`)) missing.push(declares.setup.find((field) => field.id === problem.id)?.title ?? problem.id);
+    }
   }
   for (const key of declares.keys) {
-    if (!key.required) continue;
+    if (!key.required || skipped.has(`key:${key.name}`)) continue;
     const bound = boundKey(setup, key.name);
     const label = key.title === key.name ? `the ${key.name} key` : `the ${key.title} key (${key.name})`;
     if (!bound) missing.push(label);
@@ -116,6 +123,38 @@ export async function keyUses(dataDir: string, call: ServiceContext['call']): Pr
   return uses;
 }
 
+/**
+ * Which pipelines link each shared MCP server, by server id, read like `keyUses`: only declared needs count, except in
+ * a pipeline that doesn't load, whose every link counts.
+ */
+export async function mcpUses(dataDir: string, call: ServiceContext['call']): Promise<Map<string, McpUse[]>> {
+  const pipelines = await call('pipelines.list', {});
+  const details = await Promise.all(pipelines.map((item) => call('pipelines.get', { pipelineId: item.id }).catch(() => null)));
+  const uses = new Map<string, McpUse[]>();
+  for (const pipeline of details) {
+    if (!pipeline) continue;
+    const declared = pipeline.problems.length > 0 ? null : (pipeline.declares.requirements.mcp ?? []).map((need) => need.name);
+    const byServer = new Map<string, string[]>();
+    for (const [need, serverId] of Object.entries(readSetup(dataDir, pipeline.id).mcp ?? {})) {
+      if (serverId === null || (declared && !declared.includes(need))) continue;
+      byServer.set(serverId, [...(byServer.get(serverId) ?? []), need]);
+    }
+    for (const [serverId, needs] of byServer) {
+      uses.set(serverId, [...(uses.get(serverId) ?? []), { pipelineId: pipeline.id, name: pipeline.name, needs: needs.sort() }]);
+    }
+  }
+  return uses;
+}
+
+/** Unlinks a shared server from every registered pipeline's setup, before it's removed from the app. */
+export async function unlinkServer(dataDir: string, call: ServiceContext['call'], serverId: string): Promise<void> {
+  for (const pipeline of await call('pipelines.list', {})) {
+    const setup = readSetup(dataDir, pipeline.id);
+    const needs = Object.entries(setup.mcp ?? {}).filter(([, linked]) => linked === serverId);
+    if (needs.length > 0) linkSetup(dataDir, pipeline.id, { mcp: Object.fromEntries(needs.map(([need]) => [need, null])) });
+  }
+}
+
 /** The setup as `pipelines.setup` shows it. */
 export function setupState(declares: PipelineDeclares, setup: SetupFile, storedKeys: string[]): PipelineSetup {
   return {
@@ -125,6 +164,15 @@ export function setupState(declares: PipelineDeclares, setup: SetupFile, storedK
       const boundTo = boundKey(setup, key.name);
       return { ...key, boundTo, stored: boundTo !== null && storedKeys.includes(boundTo) };
     }),
+    mcp: (declares.requirements.mcp ?? []).map((need) => ({
+      name: need.name,
+      title: need.title ?? need.name,
+      why: need.why,
+      required: need.required,
+      linkedTo: linkedServer(setup, need.name),
+      bundled: declares.mcpServers.some((server) => server.name === need.name),
+    })),
+    skip: setup.skip ?? [],
     complete: missingSetup(declares, setup, storedKeys).length === 0,
   };
 }

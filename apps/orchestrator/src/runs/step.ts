@@ -22,6 +22,7 @@ import { scrub } from '../dashboards/secrets';
 import type { Work } from '../routing';
 import { stepWork } from '../routing/work';
 import { pipelineLaunch } from '../pipelines/launch';
+import { skippedNames } from '../pipelines/requirements';
 import { effectiveFor } from '../pipelines/safety';
 import { readSetup, type SetupFile } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
@@ -211,6 +212,7 @@ export async function runStep(
           fields: pipeline.workflows.find((workflow) => workflow.id === record.workflow)?.inputs ?? pipeline.inputs,
           extra,
           setup: setup.values,
+          skipped: skippedNames(pipeline.declares, setup),
           appFiles: readAppFiles(item.folder),
           row: record.record ? { ...record.record, fields: await kit.records.rowOf(record.pipelineId, record.record) } : null,
           otherRuns: otherRunsOf(kit, record, pipeline),
@@ -326,7 +328,16 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
   // A session left holding any reserved key or server runs no hook: hooks are files anyone with write access can change.
   const holds = [...reserved.keys.keys()].some((key) => !withhold.keys.includes(key)) || [...reserved.servers.keys()].some((server) => !withhold.servers.includes(server));
   // Key values are read here and go only into the agent's environment and its MCP servers.
-  const { launch, problems } = await pipelineLaunch({ folder: cwd, declares: pipeline.declares, setup, keychain: context.keychain, withhold, withHooks: !holds });
+  const { launch, problems } = await pipelineLaunch({
+    folder: cwd,
+    declares: pipeline.declares,
+    setup,
+    keychain: context.keychain,
+    withhold,
+    withHooks: !holds,
+    sharedServers: context.settings.get().mcpServers,
+    ...(kit.connect.authHeader ? { authHeader: kit.connect.authHeader } : {}),
+  });
   if (problems.length > 0) {
     turn.failure = `${kind === 'step' ? 'The step' : 'The coordinator'} can't start: ${problems.join(' ')}`;
     return turn;

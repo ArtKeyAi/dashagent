@@ -206,7 +206,8 @@ describe('schedules', () => {
 
     // The next fire is skipped while run 1 waits: no pile-up.
     await fireNow(served, schedule);
-    const skipped = await until(() => scheduleOf(served, schedule.id), (item) => item.events.some((event) => event.kind === 'skipped'), 'a skipped fire');
+    // The last event, not any: a minute boundary during the test can add a fire of the scheduler's own.
+    const skipped = await until(() => scheduleOf(served, schedule.id), (item) => item.events.at(-1)?.kind === 'skipped', 'a skipped fire');
     expect(skipped.events.at(-1)).toMatchObject({ kind: 'skipped', runId: run.id, reason: 'Run 1 is still waiting for you.' });
     expect(skipped.lastRunId).toBe(run.id);
 
@@ -302,7 +303,9 @@ describe('the usage guard', () => {
     const held = await until(() => runOf(first, run.id), (item) => !!item.held, 'held');
     expect(held).toMatchObject({ status: 'running', held: { until: resetsAt, agentId: 'claude', reason: "Fake Claude's 5-hour limit is used up." } });
     expect(script.sessions).toEqual([]);
-    expect((await scheduleOf(first, schedule.id)).events.at(-1)).toMatchObject({ kind: 'held', runId: run.id });
+    // The hold is logged from the run's event, which may come a moment after the run reads as held.
+    const logged = await until(() => scheduleOf(first, schedule.id), (item) => item.events.at(-1)?.kind === 'held', 'the hold logged');
+    expect(logged.events.at(-1)).toMatchObject({ kind: 'held', runId: run.id });
     await first.service.closeAll();
 
     // The app restarts while the run is held: it isn't relabelled as stopped, and continues at the reset.

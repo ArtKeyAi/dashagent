@@ -14,6 +14,7 @@ import type { InputField, Tier } from '@dashagent/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { scrub } from '../dashboards/secrets';
+import { skippedNames } from '../pipelines/requirements';
 import { effectiveFor } from '../pipelines/safety';
 import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
@@ -188,6 +189,7 @@ export async function driveOrchestrator(
       message,
       tools: { scripts: true, records: pipeline.collections.length > 0 },
       setup: setup.values,
+      skipped: skippedNames(pipeline.declares, setup),
       appFiles,
       otherRuns: otherRunsOf(kit, record, pipeline),
     });
@@ -287,6 +289,7 @@ export async function driveOrchestrator(
         }),
       },
       setup: setup.values,
+      skipped: skippedNames(pipeline.declares, setup),
       appFiles,
       otherRuns: otherRunsOf(kit, record, pipeline),
     }),

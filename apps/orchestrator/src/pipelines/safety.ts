@@ -11,12 +11,14 @@ import {
   withheldFor,
   type EffectiveSafety,
   type Holder,
+  type NeedLink,
   type Pipeline,
   type SafetySettings,
 } from '@dashagent/pipeline';
-import type { SafetyState } from '@dashagent/types';
+import type { McpServer, SafetyState } from '@dashagent/types';
 import { writeJsonAtomic } from '../runs/files';
 import type { Withhold } from './launch';
+import { linkedServer, readSetup } from './setup';
 
 /**
  * Pinned safety settings (M5b D10), in app data: `<data>/pipelines/<pipelineId>/safety.json`. Only an accepted import
@@ -58,16 +60,39 @@ async function fileHash(folder: string, path: string): Promise<string | null> {
   return bytes ? createHash('sha256').update(bytes).digest('hex') : null;
 }
 
-/** The pipeline's settings now, with the gated scripts outside `scripts:` and the reserved servers' files hashed from disk. */
-export async function currentSafety(pipeline: Pipeline): Promise<SafetySettings> {
+/** The shared MCP servers of the app whose data folder this is, for the slot names of linked needs (set by the pipeline service). */
+const sharedServers = new Map<string, () => McpServer[]>();
+
+export function registerSharedServers(dataDir: string, servers: () => McpServer[]): void {
+  sharedServers.set(dataDir, servers);
+}
+
+/** What each MCP need is linked to in the pipeline's setup: the shared server's id and its env or header names. */
+export function needLinks(dataDir: string, pipelineId: string, pipeline: Pipeline): Record<string, NeedLink> {
+  const setup = readSetup(dataDir, pipelineId);
+  const servers = sharedServers.get(dataDir)?.() ?? [];
+  const links: Record<string, NeedLink> = {};
+  for (const need of pipeline.declares.requirements.mcp ?? []) {
+    const id = linkedServer(setup, need.name);
+    const transport = servers.find((server) => server.id === id)?.transport;
+    links[need.name] = { server: id, slots: transport ? Object.keys(transport.type === 'stdio' ? transport.env : transport.headers) : [] };
+  }
+  return links;
+}
+
+/**
+ * The pipeline's settings now, with the gated scripts outside `scripts:` and the reserved servers' files hashed from
+ * disk. `links` (from `needLinks`) adds reserved MCP needs' links: compare only settings read the same way.
+ */
+export async function currentSafety(pipeline: Pipeline, links: Record<string, NeedLink> = {}): Promise<SafetySettings> {
   const hashes: Record<string, string | null> = {};
   for (const path of new Set([...undeclaredGatedScripts(pipeline), ...reservedServerFiles(pipeline)])) hashes[path] = await fileHash(pipeline.folder, path);
-  return safetySettings(pipeline, hashes);
+  return safetySettings(pipeline, hashes, links);
 }
 
 /** Pins the settings as they are now: after an accepted import or update review, after the user's confirm, or the first time. */
 export async function pinSafety(dataDir: string, pipelineId: string, pipeline: Pipeline, now = Date.now()): Promise<SafetySettings> {
-  const settings = await currentSafety(pipeline);
+  const settings = await currentSafety(pipeline, needLinks(dataDir, pipelineId, pipeline));
   writeJsonAtomic(safetyFile(dataDir, pipelineId), { version: 1, pinnedAt: now, settings } satisfies PinnedFile);
   return settings;
 }
@@ -78,7 +103,7 @@ export async function pinSafety(dataDir: string, pipelineId: string, pipeline: P
  * rewrite after the gate was removed must not run unconfirmed either.
  */
 export async function effectiveFor(dataDir: string, pipelineId: string, pipeline: Pipeline): Promise<EffectiveSafety> {
-  const current = await currentSafety(pipeline);
+  const current = await currentSafety(pipeline, needLinks(dataDir, pipelineId, pipeline));
   let pinned = readPinned(dataDir, pipelineId)?.settings ?? null;
   if (!pinned) pinned = await pinSafety(dataDir, pipelineId, pipeline);
   const effective = effectiveSafety(pinned, current);
@@ -104,7 +129,7 @@ export async function withholdFor(dataDir: string, pipelineId: string, pipeline:
 
 /** For `pipelines.safety`: the differences from the pinned settings, which wait for the user's click. */
 export async function safetyState(dataDir: string, pipelineId: string, pipeline: Pipeline): Promise<SafetyState> {
-  const current = await currentSafety(pipeline);
+  const current = await currentSafety(pipeline, needLinks(dataDir, pipelineId, pipeline));
   const pinned = readPinned(dataDir, pipelineId);
   if (!pinned) {
     const settings = await pinSafety(dataDir, pipelineId, pipeline);

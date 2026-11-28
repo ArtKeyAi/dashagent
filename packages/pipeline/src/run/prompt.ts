@@ -115,6 +115,8 @@ export function stepPrompt(options: {
   extra?: string | null;
   /** The pipeline's setup answers. */
   setup?: InputValues;
+  /** Requirements the user set to "Run without it", by name: the Setup section says they aren't connected. */
+  skipped?: string[];
   /** `rules.md` and `preferences.md` (M5). */
   appFiles?: AppFiles;
   /** The data row the run was started from (M5b). */
@@ -122,7 +124,7 @@ export function stepPrompt(options: {
   /** The pipeline's other active runs, right now. */
   otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, runner, step, agent, position, inputs, fields, earlier, extra, setup = {}, appFiles, row, otherRuns } = options;
+  const { pipeline, runner, step, agent, position, inputs, fields, earlier, extra, setup = {}, skipped, appFiles, row, otherRuns } = options;
   const where = position ? `step ${position.index} of ${position.total}, "${step.id}"` : `the step "${step.id}"`;
   const sections = [
     `You are running ${where} of the pipeline "${pipeline.name}". Work only inside the current folder.`,
@@ -132,7 +134,7 @@ export function stepPrompt(options: {
   sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
   sections.push(`## Your instructions\n\n${agent.body}`);
   if (extra?.trim()) sections.push(`## From the coordinator\n\n${extra.trim()}`);
-  sections.push(...pipelineSections(pipeline, setup));
+  sections.push(...pipelineSections(pipeline, setup, skipped));
   sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
   if (row) sections.push(rowSection(row));
   if (earlier.length > 0) sections.push(`## Earlier steps\n\n${formatEarlier(earlier)}`);
@@ -149,12 +151,14 @@ export function coordinatorPrompt(options: {
   done: EarlierStep[];
   /** The pipeline's setup answers. */
   setup?: InputValues;
+  /** Requirements the user set to "Run without it", by name: the Setup section says they aren't connected. */
+  skipped?: string[];
   /** `rules.md` and `preferences.md` (M5). */
   appFiles?: AppFiles;
   /** The pipeline's other active runs, right now. */
   otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, inputs, fields, done, setup = {}, appFiles, otherRuns } = options;
+  const { pipeline, inputs, fields, done, setup = {}, skipped, appFiles, otherRuns } = options;
   const lead = pipeline.coordinator ? pipeline.agents.find((agent) => agent.name === pipeline.coordinator) : null;
   const sections = [`You coordinate the pipeline "${pipeline.name}". Work only inside the current folder.`, ...othersSection(otherRuns)];
   if (lead) {
@@ -185,7 +189,7 @@ export function coordinatorPrompt(options: {
       'A tool may answer that it is still running or still waiting (for a step, or for the user). Then call it again with the same arguments, and keep doing so until it gives a result. A step that already ran returns its saved result; to run it once more, pass `again: true`.',
     ].join('\n'),
   );
-  sections.push(...pipelineSections(pipeline, setup));
+  sections.push(...pipelineSections(pipeline, setup, skipped));
   sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
   if (done.length > 0) {
     sections.push(`## Already done in this run\n\n${formatEarlier(done)}\n\nDon't run these steps again.`);
@@ -202,6 +206,8 @@ export function taskPrompt(options: {
   pipeline: Pipeline;
   task: { title: string; prompt: string };
   setup?: InputValues;
+  /** Requirements the user set to "Run without it", by name: the Setup section says they aren't connected. */
+  skipped?: string[];
   appFiles?: AppFiles;
   /** M5b: the task's free inputs and the data row it was started from. */
   inputs?: InputValues;
@@ -209,11 +215,11 @@ export function taskPrompt(options: {
   /** The pipeline's other active runs, right now. */
   otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, task, setup = {}, appFiles, inputs = {}, row, otherRuns } = options;
+  const { pipeline, task, setup = {}, skipped, appFiles, inputs = {}, row, otherRuns } = options;
   const sections = [`You are doing a one-off task for the pipeline "${pipeline.name}". Work only inside the current folder.`, ...othersSection(otherRuns)];
   if (pipeline.rules) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
   sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
-  sections.push(...pipelineSections(pipeline, setup));
+  sections.push(...pipelineSections(pipeline, setup, skipped));
   if (Object.keys(inputs).length > 0) sections.push(`## Inputs\n\n${formatInputs([], inputs)}`);
   if (row) sections.push(rowSection(row));
   sections.push(`## Your task: ${task.title.trim()}\n\n${task.prompt.trim()}`);
@@ -251,11 +257,13 @@ export function orchestratorPrompt(options: {
   /** A resumed run: what happened before it stopped. */
   resume?: { messages: ThreadMessage[]; done: EarlierStep[] } | null;
   setup?: InputValues;
+  /** Requirements the user set to "Run without it", by name: the Setup section says they aren't connected. */
+  skipped?: string[];
   appFiles?: AppFiles;
   /** The pipeline's other active runs, right now. */
   otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, title, instruction, agents, inputs, fields, row, turns, scripts, resume, setup = {}, appFiles, otherRuns } = options;
+  const { pipeline, title, instruction, agents, inputs, fields, row, turns, scripts, resume, setup = {}, skipped, appFiles, otherRuns } = options;
   const sections = [`You are the orchestrator of a task for the pipeline "${pipeline.name}". Work only inside the current folder.`, ...othersSection(otherRuns)];
   if (pipeline.rules) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
   sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
@@ -282,7 +290,7 @@ export function orchestratorPrompt(options: {
     how.push(`Read and change the pipeline's records with \`records_list\`, \`records_get\`, \`records_upsert\` and \`records_history\`. Collections: ${names}.`);
   }
   sections.push(how.join('\n'));
-  sections.push(...pipelineSections(pipeline, setup));
+  sections.push(...pipelineSections(pipeline, setup, skipped));
   sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
   if (row) sections.push(rowSection(row));
   if (resume && (resume.messages.length > 0 || resume.done.length > 0)) {
@@ -311,11 +319,13 @@ export function subagentPrompt(options: {
   /** Whether its session has the app's `run_script` and `records_*` tools. */
   tools?: { scripts: boolean; records: boolean };
   setup?: InputValues;
+  /** Requirements the user set to "Run without it", by name: the Setup section says they aren't connected. */
+  skipped?: string[];
   appFiles?: AppFiles;
   /** The pipeline's other active runs, right now. */
   otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, agent, inputs, fields, row, thread, message, tools, setup = {}, appFiles, otherRuns } = options;
+  const { pipeline, agent, inputs, fields, row, thread, message, tools, setup = {}, skipped, appFiles, otherRuns } = options;
   const sections = [
     `You are the subagent "${agent.name}" in a task of the pipeline "${pipeline.name}". Work only inside the current folder. An orchestrator sends you messages, and your reply goes back to it.`,
     ...othersSection(otherRuns),
@@ -323,7 +333,7 @@ export function subagentPrompt(options: {
   if (pipeline.rules) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
   sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
   sections.push(`## Your instructions\n\n${agent.body}`);
-  sections.push(...pipelineSections(pipeline, setup));
+  sections.push(...pipelineSections(pipeline, setup, skipped));
   sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
   if (row) sections.push(rowSection(row));
   const hints: string[] = [];
@@ -370,17 +380,21 @@ export function skillsSection(skills: SkillInfo[]): string | null {
   return `## Skills\n\nRead a skill's SKILL.md when the work needs it.\n\n${lines.join('\n')}`;
 }
 
-/** The pipeline's setup answers (asked once, at onboarding), with defaults filled in. Null when there are none. */
-export function setupSection(fields: InputField[], values: InputValues): string | null {
+/**
+ * The pipeline's setup answers (asked once, at onboarding), with defaults filled in, and what the user chose to run
+ * without (`skipped`, by name). Null when there's neither.
+ */
+export function setupSection(fields: InputField[], values: InputValues, skipped: string[] = []): string | null {
   const lines = fields.flatMap((field) => {
     const value = values[field.id] ?? field.default;
     return value === null || value === undefined || value === '' ? [] : [formatValue(field.title, value)];
   });
+  if (skipped.length > 0) lines.push(`Not connected (the user chose to run without it): ${skipped.join(', ')}`);
   return lines.length > 0 ? `## Setup\n\n${lines.join('\n')}` : null;
 }
 
-function pipelineSections(pipeline: Pipeline, setup: InputValues): string[] {
-  return [skillsSection(pipeline.declares.skills), setupSection(pipeline.declares.setup, setup)].filter(
+function pipelineSections(pipeline: Pipeline, setup: InputValues, skipped?: string[]): string[] {
+  return [skillsSection(pipeline.declares.skills), setupSection(pipeline.declares.setup, setup, skipped)].filter(
     (section): section is string => section !== null,
   );
 }

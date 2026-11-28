@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { CATCH_UP_MS, dueFires, fireAction, LATE_MS, MISSED_CAP, skipReason } from '@dashagent/pipeline';
-import { Schedule, type RunInfo, type ScheduleEvent } from '@dashagent/types';
+import { RpcError, Schedule, type RunInfo, type ScheduleEvent } from '@dashagent/types';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { readRuns } from '../runs/files';
@@ -281,7 +281,18 @@ export function createScheduleService(context: ServiceContext, now: () => number
     if (closed) return;
     try {
       await context.call('runs.resume', { runId }, origin);
-    } catch {
+    } catch (error) {
+      // Something it needs went missing: the run ended, and the schedule says why (an attention item), like a fire.
+      if (error instanceof RpcError && error.code === 'requirements_missing') {
+        if (!schedule) return;
+        try {
+          updateSchedule(dataDir, schedule, (item) => withEvent({ ...item, problem: error.message }, event('failed', { runId, reason: error.message })));
+          changed(schedule.pipelineId);
+        } catch {
+          // The schedule is gone; the run has ended either way.
+        }
+        return;
+      }
       // Still closing its loop: try again in a moment. Stopped or gone: nothing to continue.
       const info = await context.call('runs.get', { runId }).catch(() => null);
       if (info?.held && info.status === 'running' && !closed) {

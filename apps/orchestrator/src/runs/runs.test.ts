@@ -315,7 +315,7 @@ describe('runs, steps mode', () => {
     const pipeline = await call<PipelineDetail>('pipelines.add', { path: source });
 
     await expect(call('runs.start', { pipelineId: pipeline.id, inputs: {} })).rejects.toThrow(
-      "Finish the pipeline's setup first: Brand name, the Canary key (CANARY_KEY).",
+      'Connect what this pipeline needs first: CANARY_KEY (key, not linked), Brand name (setup field, not filled in).',
     );
 
     await call('keys.set', { name: 'TEST_CANARY', value: 'canary-value-1234', label: null });

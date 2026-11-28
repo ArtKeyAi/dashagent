@@ -13,12 +13,12 @@ import {
   type RunRecord,
   type Workflow,
 } from '@dashagent/pipeline';
-import { DEFAULT_WORKFLOW, type AgentId, type FeedbackVerdict, type InputValues, type RecordLink, type RequestAnswer, type RunInfo, type StepEstimate, type Tier } from '@dashagent/types';
+import { DEFAULT_WORKFLOW, RpcError, type AgentId, type FeedbackVerdict, type InputValues, type RecordLink, type RequestAnswer, type RunInfo, type StepEstimate, type Tier } from '@dashagent/types';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import { createSecrets } from '../dashboards/secrets';
 import { UndoConflictError } from '../pipelines/checkpoints';
 import { noteAppWrite } from '../pipelines/edit/app-writes';
-import { missingSetup, readSetup } from '../pipelines/setup';
+import { checkRequirements, missingRefusal, refuseMissing, requirementsFor, requirementsInput, type ConnectDeps } from '../pipelines/requirements';
 import { shortId, type PipelineEntry } from '../pipelines/store';
 import type { Records } from '../records';
 import type { Work } from '../routing';
@@ -54,6 +54,8 @@ export interface RunsDeps {
   onStateChange(): void;
   now?: () => number;
   toolWaitMs?: number;
+  /** MCP sign-in and the source project, for the requirements check and the launches. */
+  connect?: ConnectDeps;
 }
 
 type DecideParams = { runId: string; stepId: string; decision: 'approve' | 'reject'; comment?: string };
@@ -87,7 +89,7 @@ const usersOwn = (origin: CallOrigin) => (origin.by === 'host' || origin.by === 
 const schedulersOwn = (origin: CallOrigin, record: RunRecord) =>
   origin.by === 'schedule' && !origin.fromDashboard && !!origin.scheduleId && origin.scheduleId === record.scheduleId;
 
-export function createRuns({ context, entry, pipelineIds, records, onStateChange, now = Date.now, toolWaitMs = TOOL_WAIT_MS }: RunsDeps) {
+export function createRuns({ context, entry, pipelineIds, records, onStateChange, now = Date.now, toolWaitMs = TOOL_WAIT_MS, connect = {} }: RunsDeps) {
   const { dataDir, registry } = context;
   const history = createHistory({ dataDir, pipelineIds, now });
   const live = new Map<string, Live>();
@@ -122,6 +124,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     records,
     secrets: createSecrets(context, now),
     toolWaitMs,
+    connect,
     emitRun: view.emitRun,
     changed,
     finish,
@@ -161,12 +164,11 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
 
   const isActive = (record: RunRecord) => runIsActive(live, record);
 
+  /** The pipeline, once it loads and has what it needs: setup, keys, MCP servers, tools, files and dependencies. */
   async function loadRunnable(item: PipelineEntry): Promise<Pipeline> {
     const loaded = await loadPipeline(item.folder);
     if (!loaded.ok) throw new Error(`This pipeline can't run: ${problemText(loaded.problems)}`);
-    const stored = context.settings.get().keys.map((key) => key.name);
-    const missing = missingSetup(loaded.pipeline.declares, readSetup(dataDir, item.id), stored);
-    if (missing.length > 0) throw new Error(`Finish the pipeline's setup first: ${missing.join(', ')}.`);
+    refuseMissing(checkRequirements(await requirementsInput(context, item.id, loaded.pipeline, connect)));
     return loaded.pipeline;
   }
 
@@ -385,6 +387,13 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     } else {
       const { canResume } = runFlags(record, history.latest(record.pipelineId)?.id === record.id, live.has(runId));
       if (!canResume) throw new Error(`Run ${record.number} can't be resumed.`);
+    }
+    // Nothing continues while something it needs is missing. A held run that can't go on ends here, rather than waiting.
+    const checked = await requirementsFor(context, entry(record.pipelineId), connect);
+    const refusal = checked ? missingRefusal(checked.items) : null;
+    if (refusal) {
+      if (held) finish(record, 'failed', refusal);
+      throw new RpcError('requirements_missing', refusal);
     }
     // A skip of approval was the user's, for the run they started: resumed by anything else, its gates wait again.
     if (record.preApproved && !usersOwn(origin) && !schedulersOwn(origin, record)) delete record.preApproved;
