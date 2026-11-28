@@ -20,6 +20,12 @@ export interface McpDeps {
   signedIn?: (serverId: string) => Promise<boolean>;
   /** Sends `mcp.changed` with the list. */
   emit?: (servers: McpServer[]) => void;
+  /** True when an HTTP server answers that it needs a sign-in (401 with OAuth metadata). */
+  detectSignIn?: (url: string) => Promise<boolean>;
+  /** Stops a waiting sign-in and forgets the server's stored one, when it's removed. */
+  forget?: (serverId: string) => Promise<void>;
+  /** The `Authorization` header of a signed-in `oauth` server, so a test reaches it as agents do. */
+  authHeader?: (serverId: string) => Promise<string | null>;
 }
 
 /** MCP servers: the stored list, the registry browser, and a one-off test run. */
@@ -27,7 +33,7 @@ export function createMcp(
   settings: SettingsStore,
   keychain: Keychain,
   now: () => number = Date.now,
-  { uses, unlink, signedIn, emit }: McpDeps = {},
+  { uses, unlink, signedIn, emit, detectSignIn, forget, authHeader }: McpDeps = {},
 ): HandlerGroup<'mcp.list' | 'mcp.search' | 'mcp.add' | 'mcp.remove' | 'mcp.test'> {
   /** The stored servers, each with its sign-in state and the pipelines that link it (never saved). */
   async function list(): Promise<McpServer[]> {
@@ -50,7 +56,10 @@ export function createMcp(
     'mcp.add': async ({ name, title, registryName, transport, auth }) => {
       // The app's own tools reach agents as the `dashagent` server; another server with that name would pass as them.
       if (name.toLowerCase() === BRIDGE_NAME) throw new Error(`"${BRIDGE_NAME}" is reserved for the app's own tools.`);
-      const server: McpServer = { id: randomUUID(), name, title, registryName, transport, addedAt: now(), ...(auth ? { auth } : {}) };
+      // An HTTP server that asks for a sign-in is marked `oauth`, so onboarding offers Sign in.
+      const asks = !auth && transport.type === 'http' && detectSignIn ? await detectSignIn(transport.url).catch(() => false) : false;
+      const kind = auth ?? (asks ? 'oauth' : undefined);
+      const server: McpServer = { id: randomUUID(), name, title, registryName, transport, addedAt: now(), ...(kind ? { auth: kind } : {}) };
       await settings.update((current) => {
         if (current.mcpServers.some((existing) => existing.name === server.name)) {
           throw new Error(`An MCP server named "${server.name}" already exists.`);
@@ -64,6 +73,7 @@ export function createMcp(
       // Pipelines that linked it lose the link first, so none points at a server that's gone. The app confirms first,
       // naming them (`usedBy`).
       await unlink?.(id);
+      await forget?.(id).catch(() => {});
       await settings.update((current) => ({ ...current, mcpServers: current.mcpServers.filter((server) => server.id !== id) }));
       changed();
       return {};
@@ -71,7 +81,20 @@ export function createMcp(
     'mcp.test': async ({ id }) => {
       const server = settings.get().mcpServers.find((candidate) => candidate.id === id);
       if (!server) throw new Error(`No MCP server has the id ${id}.`);
-      const result = await testMcpServer(server, keychain);
+      const bearer = server.auth === 'oauth' && authHeader ? await authHeader(server.id).catch(() => null) : null;
+      const tested =
+        bearer && server.transport.type === 'http'
+          ? { ...server, transport: { ...server.transport, headers: { ...server.transport.headers, Authorization: { value: bearer } } } }
+          : server;
+      const result = await testMcpServer(tested, keychain);
+      // A failed test of an HTTP server may only mean it wants a sign-in: say so, and remember it as `oauth`.
+      if (!result.ok && server.transport.type === 'http' && detectSignIn && (await detectSignIn(server.transport.url).catch(() => false))) {
+        if (server.auth !== 'oauth') {
+          await settings.update((current) => ({ ...current, mcpServers: current.mcpServers.map((item) => (item.id === id ? { ...item, auth: 'oauth' as const } : item)) }));
+        }
+        changed();
+        return { ...result, needsSignIn: true };
+      }
       changed();
       return result;
     },

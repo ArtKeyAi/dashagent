@@ -259,7 +259,15 @@ export function createChatService(
     } catch {
       withhold = undefined;
     }
-    const { launch, problems } = await pipelineLaunch({ folder: cwd, declares: pipeline.declares, setup, keychain: context.keychain, ...(withhold ? { withhold } : {}) });
+    const { launch, problems } = await pipelineLaunch({
+      folder: cwd,
+      declares: pipeline.declares,
+      setup,
+      keychain: context.keychain,
+      sharedServers: context.settings.get().mcpServers,
+      ...(context.mcpAuthHeader ? { authHeader: context.mcpAuthHeader } : {}),
+      ...(withhold ? { withhold } : {}),
+    });
     if (problems.length > 0) notice(chat, 'info', `Until the pipeline's setup is finished, this chat runs without part of it. ${problems.join(' ')}`);
     return { launch, setup: setup.values };
   }

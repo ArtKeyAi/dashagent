@@ -50,4 +50,6 @@ export interface ServiceContext {
    * dashboards use it). `origin` defaults to the host; handlers get it as their second argument.
    */
   call<M extends MethodName<OrchestratorApi>>(method: M, params: Params<OrchestratorApi, M>, origin?: CallOrigin): Promise<Result<OrchestratorApi, M>>;
+  /** The `Authorization` header for a signed-in shared MCP server (refreshed when near expiry); null when there's none. */
+  mcpAuthHeader?: (serverId: string) => Promise<string | null>;
 }

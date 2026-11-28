@@ -31,7 +31,8 @@ import { createAttention } from './attention';
 import { createOutcomes } from './outcomes';
 import { createRouting, type Routing } from './routing';
 import { createSuggestionService } from './suggestions';
-import { keyUses } from './pipelines/setup';
+import { keyUses, mcpUses, unlinkServer } from './pipelines/setup';
+import { createMcpAuth } from './env/oauth';
 import type { Keychain } from './keychain';
 import type { SettingsStore } from './settings';
 import { launchTerminal as defaultLaunchTerminal, type LaunchTerminal } from './terminal';
@@ -89,8 +90,33 @@ export function createService({
   const activity = createActivity(send, now);
   // Test sessions read the routing lazily: it needs the registry, which `createAgents` makes.
   const agents = createAgents({ dataDir, settings, keychain, emit: send, activity, launchTerminal, adapters, routing: () => routing });
+  // Dashagent's own MCP sign-in (OAuth): tokens in the keychain, the browser opened by the app.
+  const mcpAuth = createMcpAuth({
+    keychain,
+    settings,
+    changed: async () => send({ name: 'mcp.changed', payload: await context.call('mcp.list', {}) }),
+    openUrl: (url) => send({ name: 'mcp.openUrl', payload: { url } }),
+    now,
+  });
   // Called only after start-up, once `context` exists: `keys.list` reads which pipelines link each key.
-  const environment = createEnvironment({ settings, keychain, launchTerminal, keyUses: () => keyUses(dataDir, context.call) });
+  const environment = createEnvironment({
+    settings,
+    keychain,
+    launchTerminal,
+    keyUses: () => keyUses(dataDir, context.call),
+    mcp: {
+      uses: () => mcpUses(dataDir, context.call),
+      unlink: (id) => unlinkServer(dataDir, context.call, id),
+      signedIn: (id) => mcpAuth.signedIn(id),
+      authHeader: (id) => mcpAuth.authHeader(id),
+      detectSignIn: (url) => mcpAuth.detectSignIn(url),
+      forget: async (id) => {
+        await mcpAuth.handlers['mcp.signInCancel']({ id });
+        await mcpAuth.handlers['mcp.signOut']({ id });
+      },
+      emit: (servers) => send({ name: 'mcp.changed', payload: servers }),
+    },
+  });
   const { closeAll: closeAgents, registry, ...agentHandlers } = agents;
   const routing: Routing = createRouting({ registry, settings, dataDir, emit: send, now });
 
@@ -112,6 +138,7 @@ export function createService({
     routing,
     activity,
     bridge: () => (bridge ??= createBridge()),
+    mcpAuthHeader: (id) => mcpAuth.authHeader(id),
     async call(method, params, origin = HOST_ORIGIN) {
       if (!handlers) throw new Error('The orchestrator is still starting.');
       const parsed = orchestratorApi[method].params.parse(params);
@@ -119,7 +146,11 @@ export function createService({
       return orchestratorApi[method].result.parse(await handler(parsed, origin)) as never;
     },
   };
-  const { closeAll: closePipelines, internals, ...pipelineHandlers } = createPipelineService(context);
+  const { closeAll: closePipelines, internals, ...pipelineHandlers } = createPipelineService(context, now, {
+    launchTerminal,
+    signedIn: (id) => mcpAuth.signedIn(id),
+    authHeader: (id) => mcpAuth.authHeader(id),
+  });
   const imports = createImportService({ context, pipelines: internals, ...importOptions });
   const { closeAll: closeChats, ...chatHandlers } = createChatService(context);
   const { closeAll: closeDashboards, ...dashboardHandlers } = createDashboardService(context, { runs: { decide: internals.decide }, retireOnStart });
@@ -165,16 +196,8 @@ export function createService({
     ...routing.handlers,
     ...suggestionHandlers,
     // Import gaps: placeholders until each task's handlers are wired in (task 6).
-    ...notBuiltYet([
-      'env.importFromDashagent',
-      'env.importFromSource',
-      'imports.includeFromSource',
-      'mcp.signIn',
-      'mcp.signInCancel',
-      'mcp.signOut',
-      'pipelines.requirements',
-      'pipelines.installDeps',
-    ] as const),
+    ...mcpAuth.handlers,
+    ...notBuiltYet(['env.importFromDashagent', 'env.importFromSource', 'imports.includeFromSource'] as const),
     'activity.list': () => activity.list(),
   };
   handlers = all;

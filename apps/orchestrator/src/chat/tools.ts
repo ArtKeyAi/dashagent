@@ -8,6 +8,7 @@ import {
   type FileDiff,
   type ImportInfo,
   type KeyInfo,
+  type McpServer,
   type MethodName,
   type OrchestratorApi,
   type PermissionMode,
@@ -25,6 +26,7 @@ import { SKIP_ONLY_YOU } from '../runs';
 import { ONLY_YOU_SCHEDULE } from '../schedules';
 import { modelTools } from './models-tools';
 import { suggestionTools } from './suggestion-tools';
+import { requirementTools } from './requirements-tools';
 import { timeText } from '../usage/text';
 
 /** The chat's tools: the app's own methods over the bridge, with the chat's policy. */
@@ -202,7 +204,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   {
     method: 'pipelines.setSetup',
     description:
-      "Saves a pipeline's setup values (every field at once). Links each declared key to any stored key by name, even a differently named one (a link, not a copy: changing the stored key changes it everywhere); null unlinks. Key values are stored with keys_set, never here.",
+      "Saves the parts of a pipeline's setup you pass; the rest stays as saved. values: its onboarding fields. keys: links each declared key to any stored key by name, even a differently named one (a link, not a copy: changing the stored key changes it everywhere); null unlinks. mcp: links an MCP need to a shared server by id; null unlinks. skip: requirement ids the user chose to run without (replaces the list). Key values are stored with keys_set, never here.",
   },
   { method: 'pipelines.undoUpdate', description: "Reverts a pipeline's latest update from source. The user confirms it in the chat first." },
 ];
@@ -302,9 +304,14 @@ export async function confirmFor(method: Method, params: unknown, call: Call, fr
       };
     }
     case 'mcp.remove': {
-      const servers = (await call('mcp.list', {}).catch(() => [])) as { id: string; name: string }[];
-      const name = servers.find((server) => server.id === values['id'])?.name ?? String(values['id']);
-      return { title: `Remove the MCP server ${name}`, detail: null };
+      const servers = (await call('mcp.list', {}).catch(() => [])) as McpServer[];
+      const server = servers.find((item) => item.id === values['id']);
+      const users = server?.usedBy ?? [];
+      const detail =
+        users.length > 0
+          ? `Linked in ${users.map((use) => `${use.name} (${use.needs.join(', ')})`).join(', ')}: those needs show as not connected until another server is linked.`
+          : null;
+      return { title: `Remove the MCP server ${server?.name ?? String(values['id'])}`, detail };
     }
     case 'pipelines.remove':
       return { title: `Remove the pipeline ${await pipelineName(call, String(values['pipelineId']))}`, detail: 'It leaves the app; its folder stays on disk.' };
@@ -605,5 +612,5 @@ export function chatTools(hooks: ChatToolHooks): BridgeTool[] {
       return KEY_REPLY;
     },
   };
-  return [...generated, keysSet, rulesAdd, ...suggestionTools(hooks), ...modelTools(hooks)];
+  return [...generated, keysSet, rulesAdd, ...suggestionTools(hooks), ...modelTools(hooks), ...requirementTools(hooks)];
 }
