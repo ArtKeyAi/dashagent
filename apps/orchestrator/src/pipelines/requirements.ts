@@ -4,6 +4,7 @@ import { AGENT_NAMES, findOnPath } from '@dashagent/agents';
 import { checkInputs, loadPipeline, type Pipeline } from '@dashagent/pipeline';
 import { RpcError, ToolId, type AgentId, type McpServer, type PipelineDeclares, type RequirementFix, type RequirementItem, type ToolCheck } from '@dashagent/types';
 import type { ServiceContext } from '../context';
+import { transportKeys } from '../env/mcp-test';
 import { checkTools } from '../env/tools';
 import { findPackages, type PackageState } from './deps';
 import { boundKey, linkedServer, readSetup, type SetupFile } from './setup';
@@ -22,7 +23,7 @@ export interface SharedServerState {
   title: string | null;
   auth: 'none' | 'oauth';
   signedIn: boolean;
-  /** The keychain keys its env or header values read. */
+  /** The keychain keys its env or header values and its `{{key:NAME}}` placeholders read. */
   slots: Array<{ key: string; stored: boolean }>;
 }
 
@@ -44,17 +45,20 @@ export interface RequirementsInput {
   packages: PackageState[];
   /** True when the source project holds what the item needs (`env.importFromSource`). */
   sourceHas?: (id: string) => boolean;
+  /** True when one of the agents whose MCP config Connect can read is installed (`env.agentServers`). */
+  agentsInstalled?: boolean;
 }
 
 const fix = (action: RequirementFix['action'], label: string, target: string | null = null): RequirementFix => ({ action, label, target });
 const SKIP = fix('skip', 'Run without it');
 const IMPORT_SOURCE = fix('importSource', 'Import from the source project');
+const importAgent = (need: string) => fix('importAgent', 'Import from your agents', need);
 
 type Base = Pick<RequirementItem, 'id' | 'kind' | 'name' | 'title' | 'why' | 'required'>;
 
 /** Every requirement, met or not, in onboarding's order: MCP servers, keys, setup fields, tools, then files and dependencies. */
 export function checkRequirements(input: RequirementsInput): RequirementItem[] {
-  const { declares, setup, storedKeys, servers, sourceHas = () => false } = input;
+  const { declares, setup, storedKeys, servers, sourceHas = () => false, agentsInstalled = false } = input;
   const skipped = new Set(setup.skip ?? []);
   const items: RequirementItem[] = [];
   const add = (base: Base, detail: string | null, fixes: RequirementFix[]) => {
@@ -75,8 +79,11 @@ export function checkRequirements(input: RequirementsInput): RequirementItem[] {
     const linked = linkedId ? (servers.find((server) => server.id === linkedId) ?? null) : null;
     const same = servers.find((server) => server.name === need.name && server.id !== linked?.id);
     const fixes: RequirementFix[] = same ? [fix('useShared', `Use ${same.title ?? same.name} from Dashagent`, same.id)] : [];
+    // In this order: Dashagent's own, the source project, the agents' config, the agent search, then the registry.
     if (!linked) {
       if (sourceHas(id)) fixes.push(IMPORT_SOURCE);
+      if (agentsInstalled) fixes.push(importAgent(need.name));
+      fixes.push(fix('find', 'Find it for me', need.name));
       fixes.push(fix('registry', 'Add from MCP Registry', need.name));
       add(base, linkedId ? 'The server it was linked to is gone' : 'Not connected', fixes);
       continue;
@@ -84,6 +91,7 @@ export function checkRequirements(input: RequirementsInput): RequirementItem[] {
     const unsigned = linked.auth === 'oauth' && !linked.signedIn;
     const keys = linked.slots.filter((slot) => !slot.stored).map((slot) => slot.key);
     if (keys.length > 0 && sourceHas(id)) fixes.push(IMPORT_SOURCE);
+    if (keys.length > 0 && agentsInstalled) fixes.push(importAgent(need.name));
     if (unsigned) fixes.push(fix('signIn', `Sign in to ${linked.title ?? linked.name}`, linked.id));
     for (const key of keys) fixes.push(fix('pasteKey', `Paste ${key}`, key));
     const keyText = keys.length > 0 ? `the key ${keys.join(', ')}` : null;
@@ -198,6 +206,8 @@ export interface ConnectDeps {
   authHeader?: (serverId: string) => Promise<string | null>;
   /** Whether the pipeline's source project holds what a requirement needs (offers "Import from the source project"). */
   sourceHas?: (pipelineId: string, id: string) => boolean;
+  /** Whether an agent whose MCP config Connect reads (Claude Code, Codex, OpenCode, Antigravity) is installed. No file is read. */
+  agentsInstalled?: () => boolean;
 }
 
 /** Seams for tests: the shared-tool check (it starts each tool for its version), the PATH lookup, and how long a check is reused. */
@@ -252,11 +262,8 @@ async function toolStates(context: ServiceContext, names: string[]): Promise<(na
   return (name) => states.get(name) ?? { found: false, title: name, install: null };
 }
 
-/** The keychain keys a shared server's env or header values read. */
-export function serverKeys(server: McpServer): string[] {
-  const values = server.transport.type === 'stdio' ? server.transport.env : server.transport.headers;
-  return [...new Set(Object.values(values).flatMap((value) => ('key' in value ? [value.key] : [])))];
-}
+/** The keychain keys a shared server reads: its env or header values, and the placeholders in its args or URL. */
+export const serverKeys = (server: McpServer): string[] => transportKeys(server.transport);
 
 /** The check's input for a loaded pipeline: stored keys read from the keychain, linked servers' sign-in and slots, tools, files and packages. */
 export async function requirementsInput(context: ServiceContext, pipelineId: string, pipeline: Pipeline, deps: ConnectDeps = {}): Promise<RequirementsInput> {
@@ -291,6 +298,7 @@ export async function requirementsInput(context: ServiceContext, pipelineId: str
     fileExists: (path) => existsSync(join(folder, ...path.split('/'))),
     packages: findPackages(folder),
     ...(sourceHas ? { sourceHas: (id: string) => sourceHas(pipelineId, id) } : {}),
+    agentsInstalled: deps.agentsInstalled?.() ?? false,
   };
 }
 

@@ -9,7 +9,7 @@ import { detectSource, type Detection } from './detect';
 import { checkDraft, type Draft } from './draft';
 import { listFiles } from './files';
 import { finishImport } from './finish';
-import { projectMcpEntries } from './mcp-entries';
+import { projectMcpEntries, projectMcpValues } from './mcp-entries';
 import { importPrompt, listSource, readSourceFile } from './prompt';
 import { readSource } from './read';
 import { findOutside, findRepoRoot } from './read/outside';
@@ -131,8 +131,20 @@ describe('the workspace-repo fixture', () => {
       args: ['-y', 'notes-mcp-example@2.1.0'],
       env: { NOTES_LOGIN: { key: 'NOTES_LOGIN' }, NOTES_TOKEN: { key: 'NOTES_TOKEN' } },
     });
-    expect(sourceMcp.find((entry) => entry.name === 'search')).toMatchObject({ transport: null, target: 'https://search.example.com/mcp' });
-    expect(sourceMcp.find((entry) => entry.name === 'files')).toMatchObject({ transport: null, target: 'npx -y files-mcp-example@0.3.0 --token <hidden>' });
+    // A key in the URL or after --token becomes a placeholder slot: the entry can be added, its value read on the click.
+    expect(sourceMcp.find((entry) => entry.name === 'search')).toMatchObject({
+      transport: { type: 'http', url: 'https://search.example.com/mcp?key={{key:SEARCH_KEY}}', headers: {} },
+      target: 'https://search.example.com/mcp',
+      reason: null,
+    });
+    expect(sourceMcp.find((entry) => entry.name === 'files')).toMatchObject({
+      transport: { type: 'stdio', command: 'npx', args: ['-y', 'files-mcp-example@0.3.0', '--token', '{{key:FILES_TOKEN}}'], env: {} },
+      target: 'npx -y files-mcp-example@0.3.0 --token <hidden>',
+      reason: null,
+    });
+    expect(result.review.notes.join('\n')).not.toContain('Add by hand');
+    expect(projectMcpValues(projectMcp, 'search')).toEqual({ SEARCH_KEY: 'canary-url-4Q8' });
+    expect(projectMcpValues(projectMcp, 'files')).toEqual({ FILES_TOKEN: 'canary-arg-7K2' });
     const output = JSON.stringify(projectMcpEntries(projectMcp, '../.mcp.json', ['search', 'notes', 'files', 'chat']));
     for (const canary of ws.canaries) expect(output.includes(canary), canary).toBe(false);
   });

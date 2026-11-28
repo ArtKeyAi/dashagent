@@ -2,10 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
-import { copySource, listFiles, projectMcpEntries, regenerateNativeFiles } from '@dashagent/importer';
+import { AGENT_NAMES } from '@dashagent/agents';
+import { copySource, listFiles, projectMcpEntries, projectMcpValues, regenerateNativeFiles } from '@dashagent/importer';
 import { loadPipeline } from '@dashagent/pipeline';
-import type { BoundValue, McpServer, McpTransport, PipelineDeclares, PipelineSetup } from '@dashagent/types';
+import type { AgentServerMatch, ConfigAgent, McpServer, McpTransport, PipelineDeclares, PipelineSetup } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
+import { meetsNeed, readAgentServers, signInCandidate, type AgentFs, type AgentServer } from '../env/agent-config';
+import { offersSignIn } from '../env/mcp';
+import { renameKeys, transportKeys, transportPlaceholders } from '../env/mcp-test';
 import {
   envNames,
   envValue,
@@ -48,8 +52,74 @@ const SOURCE_CACHE_MS = 5_000;
 const MAX_VALUE = 4096;
 
 const fromDashboard = (origin?: CallOrigin) => origin?.by === 'dashboard' || !!origin?.fromDashboard;
-const valuesOf = (transport: McpTransport): Record<string, BoundValue> => (transport.type === 'stdio' ? transport.env : transport.headers);
-const keyOf = (value: BoundValue): string | null => ('key' in value ? value.key : null);
+
+/**
+ * The stored keys a server reads, each with the name the server knows it by: the env variable or header of a slot, or
+ * the key name of a `{{key:NAME}}` placeholder.
+ */
+function slotsOf(transport: McpTransport): Array<{ slot: string; variable: string }> {
+  const values = transport.type === 'stdio' ? transport.env : transport.headers;
+  return [
+    ...Object.entries(values).flatMap(([variable, value]) => ('key' in value ? [{ slot: value.key, variable }] : [])),
+    ...transportPlaceholders(transport).map((slot) => ({ slot, variable: slot })),
+  ];
+}
+
+type ConnectContext = Pick<ServiceContext, 'dataDir' | 'settings' | 'keychain' | 'call'>;
+
+/** Listed in the settings and really in the keychain. */
+async function isStored(context: ConnectContext, name: string): Promise<boolean> {
+  return context.settings.get().keys.some((key) => key.name === name) && (await context.keychain.get(name)) !== null;
+}
+
+async function declaresOf(folder: string): Promise<PipelineDeclares> {
+  const loaded = await loadPipeline(folder);
+  if (!loaded.ok) throw new Error(`This pipeline doesn't load: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
+  return loaded.pipeline.declares;
+}
+
+/**
+ * Stores a value under `name`, or under the same value's existing name; a name holding a different value is never
+ * overwritten (`NAME_2` then). Returns the name used, or null when the value can't be stored.
+ */
+async function storeKey(context: ConnectContext, name: string, value: string, label: string): Promise<string | null> {
+  if (value.length < 1 || value.length > MAX_VALUE) return null;
+  const listed = () => context.settings.get().keys.map((key) => key.name);
+  for (let n = 1; n <= 9; n++) {
+    const candidate = n === 1 ? name : `${name.slice(0, 61)}_${n}`;
+    const current = listed().includes(candidate) ? await context.keychain.get(candidate) : null;
+    if (current === value) return candidate;
+    if (current !== null) continue;
+    try {
+      await context.call('keys.set', { name: candidate, value, label });
+    } catch {
+      // Never the value, nor an error that might quote it.
+      throw new Error(`Couldn't store ${candidate} in the keychain.`);
+    }
+    return candidate;
+  }
+  return null;
+}
+
+/**
+ * Saves links through `pipelines.setSetup` (which checks them against reservations) and takes them off "Run without
+ * it". Returns the setup; with nothing to link, the setup as it is.
+ */
+async function saveLinks(
+  context: ConnectContext,
+  pipelineId: string,
+  folder: string,
+  declares: PipelineDeclares,
+  keys: Record<string, string>,
+  mcp: Record<string, string>,
+): Promise<PipelineSetup> {
+  if (Object.keys(keys).length + Object.keys(mcp).length === 0) return context.call('pipelines.setup', { pipelineId });
+  const saved = readSetup(context.dataDir, pipelineId).skip ?? [];
+  const cleared = new Set([...Object.keys(keys).map((name) => `key:${name}`), ...Object.keys(mcp).map((name) => `mcp:${name}`)]);
+  const known = requirementIds(declares, findPackages(folder));
+  const skip = saved.some((id) => cleared.has(id)) ? { skip: saved.filter((id) => !cleared.has(id) && known.has(id)) } : {};
+  return context.call('pipelines.setSetup', { pipelineId, keys, mcp, ...skip });
+}
 
 /**
  * Adds links to a pipeline's setup and takes what it links off "Run without it" (a linked item is meant to be used).
@@ -68,27 +138,7 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
   const { dataDir } = context;
   const listedKeys = () => context.settings.get().keys.map((key) => key.name);
   const servers = () => context.settings.get().mcpServers;
-  /** Listed in the settings and really in the keychain. */
-  const isStored = async (name: string) => listedKeys().includes(name) && (await context.keychain.get(name)) !== null;
-
-  async function declaresOf(folder: string): Promise<PipelineDeclares> {
-    const loaded = await loadPipeline(folder);
-    if (!loaded.ok) throw new Error(`This pipeline doesn't load: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
-    return loaded.pipeline.declares;
-  }
-
-  /**
-   * Saves links through `pipelines.setSetup` (which checks them against reservations) and takes them off "Run without
-   * it". Returns the setup; with nothing to link, the setup as it is.
-   */
-  async function saveLinks(pipelineId: string, folder: string, declares: PipelineDeclares, keys: Record<string, string>, mcp: Record<string, string>): Promise<PipelineSetup> {
-    if (Object.keys(keys).length + Object.keys(mcp).length === 0) return context.call('pipelines.setup', { pipelineId });
-    const saved = readSetup(dataDir, pipelineId).skip ?? [];
-    const cleared = new Set([...Object.keys(keys).map((name) => `key:${name}`), ...Object.keys(mcp).map((name) => `mcp:${name}`)]);
-    const known = requirementIds(declares, findPackages(folder));
-    const skip = saved.some((id) => cleared.has(id)) ? { skip: saved.filter((id) => !cleared.has(id) && known.has(id)) } : {};
-    return context.call('pipelines.setSetup', { pipelineId, keys, mcp, ...skip });
-  }
+  const keyStored = (name: string) => isStored(context, name);
 
   // ---- Import from Dashagent ----------------------------------------------------------------------
 
@@ -113,7 +163,7 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
       if (bound && stored.includes(bound)) continue;
       if (stored.includes(key.name)) keys[key.name] = key.name;
     }
-    return saveLinks(item.id, item.folder, declares, keys, mcp);
+    return saveLinks(context, item.id, item.folder, declares, keys, mcp);
   }
 
   // ---- Import from the source project -------------------------------------------------------------
@@ -121,8 +171,9 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
   /**
    * Reads, on this call only, the values the named requirements need from the source project, stores them in the
    * keychain and links them. `key:NAME` reads the `.env` line; `mcp:<need>` reads the env or header values of that entry
-   * in the project `.mcp.json` (and adds the entry as a shared server when the app has none of its name). A script's
-   * key with the same name as a server's key slot links to that slot's stored key, so the value is imported once.
+   * in the project `.mcp.json`, and the key its URL or arguments carry (a `{{key:NAME}}` placeholder), and adds the entry
+   * as a shared server when the app has none of its name. A script's key with the same name as a server's key slot
+   * links to that slot's stored key, so the value is imported once.
    */
   async function importFromSource(
     { pipelineId, items }: { pipelineId: string; items: string[] },
@@ -148,34 +199,15 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
      * holds a placeholder (`Bearer ${KEY}`, `${KEY:-x}`) isn't a value, so it's never stored.
      */
     const entryValue = (need: string, variable: string): string | null => {
-      const raw = mcpText ? mcpEntryValues(mcpText, need)[variable] : undefined;
+      // An env variable or header by its name, else a placeholder's key by its slot.
+      const raw = mcpText ? (mcpEntryValues(mcpText, need)[variable] ?? projectMcpValues(mcpText, need)[variable]) : undefined;
       if (raw === undefined) return null;
       const name = referencedName(raw);
       const value = name ? envValue(place, homeDir, name) : raw;
       return value === null || value.includes('${') ? null : value;
     };
 
-    /**
-     * Stores a value under `name`, or under the same value's existing name; a name holding a different value is never
-     * overwritten (`NAME_2` then). Returns the name used, or null when the value can't be stored.
-     */
-    async function store(name: string, value: string): Promise<string | null> {
-      if (value.length < 1 || value.length > MAX_VALUE) return null;
-      for (let n = 1; n <= 9; n++) {
-        const candidate = n === 1 ? name : `${name.slice(0, 61)}_${n}`;
-        const current = listedKeys().includes(candidate) ? await context.keychain.get(candidate) : null;
-        if (current === value) return candidate;
-        if (current !== null) continue;
-        try {
-          await context.call('keys.set', { name: candidate, value, label });
-        } catch {
-          // Never the value, nor an error that might quote it.
-          throw new Error(`Couldn't store ${candidate} in the keychain.`);
-        }
-        return candidate;
-      }
-      return null;
-    }
+    const store = (name: string, value: string) => storeKey(context, name, value, label);
 
     /** The shared server each need is linked to now (saved links and this call's). */
     const linkedServers = (): Array<{ need: string; server: McpServer }> =>
@@ -198,11 +230,10 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
       const existing = servers().find((server) => server.id === linkedId) ?? servers().find((server) => server.name === name);
       let server: McpServer;
       if (existing) {
-        // Fill the key slots it still lacks, by variable or header name.
+        // Fill the key slots it still lacks, by variable or header name, or by placeholder.
         server = existing;
-        for (const [variable, value] of Object.entries(valuesOf(existing.transport))) {
-          const slot = keyOf(value);
-          if (!slot || (await isStored(slot))) continue;
+        for (const { slot, variable } of slotsOf(existing.transport)) {
+          if (await keyStored(slot)) continue;
           const found = entryValue(name, variable);
           const storedAs = found === null ? null : await store(slot, found);
           if (storedAs) imported.add(storedAs);
@@ -215,27 +246,23 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
           continue;
         }
         // Each slot reads the project's value, or the stored key a declared key of its name is linked to already.
-        const bound: Record<string, BoundValue> = {};
-        for (const [variable, value] of Object.entries(valuesOf(entry.transport))) {
-          const slot = keyOf(value);
-          bound[variable] = value;
-          if (!slot) continue;
+        const renames = new Map<string, string>();
+        for (const { slot, variable } of slotsOf(entry.transport)) {
           const declared = boundKey(setup, slot);
-          if (declares.keys.some((key) => key.name === slot) && declared && (await isStored(declared))) {
-            bound[variable] = { ...value, key: declared } as BoundValue;
+          if (declares.keys.some((key) => key.name === slot) && declared && (await keyStored(declared))) {
+            renames.set(slot, declared);
             continue;
           }
           const found = entryValue(name, variable);
           const storedAs = found === null ? null : await store(slot, found);
           if (storedAs) {
-            bound[variable] = { ...value, key: storedAs } as BoundValue;
+            renames.set(slot, storedAs);
             imported.add(storedAs);
           } else {
             missing.add(slot);
           }
         }
-        const transport: McpTransport = entry.transport.type === 'stdio' ? { ...entry.transport, env: bound } : { ...entry.transport, headers: bound };
-        server = await context.call('mcp.add', { name, title: need.title ?? null, registryName: null, transport });
+        server = await context.call('mcp.add', { name, title: need.title ?? null, registryName: null, transport: renameKeys(entry.transport, renames) });
       }
       mcpLinks[name] = server.id;
       imported.add(name);
@@ -244,10 +271,9 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
     /** The stored key of a linked server's slot named like a declared key (by slot or variable name), filling it if it can. */
     async function slotKey(name: string, fill: boolean): Promise<string | null> {
       for (const { need, server } of linkedServers()) {
-        for (const [variable, value] of Object.entries(valuesOf(server.transport))) {
-          const slot = keyOf(value);
-          if (!slot || (slot !== name && variable !== name)) continue;
-          if (await isStored(slot)) return slot;
+        for (const { slot, variable } of slotsOf(server.transport)) {
+          if (slot !== name && variable !== name) continue;
+          if (await keyStored(slot)) return slot;
           if (!fill) continue;
           const found = entryValue(need, variable);
           const storedAs = found === null ? null : await store(slot, found);
@@ -267,7 +293,7 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
         continue;
       }
       const bound = keyLinks[name] ?? boundKey(setup, name);
-      if (bound && (await isStored(bound))) continue;
+      if (bound && (await keyStored(bound))) continue;
       let storedAs = await slotKey(name, true);
       if (!storedAs) {
         // The `.env` line, else the variable in the project entry of a server the pipeline needs.
@@ -294,7 +320,7 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
     for (const key of declares.keys) {
       if (keyLinks[key.name]) continue;
       const bound = boundKey(setup, key.name);
-      if (bound && (await isStored(bound))) continue;
+      if (bound && (await keyStored(bound))) continue;
       const slot = await slotKey(key.name, false);
       if (slot) {
         keyLinks[key.name] = slot;
@@ -302,7 +328,7 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
       }
     }
 
-    const saved = await saveLinks(item.id, item.folder, declares, keyLinks, mcpLinks);
+    const saved = await saveLinks(context, item.id, item.folder, declares, keyLinks, mcpLinks);
     cache.delete(item.id);
     return { imported: [...imported], missing: [...missing].filter((name) => !imported.has(name)), setup: saved };
   }
@@ -381,7 +407,7 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
 
   const cache = new Map<string, { at: number; env: Set<string>; mcp: Set<string>; slots: Set<string> }>();
 
-  /** What the source project could meet: `.env` names, and project `.mcp.json` entries the app can add as they are. */
+  /** What the source project could meet: `.env` names, and project `.mcp.json` entries the app can add (keys as placeholders). */
   function readNames(place: SourcePlace | null): { env: Set<string>; mcp: Set<string>; slots: Set<string> } {
     if (!place) return { env: new Set(), mcp: new Set(), slots: new Set() };
     const text = readProjectMcp(projectMcpPath(place, homeDir));
@@ -389,7 +415,7 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
     return {
       env: envNames(place, homeDir),
       mcp: new Set(addable.map((entry) => entry.name)),
-      slots: new Set(addable.flatMap((entry) => Object.keys(valuesOf(entry.transport!)))),
+      slots: new Set(addable.flatMap((entry) => slotsOf(entry.transport!).map((slot) => slot.variable))),
     };
   }
 
@@ -420,4 +446,178 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
     'imports.includeFromSource': includeFromSource,
   };
   return { handlers, sourceHas };
+}
+
+// ---- Import from the agents' own MCP config (Connect, round 2) ----------------------------------------
+
+export type AgentImportMethods = 'env.agentServers' | 'env.importFromAgents';
+
+export interface AgentImportOptions {
+  context: ConnectContext;
+  pipelines: Pick<PipelineInternals, 'entry'>;
+  /** The home folder whose agent config is read (`agentHome()`); null reads nothing. */
+  homeDir: string | null;
+  /** Where `${NAME}` references in the agents' config are read from. */
+  env?: NodeJS.ProcessEnv;
+  /** True when an HTTP URL answers that it offers sign-in (the sign-in module's `detectSignIn`). */
+  detectSignIn?: (url: string) => Promise<boolean>;
+  /** Tests: the readers' file system. */
+  fs?: AgentFs;
+}
+
+/**
+ * "Look in Claude Code" (and Codex, OpenCode, Antigravity): the servers in the agents' own MCP config that meet a
+ * pipeline's unmet needs, names only (`env.agentServers`), and adding the chosen ones to Dashagent with their values
+ * straight to the keychain (`env.importFromAgents`). Both read the config on this call only, and both refuse a
+ * dashboard. An HTTP server with no credential that offers sign-in is added with Dashagent's own sign-in instead.
+ */
+export function createAgentImport({ context, pipelines, homeDir, env = process.env, detectSignIn, fs }: AgentImportOptions) {
+  const servers = () => context.settings.get().mcpServers;
+  const keyStored = (name: string) => isStored(context, name);
+  const read = (agent?: ConfigAgent): AgentServer[] => (homeDir ? readAgentServers(homeDir, agent, { env, ...(fs ? { fs } : {}) }) : []);
+
+  /** The needs not met yet: not bundled, and not linked to a server whose keys are all stored (sign-in aside). */
+  async function unmetNeeds(declares: PipelineDeclares, pipelineId: string): Promise<string[]> {
+    const setup = readSetup(context.dataDir, pipelineId);
+    const unmet: string[] = [];
+    for (const need of declares.requirements.mcp ?? []) {
+      if (declares.mcpServers.some((server) => server.name === need.name)) continue;
+      const linked = servers().find((server) => server.id === linkedServer(setup, need.name));
+      if (linked && (await Promise.all(transportKeys(linked.transport).map(keyStored))).every(Boolean)) continue;
+      unmet.push(need.name);
+    }
+    return unmet;
+  }
+
+  async function agentServers({ pipelineId, agent }: { pipelineId: string; agent?: ConfigAgent }, origin?: CallOrigin): Promise<AgentServerMatch[]> {
+    if (fromDashboard(origin)) throw new Error("Only you can look in your agents' MCP config, from the app or in your own words in the chat.");
+    const item = pipelines.entry(pipelineId);
+    const needs = await unmetNeeds(await declaresOf(item.folder), item.id);
+    if (needs.length === 0) return [];
+    const found = read(agent);
+    const probes = new Map<string, Promise<boolean>>();
+    const signIn = (server: AgentServer) => {
+      if (!signInCandidate(server) || server.transport.type !== 'http') return Promise.resolve(false);
+      const { url } = server.transport;
+      if (!probes.has(url)) probes.set(url, offersSignIn(url, detectSignIn));
+      return probes.get(url)!;
+    };
+    return Promise.all(
+      needs.flatMap((need) =>
+        found
+          .filter((server) => meetsNeed(server, need))
+          .map(async (server) => ({
+            agent: server.agent,
+            file: server.file,
+            name: server.name,
+            need,
+            type: server.type,
+            target: server.target,
+            slots: server.slots,
+            signIn: await signIn(server),
+          })),
+      ),
+    );
+  }
+
+  /** The agent server's value for a slot of a server already in Dashagent: by its variable or header, else by slot name. */
+  function valueFor(server: AgentServer, slot: string, variable: string): string | null {
+    const values = server.transport.type === 'stdio' ? server.transport.env : server.transport.headers;
+    const bound = Object.hasOwn(values, variable) ? values[variable] : undefined;
+    const byVariable = bound && 'key' in bound && !bound.template ? server.secrets[bound.key] : undefined;
+    return byVariable ?? server.secrets[slot] ?? null;
+  }
+
+  async function importFromAgents(
+    { pipelineId, items }: { pipelineId: string; items: Array<{ agent: ConfigAgent; name: string; need: string }> },
+    origin?: CallOrigin,
+  ): Promise<{ imported: string[]; missing: string[]; setup: PipelineSetup }> {
+    if (fromDashboard(origin)) throw new Error("Only you can import servers from your agents' MCP config, from the app or in your own words in the chat.");
+    const item = pipelines.entry(pipelineId);
+    const declares = await declaresOf(item.folder);
+    const setup = readSetup(context.dataDir, item.id);
+    // Only the chosen agents' config is read again.
+    const found = [...new Set(items.map((wanted) => wanted.agent))].flatMap((agent) => read(agent));
+    const imported = new Set<string>();
+    const missing = new Set<string>();
+    const mcpLinks: Record<string, string> = {};
+    /** The stored key each slot of the servers linked here reads, by slot and by variable name. */
+    const slotKeys = new Map<string, string>();
+
+    for (const wanted of items) {
+      const need = (declares.requirements.mcp ?? []).find((candidate) => candidate.name === wanted.need);
+      const server = found.find((candidate) => candidate.agent === wanted.agent && candidate.name === wanted.name);
+      if (!need || !server) {
+        missing.add(need ? wanted.name : wanted.need);
+        continue;
+      }
+      if (declares.mcpServers.some((bundled) => bundled.name === need.name)) continue;
+      const label = `Imported from ${AGENT_NAMES[server.agent]}`;
+      const linkedId = mcpLinks[need.name] ?? linkedServer(setup, need.name);
+      const existing = servers().find((candidate) => candidate.id === linkedId) ?? servers().find((candidate) => candidate.name === need.name);
+      let shared: McpServer;
+      if (existing) {
+        // Fill the key slots it still lacks from the agent's entry.
+        shared = existing;
+        for (const { slot, variable } of slotsOf(existing.transport)) {
+          if (!(await keyStored(slot))) {
+            const value = valueFor(server, slot, variable);
+            const storedAs = value === null ? null : await storeKey(context, slot, value, label);
+            if (storedAs !== slot) {
+              missing.add(slot);
+              continue;
+            }
+            imported.add(slot);
+          }
+          slotKeys.set(slot, slot).set(variable, slot);
+        }
+      } else {
+        // Each slot reads the agent's value, or the stored key a declared key of its name is linked to already.
+        const renames = new Map<string, string>();
+        for (const { slot, variable } of slotsOf(server.transport)) {
+          const declared = boundKey(setup, slot);
+          let storedAs: string | null = null;
+          if (declares.keys.some((key) => key.name === slot) && declared && (await keyStored(declared))) storedAs = declared;
+          else if (Object.hasOwn(server.secrets, slot)) {
+            storedAs = await storeKey(context, slot, server.secrets[slot]!, label);
+            if (storedAs) imported.add(storedAs);
+          }
+          if (!storedAs) {
+            missing.add(slot);
+            continue;
+          }
+          renames.set(slot, storedAs);
+          slotKeys.set(slot, storedAs).set(variable, storedAs);
+        }
+        const transport = renameKeys(server.transport, renames);
+        // `auth` is always given for an HTTP server, so `mcp.add` never probes a URL that carries credentials.
+        const signIn = transport.type === 'http' && signInCandidate(server) && (await offersSignIn(transport.url, detectSignIn));
+        const auth = transport.type === 'http' ? { auth: signIn ? ('oauth' as const) : ('none' as const) } : {};
+        shared = await context.call('mcp.add', { name: need.name, title: need.title ?? null, registryName: null, transport, ...auth });
+      }
+      mcpLinks[need.name] = shared.id;
+      imported.add(need.name);
+    }
+
+    // A declared key named like a linked server's slot (or its variable) shares that slot's stored key, as with the source.
+    const keyLinks: Record<string, string> = {};
+    for (const key of declares.keys) {
+      const bound = boundKey(setup, key.name);
+      if (bound && (await keyStored(bound))) continue;
+      const shared = slotKeys.get(key.name);
+      if (shared && (await keyStored(shared))) {
+        keyLinks[key.name] = shared;
+        imported.add(key.name);
+      }
+    }
+
+    const saved = await saveLinks(context, item.id, item.folder, declares, keyLinks, mcpLinks);
+    return { imported: [...imported], missing: [...missing].filter((name) => !imported.has(name)), setup: saved };
+  }
+
+  const handlers: HandlerGroup<AgentImportMethods> = {
+    'env.agentServers': agentServers,
+    'env.importFromAgents': importFromAgents,
+  };
+  return { handlers };
 }

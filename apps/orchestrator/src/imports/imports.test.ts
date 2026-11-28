@@ -9,6 +9,7 @@ import type { AgentEvent, ImportInfo, McpServer, PipelineDetail, PipelineSetup, 
 import { exec } from 'dugite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallOrigin } from '../context';
+import { resolveServer } from '../env/mcp-test';
 import type { Keychain } from '../keychain';
 import { ensureGitEnvironment, gitEnvironment } from '../pipelines/checkpoints';
 import { openPipelineStore } from '../pipelines/store';
@@ -508,10 +509,11 @@ describe('import gaps', () => {
     const review = ready.review!;
     expect(review.outside?.map((file) => file.to).sort()).toEqual(OUTSIDE);
     const needs = Object.fromEntries((review.mcpNeeds ?? []).map((need) => [need.name, need.metBy]));
-    expect(needs).toEqual({ archive: 'bundled', fetcher: 'shared', files: 'none', notes: 'source', search: 'none' });
+    expect(needs).toEqual({ archive: 'bundled', fetcher: 'shared', files: 'source', notes: 'source', search: 'source' });
     const notes = review.mcpNeeds?.find((need) => need.name === 'notes');
     expect(notes?.sourceEntry).toMatchObject({ file: '../.mcp.json', type: 'stdio', slots: ['NOTES_LOGIN', 'NOTES_TOKEN'] });
-    expect(review.mcpNeeds?.find((need) => need.name === 'search')?.sourceEntry?.reason).toBe('Add by hand: its URL carries a key');
+    // The key in its URL is a placeholder slot now, so the entry can be added (its value is read on Import).
+    expect(review.mcpNeeds?.find((need) => need.name === 'search')?.sourceEntry).toMatchObject({ target: 'https://search.example.com/mcp', slots: ['SEARCH_KEY'], reason: null });
     expect(review.skipped).toContainEqual({ path: 'drafts/', reason: 'ignored by .gitignore' });
     // The agent sees the outside files in its prompt and through source_list, under their pipeline paths.
     expect(script.prompts[0]).toContain('## From outside the folder');
@@ -543,7 +545,12 @@ describe('import gaps', () => {
       args: ['-y', 'notes-mcp-example@2.1.0'],
       env: { NOTES_LOGIN: { key: 'NOTES_LOGIN' }, NOTES_TOKEN: { key: 'NOTES_TOKEN' } },
     });
-    expect(settings.get().mcpServers.map((server) => server.name).sort()).toEqual(['fetcher', 'notes']);
+    expect(settings.get().mcpServers.map((server) => server.name).sort()).toEqual(['fetcher', 'files', 'notes', 'search']);
+    expect(settings.get().mcpServers.find((server) => server.name === 'search')?.transport).toEqual({
+      type: 'http',
+      url: 'https://search.example.com/mcp?key={{key:SEARCH_KEY}}',
+      headers: {},
+    });
     const setup = await call<PipelineSetup>('pipelines.setup', { pipelineId: pipeline.id });
     expect(setup.mcp?.find((need) => need.name === 'notes')?.linkedTo).toBe(added?.id);
     expect(setup.mcp?.find((need) => need.name === 'fetcher')?.linkedTo).toBeNull();
@@ -569,18 +576,30 @@ describe('import gaps', () => {
       const linked = await connect.handlers['env.importFromDashagent']({ pipelineId: pipeline.id });
       expect(linked.mcp?.find((need) => need.name === 'fetcher')?.linkedTo).toBe('srv-fetcher');
 
-      expect(['key:NOTES_LOGIN', 'key:SEARCH_TOKEN', 'mcp:notes', 'mcp:search', 'key:NOPE'].map((id) => connect.sourceHas(pipeline.id, id))).toEqual([true, true, true, false, false]);
+      expect(['key:NOTES_LOGIN', 'key:SEARCH_TOKEN', 'mcp:notes', 'mcp:search', 'key:NOPE'].map((id) => connect.sourceHas(pipeline.id, id))).toEqual([true, true, true, true, false]);
       const fromSource = connect.handlers['env.importFromSource'] as WithOrigin<{ pipelineId: string; items: string[] }, { imported: string[]; missing: string[]; setup: PipelineSetup }>;
       await expect(fromSource({ pipelineId: pipeline.id, items: ['key:SEARCH_TOKEN'] }, { by: 'dashboard' })).rejects.toThrow(/Only you/);
       expect(keychain.values.size).toBe(0);
 
       const first = await fromSource({ pipelineId: pipeline.id, items: ['key:NOTES_LOGIN', 'key:SEARCH_TOKEN', 'mcp:search'] });
-      expect(first.imported.sort()).toEqual(['NOTES_LOGIN', 'SEARCH_TOKEN']);
-      expect(first.missing).toEqual(['search']);
-      const second = await fromSource({ pipelineId: pipeline.id, items: ['mcp:notes'] });
-      expect(second.imported.sort()).toEqual(['NOTES_TOKEN', 'notes']);
+      // search's key sits in its URL (`?key=`), added at accept as a placeholder: Import reads it from the entry.
+      expect(first.imported.sort()).toEqual(['NOTES_LOGIN', 'SEARCH_KEY', 'SEARCH_TOKEN', 'search']);
+      expect(first.missing).toEqual([]);
+      // files' key sits after --token in its arguments.
+      const second = await fromSource({ pipelineId: pipeline.id, items: ['mcp:notes', 'mcp:files'] });
+      expect(second.imported.sort()).toEqual(['FILES_TOKEN', 'NOTES_TOKEN', 'files', 'notes']);
       // NOTES_LOGIN is also the notes server's slot: one stored key, the server's value, so it's imported once.
-      expect(Object.fromEntries(keychain.values)).toEqual({ NOTES_LOGIN: 'canary-login-5M1', SEARCH_TOKEN: 'canary-dotenv-2W6', NOTES_TOKEN: 'canary-env-3P9' });
+      expect(Object.fromEntries(keychain.values)).toEqual({
+        NOTES_LOGIN: 'canary-login-5M1',
+        SEARCH_TOKEN: 'canary-dotenv-2W6',
+        NOTES_TOKEN: 'canary-env-3P9',
+        SEARCH_KEY: 'canary-url-4Q8',
+        FILES_TOKEN: 'canary-arg-7K2',
+      });
+      // At launch the placeholders take the stored keys.
+      const added = (name: string) => settings.get().mcpServers.find((server) => server.name === name)!;
+      expect(await resolveServer(added('files'), keychain)).toMatchObject({ args: ['-y', 'files-mcp-example@0.3.0', '--token', 'canary-arg-7K2'] });
+      expect(await resolveServer(added('search'), keychain)).toMatchObject({ url: 'https://search.example.com/mcp?key=canary-url-4Q8' });
       // DRAFT_MAX_WORDS (found in the helper by code) has no value in the project, so it stays unlinked.
       expect(second.setup.keys.map((key) => [key.name, key.boundTo, key.stored])).toEqual([
         ['NOTES_LOGIN', 'NOTES_LOGIN', true],

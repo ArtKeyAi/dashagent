@@ -46,9 +46,9 @@
         "needs": [
           { "name": "archive", "metBy": "bundled", "declared": false, "tools": ["save_issue"] },
           { "name": "fetcher", "metBy": "shared", "declared": true, "tools": ["fetch_page"] },
-          { "name": "files", "metBy": "none", "declared": false, "tools": ["read_file"], "addByHand": "Add by hand: its arguments carry a key" },
+          { "name": "files", "metBy": "source", "declared": false, "tools": ["read_file"], "slots": ["FILES_TOKEN"] },
           { "name": "notes", "metBy": "source", "declared": false, "tools": ["find_note"], "slots": ["NOTES_LOGIN", "NOTES_TOKEN"] },
-          { "name": "search", "metBy": "none", "declared": false, "tools": ["web_search"], "addByHand": "Add by hand: its URL carries a key" }
+          { "name": "search", "metBy": "source", "declared": false, "tools": ["web_search"], "slots": ["SEARCH_KEY"] }
         ],
         "sharedServers": [{ "id": "srv-fetcher", "name": "fetcher" }],
         "rewritten": { "prompts/02-draft.md": { "has": "skills/chart-maker/SKILL.md", "not": ".agents/skills/chart-maker" } },

@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "croner": "11.0.1",
+    "smol-toml": "1.9.1",
     "vite": "8.3.8"
   }
 }

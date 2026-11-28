@@ -60,11 +60,11 @@ describe('checkRequirements', () => {
     expect(shown).toEqual([
       ['mcp:archive', 'met', null, []],
       ['mcp:notes', 'met', null, []],
-      // Not linked: a same-named shared server first, then the source project, the registry, and run without it.
-      ['mcp:tinyfish', 'missing', 'Not connected', ['useShared:s-tiny', 'importSource', 'registry:tinyfish', 'skip']],
+      // Not linked: a same-named shared server first, then the source project, the agent search, the registry, and run without it.
+      ['mcp:tinyfish', 'missing', 'Not connected', ['useShared:s-tiny', 'importSource', 'find:tinyfish', 'registry:tinyfish', 'skip']],
       ['mcp:dataforseo', 'missing', 'Not signed in, and needs the key SEO_LOGIN', ['signIn:s-seo', 'pasteKey:SEO_LOGIN', 'skip']],
-      ['mcp:exa', 'warning', 'Not connected', ['registry:exa']],
-      ['mcp:bhived', 'skipped', 'Not connected', ['registry:bhived']],
+      ['mcp:exa', 'warning', 'Not connected', ['find:exa', 'registry:exa']],
+      ['mcp:bhived', 'skipped', 'Not connected', ['find:bhived', 'registry:bhived']],
       ['key:EXA_API_KEY', 'missing', 'Not linked', ['useShared:EXA_API_KEY', 'importSource', 'pasteKey:EXA_API_KEY', 'skip']],
       ['key:BLOG_TOKEN', 'missing', "OLD_BLOG isn't in the keychain", ['pasteKey:OLD_BLOG', 'skip']],
       ['key:EXTRA_KEY', 'warning', 'Not linked', ['pasteKey:EXTRA_KEY']],
@@ -79,6 +79,12 @@ describe('checkRequirements', () => {
       ['deps:.', 'met', null, []],
     ]);
     expect(items.find((item) => item.id === 'mcp:dataforseo')?.title).toBe('dataforseo');
+
+    // With an agent installed, its MCP config comes after the source project, for a need not linked or a linked one missing a key.
+    const withAgents = checkRequirements(input({ agentsInstalled: true }));
+    const fixesOf = (id: string) => withAgents.find((item) => item.id === id)?.fixes.map((fix) => fix.action);
+    expect(fixesOf('mcp:tinyfish')).toEqual(['useShared', 'importSource', 'importAgent', 'find', 'registry', 'skip']);
+    expect(fixesOf('mcp:dataforseo')).toEqual(['importAgent', 'signIn', 'pasteKey', 'skip']);
   });
 
   it('meets an MCP need through a link once its server is signed in and its keys are stored, and refuses with one sentence while anything is missing', () => {

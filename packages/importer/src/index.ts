@@ -15,7 +15,8 @@
  * 3. `readSource(root, detection, { name, copy: report })` → `SourceSummary` with a baseline draft. Then
  *    `findOutside({ summary, sourceDir, repoRoot, homeDir })` → files outside the folder the texts use; copy them with
  *    `copySource({ type: 'paths', items }, outsideDir, …)` and read again with `{ …, outside: { dir, files } }`.
- *    `projectMcpEntries(text, file, names)` reads the needed entries of a project `.mcp.json` above the folder.
+ *    `projectMcpEntries(text, file, names)` reads the needed entries of a project `.mcp.json` above the folder
+ *    (names only); `projectMcpValues` and `mcpEntry` also give the values, for the user's click that stores them.
  * 4. A Dashagent pipeline skips the agent: use `summary.baseline` as the draft. Otherwise the import agent gets
  *    `importPrompt(root, summary, { copy })` and three bridge tools: `listSource`, `readSourceFile` and import_submit,
  *    whose input is checked with `checkDraft` (schema: `draftJsonSchema()`); its problems go back to the agent.
@@ -33,7 +34,8 @@ export { readSource, type ReadOptions } from './read';
 export { findOutside, findRepoRoot } from './read/outside';
 export { draftFromPipeline } from './read/pipeline';
 export { REGENERATED, REPLACED, NOT_IMPORTED } from './read/keep';
-export { projectMcpEntries, type SourceMcpEntry } from './mcp-entries';
+export { mcpEntry, projectMcpEntries, projectMcpValues, type McpEntryValues, type SourceMcpEntry } from './mcp-entries';
+export { keyName } from './names';
 export { pathMap, rewritePaths, type PathMap } from './paths';
 export { Draft, DraftAgent, checkDraft, draftJsonSchema, toManifest, type DraftCheck } from './draft';
 export { importPrompt, listSource, readSourceFile, type PromptOptions, type SourceRead } from './prompt';
@@ -41,7 +43,7 @@ export { buildPipeline, launchProblems, regenerateNativeFiles, setPipelineName, 
 export { buildReview, keptPath, type ReviewInput } from './review';
 export { finishImport, type FinishResult } from './finish';
 export { planMerge, mergeSummary, type FileMap, type MergeAction, type MergeStep } from './merge';
-export { fileHashes, treeHash, listFiles } from './files';
+export { fileHashes, treeHash, listFiles, parseJson } from './files';
 export type * from './summary';
 
 /**

@@ -4,7 +4,7 @@ import { BRIDGE_NAME } from '../bridge';
 import type { HandlerGroup } from '../handlers';
 import type { Keychain } from '../keychain';
 import type { SettingsStore } from '../settings';
-import { testMcpServer } from './mcp-test';
+import { placeholderKeys, testMcpServer } from './mcp-test';
 import { searchRegistry } from './registry';
 
 /** A pipeline that links a shared server, and the needs it meets there. */
@@ -28,13 +28,27 @@ export interface McpDeps {
   authHeader?: (serverId: string) => Promise<string | null>;
 }
 
-/** MCP servers: the stored list, the registry browser, and a one-off test run. */
+/**
+ * True when an HTTP URL offers Dashagent's sign-in. A URL that carries a key (a `{{key:NAME}}` placeholder) or isn't
+ * http(s) is never probed.
+ */
+export async function offersSignIn(url: string, detectSignIn?: (url: string) => Promise<boolean>): Promise<boolean> {
+  if (!detectSignIn || placeholderKeys(url).length > 0 || !/^https?:\/\//i.test(url)) return false;
+  try {
+    new URL(url);
+  } catch {
+    return false;
+  }
+  return detectSignIn(url).catch(() => false);
+}
+
+/** MCP servers: the stored list, the registry browser, a one-off test run, and the sign-in probe. */
 export function createMcp(
   settings: SettingsStore,
   keychain: Keychain,
   now: () => number = Date.now,
   { uses, unlink, signedIn, emit, detectSignIn, forget, authHeader }: McpDeps = {},
-): HandlerGroup<'mcp.list' | 'mcp.search' | 'mcp.add' | 'mcp.remove' | 'mcp.test'> {
+): HandlerGroup<'mcp.list' | 'mcp.search' | 'mcp.add' | 'mcp.remove' | 'mcp.test' | 'mcp.probe'> {
   /** The stored servers, each with its sign-in state and the pipelines that link it (never saved). */
   async function list(): Promise<McpServer[]> {
     const used = (await uses?.().catch(() => null)) ?? new Map<string, McpUse[]>();
@@ -57,7 +71,7 @@ export function createMcp(
       // The app's own tools reach agents as the `dashagent` server; another server with that name would pass as them.
       if (name.toLowerCase() === BRIDGE_NAME) throw new Error(`"${BRIDGE_NAME}" is reserved for the app's own tools.`);
       // An HTTP server that asks for a sign-in is marked `oauth`, so onboarding offers Sign in.
-      const asks = !auth && transport.type === 'http' && detectSignIn ? await detectSignIn(transport.url).catch(() => false) : false;
+      const asks = !auth && transport.type === 'http' ? await offersSignIn(transport.url, detectSignIn) : false;
       const kind = auth ?? (asks ? 'oauth' : undefined);
       const server: McpServer = { id: randomUUID(), name, title, registryName, transport, addedAt: now(), ...(kind ? { auth: kind } : {}) };
       await settings.update((current) => {
@@ -88,7 +102,7 @@ export function createMcp(
           : server;
       const result = await testMcpServer(tested, keychain);
       // A failed test of an HTTP server may only mean it wants a sign-in: say so, and remember it as `oauth`.
-      if (!result.ok && server.transport.type === 'http' && detectSignIn && (await detectSignIn(server.transport.url).catch(() => false))) {
+      if (!result.ok && server.transport.type === 'http' && (await offersSignIn(server.transport.url, detectSignIn))) {
         if (server.auth !== 'oauth') {
           await settings.update((current) => ({ ...current, mcpServers: current.mcpServers.map((item) => (item.id === id ? { ...item, auth: 'oauth' as const } : item)) }));
         }
@@ -98,5 +112,6 @@ export function createMcp(
       changed();
       return result;
     },
+    'mcp.probe': async ({ url }) => ({ signIn: await offersSignIn(url, detectSignIn) }),
   };
 }
