@@ -171,7 +171,7 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
     if (WINDOWS_RESERVED.test(id)) problems.push(`steps.${index}: Windows reserves "${id}"; give the step another id.`);
     stepIds.add(id.toLowerCase());
     // A run checks each output by its exact path, so one with a placeholder (issues/<date>/x.md) would always be missing.
-    const placeholders = (step.outputs ?? []).filter((output) => /[<>{}*?[]]/.test(output));
+    const placeholders = (step.outputs ?? []).filter((output) => /[<>{}*?[\]]/.test(output));
     if (placeholders.length > 0) {
       step.outputs = (step.outputs ?? []).filter((output) => !placeholders.includes(output));
       warnings.push(`The step "${id}" doesn't list ${placeholders.join(', ')} as an output: it changes from run to run, and a run checks outputs by their exact path.`);
