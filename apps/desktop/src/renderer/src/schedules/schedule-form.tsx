@@ -131,6 +131,7 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
   const [title, setTitle] = useState<string | null>(editing?.title ?? null);
   const [when, setWhen] = useState<When>(() => (editing ? fromCron(editing.cron) : defaultWhen()));
   const [skip, setSkip] = useState(editing?.preApproved ?? false);
+  const [all, setAll] = useState(editing?.approveAll ?? false);
   // A proposal starts off: switching it on here accepts it, as `setOn` does.
   const wasOn = editing ? editing.on && editing.proposal === null : true;
   const [on, setOn] = useState(wasOn);
@@ -237,10 +238,11 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
           target,
           cron,
           ...(yours && (skip !== editing.preApproved || (skip && editing.preApprovalPaused)) ? { skipApproval: skip } : {}),
+          ...(yours && all !== (editing.approveAll ?? false) ? { approveAll: all } : {}),
         });
         if (on !== wasOn) saved = await call('schedules.setOn', { scheduleId: editing.id, on });
       } else {
-        saved = await call('schedules.create', { pipelineId, title: name.trim(), target, cron, timezone: zone, on, skipApproval: skip });
+        saved = await call('schedules.create', { pipelineId, title: name.trim(), target, cron, timezone: zone, on, skipApproval: skip, ...(all ? { approveAll: true } : {}) });
       }
       onSaved?.(saved);
       onClose();
@@ -352,18 +354,34 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
 
         <div className="flex flex-col gap-4 border-t border-border pt-5">
           {yours && (
-            <ToggleRow
-              id={`${id}-skip`}
-              label="Skip approval"
-              checked={skip}
-              disabled={saving}
-              onChange={setSkip}
-              hint={
-                editing?.preApproved && editing.preApprovalPaused && skip
-                  ? 'Paused, because the workflow changed since you turned this on. Saving turns it back on for the workflow as it is now.'
-                  : 'Its publish, send, pay and delete gates go ahead without asking. Each run records them as pre-approved by you.'
-              }
-            />
+            <div className="flex flex-col gap-3">
+              <ToggleRow
+                id={`${id}-skip`}
+                label="Skip approval"
+                checked={skip}
+                disabled={saving}
+                onChange={(next) => {
+                  setSkip(next);
+                  if (!next) setAll(false);
+                }}
+                hint={
+                  editing?.preApproved && editing.preApprovalPaused && skip
+                    ? 'Paused, because the workflow changed since you turned this on. Saving turns it back on for the workflow as it is now.'
+                    : 'Its publish, send, pay and delete gates go ahead without asking. Each run records them as pre-approved by you.'
+                }
+              />
+              <ToggleRow
+                id={`${id}-all`}
+                label="Approve everything"
+                checked={all}
+                disabled={saving}
+                onChange={(next) => {
+                  setAll(next);
+                  if (next) setSkip(true);
+                }}
+                hint="Gates, the agents’ permission prompts and script prompts all go ahead without asking you."
+              />
+            </div>
           )}
           {!yours && (
             <p className="text-caption text-fg-tertiary">Proposed by {editing?.createdBy === 'agent' ? 'an agent' : 'the dashboard'}, so its gates always wait for your approval.</p>

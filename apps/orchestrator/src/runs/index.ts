@@ -69,14 +69,16 @@ export const SKIP_ONLY_YOU = 'Only you can skip approval, from the app or in you
 /**
  * Whether a run starts pre-approved (decision 1, after M5b): only when the user asks for it themselves, from the app's
  * own UI or a chat turn they typed. A dashboard, a chat turn a dashboard's message started, or anything else is refused.
+ * "Approve everything" (`approveAll`) implies skipping approval, under the same rule, and adds `all`.
  */
-export function preApprovalOf(skipApproval: boolean | undefined, origin: CallOrigin = HOST_ORIGIN): RunRecord['preApproved'] {
-  if (!skipApproval) return undefined;
+export function preApprovalOf(skipApproval: boolean | undefined, origin: CallOrigin = HOST_ORIGIN, approveAll?: boolean): RunRecord['preApproved'] {
+  if (!skipApproval && !approveAll) return undefined;
+  const all = approveAll ? { all: true } : {};
   // M6: the scheduler passes a schedule's pre-approval, naming the schedule, only when you set it and its target is
   // unchanged. A schedule a dashboard or an agent made (`fromDashboard`) never carries one.
-  if (origin.by === 'schedule' && !origin.fromDashboard && origin.scheduleId) return { by: 'schedule' };
+  if (origin.by === 'schedule' && !origin.fromDashboard && origin.scheduleId) return { by: 'schedule', ...all };
   if (!usersOwn(origin)) throw new Error(SKIP_ONLY_YOU);
-  return { by: origin.by === 'chat' ? 'chat' : 'host' };
+  return { by: origin.by === 'chat' ? 'chat' : 'host', ...all };
 }
 
 /** The app's own UI, or a chat turn the user typed: the only callers that act on the user's own word. */
@@ -239,10 +241,10 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
 
   /** Runs a workflow; `default` (the top-level steps or coordinator) when none is named, exactly as before M5b. */
   async function start(
-    params: { pipelineId: string; inputs: InputValues; workflow?: string; record?: RecordLink; skipApproval?: boolean },
+    params: { pipelineId: string; inputs: InputValues; workflow?: string; record?: RecordLink; skipApproval?: boolean; approveAll?: boolean },
     origin?: CallOrigin,
   ): Promise<RunInfo> {
-    const preApproved = preApprovalOf(params.skipApproval, origin);
+    const preApproved = preApprovalOf(params.skipApproval, origin, params.approveAll);
     const item = entry(params.pipelineId);
     const pipeline = await loadRunnable(item);
     const workflowId = params.workflow ?? DEFAULT_WORKFLOW;
@@ -304,10 +306,11 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       maxTurns?: number;
       record?: RecordLink;
       skipApproval?: boolean;
+      approveAll?: boolean;
     },
     origin?: CallOrigin,
   ): Promise<RunInfo> {
-    const preApproved = preApprovalOf(params.skipApproval, origin);
+    const preApproved = preApprovalOf(params.skipApproval, origin, params.approveAll);
     const item = entry(params.pipelineId);
     const pipeline = await loadRunnable(item);
     const link = checkLink(pipeline, params.record);

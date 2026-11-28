@@ -5,7 +5,7 @@ import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@das
 import { loadPipeline } from '@dashagent/pipeline';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { dashboardSdk, type AgentEvent, type AgentId, type PipelineDetail, type RecordHistoryEntry, type RunInfo, type SafetyState } from '@dashagent/types';
+import { dashboardSdk, type AgentEvent, type AgentId, type PipelineDetail, type RecordHistoryEntry, type RequestAnswer, type RunInfo, type SafetyState } from '@dashagent/types';
 import { exec } from 'dugite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Keychain } from '../keychain';
@@ -16,6 +16,7 @@ import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
 import { APPROVE_IN_APP, SKIP_ONLY_YOU } from '.';
 import { TURN_LIMIT } from './orchestrator';
+import { readRuns } from './files';
 import { SCRIPT_CHANGED } from './script-call';
 import { AGENT_CHANGED, NATIVE_SUBAGENT_FAILURE } from './step';
 
@@ -44,6 +45,10 @@ interface Script {
   tools?: Record<string, string[]>;
   /** Files a session writes first, by its name, each reported as a finished edit tool (its title the path, as Claude Code's). */
   edits?: Record<string, string[]>;
+  /** Permission or question requests a session makes first, by its name, each waiting for its answer. */
+  asks?: Record<string, Array<Extract<AgentEvent, { type: 'permission' | 'question' }>>>;
+  /** The answers those requests got, in order. */
+  answers?: Array<{ name: string; answer: RequestAnswer }>;
 }
 
 async function bridgeClient(launch: McpLaunch): Promise<{ call: Call; close: () => Promise<void> }> {
@@ -88,6 +93,7 @@ function fakeAdapter(script: Script, id: AgentId = 'claude'): AgentAdapter {
       const emit = (event: AgentEvent) => listeners.forEach((listener) => listener(event));
       let endTurn: (() => void) | null = null;
       let closed = false;
+      const waiting = new Map<string, (answer: RequestAnswer) => void>();
       const finish = (status: 'completed' | 'interrupted') => {
         emit({ type: 'turnEnd', status, error: null });
         endTurn?.();
@@ -110,6 +116,11 @@ function fakeAdapter(script: Script, id: AgentId = 'claude'): AgentAdapter {
             endTurn = resolve;
             if (script.hang?.has(name)) return;
             void (async () => {
+              for (const ask of script.asks?.[name] ?? []) {
+                const reply = new Promise<RequestAnswer>((done) => waiting.set(ask.requestId, done));
+                emit(ask);
+                script.answers?.push({ name, answer: await reply });
+              }
               for (const tool of script.tools?.[name] ?? []) emit({ type: 'tool', id: tool, name: tool, kind: 'other', title: tool, status: 'running' });
               for (const path of script.edits?.[name] ?? []) {
                 const file = join(options.cwd, path);
@@ -144,7 +155,10 @@ function fakeAdapter(script: Script, id: AgentId = 'claude'): AgentAdapter {
             })();
           });
         },
-        answer: async () => {},
+        answer: async (requestId, answer) => {
+          waiting.get(requestId)?.(answer);
+          waiting.delete(requestId);
+        },
         setMode: async () => {},
         interrupt: async () => {
           if (endTurn) finish('interrupted');
@@ -524,6 +538,70 @@ describe('skipping approval (the user’s own choice, decision 1 after M5b)', ()
     const waiting = await until(run.id, pending('publish'), 'the publish gate');
     expect(waiting.gates).toMatchObject([{ stepId: 'agent:publisher', state: 'pending' }]);
     await call('runs.stop', { runId: run.id });
+    await service.closeAll();
+  }, 60_000);
+});
+
+describe('Approve everything (Connect round 2: the user’s own choice, with skip approval)', () => {
+  const research = (id: string) => ({ pipelineId: id, title: 'Research', prompt: 'Find topics.', agents: ['writer'], approveAll: true });
+
+  it('answers the agent’s permission card and the script card with no click, records both, and finishes', async () => {
+    const replies: unknown[] = [];
+    const script: Script = {
+      sessions: [],
+      answers: [],
+      orchestrator: async (call) => void (await call('message_agent', { agent: 'writer', message: 'Research.' })),
+      asks: {
+        writer: [{ type: 'permission', requestId: 'p1', toolName: 'tinyfish.search', kind: 'other', title: 'tinyfish: search', detail: `{"q":"tea","key":"${VALUES.TEST_OTHER}"}`, paths: [] }],
+      },
+      // Manual mode (the default): a script asks first.
+      subagent: async (_name, call) => void replies.push(await call('run_script', { script: 'scripts/others.mjs' })),
+    };
+    const { service, until, pipeline } = await open(script);
+    const run = await service.call('runs.task', research(pipeline.id), { by: 'host' });
+    expect(run.preApproved).toEqual({ by: 'host', all: true });
+    const done = await until(run.id, (item) => item.status === 'completed', 'completed');
+    expect(script.answers).toEqual([{ name: 'writer', answer: { type: 'permission', decision: 'allow' } }]);
+    expect(replies).toMatchObject([{ status: 'ok' }]);
+    expect(done.actions).toMatchObject([
+      { gateId: expect.stringMatching(/^allow:/), target: 'tool:tinyfish.search', kind: 'approval', approvedBy: 'preapproved', label: expect.stringMatching(/^tinyfish: search · \{"q":"tea"/) },
+      { gateId: expect.stringMatching(/^allow:/), target: 'script:scripts/others.mjs', kind: 'approval', approvedBy: 'preapproved', label: 'Run scripts/others.mjs' },
+    ]);
+    // What it allowed is kept without the key's value, and `all` survives a read back from disk (a restart).
+    expect(JSON.stringify(done.actions)).not.toContain(VALUES.TEST_OTHER);
+    expect(readRuns(join(base, 'data'), pipeline.id).find((record) => record.id === run.id)?.preApproved).toEqual({ by: 'host', all: true });
+    await service.closeAll();
+  }, 60_000);
+
+  it('still leaves a question for the user', async () => {
+    const question = { question: 'Which topic?', header: null, options: [{ label: 'Tea', description: null }], multiSelect: false };
+    const script: Script = {
+      sessions: [],
+      answers: [],
+      orchestrator: async (call) => void (await call('message_agent', { agent: 'writer', message: 'Research.' })),
+      asks: { writer: [{ type: 'question', requestId: 'q1', questions: [question] }] },
+    };
+    const { service, call, until, pipeline } = await open(script);
+    const run = await call<RunInfo>('runs.task', research(pipeline.id));
+    const asking = await until(run.id, (item) => item.requests.length > 0, 'the question');
+    expect(asking.requests).toMatchObject([{ type: 'question', questions: [{ question: 'Which topic?' }] }]);
+    await call('runs.answer', { runId: run.id, requestId: asking.requests[0]!.requestId, answer: { type: 'question', answers: { 'Which topic?': 'Tea' } } });
+    const done = await until(run.id, (item) => item.status === 'completed', 'completed');
+    expect(script.answers).toEqual([{ name: 'writer', answer: { type: 'question', answers: { 'Which topic?': 'Tea' } } }]);
+    expect(done.actions ?? []).toEqual([]);
+    await service.closeAll();
+  }, 60_000);
+
+  it('is refused from a dashboard, a turn a dashboard’s message started, or anything but the user', async () => {
+    const script: Script = { sessions: [] };
+    const { service, call, pipeline } = await open(script);
+    for (const origin of [{ by: 'dashboard' as const }, { by: 'chat' as const, fromDashboard: true }, { by: 'schedule' as const }]) {
+      await expect(service.call('runs.task', research(pipeline.id), origin)).rejects.toThrow(SKIP_ONLY_YOU);
+      await expect(service.call('runs.start', { pipelineId: pipeline.id, inputs: {}, workflow: 'release', approveAll: true }, origin)).rejects.toThrow(SKIP_ONLY_YOU);
+    }
+    expect(dashboardSdk['runs.task'].params.parse({ title: 'Probe', prompt: 'Go.', approveAll: true })).not.toHaveProperty('approveAll');
+    expect(dashboardSdk['runs.start'].params.parse({ inputs: {}, approveAll: true })).not.toHaveProperty('approveAll');
+    expect(await call<RunInfo[]>('runs.list', { pipelineId: pipeline.id })).toEqual([]);
     await service.closeAll();
   }, 60_000);
 });

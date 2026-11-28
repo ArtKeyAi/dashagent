@@ -29,7 +29,7 @@ import { readSetup, type SetupFile } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import type { StepOutcome } from './coordinator';
 import { removeResult, saveResult } from './files';
-import { cleared, noteAction, passGate, type GatePass } from './gates';
+import { approvesAll, cleared, noteAction, noteAllowed, passGate, type GatePass } from './gates';
 import { afterLimit, holdIfLimited } from './hold';
 import { dashboardStarted, detectionOf, type Live, type RunKit } from './kit';
 import { noteEdits, otherRunsOf } from './others';
@@ -406,9 +406,18 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
         break;
       case 'permission': {
         const { requestId, toolName, kind: toolKind, title, detail, paths } = event;
+        if (approvesAll(record)) {
+          // "Approve everything": answered Allow at once, as the bridge tools are, and kept in the run's actions. No card.
+          session.answer(requestId, { type: 'permission', decision: 'allow' }).catch(() => {
+            // The request was withdrawn (the turn ended or was stopped): nothing to answer.
+          });
+          noteAllowed(kit, record, { requestId: ownId(), target: `tool:${toolName}`, title, detail }, secrets);
+          break;
+        }
         track({ type: 'permission', requestId: ownId(), stepId, toolName, kind: toolKind, title, detail, paths }, requestId);
         break;
       }
+      // A question always waits for the user, even with "Approve everything": its answer is the user's own words.
       case 'question':
         track({ type: 'question', requestId: ownId(), stepId, questions: event.questions }, event.requestId);
         break;

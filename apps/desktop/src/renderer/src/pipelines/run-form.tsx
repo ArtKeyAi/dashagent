@@ -22,6 +22,7 @@ const PRICES_SHOWN = 3;
  * Run stays available but turns secondary, so a waiting gate's Approve is the one primary, and its tooltip says that
  * overlapping runs can't be undone. R only starts a run when none is going, so a stray key never overlaps one.
  * "Skip approvals for this run" (off by default, and off again after each start) approves the run's gates as they come.
+ * "Approve everything" turns it on too, and also answers the agents' permission prompts and script prompts.
  */
 export function RunForm({
   pipeline,
@@ -62,7 +63,9 @@ export function RunForm({
   const [showErrors, setShowErrors] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [skip, setSkip] = useState(false);
+  const [all, setAll] = useState(false);
   const skipId = useId();
+  const allId = useId();
   const [scheduling, setScheduling] = useState<{ draft: ScheduleDraft; instant: boolean } | null>(null);
   // After a workflow switch by pointer, its inputs fade in; from the keyboard they swap at once. Nothing fades on mount.
   const [swap, setSwap] = useState<'none' | 'fade' | 'instant'>('none');
@@ -103,9 +106,11 @@ export function RunForm({
         inputs: toValues(fields, draft),
         ...(named ? { workflow: workflow.id } : {}),
         ...(skip ? { skipApproval: true } : {}),
+        ...(all ? { approveAll: true } : {}),
       });
       setShowErrors(false);
       setSkip(false);
+      setAll(false);
       onExpanded(false);
       onStarted(run, fromKeyboard);
     } catch (cause) {
@@ -211,16 +216,49 @@ export function RunForm({
         </div>
       )}
 
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <label htmlFor={skipId} className="text-label text-fg">
-            Skip approvals for this run
-          </label>
-          <p id={`${skipId}-hint`} className="text-caption text-fg-tertiary">
-            Gated actions, such as publishing and sending, go ahead without asking you.
-          </p>
+      <div className="flex flex-col gap-3">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <label htmlFor={skipId} className="text-label text-fg">
+              Skip approvals for this run
+            </label>
+            <p id={`${skipId}-hint`} className="text-caption text-fg-tertiary">
+              Gated actions, such as publishing and sending, go ahead without asking you.
+            </p>
+          </div>
+          <Switch
+            id={skipId}
+            aria-describedby={`${skipId}-hint`}
+            className="mt-0.5"
+            checked={skip}
+            disabled={starting}
+            onCheckedChange={(next) => {
+              setSkip(next);
+              if (!next) setAll(false);
+            }}
+          />
         </div>
-        <Switch id={skipId} aria-describedby={`${skipId}-hint`} className="mt-0.5" checked={skip} disabled={starting} onCheckedChange={setSkip} />
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <label htmlFor={allId} className="text-label text-fg">
+              Approve everything
+            </label>
+            <p id={`${allId}-hint`} className="text-caption text-fg-tertiary">
+              Gates, the agents’ permission prompts and script prompts all go ahead without asking you.
+            </p>
+          </div>
+          <Switch
+            id={allId}
+            aria-describedby={`${allId}-hint`}
+            className="mt-0.5"
+            checked={all}
+            disabled={starting}
+            onCheckedChange={(next) => {
+              setAll(next);
+              if (next) setSkip(true);
+            }}
+          />
+        </div>
       </div>
 
       {/* The estimate takes the panel's width; Schedule… and Run sit under it, Run last (M6). */}

@@ -111,7 +111,10 @@ export function Chips({ names }: { names: string[] }) {
   );
 }
 
-/** The gated subagents and scripts that ran, with who approved each: what the undo can't take back. */
+/**
+ * The gated subagents and scripts that ran, with who approved each: what the undo can't take back. A run started with
+ * "Approve everything" also lists each permission or script prompt it answered (their ids start with `allow:`).
+ */
 export function GatedActions({ actions, now, compact }: { actions: GatedAction[]; now: number; compact: boolean }) {
   const [all, setAll] = useState(false);
   if (actions.length === 0) return null;
@@ -121,21 +124,25 @@ export function GatedActions({ actions, now, compact }: { actions: GatedAction[]
     <section aria-label="Gated actions that ran" className={compact ? 'mt-3' : 'mt-5'}>
       <h3 className="text-label text-fg">Gated actions that ran</h3>
       <ul className="mt-1.5 flex flex-col gap-1.5">
-        {shown.map((action, index) => (
-          <li key={`${action.gateId}-${index}`} className="flex min-w-0 items-start gap-1.5">
-            <Check className="mt-0.5 size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
-            <span className="min-w-0 text-caption [overflow-wrap:anywhere]">
-              <span className="text-fg">
-                {gateKindLabel(action.kind)}
-                {action.label ? `: ${action.label}` : ''}
+        {shown.map((action, index) => {
+          const allowed = action.gateId.startsWith('allow:');
+          return (
+            <li key={`${action.gateId}-${index}`} className="flex min-w-0 items-start gap-1.5">
+              <Check className="mt-0.5 size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
+              <span className="min-w-0 text-caption [overflow-wrap:anywhere]">
+                <span className="text-fg">
+                  {allowed ? 'Allowed' : gateKindLabel(action.kind)}
+                  {action.label ? `: ${action.label}` : ''}
+                </span>
+                <span className="text-fg-tertiary">
+                  {' · '}
+                  {actionTarget(action.target)} · {allowed ? 'approved everything, by you' : approvedByLabel(action.approvedBy)} ·{' '}
+                  {formatAgo(Math.min(action.at, now), now)}
+                </span>
               </span>
-              <span className="text-fg-tertiary">
-                {' · '}
-                {actionTarget(action.target)} · {approvedByLabel(action.approvedBy)} · {formatAgo(Math.min(action.at, now), now)}
-              </span>
-            </span>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
       {folded && (
         <button type="button" onClick={() => setAll(true)} className="mt-1.5 text-caption text-fg underline underline-offset-2">

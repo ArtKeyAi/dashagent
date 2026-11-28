@@ -28,6 +28,8 @@ interface Script {
   reading?: () => UsageLimits | null;
   /** Steps whose next turn fails with the usage limit, and the reset it gives. */
   limitOnce?: Map<string, number | null>;
+  /** Steps whose turn first asks to use an MCP tool, and waits for the answer. */
+  ask?: Set<string>;
 }
 
 const stepName = (text: string) => /(?:step \d+ of \d+, |the step )"([^"]+)"/.exec(text)?.[1] ?? 'task';
@@ -45,6 +47,7 @@ function fakeAdapter(script: Script): AgentAdapter {
     async start(_detection, options): Promise<AgentSession> {
       const listeners = new Set<(event: AgentEvent) => void>();
       const emit = (event: AgentEvent) => listeners.forEach((listener) => listener(event));
+      let answered: (() => void) | null = null;
       return {
         agentId: 'claude',
         sessionId: null,
@@ -62,10 +65,15 @@ function fakeAdapter(script: Script): AgentAdapter {
             emit({ type: 'turnEnd', status: 'failed', error: usageLimitError("You've hit your limit.", resetsAt) });
             return;
           }
+          if (script.ask?.has(name)) {
+            const reply = new Promise<void>((done) => (answered = done));
+            emit({ type: 'permission', requestId: 'p1', toolName: 'blog.post', kind: 'other', title: 'blog: post', detail: null, paths: [] });
+            await reply;
+          }
           emit({ type: 'text', delta: `${name} did it.\nRESULT: ok - ${name} done` });
           emit({ type: 'turnEnd', status: 'completed', error: null });
         },
-        answer: async () => {},
+        answer: async () => answered?.(),
         setMode: async () => {},
         interrupt: async () => {},
         close: async () => emit({ type: 'exit', code: 0 }),
@@ -246,6 +254,28 @@ describe('schedules', () => {
     // Switching Skip approval on again pins the new target.
     expect(await call<Schedule>('schedules.update', { scheduleId: schedule.id, skipApproval: true })).toMatchObject({ preApproved: true, preApprovalPaused: false });
     await call('runs.stop', { runId: second.id });
+    await service.closeAll();
+  }, 60_000);
+
+  it('start an Approve everything schedule’s runs with it: gates and the agents’ cards go ahead with no click', async () => {
+    const script: Script = { sessions: [], ask: new Set(['writer', 'publisher']) };
+    const served = await open(script);
+    const { call, pipeline, service } = served;
+    await expect(service.call('schedules.create', release(pipeline.id, { approveAll: true }), DASHBOARD)).rejects.toThrow(SKIP_ONLY_YOU);
+    const schedule = await call<Schedule>('schedules.create', release(pipeline.id, { approveAll: true }));
+    expect(schedule).toMatchObject({ preApproved: true, approveAll: true, preApprovalPaused: false });
+
+    const run = await fired(served, schedule);
+    const done = await until(() => runOf(served, run.id), (item) => item.status === 'completed', 'completed');
+    expect(done.preApproved).toEqual({ by: 'schedule', all: true });
+    expect(done.gates).toMatchObject([{ stepId: 'publisher', state: 'approved', decidedBy: 'preapproved' }]);
+    expect(done.actions?.filter((action) => action.gateId.startsWith('allow:')).map((action) => [action.target, action.approvedBy])).toEqual([
+      ['tool:blog.post', 'preapproved'],
+      ['tool:blog.post', 'preapproved'],
+    ]);
+
+    // A dashboard's pause is its edit: it ends the pre-approval, Approve everything with it.
+    expect(await service.call('schedules.setOn', { scheduleId: schedule.id, on: false }, DASHBOARD)).toMatchObject({ preApproved: false, approveAll: false });
     await service.closeAll();
   }, 60_000);
 

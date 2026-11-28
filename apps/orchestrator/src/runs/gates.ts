@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { gateHolds, type GateRecord, type RunRecord } from '@dashagent/pipeline';
 import type { GateSpec, RequestAnswer, RunRequest } from '@dashagent/types';
+import { scrub, type Secrets } from '../dashboards/secrets';
 import { missingText, requirementsFor } from '../pipelines/requirements';
 import type { GateDecision } from './coordinator';
 import { dashboardStarted, type Live, type RunKit } from './kit';
@@ -84,6 +85,31 @@ export function preApprove(kit: RunKit, record: RunRecord, gate: GateRecord): bo
   if (!record.preApproved || gate.state !== 'pending') return false;
   Object.assign(gate, { state: 'approved', decidedAt: kit.now(), byDashboard: false, decidedBy: 'preapproved' });
   return true;
+}
+
+/**
+ * "Approve everything" (Connect round 2): in a run the user started with it, the agents' own permission cards and the
+ * script cards are answered Allow by code as they come, each kept in the run's actions so History shows it. Only the
+ * user's own start sets `all` (`preApprovalOf`), and a resume by anything else drops it with the rest of the skip.
+ * Questions are never answered for the user: they ask for the user's own words, so they still wait.
+ */
+export const approvesAll = (record: RunRecord): boolean => record.preApproved?.all === true;
+
+/** An auto-answered card's id in the run's actions, so History can tell it from a gated subagent or script. */
+export const ALLOWED_PREFIX = 'allow:';
+const ALLOWED_DETAIL_MAX = 160;
+
+/**
+ * Keeps an auto-answered card in the run's actions: what it allowed (`target`, the tool or script, and a short detail),
+ * scrubbed of stored key values before it is cut, so a cut key can't slip past the scrub.
+ */
+export function noteAllowed(kit: RunKit, record: RunRecord, card: { requestId: string; target: string; title: string; detail: string | null }, secrets: Secrets): void {
+  const parts = [card.title, card.detail ?? ''].map((part) => part.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const text = scrub([...new Set(parts)].join(' · '), secrets);
+  const label = text.length > ALLOWED_DETAIL_MAX ? `${text.slice(0, ALLOWED_DETAIL_MAX - 1)}…` : text;
+  const action = { gateId: `${ALLOWED_PREFIX}${card.requestId}`, target: card.target, kind: 'approval' as const, label: label || null, approvedBy: 'preapproved' as const, at: kit.now() };
+  record.actions = [...(record.actions ?? []), action];
+  kit.changed(record);
 }
 
 /** The next per-call gate id of a script: one more than the highest so far, so a rejected-and-dropped one is never reused. */

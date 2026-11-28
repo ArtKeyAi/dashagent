@@ -185,6 +185,7 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
       timezone?: string;
       on?: boolean;
       skipApproval?: boolean;
+      approveAll?: boolean;
     }) => {
       await sleep(400);
       checkCron(params.cron);
@@ -198,7 +199,8 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
         cron: params.cron.trim(),
         timezone: params.timezone ?? zone,
         on: params.on ?? true,
-        preApproved: params.skipApproval === true,
+        preApproved: params.skipApproval === true || params.approveAll === true,
+        ...(params.approveAll ? { approveAll: true } : {}),
         preApprovalPaused: false,
         createdBy: 'you',
         proposal: null,
@@ -220,12 +222,13 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
       cron?: string;
       timezone?: string;
       skipApproval?: boolean;
+      approveAll?: boolean;
     }) => {
       await sleep(350);
       const current = find(params.scheduleId);
       if (params.cron !== undefined) checkCron(params.cron);
       if (params.target) await checkTarget(current.pipelineId, params.target);
-      if (params.skipApproval && current.createdBy !== 'you') {
+      if ((params.skipApproval || params.approveAll) && current.createdBy !== 'you') {
         throw new Error('Only schedules you made can skip approval. A proposed schedule’s gates always wait for you.');
       }
       return update(params.scheduleId, {
@@ -234,6 +237,9 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
         ...(params.cron !== undefined ? { cron: params.cron.trim() } : {}),
         ...(params.timezone ? { timezone: params.timezone } : {}),
         ...(params.skipApproval !== undefined ? { preApproved: params.skipApproval, preApprovalPaused: false } : {}),
+        ...(params.approveAll !== undefined ? { approveAll: params.approveAll && params.skipApproval !== false } : {}),
+        ...(params.approveAll && params.skipApproval !== false ? { preApproved: true, preApprovalPaused: false } : {}),
+        ...(params.skipApproval === false ? { approveAll: false } : {}),
       });
     },
     'schedules.setOn': async ({ scheduleId, on }: { scheduleId: string; on: boolean }) => {

@@ -23,7 +23,7 @@ import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import type { StepOutcome } from './coordinator';
 import { oneStepVersion, removeResult, runDir, saveResult } from './files';
-import { askCard, cleared, nextScriptGateId, noteAction, passGate } from './gates';
+import { approvesAll, askCard, cleared, nextScriptGateId, noteAction, noteAllowed, passGate } from './gates';
 import { declaredKeyValues } from './keys';
 import { trackCall, type Live, type RunKit } from './kit';
 import { otherRunsOf } from './others';
@@ -123,17 +123,15 @@ export async function callScript(
   const secrets = await kit.secrets.forPipeline(record.pipelineId);
   const command = scrub([resolved.path, ...args].join(' '), secrets);
   if (pass !== 'approved' && record.mode !== 'auto') {
-    const answer = await askCard(kit, record, state, {
-      type: 'permission',
-      stepId,
-      toolName: 'script',
-      kind: 'execute',
-      title: `Run ${command}`.slice(0, 300),
-      detail: resolved.declared?.title ?? null,
-      paths: [resolved.path],
-    });
-    if (answer === 'stopped') return stopped;
-    if (answer.type !== 'permission' || answer.decision !== 'allow') return { status: 'declined', summary: null, error: `You declined to run ${resolved.path}.` };
+    const card = { title: `Run ${command}`.slice(0, 300), detail: resolved.declared?.title ?? null };
+    if (approvesAll(record)) {
+      // "Approve everything": the card is answered Allow by code and kept in the run's actions.
+      noteAllowed(kit, record, { requestId: `${stepId}:${randomUUID().slice(0, 8)}`, target, ...card }, secrets);
+    } else {
+      const answer = await askCard(kit, record, state, { type: 'permission', stepId, toolName: 'script', kind: 'execute', ...card, paths: [resolved.path] });
+      if (answer === 'stopped') return stopped;
+      if (answer.type !== 'permission' || answer.decision !== 'allow') return { status: 'declined', summary: null, error: `You declined to run ${resolved.path}.` };
+    }
   }
 
   // The files may have changed during the waits: read them again right before the script runs.

@@ -139,7 +139,13 @@ export const RunRecord = z.object({
    * The user skipped approval for this run when they started it, or (M6) when they pre-approved the schedule that
    * started it: every gate is approved as it comes.
    */
-  preApproved: z.object({ by: z.enum(['host', 'chat', 'schedule']) }).optional(),
+  preApproved: z
+    .object({
+      by: z.enum(['host', 'chat', 'schedule']),
+      /** "Approve everything": the agents' permission cards and script cards are answered Allow too, not just gates. */
+      all: z.boolean().optional(),
+    })
+    .optional(),
   // M6, all optional so older records read unchanged.
   /** The schedule that started the run. */
   scheduleId: ShortId.nullable().optional(),

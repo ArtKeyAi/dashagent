@@ -105,9 +105,10 @@ export function GateCard({
 
 /**
  * A gate already answered, folded to one line under its step: approved or rejected (and whether by the dashboard), its
- * kind and label, price, when, and the comment. `target` names what it held when no step row does.
+ * kind and label, price, when, and the comment. `target` names what it held when no step row does. `all`: the run was
+ * started with "Approve everything".
  */
-export function DecidedGate({ gate, now, target }: { gate: GateState; now: number; target?: string }) {
+export function DecidedGate({ gate, now, target, all = false }: { gate: GateState; now: number; target?: string; all?: boolean }) {
   const approved = gate.state === 'approved';
   const Icon = approved ? Check : Ban;
   const what = [gate.spec.kind === 'approval' ? null : gateKindLabel(gate.spec.kind), gate.spec.label ?? target].filter(Boolean).join(': ');
@@ -116,7 +117,7 @@ export function DecidedGate({ gate, now, target }: { gate: GateState; now: numbe
       <Icon className="mt-px size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
       <span className="min-w-0 [overflow-wrap:anywhere]">
         <span className="text-fg">
-          {approved ? (gate.decidedBy === 'preapproved' ? 'Pre-approved by you' : 'Approved') : 'Rejected'}
+          {approved ? (gate.decidedBy === 'preapproved' ? (all ? 'Approved everything, by you' : 'Pre-approved by you') : 'Approved') : 'Rejected'}
           {gate.byDashboard && ' by the dashboard'}
         </span>
         {what && ` · ${what}`}

@@ -175,7 +175,7 @@ function RunView({
             <p className="mt-0.5 text-caption text-fg-tertiary">
               {ranOn.join(', ')} · {modeLabel(run.mode)} · Started {formatAgo(run.startedAt, now)}
               {starter && ` ${starter}`}
-              {run.preApproved && ' · Approvals skipped'}
+              {run.preApproved && (run.preApproved.all ? ' · Approved everything, by you' : ' · Approvals skipped')}
             </p>
           )}
           {!chat && run.record && (
@@ -302,7 +302,7 @@ function RunView({
       {orphanGates.length > 0 && (
         <div className="mt-2 flex flex-col gap-1">
           {orphanGates.map((gate) => (
-            <DecidedGate key={gate.stepId} gate={gate} now={now} target={actionTarget(gate.stepId.replace(/#\d+$/, ''))} />
+            <DecidedGate key={gate.stepId} gate={gate} now={now} target={actionTarget(gate.stepId.replace(/#\d+$/, ''))} all={run.preApproved?.all === true} />
           ))}
         </div>
       )}
@@ -406,7 +406,7 @@ function StepRow({
         {step.route && <RouteLine route={step.route} compact={compact} />}
         {decided && !compact && (
           <div className="mt-0.5">
-            <DecidedGate gate={decided} now={now} />
+            <DecidedGate gate={decided} now={now} all={run.preApproved?.all === true} />
           </div>
         )}
       </div>

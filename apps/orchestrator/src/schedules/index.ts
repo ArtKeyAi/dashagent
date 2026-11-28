@@ -32,7 +32,8 @@ import {
  * - **Who may do what:** you (the app, or a chat turn you typed) make, change, switch on, accept and pre-approve. A
  *   dashboard (or a chat turn a dashboard started) proposes, pauses any, and removes only a dashboard's proposals. An
  *   agent in a run proposes through `schedule_propose`.
- * - **Pre-approval is pinned** to the target's hash: a change pauses it until you switch it on again.
+ * - **Pre-approval is pinned** to the target's hash: a change pauses it until you switch it on again. "Approve
+ *   everything" (`approveAll`) rides on it: its runs answer the agents' permission and script cards too.
  * - **Held runs** (the usage guard, `runs/hold.ts`) are continued here at their reset, or every 15 minutes when none
  *   is known, across a restart too.
  */
@@ -237,7 +238,14 @@ export function createScheduleService(context: ServiceContext, now: () => number
       try {
         const run = await context.call(
           'runs.start',
-          { pipelineId: current.pipelineId, workflow: current.target.workflow, inputs: current.target.inputs, ...(current.target.record ? { record: current.target.record } : {}), ...(skipApproval ? { skipApproval } : {}) },
+          {
+            pipelineId: current.pipelineId,
+            workflow: current.target.workflow,
+            inputs: current.target.inputs,
+            ...(current.target.record ? { record: current.target.record } : {}),
+            // "Approve everything" rides only on a pre-approval the schedule still vouches for (its target unchanged).
+            ...(skipApproval ? { skipApproval, ...(current.approveAll ? { approveAll: true } : {}) } : {}),
+          },
           { by: 'schedule', scheduleId: current.id, fromDashboard: current.createdBy !== 'you' },
         );
         // M6b: a run that held at once names the agent it holds on (a step's routed agent), else its first agent.
@@ -391,7 +399,7 @@ export function createScheduleService(context: ServiceContext, now: () => number
     },
 
     'schedules.create': async (params, origin: CallOrigin = HOST_ORIGIN) => {
-      if (params.skipApproval && !yours(origin)) throw new Error(SKIP_ONLY_YOU);
+      if ((params.skipApproval || params.approveAll) && !yours(origin)) throw new Error(SKIP_ONLY_YOU);
       const schedule = await addSchedule(context, params, yours(origin) ? 'you' : 'dashboard', now());
       return toSchedule(schedule);
     },
@@ -399,13 +407,15 @@ export function createScheduleService(context: ServiceContext, now: () => number
     'schedules.update': async (params, origin: CallOrigin = HOST_ORIGIN) => {
       mustBeYours(origin);
       const schedule = findSchedule(dataDir, params.scheduleId);
-      if (params.skipApproval && schedule.createdBy !== 'you') throw new Error("A schedule a dashboard or an agent proposed can't skip approval.");
+      // "Approve everything" implies Skip approval, unless this same edit turns Skip approval off (which clears both).
+      const skipOn = params.skipApproval === true || (params.approveAll === true && params.skipApproval !== false);
+      if (skipOn && schedule.createdBy !== 'you') throw new Error("A schedule a dashboard or an agent proposed can't skip approval.");
       const timezone = params.timezone ?? schedule.timezone;
       const cron = params.cron?.trim() ?? schedule.cron;
       if (params.cron !== undefined || params.timezone !== undefined) checkCron(cron, timezone);
-      const pipeline = params.target || params.skipApproval ? await loadTargetPipeline(context, schedule.pipelineId) : null;
+      const pipeline = params.target || skipOn ? await loadTargetPipeline(context, schedule.pipelineId) : null;
       const target = pipeline && params.target ? checkTarget(pipeline, params.target).target : schedule.target;
-      const approvedHash = params.skipApproval && pipeline ? await targetHash(pipeline, target) : null;
+      const approvedHash = skipOn && pipeline ? await targetHash(pipeline, target) : null;
       const timing = cron !== schedule.cron || timezone !== schedule.timezone;
       if (timing) catchUps.delete(schedule.id);
       return save(schedule, (item) => ({
@@ -415,8 +425,9 @@ export function createScheduleService(context: ServiceContext, now: () => number
         cron,
         timezone,
         ...(timing ? { armedAt: now() } : {}),
-        ...(params.skipApproval === true ? { preApproved: true, preApprovalPaused: false, approvedHash } : {}),
-        ...(params.skipApproval === false ? { preApproved: false, preApprovalPaused: false, approvedHash: null } : {}),
+        ...(skipOn ? { preApproved: true, preApprovalPaused: false, approvedHash } : {}),
+        ...(params.approveAll !== undefined ? { approveAll: params.approveAll } : {}),
+        ...(params.skipApproval === false ? { preApproved: false, preApprovalPaused: false, approvedHash: null, approveAll: false } : {}),
         problem: null,
       }));
     },
@@ -433,7 +444,7 @@ export function createScheduleService(context: ServiceContext, now: () => number
       return save(schedule, (item) => ({
         ...item,
         on: false,
-        ...(yours(origin) ? {} : { preApproved: false, preApprovalPaused: false, approvedHash: null }),
+        ...(yours(origin) ? {} : { preApproved: false, preApprovalPaused: false, approvedHash: null, approveAll: false }),
       }));
     },
 

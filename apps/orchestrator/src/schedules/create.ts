@@ -46,11 +46,13 @@ export interface NewSchedule {
   timezone?: string;
   on?: boolean;
   skipApproval?: boolean;
+  /** "Approve everything" for its runs; implies `skipApproval`, and yours only. */
+  approveAll?: boolean;
 }
 
 /**
- * Saves a new schedule. Yours is on by default and may skip approval; a dashboard's or an agent's is a proposal: off,
- * pending your Turn on, never pre-approved.
+ * Saves a new schedule. Yours is on by default and may skip approval (or approve everything); a dashboard's or an
+ * agent's is a proposal: off, pending your Turn on, never pre-approved.
  */
 export async function addSchedule(context: Pick<ServiceContext, 'call' | 'emit' | 'dataDir'>, params: NewSchedule, createdBy: ScheduleCreator, now = Date.now()): Promise<StoredSchedule> {
   const yours = createdBy === 'you';
@@ -58,7 +60,7 @@ export async function addSchedule(context: Pick<ServiceContext, 'call' | 'emit' 
   checkCron(params.cron, timezone);
   const pipeline = await loadTargetPipeline(context, params.pipelineId);
   const { target, title } = checkTarget(pipeline, params.target);
-  const skip = yours && params.skipApproval === true;
+  const skip = yours && (params.skipApproval === true || params.approveAll === true);
   const taken = allScheduleIds(context.dataDir);
   const schedule: StoredSchedule = {
     id: shortId((id) => taken.has(id)),
@@ -69,6 +71,7 @@ export async function addSchedule(context: Pick<ServiceContext, 'call' | 'emit' 
     timezone,
     on: yours ? (params.on ?? true) : false,
     preApproved: skip,
+    ...(skip && params.approveAll === true ? { approveAll: true } : {}),
     preApprovalPaused: false,
     createdBy,
     proposal: yours ? null : 'pending',
