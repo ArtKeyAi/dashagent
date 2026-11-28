@@ -5,6 +5,28 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 ## Now
 
 - **Milestone:** **M6c** (context for the agents, workflows connected inside a pipeline, and advice for a KPI home) is built. Its done-check part A passed on 2026-11-28; part B, on the installed build, waits for the orchestrator's go. Plan and results: `docs/milestones/M6c.md` and `docs/milestones/m6c/donecheck.md`. **M7** comes after it.
+- **The import-gaps fix is done** (2026-11-28): real workflows import complete and connect before a run. Plan: `docs/milestones/import-gaps.md`; results: `docs/milestones/import-gaps/donecheck.md`.
+  - **Your installed Dashagent** is the import-gaps build: `927e46c` plus the fixes `e2fad48`, `c760b6a`, `dce33ad` and `76a4adc`. It doesn't carry M6c's tasks 1–3. Start it again normally; I quit it after the repair.
+  - **Your blog pipeline was updated from source** (your yes in the interview). It now has its prompts, templates, docs, old posts, the 5 helpers and the 3 skills. Step ids, gates, keys, the dashboard and your edits are kept. Undo: Settings › Source › Undo update. A backup is in `C:\Users\Yossuf\dashagent-import-test\blog-backup\`.
+  - **For you, in the blog's Setup (Connect):**
+    - DataForSEO: "Import from the source project" reads its three keys from your project's `.mcp.json` and `.env`, after a confirm;
+    - bhived: add it from the MCP Registry (`bhived-mcp`, with `BHIVED_API_KEY`);
+    - `helpers` dependencies: Install;
+    - set "aws (optional S3/R2 fallback)" to Run without it (the import agent's wording; fixed for future imports in `7ff591b`).
+  - **Not listed:** TinyFish and Exa. The import agent (Codex) treated them as fallbacks, though the prompt asks for servers named only in prose. Add them to `requirements.mcp` in the editor, or ask for a follow-up that finds them by code.
+  - **Confirm** (the plan's "Open: for the user to confirm"):
+    - values read from the source project relax M4's "never copies `.env`" for that one click;
+    - Claude Code's own MCP sign-ins can't be imported (TinyFish needs one sign-in through Dashagent);
+    - outside MCP entries become shared servers on the Environment page;
+    - gitignored files are left out at the copy.
+  - **Follow-ups:**
+    - "Include from source" is offered for a bare outside name that can't be included;
+    - two wording slips (Connect's toast calls a server a key; "agent config: regenerated" for replaced files);
+    - `runs.resume` from a run card or a dashboard doesn't open Connect on a refusal;
+    - Codex MCP cards answered through `runs.answer` didn't unblock (the app's Allow did);
+    - finding MCP needs named in prose by code (match project `.mcp.json` and Dashagent server names);
+    - the first link of a reserved need holds its owner until you confirm.
+  - **Leftovers:** test data in `C:\Users\Yossuf\dashagent-import-test\`; the build worktree `C:\Users\Yossuf\dib` (registered with git, safe to remove); OpenCode chat sessions from the chat checks.
 - **M6b is done** (2026-11-27). Results: `docs/milestones/M6b.md`, and the done-check in `docs/milestones/m6b/donecheck.md`.
   - **Where each check ran:** part A ran every item on the built app (`win-unpacked`, scratch data). Part B repeated the install-only items and a smoke of each area on the installed build B (`42edd9c`).
   - **Seen only on `win-unpacked`:** the legal import and its Create, Discard, Adjust in chat, two suggestions waiting at once, the 100% fallback, overrides at each level, and chat parity. They ran on an earlier build than `42edd9c` (the same code plus part A's fixes, which part B ran on).
@@ -1037,3 +1059,29 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
     - agent-built tables still overflow (from M6b).
   - **Your blog and sales dashboards aren't rebuilt.** To get a keyword workflow on your blog, use Describe a change, as the check did on the copy.
 - **CI is green on `62745d2`,** M6c's last code commit (run 46123670589, Linux, macOS and Windows). Installer E is built from it (174,366,742 bytes) and isn't installed. Part B waits for the orchestrator's go, after import gaps' installed check.
+- **Import gaps** (your blog import kept none of its own files):
+  - **The cause:** the build copied only an allowlist (`summary.keep`: skills, commands, `scripts/`, `bin/`). Everything else in the safe copy was dropped, with nothing on the review, and the draft couldn't ask for files.
+  - **Interview** (shared notes `import-gaps-interview.md`):
+    - keep the whole folder except `.gitignore`;
+    - copy outside files in, with the paths rewritten;
+    - take only what the pipeline uses, and never an outside `CLAUDE.md` or `AGENTS.md`;
+    - a sleek onboarding with MCP sign-in and keys, Dashagent first, then the source project;
+    - a refused run opens onboarding, and "Run without it" is allowed;
+    - repair the blog;
+    - about 50 prompts.
+  - **Built** (`86717ab` contracts, `34b5fe4` importer, `3c1f00e` runtime and check, `1733044` sign-in, `8d67130` import service, `43d35a2` UI, `fa1decd` DESIGN.md, plus wiring `7b7649a`, `f94a811` and `927e46c`):
+    - imports keep the whole folder;
+    - outside files are offered with rewritten paths;
+    - `requirements.mcp` and `requirements.files`;
+    - script credentials become keys;
+    - project MCP entries become shared servers, values never copied;
+    - Dashagent's own MCP OAuth sign-in;
+    - the requirement check at start, resume, schedules, dashboards and before a gate;
+    - Connect onboarding;
+    - "Import from Dashagent" and "Import from the source project";
+    - updates re-import when the importer changed, keeping step ids and your edits.
+  - **Checked:** every package's tests pass on a clean worktree (orchestrator 215 tests).
+    - Part A on the built app: the fixture imported on Codex; outside files, needs, connect, sign-in, canaries, and refusals from the Run form, a schedule and the chat; the steps ran on Codex and OpenCode.
+    - Part B on the installed build: the dashboard refusal opens Connect, and the blog repair.
+    - 9 prompts.
+  - **Fixed in the check:** placeholder outputs (`e2fad48`, `c760b6a`), a schedule's refusal reason (`dce33ad`), the dashboard error code (`76a4adc`) and tool names (`7ff591b`).
