@@ -51,6 +51,13 @@ describe('checkDraft', () => {
     expect(check.warnings.join(' ')).toContain('issues/<date>/issue.md');
   });
 
+  it('keeps tools as program names, and turns an optional one into a note', () => {
+    const check = checkDraft({ ...base(), requirements: { tools: ['node', 'npm (for helpers)', 'aws (optional S3/R2 fallback)'] } }, summary);
+    if (!check.ok) throw new Error(check.problems.join(' '));
+    expect(check.draft.requirements?.tools).toEqual(['node', 'npm']);
+    expect(check.warnings.join(' ')).toContain('aws (optional S3/R2 fallback)');
+  });
+
   it('lists problems the agent can fix', () => {
     const check = checkDraft(
       {

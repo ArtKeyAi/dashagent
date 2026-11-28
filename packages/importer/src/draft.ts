@@ -192,6 +192,19 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
     }
   }
 
+  // A tool is a program name the run check looks for ("aws"), not a sentence: words in brackets are cut, and a tool the
+  // draft calls optional or a fallback goes to the notes instead of blocking every run.
+  if (draft.requirements?.tools) {
+    const tools: string[] = [];
+    for (const raw of draft.requirements.tools) {
+      const name = raw.replace(/\(.*$/, '').trim().split(/\s+/)[0] ?? '';
+      if (!name) continue;
+      if (/optional|fallback|if available/i.test(raw)) warnings.push(`The tool "${raw}" is optional, so it's a note, not something a run waits for.`);
+      else if (!tools.includes(name)) tools.push(name);
+    }
+    draft.requirements.tools = tools;
+  }
+
   // Code-found keys and domains the draft didn't declare are added, so the pipeline loads and runs.
   const declaredKeys = new Set((draft.keys ?? []).map((key) => key.name));
   const missingKeys = summary.keys.filter((key) => !declaredKeys.has(key.name));
