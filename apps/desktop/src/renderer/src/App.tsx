@@ -8,7 +8,7 @@ import { TooltipProvider } from '@dashagent/ui';
 import { EnvironmentPage } from '@/environment/environment-page';
 import { request } from '@/lib/api';
 import { whenLeaving } from '@/lib/leave-guard';
-import { followPipelineHash, usePipelineRequest } from '@/lib/navigate';
+import { followPipelineHash, onAppPage, usePipelineRequest } from '@/lib/navigate';
 import { TopBarTitleProvider, useTopBarSlot } from '@/lib/top-bar';
 import { PipelinesPage } from '@/pipelines/pipelines-page';
 import { SchedulesPage } from '@/schedules/schedules-page';
@@ -49,6 +49,10 @@ export function App() {
     if (next === current.current) go();
     else whenLeaving(go);
   };
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  // M6b: another part of the app can ask for a page (a failed run's notice opens Environment).
+  useEffect(() => onAppPage((next) => navigateRef.current(next)), []);
 
   // Later runs also open on Agents while no agent is ready to use.
   useEffect(() => {

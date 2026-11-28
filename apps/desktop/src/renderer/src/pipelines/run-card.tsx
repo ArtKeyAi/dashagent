@@ -8,10 +8,14 @@ import { Button } from '@dashagent/ui';
 import { Notice } from '@dashagent/ui';
 import { LoadingButton, Spinner } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
+import { openAppPage } from '@/lib/navigate';
 import { formatDuration } from '@/lib/format';
 import { formatAgo, formatCount } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
-import { actionTarget, agentNames, groupLabels, heldUntil, isActive, isHeld, modeLabel, runMarkOf, runTitle, startedByLabel, stepMark, stepNeedsYou, usageParts } from './describe';
+import { actionTarget, agentNames, groupLabels, heldUntil, isActive, isHeld, modeLabel, needsSetup, runMarkOf, runTitle, startedByLabel, stepMark, stepNeedsYou, usageParts } from './describe';
+
+/** The step a failed run stopped on, by its title (M6b). */
+const failedStepTitle = (run: RunInfo) => (run.status === 'failed' ? (run.steps.find((step) => step.status === 'failed')?.title ?? null) : null);
 import { DecidedGate, GateCard } from './gate-card';
 import { GatedActions, OverlapNotice, TaskFacts } from './run-details';
 import { MessageThread } from './run-thread';
@@ -191,7 +195,7 @@ function RunView({
           {run.canResume && !active && (
             <LoadingButton size="sm" loading={busy === 'resume'} disabled={busy === 'stop'} onClick={() => void act('resume')}>
               <Play strokeWidth={1.75} aria-hidden />
-              Resume
+              {run.status === 'failed' ? 'Try again' : 'Resume'}
             </LoadingButton>
           )}
         </div>
@@ -203,9 +207,20 @@ function RunView({
         </Notice>
       )}
       {run.error && (
-        // Neutral even on a failed run: the run's dot and the failed step's dot already carry the red.
-        <Notice icon={run.status === 'failed' ? CircleAlert : CircleMinus} className="mt-3">
-          {run.error}
+        // Neutral even on a failed run: the run's dot and the failed step's dot already carry the red. M6b: it names the
+        // step that didn't finish, and a missing tool, key or file points to Environment.
+        <Notice
+          icon={run.status === 'failed' ? CircleAlert : CircleMinus}
+          className="mt-3"
+          action={
+            run.status === 'failed' && needsSetup(run.error) ? (
+              <Button size="sm" variant="ghost" onClick={() => openAppPage('environment')}>
+                Open Environment
+              </Button>
+            ) : undefined
+          }
+        >
+          {failedStepTitle(run) ? `${failedStepTitle(run)} didn’t finish: ${run.error}` : run.error}
         </Notice>
       )}
       {isHeld(run) && (

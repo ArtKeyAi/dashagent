@@ -33,6 +33,7 @@ export { RunButton } from './blocks/run-button';
 export { RunFacts } from './blocks/run-facts';
 export { ProposeScheduleButton, Schedules } from './blocks/schedules';
 export { currentRun, DecidedGate, Stages } from './blocks/stages';
+export { needsSetup, RunProblem } from './blocks/run-problem';
 export { ScriptButton, Started, TaskButton } from './blocks/task-button';
 export { WorkflowButton } from './blocks/workflow-button';
 

@@ -9,6 +9,7 @@ import {
   Notice,
   Outputs,
   Page,
+  RunProblem,
   runMark,
   runTitle,
   Section,
@@ -52,7 +53,7 @@ function WorkSheet({ runId, title, open, onOpenChange }: { runId: RunId | null; 
     >
       {runId && (
         <div className="flex min-w-0 flex-col gap-8">
-          {run?.error && <Notice>{run.error}</Notice>}
+          {run?.status === 'failed' ? <RunProblem run={run} /> : run?.error && <Notice>{run.error}</Notice>}
           <Section title="Documents">
             <Outputs runId={runId} empty={<p className="text-body text-fg-secondary">This left no documents.</p>} />
           </Section>

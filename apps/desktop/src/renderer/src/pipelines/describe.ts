@@ -84,10 +84,14 @@ export function stepNeedsYou(step: RunStep, run: RunInfo): boolean {
   );
 }
 
+/** A run that won't go on by itself: a step it never reached was not run. */
+const ended = (run: Pick<RunInfo, 'status'>) => run.status === 'failed' || run.status === 'stopped' || run.status === 'completed' || run.status === 'undone';
+
 export function stepMark(step: RunStep, run: RunInfo): Mark {
   switch (step.status) {
     case 'pending':
-      return { tone: 'idle', label: 'Queued' };
+      // M6b: a run that ended (failed, stopped, done) never ran its later steps: they weren't stopped or queued.
+      return ended(run) ? { tone: 'idle', label: 'Not run' } : { tone: 'idle', label: 'Queued' };
     case 'waiting':
       return stepNeedsYou(step, run) ? { tone: 'waiting', label: 'Waiting for you' } : { tone: 'idle', label: 'Waiting' };
     case 'running':
@@ -285,3 +289,11 @@ export function recordValue(value: unknown): string | null {
   if (typeof value === 'number') return Number.isInteger(value) ? formatCount(value) : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
   return String(value);
 }
+
+/**
+ * M6b: true when a run's error reads like a tool, key or file it needs isn't set up (an MCP server, an API key, a
+ * helper script), so the fix is in Environment or the pipeline's setup rather than another try. The dashboard kit's
+ * `needsSetup` reads the same words.
+ */
+export const needsSetup = (error: string | null | undefined): boolean =>
+  !!error && /\b(mcp|mcp servers?|keys?|credentials?|unavailable|not (available|configured|connected|installed|set up)|missing|no access)\b/i.test(error);

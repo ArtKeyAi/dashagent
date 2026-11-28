@@ -1,5 +1,5 @@
 import type { CollectionInfo, InputField, InputValue, RecordAuthor, RecordHistoryEntry, RecordRow, RecordWhere, RunInfo } from '@dashagent/types';
-import { Button, cn, formatAgo, formatCount, Notice, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, useInstant } from '@dashagent/ui';
+import { Button, cn, formatAgo, formatCount, Notice, Segmented, StatusDot, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, useInstant } from '@dashagent/ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useCollection, usePipeline, useRecordHistory, useRuns } from '../../react/hooks';
 import { runTitle } from '../format';
@@ -8,6 +8,33 @@ import { matchesTerms, searchTerms, searchText } from '../search';
 import { Sheet } from '../sheet';
 import { Table, type Column } from '../table';
 import { SearchInput, Toolbar } from '../toolbar';
+import { RunProblem } from './run-problem';
+
+/**
+ * The run a row stands for (M6b): the newest of the run that last wrote it and the runs started on it. When that run
+ * failed, the row says so, so a status the run left behind ("researching") can't read as still working.
+ */
+export function rowRun(row: RecordRow, collection: string, runs: readonly RunInfo[] | undefined): RunInfo | null {
+  let found: RunInfo | null = null;
+  for (const run of runs ?? []) {
+    const wrote = row.by.runId === run.id;
+    const linked = run.record?.collection === collection && run.record.id === row.id;
+    if ((wrote || linked) && (!found || run.startedAt > found.startedAt)) found = run;
+  }
+  return found;
+}
+
+/** A failed run's line in a row: its dot and "Didn’t finish", with the failing step and its error on hover. */
+function DidntFinish({ run }: { run: RunInfo }) {
+  const step = run.steps.find((item) => item.status === 'failed');
+  const why = step?.error ?? run.error ?? 'It ended without saying why.';
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-fg-secondary" title={step ? `${step.title}: ${why}` : why}>
+      <StatusDot tone="failed" />
+      Didn’t finish
+    </span>
+  );
+}
 
 /** A field's value as a cell shows it. */
 export function formatValue(value: InputValue | null | undefined, field?: InputField): string {
@@ -115,21 +142,27 @@ const rowName = (info: CollectionInfo, row: RecordRow) => (info.key ? formatValu
 
 /** A row's fields, then its history: beside each other in the inline panel, one under the other in a sheet. */
 function RecordBody({ info, row, render, stacked }: { info: CollectionInfo; row: RecordRow; render: Record<string, (row: RecordRow) => ReactNode>; stacked: boolean }) {
+  const runs = useRuns().data;
+  const run = rowRun(row, info.name, runs);
   return (
-    <div className={cn('grid min-w-0 grid-cols-1 gap-6', !stacked && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]')}>
-      <dl className="grid min-w-0 grid-cols-[minmax(0,auto)_minmax(0,1fr)] content-start gap-x-4 gap-y-1.5 text-body">
-        {info.fields.map((field) => (
-          <div key={field.id} className="contents">
-            <dt className="max-w-48 truncate text-fg-secondary" title={field.title}>
-              {field.title}
-            </dt>
-            <dd className="min-w-0 text-fg tabular-nums whitespace-pre-wrap select-text [overflow-wrap:anywhere]">{render[field.id]?.(row) ?? formatValue(row.fields[field.id], field)}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="min-w-0">
-        <h4 className="mb-2 text-label font-medium text-fg-secondary">History</h4>
-        <RecordHistory collection={info.name} id={row.id} />
+    <div className="flex min-w-0 flex-col gap-4">
+      {/* M6b: the run behind this row failed: say which step and why, with Try again, above the fields it left. */}
+      {run?.status === 'failed' && <RunProblem run={run} />}
+      <div className={cn('grid min-w-0 grid-cols-1 gap-6', !stacked && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]')}>
+        <dl className="grid min-w-0 grid-cols-[minmax(0,auto)_minmax(0,1fr)] content-start gap-x-4 gap-y-1.5 text-body">
+          {info.fields.map((field) => (
+            <div key={field.id} className="contents">
+              <dt className="max-w-48 truncate text-fg-secondary" title={field.title}>
+                {field.title}
+              </dt>
+              <dd className="min-w-0 text-fg tabular-nums whitespace-pre-wrap select-text [overflow-wrap:anywhere]">{render[field.id]?.(row) ?? formatValue(row.fields[field.id], field)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="min-w-0">
+          <h4 className="mb-2 text-label font-medium text-fg-secondary">History</h4>
+          <RecordHistory collection={info.name} id={row.id} />
+        </div>
       </div>
     </div>
   );
@@ -261,6 +294,8 @@ export function RecordTable({
   const [selected, setSelected] = useState<RecordRow | null>(null);
   // A sheet keeps showing its row while it slides out.
   const [sheetRow, setSheetRow] = useState<RecordRow | null>(null);
+  // The recent runs, so a row whose run failed says so (M6b).
+  const runs = useRuns({ limit: 50 }).data;
   const [query, setQuery] = useState('');
   const [searchPage, setSearchPage] = useState(0);
   const [chosen, setChosen] = useState<Record<string, string>>({});
@@ -340,12 +375,17 @@ export function RecordTable({
       key: '__updated',
       title: 'Changed',
       sortable: false,
-      width: '112px',
-      render: (row) => (
-        <span className="whitespace-nowrap text-fg-secondary tabular-nums" title={new Date(row.updatedAt).toLocaleString()}>
-          {formatAgo(row.updatedAt)}
-        </span>
-      ),
+      width: '128px',
+      render: (row) => {
+        // M6b: a row whose run failed says so here, next to the status that run left behind.
+        const run = rowRun(row, collection, runs);
+        if (run?.status === 'failed') return <DidntFinish run={run} />;
+        return (
+          <span className="whitespace-nowrap text-fg-secondary tabular-nums" title={new Date(row.updatedAt).toLocaleString()}>
+            {formatAgo(row.updatedAt)}
+          </span>
+        );
+      },
     },
     ...(rowActions
       ? [

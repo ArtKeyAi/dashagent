@@ -143,7 +143,7 @@ export function outcomesStore(rows: Array<{ runId: string; workflow: string | nu
 }
 
 /** `runIds` names the runs that made changes: [the outreach run, the rank-check runs…]. */
-export function demoCollections(runIds: { outreach: string; ranks: string[] }): CollectionStore[] {
+export function demoCollections(runIds: { outreach: string; ranks: string[]; failed?: string }): CollectionStore[] {
   const topics = store('topics');
   const t0 = NOW - 6 * day;
   [
@@ -187,6 +187,8 @@ export function demoCollections(runIds: { outreach: string; ranks: string[] }): 
   );
   applyChange(backlinks, 'upsert', 'https://coffee-review.example.com/best-of-2026', { status: 'pitched' }, NOW - 26 * hour, by('script', runIds.outreach, 'send'));
   applyChange(backlinks, 'upsert', 'https://foodie.example.com/roundup/cold-brew', { status: 'lost' }, NOW - 9 * hour, by('dashboard'));
+  // M6b: a row the failed run last wrote, so its "Didn't finish" shows next to the status it left.
+  if (runIds.failed) applyChange(backlinks, 'upsert', 'https://barista.example.org/resources', { status: 'pitched' }, NOW - 3 * 24 * hour, by('step', runIds.failed, 'research'));
 
   const rankings = store('rankings');
   for (let d = 0; d < 3; d++) {

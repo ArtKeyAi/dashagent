@@ -123,10 +123,14 @@ export function stepNeedsYou(step: RunStep, run: RunInfo): boolean {
   );
 }
 
+/** A run that won't go on by itself: a step it never reached was not run. */
+const ended = (run: Pick<RunInfo, 'status'>) => run.status === 'failed' || run.status === 'stopped' || run.status === 'completed' || run.status === 'undone';
+
 export function stepMark(step: RunStep, run: RunInfo): Mark {
   switch (step.status) {
     case 'pending':
-      return { tone: 'idle', label: 'Queued' };
+      // M6b: a run that ended (failed, stopped, done) never ran its later steps: they weren't stopped or queued.
+      return ended(run) ? { tone: 'idle', label: 'Not run' } : { tone: 'idle', label: 'Queued' };
     case 'waiting':
       return stepNeedsYou(step, run) ? { tone: 'waiting', label: 'Waiting for you' } : { tone: 'idle', label: 'Waiting' };
     case 'running':

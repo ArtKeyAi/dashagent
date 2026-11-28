@@ -191,6 +191,9 @@ const [error, setError] = useState<string | null>(null);
   Propose form.
 - `Parameters`, `Outputs runId? limit?` (a run's files with previews), `Feedback runId` (ends with the run's
   `Outcome` form when the pipeline declares `outcomes:`), `ChangeHistory`, `AgentBox`.
+- `RunProblem run`: a failed run, said plainly where its work shows (a work sheet, a row's details): which step didn't
+  finish, its error in its own words, a hint when a tool, key or file isn't set up, and Try again. Renders nothing for
+  a run that didn't fail. Never show a failed run as "stopped" or leave its row looking busy.
 
 **Agent plumbing** (for an Activity page or a sheet, if at all): `RunButton` (Run, R, for the `default` workflow),
 `Stages runId?` (a run's steps, live), `History onSelect? selectedId?` (every run, task and script), `RunFacts runId`

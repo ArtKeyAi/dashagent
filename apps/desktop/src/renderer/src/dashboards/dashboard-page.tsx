@@ -1,4 +1,4 @@
-import type { BuildProblem, DashboardInfo, PipelineDetail, RunId } from '@dashagent/types';
+import type { BuildProblem, DashboardInfo, PipelineDetail, RunId, RunInfo } from '@dashagent/types';
 import { CalendarClock, Ellipsis, FolderOpen, History, Info, MessageSquare, Pencil, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -24,8 +24,9 @@ import {
 import { ChatThread } from '@/chat/chat-thread';
 import { prefillComposer } from '@/chat/composer-prefill';
 import { call, errorMessage } from '@/lib/data';
+import { openAppPage } from '@/lib/navigate';
 import { useHotkey } from '@/lib/use-hotkey';
-import { isActive } from '@/pipelines/describe';
+import { isActive, needsSetup } from '@/pipelines/describe';
 import { PipelineProblems } from '@/pipelines/pipeline-problems';
 import { PipelineSettings } from '@/pipelines/pipeline-settings';
 import { useSafety } from '@/pipelines/safety-card';
@@ -251,6 +252,8 @@ export function DashboardPage({
             {info.status === 'failed' && info.buildId && <BuildFailedNotice pipeline={pipeline} info={info} />}
             <FellBackNotice pipeline={pipeline} info={info} onDescribe={() => editRef.current?.focus()} />
             {frameError && <FrameErrorNotice pipeline={pipeline} info={info} error={frameError} onDismiss={() => setFrameError(null)} />}
+            <RunFailedNotice runs={runs} />
+
             <SuggestionNotices flow={suggestions} />
             <LearningNotices pipelineId={pipeline.id} learning={learning} />
           </Notices>
@@ -760,6 +763,57 @@ function FrameErrorNotice({
           Ask the agent to fix it
         </LoadingButton>
         {working && <span className="text-caption text-fg-tertiary">An edit is running.</span>}
+      </div>
+    </FloatingNotice>
+  );
+}
+
+/**
+ * The pipeline's latest run failed (M6b): say so over any dashboard, built before M6b or not, with the step that failed
+ * and its own words. Try again goes on from that step; a missing tool, key or file points to Environment. Calm: the
+ * failed tone on the card, the error as running text, and gone once dismissed or once a newer run starts.
+ */
+function RunFailedNotice({ runs }: { runs: RunInfo[] | null }) {
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const latest = runs?.reduce<RunInfo | null>((newest, run) => (!newest || run.startedAt > newest.startedAt ? run : newest), null) ?? null;
+  if (!latest || latest.status !== 'failed' || latest.id === dismissed) return null;
+  const step = latest.steps.find((item) => item.status === 'failed') ?? null;
+  const why = step?.error ?? latest.error ?? 'It ended without saying why.';
+  const retry = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await call('runs.resume', { runId: latest.id });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <FloatingNotice tone="failed" onDismiss={() => setDismissed(latest.id)}>
+      <p className="text-body text-fg">{step ? `${step.title} didn’t finish` : 'The latest run didn’t finish'}</p>
+      <p className="mt-0.5 line-clamp-3 text-caption text-fg-secondary [overflow-wrap:anywhere]" title={why}>
+        {why}
+      </p>
+      {error && (
+        <Notice tone="failed" className="mt-2">
+          {error}
+        </Notice>
+      )}
+      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        {needsSetup(why) && (
+          <Button size="sm" onClick={() => openAppPage('environment')}>
+            Open Environment
+          </Button>
+        )}
+        {latest.canResume && (
+          <LoadingButton size="sm" variant={needsSetup(why) ? 'ghost' : 'secondary'} loading={busy} onClick={() => void retry()}>
+            Try again
+          </LoadingButton>
+        )}
       </div>
     </FloatingNotice>
   );

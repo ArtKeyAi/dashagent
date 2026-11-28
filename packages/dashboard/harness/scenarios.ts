@@ -344,7 +344,7 @@ function demo(): Scenario {
   ]);
 
   return {
-    collections: [...demoCollections({ outreach: outreachRun.id, ranks: [] }), outcomes],
+    collections: [...demoCollections({ outreach: outreachRun.id, ranks: [], failed: runs.find((r) => r.status === 'failed')?.id }), outcomes],
     outcomes: demoOutcomeFields,
     schedules: demoSchedules(runs),
     rules: [

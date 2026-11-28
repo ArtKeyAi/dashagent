@@ -165,7 +165,7 @@ function RunStages({ run, activity, lead }: { run: RunInfo; activity: Readonly<R
           {run.canResume && !active && (
             <LoadingButton size="sm" loading={busy === 'resume'} disabled={busy === 'stop'} onClick={() => void act('resume')}>
               <PlayIcon aria-hidden />
-              Resume
+              {run.status === 'failed' ? 'Try again' : 'Resume'}
             </LoadingButton>
           )}
         </div>

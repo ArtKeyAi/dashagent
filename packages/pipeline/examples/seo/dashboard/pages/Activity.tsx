@@ -7,9 +7,11 @@ import {
   NewTask,
   Page,
   RunFacts,
+  RunProblem,
   runTitle,
   Section,
   Sheet,
+  Stages,
   useApprovals,
   useRun,
   type RunId,
@@ -19,14 +21,19 @@ import { useState } from 'react';
 /** The subagents a new task starts with: the ones a post needs, from `write-post` and `outreach`. */
 const STARTERS = ['writer', 'editor', 'outreach', 'publisher'];
 
-/** One run in a sheet: what it was and did, how it went (feedback and the recorded reply), and its messages. */
+/** One run in a sheet: whether it failed and why, what it was and did, its steps, how it went, and its messages. */
 function RunSheet({ runId, open, onOpenChange }: { runId: RunId | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   const run = useRun(runId).data;
   return (
     <Sheet open={open && runId !== null} onOpenChange={onOpenChange} title={run ? runTitle(run) : 'Run'} size="lg">
       {run && (
         <div className="flex min-w-0 flex-col gap-8">
+          {/* A failed run says which step didn't finish and why, with Try again, before anything else. */}
+          <RunProblem run={run} />
           <RunFacts runId={run.id} />
+          <Section title="Steps">
+            <Stages runId={run.id} />
+          </Section>
           {/* Feedback holds its own Feedback and Outcome headings. */}
           {!isActive(run) && <Feedback runId={run.id} />}
           {(run.messages?.length ?? 0) > 0 && (

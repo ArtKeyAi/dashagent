@@ -59,3 +59,19 @@ export function followPipelineHash(): () => void {
   window.addEventListener('hashchange', read);
   return () => window.removeEventListener('hashchange', read);
 }
+
+/** An app page another part of the app can ask for (M6b: a failed run's notice opens Environment). */
+export type AppPage = 'environment' | 'agents' | 'settings';
+
+const pageListeners = new Set<(page: AppPage) => void>();
+
+/** Asks App to show a page, as a click in the sidebar would (an unsaved editor draft still asks first). */
+export function openAppPage(page: AppPage): void {
+  for (const listener of pageListeners) listener(page);
+}
+
+/** App listens with this; returns the cleanup. */
+export function onAppPage(listener: (page: AppPage) => void): () => void {
+  pageListeners.add(listener);
+  return () => pageListeners.delete(listener);
+}
