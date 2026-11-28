@@ -4,9 +4,12 @@ import {
   finishImport,
   importPrompt,
   listSource,
+  projectMcpEntries,
   readSourceFile,
   type CopyReport,
+  type Draft,
   type FinishResult,
+  type SourceMcpEntry,
   type SourceSummary,
 } from '@dashagent/importer';
 import type { AgentEvent, AgentId, RequestAnswer, Usage } from '@dashagent/types';
@@ -44,6 +47,12 @@ export interface ImportSessionOptions {
   /** An empty folder for the build. */
   stage: string;
   storedKeys: string[];
+  /** Shared servers already in the app, for the review's MCP needs. */
+  sharedServers: Array<{ id: string; name: string }>;
+  /** The project `.mcp.json` above the source folder, read at each submit. */
+  projectMcp: ProjectMcp | null;
+  /** On an update: the draft the pipeline was built from, so step ids and agent names stay. */
+  previous?: Draft;
   signal: AbortSignal;
   timeoutMs: number;
   say(line: string): void;
@@ -57,10 +66,31 @@ const ReadArgs = z.object({
 
 class ImportFailure extends Error {}
 
-/** Runs the import agent until a draft is accepted, and returns the build. Throws with a reason otherwise. */
-export async function runImportSession(options: ImportSessionOptions): Promise<Extract<FinishResult, { ok: true }>> {
+/** The build of the accepted draft, and that draft as the agent submitted it (a rebuild at accept starts from it). */
+export type Accepted = Extract<FinishResult, { ok: true }> & { submitted: unknown };
+
+/** A project `.mcp.json` above the source: its name relative to the source folder (`../.mcp.json`) and a reader. */
+export interface ProjectMcp {
+  file: string;
+  read(): string | null;
+}
+
+/**
+ * The project `.mcp.json` entries for the servers the steps use: the names code saw plus the draft's needs. Only those
+ * entries are parsed, and none keeps a value (`projectMcpEntries`).
+ */
+export function projectEntries(project: ProjectMcp | null, summary: SourceSummary, draft: unknown): SourceMcpEntry[] {
+  const text = project?.read() ?? null;
+  if (!project || text === null) return [];
+  const requirements = (draft as { requirements?: { mcp?: unknown } } | null)?.requirements;
+  const declared = Array.isArray(requirements?.mcp) ? requirements.mcp.map((need: { name?: unknown }) => need?.name).filter((name): name is string => typeof name === 'string') : [];
+  return projectMcpEntries(text, project.file, [...summary.mcpUses.map((use) => use.name), ...declared]);
+}
+
+/** Runs the import agent until a draft is accepted, and returns the build with the draft as submitted. Throws with a reason otherwise. */
+export async function runImportSession(options: ImportSessionOptions): Promise<Accepted> {
   const { context, agentId, summary, copy, root, say } = options;
-  let accepted: Extract<FinishResult, { ok: true }> | null = null;
+  let accepted: Accepted | null = null;
   let failed = 0;
   let settle!: { resolve: () => void; reject: (error: Error) => void };
   const outcome = new Promise<void>((resolve, reject) => (settle = { resolve, reject }));
@@ -73,7 +103,7 @@ export async function runImportSession(options: ImportSessionOptions): Promise<E
     inputSchema: inputSchema(z.object({})),
     async run() {
       say('Listed the source files.');
-      return { files: await listSource(root), leftOut: copy.skipped };
+      return { files: await listSource(root, summary.outside ?? undefined), leftOut: [...copy.skipped, ...summary.leftOut] };
     },
   };
   const sourceRead: BridgeTool = {
@@ -82,7 +112,7 @@ export async function runImportSession(options: ImportSessionOptions): Promise<E
     inputSchema: inputSchema(ReadArgs),
     async run(args) {
       const { path, offset } = ReadArgs.parse(args);
-      const read = await readSourceFile(root, path, offset ?? 0);
+      const read = await readSourceFile(root, path, offset ?? 0, undefined, summary.outside ?? undefined);
       if (!read.ok) throw new Error(read.error);
       say(`Read ${read.path}${read.offset > 0 ? ` from ${read.offset}` : ''}.`);
       if (read.binary) return { path: read.path, binary: true, total: read.total };
@@ -106,9 +136,18 @@ export async function runImportSession(options: ImportSessionOptions): Promise<E
 
   async function submit(draft: Record<string, unknown>): Promise<string> {
     if (accepted) return 'The draft was already accepted. Reply DONE.';
-    const result = await finishImport({ summary, draft, copy, source: root, stage: options.stage, storedKeys: options.storedKeys });
+    const result = await finishImport({
+      summary,
+      draft,
+      copy,
+      source: root,
+      stage: options.stage,
+      storedKeys: options.storedKeys,
+      sharedServers: options.sharedServers,
+      sourceMcp: projectEntries(options.projectMcp, summary, draft),
+    });
     if (result.ok) {
-      accepted = result;
+      accepted = { ...result, submitted: draft };
       say('The draft was accepted, and the pipeline is built.');
       settle.resolve();
       return 'Accepted: the pipeline is built and waits for the user to review it. Reply DONE.';
@@ -182,7 +221,7 @@ export async function runImportSession(options: ImportSessionOptions): Promise<E
       }
     };
     say('The import agent is reading the source.');
-    await turn(await importPrompt(root, summary, { copy }));
+    await turn(await importPrompt(root, summary, { copy, ...(options.previous ? { previous: options.previous } : {}) }));
     if (!accepted) {
       say('Asked the agent to submit its draft.');
       await turn(NUDGE);

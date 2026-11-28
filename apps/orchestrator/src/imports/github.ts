@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { killTree } from '@dashagent/agents';
-import { exec } from 'dugite';
+import { exec, type IGitStringResult } from 'dugite';
 import { ensureGitEnvironment, gitEnvironment } from '../pipelines/checkpoints';
 
 /**
@@ -59,12 +59,11 @@ export interface CloneOptions {
   signal?: AbortSignal;
 }
 
-/** Fetches one commit of the repo into `dest` and checks it out. Returns the commit id. */
-export async function cloneGithub({ dataDir, target, dest, base = 'https://github.com', signal }: CloneOptions): Promise<string> {
+type Git = (args: string[], stdin?: string) => Promise<IGitStringResult>;
+
+/** Runs git in `dest`, isolated: the bundled Git, no user config, only the one protocol, and killed on abort. */
+function gitIn(dataDir: string, dest: string, local: boolean, signal?: AbortSignal): Git {
   ensureGitEnvironment(dataDir);
-  mkdirSync(dest, { recursive: true });
-  const local = base.startsWith('file:');
-  const url = `${base}/${target.owner}/${target.repo}.git`;
   const config = [
     'core.symlinks=false',
     'credential.helper=',
@@ -79,18 +78,25 @@ export async function cloneGithub({ dataDir, target, dest, base = 'https://githu
     `protocol.${local ? 'file' : 'https'}.allow=always`,
   ].flatMap((setting) => ['-c', setting]);
   const env = { ...gitEnvironment(dataDir), GIT_LFS_SKIP_SMUDGE: '1', GIT_ASKPASS: '', SSH_ASKPASS: '', GCM_INTERACTIVE: 'never' };
-
-  const git = async (args: string[]) => {
+  return async (args, stdin) => {
     let pid: number | undefined;
     const onAbort = () => void (pid !== undefined ? killTree(pid) : undefined);
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
       if (signal?.aborted) throw new Error('The import was stopped.');
-      return await exec([...config, ...args], dest, { env, processCallback: (child) => (pid = child.pid) });
+      return await exec([...config, ...args], dest, { env, ...(stdin !== undefined ? { stdin } : {}), processCallback: (child) => (pid = child.pid) });
     } finally {
       signal?.removeEventListener('abort', onAbort);
     }
   };
+}
+
+/** Fetches one commit of the repo into `dest` and checks it out. Returns the commit id. */
+export async function cloneGithub({ dataDir, target, dest, base = 'https://github.com', signal }: CloneOptions): Promise<string> {
+  mkdirSync(dest, { recursive: true });
+  const local = base.startsWith('file:');
+  const url = `${base}/${target.owner}/${target.repo}.git`;
+  const git = gitIn(dataDir, dest, local, signal);
 
   const init = await git(['init', '--quiet']);
   if (init.exitCode !== 0) throw new Error(`git init failed: ${init.stderr.trim()}`);
@@ -130,4 +136,20 @@ function fetchError(stderr: string, target: GithubTarget): string {
     return `There is no branch, tag or commit "${target.ref}" in ${target.owner}/${target.repo}.`;
   }
   return `Couldn't fetch ${target.owner}/${target.repo}: ${stderr.trim().split('\n').at(-1) ?? 'git failed'}`;
+}
+
+/**
+ * A partial clone (a URL with a path) has only its path checked out. These list every path in the commit (trees are
+ * fetched, blobs aren't) and check out more of them (`git sparse-checkout add`), which downloads just their blobs.
+ */
+export async function repoPaths(dataDir: string, dest: string, signal?: AbortSignal): Promise<string[]> {
+  const listed = await gitIn(dataDir, dest, false, signal)(['ls-tree', '-r', '-z', '--name-only', 'HEAD']);
+  if (listed.exitCode !== 0) throw new Error(`git ls-tree failed: ${listed.stderr.trim()}`);
+  return listed.stdout.split('\0').filter(Boolean);
+}
+
+export async function checkoutMore(dataDir: string, dest: string, patterns: string[], signal?: AbortSignal): Promise<void> {
+  if (patterns.length === 0) return;
+  const added = await gitIn(dataDir, dest, false, signal)(['sparse-checkout', 'add', '--stdin'], `${patterns.join('\n')}\n`);
+  if (added.exitCode !== 0) throw new Error(`git sparse-checkout failed: ${added.stderr.trim()}`);
 }

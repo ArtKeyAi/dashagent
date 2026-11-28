@@ -1,13 +1,16 @@
 import { existsSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { copySource, scrubSecrets, type CopyReport } from '@dashagent/importer';
+import { copySource, findRepoRoot, scrubSecrets, type CopyReport } from '@dashagent/importer';
 import type { ImportSource } from '@dashagent/types';
 import { cloneGithub, parseGithubUrl } from './github';
+import type { Origin } from './outside';
 import { removeTree } from '../remove-tree';
 
 /**
  * Getting a source into the import's safe copy. Every way in ends in `copySource`, so one filter decides what is
- * copied; a clone lives only until its copy is made.
+ * copied, with the `.gitignore` rules from the repo root down. A clone lives only until its copy is made, unless the
+ * caller keeps it to look for outside files (then the caller removes it).
  */
 
 /** The official MCP Registry (as `env/registry.ts` searches it). */
@@ -28,6 +31,8 @@ export interface Fetched {
   ref: string | null;
   /** A name for sources whose files don't name themselves: the folder, repo or file. */
   name: string;
+  /** Where the files are on disk, for outside files and project values; null for a file, a zip or pasted config. */
+  origin: Origin | null;
 }
 
 /** A short label for the source, as the review and the source record show it. Never the pasted text. */
@@ -58,18 +63,22 @@ export async function fetchSource(
   folders: { copy: string; clone: string },
   say: (line: string) => void,
   signal?: AbortSignal,
+  /** Keep a GitHub folder's clone (the caller removes it) so its outside files can be found. */
+  keepClone = false,
 ): Promise<Fetched> {
-  const done = (copy: CopyReport, ref: string | null, name: string): Fetched => {
+  const done = (copy: CopyReport, ref: string | null, name: string, origin: Origin | null = null): Fetched => {
     say(`Copied ${count(copy.files, 'file')} into a safe copy.${copy.skipped.length > 0 ? ` Left out ${copy.skipped.length}.` : ''}`);
     if (copy.secretsRemoved.length > 0) say(`Replaced ${count(copy.secretsRemoved.length, 'secret')} with a key reference.`);
-    return { copy, dir: folders.copy, ref, name };
+    return { copy, dir: folders.copy, ref, name, origin };
   };
   switch (source.type) {
     case 'folder': {
       const path = resolve(source.path);
       if (!existsSync(path) || !statSync(path).isDirectory()) throw new Error(`There is no folder at ${path}.`);
       say('Copying the folder into a safe copy.');
-      return done(await copySource({ type: 'folder', path }, folders.copy), null, basename(path));
+      const repoRoot = findRepoRoot(path, homedir());
+      const copy = await copySource({ type: 'folder', path }, folders.copy, undefined, { gitignoreRoot: repoRoot ?? path });
+      return done(copy, null, basename(path), { dir: path, repoRoot, sparse: false });
     }
     case 'file': {
       const path = resolve(source.path);
@@ -87,6 +96,7 @@ export async function fetchSource(
     case 'github': {
       const target = parseGithubUrl(source.url);
       say(`Cloning github.com/${target.owner}/${target.repo}${target.ref ? ` at ${target.ref}` : ''}.`);
+      let kept = false;
       try {
         const ref = await cloneGithub({ dataDir: deps.dataDir, target, dest: folders.clone, base: deps.githubBase, signal });
         say(`Read commit ${ref.slice(0, 12)}.`);
@@ -94,10 +104,13 @@ export async function fetchSource(
         if (!existsSync(inside)) throw new Error(`There is no ${target.path} in ${target.owner}/${target.repo}.`);
         const isFile = statSync(inside).isFile();
         if (target.blob !== isFile) throw new Error(`${target.path} is ${isFile ? 'a file' : 'a folder'} in ${target.owner}/${target.repo}.`);
-        const copy = await copySource({ type: isFile ? 'file' : 'folder', path: inside }, folders.copy);
-        return done(copy, ref, target.path ? fileName(inside) : target.repo);
+        const copy = await copySource({ type: isFile ? 'file' : 'folder', path: inside }, folders.copy, undefined, isFile ? {} : { gitignoreRoot: folders.clone });
+        kept = keepClone && !isFile;
+        // `cloneGithub` makes a partial clone for a URL with a path (never for a local test repo).
+        const sparse = target.path !== null && !(deps.githubBase ?? '').startsWith('file:');
+        return done(copy, ref, target.path ? fileName(inside) : target.repo, kept ? { dir: inside, repoRoot: folders.clone, sparse } : null);
       } finally {
-        removeTree(folders.clone);
+        if (!kept) removeTree(folders.clone);
       }
     }
   }

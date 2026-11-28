@@ -5,13 +5,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { AgentAdapter, AgentSession, McpLaunch } from '@dashagent/agents';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { AgentEvent, ImportInfo, PipelineDetail, PipelineSetup, RequestAnswer } from '@dashagent/types';
+import type { AgentEvent, ImportInfo, McpServer, PipelineDetail, PipelineSetup, RequestAnswer } from '@dashagent/types';
 import { exec } from 'dugite';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CallOrigin } from '../context';
 import type { Keychain } from '../keychain';
 import { ensureGitEnvironment, gitEnvironment } from '../pipelines/checkpoints';
+import { openPipelineStore } from '../pipelines/store';
 import { createService } from '../service';
 import { defaultSettings, type Settings, type SettingsStore } from '../settings';
+import { createConnect } from './connect';
 import { parseGithubUrl, PUBLIC_ONLY } from './github';
 
 const FIXTURES = fileURLToPath(new URL('../../../../packages/importer/fixtures', import.meta.url));
@@ -25,10 +28,12 @@ interface Script {
   asks?: string[];
   answers: Array<{ toolName: string; answer: RequestAnswer }>;
   replies: string[];
+  /** Every prompt the agent was sent. */
+  prompts: string[];
   closed: number;
 }
 
-const newScript = (extra: Partial<Script> = {}): Script => ({ answers: [], replies: [], closed: 0, ...extra });
+const newScript = (extra: Partial<Script> = {}): Script => ({ answers: [], replies: [], prompts: [], closed: 0, ...extra });
 
 async function bridgeClient(launch: McpLaunch) {
   if (launch.type !== 'http') throw new Error('Expected the http bridge.');
@@ -71,6 +76,7 @@ function fakeAdapter(script: Script): AgentAdapter {
           return () => listeners.delete(listener);
         },
         prompt(text) {
+          script.prompts.push(text);
           return new Promise<void>((resolve) => {
             endTurn = resolve;
             if (script.hang) return;
@@ -108,8 +114,8 @@ function fakeAdapter(script: Script): AgentAdapter {
   };
 }
 
-function memorySettings(keys: string[] = []): SettingsStore {
-  let current: Settings = { ...defaultSettings(), keys: keys.map((name) => ({ name, label: null, updatedAt: 1 })) };
+function memorySettings(keys: string[] = [], mcpServers: McpServer[] = []): SettingsStore {
+  let current: Settings = { ...defaultSettings(), keys: keys.map((name) => ({ name, label: null, updatedAt: 1 })), mcpServers };
   return { get: () => current, update: async (change) => (current = change(current)) };
 }
 
@@ -123,14 +129,16 @@ afterEach(() => {
   rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-function open(script: Script, keys: string[] = [], fetchImpl?: typeof fetch) {
+function open(script: Script, keys: string[] = [], fetchImpl?: typeof fetch, extra: { settings?: SettingsStore; keychain?: Keychain } = {}) {
+  const events: string[] = [];
+  const settings = extra.settings ?? memorySettings(keys);
   const service = createService({
     onShutdown: () => {},
-    emit: () => {},
+    emit: (event) => events.push(JSON.stringify(event)),
     dataDir: join(base, 'data'),
     pipelinesDir: join(base, 'pipelines'),
-    settings: memorySettings(keys),
-    keychain: noKeys,
+    settings,
+    keychain: extra.keychain ?? noKeys,
     launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
     adapters: () => [fakeAdapter(script)],
     importOptions: { fetch: { githubBase: pathToFileURL(join(base, 'gh')).href.replace(/\/$/, ''), ...(fetchImpl ? { fetchImpl } : {}) }, timeoutMs: 30_000 },
@@ -150,7 +158,7 @@ function open(script: Script, keys: string[] = [], fetchImpl?: typeof fetch) {
     throw new Error(`Import ${importId} never got there: ${JSON.stringify((await call<ImportInfo>('imports.get', { importId })).progress)}`);
   }
   const settled = (importId: string) => until(importId, (info) => !['fetching', 'reading', 'importing', 'building'].includes(info.status));
-  return { service, call, until, settled };
+  return { service, call, until, settled, events, settings };
 }
 
 /** A copy of a fixture's source in the test folder, so tests can change it. */
@@ -416,5 +424,212 @@ describe('imports', () => {
     await expect(first.call('imports.get', { importId: started.id })).rejects.toThrow(/no longer/);
     await first.service.closeAll();
     await second.service.closeAll();
+  });
+});
+
+// ---- Import gaps: outside files, MCP needs, values from the source project, updates ---------------------------------
+
+interface Workspace {
+  testTime: { folders: string[]; files: Record<string, string> };
+  canaries: string[];
+  draft: Record<string, unknown> & { keys?: Array<Record<string, unknown>> };
+}
+
+const workspaceCase = (JSON.parse(readFileSync(join(FIXTURES, 'workspace-repo', 'expected.json'), 'utf8')) as { cases: Array<{ workspace: Workspace }> }).cases[0]!.workspace;
+const FETCHER: McpServer = {
+  id: 'srv-fetcher',
+  name: 'fetcher',
+  title: 'Fetcher',
+  registryName: null,
+  transport: { type: 'http', url: 'https://fetch.example.com/mcp', headers: {} },
+  addedAt: 1,
+};
+const OUTSIDE = ['helpers/draft-check.mjs', 'helpers/lib/words.mjs', 'helpers/package.json', 'skills/chart-maker'];
+
+/** The fixture's repo in the test folder, with the files git can't hold (its `.git`, `.env`, gitignored files). */
+function workspace(): string {
+  const root = join(base, 'ws');
+  cpSync(join(FIXTURES, 'workspace-repo', 'studio'), join(root, 'studio'), { recursive: true });
+  for (const folder of workspaceCase.testTime.folders) mkdirSync(join(root, folder), { recursive: true });
+  for (const [path, text] of Object.entries(workspaceCase.testTime.files)) {
+    mkdirSync(join(root, path, '..'), { recursive: true });
+    // The .env as Windows editors save it.
+    writeFileSync(join(root, path), path.endsWith('.env') ? text.replaceAll('\n', '\r\n') : text);
+  }
+  return join(root, 'studio', 'newsletter');
+}
+
+function memoryKeychain(): Keychain & { values: Map<string, string> } {
+  const values = new Map<string, string>();
+  return {
+    values,
+    get: async (name) => values.get(name) ?? null,
+    set: async (name, value) => void values.set(name, value),
+    delete: async (name) => void values.delete(name),
+  };
+}
+
+/** The connect handlers on the same app data, the way the service wires them (it isn't wired in this build yet). */
+function connectFor(service: ReturnType<typeof createService>, settings: SettingsStore, keychain: Keychain) {
+  const dataDir = join(base, 'data');
+  return createConnect({
+    context: { dataDir, settings, keychain, call: service.call },
+    pipelines: {
+      entry: (id) => openPipelineStore(dataDir).get(id),
+      setSource: (id, source) => void openPipelineStore(dataDir).setSource(id, source),
+    },
+  });
+}
+
+type WithOrigin<P, R> = (params: P, origin?: CallOrigin) => Promise<R>;
+
+/** Every file under `dir` holding one of the canaries, as `relative path: canary`. */
+function canariesIn(dir: string): string[] {
+  return allFiles(dir).flatMap((path) => {
+    const text = readFileSync(path).toString('latin1');
+    return workspaceCase.canaries.filter((canary) => text.includes(canary)).map((canary) => `${relative(base, path)}: ${canary}`);
+  });
+}
+
+describe('import gaps', () => {
+  async function importWorkspace(options: { draft?: Record<string, unknown>; keychain?: Keychain } = {}) {
+    const source = workspace();
+    const settings = memorySettings([], [FETCHER]);
+    const script = newScript({ submits: () => [options.draft ?? workspaceCase.draft] });
+    const opened = open(script, [], undefined, { settings, ...(options.keychain ? { keychain: options.keychain } : {}) });
+    const ready = await opened.settled((await opened.call<ImportInfo>('imports.start', { source: { type: 'folder', path: source } })).id);
+    expect(ready.error).toBeNull();
+    expect(ready.status).toBe('ready');
+    return { ...opened, script, ready, source };
+  }
+
+  it('offers the outside files and the MCP needs, and no canary reaches the agent or the import', async () => {
+    const { ready, script, service, events } = await importWorkspace();
+    const review = ready.review!;
+    expect(review.outside?.map((file) => file.to).sort()).toEqual(OUTSIDE);
+    const needs = Object.fromEntries((review.mcpNeeds ?? []).map((need) => [need.name, need.metBy]));
+    expect(needs).toEqual({ archive: 'bundled', fetcher: 'shared', files: 'none', notes: 'source', search: 'none' });
+    const notes = review.mcpNeeds?.find((need) => need.name === 'notes');
+    expect(notes?.sourceEntry).toMatchObject({ file: '../.mcp.json', type: 'stdio', slots: ['NOTES_LOGIN', 'NOTES_TOKEN'] });
+    expect(review.mcpNeeds?.find((need) => need.name === 'search')?.sourceEntry?.reason).toBe('Add by hand: its URL carries a key');
+    expect(review.skipped).toContainEqual({ path: 'drafts/', reason: 'ignored by .gitignore' });
+    // The agent sees the outside files in its prompt and through source_list, under their pipeline paths.
+    expect(script.prompts[0]).toContain('## From outside the folder');
+    expect(script.replies[0]).toContain('helpers/draft-check.mjs');
+    await service.closeAll();
+
+    const seen = [...script.prompts, ...script.replies, ...events, JSON.stringify(ready)].join('\n');
+    for (const canary of workspaceCase.canaries) expect(seen.includes(canary), canary).toBe(false);
+    // The safe copy, the outside copy, the stage, info.json and built.json.
+    expect(canariesIn(join(base, 'data'))).toEqual([]);
+  });
+
+  it('accepts with an outside file switched off and a bundled server left out, adds the project server linked, and includes the file back', async () => {
+    const { ready, call, service, settings } = await importWorkspace();
+    const include = OUTSIDE.filter((to) => to !== 'skills/chart-maker');
+    const pipeline = await call<PipelineDetail>('imports.accept', { importId: ready.id, mode: 'manual', include, leaveOut: ['archive'] });
+    expect(existsSync(join(pipeline.folder, 'helpers', 'draft-check.mjs'))).toBe(true);
+    expect(existsSync(join(pipeline.folder, 'skills', 'chart-maker'))).toBe(false);
+    // A step still needs it, so a run waits for it ("Include from source").
+    expect(pipeline.declares.requirements.files).toContain('skills/chart-maker/SKILL.md');
+    expect(pipeline.declares.mcpServers.map((server) => server.name)).not.toContain('archive');
+    expect(pipeline.problems).toEqual([]);
+
+    // The project's `notes` entry joined the app with key slots (no value), linked; the shared `fetcher` waits for onboarding.
+    const added = settings.get().mcpServers.find((server) => server.name === 'notes');
+    expect(added?.transport).toEqual({
+      type: 'stdio',
+      command: 'npx',
+      args: ['-y', 'notes-mcp-example@2.1.0'],
+      env: { NOTES_LOGIN: { key: 'NOTES_LOGIN' }, NOTES_TOKEN: { key: 'NOTES_TOKEN' } },
+    });
+    expect(settings.get().mcpServers.map((server) => server.name).sort()).toEqual(['fetcher', 'notes']);
+    const setup = await call<PipelineSetup>('pipelines.setup', { pipelineId: pipeline.id });
+    expect(setup.mcp?.find((need) => need.name === 'notes')?.linkedTo).toBe(added?.id);
+    expect(setup.mcp?.find((need) => need.name === 'fetcher')?.linkedTo).toBeNull();
+
+    const connect = connectFor(service, settings, noKeys);
+    const result = await connect.handlers['imports.includeFromSource']({ pipelineId: pipeline.id, paths: ['skills/chart-maker/SKILL.md', 'nowhere/missing.md'] });
+    expect(result).toEqual({ included: ['skills/chart-maker/SKILL.md'], missing: ['nowhere/missing.md'] });
+    expect(existsSync(join(pipeline.folder, 'skills', 'chart-maker', 'assets', 'logo.svg'))).toBe(true);
+    await service.closeAll();
+  });
+
+  it('imports values from the source project into the keychain only, and links them', async () => {
+    const keychain = memoryKeychain();
+    const draft = { ...workspaceCase.draft, keys: [...(workspaceCase.draft.keys ?? []), { name: 'SEARCH_TOKEN', title: 'Search token', required: false }] };
+    const logged: string[] = [];
+    const spies = (['log', 'warn', 'error', 'info'] as const).map((level) => vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void logged.push(args.map(String).join(' '))));
+    try {
+      const { ready, call, service, settings, events, script } = await importWorkspace({ draft, keychain });
+      const pipeline = await call<PipelineDetail>('imports.accept', { importId: ready.id, mode: 'manual' });
+      const connect = connectFor(service, settings, keychain);
+
+      // From Dashagent: the same-named shared server.
+      const linked = await connect.handlers['env.importFromDashagent']({ pipelineId: pipeline.id });
+      expect(linked.mcp?.find((need) => need.name === 'fetcher')?.linkedTo).toBe('srv-fetcher');
+
+      expect(['key:NOTES_LOGIN', 'key:SEARCH_TOKEN', 'mcp:notes', 'mcp:search', 'key:NOPE'].map((id) => connect.sourceHas(pipeline.id, id))).toEqual([true, true, true, false, false]);
+      const fromSource = connect.handlers['env.importFromSource'] as WithOrigin<{ pipelineId: string; items: string[] }, { imported: string[]; missing: string[]; setup: PipelineSetup }>;
+      await expect(fromSource({ pipelineId: pipeline.id, items: ['key:SEARCH_TOKEN'] }, { by: 'dashboard' })).rejects.toThrow(/Only you/);
+      expect(keychain.values.size).toBe(0);
+
+      const first = await fromSource({ pipelineId: pipeline.id, items: ['key:NOTES_LOGIN', 'key:SEARCH_TOKEN', 'mcp:search'] });
+      expect(first.imported.sort()).toEqual(['NOTES_LOGIN', 'SEARCH_TOKEN']);
+      expect(first.missing).toEqual(['search']);
+      const second = await fromSource({ pipelineId: pipeline.id, items: ['mcp:notes'] });
+      expect(second.imported.sort()).toEqual(['NOTES_TOKEN', 'notes']);
+      // NOTES_LOGIN is also the notes server's slot: one stored key, the server's value, so it's imported once.
+      expect(Object.fromEntries(keychain.values)).toEqual({ NOTES_LOGIN: 'canary-login-5M1', SEARCH_TOKEN: 'canary-dotenv-2W6', NOTES_TOKEN: 'canary-env-3P9' });
+      // DRAFT_MAX_WORDS (found in the helper by code) has no value in the project, so it stays unlinked.
+      expect(second.setup.keys.map((key) => [key.name, key.boundTo, key.stored])).toEqual([
+        ['NOTES_LOGIN', 'NOTES_LOGIN', true],
+        ['SEARCH_TOKEN', 'SEARCH_TOKEN', true],
+        ['DRAFT_MAX_WORDS', null, false],
+      ]);
+      await service.closeAll();
+
+      // Values reached the keychain and nothing else: app data, the pipeline folder, settings, events, the agent, results, logs.
+      expect([...canariesIn(join(base, 'data')), ...canariesIn(join(base, 'pipelines'))]).toEqual([]);
+      const seen = [JSON.stringify(settings.get()), ...events, ...script.prompts, ...script.replies, JSON.stringify([linked, first, second]), ...logged].join('\n');
+      for (const canary of workspaceCase.canaries) expect(seen.includes(canary), canary).toBe(false);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
+  it('re-imports a pipeline imported before this fix though its source is unchanged, keeping step ids and a local edit', { timeout: 60_000 }, async () => {
+    const first = await importWorkspace();
+    const pipeline = await first.call<PipelineDetail>('imports.accept', { importId: first.ready.id, mode: 'manual' });
+    await first.service.closeAll();
+
+    // An import from before outside files and MCP needs: no importer version, draft or outside files in its record.
+    const registry = join(base, 'data', 'pipelines.json');
+    const file = JSON.parse(readFileSync(registry, 'utf8')) as { pipelines: Array<{ id: string; source: Record<string, unknown> }> };
+    for (const field of ['importer', 'draft', 'outside']) delete file.pipelines.find((item) => item.id === pipeline.id)!.source[field];
+    writeFileSync(registry, JSON.stringify(file));
+    const agentFile = join(pipeline.folder, 'agents', 'draft.md');
+    writeFileSync(agentFile, `${readFileSync(agentFile, 'utf8')}\nKeep every issue under 600 words.\n`);
+
+    const script = newScript({ submits: () => [workspaceCase.draft] });
+    const { call, settled, service } = open(script, [], undefined, { settings: memorySettings([], [FETCHER]) });
+    const update = await settled((await call<ImportInfo>('imports.update', { pipelineId: pipeline.id })).id);
+    expect(update.error).toBeNull();
+    expect(update.status).toBe('ready');
+    // The baseline is the pipeline folder's draft, and the agent is told to keep its ids.
+    expect(script.prompts[0]).toContain('## Previous draft');
+    expect(update.review?.steps.map((step) => step.id)).toEqual(pipeline.steps.map((step) => step.id));
+    expect(update.review?.notes.some((note) => note.includes('renamed or removed'))).toBe(false);
+
+    const updated = await call<PipelineDetail>('imports.accept', { importId: update.id, mode: 'manual' });
+    expect(updated.steps.map((step) => step.id)).toEqual(pipeline.steps.map((step) => step.id));
+    expect(readFileSync(agentFile, 'utf8')).toContain('Keep every issue under 600 words.');
+    const record = openPipelineStore(join(base, 'data')).get(pipeline.id).source!;
+    expect(record).toMatchObject({ importer: 2, outside: expect.arrayContaining([expect.objectContaining({ to: 'skills/chart-maker' })]) });
+    expect(record.draft).toBeDefined();
+
+    // Now everything it reads is recorded: unchanged means up to date.
+    expect((await settled((await call<ImportInfo>('imports.update', { pipelineId: pipeline.id })).id)).status).toBe('upToDate');
+    await service.closeAll();
   });
 });
