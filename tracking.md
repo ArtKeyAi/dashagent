@@ -4,7 +4,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** **M6c** (context for the agents, workflows connected inside a pipeline, and advice for a KPI home) is built. Its done-check part A passed on 2026-11-28; part B, on the installed build, waits for the orchestrator's go. Plan and results: `docs/milestones/M6c.md` and `docs/milestones/m6c/donecheck.md`. **M7** comes after it.
+- **Milestone:** **M6c** (context for the agents, workflows connected inside a pipeline, and advice for a KPI home) **is done** (2026-11-28): parts A and B of its done-check pass, and CI is green on `62745d2`. Your installed Dashagent is build E (`62745d2`). Plan and results: `docs/milestones/M6c.md` and `docs/milestones/m6c/donecheck.md`. **M7** comes after it.
 - **The import-gaps fix is done** (2026-11-28): real workflows import complete and connect before a run. Plan: `docs/milestones/import-gaps.md`; results: `docs/milestones/import-gaps/donecheck.md`.
   - **Your installed Dashagent** is the import-gaps build: `927e46c` plus the fixes `e2fad48`, `c760b6a`, `dce33ad` and `76a4adc`. It doesn't carry M6c's tasks 1–3. Start it again normally; I quit it after the repair.
   - **Your blog pipeline was updated from source** (your yes in the interview). It now has its prompts, templates, docs, old posts, the 5 helpers and the 3 skills. Step ids, gates, keys, the dashboard and your edits are kept. Undo: Settings › Source › Undo update. A backup is in `C:\Users\Yossuf\dashagent-import-test\blog-backup\`.
@@ -1089,3 +1089,13 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
     - Part B on the installed build: the dashboard refusal opens Connect, and the blog repair.
     - 9 prompts.
   - **Fixed in the check:** placeholder outputs (`e2fad48`, `c760b6a`), a schedule's refusal reason (`dce33ad`), the dashboard error code (`76a4adc`) and tool names (`7ff591b`).
+- **M6c is done.** Part B passed on installed build E (`62745d2`) on 2026-11-28 at 11:02, after import gaps' installed check.
+  - **The install:** silent, through Explorer. Its `app.asar` and exe are byte-identical to the unpacked build part A ran on.
+  - **The test instance** of the installed app:
+    - the app-wide Context page added a note and a page;
+    - the probe run kept `first`'s step note to `first`;
+    - the SEO example opened on its Home with KPIs and quick actions;
+    - both ways into a dashboard pipeline's Context worked.
+  - **After the quit:** no process left; configs, the Start-menu shortcut and the Run key are unchanged.
+  - **Your data wasn't touched:** the check ran in `C:\Users\Yossuf\dashagent-m6c-test\`. You can start Dashagent again.
+  - **Seen, not M6c's:** M6b's nudge said Claude Code was at 90% of its 5-hour window, a real reading. It was left unanswered.
