@@ -984,3 +984,24 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   Both were fixed in `f9e6799`, and the hold fix also corrects what the schedule shows last.
   - **CI is green on `f9e6799`,** the last code commit (run 45970707991, Linux, macOS and Windows).
 - **M6b done.** The installed build is M6b's build B.
+
+### 2026-11-28
+
+- **Two M6b fixes from your blog run** (run `p9q01xpl` on build B, relayed by the orchestrator session):
+  - **Routing** (`daedd56`). The blog's `setup` step only makes a folder, writes `request.json` and adds a row, yet it ran on Opus as "writing" (88k tokens, $0.12): its description says "writes request.json".
+    - Setup and bookkeeping words (setup, scaffold, slug, folder, a data file, a row update) now count as quick extraction work.
+    - Writing a data file no longer counts as writing.
+    - A step's reason now says why its kind of work was chosen ("your default agent; setup and bookkeeping, from its name "setup"").
+  - **Failed runs** (`b8be209`). The run failed at its research step (DataForSEO, TinyFish and Exa tools and two files missing), but you saw "stopped".
+    - Over any dashboard, the app now says which step didn't finish and why, with Try again, and with Open Environment when a tool, key or file is missing.
+    - A data row the failed run last wrote says "Didn't finish" next to the status it left (your post's "researching"), and its details lead with the failure.
+    - Steps a failed run never reached read "Not run".
+    - A failed run offers "Try again", not "Resume".
+    - The chat's run card names the failed step.
+    - The kit gains `RunProblem`.
+  - **Checked:**
+    - tests: agents 190, dashboard 76, pipeline 123, desktop 28, orchestrator 190, with new cases for your setup step and for the row of a failed run;
+    - in the dashboard harness: the row marker, the row's failure details and the Activity sheet.
+  - **CI is green on `b8be209`** (run 46109723033).
+- **Installer C** (`b8be209`, 174,221,888 bytes) is built, and includes `f9e6799`. It's not installed yet: your Dashagent is running, and the install waits for you to quit it from the tray.
+- **The import gaps** (support files, files outside the folder, MCP servers from your own agent config, a requirements check) go to the orchestrator's separate import-gaps session, not M6b.
