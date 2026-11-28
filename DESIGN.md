@@ -553,6 +553,31 @@ Dashboards improve themselves, and every piece of work shows the model that ran 
   - Pickers say "Automatic (*model*)" for the routed choice, then each agent's models.
 - **The 80% nudge** sits in the top bar's "N waiting" list with the waiting dot ("Claude Code is at 82% of its weekly window"), with Move and Not now. It never notifies the OS: nothing breaks if it waits.
 
+### Connect and the import review's new sections (added in import gaps)
+- **Connect is one checklist** of what a run needs, grouped in this order: MCP servers, Keys, Setup, Tools, Files.
+  - Its home is the Setup tab (and the dashboard's setup column and settings sheet). After an accept with anything missing, the review page becomes the full-width Connect screen.
+  - **A refused run** (`requirements_missing`) switches to the Setup tab, focuses the first missing row and says nothing was spent.
+- **The import banner** at the top is neutral (`bg-subtle`), not a state: "Import MCP sessions and API keys from Dashagent", then "Import from <project>". The second opens a confirm that lists names only, never values.
+- **One primary at a time:** the Dashagent import, then the project import, then the first missing required row, then Run.
+- **Rows:**
+  - each row has one state, one action, and a quiet "Run without it" as an underlined caption link, never a button;
+  - a row changes only from the server's answer;
+  - its mark (the waiting dot for required and missing, a grey dot for optional or skipped, a check for met, a spinner while signing in) cross-fades in 180 ms;
+  - the state line is one line, and the action column keeps a 13rem minimum, so a row never reflows when its action changes;
+  - below 520px of container width, the action goes under the text.
+- **Keyboard:** each row is one roving tab stop. ↑/↓ move between rows, Enter runs the focused row's action, and Ctrl+Enter runs the pipeline once nothing required is missing.
+- **Motion:**
+  - first show staggers rows 30 ms apart (capped at the eighth), 240 ms, opacity plus 4px;
+  - an editor opened by pointer uses `.appear`; one opened from the keyboard appears at once;
+  - the post-accept screen settles 4px in 240 ms;
+  - reduced motion turns all of it into opacity only.
+- **The review:**
+  - "From outside the folder": each file shows `from` → `to`, its size and where it's used, with a switch. A script that builds paths from its own location carries the waiting dot.
+  - "MCP servers it uses": each need, and how it's met (the pipeline's own, in Dashagent, in the source project, add by hand, or connect later).
+  - "Left out" is grouped by reason.
+  - **Switches carry their state in words beside them** ("Included" / "Left out").
+- **The Environment page:** an OAuth server shows Signed in / Not signed in with Sign in or Sign out, and "Used by" names the pipelines. Remove names them before it asks.
+
 ### Browser surfaces
 These are part of the design, not leftovers:
 - text selection uses `selection`;
