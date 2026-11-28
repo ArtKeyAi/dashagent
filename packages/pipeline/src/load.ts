@@ -454,8 +454,9 @@ function parsePolicies(manifest: Manifest, known: Set<string>, declares: Pipelin
       if (!manifest.keys?.[key]) problems.push({ file: MANIFEST_FILE, line: lineOf([...at, 'keys']), message: `${key} isn't declared under keys.` });
     }
     for (const server of policy.mcp ?? []) {
-      if (!declares.mcpServers.some((item) => item.name === server)) {
-        problems.push({ file: MANIFEST_FILE, line: lineOf([...at, 'mcp']), message: `There is no MCP server "${server}" in .mcp.json.` });
+      const need = declares.requirements.mcp?.some((item) => item.name === server) ?? false;
+      if (!need && !declares.mcpServers.some((item) => item.name === server)) {
+        problems.push({ file: MANIFEST_FILE, line: lineOf([...at, 'mcp']), message: `There is no MCP server "${server}" in .mcp.json or under requirements.mcp.` });
       }
     }
     return {

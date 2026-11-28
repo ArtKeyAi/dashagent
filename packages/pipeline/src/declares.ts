@@ -87,6 +87,18 @@ export async function readDeclares(
       tools: manifest?.requirements?.tools ?? [],
       gpu: manifest?.requirements?.gpu ?? 'none',
       notes: manifest?.requirements?.notes ?? null,
+      ...(manifest?.requirements?.files ? { files: manifest.requirements.files.map((path) => path.replaceAll('\\', '/')) } : {}),
+      ...(manifest?.requirements?.mcp
+        ? {
+            mcp: Object.entries(manifest.requirements.mcp).map(([name, need]) => ({
+              name,
+              title: need.title ?? null,
+              why: need.why ?? null,
+              tools: need.tools ?? [],
+              required: need.required ?? true,
+            })),
+          }
+        : {}),
     },
     paidActions: (manifest?.paidActions ?? []).map((action) => ({
       label: action.label,

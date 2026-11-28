@@ -142,10 +142,30 @@ const ManifestPaidAction = z.strictObject({
   step: StepIdText.optional(),
 });
 
+/** An MCP server name, as agents see it (the shared servers' rule). `dashagent` is the app's own. */
+export const McpNeedName = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9_-]{0,63}$/, 'Use lowercase letters, digits, - and _, starting with a letter or digit.')
+  .refine((name) => name !== 'dashagent', `The name "dashagent" is reserved for the app's own tools.`);
+
+/** An MCP server the steps use: met by the pipeline's own `.mcp.json` server of this name, or a shared server linked in setup. */
+const ManifestMcpNeed = z.strictObject({
+  title: z.string().min(1).max(100).optional(),
+  why: z.string().max(300).optional(),
+  /** Tool names the steps call, without the `mcp__<name>__` prefix. */
+  tools: z.array(z.string().min(1).max(100)).max(100).optional(),
+  /** True by default. An optional need only warns when it's missing. */
+  required: z.boolean().optional(),
+});
+
 const ManifestRequirements = z.strictObject({
   tools: z.array(z.string().min(1).max(60)).optional(),
   gpu: z.enum(['none', 'helps', 'required']).optional(),
   notes: z.string().max(1000).optional(),
+  /** Files the steps read that must exist in the pipeline folder before a run. */
+  files: z.array(RelativePath).max(200).optional(),
+  /** MCP servers the steps use. */
+  mcp: z.record(McpNeedName, ManifestMcpNeed).optional(),
 });
 
 /** A subagent's policy wherever it runs (M5b `agents:`). */
@@ -155,7 +175,7 @@ const ManifestAgentPolicy = z.strictObject({
   locks: z.array(LockName).optional(),
   /** Keys only this subagent's sessions get, after its gate. */
   keys: z.array(EnvName).optional(),
-  /** MCP servers (from `.mcp.json`) only this subagent's sessions get, after its gate. */
+  /** MCP servers (from `.mcp.json`, or MCP needs under `requirements.mcp`) only this subagent's sessions get, after its gate. */
   mcp: z.array(z.string().min(1).max(100)).optional(),
   /** M6b: the kind of work and a model hint, wherever the subagent runs. */
   role: Role.optional(),

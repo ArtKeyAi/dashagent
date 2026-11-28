@@ -34,6 +34,7 @@ import {
   PipelineId,
   PipelineSettings,
   PipelineSummary,
+  RequirementItem,
   RunEvent,
   RunId,
   RunInfo,
@@ -139,11 +140,35 @@ export const orchestratorApi = {
       title: z.string().nullable(),
       registryName: z.string().nullable(),
       transport: McpTransport,
+      /** `oauth` for an HTTP server you sign in to in the browser. */
+      auth: z.enum(['none', 'oauth']).optional(),
     }),
     result: McpServer,
   },
   'mcp.remove': { params: z.object({ id: z.string() }), result: none },
   'mcp.test': { params: z.object({ id: z.string() }), result: McpTestResult },
+  /**
+   * Starts Dashagent's own sign-in to an `oauth` server: a loopback listener on 127.0.0.1 and the authorization URL,
+   * which the app opens in the system browser (`mcp.openUrl`). The result comes as `mcp.changed` (signed in or not).
+   */
+  'mcp.signIn': { params: z.object({ id: z.string() }), result: z.object({ url: z.string() }) },
+  /** Stops a sign-in that's waiting for the browser; its listener closes. */
+  'mcp.signInCancel': { params: z.object({ id: z.string() }), result: none },
+  /** Forgets the server's stored sign-in (its tokens leave the keychain). */
+  'mcp.signOut': { params: z.object({ id: z.string() }), result: none },
+
+  // Connecting what a pipeline needs (onboarding).
+  /** Links every missing MCP need and key to a same-named shared server or stored key ("Import from Dashagent"). */
+  'env.importFromDashagent': { params: z.object({ pipelineId: PipelineId }), result: PipelineSetup },
+  /**
+   * Reads, on this call only, the values the named requirements need from the source project's `.env` and
+   * `.mcp.json` (the folder the pipeline was imported from, up to its repo root), stores them in the keychain and
+   * links them. Takes and returns names only.
+   */
+  'env.importFromSource': {
+    params: z.object({ pipelineId: PipelineId, items: z.array(z.string()).min(1) }),
+    result: z.object({ imported: z.array(z.string()), missing: z.array(z.string()), setup: PipelineSetup }),
+  },
 
   // Shared tools.
   'tools.check': { params: none, result: z.array(ToolCheck) },
@@ -176,8 +201,27 @@ export const orchestratorApi = {
   'pipelines.setup': { params: pipeline, result: PipelineSetup },
   /** Saves setup values and which keychain key each declared key uses (null unbinds). Key values go through `keys.set`. */
   'pipelines.setSetup': {
-    params: z.object({ pipelineId: PipelineId, values: InputValues, keys: z.record(z.string(), KeyName.nullable()) }),
+    params: z.object({
+      pipelineId: PipelineId,
+      /** Absent: unchanged. */
+      values: InputValues.optional(),
+      /** Declared key to stored key (null unbinds). Absent: unchanged. */
+      keys: z.record(z.string(), KeyName.nullable()).optional(),
+      /** MCP need to shared server id (null unlinks). Absent: unchanged. */
+      mcp: z.record(z.string(), z.string().nullable()).optional(),
+      /** Requirement ids set to "Run without it"; replaces the list. Absent: unchanged. */
+      skip: z.array(z.string()).optional(),
+    }),
     result: PipelineSetup,
+  },
+  /** What a run needs, met or not, with the ways to meet each (onboarding's checklist). */
+  'pipelines.requirements': { params: pipeline, result: z.array(RequirementItem) },
+  /** Installs a kept folder's Node dependencies (`npm install --ignore-scripts`) in a visible terminal, after the user's click. */
+  'pipelines.installDeps': { params: z.object({ pipelineId: PipelineId, folder: z.string() }), result: TerminalLaunch },
+  /** Copies files from where the pipeline was imported from (outside files switched off at accept), through the import's safety filter. */
+  'imports.includeFromSource': {
+    params: z.object({ pipelineId: PipelineId, paths: z.array(z.string()).min(1) }),
+    result: z.object({ included: z.array(z.string()), missing: z.array(z.string()) }),
   },
   /** Reverts the latest update from source. */
   'pipelines.undoUpdate': { params: pipeline, result: PipelineDetail },
@@ -205,7 +249,15 @@ export const orchestratorApi = {
   },
   /** Accepts a ready import: the pipeline joins the app (or the update is applied) in the chosen mode. */
   'imports.accept': {
-    params: z.object({ importId: ImportId, mode: PermissionMode, name: z.string().min(1).max(100).optional() }),
+    params: z.object({
+      importId: ImportId,
+      mode: PermissionMode,
+      name: z.string().min(1).max(100).optional(),
+      /** Outside files to include, by their pipeline path (`to`). Absent: every one offered. */
+      include: z.array(z.string()).optional(),
+      /** Bundled MCP servers to leave out, by name. */
+      leaveOut: z.array(z.string()).optional(),
+    }),
     result: PipelineDetail,
   },
   /** Stops an import, or throws a ready one away. */
@@ -367,6 +419,10 @@ export const orchestratorEvents = {
   'pipelines.changed': z.array(PipelineSummary),
   /** An import changed: its status, progress or review. */
   'imports.changed': ImportInfo,
+  /** The shared MCP servers, after an add, a remove or a sign-in change. */
+  'mcp.changed': z.array(McpServer),
+  /** A sign-in URL for the app to open in the system browser (https, or http on 127.0.0.1 only). */
+  'mcp.openUrl': z.object({ url: z.string() }),
   'runs.event': z.object({ runId: RunId, pipelineId: PipelineId, event: RunEvent }),
   /**
    * A new chat item, or a newer version of a confirm or key card (same request id). `index` is the item's place in

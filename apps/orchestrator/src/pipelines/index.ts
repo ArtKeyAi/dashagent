@@ -305,7 +305,13 @@ export function createPipelineService(
   }
 
   /** Saves the setup values (each checked like a run input) and which stored key each declared key uses. */
-  async function setSetup(params: { pipelineId: string; values: InputValues; keys: Record<string, string | null> }, origin?: CallOrigin): Promise<PipelineSetup> {
+  async function setSetup(
+    input: { pipelineId: string; values?: InputValues; keys?: Record<string, string | null>; mcp?: Record<string, string | null>; skip?: string[] },
+    origin?: CallOrigin,
+  ): Promise<PipelineSetup> {
+    // Absent parts stay as saved. (The MCP links and skips are applied by the requirements work.)
+    const saved = readSetup(dataDir, input.pipelineId);
+    const params = { pipelineId: input.pipelineId, values: input.values ?? saved.values, keys: input.keys ?? {} };
     const item = store.get(params.pipelineId);
     const loaded = await load(item.folder);
     if (!loaded.ok) throw new Error(`This pipeline doesn't load: ${problemText(loaded.problems)}`);
@@ -348,7 +354,7 @@ export function createPipelineService(
       }
     }
     if (problems.length > 0) throw new Error(problems.join(' '));
-    saveSetup(dataDir, item.id, { version: 1, values, keys });
+    saveSetup(dataDir, item.id, { ...readSetup(dataDir, item.id), version: 1, values, keys });
     emitPipelines();
     return setupState(declares, readSetup(dataDir, item.id), stored);
   }

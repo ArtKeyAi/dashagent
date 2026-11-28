@@ -71,6 +71,12 @@ export const McpServer = z.object({
   registryName: z.string().nullable(),
   transport: McpTransport,
   addedAt: z.number(),
+  /** `oauth`: an HTTP server you sign in to in the browser (Dashagent's own sign-in, tokens in the keychain). Absent means none. */
+  auth: z.enum(['none', 'oauth']).optional(),
+  /** For an `oauth` server: whether a sign-in is stored. Only `mcp.list` fills it. */
+  signedIn: z.boolean().optional(),
+  /** The pipelines that link this server, and the needs it meets there. Only `mcp.list` fills it. */
+  usedBy: z.array(z.object({ pipelineId: PipelineId, name: z.string(), needs: z.array(z.string()) })).optional(),
 });
 export type McpServer = z.infer<typeof McpServer>;
 
@@ -110,6 +116,8 @@ export const McpTestResult = z.object({
   tools: z.array(z.object({ name: z.string(), description: z.string().nullable() })),
   error: z.string().nullable(),
   durationMs: z.number(),
+  /** True when an HTTP server answered that it needs a sign-in (401 with OAuth metadata). */
+  needsSignIn: z.boolean().optional(),
 });
 export type McpTestResult = z.infer<typeof McpTestResult>;
 

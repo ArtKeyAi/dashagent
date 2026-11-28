@@ -176,6 +176,35 @@ describe('manifest rules', () => {
     expect(result.problems.map((problem) => problem.line)).toEqual([3, 6]);
   });
 
+  it('reads MCP needs and needed files, refuses a bad need name with its line, and lets a subagent reserve a need', async () => {
+    const dir = await copyOf('sample');
+    const manifest = [
+      'name: Needs',
+      'steps:',
+      '  - agent: ideas',
+      'requirements:',
+      '  files: [notes/context.md]',
+      '  mcp:',
+      '    search: { why: Find pages, tools: [web_search] }',
+      '    archive: { required: false }',
+      'agents:',
+      '  ideas: { gate: { kind: publish }, mcp: [search] }',
+    ];
+    await writeFile(join(dir, 'pipeline.yaml'), manifest.join('\n'));
+    const result = await loadPipeline(dir);
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+    expect(result.pipeline.declares.requirements.files).toEqual(['notes/context.md']);
+    expect(result.pipeline.declares.requirements.mcp).toEqual([
+      { name: 'search', title: null, why: 'Find pages', tools: ['web_search'], required: true },
+      { name: 'archive', title: null, why: null, tools: [], required: false },
+    ]);
+
+    const bad = parseManifest(['name: X', 'requirements:', '  mcp:', '    Dash Agent: {}', '    dashagent: {}'].join('\n'));
+    expect(bad.ok).toBe(false);
+    if (bad.ok) return;
+    expect(bad.problems.map((problem) => problem.line)).toEqual([4, 5]);
+  });
+
   it("maps Claude's model aliases onto tiers in agent files", () => {
     const parsed = parseAgentFile('---\nname: x\nmodel: opus\ntools: Read, Write\n---\nDo it.\n');
     expect(parsed.ok && parsed.body).toBe('Do it.');

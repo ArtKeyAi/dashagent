@@ -164,6 +164,17 @@ export function createService({
     ...outcomes,
     ...routing.handlers,
     ...suggestionHandlers,
+    // Import gaps: placeholders until each task's handlers are wired in (task 6).
+    ...notBuiltYet([
+      'env.importFromDashagent',
+      'env.importFromSource',
+      'imports.includeFromSource',
+      'mcp.signIn',
+      'mcp.signInCancel',
+      'mcp.signOut',
+      'pipelines.requirements',
+      'pipelines.installDeps',
+    ] as const),
     'activity.list': () => activity.list(),
   };
   handlers = all;
@@ -171,4 +182,11 @@ export function createService({
 
   // `call` runs a method in-process with a caller's origin (the app's own requests through `dispatch` are the host's).
   return { dispatch, closeAll, call: context.call };
+}
+
+/** Handlers for methods whose work hasn't landed yet: each answers with a plain error. */
+function notBuiltYet<const M extends readonly (keyof OrchestratorHandlers)[]>(methods: M): Pick<OrchestratorHandlers, M[number]> {
+  return Object.fromEntries(
+    methods.map((method) => [method, () => Promise.reject(new Error(`${method} isn't available in this build yet.`))]),
+  ) as unknown as Pick<OrchestratorHandlers, M[number]>;
 }

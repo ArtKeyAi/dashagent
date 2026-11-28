@@ -447,8 +447,8 @@ export function importsDemo(
       const overlay = overlays.get(pipelineId);
       if (!overlay) throw new Error('This pipeline has nothing to set up.');
       const ids = new Set(overlay.declares.setup.map((f) => f.id));
-      overlay.values = Object.fromEntries(Object.entries(values).filter(([id]) => ids.has(id)));
-      for (const [name, keyName] of Object.entries(keys)) {
+      if (values) overlay.values = Object.fromEntries(Object.entries(values).filter(([id]) => ids.has(id)));
+      for (const [name, keyName] of Object.entries(keys ?? {})) {
         if (overlay.declares.keys.some((k) => k.name === name)) overlay.bindings[name] = keyName;
       }
       return setupOf(overlay, await storedKeys());

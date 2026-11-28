@@ -130,8 +130,63 @@ export type DeclaredDomain = z.infer<typeof DeclaredDomain>;
 export const GpuNeed = z.enum(['none', 'helps', 'required']);
 export type GpuNeed = z.infer<typeof GpuNeed>;
 
-export const Requirements = z.object({ tools: z.array(z.string()), gpu: GpuNeed, notes: z.string().nullable() });
+/**
+ * An MCP server the steps use (`requirements.mcp`). It's met by the pipeline's own `.mcp.json` server of the same
+ * name, or by a shared server (the Environment page) the user links in setup. Either way it reaches agents under this
+ * name, so `mcp__<name>__<tool>` resolves.
+ */
+export const McpNeed = z.object({
+  name: z.string(),
+  title: z.string().nullable(),
+  why: z.string().nullable(),
+  /** Tool names the steps call, without the `mcp__<name>__` prefix. */
+  tools: z.array(z.string()),
+  required: z.boolean(),
+});
+export type McpNeed = z.infer<typeof McpNeed>;
+
+export const Requirements = z.object({
+  tools: z.array(z.string()),
+  gpu: GpuNeed,
+  notes: z.string().nullable(),
+  /** Files the steps read that must exist in the pipeline folder before a run. Absent in older pipelines. */
+  files: z.array(z.string()).optional(),
+  /** MCP servers the steps use. Absent in older pipelines. */
+  mcp: z.array(McpNeed).optional(),
+});
 export type Requirements = z.infer<typeof Requirements>;
+
+/** What a run needs before it starts: setup fields, keys, MCP servers, tools, files and installed dependencies. */
+export const RequirementKind = z.enum(['setup', 'key', 'mcp', 'tool', 'file', 'deps']);
+export type RequirementKind = z.infer<typeof RequirementKind>;
+
+/**
+ * One way to meet a requirement, in the order onboarding offers them. `target` names what it acts on: a shared
+ * server id (`useShared` for an MCP need, `signIn`), a stored key name (`useShared` for a key), a tool, a file or a
+ * folder; null when the action needs none.
+ */
+export const RequirementFix = z.object({
+  action: z.enum(['useShared', 'importSource', 'signIn', 'pasteKey', 'registry', 'install', 'include', 'fill', 'skip']),
+  label: z.string(),
+  target: z.string().nullable(),
+});
+export type RequirementFix = z.infer<typeof RequirementFix>;
+
+export const RequirementItem = z.object({
+  /** `<kind>:<name>`, for example `mcp:tinyfish`, `key:DATAFORSEO_LOGIN`, `file:helpers/x.mjs`. */
+  id: z.string(),
+  kind: RequirementKind,
+  name: z.string(),
+  title: z.string(),
+  why: z.string().nullable(),
+  required: z.boolean(),
+  /** `skipped`: the user chose "Run without it". `warning`: optional and missing. */
+  state: z.enum(['met', 'missing', 'skipped', 'warning']),
+  /** What's wrong, in words, when it isn't met ("Not signed in", "Not linked"). */
+  detail: z.string().nullable(),
+  fixes: z.array(RequirementFix),
+});
+export type RequirementItem = z.infer<typeof RequirementItem>;
 
 /** An action that costs money, publishes, sends or deletes. Steps also carry them as gates. */
 export const PaidAction = z.object({

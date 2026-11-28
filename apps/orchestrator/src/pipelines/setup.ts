@@ -17,6 +17,10 @@ export const SetupFile = z.object({
   values: InputValues,
   /** Declared env name to the keychain key it reads from; null when the user picked none. */
   keys: z.record(z.string(), KeyName.nullable()),
+  /** MCP need (`requirements.mcp`) to the shared server id it's linked to; null when the user picked none. */
+  mcp: z.record(z.string(), z.string().nullable()).optional(),
+  /** Requirement ids the user set to "Run without it" (`mcp:tinyfish`, `key:EXA_API_KEY`). */
+  skip: z.array(z.string()).optional(),
 });
 export type SetupFile = z.infer<typeof SetupFile>;
 
@@ -42,6 +46,30 @@ export function readSetup(dataDir: string, pipelineId: string): SetupFile {
 
 export function saveSetup(dataDir: string, pipelineId: string, setup: SetupFile): void {
   writeJsonAtomic(setupFile(dataDir, pipelineId), SetupFile.parse(setup));
+}
+
+/** The shared server an MCP need is linked to. Own properties only, like `boundKey`. */
+export const linkedServer = (setup: SetupFile, need: string): string | null =>
+  setup.mcp && Object.hasOwn(setup.mcp, need) ? (setup.mcp[need] ?? null) : null;
+
+/**
+ * Adds links to the saved setup without touching anything else: declared keys to stored keys, MCP needs to shared
+ * servers. For links the user asked for (an accepted import, "Import from Dashagent", "Import from <project>");
+ * the caller checks they're allowed.
+ */
+export function linkSetup(
+  dataDir: string,
+  pipelineId: string,
+  links: { keys?: Record<string, string | null>; mcp?: Record<string, string | null> },
+): SetupFile {
+  const current = readSetup(dataDir, pipelineId);
+  const next: SetupFile = {
+    ...current,
+    keys: { ...current.keys, ...(links.keys ?? {}) },
+    ...(links.mcp || current.mcp ? { mcp: { ...(current.mcp ?? {}), ...(links.mcp ?? {}) } } : {}),
+  };
+  saveSetup(dataDir, pipelineId, next);
+  return next;
 }
 
 /**

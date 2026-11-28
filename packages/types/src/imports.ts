@@ -108,6 +108,44 @@ export const ReviewMcpServer = z.object({
 });
 export type ReviewMcpServer = z.infer<typeof ReviewMcpServer>;
 
+/** A file the steps use from outside the imported folder, copied in at `to` unless the user switches it off at accept. */
+export const ReviewOutsideFile = z.object({
+  /** Where it is, relative to the imported folder (`../helpers/x.mjs`). */
+  from: z.string(),
+  /** Where it lands in the pipeline folder (`helpers/x.mjs`, `skills/<name>`). */
+  to: z.string(),
+  /** `file`: one file; `skill`: a whole skill folder; `package`: a script's `package.json` or lockfile. */
+  kind: z.enum(['file', 'skill', 'package']),
+  bytes: z.number().int().nonnegative(),
+  /** Kept files that reference it (empty for a package file brought along by a script). */
+  referencedIn: z.array(z.string()),
+  /** Set when it builds paths from its own location (`import.meta.url`, `__dirname` plus `..`): worth checking. */
+  note: z.string().nullable(),
+});
+export type ReviewOutsideFile = z.infer<typeof ReviewOutsideFile>;
+
+/** An MCP server the steps use, and how the import can meet it. Never carries a value. */
+export const ReviewMcpNeed = z.object({
+  name: z.string(),
+  title: z.string().nullable(),
+  why: z.string().nullable(),
+  tools: z.array(z.string()),
+  required: z.boolean(),
+  /** True when the import agent declared it; false when only code found it. */
+  declared: z.boolean(),
+  /**
+   * `bundled`: the pipeline's own `.mcp.json` has it. `shared`: a server with this name is already in Dashagent.
+   * `source`: an entry in a project `.mcp.json` above the folder can be added to Dashagent. `none`: connect it in setup.
+   */
+  metBy: z.enum(['bundled', 'shared', 'source', 'none']),
+  sharedServerId: z.string().nullable(),
+  /** The project entry for `source`: its file, transport and URL or command (secrets removed), and its key slots. */
+  sourceEntry: z
+    .object({ file: z.string(), type: z.enum(['stdio', 'http']), target: z.string(), slots: z.array(z.string()) })
+    .nullable(),
+});
+export type ReviewMcpNeed = z.infer<typeof ReviewMcpNeed>;
+
 export const ReviewFile = z.object({
   path: z.string(),
   /** `pipeline` and `agent` are written from the draft; `copied` came from the source; `generated` are per-agent files. */
@@ -155,6 +193,10 @@ export const ImportReview = z.object({
   /** What the user should know: the agent's notes and the importer's warnings. */
   notes: z.array(z.string()),
   merge: ReviewMerge.nullable(),
+  /** Files from outside the imported folder, offered to include. Absent in older reviews. */
+  outside: z.array(ReviewOutsideFile).optional(),
+  /** MCP servers the steps use. Absent in older reviews. */
+  mcpNeeds: z.array(ReviewMcpNeed).optional(),
   /** The source carries a `dashboard/` (M5): code that runs in a sandboxed frame, can use the network, read and write the pipeline folder, start runs and approve gates. */
   hasDashboard: z.boolean(),
 });
@@ -203,6 +245,23 @@ export const PipelineSetup = z.object({
       stored: z.boolean(),
     }),
   ),
+  /** MCP servers the steps use, and the shared server each is linked to. Absent before this was added. */
+  mcp: z
+    .array(
+      z.object({
+        name: z.string(),
+        title: z.string(),
+        why: z.string().nullable(),
+        required: z.boolean(),
+        /** The shared server (Environment page) it's linked to; null when none is picked yet. */
+        linkedTo: z.string().nullable(),
+        /** True when the pipeline's own `.mcp.json` has a server of this name, which meets it without a link. */
+        bundled: z.boolean(),
+      }),
+    )
+    .optional(),
+  /** Requirement ids the user set to "Run without it" (`mcp:tinyfish`). */
+  skip: z.array(z.string()).optional(),
   /** True when every required field and key is filled in. */
   complete: z.boolean(),
 });

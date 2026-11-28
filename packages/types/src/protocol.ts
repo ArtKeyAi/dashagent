@@ -18,6 +18,8 @@ export const ErrorCode = z.enum([
   'handler_failed',
   'timeout',
   'unavailable',
+  /** A run can't start (or go on to a gate) until what the pipeline needs is connected; `pipelines.requirements` lists it. */
+  'requirements_missing',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
