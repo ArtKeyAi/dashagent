@@ -1,9 +1,14 @@
 import {
   RpcError,
   ToolId,
+  type AgentServerMatch,
   type AppApi,
+  type ConfigAgent,
   type ImportReview,
+  type McpFind,
+  type McpProposal,
   type McpServer,
+  type McpTransport,
   type MethodName,
   type Params,
   type PipelineSetup,
@@ -15,17 +20,20 @@ import type { DemoContext, Handler } from './backend';
 import { toolsFixture } from './fixtures';
 
 /**
- * Development only: Connect (import gaps task 5) in memory. Wraps the handlers registered before it, so it registers
- * last: `Object.assign(handlers, onboardingDemo(context, { ...handlers }))` in `backend.ts`.
+ * Development only: Connect (import gaps task 5, Connect round 2 task 4) in memory. Wraps the handlers registered
+ * before it, so it registers last: `Object.assign(handlers, onboardingDemo(context, { ...handlers }))` in `backend.ts`.
  *
  * - Accepting an import whose review lists MCP needs (the blog review in `lib/demo/imports.ts`) gives that pipeline a
  *   plan: its needs, files switched off at accept, its helpers' dependencies, and the tools it declares.
  * - `pipelines.requirements` reads the plan, the pipeline's setup and keys (the imports demo), the shared servers and the
  *   keychain, and lists each item with its fixes in the order Connect offers them.
- * - Demo: DataForSEO is already in Dashagent, TinyFish is too but needs a sign-in (done 2.5 s after Sign in), Exa is in
- *   the project's `.mcp.json`, bhived is optional; FFmpeg is missing, `helpers/` has no dependencies installed, and a
- *   skill switched off at accept is missing.
- * - Worst case: every fix fails with a long error, a sign-in never comes back, and no need matches the Registry.
+ * - Demo (round 2): DataForSEO comes from the source project (`studio`), Exa from Claude Code's `~/.claude.json`,
+ *   TinyFish is found by the agent search and signs in (done 2.5 s after Sign in), bhived is found with a key slot and
+ *   a "Get a key" page, and the search for SerpAPI finds nothing. The DataForSEO login key is already in Dashagent;
+ *   FFmpeg is missing and `helpers/` has no dependencies installed.
+ *   (The review in `imports.ts` still says DataForSEO and TinyFish are in Dashagent: that's round 1's story.)
+ * - Worst case: 20 servers in four agents' config, searches that fail or propose a 200-character command, every fix
+ *   failing with a long error, and sign-ins that never come back.
  * - A run (`runs.start`, `runs.task`) of a planned pipeline with something required missing is refused with
  *   `requirements_missing`, as the orchestrator does.
  */
@@ -39,6 +47,8 @@ type Method =
   | 'imports.includeFromSource'
   | 'env.importFromDashagent'
   | 'env.importFromSource'
+  | 'env.agentServers'
+  | 'env.importFromAgents'
   | 'mcp.list'
   | 'mcp.add'
   | 'mcp.remove'
@@ -46,6 +56,11 @@ type Method =
   | 'mcp.signIn'
   | 'mcp.signInCancel'
   | 'mcp.signOut'
+  | 'mcp.probe'
+  | 'mcp.find'
+  | 'mcp.findGet'
+  | 'mcp.findAccept'
+  | 'mcp.findDiscard'
   | 'tools.install'
   | 'runs.start'
   | 'runs.task';
@@ -60,10 +75,14 @@ interface Need {
   required: boolean;
   /** Met by the pipeline's own server (unless it was left out at accept). */
   bundled: boolean;
-  /** The project above the folder has an entry for it. */
-  inSource: boolean;
+  /** The project above the folder has an entry for it: what importing it adds, and the keys it reads from `.env`. */
+  source: { transport: McpTransport; keys: string[] } | null;
   /** The project's entry carries a key in its URL, so it can't be added for the user. */
   byHand: boolean;
+  /** What "Look in Claude Code" finds for it (names only). */
+  agents: AgentServerMatch[];
+  /** What "Find it for me" proposes, or the sentence it fails with. */
+  found: McpProposal | string;
 }
 
 interface Plan {
@@ -85,6 +104,8 @@ interface Plan {
 const failure =
   'Couldn’t finish: the orchestrator answered EACCES: permission denied, open \'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\pipelines\\wrst0009\\setup.json\'. Another program (often an antivirus scan or a synced folder) has the file open. Close it, then try again.';
 
+const AGENT_LABEL: Record<ConfigAgent, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' };
+
 export function onboardingDemo(context: DemoContext, base: Record<string, Handler>): Record<string, Handler> {
   const { sleep, fixture, emit } = context;
   const worst = fixture === 'worst';
@@ -98,6 +119,8 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
   const signedIn = new Set<string>();
   const signingIn = new Set<string>();
   const tools = new Map(toolsFixture(fixture === 'empty' ? 'demo' : fixture).map((tool) => [tool.id as string, tool.found]));
+  const finds = new Map<string, { find: McpFind; timers: ReturnType<typeof setTimeout>[] }>();
+  let findCount = 0;
 
   async function serverList(): Promise<McpServer[]> {
     const listed = [...(await callBase('mcp.list', {})), ...extra];
@@ -115,6 +138,14 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
   async function keyNames(): Promise<Set<string>> {
     const keys = (await context.request('keys.list', {})) as Array<{ name: string }>;
     return new Set(keys.map((key) => key.name));
+  }
+
+  /** Adds a server to Dashagent's list (in memory) and links it to the need. */
+  function addServer(plan: Plan, need: string, server: Omit<McpServer, 'addedAt'>): McpServer {
+    const added: McpServer = { ...server, addedAt: Date.now() };
+    extra = [...extra.filter((each) => each.id !== added.id && each.name !== added.name), added];
+    plan.links[need] = added.id;
+    return added;
   }
 
   const skipFix: RequirementFix = { action: 'skip', label: 'Run without it', target: null };
@@ -143,25 +174,44 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
       }
       const linked = servers.find((server) => server.id === plan!.links[need.name]);
       if (linked) {
-        const needsSignIn = linked.auth === 'oauth' && !linked.signedIn;
+        // A key in place of the sign-in counts too (the demo's reading: the orchestrator would use it instead).
+        const keyInstead = linked.auth === 'oauth' && typeof need.found !== 'string' ? (need.found.slots[0]?.name ?? null) : null;
+        const needsSignIn = linked.auth === 'oauth' && !linked.signedIn && !(keyInstead && stored.has(keyInstead));
+        // A key the linked server reads that isn't in the keychain yet (a found server added before its key).
+        const unbound = needsSignIn ? null : (boundKeys(linked.transport).find((key) => !stored.has(key)) ?? null);
+        const fixes: RequirementFix[] = needsSignIn
+          ? [{ action: 'signIn', label: 'Sign in', target: linked.id }, ...(keyInstead ? [{ action: 'pasteKey' as const, label: 'Paste key', target: keyInstead }] : []), skipFix]
+          : unbound
+            ? [{ action: 'pasteKey', label: 'Paste key', target: unbound }, ...(need.required ? [skipFix] : [])]
+            : [];
         add({
           ...row,
-          met: !needsSignIn,
-          detail: needsSignIn ? `Linked to ${linked.title ?? linked.name}, not signed in` : `Uses ${linked.title ?? linked.name} from Dashagent`,
-          fixes: needsSignIn ? [{ action: 'signIn', label: 'Sign in', target: linked.id }, skipFix] : [],
+          met: !needsSignIn && !unbound,
+          detail: needsSignIn
+            ? `Linked to ${linked.title ?? linked.name}, not signed in`
+            : unbound
+              ? `Added ${linked.title ?? linked.name}; ${unbound} isn’t in your keychain yet`
+              : `Uses ${linked.title ?? linked.name} from Dashagent`,
+          fixes,
         });
         continue;
       }
       const same = servers.find((server) => server.name === need.name);
       const fixes: RequirementFix[] = [];
       if (same) fixes.push({ action: 'useShared', label: `Use ${same.title ?? same.name} from Dashagent`, target: same.id });
-      if (need.inSource && !need.byHand) fixes.push({ action: 'importSource', label: `Import from ${plan!.source}`, target: null });
+      if (need.source && !need.byHand) fixes.push({ action: 'importSource', label: `Import from ${plan!.source}`, target: null });
+      fixes.push(
+        worst
+          ? { action: 'importAgent', label: 'Look in Claude Code, Codex, OpenCode and Antigravity', target: null }
+          : { action: 'importAgent', label: 'Look in Claude Code', target: 'claude' },
+      );
+      fixes.push({ action: 'find', label: 'Find it for me', target: null });
       fixes.push({ action: 'registry', label: 'Find in MCP Registry', target: null });
       if (need.required) fixes.push(skipFix);
       add({
         ...row,
         met: false,
-        detail: need.byHand ? 'Add by hand: the project’s entry carries a key in its URL' : same ? 'Not linked' : need.inSource ? 'In the project, not in Dashagent' : 'Not connected',
+        detail: need.byHand ? 'Add by hand: the project’s entry carries a key in its URL' : same ? 'Not linked' : need.source ? 'In the project, not in Dashagent' : 'Not connected',
         fixes,
       });
     }
@@ -258,30 +308,43 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
     };
   }
 
-  const fail = async () => {
+  const fail = async (): Promise<never> => {
     await sleep(500);
     throw new Error(failure);
   };
 
   function planOf(review: ImportReview, include: string[] | undefined, leaveOut: string[]): Plan {
     const off = new Set((review.outside ?? []).filter((file) => include && !include.includes(file.to)).map((file) => file.to));
+    const reviewNeeds = review.mcpNeeds ?? [];
+    let unmet = 0;
+    const needs = reviewNeeds.map((item, index): Need => {
+      const bundled = item.metBy === 'bundled' && !leaveOut.includes(item.name);
+      const title = item.title ?? item.name;
+      // The worst case's agent servers go to the needs nothing in Dashagent meets yet.
+      const at = bundled || item.metBy === 'shared' ? -1 : unmet++;
+      if (!worst) {
+        const story = demoNeed(item.name);
+        return { name: item.name, title, why: item.why, required: item.required, bundled, byHand: item.name === 'serpapi', ...story };
+      }
+      return {
+        name: item.name,
+        title,
+        why: item.why,
+        required: item.required,
+        bundled,
+        source: item.sourceEntry ? { transport: { type: 'http', url: `https://${item.name}.example.com/mcp`, headers: {} }, keys: item.sourceEntry.slots } : null,
+        byHand: item.metBy === 'none' && item.sourceEntry !== null,
+        agents: at >= 0 ? worstMatches(item.name, at) : [],
+        found: worstFind(item.name, index),
+      };
+    });
     return {
       name: review.name,
       source: 'studio',
-      needs: (review.mcpNeeds ?? []).map((item) => ({
-        name: item.name,
-        title: item.title ?? item.name,
-        why: item.why,
-        required: item.required,
-        bundled: item.metBy === 'bundled' && !leaveOut.includes(item.name),
-        inSource: item.sourceEntry !== null,
-        byHand: item.metBy === 'none' && item.sourceEntry !== null,
-      })),
+      needs,
       // The worst case starts linked to its OAuth servers, so each row asks for a sign-in that never comes back.
-      links: worst
-        ? Object.fromEntries((review.mcpNeeds ?? []).filter((item) => item.metBy === 'shared' && item.sharedServerId).map((item) => [item.name, item.sharedServerId]))
-        : {},
-      sourceKeys: new Set(['EXA_API_KEY']),
+      links: worst ? Object.fromEntries(reviewNeeds.filter((item) => item.metBy === 'shared' && item.sharedServerId).map((item) => [item.name, item.sharedServerId])) : {},
+      sourceKeys: new Set(['DATAFORSEO_LOGIN']),
       tools: review.requirements.tools,
       files: [
         ...(review.requirements.files ?? []).filter((path) => [...off].some((to) => path.startsWith(to))).map((path) => ({ path, present: false })),
@@ -291,6 +354,20 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
       skip: [],
       failing: worst,
     };
+  }
+
+  /** Sends the search's next state; `mcp.findChanged` carries every change. */
+  function setFind(id: string, change: Partial<McpFind>) {
+    const entry = finds.get(id);
+    if (!entry) return;
+    entry.find = { ...entry.find, ...change };
+    emit({ name: 'mcp.findChanged', payload: entry.find });
+  }
+
+  function findOf(id: string) {
+    const entry = finds.get(id);
+    if (!entry) throw new Error('That search is gone. Start it again.');
+    return entry;
   }
 
   const handlers: Handlers = {
@@ -363,20 +440,11 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
       for (const id of items) {
         const [kind, name] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
         const need = plan?.needs.find((each) => each.name === name);
-        if (kind === 'mcp' && need?.inSource && !need.byHand) {
-          // The project's entry joins Dashagent with its key slot filled from the project's .env.
-          await context.request('keys.set', { name: 'EXA_API_KEY', value: 'demo-value', label: `Imported from ${plan!.source}` });
-          const server: McpServer = {
-            id: `srv_src_${name}`,
-            name,
-            title: need.title,
-            registryName: null,
-            transport: { type: 'http', url: 'https://mcp.exa.ai/mcp', headers: { 'x-api-key': { key: 'EXA_API_KEY' } } },
-            addedAt: Date.now(),
-          };
-          extra = [...extra.filter((each) => each.id !== server.id), server];
-          plan!.links[name] = server.id;
-          imported.push(name, 'EXA_API_KEY');
+        if (kind === 'mcp' && need?.source && !need.byHand) {
+          // The project's entry joins Dashagent with its key slots filled from the project's .env.
+          for (const key of need.source.keys) await context.request('keys.set', { name: key, value: 'demo-value', label: `Imported from ${plan!.source}` });
+          addServer(plan!, name, { id: `srv_src_${name}`, name, title: need.title, registryName: null, transport: need.source.transport });
+          imported.push(name, ...need.source.keys);
         } else if (kind === 'key' && plan?.sourceKeys.has(name)) {
           await context.request('keys.set', { name, value: 'demo-value', label: `Imported from ${plan.source}` });
           await callBase('pipelines.setSetup', { pipelineId, keys: { [name]: name } });
@@ -384,6 +452,44 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
         } else {
           missing.push(name);
         }
+      }
+      void changed();
+      return { imported, missing, setup: await setupOf(pipelineId) };
+    },
+    'env.agentServers': async ({ pipelineId, agent }) => {
+      await sleep(worst ? 1200 : 600);
+      const plan = plans.get(pipelineId);
+      if (!plan) return [];
+      // Names only, for the needs nothing meets yet.
+      return plan.needs
+        .filter((need) => !need.bundled && !plan.links[need.name])
+        .flatMap((need) => need.agents)
+        .filter((match) => !agent || match.agent === agent);
+    },
+    'env.importFromAgents': async ({ pipelineId, items }) => {
+      const plan = plans.get(pipelineId);
+      if (plan?.failing) return fail();
+      await sleep(900);
+      const imported: string[] = [];
+      const missing: string[] = [];
+      for (const item of items) {
+        const need = plan?.needs.find((each) => each.name === item.need);
+        const match = need?.agents.find((each) => each.agent === item.agent && each.name === item.name);
+        if (!plan || !need || !match) {
+          missing.push(item.name);
+          continue;
+        }
+        // Values go straight to the keychain; a server the user signed in to there gets Dashagent's own sign-in.
+        for (const slot of match.slots) await context.request('keys.set', { name: slot, value: 'demo-value', label: `Imported from ${AGENT_LABEL[match.agent]}` });
+        addServer(plan, item.need, {
+          id: `srv_agent_${item.need}`,
+          name: item.name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 64) || item.need,
+          title: need.title,
+          registryName: null,
+          transport: transportOf(match),
+          ...(match.signIn ? { auth: 'oauth' as const } : {}),
+        });
+        imported.push(item.name, ...match.slots);
       }
       void changed();
       return { imported, missing, setup: await setupOf(pipelineId) };
@@ -449,6 +555,72 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
       void changed();
       return {};
     },
+    'mcp.probe': async ({ url }) => {
+      // The worst case's servers answer slowly and never offer a sign-in.
+      await sleep(worst ? 2500 : 600);
+      return { signIn: !worst && /tinyfish|linear|githubcopilot|notion/.test(url) };
+    },
+    'mcp.find': async ({ pipelineId, need: name }) => {
+      await sleep(250);
+      const plan = plans.get(pipelineId);
+      const need = plan?.needs.find((each) => each.name === name);
+      if (!plan || !need) throw new Error(`This pipeline has no MCP need called ${name}.`);
+      // One search per need: a new one replaces the last.
+      for (const [id, entry] of finds) {
+        if (entry.find.pipelineId === pipelineId && entry.find.need === name && entry.find.status === 'searching') {
+          entry.timers.forEach(clearTimeout);
+          finds.delete(id);
+        }
+      }
+      const id = `find_${++findCount}`;
+      const find: McpFind = { id, pipelineId, need: name, status: 'searching', progress: [], modelLabel: null, proposal: null, error: null, startedAt: Date.now() };
+      const host = typeof need.found === 'string' ? `${name}.com` : (safeHost(need.found.source.url) ?? 'the vendor’s site');
+      const steps: Array<[number, Partial<McpFind>]> = [
+        [400, { modelLabel: worst ? 'GPT-5 mini (Codex, ChatGPT plan, low effort, a long label for the worst case)' : 'GPT-5 mini' }],
+        [900, { progress: [`Searching the MCP Registry for “${name}”`] }],
+        [1800, { progress: [`Searching the MCP Registry for “${name}”`, `Reading ${host}`] }],
+        [2600, { progress: [`Searching the MCP Registry for “${name}”`, `Reading ${host}`, 'Checking what it proposes'] }],
+        [
+          worst ? 5200 : 3400,
+          typeof need.found === 'string' ? { status: 'failed', error: need.found } : { status: 'proposed', proposal: need.found },
+        ],
+      ];
+      finds.set(id, { find, timers: steps.map(([at, change]) => setTimeout(() => setFind(id, change), at)) });
+      return find;
+    },
+    'mcp.findGet': async ({ findId }) => {
+      await sleep(120);
+      return findOf(findId).find;
+    },
+    'mcp.findAccept': async ({ findId }) => {
+      const entry = findOf(findId);
+      const { proposal, pipelineId, need } = entry.find;
+      const plan = plans.get(pipelineId);
+      if (!proposal || entry.find.status !== 'proposed') throw new Error('There’s nothing to add: the search hasn’t proposed a server.');
+      if (plan?.failing) return fail();
+      await sleep(700);
+      if (!plan) throw new Error('That pipeline was removed.');
+      // A server that offers sign-in is added as `oauth`: its key headers stay out until the user picks a key instead.
+      const transport: McpTransport = proposal.signIn && proposal.transport.type === 'http' ? { ...proposal.transport, headers: {} } : proposal.transport;
+      const server = addServer(plan, need, {
+        id: `srv_found_${need}`,
+        name: proposal.name,
+        title: proposal.title,
+        registryName: proposal.source.registryName,
+        transport,
+        ...(proposal.signIn ? { auth: 'oauth' as const } : {}),
+      });
+      setFind(findId, { status: 'accepted' });
+      void changed();
+      return { server: (await serverList()).find((each) => each.id === server.id) ?? server, setup: await setupOf(pipelineId) };
+    },
+    'mcp.findDiscard': async ({ findId }) => {
+      await sleep(200);
+      const entry = findOf(findId);
+      entry.timers.forEach(clearTimeout);
+      setFind(findId, { status: 'discarded' });
+      return {};
+    },
     'tools.install': async (params) => {
       const launch = await callBase('tools.install', params);
       if (launch.started) setTimeout(() => tools.set(params.id, true), 1500);
@@ -481,28 +653,183 @@ function toolTitle(tool: string): string {
   return ({ ffmpeg: 'FFmpeg', chrome: 'Google Chrome', python: 'Python', node: 'Node.js' } as Record<string, string>)[tool] ?? tool;
 }
 
-/** DataForSEO (keys already linked) and TinyFish (OAuth, not signed in) are on the Environment page from the start. */
+/** The keys a server's transport reads from the keychain. */
+function boundKeys(transport: McpTransport): string[] {
+  const values = Object.values(transport.type === 'stdio' ? transport.env : transport.headers);
+  return values.flatMap((value) => ('key' in value ? [value.key] : []));
+}
+
+function safeHost(url: string | null): string | null {
+  try {
+    return url ? new URL(url).host : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What an agent's config entry becomes in Dashagent, its values kept in the keychain under the slot names. */
+function transportOf(match: AgentServerMatch): McpTransport {
+  if (match.type === 'http') {
+    return { type: 'http', url: match.target, headers: match.slots[0] && !match.signIn ? { 'x-api-key': { key: match.slots[0] } } : {} };
+  }
+  const [command = 'npx', ...args] = match.target.split(' ');
+  return { type: 'stdio', command, args, env: Object.fromEntries(match.slots.map((slot) => [slot, { key: slot }])) };
+}
+
+/** The round-2 story for each of the blog's needs: where it comes from, and what the agent search turns up. */
+function demoNeed(name: string): Pick<Need, 'source' | 'agents' | 'found'> {
+  const nothing =
+    'Searched the MCP Registry and serpapi.com. SerpAPI has no MCP server of its own, and the two community ones don’t have the rankings tool the steps call. Add one by hand if you have it.';
+  switch (name) {
+    case 'dataforseo':
+      return {
+        source: {
+          transport: {
+            type: 'stdio',
+            command: 'npx',
+            args: ['-y', 'dataforseo-mcp-server'],
+            env: { DATAFORSEO_USERNAME: { key: 'DATAFORSEO_LOGIN' }, DATAFORSEO_PASSWORD: { key: 'DATAFORSEO_PASSWORD' } },
+          },
+          keys: ['DATAFORSEO_LOGIN', 'DATAFORSEO_PASSWORD'],
+        },
+        agents: [],
+        found: {
+          name: 'dataforseo',
+          title: 'DataForSEO',
+          why: 'DataForSEO’s own MCP server, with the api_request tool the research step calls.',
+          source: { kind: 'registry', registryName: 'com.dataforseo/mcp-server', url: 'https://dataforseo.com/model-context-protocol' },
+          transport: { type: 'stdio', command: 'npx', args: ['-y', 'dataforseo-mcp-server'], env: { DATAFORSEO_USERNAME: { key: 'DATAFORSEO_LOGIN' }, DATAFORSEO_PASSWORD: { key: 'DATAFORSEO_PASSWORD' } } },
+          slots: [
+            { name: 'DATAFORSEO_LOGIN', description: 'Your API login.', required: true, howToGet: 'https://app.dataforseo.com/api-access' },
+            { name: 'DATAFORSEO_PASSWORD', description: 'Your API password.', required: true, howToGet: 'https://app.dataforseo.com/api-access' },
+          ],
+          signIn: false,
+          runsLocally: true,
+          official: true,
+        },
+      };
+    case 'exa':
+      return {
+        source: null,
+        agents: [{ agent: 'claude', file: '~/.claude.json', name: 'exa', need: 'exa', type: 'http', target: 'https://mcp.exa.ai/mcp', slots: ['EXA_API_KEY'], signIn: false }],
+        found: {
+          name: 'exa',
+          title: 'Exa',
+          why: 'Exa’s hosted MCP server, with web_search_exa and web_fetch_exa.',
+          source: { kind: 'registry', registryName: 'ai.exa/exa-mcp-server', url: 'https://docs.exa.ai/reference/exa-mcp' },
+          transport: { type: 'http', url: 'https://mcp.exa.ai/mcp', headers: { 'x-api-key': { key: 'EXA_API_KEY' } } },
+          slots: [{ name: 'EXA_API_KEY', description: 'An Exa API key.', required: true, howToGet: 'https://dashboard.exa.ai/api-keys' }],
+          signIn: false,
+          runsLocally: false,
+          official: true,
+        },
+      };
+    case 'tinyfish':
+      return {
+        source: null,
+        agents: [],
+        found: {
+          name: 'tinyfish',
+          title: 'TinyFish',
+          why: 'TinyFish’s own MCP server for search, fetching pages and browser automation. It has the search and fetch_content tools the steps call.',
+          source: { kind: 'registry', registryName: 'ai.tinyfish/mcp', url: 'https://docs.tinyfish.ai/mcp' },
+          transport: { type: 'http', url: 'https://agent.tinyfish.ai/mcp', headers: { 'X-API-Key': { key: 'TINYFISH_API_KEY' } } },
+          slots: [{ name: 'TINYFISH_API_KEY', description: 'Only if you’d rather not sign in.', required: false, howToGet: 'https://agent.tinyfish.ai/api-keys' }],
+          signIn: true,
+          runsLocally: false,
+          official: true,
+        },
+      };
+    case 'bhived':
+      return {
+        source: null,
+        agents: [],
+        found: {
+          name: 'bhived',
+          title: 'bhived',
+          why: 'The bhived lesson network’s MCP server. It has the bhived_query tool the hard steps call.',
+          source: { kind: 'web', registryName: null, url: 'https://bhived.com/docs/mcp' },
+          transport: { type: 'stdio', command: 'npx', args: ['-y', '@bhived/mcp-server'], env: { BHIVED_API_KEY: { key: 'BHIVED_API_KEY' } } },
+          slots: [{ name: 'BHIVED_API_KEY', description: 'Your personal bhived key.', required: true, howToGet: 'https://bhived.com/settings/keys' }],
+          signIn: false,
+          runsLocally: true,
+          official: true,
+        },
+      };
+    case 'serpapi':
+      return {
+        source: { transport: { type: 'http', url: 'https://mcp.serpapi.example.com/mcp?api_key={{key:SERPAPI_KEY}}', headers: {} }, keys: ['SERPAPI_KEY'] },
+        agents: [],
+        found: nothing,
+      };
+    default:
+      return { source: null, agents: [], found: `Searched the MCP Registry and the web for “${name}” and found no server with the tools the steps call.` };
+  }
+}
+
+const worstAgents: ConfigAgent[] = ['claude', 'codex', 'opencode', 'antigravity'];
+const worstFiles: Record<ConfigAgent, string[]> = {
+  claude: ['~/.claude.json', '~/.claude/plugins/cache/northwind-industries-marketplace/northwind-enterprise-connectors-for-agents/1.14.2/.mcp.json'],
+  codex: ['~/.codex/config.toml'],
+  opencode: ['~/.config/opencode/opencode.jsonc'],
+  antigravity: ['~/.gemini/antigravity/mcp_config.json'],
+};
+const longCommand = `C:\\Program Files\\Northwind Industries\\Connectors\\warehouse-read-replica\\bin\\connector.exe --region eu-central-1 --read-only --schema reporting_v12_final --max-rows 100000 --token {{key:NORTHWIND_TOKEN}}`;
+
+/** Worst case: 20 servers across the four agents' config, five needs found in two agents each. */
+function worstMatches(need: string, at: number): AgentServerMatch[] {
+  const agent = worstAgents[at % 4]!;
+  const files = worstFiles[agent];
+  const http = at % 3 !== 0;
+  const one: AgentServerMatch = {
+    agent,
+    file: files[at % files.length]!,
+    name: at === 0 ? 'northwind-enterprise-analytics-warehouse-read-replica-eu-central-production' : need,
+    need,
+    type: http ? 'http' : 'stdio',
+    target: http ? `https://mcp-${at}.northwind-industries-holdings.example.com/tenants/9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f/mcp` : longCommand,
+    slots: at === 1 ? Array.from({ length: 8 }, (_, k) => `NORTHWIND_WAREHOUSE_SLOT_${k}_READ_ONLY_TOKEN`) : http && at % 3 === 1 ? [] : [`SERVER_${at}_TOKEN`],
+    signIn: http && at % 3 === 1,
+  };
+  return at < 5 ? [one, { ...one, agent: one.agent === 'codex' ? 'opencode' : 'codex', file: one.agent === 'codex' ? '~/.config/opencode/opencode.jsonc' : '~/.codex/config.toml', signIn: false, slots: [`SERVER_${at}_TOKEN`] }] : [one];
+}
+
+/** Worst case: a third propose a 200-character command, a third fail with a long error, a third offer sign-in. */
+function worstFind(need: string, index: number): McpProposal | string {
+  if (index % 3 === 1) {
+    return `The search stopped: the MCP Registry answered 503 Service Unavailable three times in a row, and ${need}.example.com refused the connection (ECONNREFUSED 203.0.113.7:443). Nothing was proposed. Try again later, or add it by hand.`;
+  }
+  const runs = index % 3 === 0;
+  return {
+    name: need.slice(0, 64),
+    title: index === 0 ? 'Northwind Industries Holdings enterprise analytics warehouse read replica, Frankfurt region, rotated quarterly' : null,
+    why: `${'A community server that wraps the warehouse’s reporting API and offers the query tools the reconciliation steps call. '.repeat(index === 0 ? 3 : 1)}`,
+    source: index === 0 ? { kind: 'web', registryName: null, url: 'http://not-https.example.com/northwind' } : { kind: 'registry', registryName: `io.github.someone-not-the-vendor/${need}-mcp-community-edition`, url: null },
+    transport: runs
+      ? { type: 'stdio', command: 'C:\\Program Files\\Northwind Industries\\Connectors\\warehouse-read-replica\\bin\\connector.exe', args: ['--region', 'eu-central-1', '--read-only', '--schema', 'reporting_v12_final', '--max-rows', '100000', '--token', '{{key:NORTHWIND_TOKEN}}'], env: {} }
+      : { type: 'http', url: `https://mcp.${need}.northwind-industries-holdings.example.com/tenants/9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f/mcp?region=eu-central-1`, headers: {} },
+    slots: [
+      { name: 'NORTHWIND_TOKEN', description: 'A read-only token from the warehouse console, rotated quarterly by the platform team.', required: true, howToGet: 'https://console.northwind-industries-holdings.example.com/settings/api/tokens/read-only/new' },
+      ...Array.from({ length: index === 0 ? 4 : 0 }, (_, k) => ({ name: `NORTHWIND_WAREHOUSE_SLOT_${k}_READ_ONLY_TOKEN`, description: null, required: k === 0, howToGet: k === 1 ? 'javascript:alert(1)' : null })),
+    ],
+    signIn: !runs,
+    runsLocally: runs,
+    official: false,
+  };
+}
+
+/**
+ * Notion (OAuth, not signed in) is on the Environment page from the start. DataForSEO and TinyFish aren't any more:
+ * round 2's blog gets them from the project and the agent search.
+ */
 function seededServers(worst: boolean, now: number): McpServer[] {
   const servers: McpServer[] = [
     {
-      id: 'srv_dataforseo',
-      name: 'dataforseo',
-      title: 'DataForSEO',
-      registryName: null,
-      transport: {
-        type: 'stdio',
-        command: 'npx',
-        args: ['-y', 'dataforseo-mcp-server'],
-        env: { DATAFORSEO_USERNAME: { key: 'DATAFORSEO_LOGIN' }, DATAFORSEO_PASSWORD: { key: 'DATAFORSEO_PASSWORD' } },
-      },
-      addedAt: now - 8 * day,
-    },
-    {
-      id: 'srv_tinyfish',
-      name: 'tinyfish',
-      title: 'TinyFish',
-      registryName: null,
-      transport: { type: 'http', url: 'https://agent.tinyfish.ai/mcp', headers: {} },
+      id: 'srv_notion',
+      name: 'notion',
+      title: 'Notion',
+      registryName: 'com.notion/mcp',
+      transport: { type: 'http', url: 'https://mcp.notion.com/mcp', headers: {} },
       addedAt: now - 2 * day,
       auth: 'oauth',
     },

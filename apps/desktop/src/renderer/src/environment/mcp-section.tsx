@@ -21,6 +21,8 @@ export function McpSection({ onAddKey }: { onAddKey: (name: string) => void }) {
   const [tests, setTests] = useState<Record<string, TestState>>({});
   const [dialog, setDialog] = useState<'registry' | 'manual' | null>(null);
   const [instant, setInstant] = useState(false);
+  // Added from the registry for its sign-in: the new row opens the sign-in itself, so it shows it waiting.
+  const [signInOnAdd, setSignInOnAdd] = useState<Set<string>>(new Set());
 
   const load = useCallback(() => {
     setLoadError(null);
@@ -66,8 +68,9 @@ export function McpSection({ onAddKey }: { onAddKey: (name: string) => void }) {
     }
   };
 
-  const added = (server: McpServer) => {
-    setServers((current) => [...(current ?? []), server]);
+  const added = (server: McpServer, signIn = false) => {
+    setServers((current) => [...(current ?? []).filter((item) => item.id !== server.id), server]);
+    if (signIn) setSignInOnAdd((current) => new Set([...current, server.id]));
   };
 
   const empty = servers !== null && servers.length === 0;
@@ -144,6 +147,7 @@ export function McpSection({ onAddKey }: { onAddKey: (name: string) => void }) {
             <ServerRow
               key={server.id}
               server={server}
+              signInNow={signInOnAdd.has(server.id)}
               test={tests[server.id] ?? null}
               onTest={() => test(server)}
               onRemoved={() => setServers((current) => (current ?? []).filter((item) => item.id !== server.id))}
@@ -176,12 +180,15 @@ export function McpSection({ onAddKey }: { onAddKey: (name: string) => void }) {
 
 function ServerRow({
   server,
+  signInNow,
   test,
   onTest,
   onRemoved,
   onAddKey,
 }: {
   server: McpServer;
+  /** Just added for its sign-in (sign in first): start it at once. */
+  signInNow: boolean;
   test: TestState | null;
   onTest: () => void;
   onRemoved: () => void;
@@ -210,6 +217,9 @@ function ServerRow({
       setSignInError(errorMessage(cause));
     }
   };
+  useEffect(() => {
+    if (signInNow && !server.signedIn) void startSignIn();
+  }, [signInNow]);
   const cancelSignIn = async () => {
     setSignIn('cancelling');
     try {

@@ -54,7 +54,8 @@ export function ConnectScreen({
   useHotkey(
     'enter',
     () => {
-      if (!document.querySelector('[role="dialog"],[role="alertdialog"]')) run();
+      // Connect everything's confirm takes Ctrl+Enter for its Start while it's open.
+      if (!document.querySelector('[role="dialog"],[role="alertdialog"],[aria-labelledby="connect-all-title"]')) run();
     },
     { mod: true, enabled: ready },
   );

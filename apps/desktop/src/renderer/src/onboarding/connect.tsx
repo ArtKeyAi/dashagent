@@ -1,7 +1,25 @@
-import { ToolId, type KeyInfo, type McpServer, type RequirementFix, type RequirementItem } from '@dashagent/types';
-import { ArrowDownToLine, Check, CircleCheck, Info, Play } from 'lucide-react';
+import { ToolId, type AgentServerMatch, type KeyInfo, type McpFind, type McpServer, type RequirementFix, type RequirementItem } from '@dashagent/types';
+import { Check, ChevronDown, CircleCheck, Info, Play } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { Button, cn, EmptyState, Input, Kbd, LoadingButton, Notice, Skeleton, Spinner, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import {
+  Button,
+  cn,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  EmptyState,
+  Input,
+  Kbd,
+  LoadingButton,
+  Notice,
+  Skeleton,
+  Spinner,
+  StatusDot,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@dashagent/ui';
 import { ManualServerDialog } from '@/environment/manual-server-dialog';
 import { RegistryDialog } from '@/environment/registry-dialog';
 import { platform } from '@/lib/api';
@@ -10,7 +28,12 @@ import { useHotkey } from '@/lib/use-hotkey';
 import { SetupForm } from '@/pipelines/setup-form';
 import { KeyLink } from '@/pipelines/setup-keys';
 import { initialData, keyNameFor, toValues, type SetupData } from '@/pipelines/setup-schema';
-import { canSkip, groups, isMissing, isOpen, missingLine, names, primaryFix, sourceLabel, stateLine } from './describe';
+import { AgentServers, type AgentImport } from './agent-servers';
+import { ConnectConfirm, planConnect, plannedRows, stepFor, summaryLine, type ConnectPlan } from './connect-all';
+import { agentLabel, agentNames, agentOf, canSkip, groups, isMissing, isOpen, missingLine, sentence, sourceLabel, stateLine } from './describe';
+import { ImportBanner, type OfferKind } from './import-banner';
+import { FindPanel, type FindBusy, type KeysMode } from './find';
+import { settled, startFind, updateFind, useFinds } from './finds';
 import type { RequirementsState } from './use-requirements';
 
 const RUN_KEY = platform === 'darwin' ? '⌘ Enter' : 'Ctrl Enter';
@@ -20,18 +43,47 @@ const STAGGER_ROWS = 8;
 /** A sign-in that's still waiting after this long gets a hint: the browser may have opened behind the window. */
 const SIGN_IN_HINT_MS = 45_000;
 
-type Editor = 'fill' | 'key' | 'token' | 'source';
-type Offer = 'dashagent' | 'source';
+type Editor = 'fill' | 'key' | 'token' | 'source' | 'agents';
+type SignIn = { item: RequirementItem; serverId: string };
+
+/** A run of Connect everything: Stop sets `stopped` and settles `stopping`, so a step that waits gives up at once. */
+interface RunToken {
+  stopped: boolean;
+  stopping: Promise<null>;
+  stop: () => void;
+}
+
+function newRun(): RunToken {
+  let settle: () => void = () => {};
+  const stopping = new Promise<null>((resolve) => {
+    settle = () => resolve(null);
+  });
+  const token: RunToken = {
+    stopped: false,
+    stopping,
+    stop: () => {
+      token.stopped = true;
+      settle();
+    },
+  };
+  return token;
+}
 
 /**
- * Connect (import gaps, decision 4): what a pipeline needs before a run, as one calm checklist. Groups follow the plan's
- * order (MCP servers, keys, setup, tools, files). Each row has one state, one action from its first fix and a quiet
- * "Run without it"; a skipped row says so with Undo. When Dashagent or the source project already has some of it, a
- * banner offers to import it first. A row changes only from the orchestrator's answer, in place.
+ * Connect (import gaps, decision 4; Connect round 2): what a pipeline needs before a run, as one calm checklist.
+ * Groups follow the plan's order (MCP servers, keys, setup, tools, files). Each row has one state, one action from its
+ * first fix (the others under its menu) and a quiet "Run without it"; a skipped row says so with Undo. When Dashagent,
+ * the source project or the agents' own config already has some of it, a banner offers to import it first. A row
+ * changes only from the orchestrator's answer, in place.
+ *
+ * Round 2 adds "Look in Claude Code" (the agents' MCP config, names first), "Find it for me" (an agent search and its
+ * proposal card), sign-in first for remote servers, and Connect everything: one confirm, then every step in order with
+ * each row's progress in place and a summary at the end.
  *
  * The parent gives it its width: the Setup tab's 360px, the dashboard's setup column, or the full review page. Rows
  * put their action under the text when narrow and beside it when wide. ↑/↓ move between rows, Enter runs a row's
- * action, and Ctrl+Enter runs the pipeline once nothing required is missing (when `onRun` is given).
+ * action, and Ctrl+Enter runs the pipeline once nothing required is missing (when `onRun` is given), or opens
+ * Connect everything before that.
  */
 export function Connect({
   pipelineId,
@@ -63,7 +115,7 @@ export function Connect({
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [rowNotes, setRowNotes] = useState<Record<string, string>>({});
   const [signing, setSigning] = useState<Record<string, { serverId: string; since: number }>>({});
-  const [offerBusy, setOfferBusy] = useState<Offer | null>(null);
+  const [offerBusy, setOfferBusy] = useState<OfferKind | null>(null);
   const [confirmingSource, setConfirmingSource] = useState(false);
   const [offerNote, setOfferNote] = useState<{ text: string; failed: boolean } | null>(null);
   const [stored, setStored] = useState<KeyInfo[] | null>(null);
@@ -72,13 +124,41 @@ export function Connect({
   const [active, setActive] = useState(0);
   // Only the first show staggers: opening the Setup tab again, with the rows already read, shows them at once.
   const [stagger, setStagger] = useState(!instant && data.items === null);
+  // Round 2: the agents' config, the agent search, and Connect everything.
+  const finds = useFinds(pipelineId);
+  const [notInAgents, setNotInAgents] = useState<Set<string>>(new Set());
+  // The rows the agents' list was opened for, kept while it's open: a need found missing there still shows as missing.
+  const [agentsOpen, setAgentsOpen] = useState<RequirementItem[] | null>(null);
+  const [findBusy, setFindBusy] = useState<Record<string, FindBusy>>({});
+  const [findErrors, setFindErrors] = useState<Record<string, string>>({});
+  const [keysMode, setKeysMode] = useState<Record<string, { mode: Exclude<KeysMode, null>; instant: boolean }>>({});
+  const [confirmAll, setConfirmAll] = useState<{ plan: ConnectPlan; instant: boolean } | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [autoAccept, setAutoAccept] = useState(true);
+  const [running, setRunning] = useState<string | null>(null);
+  const [progress, setProgress] = useState<Record<string, string>>({});
+  const [summary, setSummary] = useState<{ text: string; needYou: number } | null>(null);
   const list = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const dialogFrom = useRef<HTMLElement | null>(null);
+  const run = useRef<RunToken | null>(null);
+  const signWaiters = useRef(new Map<string, () => void>());
+  const itemsNow = useRef(items);
+  itemsNow.current = items;
 
   const loadKeys = () => call('keys.list', {}).then(setStored, () => setStored((current) => current ?? []));
   useEffect(() => {
     void loadKeys();
   }, []);
+
+  // A run of Connect everything stops when Connect closes; nothing waits for a row that's gone.
+  useEffect(
+    () => () => {
+      run.current?.stop();
+      releaseAll();
+    },
+    [],
+  );
 
   // The stagger runs once, on the first rows; later changes happen in place.
   const shown = items !== null;
@@ -96,8 +176,23 @@ export function Connect({
       const next = Object.fromEntries(Object.entries(current).filter(([id]) => !met.has(id)));
       return Object.keys(next).length === Object.keys(current).length ? current : next;
     });
+    for (const id of met) release(id);
     if (expanded && met.has(expanded.id) && expanded.editor !== 'fill' && expanded.editor !== 'key') setExpanded(null);
   }, [items]);
+
+  /**
+   * The row's fixes as Connect offers them now: "Look in…" drops away once that config was read without a match, and
+   * "Find it for me" once its search found nothing or was turned down (the panel offers Search again).
+   */
+  const fixesOf = (item: RequirementItem): RequirementFix[] =>
+    item.fixes.filter((fix) => {
+      if (fix.action === 'importAgent') return !notInAgents.has(item.name);
+      if (fix.action === 'find') return !['failed', 'discarded'].includes(finds[item.name]?.status ?? '');
+      return true;
+    });
+  const primaryFixOf = (item: RequirementItem) => fixesOf(item).find((fix) => fix.action !== 'skip') ?? null;
+  /** A search going on or a proposal waiting: the row waits for it, and Connect everything leaves it alone. */
+  const waitingOnFind = (item: RequirementItem) => ['searching', 'proposed'].includes(finds[item.name]?.status ?? '') || Boolean(keysMode[item.id]);
 
   const ordered = useMemo(
     () => (items ? groups.flatMap((group) => items.filter((item) => group.kinds.includes(item.kind))) : []),
@@ -106,15 +201,29 @@ export function Connect({
   const skipList = data.setup?.skip ?? (items ?? []).filter((item) => item.state === 'skipped').map((item) => item.id);
   const sharedRows = (items ?? []).filter((item) => isOpen(item) && item.fixes.some((fix) => fix.action === 'useShared'));
   const sourceRows = (items ?? []).filter((item) => isOpen(item) && item.fixes.some((fix) => fix.action === 'importSource'));
+  const agentRows = (items ?? []).filter((item) => isOpen(item) && fixesOf(item).some((fix) => fix.action === 'importAgent'));
+  const actionable = (items ?? []).filter((item) => isOpen(item) && !waitingOnFind(item) && stepFor(item, fixesOf(item), null) !== null);
+  const canConnectAll = actionable.length >= 2 && !running;
   const firstMissing = ordered.find(isMissing) ?? null;
-  // One primary on the screen: the import offer while there is one, then the first row to fix, then Run.
-  const primary = confirmingSource
-    ? 'source-confirm'
-    : sharedRows.length > 0
-      ? 'offer-dashagent'
-      : sourceRows.length > 0
-        ? 'offer-source'
-        : (firstMissing?.id ?? (ready ? 'run' : null));
+  // One primary on the screen: an open confirm, then Connect everything, then the import offers, then the first row
+  // to fix, then Run.
+  const primary = confirmAll
+    ? 'all-confirm'
+    : running
+      ? null
+      : confirmingSource
+        ? 'source-confirm'
+        : agentsOpen
+          ? 'agents-import'
+          : canConnectAll && !ready
+            ? 'connect-all'
+            : sharedRows.length > 0
+              ? 'offer-dashagent'
+              : sourceRows.length > 0
+                ? 'offer-source'
+                : agentRows.length > 0
+                  ? 'offer-agents'
+                  : (firstMissing?.id ?? (ready ? 'run' : null));
 
   // Focus a row when asked (a refused run opens here at the first missing row).
   useEffect(() => {
@@ -130,12 +239,16 @@ export function Connect({
     });
   }, [focus?.seq, shown]);
 
+  // Ctrl+Enter: Run once nothing required is missing; before that, Connect everything (and Start in its confirm).
   useHotkey(
     'enter',
     () => {
-      if (!document.querySelector('[role="dialog"],[role="alertdialog"]')) onRun?.(true);
+      if (document.querySelector('[role="dialog"],[role="alertdialog"]') || root.current?.offsetParent === null) return;
+      if (confirmAll) void runAll(confirmAll.plan);
+      else if (ready && onRun) onRun(true);
+      else if (canConnectAll && !ready) void prepareAll(true);
     },
-    { mod: true, enabled: Boolean(onRun) && ready && !runBusy },
+    { mod: true, enabled: confirmAll !== null || (Boolean(onRun) && ready && !runBusy) || (!ready && canConnectAll) },
   );
 
   const mark = (map: 'busy' | 'error' | 'note', id: string, value: string | null) => {
@@ -151,6 +264,7 @@ export function Connect({
   /** Runs one call for a row: the button waits, a failure stays under the row, the rows are read again either way. */
   const act = async (item: RequirementItem, action: string, work: () => Promise<void>) => {
     if (busy[item.id]) return;
+    setSummary(null);
     mark('busy', item.id, action);
     mark('error', item.id, null);
     mark('note', item.id, null);
@@ -208,6 +322,14 @@ export function Connect({
       case 'importSource':
         setExpanded({ id: item.id, editor: 'source', instant: fromKeyboard });
         return;
+      case 'importAgent':
+        setExpanded({ id: item.id, editor: 'agents', instant: fromKeyboard });
+        return;
+      case 'find':
+        return act(item, fix.action, async () => {
+          setFindErrors((current) => without(current, item.id));
+          await startFind(pipelineId, item.name);
+        });
       case 'pasteKey':
         setExpanded({ id: item.id, editor: item.kind === 'key' ? 'key' : 'token', instant: fromKeyboard });
         return;
@@ -229,13 +351,55 @@ export function Connect({
   const cancelSignIn = (item: RequirementItem) =>
     act(item, 'cancel', async () => {
       const waiting = signing[item.id];
-      setSigning((current) => {
-        const next = { ...current };
-        delete next[item.id];
-        return next;
-      });
+      setSigning((current) => without(current, item.id));
+      // Connect everything moves on to the next sign-in.
+      release(item.id);
       if (waiting) await call('mcp.signInCancel', { id: waiting.serverId });
     });
+
+  /** Wakes whatever waits for this row's sign-in: it's met, cancelled, or the run stopped. */
+  function release(id: string) {
+    signWaiters.current.get(id)?.();
+    signWaiters.current.delete(id);
+  }
+  function releaseAll() {
+    for (const wake of signWaiters.current.values()) wake();
+    signWaiters.current.clear();
+  }
+
+  /** Opens each sign-in in turn and waits for it: the browser answers through `mcp.changed`, or the user cancels. */
+  const signInInTurn = async (queue: SignIn[], token: RunToken | null) => {
+    for (const [index, { item, serverId }] of queue.entries()) {
+      if (token?.stopped) break;
+      // The count first, so a long title can't truncate it away.
+      if (token) setRunning(`Waiting for your sign-in${queue.length > 1 ? ` (${index + 1} of ${queue.length})` : ''}: ${item.title}`);
+      try {
+        await call('mcp.signIn', { id: serverId });
+        // Stop pressed while this one was starting: let it go rather than wait for it.
+        if (token?.stopped) {
+          void call('mcp.signInCancel', { id: serverId }).catch(() => {});
+          break;
+        }
+        setSigning((current) => ({ ...current, [item.id]: { serverId, since: Date.now() } }));
+        await new Promise<void>((resolve) => {
+          signWaiters.current.set(item.id, resolve);
+          const now = itemsNow.current?.find((each) => each.id === item.id);
+          if ((now && !isOpen(now)) || token?.stopped) release(item.id);
+        });
+      } catch (cause) {
+        mark('error', item.id, `Couldn’t start the sign-in: ${errorMessage(cause)}`);
+      }
+    }
+  };
+
+  /** The rows that ask for a sign-in now, among these needs (after an import or an accept linked them). */
+  const signInsFor = async (needs: string[]): Promise<SignIn[]> => {
+    const fresh = await call('pipelines.requirements', { pipelineId }).catch(() => null);
+    return (fresh ?? []).flatMap((row) => {
+      const fix = row.fixes.find((each) => each.action === 'signIn' && each.target);
+      return row.kind === 'mcp' && needs.includes(row.name) && isOpen(row) && fix ? [{ item: row, serverId: fix.target! }] : [];
+    });
+  };
 
   const importFromDashagent = async () => {
     if (offerBusy) return;
@@ -278,6 +442,262 @@ export function Connect({
     }
   };
 
+  /** Needs whose config was read without a match stop offering "Look in…". */
+  const agentsRead = (looked: RequirementItem[], matches: AgentServerMatch[]) => {
+    const absent = looked.filter((item) => !matches.some((match) => match.need === item.name)).map((item) => item.name);
+    if (absent.length > 0) setNotInAgents((current) => new Set([...current, ...absent]));
+  };
+
+  /** After "Import N": the rows read again, a note says what came in, and servers that sign in open one at a time. */
+  const agentsImported = async ({ imported, missing, chosen }: AgentImport): Promise<string> => {
+    await data.settle();
+    void loadKeys();
+    const from = sentence([...new Set(chosen.map((match) => agentNames[match.agent]))]);
+    const keys = chosen.some((match) => match.slots.length > 0 && !match.signIn);
+    const text = `Imported ${sentence(chosen.filter((match) => !missing.includes(match.name)).map((match) => match.name)) || 'nothing'} from ${from}.${keys ? ' Its values are in your keychain.' : ''}${missing.length > 0 ? ` Not there any more: ${missing.join(', ')}.` : ''}`;
+    void imported;
+    const signIns = chosen.filter((match) => match.signIn).map((match) => match.need);
+    if (signIns.length > 0) void signInInTurn(await signInsFor(signIns), null);
+    return text;
+  };
+
+  // ---- Find it for me ----
+
+  const onFind = async (item: RequirementItem, kind: Exclude<FindBusy, null>, work: () => Promise<void>) => {
+    if (findBusy[item.id]) return;
+    setFindBusy((current) => ({ ...current, [item.id]: kind }));
+    setFindErrors((current) => without(current, item.id));
+    try {
+      await work();
+    } catch (cause) {
+      setFindErrors((current) => ({ ...current, [item.id]: errorMessage(cause) }));
+    } finally {
+      setFindBusy((current) => without(current, item.id));
+    }
+  };
+
+  /** Add: the proposal joins Dashagent and is linked. One that offers sign-in goes straight into it; else its keys. */
+  const acceptFind = (item: RequirementItem, find: McpFind) =>
+    onFind(item, find.proposal?.signIn ? 'signIn' : 'add', async () => {
+      const { server } = await call('mcp.findAccept', { findId: find.id });
+      updateFind(find, { status: 'accepted' });
+      if (find.proposal?.signIn) {
+        try {
+          await call('mcp.signIn', { id: server.id });
+          setSigning((current) => ({ ...current, [item.id]: { serverId: server.id, since: Date.now() } }));
+        } catch (cause) {
+          mark('error', item.id, `Added ${find.proposal.title ?? find.proposal.name}, but the sign-in didn’t start: ${errorMessage(cause)}`);
+        }
+      } else if (find.proposal && find.proposal.slots.length > 0) {
+        setKeysMode((current) => ({ ...current, [item.id]: { mode: 'keys', instant: false } }));
+      }
+      // Not awaited: the key fields are usable at once, and the rows catch up on their own.
+      void data.settle();
+    });
+
+  const discardFind = (item: RequirementItem, find: McpFind) =>
+    onFind(item, 'discard', async () => {
+      await call('mcp.findDiscard', { findId: find.id });
+      updateFind(find, { status: 'discarded' });
+      setKeysMode((current) => without(current, item.id));
+    });
+
+  const searchAgain = (item: RequirementItem) =>
+    onFind(item, 'again', async () => {
+      setKeysMode((current) => without(current, item.id));
+      await startFind(pipelineId, item.name);
+    });
+
+  /**
+   * The key fields under a proposal. After Add they fill the slots of the server just added. For "Use an API key
+   * instead" the server is added here with its key bindings and no sign-in: `mcp.findAccept` would add it as `oauth`.
+   */
+  const saveFoundKeys = (item: RequirementItem, find: McpFind, values: Record<string, string>) =>
+    onFind(item, 'keys', async () => {
+      const proposal = find.proposal!;
+      const label = `${proposal.title ?? proposal.name} MCP server`;
+      for (const [name, value] of Object.entries(values)) await call('keys.set', { name, value, label });
+      if (keysMode[item.id]?.mode === 'instead') {
+        const server = await call('mcp.add', { name: proposal.name, title: proposal.title, registryName: proposal.source.registryName, transport: proposal.transport, auth: 'none' });
+        await data.save({ mcp: { [item.name]: server.id } });
+        updateFind(find, { status: 'accepted' });
+      } else {
+        await data.settle();
+      }
+      void loadKeys();
+      setKeysMode((current) => without(current, item.id));
+    });
+
+  // ---- Connect everything ----
+
+  /**
+   * The confirm names servers from the agents' config by name and file, so the click reads those names now (values
+   * only on import). Always fresh: a row's own "Look in…" read only its need.
+   */
+  const prepareAll = async (fromKeyboard: boolean) => {
+    if (preparing || running || !items) return;
+    setPreparing(true);
+    setSummary(null);
+    setOfferNote(null);
+    let matches: AgentServerMatch[] = [];
+    let agentsError: string | null = null;
+    const looking = actionable.filter((item) => fixesOf(item).some((fix) => fix.action === 'importAgent'));
+    if (looking.length > 0) {
+      try {
+        const found = await call('env.agentServers', { pipelineId, agent: agentOf(looking.flatMap((item) => item.fixes)) ?? undefined });
+        matches = found.filter((match) => looking.some((item) => item.name === match.need));
+        agentsRead(looking, matches);
+      } catch (cause) {
+        agentsError = errorMessage(cause);
+      }
+    }
+    setConfirmAll({ plan: planConnect(actionable, fixesOf, matches, agentsError), instant: fromKeyboard });
+    setPreparing(false);
+  };
+
+  /** Runs the confirmed plan in its order. A step that fails leaves its error under its rows and the run goes on. */
+  const runAll = async (plan: ConnectPlan) => {
+    if (run.current) return;
+    const token = newRun();
+    run.current = token;
+    setConfirmAll(null);
+    setAgentsOpen(null);
+    setConfirmingSource(false);
+    const rows = plannedRows(plan);
+    const ids = new Set(rows.map((item) => item.id));
+    const say = (list: RequirementItem[], line: string | null) =>
+      setProgress((current) => {
+        const next = { ...current };
+        for (const item of list) {
+          if (line === null) delete next[item.id];
+          else next[item.id] = line;
+        }
+        return next;
+      });
+    const failed = (list: RequirementItem[], cause: unknown) => {
+      for (const item of list) mark('error', item.id, errorMessage(cause));
+    };
+    const project = sourceLabel(sourceRows.flatMap((item) => item.fixes)).replace(/^import from /i, '');
+    for (const item of rows) {
+      mark('error', item.id, null);
+      mark('note', item.id, null);
+    }
+    say(rows, 'Waiting its turn');
+    setRunning('Starting');
+
+    try {
+      if (plan.shared.length > 0 && !token.stopped) {
+        setRunning('Linking from Dashagent');
+        say(plan.shared, 'Linking from Dashagent');
+        await call('env.importFromDashagent', { pipelineId }).catch((cause: unknown) => failed(plan.shared, cause));
+        say(plan.shared, null);
+      }
+      if (plan.source.length > 0 && !token.stopped) {
+        setRunning(`Importing from ${project}`);
+        say(plan.source, `Reading from ${project}`);
+        try {
+          const result = await call('env.importFromSource', { pipelineId, items: plan.source.map((item) => item.id) });
+          for (const item of plan.source) if (result.missing.includes(item.name)) mark('error', item.id, `${project} doesn’t have it. Connect it another way.`);
+        } catch (cause) {
+          failed(plan.source, cause);
+        }
+        say(plan.source, null);
+      }
+      if (plan.agents.length > 0 && !token.stopped) {
+        const list = plan.agents.map((each) => each.item);
+        setRunning('Importing from your agents’ config');
+        for (const { item, match } of plan.agents) say([item], `Importing from ${agentNames[match.agent]}`);
+        try {
+          const result = await call('env.importFromAgents', {
+            pipelineId,
+            items: plan.agents.map(({ match }) => ({ agent: match.agent, name: match.name, need: match.need })),
+          });
+          for (const { item, match } of plan.agents) if (result.missing.includes(match.name)) mark('error', item.id, `${match.name} isn’t in ${agentNames[match.agent]}’s config any more.`);
+        } catch (cause) {
+          failed(list, cause);
+        }
+        say(list, null);
+      }
+
+      const found: SignIn[] = [];
+      if (plan.finds.length > 0 && !token.stopped) {
+        setRunning(`Searching for ${sentence(plan.finds.map((item) => item.title))}`);
+        say(plan.finds, 'Starting the search');
+        await Promise.all(
+          plan.finds.map(async (item) => {
+            try {
+              const started = await startFind(pipelineId, item.name);
+              // From here the row shows the search itself.
+              say([item], null);
+              const done = await Promise.race([settled(started), token.stopping]);
+              if (!done || token.stopped || done.status !== 'proposed' || !done.proposal || !autoAccept) return;
+              say([item], 'Adding what the search found');
+              const { server } = await call('mcp.findAccept', { findId: done.id });
+              updateFind(done, { status: 'accepted' });
+              if (done.proposal.signIn) found.push({ item, serverId: server.id });
+              else if (done.proposal.slots.length > 0) setKeysMode((current) => ({ ...current, [item.id]: { mode: 'keys', instant: false } }));
+            } catch (cause) {
+              mark('error', item.id, errorMessage(cause));
+            } finally {
+              say([item], null);
+            }
+          }),
+        );
+      }
+
+      if (plan.deps.length > 0 && !token.stopped) {
+        setRunning('Installing dependencies');
+        for (const item of plan.deps) {
+          if (token.stopped) break;
+          say([item], 'Opening a terminal');
+          try {
+            const folder = item.fixes.find((fix) => fix.action === 'install')?.target ?? item.name;
+            const launch = await call('pipelines.installDeps', { pipelineId, folder });
+            if (!launch.started) throw new Error(launch.error ?? 'The terminal didn’t open.');
+            mark('note', item.id, `A terminal opened and runs ${launch.command}. Come back when it’s done.`);
+          } catch (cause) {
+            mark('error', item.id, errorMessage(cause));
+          }
+          say([item], null);
+        }
+      }
+
+      if (!token.stopped) {
+        // Sign-ins last, one at a time: the ones planned, and the servers the imports and the search just linked.
+        await data.settle();
+        const queue = new Map(found.map((each) => [each.item.id, each]));
+        const fresh = await call('pipelines.requirements', { pipelineId }).catch(() => null);
+        for (const row of fresh ?? []) {
+          const fix = row.fixes.find((each) => each.action === 'signIn' && each.target);
+          if (ids.has(row.id) && isOpen(row) && fix && !queue.has(row.id)) queue.set(row.id, { item: row, serverId: fix.target! });
+        }
+        if (queue.size > 0) await signInInTurn([...queue.values()], token);
+      }
+    } finally {
+      setProgress({});
+      const final = await call('pipelines.requirements', { pipelineId }).catch(() => null);
+      await data.settle();
+      void loadKeys();
+      if (run.current === token) {
+        const connected = final ? final.filter((row) => ids.has(row.id) && !isOpen(row)).length : 0;
+        const needYou = final ? final.filter(isOpen).length : rows.length;
+        setSummary({ text: summaryLine(connected, needYou, token.stopped), needYou });
+        setRunning(null);
+        run.current = null;
+      }
+    }
+  };
+
+  /** Stop: no new step starts, the sign-in that's waiting is cancelled, and the summary says where it got to. */
+  const stopAll = () => {
+    run.current?.stop();
+    for (const [id, waiting] of Object.entries(signing)) {
+      void call('mcp.signInCancel', { id: waiting.serverId }).catch(() => {});
+      setSigning((current) => without(current, id));
+    }
+    releaseAll();
+  };
+
   const onRowKey = (event: KeyboardEvent<HTMLLIElement>, index: number) => {
     // Only the row itself: keys typed into a field inside it stay the field's.
     if (event.target !== event.currentTarget) return;
@@ -288,8 +708,8 @@ export function Connect({
       list.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(ordered[next]!.id)}"]`)?.focus();
     } else if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
       const item = ordered[index]!;
-      const fix = primaryFix(item);
-      if (fix && isOpen(item)) {
+      const fix = primaryFixOf(item);
+      if (fix && isOpen(item) && !progress[item.id] && !waitingOnFind(item)) {
         event.preventDefault();
         void runFix(item, fix, true);
       }
@@ -327,14 +747,30 @@ export function Connect({
   }
 
   const missingText = missingLine(items);
+  const showBanner = !confirmAll && !running && (sharedRows.length > 0 || sourceRows.length > 0 || agentRows.length > 0 || agentsOpen !== null);
   let index = -1;
 
   return (
-    <div className="@container flex min-w-0 flex-col gap-6">
+    <div ref={root} className="@container flex min-w-0 flex-col gap-6">
       {reason && !ready && <Notice icon={Info}>{reason}</Notice>}
 
-      <div className="flex min-h-8 min-w-0 items-center justify-between gap-3">
-        {missingText ? (
+      <div className={cn('flex min-h-8 min-w-0 items-center justify-between gap-x-3 gap-y-2', running ? 'flex-nowrap' : 'flex-wrap')}>
+        {running ? (
+          <p role="status" className="flex min-w-0 flex-1 items-center gap-2 text-body text-fg">
+            <Spinner className="shrink-0 text-fg-tertiary" />
+            <span className="min-w-0 truncate" title={running}>
+              {running}
+            </span>
+          </p>
+        ) : summary && !confirmAll ? (
+          <p role="status" className="flex min-w-0 items-center gap-2 text-body text-fg tabular-nums">
+            {summary.needYou === 0 ? <Check className="size-4 shrink-0 text-status-running" strokeWidth={1.75} aria-hidden /> : <StatusDot tone="waiting" />}
+            <span className="min-w-0">
+              {summary.text}
+              {missingText ? '' : ' Ready to run.'}
+            </span>
+          </p>
+        ) : missingText ? (
           <p className="flex min-w-0 items-center gap-2 text-body text-fg tabular-nums">
             <StatusDot tone="waiting" />
             <span className="min-w-0">{missingText}</span>
@@ -345,23 +781,84 @@ export function Connect({
             <span className="min-w-0">Everything it needs is connected</span>
           </p>
         )}
-        {onRun && ready && <RunButton primary={primary === 'run'} onRun={onRun} busy={runBusy} />}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {running ? (
+            <Button onClick={stopAll}>Stop</Button>
+          ) : (
+            canConnectAll &&
+            !confirmAll && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <LoadingButton variant={primary === 'connect-all' ? 'primary' : 'secondary'} loading={preparing} onClick={(event) => void prepareAll(event.detail === 0)}>
+                    Connect everything
+                  </LoadingButton>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" align="end" className="flex max-w-72 items-center gap-2">
+                  {ready ? (
+                    `Connect the ${actionable.length} optional things it can, after one confirm`
+                  ) : (
+                    <>
+                      Connect what it can, after one confirm <Kbd variant="inverse">{RUN_KEY}</Kbd>
+                    </>
+                  )}
+                </TooltipContent>
+              </Tooltip>
+            )
+          )}
+          {onRun && ready && !running && <RunButton primary={primary === 'run'} onRun={onRun} busy={runBusy} />}
+        </div>
       </div>
 
-      {(sharedRows.length > 0 || sourceRows.length > 0) && (
+      {confirmAll && (
+        <ConnectConfirm
+          plan={confirmAll.plan}
+          sourceName={sourceLabel(sourceRows.flatMap((item) => item.fixes)).replace(/^import from /i, '')}
+          autoAccept={autoAccept}
+          instant={confirmAll.instant}
+          onAutoAccept={setAutoAccept}
+          onStart={() => void runAll(confirmAll.plan)}
+          onCancel={() => setConfirmAll(null)}
+        />
+      )}
+
+      {showBanner && (
         <ImportBanner
           shared={sharedRows}
           source={sourceRows}
+          agents={agentsOpen ?? agentRows}
+          agentLabel={agentLabel((agentsOpen ?? agentRows).flatMap((item) => item.fixes))}
           primary={primary}
           busy={offerBusy}
           confirming={confirmingSource}
+          agentsOpen={agentsOpen !== null}
           onDashagent={() => void importFromDashagent()}
           onSource={() => setConfirmingSource(true)}
           onConfirm={() => void confirmSource()}
           onCancel={() => setConfirmingSource(false)}
-        />
+          onAgents={() => {
+            setOfferNote(null);
+            setAgentsOpen(agentRows);
+          }}
+        >
+          {agentsOpen && (
+            <AgentServers
+              pipelineId={pipelineId}
+              agent={agentOf(agentsOpen.flatMap((item) => item.fixes))}
+              needs={agentsOpen}
+              intro={false}
+              primary={primary === 'agents-import'}
+              onLoaded={(matches) => agentsRead(agentsOpen, matches)}
+              onImported={async (result) => {
+                const text = await agentsImported(result);
+                setAgentsOpen(null);
+                setOfferNote({ text, failed: false });
+              }}
+              onCancel={() => setAgentsOpen(null)}
+            />
+          )}
+        </ImportBanner>
       )}
-      {offerNote && (
+      {offerNote && !confirmAll && (
         <Notice tone={offerNote.failed ? 'failed' : 'neutral'} icon={offerNote.failed ? undefined : Check}>
           {offerNote.text}
         </Notice>
@@ -385,10 +882,14 @@ export function Connect({
                 {rows.map((item) => {
                   index += 1;
                   const at = index;
+                  const find = item.kind === 'mcp' && isOpen(item) ? (finds[item.name] ?? null) : null;
+                  const keys = keysMode[item.id] ?? null;
+                  const showFind = find && (find.status === 'proposed' || find.status === 'failed' || find.status === 'discarded' || (find.status === 'accepted' && keys));
                   return (
                     <Row
                       key={item.id}
                       item={item}
+                      fixes={fixesOf(item)}
                       tabIndex={at === active ? 0 : -1}
                       delay={stagger ? Math.min(at, STAGGER_ROWS) * STAGGER_MS : null}
                       primary={primary === item.id}
@@ -396,6 +897,9 @@ export function Connect({
                       error={rowErrors[item.id] ?? null}
                       note={rowNotes[item.id] ?? null}
                       signing={signing[item.id] ?? null}
+                      progress={progress[item.id] ?? null}
+                      find={find}
+                      waiting={waitingOnFind(item)}
                       editor={expanded?.id === item.id ? expanded.editor : null}
                       onFocus={() => setActive(at)}
                       onKeyDown={(event) => onRowKey(event, at)}
@@ -406,31 +910,69 @@ export function Connect({
                       }}
                       onUndo={() => void undoSkip(item)}
                       onCancelSignIn={() => void cancelSignIn(item)}
+                      onStopFind={() => find && void discardFind(item, find)}
                       onChange={() => setExpanded({ id: item.id, editor: item.kind === 'key' ? 'key' : 'fill' })}
                       onClose={() => setExpanded(null)}
                     >
-                      {expanded?.id === item.id && (
+                      {expanded?.id === item.id ? (
                         <div className={cn(!expanded.instant && 'appear')}>
-                        <EditorFor
-                          item={item}
-                          editor={expanded.editor}
-                          data={data}
-                          stored={stored}
-                          pipelineId={pipelineId}
-                          pipelineName={pipelineName}
-                          primary={primary === item.id}
-                          onKeys={() => void loadKeys()}
-                          onSource={async () => {
-                            const result = await importFromSource([item]);
-                            if (result) {
-                              const note = sourceNote(result.imported, result.missing);
-                              mark(note.failed ? 'error' : 'note', item.id, note.text);
-                            }
-                            setExpanded(null);
-                          }}
-                          onClose={() => setExpanded(null)}
-                        />
+                          {expanded.editor === 'agents' ? (
+                            <div className="mt-3 rounded-sm border border-border bg-bg-subtle px-3 py-2.5">
+                              <AgentServers
+                                pipelineId={pipelineId}
+                                agent={agentOf(item.fixes)}
+                                needs={[item]}
+                                primary={primary === item.id}
+                                onLoaded={(matches) => agentsRead([item], matches)}
+                                onImported={async (result) => {
+                                  const text = await agentsImported(result);
+                                  setExpanded(null);
+                                  mark('note', item.id, text);
+                                }}
+                                onCancel={() => setExpanded(null)}
+                              />
+                            </div>
+                          ) : (
+                            <EditorFor
+                              item={item}
+                              editor={expanded.editor}
+                              data={data}
+                              stored={stored}
+                              pipelineId={pipelineId}
+                              pipelineName={pipelineName}
+                              primary={primary === item.id}
+                              onKeys={() => void loadKeys()}
+                              onSource={async () => {
+                                const result = await importFromSource([item]);
+                                if (result) {
+                                  const note = sourceNote(result.imported, result.missing);
+                                  mark(note.failed ? 'error' : 'note', item.id, note.text);
+                                }
+                                setExpanded(null);
+                              }}
+                              onClose={() => setExpanded(null)}
+                            />
+                          )}
                         </div>
+                      ) : (
+                        showFind && (
+                          <FindPanel
+                            find={find}
+                            title={item.title}
+                            primary={primary === item.id}
+                            busy={findBusy[item.id] ?? null}
+                            error={findErrors[item.id] ?? null}
+                            keysMode={keys?.mode ?? null}
+                            instant={keys?.instant ?? false}
+                            onAdd={() => void acceptFind(item, find)}
+                            onSignIn={() => void acceptFind(item, find)}
+                            onKeysInstead={() => setKeysMode((current) => ({ ...current, [item.id]: { mode: 'instead', instant: false } }))}
+                            onDiscard={() => void discardFind(item, find)}
+                            onSearchAgain={() => void searchAgain(item)}
+                            onSaveKeys={(values) => saveFoundKeys(item, find, values)}
+                            onCloseKeys={() => setKeysMode((current) => without(current, item.id))}
+                          />
+                        )
                       )}
                     </Row>
                   );
@@ -450,7 +992,7 @@ export function Connect({
           existing={servers}
           initialQuery={dialog.need}
           onManual={() => setDialog({ which: 'manual', need: dialog.need, instant: dialog.instant })}
-          onAdded={(server) => void linkAdded(dialog.need, server)}
+          onAdded={(server, signIn) => void linkAdded(dialog.need, server, signIn)}
         />
       )}
       {dialog?.which === 'manual' && (
@@ -461,20 +1003,33 @@ export function Connect({
           returnFocus={() => dialogFrom.current?.isConnected && dialogFrom.current.focus()}
           existing={servers}
           initialName={/^[a-z0-9][a-z0-9_-]{0,63}$/.test(dialog.need) && !servers.some((s) => s.name === dialog.need) ? dialog.need : ''}
-          onAdded={(server) => void linkAdded(dialog.need, server)}
+          onAdded={(server) => void linkAdded(dialog.need, server, false)}
         />
       )}
     </div>
   );
 
-  /** A server added from the registry or by hand meets the need it was added for. */
-  async function linkAdded(need: string, server: McpServer) {
+  /**
+   * A server added from the registry or by hand meets the need it was added for. One added for its sign-in (the
+   * registry's sign-in first) opens the sign-in at once, and the row waits for it.
+   */
+  async function linkAdded(need: string, server: McpServer, signIn: boolean) {
     const item = items?.find((each) => each.kind === 'mcp' && each.name === need);
     if (!item) return;
     await act(item, 'registry', async () => {
       await data.save({ mcp: { [need]: server.id } });
+      if (!signIn) return;
+      await call('mcp.signIn', { id: server.id });
+      setSigning((current) => ({ ...current, [item.id]: { serverId: server.id, since: Date.now() } }));
     });
   }
+}
+
+function without<T>(record: Record<string, T>, id: string): Record<string, T> {
+  if (!(id in record)) return record;
+  const next = { ...record };
+  delete next[id];
+  return next;
 }
 
 function sourceNote(imported: string[], missing: string[]): { text: string; failed: boolean } {
@@ -505,117 +1060,15 @@ function RunButton({ primary, onRun, busy, withKey = false }: { primary: boolean
 }
 
 /**
- * The suggestion first (decision 4): what Dashagent already has links in one click; what's only in the project the
- * pipeline came from is read after a confirm that names each value (never the value itself).
- */
-function ImportBanner({
-  shared,
-  source,
-  primary,
-  busy,
-  confirming,
-  onDashagent,
-  onSource,
-  onConfirm,
-  onCancel,
-}: {
-  shared: RequirementItem[];
-  source: RequirementItem[];
-  primary: string | null;
-  busy: Offer | null;
-  confirming: boolean;
-  onDashagent: () => void;
-  onSource: () => void;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  const label = sourceLabel(source.flatMap((item) => item.fixes));
-  return (
-    <section aria-label="Import what it needs" className="appear @container/banner min-w-0 rounded-md border border-border bg-bg-subtle">
-      {shared.length > 0 && (
-        <Offer
-          title="Import MCP sessions and API keys from Dashagent"
-          text={`Dashagent already has ${names(shared)}. One click links ${shared.length === 1 ? 'it' : 'them'} here; nothing is copied.`}
-          action={
-            <LoadingButton
-              size="sm"
-              variant={primary === 'offer-dashagent' ? 'primary' : 'secondary'}
-              loading={busy === 'dashagent'}
-              aria-label="Import MCP sessions and API keys from Dashagent"
-              onClick={onDashagent}
-            >
-              Import
-            </LoadingButton>
-          }
-        />
-      )}
-      {source.length > 0 && (
-        <div className={cn(shared.length > 0 && 'border-t border-border')}>
-          <Offer
-            title={label}
-            text={`The project it came from has ${names(source)}. You’ll see what’s read before anything is.`}
-            action={
-              !confirming && (
-                <Button size="sm" variant={primary === 'offer-source' ? 'primary' : 'secondary'} aria-label={`${label}…`} onClick={onSource}>
-                  Import…
-                </Button>
-              )
-            }
-          />
-          {confirming && (
-            <div className="appear -mt-1 px-4 pb-3 @min-[440px]/banner:pl-12">
-              <p className="text-caption text-fg-secondary">
-                Dashagent reads these once from the project’s <span className="font-mono text-fg">.env</span> and{' '}
-                <span className="font-mono text-fg">.mcp.json</span>, and keeps them in your keychain. Values are never shown or copied into the pipeline.
-              </p>
-              <ul aria-label="What it reads" className="mt-2 flex flex-col gap-1 rounded-sm border border-border bg-bg px-3 py-2">
-                {source.map((item) => (
-                  <li key={item.id} className="flex min-w-0 items-baseline gap-2 text-caption">
-                    <span className="min-w-0 text-fg [overflow-wrap:anywhere]">{item.title}</span>
-                    {item.name.toLowerCase() !== item.title.toLowerCase() && (
-                      <span className="min-w-0 truncate font-mono text-fg-tertiary" title={item.name}>
-                        {item.name}
-                      </span>
-                    )}
-                    <span className="ml-auto shrink-0 text-fg-tertiary">{item.kind === 'mcp' ? 'Server entry and its keys' : 'Key'}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-3 flex flex-wrap justify-end gap-2">
-                <Button size="sm" variant="ghost" onClick={onCancel}>
-                  Cancel
-                </Button>
-                <LoadingButton size="sm" variant={primary === 'source-confirm' ? 'primary' : 'secondary'} loading={busy === 'source'} onClick={onConfirm}>
-                  Read and import
-                </LoadingButton>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function Offer({ title, text, action }: { title: string; text: string; action: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2 px-4 py-3 @min-[440px]/banner:flex-row @min-[440px]/banner:items-start @min-[440px]/banner:gap-4">
-      <ArrowDownToLine className="hidden size-4 shrink-0 translate-y-0.5 text-fg-tertiary @min-[440px]/banner:block" strokeWidth={1.75} aria-hidden />
-      <div className="min-w-0 flex-1">
-        <p className="text-body font-medium text-fg [overflow-wrap:anywhere]">{title}</p>
-        <p className="mt-0.5 text-caption text-fg-secondary [overflow-wrap:anywhere]">{text}</p>
-      </div>
-      {action && <div className="flex shrink-0">{action}</div>}
-    </div>
-  );
-}
-
-/**
  * One requirement. The mark (dot, check or spinner) cross-fades when the state changes; the words swap at once and the
  * row keeps its height, because the action area always holds one 28px control.
+ *
+ * Round 2: a row that's searching or in a run of Connect everything shows a spinner and what it's doing; a row whose
+ * primary is Sign in offers "Use an API key instead" when it takes a key too; other ways to connect sit under a menu.
  */
 function Row({
   item,
+  fixes,
   tabIndex,
   delay,
   primary,
@@ -623,6 +1076,9 @@ function Row({
   error,
   note,
   signing,
+  progress,
+  find,
+  waiting,
   editor,
   onFocus,
   onKeyDown,
@@ -630,11 +1086,14 @@ function Row({
   onSkip,
   onUndo,
   onCancelSignIn,
+  onStopFind,
   onChange,
   onClose,
   children,
 }: {
   item: RequirementItem;
+  /** The fixes Connect offers now (see `fixesOf`). */
+  fixes: RequirementFix[];
   tabIndex: number;
   delay: number | null;
   primary: boolean;
@@ -642,6 +1101,11 @@ function Row({
   error: string | null;
   note: string | null;
   signing: { serverId: string; since: number } | null;
+  /** What Connect everything is doing for it, while it does. */
+  progress: string | null;
+  find: McpFind | null;
+  /** A search or a proposal card has the row's attention: its own action steps aside. */
+  waiting: boolean;
   editor: Editor | null;
   onFocus: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLLIElement>) => void;
@@ -649,17 +1113,33 @@ function Row({
   onSkip: () => void;
   onUndo: () => void;
   onCancelSignIn: () => void;
+  onStopFind: () => void;
   onChange: () => void;
   onClose: () => void;
   children: ReactNode;
 }) {
   const titleId = useId();
-  const fix = primaryFix(item);
+  const fix = fixes.find((each) => each.action !== 'skip') ?? null;
   const open = isOpen(item);
   const showName = item.name.toLowerCase() !== item.title.toLowerCase();
   const changeable = item.state === 'met' && (item.kind === 'setup' || item.kind === 'key');
   const waitingTooLong = useElapsed(signing?.since ?? null, SIGN_IN_HINT_MS);
   const tone = item.state === 'missing' ? 'waiting' : 'idle';
+  const searching = find?.status === 'searching';
+  const working = Boolean(signing) || searching || (progress !== null && progress !== 'Waiting its turn');
+  // Sign in first: a key is the quiet way round, when the row takes one.
+  const keyInstead = fix?.action === 'signIn' ? (fixes.find((each) => each.action === 'pasteKey') ?? null) : null;
+  const others = fixes.filter((each) => each !== fix && each !== keyInstead && each.action !== 'skip');
+  const line = signing
+    ? 'Waiting for your browser sign-in'
+    : progress
+      ? progress
+      : searching
+        ? `Searching with ${find.modelLabel ?? 'a fast model'}`
+        : find?.status === 'proposed'
+          ? 'Found one: check it below'
+          : stateLine(item);
+  const lastStep = searching ? (find.progress.at(-1) ?? null) : null;
 
   return (
     <li
@@ -667,6 +1147,7 @@ function Row({
       tabIndex={tabIndex}
       aria-labelledby={titleId}
       aria-describedby={`${titleId}-state`}
+      aria-busy={working || undefined}
       onFocus={(event) => event.target === event.currentTarget && onFocus()}
       onKeyDown={onKeyDown}
       style={delay !== null ? { transitionDelay: `${delay}ms` } : undefined}
@@ -679,14 +1160,14 @@ function Row({
       )}
     >
       <span className="relative mt-0.5 size-4" aria-hidden>
-        <span className={cn('absolute inset-0 flex items-center justify-center transition-opacity duration-180 ease-out', (item.state !== 'met' || signing) && 'opacity-0')}>
+        <span className={cn('absolute inset-0 flex items-center justify-center transition-opacity duration-180 ease-out', (item.state !== 'met' || working) && 'opacity-0')}>
           <Check className="size-4 text-status-running" strokeWidth={1.75} />
         </span>
-        <span className={cn('absolute inset-0 flex items-center justify-center transition-opacity duration-180 ease-out', (item.state === 'met' || signing) && 'opacity-0')}>
+        <span className={cn('absolute inset-0 flex items-center justify-center transition-opacity duration-180 ease-out', (item.state === 'met' || working) && 'opacity-0')}>
           <StatusDot tone={tone} />
         </span>
-        <span className={cn('absolute inset-0 flex items-center justify-center transition-opacity duration-180 ease-out', !signing && 'opacity-0')}>
-          {signing && <Spinner className="text-fg-tertiary" />}
+        <span className={cn('absolute inset-0 flex items-center justify-center transition-opacity duration-180 ease-out', !working && 'opacity-0')}>
+          {working && <Spinner className="text-fg-tertiary" />}
         </span>
       </span>
 
@@ -702,34 +1183,78 @@ function Row({
           )}
         </p>
         {/* One line, so a state that swaps never changes the row's height; the whole of it is in the title. */}
-        <p id={`${titleId}-state`} className="mt-0.5 truncate text-caption text-fg-secondary" title={signing ? undefined : stateLine(item)}>
-          {signing ? 'Waiting for your browser sign-in' : stateLine(item)}
+        <p id={`${titleId}-state`} className="mt-0.5 truncate text-caption text-fg-secondary" title={line}>
+          {line}
         </p>
-        {item.why && (
-          <p dir="auto" className="mt-0.5 line-clamp-2 text-caption text-fg-tertiary [overflow-wrap:anywhere]" title={item.why}>
-            {item.why}
+        {lastStep ? (
+          <p className="mt-0.5 truncate text-caption text-fg-tertiary" title={find!.progress.join('\n')}>
+            {lastStep}
           </p>
+        ) : (
+          item.why && (
+            <p dir="auto" className="mt-0.5 line-clamp-2 text-caption text-fg-tertiary [overflow-wrap:anywhere]" title={item.why}>
+              {item.why}
+            </p>
+          )
         )}
         {signing && waitingTooLong && (
           <p className="appear mt-1 text-caption text-fg-tertiary">Still waiting. The browser may have opened behind this window; if it didn’t open, cancel and try again.</p>
         )}
       </div>
 
-      <div className="col-start-2 mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 @min-[520px]:col-start-3 @min-[520px]:row-start-1 @min-[520px]:mt-0 @min-[520px]:flex-nowrap @min-[520px]:justify-end">
+      {/* Wide: one line, capped, so a long label truncates in its button instead of squeezing the row's text. */}
+      <div className="col-start-2 mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 @min-[520px]:col-start-3 @min-[520px]:row-start-1 @min-[520px]:mt-0 @min-[520px]:max-w-[22rem] @min-[520px]:flex-nowrap @min-[520px]:justify-end">
         {signing ? (
           <LoadingButton size="sm" loading={busy === 'cancel'} onClick={onCancelSignIn}>
             Cancel
           </LoadingButton>
+        ) : progress !== null ? null : searching ? (
+          <Button size="sm" variant="ghost" className="-ml-2 @min-[520px]:-mr-2 @min-[520px]:ml-0" onClick={onStopFind}>
+            Stop
+          </Button>
         ) : item.state === 'skipped' ? (
           <LoadingButton size="sm" variant="ghost" className="-ml-2 @min-[520px]:-mr-2 @min-[520px]:ml-0" loading={busy === 'undo'} onClick={onUndo}>
             Undo
           </LoadingButton>
         ) : open && (fix || canSkip(item)) && !editor ? (
           <>
-            {fix && (
-              <RowButton primary={primary} loading={busy === fix.action} onClick={(fromKeyboard) => onFix(fix, fromKeyboard)}>
-                {fix.label}
-              </RowButton>
+            {fix && !waiting && (
+              <span className="flex min-w-0 max-w-full items-center gap-1">
+                <RowButton primary={primary} loading={busy === fix.action} onClick={(fromKeyboard) => onFix(fix, fromKeyboard)}>
+                  {fix.label}
+                </RowButton>
+                {others.length > 0 && (
+                  <DropdownMenu>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <DropdownMenuTrigger asChild>
+                          <Button size="sm" variant="ghost" className="w-7 px-0" aria-label={`Other ways to connect ${item.title}`} disabled={busy !== null}>
+                            <ChevronDown strokeWidth={1.75} />
+                          </Button>
+                        </DropdownMenuTrigger>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom">Other ways</TooltipContent>
+                    </Tooltip>
+                    <DropdownMenuContent align="end">
+                      {others.map((each) => (
+                        <DropdownMenuItem key={`${each.action}-${each.label}`} onSelect={() => onFix(each, false)}>
+                          {each.label}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </span>
+            )}
+            {keyInstead && !waiting && (
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => onFix(keyInstead, false)}
+                className="shrink-0 text-caption text-fg-secondary underline decoration-border-strong underline-offset-2 transition-colors duration-120 ease-out hover:text-fg disabled:text-fg-disabled"
+              >
+                Use an API key instead
+              </button>
             )}
             {canSkip(item) && item.required && (
               <button
@@ -780,7 +1305,7 @@ function RowButton({ primary, loading, onClick, children }: { primary: boolean; 
       variant={primary ? 'primary' : 'secondary'}
       aria-busy={loading || undefined}
       title={children.length > 32 ? children : undefined}
-      className={cn('relative max-w-full min-w-0', loading && 'pointer-events-none')}
+      className={cn('relative max-w-full min-w-0 shrink', loading && 'pointer-events-none')}
       onClick={(event) => onClick(event.detail === 0)}
     >
       <span className={cn('min-w-0 truncate', loading && 'invisible')}>{children}</span>

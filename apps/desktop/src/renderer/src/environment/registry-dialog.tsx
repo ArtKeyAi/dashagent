@@ -1,5 +1,5 @@
 import { KeyName, type KeyInfo, type McpServer, type RegistryEntry } from '@dashagent/types';
-import { ArrowLeft, Check, Search, SearchX, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Check, LogIn, Search, SearchX, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input, LoadingButton, Notice, Skeleton, Spinner } from '@dashagent/ui';
@@ -11,6 +11,7 @@ import {
   describeTransport,
   initialBinding,
   isEmpty,
+  placeholders,
   suggestServerName,
   type Binding,
 } from './bindings';
@@ -18,7 +19,11 @@ import {
 const SERVER_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const MIN_QUERY = 3;
 
-/** "Add from registry": search the official MCP Registry, pick a server and a way to run it, fill its variables. */
+/**
+ * "Add from registry": search the official MCP Registry, pick a server and a way to run it, fill its variables. A remote
+ * option is probed first (Connect round 2): when it offers sign-in, Sign in comes first and the key fields wait behind
+ * "Use an API key instead". `onAdded` says whether the server was added for its sign-in, so the host opens it.
+ */
 export function RegistryDialog({
   open,
   onOpenChange,
@@ -35,7 +40,7 @@ export function RegistryDialog({
   /** Where focus goes when it closes: the control that opened it (there's no Trigger). */
   returnFocus: () => void;
   existing: McpServer[];
-  onAdded: (server: McpServer) => void;
+  onAdded: (server: McpServer, signIn: boolean) => void;
   onManual: () => void;
   /** The search it opens with: Connect searches by the MCP need's name. */
   initialQuery?: string;
@@ -61,7 +66,7 @@ function RegistryBody({
   initialQuery,
 }: {
   existing: McpServer[];
-  onAdded: (server: McpServer) => void;
+  onAdded: (server: McpServer, signIn: boolean) => void;
   onManual: () => void;
   onClose: () => void;
   initialQuery: string;
@@ -82,8 +87,8 @@ function RegistryBody({
         keys={keys}
         existing={existing}
         onBack={() => setChosen(null)}
-        onAdded={(server) => {
-          onAdded(server);
+        onAdded={(server, signIn) => {
+          onAdded(server, signIn);
           onClose();
         }}
         onClose={onClose}
@@ -313,7 +318,7 @@ function Configure({
   keys: KeyInfo[];
   existing: McpServer[];
   onBack: () => void;
-  onAdded: (server: McpServer) => void;
+  onAdded: (server: McpServer, signIn: boolean) => void;
   onClose: () => void;
 }) {
   const [optionIndex, setOptionIndex] = useState(0);
@@ -331,6 +336,35 @@ function Configure({
   const [tried, setTried] = useState(false);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Sign in first: the remote options whose URL has nothing left to fill are asked whether they offer a sign-in,
+  // before any key is asked for. A "Checking" line holds the answer's place, so nothing jumps.
+  const probeable = useMemo(
+    () =>
+      entry.options.flatMap((item, index) =>
+        item.kind === 'remote' && item.transport.type === 'http' && placeholders(item.transport.url).length === 0 ? [{ index, url: item.transport.url }] : [],
+      ),
+    [entry],
+  );
+  const [probe, setProbe] = useState<'checking' | number | null>(probeable.length > 0 ? 'checking' : null);
+  const [keyInstead, setKeyInstead] = useState(false);
+  useEffect(() => {
+    if (probeable.length === 0) return;
+    let live = true;
+    void Promise.all(probeable.map(({ index, url }) => call('mcp.probe', { url }).then((answer) => (answer.signIn ? index : null), () => null))).then((answers) => {
+      if (!live) return;
+      const index = answers.find((answer) => answer !== null) ?? null;
+      setProbe(index);
+      if (index !== null) {
+        setOptionIndex(index);
+        setBindings(startBindings(index));
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [probeable]);
+  const signInOffered = typeof probe === 'number' && probe === optionIndex;
+  const signInFirst = signInOffered && !keyInstead;
 
   const nameError = !SERVER_NAME.test(name)
     ? 'Use lowercase letters, digits, - and _, starting with a letter or digit.'
@@ -352,7 +386,7 @@ function Configure({
     return null;
   };
   const errors = option ? option.variables.map((v) => variableError(v.name)) : [];
-  const valid = option !== undefined && !nameError && errors.every((e) => e === null);
+  const valid = option !== undefined && !nameError && (signInFirst || errors.every((e) => e === null));
 
   const add = async () => {
     setTried(true);
@@ -366,7 +400,23 @@ function Configure({
           await call('keys.set', { name: binding.keyName, value: binding.value, label: `${entry.title ?? name} MCP server` });
         }
       }
-      onAdded(await call('mcp.add', { name, title: entry.title, registryName: entry.name, transport }));
+      onAdded(await call('mcp.add', { name, title: entry.title, registryName: entry.name, transport }), false);
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setAdding(false);
+    }
+  };
+
+  /** Added as `oauth`, with no key: secret variables and the header entries that held them are left out. */
+  const signIn = async () => {
+    setTried(true);
+    if (!option || nameError) return;
+    setAdding(true);
+    setError(null);
+    try {
+      const plain = Object.fromEntries(Object.entries(bindings).filter(([, binding]) => binding.kind === 'value'));
+      const transport = bindOption(option, plain);
+      onAdded(await call('mcp.add', { name, title: entry.title, registryName: entry.name, transport, auth: 'oauth' }), true);
     } catch (cause) {
       setError(errorMessage(cause));
       setAdding(false);
@@ -378,7 +428,8 @@ function Configure({
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!adding) void add();
+        if (adding || probe === 'checking') return;
+        void (signInFirst ? signIn() : add());
       }}
     >
       <div className="flex items-start gap-2 px-6 pt-6">
@@ -415,6 +466,16 @@ function Configure({
               />
             </Field>
 
+            {probe === 'checking' ? (
+              <div className="flex min-h-16 flex-col gap-1" aria-live="polite">
+                <span className="text-label text-fg">How it connects</span>
+                <p className="flex items-center gap-2 text-body text-fg-secondary">
+                  <Spinner className="text-fg-tertiary" />
+                  Checking whether it offers a sign-in
+                </p>
+              </div>
+            ) : (
+              <>
             {entry.options.length > 1 && (
               <div className="flex flex-col gap-1.5">
                 <span className="text-label text-fg" id="registry-options">
@@ -458,9 +519,37 @@ function Configure({
               </div>
             )}
 
-            {option.variables.length > 0 && (
+            {signInFirst ? (
+              <div className="appear flex flex-col gap-1">
+                <span className="text-label text-fg">Sign-in</span>
+                <p className="text-body text-fg-secondary [overflow-wrap:anywhere]">
+                  {entry.title ?? name} offers its own sign-in, so no key is stored. Dashagent adds it and opens the sign-in page in your browser.
+                </p>
+                {option.variables.some((variable) => variable.secret) && (
+                  <button
+                    type="button"
+                    onClick={() => setKeyInstead(true)}
+                    className="mt-1 self-start text-caption text-fg-secondary underline decoration-border-strong underline-offset-2 transition-colors duration-120 ease-out hover:text-fg"
+                  >
+                    Use an API key instead
+                  </button>
+                )}
+              </div>
+            ) : (
+            option.variables.length > 0 && (
               <div className="flex flex-col gap-5">
-                <p className="text-label text-fg">Settings</p>
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="text-label text-fg">Settings</p>
+                  {signInOffered && (
+                    <button
+                      type="button"
+                      onClick={() => setKeyInstead(false)}
+                      className="text-caption text-fg-secondary underline decoration-border-strong underline-offset-2 transition-colors duration-120 ease-out hover:text-fg"
+                    >
+                      Sign in instead
+                    </button>
+                  )}
+                </div>
                 {option.variables.map((variable, index) => (
                   <BindingField
                     key={`${optionIndex}-${variable.name}`}
@@ -474,6 +563,9 @@ function Configure({
                   />
                 ))}
               </div>
+            )
+            )}
+              </>
             )}
           </div>
         )}
@@ -486,8 +578,15 @@ function Configure({
           </Notice>
         )}
         <Button onClick={onClose}>Cancel</Button>
-        <LoadingButton type="submit" variant="primary" loading={adding} disabled={!option || (tried && !valid)}>
-          Add server
+        <LoadingButton type="submit" variant="primary" loading={adding} disabled={!option || probe === 'checking' || (tried && !valid)}>
+          {signInFirst ? (
+            <>
+              <LogIn strokeWidth={1.75} aria-hidden />
+              Sign in
+            </>
+          ) : (
+            'Add server'
+          )}
         </LoadingButton>
       </div>
     </form>
