@@ -303,7 +303,7 @@ Numbers that change or line up (counts, durations, costs, PIDs) use tabular figu
   - Forms and reading text cap at 640px wide.
   - Lists and tables use the full width.
 - **Alignment:** every text edge on a screen lines up with something else on it. Icons sit in a 16px box and are vertically centred to the text's line height.
-- **Resizing:** the sidebar stays 240px wide down to the 960px minimum. It collapses to icons only once it holds more than one section. Nothing jumps when content loads: reserve the space for anything that arrives late.
+- **Resizing:** the sidebar stays 240px wide down to the 960px minimum. It narrows to its 88px rail while a pipeline's dashboard is open (Navigation, "The rail"). Nothing jumps when content loads: reserve the space for anything that arrives late.
 
 ### Named Rules
 **The One Primary Rule.** Each screen has one clear primary action, and only that action uses the inverse button.
@@ -353,6 +353,20 @@ Status dots are the only round shapes. Borders are always 1px. Icons come from L
   - Hover fills with `bg-muted`.
   - The active item fills with `bg-emphasis` and switches to `fg` and body strong. There is no side bar or indicator stripe.
 - **Group labels:** label size in `fg-tertiary`.
+- **The rail.** While a pipeline's dashboard is open, the sidebar narrows to an 88px rail, so the dashboard gets the room.
+  - **What it holds:**
+    - Import a pipeline on top, as a 36px secondary "+" button. It's the app's primary action, but the dashboard keeps the screen's one inverse button (The One Primary Rule);
+    - then each page as its 18px icon over a caption-size label, truncated with an ellipsis, with Settings at the foot;
+    - each item has a tooltip on the right with its name and shortcut.
+  - **The current page** gets the same `bg-emphasis` fill as in the full list.
+  - **Expanding it:** a toggle before the top bar's title (PanelLeftOpen and PanelLeftClose), or Ctrl+B (⌘B), which dashboards pass on too.
+  - **What holds:** expanding lasts while you stay on that dashboard. Opening a dashboard again, or another one, starts narrow. Every other page always has the full sidebar.
+  - **Motion:**
+    - The column's width changes once, so the dashboard's frame is laid out once and never mid-animation.
+    - On a click, the top bar and the work area slide from where they were to their new place: `transform` only, 200ms `--ease-out`, carrying on from where they are if clicked again mid-slide. The two sidebar layers cross-fade underneath (opacity, 180ms).
+    - Ctrl+B switches at once.
+    - Reduced motion keeps only the cross-fade (120ms).
+    - Opening a dashboard only cross-fades, because the work area is changing anyway.
 - **Top bar:**
   - the current page's title (body strong) and its page-level actions on the left;
   - global status on the right, before the window controls.
