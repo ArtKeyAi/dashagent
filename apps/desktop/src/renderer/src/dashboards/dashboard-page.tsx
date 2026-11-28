@@ -109,6 +109,8 @@ export function DashboardPage({
       setFocus({ ...target, at: Date.now() });
       open('approvals', false);
     },
+    // A run the dashboard started was refused until something is connected: the settings sheet opens on Setup (Connect).
+    openConnect: () => open('settings', false),
   };
   const layer = (name: string) => (isOpen: boolean) => setLayers((current) => (current[name] === isOpen ? current : { ...current, [name]: isOpen }));
 

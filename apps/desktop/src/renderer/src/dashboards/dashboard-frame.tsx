@@ -1,4 +1,4 @@
-import type { EditJob, PipelineId, RunId, RunInfo } from '@dashagent/types';
+import { RpcError, type EditJob, type PipelineId, type RunId, type RunInfo } from '@dashagent/types';
 import { parseCall, type SdkMethod } from '@dashagent/dashboard/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { Button, cn, Spinner } from '@dashagent/ui';
@@ -19,6 +19,8 @@ export interface FrameError {
 export interface FrameHost {
   runs: () => RunInfo[] | null;
   openApprovals: (target: { runId: RunId; stepId: string }) => void;
+  /** A run the dashboard started was refused until something is connected: the host opens Connect (Setup). */
+  openConnect?: () => void;
 }
 
 /** The answer a dashboard gets when it tries to decide an always-ask gate. The kit shows it beside its button. */
@@ -316,7 +318,13 @@ function FrameView({
           }
           relay(pipelineId, checked.method, checked.params, hostRef.current).then(
             (result) => reply(target, { type: 'result', id: message.id, ok: true, result }),
-            (cause: unknown) => reply(target, { type: 'result', id: message.id, ok: false, error: { message: errorMessage(cause) } }),
+            (cause: unknown) => {
+              // A run refused for something missing opens Connect in the app, and the dashboard says nothing was spent.
+              const missing = cause instanceof RpcError && cause.code === 'requirements_missing';
+              if (missing) hostRef.current.openConnect?.();
+              const text = missing ? `${errorMessage(cause)} Nothing was spent; Setup is open in the app.` : errorMessage(cause);
+              reply(target, { type: 'result', id: message.id, ok: false, error: { message: text } });
+            },
           );
           return;
         }
