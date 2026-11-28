@@ -28,12 +28,14 @@ export function hostKey(
   if (!mod) return null;
   // Ctrl/Cmd+1–6 switch the app's pages (6: Context, M6c), Ctrl/Cmd+, opens its Settings (M6).
   if (['1', '2', '3', '4', '5', '6', ','].includes(event.key)) return `Mod+${event.key}` as FrameKey;
+  // Ctrl/Cmd+B expands or narrows the app's sidebar rail.
+  if (event.key.toLowerCase() === 'b') return 'Mod+b';
   if (event.key === 'Enter') return 'Mod+Enter';
   return null;
 }
 
 /**
- * Passes the host's shortcuts (Escape, Ctrl/Cmd+1–6, Ctrl/Cmd+comma, Ctrl/Cmd+Enter) out of the frame, so they work while it has
+ * Passes the host's shortcuts (Escape, Ctrl/Cmd+1–6, Ctrl/Cmd+B, Ctrl/Cmd+comma, Ctrl/Cmd+Enter) out of the frame, so they work while it has
  * focus. Runs after the dashboard's own handlers (it listens on `window`, bubbling), so a dashboard that handles one
  * of these keys calls `preventDefault()` and keeps it.
  */

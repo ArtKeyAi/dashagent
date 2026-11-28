@@ -89,6 +89,7 @@ describe('host keys', () => {
     expect(hostKey(key({ key: ',', ctrlKey: true }), false, false)).toBe('Mod+,');
     expect(hostKey(key({ key: '6', ctrlKey: true }), false, false)).toBe('Mod+6'); // M6c: Context
     expect(hostKey(key({ key: '7', ctrlKey: true }), false, false)).toBeNull();
+    expect(hostKey(key({ key: 'b', ctrlKey: true }), false, false)).toBe('Mod+b'); // the sidebar rail
     expect(hostKey(key({ key: 'Enter', ctrlKey: true, defaultPrevented: true }), false, false)).toBeNull();
     expect(hostKey(key({ key: 'r' }), false, false)).toBeNull();
   });

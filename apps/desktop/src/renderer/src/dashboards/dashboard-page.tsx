@@ -26,6 +26,7 @@ import { PipelineContextSheet } from '@/context/context-sheet';
 import { prefillComposer } from '@/chat/composer-prefill';
 import { call, errorMessage } from '@/lib/data';
 import { openAppPage } from '@/lib/navigate';
+import { showDashboard } from '@/lib/rail';
 import { useHotkey } from '@/lib/use-hotkey';
 import { isActive, needsSetup } from '@/pipelines/describe';
 import { PipelineProblems } from '@/pipelines/pipeline-problems';
@@ -84,6 +85,8 @@ export function DashboardPage({
   const { info, error: infoError, retry } = dashboard;
   const setup = usePipelineSetup(pipeline, onPipeline);
   const [panel, setPanel] = useState<Panel | null>(null);
+  // The app's sidebar narrows to its rail while a dashboard is open.
+  useEffect(() => showDashboard(pipeline.id), [pipeline.id]);
   const [panelInstant, setPanelInstant] = useState(false);
   const [chatOpened, setChatOpened] = useState(false);
   const [reloads, setReloads] = useState(0);

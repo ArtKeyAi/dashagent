@@ -1,5 +1,5 @@
 import type { ImportInfo, PipelineDetail, PipelineId, PipelineSummary } from '@dashagent/types';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ServiceDown } from '@/components/ui/service-down';
 import { isOpen } from '@/imports/describe';
 import { ImportDialog } from '@/imports/import-dialog';
@@ -13,6 +13,7 @@ import { useHotkey } from '@/lib/use-hotkey';
 import { cn } from '@dashagent/ui';
 import { useWaitingPipelines } from '@/attention/use-attention';
 import { donePipelineRequest, usePipelineRequest } from '@/lib/navigate';
+import { onImportRequest } from '@/lib/rail';
 import { whenLeaving } from '@/lib/leave-guard';
 import { PipelineList } from './pipeline-list';
 import { PipelineView } from './pipeline-view';
@@ -57,6 +58,10 @@ function Pipelines() {
   }, [service.running, load]);
 
   useHotkey('i', () => flow.open(true), { enabled: open === null && reviewing === null && service.running && pipelines !== null });
+  // The sidebar rail's + (shown while a dashboard is open) imports from here too.
+  const flowRef = useRef(flow);
+  flowRef.current = flow;
+  useEffect(() => onImportRequest((instant) => flowRef.current.open(instant)), []);
 
   // A pipeline asked for from elsewhere (the top bar's waiting list, the Schedules page) opens here.
   const asked = usePipelineRequest();

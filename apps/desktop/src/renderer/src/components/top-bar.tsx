@@ -10,10 +10,13 @@ const clearWindowControls: CSSProperties = {
 };
 
 /** The integrated top bar over the work area: page title on the left; on the right, what waits for you, agents at work and the orchestrator. */
-export function TopBar({ title }: { title: ReactNode }) {
+export function TopBar({ title, leading }: { title: ReactNode; /** Before the title: the sidebar toggle while a dashboard is open. */ leading?: ReactNode }) {
   return (
     <header className="drag flex h-11 min-w-0 items-center justify-between gap-4 pl-6" style={clearWindowControls}>
-      {typeof title === 'string' ? <h1 className="truncate text-body font-medium text-fg">{title}</h1> : title}
+      <div className="flex min-w-0 items-center gap-3">
+        {leading}
+        {typeof title === 'string' ? <h1 className="truncate text-body font-medium text-fg">{title}</h1> : title}
+      </div>
       <div className="flex shrink-0 items-center gap-4">
         <AttentionButton />
         <AgentActivity />
