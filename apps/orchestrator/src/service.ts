@@ -23,6 +23,7 @@ import { createDashboardService } from './dashboards';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from './context';
 import type { Emit, OrchestratorHandlers } from './handlers';
 import { createImportService, type ImportServiceOptions } from './imports';
+import { createConnect } from './imports/connect';
 import { createPipelineService } from './pipelines';
 import { createEditingService } from './pipelines/edit';
 import { createScheduleService } from './schedules';
@@ -151,8 +152,11 @@ export function createService({
     launchTerminal,
     signedIn: (id) => mcpAuth.signedIn(id),
     authHeader: (id) => mcpAuth.authHeader(id),
+    // Late-bound: "Import from the source project" needs the pipeline service's internals.
+    sourceHas: (pipelineId, id) => connect?.sourceHas(pipelineId, id) ?? false,
   });
   const imports = createImportService({ context, pipelines: internals, ...importOptions });
+  const connect: ReturnType<typeof createConnect> | null = createConnect({ context, pipelines: internals });
   const { closeAll: closeChats, ...chatHandlers } = createChatService(context);
   const { closeAll: closeDashboards, ...dashboardHandlers } = createDashboardService(context, { runs: { decide: internals.decide }, retireOnStart });
   // M6: schedules, the learning loop, what waits for you, outcomes and editing.
@@ -201,7 +205,7 @@ export function createService({
     ...contextHandlers,
     // Import gaps: placeholders until each task's handlers are wired in (task 6).
     ...mcpAuth.handlers,
-    ...notBuiltYet(['env.importFromDashagent', 'env.importFromSource', 'imports.includeFromSource'] as const),
+    ...connect.handlers,
     'activity.list': () => activity.list(),
   };
   handlers = all;

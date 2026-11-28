@@ -433,13 +433,21 @@ async function acceptCard(call: Call, importId: string, mode: PermissionMode): P
   const review = info.review;
   if (!review) return null;
   const stdio = review.mcpServers.filter((server) => server.type === 'stdio');
-  const risky = review.scripts.length > 0 || stdio.length > 0 || review.keys.length > 0 || mode !== 'manual';
+  const risky =
+    review.scripts.length > 0 || stdio.length > 0 || review.keys.length > 0 || (review.outside ?? []).length > 0 || mode !== 'manual';
   if (!risky) return null;
   const lines = [
     ...new Set(review.scripts.map((script) => `Runs (${script.kind}${script.when ? `, ${script.when}` : ''}): ${script.runs}`)),
     ...stdio.map((server) => `Runs (MCP server ${server.name}): ${server.target}`),
     ...review.mcpServers.filter((server) => server.type === 'http').map((server) => `Connects to (MCP server ${server.name}): ${server.target}`),
     ...review.domains.map((domain) => `Reaches: ${domain.host}`),
+    ...(review.outside ?? []).map((file) => `Copies from outside the folder: ${file.from} → ${file.to}`),
+    ...(review.mcpNeeds ?? [])
+      .filter((need) => need.metBy === 'source' && need.sourceEntry && !need.sourceEntry.reason)
+      .map((need) => `Adds to Dashagent (MCP server ${need.name}, from ${need.sourceEntry!.file}): ${need.sourceEntry!.target}`),
+    ...(review.mcpNeeds ?? [])
+      .filter((need) => need.sourceEntry?.reason)
+      .map((need) => `Add by hand later: ${need.name} (${need.sourceEntry!.reason})`),
   ];
   const shown = lines.slice(0, 20);
   if (lines.length > shown.length) shown.push(`…and ${lines.length - shown.length} more (see the review).`);
