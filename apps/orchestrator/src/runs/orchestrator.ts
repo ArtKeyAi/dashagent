@@ -19,6 +19,7 @@ import { effectiveFor } from '../pipelines/safety';
 import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import { orchestratorWork, subagentWork } from '../routing/work';
+import { promptContextFor } from '../user-context';
 import { askApprovalTool, coordinatorStep, nextStepId } from './coordinator';
 import { oneStepVersion, saveResult } from './files';
 import { noteAction, passGate, preApprove, waitForGate } from './gates';
@@ -133,6 +134,7 @@ export async function driveOrchestrator(
   await detectionOf(registry, record.agentId);
   const setup = readSetup(kit.dataDir, record.pipelineId);
   const appFiles = readAppFiles(item.folder);
+  const promptContext = promptContextFor(kit.dataDir, item.folder);
   const row = record.record ? { ...record.record, fields: await kit.records.rowOf(record.pipelineId, record.record) } : null;
   record.turns ??= { used: 0, limit: spec.maxTurns };
   const turns = record.turns;
@@ -191,6 +193,7 @@ export async function driveOrchestrator(
       setup: setup.values,
       skipped: skippedNames(pipeline.declares, setup),
       appFiles,
+      context: promptContext,
       otherRuns: otherRunsOf(kit, record, pipeline),
     });
     const run = runStep(kit, { record, state, pipeline, item, step: coordinatorStep(pipeline, agent, stepId), position: null, turn: { pass, prompt } });
@@ -291,6 +294,7 @@ export async function driveOrchestrator(
       setup: setup.values,
       skipped: skippedNames(pipeline.declares, setup),
       appFiles,
+      context: promptContext,
       otherRuns: otherRunsOf(kit, record, pipeline),
     }),
     label: `${pipeline.name} · ${spec.title}`,

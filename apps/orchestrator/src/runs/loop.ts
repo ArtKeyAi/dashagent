@@ -5,6 +5,7 @@ import { coordinatorWork } from '../routing/work';
 import { checkRequirements, missingRefusal, requirementsInput, skippedNames } from '../pipelines/requirements';
 import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
+import { promptContextFor } from '../user-context';
 import { coordinatorTools } from './coordinator';
 import { preApprove, waitForGate } from './gates';
 import { guarded, holdAtStart, holdIfLimited } from './hold';
@@ -183,6 +184,7 @@ async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, pip
       setup: setup.values,
       skipped: skippedNames(pipeline.declares, setup),
       appFiles: readAppFiles(item.folder),
+      context: promptContextFor(kit.dataDir, item.folder),
       otherRuns: otherRunsOf(kit, record, pipeline),
       done: record.plan.flatMap((planned) => {
         const result = kit.history.resultsOf(record).get(planned.id);

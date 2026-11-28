@@ -6,6 +6,7 @@ import { readSetup } from '../pipelines/setup';
 import type { PipelineEntry } from '../pipelines/store';
 import type { Work } from '../routing';
 import { taskWork } from '../routing/work';
+import { promptContextFor } from '../user-context';
 import { oneStepVersion, removeResult, runDir, saveResult } from './files';
 import { detectionOf, type Live, type RunKit } from './kit';
 import type { RunOutcome } from './loop';
@@ -92,7 +93,7 @@ export async function driveTask(kit: RunKit, record: RunRecord, state: Live, pip
       // A one-step task is nobody's owner: it gets no reserved key or server.
       holder: { kind: 'task' },
       cleared: false,
-      prompt: taskPrompt({ pipeline, task, setup: setup.values, skipped: skippedNames(pipeline.declares, setup), appFiles: readAppFiles(item.folder), inputs: record.inputs, row, otherRuns: otherRunsOf(kit, record, pipeline) }),
+      prompt: taskPrompt({ pipeline, task, setup: setup.values, skipped: skippedNames(pipeline.declares, setup), appFiles: readAppFiles(item.folder), context: promptContextFor(kit.dataDir, item.folder), inputs: record.inputs, row, otherRuns: otherRunsOf(kit, record, pipeline) }),
       label: `${pipeline.name} · ${task.title}`,
       kind: 'step',
       retry: true,

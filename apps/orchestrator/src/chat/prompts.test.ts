@@ -37,3 +37,16 @@ it('has both chats start workflows and tasks as runs, use the records tools, and
   expect(preamble(null)).toContain("point them to the app's approval sheet");
   expect(preamble(null)).not.toContain('[From the dashboard]');
 });
+
+it('gives both chats the app-wide context, and a pipeline chat its pipeline context but no step context', () => {
+  const bundle = (notes: string) => ({ notes, items: [] });
+  const context = { app: bundle('APP note.'), pipeline: bundle('PIPELINE note.'), steps: { draft: bundle('STEP note.') } };
+  const appChat = preamble(null, {}, { ...context, pipeline: null, steps: {} });
+  expect(appChat).toContain('## Context');
+  expect(appChat).toContain('APP note.');
+  expect(appChat).toContain('context_get');
+  const pipelineChat = preamble({ id: 'pipe0001', name: 'Blog', folder: tmpdir(), declares: NO_DECLARES }, {}, context);
+  expect(pipelineChat).toContain('APP note.');
+  expect(pipelineChat).toContain('PIPELINE note.');
+  expect(pipelineChat).not.toContain('STEP note.');
+});

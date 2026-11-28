@@ -37,9 +37,11 @@ export interface Checkpoints {
   undo(commit: string, message: string): Promise<string | null>;
   /**
    * Commits only these paths (files or folders, relative), as they are now. Other pending edits (a run's) stay
-   * uncommitted for their own commit. Null when nothing under them changed.
+   * uncommitted for their own commit. Null when nothing under them changed. `force` (M6c) commits files the folder's own
+   * `.gitignore` ignores: for the app's own files, which must be versioned whatever the folder ignores. Pass files then,
+   * not folders, or ignored files inside them (`node_modules`) would go in too.
    */
-  commitPaths(paths: string[], message: string): Promise<string | null>;
+  commitPaths(paths: string[], message: string, options?: { force?: boolean }): Promise<string | null>;
   /**
    * Reverts one commit (an app edit) with a new commit of just the revert, leaving other pending edits uncommitted.
    * Throws `UndoConflictError`, with the folder unchanged, when a later edit (committed or not) clashes.
@@ -311,7 +313,7 @@ export function openCheckpoints(options: { dataDir: string; pipelineId: string; 
 
   // Every commit stages with `add --all`, so the index always matches HEAD between commits: staging a few paths and
   // committing the index commits just those paths.
-  async function commitPaths(paths: string[], message: string): Promise<string | null> {
+  async function commitPaths(paths: string[], message: string, force = false): Promise<string | null> {
     const links = await guardLinks();
     // A path that is a link, or goes through one, is dropped; links inside a given folder are left out.
     const unlinked = paths.filter((path) => !throughLink(path.replaceAll('\\', '/').replace(/\/+$/, ''), links));
@@ -320,7 +322,7 @@ export function openCheckpoints(options: { dataDir: string; pipelineId: string; 
     const tracked = gone.length > 0 ? new Set(splitZ((await git(['ls-files', '-z', '--', ...gone.map((path) => `:(literal)${path}`)])).stdout)) : new Set<string>();
     const kept = unlinked.filter((path) => !gone.includes(path) || tracked.has(path.replaceAll('\\', '/')));
     if (kept.length === 0) return null;
-    await git(['add', '--all', '--', ...kept, ...excludeLinks(links)]);
+    await git(['add', '--all', ...(force ? ['--force'] : []), '--', ...kept, ...excludeLinks(links)]);
     const staged = await git(['diff', '--cached', '--quiet'], [0, 1]);
     if (staged.exitCode === 0) return null;
     await git(['commit', '--quiet', '--no-verify', '--no-gpg-sign', '-m', message]);
@@ -387,7 +389,7 @@ export function openCheckpoints(options: { dataDir: string; pipelineId: string; 
           .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
       }),
     undo: (commit, message) => serialized(gitDir, () => undo(commit, message)),
-    commitPaths: (paths, message) => serialized(gitDir, () => commitPaths(paths, message)),
+    commitPaths: (paths, message, options) => serialized(gitDir, () => commitPaths(paths, message, options?.force ?? false)),
     undoChange: (commit, message) => serialized(gitDir, () => undoChange(commit, message)),
     head: () => serialized(gitDir, head),
     readRef: (ref) =>

@@ -16,6 +16,7 @@ import { retireOldDashboards } from './retire';
 import { createSecrets } from './secrets';
 import { yieldSuggestions } from '../suggestions';
 import { draftBundle } from '../suggestions/store';
+import { ONLY_YOU_CONTEXT } from '../user-context';
 
 /**
  * Dashboards, parameters, the changes API (M5 task 5; the history itself is `../changes`) and the edit jobs that make
@@ -210,8 +211,14 @@ export function createDashboardService(
       await detail(pipelineId);
       return listChanges(dataDir, pipelineId);
     },
-    async 'pipelines.undoChange'({ pipelineId, changeId }) {
+    async 'pipelines.undoChange'({ pipelineId, changeId }, origin?: CallOrigin) {
       if (internals.editing.has(pipelineId)) throw new Error('An edit is still being made to this pipeline. Wait for it to finish, or stop it.');
+      if (origin && (origin.by === 'dashboard' || origin.fromDashboard)) {
+        // M6c: only you change context, so a dashboard (or a chat turn it started) can't undo a context change either.
+        const changes = listChanges(dataDir, pipelineId);
+        const target = changeId ? changes.find((item) => item.id === changeId) : changes.find((item) => !item.undone);
+        if (target?.kind === 'context') throw new Error(ONLY_YOU_CONTEXT);
+      }
       yieldSuggestions(dataDir, pipelineId);
       const { folder } = await detail(pipelineId);
       const undone = await undoChange(context, pipelineId, await internals.checkpoints(pipelineId), changeId, folder);

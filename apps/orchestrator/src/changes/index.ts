@@ -17,6 +17,7 @@ import type { Emit } from '../handlers';
 import { UndoConflictError, type Checkpoints } from '../pipelines/checkpoints';
 import { shortId } from '../pipelines/store';
 import { writeJsonAtomic } from '../runs/files';
+import { contextScopesOf, undoContext } from '../user-context/undo';
 
 /**
  * A pipeline's version history (M5 "Change records", M6 "Change records and version history"): every edit the app
@@ -176,11 +177,16 @@ export function undoChange(
     let undoCommit: string | null;
     try {
       // A learned rule is undone by taking just that rule back out (and putting back what it merged away), so an
-      // older rule undoes cleanly even though every later rule rewrote rules.md.
-      const ruleUndo = folder && change.kind === 'rule' ? await undoRule(change, checkpoints, folder) : undefined;
+      // older rule undoes cleanly even though every later rule rewrote rules.md. A context change (M6c) likewise, item
+      // by item, since every one rewrites items.json.
+      const own =
+        !folder ? undefined
+        : change.kind === 'rule' ? await undoRule(change, checkpoints, folder)
+        : change.kind === 'context' ? await undoContext(change, checkpoints, folder)
+        : undefined;
       undoCommit =
-        ruleUndo !== undefined
-          ? ruleUndo
+        own !== undefined
+          ? own
           : await checkpoints.undoChange(change.commit, `Undo ${CHANGE_KINDS[change.kind].title.toLowerCase()}: ${change.summary}`);
     } catch (error) {
       if (error instanceof UndoConflictError) {
@@ -191,6 +197,7 @@ export function undoChange(
     Object.assign(change, { undone: true, undoCommit });
     saveChanges(dataDir, pipelineId, changes);
     emit?.({ name: 'history.changed', payload: { pipelineId } });
+    for (const scope of contextScopesOf(pipelineId, change.files.map((file) => file.path))) emit?.({ name: 'context.changed', payload: { scope } });
     return view(change);
   });
 }

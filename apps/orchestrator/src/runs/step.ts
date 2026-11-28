@@ -21,6 +21,7 @@ import { allowBridgeTools, isBridgeTool, type BridgeTool } from '../bridge';
 import { scrub } from '../dashboards/secrets';
 import type { Work } from '../routing';
 import { stepWork } from '../routing/work';
+import { promptContextFor } from '../user-context';
 import { pipelineLaunch } from '../pipelines/launch';
 import { skippedNames } from '../pipelines/requirements';
 import { effectiveFor } from '../pipelines/safety';
@@ -214,6 +215,7 @@ export async function runStep(
           setup: setup.values,
           skipped: skippedNames(pipeline.declares, setup),
           appFiles: readAppFiles(item.folder),
+          context: promptContextFor(kit.dataDir, item.folder),
           row: record.record ? { ...record.record, fields: await kit.records.rowOf(record.pipelineId, record.record) } : null,
           otherRuns: otherRunsOf(kit, record, pipeline),
           earlier: record.plan.slice(0, at === -1 ? record.plan.length : at).flatMap((planned) => {

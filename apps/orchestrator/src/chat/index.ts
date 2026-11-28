@@ -15,6 +15,7 @@ import { limitMessage } from '../usage/text';
 import { OPTIMIZE_INSTRUCTION, OPTIMIZE_LABEL, preamble, promptText } from './prompts';
 import { chatFolder, openChatStore, type ChatMeta, type ChatStore } from './store';
 import { findSuggestion } from '../suggestions/store';
+import { promptContextFor } from '../user-context';
 import { chatTools, type Call, type Method } from './tools';
 
 /** The chats: one per pipeline, plus the app chat (M3 task 5). */
@@ -228,6 +229,7 @@ export function createChatService(
       // Read at call time: the tools outlive a turn, and each message sets the origin.
       call: (method: Method, params: unknown) => callAs(chat.origin)(method, params),
       fromDashboard: () => chat.origin.fromDashboard === true,
+      pipelineId: chat.pipelineId,
       async confirm(method: Method, params: unknown, ask: { title: string; detail: string | null }) {
         const requestId = randomUUID();
         chat.meta.pending[requestId] = { method, params, title: ask.title };
@@ -311,7 +313,7 @@ export function createChatService(
         chat.meta.sessionId = null;
         void saveMeta(chat);
       }
-      return attach(chat, { agentId, session, access, tools, mode, intro: resumed ? null : preamble(pipeline, setup) });
+      return attach(chat, { agentId, session, access, tools, mode, intro: resumed ? null : preamble(pipeline, setup, promptContextFor(context.dataDir, pipeline ? cwd : null)) });
     } catch (error) {
       access.close();
       throw error;

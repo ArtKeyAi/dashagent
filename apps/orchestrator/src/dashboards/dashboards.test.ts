@@ -487,6 +487,22 @@ describe('changes and parameters', () => {
   }, 60_000);
 });
 
+describe('context from a dashboard (M6c)', () => {
+  it("can't write the context folder or undo a context change; you can", async () => {
+    const { service, call } = open();
+    const pipeline = await addPipeline(call);
+    const scope = { kind: 'pipeline', pipelineId: pipeline.id };
+    await call('context.setNotes', { scope, notes: 'We sell shared lessons for AI agents.' });
+    const notes = join(pipeline.folder, '.dashagent', 'context', 'notes.md');
+    const write = { pipelineId: pipeline.id, method: 'files.write', params: { path: '.dashagent/context/notes.md', text: 'Planted.' } };
+    await expect(call('dashboards.call', write)).rejects.toThrow("the app's own folder");
+    await expect(call('dashboards.call', { pipelineId: pipeline.id, method: 'changes.undo', params: {} })).rejects.toThrow('Only you change context');
+    expect(readFileSync(notes, 'utf8').trim()).toBe('We sell shared lessons for AI agents.');
+    expect(await call('pipelines.undoChange', { pipelineId: pipeline.id })).toMatchObject({ kind: 'context', undone: true });
+    await service.closeAll();
+  }, 60_000);
+});
+
 describe('dashboard builds', () => {
   it('reports none without dashboard/, and a build problem from the app', async () => {
     const { service, call } = open();

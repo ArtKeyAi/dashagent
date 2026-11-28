@@ -1,13 +1,18 @@
-import { appFileSections, NO_APP_FILES, readAppFiles, setupSection, skillsSection } from '@dashagent/pipeline';
+import { appFileSections, contextSections, NO_APP_FILES, readAppFiles, setupSection, skillsSection, type PromptContext } from '@dashagent/pipeline';
 import type { InputValues, PipelineDetail } from '@dashagent/types';
 
 /** What the chat tells its agent besides the user's words. */
 
 /**
  * The first prompt of a fresh session starts with this; a pipeline's chat also gets its learned rules and preferences
- * (`rules.md`, `preferences.md`, read now), skills and setup. It isn't stored as the user's text.
+ * (`rules.md`, `preferences.md`, read now), skills and setup. Both chats get the context (M6c): the app-wide one, and a
+ * pipeline's chat its pipeline's too (never a step's). It isn't stored as the user's text.
  */
-export function preamble(pipeline: Pick<PipelineDetail, 'id' | 'name' | 'folder' | 'declares'> | null, setup: InputValues = {}): string {
+export function preamble(
+  pipeline: Pick<PipelineDetail, 'id' | 'name' | 'folder' | 'declares'> | null,
+  setup: InputValues = {},
+  context: PromptContext | null = null,
+): string {
   const where = pipeline
     ? `You are the chat of the pipeline "${pipeline.name}" (id ${pipeline.id}) inside Dashagent, a desktop app that runs pipelines on the user's own agents. Your working folder is the pipeline's folder: ${pipeline.folder}`
     : "You are the app chat inside Dashagent, a desktop app that runs pipelines on the user's own agents. You help with the whole app: agents, keys, MCP servers, pipelines and runs.";
@@ -23,6 +28,7 @@ export function preamble(pipeline: Pick<PipelineDetail, 'id' | 'name' | 'folder'
     "- A schedule (schedules_create) runs a workflow on a timetable with fixed inputs or a data row. A dashboard's message can only propose one, which the user turns on.",
     '- When the user states a lasting preference about how a pipeline should work ("from now on", "remember", "always", "never"), call rules_add with their words.',
     '- Record how a run turned out (a reply, a signature) with runs_outcome.',
+    "- Context is what the user tells Dashagent about their work: notes, files and web pages, app-wide, for a pipeline or for one step (context_get). Change it with the context_ tools only when the user asks; each change shows a confirm card.",
     "- Change a pipeline with pipelines_edit (steps, workflows, agents, files, the rules list) or dashboards_change (the dashboard, or bigger changes). The user reviews each change on a card and keeps or discards it.",
     '- A suggested update (suggestions_list) waits on the dashboard as a marked draft. For a message that starts "About the suggestion", or any request to change a suggestion, call suggestions_revise, never dashboards_change. Accept (on a confirm card) or discard one only when the user asks.',
     '- Each piece of work runs on the model that fits it (models_get, models_preview). Change a model only when the user asks: models_set (a kind of work), models_pipeline_set, or models_pin (one step or subagent). Answer a near-limit suggestion with models_move (Move on a confirm card, or Not now).',
@@ -41,8 +47,8 @@ export function preamble(pipeline: Pick<PipelineDetail, 'id' | 'name' | 'folder'
   const declares = pipeline?.declares;
   const appFiles = pipeline ? readAppFiles(pipeline.folder) : NO_APP_FILES;
   const sections = declares
-    ? [...appFileSections(appFiles, declares.parameters), skillsSection(declares.skills), setupSection(declares.setup, setup)]
-    : [];
+    ? [...appFileSections(appFiles, declares.parameters), ...contextSections(context, null), skillsSection(declares.skills), setupSection(declares.setup, setup)]
+    : contextSections(context, null);
   return [lines.join('\n'), ...sections.filter((section): section is string => section !== null)].join('\n\n');
 }
 

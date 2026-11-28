@@ -1,6 +1,7 @@
 import type { InputField, InputValue, InputValues, RecordFields, SkillInfo } from '@dashagent/types';
 import type { AgentFile, Pipeline, PipelineStep } from '../load';
 import { appFileSections, type AppFiles } from './app-files';
+import { contextSections, type PromptContext } from './context';
 
 export * from './app-files';
 
@@ -119,12 +120,14 @@ export function stepPrompt(options: {
   skipped?: string[];
   /** `rules.md` and `preferences.md` (M5). */
   appFiles?: AppFiles;
+  /** M6c: the app-wide, pipeline and step context (`readPromptContext`). */
+  context?: PromptContext | null;
   /** The data row the run was started from (M5b). */
   row?: DataRow | null;
   /** The pipeline's other active runs, right now. */
   otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, runner, step, agent, position, inputs, fields, earlier, extra, setup = {}, skipped, appFiles, row, otherRuns } = options;
+  const { pipeline, runner, step, agent, position, inputs, fields, earlier, extra, setup = {}, skipped, appFiles, context, row, otherRuns } = options;
   const where = position ? `step ${position.index} of ${position.total}, "${step.id}"` : `the step "${step.id}"`;
   const sections = [
     `You are running ${where} of the pipeline "${pipeline.name}". Work only inside the current folder.`,
@@ -132,6 +135,7 @@ export function stepPrompt(options: {
   ];
   if (pipeline.rules && !rulesAreCoordinator(pipeline, runner)) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
   sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
+  sections.push(...contextSections(context, agent.name));
   sections.push(`## Your instructions\n\n${agent.body}`);
   if (extra?.trim()) sections.push(`## From the coordinator\n\n${extra.trim()}`);
   sections.push(...pipelineSections(pipeline, setup, skipped));
@@ -155,10 +159,12 @@ export function coordinatorPrompt(options: {
   skipped?: string[];
   /** `rules.md` and `preferences.md` (M5). */
   appFiles?: AppFiles;
+  /** M6c: the app-wide, pipeline and step context (`readPromptContext`). */
+  context?: PromptContext | null;
   /** The pipeline's other active runs, right now. */
   otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, inputs, fields, done, setup = {}, skipped, appFiles, otherRuns } = options;
+  const { pipeline, inputs, fields, done, setup = {}, skipped, appFiles, context, otherRuns } = options;
   const lead = pipeline.coordinator ? pipeline.agents.find((agent) => agent.name === pipeline.coordinator) : null;
   const sections = [`You coordinate the pipeline "${pipeline.name}". Work only inside the current folder.`, ...othersSection(otherRuns)];
   if (lead) {
@@ -168,6 +174,7 @@ export function coordinatorPrompt(options: {
     sections.push(`## Your instructions\n\n${pipeline.rules.trim()}`);
   }
   sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
+  sections.push(...contextSections(context, null));
 
   const stepAgents = pipeline.agents.filter((agent) => agent.name !== pipeline.coordinator);
   sections.push(
@@ -209,16 +216,19 @@ export function taskPrompt(options: {
   /** Requirements the user set to "Run without it", by name: the Setup section says they aren't connected. */
   skipped?: string[];
   appFiles?: AppFiles;
+  /** M6c: the app-wide, pipeline and step context (`readPromptContext`). */
+  context?: PromptContext | null;
   /** M5b: the task's free inputs and the data row it was started from. */
   inputs?: InputValues;
   row?: DataRow | null;
   /** The pipeline's other active runs, right now. */
   otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, task, setup = {}, skipped, appFiles, inputs = {}, row, otherRuns } = options;
+  const { pipeline, task, setup = {}, skipped, appFiles, context, inputs = {}, row, otherRuns } = options;
   const sections = [`You are doing a one-off task for the pipeline "${pipeline.name}". Work only inside the current folder.`, ...othersSection(otherRuns)];
   if (pipeline.rules) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
   sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
+  sections.push(...contextSections(context, null));
   sections.push(...pipelineSections(pipeline, setup, skipped));
   if (Object.keys(inputs).length > 0) sections.push(`## Inputs\n\n${formatInputs([], inputs)}`);
   if (row) sections.push(rowSection(row));
@@ -260,13 +270,16 @@ export function orchestratorPrompt(options: {
   /** Requirements the user set to "Run without it", by name: the Setup section says they aren't connected. */
   skipped?: string[];
   appFiles?: AppFiles;
+  /** M6c: the app-wide, pipeline and step context (`readPromptContext`). */
+  context?: PromptContext | null;
   /** The pipeline's other active runs, right now. */
   otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, title, instruction, agents, inputs, fields, row, turns, scripts, resume, setup = {}, skipped, appFiles, otherRuns } = options;
+  const { pipeline, title, instruction, agents, inputs, fields, row, turns, scripts, resume, setup = {}, skipped, appFiles, context, otherRuns } = options;
   const sections = [`You are the orchestrator of a task for the pipeline "${pipeline.name}". Work only inside the current folder.`, ...othersSection(otherRuns)];
   if (pipeline.rules) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
   sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
+  sections.push(...contextSections(context, null));
   sections.push(`## Your task: ${title.trim()}\n\n${instruction.trim()}`);
   const gated = (gate: string | null) => (gate ? ` (the user approves it before it runs: ${gate})` : '');
   sections.push(`## Subagents\n\n${agents.map((agent) => `- ${agent.name}: ${agent.description ?? 'no description'}${gated(agent.gate)}`).join('\n')}`);
@@ -322,16 +335,19 @@ export function subagentPrompt(options: {
   /** Requirements the user set to "Run without it", by name: the Setup section says they aren't connected. */
   skipped?: string[];
   appFiles?: AppFiles;
+  /** M6c: the app-wide, pipeline and step context (`readPromptContext`). */
+  context?: PromptContext | null;
   /** The pipeline's other active runs, right now. */
   otherRuns?: OtherRun[];
 }): string {
-  const { pipeline, agent, inputs, fields, row, thread, message, tools, setup = {}, skipped, appFiles, otherRuns } = options;
+  const { pipeline, agent, inputs, fields, row, thread, message, tools, setup = {}, skipped, appFiles, context, otherRuns } = options;
   const sections = [
     `You are the subagent "${agent.name}" in a task of the pipeline "${pipeline.name}". Work only inside the current folder. An orchestrator sends you messages, and your reply goes back to it.`,
     ...othersSection(otherRuns),
   ];
   if (pipeline.rules) sections.push(`## Pipeline rules\n\n${pipeline.rules.trim()}`);
   sections.push(...appFileSections(appFiles, pipeline.declares.parameters));
+  sections.push(...contextSections(context, agent.name));
   sections.push(`## Your instructions\n\n${agent.body}`);
   sections.push(...pipelineSections(pipeline, setup, skipped));
   sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);

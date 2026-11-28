@@ -61,6 +61,8 @@ const SKIP_DIRS: Record<string, string> = {
   '.ssh': 'SSH folder',
   '.aws': 'AWS credentials folder',
   '.gnupg': 'GnuPG folder',
+  // M6c: Dashagent's own folder (a pipeline's context). A source never brings one: only you write it, in the app.
+  '.dashagent': "Dashagent's own folder",
 };
 const CREDENTIAL_FILES = new Set(['.npmrc', '.netrc', '_netrc', '.pypirc', '.git-credentials', 'auth.json', '.credentials.json']);
 

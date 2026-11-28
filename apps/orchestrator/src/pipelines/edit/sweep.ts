@@ -1,6 +1,6 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MANIFEST_FILE, RULES_FILE, LEARNED_RULES_FILE, PREFERENCES_FILE } from '@dashagent/pipeline';
+import { MANIFEST_FILE, PIPELINE_CONTEXT_DIR, RULES_FILE, LEARNED_RULES_FILE, PREFERENCES_FILE } from '@dashagent/pipeline';
 import type { PendingReview } from '@dashagent/types';
 import type { ServiceContext } from '../../context';
 import { STAGE_FILE_LIMIT, writeFiles } from '../../dashboards/edits/staging';
@@ -20,7 +20,8 @@ import { changedFiles, createReview, type FileEdit } from './reviews';
 
 /** The files that define what a pipeline does: anything a run would use. Outputs and records aren't among them. */
 const DEFINITION_FILES = [MANIFEST_FILE, RULES_FILE, LEARNED_RULES_FILE, PREFERENCES_FILE, '.mcp.json'];
-const DEFINITION_DIRS = ['agents', 'skills', 'scripts', 'bin', 'dashboard', 'hooks'];
+// M6c: the pipeline's and its steps' context too, so the chat agent's own file writes there wait for Keep, like its tools' confirm cards.
+const DEFINITION_DIRS = ['agents', 'skills', 'scripts', 'bin', 'dashboard', 'hooks', PIPELINE_CONTEXT_DIR];
 const SKIPPED = new Set(['.git', 'node_modules', '.venv', '__pycache__']);
 
 export interface TurnSnapshot {

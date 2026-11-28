@@ -27,6 +27,7 @@ import { ONLY_YOU_SCHEDULE } from '../schedules';
 import { modelTools } from './models-tools';
 import { suggestionTools } from './suggestion-tools';
 import { requirementTools } from './requirements-tools';
+import { contextTools } from './context-tools';
 import { timeText } from '../usage/text';
 
 /** The chat's tools: the app's own methods over the bridge, with the chat's policy. */
@@ -536,6 +537,8 @@ export interface ChatToolHooks {
   call: Call;
   /** True while the turn was started by a dashboard's message. */
   fromDashboard?(): boolean;
+  /** M6c: the chat's pipeline (null: the app chat), the context tools' default scope. */
+  pipelineId?: string | null;
   /** Adds a pending confirm card for the action. The action runs when the user confirms. */
   confirm(method: Method, params: unknown, ask: ConfirmAsk): Promise<void>;
   /** Adds a secure key card. */
@@ -620,5 +623,5 @@ export function chatTools(hooks: ChatToolHooks): BridgeTool[] {
       return KEY_REPLY;
     },
   };
-  return [...generated, keysSet, rulesAdd, ...suggestionTools(hooks), ...modelTools(hooks), ...requirementTools(hooks)];
+  return [...generated, keysSet, rulesAdd, ...suggestionTools(hooks), ...modelTools(hooks), ...requirementTools(hooks), ...contextTools(hooks)];
 }
