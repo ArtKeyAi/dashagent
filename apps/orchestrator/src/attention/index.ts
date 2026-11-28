@@ -111,7 +111,9 @@ export function createAttention(context: ServiceContext, now: () => number = Dat
       if (schedule.problem) {
         const id = `fireFailed:${schedule.id}`;
         const failed = schedule.events.findLast((event) => event.kind === 'failed');
-        out.push({ ...base, id, kind: 'fireFailed', title: `${schedule.title} · couldn't start`, since: since(id, failed?.at) });
+        // The reason goes with it, so the toast and the waiting list say what to fix ("Connect what this pipeline needs first: …").
+        const reason = schedule.problem.length > 180 ? `${schedule.problem.slice(0, 179)}…` : schedule.problem;
+        out.push({ ...base, id, kind: 'fireFailed', title: `${schedule.title} · couldn't start. ${reason}`, since: since(id, failed?.at) });
       }
       return out;
     });
