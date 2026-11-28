@@ -3,8 +3,10 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { copySource } from './copy';
 import { detectSource } from './detect';
+import { listFiles } from './files';
 import { finishImport } from './finish';
 import { readSource } from './read';
+import { REGENERATED, REPLACED } from './read/keep';
 import { cleanTemps, tempDir } from './test-helpers';
 
 afterAll(cleanTemps);
@@ -85,6 +87,39 @@ it('imports a pipeline with only named workflows (no top-level steps) as it is, 
   });
   expect(summary.kind).toBe('pipeline');
   if (!result.ok) throw new Error(result.problems.join('\n'));
+});
+
+describe('the keep rule for a folder', () => {
+  it('keeps every file, leaves out what the pipeline owns, and keeps a hook written with a quoted project dir', async () => {
+    const { summary, result, dir } = await importFiles({
+      'AGENTS.md': '# Docs\n\nThe writer reads docs/style.md.\n',
+      'docs/style.md': '# Style\n',
+      'rules.md': '# Learned rules from somewhere else\n',
+      'dashboard/App.tsx': 'export default () => null;\n',
+      'agents/writer.md': '---\nname: writer\n---\nWrite.\n',
+      '.claude/hooks/check.sh': 'echo ok\n',
+      '.claude/settings.json': JSON.stringify({
+        hooks: {
+          Stop: [{ hooks: [{ type: 'command', command: '"$CLAUDE_PROJECT_DIR"/.claude/hooks/check.sh' }, { type: 'command', command: 'node ../shared/notify.mjs' }] }],
+        },
+      }),
+    });
+    if (!result.ok) throw new Error(result.problems.join('\n'));
+    const stage = await listFiles(join(dir, 'stage'));
+    expect(stage).toEqual(expect.arrayContaining(['docs/style.md', '.claude/hooks/check.sh']));
+    expect(stage.some((path) => path.startsWith('dashboard/'))).toBe(false);
+    expect(await readFile(join(dir, 'stage', 'agents', 'writer.md'), 'utf8')).toContain('Write.');
+    expect(result.review.hasDashboard).toBe(false);
+    expect(result.review.skipped).toEqual(
+      expect.arrayContaining([
+        { path: 'rules.md', reason: REPLACED },
+        { path: 'dashboard/App.tsx', reason: REPLACED },
+        { path: 'agents/writer.md', reason: REGENERATED },
+        { path: '.claude/settings.json', reason: REGENERATED },
+      ]),
+    );
+    expect(summary.outsideRefs).toEqual([{ token: '../shared/notify.mjs', foundIn: '.claude/settings.json' }]);
+  });
 });
 
 describe('removed secrets', () => {

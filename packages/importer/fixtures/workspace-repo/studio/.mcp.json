@@ -1,0 +1,24 @@
+{
+  "mcpServers": {
+    "search": {
+      "type": "http",
+      "url": "https://search.example.com/mcp?key=canary-url-4Q8"
+    },
+    "notes": {
+      "command": "npx",
+      "args": ["-y", "notes-mcp-example@2.1.0"],
+      "env": {
+        "NOTES_LOGIN": "canary-login-5M1",
+        "NOTES_TOKEN": "canary-env-3P9"
+      }
+    },
+    "files": {
+      "command": "npx",
+      "args": ["-y", "files-mcp-example@0.3.0", "--token", "canary-arg-7K2"]
+    },
+    "chat": {
+      "type": "http",
+      "url": "https://chat.example.com/mcp"
+    }
+  }
+}

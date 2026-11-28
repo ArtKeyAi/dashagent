@@ -160,7 +160,7 @@ export function addMcpServer(bag: Bag, input: McpInput): PipelineMcpServer | nul
     const line = [server.command, ...server.args].join(' ');
     addScript(bag, { path: file, kind: 'mcpCommand', runs: line, when: null, detail: `stdio MCP server ${name}` });
     addToolsFromCommand(bag, line);
-    addReferencedFiles(bag, line, 'file an MCP server runs');
+    addReferencedFiles(bag, line, 'file an MCP server runs', file);
     if (/\$\{CLAUDE_PLUGIN_ROOT\}\/\.data/.test(JSON.stringify(server))) {
       note(bag, `\${CLAUDE_PLUGIN_DATA} in "${name}" now points at .data/ in the pipeline folder.`);
     }

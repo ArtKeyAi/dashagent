@@ -141,7 +141,14 @@ export const ReviewMcpNeed = z.object({
   sharedServerId: z.string().nullable(),
   /** The project entry for `source`: its file, transport and URL or command (secrets removed), and its key slots. */
   sourceEntry: z
-    .object({ file: z.string(), type: z.enum(['stdio', 'http']), target: z.string(), slots: z.array(z.string()) })
+    .object({
+      file: z.string(),
+      type: z.enum(['stdio', 'http']),
+      target: z.string(),
+      slots: z.array(z.string()),
+      /** Set when it can't be added for you ("Add by hand: its URL carries a key"); its key part is hidden in `target`. */
+      reason: z.string().nullable().optional(),
+    })
     .nullable(),
 });
 export type ReviewMcpNeed = z.infer<typeof ReviewMcpNeed>;

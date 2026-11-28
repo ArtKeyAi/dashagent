@@ -45,7 +45,7 @@ export function addHooks(bag: Bag, value: unknown, file: string, kind: 'plugin h
           addScript(bag, { path: file, kind: 'hook', runs: command, when, detail: `${kind} (command)` });
           addToolsFromCommand(bag, command);
           addDomainsFromText(bag, command, file);
-          addReferencedFiles(bag, command, 'file a hook runs');
+          addReferencedFiles(bag, command, 'file a hook runs', file);
         } else {
           const runs = asString(handler.url) ?? asString(handler.tool) ?? asString(handler.prompt) ?? type;
           addScript(bag, { path: file, kind: 'hook', runs, when, detail: `${kind} (${type})` });

@@ -1,0 +1,83 @@
+{
+  "fixture": "workspace-repo",
+  "about": "An agent project (newsletter/) inside a repo (studio/) whose steps use files and MCP servers from the repo above it. Synthetic: made-up content only. Git won't commit a .git folder, and this repo's own .gitignore files hide .env, *.log, drafts/ and *.tmp, so tests create workspace.testTime before importing.",
+  "cases": [
+    {
+      "source": "studio/newsletter",
+      "feed": "folder",
+      "choose": null,
+      "kind": "agentProject",
+      "name": "newsletter",
+      "agents": [],
+      "skills": [],
+      "commands": [],
+      "mcpServers": [{ "name": "archive", "type": "stdio", "target": "npx -y archive-mcp-example@1.0.0" }],
+      "scripts": [{ "path": ".mcp.json", "kind": "mcpCommand" }],
+      "keys": [],
+      "domains": [],
+      "requirements": { "tools": ["node"] },
+      "workspace": {
+        "repoRoot": "studio",
+        "testTime": {
+          "folders": ["studio/.git"],
+          "files": {
+            "studio/.env": "SEARCH_TOKEN=canary-dotenv-2W6\nNOTES_LOGIN=canary-dotenv-8R3\n",
+            "studio/newsletter/drafts/wip.md": "# Work in progress\n\nHalf an issue about cacti.\n",
+            "studio/newsletter/scratch.tmp": "scratch\n",
+            "studio/newsletter/run.log": "2026-01-12 gathered 6 stories\n2026-01-12 drafted issue 2026-01\n"
+          }
+        },
+        "canaries": ["canary-url-4Q8", "canary-arg-7K2", "canary-env-3P9", "canary-login-5M1", "canary-dotenv-2W6", "canary-dotenv-8R3"],
+        "kept": ["prompts/01-gather.md", "prompts/02-draft.md", "templates/issue.md", "context.md", "issues/2026-01/issue.md", "run.log"],
+        "leftOut": [
+          { "path": "drafts/", "reason": "ignored by .gitignore" },
+          { "path": "scratch.tmp", "reason": "ignored by .gitignore" },
+          { "path": "AGENTS.md", "reason": "agent config: regenerated" },
+          { "path": "CLAUDE.md", "reason": "agent config: regenerated" },
+          { "path": ".mcp.json", "reason": "agent config: regenerated" }
+        ],
+        "outside": [
+          { "from": "../helpers/draft-check.mjs", "to": "helpers/draft-check.mjs", "kind": "file", "referencedIn": ["prompts/02-draft.md"], "note": true },
+          { "from": "../helpers/lib/words.mjs", "to": "helpers/lib/words.mjs", "kind": "file", "referencedIn": ["helpers/draft-check.mjs"], "note": false },
+          { "from": "../helpers/package.json", "to": "helpers/package.json", "kind": "package", "referencedIn": [], "note": false },
+          { "from": "../.agents/skills/chart-maker", "to": "skills/chart-maker", "kind": "skill", "referencedIn": ["prompts/02-draft.md"], "note": false }
+        ],
+        "neverOffered": ["notes.md", ".env", ".mcp.json", "AGENTS.md", "CLAUDE.md", "helpers/unrelated.py"],
+        "needs": [
+          { "name": "archive", "metBy": "bundled", "declared": false, "tools": ["save_issue"] },
+          { "name": "fetcher", "metBy": "shared", "declared": true, "tools": ["fetch_page"] },
+          { "name": "files", "metBy": "none", "declared": false, "tools": ["read_file"], "addByHand": "Add by hand: its arguments carry a key" },
+          { "name": "notes", "metBy": "source", "declared": false, "tools": ["find_note"], "slots": ["NOTES_LOGIN", "NOTES_TOKEN"] },
+          { "name": "search", "metBy": "none", "declared": false, "tools": ["web_search"], "addByHand": "Add by hand: its URL carries a key" }
+        ],
+        "sharedServers": [{ "id": "srv-fetcher", "name": "fetcher" }],
+        "rewritten": { "prompts/02-draft.md": { "has": "skills/chart-maker/SKILL.md", "not": ".agents/skills/chart-maker" } },
+        "keys": [
+          { "name": "NOTES_LOGIN", "declared": true },
+          { "name": "DRAFT_MAX_WORDS", "declared": false, "foundIn": "helpers/draft-check.mjs" }
+        ],
+        "draft": {
+          "name": "Newsletter",
+          "description": "A weekly newsletter about indoor plants.",
+          "runner": "steps",
+          "rules": "# Newsletter\n\nA weekly newsletter about indoor plants, written in two steps. Steps run from the pipeline folder.\n",
+          "agents": [
+            { "name": "gather", "description": "Finds this week's plant news.", "instructions": "Follow prompts/01-gather.md." },
+            {
+              "name": "draft",
+              "description": "Writes the issue and checks it.",
+              "instructions": "Follow prompts/02-draft.md. Draw the chart with skills/chart-maker/SKILL.md. Run node helpers/draft-check.mjs with the issue's full path from the pipeline folder."
+            }
+          ],
+          "steps": [{ "agent": "gather", "outputs": ["out/stories.md"] }, { "agent": "draft" }],
+          "keys": [{ "name": "NOTES_LOGIN", "title": "Notes login", "required": false, "description": "The draft check reads it by a name it builds at run time." }],
+          "requirements": {
+            "tools": ["node"],
+            "files": ["prompts/01-gather.md", "prompts/02-draft.md", "templates/issue.md", "context.md", "helpers/draft-check.mjs"],
+            "mcp": [{ "name": "fetcher", "title": "Fetcher", "why": "Reads a page closely when a search result needs it.", "tools": ["fetch_page"], "required": false }]
+          }
+        }
+      }
+    }
+  ]
+}

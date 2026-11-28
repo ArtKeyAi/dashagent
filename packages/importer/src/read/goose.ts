@@ -130,7 +130,7 @@ function addExtensions(bag: Bag, extensions: unknown, file: string): void {
     } else {
       note(bag, `The Goose ${type ?? 'unknown'} extension "${name}" in ${file} has no equivalent (every agent has its own tools); it was left out.`);
     }
-    if (typeof extension.cmd === 'string') addReferencedFiles(bag, [extension.cmd, ...(Array.isArray(extension.args) ? extension.args : [])].join(' '), 'file an MCP server runs');
+    if (typeof extension.cmd === 'string') addReferencedFiles(bag, [extension.cmd, ...(Array.isArray(extension.args) ? extension.args : [])].join(' '), 'file an MCP server runs', file);
     addDomainsFromText(bag, JSON.stringify(extension.uri ?? ''), file);
   }
 }

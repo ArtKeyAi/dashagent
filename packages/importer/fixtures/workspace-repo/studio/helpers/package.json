@@ -1,0 +1,8 @@
+{
+  "name": "studio-helpers",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "plant-words-example": "1.0.0"
+  }
+}

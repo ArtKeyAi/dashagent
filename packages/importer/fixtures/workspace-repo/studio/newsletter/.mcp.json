@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "archive": {
+      "command": "npx",
+      "args": ["-y", "archive-mcp-example@1.0.0"]
+    }
+  }
+}

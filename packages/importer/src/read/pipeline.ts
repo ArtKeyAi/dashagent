@@ -1,6 +1,7 @@
 import { loadPipeline, type Pipeline } from '@dashagent/pipeline';
 import type { Draft } from '../draft';
-import { addDomain, addKey, keep, note, type Bag } from './collect';
+import { listFiles } from '../files';
+import { addDomain, addKey, keep, newBag, note, type Bag } from './collect';
 import { toDraftField } from './baseline';
 import type { PluginMeta } from './plugin';
 import { readSkill, skillFolders } from './parts';
@@ -77,6 +78,18 @@ export async function readDashagent(bag: Bag): Promise<{ meta: PluginMeta; draft
       tools: declares.requirements.tools,
       gpu: declares.requirements.gpu,
       ...(declares.requirements.notes ? { notes: declares.requirements.notes } : {}),
+      ...(declares.requirements.files?.length ? { files: declares.requirements.files } : {}),
+      ...(declares.requirements.mcp?.length
+        ? {
+            mcp: declares.requirements.mcp.map((need) => ({
+              name: need.name,
+              ...(need.title ? { title: need.title } : {}),
+              ...(need.why ? { why: need.why } : {}),
+              ...(need.tools.length > 0 ? { tools: need.tools } : {}),
+              ...(need.required ? {} : { required: false }),
+            })),
+          }
+        : {}),
     },
     ...(declares.minTier ? { minTier: declares.minTier } : {}),
   };
@@ -84,6 +97,23 @@ export async function readDashagent(bag: Bag): Promise<{ meta: PluginMeta; draft
     meta: { name: pipeline.name, title: null, description: pipeline.description, version: pipeline.version, author: declares.author, license: declares.license },
     draft,
     pipeline,
+  };
+}
+
+/**
+ * The draft a pipeline folder stands for, as an update's baseline when no draft was stored (imports from before
+ * drafts were). Agents carry their instructions, so it holds on its own against any source.
+ */
+export async function draftFromPipeline(folder: string): Promise<Draft> {
+  const { draft, pipeline } = await readDashagent(newBag(folder, await listFiles(folder)));
+  return {
+    ...draft,
+    agents: pipeline.agents.map((agent) => ({
+      name: agent.name,
+      ...(agent.description ? { description: agent.description.slice(0, 500) } : {}),
+      ...(agent.tier ? { tier: agent.tier } : {}),
+      instructions: (agent.body.trim() || `The ${agent.name} step.`).slice(0, 20000),
+    })),
   };
 }
 

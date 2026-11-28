@@ -139,6 +139,28 @@ describe('the safe copy', () => {
     expect(await listFiles(unpacked)).toContain('.claude-plugin/plugin.json');
   });
 
+  it("follows a zip's own .gitignore files, a deeper one re-including a file", async () => {
+    const dir = await tempDir();
+    const zipPath = join(dir, 'kit.zip');
+    await writeFile(
+      zipPath,
+      zipSync({
+        'kit/.gitignore': strToU8('*.log\nbuild/\n'),
+        'kit/AGENTS.md': strToU8('# Kit\n'),
+        'kit/run.log': strToU8('old run\n'),
+        'kit/build/out.js': strToU8('x\n'),
+        'kit/docs/.gitignore': strToU8('!keep.log\n'),
+        'kit/docs/keep.log': strToU8('kept\n'),
+      }),
+    );
+    const copy = await copySource({ type: 'file', path: zipPath }, join(dir, 'src'));
+    expect(await listFiles(join(dir, 'src'))).toEqual(['.gitignore', 'AGENTS.md', 'docs/.gitignore', 'docs/keep.log']);
+    expect(copy.skipped).toEqual([
+      { path: 'run.log', reason: 'ignored by .gitignore' },
+      { path: 'build/', reason: 'ignored by .gitignore' },
+    ]);
+  });
+
   it('filters the safety kit the same way when it arrives as a zip', async () => {
     const dir = await tempDir();
     const kit = join(dir, 'kit');

@@ -10,7 +10,7 @@ import { addMcpFile, addMcpServer, addOpencodeMcp } from './mcp';
  * code is checked, so a plugin that also carries project config still shows all of it (formats.md section 12).
  */
 
-const CODE_EXT = /\.(py|js|mjs|cjs|ts|mts|cts|sh|bash|zsh|ps1|psm1|bat|cmd|rb|pl|lua|php)$/i;
+export const CODE_EXT = /\.(py|js|mjs|cjs|ts|mts|cts|sh|bash|zsh|ps1|psm1|bat|cmd|rb|pl|lua|php)$/i;
 const SCRIPT_DIRS = /^(scripts|hooks|\.claude\/hooks|tools)\/|(^|\/)skills\/[^/]+\/scripts\//;
 const MARKDOWN_WITH_CODE = /(^|\/)(commands?|skills|agents?)\/.+\.md$|(^|\/)SKILL\.md$/i;
 
@@ -78,7 +78,7 @@ async function scanMarkdown(bag: Bag, path: string): Promise<void> {
     addScript(bag, { path, kind: 'inlineShell', runs: command, when: 'before the prompt is sent', detail: 'inline !`…` shell' });
     addToolsFromCommand(bag, command);
     addDomainsFromText(bag, command, path);
-    addReferencedFiles(bag, command, 'file an inline command runs');
+    addReferencedFiles(bag, command, 'file an inline command runs', path);
   }
   const { data } = parseMarkdown(text);
   if (data.hooks) addFrontmatterHooks(bag, data.hooks, path);

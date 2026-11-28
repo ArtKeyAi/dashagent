@@ -2,6 +2,8 @@ import { AgentName, Manifest, WINDOWS_RESERVED } from '@dashagent/pipeline';
 import { GateKind, GpuNeed, InputType, InputValue, RunnerKind, Tier } from '@dashagent/types';
 import { z } from 'zod';
 import { isRecord, toPosix } from './files';
+import { oldPaths, outsideWording, pathMap } from './paths';
+import { keptTarget } from './read/keep';
 import type { SourceSummary } from './summary';
 
 /**
@@ -45,6 +47,18 @@ export const DraftAgent = z
     message: 'Give each agent either "from" (a source file) or "instructions", not both.',
   });
 export type DraftAgent = z.infer<typeof DraftAgent>;
+
+const DraftMcpNeed = z.strictObject({
+  /** The server name agents see: tools are `mcp__<name>__<tool>`. */
+  name: z.string().min(1).max(64),
+  title: z.string().min(1).max(100).optional(),
+  /** What the steps use it for. */
+  why: z.string().max(300).optional(),
+  /** Tool names, without the `mcp__<name>__` prefix. */
+  tools: z.array(z.string().min(1).max(100)).max(100).optional(),
+  /** False when the steps can do without it. True by default. */
+  required: z.boolean().optional(),
+});
 
 const DraftStep = z.strictObject({
   id: z.string().min(1).max(64).optional(),
@@ -94,6 +108,10 @@ export const Draft = z.strictObject({
       tools: z.array(z.string().min(1).max(60)).max(30).optional(),
       gpu: GpuNeed.optional(),
       notes: z.string().max(1000).optional(),
+      /** Files the steps read that must exist in the pipeline folder before a run (pipeline paths). */
+      files: z.array(z.string().min(1).max(200)).max(200).optional(),
+      /** MCP servers the steps use, including ones the source names only in prose. */
+      mcp: z.array(DraftMcpNeed).max(30).optional(),
     })
     .optional(),
   minTier: Tier.optional(),
@@ -109,10 +127,10 @@ export function draftJsonSchema(): Record<string, unknown> {
 export type DraftCheck =
   | {
       ok: true;
-      /** The draft with code-found keys and domains added. */
+      /** The draft with code-found keys, domains and MCP needs added. */
       draft: Draft;
-      /** Keys and domains code found that the draft didn't declare. */
-      undeclared: { keys: string[]; domains: string[] };
+      /** Keys, domains and MCP needs code found that the draft didn't declare. */
+      undeclared: { keys: string[]; domains: string[]; mcp: string[] };
       /** What the check changed on its own, for the review's notes. */
       warnings: string[];
     }
@@ -182,6 +200,27 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
   if (missingDomains.length > 0) {
     draft.domains = [...(draft.domains ?? []), ...missingDomains.map((domain) => ({ host: domain.host, ...(domain.why ? { why: domain.why } : {}) }))];
   }
+  const missingNeeds = addMcpUses(draft, summary, problems);
+
+  // Instructions use the new paths; other wording that points outside the folder is only a warning.
+  const map = pathMap(summary, draft);
+  const texts = [
+    ...(draft.rules ? [{ where: 'rules', text: draft.rules }] : []),
+    ...draft.agents.flatMap((agent, index) => (agent.instructions ? [{ where: `agents.${index} (${agent.name})`, text: agent.instructions }] : [])),
+  ];
+  for (const { where, text } of texts) {
+    for (const hit of oldPaths(text, map)) problems.push(`${where}: ${hit.old} moves to ${hit.now} in the pipeline folder; write ${hit.now}.`);
+    const outside = outsideWording(text);
+    if (outside) warnings.push(`${where} points outside the pipeline folder ("${outside}"); steps run from the pipeline folder.`);
+  }
+  const present = new Set([
+    ...summary.files.map((path) => keptTarget(summary.keep, path)).filter((path): path is string => path !== null),
+    ...(summary.outside?.copied ?? []),
+    ...draft.agents.map((agent) => `agents/${agent.name}.md`),
+  ]);
+  for (const file of draft.requirements?.files ?? []) {
+    if (!present.has(toPosix(file))) warnings.push(`requirements.files: ${file} isn't in the pipeline folder; a run waits until it is there.`);
+  }
 
   const manifest = Manifest.safeParse(toManifest(draft, summary));
   if (!manifest.success) {
@@ -196,9 +235,33 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
   return {
     ok: true,
     draft,
-    undeclared: { keys: missingKeys.map((key) => key.name), domains: missingDomains.map((domain) => domain.host) },
+    undeclared: { keys: missingKeys.map((key) => key.name), domains: missingDomains.map((domain) => domain.host), mcp: missingNeeds },
     warnings,
   };
+}
+
+/** Adds the MCP servers code saw the texts use and the draft left out (and their tools to declared ones). */
+function addMcpUses(draft: Draft, summary: SourceSummary, problems: string[]): string[] {
+  const needs = draft.requirements?.mcp ?? [];
+  const names = new Set<string>();
+  for (const [index, need] of needs.entries()) {
+    if (names.has(need.name)) problems.push(`requirements.mcp.${index}: two MCP needs are called "${need.name}".`);
+    names.add(need.name);
+    const tools = summary.mcpUses.find((use) => use.name === need.name)?.tools ?? [];
+    const more = tools.filter((tool) => !(need.tools ?? []).includes(tool));
+    if (more.length > 0) need.tools = [...(need.tools ?? []), ...more].slice(0, 100);
+  }
+  const missing = summary.mcpUses.filter((use) => !names.has(use.name));
+  if (missing.length > 0) {
+    draft.requirements = {
+      ...draft.requirements,
+      mcp: [
+        ...needs,
+        ...missing.map((use) => ({ name: use.name, ...(use.tools.length > 0 ? { tools: use.tools.slice(0, 100) } : {}), ...(use.required ? {} : { required: false }) })),
+      ],
+    };
+  }
+  return missing.map((use) => use.name);
 }
 
 /** The draft as `pipeline.yaml`'s value. Fields the draft leaves unset stay out of the file. */
@@ -219,11 +282,22 @@ export function toManifest(draft: Draft, summary: Pick<SourceSummary, 'version' 
     keys:
       draft.keys && draft.keys.length > 0 ? Object.fromEntries(draft.keys.map(({ name, ...key }) => [name, key])) : undefined,
     domains: draft.domains && draft.domains.length > 0 ? draft.domains.map((domain) => (domain.why ? domain : domain.host)) : undefined,
-    requirements: draft.requirements,
+    requirements: requirementsOf(draft.requirements),
     paidActions: draft.paidActions && draft.paidActions.length > 0 ? draft.paidActions : undefined,
     setup: fields(draft.setup),
   };
   return JSON.parse(JSON.stringify(manifest)) as Record<string, unknown>;
+}
+
+/** `requirements.mcp` is a list in the draft and a record keyed by need name in `pipeline.yaml`. */
+function requirementsOf(requirements: Draft['requirements']): Record<string, unknown> | undefined {
+  if (!requirements) return undefined;
+  const { mcp, files, ...rest } = requirements;
+  return {
+    ...rest,
+    ...(files && files.length > 0 ? { files: files.map(toPosix) } : {}),
+    ...(mcp && mcp.length > 0 ? { mcp: Object.fromEntries(mcp.map(({ name, ...need }) => [name, need])) } : {}),
+  };
 }
 
 function manifestPath(path: PropertyKey[]): string {

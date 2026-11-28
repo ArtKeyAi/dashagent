@@ -87,6 +87,44 @@ export interface KeptPath {
   to: string;
 }
 
+/** A source file the pipeline doesn't keep, and why ("agent config: regenerated"). */
+export interface LeftOut {
+  path: string;
+  reason: string;
+}
+
+/** A file or skill folder outside the imported folder that its texts use (`findOutside`). */
+export interface OutsideCandidate {
+  /** Relative to the imported folder, for example `../helpers/x.mjs`. */
+  from: string;
+  /** Where it is on disk. */
+  abs: string;
+  /** Where it lands in the pipeline folder: its path under the ancestor folder it was found in. */
+  to: string;
+  /** `skill`: a whole skill folder (`to` is `skills/<name>`); `package`: a script's `package.json` or lockfile. */
+  kind: 'file' | 'skill' | 'package';
+  bytes: number;
+  /** Source files that reference it; for an import of a script, that script's `to`. Empty for a package file. */
+  referencedIn: string[];
+  /** Set when it builds paths from its own location: worth checking. */
+  note: string | null;
+}
+
+/** Outside candidates copied (through `copySource`) into `dir`, each at `dir/<to>`. */
+export interface OutsideFiles {
+  dir: string;
+  files: OutsideCandidate[];
+}
+
+/** An MCP server code saw the texts use: `mcp__<name>__<tool>` names and frontmatter tool lists. */
+export interface McpUse {
+  name: string;
+  tools: string[];
+  foundIn: string[];
+  /** False when only data, code or logs name it (an old output, say): then it's optional. */
+  required: boolean;
+}
+
 export interface SourceSummary {
   kind: SourceKind;
   detectedBy: string;
@@ -112,6 +150,14 @@ export interface SourceSummary {
   inputs: InputField[];
   requirements: { tools: string[]; notes: string | null };
   keep: KeptPath[];
+  /** Source files not kept, with the reason (the copy's own skips are in the copy report). */
+  leftOut: LeftOut[];
+  /** Outside files passed to `readSource`, and every file found under their copy (pipeline paths). */
+  outside: (OutsideFiles & { copied: string[] }) | null;
+  /** MCP servers the kept texts, outside texts and agent tool lists use. */
+  mcpUses: McpUse[];
+  /** Paths outside the folder that hooks, MCP servers and inline commands run (`findOutside` looks for them). */
+  outsideRefs: Array<{ token: string; foundIn: string }>;
   /** A draft the code can derive on its own; the import agent improves it. */
   baseline: Draft;
   /** Unsupported parts and anything else the review should say. */

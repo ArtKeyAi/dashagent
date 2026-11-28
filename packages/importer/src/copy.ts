@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs';
 import { chmod, lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, posix } from 'node:path';
 import { unzipSync } from 'fflate';
 import { isRecord, looksLikeText, parseJson, sha256, toPosix, treeHash, unsafePath } from './files';
+import { chainRules, ignoredOnDisk, newRules, readGitignore, type IgnoreRules } from './gitignore';
 import { scrubSecrets } from './secrets';
 import { planFile } from './single-file';
 
@@ -10,6 +11,7 @@ import { planFile } from './single-file';
  * The safe copy (M4 "The safe copy filters on the way in"): a folder, a file, a `.zip`/`.plugin` or pasted text
  * goes into an empty folder through one filter. Secret files, keys, symlinks, oversized files and paths that escape
  * are skipped and listed; literal secrets in text files become `${NAME}` references. Nothing is ever run or followed.
+ * Folders and zips also follow their `.gitignore` files (and, with `gitignoreRoot`, those above them up to the repo).
  */
 
 export const COPY_LIMITS = { maxFiles: 5000, maxBytes: 200 * 1024 * 1024, maxFileBytes: 5 * 1024 * 1024 };
@@ -35,7 +37,19 @@ export type CopyInput =
   /** A single file. `.zip` and `.plugin` are unpacked; a SKILL.md, recipe or workflow brings what it references. */
   | { type: 'file'; path: string }
   /** Pasted MCP config (`.mcp.json` or a registry `server.json`). */
-  | { type: 'text'; text: string };
+  | { type: 'text'; text: string }
+  /** Files or folders anywhere on disk, each copied to `to` (the outside files a workflow uses: `findOutside`). */
+  | { type: 'paths'; items: Array<{ path: string; to: string }> };
+
+export interface CopyOptions {
+  /**
+   * The repo root (or the folder itself): the `.gitignore` files from here down apply. Without it, only the
+   * `.gitignore` files inside the source do.
+   */
+  gitignoreRoot?: string;
+}
+
+const IGNORED = 'ignored by .gitignore';
 
 /** The copy stops: too many files or bytes, or a source that can't be read. */
 export class CopyError extends Error {}
@@ -70,19 +84,23 @@ export function skipReason(path: string, isDir: boolean): string | null {
   return null;
 }
 
-export async function copySource(input: CopyInput, dest: string, limits: CopyLimits = COPY_LIMITS): Promise<CopyReport> {
+export async function copySource(input: CopyInput, dest: string, limits: CopyLimits = COPY_LIMITS, options: CopyOptions = {}): Promise<CopyReport> {
   const writer = await newWriter(dest, limits);
   if (input.type === 'text') {
     const name = isRegistryEntry(parseJson(input.text)) ? 'server.json' : '.mcp.json';
     await writer.add(name, new TextEncoder().encode(input.text), 0);
     return writer.report(name);
   }
+  if (input.type === 'paths') {
+    for (const item of input.items) await copyItem(item, writer, options);
+    return writer.report(null);
+  }
   const info = await lstat(input.path).catch(() => null);
   if (!info) throw new CopyError(`Can't read ${input.path}.`);
   if (info.isSymbolicLink()) throw new CopyError('The source is a symlink or junction. Import the folder it points to.');
   if (input.type === 'folder') {
     if (!info.isDirectory()) throw new CopyError(`${input.path} is not a folder.`);
-    await copyFolder(input.path, '', writer);
+    await copyFolder(input.path, '', writer, await walkFor(input.path, options, ''));
     return writer.report(null);
   }
   if (!info.isFile()) throw new CopyError(`${input.path} is not a file.`);
@@ -92,9 +110,21 @@ export async function copySource(input: CopyInput, dest: string, limits: CopyLim
     return writer.report(null);
   }
   const plan = await planFile(input.path);
-  if (plan.files === 'all') await copyFolder(plan.root, '', writer);
+  if (plan.files === 'all') await copyFolder(plan.root, '', writer, await walkFor(plan.root, {}, ''));
   else for (const path of plan.files) await copyOne(plan.root, path, writer);
   return writer.report(plan.entry);
+}
+
+/** One outside file or folder, copied to its `to`. */
+async function copyItem(item: { path: string; to: string }, writer: Writer, options: CopyOptions): Promise<void> {
+  const to = toPosix(item.to);
+  const info = await lstat(item.path).catch(() => null);
+  if (!info) return writer.skip(to, 'not found');
+  if (info.isSymbolicLink()) return writer.skip(to, 'symlink or junction');
+  if (info.isDirectory()) return copyFolder(item.path, '', writer, await walkFor(item.path, options, to));
+  if (!info.isFile()) return writer.skip(to, 'not a regular file');
+  if (options.gitignoreRoot && (await ignoredOnDisk(options.gitignoreRoot, item.path, false))) return writer.skip(to, IGNORED);
+  await copyOne(dirname(item.path), basename(item.path), writer, to);
 }
 
 // ---- the writer: one filter for every way in --------------------------------------------------------
@@ -157,35 +187,57 @@ async function newWriter(dest: string, limits: CopyLimits): Promise<Writer> {
   };
 }
 
-async function copyFolder(root: string, relative: string, writer: Writer): Promise<void> {
+/**
+ * A folder walk's `.gitignore` state. `prefix` is the walked folder's path under the rules' root (the repo root, or
+ * the folder itself); `base` is where the folder lands in the copy.
+ */
+interface Walk {
+  rules: IgnoreRules;
+  prefix: string;
+  base: string;
+}
+
+async function walkFor(folder: string, options: CopyOptions, base: string): Promise<Walk> {
+  if (!options.gitignoreRoot) return { rules: newRules(), prefix: '', base };
+  return { ...(await chainRules(options.gitignoreRoot, folder)), base };
+}
+
+const joinPath = (a: string, b: string) => (a && b ? `${a}/${b}` : a || b);
+
+async function copyFolder(root: string, relative: string, writer: Writer, walk: Walk): Promise<void> {
+  const gitignore = await readGitignore(join(root, relative));
+  if (gitignore !== null) walk.rules.add(joinPath(walk.prefix, relative), gitignore);
   const names = (await readdir(join(root, relative))).sort();
   for (const name of names) {
     const path = relative ? `${relative}/${name}` : name;
+    const target = joinPath(walk.base, path);
     const info = await lstat(join(root, path));
     if (info.isSymbolicLink()) {
-      writer.skip(path, 'symlink or junction');
+      writer.skip(target, 'symlink or junction');
     } else if (info.isDirectory()) {
-      const reason = skipReason(path, true);
-      if (reason) writer.skip(`${path}/`, reason);
-      else await copyFolder(root, path, writer);
+      // The safety filter's reason first; then the .gitignore.
+      const reason = skipReason(path, true) ?? (walk.rules.ignored(joinPath(walk.prefix, path), true) ? IGNORED : null);
+      if (reason) writer.skip(`${target}/`, reason);
+      else await copyFolder(root, path, writer, walk);
     } else if (info.isFile()) {
-      await copyOne(root, path, writer);
+      if (!skipReason(path, false) && walk.rules.ignored(joinPath(walk.prefix, path), false)) writer.skip(target, IGNORED);
+      else await copyOne(root, path, writer, target);
     } else {
-      writer.skip(path, 'not a regular file');
+      writer.skip(target, 'not a regular file');
     }
   }
 }
 
-/** Copies one file found by a walk or a plan, checking it again with lstat. */
-async function copyOne(root: string, path: string, writer: Writer): Promise<void> {
+/** Copies one file found by a walk or a plan, checking it again with lstat. It lands at `target`. */
+async function copyOne(root: string, path: string, writer: Writer, target = path): Promise<void> {
   const reason = skipReason(path, false);
-  if (reason) return writer.skip(path, reason);
+  if (reason) return writer.skip(target, reason);
   const full = join(root, ...path.split('/'));
   const info = await lstat(full);
-  if (info.isSymbolicLink()) return writer.skip(path, 'symlink or junction');
-  if (!info.isFile()) return writer.skip(path, 'not a regular file');
-  if (info.size > COPY_LIMITS.maxFileBytes) return writer.skip(path, 'over 5 MB');
-  await writer.add(path, new Uint8Array(await readFile(full)), info.mode);
+  if (info.isSymbolicLink()) return writer.skip(target, 'symlink or junction');
+  if (!info.isFile()) return writer.skip(target, 'not a regular file');
+  if (info.size > COPY_LIMITS.maxFileBytes) return writer.skip(target, 'over 5 MB');
+  await writer.add(target, new Uint8Array(await readFile(full)), info.mode);
 }
 
 /**
@@ -217,13 +269,20 @@ async function unpackZip(data: Uint8Array, writer: Writer, limits: CopyLimits): 
   const single = files.every((entry) => entry.name.replaceAll('\\', '/').includes('/')) && tops.size === 1;
   const prefix = single ? `${[...tops][0]}/` : '';
 
+  const rules = zipRules(data, files, prefix);
+  const ignoredDirs = new Set<string>();
   const wanted = new Map<string, string>();
   let declared = 0;
   for (const entry of files) {
     const raw = entry.name.replaceAll('\\', '/');
     const path = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw;
     const reason = skipReason(path, false);
+    const ignoredDir = reason ? null : ignoredFolder(rules, path);
     if (reason) writer.skip(raw, reason.includes('traversal') ? `${reason.replace(' (path traversal)', '')} (zip slip)` : reason);
+    else if (ignoredDir !== null) {
+      if (!ignoredDirs.has(ignoredDir)) writer.skip(`${ignoredDir}/`, IGNORED);
+      ignoredDirs.add(ignoredDir);
+    } else if (rules.ignored(path, false)) writer.skip(path, IGNORED);
     else if (entry.size > limits.maxFileBytes) writer.skip(path, 'over 5 MB');
     else {
       declared += entry.size;
@@ -238,6 +297,34 @@ async function unpackZip(data: Uint8Array, writer: Writer, limits: CopyLimits): 
     const bytes = unpacked[name];
     if (bytes) await writer.add(path, bytes, 0);
   }
+}
+
+/** The archive's own `.gitignore` files, inflated before anything else (they're small). */
+function zipRules(data: Uint8Array, files: Array<{ name: string; size: number }>, prefix: string): IgnoreRules {
+  const rules = newRules();
+  const names = new Map<string, string>();
+  for (const entry of files) {
+    const raw = entry.name.replaceAll('\\', '/');
+    const path = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw;
+    if (posix.basename(path) === '.gitignore' && !skipReason(path, false) && entry.size < 1024 * 1024) names.set(entry.name, path);
+  }
+  if (names.size === 0) return rules;
+  const unpacked = unzipSync(data, { filter: (file) => names.has(file.name) });
+  for (const [name, path] of names) {
+    const bytes = unpacked[name];
+    if (bytes) rules.add(posix.dirname(path) === '.' ? '' : posix.dirname(path), new TextDecoder().decode(bytes));
+  }
+  return rules;
+}
+
+/** The shallowest ignored folder a zip entry sits in, or null. */
+function ignoredFolder(rules: IgnoreRules, path: string): string | null {
+  const parts = path.split('/');
+  for (let index = 1; index < parts.length; index++) {
+    const dir = parts.slice(0, index).join('/');
+    if (rules.ignored(dir, true)) return dir;
+  }
+  return null;
 }
 
 function isRegistryEntry(value: unknown): boolean {

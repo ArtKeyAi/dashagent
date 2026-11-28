@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import type { InputField } from '@dashagent/types';
 import { keyName, PLUGIN_VARS, RESERVED_ENV, titleOf } from '../names';
 import type {
@@ -31,6 +32,8 @@ export interface Bag {
   notes: string[];
   /** Config files already read, so the code scan doesn't read them twice. */
   handled: Set<string>;
+  /** Paths a command line names outside the folder (`../x.mjs`), with the file that names them. */
+  outsideRefs: Array<{ token: string; foundIn: string }>;
 }
 
 export function newBag(root: string, files: string[]): Bag {
@@ -51,6 +54,7 @@ export function newBag(root: string, files: string[]): Bag {
     keep: [],
     notes: [],
     handled: new Set(),
+    outsideRefs: [],
   };
 }
 
@@ -156,12 +160,22 @@ export function runsFor(path: string): string {
 /** Plugin-root forms a command may use for a file in the source. */
 const ROOT_PREFIX = /^(?:\$\{?(?:CLAUDE_PLUGIN_ROOT|PLUGIN_ROOT|CLAUDE_PROJECT_DIR)\}?|\{\{\s*recipe_dir\s*\}\}|\.)\//;
 
-/** Files in the source that a command line names: listed as scripts and kept at the same path. */
-export function addReferencedFiles(bag: Bag, commandLine: string, detail: string): string[] {
+/**
+ * Files in the source that a command line names: listed as scripts and kept at the same path. Quotes anywhere in a
+ * word are dropped first (`"$CLAUDE_PROJECT_DIR"/.claude/hooks/x.sh`). A path that leaves the folder (`../x.mjs`)
+ * is recorded for `findOutside`.
+ */
+export function addReferencedFiles(bag: Bag, commandLine: string, detail: string, foundIn = ''): string[] {
   const found: string[] = [];
   for (const raw of commandLine.split(/[\s=]+/)) {
-    const token = raw.replace(/^["']+|["',;)]+$/g, '').replace(ROOT_PREFIX, '');
-    if (!token || token.includes('..') || !bag.files.has(token)) continue;
+    const word = raw.replace(/["']/g, '').replace(/[,;)]+$/g, '').replace(ROOT_PREFIX, '');
+    if (!word) continue;
+    const token = word.includes('..') ? posix.normalize(word) : word;
+    if (token.startsWith('../')) {
+      if (!bag.outsideRefs.some((item) => item.token === token && item.foundIn === foundIn)) bag.outsideRefs.push({ token, foundIn });
+      continue;
+    }
+    if (!bag.files.has(token)) continue;
     found.push(token);
     keep(bag, token);
     addScript(bag, { path: token, kind: 'script', runs: runsFor(token), when: null, detail });

@@ -25,6 +25,7 @@ export async function readPlugin(bag: Bag, fallbackName: string, entry: Record<s
     if (!isRecord(value)) continue;
     if (file === 'plugin.json' && !(typeof value.$schema === 'string' && value.$schema.startsWith('https://agent-plugins.org/schemas/'))) continue;
     manifests.push({ file, value });
+    bag.handled.add(file);
   }
   if (manifests.length === 0 && entry) manifests.push({ file: 'the marketplace entry', value: entry });
   const pick = (read: (value: Record<string, unknown>) => unknown) => {
