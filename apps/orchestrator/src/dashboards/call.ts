@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkCall, type CallFacts, type CheckedCall } from '@dashagent/dashboard/check';
 import { loadPipeline } from '@dashagent/pipeline';
-import { dashboardSdk, type CollectionInfo, type DashboardPipeline, type PipelineDetail } from '@dashagent/types';
+import { dashboardSdk, RpcError, type CollectionInfo, type DashboardPipeline, type PipelineDetail } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import { effectiveFor, pinSafety, safetyFile } from '../pipelines/safety';
 import { outcomesSpec } from '../records';
@@ -140,7 +140,9 @@ export async function dashboardCall(deps: CallDeps, request: Request): Promise<u
   try {
     return scrub(dashboardSdk[checked.method].result.parse(await run(deps, detail, scripts, facts, checked)), secrets);
   } catch (error) {
-    throw new Error(scrub((error as Error).message, secrets));
+    // The code stays, so the app can act on it (`requirements_missing` opens Connect); only the text is scrubbed.
+    const message = scrub((error as Error).message, secrets);
+    throw error instanceof RpcError ? new RpcError(error.code, message) : new Error(message);
   }
 }
 
