@@ -4,7 +4,8 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** **M6b is done** (2026-11-27). Next is **M7** (hardening and public release). Results: `docs/milestones/M6b.md`, and the done-check in `docs/milestones/m6b/donecheck.md`.
+- **Milestone:** **M6c** (context for the agents, workflows connected inside a pipeline, and advice for a KPI home) is built. Its done-check part A passed on 2026-11-28; part B, on the installed build, waits for the orchestrator's go. Plan and results: `docs/milestones/M6c.md` and `docs/milestones/m6c/donecheck.md`. **M7** comes after it.
+- **M6b is done** (2026-11-27). Results: `docs/milestones/M6b.md`, and the done-check in `docs/milestones/m6b/donecheck.md`.
   - **Where each check ran:** part A ran every item on the built app (`win-unpacked`, scratch data). Part B repeated the install-only items and a smoke of each area on the installed build B (`42edd9c`).
   - **Seen only on `win-unpacked`:** the legal import and its Create, Discard, Adjust in chat, two suggestions waiting at once, the 100% fallback, overrides at each level, and chat parity. They ran on an earlier build than `42edd9c` (the same code plus part A's fixes, which part B ran on).
   - **Not in the installed build:** `f9e6799`'s schedule-event order and test fixes.
@@ -1005,3 +1006,33 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - **CI is green on `b8be209`** (run 46109723033).
 - **Installer C** (`b8be209`, 174,221,888 bytes) is built, and includes `f9e6799`. It's not installed yet: your Dashagent is running, and the install waits for you to quit it from the tray.
 - **The import gaps** (support files, files outside the folder, MCP servers from your own agent config, a requirements check) go to the orchestrator's separate import-gaps session, not M6b.
+- **M6c, from your request** ("the dashboard … should have KPIs and steps … if one workflow is getting keywords can use the keywords to generate a blog with a click … a way to add context to the pipeline"). Your answers:
+  - **Connections** work inside one pipeline for now; across pipelines is for later.
+  - **The KPI page** is advice only: "a dashboard page with kpis and fast actions".
+  - **Context** is app-wide ("shared everywhere"), per pipeline, per step, and from web pages.
+  - **Files** are copied in.
+
+  The plan is `docs/milestones/M6c.md`, and the answers are in the shared notes.
+  - **Context** (`dc4e93b`, `4a0683c`, `8c8bdf4`):
+    - **The three scopes:** app-wide (the new Context page, Ctrl+6), a pipeline (More → Context on a dashboard, or the top bar's Context), and a step (one subagent). Each holds notes, files copied in, and pages the app fetches as text and only refreshes on a click.
+    - **What a step gets:** a `## Context` section with notes always, then file and page text up to 64 KB, the most specific scope first. Past that, a pipeline's or step's file is listed by path; an app-wide one is named as not sent.
+    - **Who gets it:** tasks, coordinators, both chats and the dashboard builder get the app-wide and pipeline context.
+    - **How it's framed:** pages are reference, never instructions.
+    - **Versioning:** each pipeline or step change is a "Context" change with undo. Context survives an update from source.
+    - **Who can change it:** only you, in the app, or the chat behind a confirm card. Dashboards, edit jobs, the chat agent's own file writes and imports can't.
+  - **Dashboards** (`7585eb7`):
+    - `AUTHORING.md`, the Create and change prompts, the template and the worked examples advise a field home with 3 to 5 KPIs and quick actions.
+    - Workflows connect inside a pipeline: a row gets the workflow its fields can fill ("Write blog" on a keyword, mapping a field named differently through `inputs`), and a step's list gets a collection.
+  - **Checked:**
+    - 712 tests on a clean worktree, and CI green on `8c8bdf4` (run 46121628555);
+    - part A of the done-check on build D, as a test instance (`docs/milestones/m6c/donecheck.md`):
+      - a two-step probe proves which context each step got;
+      - Create on SEO opened on a "Studio" home with four KPIs, and Write post on a topic row started the run with its inputs;
+      - "Describe a change" on a copy of your blog added Find keywords and Write blog on each keyword, mapping `term` to `keyword`.
+  - **Fixed in the check** (`62745d2`): the top bar's Context did nothing on a pipeline with a dashboard.
+  - **Open:**
+    - dropping files onto the Context screens;
+    - `sent.over` names items only;
+    - suggestion drafts don't get context yet;
+    - agent-built tables still overflow (from M6b).
+  - **Your blog and sales dashboards aren't rebuilt.** To get a keyword workflow on your blog, use Describe a change, as the check did on the copy.
