@@ -13,7 +13,11 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - bhived: add it from the MCP Registry (`bhived-mcp`, with `BHIVED_API_KEY`);
     - `helpers` dependencies: Install;
     - set "aws (optional S3/R2 fallback)" to Run without it (the import agent's wording; fixed for future imports in `7ff591b`).
-  - **Not listed:** TinyFish and Exa. The import agent (Codex) treated them as fallbacks, though the prompt asks for servers named only in prose. Add them to `requirements.mcp` in the editor, or ask for a follow-up that finds them by code.
+  - **Don't run the blog yet; it can still spend and then fail at research:**
+    - its research step still says "run it from the repo root (the folder above `<blog>`)": the import kept that prompt word for word, and prose isn't rewritten;
+    - TinyFish and Exa aren't listed as needs, so nothing stops a run before the money gate. Codex treated them as fallbacks, though the prompt asks for servers named only in prose;
+    - the `DATAFORSEO_*` pipeline keys are optional; use "Import from the source project", which links them together with the server.
+    - **The fix** is a small edit to the blog (the research wording, plus TinyFish and Exa under `requirements.mcp`), on your yes. A code follow-up would catch both in future imports and raise `IMPORTER_VERSION`, so the blog can re-update.
   - **Confirm** (the plan's "Open: for the user to confirm"):
     - values read from the source project relax M4's "never copies `.env`" for that one click;
     - Claude Code's own MCP sign-ins can't be imported (TinyFish needs one sign-in through Dashagent);
