@@ -23,7 +23,8 @@ import { createDashboardService } from './dashboards';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from './context';
 import type { Emit, OrchestratorHandlers } from './handlers';
 import { createImportService, type ImportServiceOptions } from './imports';
-import { createConnect } from './imports/connect';
+import { createAgentImport, createConnect } from './imports/connect';
+import { agentHome } from './env/agent-config';
 import { createPipelineService } from './pipelines';
 import { createEditingService } from './pipelines/edit';
 import { createScheduleService } from './schedules';
@@ -153,11 +154,15 @@ export function createService({
     launchTerminal,
     signedIn: (id) => mcpAuth.signedIn(id),
     authHeader: (id) => mcpAuth.authHeader(id),
+    // Offers "Look in Claude Code" (etc.) when any of the four agents is installed; nothing is read until the click.
+    agentsInstalled: () => (['claude', 'codex', 'opencode', 'antigravity'] as const).some((agent) => registry.detection(agent)?.installed),
     // Late-bound: "Import from the source project" needs the pipeline service's internals.
     sourceHas: (pipelineId, id) => connect?.sourceHas(pipelineId, id) ?? false,
   });
   const imports = createImportService({ context, pipelines: internals, ...importOptions });
   const connect: ReturnType<typeof createConnect> | null = createConnect({ context, pipelines: internals });
+  // MCP servers from the agents' own config, read on the user's click (a test instance reads DASHAGENT_AGENT_HOME only).
+  const agentImport = createAgentImport({ context, pipelines: internals, homeDir: agentHome(), detectSignIn: (url) => mcpAuth.detectSignIn(url) });
   const { closeAll: closeChats, ...chatHandlers } = createChatService(context);
   const { closeAll: closeDashboards, ...dashboardHandlers } = createDashboardService(context, { runs: { decide: internals.decide }, retireOnStart });
   // M6: schedules, the learning loop, what waits for you, outcomes and editing.
@@ -211,7 +216,7 @@ export function createService({
     ...connect.handlers,
     // Connect, round 2: placeholders until each task's handlers are wired in.
     ...findHandlers,
-    ...notBuiltYet(['mcp.probe', 'env.agentServers', 'env.importFromAgents'] as const),
+    ...agentImport.handlers,
     'activity.list': () => activity.list(),
   };
   handlers = all;
@@ -219,11 +224,4 @@ export function createService({
 
   // `call` runs a method in-process with a caller's origin (the app's own requests through `dispatch` are the host's).
   return { dispatch, closeAll, call: context.call };
-}
-
-/** Handlers for methods whose work hasn't landed yet: each answers with a plain error. */
-function notBuiltYet<const M extends readonly (keyof OrchestratorHandlers)[]>(methods: M): Pick<OrchestratorHandlers, M[number]> {
-  return Object.fromEntries(
-    methods.map((method) => [method, () => Promise.reject(new Error(`${method} isn't available in this build yet.`))]),
-  ) as unknown as Pick<OrchestratorHandlers, M[number]>;
 }

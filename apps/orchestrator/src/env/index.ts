@@ -19,6 +19,7 @@ export type EnvironmentMethods =
   | 'mcp.add'
   | 'mcp.remove'
   | 'mcp.test'
+  | 'mcp.probe'
   | 'tools.check'
   | 'tools.install';
 
