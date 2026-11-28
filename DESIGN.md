@@ -591,6 +591,17 @@ Dashboards improve themselves, and every piece of work shows the model that ran 
   - "Left out" is grouped by reason.
   - **Switches carry their state in words beside them** ("Included" / "Left out").
 - **The Environment page:** an OAuth server shows Signed in / Not signed in with Sign in or Sign out, and "Used by" names the pipelines. Remove names them before it asks.
+- **Connect, round 2:**
+  - **Connect everything** is the primary at the top when two or more rows can act. One confirm lists every step by name (links, values, servers from your agents' config with their file, searches, installs, sign-ins). Then each row shows its progress in place, and a summary line ends it ("N connected, M need you").
+  - **Find it for me:**
+    - a row searching shows the model's name;
+    - **the proposal card** reads: title, why, source (registry name or page), the URL or the command it runs (a waiting dot when it runs on this computer), Official or Not official, and the keys with "Get a key" links;
+    - its actions are **Add** (the primary) and **Not this one**;
+    - a search that finds nothing says so plainly, with Search again.
+  - **Look in your agents:** a names-only list (server, file, need, target, key names) before anything is imported. The copy says it reads the agents' MCP config, never their sign-in files.
+  - **Sign in first:** when a remote server offers sign-in, Sign in is the primary and opens the page at once. "Use an API key instead" is a quiet secondary. The Registry dialog does the same.
+  - **Other ways** to meet a need sit in one quiet menu on the row, never as a row of buttons.
+- **Approve everything** sits under "Skip approvals for this run" on the Run form, the Task tab and the schedule form. Turning it on turns skip on, and History reads "Approved everything, by you".
 
 ### Context and the field home (added in M6c)
 What the user tells the agents about their work, and the advised first page of a dashboard.
