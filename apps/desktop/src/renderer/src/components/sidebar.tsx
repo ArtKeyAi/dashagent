@@ -22,11 +22,11 @@ export const shortcutKey = platform === 'darwin' ? '⌘' : 'Ctrl+';
 
 /** The sidebar's two widths: the full list, and the rail it narrows to while a pipeline's dashboard is open. */
 export const SIDEBAR_WIDTH = 240;
-export const RAIL_WIDTH = 84;
+export const RAIL_WIDTH = 88;
 
 /**
  * The sidebar. Its top row is part of the integrated top bar, so it drags the window too. While a dashboard is open it
- * shows as a rail (`rail`): each page as its icon over a short label, with Import on top. Both layers stay mounted and
+ * shows as a rail (`rail`): each page as its icon over a short label, with Import on top (secondary: the dashboard keeps the screen's one primary). Both layers stay mounted and
  * cross-fade, so switching never re-renders the list; the hidden one is inert. The column's width changes once, in
  * App, and the work area slides over the fading layer.
  */
@@ -74,13 +74,13 @@ export function Sidebar({
       <div className={cn(layer, rail ? 'opacity-100' : 'pointer-events-none opacity-0')} style={{ width: RAIL_WIDTH }} inert={!rail}>
         {/* The window's drag row; on macOS the traffic lights sit in it. */}
         <div className="drag h-11 shrink-0" />
-        <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col items-stretch gap-0.5 px-1.5 pt-1 pb-2">
+        <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col items-stretch gap-0.5 px-1 pt-1 pb-2">
           <RailTip label="Import a pipeline">
             <button
               type="button"
               aria-label="Import a pipeline"
               onClick={(event) => onImport(event.detail === 0)}
-              className="mx-auto mb-2 flex size-9 items-center justify-center rounded-md bg-inverse-bg text-inverse-fg transition-colors duration-150 ease-out hover:bg-inverse-bg-hover"
+              className="mx-auto mb-2 flex size-9 items-center justify-center rounded-md border border-border-strong bg-bg text-fg transition-colors duration-150 ease-out hover:bg-bg-muted"
             >
               <Plus className="size-4" strokeWidth={2} aria-hidden />
             </button>
@@ -131,7 +131,7 @@ function RailItem({ label, icon: Icon, current, shortcut, onClick }: { label: st
         aria-label={label}
         onClick={onClick}
         className={cn(
-          'flex w-full flex-col items-center gap-1 rounded-sm px-1 pt-2 pb-1.5 transition-colors duration-150 ease-out',
+          'flex w-full flex-col items-center gap-1 rounded-sm px-0.5 pt-2 pb-1.5 transition-colors duration-150 ease-out',
           current ? 'bg-bg-emphasis text-fg' : 'text-fg-secondary hover:bg-bg-muted hover:text-fg',
         )}
       >
