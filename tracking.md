@@ -5,6 +5,22 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 ## Now
 
 - **Milestone:** **M6c** (context for the agents, workflows connected inside a pipeline, and advice for a KPI home) **is done** (2026-11-28): parts A and B of its done-check pass, and CI is green on `62745d2`. Your installed Dashagent is **build F**: current `main` at `5c41d43`, with code up to import gaps' `7ff591b`. It carries M6c and every import-gaps fix (installed 11:08 on 2026-11-28). Plan and results: `docs/milestones/M6c.md` and `docs/milestones/m6c/donecheck.md`. **M7** comes after it.
+- **Connect, round 2 is built and checked** (2026-11-28, your follow-up). Plan and results: `docs/milestones/connect-2.md`. It's on `main` (last `6d61395`) and **not installed**: your app is M6c's build F.
+  - **Your decisions:**
+    - Connect reads MCP servers from the source project and from your agents' own MCP config (Claude Code with its plugins, Codex, OpenCode, Antigravity), only on your click. Sign-in and token files are never read; AGENTS.md's rule is narrowed to them;
+    - an agent searches the MCP Registry and the vendor's pages for a missing server, and you approve it;
+    - "speed approve everything" in both places;
+    - about 30 prompts (3 used).
+  - **What you get:**
+    - Look in your agents;
+    - Find it for me (a proposal card);
+    - sign-in first for remote servers;
+    - keys in URLs and arguments become stored-key placeholders;
+    - **Connect everything** (one confirm);
+    - **Approve everything** on the Run form, the Task tab, schedules and the chat, which also answers the agents' permission and script prompts.
+  - **Checked:** a fake agent home was imported with no canary leaked; the live searches found TinyFish (official, sign-in, through to TinyFish's real authorize URL) and Firecrawl (official, with its key slot); Connect everything ended "2 connected, 1 needs you"; a Manual run on Codex finished with no click, "Approved everything, by you".
+  - **Confirm:** keys from URLs and arguments now reach the agent's MCP config as plain values, as their own config had them; M4 had kept keys to env and headers only.
+  - **Follow-ups:** in `connect-2.md`.
 - **The import-gaps fix is done** (2026-11-28): real workflows import complete and connect before a run. Plan: `docs/milestones/import-gaps.md`; results: `docs/milestones/import-gaps/donecheck.md`.
   - **Your installed Dashagent** is the import-gaps build: `927e46c` plus the fixes `e2fad48`, `c760b6a`, `dce33ad` and `76a4adc`. It doesn't carry M6c's tasks 1–3. Start it again normally; I quit it after the repair.
   - **Your blog pipeline was updated from source** (your yes in the interview). It now has its prompts, templates, docs, old posts, the 5 helpers and the 3 skills. Step ids, gates, keys, the dashboard and your edits are kept. Undo: Settings › Source › Undo update. A backup is in `C:\Users\Yossuf\dashagent-import-test\blog-backup\`.
