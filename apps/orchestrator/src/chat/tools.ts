@@ -28,6 +28,7 @@ import { ONLY_YOU_SCHEDULE } from '../schedules';
 import { modelTools } from './models-tools';
 import { suggestionTools } from './suggestion-tools';
 import { requirementTools } from './requirements-tools';
+import { findTools } from './find-tools';
 import { contextTools } from './context-tools';
 import { timeText } from '../usage/text';
 
@@ -626,5 +627,5 @@ export function chatTools(hooks: ChatToolHooks): BridgeTool[] {
       return KEY_REPLY;
     },
   };
-  return [...generated, keysSet, rulesAdd, ...suggestionTools(hooks), ...modelTools(hooks), ...requirementTools(hooks), ...contextTools(hooks)];
+  return [...generated, keysSet, rulesAdd, ...suggestionTools(hooks), ...modelTools(hooks), ...requirementTools(hooks), ...contextTools(hooks), ...findTools(hooks)];
 }

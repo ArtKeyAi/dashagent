@@ -33,6 +33,7 @@ import { createOutcomes } from './outcomes';
 import { createRouting, type Routing } from './routing';
 import { createSuggestionService } from './suggestions';
 import { createContextService } from './user-context';
+import { createMcpFind } from './env/find';
 import { keyUses, mcpUses, unlinkServer } from './pipelines/setup';
 import { createMcpAuth } from './env/oauth';
 import type { Keychain } from './keychain';
@@ -168,10 +169,12 @@ export function createService({
   const { closeAll: closeSuggestions, ...suggestionHandlers } = createSuggestionService(context);
   // M6c: context for the agents.
   const { closeAll: closeContext, ...contextHandlers } = createContextService(context);
+  // Connect round 2: an agent searches for a missing MCP server and proposes one ("Find it for me").
+  const { closeAll: closeFinds, ...findHandlers } = createMcpFind({ context, probeSignIn: (url) => mcpAuth.detectSignIn(url) });
   const closeAll = async () => {
     // Schedules first, so nothing fires while the rest stops.
     await closeSchedules();
-    await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), closeSuggestions(), closeContext(), imports.closeAll(), closePipelines(), closeAgents()]);
+    await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), closeSuggestions(), closeContext(), closeFinds(), imports.closeAll(), closePipelines(), closeAgents()]);
     await bridge?.then((started) => started.stop()).catch(() => {});
   };
 
@@ -207,7 +210,8 @@ export function createService({
     ...mcpAuth.handlers,
     ...connect.handlers,
     // Connect, round 2: placeholders until each task's handlers are wired in.
-    ...notBuiltYet(['mcp.probe', 'mcp.find', 'mcp.findGet', 'mcp.findAccept', 'mcp.findDiscard', 'env.agentServers', 'env.importFromAgents'] as const),
+    ...findHandlers,
+    ...notBuiltYet(['mcp.probe', 'env.agentServers', 'env.importFromAgents'] as const),
     'activity.list': () => activity.list(),
   };
   handlers = all;
