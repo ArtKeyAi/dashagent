@@ -1,7 +1,8 @@
 import type { PipelineDetail, PipelineId, PipelineSummary } from '@dashagent/types';
-import { ChevronLeft, Pencil, TriangleAlert } from 'lucide-react';
+import { BookOpenText, ChevronLeft, Pencil, TriangleAlert } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatThread } from '@/chat/chat-thread';
+import { PipelineContextSheet } from '@/context/context-sheet';
 import { CreatePipeline } from '@/dashboards/create-pipeline';
 import { DashboardPage } from '@/dashboards/dashboard-page';
 import { useDashboard } from '@/dashboards/use-dashboard';
@@ -11,6 +12,7 @@ import { EmptyState } from '@dashagent/ui';
 import { Kbd } from '@dashagent/ui';
 import { LoadingButton } from '@dashagent/ui';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dashagent/ui';
 import { call, errorMessage, listen } from '@/lib/data';
 import { useTopBarTitle } from '@/lib/top-bar';
 import { useHotkey } from '@/lib/use-hotkey';
@@ -137,6 +139,8 @@ export function PipelineView({
 
   const name = pipeline?.name ?? summary?.name ?? '';
   const hasDetail = pipeline !== null;
+  // M6c: a pipeline without a dashboard reaches its context from the top bar (a Created one: More → Context).
+  const [contextOpen, setContextOpen] = useState<{ instant: boolean } | null>(null);
   const mode = pipeline?.settings.mode ?? summary?.settings.mode ?? null;
   const isEditing = editing !== null;
   const title = useMemo(
@@ -200,6 +204,17 @@ export function PipelineView({
               <TooltipContent side="bottom" className="flex items-center gap-2">
                 Workflows, agents, instructions, rules and files <Kbd variant="inverse">P</Kbd>
               </TooltipContent>
+            </Tooltip>
+          )}
+          {hasDetail && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="sm" className="shrink-0" onClick={(event) => setContextOpen({ instant: event.detail === 0 })}>
+                  <BookOpenText strokeWidth={1.75} aria-hidden />
+                  Context
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">What this pipeline's steps should know: notes, files and web pages</TooltipContent>
             </Tooltip>
           )}
         </div>
@@ -270,6 +285,21 @@ export function PipelineView({
           <PanelSkeleton />
         )}
       </aside>
+      {pipeline && (
+        <Dialog open={contextOpen !== null} onOpenChange={(open) => !open && setContextOpen(null)}>
+          <DialogContent
+            instant={contextOpen?.instant}
+            onEscapeKeyDown={() => setContextOpen((value) => value && { instant: true })}
+            className="max-w-[560px] gap-1 px-5 pt-5"
+          >
+            <DialogTitle>Context</DialogTitle>
+            <DialogDescription className="text-caption">Notes, files and web pages this pipeline's steps get with their instructions.</DialogDescription>
+            <div className="-mx-5 mt-2 max-h-[min(640px,calc(100vh-180px))] overflow-y-auto px-5 pb-5">
+              <PipelineContextSheet pipeline={pipeline} />
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

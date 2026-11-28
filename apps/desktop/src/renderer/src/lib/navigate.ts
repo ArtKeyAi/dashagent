@@ -60,8 +60,8 @@ export function followPipelineHash(): () => void {
   return () => window.removeEventListener('hashchange', read);
 }
 
-/** An app page another part of the app can ask for (M6b: a failed run's notice opens Environment). */
-export type AppPage = 'environment' | 'agents' | 'settings';
+/** An app page another part of the app can ask for (M6b: a failed run's notice opens Environment; M6c: a pipeline's context links to the app-wide one). */
+export type AppPage = 'environment' | 'agents' | 'settings' | 'context';
 
 const pageListeners = new Set<(page: AppPage) => void>();
 

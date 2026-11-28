@@ -2,6 +2,7 @@ import type { ToolKind } from '@dashagent/types';
 import {
   Activity,
   Ban,
+  BookOpenText,
   Check,
   ChevronRight,
   CircleHelp,
@@ -114,6 +115,7 @@ const areaIcon: Record<string, LucideIcon> = {
   activity: Activity,
   system: Activity,
   suggestions: LayoutDashboard,
+  context: BookOpenText,
 };
 
 function ToolStatusIcon({ status }: { status: ToolStatus }) {

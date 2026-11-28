@@ -33,6 +33,7 @@ import { editorDemo } from './editor';
 import { modelsDemo } from './models';
 import { suggestionsDemo } from './suggestions';
 import { onboardingDemo } from './onboarding';
+import { contextDemo } from './context';
 
 /**
  * Development only: an in-memory stand-in for the orchestrator, so every state of the Agents and Environment
@@ -319,6 +320,8 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
   Object.assign(handlers, suggestionsDemo(context, { ...handlers }));
   // Import gaps: requirements, Connect and MCP sign-in. Last, since it wraps earlier handlers.
   Object.assign(handlers, onboardingDemo(context, { ...handlers }));
+  // M6c: context for the agents. It wraps the import demo's file picker for its own title.
+  Object.assign(handlers, contextDemo(context, { ...handlers }));
 
   async function request(method: string, params: unknown): Promise<unknown> {
     const handler = handlers[method];

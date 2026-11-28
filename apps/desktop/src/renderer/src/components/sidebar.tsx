@@ -1,16 +1,17 @@
-import { CalendarClock, Layers, MessageSquare, Settings, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { BookOpenText, CalendarClock, Layers, MessageSquare, Settings, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { platform } from '@/lib/api';
 import { cn } from '@dashagent/ui';
 
-export type Page = 'pipelines' | 'schedules' | 'chat' | 'agents' | 'environment' | 'settings';
+export type Page = 'pipelines' | 'schedules' | 'chat' | 'agents' | 'environment' | 'context' | 'settings';
 
-/** The main pages, in order: Ctrl+1 to Ctrl+5 (⌘ on macOS). */
+/** The main pages, in order: Ctrl+1 to Ctrl+6 (⌘ on macOS). Context (M6c) comes last, so the earlier shortcuts keep their keys. */
 export const pages: Array<{ id: Page; label: string; icon: LucideIcon }> = [
   { id: 'pipelines', label: 'Pipelines', icon: Workflow },
   { id: 'schedules', label: 'Schedules', icon: CalendarClock },
   { id: 'chat', label: 'Chat', icon: MessageSquare },
   { id: 'agents', label: 'Agents', icon: SquareTerminal },
   { id: 'environment', label: 'Environment', icon: Layers },
+  { id: 'context', label: 'Context', icon: BookOpenText },
 ];
 
 /** The app's own settings sit at the bottom of the sidebar, apart from the pages: Ctrl+, (⌘, on macOS). */

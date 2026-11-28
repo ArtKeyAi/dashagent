@@ -304,6 +304,13 @@ const appTitles: Record<string, string> = {
   'suggestions.accept': 'Accept a suggested update',
   'suggestions.discard': 'Discard a suggested update',
   'suggestions.revise': 'Adjust a suggested update',
+  'context.get': 'Read context',
+  'context.steps': 'List which steps have context',
+  'context.setNotes': 'Change context notes',
+  'context.addFile': 'Add a file to context',
+  'context.addPage': 'Add a web page to context',
+  'context.refreshPage': 'Fetch a context page again',
+  'context.remove': 'Remove from context',
 };
 
 /**

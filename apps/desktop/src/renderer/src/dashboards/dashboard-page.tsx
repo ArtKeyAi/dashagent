@@ -1,5 +1,5 @@
 import type { BuildProblem, DashboardInfo, PipelineDetail, RunId, RunInfo } from '@dashagent/types';
-import { CalendarClock, Ellipsis, FolderOpen, History, Info, MessageSquare, Pencil, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { BookOpenText, CalendarClock, Ellipsis, FolderOpen, History, Info, MessageSquare, Pencil, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
@@ -22,6 +22,7 @@ import {
   useInstant,
 } from '@dashagent/ui';
 import { ChatThread } from '@/chat/chat-thread';
+import { PipelineContextSheet } from '@/context/context-sheet';
 import { prefillComposer } from '@/chat/composer-prefill';
 import { call, errorMessage } from '@/lib/data';
 import { openAppPage } from '@/lib/navigate';
@@ -45,9 +46,16 @@ import { SuggestionBar } from './suggestion-bar';
 import { adjustText, useSuggestionFlow, type SuggestionFlow, type SuggestionNotice } from './suggestion-state';
 import type { DashboardState } from './use-dashboard';
 
-type Panel = 'approvals' | 'chat' | 'history' | 'settings' | 'schedules';
+type Panel = 'approvals' | 'chat' | 'history' | 'settings' | 'schedules' | 'context';
 
-const panelTitles: Record<Panel, string> = { approvals: 'Approvals', chat: 'Chat', history: 'History', settings: 'Settings', schedules: 'Schedules' };
+const panelTitles: Record<Panel, string> = {
+  approvals: 'Approvals',
+  chat: 'Chat',
+  history: 'History',
+  settings: 'Settings',
+  schedules: 'Schedules',
+  context: 'Context',
+};
 
 /**
  * A Created pipeline: its dashboard fills the work area. The host bar above it carries the request box (Edit),
@@ -184,7 +192,8 @@ export function DashboardPage({
           <PanelButton icon={History} label="History" shortcut="H" active={panel === 'history'} onClick={(kb) => toggle('history', kb)} />
           <PanelButton icon={MessageSquare} label="Chat" shortcut="C" active={panel === 'chat'} onClick={(kb) => toggle('chat', kb)} />
           <PageMenu
-            settingsOpen={panel === 'settings' || panel === 'schedules'}
+            settingsOpen={panel === 'settings' || panel === 'schedules' || panel === 'context'}
+            onContext={(kb) => open('context', kb)}
             onSettings={(kb) => open('settings', kb)}
             onSchedules={(kb) => open('schedules', kb)}
             onEdit={onEdit}
@@ -309,6 +318,11 @@ export function DashboardPage({
               <SchedulesSheet pipeline={pipeline} runs={runs} />
             </div>
           )}
+          {panel === 'context' && (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <PipelineContextSheet pipeline={pipeline} />
+            </div>
+          )}
         </SidePanel>
       </div>
     </div>
@@ -398,6 +412,7 @@ function ApprovalsButton({
 
 function PageMenu({
   settingsOpen,
+  onContext,
   onSettings,
   onSchedules,
   onEdit,
@@ -406,6 +421,7 @@ function PageMenu({
   onLayer,
 }: {
   settingsOpen: boolean;
+  onContext: (fromKeyboard: boolean) => void;
   onSettings: (fromKeyboard: boolean) => void;
   onSchedules: (fromKeyboard: boolean) => void;
   onEdit: (fromKeyboard: boolean) => void;
@@ -432,7 +448,7 @@ function PageMenu({
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end">
-          {error ? `Couldn’t open the folder: ${error}` : 'Edit pipeline, settings, schedules, reload and folder'}
+          {error ? `Couldn’t open the folder: ${error}` : 'Edit pipeline, context, settings, schedules, reload and folder'}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent instant={instant.instant} align="end" {...instant.content}>
@@ -442,6 +458,10 @@ function PageMenu({
           <Kbd className="ml-auto">P</Kbd>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => onContext(instant.instant)}>
+          <BookOpenText strokeWidth={1.75} aria-hidden />
+          Context
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onSettings(instant.instant)}>
           <Settings2 strokeWidth={1.75} aria-hidden />
           Settings
@@ -469,7 +489,7 @@ function PageMenu({
   );
 }
 
-/** The right-hand panel: Approvals, Chat, History, Settings or Schedules. It slides over the dashboard, so the frame keeps its size. */
+/** The right-hand panel: Approvals, Chat, History, Settings, Schedules or Context. It slides over the dashboard, so the frame keeps its size. */
 function SidePanel({
   panel,
   instant,

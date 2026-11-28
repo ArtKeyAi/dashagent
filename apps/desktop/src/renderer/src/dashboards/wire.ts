@@ -21,11 +21,11 @@ export function parseFrameMessage(raw: unknown): FrameMessage | null {
 
 /**
  * The app shortcut a frame key stands for, re-dispatched on the window so the app's own handlers run: Escape (back)
- * and Ctrl/⌘+1–3 (pages). Other protocol keys are ignored here.
+ * and Ctrl/⌘+1–6 (pages; 6 is Context, M6c). Other protocol keys are ignored here.
  */
 export function keyEventFor(key: FrameKey, mac: boolean): KeyboardEventInit | null {
   if (key === 'Escape') return { key: 'Escape' };
-  const pressed = /^Mod\+([1-5,])$/.exec(key)?.[1];
+  const pressed = /^Mod\+([1-6,])$/.exec(key)?.[1];
   if (!pressed) return null;
   return { key: pressed, ctrlKey: !mac, metaKey: mac };
 }

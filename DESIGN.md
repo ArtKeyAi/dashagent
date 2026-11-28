@@ -578,6 +578,22 @@ Dashboards improve themselves, and every piece of work shows the model that ran 
   - **Switches carry their state in words beside them** ("Included" / "Left out").
 - **The Environment page:** an OAuth server shows Signed in / Not signed in with Sign in or Sign out, and "Used by" names the pipelines. Remove names them before it asks.
 
+### Context and the field home (added in M6c)
+What the user tells the agents about their work, and the advised first page of a dashboard.
+- **Pages and shortcuts:** the sidebar gains Context (sixth, Ctrl+6), for the app-wide context. Dashboards pass Ctrl+1–6 on.
+- **Where context is edited:**
+  - **a Created pipeline:** More → Context opens a sixth view of the side panel, with tabs for Whole pipeline and Steps. A step opens in place of the list and moves like a Data row.
+  - **an Imported pipeline:** a Context button beside Edit pipeline opens the same panel in a dialog.
+    - **Departure:** a dialog here, because the Imported page has no side panel.
+- **The editor for one scope:**
+  - notes, saved on blur and with Ctrl+S, with a quiet "Saved" that fades;
+  - files and pages, as rows with an icon, a size and the source. A row says "Read by path" or "Not sent" when that applies.
+  - a grey meter for what each step gets against its budget. A calm notice names what's over.
+- **Long file names give way in the middle** (`…rectors.md`), so the extension stays. Right-to-left names truncate at the end.
+- **The field home** (advice to the builder, not a rule):
+  - 3 to 5 KPIs in the kit's `Metrics` panel, with up to five on a wide row; a row that isn't full ends in plain background;
+  - then the field's main workflows as quick actions, with at most one primary.
+
 ### Browser surfaces
 These are part of the design, not leftovers:
 - text selection uses `selection`;

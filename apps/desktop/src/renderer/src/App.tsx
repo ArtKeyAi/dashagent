@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AgentsPage } from '@/agents/agents-page';
 import { ProposalPopup } from '@/attention/proposal-popup';
 import { ChatPage } from '@/chat/chat-page';
+import { ContextPage } from '@/context/context-page';
 import { pages, settingsPage, Sidebar, type Page } from '@/components/sidebar';
 import { TopBar } from '@/components/top-bar';
 import { TooltipProvider } from '@dashagent/ui';
@@ -68,7 +69,7 @@ export function App() {
     );
   }, [firstRun]);
 
-  // Ctrl+1..5 (⌘ on macOS) switch pages; Ctrl+, opens Settings.
+  // Ctrl+1..6 (⌘ on macOS) switch pages; Ctrl+, opens Settings.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
@@ -104,6 +105,7 @@ export function App() {
             {page === 'chat' && <ChatPage />}
             {page === 'agents' && <AgentsPage />}
             {page === 'environment' && <EnvironmentPage />}
+            {page === 'context' && <ContextPage />}
             {page === 'settings' && <SettingsPage />}
           </TopBarTitleProvider>
         </main>

@@ -26,14 +26,14 @@ export function hostKey(
   const mod = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   if (event.key === 'Escape') return !mod && !event.ctrlKey && !event.metaKey && !layer && !isTyping(event.target) ? 'Escape' : null;
   if (!mod) return null;
-  // Ctrl/Cmd+1–5 switch the app's pages, Ctrl/Cmd+, opens its Settings (M6).
-  if (['1', '2', '3', '4', '5', ','].includes(event.key)) return `Mod+${event.key}` as FrameKey;
+  // Ctrl/Cmd+1–6 switch the app's pages (6: Context, M6c), Ctrl/Cmd+, opens its Settings (M6).
+  if (['1', '2', '3', '4', '5', '6', ','].includes(event.key)) return `Mod+${event.key}` as FrameKey;
   if (event.key === 'Enter') return 'Mod+Enter';
   return null;
 }
 
 /**
- * Passes the host's shortcuts (Escape, Ctrl/Cmd+1–5, Ctrl/Cmd+comma, Ctrl/Cmd+Enter) out of the frame, so they work while it has
+ * Passes the host's shortcuts (Escape, Ctrl/Cmd+1–6, Ctrl/Cmd+comma, Ctrl/Cmd+Enter) out of the frame, so they work while it has
  * focus. Runs after the dashboard's own handlers (it listens on `window`, bubbling), so a dashboard that handles one
  * of these keys calls `preventDefault()` and keeps it.
  */

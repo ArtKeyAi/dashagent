@@ -84,7 +84,7 @@ export type CallMessage = z.infer<typeof CallMessage>;
  * A shortcut pressed inside the frame that belongs to the host. `Mod` is Ctrl, or Cmd on macOS. Escape is forwarded
  * only when nothing in the frame used it (no open dialog, menu or listbox, not typing in a field).
  */
-export const FrameKey = z.enum(['Escape', 'Mod+1', 'Mod+2', 'Mod+3', 'Mod+4', 'Mod+5', 'Mod+,', 'Mod+Enter']);
+export const FrameKey = z.enum(['Escape', 'Mod+1', 'Mod+2', 'Mod+3', 'Mod+4', 'Mod+5', 'Mod+6', 'Mod+,', 'Mod+Enter']);
 export type FrameKey = z.infer<typeof FrameKey>;
 
 export const KeyMessage = z.object({ type: z.literal('key'), key: FrameKey });
