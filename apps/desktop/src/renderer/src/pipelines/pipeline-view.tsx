@@ -236,17 +236,37 @@ export function PipelineView({
   // Nothing to show until we know which page this is; both answers come quickly, so no skeleton flashes.
   if (created === null && !error) return null;
 
+  // The top bar's Context opens this on both pages (a Created one also has More → Context in its side panel).
+  const contextDialog = pipeline && (
+    <Dialog open={contextOpen !== null} onOpenChange={(open) => !open && setContextOpen(null)}>
+      <DialogContent
+        instant={contextOpen?.instant}
+        onEscapeKeyDown={() => setContextOpen((value) => value && { instant: true })}
+        className="max-w-[560px] gap-1 px-5 pt-5"
+      >
+        <DialogTitle>Context</DialogTitle>
+        <DialogDescription className="text-caption">Notes, files and web pages this pipeline's steps get with their instructions.</DialogDescription>
+        <div className="-mx-5 mt-2 max-h-[min(640px,calc(100vh-180px))] overflow-y-auto px-5 pb-5">
+          <PipelineContextSheet pipeline={pipeline} />
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+
   if (created && (pipeline || !error)) {
     if (!pipeline) return null;
     return (
-      <DashboardPage
-        pipeline={pipeline}
-        onPipeline={setPipeline}
-        dashboard={dashboard}
-        onRemoved={() => onBack(false)}
-        instant={instant && !switched}
-        onEdit={(fromKeyboard) => openEditor(fromKeyboard)}
-      />
+      <>
+        <DashboardPage
+          pipeline={pipeline}
+          onPipeline={setPipeline}
+          dashboard={dashboard}
+          onRemoved={() => onBack(false)}
+          instant={instant && !switched}
+          onEdit={(fromKeyboard) => openEditor(fromKeyboard)}
+        />
+        {contextDialog}
+      </>
     );
   }
 
@@ -285,21 +305,7 @@ export function PipelineView({
           <PanelSkeleton />
         )}
       </aside>
-      {pipeline && (
-        <Dialog open={contextOpen !== null} onOpenChange={(open) => !open && setContextOpen(null)}>
-          <DialogContent
-            instant={contextOpen?.instant}
-            onEscapeKeyDown={() => setContextOpen((value) => value && { instant: true })}
-            className="max-w-[560px] gap-1 px-5 pt-5"
-          >
-            <DialogTitle>Context</DialogTitle>
-            <DialogDescription className="text-caption">Notes, files and web pages this pipeline's steps get with their instructions.</DialogDescription>
-            <div className="-mx-5 mt-2 max-h-[min(640px,calc(100vh-180px))] overflow-y-auto px-5 pb-5">
-              <PipelineContextSheet pipeline={pipeline} />
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
+      {contextDialog}
     </div>
   );
 }
