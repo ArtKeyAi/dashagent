@@ -206,6 +206,8 @@ export function createService({
     // Import gaps: placeholders until each task's handlers are wired in (task 6).
     ...mcpAuth.handlers,
     ...connect.handlers,
+    // Connect, round 2: placeholders until each task's handlers are wired in.
+    ...notBuiltYet(['mcp.probe', 'mcp.find', 'mcp.findGet', 'mcp.findAccept', 'mcp.findDiscard', 'env.agentServers', 'env.importFromAgents'] as const),
     'activity.list': () => activity.list(),
   };
   handlers = all;

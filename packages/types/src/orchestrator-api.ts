@@ -17,6 +17,9 @@ import {
   McpServer,
   McpTestResult,
   McpTransport,
+  McpFind,
+  AgentServerMatch,
+  ConfigAgent,
   RegistryEntry,
   TerminalLaunch,
   ToolCheck,
@@ -84,6 +87,11 @@ const chat = z.object({ chatId: ChatId });
  * dashboard SDK); honoured from the app's own UI or a chat turn the user typed, refused from anything else.
  */
 const skipApproval = z.boolean().optional();
+/**
+ * "Approve everything": with `skipApproval`, the run also answers the agents' own permission cards and script cards as
+ * Allow, so it goes through without a click. The same rule: only the user's own input counts.
+ */
+const approveAll = z.boolean().optional();
 
 export const orchestratorApi = {
   'system.info': { params: none, result: SystemInfo },
@@ -158,7 +166,27 @@ export const orchestratorApi = {
   /** Forgets the server's stored sign-in (its tokens leave the keychain). */
   'mcp.signOut': { params: z.object({ id: z.string() }), result: none },
 
+  /** True when an HTTP MCP URL answers that it offers sign-in (401 with OAuth metadata), so no key is needed. */
+  'mcp.probe': { params: z.object({ url: z.string().min(1).max(2000) }), result: z.object({ signIn: z.boolean() }) },
+  /** Starts an agent search for a pipeline's MCP need ("Find it for me"); follow it with `mcp.findChanged`. */
+  'mcp.find': { params: z.object({ pipelineId: PipelineId, need: z.string().min(1).max(64) }), result: McpFind },
+  'mcp.findGet': { params: z.object({ findId: z.string() }), result: McpFind },
+  /** Adds the proposed server to Dashagent and links it to the need. An HTTP server that offers sign-in is added as `oauth`. */
+  'mcp.findAccept': { params: z.object({ findId: z.string() }), result: z.object({ server: McpServer, setup: PipelineSetup }) },
+  'mcp.findDiscard': { params: z.object({ findId: z.string() }), result: none },
+
   // Connecting what a pipeline needs (onboarding).
+  /**
+   * Reads, on this call only, the agents' own MCP config (Claude Code's ~/.claude.json and its plugins, Codex,
+   * OpenCode, Antigravity) for servers that meet the pipeline's unmet needs. Names only; sign-in and token files are
+   * never read.
+   */
+  'env.agentServers': { params: z.object({ pipelineId: PipelineId, agent: ConfigAgent.optional() }), result: z.array(AgentServerMatch) },
+  /** Adds the chosen servers from the agents' config to Dashagent, their values straight to the keychain, and links them. */
+  'env.importFromAgents': {
+    params: z.object({ pipelineId: PipelineId, items: z.array(z.object({ agent: ConfigAgent, name: z.string(), need: z.string() })).min(1) }),
+    result: z.object({ imported: z.array(z.string()), missing: z.array(z.string()), setup: PipelineSetup }),
+  },
   /** Links every missing MCP need and key to a same-named shared server or stored key ("Import from Dashagent"). */
   'env.importFromDashagent': { params: z.object({ pipelineId: PipelineId }), result: PipelineSetup },
   /**
@@ -273,6 +301,7 @@ export const orchestratorApi = {
       workflow: z.string().min(1).max(40).optional(),
       record: RecordLink.optional(),
       skipApproval,
+      approveAll,
     }),
     result: RunInfo,
   },
@@ -320,6 +349,7 @@ export const orchestratorApi = {
       maxTurns: z.number().int().min(1).max(100).optional(),
       record: RecordLink.optional(),
       skipApproval,
+      approveAll,
     }),
     result: RunInfo,
   },
@@ -426,6 +456,8 @@ export const orchestratorEvents = {
   'mcp.changed': z.array(McpServer),
   /** A sign-in URL for the app to open in the system browser (https, or http on 127.0.0.1 only). */
   'mcp.openUrl': z.object({ url: z.string() }),
+  /** An agent search for an MCP need, as it goes. */
+  'mcp.findChanged': McpFind,
   'runs.event': z.object({ runId: RunId, pipelineId: PipelineId, event: RunEvent }),
   /**
    * A new chat item, or a newer version of a confirm or key card (same request id). `index` is the item's place in

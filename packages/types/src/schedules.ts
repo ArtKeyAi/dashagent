@@ -56,6 +56,8 @@ export const Schedule = z.object({
   on: z.boolean(),
   /** You set "Skip approval": its runs' gates are approved as they come, recorded as pre-approved by you. */
   preApproved: z.boolean(),
+  /** Its runs answer every card, not just gates ("Approve everything"). Absent: gates only. */
+  approveAll: z.boolean().optional(),
   /**
    * The workflow, its agents or scripts, the safety settings or the inputs changed since you pre-approved it, so its
    * runs wait at their gates until you switch Skip approval on again.
@@ -104,6 +106,8 @@ export const schedulesApi = {
       timezone: timezone.optional(),
       on: z.boolean().optional(),
       skipApproval: z.boolean().optional(),
+      /** With `skipApproval`: also answer the agents' permission cards and script cards in its runs. */
+      approveAll: z.boolean().optional(),
     }),
     result: Schedule,
   },
@@ -115,6 +119,8 @@ export const schedulesApi = {
       cron: cron.optional(),
       timezone: timezone.optional(),
       skipApproval: z.boolean().optional(),
+      /** With `skipApproval`: also answer the agents' permission cards and script cards in its runs. */
+      approveAll: z.boolean().optional(),
     }),
     result: Schedule,
   },

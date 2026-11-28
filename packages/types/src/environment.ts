@@ -47,6 +47,12 @@ export const BoundValue = z.union([
 ]);
 export type BoundValue = z.infer<typeof BoundValue>;
 
+/**
+ * A stdio server's args and an HTTP server's URL may hold `{{key:NAME}}`: the stored key NAME, put in at launch (a token
+ * in a URL's query or after `--token`). settings.json keeps the placeholder, never the value.
+ */
+export const KEY_PLACEHOLDER = /\{\{key:([A-Z][A-Z0-9_]{0,63})\}\}/g;
+
 export const McpTransport = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('stdio'),
@@ -56,7 +62,7 @@ export const McpTransport = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('http'),
-    url: z.url(),
+    url: z.string().min(1),
     headers: z.record(z.string(), BoundValue),
   }),
 ]);
@@ -146,3 +152,72 @@ export const TerminalLaunch = z.object({
   error: z.string().nullable(),
 });
 export type TerminalLaunch = z.infer<typeof TerminalLaunch>;
+
+/** An agent whose own MCP config Connect can read, on the user's click. */
+export const ConfigAgent = z.enum(['claude', 'codex', 'opencode', 'antigravity']);
+export type ConfigAgent = z.infer<typeof ConfigAgent>;
+
+/**
+ * An MCP server found in an agent's own config that meets a pipeline's need. Names only: the target hides secrets, and
+ * `slots` are the key names its values would be stored under.
+ */
+export const AgentServerMatch = z.object({
+  agent: ConfigAgent,
+  /** Where it was read, with ~ for the home folder (`~/.claude.json`, a plugin's `.mcp.json`). */
+  file: z.string(),
+  /** The server's name in that config. */
+  name: z.string(),
+  /** The pipeline need it meets. */
+  need: z.string(),
+  type: z.enum(['stdio', 'http']),
+  target: z.string(),
+  slots: z.array(z.string()),
+  /** True when it's an HTTP server with no stored credential that asks for a sign-in: Dashagent signs in itself. */
+  signIn: z.boolean(),
+});
+export type AgentServerMatch = z.infer<typeof AgentServerMatch>;
+
+/** A key a proposed server needs, and where to get one. */
+export const McpProposalSlot = z.object({
+  name: z.string(),
+  description: z.string().nullable(),
+  required: z.boolean(),
+  /** A page where the user gets the key (the vendor's console), when the agent found one. */
+  howToGet: z.string().nullable(),
+});
+export type McpProposalSlot = z.infer<typeof McpProposalSlot>;
+
+/** What the agent search proposes for a need. Code checks it before it's shown; nothing runs until the user adds it. */
+export const McpProposal = z.object({
+  name: z.string(),
+  title: z.string().nullable(),
+  /** In words: what it is and why it fits the need. */
+  why: z.string(),
+  /** Where it came from: the MCP Registry (with its name) or the vendor's page. */
+  source: z.object({ kind: z.enum(['registry', 'web']), registryName: z.string().nullable(), url: z.string().nullable() }),
+  /** With slots as `{ key }` bindings or `{{key:NAME}}` placeholders, never values. */
+  transport: McpTransport,
+  slots: z.array(McpProposalSlot),
+  /** Code probed it: an HTTP server that offers Dashagent's sign-in, so no key is needed. */
+  signIn: z.boolean(),
+  /** True when it runs a command on this computer (stdio). */
+  runsLocally: z.boolean(),
+  /** The registry entry's namespace matches the vendor's own domain or GitHub org. */
+  official: z.boolean(),
+});
+export type McpProposal = z.infer<typeof McpProposal>;
+
+/** One agent search for a pipeline's MCP need ("Find it for me"). */
+export const McpFind = z.object({
+  id: z.string(),
+  pipelineId: PipelineId,
+  need: z.string(),
+  status: z.enum(['searching', 'proposed', 'failed', 'accepted', 'discarded']),
+  progress: z.array(z.string()),
+  /** The model it ran on (M6b), null until it starts. */
+  modelLabel: z.string().nullable(),
+  proposal: McpProposal.nullable(),
+  error: z.string().nullable(),
+  startedAt: z.number(),
+});
+export type McpFind = z.infer<typeof McpFind>;

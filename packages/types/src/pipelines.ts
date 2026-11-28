@@ -166,7 +166,7 @@ export type RequirementKind = z.infer<typeof RequirementKind>;
  * folder; null when the action needs none.
  */
 export const RequirementFix = z.object({
-  action: z.enum(['useShared', 'importSource', 'signIn', 'pasteKey', 'registry', 'install', 'include', 'fill', 'skip']),
+  action: z.enum(['useShared', 'importSource', 'importAgent', 'find', 'signIn', 'pasteKey', 'registry', 'install', 'include', 'fill', 'skip']),
   label: z.string(),
   target: z.string().nullable(),
 });
@@ -581,7 +581,14 @@ export const RunInfo = z.object({
    * The user skipped approval for this run when they started it, in the app or in their own words in the chat, or
    * (M6) when they pre-approved the schedule that started it.
    */
-  preApproved: z.object({ by: z.enum(['host', 'chat', 'schedule']) }).nullable().optional(),
+  preApproved: z
+    .object({
+      by: z.enum(['host', 'chat', 'schedule']),
+      /** "Approve everything": the agents' permission cards and script cards were answered too, not just gates. */
+      all: z.boolean().optional(),
+    })
+    .nullable()
+    .optional(),
   /** M6: the schedule that started it. */
   scheduleId: ShortId.nullable().optional(),
   /** M6: a scheduled run waiting for the agent's plan limit to reset. `until` is null when the agent gave no reset time. */
