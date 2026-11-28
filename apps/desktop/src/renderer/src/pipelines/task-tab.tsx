@@ -1,4 +1,4 @@
-import type { InputValues, PipelineDetail, RunInfo } from '@dashagent/types';
+import { RpcError, type InputValues, type PipelineDetail, type RunInfo } from '@dashagent/types';
 import { Check, FolderOpen, Plus, Users, X } from 'lucide-react';
 import { Checkbox } from 'radix-ui';
 import { useId, useRef, useState } from 'react';
@@ -40,11 +40,14 @@ export function TaskTab({
   pipeline,
   active,
   onStarted,
+  onRequirementsMissing,
 }: {
   pipeline: PipelineDetail;
   /** The tab is showing: Ctrl+Enter starts the task. */
   active: boolean;
   onStarted: (run: RunInfo, fromKeyboard: boolean) => void;
+  /** The task was refused because something the pipeline needs isn't connected: the panel opens Connect. */
+  onRequirementsMissing?: () => void;
 }) {
   const ids = useId();
   const agents = pipeline.agents;
@@ -101,7 +104,8 @@ export function TaskTab({
       setShowErrors(false);
       onStarted(run, fromKeyboard);
     } catch (cause) {
-      setError(errorMessage(cause));
+      if (cause instanceof RpcError && cause.code === 'requirements_missing' && onRequirementsMissing) onRequirementsMissing();
+      else setError(errorMessage(cause));
     } finally {
       setStarting(false);
     }

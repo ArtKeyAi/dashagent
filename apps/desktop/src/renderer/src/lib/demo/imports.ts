@@ -16,6 +16,8 @@ import type {
   PipelineSummary,
   Result,
   ReviewFile,
+  ReviewMcpNeed,
+  ReviewOutsideFile,
   ReviewScript,
   StepInfo,
   Tier,
@@ -34,6 +36,8 @@ import type { DemoContext, Handler } from './backend';
  * - "marketplace": a marketplace of three plugins (one unsupported) to choose from;
  * - the picked folder (`sample-pipeline`): already a pipeline, imported without an agent;
  * - a `.md` file: a single skill; a `.zip` or `.plugin`: a Cowork plugin; an MCP server: a one-step pipeline;
+ * - a folder with "blog" or "studio" in its path: the blog review (import gaps): outside files, MCP needs, every
+ *   reason a file was left out; accepting it hands the pipeline to the Connect demo (`lib/demo/onboarding.ts`);
  * - anything else: the rich plugin review (4 steps, 2 hooks, a stdio MCP server, a paid voice step).
  * Update from source: Weekly newsletter merges with a clash; Social posts is up to date.
  */
@@ -75,7 +79,7 @@ interface Overlay {
   previous: Omit<Overlay, 'previous'> | null;
 }
 
-type Scenario = 'plugin' | 'cowork' | 'pipeline' | 'skill' | 'mcp' | 'marketplace' | 'failed' | 'update' | 'upToDate';
+type Scenario = 'plugin' | 'cowork' | 'pipeline' | 'skill' | 'mcp' | 'marketplace' | 'failed' | 'update' | 'upToDate' | 'blog';
 
 interface Job {
   info: ImportInfo;
@@ -268,6 +272,8 @@ export function importsDemo(
         return mcpReview(job.info.source, worstCase);
       case 'cowork':
         return worstCase ? worstReview() : brandVoiceReview();
+      case 'blog':
+        return worstCase ? worstBlogReview() : blogReview();
       case 'update': {
         const base = updating.get(job.info.id);
         const overlay = job.info.updateOf ? overlays.get(job.info.updateOf) : undefined;
@@ -289,6 +295,17 @@ export function importsDemo(
       progress: ['Cloned github.com/tribe-ai/video-producer at main (a41c9e2).', 'Copied 48 files into a safe copy. Left out 3.'],
       review: worst ? worstReview() : videoReview(),
       usage: { inputTokens: 48_210, outputTokens: 6_904, costUsd: 0.2143, durationMs: 2 * minute },
+    });
+    // Import gaps: a blog workflow whose steps use files and MCP servers from outside its folder.
+    newJob({ type: 'folder', path: worst ? 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Projects\\studio\\blog' : 'C:\\Users\\you\\Projects\\studio\\blog' }, 'blog', {
+      status: 'ready',
+      kind: 'agentProject',
+      agentId: 'codex',
+      startedAt: now - 3 * minute,
+      endedAt: now - 1 * minute,
+      progress: ['Copied 241 files into a safe copy. Left out 9, ignored by .gitignore.', 'Found 6 files and 2 skills the steps use from outside the folder.'],
+      review: worst ? worstBlogReview() : blogReview(),
+      usage: { inputTokens: 61_480, outputTokens: 8_112, costUsd: 0, durationMs: 2 * minute },
     });
     if (worst) {
       ready.info.label =
@@ -380,12 +397,13 @@ export function importsDemo(
       if (!file) throw new Error(`${path} isn't part of this import.`);
       return fileText(job.info.review!, file, worst);
     },
-    'imports.accept': async ({ importId, mode, name }) => {
+    'imports.accept': async ({ importId, mode, name, leaveOut }) => {
       await sleep(600);
       const job = jobOf(importId);
       const review = job.info.review;
       if (job.info.status !== 'ready' || !review) throw new Error('Only a ready import can be accepted.');
-      if (worst) {
+      // The worst case's blog review accepts, so its Connect can be checked; the investor update still fails.
+      if (worst && !review.mcpNeeds) {
         throw new Error(
           "Couldn't write the pipeline folder: EPERM: operation not permitted, rename 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Dashagent\\.staging\\imp00001' -> 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Dashagent\\wisniewska-kowalczyk-quarterly-investor-update'. Another program (often an antivirus scan or a synced folder) has a file open. Close it and accept again.",
         );
@@ -398,15 +416,15 @@ export function importsDemo(
         const { previous: _previous, ...before } = overlay;
         overlay.previous = structuredClone(before);
         overlay.source = { ...overlay.source, updatedAt: Date.now(), canUndoUpdate: true, ref: 'f0e1d2c' };
-        overlay.declares = { ...overlay.declares, ...declaresOf(review) };
+        overlay.declares = { ...overlay.declares, ...declaresOf(review, leaveOut) };
       } else {
         const slug = (name ?? review.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'imported';
-        const added = await callBase('pipelines.add', { path: `C:\\Users\\you\\Downloads\\${slug}` });
-        pipelineId = added.id;
+        // The worst case's pipelines demo refuses every new folder, so its blog lands on a seeded pipeline instead.
+        pipelineId = worst ? 'wfil0000' : (await callBase('pipelines.add', { path: `C:\\Users\\you\\Downloads\\${slug}` })).id;
         overlays.set(pipelineId, {
           name: name ?? review.name,
           description: review.description,
-          declares: declaresOf(review),
+          declares: declaresOf(review, leaveOut),
           source: {
             kind: review.kind,
             label: job.info.label,
@@ -495,6 +513,7 @@ function labelOf(source: ImportSource): string {
 function scenarioOf(source: ImportSource): Scenario {
   const label = labelOf(source).toLowerCase();
   if (/fail|private|missing/.test(label)) return 'failed';
+  if (source.type === 'folder' && /blog|studio/.test(label)) return 'blog';
   if (source.type === 'mcpRegistry' || source.type === 'mcpConfig') return 'mcp';
   if (label.includes('marketplace')) return 'marketplace';
   if (source.type === 'folder' && /sample-pipeline$/.test(label)) return 'pipeline';
@@ -513,6 +532,8 @@ function kindOf(scenario: Scenario, source: ImportSource): ImportInfo['kind'] {
       return 'mcpServer';
     case 'marketplace':
       return 'claudeMarketplace';
+    case 'blog':
+      return 'agentProject';
     default:
       return source.type === 'folder' ? 'agentProject' : 'claudePlugin';
   }
@@ -848,8 +869,8 @@ function seedOverlays(fixture: DemoContext['fixture'], now: number): Array<[stri
   return [];
 }
 
-/** What a pipeline declares once a review is accepted. */
-function declaresOf(review: ImportReview): PipelineDeclares {
+/** What a pipeline declares once a review is accepted, without the bundled servers left out. */
+function declaresOf(review: ImportReview, leaveOut: string[] = []): PipelineDeclares {
   return {
     author: review.author,
     license: review.license,
@@ -860,7 +881,7 @@ function declaresOf(review: ImportReview): PipelineDeclares {
     paidActions: review.paidActions,
     setup: review.setup,
     skills: review.skills,
-    mcpServers: review.mcpServers.map((server) =>
+    mcpServers: review.mcpServers.filter((server) => !leaveOut.includes(server.name)).map((server) =>
       server.type === 'http'
         ? { name: server.name, type: 'http' as const, url: server.target, headers: {} }
         : { name: server.name, type: 'stdio' as const, command: server.target.split(' ')[0] ?? '', args: server.target.split(' ').slice(1), env: {} },
@@ -1313,6 +1334,191 @@ function worstReview(): ImportReview {
     ],
   });
 }
+
+// ---- Import gaps: a blog workflow that reaches outside its folder ----
+
+function need(name: string, title: string | null, why: string | null, tools: string[], extra: Partial<ReviewMcpNeed> = {}): ReviewMcpNeed {
+  return { name, title, why, tools, required: true, declared: true, metBy: 'none', sharedServerId: null, sourceEntry: null, ...extra };
+}
+
+function outside(from: string, to: string, kind: ReviewOutsideFile['kind'], bytes: number, referencedIn: string[], note: string | null = null): ReviewOutsideFile {
+  return { from, to, kind, bytes, referencedIn, note };
+}
+
+/** The MCP needs a review declares, as the pipeline's `requirements.mcp`. */
+function needsOf(needs: ReviewMcpNeed[]) {
+  return needs.map(({ name, title, why, tools, required }) => ({ name, title, why, tools, required }));
+}
+
+/**
+ * The blog (pipeline `ispkj7tx`'s shape, with made-up content): four MCP needs (DataForSEO already in Dashagent, Exa
+ * in the project's `.mcp.json`, TinyFish signed in with OAuth, bhived optional), its own `blog` server, a SerpAPI entry
+ * that must be added by hand, helpers and skills from the folder above, and every reason a file was left out.
+ */
+function blogReview(): ImportReview {
+  const agents = ['research', 'outline', 'draft', 'check', 'publish'];
+  const needs: ReviewMcpNeed[] = [
+    need('dataforseo', 'DataForSEO', 'SERP and keyword data for the research step', ['api_request'], { metBy: 'shared', sharedServerId: 'srv_dataforseo' }),
+    need('tinyfish', 'TinyFish', 'Resolves and checks every URL before a post cites it', ['search', 'fetch_content'], { metBy: 'shared', sharedServerId: 'srv_tinyfish', declared: false }),
+    need('exa', 'Exa', 'Search when TinyFish can’t fetch a page', ['web_search_exa', 'web_fetch_exa'], {
+      metBy: 'source',
+      declared: false,
+      sourceEntry: { file: '../.mcp.json', type: 'http', target: 'https://mcp.exa.ai/mcp', slots: ['EXA_API_KEY'] },
+    }),
+    need('bhived', 'bhived', 'Looks up lessons before the hard steps', ['bhived_query'], { required: false }),
+    need('serpapi', 'SerpAPI', 'Backup rankings when DataForSEO is over its limit', ['search'], {
+      required: false,
+      sourceEntry: { file: '../.mcp.json', type: 'http', target: 'https://mcp.serpapi.example.com/mcp?api_key=…', slots: [] },
+    }),
+    need('blog', 'Blog CMS', 'Publishes the post and uploads its images', ['create_post', 'upload_image'], { metBy: 'bundled' }),
+  ];
+  return blankReview('Blog studio', {
+    description: 'Researches a keyword, outlines and drafts a post in the house style, checks every claim and link, then publishes it.',
+    kind: 'agentProject',
+    steps: [
+      step('research', 'Research the keyword', { gate: { kind: 'money', label: 'Pull keyword data from DataForSEO', cost: { amount: 0.6, currency: 'USD', per: 'per run' } }, outputs: ['posts/{slug}/01-research.md'] }),
+      step('outline', 'Outline the post', { outputs: ['posts/{slug}/02-outline.md'] }),
+      step('draft', 'Write the draft', { outputs: ['posts/{slug}/03-draft.md'] }),
+      step('check', 'Check claims and links', { outputs: ['posts/{slug}/04-check.md'] }),
+      step('publish', 'Publish the post', { gate: { kind: 'publish', label: 'Publish the post to the blog', cost: null }, outputs: ['posts/{slug}/published.md'] }),
+    ],
+    agents: agents.map((name) => ({ name, description: null })),
+    inputs: [field('keyword', 'text', 'Keyword', { required: true, description: 'What the post should rank for.' })],
+    setup: [
+      field('site', 'text', 'Site address', { required: true, description: 'Where the blog lives, for internal links.' }),
+      field('voice', 'choice', 'House voice', { default: 'Plain', options: ['Plain', 'Warm', 'Expert'] }),
+    ],
+    skills: [
+      { name: 'graphic-chart', description: 'Draws a chart as an SVG from a small table.', path: 'skills/graphic-chart/SKILL.md' },
+      { name: 'frontend-design', description: 'Lays out a post’s header graphic.', path: 'skills/frontend-design/SKILL.md' },
+    ],
+    scripts: [
+      script('helpers/ai-fanout.mjs', 'script', 'node helpers/ai-fanout.mjs --post posts/{slug}/01-research.md'),
+      script('helpers/blog-check.mjs', 'script', 'node helpers/blog-check.mjs posts/{slug}/03-draft.md'),
+      script('.mcp.json', 'mcpCommand', 'node mcp/blog-server.mjs'),
+    ],
+    keys: [
+      { name: 'PUBLISH_TOKEN', title: 'Blog publishing token', description: 'The CMS token the publish step uses.', required: true, foundIn: ['publishing-api.md'], declared: true, stored: false },
+      {
+        name: 'DATAFORSEO_LOGIN',
+        title: 'DataForSEO login',
+        description: 'ai-fanout.mjs reads it from the environment.',
+        required: true,
+        foundIn: ['helpers/ai-fanout.mjs'],
+        declared: false,
+        stored: true,
+      },
+    ],
+    domains: [{ host: 'api.dataforseo.com', why: 'Keyword data', foundIn: ['helpers/ai-fanout.mjs'] }],
+    paidActions: [
+      { label: 'Pull keyword data from DataForSEO', kind: 'money', cost: { amount: 0.6, currency: 'USD', per: 'per run' }, step: 'research' },
+      { label: 'Publish the post to the blog', kind: 'publish', cost: null, step: 'publish' },
+    ],
+    mcpServers: [{ name: 'blog', type: 'stdio', target: 'node mcp/blog-server.mjs', keys: ['PUBLISH_TOKEN'] }],
+    requirements: {
+      tools: ['node', 'ffmpeg'],
+      gpu: 'none',
+      notes: 'FFmpeg makes the WebP versions of the header images.',
+      files: ['bhived-context.md', 'templates/guide.md', 'helpers/ai-fanout.mjs', 'skills/graphic-chart/SKILL.md', 'skills/frontend-design/SKILL.md'],
+      mcp: needsOf(needs),
+    },
+    files: files([
+      ['pipeline.yaml', 'pipeline', 2840],
+      ['AGENTS.md', 'pipeline', 1920],
+      ...agents.map((agent, i): [string, ReviewFile['kind'], number] => [`agents/${agent}.md`, 'agent', 1600 + i * 240]),
+      ['bhived-context.md', 'copied', 6210],
+      ['publishing-api.md', 'copied', 3180],
+      ['article-queue-2026-11-11.md', 'copied', 1420],
+      ['prompts/01-research.md', 'copied', 2310],
+      ['prompts/02-outline.md', 'copied', 1880],
+      ['templates/guide.md', 'copied', 2960],
+      ['templates/listicle.md', 'copied', 2440],
+      ['posts/cold-brew-ratios/published.md', 'copied', 9120],
+      ['mcp/blog-server.mjs', 'copied', 4410],
+      ['.mcp.json', 'pipeline', 212],
+      ['CLAUDE.md', 'generated', 24],
+      ...agentFiles(agents),
+    ]),
+    outside: [
+      outside('../helpers/ai-fanout.mjs', 'helpers/ai-fanout.mjs', 'file', 18_420, ['prompts/01-research.md', 'agents/research.md'],
+        'Builds paths from its own folder (import.meta.url and ..). Steps pass it full post paths, so it works from the pipeline folder; check it if a step can’t find a post.'),
+      outside('../helpers/blog-check.mjs', 'helpers/blog-check.mjs', 'file', 7_904, ['agents/check.md']),
+      outside('../helpers/lib/words.mjs', 'helpers/lib/words.mjs', 'file', 2_116, ['helpers/ai-fanout.mjs']),
+      outside('../helpers/package.json', 'helpers/package.json', 'package', 412, []),
+      outside('../helpers/package-lock.json', 'helpers/package-lock.json', 'package', 38_960, []),
+      outside('../.agents/skills/graphic-chart/', 'skills/graphic-chart/', 'skill', 41_280, ['agents/draft.md']),
+      outside('../.agents/skills/frontend-design/', 'skills/frontend-design/', 'skill', 23_660, ['agents/draft.md', 'agents/publish.md']),
+    ],
+    mcpNeeds: needs,
+    skipped: [
+      { path: '.env', reason: 'An .env file. Secrets are never copied; its variable names were read for keys.' },
+      { path: 'node_modules/', reason: 'Ignored by .gitignore' },
+      { path: 'drafts/wip-ai-agents.md', reason: 'Ignored by .gitignore' },
+      { path: 'drafts/notes.md', reason: 'Ignored by .gitignore' },
+      { path: 'pipeline.yaml', reason: 'Replaced by the pipeline’s own file' },
+      { path: '.claude/settings.json', reason: 'Agent config: read, then made again for each agent' },
+      { path: '.claude/agents/research.md', reason: 'Agent config: read, then made again for each agent' },
+      { path: 'assets/hero-original.psd', reason: 'Over 5 MB (88.1 MB).' },
+    ],
+    secretsRemoved: [{ path: 'publishing-api.md', name: 'PUBLISH_TOKEN' }],
+    notes: ['The helpers said “run from the repo root (the folder above blog)”. The instructions now run them from the pipeline folder.'],
+  });
+}
+
+/** The blog at its extremes, for the break-ui pass: 30 needs, a 120-character title, long paths, every kind of row. */
+function worstBlogReview(): ImportReview {
+  const base = blogReview();
+  const longTitle = 'Northwind Industries Holdings enterprise analytics warehouse read replica, Frankfurt region, rotated quarterly by the pl';
+  const needs: ReviewMcpNeed[] = Array.from({ length: 30 }, (_, i) =>
+    need(
+      i === 0 ? 'northwind-enterprise-analytics-warehouse-read-replica-eu-central' : i === 1 ? 'j' : `server-${String(i).padStart(2, '0')}`,
+      i === 0 ? longTitle : i === 1 ? 'J' : i === 2 ? '四半期レポート' : i === 3 ? 'خادم التقارير' : i % 4 === 0 ? null : `Server ${i}`,
+      i === 0 ? `${'Reads the ledger for every reconciliation step, '.repeat(4)}and nothing else.` : i % 3 === 0 ? null : 'Used by two steps.',
+      i === 0 ? Array.from({ length: 14 }, (_, t) => `query_reporting_warehouse_tool_${t}`) : i % 2 ? ['search'] : [],
+      {
+        required: i % 5 !== 4,
+        declared: i % 3 !== 0,
+        metBy: (['shared', 'source', 'none', 'bundled'] as const)[i % 4],
+        sharedServerId: i % 4 === 0 ? `srv_worst_${i}` : null,
+        sourceEntry:
+          i % 4 === 1 || i % 6 === 2
+            ? {
+                file: '../../../.mcp.json',
+                type: i % 2 ? 'stdio' : 'http',
+                target:
+                  i % 2
+                    ? `C:\\Program Files\\Northwind Industries\\Connectors\\server-${i}\\bin\\connector.exe --region eu-central-1 --read-only --schema reporting_v12_final --max-rows 100000`
+                    : `https://mcp-${i}.northwind-industries-holdings.example.com/tenants/9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f/mcp?…`,
+                slots: i === 1 ? Array.from({ length: 8 }, (_, k) => `NORTHWIND_WAREHOUSE_SLOT_${k}_READ_ONLY_TOKEN`) : [`SERVER_${i}_TOKEN`],
+              }
+            : null,
+      },
+    ),
+  );
+  return {
+    ...base,
+    name: 'Wiśniewska-Kowalczyk blog studio — 四半期レポート — مدونة (board-approved posts, final v12)',
+    mcpNeeds: needs,
+    mcpServers: needs.filter((item) => item.metBy === 'bundled').map((item) => ({ name: item.name, type: 'stdio' as const, target: `node mcp/${item.name}.mjs`, keys: [] })),
+    requirements: { ...base.requirements, tools: ['node', 'ffmpeg', 'pandoc-with-a-very-long-name'], mcp: needsOf(needs) },
+    outside: Array.from({ length: 24 }, (_, i) =>
+      outside(
+        i === 0 ? `../../../shared/${'very-long-folder-name-without-spaces-'.repeat(3)}helpers/ai-fanout.mjs` : `../helpers/helper-${i}.mjs`,
+        i === 0 ? `helpers/${'very-long-folder-name-without-spaces-'.repeat(3)}ai-fanout.mjs` : i === 5 ? 'skills/グラフ作成/' : `helpers/helper-${i}.mjs`,
+        i === 5 ? 'skill' : i % 7 === 6 ? 'package' : 'file',
+        i === 0 ? 4_812_331 : 900 + i * 37,
+        i % 7 === 6 ? [] : i === 0 ? Array.from({ length: 12 }, (_, k) => `agents/agent-${k}-with-a-long-name.md`) : ['agents/draft.md'],
+        i % 3 === 0 ? `${'Builds paths from its own folder (import.meta.url and ..); check it. '.repeat(i === 0 ? 3 : 1)}` : null,
+      ),
+    ),
+    skipped: [
+      ...base.skipped,
+      ...Array.from({ length: 180 }, (_, i) => ({ path: `drafts/2026/${String(i).padStart(3, '0')}-${'long-draft-name-'.repeat(i % 3)}.md`, reason: 'Ignored by .gitignore' })),
+      { path: `.claude/${'agents/'.repeat(6)}deep.md`, reason: `${'Agent config: read, then made again for each agent. '.repeat(3)}` },
+    ],
+  };
+}
+
 
 // ---- Files for the viewer ----
 

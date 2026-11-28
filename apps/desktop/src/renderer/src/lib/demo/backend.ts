@@ -32,6 +32,7 @@ import { schedulesDemo } from './schedules';
 import { editorDemo } from './editor';
 import { modelsDemo } from './models';
 import { suggestionsDemo } from './suggestions';
+import { onboardingDemo } from './onboarding';
 
 /**
  * Development only: an in-memory stand-in for the orchestrator, so every state of the Agents and Environment
@@ -316,6 +317,8 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
   // M6b: model choosing (task 7b) and suggested dashboard updates (task 7a) wrap everything above.
   Object.assign(handlers, modelsDemo(context, { ...handlers }));
   Object.assign(handlers, suggestionsDemo(context, { ...handlers }));
+  // Import gaps: requirements, Connect and MCP sign-in. Last, since it wraps earlier handlers.
+  Object.assign(handlers, onboardingDemo(context, { ...handlers }));
 
   async function request(method: string, params: unknown): Promise<unknown> {
     const handler = handlers[method];

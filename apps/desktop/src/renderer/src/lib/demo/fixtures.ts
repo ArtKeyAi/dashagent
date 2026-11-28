@@ -238,6 +238,9 @@ export function keysFixture(mode: FixtureMode, now: number): KeyInfo[] {
         ],
       },
       { name: 'OPENAI_API_KEY', label: null, updatedAt: now - 5 * hour, usedBy: [] },
+      // The blog import's DataForSEO login is already here, so Connect offers to link it (`lib/demo/onboarding.ts`).
+      { name: 'DATAFORSEO_LOGIN', label: 'DataForSEO MCP server', updatedAt: now - 8 * day, usedBy: [] },
+      { name: 'DATAFORSEO_PASSWORD', label: 'DataForSEO MCP server', updatedAt: now - 8 * day, usedBy: [] },
     ];
   }
   const names = [

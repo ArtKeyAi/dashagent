@@ -1,4 +1,4 @@
-import type { ImportInfo, ImportReview, ImportSource, ImportStatus, InputField, ReviewScript, SourceKind } from '@dashagent/types';
+import type { ImportInfo, ImportReview, ImportSource, ImportStatus, InputField, ReviewMcpNeed, ReviewScript, SourceKind } from '@dashagent/types';
 import { plural } from '@dashagent/ui';
 import type { Mark } from '@/pipelines/describe';
 
@@ -97,13 +97,24 @@ export interface Risk {
   text: string;
 }
 
-export function risksOf(review: ImportReview): Risk[] {
+/**
+ * A project entry that can't be added for the user because its URL or arguments carry a key: its `reason` says so.
+ * Older reviews have no reason, so an entry that exists but meets nothing (`metBy: none`) reads the same.
+ */
+export const addByHand = (need: ReviewMcpNeed) => need.sourceEntry !== null && (Boolean(need.sourceEntry.reason) || need.metBy === 'none');
+
+/**
+ * The things a reviewer must see before accepting, worst first. Each points at the section that lists them. `included`
+ * (outside files still switched on) and `leftOut` (bundled servers switched off) follow the page's switches.
+ */
+export function risksOf(review: ImportReview, choices: { included?: Set<string>; leftOut?: Set<string> } = {}): Risk[] {
   const risks: Risk[] = [];
+  const leftOut = choices.leftOut ?? new Set<string>();
   const kept = review.scripts.filter((s) => s.kept);
   const hooks = kept.filter((s) => s.kind === 'hook');
   const plugins = kept.filter((s) => s.kind === 'plugin');
   const programs = kept.filter((s) => s.kind !== 'hook' && s.kind !== 'plugin' && s.kind !== 'mcpCommand');
-  const local = review.mcpServers.filter((s) => s.type === 'stdio');
+  const local = review.mcpServers.filter((s) => s.type === 'stdio' && !leftOut.has(s.name));
   const undeclared = review.scripts.filter((s) => !s.declared).length + review.keys.filter((k) => !k.declared).length;
   if (hooks.length > 0) risks.push({ section: 'scripts', text: `${plural(hooks.length, 'hook runs', 'hooks run')} without asking, in every mode` });
   if (plugins.length > 0) {
@@ -113,6 +124,18 @@ export function risksOf(review: ImportReview): Risk[] {
     risks.push({ section: 'mcp', text: `${plural(local.length, 'MCP server runs', 'MCP servers run')} a program on this computer` });
   }
   if (programs.length > 0) risks.push({ section: 'scripts', text: `${plural(programs.length, 'script or program', 'scripts and programs')} that steps can run` });
+  const outside = (review.outside ?? []).filter((file) => choices.included?.has(file.to) ?? true);
+  if (outside.length > 0) {
+    const notes = outside.filter((file) => file.note).length;
+    risks.push({
+      section: 'outside',
+      text: `${plural(outside.length, 'file', 'files')} from outside the folder copied in${notes > 0 ? `, ${notes} worth checking` : ''}`,
+    });
+  }
+  const unmet = (review.mcpNeeds ?? []).filter((need) => need.required && (need.metBy !== 'bundled' || leftOut.has(need.name)));
+  if (unmet.length > 0) {
+    risks.push({ section: 'mcp-needs', text: `${plural(unmet.length, 'MCP server', 'MCP servers')} to connect before the first run` });
+  }
   if (review.keys.length > 0) {
     const missing = review.keys.filter((k) => !k.stored).length;
     risks.push({

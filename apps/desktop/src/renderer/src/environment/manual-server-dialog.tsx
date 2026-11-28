@@ -16,6 +16,7 @@ export function ManualServerDialog({
   returnFocus,
   existing,
   onAdded,
+  initialName = '',
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -24,6 +25,8 @@ export function ManualServerDialog({
   returnFocus: () => void;
   existing: McpServer[];
   onAdded: (server: McpServer) => void;
+  /** The name it starts with: Connect adds a server under the MCP need's name. */
+  initialName?: string;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -32,15 +35,25 @@ export function ManualServerDialog({
           event.preventDefault();
           returnFocus();
         }}>
-        <ManualBody existing={existing} onAdded={onAdded} onClose={() => onOpenChange(false)} />
+        <ManualBody existing={existing} onAdded={onAdded} onClose={() => onOpenChange(false)} initialName={initialName} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function ManualBody({ existing, onAdded, onClose }: { existing: McpServer[]; onAdded: (server: McpServer) => void; onClose: () => void }) {
+function ManualBody({
+  existing,
+  onAdded,
+  onClose,
+  initialName,
+}: {
+  existing: McpServer[];
+  onAdded: (server: McpServer) => void;
+  onClose: () => void;
+  initialName: string;
+}) {
   const [keys, setKeys] = useState<KeyInfo[]>([]);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName);
   const [title, setTitle] = useState('');
   const [type, setType] = useState<'stdio' | 'http'>('stdio');
   const [command, setCommand] = useState('');

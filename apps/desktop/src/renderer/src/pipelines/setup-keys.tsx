@@ -51,9 +51,53 @@ function KeyRow({
   pipelineName: string;
   onBind: (name: string, keyName: string | null) => Promise<void>;
 }) {
+  return (
+    <li className="min-w-0">
+      <div className="flex min-w-0 items-baseline justify-between gap-3">
+        <span className="min-w-0 font-mono text-mono text-fg [overflow-wrap:anywhere]">{entry.name}</span>
+        <span className="shrink-0 text-caption text-fg-tertiary">{entry.required ? 'Required' : 'Optional'}</span>
+      </div>
+      {(entry.title !== entry.name || entry.description) && (
+        <p
+          dir="auto"
+          className="line-clamp-3 text-caption text-fg-secondary [overflow-wrap:anywhere]"
+          title={[entry.title !== entry.name ? entry.title : null, entry.description].filter(Boolean).join(' · ')}
+        >
+          {entry.title !== entry.name && entry.title}
+          {entry.title !== entry.name && entry.description && ' · '}
+          {entry.description}
+        </p>
+      )}
+      <KeyLink entry={entry} stored={stored} pipelineId={pipelineId} pipelineName={pipelineName} onBind={onBind} />
+    </li>
+  );
+}
+
+/**
+ * How one declared key gets its value: the stored key it uses (with Change), or the ways to link one: the same-named
+ * stored key, any other saved key, or a new value pasted here. Connect shows it inside a key's row. `startChanging`
+ * opens the other ways at once, and `onCancel` is told when the user backs out of them.
+ */
+export function KeyLink({
+  entry,
+  stored,
+  pipelineId,
+  pipelineName,
+  onBind,
+  startChanging = false,
+  onCancel,
+}: {
+  entry: SetupKey;
+  stored: KeyInfo[] | null;
+  pipelineId: string;
+  pipelineName: string;
+  onBind: (name: string, keyName: string | null) => Promise<void>;
+  startChanging?: boolean;
+  onCancel?: () => void;
+}) {
   const fieldId = useId();
   const pickerId = useId();
-  const [changing, setChanging] = useState(false);
+  const [changing, setChanging] = useState(startChanging);
   // While a same-named key is offered, the other ways (a saved key, a new value) wait behind "Use another key".
   const [choosing, setChoosing] = useState(false);
   const [value, setValue] = useState('');
@@ -79,6 +123,10 @@ function KeyRow({
     setChanging(false);
     setChoosing(false);
     setValue('');
+  };
+  const cancel = () => {
+    reset();
+    onCancel?.();
   };
 
   const use = async (keyName: string) => {
@@ -126,23 +174,7 @@ function KeyRow({
   const offerSameName = sameName !== null && !choosing && !changing;
 
   return (
-    <li className="min-w-0">
-      <div className="flex min-w-0 items-baseline justify-between gap-3">
-        <span className="min-w-0 font-mono text-mono text-fg [overflow-wrap:anywhere]">{entry.name}</span>
-        <span className="shrink-0 text-caption text-fg-tertiary">{entry.required ? 'Required' : 'Optional'}</span>
-      </div>
-      {(entry.title !== entry.name || entry.description) && (
-        <p
-          dir="auto"
-          className="line-clamp-3 text-caption text-fg-secondary [overflow-wrap:anywhere]"
-          title={[entry.title !== entry.name ? entry.title : null, entry.description].filter(Boolean).join(' · ')}
-        >
-          {entry.title !== entry.name && entry.title}
-          {entry.title !== entry.name && entry.description && ' · '}
-          {entry.description}
-        </p>
-      )}
-
+    <div className="min-w-0">
       {ready ? (
         <div className="mt-2 flex min-w-0 items-start gap-2">
           <Check className="mt-px size-4 shrink-0 text-status-running" strokeWidth={1.75} aria-hidden />
@@ -231,8 +263,8 @@ function KeyRow({
                   A new key goes straight to your keychain as <span className="font-mono">{saveAs}</span>. Agents get it only while a step runs.
                 </p>
               </form>
-              {(choosing || changing) && (
-                <button type="button" onClick={reset} className="self-start text-caption text-fg-secondary underline underline-offset-2 hover:text-fg">
+              {(choosing || changing || onCancel) && (
+                <button type="button" onClick={cancel} className="self-start text-caption text-fg-secondary underline underline-offset-2 hover:text-fg">
                   Cancel
                 </button>
               )}
@@ -245,6 +277,6 @@ function KeyRow({
           {error}
         </Notice>
       )}
-    </li>
+    </div>
   );
 }

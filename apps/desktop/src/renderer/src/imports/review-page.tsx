@@ -14,6 +14,8 @@ import { ModelPicker } from '@/agents/model-picker';
 import { modelOn } from '@/agents/models';
 import { FileViewer } from './file-viewer';
 import { useImportFlow } from './import-flow';
+import { ConnectScreen } from '@/onboarding/connect-screen';
+import { isMissing } from '@/onboarding/describe';
 import {
   ChangesSection,
   DashboardSection,
@@ -22,8 +24,10 @@ import {
   InputsSection,
   KeysSection,
   LeftOutSection,
+  McpNeedsSection,
   McpSection,
   NotesSection,
+  OutsideSection,
   PaidSection,
   RequirementsSection,
   ScriptsSection,
@@ -61,6 +65,8 @@ export function ReviewPage({
   const [info, setInfo] = useState<ImportInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // Accepted with something missing: Connect takes the page before the pipeline opens.
+  const [connecting, setConnecting] = useState<{ detail: PipelineDetail; instant: boolean } | null>(null);
   const review = info?.status === 'ready' ? info.review : null;
 
   useEffect(() => {
@@ -82,8 +88,36 @@ export function ReviewPage({
   useFollow(importId, follow);
 
   const name = info?.review?.name ?? (info ? shortLabel(info) : '');
+  // Connect's way back opens the pipeline, and remembers whether Connect should open in its Setup tab.
+  const leaveConnect = useRef<() => void>(() => {});
+  const accepted = useCallback(
+    async (detail: PipelineDetail, instant: boolean) => {
+      const items = await call('pipelines.requirements', { pipelineId: detail.id }).catch(() => null);
+      if (items?.some(isMissing)) setConnecting({ detail, instant });
+      else onAccepted(detail);
+    },
+    [onAccepted],
+  );
   const title = useMemo(
-    () => (
+    () =>
+      connecting ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="sm" aria-label="Open the pipeline" className="-ml-2 w-7 shrink-0 px-0" onClick={() => leaveConnect.current()}>
+                <ChevronLeft strokeWidth={1.75} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" align="start" className="flex items-center gap-2">
+              Open the pipeline, and finish this later <Kbd variant="inverse">Esc</Kbd>
+            </TooltipContent>
+          </Tooltip>
+          <h1 className="min-w-0 truncate text-body font-medium text-fg" title={connecting.detail.name}>
+            {connecting.detail.name}
+          </h1>
+          <Badge>Connect</Badge>
+        </div>
+      ) : (
       <div className="flex min-w-0 items-center gap-2">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -107,10 +141,23 @@ export function ReviewPage({
         {info && <Badge>{info.updateOf ? 'Update to review' : 'Import to review'}</Badge>}
       </div>
     ),
-    [name, info?.updateOf, onBack],
+    [name, info?.updateOf, onBack, connecting],
   );
   useTopBarTitle(title);
-  useEscapeBack(onBack);
+  const escape = useCallback((instant: boolean) => (connecting ? leaveConnect.current() : onBack(instant)), [connecting, onBack]);
+  useEscapeBack(escape);
+
+  if (connecting) {
+    return (
+      <ConnectScreen
+        pipeline={connecting.detail}
+        instant={connecting.instant}
+        update={info?.updateOf != null}
+        leaveRef={leaveConnect}
+        onOpen={onAccepted}
+      />
+    );
+  }
 
   if (!info) {
     return error ? (
@@ -153,7 +200,7 @@ export function ReviewPage({
       onAccepting={(value) => {
         accepting.current = value;
       }}
-      onAccepted={onAccepted}
+      onAccepted={(detail, instant) => void accepted(detail, instant)}
     />
   );
 }
@@ -198,12 +245,18 @@ function Review({
   review: ImportReview;
   onBack: (instant: boolean) => void;
   onAccepting: (accepting: boolean) => void;
-  onAccepted: (detail: PipelineDetail) => void;
+  onAccepted: (detail: PipelineDetail, instant: boolean) => void;
 }) {
   const [viewing, setViewing] = useState<{
     path: string;
     instant: boolean;
   } | null>(null);
+  // The page's switches, shared by the sections, the banner and Accept: outside files on, bundled servers left out.
+  const [included, setIncluded] = useState<Set<string>>(() => new Set((review.outside ?? []).map((file) => file.to)));
+  const [leftOut, setLeftOut] = useState<Set<string>>(() => new Set());
+  const include = (to: string, on: boolean) => setIncluded((current) => toggled(current, to, on));
+  const keep = (name: string, on: boolean) => setLeftOut((current) => toggled(current, name, !on));
+  const switchedOff = (review.outside ?? []).filter((file) => !included.has(file.to));
 
   return (
     <div className="flex h-full min-h-0 flex-col transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120">
@@ -211,16 +264,20 @@ function Review({
         <article aria-label={`Review of ${review.name}`} className="px-6 pt-5 pb-16">
           <div className="max-w-[760px]">
             <Header info={info} review={review} onBack={onBack} />
-            <Risks review={review} update={info.updateOf !== null} />
+            <Risks review={review} update={info.updateOf !== null} included={included} leftOut={leftOut} />
 
             {review.merge && <ChangesSection merge={review.merge} />}
             <StepsSection review={review} />
+            {review.outside && review.outside.length > 0 && <OutsideSection files={review.outside} included={included} onInclude={include} />}
             {review.scripts.length > 0 && <ScriptsSection scripts={review.scripts} />}
             {review.hasDashboard && <DashboardSection />}
             {review.keys.length > 0 && <KeysSection keys={review.keys} updateOf={info.updateOf} />}
             {review.domains.length > 0 && <DomainsSection domains={review.domains} />}
             {review.paidActions.length > 0 && <PaidSection review={review} />}
-            {review.mcpServers.length > 0 && <McpSection servers={review.mcpServers} />}
+            {review.mcpNeeds && review.mcpNeeds.length > 0 && (
+              <McpNeedsSection needs={review.mcpNeeds} servers={review.mcpServers} leftOut={leftOut} onKeep={keep} />
+            )}
+            {review.mcpServers.length > 0 && <McpSection servers={review.mcpServers} needs={review.mcpNeeds} leftOut={leftOut} onKeep={keep} />}
             {(review.requirements.tools.length > 0 || review.requirements.gpu !== 'none' || review.requirements.notes) && (
               <RequirementsSection requirements={review.requirements} />
             )}
@@ -228,12 +285,21 @@ function Review({
             {review.setup.length > 0 && <SetupSection review={review} />}
             {review.inputs.length > 0 && <InputsSection inputs={review.inputs} />}
             {review.files.length > 0 && <FilesSection files={review.files} onOpen={(path, instant) => setViewing({ path, instant })} />}
-            {(review.skipped.length > 0 || review.secretsRemoved.length > 0) && <LeftOutSection review={review} />}
+            {(review.skipped.length > 0 || review.secretsRemoved.length > 0 || switchedOff.length > 0) && (
+              <LeftOutSection review={review} switchedOff={switchedOff} />
+            )}
             {review.notes.length > 0 && <NotesSection notes={review.notes} />}
           </div>
         </article>
       </div>
-      <AcceptBar info={info} onAccepting={onAccepting} onAccepted={onAccepted} onDiscarded={() => onBack(false)} />
+      <AcceptBar
+        info={info}
+        include={review.outside ? review.outside.filter((file) => included.has(file.to)).map((file) => file.to) : undefined}
+        leaveOut={[...leftOut]}
+        onAccepting={onAccepting}
+        onAccepted={onAccepted}
+        onDiscarded={() => onBack(false)}
+      />
       <FileViewer importId={info.id} path={viewing?.path ?? null} instant={viewing?.instant ?? false} onClose={() => setViewing(null)} />
     </div>
   );
@@ -279,11 +345,18 @@ function Header({ info, review, onBack }: { info: ImportInfo; review: ImportRevi
 }
 
 /** What to look at before accepting, each a jump to its section. Calm when there's nothing to flag. */
-function Risks({ review, update }: { review: ImportReview; update: boolean }) {
+function toggled(set: Set<string>, value: string, on: boolean): Set<string> {
+  const next = new Set(set);
+  if (on) next.add(value);
+  else next.delete(value);
+  return next;
+}
+
+function Risks({ review, update, included, leftOut }: { review: ImportReview; update: boolean; included: Set<string>; leftOut: Set<string> }) {
   // A source's own dashboard can change anything in the pipeline, hooks included, so it leads the list (M5).
   const risks = [
     ...(review.hasDashboard ? [{ section: 'dashboard', text: 'A dashboard that can change any file in it, use the network, start runs and approve gates' }] : []),
-    ...risksOf(review),
+    ...risksOf(review, { included, leftOut }),
   ];
   if (risks.length === 0) {
     return (
@@ -329,13 +402,19 @@ function Risks({ review, update }: { review: ImportReview; update: boolean }) {
 /** The decision: the mode it runs in (Manual by default), then Discard or Add. */
 function AcceptBar({
   info,
+  include,
+  leaveOut,
   onAccepting,
   onAccepted,
   onDiscarded,
 }: {
   info: ImportInfo;
+  /** Outside files to bring in, by their pipeline path; undefined for a review without outside files. */
+  include: string[] | undefined;
+  /** Bundled servers to leave out, by name. */
+  leaveOut: string[];
   onAccepting: (accepting: boolean) => void;
-  onAccepted: (detail: PipelineDetail) => void;
+  onAccepted: (detail: PipelineDetail, instant: boolean) => void;
   onDiscarded: () => void;
 }) {
   const [mode, setMode] = useState<PermissionMode>('manual');
@@ -358,13 +437,20 @@ function AcceptBar({
     };
   }, [info.updateOf]);
 
-  const accept = async () => {
+  const accept = async (fromKeyboard: boolean) => {
     if (accepting) return;
     setAccepting(true);
     onAccepting(true);
     setError(null);
     try {
-      onAccepted(await call('imports.accept', { importId: info.id, mode }));
+      // An absent `include` means every outside file, so an empty list goes as it is when all are switched off.
+      const detail = await call('imports.accept', {
+        importId: info.id,
+        mode,
+        ...(include ? { include } : {}),
+        ...(leaveOut.length > 0 ? { leaveOut } : {}),
+      });
+      onAccepted(detail, fromKeyboard);
     } catch (cause) {
       setError(errorMessage(cause));
       setAccepting(false);
@@ -375,7 +461,7 @@ function AcceptBar({
   useHotkey(
     'enter',
     () => {
-      if (!document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')) void accept();
+      if (!document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')) void accept(true);
     },
     { mod: true },
   );
@@ -421,7 +507,7 @@ function AcceptBar({
           <Discard info={info} onDiscarded={onDiscarded} />
           <Tooltip>
             <TooltipTrigger asChild>
-              <LoadingButton variant="primary" loading={accepting} onClick={() => void accept()}>
+              <LoadingButton variant="primary" loading={accepting} onClick={(event) => void accept(event.detail === 0)}>
                 {update ? 'Apply update' : 'Add pipeline'}
               </LoadingButton>
             </TooltipTrigger>

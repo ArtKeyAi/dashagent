@@ -1,6 +1,6 @@
 import type { PipelineDetail, RunId, RunInfo } from '@dashagent/types';
 import { Settings2 } from 'lucide-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Skeleton } from '@dashagent/ui';
 import { Button } from '@dashagent/ui';
 import { Notice } from '@dashagent/ui';
@@ -29,6 +29,8 @@ import { LearningNotices, useLearning } from './learning';
 import { RunOutcome } from './run-outcome';
 import { PendingReviews } from './review-card';
 import { RunTabSchedules } from '@/schedules/pipeline-schedules';
+import { isMissing } from '@/onboarding/describe';
+import { takeConnectRequest, takeRunRequest } from '@/onboarding/requests';
 
 type Tab = 'run' | 'task' | 'data' | 'history' | 'setup' | 'settings';
 
@@ -55,7 +57,13 @@ export function ActionPanel({
   const setup = usePipelineSetup(pipeline, onPipeline);
   const safety = useSafety(pipeline.id);
   const learning = useLearning(pipeline.id);
-  const [tab, setTab] = useState<Tab>(pipeline.needsSetup && setup.enabled ? 'setup' : 'run');
+  // Connect asked for from elsewhere (the review after Accept), or a run to start once Connect was done there.
+  const [asked] = useState(() => takeConnectRequest(pipeline.id));
+  const [runRequest, setRunRequest] = useState<{ fromKeyboard: boolean } | null>(() => (takeRunRequest(pipeline.id) ? { fromKeyboard: false } : null));
+  const [tab, setTab] = useState<Tab>((pipeline.needsSetup || asked) && setup.enabled ? 'setup' : 'run');
+  // Which Connect row to focus, and why it opened: a refused run lands on the first missing row.
+  const [connectFocus, setConnectFocus] = useState<{ id: string | null; seq: number } | null>(asked ? { id: asked.focus, seq: 1 } : null);
+  const [connectReason, setConnectReason] = useState<string | null>(asked?.reason ?? null);
   const [picked, setPicked] = useState<RunId | null>(null);
   const workflows = pipeline.workflows ?? [];
   const [workflowId, setWorkflowId] = useState(workflows[0]?.id ?? null);
@@ -74,6 +82,19 @@ export function ActionPanel({
     setTab(next);
     if (next === 'data') setDataOpened(true);
     scroller.current?.scrollTo({ top: 0 });
+  };
+
+  const requirementsMissing = setup.requirements.items?.some(isMissing) ?? false;
+  const refused = useCallback(() => {
+    setConnectReason('The run didn’t start, and nothing was spent. Connect what’s marked, or set it to Run without it, then run it again.');
+    setConnectFocus((current) => ({ id: null, seq: (current?.seq ?? 0) + 1 }));
+    void setup.requirements.refresh();
+    if (setup.enabled) show('setup');
+  }, [setup.enabled, setup.requirements.refresh]);
+  const runFromConnect = (fromKeyboard: boolean) => {
+    setConnectReason(null);
+    show('run');
+    setRunRequest({ fromKeyboard });
   };
 
   const latest = runs?.[0] ?? null;
@@ -133,7 +154,7 @@ export function ActionPanel({
           {setup.enabled && (
             <TabsTrigger value="setup" className={trigger}>
               Setup
-              {pipeline.needsSetup && tab !== 'setup' && (
+              {(pipeline.needsSetup || requirementsMissing) && tab !== 'setup' && (
                 <>
                   <StatusDot tone="waiting" />
                   <span className="sr-only">(needs you)</span>
@@ -176,7 +197,7 @@ export function ActionPanel({
             {broken ? (
               <PipelineProblems pipeline={pipeline} onPipeline={onPipeline} />
             ) : pipeline.needsSetup ? (
-              <SetupGate setup={setup.setup} onShowSetup={() => show('setup')} />
+              <SetupGate setup={setup.setup} items={setup.requirements.items} onShowSetup={() => show('setup')} />
             ) : runs === null && !error ? (
               // Whether the inputs start open depends on the runs, so wait for them rather than flip the form.
               <div aria-hidden className="flex flex-col gap-3">
@@ -206,6 +227,9 @@ export function ActionPanel({
                 activeRun={active}
                 estimates={estimates}
                 onStarted={started}
+                runRequest={runRequest}
+                onRunHandled={() => setRunRequest(null)}
+                onRequirementsMissing={setup.enabled ? refused : undefined}
               />
             )}
 
@@ -289,6 +313,7 @@ export function ActionPanel({
               started(run, fromKeyboard);
               show('run');
             }}
+            onRequirementsMissing={setup.enabled ? refused : undefined}
           />
         </TabsContent>
 
@@ -310,7 +335,7 @@ export function ActionPanel({
 
         {setup.enabled && (
           <TabsContent value="setup" className="outline-none">
-            <SetupTab pipeline={pipeline} state={setup} />
+            <SetupTab pipeline={pipeline} state={setup} onRun={runFromConnect} focus={connectFocus} reason={connectReason} />
           </TabsContent>
         )}
 

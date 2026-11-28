@@ -1,7 +1,7 @@
-import { DEFAULT_WORKFLOW, type PipelineDetail, type RunInfo, type StepEstimate, type WorkflowInfo } from '@dashagent/types';
+import { DEFAULT_WORKFLOW, RpcError, type PipelineDetail, type RunInfo, type StepEstimate, type WorkflowInfo } from '@dashagent/types';
 import { ChevronRight, Play } from 'lucide-react';
 import { ScheduleForm, type ScheduleDraft } from '@/schedules/schedule-form';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button, formatCount, Kbd, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, useInstant } from '@dashagent/ui';
 import { Notice } from '@dashagent/ui';
 import { LoadingButton } from '@dashagent/ui';
@@ -35,6 +35,9 @@ export function RunForm({
   estimates,
   onStarted,
   onShow,
+  runRequest = null,
+  onRunHandled,
+  onRequirementsMissing,
 }: {
   pipeline: PipelineDetail;
   /** The chosen workflow, or null for a pipeline without workflows. */
@@ -49,6 +52,11 @@ export function RunForm({
   onStarted: (run: RunInfo, fromKeyboard: boolean) => void;
   /** Brings the Run tab forward, for R pressed on another tab. */
   onShow: () => void;
+  /** A run asked for from Connect: started here, through the inputs, then reported handled. */
+  runRequest?: { fromKeyboard: boolean } | null;
+  onRunHandled?: () => void;
+  /** The orchestrator refused the run because something it needs isn't connected: the panel opens Connect. */
+  onRequirementsMissing?: () => void;
 }) {
   const [starting, setStarting] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
@@ -101,11 +109,22 @@ export function RunForm({
       onExpanded(false);
       onStarted(run, fromKeyboard);
     } catch (cause) {
-      setError(errorMessage(cause));
+      // Nothing started and nothing was spent: Connect opens at the first missing row instead of an error here.
+      if (cause instanceof RpcError && cause.code === 'requirements_missing' && onRequirementsMissing) onRequirementsMissing();
+      else setError(errorMessage(cause));
     } finally {
       setStarting(false);
     }
   };
+
+  // A request starts one run, even when React runs the effect twice (StrictMode in development).
+  const handled = useRef<object | null>(null);
+  useEffect(() => {
+    if (!runRequest || handled.current === runRequest) return;
+    handled.current = runRequest;
+    onRunHandled?.();
+    void start(runRequest.fromKeyboard);
+  }, [runRequest]);
 
   useHotkey(
     'r',

@@ -1,11 +1,11 @@
-import type { ImportReview, InputField, KeyInfo, KeyUse, ReviewFile, ReviewScript } from '@dashagent/types';
-import { Check, ChevronRight, FileText } from 'lucide-react';
+import type { ImportReview, InputField, KeyInfo, KeyUse, ReviewFile, ReviewMcpNeed, ReviewOutsideFile, ReviewScript } from '@dashagent/types';
+import { ArrowRight, Check, ChevronRight, FileText, Link2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Badge, cn, formatBytes, formatCount, StatusDot } from '@dashagent/ui';
+import { Badge, cn, formatBytes, formatCount, StatusDot, Switch } from '@dashagent/ui';
 import { allNames, pipelineNames, usesOf } from '@/environment/key-uses';
 import { call } from '@/lib/data';
 import { formatPrice, gateKindLabel } from '@/pipelines/describe';
-import { fieldTypeLabel, scriptKindLabel } from './describe';
+import { addByHand, fieldTypeLabel, scriptKindLabel } from './describe';
 
 /**
  * The review's sections, each shown only when it has something to say. Rows, not cards: a quiet list per section,
@@ -364,15 +364,35 @@ export function PaidSection({ review }: { review: ImportReview }) {
   );
 }
 
-export function McpSection({ servers }: { servers: ImportReview['mcpServers'] }) {
+/**
+ * The pipeline's own servers (its `.mcp.json`). One that no MCP need covers has its keep switch here; one a need covers
+ * is kept or left out from that need's row, so each server has one switch on the page.
+ */
+export function McpSection({
+  servers,
+  needs = [],
+  leftOut,
+  onKeep,
+}: {
+  servers: ImportReview['mcpServers'];
+  needs?: ReviewMcpNeed[];
+  leftOut: Set<string>;
+  onKeep: (name: string, keep: boolean) => void;
+}) {
+  const covered = new Set(needs.filter((need) => need.metBy === 'bundled').map((need) => need.name));
   return (
-    <Section id="mcp" title="MCP servers" count={servers.length} hint="Tools its agents can call. A server that runs on this computer starts when a step uses it.">
-      <Rows label="MCP servers">
+    <Section id="mcp" title="Its own MCP servers" count={servers.length} hint="Servers in the pipeline’s own .mcp.json. A server that runs on this computer starts when a step uses it.">
+      <Rows label="Its own MCP servers">
         {servers.map((server) => (
           <Row key={server.name}>
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-              <Mono>{server.name}</Mono>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <Mono className={cn('transition-opacity duration-180 ease-out', leftOut.has(server.name) && 'opacity-60')}>{server.name}</Mono>
               <span className="text-caption text-fg-tertiary">{server.type === 'http' ? 'Remote' : 'Local program'}</span>
+              {covered.has(server.name) ? (
+                leftOut.has(server.name) && <Badge className="ml-auto">Left out</Badge>
+              ) : (
+                <Keep className="ml-auto" label={`Keep the server ${server.name}`} on={!leftOut.has(server.name)} onChange={(keep) => onKeep(server.name, keep)} />
+              )}
             </div>
             {server.type === 'http' ? (
               <p className="mt-1 text-caption text-fg-secondary [overflow-wrap:anywhere]">
@@ -548,38 +568,280 @@ function FileGroup({ label, files, onOpen }: { label: string; files: ReviewFile[
   );
 }
 
-export function LeftOutSection({ review }: { review: ImportReview }) {
-  const [all, setAll] = useState(false);
-  // Removed secrets first: each is a file that is in the pipeline, changed.
-  const rows = [
-    ...review.secretsRemoved.map((secret, index) => ({
-      key: `secret-${secret.path}-${index}`,
-      path: secret.path,
-      reason: (
-        <>
-          A secret was replaced by the reference <span className="font-mono text-fg">{'${'}{secret.name}{'}'}</span>
-        </>
-      ),
-    })),
-    ...review.skipped.map((file, index) => ({ key: `skip-${file.path}-${index}`, path: file.path, reason: file.reason })),
-  ];
-  const shown = all || !folds(rows.length) ? rows : rows.slice(0, FILES_SHOWN);
+/**
+ * Everything that didn't come into the pipeline, grouped by why: secrets replaced by a reference, then each reason the
+ * importer gave (ignored by .gitignore, the safety filter, replaced by the pipeline's own file, agent config that's
+ * regenerated), and outside files switched off above.
+ */
+export function LeftOutSection({ review, switchedOff = [] }: { review: ImportReview; switchedOff?: ReviewOutsideFile[] }) {
+  const byReason = new Map<string, string[]>();
+  for (const file of review.skipped) byReason.set(file.reason, [...(byReason.get(file.reason) ?? []), file.path]);
+  if (switchedOff.length > 0) byReason.set('From outside the folder, switched off above', switchedOff.map((file) => file.from));
+  const count = review.secretsRemoved.length + review.skipped.length + switchedOff.length;
   return (
-    <Section id="left-out" title="Left out" count={rows.length} hint="Kept out of the pipeline on the way in, so no secret is copied.">
+    <Section id="left-out" title="Left out" count={count} hint="What didn’t come into the pipeline, and why. Secrets are never copied.">
       <Rows label="Left out">
-        {shown.map((row) => (
-          <Row key={row.key}>
-            <Mono>{row.path}</Mono>
-            <p className="mt-0.5 text-caption text-fg-secondary [overflow-wrap:anywhere]">{row.reason}</p>
+        {review.secretsRemoved.length > 0 && (
+          <Row>
+            <p className="text-body text-fg">
+              A secret replaced by a reference <span className="text-caption text-fg-tertiary tabular-nums">{formatCount(review.secretsRemoved.length)}</span>
+            </p>
+            <p className="mt-0.5 text-caption text-fg-secondary">The file is in the pipeline; the value isn’t. Steps get the key from your keychain instead.</p>
+            <SecretList secrets={review.secretsRemoved} />
+          </Row>
+        )}
+        {[...byReason.entries()].map(([reason, paths]) => (
+          <Row key={reason}>
+            <p className="text-body text-fg [overflow-wrap:anywhere]">
+              {reason} <span className="text-caption text-fg-tertiary tabular-nums">{formatCount(paths.length)}</span>
+            </p>
+            <PathList paths={paths} />
           </Row>
         ))}
       </Rows>
-      {folds(rows.length) && (
+    </Section>
+  );
+}
+
+function SecretList({ secrets }: { secrets: ImportReview['secretsRemoved'] }) {
+  const [all, setAll] = useState(false);
+  const shown = all || !folds(secrets.length) ? secrets : secrets.slice(0, FILES_SHOWN);
+  return (
+    <>
+      <ul className="mt-1 flex flex-col gap-0.5">
+        {shown.map((secret, index) => (
+          <li key={`${secret.path}-${index}`} className="text-caption text-fg-secondary [overflow-wrap:anywhere]">
+            <span className="font-mono text-mono text-fg">{secret.path}</span> now reads <span className="font-mono text-fg">{`\${${secret.name}}`}</span>
+          </li>
+        ))}
+      </ul>
+      {folds(secrets.length) && (
+        <button type="button" onClick={() => setAll(!all)} className="mt-1 text-caption text-fg-secondary underline underline-offset-2 hover:text-fg">
+          {all ? 'Show fewer' : `Show all ${formatCount(secrets.length)}`}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** A switch with its state in words beside it, so the row reads without looking at the thumb. */
+function Keep({ label, on, onChange, className }: { label: string; on: boolean; onChange: (on: boolean) => void; className?: string }) {
+  return (
+    <span className={cn('flex shrink-0 items-center gap-2', className)}>
+      <span aria-hidden className="text-caption text-fg-tertiary">
+        {on ? 'Included' : 'Left out'}
+      </span>
+      <Switch aria-label={label} checked={on} onCheckedChange={onChange} />
+    </span>
+  );
+}
+
+const outsideKinds: Record<ReviewOutsideFile['kind'], string> = {
+  file: 'File',
+  skill: 'Skill folder',
+  package: 'Package file',
+};
+
+/**
+ * Files the steps use from outside the imported folder (decision 2): each lands at `to`, and the instructions point
+ * there. Each has a switch, on by default; Accept sends the ones still on. A file that builds paths from its own
+ * location carries a note with the waiting dot, as risky rows do.
+ */
+export function OutsideSection({
+  files,
+  included,
+  onInclude,
+}: {
+  files: ReviewOutsideFile[];
+  included: Set<string>;
+  onInclude: (to: string, include: boolean) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all || !folds(files.length) ? files : files.slice(0, FILES_SHOWN);
+  const bytes = files.filter((file) => included.has(file.to)).reduce((sum, file) => sum + file.bytes, 0);
+  return (
+    <Section
+      id="outside"
+      title="From outside the folder"
+      count={files.length}
+      hint={`The steps use these, and they sit above the folder you picked. Each is copied in at the path shown, and the instructions are changed to use it: ${formatBytes(bytes)} in all.`}
+    >
+      <Rows label="From outside the folder">
+        {shown.map((file) => {
+          const on = included.has(file.to);
+          return (
+            <Row key={file.to}>
+              <div className="flex min-w-0 items-start gap-4">
+                <div className={cn('min-w-0 flex-1 transition-opacity duration-180 ease-out', !on && 'opacity-60')}>
+                  {/* The arrow stays with where the file lands, so a long path never leaves it alone on a line. */}
+                  <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                    <Mono className="text-fg-secondary">{file.from}</Mono>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      <ArrowRight className="mr-1.5 inline size-3.5 -translate-y-px text-fg-tertiary" strokeWidth={1.75} aria-label="lands at" />
+                      <Mono>{file.to}</Mono>
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-caption text-fg-tertiary tabular-nums">
+                    {outsideKinds[file.kind]} · {formatBytes(file.bytes)}
+                  </p>
+                </div>
+                <Keep label={`Include ${file.to}`} on={on} onChange={(next) => onInclude(file.to, next)} />
+              </div>
+              {file.referencedIn.length > 0 ? (
+                <p className="mt-1 text-caption text-fg-secondary [overflow-wrap:anywhere]" title={file.referencedIn.length > 3 ? file.referencedIn.join('\n') : undefined}>
+                  Used by <span className="font-mono">{file.referencedIn.slice(0, 3).join(', ')}</span>
+                  {file.referencedIn.length > 3 && ` and ${formatCount(file.referencedIn.length - 3)} more`}
+                </p>
+              ) : (
+                file.kind === 'package' && <p className="mt-1 text-caption text-fg-secondary">Comes with the script beside it, so its imports resolve.</p>
+              )}
+              {file.note && <Attention>{file.note}</Attention>}
+              {!on && <p className="appear mt-1 text-caption text-fg-secondary">Left out. If a step needs it, Connect offers Include from source.</p>}
+            </Row>
+          );
+        })}
+      </Rows>
+      {folds(files.length) && (
         <button type="button" onClick={() => setAll(!all)} className="mt-2 text-caption text-fg-secondary underline underline-offset-2 hover:text-fg">
-          {all ? 'Show fewer' : `Show all ${formatCount(rows.length)}`}
+          {all ? 'Show fewer' : `Show all ${formatCount(files.length)}`}
         </button>
       )}
     </Section>
+  );
+}
+
+/**
+ * The MCP servers the steps use, and how each will be met: the pipeline's own server, one already in Dashagent, an
+ * entry in the project above the folder (added to Dashagent on accept, names and slots only), or connected after it's
+ * added. Never a value. A need met by the pipeline's own server has its keep switch here.
+ */
+export function McpNeedsSection({
+  needs,
+  servers,
+  leftOut,
+  onKeep,
+}: {
+  needs: ReviewMcpNeed[];
+  servers: ImportReview['mcpServers'];
+  leftOut: Set<string>;
+  onKeep: (name: string, keep: boolean) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all || !folds(needs.length) ? needs : needs.slice(0, FILES_SHOWN);
+  return (
+    <Section
+      id="mcp-needs"
+      title="MCP servers it uses"
+      count={needs.length}
+      hint="Found in its steps. Once it’s added, Connect links, signs in to or adds each one before the first run. No values are shown here."
+    >
+      <Rows label="MCP servers it uses">
+        {shown.map((need) => (
+          <Row key={need.name}>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+              <span dir="auto" className="min-w-0 text-body font-medium text-fg [overflow-wrap:anywhere]">
+                {need.title ?? need.name}
+              </span>
+              {need.title && need.title.toLowerCase() !== need.name.toLowerCase() && <Mono className="text-caption text-fg-tertiary">{need.name}</Mono>}
+              <span className="ml-auto flex shrink-0 items-baseline gap-2">
+                {!need.declared && <Badge>Found, not declared</Badge>}
+                <span className="text-caption text-fg-tertiary">{need.required ? 'Required' : 'Optional'}</span>
+              </span>
+            </div>
+            {need.why && (
+              <p dir="auto" className="mt-0.5 text-caption text-fg-secondary [overflow-wrap:anywhere]">
+                {need.why}
+              </p>
+            )}
+            {need.tools.length > 0 && (
+              <p className="mt-0.5 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
+                Calls <span className="font-mono">{need.tools.join(', ')}</span>
+              </p>
+            )}
+            <MetBy need={need} server={servers.find((server) => server.name === need.name) ?? null} leftOut={leftOut.has(need.name)} onKeep={(keep) => onKeep(need.name, keep)} />
+          </Row>
+        ))}
+      </Rows>
+      {folds(needs.length) && (
+        <button type="button" onClick={() => setAll(!all)} className="mt-2 text-caption text-fg-secondary underline underline-offset-2 hover:text-fg">
+          {all ? 'Show fewer' : `Show all ${formatCount(needs.length)}`}
+        </button>
+      )}
+    </Section>
+  );
+}
+
+function MetBy({
+  need,
+  server,
+  leftOut,
+  onKeep,
+}: {
+  need: ReviewMcpNeed;
+  server: ImportReview['mcpServers'][number] | null;
+  leftOut: boolean;
+  onKeep: (keep: boolean) => void;
+}) {
+  if (need.metBy === 'bundled') {
+    return (
+      <div className="mt-2 flex min-w-0 items-start justify-between gap-4">
+        {leftOut ? (
+          <p className="min-w-0 text-caption text-fg-secondary [overflow-wrap:anywhere]">
+            Left out. {need.required ? 'You’ll connect another server for it in Connect before it can run.' : 'Its steps go without these tools.'}
+          </p>
+        ) : (
+          <p className="flex min-w-0 items-start gap-1.5 text-caption text-fg-secondary [overflow-wrap:anywhere]">
+            <Check className="mt-px size-3.5 shrink-0 text-status-running" strokeWidth={2} aria-hidden />
+            <span className="min-w-0">
+              Met by its own server <span className="font-mono text-fg">{need.name}</span>
+              {server && (server.type === 'http' ? ', remote' : ', a program on this computer')}
+            </span>
+          </p>
+        )}
+        <Keep label={`Keep the server ${need.name}`} on={!leftOut} onChange={onKeep} />
+      </div>
+    );
+  }
+  if (need.metBy === 'shared') {
+    return (
+      <p className="mt-2 flex min-w-0 items-start gap-1.5 text-caption text-fg-secondary [overflow-wrap:anywhere]">
+        <Link2 className="mt-px size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
+        <span className="min-w-0">Dashagent already has a server named {need.name}. You link it in one click once this is added.</span>
+      </p>
+    );
+  }
+  const entry = need.sourceEntry;
+  if (need.metBy === 'source' && entry) {
+    return (
+      <div className="mt-2 min-w-0">
+        <p className="text-caption text-fg-secondary [overflow-wrap:anywhere]">
+          In the project’s <span className="font-mono text-fg">{entry.file}</span>. Added to Dashagent when you add this, as{' '}
+          {entry.type === 'http' ? 'a remote server:' : 'a program on this computer:'}
+        </p>
+        {entry.type === 'http' ? <p className="mt-1 font-mono text-mono text-fg [overflow-wrap:anywhere]">{entry.target}</p> : <Command text={entry.target} />}
+        {entry.slots.length > 0 && (
+          <p className="mt-1 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
+            Needs <span className="font-mono">{entry.slots.join(', ')}</span>. Their values stay in the project until you import them in Connect.
+          </p>
+        )}
+      </div>
+    );
+  }
+  if (entry && addByHand(need)) {
+    return (
+      <div className="mt-2 min-w-0">
+        <Attention>{entry.reason ? `${entry.reason}, so it isn’t added for you` : 'Add by hand: the project’s entry carries a key in its URL or arguments, so it isn’t added for you'}</Attention>
+        <p className="mt-1 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
+          In <span className="font-mono">{entry.file}</span>, key hidden: <span className="font-mono text-fg-secondary">{entry.target}</span>. Add it on the Environment
+          page, or pick the MCP Registry’s version in Connect.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <p className="mt-2 text-caption text-fg-secondary">
+      Not connected yet. In Connect you sign in, paste a key or pick it from the MCP Registry{need.required ? ', before the first run' : ''}.
+    </p>
   );
 }
 

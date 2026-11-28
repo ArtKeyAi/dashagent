@@ -1,8 +1,8 @@
 import type { McpServer, McpTestResult } from '@dashagent/types';
-import { ChevronRight, KeyRound, Plus, Server, Trash2, TriangleAlert } from 'lucide-react';
+import { Check, ChevronRight, KeyRound, LogIn, Plus, Server, Trash2, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, cn, EmptyState, Kbd, LoadingButton, Notice, plural, Skeleton, Spinner, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
-import { call, errorMessage } from '@/lib/data';
+import { call, errorMessage, listen } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
 import { describeTransport, missingKey } from './bindings';
 import { ManualServerDialog } from './manual-server-dialog';
@@ -11,7 +11,10 @@ import { SectionHeader, ShortcutHint } from './section-header';
 
 type TestState = { state: 'testing' } | { state: 'done'; result: McpTestResult } | { state: 'error'; message: string };
 
-/** MCP servers every pipeline can use: the list, Test (start once, list tools) and Remove; add from the registry or by hand. */
+/**
+ * MCP servers every pipeline can use: the list, Test (start once, list tools) and Remove; add from the registry or by
+ * hand. A server you sign in to shows its sign-in with Sign in or Sign out, and each server says which pipelines use it.
+ */
 export function McpSection({ onAddKey }: { onAddKey: (name: string) => void }) {
   const [servers, setServers] = useState<McpServer[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -24,6 +27,14 @@ export function McpSection({ onAddKey }: { onAddKey: (name: string) => void }) {
     call('mcp.list', {}).then(setServers, (cause: unknown) => setLoadError(errorMessage(cause)));
   }, []);
   useEffect(load, [load]);
+  // A sign-in finished, a server was added from Connect or the chat: the list follows.
+  useEffect(
+    () =>
+      listen((event) => {
+        if (event.name === 'mcp.changed') setServers(event.payload);
+      }),
+    [],
+  );
 
   // The dialogs have no Trigger, so remember what opened them and give focus back to it on close.
   const opener = useRef<HTMLElement | null>(null);
@@ -177,11 +188,51 @@ function ServerRow({
   onAddKey: (name: string) => void;
 }) {
   const [showTools, setShowTools] = useState(false);
+  const [signIn, setSignIn] = useState<'starting' | 'waiting' | 'cancelling' | 'out' | null>(null);
+  const [signInError, setSignInError] = useState<string | null>(null);
   const summary = describeTransport(server.transport);
+  const oauth = server.auth === 'oauth';
+  const uses = server.usedBy ?? [];
+
+  // The browser answers through `mcp.changed`: once it says signed in (or out), the row stops waiting.
+  useEffect(() => {
+    setSignIn((current) => (current === 'waiting' && server.signedIn ? null : current === 'out' && !server.signedIn ? null : current));
+  }, [server.signedIn]);
+
+  const startSignIn = async () => {
+    setSignIn('starting');
+    setSignInError(null);
+    try {
+      await call('mcp.signIn', { id: server.id });
+      setSignIn('waiting');
+    } catch (cause) {
+      setSignIn(null);
+      setSignInError(errorMessage(cause));
+    }
+  };
+  const cancelSignIn = async () => {
+    setSignIn('cancelling');
+    try {
+      await call('mcp.signInCancel', { id: server.id });
+    } finally {
+      setSignIn(null);
+    }
+  };
+  const signOut = async () => {
+    setSignIn('out');
+    setSignInError(null);
+    try {
+      await call('mcp.signOut', { id: server.id });
+    } catch (cause) {
+      setSignIn(null);
+      setSignInError(errorMessage(cause));
+    }
+  };
   const failure =
     test?.state === 'error' ? test.message : test?.state === 'done' && !test.result.ok ? (test.result.error ?? 'The test failed.') : null;
   const tools = test?.state === 'done' && test.result.ok ? test.result.tools : null;
   const keyToAdd = missingKey(failure);
+  const needsSignIn = test?.state === 'done' && test.result.needsSignIn === true;
 
   return (
     <li className="col-span-3 grid grid-cols-subgrid border-b border-border py-3">
@@ -199,6 +250,28 @@ function ServerRow({
         <p className="truncate font-mono text-caption text-fg-tertiary" title={summary}>
           {summary}
         </p>
+        {oauth && (
+          <p className="mt-0.5 flex items-center gap-1.5 text-caption text-fg-secondary">
+            {signIn === 'waiting' || signIn === 'starting' ? (
+              <>
+                <Spinner className="text-fg-tertiary" />
+                Waiting for your browser sign-in
+              </>
+            ) : server.signedIn ? (
+              <>
+                <Check className="size-3.5 text-status-running" strokeWidth={2} aria-hidden />
+                Signed in
+              </>
+            ) : (
+              'Not signed in'
+            )}
+          </p>
+        )}
+        {uses.length > 0 && (
+          <p className="mt-0.5 truncate text-caption text-fg-tertiary" title={uses.map((use) => `${use.name}: ${use.needs.join(', ')}`).join('\n')}>
+            Used by {usedByNames(uses, 2, server.name)}
+          </p>
+        )}
       </div>
 
       <div className="min-w-0 self-center">
@@ -239,21 +312,49 @@ function ServerRow({
       </div>
 
       <div className="flex items-center justify-end gap-1 self-center">
+        {oauth &&
+          (signIn === 'waiting' || signIn === 'cancelling' ? (
+            <LoadingButton size="sm" variant="ghost" loading={signIn === 'cancelling'} onClick={() => void cancelSignIn()}>
+              Cancel
+            </LoadingButton>
+          ) : server.signedIn ? (
+            <LoadingButton size="sm" variant="ghost" loading={signIn === 'out'} onClick={() => void signOut()}>
+              Sign out
+            </LoadingButton>
+          ) : (
+            <LoadingButton size="sm" loading={signIn === 'starting'} onClick={() => void startSignIn()}>
+              <LogIn strokeWidth={1.75} aria-hidden />
+              Sign in
+            </LoadingButton>
+          ))}
         <LoadingButton size="sm" loading={test?.state === 'testing'} onClick={onTest}>
           {test ? 'Test again' : 'Test'}
         </LoadingButton>
         <RemoveServer server={server} onRemoved={onRemoved} />
       </div>
 
+      {signInError && (
+        <div className="col-span-3 mt-2">
+          <Notice tone="failed">Couldn’t sign in: {signInError}</Notice>
+        </div>
+      )}
       {failure && (
         <div className="col-span-3 mt-2">
           <Notice
             action={
-              keyToAdd && (
+              // A server already marked for sign-in has Sign in on its row; one the test just found out about gets it here.
+              needsSignIn && !oauth && signIn !== 'waiting' ? (
+                <LoadingButton size="sm" className="-my-1" loading={signIn === 'starting'} onClick={() => void startSignIn()}>
+                  <LogIn strokeWidth={1.75} aria-hidden />
+                  Sign in
+                </LoadingButton>
+              ) : (
+                keyToAdd && (
                 <Button size="sm" className="-my-1" onClick={() => onAddKey(keyToAdd)}>
                   <KeyRound strokeWidth={1.75} aria-hidden />
                   Add {keyToAdd.length > 24 ? 'the key' : keyToAdd}
                 </Button>
+                )
               )
             }
           >
@@ -328,8 +429,10 @@ function RemoveServer({ server, onRemoved }: { server: McpServer; onRemoved: () 
       </Tooltip>
       <AlertDialogContent instant={instant.instant} onEscapeKeyDown={() => instant.setInstant(true)}>
         <AlertDialogTitle>Remove {server.title ?? server.name}?</AlertDialogTitle>
-        <AlertDialogDescription>
-          Pipelines stop getting its tools. Keys it used stay under Keys. You can add it again at any time.
+        <AlertDialogDescription className="[overflow-wrap:anywhere]">
+          {(server.usedBy ?? []).length > 0
+            ? `${usedByNames(server.usedBy ?? [], 3)} ${(server.usedBy ?? []).length === 1 ? 'uses' : 'use'} it, and won’t run until another server is connected in its place. Keys it used stay under Keys${server.auth === 'oauth' ? ', and its sign-in is forgotten' : ''}.`
+            : `Pipelines stop getting its tools. Keys it used stay under Keys${server.auth === 'oauth' ? ', and its sign-in is forgotten' : ''}. You can add it again at any time.`}
         </AlertDialogDescription>
         {error && (
           <Notice tone="failed" className="mt-3">
@@ -357,4 +460,14 @@ function RemoveServer({ server, onRemoved }: { server: McpServer; onRemoved: () 
       </AlertDialogContent>
     </AlertDialog>
   );
+}
+
+/**
+ * "Blog studio", "Blog studio (search) and SEO studio", "Blog studio, SEO studio and 3 more". A need named
+ * differently from the server shows in brackets, so it's clear what the server stands in for.
+ */
+function usedByNames(uses: NonNullable<McpServer['usedBy']>, shown = 2, server?: string): string {
+  const names = uses.map((use) => (server && use.needs.some((need) => need !== server) ? `${use.name} (${use.needs.join(', ')})` : use.name));
+  if (names.length <= shown + 1) return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
+  return `${names.slice(0, shown).join(', ')} and ${names.length - shown} more`;
 }

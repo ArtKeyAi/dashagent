@@ -27,6 +27,7 @@ export function RegistryDialog({
   existing,
   onAdded,
   onManual,
+  initialQuery = '',
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -36,6 +37,8 @@ export function RegistryDialog({
   existing: McpServer[];
   onAdded: (server: McpServer) => void;
   onManual: () => void;
+  /** The search it opens with: Connect searches by the MCP need's name. */
+  initialQuery?: string;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -44,7 +47,7 @@ export function RegistryDialog({
           event.preventDefault();
           returnFocus();
         }}>
-        <RegistryBody existing={existing} onAdded={onAdded} onManual={onManual} onClose={() => onOpenChange(false)} />
+        <RegistryBody existing={existing} onAdded={onAdded} onManual={onManual} onClose={() => onOpenChange(false)} initialQuery={initialQuery} />
       </DialogContent>
     </Dialog>
   );
@@ -55,16 +58,18 @@ function RegistryBody({
   onAdded,
   onManual,
   onClose,
+  initialQuery,
 }: {
   existing: McpServer[];
   onAdded: (server: McpServer) => void;
   onManual: () => void;
   onClose: () => void;
+  initialQuery: string;
 }) {
   const [chosen, setChosen] = useState<RegistryEntry | null>(null);
   const [keys, setKeys] = useState<KeyInfo[]>([]);
   // The search survives going back from a server, so the user lands where they were.
-  const search = useRegistrySearch();
+  const search = useRegistrySearch(initialQuery);
 
   useEffect(() => {
     call('keys.list', {}).then(setKeys, () => {});
@@ -124,8 +129,8 @@ function RegistryBody({
 type SearchState = ReturnType<typeof useRegistrySearch>;
 
 /** A debounced search: nothing under three characters, and a late answer never replaces a newer one. */
-function useRegistrySearch() {
-  const [query, setQuery] = useState('');
+function useRegistrySearch(initialQuery: string) {
+  const [query, setQuery] = useState(initialQuery);
   const [entries, setEntries] = useState<RegistryEntry[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
