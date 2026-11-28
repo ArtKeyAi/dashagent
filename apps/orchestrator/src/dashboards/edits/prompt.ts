@@ -93,7 +93,30 @@ const RULES = [
   '- Then call `edit_submit` with a one-sentence summary of what you changed. When it answers that the edit is accepted, reply DONE.',
 ].join('\n');
 
-export function editPrompt({ kind, request, facts, oldValues }: { kind: EditKind; request: string | null; facts: EditFacts; oldValues?: InputValues }): string {
+/**
+ * M6c: where the rows of one workflow start another (AUTHORING.md, "Connected workflows"). Create and a described
+ * change both follow it.
+ */
+const CONNECT =
+  'inside this pipeline, where the rows one workflow fills can fill another workflow\'s required inputs, give each row that verb ("Write blog" on each keyword) with `WorkflowButton` and its `collection` and `record`, mapping a field named differently with `inputs={{ keyword: row.fields.term }}`. When a step produces a list another workflow could take (related keywords from research), give it a collection: declare it in pipeline.yaml, tell the step\'s agent to write it (its agents/<name>.md), and put the action on its rows.';
+
+/**
+ * What an edit job's agent is told. `context` is the user's app-wide and pipeline context (`contextSections`, M6c),
+ * read from the pipeline's own folder: the agent works on a copy.
+ */
+export function editPrompt({
+  kind,
+  request,
+  facts,
+  oldValues,
+  context = [],
+}: {
+  kind: EditKind;
+  request: string | null;
+  facts: EditFacts;
+  oldValues?: InputValues;
+  context?: readonly string[];
+}): string {
   const intro = `You are editing the Dashagent pipeline "${facts.name}", which is in ./pipeline. First read AUTHORING.md in this folder: it explains how dashboards are written, the SDK and the kit.`;
   let job: string;
   if (kind === 'create') {
@@ -101,15 +124,19 @@ export function editPrompt({ kind, request, facts, oldValues }: { kind: EditKind
       '## Your job: create the pipeline\'s dashboard',
       '',
       '1. Name the field. From the name, description, skills and collections below, decide in a few words what product this is for the people who use it ("an SEO tool", "a contract-review tool"). Build the dashboard that product would have: a real SaaS app for its field, with the agents underneath (AUTHORING.md, "Real SaaS, invisible agents").',
-      "2. Use the field's own pages and verbs. The template in pipeline/dashboard/ is a plain shell generated from the pipeline at run time (a page per collection, the documents, settings): a starting point, not something to keep. In App.tsx, list the pages people in this field work in (topics, posts, backlinks and rankings; contracts, a playbook and redlines), with icons and the product's name in the header, and name each action with the field's verb (\"Write post\", \"Review contract\"). Tables, documents, charts, previews and detail sheets carry the pages; follow AUTHORING.md's patterns and worked examples. Runs, subagents and message threads are plumbing: leave them out, or put them where they help in a secondary place (the sidebar's secondary group, a row's status, a sheet). Keep it simple and calm.",
+      "2. Use the field's own pages and verbs. The template in pipeline/dashboard/ is a plain shell generated from the pipeline at run time (a home, a page per collection, the documents, settings): a starting point, not something to keep. In App.tsx, list the pages people in this field work in (topics, posts, backlinks and rankings; contracts, a playbook and redlines), with icons and the product's name in the header, and name each action with the field's verb (\"Write post\", \"Review contract\"). Tables, documents, charts, previews and detail sheets carry the pages; follow AUTHORING.md's patterns and worked examples. Runs, subagents and message threads are plumbing: leave them out, or put them where they help in a secondary place (the sidebar's secondary group, a row's status, a sheet). Keep it simple and calm.",
+      '3. Open on the field\'s home (AUTHORING.md, "The home"), named for it ("Studio", "Today", "Desk", "Home"): 3 to 5 figures that matter in the field, with real numbers from its collections and runs (published posts, in progress, cost per post, waiting for you), then its main workflows as quick actions, with at most one primary. Not a generic overview of runs.',
+      facts.hasManifest ? `4. Connect the workflows (AUTHORING.md, "Connected workflows"): ${CONNECT}` : null,
       facts.hasManifest
-        ? "3. If the field needs tracked data the pipeline doesn't declare yet (contracts with a status, for example), add it under collections: in pipeline.yaml (AUTHORING.md, Record collections), and give a workflow or a task a way to fill it. pipeline.yaml must still load."
-        : "3. This pipeline has no pipeline.yaml, so it can't declare collections: keep any data the field needs in plain data files under data/ (AUTHORING.md, Record collections).",
+        ? "5. If the field needs tracked data the pipeline doesn't declare yet (contracts with a status, for example), add it under collections: in pipeline.yaml (AUTHORING.md, Record collections), and give a workflow or a task a way to fill it. pipeline.yaml must still load."
+        : "4. This pipeline has no pipeline.yaml, so it can't declare collections: keep any data the field needs in plain data files under data/ (AUTHORING.md, Record collections).",
       facts.hasManifest
-        ? '4. Propose the pipeline\'s parameters: the few taste settings the user will want to change between runs (for example tone, length or audience). Send them with edit_submit as `parameters`, in pipeline.yaml\'s format: each one has a type (text, longText, number, toggle or choice, with options for a choice), a title, a description and a default. None may reuse a setup field id. Send none if nothing fits.'
-        : '4. This pipeline has no pipeline.yaml, so it has no parameters: send none with edit_submit.',
-      '5. Write pipeline/preferences.md below its front matter: "Your preferences" in a few plain sentences, stating each parameter\'s default as a preference every step follows. The app writes the front matter, rules.md and the line in AGENTS.md itself.',
-    ].join('\n');
+        ? '6. Propose the pipeline\'s parameters: the few taste settings the user will want to change between runs (for example tone, length or audience). Send them with edit_submit as `parameters`, in pipeline.yaml\'s format: each one has a type (text, longText, number, toggle or choice, with options for a choice), a title, a description and a default. None may reuse a setup field id. Send none if nothing fits.'
+        : '5. This pipeline has no pipeline.yaml, so it has no parameters: send none with edit_submit.',
+      `${facts.hasManifest ? 7 : 6}. Write pipeline/preferences.md below its front matter: "Your preferences" in a few plain sentences, stating each parameter's default as a preference every step follows. The app writes the front matter, rules.md and the line in AGENTS.md itself.`,
+    ]
+      .filter((line): line is string => line !== null)
+      .join('\n');
   } else if (kind === 'dashboard') {
     job = [
       '## Your job: the change the user asked for',
@@ -117,7 +144,13 @@ export function editPrompt({ kind, request, facts, oldValues }: { kind: EditKind
       `The user asked: "${request ?? ''}"`,
       '',
       'Make that change in pipeline/. You may change anything there that it needs: the dashboard, scripts, steps or instructions. Keep the rest as it is.',
-    ].join('\n');
+      '',
+      'Where the change touches the dashboard, follow AUTHORING.md:',
+      '- If the dashboard opens on a home (AUTHORING.md, "The home"), keep its figures and quick actions current: a new workflow gets its button there, and new data its figure if it matters in the field.',
+      facts.hasManifest ? `- When the change adds or changes a workflow or a collection, connect them (AUTHORING.md, "Connected workflows"): ${CONNECT}` : null,
+    ]
+      .filter((line): line is string => line !== null)
+      .join('\n');
   } else {
     const changed = Object.keys({ ...oldValues, ...facts.values }).filter((id) => oldValues?.[id] !== facts.values[id]);
     job = [
@@ -129,5 +162,5 @@ export function editPrompt({ kind, request, facts, oldValues }: { kind: EditKind
       'The new values are already in the front matter of pipeline/preferences.md; leave the front matter as it is. Update every file that needs it so the next run follows the new values: the body of preferences.md, and AGENTS.md, agents/*.md, skills, pipeline.yaml or scripts if they depend on these values. The parameters and their defaults in pipeline.yaml stay as they are: a default is what a new user starts with, not the saved value. Change nothing else.',
     ].join('\n');
   }
-  return [intro, job, factsSection(facts), RULES].join('\n\n');
+  return [intro, job, factsSection(facts), ...context, RULES].join('\n\n');
 }

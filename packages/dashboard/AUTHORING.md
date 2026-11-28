@@ -11,8 +11,13 @@ Advice, not a rule: nothing checks it, and a dashboard may break it when the fie
 
 - **Name the field first.** From the pipeline's name, description, skills and collections, say in a few words what
   product this is ("an SEO tool", "a contract-review tool"), then build the dashboard that product would have.
-- **Pages are the field's own.** The sidebar lists what people in the field work in: Topics, Posts, Backlinks,
-  Rankings; Contracts, Playbook, Redlines. Not Overview, Outputs, Runs or History.
+- **A home first, then the field's own pages.** The first page is the field's home, named for it ("Studio",
+  "Today", "Desk", "Home"): the 3 to 5 figures that matter in the field and its main verbs as quick actions (The
+  home, below). Then the sidebar lists what people in the field work in: Topics, Posts, Backlinks, Rankings;
+  Contracts, Playbook, Redlines. No generic Overview, Outputs, Runs or History: the home is the field's desk, not a
+  list of runs.
+- **Work flows from row to row.** When the rows one workflow fills can start another, each row carries that verb:
+  Write blog on each keyword, Review on each contract (Connected workflows, below).
 - **Actions are the field's verbs.** "Write post", "Find pages", "Pitch", "Review contract", "Send for signature";
   not "Run", "Start workflow" or a workflow's id.
 - **Tables, documents, charts, previews and detail sheets carry the page.** A row opens in a `Sheet`; a document reads
@@ -46,17 +51,21 @@ scripts/             # scripts the dashboard runs (runScript, or a workflow's sc
   time from `usePipeline()`. Workflow ids and collection names may be written in a page (they're the pipeline's own
   names, from `pipeline.yaml`): the kit's blocks show a notice, not a crash, when one is missing.
 - **The template** (what Create starts from, and what a Create that fails falls back to) is a plain shell laid out at
-  run time by `dashboard/model.ts`: a page per collection with its workflows, a Documents page when steps declare
-  outputs, and Settings at the foot; with no collections, one page titled after the pipeline with its actions, its
-  documents and its latest work. It's a starting point, not something to keep: replace its pages with the field's.
+  run time by `dashboard/model.ts`: a Home with the pipeline's figures (rows per collection, what waits, what the work
+  cost this month) and every workflow as a quick action; a page per collection with its workflows (a workflow is a
+  row's action when the row's fields fill every required input, or it takes the row's key); a Documents page when
+  steps declare outputs; and Settings at the foot. With no collections, one page titled after the pipeline with its
+  figures, actions, documents and latest work. It's a starting point, not something to keep: replace its pages with
+  the field's.
 
 ## The page pattern
 
 ```tsx
-// App.tsx (SEO studio's): the field's pages with icons, the product's name on top, the agents' side at the foot.
-import { ActivityIcon, LightbulbIcon, LinkIcon, NewspaperIcon, Pages, StatusDot, TrendingUpIcon, useApprovals, usePipeline } from '@dashagent/dashboard';
+// App.tsx (SEO studio's): the home, the field's pages with icons, the product's name on top, the agents' side at the foot.
+import { ActivityIcon, HomeIcon, LightbulbIcon, LinkIcon, NewspaperIcon, Pages, StatusDot, TrendingUpIcon, useApprovals, usePipeline } from '@dashagent/dashboard';
 import { Activity } from './pages/Activity';
 import { Backlinks } from './pages/Backlinks';
+import { Home } from './pages/Home';
 import { Posts } from './pages/Posts';
 import { Rankings } from './pages/Rankings';
 import { Topics } from './pages/Topics';
@@ -71,6 +80,7 @@ export default function App() {
       layout="sidebar"
       header={{ title: name }}
       pages={[
+        { id: 'home', title: 'Home', icon: <HomeIcon />, content: <Home /> },
         { id: 'topics', title: 'Topics', icon: <LightbulbIcon />, content: <Topics /> },
         { id: 'posts', title: 'Posts', icon: <NewspaperIcon />, content: <Posts />, badge: publish ? <StatusDot tone="waiting" /> : undefined },
         { id: 'backlinks', title: 'Backlinks', icon: <LinkIcon />, content: <Backlinks /> },
@@ -89,6 +99,85 @@ export default function App() {
   `usePages().go(id)` shows another page. Pages never change the frame's address.
 - Each page is one `<Page title description actions>`: at most one primary action, in `actions`. Group content in
   `<Section title>`; `card` draws a bordered panel (cards never nest: no card inside a card).
+
+## The home: figures and quick actions
+
+Advice, not a rule: nothing checks it. The first page is where someone in the field starts their day.
+
+- **3 to 5 figures that matter in the field,** in one `Metrics` row of `Metric`s (four read best), with real numbers
+  from the collections and the runs: published posts, posts in progress, cost per post, waiting for you; contracts to
+  review, high risk, cost per review. Not runs, steps or tokens for their own sake.
+  - A count without reading every row: `useCollection('posts', { where: { status: 'published' }, limit: 1 }).total`.
+  - A cost from `useRuns({ limit: 200 })`: `run.usage.costUsd` of one workflow's finished runs (`run.workflow`,
+    `run.status === 'completed'`). It's null when the agent doesn't report it: show `–`, never `$0`.
+  - What waits: `useApprovals().data`, with a `StatusDot tone="waiting"` beside a count above zero.
+  - Each `Metric` gets a `hint` that says what the number covers ("Of 12 posts", "Across 6 posts written").
+- **Then the quick actions:** the field's main workflows as `WorkflowButton`s named with its verbs, in a row
+  (`<div className="flex flex-wrap items-start gap-2">`), at most one `variant="primary"`. A job no workflow does (find
+  topics) can be a `TaskButton`.
+- **Then, if it helps, what's next:** a short list with its row action, such as the topic ideas to write
+  (`RecordTable where={{ status: 'idea' }} pageSize={5}`).
+- Leave out run tables, step lists and "Recent runs": they're the agents' side (an Activity page, if anything).
+
+## Connected workflows
+
+Inside one pipeline, one workflow's results start the next with a click: Find keywords fills a keywords collection,
+and each keyword has Write blog.
+
+- **When the rows one workflow fills can fill another workflow's required inputs,** each row gets that action:
+  `WorkflowButton workflow collection record`. The row's fields fill the inputs with the same ids, the run is linked to
+  the row (its history shows it), and the button asks only for what the row doesn't give.
+- **A field named differently** fills an input through `inputs`, which wins over the row's own:
+  `inputs={{ keyword: row.fields.term }}`. An empty field fills nothing, so the button asks for it.
+- **When a step produces a list another workflow could take** (related keywords from research, clauses to negotiate,
+  leads from a search), give the list a collection, so each item is a row with its action:
+  1. declare the collection in `pipeline.yaml`, with a `status` that says where each row stands;
+  2. tell the step's agent to write it, in its `agents/<name>.md`: "Add each keyword you find to the `keywords`
+     collection with `records_upsert`: `term`, `volume`, `status` new" (a script writes it through
+     `DASHAGENT_RECORDS_OUT`), and the next workflow's agent to set the row's status when it's done;
+  3. wire the row's action, and hide it once the row is done.
+
+```yaml
+collections:
+  keywords:
+    title: Keywords
+    key: term
+    fields:
+      term: { type: text, title: Keyword, required: true }
+      volume: { type: number, title: Searches a month }
+      status: { type: choice, title: Status, options: [new, written], default: new }
+workflows:
+  find-keywords:
+    title: Find keywords
+    description: Researches keywords for a topic and adds each one to the keywords collection.
+    inputs:
+      topic: { type: text, title: Topic, required: true }
+    steps:
+      - agent: researcher
+  write-blog:
+    title: Write blog
+    description: Writes a blog post for one keyword and sets its row's status to written.
+    inputs:
+      keyword: { type: text, title: Keyword, required: true }
+    steps:
+      - agent: writer
+```
+
+```tsx
+<RecordTable
+  collection="keywords"
+  fields={['term', 'volume', 'status']}
+  rowActions={(row) =>
+    row.fields.status === 'written' ? null : (
+      // The collection calls it `term`; the workflow's input is `keyword`.
+      <WorkflowButton workflow="write-blog" collection="keywords" record={row} inputs={{ keyword: row.fields.term }} size="sm">
+        Write blog
+      </WorkflowButton>
+    )
+  }
+  empty="No keywords yet. Find keywords adds the ones worth writing about."
+/>
+```
 
 ## Data hooks
 
@@ -180,8 +269,9 @@ const [error, setError] = useState<string | null>(null);
   strikes removals and underlines additions in one text; `split` shows Before and After side by side. Unchanged
   stretches fold. Grey, never red and green; it draws its own border.
 - `WorkflowButton workflow collection? record? inputs?`: runs one workflow, labelled with your verb. With a row
-  (`collection` and `record`), the row's fields fill the inputs whose ids match and the run is linked to the row. It
-  starts at once when every required input has a value, else asks for the rest. `size="sm"` in table rows.
+  (`collection` and `record`), the row's fields fill the inputs whose ids match and the run is linked to the row;
+  `inputs` fixes values and maps a field named differently (`inputs={{ keyword: row.fields.term }}`). It starts at once
+  when every required input has a value, else asks for the rest. `size="sm"` in table rows.
 - `TaskButton title prompt agents? maxTurns? tier?`, `ScriptButton path args?`: start a task or script and show its
   status beside the button.
 - `GateCard run gate stepTitle`: one waiting gate as a decision card (what it does, its declared price and expected
@@ -201,7 +291,7 @@ const [error, setError] = useState<string | null>(null);
 checkboxes, Start task), `MessageThread runId` (a task's messages).
 
 **Layout:** `Page`, `Section`, `Stack direction? gap?`, `Grid columns={1|2|3|4|'main-aside'|'aside-main'}`,
-`Metrics` with `Metric label value hint? trend?`, `Table`, `Markdown basePath?`, `ErrorBoundary`.
+`Metrics` with `Metric label value hint? trend?` (up to five on a row), `Table`, `Markdown basePath?`, `ErrorBoundary`.
 - `Sheet open onOpenChange title description? actions? size?`: a details panel that slides over the page from the
   right, for a row, a document or a keyword's chart. `md` is 480px, `lg` 720px. Escape, its X or a click beside it
   closes it. Keep what it shows in its own state, so it doesn't empty while it slides out (the Rankings example).
@@ -258,10 +348,75 @@ Columns sort by clicking their header (`sortable: false` to stop it); `value` se
 
 SEO studio (`packages/pipeline/examples/seo`) has the collections `topics`, `posts`, `backlinks` and `rankings`, and
 the workflows `write-post` (inputs `slug`, `title`), `outreach` (`url`), `find-pages`, `track-rankings` (`day`),
-`check-views` and `grow`. Its dashboard is Topics, Posts, Backlinks, Rankings and Performance, with Activity (a new
-task, the runs) at the sidebar's foot.
+`check-views` and `grow`. Its dashboard opens on Home, then Topics, Posts, Backlinks, Rankings and Performance, with
+Activity (a new task, the runs) at the sidebar's foot.
 
-A list page: the field's rows, searched and filtered, a verb on each row, a details sheet.
+The home: four figures from the collections and the runs, the studio's verbs, and the topic ideas to write next.
+
+```tsx
+// pages/Home.tsx
+import { formatCount, formatUsd, Metric, Metrics, Page, plural, RecordTable, Section, StatusDot, TaskButton, useApprovals, useCollection, useRuns, WorkflowButton } from '@dashagent/dashboard';
+
+const count = (total: number | undefined) => (total === undefined ? '–' : formatCount(total));
+
+export function Home() {
+  const posts = useCollection('posts', { limit: 1 }).total;
+  const published = useCollection('posts', { where: { status: 'published' }, limit: 1 }).total;
+  const waiting = useApprovals().data?.length ?? 0;
+  // Cost per post: what the finished Write post runs cost, on average.
+  const costs = (useRuns({ limit: 200 }).data ?? [])
+    .filter((run) => run.workflow === 'write-post' && run.status === 'completed')
+    .flatMap((run) => (run.usage.costUsd === null ? [] : [run.usage.costUsd]));
+  return (
+    <Page title="Home" description="Where the blog stands, and what to write next.">
+      <Metrics>
+        <Metric label="Published posts" value={count(published)} hint={posts ? `Of ${plural(posts, 'post', 'posts')}` : 'No posts yet'} />
+        <Metric label="In progress" value={count(posts === undefined || published === undefined ? undefined : posts - published)} hint="Not published yet" />
+        <Metric
+          label="Cost per post"
+          value={costs.length > 0 ? formatUsd(costs.reduce((sum, cost) => sum + cost, 0) / costs.length) : '–'}
+          hint={costs.length > 0 ? `Across ${plural(costs.length, 'post', 'posts')} written` : 'Once a post is written'}
+        />
+        <Metric
+          label="Waiting for you"
+          value={<span className="inline-flex items-center gap-2">{formatCount(waiting)}{waiting > 0 && <StatusDot tone="waiting" />}</span>}
+          hint={waiting > 0 ? 'Posts to publish, pitches to send' : 'Nothing to decide'}
+        />
+      </Metrics>
+      <Section title="Quick actions">
+        <div className="flex flex-wrap items-start gap-2">
+          <TaskButton title="Find new topics" prompt="Find three new topics about cafés that aren't in the topics collection yet, and add them with status idea." agents={['topic-finder']} tier="fast" variant="primary">
+            Find topics
+          </TaskButton>
+          <WorkflowButton workflow="find-pages">Find pages</WorkflowButton>
+          <WorkflowButton workflow="track-rankings">Check rankings</WorkflowButton>
+          <WorkflowButton workflow="check-views">Check views</WorkflowButton>
+          <WorkflowButton workflow="grow">Grow traffic</WorkflowButton>
+        </div>
+      </Section>
+      <Section title="Next to write" description="Topic ideas, newest first.">
+        <RecordTable
+          collection="topics"
+          where={{ status: 'idea' }}
+          fields={['title', 'keyword', 'volume']}
+          pageSize={5}
+          details="sheet"
+          rowActions={(row) => (
+            <WorkflowButton workflow="write-post" collection="topics" record={row} size="sm">
+              Write post
+            </WorkflowButton>
+          )}
+          empty="No topic ideas yet. Find topics adds a few to start with."
+        />
+      </Section>
+    </Page>
+  );
+}
+```
+
+A list page, with the connected step: the field's rows, searched and filtered, a details sheet, and a verb on each row.
+The topic finder fills `topics`, and each topic's Write post starts `write-post` with the topic's `slug` and `title`,
+which are that workflow's inputs.
 
 ```tsx
 // pages/Topics.tsx
@@ -372,8 +527,8 @@ the figures (views, published posts, live backlinks, average rank), a views char
 ## Worked example: a contract-review tool
 
 A skills-only plugin (here, a legal one: skills such as `review-contract` and `triage-nda`, and one agent, `legal`)
-tracks nothing until Create gives it the data its field needs. Create adds a collection and a workflow to
-`pipeline.yaml`:
+tracks nothing until Create gives it the data its field needs. Create adds a collection to `pipeline.yaml`, with a
+workflow that fills it and one that each of its rows starts:
 
 ```yaml
 collections:
@@ -387,6 +542,11 @@ collections:
       status: { type: choice, title: Status, options: [received, in review, redlined, signed, declined], default: received }
       risk: { type: choice, title: Risk, options: [low, medium, high] }
 workflows:
+  triage:
+    title: Triage contracts
+    description: Adds each new file in contracts/ to the contracts collection, with its counterparty, type and status received.
+    steps:
+      - agent: legal
   review-contract:
     title: Review contract
     description: Reviews a contract against the playbook, writes redlines/<name>.md and sets the contract's status and risk.
@@ -396,9 +556,51 @@ workflows:
       - agent: legal
 ```
 
-Then Contracts, Playbook and Redlines are its pages:
+Then a desk (its home), Contracts, Playbook and Redlines are its pages. Triage fills `contracts`, and each received
+contract has Review: the row's `file` fills `review-contract`'s input, the connected step.
 
 ```tsx
+// pages/Home.tsx: the desk: what came in, what's risky, what a review costs and what waits; then the verbs.
+import { formatCount, formatUsd, Metric, Metrics, Page, plural, Section, StatusDot, useApprovals, useCollection, useRuns, WorkflowButton } from '@dashagent/dashboard';
+
+const count = (total: number | undefined) => (total === undefined ? '–' : formatCount(total));
+
+export function Home() {
+  const received = useCollection('contracts', { where: { status: 'received' }, limit: 1 }).total;
+  const inReview = useCollection('contracts', { where: { status: 'in review' }, limit: 1 }).total;
+  const highRisk = useCollection('contracts', { where: { risk: 'high' }, limit: 1 }).total;
+  const waiting = useApprovals().data?.length ?? 0;
+  const costs = (useRuns({ limit: 200 }).data ?? [])
+    .filter((run) => run.workflow === 'review-contract' && run.status === 'completed')
+    .flatMap((run) => (run.usage.costUsd === null ? [] : [run.usage.costUsd]));
+  return (
+    <Page title="Desk" description="What came in, what's risky, and what waits for you.">
+      <Metrics>
+        <Metric label="To review" value={count(received)} hint={inReview ? `${formatCount(inReview)} in review now` : 'Received, not reviewed yet'} />
+        <Metric label="High risk" value={count(highRisk)} hint="Against the playbook" />
+        <Metric
+          label="Cost per review"
+          value={costs.length > 0 ? formatUsd(costs.reduce((sum, cost) => sum + cost, 0) / costs.length) : '–'}
+          hint={costs.length > 0 ? `Across ${plural(costs.length, 'review', 'reviews')}` : 'Once a contract is reviewed'}
+        />
+        <Metric
+          label="Waiting for you"
+          value={<span className="inline-flex items-center gap-2">{formatCount(waiting)}{waiting > 0 && <StatusDot tone="waiting" />}</span>}
+          hint={waiting > 0 ? 'Approvals and questions' : 'Nothing to decide'}
+        />
+      </Metrics>
+      <Section title="Quick actions">
+        <div className="flex flex-wrap items-start gap-2">
+          <WorkflowButton workflow="triage" variant="primary">
+            Triage contracts
+          </WorkflowButton>
+          <WorkflowButton workflow="review-contract">Review contract</WorkflowButton>
+        </div>
+      </Section>
+    </Page>
+  );
+}
+
 // pages/Contracts.tsx
 import { Documents, Page, RecordTable, Section, WorkflowButton } from '@dashagent/dashboard';
 
@@ -535,7 +737,8 @@ A pipeline is a library (subagents in `agents/`, scripts, collections) with save
   argument is the run's input). A **free** workflow has `instructions` and the `agents` it may use, and an orchestrator
   agent runs it.
 - Run one with `WorkflowButton` (or `startRun({ workflow, inputs })`), named with the field's verb. From a data row,
-  pass the row: its fields fill the inputs with the same ids, and the row's history shows the run.
+  pass the row: its fields fill the inputs with the same ids, and the row's history shows the run (Connected
+  workflows, above).
 - An **ad-hoc task** (`NewTask`, `TaskButton agents`, `runTask({ agents })`) is an instruction plus the subagents it may
   use, from any workflow. The orchestrator hands them work by message (`MessageThread` shows the messages) and stops at
   the turn limit. Without subagents, the agent works alone.
@@ -713,12 +916,17 @@ The frame has no origin of its own and a strict content policy:
 The template fits every pipeline and is nobody's product. What makes a dashboard this pipeline's own is **pages for
 its field**, built from its collections, workflows, outputs and skills:
 
+- **A home** first: the field's 3 to 5 figures and its main verbs as quick actions (The home, above).
 - **A collection** the field tracks: its own page, named for it, with a `RecordTable` (search, the filters that
   matter, a details sheet), `render` cells that carry state (a `StatusDot` for `live` or `lost`), the verb made for a
   row on each row, and a chart where a number moves.
 - **Documents** the steps write (posts, contracts, reports, redlines): a page or section with `Documents`, and `render`
   for the field's own preview (a `TextDiff` for a redline).
 - **A workflow** people start often: a button with the field's verb where its data is (a row action, a page action).
+- **A workflow a row can start** (the row's fields fill its required inputs, or `inputs` maps them): that verb on each
+  row, so one workflow's results start the next (Connected workflows, above).
+- **A list a step produces** that another workflow could take: a collection for it, the step's agent told to fill it,
+  and the row's action.
 - **Data the field needs but the pipeline lacks:** a collection in `pipeline.yaml` and a way to fill it.
 - **The agents' side**, if anything needs it: an Activity page in the `secondary` group with `NewTask` and `History`.
 
@@ -726,6 +934,8 @@ its field**, built from its collections, workflows, outputs and skills:
 
 - The pages are the field's own (its collections, documents and verbs), not the template's shell or generic workflow
   tabs.
+- The first page is the field's home: a few real figures, and its main verbs with at most one primary.
+- Where one workflow's rows can start another, each row has that verb.
 - Every page handles loading, error and empty, with real wording.
 - Nothing names a step id, a step title or an input id; nothing assumes a fixed number of steps, and lists of steps
   skip the ones turned off (`step.enabled === false`).

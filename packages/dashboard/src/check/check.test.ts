@@ -275,7 +275,8 @@ describe('paths', () => {
     for (const path of ['../x', 'a/../../x', '/etc/passwd', 'C:/x', 'c:x', 'a//b', 'a/', './a', 'a\u0000b', 'a:stream', 'NUL', 'con.txt', 'data/aux.json', '.GIT/config', 'x/.git/HEAD', 'a. /b', 'a./b']) {
       expect(pathProblem(path, 'read'), path).not.toBeNull();
     }
-    for (const path of ['claude.md', 'OpenCode.jsonc', '.Claude/settings.json', '.codex', '.agents/skills/x/SKILL.md', '.opencode/agent/a.md']) {
+    // M6c: the app's own folder (the context) is read-only to dashboards, and edit jobs never copy or change it.
+    for (const path of ['claude.md', 'OpenCode.jsonc', '.Claude/settings.json', '.codex', '.agents/skills/x/SKILL.md', '.opencode/agent/a.md', '.dashagent/context/notes.md', '.DashAgent']) {
       expect(pathProblem(path, 'write'), path).not.toBeNull();
       expect(pathProblem(path, 'read'), path).toBeNull();
     }

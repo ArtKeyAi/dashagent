@@ -7,6 +7,13 @@
 /** Files the app generates for each agent (M4). Dashboards may read them but never write them. */
 export const GENERATED_PATHS = ['CLAUDE.md', 'opencode.jsonc', '.claude/', '.codex/', '.opencode/', '.agents/'] as const;
 
+/**
+ * The app's own folder (M6c: the pipeline's and its steps' context). Only you change it, in the app or the chat behind a
+ * confirm card, so dashboards may read it but never write it, and edit jobs (Create, Describe a change, suggestions)
+ * neither copy nor change it: they get the context in their prompt.
+ */
+export const APP_OWNED_PATHS = ['.dashagent/'] as const;
+
 /** File names Windows reserves, with or without an extension. */
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 /** Characters Windows refuses in names, and control characters. `:` would also reach a drive or a file's streams. */
@@ -28,13 +35,14 @@ export function pathProblem(path: string, use: PathUse): string | null {
     if (RESERVED.test(part)) return `${shown}: Windows reserves the name "${part}".`;
     if (part.toLowerCase() === '.git') return `${shown}: .git folders are off limits.`;
   }
-  if (use === 'write' && isGenerated(path)) return `${shown}: the app generates this file for the agents; dashboards can't change it.`;
+  if (use === 'write' && isUnder(path, GENERATED_PATHS)) return `${shown}: the app generates this file for the agents; dashboards can't change it.`;
+  if (use === 'write' && isUnder(path, APP_OWNED_PATHS)) return `${shown}: this is the app's own folder (the context); only you change it, in the app or the chat.`;
   return null;
 }
 
-function isGenerated(path: string): boolean {
+function isUnder(path: string, list: readonly string[]): boolean {
   const lower = path.toLowerCase();
-  return GENERATED_PATHS.some((generated) => {
+  return list.some((generated) => {
     const name = generated.toLowerCase();
     return name.endsWith('/') ? lower === name.slice(0, -1) || lower.startsWith(name) : lower === name;
   });

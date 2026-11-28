@@ -13,6 +13,7 @@ import { defaultSettings, type SettingsStore } from '../../settings';
 import { authoring, templateFiles } from '@dashagent/dashboard/assets';
 import { safetyFile } from '../../pipelines/safety';
 import { APP_CLOSED, jobFile, POINTER_LINE } from './index';
+import { editPrompt, type EditFacts } from './prompt';
 import { editPolicy, progressLine } from './session';
 import { findTypeChecker } from './typecheck';
 
@@ -370,13 +371,13 @@ it("tells a Create on the SEO example its workflows, collections and policies", 
 it("accepts a Create that declares its field's collections, with AUTHORING.md's contract-review example as written", async () => {
   // The guide's example, so its YAML loads and its pages build and type-check as every Create reads them.
   const section = authoring.slice(authoring.indexOf('## Worked example: a contract-review tool'));
-  const yaml = /```yaml\n([\s\S]*?)```/.exec(section)![1]!.replace('agent: legal', 'agent: draft');
+  const yaml = /```yaml\n([\s\S]*?)```/.exec(section)![1]!.replaceAll('agent: legal', 'agent: draft');
   const tsx = /```tsx\n([\s\S]*?)```/.exec(section)![1]!;
   const pages = tsx
     .split(/^\/\/ pages\//m)
     .filter(Boolean)
     .map((chunk) => [chunk.slice(0, chunk.indexOf('.tsx')), chunk.slice(chunk.indexOf('\n') + 1)] as const);
-  expect(pages.map(([name]) => name)).toEqual(['Contracts', 'Playbook', 'Redlines']);
+  expect(pages.map(([name]) => name)).toEqual(['Home', 'Contracts', 'Playbook', 'Redlines']);
   const app = [
     "import { Pages } from '@dashagent/dashboard';",
     ...pages.map(([name]) => `import { ${name} } from './pages/${name}';`),
@@ -402,7 +403,7 @@ it("accepts a Create that declares its field's collections, with AUTHORING.md's 
   const created = await call<PipelineDetail>('pipelines.get', { pipelineId: pipeline.id });
   expect(created.problems).toEqual([]);
   expect(created.declares.collections?.map((collection) => collection.name)).toEqual(['contracts']);
-  expect(created.workflows?.map((workflow) => workflow.id)).toContain('review-contract');
+  expect(created.workflows?.map((workflow) => workflow.id)).toEqual(expect.arrayContaining(['triage', 'review-contract']));
   expect(created.declares.parameters.map((field) => field.id)).toEqual(['tone']);
   await service.closeAll();
 }, 60_000);
@@ -610,4 +611,34 @@ it('shows the agent’s tool calls as short plain lines, with paths from the sta
   }
   expect(line('execute', 'other', 'await dashagent.dashboard_check()')).toBeNull();
   rmSync(root, { recursive: true, force: true });
+});
+
+it('tells the builder about the home, connected workflows and the user’s context (M6c)', () => {
+  const facts: EditFacts = {
+    name: 'Blog',
+    description: null,
+    steps: [],
+    inputs: [],
+    setup: [],
+    parameters: [],
+    values: {},
+    scripts: [],
+    data: [],
+    hasManifest: true,
+    workflows: [],
+    subagents: [],
+    collections: [],
+    namedScripts: [],
+    policies: [],
+    domains: [],
+  };
+  const context = ['## Your context\n\nThe blog is about cafés in Lisbon.'];
+  const create = editPrompt({ kind: 'create', request: null, facts, context });
+  expect(create).toContain("3. Open on the field's home");
+  expect(create).toContain('inputs={{ keyword: row.fields.term }}');
+  expect(create).toContain('## Your context\n\nThe blog is about cafés in Lisbon.\n\n## Rules');
+  const change = editPrompt({ kind: 'dashboard', request: 'Add a Find keywords workflow, and Write blog on each keyword', facts, context });
+  expect(change).toContain('connect them (AUTHORING.md, "Connected workflows")');
+  expect(change).toContain('The blog is about cafés in Lisbon.');
+  expect(editPrompt({ kind: 'create', request: null, facts: { ...facts, hasManifest: false } })).not.toContain('Connected workflows');
 });

@@ -1,6 +1,7 @@
 import {
   BriefcaseIcon,
   DocumentIcon,
+  HomeIcon,
   Notice,
   Page,
   Pages,
@@ -14,6 +15,7 @@ import {
 import { collectionIcon, collectionPageId, plan } from './model';
 import { CollectionPage } from './pages/Collection';
 import { DocumentsPage } from './pages/Documents';
+import { HomePage } from './pages/Home';
 import { SettingsPage } from './pages/Settings';
 import { WorkPage } from './pages/Work';
 
@@ -29,9 +31,10 @@ function Loading() {
 
 /**
  * The dashboard's entry: the product's pages, laid out from the pipeline at run time (`./model.ts`), so it fits any
- * pipeline. A page per record collection, named after it, with its workflows; the documents the steps write; and the
- * settings at the sidebar's foot. A pipeline with no collections opens on its own work, titled after it. Replace any
- * of it with pages of this pipeline's own: add a file under `pages/` and an entry here.
+ * pipeline. A home with its figures and quick actions; a page per record collection, named after it, with its
+ * workflows; the documents the steps write; and the settings at the sidebar's foot. A pipeline with no collections
+ * opens on its own work, titled after it. Replace any of it with pages of this pipeline's own: add a file under
+ * `pages/` and an entry here.
  */
 export default function App() {
   const pipeline = usePipeline();
@@ -56,16 +59,10 @@ export default function App() {
     layout.collections.length === 0
       ? [{ id: 'work', title: info.name, icon: <BriefcaseIcon />, content: <WorkPage pipeline={info} plan={layout} />, badge }]
       : [
-          ...layout.collections.map((item, index) => {
+          { id: 'home', title: 'Home', icon: <HomeIcon />, content: <HomePage pipeline={info} plan={layout} />, badge },
+          ...layout.collections.map((item) => {
             const Icon = collectionIcon(item.collection);
-            return {
-              id: collectionPageId(item.collection),
-              title: item.collection.title,
-              icon: <Icon />,
-              // Workflows that belong to no collection go on the first page.
-              content: <CollectionPage plan={item} more={index === 0 ? layout.general : []} first={index === 0} />,
-              badge: index === 0 ? badge : undefined,
-            };
+            return { id: collectionPageId(item.collection), title: item.collection.title, icon: <Icon />, content: <CollectionPage plan={item} /> };
           }),
           { id: 'documents', title: 'Documents', icon: <DocumentIcon />, content: <DocumentsPage globs={layout.documents} />, hidden: layout.documents.length === 0 },
         ];

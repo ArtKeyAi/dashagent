@@ -317,6 +317,14 @@ export function demoWorkflows(defaultWorkflow: WorkflowInfo): WorkflowInfo[] {
     },
     {
       ...base,
+      id: 'find-pages',
+      title: 'Find backlink pages',
+      description: 'The prospector adds up to two new backlink pages from the prospects list.',
+      kind: 'steps',
+      steps: [agentStep('prospector', 'Finds backlink pages')],
+    },
+    {
+      ...base,
       id: 'check-views',
       title: 'Check views',
       description: 'Reads each published post’s views from the blog’s stats and records them on the post.',

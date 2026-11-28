@@ -262,6 +262,8 @@ function demo(): Scenario {
     }),
     run({
       number: 11,
+      // M6c: the post runs are the SEO example's Write post, so its home's cost per post has figures.
+      workflow: 'write-post',
       status: 'completed',
       startedAt: NOW - 1 * day,
       endedAt: NOW - 1 * day + 169_000,
@@ -316,6 +318,7 @@ function demo(): Scenario {
     ...Array.from({ length: 6 }, (_, index) =>
       run({
         number: 6 - index,
+        workflow: 'write-post',
         status: index === 2 ? 'undone' : 'completed',
         startedAt: NOW - (6 + index * 1.6) * day,
         endedAt: NOW - (6 + index * 1.6) * day + 150_000 + index * 9_000,

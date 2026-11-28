@@ -16,6 +16,7 @@ import {
   TrendingUpIcon,
   UsersIcon,
   type CollectionInfo,
+  type InputField,
   type PipelineInfo,
   type WorkflowInfo,
 } from '@dashagent/dashboard';
@@ -32,7 +33,7 @@ const OUTCOMES = 'outcomes';
 
 export interface CollectionPlan {
   collection: CollectionInfo;
-  /** Workflows that take the collection's key as an input: a button on each row, filled from the row. */
+  /** Workflows a row can start (`rowStarts`): a button on each row, filled from the row. */
   rowActions: WorkflowInfo[];
   /** Workflows about the collection's data (by name): buttons at the top of its page. */
   actions: WorkflowInfo[];
@@ -86,13 +87,51 @@ export function documentGlobs(pipeline: PipelineInfo): string[] {
   return globs.filter((glob, index) => !globs.slice(0, index).some((outer) => outer.endsWith('/**') && glob.startsWith(outer.slice(0, -2))));
 }
 
+/** Whether a row's field can fill an input, as `inputsFromRecord` reads a row: the same id and a value that fits. */
+function fills(field: InputField, input: InputField): boolean {
+  if (field.id !== input.id) return false;
+  switch (input.type) {
+    case 'text':
+    case 'longText':
+      return field.type !== 'toggle';
+    case 'number':
+    case 'toggle':
+      return field.type === input.type;
+    case 'choice':
+      return field.type === 'choice' || field.type === 'text';
+  }
+}
+
+const takesKey = (workflow: WorkflowInfo, collection: CollectionInfo) => collection.key !== null && workflow.inputs.some((input) => input.id === collection.key);
+
+/**
+ * Whether a collection's row can start a workflow: the workflow takes the row's key, or the row's fields fill every
+ * one of its required inputs (a keyword row starts "Write blog", whose one required input is `keyword`). A workflow
+ * that needs nothing from a row isn't a row's action.
+ */
+export function rowStarts(workflow: WorkflowInfo, collection: CollectionInfo): boolean {
+  if (takesKey(workflow, collection)) return true;
+  const required = workflow.inputs.filter((input) => input.required);
+  return required.length > 0 && required.every((input) => collection.fields.some((field) => fills(field, input)));
+}
+
+/**
+ * The collections whose rows start a workflow. When several can, the ones whose key it takes win: Pitch takes a
+ * backlink's page, though a post has an address field of the same name.
+ */
+function rowCollections(workflow: WorkflowInfo, collections: CollectionInfo[]): CollectionInfo[] {
+  const starting = collections.filter((collection) => rowStarts(workflow, collection));
+  const keyed = starting.filter((collection) => takesKey(workflow, collection));
+  return keyed.length > 0 ? keyed : starting;
+}
+
 export function plan(pipeline: PipelineInfo): Plan {
   const collections = pipeline.collections.filter((collection) => collection.name !== OUTCOMES);
-  const plans: CollectionPlan[] = collections.map((collection) => ({
-    collection,
-    rowActions: collection.key ? pipeline.workflows.filter((workflow) => workflow.inputs.some((input) => input.id === collection.key)) : [],
-    actions: [],
-  }));
+  const plans: CollectionPlan[] = collections.map((collection) => ({ collection, rowActions: [], actions: [] }));
+  for (const workflow of pipeline.workflows) {
+    const starting = rowCollections(workflow, collections);
+    for (const item of plans) if (starting.includes(item.collection)) item.rowActions.push(workflow);
+  }
   const general: WorkflowInfo[] = [];
   for (const workflow of pipeline.workflows) {
     if (plans.some((item) => item.rowActions.includes(workflow))) continue;

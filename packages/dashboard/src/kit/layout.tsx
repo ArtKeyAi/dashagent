@@ -164,17 +164,20 @@ const metricColumns = {
   2: 'grid-cols-2',
   3: 'grid-cols-1 sm:grid-cols-3',
   4: 'grid-cols-2 lg:grid-cols-4',
+  5: 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5',
 } as const;
 
 /**
- * A row of figures in one panel, divided by hairlines (not a card per figure). Up to four per row; more wrap into
- * further rows of four.
+ * A row of figures in one panel, divided by hairlines (not a card per figure). Up to five on a wide row; more wrap
+ * into further rows of four. Each figure draws its own right and bottom hairline, and the panel clips the outer ones,
+ * so a row that isn't full ends in plain background.
  */
 export function Metrics({ children, className }: { children: ReactNode; className?: string }) {
-  const count = Math.min(4, Math.max(1, Children.toArray(children).length)) as keyof typeof metricColumns;
+  const shown = Children.toArray(children).length;
+  const count = (shown > 5 ? 4 : Math.max(1, shown)) as keyof typeof metricColumns;
   return (
-    <div className={cn('grid gap-px overflow-hidden rounded-md border border-border bg-border', metricColumns[count], className)}>
-      {children}
+    <div className={cn('overflow-hidden rounded-md border border-border bg-bg', className)}>
+      <div className={cn('-mr-px -mb-px grid *:border-r *:border-b *:border-border', metricColumns[count])}>{children}</div>
     </div>
   );
 }

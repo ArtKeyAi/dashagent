@@ -25,7 +25,7 @@ import {
 } from '@dashagent/dashboard';
 import { useState } from 'react';
 import { actionLabel, type Plan } from '../model';
-import { Actions, folderTitle, Waiting } from '../parts';
+import { Actions, Figures, folderTitle, Waiting } from '../parts';
 
 /** How many of the latest runs the list shows. */
 const RECENT = 20;
@@ -137,8 +137,8 @@ function RecentWork({ pipeline }: { pipeline: PipelineInfo }) {
 
 /**
  * The first page of a pipeline that tracks no collections (a skills-only plugin, a writer of documents): its work,
- * titled after the pipeline. Its workflows are the actions, what waits for you comes first, then the documents its
- * steps write and the latest work with what each wrote.
+ * titled after the pipeline. It opens on its figures (what waits, what the work costs), its workflows are the
+ * actions, what waits for you comes next, then the documents its steps write and the latest work with what each wrote.
  */
 export function WorkPage({ pipeline, plan }: { pipeline: PipelineInfo; plan: Plan }) {
   const [first, ...rest] = plan.general;
@@ -151,6 +151,7 @@ export function WorkPage({ pipeline, plan }: { pipeline: PipelineInfo; plan: Pla
       description={pipeline.description ? <span className="line-clamp-2">{pipeline.description}</span> : undefined}
       actions={<Actions workflows={listed.length > 0 ? (first ? [first] : []) : plan.general} />}
     >
+      <Figures collections={[]} />
       <Waiting />
       {!first && (
         <Section title="New task" description="Say what should be done. The agent works in this pipeline's folder, with its skills and rules.">

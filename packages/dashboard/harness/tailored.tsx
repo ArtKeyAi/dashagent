@@ -119,9 +119,9 @@ export function TailoredApp() {
   const pipeline = usePipeline().data;
   const waiting = (useApprovals().data?.length ?? 0) > 0;
   const layout = pipeline ? plan(pipeline) : null;
-  const collections: PageEntry[] = (layout?.collections ?? []).map((item, index) => {
+  const collections: PageEntry[] = (layout?.collections ?? []).map((item) => {
     const Icon = collectionIcon(item.collection);
-    return { id: collectionPageId(item.collection), title: item.collection.title, icon: <Icon />, content: <CollectionPage plan={item} more={index === 0 ? layout!.general : []} /> };
+    return { id: collectionPageId(item.collection), title: item.collection.title, icon: <Icon />, content: <CollectionPage plan={item} /> };
   });
   return (
     <Pages

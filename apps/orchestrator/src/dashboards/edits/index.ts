@@ -2,11 +2,14 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
+  APP_CONTEXT_DIR,
   checkInputs,
+  contextSections,
   LEARNED_RULES_FILE,
   loadPipeline,
   MANIFEST_FILE,
   PREFERENCES_FILE,
+  readPromptContext,
   RULES_FILE,
   safetyChanges,
   splitFrontMatter,
@@ -396,7 +399,14 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       label: `${detail.name} · ${job.kind === 'create' ? 'Create' : job.kind === 'dashboard' ? 'change' : 'parameters'}`,
       pipelineId: job.pipelineId,
       cwd: dir,
-      prompt: editPrompt({ kind: job.kind, request: job.request, facts: facts(detail, detail.folder, values), oldValues: saved }),
+      prompt: editPrompt({
+        kind: job.kind,
+        request: job.request,
+        facts: facts(detail, detail.folder, values),
+        oldValues: saved,
+        // M6c: the user's app-wide and pipeline context, from the pipeline's own folder (the agent works on a copy).
+        context: contextSections(readPromptContext({ appDir: join(dataDir, APP_CONTEXT_DIR), folder: detail.folder }), null),
+      }),
       check: () => checkJob(stage, true, types),
       async submit(submission: Submission) {
         const refused = job.kind === 'create' ? writeParameters(stage, submission.parameters ?? {}) : [];

@@ -1,4 +1,4 @@
-import type { InputValues, RecordRow, RunId, RunInfo } from '@dashagent/types';
+import type { InputValue, InputValues, RecordRow, RunId, RunInfo } from '@dashagent/types';
 import {
   Kbd,
   LoadingButton,
@@ -23,6 +23,10 @@ import { errorMessage, modKey } from './util';
 
 type RowProps = { collection?: undefined; record?: undefined } | { collection: string; record: RecordRow };
 
+/** The values that are there: a row's empty field fills nothing. */
+const present = (inputs: Readonly<Record<string, InputValue | null | undefined>> = {}): InputValues =>
+  Object.fromEntries(Object.entries(inputs).filter((entry): entry is [string, InputValue] => entry[1] !== null && entry[1] !== undefined));
+
 /**
  * Runs one of the pipeline's workflows (`usePipeline().data.workflows`). With a data row (`collection` and `record`),
  * the row's fields fill the inputs whose ids match, and the run is linked to the row, so its history shows the run.
@@ -42,8 +46,11 @@ export function WorkflowButton({
 }: {
   /** The workflow's id, such as `outreach`. */
   workflow: string;
-  /** Fixed input values. They win over the row's. */
-  inputs?: InputValues;
+  /**
+   * Fixed input values. They win over the row's, so a field named differently fills an input:
+   * `inputs={{ keyword: row.fields.term }}`. A missing or null value is left out.
+   */
+  inputs?: Readonly<Record<string, InputValue | null | undefined>>;
   /** The label. Defaults to the workflow's title. */
   children?: ReactNode;
   variant?: ButtonProps['variant'];
@@ -64,7 +71,7 @@ export function WorkflowButton({
 
   const info = pipeline?.workflows.find((item) => item.id === workflow);
   const fields = info?.inputs ?? [];
-  const given = { ...(record ? inputsFromRecord(fields, record.fields) : {}), ...inputs };
+  const given: InputValues = { ...(record ? inputsFromRecord(fields, record.fields) : {}), ...present(inputs) };
   const current = draft ?? draftOf(fields, given);
   const errors = validate(fields, current);
   const missing = Object.keys(errors).length > 0;

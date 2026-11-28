@@ -9,6 +9,8 @@ import { CODE_FILE } from '../build-check';
  * is accepted as it is, so the template still works.
  * M6b: the template lays its pages out at run time (a page per collection, Documents, Settings; or the pipeline's own
  * work), so its `App.tsx` lists only those fixed ids. A Create's own page has an id or a file the template doesn't.
+ * M6c: the template's Home (`home`, `pages/Home.tsx`) is one of them, so keeping it isn't tailoring; the field's own
+ * home (AUTHORING.md, "The home") comes with the field's pages.
  */
 
 const TEMPLATE_APP = templateFiles['App.tsx'] ?? '';
