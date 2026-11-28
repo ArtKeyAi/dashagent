@@ -34,7 +34,7 @@ import { DEFAULT_PAID, type RoutingSettings, type SettingsStore } from '../setti
 import { movedReason } from './labels';
 import { pinOf, pipelineEntry, readPins, savePin } from './pins';
 import { MOVABLE, RUN_KINDS, type Work } from './types';
-import { agentOf, declaredHint, roleOf, stepOf, stepWork, subagentWork } from './work';
+import { agentOf, declaredHint, roleOf, roleReason, stepOf, stepWork, subagentWork } from './work';
 
 export { DEFAULT_ROLE, MOVABLE, type Work, type WorkKind } from './types';
 
@@ -196,6 +196,9 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
       if (model) out = { ...out, model, modelLabel: labelOf(out.agentId, model) };
     }
     if (out.movedFrom) out = { ...out, reason: movedReason(nameOf(out.movedFrom), out.reason) };
+    // Why this kind of work (M6b): a step's reason said only which agent, never why it counted as writing.
+    const why = out.pinned ? null : roleReason(work, work.pipeline ?? null);
+    if (why) out = { ...out, reason: `${out.reason}; ${why}` };
     return out;
   }
 

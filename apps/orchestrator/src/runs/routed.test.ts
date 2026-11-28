@@ -34,6 +34,8 @@ function pipelineFolder(steps = STEPS): string {
     'agents/ui-builder.md': '---\nname: ui-builder\ndescription: Builds the dashboard components.\n---\nBuild it.\n',
     'agents/writer.md': '---\nname: writer\ndescription: Drafts a short post.\n---\nWrite it.\n',
     'agents/tagger.md': '---\nname: tagger\ndescription: Tags each page with its topic.\n---\nTag them.\n',
+    // A blog's setup step as the user's pipeline has it: bookkeeping that once ran on the strongest model as "writing".
+    'agents/setup.md': '---\nname: setup\ndescription: Makes the slug and post folder and writes request.json.\ntier: fast\n---\nMake the folder and request.json, then add the posts row.\n',
   };
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
@@ -79,7 +81,8 @@ function open(agents: FakeAgent[]) {
 }
 
 const routeOf = (run: RunInfo) => Object.fromEntries(run.steps.map((step) => [step.id, step.route]));
-const where = (route: RouteInfo | null | undefined) => route && { agentId: route.agentId, model: route.model, reason: route.reason };
+/** Where it ran and why that agent (the reason's first part; the kind of work's why follows a ";"). */
+const where = (route: RouteInfo | null | undefined) => route && { agentId: route.agentId, model: route.model, reason: route.reason.split('; ')[0] };
 const weekly = (usedPercent: number, resetsAt = Date.now() + 48 * HOUR) => ({
   windows: [{ id: 'seven_day', label: 'Weekly limit', usedPercent, resetsAt, kind: 'weekly' as const }],
   checkedAt: Date.now(),
@@ -96,15 +99,27 @@ describe('routing in runs (M6b)', () => {
     const done = await until(started.id, (run) => run.status === 'completed');
 
     expect(routeOf(done)).toEqual({
-      'ui-builder': { agentId: 'claude', model: 'sonnet', modelLabel: 'SONNET', role: 'code', reason: 'your default agent', movedFrom: null, pinned: false },
-      writer: { agentId: 'claude', model: 'opus', modelLabel: 'OPUS', role: 'writing', reason: 'your default agent', movedFrom: null, pinned: false },
-      tagger: { agentId: 'claude', model: 'haiku', modelLabel: 'HAIKU', role: 'extraction', reason: 'your default agent', movedFrom: null, pinned: false },
+      'ui-builder': { agentId: 'claude', model: 'sonnet', modelLabel: 'SONNET', role: 'code', reason: 'your default agent; UI code, from its name "ui"', movedFrom: null, pinned: false },
+      writer: { agentId: 'claude', model: 'opus', modelLabel: 'OPUS', role: 'writing', reason: 'your default agent; writing, from its name "writer"', movedFrom: null, pinned: false },
+      tagger: { agentId: 'claude', model: 'haiku', modelLabel: 'HAIKU', role: 'extraction', reason: 'your default agent; extraction, from its name "tagger"', movedFrom: null, pinned: false },
     });
     expect(seen.map(({ stepId, model: used }) => `${stepId}:${used}`)).toEqual(['ui-builder:sonnet', 'writer:opus', 'tagger:haiku']);
     expect(preview.map((item) => item.route)).toEqual(done.steps.map((step) => step.route));
     // The editor shows each step's role.
     const detail = await call<PipelineDetail>('pipelines.get', { pipelineId: pipeline.id });
     expect(detail.workflows?.[0]?.steps.map((step) => step.role)).toEqual(['code', 'writing', 'extraction']);
+    await service.closeAll();
+  }, 60_000);
+
+  it('runs a setup step (a folder, request.json, a row) on the quick model, and says why', async () => {
+    const seen: FakeTurn[] = [];
+    const { claude, codex } = twoAgents(seen);
+    const { service, call, until, add } = open([claude, codex]);
+    const pipeline = await add(['  - agent: setup', ...STEPS.slice(2, 4)]);
+    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    const done = await until(started.id, (run) => run.status === 'completed');
+    expect(routeOf(done)['setup']).toMatchObject({ model: 'haiku', role: 'extraction', reason: 'your default agent; setup and bookkeeping, from its name "setup"' });
+    expect(routeOf(done)['writer']).toMatchObject({ model: 'opus', role: 'writing' });
     await service.closeAll();
   }, 60_000);
 
@@ -235,7 +250,7 @@ describe('routing in runs (M6b)', () => {
         ['writer', 'done', 'codex'],
         ['tagger', 'pending', null],
       ]);
-      expect(held.steps[0]?.route?.reason).toBe('moved from Claude Code (its weekly window is used up)');
+      expect(where(held.steps[0]?.route)?.reason).toBe('moved from Claude Code (its weekly window is used up)');
       expect(seen.map((turn) => turn.agentId)).toEqual(['codex', 'codex']);
       await service.closeAll();
     } finally {

@@ -3,7 +3,7 @@ export { estimateCost, type CostEstimate, type CostInput } from './cost';
 export { cueStrength, effortRank, familyFromId, nameKey, splitEffort } from './families';
 export { billingOf, hintMatches, keysAllowed, pickHinted, pickModel, priced, roleDefaults, strengthOf } from './pick';
 export { FAMILY_PRICES, familyPrice, modelPriceScore, priceScore } from './prices';
-export { ROLE_TARGET, ROLE_WORDS, inferRole } from './roles';
+export { ROLE_TARGET, ROLE_WORDS, guessReason, guessRole, inferRole, type RoleGuess } from './roles';
 export { nudgesFor, route, targetStrength, type NudgeInput, type RouteAgent, type RouteRequest, type RouteResult } from './route';
 export { catalogStrengths, clampStrength, tierStrengths, type CatalogEntry, type Strength, type TieredEntry } from './strength';
 export {

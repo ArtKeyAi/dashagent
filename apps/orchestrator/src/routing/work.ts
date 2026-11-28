@@ -1,4 +1,4 @@
-import { inferRole } from '@dashagent/agents';
+import { guessReason, guessRole, inferRole, ROLE_WORDS } from '@dashagent/agents';
 import type { Pipeline, PipelineStep, Workflow } from '@dashagent/pipeline';
 import type { AgentId, ModelTarget, PermissionMode, Role, Tier } from '@dashagent/types';
 import { DEFAULT_ROLE, type Work } from './types';
@@ -83,6 +83,22 @@ export function roleOf(work: Work, pipeline: Pipeline | null): Role {
   }
   if (work.about) return inferRole(work.about);
   return DEFAULT_ROLE[work.kind];
+}
+
+/**
+ * Why a piece of work got its kind of work, for the run details' reason: declared in the pipeline, or the word in its
+ * name or description that decided it. Null when the caller set the role for its kind (a dashboard edit is UI code).
+ */
+export function roleReason(work: Work, pipeline: Pipeline | null): string | null {
+  if (work.role) return null;
+  if (pipeline && work.target) {
+    const agent = agentOf(pipeline, work.target);
+    const declared = declaredFor(pipeline, agent, stepOf(pipeline, work.target)).role;
+    if (declared) return `${ROLE_WORDS[declared]}, as the pipeline declares`;
+    if (agent) return guessReason(guessRole({ name: agent, description: pipeline.agents.find((item) => item.name === agent)?.description ?? null }));
+  }
+  if (work.about) return guessReason(guessRole(work.about));
+  return null;
 }
 
 interface Base {
