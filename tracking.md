@@ -4,7 +4,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone:** **M6c** (context for the agents, workflows connected inside a pipeline, and advice for a KPI home) **is done** (2026-11-28): parts A and B of its done-check pass, and CI is green on `62745d2`. Your installed Dashagent is build E (`62745d2`). Plan and results: `docs/milestones/M6c.md` and `docs/milestones/m6c/donecheck.md`. **M7** comes after it.
+- **Milestone:** **M6c** (context for the agents, workflows connected inside a pipeline, and advice for a KPI home) **is done** (2026-11-28): parts A and B of its done-check pass, and CI is green on `62745d2`. Your installed Dashagent is **build F**: current `main` at `5c41d43`, with code up to import gaps' `7ff591b`. It carries M6c and every import-gaps fix (installed 11:08 on 2026-11-28). Plan and results: `docs/milestones/M6c.md` and `docs/milestones/m6c/donecheck.md`. **M7** comes after it.
 - **The import-gaps fix is done** (2026-11-28): real workflows import complete and connect before a run. Plan: `docs/milestones/import-gaps.md`; results: `docs/milestones/import-gaps/donecheck.md`.
   - **Your installed Dashagent** is the import-gaps build: `927e46c` plus the fixes `e2fad48`, `c760b6a`, `dce33ad` and `76a4adc`. It doesn't carry M6c's tasks 1–3. Start it again normally; I quit it after the repair.
   - **Your blog pipeline was updated from source** (your yes in the interview). It now has its prompts, templates, docs, old posts, the 5 helpers and the 3 skills. Step ids, gates, keys, the dashboard and your edits are kept. Undo: Settings › Source › Undo update. A backup is in `C:\Users\Yossuf\dashagent-import-test\blog-backup\`.
@@ -1099,3 +1099,8 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - **After the quit:** no process left; configs, the Start-menu shortcut and the Run key are unchanged.
   - **Your data wasn't touched:** the check ran in `C:\Users\Yossuf\dashagent-m6c-test\`. You can start Dashagent again.
   - **Seen, not M6c's:** M6b's nudge said Claude Code was at 90% of its 5-hour window, a real reading. It was left unanswered.
+- **Build F installed** (11:08). Build E (`62745d2`) was made before import gaps' `7ff591b` landed. That fix keeps an optional tool, such as "aws (optional S3/R2 fallback)", from blocking every run, and installing E had taken it back out.
+  - **The build:** F is built from `main` at `5c41d43` (CI green on `7ff591b`, run 46127817702), with a clean type-check.
+  - **The install:** silent, through Explorer, exit 0. The installed `app.asar`, `orchestrator/index.mjs`, dashboard runtime and exe are byte-identical to the build, and the fix's text is in the installed orchestrator.
+  - **The smoke:** a test instance on scratch data started, answered and quit (version 0.1.0).
+  - **Afterwards:** no Dashagent or OpenCode process is left, and configs and the Start-menu shortcut are unchanged. Nothing ran against your real data or blog pipeline. You can start Dashagent.
