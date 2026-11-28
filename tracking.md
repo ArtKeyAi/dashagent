@@ -5,7 +5,14 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 ## Now
 
 - **Milestone:** **M6c** (context for the agents, workflows connected inside a pipeline, and advice for a KPI home) **is done** (2026-11-28): parts A and B of its done-check pass, and CI is green on `62745d2`. Your installed Dashagent is **build F**: current `main` at `5c41d43`, with code up to import gaps' `7ff591b`. It carries M6c and every import-gaps fix (installed 11:08 on 2026-11-28). Plan and results: `docs/milestones/M6c.md` and `docs/milestones/m6c/donecheck.md`. **M7** comes after it.
-- **Connect, round 2 is built and checked** (2026-11-28, your follow-up). Plan and results: `docs/milestones/connect-2.md`. It's on `main` (last `6d61395`) and **not installed**: your app is M6c's build F.
+- **Your installed Dashagent is build G** (2026-11-28, on your "Yes, install now"): `main` at `a4718d7`, CI green (run 46142276088). It carries round 2 and M6b's sidebar rail (`cf9e524`, `d0c8205`).
+  - The installer is 174,431,268 bytes, installed silently. `app.asar`, the exe and all 1,013 orchestrator and dashboard files match the build.
+  - **Smoke** on a test instance of the installed app (scratch data `C:\Users\Yossuf\dashagent-import-test\donecheck\runG\`):
+    - Connect shows Look in your agents and Connect everything, and each row's Other ways menu has Find it for me;
+    - the Run form shows Approve everything;
+    - on a dashboard the rail is 88px, Ctrl+B widens it to 240px, and a second Ctrl+B folds it back.
+  - Nothing is left running; the 12 agent config files are unchanged. Your real data wasn't touched. Start Dashagent again.
+- **Connect, round 2 is built and checked** (2026-11-28, your follow-up). Plan and results: `docs/milestones/connect-2.md`. It's installed as build G (above).
   - **Your decisions:**
     - Connect reads MCP servers from the source project and from your agents' own MCP config (Claude Code with its plugins, Codex, OpenCode, Antigravity), only on your click. Sign-in and token files are never read; AGENTS.md's rule is narrowed to them;
     - an agent searches the MCP Registry and the vendor's pages for a missing server, and you approve it;
