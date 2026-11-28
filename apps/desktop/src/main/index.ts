@@ -7,6 +7,7 @@ import { fileHandlers } from './files';
 import { appUserModelId, isTestInstance } from './identity';
 import { forwardHandlers, registerApi, sendEvent } from './ipc';
 import { HIDDEN_ARG, setStartAtLogin, startsHidden } from './login';
+import { openSignInUrl } from './open-url';
 import { createOrchestrator } from './orchestrator';
 import { createMainWindow } from './window';
 
@@ -42,6 +43,7 @@ const orchestrator = createOrchestrator(
   },
   (event) => {
     background?.onEvent(event);
+    if (event.name === 'mcp.openUrl') openSignInUrl(event.payload.url);
     sendEvent(mainWindow, event);
   },
 );
