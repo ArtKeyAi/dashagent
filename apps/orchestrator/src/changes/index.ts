@@ -38,6 +38,7 @@ export const CHANGE_KINDS: Record<ChangeKind, { title: string }> = {
   dashboardFiles: { title: 'Dashboard edits' },
   suggestion: { title: 'Suggested update' },
   retire: { title: 'Removed the old dashboard' },
+  context: { title: 'Context' },
 };
 
 export const ChangeRecord = z.object({

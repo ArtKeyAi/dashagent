@@ -51,6 +51,7 @@ import { LearningJob, learningApi } from './learning';
 import { AttentionItem, attentionApi } from './attention';
 import { modelsApi, ModelsChanged } from './models';
 import { suggestionsApi, SuggestionsChanged } from './suggestions';
+import { contextApi, ContextChanged } from './context';
 import { editingApi, HistoryChanged } from './editing';
 import { ImportId, ImportInfo, ImportSource, PipelineSetup } from './imports';
 import { DashboardFrameEvent, DashboardInfo, EditJob, PipelineChange, PipelineParameters } from './dashboards';
@@ -404,6 +405,8 @@ export const orchestratorApi = {
   ...modelsApi,
   ...suggestionsApi,
   ...editingApi,
+  // M6c: context for the agents (app-wide, a pipeline, one step).
+  ...contextApi,
 
   // Safety settings (M5b): gates and reservations are pinned. Confirming is the app's own click: never a chat tool or a dashboard call.
   'pipelines.safety': { params: pipeline, result: SafetyState },
@@ -450,5 +453,7 @@ export const orchestratorEvents = {
   'models.changed': ModelsChanged,
   /** M6b: a pipeline's suggestions changed. */
   'suggestions.changed': SuggestionsChanged,
+  /** M6c: a scope's context changed. */
+  'context.changed': ContextChanged,
 } satisfies EventContract;
 export type OrchestratorEvents = typeof orchestratorEvents;

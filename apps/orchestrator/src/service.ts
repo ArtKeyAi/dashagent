@@ -31,6 +31,7 @@ import { createAttention } from './attention';
 import { createOutcomes } from './outcomes';
 import { createRouting, type Routing } from './routing';
 import { createSuggestionService } from './suggestions';
+import { createContextService } from './user-context';
 import { keyUses, mcpUses, unlinkServer } from './pipelines/setup';
 import { createMcpAuth } from './env/oauth';
 import type { Keychain } from './keychain';
@@ -161,10 +162,12 @@ export function createService({
   const attention = createAttention(context);
   const outcomes = createOutcomes(context, internals);
   const { closeAll: closeSuggestions, ...suggestionHandlers } = createSuggestionService(context);
+  // M6c: context for the agents.
+  const { closeAll: closeContext, ...contextHandlers } = createContextService(context);
   const closeAll = async () => {
     // Schedules first, so nothing fires while the rest stops.
     await closeSchedules();
-    await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), closeSuggestions(), imports.closeAll(), closePipelines(), closeAgents()]);
+    await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), closeSuggestions(), closeContext(), imports.closeAll(), closePipelines(), closeAgents()]);
     await bridge?.then((started) => started.stop()).catch(() => {});
   };
 
@@ -195,6 +198,7 @@ export function createService({
     ...outcomes,
     ...routing.handlers,
     ...suggestionHandlers,
+    ...contextHandlers,
     // Import gaps: placeholders until each task's handlers are wired in (task 6).
     ...mcpAuth.handlers,
     ...notBuiltYet(['env.importFromDashagent', 'env.importFromSource', 'imports.includeFromSource'] as const),

@@ -17,6 +17,7 @@ const otherKinds: Record<Exclude<ChangeKind, EditKind>, string> = {
   dashboardFiles: 'Dashboard edits',
   suggestion: 'Suggested update',
   retire: 'Old dashboard removed',
+  context: 'Context',
 };
 
 export const changeKindLabel = (kind: ChangeKind) => (kind in kinds ? kinds[kind as EditKind].change : otherKinds[kind as Exclude<ChangeKind, EditKind>]);

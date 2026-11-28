@@ -36,6 +36,7 @@ export const changeKinds: Record<ChangeKind, string> = {
   dashboardFiles: 'Dashboard edits',
   suggestion: 'Suggested update',
   retire: 'Old dashboard removed',
+  context: 'Context',
 };
 
 /**

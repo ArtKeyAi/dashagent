@@ -74,6 +74,8 @@ export type EditJob = z.infer<typeof EditJob>;
  * M6b adds:
  * - `suggestion`: a suggested dashboard update you accepted;
  * - `retire`: the app removed a dashboard made from the old generic template (decision 2).
+ * M6c adds:
+ * - `context`: a change to the pipeline's or a step's context (notes, files, pages).
  */
 export const ChangeKind = z.enum([
   'create',
@@ -87,6 +89,7 @@ export const ChangeKind = z.enum([
   'dashboardFiles',
   'suggestion',
   'retire',
+  'context',
 ]);
 export type ChangeKind = z.infer<typeof ChangeKind>;
 
