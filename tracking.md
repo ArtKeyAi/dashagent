@@ -4,6 +4,25 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **Fixes after M6d** (2026-11-29, from your report on the re-imported blog: "connect everything can't connect
+  everything", "the env didn't get from the .env", "install dependancis doesn't work"). Each was reproduced on a test
+  instance of your blog's setup, with dummy values and none of your data.
+  - **Install dependencies, agent sign-in and installers** never ran from the app. A detached terminal had no
+    console, so PowerShell exited first. They now open through `cmd /c start` with an encoded command (`44f5546`).
+    Checked on build K: the install ran.
+  - **TinyFish** came from Claude Code's plugin with header values only Claude Code can fill. Its two key slots could
+    never be filled, and Connect everything looped on "Import from your agents".
+    - Such values are now dropped, so TinyFish offers its own sign-in (the live probe confirms it does).
+    - Connect everything skips an agent import that can't fill its keys.
+    - Importing again repairs the TinyFish entry you already have (`941d882`, `6234cd3`).
+  - **Your `.env` keys:**
+    - agents now run helper scripts only through their actions, which get the keys and the money gate. An agent running
+      `node helpers/ai-fanout.mjs` itself had no DataForSEO login, because the MCP proxy holds it;
+    - the importer rewrites those direct runs to the action;
+    - a connected key gets "Import again from the source project", which overwrites the stored value (`07e7247`,
+      `e06f3e0`, `6234cd3`).
+  - **The tests:** 809 pass. **Build K is `6234cd3`** (installer 174,565,162 bytes, sha256 `29b88feb…9457`). It waits
+    for your install go.
 - **Milestone M6d: AI Suites is done** (2026-11-29). Plan and results: `docs/milestones/M6d.md`. **M7** comes next.
   - **Your installed Dashagent is build J** (`8d38250`), on your "yes, install". It was installed silently, and its
     `app.asar` matches the build. It's running now, with no suites yet.
