@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findOnPath } from '@dashagent/agents';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { runScript, scriptEnv, scriptFile } from './script';
+import { actionFile, runScript, scriptEnv } from './script';
 
 /** The script executor with each interpreter that's on this machine, in a folder whose path has a space. */
 
@@ -19,7 +19,7 @@ async function run(name: string, text: string, args: string[]) {
   const logFile = join(folder, '..', `${name}.log`);
   const result = await runScript({
     folder,
-    file: scriptFile(folder, `scripts/${name}`),
+    file: actionFile(folder, `scripts/${name}`),
     args,
     env: scriptEnv({ folder, keys: { DEMO_KEY: 'demo' }, hasBin: false }),
     logFile,

@@ -1,57 +1,35 @@
+import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { dirname, extname, join, sep } from 'node:path';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, extname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { childEnv, findOnPath, killTree } from '@dashagent/agents';
-import { pathProblem } from '@dashagent/dashboard/check';
-import { BIN_DIR, parseResultLine } from '@dashagent/suite';
+import { actionPathProblem, parseActionOutput, parseRecordsOut, parseResultLine, type CollectionSpec, type RecordChange } from '@dashagent/suite';
+import { scrub, type Secrets } from '../dashboards/secrets';
 import { binPath } from '../suites/launch';
 import { isInside } from '../paths';
 
 /**
- * The script executor (M5; M6d: moved here from the runner for task 2's actions to reuse or replace): runs one file
- * from the suite folder with no agent and no shell. The interpreter comes from the extension, the cwd is the folder, the environment carries the
- * suite's keys and `bin/` on PATH, output goes to a capped log, and the last stdout line is the summary.
+ * The script executor (M5; M6d: every script action's): runs one file from the suite folder with no agent and no
+ * shell. The interpreter comes from the extension, the cwd is the folder, the environment carries the allowed system
+ * variables, the action's keys and `bin/` on PATH, and output goes to a capped log.
  */
 
-/** Folders whose files a dashboard or the chat may run. */
-export const SCRIPT_DIRS = ['scripts', BIN_DIR] as const;
 /** The most of a script's output the log keeps. */
 export const SCRIPT_LOG_LIMIT = 2_000_000;
-const MAX_SCRIPTS = 500;
 const SUMMARY_LIMIT = 500;
 const RESULT_LINE = /^\s*\**RESULT\**\s*:/i;
+/** The most stdout kept to read as JSON (less than the log keeps, so a cut log always counts as cut here). */
+const STDOUT_LIMIT = 1_000_000;
+/** The most of a `DASHAGENT_OUTPUT` file read. */
+const OUTPUT_FILE_LIMIT = 5_000_000;
 
-/** The runnable files under `scripts/` and `bin/`, relative with forward slashes. Links are skipped. */
-export function listScripts(folder: string): string[] {
-  const found: string[] = [];
-  const walk = (relative: string) => {
-    if (found.length >= MAX_SCRIPTS) return;
-    for (const entry of readdirSync(join(folder, relative), { withFileTypes: true })) {
-      const path = `${relative}/${entry.name}`;
-      if (entry.isDirectory()) walk(path);
-      else if (entry.isFile() && found.length < MAX_SCRIPTS) found.push(path);
-    }
-  };
-  for (const dir of SCRIPT_DIRS) {
-    try {
-      if (statSync(join(folder, dir)).isDirectory()) walk(dir);
-    } catch {
-      // No such folder.
-    }
-  }
-  return found.sort();
-}
-
-/** The script's real path, after checking that it's a file under `scripts/` or `bin/` that stays inside the folder. */
-export function scriptFile(folder: string, path: string): string {
-  const problem = pathProblem(path, 'read');
+/** An action's file (its real path), after checking that it's a file of the suite that stays inside the folder. */
+export function actionFile(folder: string, path: string): string {
+  const problem = actionPathProblem(folder, path);
   if (problem) throw new Error(problem);
-  if (!SCRIPT_DIRS.some((dir) => path.toLowerCase().startsWith(`${dir}/`))) throw new Error(`${path} isn't under scripts/ or bin/.`);
   const root = realpathSync.native(folder);
-  const full = join(root, ...path.split('/'));
-  if (!existsSync(full) || !statSync(full).isFile()) throw new Error(`There is no script ${path}.`);
-  const real = realpathSync.native(full);
+  const real = realpathSync.native(join(root, ...path.split('/')));
   if (!isInside(root, real)) throw new Error(`${path} leads outside the suite folder.`);
   return real;
 }
@@ -251,4 +229,113 @@ export function runScript(run: ScriptRun): Promise<ScriptResult> {
       done({ ok, code, stopped: false, summary: out.last(), error: ok ? null : `Exited with code ${code ?? 'none'}${reason ? `: ${reason}` : '.'}` });
     });
   });
+}
+
+/** One script action's run, as `callAction` (quick) and `driveAction` (tracked) start it. */
+export interface ActionExec {
+  /** The suite folder (a real path). */
+  folder: string;
+  /** The action's real file, from `actionFile`. */
+  file: string;
+  args: string[];
+  /** Its keys' values and any other variables it gets, before the records and output files. */
+  env: Record<string, string>;
+  hasBin: boolean;
+  /** `DASHAGENT_RECORDS_IN`'s text and the collections it may change; null when the suite has none. */
+  records: { text: string; specs: CollectionSpec[] } | null;
+  /** Where its records and output files go while it runs. */
+  dir: string;
+  logFile: string;
+  timeoutSeconds: number;
+  signal: AbortSignal;
+  /** Stored key values, scrubbed from everything it gives back. */
+  secrets: Secrets;
+  onOutput?: (text: string) => void;
+}
+
+export interface ActionExecResult {
+  status: 'ok' | 'failed' | 'stopped';
+  summary: string | null;
+  output: unknown;
+  error: string | null;
+  /** Its record changes (`DASHAGENT_RECORDS_OUT`), for the caller to apply when it succeeded. */
+  changes: RecordChange[];
+  /** Records lines it wrote that couldn't be read. */
+  problems: string[];
+}
+
+function readCapped(file: string, limit: number): string | null {
+  try {
+    return statSync(file).size > limit ? null : readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs a script action: the records files (`DASHAGENT_RECORDS_IN` and `_OUT`), the output file (`DASHAGENT_OUTPUT`),
+ * the timeout, and the scrub of stored key values from the log and from everything it returns.
+ */
+export async function executeScript(exec: ActionExec): Promise<ActionExecResult> {
+  const { folder, file, args, records, dir, logFile, timeoutSeconds, signal, secrets } = exec;
+  mkdirSync(dir, { recursive: true });
+  const prefix = join(dir, randomUUID().slice(0, 8));
+  const files = records ? { in: `${prefix}-in.json`, out: `${prefix}-out.jsonl` } : null;
+  const outputFile = `${prefix}-output.json`;
+  if (files && records) {
+    writeFileSync(files.in, records.text, 'utf8');
+    writeFileSync(files.out, '', 'utf8');
+  }
+  writeFileSync(outputFile, '', 'utf8');
+
+  const control = new AbortController();
+  let timedOut = false;
+  const stop = () => control.abort();
+  signal.addEventListener('abort', stop, { once: true });
+  if (signal.aborted) control.abort();
+  const timer = setTimeout(() => {
+    timedOut = true;
+    control.abort();
+  }, timeoutSeconds * 1000);
+  let stdout = '';
+  let cut = false;
+  try {
+    const result = await runScript({
+      folder,
+      file,
+      args,
+      env: scriptEnv({
+        folder,
+        keys: { ...exec.env, ...(files ? { DASHAGENT_RECORDS_IN: files.in, DASHAGENT_RECORDS_OUT: files.out } : {}), DASHAGENT_OUTPUT: outputFile },
+        hasBin: exec.hasBin,
+      }),
+      logFile,
+      signal: control.signal,
+      onOutput: (text) => {
+        if (stdout.length + text.length > STDOUT_LIMIT) cut = true;
+        else stdout += text;
+        exec.onOutput?.(scrub(text, secrets));
+      },
+    });
+    // The log keeps no stored key value either.
+    if (secrets.length > 0 && existsSync(logFile)) writeFileSync(logFile, scrub(readFileSync(logFile, 'utf8'), secrets), 'utf8');
+    const parsed = parseActionOutput(cut ? '' : stdout, readCapped(outputFile, OUTPUT_FILE_LIMIT));
+    const summary = scrub(cut ? result.summary : parsed.summary, secrets);
+    const output = scrub(parsed.output, secrets);
+    const none = { changes: [], problems: [] };
+    if (timedOut) return { status: 'failed', summary, output, error: `The action took longer than ${timeoutSeconds} s and was stopped.`, ...none };
+    if (result.stopped || signal.aborted) return { status: 'stopped', summary, output, error: null, ...none };
+    if (!result.ok) {
+      // A script that said why it failed in its RESULT line is clearer than its exit code.
+      const error = parsed.ok === false && summary ? summary : result.error === null ? null : scrub(result.error, secrets);
+      return { status: 'failed', summary, output, error, ...none };
+    }
+    if (parsed.ok === false) return { status: 'failed', summary, output, error: summary ?? 'The action reported that it failed.', ...none };
+    const read = files && records ? parseRecordsOut(readCapped(files.out, OUTPUT_FILE_LIMIT) ?? '', records.specs) : { changes: [], problems: [] };
+    return { status: 'ok', summary, output, error: null, changes: read.changes, problems: read.problems.map((problem) => `line ${problem.line}: ${problem.message}`) };
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+    for (const path of [outputFile, files?.in, files?.out]) if (path) rmSync(path, { force: true });
+  }
 }
