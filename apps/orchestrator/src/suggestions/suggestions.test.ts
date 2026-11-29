@@ -252,6 +252,9 @@ describe('suggested dashboard updates', () => {
       await keywordsPage(agent);
     };
     await addCollection('keywords');
+    // M6d: the editor's edit of suite.yaml also rewrites AGENTS.md's generated section; the suggestion touches neither.
+    const edited = hashes(suite.folder);
+    expect(Object.keys(edited).filter((path) => edited[path] !== before[path]).sort()).toEqual(['AGENTS.md', 'suite.yaml']);
     const [suggestion] = await pendingOne(list);
     expect(suggestion).toMatchObject({ title: 'Keywords page', saves: 'data', revision: 1, revising: false, changeId: null, error: null });
     expect(suggestion!.signals.map((signal) => signal.key)).toEqual(['shape:collection:keywords']);
@@ -267,9 +270,7 @@ describe('suggested dashboard updates', () => {
     expect(bundle.buildId).toBe(suggestion!.buildId);
     expect(bundle.script).toContain('Keywords');
     expect(existsSync(join(suggestionDir(dataDir, suite.id, suggestion!.id), 'build', 'bundle.js'))).toBe(true);
-    const { ['suite.yaml']: _manifest, ...rest } = hashes(suite.folder);
-    const { ['suite.yaml']: _old, ...restBefore } = before;
-    expect(rest).toEqual(restBefore);
+    expect(hashes(suite.folder)).toEqual(edited);
     // The chat has its card.
     await until(async () => (await call<ChatInfo>('chat.open', { chatId: suite.id })).items.some((item) => item.type === 'suggestion' && item.suggestionId === suggestion!.id), 'the chat card');
     // Another change raises no second suggestion for the same thing.
