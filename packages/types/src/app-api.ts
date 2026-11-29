@@ -50,6 +50,18 @@ export const appApi = {
     params: z.object({ title: z.string().max(200), extensions: z.array(z.string().regex(/^[a-z0-9]{1,10}$/)).max(20) }),
     result: z.object({ path: z.string().nullable() }),
   },
+  /**
+   * M6d: the system's save dialog, for an export (`<name>.dsuite`). Null when the user cancels. `files.reveal` may then
+   * show the chosen file, wherever it is.
+   */
+  'files.pickSave': {
+    params: z.object({
+      title: z.string().max(200),
+      name: z.string().min(1).max(200),
+      extensions: z.array(z.string().regex(/^[a-z0-9]{1,10}$/)).max(20),
+    }),
+    result: z.object({ path: z.string().nullable() }),
+  },
   /** Mounts a suite's dashboard: a `dashboard://<token>/` URL that serves only that suite's dashboard. */
   'dashboards.mount': { params: z.object({ suiteId: SuiteId, suggestionId: ShortId.optional() }), result: z.object({ url: z.string() }) },
   /** Forgets a mounted dashboard's token. */

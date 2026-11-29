@@ -215,6 +215,8 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
       }
       case 'rules.set':
         throw new Refusal('Save the rules on their own.', 'rules.md');
+      default:
+        return applyDefinitionOp(folder, op);
     }
   }
 
@@ -482,6 +484,11 @@ function setWorkflow(folder: Folder, id: string, input: WorkflowInput): string {
   if (input.tier !== undefined) workflow.tier = input.tier;
   if (input.maxTurns !== undefined) workflow.maxTurns = input.maxTurns ?? 20;
   return `${existing ? 'Changed' : 'Added'} the workflow ${id}`;
+}
+
+/** M6d's ops (the SOP, actions, bundles, outputs and tool overrides): the demo's definition model comes next. */
+function applyDefinitionOp(_folder: Folder, op: EditOp): string {
+  throw new Refusal(`The demo doesn't apply ${op.op} yet.`);
 }
 
 function blankWorkflow(id: string, title: string): Workflow {

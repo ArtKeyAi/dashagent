@@ -10,6 +10,7 @@ import type { HandlerGroup } from '../../handlers';
 import { openCheckpoints } from '../checkpoints';
 import { pinSafety } from '../safety';
 import { applyWrites, checkWrites, confirmList, EDIT_JOB_BUSY, editJobRunning, oneAtATime, safetyNote } from './apply';
+import { suiteDefinition } from './definition';
 import { agentDetail, editableFiles, readEditableFile } from './files';
 import { createReview, decideReview, findReview, listReviews, reviewDiff, reviewFiles } from './reviews';
 
@@ -26,6 +27,7 @@ export type EditingMethods =
   | 'suites.files'
   | 'suites.readFile'
   | 'suites.agent'
+  | 'suites.definition'
   | 'suites.changeDiff'
   | 'suites.reviews'
   | 'suites.reviewDiff'
@@ -106,7 +108,7 @@ export function createEditingService(context: ServiceContext): HandlerGroup<Edit
         const bytes = fileBytes(folder, from);
         if (bytes && outcome.writes.get(to) === bytes.toString('utf8')) writes.set(to, bytes);
       }
-      const checked = await checkWrites(dataDir, suiteId, folder, writes, fromChat ? [] : await preApproved(suiteId));
+      const checked = await checkWrites(dataDir, suiteId, folder, writes, fromChat ? [] : await preApproved(suiteId), true);
       if (checked.problems.length > 0) return { status: 'refused', problems: checked.problems };
       if (checked.files.length === 0) return NOTHING;
       const said = summary?.trim() || summaryOf(outcome.lines);
@@ -176,6 +178,9 @@ export function createEditingService(context: ServiceContext): HandlerGroup<Edit
     },
     async 'suites.agent'({ suiteId, name }) {
       return agentDetail((await detail(suiteId)).folder, name);
+    },
+    async 'suites.definition'({ suiteId }) {
+      return suiteDefinition((await detail(suiteId)).folder);
     },
     async 'suites.changeDiff'({ suiteId, changeId }) {
       const { folder } = await detail(suiteId);

@@ -8,16 +8,22 @@ export function suitesDir(): string {
   return process.env['DASHAGENT_SUITES_DIR'] ?? join(app.getPath('home'), 'Dashagent');
 }
 
-/** The UI may only open or reveal what sits inside the suites folder. */
-function checked(path: string): string {
+/** Files the user picked in a save dialog (an export): `files.reveal` may show them wherever they are. */
+const saved = new Set<string>();
+
+/** The UI may only open or reveal what sits inside the suites folder (and reveal a file it was told to save). */
+function checked(path: string, reveal = false): string {
   const full = resolve(path);
   const rel = relative(suitesDir(), full);
-  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) throw new Error('Only files inside the suites folder can be opened.');
+  const outside = rel === '' || rel.startsWith('..') || isAbsolute(rel);
+  if (outside && !(reveal && saved.has(full))) throw new Error('Only files inside the suites folder can be opened.');
   if (!existsSync(full)) throw new Error('That file no longer exists.');
   return full;
 }
 
-export function fileHandlers(window: () => BrowserWindow | null): Pick<Handlers<AppApi>, 'files.open' | 'files.reveal' | 'files.pickFolder' | 'files.pickFile'> {
+export function fileHandlers(
+  window: () => BrowserWindow | null,
+): Pick<Handlers<AppApi>, 'files.open' | 'files.reveal' | 'files.pickFolder' | 'files.pickFile' | 'files.pickSave'> {
   return {
     'files.open': async ({ path }) => {
       const error = await shell.openPath(checked(path));
@@ -25,7 +31,7 @@ export function fileHandlers(window: () => BrowserWindow | null): Pick<Handlers<
       return {};
     },
     'files.reveal': ({ path }) => {
-      shell.showItemInFolder(checked(path));
+      shell.showItemInFolder(checked(path, true));
       return {};
     },
     'files.pickFolder': async ({ title }) => {
@@ -40,6 +46,15 @@ export function fileHandlers(window: () => BrowserWindow | null): Pick<Handlers<
       const options = { title, properties: ['openFile' as const], filters };
       const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
       return { path: result.canceled ? null : (result.filePaths[0] ?? null) };
+    },
+    'files.pickSave': async ({ title, name, extensions }) => {
+      const owner = window();
+      const filters = extensions.length > 0 ? [{ name: 'AI Suite', extensions }] : [];
+      const options = { title, defaultPath: join(app.getPath('documents'), name), filters };
+      const result = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options);
+      if (result.canceled || !result.filePath) return { path: null };
+      saved.add(resolve(result.filePath));
+      return { path: result.filePath };
     },
   };
 }

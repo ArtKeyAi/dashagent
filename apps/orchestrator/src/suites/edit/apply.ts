@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { loadSuite, safetyChanges, scheduleTargetHash, type SafetySettings } from '@dashagent/suite';
+import { loadSuite, RULES_FILE, safetyChanges, scheduleTargetHash, writeGenerated, type SafetySettings } from '@dashagent/suite';
 import type { AgentId, ChangeAuthor, ChangeKind, SuiteChange, SuiteProblem, SafetyChange, Schedule } from '@dashagent/types';
 import { CHANGE_KINDS, recordChange, type ChangeDeps } from '../../changes';
 import { jobFile } from '../../dashboards/edits';
@@ -52,10 +52,19 @@ export interface Checked {
   schedules: string[];
 }
 
+const edited = (folder: string, path: string, after: Buffer | null): FileEdit => {
+  const before = fileBytes(folder, path);
+  return { path, change: before === null ? 'added' : after === null ? 'deleted' : 'modified', before, after };
+};
+const byPath = (a: FileEdit, b: FileEdit) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
 /**
  * Stages the folder in `<data>/staging/<id>/` (not `<data>/edits/`, which edit jobs clear at start-up), applies the
  * writes (null deletes) and loads the result. Before and after are measured on the same copy, so files the copy leaves
  * out (over 1 MB) can't look changed. A folder that doesn't load now is compared with its pinned settings instead.
+ * `regenerate` (M6d, every typed edit): AGENTS.md's generated section is rewritten from the loaded result and joins the
+ * writes when it changes, before the safety and schedule comparisons. A folder without AGENTS.md gets none, since that
+ * file would give the suite a default workflow.
  */
 export async function checkWrites(
   dataDir: string,
@@ -63,13 +72,9 @@ export async function checkWrites(
   folder: string,
   writes: Map<string, Buffer | null>,
   schedules: Schedule[] = [],
+  regenerate = false,
 ): Promise<Checked> {
-  const files = changedFiles(
-    [...writes].map(([path, after]) => {
-      const before = fileBytes(folder, path);
-      return { path, change: before === null ? 'added' : after === null ? 'deleted' : 'modified', before, after };
-    }),
-  ).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const files = changedFiles([...writes].map(([path, after]) => edited(folder, path, after))).sort(byPath);
   const dir = join(dataDir, 'staging', shortId());
   const stage = join(dir, 'suite');
   try {
@@ -90,8 +95,22 @@ export async function checkWrites(
       stage,
       files.map((file) => ({ path: file.path, data: file.after })),
     );
-    const loaded = await loadSuite(stage);
+    let loaded = await loadSuite(stage);
     if (!loaded.ok) return { files, problems: loaded.problems, safety: [], after: null, schedules: [] };
+    // An edit that changes nothing stays nothing, even when the section is stale.
+    const sop = regenerate && files.length > 0 ? fileBytes(stage, RULES_FILE) : null;
+    if (sop) {
+      const text = sop.toString('utf8');
+      const next = writeGenerated(text, loaded.suite);
+      if (next !== text) {
+        const data = Buffer.from(next, 'utf8');
+        writeFiles(stage, [{ path: RULES_FILE, data }]);
+        const others = files.filter((file) => file.path !== RULES_FILE);
+        files.splice(0, files.length, ...changedFiles([...others, edited(folder, RULES_FILE, data)]).sort(byPath));
+        loaded = await loadSuite(stage);
+        if (!loaded.ok) return { files, problems: loaded.problems, safety: [], after: null, schedules: [] };
+      }
+    }
     const after = await currentSafety(loaded.suite, needLinks(dataDir, suiteId, loaded.suite));
     return {
       files,

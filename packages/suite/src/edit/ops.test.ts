@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import type { EditOp } from '@dashagent/types';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadSuite, type Suite } from '../load';
-import { applyOps, pathsToRead, withAgentFields, type EditSource, type TaskSource } from './ops';
+import { applyOps, pathsToRead, SOP_MARKERS, sopProse, withAgentFields, withProse, type EditSource, type TaskSource } from './ops';
 import { setTopLevelBlock } from './yaml';
 
 const MANIFEST = [
@@ -142,6 +142,157 @@ describe('agents', () => {
     expect(result.writes.get('agents/spare.md')).toBeNull();
     expect(without(result.manifestText, 'agents')).toBe(without(MANIFEST, 'agents'));
     expect((await load(result)).agents.map((agent) => agent.name)).not.toContain('spare');
+  });
+});
+
+describe('M6d: the SOP, actions, bundles, outputs and tool overrides', () => {
+  const V2 = [
+    'name: Blog   # hand-written',
+    'collections:',
+    '  posts:',
+    '    key: slug',
+    '    fields:',
+    '      slug: { type: text }',
+    'actions:',
+    '  check-post:',
+    '    title: Check post',
+    '    run: helpers/check.mjs',
+    "    args: ['posts/{{inputs.slug}}']",
+    '    inputs:',
+    '      slug: { type: text, required: true }',
+    '    quick: true',
+    'mcp:',
+    '  crm:',
+    '    title: The CRM',
+    '',
+  ].join('\n');
+  const FILES: Record<string, string> = {
+    'AGENTS.md': '# Blog\n\nWrite posts.\n\n<!-- dashagent:generated -->\nold section\n<!-- /dashagent:generated -->\n\n## After\n\nMore prose.\n',
+    'helpers/check.mjs': 'console.log("{}")\n',
+    'helpers/publish.mjs': 'console.log("{}")\n',
+    '.mcp.json': '{ "mcpServers": { "mail": { "command": "node", "args": ["mail.mjs"] } } }\n',
+    'agents/write.md': '---\ndescription: Writes.\n---\n\nWrite.\n',
+  };
+  const run = (ops: EditOp[], manifest = V2) => {
+    const files = new Map<string, string | null>(pathsToRead(ops).map((path) => [path, FILES[path] ?? null]));
+    return applyOps({ manifestText: manifest, files }, ops);
+  };
+  const ok = (ops: EditOp[]) => {
+    const result = run(ops);
+    if (!result.ok) throw new Error(result.problems.map((problem) => problem.message).join(' '));
+    return result;
+  };
+  async function loadV2(result: { manifestText: string | null; writes: Map<string, string | null> }): Promise<Suite> {
+    const root = mkdtempSync(join(tmpdir(), 'dash-ops-v2-'));
+    roots.push(root);
+    for (const [path, text] of Object.entries({ ...FILES, 'suite.yaml': result.manifestText, ...Object.fromEntries(result.writes) })) {
+      if (text === null) continue;
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    const loaded = await loadSuite(root);
+    if (!loaded.ok) throw new Error(loaded.problems.map((problem) => `${problem.file}:${problem.line}: ${problem.message}`).join('\n'));
+    return loaded.suite;
+  }
+
+  it('sets the SOP around its generated section, which stays where it was, and refuses the markers', () => {
+    const agents = FILES['AGENTS.md']!;
+    expect(sopProse(agents)).toBe('# Blog\n\nWrite posts.\n\n## After\n\nMore prose.\n');
+    // The prose after the section unchanged: the section stays before it.
+    const edited = ok([{ op: 'sop.set', text: '# Blog\n\nWrite good posts.\n\n## After\n\nMore prose.\n' }]).writes.get('AGENTS.md');
+    expect(edited).toBe(agents.replace('Write posts.', 'Write good posts.'));
+    // Unchanged prose writes the file back byte for byte.
+    expect(ok([{ op: 'sop.set', text: sopProse(agents) }]).writes.get('AGENTS.md')).toBe(agents);
+    // A section at the end stays at the end when you add to the prose.
+    const atEnd = '# Notes\n\nShort.\n\n<!-- dashagent:generated -->\nx\n<!-- /dashagent:generated -->\n';
+    expect(withProse(atEnd, '# Notes\n\nShort.\nAnd clear.\n')).toBe('# Notes\n\nShort.\nAnd clear.\n\n<!-- dashagent:generated -->\nx\n<!-- /dashagent:generated -->\n');
+    expect(run([{ op: 'sop.set', text: 'Hi <!-- dashagent:generated -->' }])).toMatchObject({ ok: false, problems: [{ file: 'AGENTS.md', message: SOP_MARKERS }] });
+  });
+
+  it('adds, changes and removes actions; a new one needs run or mcp', async () => {
+    const result = ok([
+      {
+        op: 'action.set',
+        name: 'publish',
+        action: { title: 'Publish post', run: 'helpers/publish.mjs', args: ['{{inputs.slug}}'], inputs: [{ id: 'slug', type: 'text', title: 'slug', description: null, required: true, default: null, options: [] }], gate: { kind: 'publish', label: 'Publish the post' } },
+      },
+      { op: 'action.set', name: 'check-post', action: { description: 'Runs the sanity check.', timeout: 60 } },
+      { op: 'action.set', name: 'lookup', action: { title: 'Look up a contact', mcp: { server: 'crm', tool: 'search', args: { q: '{{inputs.q}}' } }, inputs: [{ id: 'q', type: 'text', title: 'q', description: null, required: true, default: null, options: [] }], quick: true } },
+    ]);
+    expect(without(result.manifestText, 'actions')).toBe(without(V2, 'actions'));
+    const suite = await loadV2(result);
+    expect(suite.actions.map((action) => [action.name, action.kind, action.quick, action.gate?.kind ?? null])).toEqual([
+      ['check-post', 'script', true, null],
+      ['publish', 'script', false, 'publish'],
+      ['lookup', 'mcp', true, null],
+    ]);
+    expect(suite.actions[0]).toMatchObject({ description: 'Runs the sanity check.', timeoutSeconds: 60, args: ['posts/{{inputs.slug}}'] });
+    expect(suite.actions[2]?.mcp).toEqual({ server: 'crm', tool: 'search', args: { q: '{{inputs.q}}' } });
+    // Switching a script action to an MCP tool drops its file and args.
+    const switched = ok([{ op: 'action.set', name: 'check-post', action: { mcp: { server: 'crm', tool: 'check' }, inputs: [] } }]);
+    expect((await loadV2(switched)).actions[0]).toMatchObject({ kind: 'mcp', run: null, args: [] });
+    expect(run([{ op: 'action.set', name: 'other', action: { title: 'Other' } }])).toMatchObject({ ok: false, problems: [{ message: expect.stringContaining('needs a file to run') }] });
+    expect((await loadV2(ok([{ op: 'action.remove', name: 'check-post' }]))).actions).toEqual([]);
+    expect(run([{ op: 'action.remove', name: 'nothing' }])).toMatchObject({ ok: false, problems: [{ message: 'There is no action "nothing".' }] });
+  });
+
+  it('adds, changes and removes bundles, and sets the outputs', async () => {
+    const result = ok([
+      {
+        op: 'bundle.set',
+        name: 'posts',
+        bundle: { title: 'Posts', path: 'posts/{slug}', primary: 'post.md', collection: 'posts', parts: [{ file: 'request.json' }, { file: 'images/*', title: 'Images', optional: true, by: 'write' }] },
+      },
+      { op: 'outputs.set', outputs: ['reports/**', ' tracking.md '] },
+    ]);
+    expect(without(result.manifestText, 'bundles', 'outputs')).toBe(without(V2, 'bundles', 'outputs'));
+    expect(result.manifestText).toContain("    parts:\n      - request.json\n      - file: images/*\n        title: Images\n        optional: true\n        by: write\n");
+    let suite = await loadV2(result);
+    expect(suite.bundles).toEqual([
+      {
+        name: 'posts',
+        title: 'Posts',
+        description: null,
+        path: 'posts/{slug}',
+        key: 'slug',
+        primary: 'post.md',
+        meta: null,
+        collection: 'posts',
+        parts: [
+          { file: 'request.json', title: 'request.json', optional: false, by: null },
+          { file: 'images/*', title: 'Images', optional: true, by: 'write' },
+        ],
+      },
+    ]);
+    expect(suite.outputs).toEqual(['reports/**', 'tracking.md']);
+    const manifest = result.manifestText!;
+    const changed = applyOps({ manifestText: manifest, files: new Map() }, [
+      { op: 'bundle.set', name: 'posts', bundle: { primary: null, parts: [] } },
+      { op: 'outputs.set', outputs: [] },
+    ]);
+    if (!changed.ok) throw new Error('refused');
+    suite = await loadV2(changed);
+    expect(suite.bundles[0]).toMatchObject({ primary: null, parts: [] });
+    expect(suite.outputs).toEqual([]);
+    expect(run([{ op: 'bundle.set', name: 'drafts', bundle: { title: 'Drafts' } }])).toMatchObject({ ok: false, problems: [{ message: expect.stringContaining('folder pattern') }] });
+    const removed = applyOps({ manifestText: manifest, files: new Map() }, [{ op: 'bundle.remove', name: 'posts' }]);
+    expect(removed.ok && removed.manifestText).not.toContain('bundles:');
+  });
+
+  it("overrides an MCP tool's class, goes back to the hints, and refuses a server the suite doesn't use", async () => {
+    const result = ok([
+      { op: 'tool.set', server: 'crm', tool: 'search', override: 'read' },
+      { op: 'tool.set', server: 'crm', tool: 'send_email', override: { gate: { kind: 'send', label: 'Send the email' } } },
+      { op: 'tool.set', server: 'mail', tool: 'purge', override: { gate: { kind: 'delete' } } },
+    ]);
+    expect(without(result.manifestText, 'mcp')).toBe(without(V2, 'mcp'));
+    const suite = await loadV2(result);
+    expect(suite.mcp.find((need) => need.name === 'crm')).toMatchObject({ title: 'The CRM', tools: { search: 'read', send_email: { gate: { kind: 'send', label: 'Send the email', cost: null } } } });
+    expect(suite.mcp.find((need) => need.name === 'mail')?.tools).toEqual({ purge: { gate: { kind: 'delete', label: null, cost: null } } });
+    const back = applyOps({ manifestText: result.manifestText, files: new Map() }, [{ op: 'tool.set', server: 'crm', tool: 'search', override: null }]);
+    expect((await loadV2(back as Extract<typeof back, { ok: true }>)).mcp.find((need) => need.name === 'crm')?.tools).not.toHaveProperty('search');
+    expect(run([{ op: 'tool.set', server: 'crm', tool: 'search', override: null }])).toMatchObject({ ok: false, problems: [{ message: expect.stringContaining('no override') }] });
+    expect(run([{ op: 'tool.set', server: 'billing', tool: 'charge', override: 'read' }])).toMatchObject({ ok: false, problems: [{ message: expect.stringContaining("isn't an MCP server of this suite") }] });
   });
 });
 

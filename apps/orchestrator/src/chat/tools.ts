@@ -153,7 +153,11 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   {
     method: 'suites.edit',
     description:
-      "Changes a suite with typed ops: workflow.set (a saved task: new, or its title, description, inputs, instructions, subagents, turn limit), workflow.remove, workflow.fromTask (a task run saved as a workflow); agent.set, agent.remove; file.write, file.delete, file.rename; rules.set (the whole rules list). The workflow default is the SOP in AGENTS.md: edit that file to change it. Nothing is applied yet: the user reviews every change on a card in the chat and keeps or discards it. A change that doesn't load comes back refused, with file and line.",
+      "Changes a suite with typed ops: sop.set (AGENTS.md's prose, the SOP the default run follows; its generated section stays and isn't yours to write); workflow.set (a saved task: new, or its title, description, inputs, instructions, subagents, turn limit), workflow.remove, workflow.fromTask (a task run saved as a workflow); agent.set, agent.remove (subagents); action.set (new, or its fields: run a file with args, or one MCP tool with mcp; inputs, quick, gate, keys, timeout; null removes a field), action.remove; bundle.set (path with one {key} segment, primary, meta, collection, parts), bundle.remove; outputs.set (output globs outside bundles); tool.set (an MCP tool's class: \"read\", { gate }, or null for the server's own hints); file.write, file.delete, file.rename; rules.set (the whole rules list). Read the current actions, bundles, outputs and tool overrides with suites_definition first. Every edit rewrites AGENTS.md's generated section from suite.yaml. Nothing is applied yet: the user reviews every change on a card in the chat and keeps or discards it, and a gate or tool class change still waits for their confirmation in the app. A change that doesn't load comes back refused, with file and line.",
+  },
+  {
+    method: 'suites.definition',
+    description: "Reads what a suite's editor edits: AGENTS.md's prose without its generated section, the actions, bundles and outputs in full, and the MCP servers with their tool overrides.",
   },
   { method: 'suites.files', description: "Lists the files of a suite's folder, with why some can't be edited." },
   { method: 'suites.readFile', description: "Reads a text file of a suite's folder (path relative to it)." },

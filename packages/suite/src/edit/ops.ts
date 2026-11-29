@@ -1,27 +1,34 @@
 import {
   DEFAULT_WORKFLOW,
+  type ActionInput,
   type AgentInput,
+  type BundleInput,
   type EditOp,
   type GateInput,
   type InputField,
   type InputValues,
   type SuiteProblem,
   type Tier,
+  type ToolOverrideInput,
   type WorkflowInput,
 } from '@dashagent/types';
 import { Document, isMap, parseDocument } from 'yaml';
-import { LEARNED_RULES_FILE } from '../declares';
+import { LEARNED_RULES_FILE, MCP_FILE } from '../declares';
 import { cleanRules, parseRules, printRules, ruleProblems } from '../learn/rules';
-import { AGENTS_DIR, MANIFEST_FILE } from '../load';
+import { AGENTS_DIR, MANIFEST_FILE, RULES_FILE } from '../load';
 import { AgentName, OUTCOMES_COLLECTION, WorkflowId } from '../manifest';
 import { isLogPath } from '../records';
+import { withProse } from './sop';
 import { setTopLevelBlock } from './yaml';
+
+export { generatedText, sopProse, SOP_MARKERS, withProse } from './sop';
 
 /**
  * The editor's typed edits (M6 "Editing without chat"), applied to texts: `suite.yaml` one top-level block at a
  * time (every byte outside the block stays), agent files with their untouched front matter kept byte for byte, and raw
  * files. Pure: the orchestrator reads the files, writes the result to a staged copy and loads it before anything is
- * kept. M6d: workflows are saved tasks; task 6 adds the ops for the SOP, actions, bundles, outputs and tool overrides.
+ * kept. M6d: workflows are saved tasks, and the SOP (AGENTS.md's prose), actions, bundles, outputs and MCP tool
+ * overrides have ops of their own. The orchestrator then rewrites AGENTS.md's generated section from the loaded copy.
  */
 
 /** A task run's fields, for `workflow.fromTask`. */
@@ -79,6 +86,8 @@ export function pathsToRead(ops: EditOp[]): string[] {
       paths.add(normal(op.from));
       paths.add(normal(op.to));
     }
+    if (op.op === 'sop.set') paths.add(RULES_FILE);
+    if (op.op === 'tool.set') paths.add(MCP_FILE);
   }
   paths.delete(MANIFEST_FILE);
   return [...paths];
@@ -152,11 +161,31 @@ const collectionsOf = (text: string | null): string[] => {
   }
 };
 
-function workflowsOf(raw: Raw): Record<string, Entry> {
-  if (raw.workflows === undefined) return {};
-  if (!isEntry(raw.workflows)) throw new Refusal('workflows: in suite.yaml isn\'t a map. Fix it in the file editor first.');
-  return raw.workflows as Record<string, Entry>;
+/** A top-level map of `suite.yaml` (`workflows`, `actions`, `bundles`, `mcp`), empty when it's missing. */
+function mapOf(raw: Raw, key: string): Record<string, Entry> {
+  if (raw[key] === undefined || raw[key] === null) return {};
+  if (!isEntry(raw[key])) throw new Refusal(`${key}: in suite.yaml isn't a map. Fix it in the file editor first.`);
+  return raw[key] as Record<string, Entry>;
 }
+
+const workflowsOf = (raw: Raw) => mapOf(raw, 'workflows');
+
+/** One entry of a top-level map, copied so the caller can change it; refused when it isn't a map. */
+function entryOf(map: Record<string, Entry>, name: string, what: string): Entry | undefined {
+  const existing = map[name];
+  if (existing !== undefined && !isEntry(existing)) throw new Refusal(`The ${what} "${name}" isn't a map. Fix it in the file editor first.`);
+  return existing === undefined ? undefined : { ...existing };
+}
+
+/** Writes `map` back under `key` (gone when empty) and rewrites that block alone. */
+function saveMap(work: Work, raw: Raw, key: string, map: Record<string, unknown>): void {
+  if (Object.keys(map).length === 0) delete raw[key];
+  else raw[key] = map;
+  work.save(raw, key);
+}
+
+/** A blank text means "none". */
+const blank = <T extends string | null | undefined>(value: T): T | null => (value === '' ? null : value);
 
 /** Which workflows name this agent in their explicit `agents:`. */
 export function agentUsesIn(raw: Raw, name: string): string[] {
@@ -392,7 +421,141 @@ function applyOne(work: Work, op: EditOp, source: EditSource, options: EditOptio
     case 'rules.set':
       work.write(LEARNED_RULES_FILE, withRules(work.read(LEARNED_RULES_FILE), op.rules));
       return `Set the rules list (${op.rules.length} rule${op.rules.length === 1 ? '' : 's'})`;
+    case 'sop.set': {
+      const current = work.read(RULES_FILE);
+      let text: string;
+      try {
+        text = withProse(current, op.text.replace(/\r?\n/g, current?.includes('\r\n') ? '\r\n' : '\n'));
+      } catch (error) {
+        throw new Refusal((error as Error).message, RULES_FILE);
+      }
+      work.write(RULES_FILE, text);
+      return current === null ? 'Wrote the SOP (AGENTS.md)' : 'Changed the SOP (AGENTS.md)';
+    }
+    case 'action.set':
+      return setAction(work, op.name, op.action);
+    case 'bundle.set':
+      return setBundle(work, op.name, op.bundle);
+    case 'action.remove':
+    case 'bundle.remove': {
+      const [key, what] = op.op === 'action.remove' ? ['actions', 'action'] : ['bundles', 'bundle'];
+      const raw = readRaw(work.manifest);
+      const map = mapOf(raw, key);
+      if (map[op.name] === undefined) throw new Refusal(`There is no ${what} "${op.name}".`);
+      delete map[op.name];
+      saveMap(work, raw, key, map);
+      return `Removed the ${what} ${op.name}`;
+    }
+    case 'outputs.set': {
+      const raw = readRaw(work.manifest);
+      const outputs = [...new Set(op.outputs.map((output) => normal(output.trim())).filter(Boolean))];
+      if (outputs.length > 0) raw.outputs = outputs;
+      else delete raw.outputs;
+      work.save(raw, 'outputs');
+      return outputs.length > 0 ? `Set the outputs (${outputs.join(', ')})` : 'Removed the outputs';
+    }
+    case 'tool.set':
+      return setTool(work, op.server, op.tool, op.override);
   }
+}
+
+/** `action.set`: creates the action, or changes the fields given. An action runs one file or one MCP tool. */
+function setAction(work: Work, name: string, input: ActionInput): string {
+  if (input.run && input.mcp) throw new Refusal('An action runs either a file (run) or an MCP tool (mcp), not both.');
+  const raw = readRaw(work.manifest);
+  const actions = mapOf(raw, 'actions');
+  const existing = entryOf(actions, name, 'action');
+  const entry: Entry = existing ?? {};
+  assign(entry, 'title', blank(input.title));
+  assign(entry, 'description', blank(input.description));
+  if (input.run !== undefined) {
+    assign(entry, 'run', input.run ? normal(input.run) : null);
+    if (input.run) delete entry.mcp;
+  }
+  assign(entry, 'args', input.args);
+  if (input.mcp !== undefined) {
+    if (input.mcp === null) delete entry.mcp;
+    else {
+      const { server, tool, args } = input.mcp;
+      entry.mcp = { server, tool, ...(args && Object.keys(args).length > 0 ? { args } : {}) };
+      delete entry.run;
+      delete entry.args;
+    }
+  }
+  if (input.inputs !== undefined) assign(entry, 'inputs', inputsEntry(input.inputs) ?? null);
+  if (input.quick !== undefined) assign(entry, 'quick', input.quick ? true : null);
+  if (input.gate !== undefined) assign(entry, 'gate', input.gate ? gateEntry(input.gate) : null);
+  assign(entry, 'keys', input.keys);
+  assign(entry, 'timeout', input.timeout);
+  if (!entry.run && !entry.mcp) throw new Refusal(existing ? 'An action needs a file to run (run) or an MCP tool (mcp).' : 'A new action needs a file to run (run) or an MCP tool (mcp).');
+  saveMap(work, raw, 'actions', { ...actions, [name]: entry });
+  return `${existing ? 'Changed' : 'Added'} the action ${name}`;
+}
+
+/** `bundle.set`: creates the bundle, or changes the fields given. `parts` replaces the list. */
+function setBundle(work: Work, name: string, input: BundleInput): string {
+  const raw = readRaw(work.manifest);
+  const bundles = mapOf(raw, 'bundles');
+  const existing = entryOf(bundles, name, 'bundle');
+  const entry: Entry = existing ?? {};
+  assign(entry, 'title', blank(input.title));
+  assign(entry, 'description', blank(input.description));
+  if (input.path !== undefined) entry.path = normal(input.path.trim()).replace(/\/+$/, '');
+  for (const key of ['primary', 'meta', 'collection'] as const) {
+    const value = blank(input[key]);
+    assign(entry, key, typeof value === 'string' && key !== 'collection' ? normal(value) : value);
+  }
+  if (input.parts !== undefined) {
+    assign(
+      entry,
+      'parts',
+      input.parts.map((part) => {
+        const file = normal(part.file.trim());
+        const title = part.title?.trim();
+        const extra = { ...(title && title !== file ? { title } : {}), ...(part.optional ? { optional: true } : {}), ...(part.by ? { by: part.by } : {}) };
+        return Object.keys(extra).length > 0 ? { file, ...extra } : file;
+      }),
+    );
+  }
+  if (!entry.path) throw new Refusal('A new bundle needs its folder pattern (path), such as posts/{slug}.');
+  saveMap(work, raw, 'bundles', { ...bundles, [name]: entry });
+  return `${existing ? 'Changed' : 'Added'} the bundle ${name}`;
+}
+
+/** The servers of the suite's `.mcp.json` (none when it's missing or doesn't parse: the loader reports that). */
+function mcpFileServers(text: string | null): string[] {
+  if (text === null) return [];
+  try {
+    const parsed = JSON.parse(text) as { mcpServers?: unknown };
+    return isEntry(parsed.mcpServers) ? Object.keys(parsed.mcpServers) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * `tool.set`: overrides one MCP tool's class in `mcp.<server>.tools`, or (null) goes back to the server's own hints.
+ * Only for a server the suite already uses: declaring a new one would add a requirement every run then waits on.
+ */
+function setTool(work: Work, server: string, tool: string, override: ToolOverrideInput): string {
+  const raw = readRaw(work.manifest);
+  const needs = mapOf(raw, 'mcp');
+  const existing = entryOf(needs, server, 'MCP server');
+  if (!existing && !mcpFileServers(work.read(MCP_FILE)).includes(server)) {
+    throw new Refusal(`"${server}" isn't an MCP server of this suite: declare it under mcp: or in .mcp.json first.`);
+  }
+  const entry: Entry = existing ?? {};
+  const tools: Entry = isEntry(entry.tools) ? { ...entry.tools } : {};
+  if (override === null) {
+    if (tools[tool] === undefined) throw new Refusal(`${tool} on ${server} has no override: it already follows the server's hints.`);
+    delete tools[tool];
+  } else {
+    tools[tool] = override === 'read' ? 'read' : { gate: gateEntry(override.gate) };
+  }
+  assign(entry, 'tools', Object.keys(tools).length > 0 ? tools : null);
+  saveMap(work, raw, 'mcp', { ...needs, [server]: entry });
+  if (override === null) return `${tool} on ${server} follows the server's hints again`;
+  return override === 'read' ? `${tool} on ${server} only reads` : `${tool} on ${server} asks first (${override.gate.kind})`;
 }
 
 function checkedPath(work: Work, given: string, options: EditOptions): string {

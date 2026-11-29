@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Tier } from './agents';
 import { ChangedPath, SuiteChange } from './dashboards';
-import { GateKind, InputField, SuiteId, SuiteProblem, Price, RunId, SafetyChange, ShortId } from './suites';
+import { GateKind, GateSpec, InputField, McpToolOverride, SuiteId, SuiteProblem, Price, RunId, SafetyChange, ShortId } from './suites';
 import type { Contract } from './rpc';
 
 /**
@@ -39,8 +39,78 @@ export const WorkflowInput = z.object({
 });
 export type WorkflowInput = z.infer<typeof WorkflowInput>;
 
-/** One edit (M6d: task 6 adds the ops for the SOP, actions, bundles, outputs and tool overrides). */
+const ActionNameText = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Use lowercase letters, digits and -, starting with a letter.');
+const BundleNameText = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'Use lowercase letters, digits and - (up to 40).');
+const McpServerText = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/, 'Use lowercase letters, digits, - and _.');
+
+/**
+ * M6d: an action as the editor or the chat sets it. A field left out stays as it is; null removes it. Setting `run`
+ * clears `mcp`, and setting `mcp` clears `run` and `args`: an action runs one or the other.
+ */
+export const ActionInput = z.object({
+  title: z.string().max(100).nullable().optional(),
+  description: z.string().max(500).nullable().optional(),
+  /** A file of the suite folder, in any language. */
+  run: FilePath.nullable().optional(),
+  /** `{{inputs.<id>}}` and `{{record.<field>}}` templates. */
+  args: z.array(z.string().max(2000)).max(50).nullable().optional(),
+  /** One MCP tool; string values in `args` may hold templates. */
+  mcp: z
+    .object({ server: McpServerText, tool: z.string().min(1).max(100), args: z.record(z.string(), z.unknown()).optional() })
+    .nullable()
+    .optional(),
+  inputs: z.array(InputField).max(50).optional(),
+  /** Inline, with no run, History or undo. Never with a gate. */
+  quick: z.boolean().nullable().optional(),
+  gate: GateInput.nullable().optional(),
+  /** Keys only this action gets, after its gate. */
+  keys: z.array(z.string().min(1).max(100)).max(50).nullable().optional(),
+  /** Seconds (600 when left out). */
+  timeout: z.number().int().min(1).max(86_400).nullable().optional(),
+});
+export type ActionInput = z.infer<typeof ActionInput>;
+
+/** M6d: one part of a bundle item, relative to the item's folder; `*` and `**` match several files. */
+export const BundlePartInput = z.object({
+  file: FilePath,
+  title: z.string().max(100).nullable().optional(),
+  optional: z.boolean().optional(),
+  /** The subagent that writes it. */
+  by: AgentNameText.nullable().optional(),
+});
+export type BundlePartInput = z.infer<typeof BundlePartInput>;
+
+/** M6d: a bundle as the editor or the chat sets it. A field left out stays; null removes it; `parts` replaces the list. */
+export const BundleInput = z.object({
+  title: z.string().max(100).nullable().optional(),
+  description: z.string().max(500).nullable().optional(),
+  /** One folder per item, with exactly one `{key}` segment: `posts/{slug}`. */
+  path: FilePath.optional(),
+  primary: FilePath.nullable().optional(),
+  meta: FilePath.nullable().optional(),
+  collection: z.string().max(40).nullable().optional(),
+  parts: z.array(BundlePartInput).max(100).optional(),
+});
+export type BundleInput = z.infer<typeof BundleInput>;
+
+/** M6d: a tool's class over the server's own hints: `read` never asks; a gate asks. Null goes back to the hints. */
+export const ToolOverrideInput = z.union([z.literal('read'), z.object({ gate: GateInput })]).nullable();
+export type ToolOverrideInput = z.infer<typeof ToolOverrideInput>;
+
+/** One edit (M6d adds the SOP, actions, bundles, outputs and tool overrides). Every edit rewrites AGENTS.md's generated section. */
 export const EditOp = z.discriminatedUnion('op', [
+  /** AGENTS.md's prose (the SOP), everything outside its generated section, which stays where it is. */
+  z.object({ op: z.literal('sop.set'), text: z.string().max(1_000_000) }),
+  /** Creates the action, or changes its fields. */
+  z.object({ op: z.literal('action.set'), name: ActionNameText, action: ActionInput }),
+  z.object({ op: z.literal('action.remove'), name: ActionNameText }),
+  /** Creates the bundle, or changes its fields. */
+  z.object({ op: z.literal('bundle.set'), name: BundleNameText, bundle: BundleInput }),
+  z.object({ op: z.literal('bundle.remove'), name: BundleNameText }),
+  /** Replaces the output globs outside any bundle (`reports/**`). */
+  z.object({ op: z.literal('outputs.set'), outputs: z.array(FilePath).max(100) }),
+  /** Overrides an MCP tool's class (`mcp.<server>.tools.<tool>`). A safety change: the app confirms it. */
+  z.object({ op: z.literal('tool.set'), server: McpServerText, tool: z.string().min(1).max(100), override: ToolOverrideInput }),
   /** Creates the workflow, or changes its own fields. */
   z.object({ op: z.literal('workflow.set'), id: z.string().min(1).max(40), workflow: WorkflowInput }),
   z.object({ op: z.literal('workflow.remove'), id: WorkflowIdText }),
@@ -129,6 +199,63 @@ export const AgentDetail = z.object({
 });
 export type AgentDetail = z.infer<typeof AgentDetail>;
 
+/** M6d: a declared action in full, as the editor edits it. */
+export const ActionSpec = z.object({
+  name: z.string(),
+  title: z.string(),
+  description: z.string().nullable(),
+  kind: z.enum(['script', 'mcp']),
+  run: z.string().nullable(),
+  args: z.array(z.string()),
+  mcp: z.object({ server: z.string(), tool: z.string(), args: z.record(z.string(), z.unknown()) }).nullable(),
+  inputs: z.array(InputField),
+  quick: z.boolean(),
+  gate: GateSpec.nullable(),
+  keys: z.array(z.string()),
+  timeoutSeconds: z.number().int().positive(),
+});
+export type ActionSpec = z.infer<typeof ActionSpec>;
+
+/** M6d: a declared bundle, as the editor edits it. */
+export const BundleSpecInfo = z.object({
+  name: z.string(),
+  title: z.string(),
+  description: z.string().nullable(),
+  path: z.string(),
+  /** The `{key}` segment's name. */
+  key: z.string(),
+  primary: z.string().nullable(),
+  meta: z.string().nullable(),
+  collection: z.string().nullable(),
+  parts: z.array(z.object({ file: z.string(), title: z.string(), optional: z.boolean(), by: z.string().nullable() })),
+});
+export type BundleSpecInfo = z.infer<typeof BundleSpecInfo>;
+
+/** M6d: an MCP server the suite uses, with the tool overrides `suite.yaml` sets for it. */
+export const McpServerSpec = z.object({
+  name: z.string(),
+  title: z.string().nullable(),
+  /** Declared under `mcp:` in `suite.yaml`. */
+  declared: z.boolean(),
+  /** In the suite's own `.mcp.json`. */
+  inSuite: z.boolean(),
+  tools: z.record(z.string(), McpToolOverride),
+});
+export type McpServerSpec = z.infer<typeof McpServerSpec>;
+
+/** M6d: what the editor's SOP, Actions, Bundles and Capabilities sections edit, read from the loaded suite. */
+export const SuiteDefinition = z.object({
+  /** AGENTS.md without its generated section; null when the folder has no AGENTS.md. */
+  sop: z.string().nullable(),
+  /** The generated section's lines as AGENTS.md holds them now (markers left out); null when it has none. */
+  generated: z.string().nullable(),
+  actions: z.array(ActionSpec),
+  bundles: z.array(BundleSpecInfo),
+  outputs: z.array(z.string()),
+  mcp: z.array(McpServerSpec),
+});
+export type SuiteDefinition = z.infer<typeof SuiteDefinition>;
+
 const suite = z.object({ suiteId: SuiteId });
 
 export const editingApi = {
@@ -151,6 +278,8 @@ export const editingApi = {
     result: z.object({ path: z.string(), text: z.string(), size: z.number().int().nonnegative(), readOnly: z.string().nullable() }),
   },
   'suites.agent': { params: suite.extend({ name: AgentNameText }), result: AgentDetail },
+  /** M6d: the SOP's prose, the actions, bundles and outputs in full, and the MCP servers with their tool overrides. */
+  'suites.definition': { params: suite, result: SuiteDefinition },
   /** A change's files before and after. */
   'suites.changeDiff': { params: suite.extend({ changeId: ShortId }), result: z.array(FileDiff) },
   /** Chat edits waiting for you, then the latest decided, newest first. */

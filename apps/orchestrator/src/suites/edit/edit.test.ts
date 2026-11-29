@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgentAdapter } from '@dashagent/agents';
-import type { EditResult, EditableFile, FileDiff, PendingReview, SuiteChange, SuiteDetail, SafetyState } from '@dashagent/types';
+import { GENERATED_START, loadSuite, writeGenerated } from '@dashagent/suite';
+import type { EditResult, EditableFile, FileDiff, PendingReview, SuiteChange, SuiteDefinition, SuiteDetail, SafetyState } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallOrigin, ServiceContext } from '../../context';
 import { jobFile } from '../../dashboards/edits';
@@ -62,6 +63,9 @@ async function open() {
   const source = join(base, 'source');
   cpSync(SAMPLE, source, { recursive: true });
   writeFileSync(join(source, 'CLAUDE.md'), '# generated\n');
+  // AGENTS.md starts with its generated section current, so an edit only rewrites it when it changes what it lists.
+  const loaded = await loadSuite(source);
+  if (loaded.ok) writeFileSync(join(source, 'AGENTS.md'), writeGenerated(readFileSync(join(source, 'AGENTS.md'), 'utf8'), loaded.suite));
   const suite = await call<SuiteDetail>('suites.add', { path: source });
   const edit = (ops: unknown[], origin?: CallOrigin, extra: object = {}) => call<EditResult>('suites.edit', { suiteId: suite.id, ops, ...extra }, origin);
   const changes = () => call<SuiteChange[]>('suites.changes', { suiteId: suite.id });
@@ -119,7 +123,11 @@ describe('suites.edit from the app', () => {
     expect(read(folder, 'agents/draft.md')).toContain('Write a shorter draft.');
     expect(read(folder, 'suite.yaml')).toContain('Have draft write a short note.');
     const [change] = await changes();
-    expect(change?.files.map((file) => file.path).sort()).toEqual(['agents/draft.md', 'suite.yaml']);
+    // M6d: the new workflow joins AGENTS.md's generated section; the prose before it stays.
+    expect(change?.files.map((file) => file.path).sort()).toEqual(['AGENTS.md', 'agents/draft.md', 'suite.yaml']);
+    const prose = (text: string) => text.slice(0, text.indexOf(GENERATED_START));
+    expect(prose(read(folder, 'AGENTS.md'))).toBe(prose(readFileSync(join(base, 'source', 'AGENTS.md'), 'utf8')));
+    expect(read(folder, 'AGENTS.md')).toContain('`short` (Short note)');
     const diff = await call<FileDiff[]>('suites.changeDiff', { suiteId: suite.id, changeId: change!.id });
     expect(diff.find((file) => file.path === 'agents/draft.md')).toMatchObject({ change: 'modified', after: expect.stringContaining('shorter') });
     await call('suites.undoChange', { suiteId: suite.id, changeId: change!.id });
@@ -170,6 +178,42 @@ describe('suites.edit from the app', () => {
     expect(result).toEqual({ status: 'needsConfirm', safety: [], schedules: ['Daily notes'] });
     expect(hashes(folder)).toEqual(before);
     expect(await editing['suites.edit']({ suiteId: suite.id, ops: [NEW_DRAFT as never], confirmSafety: true })).toMatchObject({ status: 'applied' });
+    await service.closeAll();
+  }, 60_000);
+});
+
+describe('M6d edit ops through the service', () => {
+  it('rewrites the generated section on every edit, keeps the prose, reads the definition back, and asks to confirm a tool class', async () => {
+    const { service, call, suite, folder, edit } = await open();
+    const sop = (await call<SuiteDefinition>('suites.definition', { suiteId: suite.id })).sop!;
+    expect(sop).not.toContain(GENERATED_START);
+    expect(read(folder, 'AGENTS.md').startsWith(sop.trimEnd())).toBe(true);
+
+    const added = await edit([
+      { op: 'file.write', path: 'helpers/check.mjs', text: 'console.log("{}")\n' },
+      { op: 'action.set', name: 'check-note', action: { title: 'Check a note', run: 'helpers/check.mjs', quick: true } },
+    ], undefined, { confirmSafety: true }); // Every action is pinned.
+    expect(added).toMatchObject({ status: 'applied', change: { summary: 'Added helpers/check.mjs; Added the action check-note' } });
+    expect(read(folder, 'AGENTS.md').startsWith(sop.trimEnd())).toBe(true);
+    expect(read(folder, 'AGENTS.md')).toContain('- `check-note` (Check a note): quick.');
+    const definition = await call<SuiteDefinition>('suites.definition', { suiteId: suite.id });
+    expect(definition).toMatchObject({ sop, outputs: ['notes/**'], actions: [{ name: 'check-note', kind: 'script', run: 'helpers/check.mjs', quick: true, timeoutSeconds: 600 }] });
+
+    // The SOP's prose changes; the section stays after it, rewritten.
+    expect(await edit([{ op: 'sop.set', text: `${sop.trimEnd()}\n4. Say done.\n` }])).toMatchObject({ status: 'applied' });
+    expect(read(folder, 'AGENTS.md')).toMatch(/4\. Say done\.\n\n<!-- dashagent:generated -->[\s\S]*`check-note`[\s\S]*<!-- \/dashagent:generated -->\n$/);
+
+    // A tool's class is a safety change: the app confirms it; the chat's review lists it.
+    const withCrm = read(folder, 'suite.yaml').replace('outputs:', 'mcp:\n  crm: { title: The CRM, required: false }\noutputs:');
+    expect(await edit([{ op: 'file.write', path: 'suite.yaml', text: withCrm }], undefined, { confirmSafety: true })).toMatchObject({ status: 'applied' });
+    const send = { op: 'tool.set', server: 'crm', tool: 'search', override: { gate: { kind: 'send' } } };
+    expect(await edit([send])).toMatchObject({ status: 'needsConfirm', safety: [expect.objectContaining({ what: expect.stringContaining('search') })] });
+    const reviewed = await edit([send], CHAT);
+    expect(reviewed.status === 'review' && reviewed.review.safety.length).toBeGreaterThan(0);
+    expect(await edit([send], undefined, { confirmSafety: true })).toMatchObject({ status: 'applied' });
+    expect((await call<SuiteDefinition>('suites.definition', { suiteId: suite.id })).mcp).toEqual([
+      { name: 'crm', title: 'The CRM', declared: true, inSuite: false, tools: { search: { gate: { kind: 'send', label: null, cost: null } } } },
+    ]);
     await service.closeAll();
   }, 60_000);
 });
