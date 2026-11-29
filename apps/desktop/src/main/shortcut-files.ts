@@ -22,7 +22,14 @@ export function displayName(name: string): string {
 /** A suite's name as a shortcut's file name, without the extension. Safe on every system. */
 export function shortcutBaseName(name: string, suiteId: SuiteId): string {
   const clean = name.replace(CONTROL, '').replace(RESERVED, ' ').replace(/\s+/g, ' ').trim();
-  const base = [...clean].slice(0, MAX_FILE_NAME).join('').replace(/^[.\s]+|[.\s]+$/g, '');
+  const chars = [...clean];
+  let cut = chars.slice(0, MAX_FILE_NAME).join('');
+  // A long name ends at a word, unless that would leave too little of it.
+  if (chars.length > MAX_FILE_NAME && chars[MAX_FILE_NAME] !== ' ') {
+    const space = cut.lastIndexOf(' ');
+    if (space >= MAX_FILE_NAME / 2) cut = cut.slice(0, space);
+  }
+  const base = cut.replace(/^[.\s]+|[.\s]+$/g, '');
   if (!base) return `Suite ${suiteId}`;
   return DEVICE.test(base) ? `${base} suite` : base;
 }

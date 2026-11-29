@@ -10,6 +10,10 @@ describe('shortcut names', () => {
     expect(shortcutBaseName('\u202Eevil', 'abcd1234')).toBe('evil');
     expect(shortcutBaseName('<>|', 'abcd1234')).toBe('Suite abcd1234');
     expect([...shortcutBaseName('x'.repeat(300), 'abcd1234')]).toHaveLength(64);
+    // The M6e worst case: cut at a word, not "…for the who".
+    expect(shortcutBaseName('A long suite name: drafts/ideas? ünïcødé 日本語 | CON <pipes> for the whole marketing team 2026', 'abcd1234')).toBe(
+      'A long suite name drafts ideas ünïcødé 日本語 CON pipes for the',
+    );
   });
 
   it('never takes a name a file Dashagent did not make already has', () => {
