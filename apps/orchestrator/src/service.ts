@@ -44,7 +44,7 @@ import { createActionHandlers } from './actions/handlers';
 import { createFileHandlers, watchSuiteFolders } from './files';
 import { createCapabilityHandlers } from './mcp-proxy/handlers';
 import { createExportHandlers } from './suites/export/handlers';
-import { cleanupLegacy } from './suites/legacy';
+import { cleanupLegacy, legacyNotice } from './suites/legacy';
 
 export interface ServiceOptions {
   /** Called after the shutdown request has been answered and every agent has stopped. */
@@ -199,6 +199,7 @@ export function createService({
       platform: process.platform,
       arch: process.arch,
       uptimeMs: now() - startedAt,
+      legacyNotice: legacyNotice(dataDir),
     }),
     'system.shutdown': () => {
       // Let the answer go out, stop every agent this app started, then end.

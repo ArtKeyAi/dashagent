@@ -75,6 +75,8 @@ export const SystemInfo = z.object({
   platform: z.string(),
   arch: z.string(),
   uptimeMs: z.number().nonnegative(),
+  /** M6d: the one-line notice after the old (pre-M6d) suites' app data was removed on first start; null when nothing was. */
+  legacyNotice: z.string().nullable().optional(),
 });
 export type SystemInfo = z.infer<typeof SystemInfo>;
 
