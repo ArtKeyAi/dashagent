@@ -21,8 +21,11 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - the importer rewrites those direct runs to the action;
     - a connected key gets "Import again from the source project", which overwrites the stored value (`07e7247`,
       `e06f3e0`, `6234cd3`).
-  - **The tests:** 809 pass. **Build K is `6234cd3`** (installer 174,565,162 bytes, sha256 `29b88feb…9457`). It waits
-    for your install go.
+  - **The tests:** 809 pass. **Build K is `6234cd3`** (installer 174,565,162 bytes, sha256 `29b88feb…9457`).
+    **Installed** on your "yes, install": silently, with your app quit. Its `app.asar` matches the build, and your suite
+    and settings are kept. It's running now.
+  - **For you, once:** on the blog's TinyFish row, click "Import from your agents". It replaces the stuck entry, and
+    then "Sign in to TinyFish" appears.
 - **Milestone M6d: AI Suites is done** (2026-11-29). Plan and results: `docs/milestones/M6d.md`. **M7** comes next.
   - **Your installed Dashagent is build J** (`8d38250`), on your "yes, install". It was installed silently, and its
     `app.asar` matches the build. It's running now, with no suites yet.
