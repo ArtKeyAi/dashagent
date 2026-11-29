@@ -298,7 +298,9 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
 
   // M6d: a tracked action is a run of kind `action`; `callAction` (task 2) starts it here.
   provideActionRunner(context, {
-    async start({ suiteId, name, inputs, record: link }, origin) {
+    async start({ suiteId, name, inputs, record: link, skipApproval, approveAll }, origin) {
+      // A pre-approved schedule (or your own "Approve everything") carries into the action's gate.
+      const preApproved = preApprovalOf(skipApproval, origin, approveAll);
       const item = entry(suiteId);
       const suite = await loadRunnable(item);
       return begin(
@@ -310,6 +312,7 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
           inputs,
           plan: [{ id: ONE_STEP_ID.action, agent: ONE_STEP_ID.action }],
           record: checkLink(suite, link ?? undefined),
+          preApproved,
         },
         origin,
       );

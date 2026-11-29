@@ -146,7 +146,7 @@ export function orchestratorTools(kit: RunKit, record: RunRecord, state: Live, s
       waitMs: kit.toolWaitMs,
     }),
     ...(suite.collections.length > 0 ? kit.records.tools(record.suiteId, { ...writer, runId: record.id }, { id: record.id, number: record.number }) : []),
-    ...actionTools(suite, kit.context),
+    ...actionTools(suite, kit.context, { kit, record }),
     scheduleProposeTool(kit, record),
   ];
 }
