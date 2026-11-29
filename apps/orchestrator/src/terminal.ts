@@ -9,9 +9,21 @@ import { findOnPath } from '@dashagent/agents';
  */
 export type LaunchTerminal = (script: string, title: string) => Promise<TerminalLaunch>;
 
+/**
+ * A detached child of the console-less orchestrator gets no console on Windows, so PowerShell would never run.
+ * `cmd /c start` always opens a new console window, and `-EncodedCommand` (UTF-16LE base64) means no quoting can
+ * break the script. Every argument is a plain token, so they reach cmd verbatim (`start ""` keeps an empty title).
+ */
+export function windowsTerminalArgs(script: string, title: string): string[] {
+  const command = `$Host.UI.RawUI.WindowTitle = '${title.replace(/'/g, "''")}'; ${script}`;
+  const encoded = Buffer.from(command, 'utf16le').toString('base64');
+  return ['/d', '/c', 'start', '""', 'powershell.exe', '-NoExit', '-NoProfile', '-EncodedCommand', encoded];
+}
+
+/** `windowsHide` hides only the short-lived cmd; both Windows options are ignored elsewhere. */
 function detachedSpawn(file: string, args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: false, shell: false });
+    const child = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true, shell: false });
     child.once('error', reject);
     child.once('spawn', () => {
       child.unref();
@@ -36,8 +48,7 @@ export const launchTerminal: LaunchTerminal = async (script, title) => {
   console.log(`[orchestrator] Opening a terminal: ${title}`);
   try {
     if (process.platform === 'win32') {
-      // A detached child gets its own console window on Windows.
-      await detachedSpawn('powershell.exe', ['-NoExit', '-NoProfile', '-Command', `$Host.UI.RawUI.WindowTitle = '${title.replace(/'/g, "''")}'; ${script}`]);
+      await detachedSpawn(process.env['ComSpec'] ?? 'cmd.exe', windowsTerminalArgs(script, title));
       return { started: true, command: script, error: null };
     }
     if (process.platform === 'darwin') {
