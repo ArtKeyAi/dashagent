@@ -1,16 +1,7 @@
 import { ConfigAgent, type RequirementFix, type RequirementItem, type RequirementKind } from '@dashagent/types';
-import { plural } from '@dashagent/ui';
+import { formatCount } from '@dashagent/ui';
 
 /** How Connect reads. Wording only: every state and fix comes from `suites.requirements`. */
-
-/** The checklist's groups, in the order the plan gives: servers first, files last. */
-export const groups: Array<{ label: string; kinds: RequirementKind[] }> = [
-  { label: 'MCP servers', kinds: ['mcp'] },
-  { label: 'Keys', kinds: ['key'] },
-  { label: 'Setup', kinds: ['setup'] },
-  { label: 'Tools', kinds: ['tool'] },
-  { label: 'Files', kinds: ['file', 'deps'] },
-];
 
 /** Required and not there: the only rows that stop a run. */
 export const isMissing = (item: RequirementItem) => item.required && item.state === 'missing';
@@ -19,6 +10,42 @@ export const isMissing = (item: RequirementItem) => item.required && item.state 
 export const isOpen = (item: RequirementItem) => item.state === 'missing' || item.state === 'warning';
 
 export const canSkip = (item: RequirementItem) => item.fixes.some((fix) => fix.action === 'skip');
+
+export type Section = 'needed' | 'optional' | 'done';
+
+/** The checklist's sections, in order: what stops a run, then what's optional, then what's met or skipped. */
+export const sections: Array<{ id: Section; label: string }> = [
+  { id: 'needed', label: 'Needed to run' },
+  { id: 'optional', label: 'Optional' },
+  { id: 'done', label: 'Done' },
+];
+
+const sectionOf = (item: RequirementItem): Section => (isMissing(item) ? 'needed' : isOpen(item) ? 'optional' : 'done');
+
+/** Within a section, the plan's order: servers first, files last. */
+const kindRank: Record<RequirementKind, number> = { mcp: 0, key: 1, setup: 2, tool: 3, file: 4, deps: 4 };
+
+/** The small caption that says what kind of thing a row is, now that the sections don't. */
+export const kindLabels: Record<RequirementKind, string> = {
+  mcp: 'MCP server',
+  key: 'Key',
+  setup: 'Setup',
+  tool: 'Tool',
+  file: 'File',
+  deps: 'Dependencies',
+};
+
+/**
+ * The rows in the checklist's order, each with its section. `placed` remembers the section a row got when it was first
+ * seen, so a row met while the checklist is open changes in place, and moves to Done on the next visit. The one move
+ * allowed is up: a row that starts stopping a run joins "Needed to run". Fills `placed` for rows it hasn't seen.
+ */
+export function orderRows(items: RequirementItem[], placed: Map<string, Section>): Array<{ item: RequirementItem; section: Section }> {
+  for (const item of items) if (!placed.has(item.id) || isMissing(item)) placed.set(item.id, sectionOf(item));
+  const rank = (item: RequirementItem) =>
+    sections.findIndex((section) => section.id === placed.get(item.id)) * 10 + (kindRank[item.kind] ?? 9);
+  return [...items].sort((a, b) => rank(a) - rank(b)).map((item) => ({ item, section: placed.get(item.id)! }));
+}
 
 const metWords: Record<RequirementKind, string> = {
   mcp: 'Connected',
@@ -36,18 +63,17 @@ export function stateLine(item: RequirementItem): string {
       return item.detail ?? metWords[item.kind];
     case 'skipped':
       return 'Running without it';
-    case 'warning':
-      return item.detail ? `Optional · ${item.detail}` : 'Optional, not connected';
     default:
+      // Missing, required or not: an optional row's section heading already says it's optional.
       return item.detail ?? 'Not connected';
   }
 }
 
-/** "3 things to connect before it can run", or null when nothing required is missing. */
+/** "2 left before it can run", or null when nothing required is missing. */
 export function missingLine(items: RequirementItem[]): string | null {
   const missing = items.filter(isMissing).length;
   if (missing === 0) return null;
-  return `${plural(missing, 'thing', 'things')} to connect before it can run`;
+  return `${formatCount(missing)} left before it can run`;
 }
 
 /** Names for a sentence: "DataForSEO and Exa", "DataForSEO, Exa and 2 more". */

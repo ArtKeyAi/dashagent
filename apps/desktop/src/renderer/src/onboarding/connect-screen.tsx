@@ -1,11 +1,12 @@
 import type { SuiteDetail } from '@dashagent/types';
 import { useState, type MutableRefObject } from 'react';
 import { Play } from 'lucide-react';
-import { Button, cn, Kbd, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Button, cn, formatCount, Kbd, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
 import { Connect } from './connect';
+import { isMissing } from './describe';
 import { requestConnect, requestRun } from './requests';
 import { useRequirements } from './use-requirements';
 
@@ -34,6 +35,9 @@ export function ConnectScreen({
 }) {
   const data = useRequirements(suite.id);
   const { ready } = data;
+  // What stops Run, said beside it: 0 while the rows load or can't be read, and the footer gives the hint alone.
+  const left = data.items ? data.items.filter(isMissing).length : 0;
+  const waitingOn = left > 1 ? `the ${formatCount(left)} left are` : left === 1 ? 'the last one is' : 'everything required is';
   const [leaving, setLeaving] = useState(false);
 
   const open = async () => {
@@ -84,8 +88,16 @@ export function ConnectScreen({
         </article>
       </div>
       <footer aria-label="Connect" className="flex shrink-0 items-center justify-between gap-6 border-t border-border bg-bg px-6 py-3">
-        <p className="min-w-0 text-caption text-fg-secondary">
-          {ready ? 'Ready to run.' : 'You can finish this later from the suite’s Setup tab.'}
+        <p className="min-w-0 text-caption text-fg-secondary tabular-nums">
+          {ready ? (
+            'Ready to run.'
+          ) : left > 0 ? (
+            <>
+              <span className="text-fg">{formatCount(left)} left before Run.</span> Or finish later from its Setup tab.
+            </>
+          ) : (
+            'You can finish this later from the suite’s Setup tab.'
+          )}
         </p>
         <div className="flex shrink-0 items-center gap-2">
           <Button onClick={later}>{ready ? 'Open suite' : 'Later'}</Button>
@@ -105,7 +117,7 @@ export function ConnectScreen({
                   Open it and start a run <Kbd variant="inverse">{RUN_KEY}</Kbd>
                 </>
               ) : (
-                'Runs can start once everything required is connected, or set to Run without it.'
+                `Runs can start once ${waitingOn} connected or set to Run without it.`
               )}
             </TooltipContent>
           </Tooltip>

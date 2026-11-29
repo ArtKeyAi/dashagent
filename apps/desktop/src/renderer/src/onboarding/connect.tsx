@@ -30,7 +30,22 @@ import { KeyLink } from '@/suites/setup-keys';
 import { initialData, keyNameFor, toValues, type SetupData } from '@/suites/setup-schema';
 import { AgentServers, type AgentImport } from './agent-servers';
 import { ConnectConfirm, planConnect, plannedRows, stepFor, summaryLine, type ConnectPlan } from './connect-all';
-import { agentLabel, agentNames, agentOf, canSkip, groups, isMissing, isOpen, missingLine, sentence, sourceLabel, stateLine } from './describe';
+import {
+  agentLabel,
+  agentNames,
+  agentOf,
+  canSkip,
+  isMissing,
+  isOpen,
+  kindLabels,
+  missingLine,
+  orderRows,
+  sections,
+  sentence,
+  sourceLabel,
+  stateLine,
+  type Section,
+} from './describe';
 import { ImportBanner, type OfferKind } from './import-banner';
 import { FindPanel, type FindBusy, type KeysMode } from './find';
 import { settled, startFind, updateFind, useFinds } from './finds';
@@ -71,10 +86,13 @@ function newRun(): RunToken {
 
 /**
  * Connect (import gaps, decision 4; Connect round 2): what a suite needs before a run, as one calm checklist.
- * Groups follow the plan's order (MCP servers, keys, setup, tools, files). Each row has one state, one action from its
- * first fix (the others under its menu) and a quiet "Run without it"; a skipped row says so with Undo. When Dashagent,
- * the source project or the agents' own config already has some of it, a banner offers to import it first. A row
- * changes only from the orchestrator's answer, in place.
+ * What stops a run comes first ("Needed to run"), then what's optional, then what's done; within each, the plan's order
+ * (MCP servers, keys, setup, tools, files), with each row's kind in its caption. A row keeps its place while the
+ * checklist is open (see `orderRows`), so one that's met shows its check where it is.
+ *
+ * Each row has one state, one action from its first fix (the others under its menu) and a quiet "Run without it"; a
+ * skipped row says so with Undo. When Dashagent, the source project or the agents' own config already has some of it,
+ * a banner offers to import it first. A row changes only from the orchestrator's answer, in place.
  *
  * Round 2 adds "Look in Claude Code" (the agents' MCP config, names first), "Find it for me" (an agent search and its
  * proposal card), sign-in first for remote servers, and Connect everything: one confirm, then every step in order with
@@ -143,6 +161,7 @@ export function Connect({
   const [summary, setSummary] = useState<{ text: string; needYou: number } | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
+  const sectionsId = useId();
   const dialogFrom = useRef<HTMLElement | null>(null);
   const run = useRef<RunToken | null>(null);
   const signWaiters = useRef(new Map<string, () => void>());
@@ -197,10 +216,14 @@ export function Connect({
   /** A search going on or a proposal waiting: the row waits for it, and Connect everything leaves it alone. */
   const waitingOnFind = (item: RequirementItem) => ['searching', 'proposed'].includes(finds[item.name]?.status ?? '') || Boolean(keysMode[item.id]);
 
-  const ordered = useMemo(
-    () => (items ? groups.flatMap((group) => items.filter((item) => group.kinds.includes(item.kind))) : []),
-    [items],
-  );
+  // The one order the keys, the focus, the stagger and the sections all read. Each row keeps the section it got when
+  // first seen (per suite), so a row that's met doesn't jump away while the checklist is open (see `orderRows`).
+  const placed = useRef({ suiteId, map: new Map<string, Section>() });
+  const rows = useMemo(() => {
+    if (placed.current.suiteId !== suiteId) placed.current = { suiteId, map: new Map() };
+    return items ? orderRows(items, placed.current.map) : [];
+  }, [items, suiteId]);
+  const ordered = useMemo(() => rows.map((row) => row.item), [rows]);
   const skipList = data.setup?.skip ?? (items ?? []).filter((item) => item.state === 'skipped').map((item) => item.id);
   const sharedRows = (items ?? []).filter((item) => isOpen(item) && item.fixes.some((fix) => fix.action === 'useShared'));
   const sourceRows = (items ?? []).filter((item) => isOpen(item) && item.fixes.some((fix) => fix.action === 'importSource'));
@@ -755,7 +778,6 @@ export function Connect({
 
   const missingText = missingLine(items);
   const showBanner = !confirmAll && !running && (sharedRows.length > 0 || sourceRows.length > 0 || agentRows.length > 0 || agentsOpen !== null);
-  let index = -1;
 
   return (
     <div ref={root} className="@container flex min-w-0 flex-col gap-6">
@@ -872,23 +894,19 @@ export function Connect({
       )}
 
       <div ref={list} className="flex min-w-0 flex-col gap-6">
-        {groups.map((group) => {
-          const rows = ordered.filter((item) => group.kinds.includes(item.kind));
-          if (rows.length === 0) return null;
-          const done = rows.filter((item) => !isOpen(item)).length;
-          const headingId = `connect-${group.label.replace(/\W+/g, '-').toLowerCase()}`;
+        {sections.map((section) => {
+          // Each row's index is its place in `ordered`: the sections are slices of it, in its order.
+          const slice = rows.flatMap((row, at) => (row.section === section.id ? [{ item: row.item, at }] : []));
+          if (slice.length === 0) return null;
+          const headingId = `${sectionsId}-${section.id}`;
           return (
-            <section key={group.label} aria-labelledby={headingId} className="min-w-0">
+            <section key={section.id} aria-labelledby={headingId} className="min-w-0">
               <h3 id={headingId} className="flex items-baseline gap-2 text-label text-fg">
-                {group.label}
-                <span className="text-caption font-normal text-fg-tertiary tabular-nums">
-                  {done === rows.length ? 'All set' : `${done} of ${rows.length}`}
-                </span>
+                {section.label}
+                <SectionCount section={section.id} items={slice.map((row) => row.item)} />
               </h3>
               <ul aria-labelledby={headingId} className="mt-2 border-t border-border">
-                {rows.map((item) => {
-                  index += 1;
-                  const at = index;
+                {slice.map(({ item, at }) => {
                   const find = item.kind === 'mcp' && isOpen(item) ? (finds[item.name] ?? null) : null;
                   const keys = keysMode[item.id] ?? null;
                   const showFind = find && (find.status === 'proposed' || find.status === 'failed' || find.status === 'discarded' || (find.status === 'accepted' && keys));
@@ -1047,6 +1065,17 @@ function sourceNote(imported: string[], missing: string[]): { text: string; fail
   return { text: missing.length > 0 ? `${got} Not in the project: ${missing.join(', ')}.` : got, failed: false };
 }
 
+/**
+ * A section's count, live: what's left before a run, how many optional ones are in, and nothing on Done. A row that's
+ * met stays in its section while the checklist is open, so the count is what changes.
+ */
+function SectionCount({ section, items }: { section: Section; items: RequirementItem[] }) {
+  if (section === 'done') return null;
+  const left = items.filter(section === 'needed' ? isMissing : isOpen).length;
+  const text = left === 0 ? 'All set' : section === 'needed' ? `${left} left` : `${items.length - left} of ${items.length}`;
+  return <span className="text-caption font-normal text-fg-tertiary tabular-nums">{text}</span>;
+}
+
 function RunButton({ primary, onRun, busy, withKey = false }: { primary: boolean; onRun: (fromKeyboard: boolean) => void; busy: boolean; withKey?: boolean }) {
   return (
     <Tooltip>
@@ -1193,9 +1222,13 @@ function Row({
             </span>
           )}
         </p>
-        {/* One line, so a state that swaps never changes the row's height; the whole of it is in the title. */}
-        <p id={`${titleId}-state`} className="mt-0.5 truncate text-caption text-fg-secondary" title={line}>
-          {line}
+        {/*
+          One line, so a state that swaps never changes the row's height; the whole of it is in the title. The kind
+          leads and keeps its width: only the state truncates.
+        */}
+        <p id={`${titleId}-state`} className="mt-0.5 flex min-w-0 gap-1 text-caption text-fg-secondary" title={`${kindLabels[item.kind]} · ${line}`}>
+          <span className="shrink-0 text-fg-tertiary">{kindLabels[item.kind]} ·</span>
+          <span className="min-w-0 truncate">{line}</span>
         </p>
         {lastStep ? (
           <p className="mt-0.5 truncate text-caption text-fg-tertiary" title={find!.progress.join('\n')}>
