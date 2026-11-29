@@ -42,16 +42,18 @@ export function scrub<T>(value: T, secrets: Secrets): T {
  * also hold its provider's key in its environment.
  */
 export function createSecrets(context: ServiceContext, now: () => number = Date.now) {
-  let cache: { at: number; values: Promise<Map<string, string>> } | null = null;
+  let cache: { at: number; keys: string; values: Promise<Map<string, string>> } | null = null;
   const plainCache = new Map<string, { at: number; names: Promise<Set<string>> }>();
 
   function stored(): Promise<Map<string, string>> {
-    if (!cache || now() - cache.at > TTL_MS) {
+    // A key stored, changed or deleted since the last read is read again at once, not after the TTL.
+    const keys = context.settings.get().keys.map((key) => `${key.name}@${key.updatedAt}`).join('|');
+    if (!cache || cache.keys !== keys || now() - cache.at > TTL_MS) {
       const names = context.settings.get().keys.map((key) => key.name);
       const values = Promise.all(names.map(async (name) => [name, await context.keychain.get(name).catch(() => null)] as const)).then(
         (entries) => new Map(entries.filter((entry): entry is readonly [string, string] => typeof entry[1] === 'string' && entry[1].length >= MIN_LENGTH)),
       );
-      cache = { at: now(), values };
+      cache = { at: now(), keys, values };
       values.catch(() => {
         cache = null;
       });

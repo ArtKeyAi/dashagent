@@ -55,13 +55,15 @@ export function wordsInRun(run: RunInfo, answers: readonly StepAnswer[]): Words[
     const text = gate.comment?.trim();
     if (gate.state !== 'rejected' || !text) continue;
     const decider = gate.decidedBy === 'chat' || gate.decidedBy === 'dashboard' ? gate.decidedBy : gate.byDashboard ? 'dashboard' : 'host';
+    // A subagent's gate (`agent:<name>`) is about that subagent, not one of its turns.
+    const gated = gate.stepId.startsWith('agent:') ? gate.stepId.slice('agent:'.length) : null;
     words.push({
       key: `${run.id}/gate/${gate.stepId}/${gate.decidedAt ?? 0}`,
       at: gate.decidedAt ?? 0,
       source: 'gate',
       runId: run.id,
       text,
-      context: { ...base, step: gate.stepId, agent: agentOf(gate.stepId), verdict: `rejected the gate "${gate.spec.label ?? gate.stepId}"`, from: FROM[decider] },
+      context: { ...base, step: gated ?? gate.stepId, agent: gated ?? agentOf(gate.stepId), verdict: `rejected the gate "${gate.spec.label ?? gate.stepId}"`, from: FROM[decider] },
     });
   }
   for (const answer of answers) {
