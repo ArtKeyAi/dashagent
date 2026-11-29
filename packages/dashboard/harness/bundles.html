@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bundles harness</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f7;
+        --fg: #171717;
+        --muted: #6b6b6b;
+        --border: #e5e5e5;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b0b0b;
+          --fg: #ededed;
+          --muted: #808080;
+          --border: #232323;
+        }
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        background: var(--bg);
+        color: var(--fg);
+        font: 13px/18px -apple-system, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 44px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--border);
+        flex-shrink: 0;
+      }
+      header strong {
+        font-weight: 500;
+      }
+      #log {
+        margin-left: auto;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      select,
+      button {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        height: 28px;
+        padding: 0 8px;
+      }
+      iframe {
+        flex: 1;
+        width: 100%;
+        border: 0;
+        background: var(--bg);
+      }
+      body.bare header {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- M6d: BundleView and DocumentView against in-memory post folders (bundles.ts). `?data=demo|worst|empty`,
+         `?bundle=posts|notes|chapters`, `?item=<key>`, `?doc=<path>` (DocumentView instead), `?bare=1`. "Write next part" plays a run writing the item's next
+         part, then sends the folder watcher's `files` event, so the view updates in place. -->
+    <header>
+      <strong>Bundles harness</strong>
+      <select id="data" aria-label="Data">
+        <option value="demo">Demo data</option>
+        <option value="worst">Worst case</option>
+        <option value="empty">Empty</option>
+      </select>
+      <select id="item" aria-label="Item"></select>
+      <button id="write" type="button">Write next part</button>
+      <span id="log"></span>
+    </header>
+    <iframe id="frame" title="Dashboard"></iframe>
+    <script type="module" src="./bundles-host.ts"></script>
+  </body>
+</html>

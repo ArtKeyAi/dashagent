@@ -1,5 +1,5 @@
 import type { BundleDetail, BundleItem, BundlePart, DashboardFile, DocumentInfo } from '@dashagent/types';
-import { globRegExp } from '../src/check';
+import { globRegExp } from '../src/check/paths';
 
 /**
  * M6d's bundles for the harness (`bundles.html`): a blog's post folders held in memory, and the fake host's
