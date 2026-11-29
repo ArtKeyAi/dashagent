@@ -1,0 +1,262 @@
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { AgentAdapter, AgentSession } from '@dashagent/agents';
+import type { ActionInfo, ActionResult, AgentEvent, RunInfo, SuiteDetail } from '@dashagent/types';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Keychain } from '../keychain';
+import { openCheckpoints } from '../suites/checkpoints';
+import { saveSetup } from '../suites/setup';
+import { createService } from '../service';
+import { defaultSettings, type SettingsStore } from '../settings';
+import { QUICK_TOOL_GATED } from './index';
+import { actionToolName } from './tools';
+
+/** Actions through `actions.run`, on a small suite and the blog example, with no live agent. */
+
+const BLOG = fileURLToPath(new URL('../../../../packages/suite/examples/blog', import.meta.url));
+
+/** No action needs an agent; one is installed only because a suite's runs need one to exist. */
+const idleAdapter: AgentAdapter = {
+  id: 'claude',
+  name: 'Fake Claude',
+  detect: async () => ({ installed: true, path: 'fake', version: '1', source: 'user' as const }),
+  inspect: async () => ({ auth: { state: 'signedIn', method: null, plan: null }, providers: [], usage: null, models: [] }),
+  defaultTiers: () => ({ strong: 'big', standard: 'mid', fast: 'small' }),
+  installScript: () => null,
+  signInScript: () => null,
+  async start(): Promise<AgentSession> {
+    const listeners = new Set<(event: AgentEvent) => void>();
+    return {
+      agentId: 'claude',
+      sessionId: null,
+      onEvent(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      async prompt() {
+        listeners.forEach((listener) => listener({ type: 'turnEnd', status: 'completed', error: null }));
+      },
+      answer: async () => {},
+      setMode: async () => {},
+      interrupt: async () => {},
+      close: async () => {},
+    };
+  },
+};
+
+const SUITE_YAML = `name: Actions
+keys:
+  OPEN_KEY: { title: Open, required: false }
+  SECRET_TOKEN: { title: Token, required: false }
+collections:
+  notes:
+    key: slug
+    fields:
+      slug: { type: text, required: true }
+      stars: { type: number }
+mcp:
+  crm:
+    required: false
+    tools:
+      find: { gate: { kind: send } }
+actions:
+  check:
+    run: helpers/check.mjs
+    args: ['{{inputs.slug}}']
+    inputs:
+      slug: { type: text, required: true }
+    quick: true
+  note:
+    title: Write note
+    run: helpers/note.mjs
+    args: ['{{inputs.slug}}']
+    inputs:
+      slug: { type: text, required: true }
+  publish:
+    run: helpers/publish.mjs
+    gate: { kind: publish, label: Publish it }
+    keys: [SECRET_TOKEN]
+  lookup:
+    mcp: { server: crm, tool: find, args: { q: '{{inputs.q}}' } }
+    inputs:
+      q: { type: text, required: true }
+    quick: true
+`;
+
+const FILES: Record<string, string> = {
+  'AGENTS.md': '# SOP\n\nNothing to do.\n',
+  'suite.yaml': SUITE_YAML,
+  // Reports which keys it got, writes its output file and one record change.
+  'helpers/check.mjs': [
+    "import { appendFileSync, writeFileSync } from 'node:fs';",
+    "const keys = { open: !!process.env.OPEN_KEY, token: !!process.env.SECRET_TOKEN };",
+    "writeFileSync(process.env.DASHAGENT_OUTPUT, JSON.stringify({ slug: process.argv[2], keys }));",
+    "appendFileSync(process.env.DASHAGENT_RECORDS_OUT, JSON.stringify({ collection: 'notes', op: 'upsert', id: process.argv[2], fields: { slug: process.argv[2], stars: 3 } }) + '\\n');",
+    "console.log('RESULT: ok - checked ' + process.argv[2]);",
+  ].join('\n'),
+  'helpers/note.mjs': [
+    "import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';",
+    "mkdirSync('notes', { recursive: true });",
+    "writeFileSync('notes/' + process.argv[2] + '.md', 'a note\\n');",
+    "appendFileSync(process.env.DASHAGENT_RECORDS_OUT, JSON.stringify({ collection: 'notes', op: 'upsert', id: process.argv[2], fields: { slug: process.argv[2], stars: 5 } }) + '\\n');",
+    "console.log('RESULT: ok - noted');",
+  ].join('\n'),
+  'helpers/publish.mjs': "console.log('RESULT: ok - token ' + (process.env.SECRET_TOKEN ? 'yes' : 'no'));\n",
+};
+
+let base: string;
+beforeEach(() => {
+  base = mkdtempSync(join(tmpdir(), 'dash-actions-'));
+});
+afterEach(() => {
+  rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
+function memorySettings(): SettingsStore {
+  let current = defaultSettings();
+  return { get: () => current, update: async (change) => (current = change(current)) };
+}
+
+async function open(source?: string) {
+  const stored: Record<string, string> = { STORED_OPEN: 'open-value-123', STORED_TOKEN: 'token-value-456' };
+  const keychain: Keychain = { get: async (name) => stored[name] ?? null, set: async () => {}, delete: async () => {} };
+  const service = createService({
+    onShutdown: () => {},
+    emit: () => {},
+    dataDir: join(base, 'data'),
+    suitesDir: join(base, 'suites'),
+    settings: memorySettings(),
+    keychain,
+    launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
+    adapters: () => [idleAdapter],
+  });
+  let id = 0;
+  async function call<T>(method: string, params: unknown): Promise<T> {
+    const response = await service.dispatch({ type: 'request', id: ++id, method, params });
+    if (!response?.ok) throw new Error(response ? response.error.message : 'no response');
+    return response.result as T;
+  }
+  let folder = source;
+  if (!folder) {
+    folder = join(base, 'suite');
+    for (const [path, text] of Object.entries(FILES)) {
+      mkdirSync(dirname(join(folder, path)), { recursive: true });
+      writeFileSync(join(folder, path), text);
+    }
+  }
+  const suite = await call<SuiteDetail>('suites.add', { path: folder });
+  saveSetup(join(base, 'data'), suite.id, { version: 1, values: {}, keys: { OPEN_KEY: 'STORED_OPEN', SECRET_TOKEN: 'STORED_TOKEN' } });
+  await call('suites.update', { suiteId: suite.id, mode: 'manual' });
+  const run = (name: string, inputs: Record<string, unknown> = {}, origin?: string) => call<ActionResult>('actions.run', { suiteId: suite.id, name, inputs, ...(origin ? { origin } : {}) });
+  const get = (runId: string) => call<RunInfo>('runs.get', { runId });
+  return { service, call, suite, run, get };
+}
+
+/** Reads until `done` holds, for about 10 s. */
+async function waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
+  let value = await read();
+  for (let i = 0; i < 500 && !done(value); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    value = await read();
+  }
+  return value;
+}
+
+describe('actions', () => {
+  it('runs a quick action inline: no run, no checkpoint, its record change in the edits log, and no reserved key', async () => {
+    const { service, call, suite, run } = await open();
+    const checkpoints = openCheckpoints({ dataDir: join(base, 'data'), suiteId: suite.id, folder: suite.folder });
+    const before = await checkpoints.head();
+    const result = await run('check', { slug: 'tea' });
+    expect(result).toEqual({ kind: 'quick', ok: true, summary: 'checked tea', output: { slug: 'tea', keys: { open: true, token: false } }, records: 1, error: null });
+    expect(await call<RunInfo[]>('runs.list', { suiteId: suite.id })).toEqual([]);
+    expect(await checkpoints.head()).toBe(before);
+    expect(await call('records.get', { suiteId: suite.id, collection: 'notes', id: 'tea' })).toMatchObject({ fields: { slug: 'tea', stars: 3 } });
+    await expect(run('check', {})).rejects.toThrow('slug is required.');
+    expect((await call<ActionInfo[]>('actions.list', { suiteId: suite.id })).map((action) => [action.name, action.quick, action.gate?.kind ?? null])).toEqual([
+      ['check', true, null],
+      ['note', false, null],
+      ['publish', false, 'publish'],
+      ['lookup', true, null],
+    ]);
+    await service.closeAll();
+  }, 60_000);
+
+  it('refuses a quick MCP action whose tool is gated', async () => {
+    const { service, run } = await open();
+    await expect(run('lookup', { q: 'acme' })).rejects.toThrow(QUICK_TOOL_GATED);
+    await service.closeAll();
+  }, 60_000);
+
+  it('never asks for your own click in Manual, and the run it makes undoes its files and records', async () => {
+    const { service, call, suite, run, get } = await open();
+    const result = await run('note', { slug: 'tea' });
+    if (result.kind !== 'run') throw new Error('Expected a tracked run.');
+    expect(result.run).toMatchObject({ kind: 'action', startedBy: 'host' });
+    const seen: RunInfo[] = [];
+    const done = await waitFor(
+      () => get(result.run.id).then((info) => (seen.push(info), info)),
+      (info) => info.status !== 'running',
+    );
+    expect(done).toMatchObject({ status: 'completed' });
+    expect(done.steps[0]?.summary).toBe('noted');
+    expect(seen.every((info) => info.requests.length === 0)).toBe(true);
+    expect(existsSync(join(suite.folder, 'notes', 'tea.md'))).toBe(true);
+    expect(await call('records.get', { suiteId: suite.id, collection: 'notes', id: 'tea' })).toMatchObject({ fields: { stars: 5 } });
+
+    await call('runs.undo', { suiteId: suite.id });
+    expect(existsSync(join(suite.folder, 'notes', 'tea.md'))).toBe(false);
+    await expect(call('records.get', { suiteId: suite.id, collection: 'notes', id: 'tea' })).rejects.toThrow('There is no row');
+    await service.closeAll();
+  }, 60_000);
+
+  it("asks in Manual when an agent starts a tracked action", async () => {
+    const { service, call, run, get } = await open();
+    const result = await run('note', { slug: 'tea' }, 'agent');
+    if (result.kind !== 'run') throw new Error('Expected a tracked run.');
+    const asking = await waitFor(() => get(result.run.id), (info) => info.requests.length > 0 || info.status !== 'running');
+    expect(asking.requests).toMatchObject([{ type: 'permission', toolName: 'action', title: 'Run Write note' }]);
+    await call('runs.answer', { runId: result.run.id, requestId: asking.requests[0]!.requestId, answer: { type: 'permission', decision: 'allow' } });
+    expect(await waitFor(() => get(result.run.id), (info) => info.status !== 'running')).toMatchObject({ status: 'completed' });
+    await service.closeAll();
+  }, 60_000);
+
+  it('waits at a gated action, and gives its reserved key only to it, after the approval', async () => {
+    const { service, call, run, get } = await open();
+    const result = await run('publish');
+    if (result.kind !== 'run') throw new Error('Expected a tracked run.');
+    const waiting = await waitFor(() => get(result.run.id), (info) => info.status === 'waiting');
+    expect(waiting.gates).toMatchObject([{ stepId: 'action:publish#1', state: 'pending', spec: { kind: 'publish' } }]);
+    await call('runs.decide', { runId: result.run.id, stepId: 'action:publish#1', decision: 'approve' });
+    const done = await waitFor(() => get(result.run.id), (info) => info.status !== 'running' && info.status !== 'waiting');
+    expect(done).toMatchObject({ status: 'completed' });
+    expect(done.steps[0]?.summary).toBe('token yes');
+    await service.closeAll();
+  }, 60_000);
+
+  it('names each bridge tool after its action', () => {
+    expect(actionToolName('check-post')).toBe('action_check_post');
+  });
+});
+
+describe('the blog example', () => {
+  it('checks a post as a quick action, and holds publish at its gate', async () => {
+    const source = join(base, 'blog');
+    cpSync(BLOG, source, { recursive: true });
+    mkdirSync(join(source, 'posts', 'green-tea'), { recursive: true });
+    writeFileSync(join(source, 'posts', 'green-tea', 'post.md'), 'Green tea is good.\n');
+    const { service, call, suite, run, get } = await open(source);
+    const checked = await run('check-post', { slug: 'green-tea' });
+    expect(checked).toMatchObject({ kind: 'quick', output: { checks: expect.any(Array) } });
+    expect(await call<RunInfo[]>('runs.list', { suiteId: suite.id })).toEqual([]);
+
+    const published = await run('publish', { slug: 'green-tea' });
+    if (published.kind !== 'run') throw new Error('Expected a tracked run.');
+    const waiting = await waitFor(() => get(published.run.id), (info) => info.status === 'waiting');
+    expect(waiting.gates).toMatchObject([{ stepId: 'action:publish#1', state: 'pending', spec: { kind: 'publish' } }]);
+    await call('runs.stop', { runId: published.run.id });
+    await service.closeAll();
+  }, 60_000);
+});
