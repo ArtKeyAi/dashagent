@@ -1,13 +1,67 @@
 import type { InputValues, RecordRow, RunId, RunInfo, Tier } from '@dashagent/types';
 import { LoadingButton, Notice, type ButtonProps } from '@dashagent/ui';
-import { useState, type ReactNode } from 'react';
-import { runTask } from '../../react/actions';
-import { useNow, useRun } from '../../react/hooks';
+import { useRef, useState, type ReactNode } from 'react';
+import { runTask, showApproval } from '../../react/actions';
+import { useNow, useRun, useSuite } from '../../react/hooks';
 import { isActive } from '../../react/live';
+import { useActiveRuns } from '../../react/runs-live';
 import { formatDuration, runMark } from '../format';
 import { MessageIcon } from '../icons';
+import { buttonState } from '../run-stages';
 import { StatusMark } from '../status-mark';
 import { errorMessage } from './util';
+
+/** True when a run came from this row, or from no row when the button has none. */
+export function sameRow(run: RunInfo, collection: string | undefined, record: RecordRow | undefined): boolean {
+  return record ? run.record?.collection === collection && run.record?.id === record.id : !run.record;
+}
+
+/**
+ * The run a button stands for: the newest going run it matches, from `useActiveRuns`, so a button that remounts (a
+ * page switch, a reload) still shows the run it started, and one started elsewhere (the chat, a schedule) shows too.
+ */
+export function useButtonRun(matches: (run: RunInfo) => boolean): RunInfo | null {
+  return useActiveRuns().data?.find((run) => isActive(run) && matches(run)) ?? null;
+}
+
+/**
+ * A button turned into its run while the run goes: the running dot and "Running · stage", or "Waiting for you" at a
+ * gate. `click` opens the app's approval sheet on that gate; while the run just goes, a click does nothing.
+ */
+export function useRunInPlace(going: RunInfo | null) {
+  const agents = useSuite().data?.agents;
+  const button = useRef<HTMLButtonElement>(null);
+  // The width it had when it started, kept while its run goes, so the row doesn't move.
+  const [width, setWidth] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const state = going ? buttonState(going, { agents }) : null;
+  return {
+    button,
+    state,
+    error,
+    /** Call as the run starts. */
+    hold: () => setWidth(button.current?.offsetWidth ?? null),
+    style: state && width ? { width } : undefined,
+    async click() {
+      setError(null);
+      const gate = going?.status === 'waiting' ? going.gates.find((item) => item.state === 'pending') : undefined;
+      // The frame never approves: the app's sheet does (M5b).
+      if (going && gate) await showApproval({ runId: going.id, stepId: gate.stepId }).catch((cause: unknown) => setError(errorMessage(cause)));
+    },
+  };
+}
+
+/** The button's label while its run goes: the run's dot and its words, cut at the button's width. */
+export function RunInPlaceLabel({ state }: { state: NonNullable<ReturnType<typeof useRunInPlace>['state']> }) {
+  return (
+    <>
+      <StatusMark mark={state.mark} />
+      <span className="min-w-0 truncate" title={state.text}>
+        {state.text}
+      </span>
+    </>
+  );
+}
 
 /**
  * The run a button started, live: its status and time, beside the button. `compact` (in a table row) shows the status
@@ -31,9 +85,13 @@ export function Started({ runId, compact = false }: { runId: RunId; compact?: bo
   );
 }
 
-/** A button that starts a run, with the run's status beside it once it started. */
+/**
+ * A button that starts a run and turns into it while it goes ("Running · stage", "Waiting for you"). `matches` says
+ * which going run is its own. When the run ends, the label comes back, and the run panel's row has the outcome.
+ */
 export function StartButton({
   start,
+  matches,
   icon,
   children,
   variant = 'secondary',
@@ -42,6 +100,7 @@ export function StartButton({
   onStarted,
 }: {
   start: () => Promise<RunInfo>;
+  matches: (run: RunInfo) => boolean;
   icon: ReactNode;
   children: ReactNode;
   variant?: ButtonProps['variant'];
@@ -49,17 +108,18 @@ export function StartButton({
   disabled?: boolean;
   onStarted?: (run: RunInfo) => void;
 }) {
-  const [runId, setRunId] = useState<RunId | null>(null);
+  const going = useButtonRun(matches);
+  const inPlace = useRunInPlace(going);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const go = async () => {
+    if (going) return inPlace.click();
+    inPlace.hold();
     setStarting(true);
     setError(null);
     try {
-      const run = await start();
-      setRunId(run.id);
-      onStarted?.(run);
+      onStarted?.(await start());
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -67,16 +127,30 @@ export function StartButton({
     }
   };
 
+  const problem = error ?? inPlace.error;
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-        <LoadingButton variant={variant} size={size} loading={starting} disabled={disabled} onClick={() => void go()}>
-          {icon}
-          {children}
-        </LoadingButton>
-        {runId && <Started runId={runId} compact={size === 'sm'} />}
-      </div>
-      {error && <Notice tone="failed">{error}</Notice>}
+    <div className="flex min-w-0 flex-col items-start gap-1.5">
+      <LoadingButton
+        ref={inPlace.button}
+        variant={variant}
+        size={size}
+        loading={starting}
+        disabled={disabled && !going}
+        aria-live="polite"
+        style={inPlace.style}
+        className="max-w-full"
+        onClick={() => void go()}
+      >
+        {inPlace.state ? (
+          <RunInPlaceLabel state={inPlace.state} />
+        ) : (
+          <>
+            {icon}
+            <span className="max-w-60 truncate">{children}</span>
+          </>
+        )}
+      </LoadingButton>
+      {problem && <Notice tone="failed">{problem}</Notice>}
     </div>
   );
 }
@@ -84,8 +158,8 @@ export function StartButton({
 /**
  * Hands a fixed task to the suite's agent: `prompt` is what it should do. With `agents`, an orchestrator runs it
  * with those subagents (from any workflow), up to `maxTurns` subagent turns. The task runs as its own run (kept in
- * History, with its messages, cost and Undo), and its status shows beside the button. With `record` (and its
- * `collection`), the run is linked to that data row.
+ * History, with its messages, cost and Undo). While it goes, the button turns into it: "Running · stage", or "Waiting
+ * for you", which opens the approval. With `record` (and its `collection`), the run is linked to that data row.
  */
 export function TaskButton({
   title,
@@ -127,6 +201,7 @@ export function TaskButton({
       size={size}
       disabled={disabled}
       onStarted={onStarted}
+      matches={(run) => run.kind === 'task' && run.task?.title === title && sameRow(run, collection, record)}
       icon={<MessageIcon aria-hidden />}
       start={() =>
         runTask({

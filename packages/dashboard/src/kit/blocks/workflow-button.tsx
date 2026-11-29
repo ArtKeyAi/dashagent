@@ -1,4 +1,4 @@
-import type { InputValue, InputValues, RecordRow, RunId, RunInfo } from '@dashagent/types';
+import type { InputValue, InputValues, RecordRow, RunInfo } from '@dashagent/types';
 import {
   Kbd,
   LoadingButton,
@@ -18,7 +18,7 @@ import { useSuite } from '../../react/hooks';
 import { PlayIcon } from '../icons';
 import { inputsFromRecord } from '../records';
 import { draftOf, FieldsForm, toValues, validate, type Draft } from './fields';
-import { Started } from './task-button';
+import { RunInPlaceLabel, sameRow, useButtonRun, useRunInPlace } from './task-button';
 import { errorMessage, modKey } from './util';
 
 type RowProps = { collection?: undefined; record?: undefined } | { collection: string; record: RecordRow };
@@ -30,8 +30,9 @@ const present = (inputs: Readonly<Record<string, InputValue | null | undefined>>
 /**
  * Runs one of the suite's workflows (`useSuite().data.workflows`). With a data row (`collection` and `record`),
  * the row's fields fill the inputs whose ids match, and the run is linked to the row, so its history shows the run.
- * When every required input has a value it starts at once; otherwise it asks for the rest in a small form. Runs may
- * overlap, so it never waits for another run. Its run's status shows beside it.
+ * When every required input has a value it starts at once; otherwise it asks for the rest in a small form. While its
+ * run goes (one of this workflow, from this row, started here or anywhere else), the button turns into it: "Running ·
+ * stage", or "Waiting for you", which opens the app's approval sheet. When the run ends, the label comes back.
  */
 export function WorkflowButton({
   workflow,
@@ -66,8 +67,9 @@ export function WorkflowButton({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [runId, setRunId] = useState<RunId | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const going = useButtonRun((run) => run.kind === 'suite' && (run.workflow ?? 'default') === workflow && sameRow(run, collection, record));
+  const inPlace = useRunInPlace(going);
 
   const info = suite?.workflows.find((item) => item.id === workflow);
   const fields = info?.inputs ?? [];
@@ -78,6 +80,7 @@ export function WorkflowButton({
   const blocked = !suite || !info || suite.needsSetup || disabled;
 
   const start = async () => {
+    if (going) return inPlace.click();
     if (starting || blocked) return;
     if (missing) {
       setShowErrors(open);
@@ -85,11 +88,11 @@ export function WorkflowButton({
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>(open ? '[aria-invalid="true"]' : 'input, textarea, button')?.focus());
       return;
     }
+    inPlace.hold();
     setStarting(true);
     setError(null);
     try {
       const run = await startRun({ workflow, inputs: { ...given, ...toValues(fields, current) }, ...(collection && record ? { record: { collection, id: record.id } } : {}) });
-      setRunId(run.id);
       setOpen(false);
       setDraft(null);
       setShowErrors(false);
@@ -124,7 +127,7 @@ export function WorkflowButton({
         <Popover
           open={open}
           onOpenChange={(next) => {
-            if (next) void start();
+            if (next || going) void start();
             else {
               setOpen(false);
               setShowErrors(false);
@@ -134,25 +137,34 @@ export function WorkflowButton({
           <Tooltip>
             <TooltipTrigger asChild>
               {/* A disabled button gets no pointer events, so the wrapper carries the tooltip that says why. */}
-              <span className="inline-flex shrink-0" tabIndex={blocked && why ? 0 : undefined}>
+              <span className="inline-flex max-w-full shrink-0" tabIndex={blocked && why && !going ? 0 : undefined}>
                 <PopoverTrigger asChild>
                   <LoadingButton
+                    ref={inPlace.button}
                     variant={variant}
                     size={size}
                     loading={starting && !open}
-                    disabled={blocked}
-                    title={typeof label === 'string' ? label : undefined}
+                    disabled={blocked && !going}
+                    title={!inPlace.state && typeof label === 'string' ? label : undefined}
+                    aria-live="polite"
+                    style={inPlace.style}
                     {...instant.trigger}
                   >
-                    <PlayIcon aria-hidden />
-                    {/* A long workflow title is cut, never the page: it would scroll sideways at 720px. */}
-                    <span className="max-w-60 truncate">{label}</span>
+                    {inPlace.state ? (
+                      <RunInPlaceLabel state={inPlace.state} />
+                    ) : (
+                      <>
+                        <PlayIcon aria-hidden />
+                        {/* A long workflow title is cut, never the page: it would scroll sideways at 720px. */}
+                        <span className="max-w-60 truncate">{label}</span>
+                      </>
+                    )}
                   </LoadingButton>
                 </PopoverTrigger>
               </span>
             </TooltipTrigger>
             <TooltipContent side="bottom" className="max-w-72">
-              {why ?? info?.description ?? `Run ${info?.title ?? workflow}`}
+              {inPlace.state?.text ?? why ?? info?.description ?? `Run ${info?.title ?? workflow}`}
             </TooltipContent>
           </Tooltip>
           <PopoverContent
@@ -189,9 +201,8 @@ export function WorkflowButton({
             </div>
           </PopoverContent>
         </Popover>
-        {runId && <Started runId={runId} compact={size === 'sm'} />}
       </div>
-      {error && !open && <Notice tone="failed">{error}</Notice>}
+      {(error ?? inPlace.error) && !open && <Notice tone="failed">{error ?? inPlace.error}</Notice>}
     </div>
   );
 }
