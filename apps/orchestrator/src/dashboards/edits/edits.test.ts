@@ -283,7 +283,7 @@ describe('Create', () => {
 
   it('checks the nudged submit itself when the agent never submits again', async () => {
     const answers: string[] = [];
-    const { service, call, settled } = open(async ({ cwd, tool }) => {
+    const { service, call, settled, seen } = open(async ({ cwd, tool }) => {
       write(cwd, 'suite/dashboard/pages/Topics.tsx', TOPICS_PAGE);
       write(cwd, 'suite/dashboard/App.tsx', appWith('Topics'));
       answers.push(await tool('edit_submit', { summary: 'Added a Topics page' }));
@@ -292,6 +292,8 @@ describe('Create', () => {
     const job = await call<EditJob>('suites.create', { suiteId: suite.id });
     const done = await settled(suite.id, job.id);
     expect(answers).toEqual(["Before this is accepted: propose this suite's parameters (AUTHORING.md). Then submit again."]);
+    // M6d: the agent ended its turn after the nudge, so it got one turn to act on it before its submit is checked as it was.
+    expect(seen.prompts[1]).toMatch(/^Before this is accepted: propose this suite's parameters/);
     expect(done, done.error ?? '').toMatchObject({ status: 'done', fellBack: false, tailored: true });
     expect(existsSync(join(suite.folder, 'dashboard', 'pages', 'Topics.tsx'))).toBe(true);
     await service.closeAll();

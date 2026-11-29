@@ -20,6 +20,14 @@ export const MAX_TRIES = 3;
 /** After a submit is accepted, how long the agent may take to end its turn before its session is closed. */
 const ACCEPTED_GRACE_MS = 20_000;
 const NUDGE = "You haven't handed in an edit that was accepted. Call dashboard_check, fix what it reports, then call edit_submit. When it is accepted, reply DONE.";
+/**
+ * M6d: a Create whose agent ended its first turn without handing anything in (Codex often ends a turn on a plan) is
+ * sent back to the job, not straight to the submit: handing in the untouched template isn't the job.
+ */
+const CREATE_NUDGE =
+  "The dashboard isn't built yet, and nobody answers until you hand it in. Do every step of your job in the first message now, in this turn, without stopping to ask: write the field's pages in suite/dashboard/, then call dashboard_check, fix what it reports, and call edit_submit. When it is accepted, reply DONE.";
+/** M6d: the follow-ups an edit session sends after the first turn when nothing was accepted yet (a suggestion gets one). */
+const FOLLOW_UPS = 2;
 const DENIED = 'Edit jobs work only on the files in this folder and run no commands. Edit the files directly, check with dashboard_check and hand in with edit_submit.';
 const SUGGEST_NUDGE =
   "You haven't handed in a suggestion. Call dashboard_check and fix what it reports, then call suggestion_submit; or call suggestion_none if no change is worth it. Then reply DONE.";
@@ -101,6 +109,9 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
   let accepted: Submission | null = null;
   let nudged: Submission | null = null;
   let asked = false;
+  /** The tailoring nudge's text while its follow-up turn is still to come. */
+  let reminder: string | null = null;
+  let submissions = 0;
   let tries = 0;
   let problems: string[] = [];
   let none: string | null = null;
@@ -166,11 +177,14 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
     if (!parsed.success) return `The arguments are invalid:\n${z.prettifyError(parsed.error)}`;
     const submission: Submission =
       'title' in parsed.data ? { summary: parsed.data.title, why: parsed.data.why, saves: parsed.data.saves } : parsed.data;
+    submissions += 1;
+    reminder = null;
     if (options.nudge && !asked) {
       asked = true;
       const nudge = await options.nudge(submission);
       if (nudge) {
         nudged = submission;
+        reminder = nudge;
         say('Asked the agent to tailor the dashboard to this suite.');
         return nudge;
       }
@@ -269,9 +283,23 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
     say('The agent is working on the copy.');
     // A turn ends early when a stop or the timeout rejects `outcome`.
     await turn(options.prompt);
-    if (!settled()) {
-      say('Asked the agent to hand in its edit.');
-      await turn(suggesting ? SUGGEST_NUDGE : NUDGE);
+    // M6d: an agent may end a turn before the job is done (on a plan, or right after the tailoring nudge): it's sent
+    // back with what is missing, a few times at most.
+    for (let follow = 0; follow < (suggesting ? 1 : FOLLOW_UPS) && !settled(); follow++) {
+      await submitting;
+      if (settled()) break;
+      if (reminder) {
+        say('Reminded the agent what the dashboard still needs.');
+        const text = `${reminder} Call edit_submit again when it's done; when it is accepted, reply DONE.`;
+        reminder = null;
+        await turn(text);
+      } else if (kind === 'create' && submissions === 0 && follow === 0) {
+        say('Asked the agent to finish the dashboard.');
+        await turn(CREATE_NUDGE);
+      } else {
+        say('Asked the agent to hand in its edit.');
+        await turn(suggesting ? SUGGEST_NUDGE : NUDGE);
+      }
     }
     await submitting;
     if (options.signal.aborted) throw new EditStopped('The edit was stopped.');

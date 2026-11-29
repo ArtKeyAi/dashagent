@@ -88,6 +88,7 @@ const RULES = [
   '## Rules',
   '',
   "- Work only inside this folder. You can't run commands, so don't try to test scripts.",
+  '- Do the whole job in one go, without stopping to ask or to share a plan: nobody reads your messages until you hand in with `edit_submit`.',
   '- The dashboard imports only `react`, `@dashagent/dashboard` and its own files under `suite/dashboard/` (relative imports). No other packages.',
   '- A suite has no steps. Its verbs are workflows (saved tasks the orchestrator runs) and actions (declared in suite.yaml). There is no `runScript` or `ScriptButton`.',
   '- suite.yaml may gain or change workflows and collections (AUTHORING.md shows the format); it must still load.',
