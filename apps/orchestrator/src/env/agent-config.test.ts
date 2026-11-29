@@ -2,7 +2,7 @@ import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathS
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgentServerMatch, ConfigAgent, McpServer, SuiteDetail, SuiteSetup, RequirementItem } from '@dashagent/types';
+import type { AgentServerMatch, ConfigAgent, EventOf, McpServer, OrchestratorEvents, SuiteDetail, SuiteSetup, RequirementItem } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallOrigin } from '../context';
 import { createAgentImport } from '../imports/connect';
@@ -344,7 +344,7 @@ describe("importing from the agents' config", () => {
     try {
       const probed: string[] = [];
       const { handlers } = createAgentImport({
-        context: { dataDir, settings, keychain, call: service.call },
+        context: { dataDir, settings, keychain, call: service.call, emit: (event) => void events.push(JSON.stringify(event)) },
         suites: { entry: (id) => openSuiteStore(dataDir).get(id) },
         homeDir: home,
         env: ENV,
@@ -460,9 +460,10 @@ describe("importing from the agents' config", () => {
       adapters: () => [],
     });
     const suite = (await service.call('suites.add', { path: source })) as SuiteDetail;
+    const events: Array<EventOf<OrchestratorEvents>> = [];
     const agentImport = (signsIn: string[]) => {
       const { handlers } = createAgentImport({
-        context: { dataDir, settings, keychain, call: service.call },
+        context: { dataDir, settings, keychain, call: service.call, emit: (event) => void events.push(event) },
         suites: { entry: (id) => openSuiteStore(dataDir).get(id) },
         homeDir: home,
         env: {},
@@ -476,7 +477,7 @@ describe("importing from the agents' config", () => {
       };
     };
     const fixes = async () => ((await service.call('suites.requirements', { suiteId: suite.id })) as RequirementItem[]).find((item) => item.name === 'tinyfish')?.fixes.map((fix) => fix.action);
-    return { service, settings, values, suite, agentImport, fixes };
+    return { service, settings, values, suite, agentImport, fixes, events };
   }
 
   it('adds a server whose keys only its agent fills as a sign-in, with no slots', async () => {
@@ -495,7 +496,7 @@ describe("importing from the agents' config", () => {
 
   it("re-imports an earlier import's copy with empty keys as a sign-in, under the same id and link", async () => {
     useAgentOnlyPlugin();
-    const { service, settings, suite, agentImport, fixes } = await connectService();
+    const { service, settings, suite, agentImport, fixes, events } = await connectService();
     try {
       // What an import before the fix added: the two header slots empty, the query's literal stored.
       await service.call('keys.set', { name: 'TINYFISH_SOURCE', value: 'claude_plugin', label: null });
@@ -511,8 +512,11 @@ describe("importing from the agents' config", () => {
       const { agentServers, importFromAgents } = agentImport([SIGN_IN_URL]);
       expect(tinyfishMatch(await agentServers())).toMatchObject({ slots: [], signIn: true, complete: true });
       const result = await importFromAgents([{ agent: 'claude', name: 'tinyfish', need: 'tinyfish' }]);
-      expect(settings.get().mcpServers.filter((server) => server.name === 'tinyfish')).toEqual([{ ...old, auth: 'oauth', transport: { type: 'http', url: SIGN_IN_URL, headers: {} } }]);
+      const repaired = { ...old, auth: 'oauth', transport: { type: 'http', url: SIGN_IN_URL, headers: {} } };
+      expect(settings.get().mcpServers.filter((server) => server.name === 'tinyfish')).toEqual([repaired]);
       expect(result.setup.mcp?.find((need) => need.name === 'tinyfish')?.linkedTo).toBe(old.id);
+      // The Environment page hears of it.
+      expect(events.at(-1)).toMatchObject({ name: 'mcp.changed', payload: [expect.objectContaining(repaired)] });
       expect(await fixes()).toEqual(['signIn', 'skip']);
     } finally {
       await service.closeAll();

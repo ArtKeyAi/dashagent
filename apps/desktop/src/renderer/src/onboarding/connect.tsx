@@ -128,6 +128,8 @@ export function Connect({
   // Round 2: the agents' config, the agent search, and Connect everything.
   const finds = useFinds(suiteId);
   const [notInAgents, setNotInAgents] = useState<Set<string>>(new Set());
+  // Each need's agent servers as last read: one whose servers can't fill its keys isn't Connect everything's to do.
+  const [agentMatches, setAgentMatches] = useState<Map<string, AgentServerMatch[]>>(new Map());
   // The rows the agents' list was opened for, kept while it's open: a need found missing there still shows as missing.
   const [agentsOpen, setAgentsOpen] = useState<RequirementItem[] | null>(null);
   const [findBusy, setFindBusy] = useState<Record<string, FindBusy>>({});
@@ -203,7 +205,7 @@ export function Connect({
   const sharedRows = (items ?? []).filter((item) => isOpen(item) && item.fixes.some((fix) => fix.action === 'useShared'));
   const sourceRows = (items ?? []).filter((item) => isOpen(item) && item.fixes.some((fix) => fix.action === 'importSource'));
   const agentRows = (items ?? []).filter((item) => isOpen(item) && fixesOf(item).some((fix) => fix.action === 'importAgent'));
-  const actionable = (items ?? []).filter((item) => isOpen(item) && !waitingOnFind(item) && stepFor(item, fixesOf(item), null) !== null);
+  const actionable = (items ?? []).filter((item) => isOpen(item) && !waitingOnFind(item) && stepFor(item, fixesOf(item), agentMatches.get(item.name) ?? null) !== null);
   const canConnectAll = actionable.length >= 2 && !running;
   const firstMissing = ordered.find(isMissing) ?? null;
   // One primary on the screen: an open confirm, then Connect everything, then the import offers, then the first row
@@ -447,6 +449,7 @@ export function Connect({
   const agentsRead = (looked: RequirementItem[], matches: AgentServerMatch[]) => {
     const absent = looked.filter((item) => !matches.some((match) => match.need === item.name)).map((item) => item.name);
     if (absent.length > 0) setNotInAgents((current) => new Set([...current, ...absent]));
+    setAgentMatches((current) => new Map([...current, ...looked.map((item) => [item.name, matches.filter((match) => match.need === item.name)] as const)]));
   };
 
   /** After "Import N": the rows read again, a note says what came in, and servers that sign in open one at a time. */
@@ -552,7 +555,10 @@ export function Connect({
         agentsError = errorMessage(cause);
       }
     }
-    setConfirmAll({ plan: planConnect(actionable, fixesOf, matches, agentsError), instant: fromKeyboard });
+    const plan = planConnect(actionable, fixesOf, matches, agentsError);
+    // The agents' servers can't fill what was left: nothing to confirm, every row needs you.
+    if (plannedRows(plan).length === 0 && !agentsError) setSummary({ text: summaryLine(0, actionable.length, false), needYou: actionable.length });
+    else setConfirmAll({ plan, instant: fromKeyboard });
     setPreparing(false);
   };
 

@@ -102,6 +102,22 @@ async function storeKey(context: ConnectContext, name: string, value: string, la
 }
 
 /**
+ * Puts a new value in a stored key, keeping its name and label ("Import again"): every suite that links it reads the
+ * new value. False when the value can't be stored.
+ */
+async function replaceKey(context: ConnectContext, name: string, value: string): Promise<boolean> {
+  if (value.length < 1 || value.length > MAX_VALUE) return false;
+  const label = context.settings.get().keys.find((key) => key.name === name)?.label ?? null;
+  try {
+    await context.call('keys.set', { name, value, label });
+  } catch {
+    // Never the value, nor an error that might quote it.
+    throw new Error(`Couldn't store ${name} in the keychain.`);
+  }
+  return true;
+}
+
+/**
  * Saves links through `suites.setSetup` (which checks them against reservations) and takes them off "Run without
  * it". Returns the setup; with nothing to link, the setup as it is.
  */
@@ -173,7 +189,8 @@ export function createConnect({ context, suites, homeDir = homedir(), now = Date
    * keychain and links them. `key:NAME` reads the `.env` line; `mcp:<need>` reads the env or header values of that entry
    * in the project `.mcp.json`, and the key its URL or arguments carry (a `{{key:NAME}}` placeholder), and adds the entry
    * as a shared server when the app has none of its name. A script's key with the same name as a server's key slot
-   * links to that slot's stored key, so the value is imported once.
+   * links to that slot's stored key, so the value is imported once. A named item that was met already ("Import again")
+   * is read again, and its values replace the stored keys it uses, under the same names.
    */
   async function importFromSource(
     { suiteId, items }: { suiteId: string; items: string[] },
@@ -217,6 +234,16 @@ export function createConnect({ context, suites, homeDir = homedir(), now = Date
         return server ? [{ need: need.name, server }] : [];
       });
 
+    // The named items met before this call: a key bound to a stored key, a need linked to a server whose keys are stored.
+    const again = new Set<string>();
+    for (const id of items) {
+      const name = id.slice(id.indexOf(':') + 1);
+      const bound = id.startsWith('key:') ? boundKey(setup, name) : null;
+      const linked = id.startsWith('mcp:') ? servers().find((server) => server.id === linkedServer(setup, name)) : undefined;
+      const keys = bound ? [bound] : linked ? slotsOf(linked.transport).map(({ slot }) => slot) : null;
+      if (keys && (await Promise.all(keys.map(keyStored))).every(Boolean)) again.add(id);
+    }
+
     // MCP needs first, so a script's key with a slot's name can share the slot's key.
     for (const id of items.filter((value) => value.startsWith('mcp:'))) {
       const name = id.slice(4);
@@ -230,12 +257,13 @@ export function createConnect({ context, suites, homeDir = homedir(), now = Date
       const existing = servers().find((server) => server.id === linkedId) ?? servers().find((server) => server.name === name);
       let server: McpServer;
       if (existing) {
-        // Fill the key slots it still lacks, by variable or header name, or by placeholder.
+        // Fill the key slots it still lacks, by variable or header name, or by placeholder; asked again, replace them all.
         server = existing;
+        const replace = again.has(id);
         for (const { slot, variable } of slotsOf(existing.transport)) {
-          if (await keyStored(slot)) continue;
+          if (!replace && (await keyStored(slot))) continue;
           const found = entryValue(name, variable);
-          const storedAs = found === null ? null : await store(slot, found);
+          const storedAs = found === null ? null : replace ? ((await replaceKey(context, slot, found)) ? slot : null) : await store(slot, found);
           if (storedAs) imported.add(storedAs);
           else missing.add(slot);
         }
@@ -286,6 +314,28 @@ export function createConnect({ context, suites, homeDir = homedir(), now = Date
       return null;
     }
 
+    /** A declared key's value in the project: its `.env` line, else the variable in the entry of a server the suite needs. */
+    const projectValue = (name: string): string | null => {
+      const fromEnv = envValue(place, homeDir, name);
+      if (fromEnv !== null) return fromEnv;
+      for (const need of declares.requirements.mcp ?? []) {
+        const value = entryValue(need.name, name);
+        if (value !== null) return value;
+      }
+      return null;
+    };
+
+    /** A met key's value read again: from the entry of the linked server whose slot it uses, as it was imported, else the project. */
+    const valueAgain = (name: string, bound: string): string | null => {
+      for (const { need, server } of linkedServers()) {
+        for (const { slot, variable } of slotsOf(server.transport)) {
+          const found = slot === bound || variable === name ? entryValue(need, variable) : null;
+          if (found !== null) return found;
+        }
+      }
+      return projectValue(name);
+    };
+
     for (const id of items.filter((value) => value.startsWith('key:'))) {
       const name = id.slice(4);
       if (!declares.keys.some((key) => key.name === name)) {
@@ -293,19 +343,16 @@ export function createConnect({ context, suites, homeDir = homedir(), now = Date
         continue;
       }
       const bound = keyLinks[name] ?? boundKey(setup, name);
+      if (bound && again.has(id)) {
+        const value = valueAgain(name, bound);
+        if (value !== null && (await replaceKey(context, bound, value))) imported.add(name);
+        else missing.add(name);
+        continue;
+      }
       if (bound && (await keyStored(bound))) continue;
       let storedAs = await slotKey(name, true);
       if (!storedAs) {
-        // The `.env` line, else the variable in the project entry of a server the suite needs.
-        const fromEnv = envValue(place, homeDir, name);
-        const fromEntry = () => {
-          for (const need of declares.requirements.mcp ?? []) {
-            const value = entryValue(need.name, name);
-            if (value !== null) return value;
-          }
-          return null;
-        };
-        const value = fromEnv ?? fromEntry();
+        const value = projectValue(name);
         storedAs = value === null ? null : await store(name, value);
       }
       if (storedAs) {
@@ -453,7 +500,7 @@ export function createConnect({ context, suites, homeDir = homedir(), now = Date
 export type AgentImportMethods = 'env.agentServers' | 'env.importFromAgents';
 
 export interface AgentImportOptions {
-  context: ConnectContext;
+  context: ConnectContext & Pick<ServiceContext, 'emit'>;
   suites: Pick<SuiteInternals, 'entry'>;
   /** The home folder whose agent config is read (`agentHome()`); null reads nothing. */
   homeDir: string | null;
@@ -610,6 +657,7 @@ export function createAgentImport({ context, suites, homeDir, env = process.env,
         // An earlier import's copy, whose keys only its agent could fill: it signs in now, under the same id and links.
         const repaired: McpServer = { ...existing, transport: via, auth: 'oauth' };
         await context.settings.update((current) => ({ ...current, mcpServers: current.mcpServers.map((each) => (each.id === repaired.id ? repaired : each)) }));
+        context.emit({ name: 'mcp.changed', payload: await context.call('mcp.list', {}) });
         shared = repaired;
       } else if (via) {
         shared = await context.call('mcp.add', { name: need.name, title: need.title ?? null, registryName: null, transport: via, auth: 'oauth' });

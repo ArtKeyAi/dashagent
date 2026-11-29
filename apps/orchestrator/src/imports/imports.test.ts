@@ -618,6 +618,26 @@ describe('import gaps', () => {
     }
   });
 
+  it('imports a met key and server again when asked, replacing the stored values under the same names', async () => {
+    const keychain = memoryKeychain();
+    const draft = { ...workspaceCase.draft, keys: [...(workspaceCase.draft.keys ?? []), { name: 'SEARCH_TOKEN', title: 'Search token', required: false }] };
+    const { ready, call, service, settings, source } = await importWorkspace({ draft, keychain });
+    const suite = await call<SuiteDetail>('imports.accept', { importId: ready.id, mode: 'manual' });
+    const fromSource = connectFor(service, settings, keychain).handlers['env.importFromSource'];
+    await fromSource({ suiteId: suite.id, items: ['key:SEARCH_TOKEN', 'mcp:search'] });
+    expect(Object.fromEntries(keychain.values)).toEqual({ SEARCH_TOKEN: 'canary-dotenv-2W6', SEARCH_KEY: 'canary-url-4Q8' });
+
+    // The project's values change. Asked again for the met rows, they replace the stored ones (no SEARCH_TOKEN_2).
+    const studio = join(source, '..');
+    writeFileSync(join(studio, '.env'), 'SEARCH_TOKEN=fresh-dotenv-1A1\nNOTES_LOGIN=canary-dotenv-8R3\n');
+    writeFileSync(join(studio, '.mcp.json'), readFileSync(join(studio, '.mcp.json'), 'utf8').replace('canary-url-4Q8', 'fresh-url-2B2'));
+    const again = await fromSource({ suiteId: suite.id, items: ['key:SEARCH_TOKEN', 'mcp:search'] });
+    expect(again.imported.sort()).toEqual(['SEARCH_KEY', 'SEARCH_TOKEN', 'search']);
+    expect(Object.fromEntries(keychain.values)).toEqual({ SEARCH_TOKEN: 'fresh-dotenv-1A1', SEARCH_KEY: 'fresh-url-2B2' });
+    expect(settings.get().keys.map((key) => key.name).sort()).toEqual(['SEARCH_KEY', 'SEARCH_TOKEN']);
+    await service.closeAll();
+  });
+
   it('re-imports a suite imported before this fix though its source is unchanged, keeping step ids and a local edit', { timeout: 60_000 }, async () => {
     const first = await importWorkspace();
     const suite = await first.call<SuiteDetail>('imports.accept', { importId: first.ready.id, mode: 'manual' });
