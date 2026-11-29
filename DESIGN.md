@@ -571,6 +571,7 @@ Dashboards improve themselves, and every piece of work shows the model that ran 
 - **Connect is one checklist** of what a run needs, in three sections: Needed to run (required and missing, with "N left"), Optional, then Done (met and skipped). Within each, MCP servers, keys, setup, tools, then files. Each row's state line starts with its kind ("Key · Not in your keychain yet").
   - The order is set when a row is first seen: a row met while the screen is open shows its check in place and moves to Done on the next visit. The one move is up: a row that starts blocking a run joins Needed to run.
   - The top line and the Connect screen's footer say what's left ("2 left before it can run").
+- **Scripts without an action** in the import review (Scripts and hooks) carry a "No action" badge and a "Make an action" switch, like the review's other switches. On, the row says which action it becomes and whether it waits for approval; accept adds it. A script an action runs says so ("Runs as the `fetch` action").
   - Its home is the Setup tab (and the dashboard's setup column and settings sheet). After an accept with anything missing, the review page becomes the full-width Connect screen.
   - **A refused run** (`requirements_missing`) switches to the Setup tab, focuses the first missing row and says nothing was spent.
 - **The import banner** at the top is neutral (`bg-subtle`), not a state: "Import MCP sessions and API keys from Dashagent", then "Import from <project>". The second opens a confirm that lists names only, never values.

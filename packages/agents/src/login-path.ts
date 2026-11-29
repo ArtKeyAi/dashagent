@@ -13,7 +13,7 @@ import { runCommand } from './process';
 const MARKER = '__DASHAGENT_ENV__';
 
 /** PATH as the user's login shell sets it, or null when the shell doesn't say within the timeout. */
-export async function loginShellPath(timeoutMs = 5_000): Promise<string | null> {
+export async function loginShellPath(timeoutMs = 3_000): Promise<string | null> {
   const shell = process.env['SHELL'] || userShell() || '/bin/sh';
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) if (value !== undefined) env[name] = value;

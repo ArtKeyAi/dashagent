@@ -313,9 +313,8 @@ function parseCall(span: string, before: string, foundIn: string, context: Conte
   if (command?.packageScript) command = packageCall(command, foundIn, context.packages);
   if (!command) return null;
   const token = command.script;
-  const binName = !token.includes('/') && context.files.has(`bin/${token}`);
-  if (!CODE_EXT.test(token) && !/^(?:\.\/)?bin\//.test(token) && !binName) return null;
-  const bare = binName ? `bin/${token}` : token.replace(/^\$\{?CLAUDE_PLUGIN_ROOT\}?\//, '').replace(/^(?:\.\/)+/, '');
+  if (!CODE_EXT.test(token) && !/^(?:\.\/)?bin\//.test(token)) return null;
+  const bare = token.replace(/^\$\{?CLAUDE_PLUGIN_ROOT\}?\//, '').replace(/^(?:\.\/)+/, '');
   const candidates = [bare];
   if (/^\$\{?CLAUDE_SKILL_DIR\}?\//.test(token)) candidates.unshift(posix.join(posix.dirname(foundIn), token.replace(/^\$\{?CLAUDE_SKILL_DIR\}?\//, '')));
   else candidates.push(posix.normalize(posix.join(posix.dirname(foundIn), bare)));
@@ -330,7 +329,7 @@ function parseCall(span: string, before: string, foundIn: string, context: Conte
 }
 
 /**
- * A span that starts with a script's own path (`scripts/fetch.py <topic>`) or a `bin/` name (`blog-publish push`).
+ * A span that starts with a script's own path (`scripts/fetch.py <topic>`).
  * A path alone counts only when the words before it say to run it, so a sentence that only mentions a script proposes
  * nothing.
  */

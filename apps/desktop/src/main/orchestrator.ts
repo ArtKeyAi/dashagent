@@ -21,6 +21,8 @@ import { suitesDir } from './files';
 
 const STOP_TIMEOUT_MS = 2_000;
 const REQUEST_TIMEOUT_MS = 5_000;
+// The first answer waits for settings and, on macOS and Linux, the login shell's PATH (up to 3 s).
+const START_TIMEOUT_MS = 15_000;
 // Forwarded calls can start agents, scan the machine or test an MCP server.
 const FORWARD_TIMEOUT_MS = 120_000;
 const RESTART_DELAY_MS = 1_000;
@@ -126,7 +128,7 @@ export function createOrchestrator(
     });
 
     try {
-      const info = await rpc.request('system.info', {});
+      const info = await rpc.request('system.info', {}, { timeoutMs: START_TIMEOUT_MS });
       if (child === proc) setStatus({ state: 'running', info, error: null });
     } catch (error) {
       if (child === proc) {

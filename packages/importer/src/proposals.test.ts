@@ -203,6 +203,7 @@ describe('the importer on a project whose scripts run through uv, python -m, npm
 
   it("keeps code's actions when the draft gives an empty map", () => {
     const check = checkDraft({ ...structuredClone(project.summary.baseline), actions: {} }, project.summary);
+    if (!check.ok) throw new Error(check.problems.join('\n'));
     expect(Object.keys(check.draft.actions ?? {})).toContain('fetch');
     expect(check.warnings.join('\n')).toContain('The draft gave no actions');
   });
