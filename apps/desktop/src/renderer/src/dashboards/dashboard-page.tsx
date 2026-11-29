@@ -1,6 +1,6 @@
 import type { BuildProblem, DashboardInfo, SuiteDetail, RunId, RunInfo } from '@dashagent/types';
 import { BookOpenText, CalendarClock, Ellipsis, FileArchive, FolderOpen, History, Info, MessageSquare, Pencil, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
   cn,
@@ -92,6 +92,7 @@ export function DashboardPage({
   const [panelInstant, setPanelInstant] = useState(false);
   // M6d: More → Export suite, opened by pointer or from the keyboard.
   const [exporting, setExporting] = useState<{ instant: boolean } | null>(null);
+  const bar = useCenteredBar();
   const [chatOpened, setChatOpened] = useState(false);
   const [reloads, setReloads] = useState(0);
   const [layers, setLayers] = useState<Record<string, boolean>>({});
@@ -165,10 +166,11 @@ export function DashboardPage({
           'transition-[opacity,transform] duration-240 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:duration-120 motion-reduce:starting:translate-y-0',
       )}
     >
-      <header className="flex h-11 shrink-0 items-center gap-3 border-b border-border pr-3 pl-6">
+      {/* The request box sits in the middle of the bar (see BAR_COLUMNS). */}
+      <header ref={bar.bar} style={{ gridTemplateColumns: BAR_COLUMNS }} className="grid h-11 shrink-0 items-center gap-3 border-b border-border pr-3 pl-6">
         <Tooltip>
           <TooltipTrigger asChild>
-            <h2 tabIndex={-1} className="flex shrink-0 items-center gap-2 text-body font-medium text-fg outline-none">
+            <h2 ref={bar.title} tabIndex={-1} className="flex items-center gap-2 justify-self-start text-body font-medium text-fg outline-none">
               Dashboard
               {building && (
                 <span className="flex items-center gap-1.5 text-caption font-normal text-fg-tertiary">
@@ -184,17 +186,15 @@ export function DashboardPage({
             </TooltipContent>
           )}
         </Tooltip>
-        <div className="flex min-w-0 flex-1 justify-start">
-          <div className="flex w-full max-w-[560px] min-w-0">
-            <EditBox
-              suiteId={suite.id}
-              job={job}
-              inputRef={editRef}
-              buildFailed={info?.status === 'failed'}
-              onShowHistory={() => open('history', false)} onLayer={layer('progress')} />
-          </div>
+        <div className="flex min-w-0">
+          <EditBox
+            suiteId={suite.id}
+            job={job}
+            inputRef={editRef}
+            buildFailed={info?.status === 'failed'}
+            onShowHistory={() => open('history', false)} onLayer={layer('progress')} />
         </div>
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div ref={bar.right} className="flex items-center gap-0.5 justify-self-end">
           <ApprovalsButton count={approvals} gates={pending.length} safety={safety.changes.length > 0} active={panel === 'approvals'} onClick={toggleApprovals} />
           <PanelButton icon={History} label="History" shortcut="H" active={panel === 'history'} onClick={(kb) => toggle('history', kb)} />
           <PanelButton icon={MessageSquare} label="Chat" shortcut="C" active={panel === 'chat'} onClick={(kb) => toggle('chat', kb)} />
@@ -960,4 +960,33 @@ function FellBackNotice({ suite, info, onDescribe }: { suite: SuiteDetail; info:
       </div>
     </FloatingNotice>
   );
+}
+
+/**
+ * The host bar's columns. Both sides reserve the buttons' width (measured into --bar-right), so the request box sits in
+ * the middle of the bar, up to 560px, and shrinks as the window narrows. Below a 240px box the left side gives way
+ * instead, down to the title's width, so the box moves left rather than vanish. It never covers the title or buttons.
+ */
+const BAR_COLUMNS =
+  'minmax(max(var(--bar-title, 0px), min(var(--bar-right, 0px), 100% - var(--bar-right, 0px) - 264px)), 1fr) minmax(0, 560px) minmax(var(--bar-right, 0px), 1fr)';
+
+/** Keeps the bar's --bar-title and --bar-right at the title's and the buttons' widths. */
+function useCenteredBar() {
+  const bar = useRef<HTMLElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const right = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const [header, heading, buttons] = [bar.current, title.current, right.current];
+    if (!header || !heading || !buttons) return;
+    const measure = () => {
+      header.style.setProperty('--bar-title', `${heading.offsetWidth}px`);
+      header.style.setProperty('--bar-right', `${buttons.offsetWidth}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(heading);
+    observer.observe(buttons);
+    return () => observer.disconnect();
+  }, []);
+  return { bar, title, right };
 }
