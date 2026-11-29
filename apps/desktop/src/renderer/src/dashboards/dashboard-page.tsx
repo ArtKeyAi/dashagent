@@ -1,5 +1,5 @@
 import type { BuildProblem, DashboardInfo, SuiteDetail, RunId, RunInfo } from '@dashagent/types';
-import { BookOpenText, CalendarClock, Ellipsis, FileArchive, FolderOpen, History, Info, MessageSquare, Pencil, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { AppWindow, BookOpenText, CalendarClock, Ellipsis, FileArchive, FolderOpen, History, Info, MessageSquare, MonitorUp, Pencil, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
@@ -27,6 +27,7 @@ import { prefillComposer } from '@/chat/composer-prefill';
 import { call, errorMessage } from '@/lib/data';
 import { openAppPage } from '@/lib/navigate';
 import { showDashboard } from '@/lib/rail';
+import { useDesktopActions } from '@/suites/desktop-actions';
 import { useHotkey } from '@/lib/use-hotkey';
 import { isActive, needsSetup } from '@/suites/describe';
 import { SuiteProblems } from '@/suites/suite-problems';
@@ -92,6 +93,8 @@ export function DashboardPage({
   const [panelInstant, setPanelInstant] = useState(false);
   // M6d: More → Export suite, opened by pointer or from the keyboard.
   const [exporting, setExporting] = useState<{ instant: boolean } | null>(null);
+  // M6e: More → Open in its own window, and Create desktop shortcut.
+  const desktop = useDesktopActions(suite);
   const bar = useCenteredBar();
   const [chatOpened, setChatOpened] = useState(false);
   const [reloads, setReloads] = useState(0);
@@ -211,8 +214,10 @@ export function DashboardPage({
             folder={suite.folder}
             onLayer={layer('menu')}
             onExport={(kb) => setExporting({ instant: kb })}
+            desktop={desktop}
           />
           <ExportDialog suite={suite} open={exporting !== null} instant={exporting?.instant} onOpenChange={(next) => !next && setExporting(null)} />
+          {desktop.notice}
         </div>
       </header>
 
@@ -434,6 +439,7 @@ function PageMenu({
   folder,
   onLayer,
   onExport,
+  desktop,
 }: {
   settingsOpen: boolean;
   onContext: (fromKeyboard: boolean) => void;
@@ -444,6 +450,7 @@ function PageMenu({
   folder: string;
   onLayer: (open: boolean) => void;
   onExport: (fromKeyboard: boolean) => void;
+  desktop: Pick<ReturnType<typeof useDesktopActions>, 'createShortcut' | 'openWindow' | 'openWindowLabel'>;
 }) {
   const instant = useInstant();
   const [error, setError] = useState<string | null>(null);
@@ -464,7 +471,7 @@ function PageMenu({
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end">
-          {error ? `Couldn’t open the folder: ${error}` : 'Edit suite, context, settings, schedules, reload, export and folder'}
+          {error ? `Couldn’t open the folder: ${error}` : 'Edit suite, context, settings, schedules, reload, export, desktop shortcut and folder'}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent instant={instant.instant} align="end" {...instant.content}>
@@ -493,6 +500,15 @@ function PageMenu({
         <DropdownMenuItem onSelect={() => onExport(instant.instant)}>
           <FileArchive strokeWidth={1.75} aria-hidden />
           Export suite
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={desktop.openWindow}>
+          <AppWindow strokeWidth={1.75} aria-hidden />
+          {desktop.openWindowLabel}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={desktop.createShortcut}>
+          <MonitorUp strokeWidth={1.75} aria-hidden />
+          Create desktop shortcut
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

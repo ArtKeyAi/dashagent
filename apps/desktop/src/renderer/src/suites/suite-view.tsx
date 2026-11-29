@@ -17,6 +17,7 @@ import { call, errorMessage, listen } from '@/lib/data';
 import { useTopBarTitle } from '@/lib/top-bar';
 import { useHotkey } from '@/lib/use-hotkey';
 import { whenLeaving } from '@/lib/leave-guard';
+import { windowSuite } from '@/lib/suite-window';
 import type { Focus } from '@/editor/context';
 import { cn } from '@dashagent/ui';
 import { ActionPanel } from './action-panel';
@@ -48,6 +49,7 @@ export function SuiteView({
   instant: boolean;
   onBack: (instant: boolean) => void;
 }) {
+  const standalone = windowSuite === suiteId;
   const [suite, setSuite] = useState<SuiteDetail | null>(initial);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -106,8 +108,9 @@ export function SuiteView({
   // Escape goes back to the list. In a text field (the chat's composer) the first Escape only leaves the field, unless
   // the field used the key itself; dialogs and menus close first.
   // While the editor is open, it owns Escape (back to the suite, after asking about unsaved edits).
+  // A suite's own window (M6e) has no list to go back to.
   useEffect(() => {
-    if (editing) return;
+    if (editing || standalone) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')) return;
@@ -173,22 +176,24 @@ export function SuiteView({
         </div>
       ) : (
         <div className="flex min-w-0 items-center gap-2">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label="Back to AI Suites"
-                className="-ml-2 w-7 shrink-0 px-0"
-                onClick={(event) => onBack(event.detail === 0)}
-              >
-                <ChevronLeft strokeWidth={1.75} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" align="start" className="flex items-center gap-2">
-              Back to AI Suites <Kbd variant="inverse">Esc</Kbd>
-            </TooltipContent>
-          </Tooltip>
+          {!standalone && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Back to AI Suites"
+                  className="-ml-2 w-7 shrink-0 px-0"
+                  onClick={(event) => onBack(event.detail === 0)}
+                >
+                  <ChevronLeft strokeWidth={1.75} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" align="start" className="flex items-center gap-2">
+                Back to AI Suites <Kbd variant="inverse">Esc</Kbd>
+              </TooltipContent>
+            </Tooltip>
+          )}
           <h1 className="min-w-0 truncate text-body font-medium text-fg" title={name}>
             {name}
           </h1>
@@ -219,7 +224,7 @@ export function SuiteView({
           )}
         </div>
       ),
-    [name, mode, onBack, isEditing, hasDetail, openEditor, closeEditor],
+    [name, mode, onBack, isEditing, hasDetail, openEditor, closeEditor, standalone],
   );
   useTopBarTitle(title);
 

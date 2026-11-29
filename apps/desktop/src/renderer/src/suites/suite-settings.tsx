@@ -1,5 +1,5 @@
 import type { AgentId, AgentInfo, ModelPick, ModelsState, SuiteDetail, SuiteSettings as Settings, Role } from '@dashagent/types';
-import { Check, FileArchive, FolderOpen, ListTree, Trash2, TriangleAlert } from 'lucide-react';
+import { AppWindow, Check, FileArchive, FolderOpen, ListTree, MonitorUp, Trash2, TriangleAlert } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Button } from '@dashagent/ui';
@@ -25,6 +25,7 @@ import { modes } from './describe';
 import { SourceSection } from './source-section';
 import { ExportDialog } from '@/dashboards/export-dialog';
 import { RulesSection } from './learning';
+import { useDesktopActions } from './desktop-actions';
 import { ModelPicker } from '@/agents/model-picker';
 import { pickName, roleInfo, roleModelText, roleOrder } from '@/agents/models';
 import { useModels } from '@/agents/use-models';
@@ -49,6 +50,8 @@ export function SuiteSettings({
   const [error, setError] = useState<string | null>(null);
   // M6d: Export suite, from the Folder section (a Created suite also has More → Export suite).
   const [exporting, setExporting] = useState<{ instant: boolean } | null>(null);
+  // M6e: the suite as its own app (a Created suite also has them under More).
+  const desktop = useDesktopActions(suite);
   const [optimizing, setOptimizing] = useState<'sending' | 'sent' | null>(null);
   const [agents, setAgents] = useState<AgentInfo[] | null>(null);
   const settings = suite.settings;
@@ -174,6 +177,21 @@ export function SuiteSettings({
       </Setting>
 
       {suite.source && <SourceSection suite={suite} source={suite.source} running={running} onSuite={onSuite} />}
+
+      <Setting title="On your desktop">
+        <p className="text-caption text-fg-tertiary [overflow-wrap:anywhere]">Open {suite.name} like an app of its own, in a window without the Dashagent sidebar.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button size="sm" onClick={desktop.createShortcut}>
+            <MonitorUp strokeWidth={1.75} aria-hidden />
+            Create desktop shortcut
+          </Button>
+          <Button size="sm" onClick={desktop.openWindow}>
+            <AppWindow strokeWidth={1.75} aria-hidden />
+            {desktop.openWindowLabel}
+          </Button>
+        </div>
+        {desktop.notice}
+      </Setting>
 
       <Setting title="Folder">
         <p className="font-mono text-caption text-fg-secondary [overflow-wrap:anywhere] select-text">{suite.folder}</p>

@@ -1,5 +1,5 @@
 import type { SuiteId } from '@dashagent/types';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AgentsPage } from '@/agents/agents-page';
 import { ProposalPopup } from '@/attention/proposal-popup';
@@ -7,13 +7,14 @@ import { ChatPage } from '@/chat/chat-page';
 import { ContextPage } from '@/context/context-page';
 import { pages, RAIL_WIDTH, settingsPage, shortcutKey, Sidebar, SIDEBAR_WIDTH, type Page } from '@/components/sidebar';
 import { TopBar } from '@/components/top-bar';
-import { Button, Kbd, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@dashagent/ui';
+import { Button, cn, Kbd, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@dashagent/ui';
 import { EnvironmentPage } from '@/environment/environment-page';
 import { request } from '@/lib/api';
 import { whenLeaving } from '@/lib/leave-guard';
 import { followSuiteHash, onAppPage, useSuiteRequest } from '@/lib/navigate';
 import { requestImport, useOpenDashboard } from '@/lib/rail';
 import { TopBarTitleProvider, useTopBarSlot } from '@/lib/top-bar';
+import { useHotkey } from '@/lib/use-hotkey';
 import { SuitesPage } from '@/suites/suites-page';
 import { SchedulesPage } from '@/schedules/schedules-page';
 import { SettingsPage } from '@/settings/settings-page';
@@ -69,22 +70,36 @@ export function App() {
   }, [dashboard]);
   const onDashboard = page === 'suites' && dashboard !== null;
   const rail = onDashboard && expandedFor !== dashboard;
+  // M6e: Full window hides the sidebar, so the dashboard fills the window. It holds from one dashboard to the next, and
+  // every other page keeps its sidebar.
+  const [fullWindow, setFullWindow] = useState(false);
+  const full = onDashboard && fullWindow;
+  const column = full ? 0 : rail ? RAIL_WIDTH : SIDEBAR_WIDTH;
 
   // The column's width changes once, so the dashboard's frame is laid out once. A click then slides the top bar and the
-  // work area from where they were (transform only), over the sidebar's cross-fade. Ctrl+B switches at once.
+  // work area from where they were (transform only), over the sidebar's cross-fade. Ctrl+B and F switch at once.
   const topRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const slide = useRef(0);
-  const toggleRail = (fromKeyboard: boolean): boolean => {
-    if (!onDashboard || dashboard === null) return false;
+  const slideTo = (next: number, fromKeyboard: boolean) => {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    slide.current = fromKeyboard || reduce ? 0 : (rail ? -1 : 1) * (SIDEBAR_WIDTH - RAIL_WIDTH);
+    slide.current = fromKeyboard || reduce ? 0 : column - next;
     setRailInstant(fromKeyboard);
+  };
+  const toggleRail = (fromKeyboard: boolean): boolean => {
+    if (!onDashboard || dashboard === null || full) return false;
+    slideTo(rail ? SIDEBAR_WIDTH : RAIL_WIDTH, fromKeyboard);
     setExpandedFor(rail ? dashboard : null);
     return true;
   };
   const toggleRef = useRef(toggleRail);
   toggleRef.current = toggleRail;
+  const toggleFull = (fromKeyboard: boolean) => {
+    if (!onDashboard) return;
+    slideTo(full ? (rail ? RAIL_WIDTH : SIDEBAR_WIDTH) : 0, fromKeyboard);
+    setFullWindow(!full);
+  };
+  useHotkey('f', () => toggleFull(true), { enabled: onDashboard });
   useLayoutEffect(() => {
     const dx = slide.current;
     slide.current = 0;
@@ -100,7 +115,7 @@ export function App() {
         easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
       });
     }
-  }, [rail]);
+  }, [column]);
 
   // Later runs also open on Agents while no agent is ready to use.
   useEffect(() => {
@@ -149,14 +164,28 @@ export function App() {
     <TooltipProvider delayDuration={500} skipDelayDuration={300}>
       <div
         className="grid h-full grid-rows-[44px_minmax(0,1fr)] overflow-hidden"
-        style={{ gridTemplateColumns: `${rail ? RAIL_WIDTH : SIDEBAR_WIDTH}px minmax(0,1fr)` }}
+        style={{ gridTemplateColumns: `${column}px minmax(0,1fr)` }}
       >
-        <Sidebar page={page} onNavigate={navigate} rail={rail} instant={railInstant} onImport={requestImport} />
+        <Sidebar page={page} onNavigate={navigate} rail={rail} hidden={full} instant={railInstant} onImport={requestImport} />
         {/* Above the sidebar, so they slide over its fading layer. */}
         <div ref={topRef} className="relative z-10 min-w-0 bg-bg-subtle">
-          <TopBar title={title} leading={onDashboard ? <RailToggle rail={rail} onToggle={toggleRail} /> : undefined} />
+          <TopBar
+            title={title}
+            windowEdge={full}
+            leading={
+              onDashboard ? (
+                <div className="flex shrink-0 items-center gap-0.5">
+                  {!full && <RailToggle rail={rail} onToggle={toggleRail} />}
+                  <FullWindowToggle full={full} onToggle={toggleFull} />
+                </div>
+              ) : undefined
+            }
+          />
         </div>
-        <main ref={mainRef} className="relative z-10 overflow-auto rounded-tl-md select-text border-t border-l border-border bg-bg">
+        <main
+          ref={mainRef}
+          className={cn('relative z-10 overflow-auto select-text border-t border-border bg-bg', !full && 'rounded-tl-md border-l')}
+        >
           <TopBarTitleProvider value={setPageTitle}>
             {page === 'suites' && <SuitesPage />}
             {page === 'schedules' && <SchedulesPage />}
@@ -171,6 +200,31 @@ export function App() {
       {/* Above every page: a dashboard's or an agent's schedule proposal, waiting for Turn on or Decline. */}
       <ProposalPopup />
     </TooltipProvider>
+  );
+}
+
+/** M6e: beside the rail toggle on a dashboard: hides the sidebar so the suite fills the window, or brings it back (F). */
+function FullWindowToggle({ full, onToggle }: { full: boolean; onToggle: (fromKeyboard: boolean) => void }) {
+  const label = full ? 'Show the sidebar' : 'Full window';
+  const Icon = full ? Minimize2 : Maximize2;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={label}
+          aria-pressed={full}
+          className={cn('no-drag w-7 shrink-0 px-0', full && '-ml-3')}
+          onClick={(event) => onToggle(event.detail === 0)}
+        >
+          <Icon strokeWidth={1.75} aria-hidden />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" align="start" className="flex items-center gap-2">
+        {label} <Kbd variant="inverse">F</Kbd>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

@@ -123,6 +123,14 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
     },
     // The demo never quits the app.
     'app.quit': async () => ({}),
+    // M6e: the demo has no desktop; the worst case's shortcut fails the way a locked Desktop folder would.
+    'app.createShortcut': async ({ suiteId }: { suiteId: string }) => {
+      await sleep(400);
+      if (mode === 'worst') throw new Error("Windows didn't write C:\\Users\\you\\Desktop\\A very long suite name that keeps going.lnk (access denied).");
+      return { desktop: `C:\\Users\\you\\Desktop\\${suiteId}.lnk`, menu: `C:\\Users\\you\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\${suiteId}.lnk` };
+    },
+    'app.openSuiteWindow': async () => ({}),
+    'app.openMainWindow': async () => ({}),
     // M6d: More → Export suite. The worst case's suite has a file over 5 MB, which stops the export.
     'files.pickSave': async ({ name }: { name: string }) => {
       await sleep(300);

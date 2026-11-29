@@ -34,12 +34,15 @@ export function Sidebar({
   page,
   onNavigate,
   rail,
+  hidden = false,
   instant,
   onImport,
 }: {
   page: Page;
   onNavigate: (page: Page) => void;
   rail: boolean;
+  /** M6e: Full window. Both layers fade out under the work area, which slides over the column it gave up. */
+  hidden?: boolean;
   /** Switched from the keyboard: no fade. */
   instant: boolean;
   onImport: (fromKeyboard: boolean) => void;
@@ -50,7 +53,7 @@ export function Sidebar({
   );
   return (
     <aside className="relative row-span-2 min-h-0">
-      <div className={cn(layer, rail ? 'pointer-events-none opacity-0' : 'opacity-100')} style={{ width: SIDEBAR_WIDTH }} inert={rail}>
+      <div className={cn(layer, rail || hidden ? 'pointer-events-none opacity-0' : 'opacity-100')} style={{ width: SIDEBAR_WIDTH }} inert={rail || hidden}>
         {/* On macOS the traffic lights sit at the left of this row. */}
         <div className={cn('drag flex h-11 shrink-0 items-center pr-4', platform === 'darwin' ? 'pl-20' : 'pl-4')}>
           <span className="text-body font-semibold tracking-[-0.01em] text-fg">Dashagent</span>
@@ -71,7 +74,7 @@ export function Sidebar({
         </nav>
       </div>
 
-      <div className={cn(layer, rail ? 'opacity-100' : 'pointer-events-none opacity-0')} style={{ width: RAIL_WIDTH }} inert={!rail}>
+      <div className={cn(layer, rail && !hidden ? 'opacity-100' : 'pointer-events-none opacity-0')} style={{ width: RAIL_WIDTH }} inert={!rail || hidden}>
         {/* The window's drag row; on macOS the traffic lights sit in it. */}
         <div className="drag h-11 shrink-0" />
         <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col items-stretch gap-0.5 px-1 pt-1 pb-2">
