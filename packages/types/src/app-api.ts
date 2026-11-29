@@ -32,8 +32,18 @@ export const AppSettings = z.object({
 });
 export type AppSettings = z.infer<typeof AppSettings>;
 
+/** M6e: where a suite's shortcuts went, as absolute paths. macOS has no Desktop shortcut, so `desktop` is null there. */
+export const SuiteShortcuts = z.object({ desktop: z.string().nullable(), menu: z.string().nullable() });
+export type SuiteShortcuts = z.infer<typeof SuiteShortcuts>;
+
 export const appApi = {
   'app.settings': { params: z.object({}), result: AppSettings },
+  /** M6e: puts the suite on the Desktop and in the Start menu (an app-menu entry on Linux, `~/Applications` on macOS). */
+  'app.createShortcut': { params: z.object({ suiteId: SuiteId }), result: SuiteShortcuts },
+  /** M6e: opens the suite in a window of its own, or brings that window to the front. */
+  'app.openSuiteWindow': { params: z.object({ suiteId: SuiteId }), result: z.object({}) },
+  /** M6e: shows Dashagent's main window, on a suite when given one (a suite window's "Open in Dashagent"). */
+  'app.openMainWindow': { params: z.object({ suiteId: SuiteId.optional() }), result: z.object({}) },
   'app.setSettings': { params: z.object({ startAtLogin: z.boolean().optional() }), result: AppSettings },
   /** Quits Dashagent: closing the window only hides it in the tray (M6). */
   'app.quit': { params: z.object({}), result: z.object({}) },

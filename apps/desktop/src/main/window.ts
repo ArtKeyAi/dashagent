@@ -13,6 +13,21 @@ function chromeColors() {
 
 /** `hash` opens the window on a place in the app, for example `suite=<id>` from the tray or a notification. */
 export function createMainWindow(hash?: string): BrowserWindow {
+  return createAppWindow({ ...(hash ? { hash } : {}) });
+}
+
+/**
+ * M6e: a suite's own window, the same page with `?suite=<id>`: it shows only that suite. Its title is the suite's name
+ * (set by main), so the page's own title never replaces it.
+ */
+export function createSuiteWindow(suiteId: string): BrowserWindow {
+  const window = createAppWindow({ query: { suite: suiteId } });
+  window.on('page-title-updated', (event) => event.preventDefault());
+  return window;
+}
+
+function createAppWindow(place: { hash?: string; query?: Record<string, string> }): BrowserWindow {
+  const { hash, query } = place;
   const isMac = process.platform === 'darwin';
   const colors = chromeColors();
 
@@ -62,9 +77,10 @@ export function createMainWindow(hash?: string): BrowserWindow {
   if (!app.isPackaged && devServerUrl) {
     const url = new URL(devServerUrl);
     if (hash) url.hash = hash;
+    for (const [key, value] of Object.entries(query ?? {})) url.searchParams.set(key, value);
     void window.loadURL(url.toString());
   } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'), hash ? { hash } : undefined);
+    void window.loadFile(join(__dirname, '../renderer/index.html'), { ...(hash ? { hash } : {}), ...(query ? { query } : {}) });
   }
 
   return window;

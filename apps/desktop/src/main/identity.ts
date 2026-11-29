@@ -21,6 +21,14 @@ export function appUserModelId(options: { platform: NodeJS.Platform; packaged: b
   return options.packaged ? APP_ID : null;
 }
 
+/**
+ * M6e: a suite's own window and shortcuts on Windows. Its own id gives it a taskbar button apart from Dashagent's, and
+ * pinning it pins the suite. A test instance's suites hang off the test id.
+ */
+export function suiteAppUserModelId(suiteId: string, test: boolean = isTestInstance()): string {
+  return `${test ? TEST_APP_ID : APP_ID}.suite.${suiteId}`;
+}
+
 /** A test instance's notifications say so, on every system. */
 export function notificationTitle(title: string, test: boolean = isTestInstance()): string {
   return test ? `${title} · Dashagent test` : title;
