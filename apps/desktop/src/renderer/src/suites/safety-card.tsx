@@ -27,7 +27,8 @@ export function useSafety(suiteId: SuiteId) {
     setState(null);
     void load();
     return listen((event) => {
-      if (event.name === 'suites.changed') void load();
+      // A pinned file changed on disk (a dashboard, an agent or your editor) shows the card at once, not on the next visit.
+      if (event.name === 'suites.changed' || (event.name === 'files.changed' && event.payload.suiteId === suiteId)) void load();
     });
   }, [load]);
   return { state, changes: state?.changes ?? [], setState };
