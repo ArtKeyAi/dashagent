@@ -27,6 +27,8 @@ export interface BridgeContext {
   tools: BridgeTool[];
   /** M6d: when given, the tools come from it each time they're listed or called (a proxied upstream lists its own). */
   load?: () => Promise<BridgeTool[]>;
+  /** M6d: the server's instructions to the agent (`initialize`), such as why a chat's proxied server lists only reads. */
+  instructions?: string;
 }
 
 export interface BridgeAccess {
@@ -63,9 +65,9 @@ function plain(res: ServerResponse, status: number, message: string, headers: Re
 }
 
 function mcpServer(entry: Entry): Server {
-  const { name = BRIDGE_NAME, tools, load } = entry.context;
+  const { name = BRIDGE_NAME, tools, load, instructions } = entry.context;
   const current = async () => (load ? load() : tools);
-  const server = new Server({ name, version }, { capabilities: { tools: {} } });
+  const server = new Server({ name, version }, { capabilities: { tools: {} }, ...(instructions ? { instructions } : {}) });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listTools(await current()) as Tool[] }));
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) =>
     callTool(await current(), request.params.name, request.params.arguments, extra.signal),

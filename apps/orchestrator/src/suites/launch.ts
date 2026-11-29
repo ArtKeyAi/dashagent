@@ -4,7 +4,7 @@ import type { McpLaunch } from '@dashagent/agents';
 import { agentControlled, BIN_DIR, HOOKS_FILE } from '@dashagent/suite';
 import type { McpServer, SuiteDeclares, SuiteMcpServer } from '@dashagent/types';
 import { BRIDGE_NAME } from '../bridge';
-import { resolveServer } from '../env/mcp-test';
+import { resolveServer, transportKeys } from '../env/mcp-test';
 import type { Keychain } from '../keychain';
 import { boundKey, linkedServer, type SetupFile } from './setup';
 
@@ -130,6 +130,29 @@ function serverKeys(server: SuiteMcpServer): string[] {
 }
 
 /**
+ * The declared keys an MCP server of the suite reads (M6d): named in a server's command, args, env, URL or headers, or
+ * bound to a stored key that a shared server linked to one of its needs reads. The proxy holds them; agents don't.
+ */
+export function proxiedKeys(declares: SuiteDeclares, setup: SetupFile, sharedServers: McpServer[] = []): Set<string> {
+  const keys = new Set<string>();
+  for (const server of declares.mcpServers) {
+    const texts = server.type === 'stdio' ? [server.command, ...server.args, ...Object.values(server.env)] : [server.url, ...Object.values(server.headers)];
+    for (const text of texts) for (const match of text.matchAll(REFERENCE)) keys.add(match[1]!);
+  }
+  const stored = new Set<string>();
+  for (const need of declares.requirements.mcp ?? []) {
+    const linkedId = linkedServer(setup, need.name);
+    const server = sharedServers.find((candidate) => candidate.id === linkedId);
+    if (server) for (const key of transportKeys(server.transport)) stored.add(key);
+  }
+  for (const key of declares.keys) {
+    const bound = boundKey(setup, key.name);
+    if (bound && stored.has(bound)) keys.add(key.name);
+  }
+  return keys;
+}
+
+/**
  * The MCP needs (`requirements.mcp`) linked to shared servers, each resolved (key slots from the keychain, an OAuth
  * server's bearer) and named after the need, so `mcp__<need>__<tool>` resolves. A need met by a bundled server, a
  * withheld one and one the user set to "Run without it" aren't passed. Problems name needs and keys, never values.
@@ -236,7 +259,10 @@ export async function suiteLaunch({
     : { servers: [], problems: [] };
   // A key named like an agent's own variable (ANTHROPIC_API_KEY…) would change how the agent signs in or which
   // provider it uses, so it reaches MCP servers only, never the agent's process. A withheld key reaches neither.
-  const agentEnv = Object.fromEntries(Object.entries(values).filter(([name]) => !agentControlled(name) && !envWithheld.has(name)));
+  // M6d: nor does a key an MCP server reads: the proxy holds it, since an agent with it could call the service
+  // directly and skip the tool's gate. Actions and scripts still get the keys they declare (`runs/keys.ts`).
+  const proxied = proxiedKeys(declares, setup, sharedServers);
+  const agentEnv = Object.fromEntries(Object.entries(values).filter(([name]) => !agentControlled(name) && !envWithheld.has(name) && !proxied.has(name)));
   // The loader has checked the file already; it's read again for the groups and fields `declares.hooks` flattens.
   const hooks = withHooks && declares.hooks.length > 0 ? sessionHooks(JSON.parse((await readFile(join(folder, HOOKS_FILE), 'utf8')).replace(/^﻿/, '')), folder) : null;
   const env: Record<string, string> = { ...agentEnv };

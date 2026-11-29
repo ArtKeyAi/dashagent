@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
+import { loadSuite } from '@dashagent/suite';
 import type { AgentEvent, CapabilityInfo, RequestAnswer, RunInfo, SuiteDetail } from '@dashagent/types';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -13,8 +14,9 @@ import type { ServiceContext } from '../context';
 import type { Keychain } from '../keychain';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
-import { saveSetup } from '../suites/setup';
-import { callUpstreamTool } from '.';
+import { suiteLaunch } from '../suites/launch';
+import { readSetup, saveSetup } from '../suites/setup';
+import { CHAT_READS_ONLY, callUpstreamTool, openProxy } from '.';
 import { connectUpstream } from './upstream';
 
 /**
@@ -244,6 +246,9 @@ describe('the MCP proxy', () => {
     for (const item of servers) expect(item).toMatchObject({ type: 'http', url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/mcp\//) });
     const config = JSON.stringify(servers);
     for (const value of Object.values(CANARY)) expect(config).not.toContain(value);
+    // Nor its environment: the servers' keys stay with the proxy, so the agent can't call the CRM or the mailbox itself.
+    const env = JSON.stringify(script.sessions[0]!.env ?? {});
+    for (const value of Object.values(CANARY)) expect(env).not.toContain(value);
 
     // Capabilities: the tools as listed in the run, classed by their hints, the manifest, or the default.
     const capabilities = Object.fromEntries((await call<CapabilityInfo[]>('suites.capabilities', { suiteId: suite.id })).map((item) => [item.id, item]));
@@ -300,6 +305,38 @@ describe('the MCP proxy', () => {
     expect(read.content[0]?.text).toContain('negotiation');
     await expect(callUpstreamTool(context, suite.id, 'crm', 'update_deal', { name: 'Globex renewal', stage: 'won' })).rejects.toThrow("can't run as a quick action");
     expect(sinkCalls).toEqual([]);
+  });
+});
+
+describe('a chat session', () => {
+  it("gets only its servers' read-only tools: no run holds a gate there", async () => {
+    const { suite, context } = await open({ sessions: [] });
+    const loaded = await loadSuite(suite.folder);
+    if (!loaded.ok) throw new Error('The suite should load.');
+    const dataDir = join(base, 'data');
+    const { launch } = await suiteLaunch({ folder: suite.folder, declares: loaded.suite.declares, setup: readSetup(dataDir, suite.id), keychain });
+    const bridge = await createBridge();
+    const chat = { ...context, bridge: async () => bridge } as ServiceContext;
+    const proxy = await openProxy(chat, { suiteId: suite.id, suite: loaded.suite, folder: realpathSync.native(suite.folder), upstreams: launch.mcpServers, label: 'chat:test' });
+    try {
+      const listed: Record<string, string[]> = {};
+      for (const server of proxy.servers) {
+        const client = (await proxied(server)).client;
+        expect(client.getInstructions()).toBe(CHAT_READS_ONLY);
+        listed[server.name] = (await client.listTools()).tools.map((tool) => tool.name);
+        if (server.name === 'crm') {
+          const hidden = (await client.callTool({ name: 'update_deal', arguments: { name: 'Globex renewal', stage: 'won' } })) as { isError?: boolean };
+          expect(hidden.isError).toBe(true);
+        }
+        await client.close();
+      }
+      // `send_email` (send) and every unhinted notes tool are hidden; the reads stay.
+      expect(listed).toEqual({ crm: ['search_accounts', 'get_deal'], mail: ['list_threads'], notes: [] });
+      expect(sinkCalls).toEqual([]);
+    } finally {
+      await proxy.close();
+      await bridge.stop();
+    }
   });
 });
 

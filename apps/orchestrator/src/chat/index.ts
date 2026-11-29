@@ -35,7 +35,7 @@ interface Live {
   agentId: AgentId;
   session: AgentSession;
   access: BridgeAccess;
-  /** M6d: the suite's MCP servers, through the proxy (no gates in a chat: the agent's own cards ask). */
+  /** M6d: the suite's MCP servers, through the proxy: read-only tools only, since a chat has no run to hold a gate. */
   proxy: McpProxy | null;
   tools: BridgeTool[];
   mode: PermissionMode;

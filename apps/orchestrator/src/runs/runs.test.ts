@@ -336,7 +336,8 @@ describe('the run dispatch (M6d)', () => {
     expect(done.status).toBe('completed');
 
     const { options, text } = script.sessions![0]!;
-    expect(options.env?.['CANARY_KEY']).toBe('canary-value-1234');
+    // The echo server reads CANARY_KEY, so the proxy holds it: never the agent's env (M6d task 3).
+    expect(options.env?.['CANARY_KEY']).toBeUndefined();
     expect(options.env?.['PATH']?.startsWith(join(suite.folder, 'bin'))).toBe(true);
     // The app's bridge comes first (M6d: the solo run is the orchestrator alone, with its tools).
     // Its MCP servers come through the proxy (task 3): an endpoint on 127.0.0.1 under each server's own name, no key.
@@ -347,7 +348,7 @@ describe('the run dispatch (M6d)', () => {
     expect(options.env?.['CLAUDE_PLUGIN_ROOT']).toBe(root);
     expect(text).toContain('- tone: How to sound. (skills/tone/SKILL.md)');
     expect(text).toContain('## Setup\n\n- Brand name: Acme');
-    // The value lives only in the agent's environment: no file in app data holds it.
+    // The value lives only in the orchestrator, for the proxy: no file in app data holds it.
     for (const file of Object.keys(hashes(join(base, 'data')))) {
       expect(readFileSync(join(base, 'data', file), 'utf8').includes('canary-value-1234'), file).toBe(false);
     }

@@ -11,6 +11,7 @@ import type { Records } from '../records';
 import type { Work } from '../routing';
 import { orchestratorWork, taskWork } from '../routing/work';
 import { saveRun } from './files';
+import { bindKit } from './gates';
 import { createHistory } from './history';
 import { checkpointsOf, problemText, runIsActive, type Live, type RunKit } from './kit';
 import { createLocks } from './locks';
@@ -117,6 +118,8 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
     changed,
     finish,
   };
+  // M6d: `callUpstreamTool(ctx, …)` finds the runs through their context, before any run or gate has bound it.
+  bindKit(kit);
 
   /** The run's agent (M6b): where its first agent session would run now. An orchestrator keeps it for the whole run. */
   async function runAgent(work: Work): Promise<AgentId> {

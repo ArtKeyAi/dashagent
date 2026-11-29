@@ -169,17 +169,24 @@ async function proxiedCall(scope: Scope, server: string, tool: string, args: Rec
   const upstream = await connect(scope, server);
   const cls = classOf(scope, upstream, server, tool);
   if (cls === 'blocked') return toolFailure(TOOL_CHANGED(`${server}/${tool}`));
-  // The chat has no run to hold a gate: there the agent's own permission cards are the check, as before M6d.
-  if (cls === 'read' || !scope.run) return upstream.call(tool, args, signal);
+  if (cls === 'read') return upstream.call(tool, args, signal);
+  // The chat has no run to hold a gate, so it gets only reads (`serverTools` hides the rest).
+  if (!scope.run) return toolFailure(CHAT_READS_ONLY);
   const run = scope.run;
   const key = createHash('sha256').update(`${server}/${tool}\n${stableJson(args)}`).digest('hex');
   const outcome = await scope.flights.call(key, () => gatedCall(scope, run, server, tool, args, cls), Math.min(HOLD_MS, run.kit.toolWaitMs), signal);
   return outcome.done ? outcome.value : { content: [{ type: 'text', text: HELD }] };
 }
 
+/** What a chat session's proxied servers say about the tools they hide. */
+export const CHAT_READS_ONLY =
+  "In a chat, only this server's read-only tools are here. Tools that change something run in a workflow or an action, where the app asks first.";
+
 async function serverTools(scope: Scope, server: string): Promise<BridgeTool[]> {
   const upstream = await connect(scope, server);
-  return upstream.tools.map((tool) => ({
+  // A chat session has no run to hold a gate: it lists only the tools that never ask.
+  const tools = scope.run ? upstream.tools : upstream.tools.filter((tool) => classOf(scope, upstream, server, tool.name) === 'read');
+  return tools.map((tool) => ({
     name: tool.name,
     ...(tool.title ? { title: tool.title } : {}),
     description: tool.description ?? '',
@@ -215,7 +222,8 @@ export interface ProxyOptions {
 
 /**
  * Opens a session's proxied servers. A run's sessions share one scope (connections, cached tool lists, held calls),
- * closed when its last session and call are done; a chat session gets its own, with no gates.
+ * closed when its last session and call are done. A chat session gets its own, with read-only tools only: it has no
+ * run to hold a gate, so tools that change something run in a workflow or an action instead.
  */
 export async function openProxy(context: ServiceContext, options: ProxyOptions): Promise<McpProxy> {
   const { suiteId, suite, folder, upstreams, label, run } = options;
@@ -237,7 +245,13 @@ export async function openProxy(context: ServiceContext, options: ProxyOptions):
   for (const upstream of upstreams) if (!own.specs.has(upstream.name)) own.specs.set(upstream.name, upstream);
   const bridge = await context.bridge();
   const accesses: BridgeAccess[] = upstreams.map((upstream) =>
-    bridge.open({ label: `${label}:${upstream.name}`, name: upstream.name, tools: [], load: () => serverTools(own, upstream.name) }),
+    bridge.open({
+      label: `${label}:${upstream.name}`,
+      name: upstream.name,
+      tools: [],
+      load: () => serverTools(own, upstream.name),
+      ...(run ? {} : { instructions: CHAT_READS_ONLY }),
+    }),
   );
   let closed = false;
   return {

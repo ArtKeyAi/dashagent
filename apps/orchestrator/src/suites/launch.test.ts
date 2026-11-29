@@ -95,6 +95,33 @@ describe('suiteLaunch', () => {
     expect(problems).toEqual(["The MCP server unlinked isn't connected."]);
   });
 
+  it("keeps every key an MCP server reads out of the agent's env (M6d: the proxy holds it), bundled or linked", async () => {
+    const stored: Record<string, string> = { STORED_CRM: 'crm-value', STORED_LINKED: 'linked-value', STORED_FREE: 'free-value' };
+    const keychain = { get: async (name: string) => stored[name] ?? null, set: async () => {}, delete: async () => {} };
+    const key = (name: string) => ({ name, title: name, description: null, required: true });
+    const declares = {
+      ...NO_DECLARES,
+      keys: [key('CRM_API_KEY'), key('LINKED_KEY'), key('FREE_KEY')],
+      mcpServers: [{ name: 'crm', type: 'stdio' as const, command: 'node', args: ['crm.mjs'], env: { TOKEN: '${CRM_API_KEY}' } }],
+      requirements: { ...NO_DECLARES.requirements, mcp: [{ name: 'search', title: null, why: null, tools: {}, required: true }] },
+    };
+    const linked = {
+      id: 'search-1',
+      name: 'search',
+      title: null,
+      registryName: null,
+      addedAt: 0,
+      auth: 'none' as const,
+      transport: { type: 'http' as const, url: 'https://search.example.test/mcp', headers: { authorization: { key: 'STORED_LINKED', template: 'Bearer {key}' } } },
+    };
+    const setup = { version: 1 as const, values: {}, keys: { CRM_API_KEY: 'STORED_CRM', LINKED_KEY: 'STORED_LINKED', FREE_KEY: 'STORED_FREE' }, mcp: { search: 'search-1' } };
+    const { launch, problems } = await suiteLaunch({ folder: FOLDER, declares, setup, keychain, sharedServers: [linked] });
+    expect(problems).toEqual([]);
+    // The servers (for the proxy) still get their keys; the agent gets only the key no server reads.
+    expect(launch.mcpServers.map((server) => (server.type === 'stdio' ? server.env['TOKEN'] : server.headers['authorization']))).toEqual(['crm-value', 'Bearer linked-value']);
+    expect(launch.env).toEqual({ FREE_KEY: 'free-value' });
+  });
+
   it('puts bin/ alone on PATH when nothing is inherited', () => {
     expect(binPath(FOLDER, {})).toBe(join(FOLDER, 'bin'));
   });

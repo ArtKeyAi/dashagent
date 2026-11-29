@@ -409,7 +409,8 @@ describe('skipping approval (the user’s own choice, decision 1 after M5b)', ()
       expect(done.actions?.map((action) => [action.gateId, action.approvedBy])).toEqual([['agent:publisher', 'preapproved']]);
       // A pre-approved owner gets its reserved key and server, as after any approval.
       const publisher = sessionsOf(script, 'publisher')[0]!.options;
-      expect(publisher.env?.['PUB_KEY']).toBe(VALUES.TEST_PUB);
+      // The blog server reads PUB_KEY, so the proxy holds it: never an agent's env (M6d task 3).
+      expect(publisher.env?.['PUB_KEY']).toBeUndefined();
       expect(publisher.mcpServers?.map((server) => server.name)).toContain('blog');
       await service.closeAll();
       rmSync(join(base, 'source'), { recursive: true, force: true });
@@ -547,7 +548,8 @@ describe('Approve all future runs (autoApprove, M6d: the suite setting only the 
     expect(done.actions).toMatchObject([{ gateId: 'agent:publisher', target: 'agent:publisher', kind: 'publish', approvedBy: 'auto' }]);
     // In a run you started, the owner gets its reserved key and server, as after any approval.
     const publisher = sessionsOf(script, 'publisher')[0]!.options;
-    expect(publisher.env?.['PUB_KEY']).toBe(VALUES.TEST_PUB);
+    // The blog server reads PUB_KEY, so the proxy holds it: never an agent's env (M6d task 3).
+    expect(publisher.env?.['PUB_KEY']).toBeUndefined();
     expect(publisher.mcpServers?.map((server) => server.name)).toContain('blog');
 
     // A gated subagent rewritten since the review is refused before its gate: nothing approves it automatically.
@@ -676,7 +678,8 @@ describe('reserved keys and MCP servers', () => {
       expect(servers(seen), seen.name).not.toContain('blog');
     }
     const publisher = sessionsOf(script, 'publisher')[0]!;
-    expect(publisher.options.env?.['PUB_KEY']).toBe(VALUES.TEST_PUB);
+    // The blog server reads PUB_KEY, so the proxy holds it: never an agent's env (M6d task 3).
+    expect(publisher.options.env?.['PUB_KEY']).toBeUndefined();
     expect(publisher.options.env?.['SINK_TOKEN']).toBeUndefined();
     // The owner reaches its reserved server through the proxy (task 3): the key stays in the orchestrator.
     expect(publisher.options.mcpServers?.find((server) => server.name === 'blog')).toMatchObject({ type: 'http', url: expect.stringContaining('127.0.0.1') });
@@ -846,7 +849,8 @@ describe('pinned safety settings, subagents and servers', () => {
     await call('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' });
     await until(run.id, (item) => item.status === 'completed', 'completed');
     const publisher = sessionsOf(script, 'publisher')[0]!.options;
-    expect(publisher.env?.['PUB_KEY']).toBe(VALUES.TEST_PUB);
+    // The blog server reads PUB_KEY, so the proxy holds it: never an agent's env (M6d task 3).
+    expect(publisher.env?.['PUB_KEY']).toBeUndefined();
     expect(publisher.hooks).toBeUndefined();
     expect(publisher.env?.['CLAUDE_PLUGIN_ROOT']).toBeUndefined();
     expect(sessionsOf(script, 'writer')[0]!.options.hooks).toBeDefined();
