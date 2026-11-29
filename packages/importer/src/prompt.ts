@@ -46,7 +46,7 @@ Your job: read the source and submit a better draft. You can't run anything, and
 - Never invent scripts, hooks, MCP servers or commands: code found every one, and the review lists them. Mention the ones that matter in notes.
 - Everything code found (hooks, bin/, scripts, MCP servers) is kept in the suite and can run when its agents run; hooks run without asking.
 - Files move when imported: "Paths that move" and "From outside the folder" list old → new. Write every instruction with the new paths; import_submit refuses an old one.
-- Agents run from the suite folder; code rewrites "the repo root" and "the folder above" to say so. Pass scripts paths from the suite folder (for example node helpers/check.mjs posts/x/draft.md).
+- Agents run from the suite folder; code rewrites "the repo root" and "the folder above" to say so. Pass scripts paths from the suite folder (for example node helpers/check.mjs posts/x/draft.md). Code rewrites a run of an action's script to "the <name> action": agents run actions only through their tools, which carry the suite's keys and gates.
 - Files listed as left out aren't in the suite. When an agent needs one, say so in notes.
 - Each agent has either "from" (a source path, kept verbatim as its instructions: an agent, command or skill file) or "instructions" (text you write). Prefer "from" when a source file already holds the instructions.
 - Names: letters, digits, - and _. Field ids start with a letter. A choice field needs options.

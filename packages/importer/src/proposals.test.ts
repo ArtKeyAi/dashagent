@@ -134,6 +134,23 @@ describe('the importer on a blog-shaped project', async () => {
     // The SOP stays in AGENTS.md: no saved tasks.
     expect(blog.manifest.workflows).toBeUndefined();
   });
+
+  it("rewrites the instructions' direct runs of a helper that became an action to the action, and the review lists each", () => {
+    const research = readFileSync(join(blog.stage, 'agents', 'research.md'), 'utf8');
+    expect(research).toContain('- **the `ai-fanout` action** for the fan-out.');
+    expect(research).not.toContain('node helpers/ai-fanout.mjs');
+    // A script split into actions by its subcommand: each run goes to its own.
+    const rules = readFileSync(join(blog.stage, 'AGENTS.md'), 'utf8');
+    expect(rules).toContain('Run the `blog-check` action after polish.');
+    expect(rules).toContain('Publish with the `blog-publish-push` action, then the `blog-publish-push` action,');
+    expect(rules).toContain('check it with the `blog-publish-verify` action.');
+    expect(rules).not.toMatch(/node helpers\//);
+    const notes = blog.result.review.notes.join('\n');
+    expect(notes).toContain('agents/research.md: "`node helpers/ai-fanout.mjs "<post>"`" became "the `ai-fanout` action", so it runs with the suite\'s keys and its gate.');
+    expect(notes).toContain('AGENTS.md: "`node helpers/blog-publish.mjs verify <slug>`" became "the `blog-publish-verify` action"');
+    // The helper itself is kept as it is.
+    expect(readFileSync(join(blog.stage, 'helpers', 'ai-fanout.mjs'), 'utf8')).toBe('console.log("fanned out");\n');
+  });
 });
 
 describe('the importer on a sales-shaped project (skills only)', async () => {

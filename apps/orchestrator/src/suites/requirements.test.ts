@@ -87,6 +87,25 @@ describe('checkRequirements', () => {
     expect(fixesOf('mcp:dataforseo')).toEqual(['importAgent', 'signIn', 'pasteKey', 'skip']);
   });
 
+  it('offers a met key or linked server the source project has one quiet "Import again", never on a skipped or bundled one', () => {
+    const items = checkRequirements(
+      input({
+        storedKeys: ['EXA_API_KEY', 'NOTES', 'EXTRA_KEY'],
+        setup: { version: 1, values: {}, keys: { EXA_API_KEY: 'EXA_API_KEY', EXTRA_KEY: 'EXTRA_KEY' }, mcp: { notes: 's-notes' }, skip: ['key:EXTRA_KEY'] },
+        sourceHas: (id) => ['key:EXA_API_KEY', 'key:BLOG_TOKEN', 'key:EXTRA_KEY', 'mcp:notes', 'mcp:archive'].includes(id),
+      }),
+    );
+    const row = (id: string) => items.find((item) => item.id === id)!;
+    const again = { action: 'importSource', label: 'Import again from the source project', target: null };
+    expect(row('key:EXA_API_KEY')).toMatchObject({ state: 'met', fixes: [again] });
+    expect(row('mcp:notes')).toMatchObject({ state: 'met', fixes: [again] });
+    // The unmet key keeps the normal import; a skipped or bundled one gets nothing.
+    expect(row('key:BLOG_TOKEN').state).toBe('missing');
+    expect(row('key:BLOG_TOKEN').fixes.find((fix) => fix.action === 'importSource')?.label).toBe('Import from the source project');
+    expect(row('key:EXTRA_KEY')).toMatchObject({ state: 'skipped', fixes: [] });
+    expect(row('mcp:archive')).toMatchObject({ state: 'met', fixes: [] });
+  });
+
   it('meets an MCP need through a link once its server is signed in and its keys are stored, and refuses with one sentence while anything is missing', () => {
     const signedIn = servers.map((server) => (server.id === 's-seo' ? { ...server, signedIn: true, slots: [{ key: 'SEO_LOGIN', stored: true }] } : server));
     expect(checkRequirements(input({ servers: signedIn })).find((item) => item.id === 'mcp:dataforseo')?.state).toBe('met');

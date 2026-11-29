@@ -4,6 +4,7 @@ import { dirname, join, posix, resolve } from 'node:path';
 import { loadSuite, type Suite } from '@dashagent/suite';
 import type { ReviewFile } from '@dashagent/types';
 import { parseDocument, stringify } from 'yaml';
+import { rewriteActionRuns, scriptActions, type ScriptAction } from './action-runs';
 import { toManifest, type Draft, type DraftAgent } from './draft';
 import { fileHashes, toPosix } from './files';
 import { parseMarkdown } from './frontmatter';
@@ -39,10 +40,23 @@ export type BuildResult =
       notes: string[];
       /** Kept and outside files the build didn't copy, and why (a clash with the suite's own file, switched off). */
       leftOut: LeftOut[];
-      /** M6d: wording that pointed outside the suite, rewritten to the suite folder, by file (the review lists each). */
-      rewrites: Array<{ file: string; from: string; to: string }>;
+      /**
+       * M6d: wording that pointed outside the suite, rewritten to the suite folder, and direct runs of an action's
+       * script, rewritten to the action, by file (the review lists each).
+       */
+      rewrites: TextRewrite[];
     }
   | { ok: false; problems: string[] };
+
+/** One rewrite in an instructions file; `why` says why when it isn't that agents run in the suite folder. */
+export interface TextRewrite {
+  file: string;
+  from: string;
+  to: string;
+  why?: string;
+}
+
+const ACTION_WHY = "so it runs with the suite's keys and its gate";
 
 /** Text files whose moved paths the build rewrites. Code is never changed. */
 const REWRITTEN = /\.(md|txt|ya?ml)$/i;
@@ -82,8 +96,13 @@ async function build(input: BuildInput, stage: string): Promise<BuildResult> {
   const imported = summary.kind !== 'suite';
   const map = pathMap(summary, draft);
   // Only an agent project's instructions mean its own repo by "the repo root"; a plugin's mean the user's.
-  const edits: Edits = { source: summary.kind === 'agentProject' ? (summary.sourceFolder ?? null) : null, rewrites: [], notes };
-  const outside = (file: string, text: string) => fixOutside(file, text, edits);
+  const edits: Edits = {
+    source: summary.kind === 'agentProject' ? (summary.sourceFolder ?? null) : null,
+    actions: imported ? scriptActions(draft.actions) : [],
+    rewrites: [],
+    notes,
+  };
+  const outside = (file: string, text: string) => fixInstructions(file, text, edits);
   const owned = suiteOwned(summary, draft);
   const leftOut: LeftOut[] = [];
   const copiedFrom = new Map<string, string>();
@@ -165,18 +184,27 @@ function suiteOwned(summary: SourceSummary, draft: Draft): (path: string) => boo
 
 /** What the build changes in imported texts, collected for the review. */
 interface Edits {
-  /** Where an agent project was; null for other kinds, whose texts are never rewritten. */
+  /** Where an agent project was; null for other kinds, whose outside wording is never rewritten. */
   source: SourceFolder | null;
-  rewrites: Array<{ file: string; from: string; to: string }>;
+  /** The draft's script actions (an imported suite only): instructions run them through the action. */
+  actions: ScriptAction[];
+  rewrites: TextRewrite[];
   notes: string[];
 }
 
-/** M6d: a text with its outside wording pointed at the suite folder, each rewrite listed. */
-function fixOutside(file: string, text: string, edits: Edits): string {
-  if (!edits.source) return text;
-  const fixed = rewriteOutside(text, edits.source);
-  for (const item of fixed.rewrites) edits.rewrites.push({ file, ...item });
-  return fixed.text;
+/**
+ * M6d: an instructions text with its outside wording pointed at the suite folder and its direct runs of an action's
+ * script pointed at the action, each rewrite listed.
+ */
+function fixInstructions(file: string, text: string, edits: Edits): string {
+  if (edits.source) {
+    const fixed = rewriteOutside(text, edits.source);
+    for (const item of fixed.rewrites) edits.rewrites.push({ file, ...item });
+    text = fixed.text;
+  }
+  const runs = rewriteActionRuns(text, edits.actions);
+  for (const item of runs.rewrites) edits.rewrites.push({ file, ...item, why: ACTION_WHY });
+  return runs.text;
 }
 
 /**
@@ -206,7 +234,7 @@ async function copyKept(from: string, path: string, stage: string, target: strin
   }
   text = rewritePaths(text, map, path);
   // Instructions only: a kept post or report keeps its own words.
-  if (INSTRUCTIONS.test(target)) text = fixOutside(target, text, edits);
+  if (INSTRUCTIONS.test(target)) text = fixInstructions(target, text, edits);
   if (text === original) return copyFile(from, to);
   await writeFile(to, text);
 }

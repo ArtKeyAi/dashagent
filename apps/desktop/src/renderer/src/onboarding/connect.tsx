@@ -110,7 +110,8 @@ export function Connect({
 }) {
   const { items, error, ready } = data;
   // An editor opened from the keyboard appears at once (DESIGN.md: keyboard actions don't animate).
-  const [expanded, setExpanded] = useState<{ id: string; editor: Editor; instant?: boolean } | null>(null);
+  // `again`: "Import again" on a met row, whose confirm stays open when the rows are read again.
+  const [expanded, setExpanded] = useState<{ id: string; editor: Editor; instant?: boolean; again?: boolean } | null>(null);
   const [busy, setBusy] = useState<Record<string, string>>({});
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [rowNotes, setRowNotes] = useState<Record<string, string>>({});
@@ -177,7 +178,7 @@ export function Connect({
       return Object.keys(next).length === Object.keys(current).length ? current : next;
     });
     for (const id of met) release(id);
-    if (expanded && met.has(expanded.id) && expanded.editor !== 'fill' && expanded.editor !== 'key') setExpanded(null);
+    if (expanded && met.has(expanded.id) && expanded.editor !== 'fill' && expanded.editor !== 'key' && !expanded.again) setExpanded(null);
   }, [items]);
 
   /**
@@ -320,7 +321,7 @@ export function Connect({
           if (result.missing.length > 0) throw new Error(`Not at the source any more: ${result.missing.join(', ')}.`);
         });
       case 'importSource':
-        setExpanded({ id: item.id, editor: 'source', instant: fromKeyboard });
+        setExpanded({ id: item.id, editor: 'source', instant: fromKeyboard, again: item.state === 'met' });
         return;
       case 'importAgent':
         setExpanded({ id: item.id, editor: 'agents', instant: fromKeyboard });
@@ -1065,6 +1066,7 @@ function RunButton({ primary, onRun, busy, withKey = false }: { primary: boolean
  *
  * Round 2: a row that's searching or in a run of Connect everything shows a spinner and what it's doing; a row whose
  * primary is Sign in offers "Use an API key instead" when it takes a key too; other ways to connect sit under a menu.
+ * A met key or server the source project has offers a quiet "Import again from …", which replaces the stored value.
  */
 function Row({
   item,
@@ -1130,6 +1132,7 @@ function Row({
   // Sign in first: a key is the quiet way round, when the row takes one.
   const keyInstead = fix?.action === 'signIn' ? (fixes.find((each) => each.action === 'pasteKey') ?? null) : null;
   const others = fixes.filter((each) => each !== fix && each !== keyInstead && each.action !== 'skip');
+  const again = item.state === 'met' ? (fixes.find((each) => each.action === 'importSource') ?? null) : null;
   const line = signing
     ? 'Waiting for your browser sign-in'
     : progress
@@ -1247,30 +1250,29 @@ function Row({
               </span>
             )}
             {keyInstead && !waiting && (
-              <button
-                type="button"
-                disabled={busy !== null}
-                onClick={() => onFix(keyInstead, false)}
-                className="shrink-0 text-caption text-fg-secondary underline decoration-border-strong underline-offset-2 transition-colors duration-120 ease-out hover:text-fg disabled:text-fg-disabled"
-              >
+              <QuietLink disabled={busy !== null} onClick={() => onFix(keyInstead, false)}>
                 Use an API key instead
-              </button>
+              </QuietLink>
             )}
             {canSkip(item) && item.required && (
-              <button
-                type="button"
-                disabled={busy !== null}
-                onClick={onSkip}
-                className="shrink-0 text-caption text-fg-secondary underline decoration-border-strong underline-offset-2 transition-colors duration-120 ease-out hover:text-fg disabled:text-fg-disabled"
-              >
+              <QuietLink disabled={busy !== null} onClick={onSkip}>
                 {busy === 'skip' ? 'Saving…' : 'Run without it'}
-              </button>
+              </QuietLink>
             )}
           </>
-        ) : changeable && !editor ? (
-          <Button size="sm" variant="ghost" className="-ml-2 @min-[520px]:-mr-2 @min-[520px]:ml-0" onClick={onChange}>
-            Change
-          </Button>
+        ) : (changeable || again) && !editor ? (
+          <>
+            {changeable && (
+              <Button size="sm" variant="ghost" className="-ml-2 @min-[520px]:-mr-2 @min-[520px]:ml-0" onClick={onChange}>
+                Change
+              </Button>
+            )}
+            {again && (
+              <QuietLink className="min-w-0 shrink truncate" title={again.label} disabled={busy !== null} onClick={() => onFix(again, false)}>
+                {again.label}
+              </QuietLink>
+            )}
+          </>
         ) : editor === 'fill' || editor === 'token' ? (
           <Button size="sm" variant="ghost" className="-ml-2 @min-[520px]:-mr-2 @min-[520px]:ml-0" onClick={onClose}>
             Close
@@ -1294,6 +1296,24 @@ function Row({
         </div>
       )}
     </li>
+  );
+}
+
+/** A row's quiet secondary: an underlined caption link, never a button (DESIGN.md, Connect rows). */
+function QuietLink({ disabled, onClick, className, title, children }: { disabled: boolean; onClick: () => void; className?: string; title?: string; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      title={title}
+      onClick={onClick}
+      className={cn(
+        'shrink-0 text-caption text-fg-secondary underline decoration-border-strong underline-offset-2 transition-colors duration-120 ease-out hover:text-fg disabled:text-fg-disabled',
+        className,
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -1478,11 +1498,14 @@ function TokenField({
 function SourceConfirm({ item, primary, onConfirm, onCancel }: { item: RequirementItem; primary: boolean; onConfirm: () => Promise<void>; onCancel: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A met row imports again: the project's value replaces the one stored now.
+  const again = item.state === 'met';
   return (
     <div className="mt-3 rounded-sm border border-border bg-bg-subtle px-3 py-2.5">
       <p className="text-caption text-fg-secondary [overflow-wrap:anywhere]">
         Dashagent reads what <span className="text-fg">{item.title}</span> (<span className="font-mono">{item.name}</span>) needs from the project’s{' '}
-        <span className="font-mono text-fg">.env</span> and <span className="font-mono text-fg">.mcp.json</span>, once, and keeps it in your keychain. Values are never shown.
+        <span className="font-mono text-fg">.env</span> and <span className="font-mono text-fg">.mcp.json</span>, once,{' '}
+        {again ? 'and replaces the value in your keychain with it' : 'and keeps it in your keychain'}. Values are never shown.
       </p>
       {error && (
         <Notice tone="failed" className="mt-2">
@@ -1508,7 +1531,7 @@ function SourceConfirm({ item, primary, onConfirm, onCancel }: { item: Requireme
             }
           }}
         >
-          Read and import
+          {again ? 'Read and replace' : 'Read and import'}
         </LoadingButton>
       </div>
     </div>

@@ -171,12 +171,33 @@ interface Call {
   line: string;
 }
 
+/** A code span in a line of instructions. */
+export const CODE_SPAN = /`([^`\n]+)`/g;
+/** A line that is a command by itself (in a code block), with no code span. */
+export const isCommandLine = (line: string) => /^\s{0,3}(?:\$\s+)?(?:node|python3?|bash|sh|pwsh)\s/.test(line) && !line.includes('`');
+
+/** The script a command runs (quotes off, as written) and what follows it; null when it runs none. */
+export function commandScript(command: string): { script: string; rest: string } | null {
+  const match = RUNNER.exec(command) ?? DIRECT.exec(command);
+  return match ? { script: match[1]!.replace(/^["']|["']$/g, ''), rest: match[2] ?? '' } : null;
+}
+
+/** A command's args after its script, quotes off, up to the first shell operator. */
+export function commandArgs(rest: string): string[] {
+  const args: string[] = [];
+  for (const raw of rest.match(/"[^"]*"|'[^']*'|\S+/g) ?? []) {
+    if (SHELL_STOP.test(raw)) break;
+    args.push(raw.replace(/^(["'])(.*)\1$/, '$2'));
+  }
+  return args;
+}
+
 function findActions(texts: ProposalText[], files: ReadonlySet<string>, keep: readonly KeptPath[], bundles: FoundBundle[]): Record<string, Action> {
   const calls: Call[] = [];
   for (const { text, foundIn } of texts) {
     for (const line of text.split('\n')) {
-      const spans = [...line.matchAll(/`([^`\n]+)`/g)].map((match) => match[1]!);
-      if (/^\s{0,3}(?:\$\s+)?(?:node|python3?|bash|sh|pwsh)\s/.test(line) && !line.includes('`')) spans.push(line.trim());
+      const spans = [...line.matchAll(CODE_SPAN)].map((match) => match[1]!);
+      if (isCommandLine(line)) spans.push(line.trim());
       for (const span of spans) {
         const call = parseCall(span.trim(), foundIn, files, keep, bundles);
         if (call) calls.push({ ...call, line: line.replace(/^[\s>*-]+|\*\*/g, '').trim() });
@@ -215,9 +236,9 @@ function findActions(texts: ProposalText[], files: ReadonlySet<string>, keep: re
 
 /** One command line in a code span: the script it runs (a kept source file) and its args as templates. */
 function parseCall(span: string, foundIn: string, files: ReadonlySet<string>, keep: readonly KeptPath[], bundles: FoundBundle[]): Omit<Call, 'line'> | null {
-  const match = RUNNER.exec(span) ?? DIRECT.exec(span);
-  if (!match) return null;
-  const token = match[1]!.replace(/^["']|["']$/g, '');
+  const command = commandScript(span);
+  if (!command) return null;
+  const token = command.script;
   if (!CODE_EXT.test(token) && !/^(?:\.\/)?bin\//.test(token)) return null;
   const bare = token.replace(/^\$\{?CLAUDE_PLUGIN_ROOT\}?\//, '').replace(/^(?:\.\/)+/, '');
   const candidates = [bare];
@@ -227,12 +248,7 @@ function parseCall(span: string, foundIn: string, files: ReadonlySet<string>, ke
   const run = source ? keptTarget(keep, source) : null;
   if (!run) return null;
 
-  const args: string[] = [];
-  for (const raw of (match[2] ?? '').match(/"[^"]*"|'[^']*'|\S+/g) ?? []) {
-    if (SHELL_STOP.test(raw)) break;
-    const arg = raw.replace(/^(["'])(.*)\1$/, '$2');
-    args.push(arg.replace(new RegExp(PLACEHOLDER, 'g'), (placeholder) => template(keyOf(placeholder), bundles)));
-  }
+  const args = commandArgs(command.rest).map((arg) => arg.replace(new RegExp(PLACEHOLDER, 'g'), (placeholder) => template(keyOf(placeholder), bundles)));
   if (args.some((arg) => /\{\{inputs\.(?![A-Za-z]\w{0,63}\}\})/.test(arg))) return null;
   return { run, args };
 }

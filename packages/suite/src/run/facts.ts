@@ -1,4 +1,5 @@
 import type { BundleItem } from '@dashagent/types';
+import { actionToolName } from '../actions';
 import { itemPath } from '../bundles';
 import type { Suite, SuiteAction } from '../load';
 
@@ -46,16 +47,20 @@ export function toolLines(suite: Pick<Suite, 'collections' | 'actions'>, tools: 
     lines.push('Write files directly in the suite folder with your own file tools: the `records_…` tools change collection rows only, never files.');
   }
   if (tools.actions && suite.actions.length > 0) {
-    lines.push("The suite's actions are your `action_…` tools. Use them rather than running their files or doing their job another way.");
+    lines.push(
+      "The suite's actions are your `action_…` tools: use them rather than doing their job another way. A script that is an action runs only through its tool, never directly: run directly, it gets none of the suite's keys and skips its gate.",
+    );
     lines.push(...suite.actions.map(actionLine));
   }
   return lines;
 }
 
+/** One action: its tool, the script it runs (so a "node helpers/x.mjs" in the instructions maps to it), and how it runs. */
 function actionLine(action: SuiteAction): string {
   const how = action.quick ? 'quick' : 'tracked';
   const gate = action.gate ? `, the user approves it first: ${action.gate.kind}` : '';
-  return `- ${action.name} (${how}${gate}): ${oneLine(action.description ?? action.title)}`;
+  const runs = action.run ? `, runs ${action.run}` : '';
+  return `- ${action.name}: \`${actionToolName(action.name)}\`${runs} (${how}${gate}): ${oneLine(action.description ?? action.title)}`;
 }
 
 /** "Done: …; first missing: …" for the run's bundle item (the resume hint). Null when the run has none. */

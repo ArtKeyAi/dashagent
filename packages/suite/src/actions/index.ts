@@ -3,6 +3,9 @@ import { parseResultLine } from '../run/progress';
 
 /** M6d actions, the pure parts: argument templates, inputs as a JSON schema, output parsing. */
 
+/** An action's tool: `action_<name>`, with `-` as `_`. */
+export const actionToolName = (name: string) => `action_${name.replaceAll('-', '_')}`;
+
 /** `{{inputs.<id>}}` or `{{record.<field>}}`. */
 const TEMPLATE = /\{\{\s*(inputs|record)\.([A-Za-z_][A-Za-z0-9_-]*)\s*\}\}/g;
 const WHOLE_TEMPLATE = new RegExp(`^${TEMPLATE.source}$`);

@@ -52,6 +52,8 @@ export interface RequirementsInput {
 const fix = (action: RequirementFix['action'], label: string, target: string | null = null): RequirementFix => ({ action, label, target });
 const SKIP = fix('skip', 'Run without it');
 const IMPORT_SOURCE = fix('importSource', 'Import from the source project');
+/** A met key or server the source project has: its value can be read from the project again, replacing the stored one. */
+const IMPORT_AGAIN = fix('importSource', 'Import again from the source project');
 const importAgent = (need: string) => fix('importAgent', 'Import from your agents', need);
 
 type Base = Pick<RequirementItem, 'id' | 'kind' | 'name' | 'title' | 'why' | 'required'>;
@@ -61,10 +63,11 @@ export function checkRequirements(input: RequirementsInput): RequirementItem[] {
   const { declares, setup, storedKeys, servers, sourceHas = () => false, agentsInstalled = false } = input;
   const skipped = new Set(setup.skip ?? []);
   const items: RequirementItem[] = [];
-  const add = (base: Base, detail: string | null, fixes: RequirementFix[]) => {
+  /** `again`: a met item the source project has offers to import it again; it stays met. */
+  const add = (base: Base, detail: string | null, fixes: RequirementFix[], again = false) => {
     const skip = skipped.has(base.id);
     const state = skip ? 'skipped' : detail === null ? 'met' : base.required ? 'missing' : 'warning';
-    const offered = detail === null ? [] : [...fixes, ...(base.required && !skip ? [SKIP] : [])];
+    const offered = detail !== null ? [...fixes, ...(base.required && !skip ? [SKIP] : [])] : again && !skip ? [IMPORT_AGAIN] : [];
     items.push({ ...base, state, detail, fixes: offered });
   };
 
@@ -96,7 +99,7 @@ export function checkRequirements(input: RequirementsInput): RequirementItem[] {
     for (const key of keys) fixes.push(fix('pasteKey', `Paste ${key}`, key));
     const keyText = keys.length > 0 ? `the key ${keys.join(', ')}` : null;
     const detail = unsigned ? (keyText ? `Not signed in, and needs ${keyText}` : 'Not signed in') : keyText ? `Needs ${keyText}` : null;
-    add(base, detail, fixes);
+    add(base, detail, fixes, sourceHas(id));
   }
 
   for (const key of declares.keys) {
@@ -107,7 +110,7 @@ export function checkRequirements(input: RequirementsInput): RequirementItem[] {
     if (key.name !== bound && storedKeys.includes(key.name)) fixes.push(fix('useShared', `Use the stored key ${key.name}`, key.name));
     if (sourceHas(id)) fixes.push(IMPORT_SOURCE);
     fixes.push(fix('pasteKey', `Paste ${bound ?? key.name}`, bound ?? key.name));
-    add({ id, kind: 'key', name: key.name, title: key.title, why: key.description, required: key.required }, detail, fixes);
+    add({ id, kind: 'key', name: key.name, title: key.title, why: key.description, required: key.required }, detail, fixes, sourceHas(id));
   }
 
   const checked = checkInputs(declares.setup, setup.values);

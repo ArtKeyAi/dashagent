@@ -1,6 +1,7 @@
 import { posix } from 'node:path';
 import { actionInfo, workflowInfo, type Suite } from '@dashagent/suite';
 import type { ImportReview, ReviewFile, ReviewMcpNeed, ReviewScript } from '@dashagent/types';
+import type { TextRewrite } from './build';
 import type { CopyReport } from './copy';
 import type { Draft } from './draft';
 import type { SourceMcpEntry } from './mcp-entries';
@@ -22,7 +23,7 @@ export interface ReviewInput {
   warnings: string[];
   copy: CopyReport;
   /** The successful build. */
-  build: { suite: Suite; files: ReviewFile[]; notes: string[]; leftOut?: LeftOut[]; rewrites?: Array<{ file: string; from: string; to: string }> };
+  build: { suite: Suite; files: ReviewFile[]; notes: string[]; leftOut?: LeftOut[]; rewrites?: TextRewrite[] };
   /** Key names already in the keychain. */
   storedKeys: string[];
   /** MCP needs code found that the draft didn't declare (`checkDraft(...).undeclared.mcp`). */
@@ -159,12 +160,15 @@ function reviewScript(
 }
 
 /**
- * M6d: each rewrite of wording that pointed outside the suite, and the bundles and outputs the suite declares (the
- * review lists actions on their own). Until `ImportReview` has fields for them, they are notes.
+ * M6d: each rewrite of wording that pointed outside the suite or ran an action's script directly, and the bundles and
+ * outputs the suite declares (the review lists actions on their own). Until `ImportReview` has fields for them, they
+ * are notes.
  */
-function v2Notes(suite: Suite, rewrites: Array<{ file: string; from: string; to: string }>): string[] {
+function v2Notes(suite: Suite, rewrites: TextRewrite[]): string[] {
   const words = (text: string) => text.replace(/\s+/g, ' ');
-  const notes = rewrites.map((item) => `${item.file}: "${words(item.from)}" ${item.to ? `became "${item.to}"` : 'was dropped'}, since agents run in the suite folder.`);
+  const notes = rewrites.map(
+    (item) => `${item.file}: "${words(item.from)}" ${item.to ? `became "${item.to}"` : 'was dropped'}, ${item.why ?? 'since agents run in the suite folder'}.`,
+  );
   for (const bundle of suite.bundles) {
     notes.push(`Bundle ${bundle.name}: one folder per item at ${bundle.path}${bundle.primary ? `, shown as ${bundle.primary}` : ''}, with ${bundle.parts.length} part${bundle.parts.length === 1 ? '' : 's'}.`);
   }

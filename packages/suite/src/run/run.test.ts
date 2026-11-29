@@ -156,14 +156,17 @@ describe('prompts', () => {
       const prompt = orchestratorPrompt({ suite, title: 'Run the SOP', instruction: SOP_INSTRUCTION, agents, inputs: { keyword: 'Green Tea' }, fields: suite.inputs, turns: { used: 0, limit: 20 }, actions: true, item });
       expect(prompt).toContain('## Where files go\n\n- posts/green-tea/: request.json, 01-serp.json (research), 02-brief.json (brief), 03-draft.md (write)');
       expect(prompt).toContain('- Other outputs: tracking.md');
-      expect(prompt).toContain('- check-post (quick): Runs the sanity check on one post');
-      expect(prompt).toContain('- publish (tracked, the user approves it first: publish): Publishes a finished post');
+      // Each action with its tool and the script it runs, and the rule: a script that is an action never runs directly.
+      expect(prompt).toContain('- check-post: `action_check_post`, runs helpers/blog-check.mjs (quick): Runs the sanity check on one post');
+      expect(prompt).toContain('- publish: `action_publish`, runs helpers/publish.mjs (tracked, the user approves it first: publish): Publishes a finished post');
+      expect(prompt).toContain("A script that is an action runs only through its tool, never directly: run directly, it gets none of the suite's keys and skips its gate.");
       expect(prompt).toContain('Collections, read and changed with the `records_…` tools: topics (key slug), posts (key slug).');
       expect(prompt).toContain('## Progress\n\nposts/green-tea/: Done: request.json, 01-serp.json, 02-brief.json; first missing: 03-draft.md.');
 
       const brief = suite.agents.find((agent) => agent.name === 'brief')!;
       const turn = subagentPrompt({ suite, agent: brief, inputs: {}, fields: [], thread: [], message: 'Write the brief.', tools: { records: true, actions: true }, item });
       expect(turn).toContain('## Your files\n\n- posts/green-tea/: 02-brief.json\n');
+      expect(turn).toContain('- check-post: `action_check_post`, runs helpers/blog-check.mjs');
       expect(turn).toContain('Write files directly in the suite folder with your own file tools: the `records_…` tools change collection rows only, never files.');
       expect(turn).not.toContain('## Progress');
 
