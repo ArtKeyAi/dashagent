@@ -1,4 +1,4 @@
-import type { SuiteId } from '@dashagent/types';
+import type { SuiteId, SuiteSummary } from '@dashagent/types';
 import { app, nativeTheme } from 'electron';
 import { createSettingsStore } from './app-settings';
 import { createBackground, type Background } from './background';
@@ -46,20 +46,23 @@ const suiteLook = async (suiteId: SuiteId) => {
 const windows = createWindows({ look: suiteLook, relaunchCommand: windowsCommandLine });
 /** Only a successful list that lacks the suite counts: a failed request never deletes its shortcuts. */
 const suiteGone = async (suiteId: SuiteId) => !(await orchestrator.request('suites.list', {})).some((suite) => suite.id === suiteId);
+/** On every `suites.changed`, and once each time the orchestrator starts (a `suite.yaml` renamed by hand meanwhile). */
+const followSuites = (suites: readonly SuiteSummary[]) => {
+  windows.onSuites(suites);
+  shortcuts.sync(suites, suiteGone).catch((error: unknown) => console.warn(`[main] Keeping shortcuts in sync failed: ${(error as Error).message}`));
+};
 
 // Main's own listeners (the tray, notifications) hear every event; the windows get them only while they exist.
 const orchestrator = createOrchestrator(
   (status) => {
     background?.onStatus(status);
     windows.broadcast({ name: 'orchestrator.status', payload: status });
+    if (status.state === 'running') orchestrator.request('suites.list', {}).then(followSuites, () => {});
   },
   (event) => {
     background?.onEvent(event);
     if (event.name === 'mcp.openUrl') openSignInUrl(event.payload.url);
-    if (event.name === 'suites.changed') {
-      windows.onSuites(event.payload);
-      shortcuts.sync(event.payload, suiteGone).catch((error: unknown) => console.warn(`[main] Keeping shortcuts in sync failed: ${(error as Error).message}`));
-    }
+    if (event.name === 'suites.changed') followSuites(event.payload);
     windows.broadcast(event);
   },
 );
