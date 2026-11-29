@@ -15,12 +15,20 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   was scripts").
   - **Linux agents** (`d84c5c1`): an app started from a menu or an AppImage gets a short PATH, without nvm, npm's global
     folder or Homebrew. On macOS and Linux the orchestrator now reads your login shell's PATH once at start and adds the
-    usual install folders. **Not checked on Linux yet**: the next push's Build run makes a new Linux build
-    (`dashagent-linux` artifact, AppImage and deb); no release is needed.
+    usual install folders (`7a0f926` gives the shell 3 s, and startup 15 s). **Not checked on Linux or macOS yet**: the
+    Build run for `7a0f926` (run 46278367257) makes the Linux build to try, its `dashagent-linux` artifact (AppImage
+    and deb); no release is needed. Claude Code, Codex and agy already had a `~/.local/bin` fallback, so this fixes
+    npm, nvm and Homebrew installs; if they still don't show, the next thing to know is `which -a claude codex
+    opencode agy` and whether they show when the app starts from a terminal.
   - **Connect** (`38a2ab0`): rows are in Needed to run, Optional and Done, and it says "2 left before it can run".
   - **Actions from scripts** (`8faba33`): runs through `uv run`, `python -m`, `npm run`, a `cd … &&` or the path alone
     now become actions. The review offers "Make an action" on every kept script without one. uv scripts run with uv,
     TypeScript with Node.
+    - Not reproduced on your project: which project was it, where are its scripts, and how do its instructions run
+      them?
+    - Not seen on screen yet, and the uv run path never ran. `helpers/` now counts as scripts in the review. An action
+      made in the review probably comes back as an offer after an update from source.
+  - **Connect and the actions fix need a new Windows build**; installing it needs your go.
 - **Fixes after M6d** (2026-11-29, from your report on the re-imported blog: "connect everything can't connect
   everything", "the env didn't get from the .env", "install dependancis doesn't work"). Each was reproduced on a test
   instance of your blog's setup, with dummy values and none of your data.
