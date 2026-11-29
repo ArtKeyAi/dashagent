@@ -8,7 +8,7 @@ import { isActive } from '../../react/live';
 import { useActiveRuns } from '../../react/runs-live';
 import { formatDuration } from '../format';
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from '../icons';
-import { outputItem, panelSummary, readable, runHeading, runStages, shownDone, type OutputBundle, type RunNames, type Stage } from '../run-stages';
+import { itemWord, outputItem, panelSummary, readable, runHeading, runStages, shownDone, type OutputBundle, type RunNames, type Stage } from '../run-stages';
 import { Sheet } from '../sheet';
 import { StatusMark } from '../status-mark';
 import { BundleView } from './bundle-view';
@@ -157,8 +157,9 @@ type Opened = { kind: 'item'; item: BundleItem; noun: string } | { kind: 'files'
  * The run panel. Put it once in the App, beside the pages: `<RunPanel />`. Every prop is optional.
  * - `labels` names stages by subagent or action, in the field's words: `{ writer: 'Writing the draft' }`. Without
  *   one, a stage is the subagent's description.
- * - `outputs` names the bundles runs write, with the word for one item: `{ posts: 'post' }`. A finished run whose row,
- *   files or inputs match an item links to it ("Open post"); otherwise "Open files" shows the files it changed.
+ * - `outputs` names the bundles runs write, with the word for one item: `{ posts: 'post' }`. Without it, every bundle
+ *   in `suite.yaml` counts, named by its title ("Posts" gives "post"). A finished run whose row, files or inputs match
+ *   an item links to it ("Open post"); otherwise "Open files" shows the files it changed.
  * - `onOpen` opens the item your own way (a page of yours); by default it opens in a sheet with `BundleView`.
  */
 export function RunPanel({
@@ -176,7 +177,8 @@ export function RunPanel({
   const runs = active.data ?? NO_RUNS;
   const going = runs.some(isActive);
   const now = useNow(going);
-  const bundles = useOutputBundles(outputs, runs.length > 0);
+  const words = outputs ?? Object.fromEntries((suite?.bundles ?? []).map((bundle) => [bundle.name, itemWord(bundle.title, bundle.name)]));
+  const bundles = useOutputBundles(words, runs.length > 0);
   const names: RunNames = { labels, agents: suite?.agents, actions, workflows: suite?.workflows };
 
   const [folded, setFoldedState] = useState(panel.folded);

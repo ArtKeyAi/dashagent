@@ -209,7 +209,11 @@ export function createFakeHost(
   };
 
   const handlers: Handlers = {
-    'suite.get': () => ({ ...data.suite, collections: data.collections.map(collectionInfo) }),
+    'suite.get': () => ({
+      ...data.suite,
+      collections: data.collections.map(collectionInfo),
+      bundles: bundles.bundles.map((bundle) => ({ name: bundle.name, title: bundle.title, key: 'slug', collection: null })),
+    }),
     'runs.list': ({ limit }) => data.runs.slice(0, limit ?? 50),
     'runs.get': ({ runId }) => find(runId),
     // Runs may overlap (M5b D12).

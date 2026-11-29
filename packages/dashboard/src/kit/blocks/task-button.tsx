@@ -131,7 +131,9 @@ export function StartButton({
     setStarting(true);
     setError(null);
     try {
-      onStarted?.(await start());
+      // Started first: `onStarted?.(await start())` would skip the start when there is no onStarted.
+      const run = await start();
+      onStarted?.(run);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {

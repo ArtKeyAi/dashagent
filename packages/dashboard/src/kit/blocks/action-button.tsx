@@ -1,19 +1,16 @@
 import type { InputValue, RecordRow } from '@dashagent/types';
-import { LoadingButton, Popover, PopoverContent, PopoverTrigger, Tooltip, TooltipContent, TooltipTrigger, type ButtonProps } from '@dashagent/ui';
-import { useRef, useState, type ReactNode } from 'react';
-import { showApproval } from '../../react/actions';
-import { useRun } from '../../react/hooks';
-import { isActive } from '../../react/live';
-import { StatusMark } from '../status-mark';
-import { ActionFormBody, ActionOutcome, runLabel, useActionCall } from './action-form';
+import { cn, LoadingButton, Popover, PopoverContent, PopoverTrigger, Tooltip, TooltipContent, TooltipTrigger, type ButtonProps } from '@dashagent/ui';
+import { useState, type ReactNode } from 'react';
+import { ActionFormBody, ActionOutcome, useActionCall } from './action-form';
 import { draftOf, validate } from './fields';
-import { errorMessage } from './util';
+import { FIT_LABEL, RunInPlaceLabel, sameInputs, sameRow, useButtonRun, useRunInPlace } from './task-button';
 
 /**
  * M6d: runs a declared action, as your click: an ungated one runs at once, in any mode, and a gated one waits at its
  * gate in the app. Inputs come from `inputs`, or a row's fields matched by name; when some are still missing, a click
  * opens the action's form in a popover. A quick action's result shows under the button. A tracked one turns the
- * button into its run ("Running · stage", or "Waiting for you", which opens the approval sheet) until it ends.
+ * button into its run ("Running · stage", or "Waiting for you", which opens the approval sheet) until it ends: any
+ * going run of this action from this row and with its fixed inputs, so it's the same after a page switch or a reload.
  */
 export function ActionButton({
   name,
@@ -38,34 +35,28 @@ export function ActionButton({
   size?: ButtonProps['size'];
 }) {
   const call = useActionCall(name, { inputs, collection, record });
-  const { info, fields, given, why, busy, quick, runId, error, run, dismiss } = call;
-  const live = useRun(runId).data;
-  const going = live && isActive(live) ? live : null;
-  const button = useRef<HTMLButtonElement>(null);
-  const [width, setWidth] = useState<number | null>(null);
+  const { info, fields, given, why, busy, quick, error, run, dismiss } = call;
+  const going = useButtonRun(
+    (item) => item.kind === 'action' && item.action?.name === name && sameRow(item, collection, record) && sameInputs(item, inputs),
+  );
+  const inPlace = useRunInPlace(going);
   const [open, setOpen] = useState(false);
-  const [approvalError, setApprovalError] = useState<string | null>(null);
   const inRow = !!record;
   const label = children ?? info?.title ?? name;
   const needsForm = Object.keys(validate(fields, draftOf(fields, given))).length > 0;
 
   const click = async () => {
-    setApprovalError(null);
-    if (going) {
-      // Waiting at its gate: the app's approval sheet decides it. A dashboard never approves.
-      const gate = going.gates.find((item) => item.state === 'pending');
-      if (going.status === 'waiting' && gate) await showApproval({ runId: going.id, stepId: gate.stepId }).catch((cause: unknown) => setApprovalError(errorMessage(cause)));
-      return;
-    }
+    // Waiting at its gate, a click opens the app's approval sheet: a dashboard never approves.
+    if (going) return inPlace.click();
     if (needsForm) {
       setOpen(true);
       return;
     }
-    setWidth(button.current?.offsetWidth ?? null);
+    inPlace.hold();
     await run();
   };
 
-  const state = going ? runLabel(going) : null;
+  const state = inPlace.state;
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
       <Popover open={open} onOpenChange={(next) => (next ? void click() : setOpen(false))}>
@@ -75,14 +66,15 @@ export function ActionButton({
             <span className="inline-flex max-w-full shrink-0" tabIndex={why ? 0 : undefined}>
               <PopoverTrigger asChild>
                 <LoadingButton
-                  ref={button}
+                  ref={inPlace.button}
                   variant={variant ?? (inRow ? 'ghost' : 'secondary')}
                   size={size ?? (inRow ? 'sm' : 'md')}
                   loading={busy && !open}
-                  disabled={!!why}
+                  disabled={!!why && !going}
                   aria-live="polite"
                   // While its run goes, the button keeps the width it had, and the stage gives way.
-                  style={state && width ? { width } : undefined}
+                  style={inPlace.style}
+                  className={cn('max-w-full', FIT_LABEL)}
                   onClick={(event) => {
                     // The popover opens only for the form; a click with nothing to fill runs it here.
                     if (!needsForm || going) {
@@ -92,12 +84,7 @@ export function ActionButton({
                   }}
                 >
                   {state ? (
-                    <>
-                      <StatusMark mark={state.mark} />
-                      <span className="min-w-0 truncate" title={state.text}>
-                        {state.text}
-                      </span>
-                    </>
+                    <RunInPlaceLabel state={state} />
                   ) : (
                     <span className="max-w-60 truncate">{label}</span>
                   )}
@@ -116,16 +103,13 @@ export function ActionButton({
             name={name}
             outcome={false}
             onDone={() => {
-              setWidth(button.current?.offsetWidth ?? null);
+              inPlace.hold();
               setOpen(false);
             }}
           />
         </PopoverContent>
       </Popover>
-      <ActionOutcome title={info?.title ?? name} quick={quick} error={error ?? approvalError} onDismiss={() => {
-          dismiss();
-          setApprovalError(null);
-        }} />
+      <ActionOutcome title={info?.title ?? name} quick={quick} error={error ?? inPlace.error} onDismiss={dismiss} />
     </div>
   );
 }

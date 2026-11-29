@@ -3,7 +3,6 @@ import { Button, cn, formatCount, LoadingButton, Notice, Popover, PopoverContent
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { runAction, useActions } from '../../react/actions-run';
 import { useSuite } from '../../react/hooks';
-import { runMark } from '../format';
 import { XIcon } from '../icons';
 import { inputsFromRecord } from '../records';
 import { Sheet } from '../sheet';
@@ -259,12 +258,4 @@ export function ActionFormBody({
       {outcome && <ActionOutcome title={title} quick={quick} error={error} onDismiss={dismiss} />}
     </div>
   );
-}
-
-/** The run's mark and its words on a tracked action's button: "Running · stage" or "Waiting for you". */
-export function runLabel(run: Parameters<typeof runMark>[0]): { mark: ReturnType<typeof runMark>; text: string } {
-  const mark = runMark(run);
-  if (run.status !== 'running') return { mark, text: mark.label };
-  const stage = run.steps.find((step) => step.status === 'running')?.title ?? run.steps.at(-1)?.title ?? null;
-  return { mark, text: stage ? `${mark.label} · ${stage}` : mark.label };
 }

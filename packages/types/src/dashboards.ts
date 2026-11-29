@@ -174,6 +174,11 @@ export const DashboardSuite = z.object({
   agents: z.array(z.object({ name: z.string(), description: z.string().nullable() })).optional(),
   /** M5b: the record collections, with their row counts. */
   collections: z.array(CollectionInfo).optional(),
+  /**
+   * M6d: the declared bundles: `name` for `useBundles`, `title`, `key` (the `{key}` segment's name, such as `slug`) and
+   * the record collection whose rows are the items, if any.
+   */
+  bundles: z.array(z.object({ name: z.string(), title: z.string(), key: z.string(), collection: z.string().nullable() })).optional(),
 });
 export type DashboardSuite = z.infer<typeof DashboardSuite>;
 

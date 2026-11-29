@@ -37,7 +37,7 @@ export function runIdsOf(dataDir: string, suiteId: string): string[] {
   }
 }
 
-export function dashboardSuite(detail: SuiteDetail, collections: CollectionInfo[]): DashboardSuite {
+export function dashboardSuite(detail: SuiteDetail, collections: CollectionInfo[], bundles: NonNullable<DashboardSuite['bundles']> = []): DashboardSuite {
   return {
     id: detail.id,
     name: detail.name,
@@ -51,6 +51,7 @@ export function dashboardSuite(detail: SuiteDetail, collections: CollectionInfo[
     workflows: detail.workflows,
     agents: detail.agents,
     collections,
+    bundles,
   };
 }
 
@@ -158,7 +159,10 @@ async function run(deps: CallDeps, detail: SuiteDetail, facts: CallFacts, checke
   switch (checked.method) {
     case 'suite.get': {
       const collections = facts.collections.length > 0 ? await context.call('records.collections', { suiteId }, DASHBOARD) : [];
-      return dashboardSuite(detail, collections);
+      // M6d: the declared bundles, so a dashboard (the run panel's "Open post") knows them without being told.
+      const loaded = await loadSuite(detail.folder);
+      const bundles = loaded.ok ? loaded.suite.bundles.map(({ name, title, key, collection }) => ({ name, title, key, collection })) : [];
+      return dashboardSuite(detail, collections, bundles);
     }
     case 'runs.list':
       return (await context.call('runs.list', { suiteId }, DASHBOARD)).slice(0, checked.params.limit ?? 50);

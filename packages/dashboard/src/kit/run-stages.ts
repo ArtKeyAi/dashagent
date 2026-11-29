@@ -227,6 +227,19 @@ export function runHeading(run: RunInfo, names: RunNames = {}, item: Pick<Bundle
 
 // ---- The output ------------------------------------------------------------------------------------
 
+/** The word for one item of a bundle: its title in the singular ("Posts" is "post"), else its name as words. */
+export function itemWord(title: string | null | undefined, name: string): string {
+  const base = title?.trim() || readable(name);
+  // "Posts" reads "posts" mid-sentence; an acronym ("FAQs") keeps its capitals.
+  const lower = /^[A-Z][a-z]/.test(base) ? base.charAt(0).toLowerCase() + base.slice(1) : base;
+  return lower.replace(/(\S+)$/, (word) => {
+    if (/[^aeiou]ies$/i.test(word)) return `${word.slice(0, -3)}y`;
+    if (/(ss|us|is)$/i.test(word)) return word;
+    if (/(sh|ch|x|z|ss)es$/i.test(word)) return word.slice(0, -2);
+    return word.replace(/s$/i, '');
+  });
+}
+
 /** A bundle the panel links outputs to, with its items and the word for one ("post"). */
 export interface OutputBundle {
   noun: string;

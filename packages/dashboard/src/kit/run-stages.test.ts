@@ -1,6 +1,6 @@
 import type { BundleItem, GateState, RunInfo, RunStep } from '@dashagent/types';
 import { describe, expect, it } from 'vitest';
-import { outputItem, runHeading, runStages, shownDone, type RunNames } from './run-stages';
+import { itemWord, outputItem, runHeading, runStages, shownDone, type RunNames } from './run-stages';
 
 function step(agent: string, status: RunStep['status'], id = agent, startedAt: number | null = null): RunStep {
   return { id, agent, title: agent, status, summary: null, error: null, usage: null, startedAt, endedAt: null, waitingFor: null };
@@ -106,5 +106,9 @@ describe('the output link', () => {
     expect(outputItem(wrote, bundles)).toEqual({ item: item('trail-shoes'), noun: 'post' });
     expect(outputItem(run({ inputs: { slug: 'trail-shoes' } }), bundles)?.item.key).toBe('trail-shoes');
     expect(outputItem(run({ inputs: { slug: 'marathon' } }), bundles)).toBeNull();
+  });
+
+  it("names an item by its bundle's title in the singular, else by the bundle's name", () => {
+    expect(['Posts', 'Case studies', 'Boxes', 'FAQs', ''].map((title) => itemWord(title, 'blog-posts'))).toEqual(['post', 'case study', 'box', 'FAQ', 'blog post']);
   });
 });

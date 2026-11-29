@@ -32,7 +32,8 @@ export function currentRun(runs: readonly RunInfo[] | undefined): RunInfo | null
 
 /**
  * A run's steps, live: each step's status, what its agent is doing right now, its time and cost, and decided gates.
- * Coordinator runs grow a step at a time, with the coordinator's own line on top; tasks and scripts have one step.
+ * A free workflow's or task's run grows a turn at a time, with the orchestrator's own line on top; a solo run and an
+ * action's run have one step.
  * With no `runId` it follows the current run, and before the first run it shows the suite's steps.
  */
 export function Stages({ runId }: { runId?: RunId | null }) {
@@ -110,7 +111,7 @@ function RunStages({ run, activity, lead }: { run: RunInfo; activity: Readonly<R
   const cost = usageParts(run.usage)[1];
   const elapsed = (run.endedAt ?? now) - run.startedAt;
   const rejected = isRejected(run);
-  // Gates that belong to no listed step (a coordinator's own approvals) still show once decided.
+  // Gates that belong to no listed step (the orchestrator's own approvals, an action's or a tool's) still show once decided.
   const orphanGates = run.gates.filter((gate) => gate.state !== 'pending' && !run.steps.some((step) => step.id === gate.stepId));
 
   const act = async (action: 'stop' | 'resume') => {
@@ -188,7 +189,7 @@ function RunStages({ run, activity, lead }: { run: RunInfo; activity: Readonly<R
       {lead && active && !held && (
         <p className="mt-3 flex min-w-0 items-center gap-2 text-caption text-fg-secondary">
           <Spinner className="text-fg-tertiary" />
-          <span className="shrink-0 text-fg">Coordinator</span>
+          <span className="shrink-0 text-fg">Orchestrator</span>
           <span className="min-w-0 truncate" title={lead}>
             {lead}
           </span>
