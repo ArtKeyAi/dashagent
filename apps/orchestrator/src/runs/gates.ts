@@ -81,14 +81,17 @@ async function missingBeforeGate(kit: RunKit, record: RunRecord, label: string):
 export async function passGate(kit: RunKit, record: RunRecord, state: Live, gateId: string, spec: GateSpec | null): Promise<GatePass> {
   bindKit(kit);
   if (!spec) return 'none';
-  const existing = record.gates.find((gate) => gate.stepId === gateId);
-  if (existing?.state === 'approved' || existing?.state === 'rejected') return passOf(existing);
+  const decided = record.gates.find((gate) => gate.stepId === gateId);
+  if (decided?.state === 'approved' || decided?.state === 'rejected') return passOf(decided);
   const blocked = await missingBeforeGate(kit, record, spec.label ?? gateId);
   if (blocked) {
     state.blocked = blocked;
     state.abort.abort();
     return 'stopped';
   }
+  // Looked up again after the wait: a call side by side may have offered (or had decided) this per-run gate meanwhile.
+  const existing = record.gates.find((gate) => gate.stepId === gateId);
+  if (existing?.state === 'approved' || existing?.state === 'rejected') return passOf(existing);
   const gate = existing ?? { stepId: gateId, spec, state: 'pending' as const, comment: null, decidedAt: null };
   if (!existing) record.gates.push(gate);
   if (preApprove(kit, record, gate)) {

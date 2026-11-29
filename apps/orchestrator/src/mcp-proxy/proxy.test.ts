@@ -261,8 +261,9 @@ describe('the MCP proxy', () => {
     const results: string[] = [];
     const script: Script = {
       sessions: [],
+      // Both calls side by side, as OpenCode makes them: a per-run gate is still offered once.
       task: async (tools) => {
-        for (const text of ['one', 'two']) results.push((await tools['notes']!.call('add_note', { account: 'Acme', text })).text);
+        results.push(...(await Promise.all(['one', 'two'].map((text) => tools['notes']!.call('add_note', { account: 'Acme', text })))).map((result) => result.text));
       },
     };
     const { call, until, suite, pendingGate } = await open(script);
@@ -276,7 +277,7 @@ describe('the MCP proxy', () => {
     await call('suites.update', { suiteId: suite.id, mode: 'manual' });
     const manual = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { request: 'Note it.' } });
     for (const stepId of ['mcp:notes/add_note#1', 'mcp:notes/add_note#2']) {
-      await until(manual.id, (item) => pendingGate(item)?.stepId === stepId, stepId);
+      await until(manual.id, (item) => item.gates.some((gate) => gate.stepId === stepId && gate.state === 'pending'), stepId);
       await call('runs.decide', { runId: manual.id, stepId, decision: 'approve' });
     }
     await until(manual.id, (item) => item.status === 'completed', 'completed');
