@@ -1,4 +1,4 @@
-import type { SuiteId, SuiteSummary } from '@dashagent/types';
+import type { SuiteDesktopRequest, SuiteId, SuiteShortcuts, SuiteSummary } from '@dashagent/types';
 import { app, nativeTheme } from 'electron';
 import { createSettingsStore } from './app-settings';
 import { createBackground, type Background } from './background';
@@ -46,6 +46,18 @@ const suiteLook = async (suiteId: SuiteId) => {
 const windows = createWindows({ look: suiteLook, relaunchCommand: windowsCommandLine });
 /** Only a successful list that lacks the suite counts: a failed request never deletes its shortcuts. */
 const suiteGone = async (suiteId: SuiteId) => !(await orchestrator.request('suites.list', {})).some((suite) => suite.id === suiteId);
+const createSuiteShortcuts = async (suiteId: SuiteId) => shortcuts.create(await orchestrator.request('suites.get', { suiteId }));
+/** The chat's way in (M6e): the orchestrator asks with `suites.desktop`, and gets the outcome back to tell the user. */
+const answerDesktop = async ({ requestId, suiteId, action }: SuiteDesktopRequest) => {
+  let answer: { error: string | null; shortcuts: SuiteShortcuts | null };
+  try {
+    if (action === 'window') windows.showSuite(suiteId);
+    answer = { error: null, shortcuts: action === 'shortcut' ? await createSuiteShortcuts(suiteId) : null };
+  } catch (error) {
+    answer = { error: (error as Error).message, shortcuts: null };
+  }
+  await orchestrator.request('system.desktopDone', { requestId, ...answer }).catch(() => {});
+};
 /** On every `suites.changed`, and once each time the orchestrator starts (a `suite.yaml` renamed by hand meanwhile). */
 const followSuites = (suites: readonly SuiteSummary[]) => {
   windows.onSuites(suites);
@@ -63,6 +75,7 @@ const orchestrator = createOrchestrator(
     background?.onEvent(event);
     if (event.name === 'mcp.openUrl') openSignInUrl(event.payload.url);
     if (event.name === 'suites.changed') followSuites(event.payload);
+    if (event.name === 'suites.desktop') void answerDesktop(event.payload);
     windows.broadcast(event);
   },
 );
@@ -106,7 +119,7 @@ if (!app.requestSingleInstanceLock()) {
           app.quit();
           return {};
         },
-        'app.createShortcut': async ({ suiteId }) => shortcuts.create(await orchestrator.request('suites.get', { suiteId })),
+        'app.createShortcut': ({ suiteId }) => createSuiteShortcuts(suiteId),
         'app.openSuiteWindow': ({ suiteId }) => {
           windows.showSuite(suiteId);
           return {};
