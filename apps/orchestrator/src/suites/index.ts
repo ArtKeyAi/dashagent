@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { checkInputs, defaultRunner, gateFor, loadSuite, MANIFEST_FILE, NO_DECLARES, type DeclaredStep, type LoadResult, type Suite } from '@dashagent/suite';
+import { checkInputs, loadSuite, MANIFEST_FILE, NO_DECLARES, workflowInfo, type LoadResult, type Suite } from '@dashagent/suite';
 import type {
   AgentId,
   InputValues,
@@ -12,10 +12,7 @@ import type {
   SuiteSummary,
   RequirementItem,
   RunInfo,
-  RunnerKind,
-  StepInfo,
   TerminalLaunch,
-  WorkflowInfo,
 } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
@@ -30,7 +27,6 @@ import { effectiveFor, pinSafety, registerSharedServers, safetyState } from './s
 import { missingSetup, readSetup, saveSetup, setupState } from './setup';
 import { suiteSource, type SourceRecord } from './source';
 import { copySuiteFolder, folderSlug, openSuiteStore, shortId, type SuiteEntry } from './store';
-import { stepRouting } from '../routing/work';
 
 /** Suites and their runs (M3 task 4), with their onboarding setup (M4). */
 
@@ -55,7 +51,6 @@ export type SuiteMethods =
   | 'runs.undo'
   | 'runs.estimate'
   | 'runs.task'
-  | 'runs.script'
   | 'records.collections'
   | 'records.list'
   | 'records.get'
@@ -67,50 +62,6 @@ export type SuiteMethods =
   | 'suites.confirmSafety';
 
 const samePath = (a: string, b: string) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
-
-/** M6: `enabled: false` on a step turned off; absent on one that runs. */
-const offFlag = (step: DeclaredStep) => (step.enabled ? {} : { enabled: false });
-
-/**
- * A step as the app shows it, on or off (M6). Its gate is the one that holds for its agent or script wherever it runs
- * (M5b D8).
- */
-function stepInfo(suite: Suite, step: DeclaredStep): StepInfo {
-  const target = step.script ? { kind: 'script' as const, ref: step.script.ref } : { kind: 'agent' as const, name: step.agent };
-  const title = step.script
-    ? (suite.scripts.find((script) => script.name === step.script?.ref)?.title ?? step.script.ref)
-    : (suite.agents.find((agent) => agent.name === step.agent)?.description ?? step.agent);
-  return {
-    id: step.id,
-    agent: step.agent,
-    title,
-    tier: step.tier,
-    gate: gateFor(suite, target),
-    outputs: step.outputs,
-    locks: step.locks,
-    script: step.script?.ref ?? null,
-    ...offFlag(step),
-    // M6b: the kind of work (declared or inferred) and the model hint, for the editor's model picker.
-    ...(step.script ? {} : stepRouting(suite, step)),
-  };
-}
-
-/** The workflows (M5b), `default` first, each with every step, turned off ones marked (M6). */
-function workflowInfos(suite: Suite): WorkflowInfo[] {
-  return suite.workflows.map((workflow) => ({
-    id: workflow.id,
-    title: workflow.title,
-    description: workflow.description,
-    kind: workflow.kind,
-    inputs: workflow.inputs,
-    steps: workflow.allSteps.map((step) => stepInfo(suite, step)),
-    agents: workflow.agents,
-    maxTurns: workflow.maxTurns,
-    outputs: workflow.outputs,
-    instructions: workflow.instructions,
-    tier: workflow.tier,
-  }));
-}
 
 async function load(folder: string): Promise<LoadResult> {
   if (!existsSync(folder)) {
@@ -206,8 +157,7 @@ export function createSuiteService(
       folder: item.folder,
       settings: {
         mode: item.settings.mode,
-        runner: item.settings.runner ?? (suite ? defaultRunner(suite) : 'steps'),
-        alwaysAsk: item.settings.alwaysAsk,
+        autoApprove: item.settings.autoApprove,
         agentId: item.settings.agentId,
         ...(item.settings.models ? { models: item.settings.models } : {}),
       },
@@ -220,7 +170,6 @@ export function createSuiteService(
   async function detail(item: SuiteEntry): Promise<SuiteDetail> {
     const loaded = await load(item.folder);
     const suite = loaded.ok ? loaded.suite : null;
-    const description = (agent: string) => suite?.agents.find((candidate) => candidate.name === agent)?.description ?? agent;
     return {
       ...(await summary(item, loaded)),
       declares: suite?.declares ?? NO_DECLARES,
@@ -229,23 +178,9 @@ export function createSuiteService(
         ? missingSetup(suite.declares, readSetup(dataDir, item.id), context.settings.get().keys.map((key) => key.name)).length > 0
         : false,
       hasManifest: suite?.hasManifest ?? existsSync(join(item.folder, MANIFEST_FILE)),
-      declaredRunner: suite?.declaredRunner ?? null,
-      coordinator: suite?.coordinator ?? null,
       inputs: suite?.inputs ?? [],
-      // Every top-level step, turned off ones marked (M6), as the default workflow lists them.
-      steps:
-        suite?.allSteps.map((step) => ({
-          id: step.id,
-          agent: step.agent,
-          title: description(step.agent),
-          tier: step.tier,
-          gate: step.gate,
-          outputs: step.outputs,
-          locks: step.locks,
-          ...offFlag(step),
-        })) ?? [],
       agents: suite?.agents.map((agent) => ({ name: agent.name, description: agent.description, tier: agent.tier })) ?? [],
-      workflows: suite ? workflowInfos(suite) : [],
+      workflows: suite?.workflows.map(workflowInfo) ?? [],
     };
   }
 
@@ -278,7 +213,7 @@ export function createSuiteService(
     const item: SuiteEntry = {
       id: shortId((id) => store.list().some((candidate) => candidate.id === id)),
       folder,
-      settings: { mode: 'manual', runner: null, alwaysAsk: true, agentId: null },
+      settings: { mode: 'manual', autoApprove: false, agentId: null },
       addedAt: now(),
     };
     try {
@@ -316,25 +251,19 @@ export function createSuiteService(
     return safetyState(dataDir, suiteId, suite);
   }
 
-  async function update(params: {
-    suiteId: string;
-    mode?: PermissionMode;
-    runner?: RunnerKind;
-    alwaysAsk?: boolean;
-    agentId?: AgentId | null;
-    models?: SuiteSettings['models'];
-  }): Promise<SuiteDetail> {
-    const item = store.get(params.suiteId);
-    if (params.runner === 'steps') {
-      const loaded = await load(item.folder);
-      if (loaded.ok && loaded.suite.steps.length === 0) {
-        throw new Error('This suite has no steps yet. Use "Optimize into steps" to write a suite.yaml first.');
-      }
+  async function update(
+    params: { suiteId: string; mode?: PermissionMode; autoApprove?: boolean; agentId?: AgentId | null; models?: SuiteSettings['models'] },
+    origin?: CallOrigin,
+  ): Promise<SuiteDetail> {
+    store.get(params.suiteId);
+    // M6d: "Approve all future runs" is the user's own call: never a dashboard's, nor a chat turn a dashboard started.
+    // The chat's own turn goes through a confirm card (task 3 owns the rest of the rule).
+    if (params.autoApprove !== undefined && origin && (origin.by === 'dashboard' || origin.fromDashboard)) {
+      throw new Error('Only you can turn "Approve all future runs" on or off, in the app or in your own words in the chat.');
     }
     const change: Partial<SuiteEntry['settings']> = {};
     if (params.mode !== undefined) change.mode = params.mode;
-    if (params.runner !== undefined) change.runner = params.runner;
-    if (params.alwaysAsk !== undefined) change.alwaysAsk = params.alwaysAsk;
+    if (params.autoApprove !== undefined) change.autoApprove = params.autoApprove;
     if (params.agentId !== undefined) change.agentId = params.agentId;
     if (params.models !== undefined) change.models = params.models;
     const next = store.update(params.suiteId, change);
@@ -459,7 +388,7 @@ export function createSuiteService(
         const item: SuiteEntry = {
           id,
           folder,
-          settings: { mode, runner: null, alwaysAsk: true, agentId: null },
+          settings: { mode, autoApprove: false, agentId: null },
           addedAt: now(),
           source: await source(id, checkpoints),
         };

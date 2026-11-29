@@ -39,9 +39,6 @@ export const undoLastRun = (options: SdkParams<'runs.undo'> = {}) => runCall('ru
  */
 export const runTask = (options: SdkParams<'runs.task'>) => runCall('runs.task', options);
 
-/** Runs a script under `scripts/` or `bin/` with the suite's keys: a run with one step (`kind: 'script'`). */
-export const runScript = (options: SdkParams<'runs.script'>) => runCall('runs.script', options);
-
 // ---- Approvals and feedback --------------------------------------------------------------------
 
 /**

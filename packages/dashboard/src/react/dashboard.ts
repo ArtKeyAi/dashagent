@@ -116,6 +116,10 @@ export function createDashboard(connection: Connection) {
         store.invalidate(`records:${event.collection}`);
         store.invalidate('suite');
         return;
+      // M6d: files in the folder changed (a run writing, say): documents, bundles and file lists read them again.
+      case 'files':
+        store.invalidate('files');
+        return;
     }
   };
   const stop = connection.onEvent(onEvent);

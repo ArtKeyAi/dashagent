@@ -842,14 +842,10 @@ async function previousDraft(record: SourceRecord, folder: string): Promise<Draf
   return draftFromSuite(folder).catch(() => undefined);
 }
 
-/** A step id or agent name the last import had and this one doesn't: the review's risk notes. */
+/** An agent name the last import had and this one doesn't: the review's risk notes. */
 function renamedNotes(previous: Draft, review: ImportReview): string[] {
-  const steps = new Set(review.steps.map((step) => step.id));
   const agents = new Set(review.agents.map((agent) => agent.name));
   const notes: string[] = [];
-  for (const id of new Set((previous.steps ?? []).map((step) => step.id ?? step.agent))) {
-    if (!steps.has(id)) notes.push(`The step "${id}" from the last import isn't in this one: it was renamed or removed. Check the runs, schedules and dashboards that use it.`);
-  }
   for (const agent of previous.agents) {
     if (!agents.has(agent.name)) notes.push(`The agent "${agent.name}" from the last import isn't in this one: it was renamed or removed.`);
   }

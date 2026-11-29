@@ -1,4 +1,4 @@
-import type { DashboardSuite, RunInfo, StepEstimate } from '@dashagent/types';
+import type { RunInfo, StepEstimate } from '@dashagent/types';
 import {
   Kbd,
   LoadingButton,
@@ -22,21 +22,15 @@ import { errorMessage, modKey, useHotkey } from './util';
 
 const PRICES_SHOWN = 3;
 
-/** The steps a run takes: a step turned off (M6, `enabled: false`) is skipped. */
-const stepsOn = (suite: DashboardSuite | undefined) => suite?.steps.filter((step) => step.enabled !== false) ?? [];
-
-function estimateOf(suite: DashboardSuite | undefined, estimates: StepEstimate[] | undefined) {
-  if (suite && suite.steps.length === 0) return { figure: null, basis: 'No estimate yet: the coordinator picks the steps as it goes.' };
-  if (suite && stepsOn(suite).length === 0) return { figure: null, basis: 'Every step is turned off, so a run has nothing to do.' };
+/** M6d: an orchestrator picks the subagents as it goes; task 4 estimates a run from the last runs of its workflow. */
+function estimateOf(estimates: StepEstimate[] | undefined) {
   if (!estimates) return { figure: null, basis: 'Estimating the cost' };
+  if (estimates.length === 0) return { figure: null, basis: 'No estimate yet: the orchestrator picks the subagents as it goes.' };
   return describeRunEstimate(estimates);
 }
 
-function pricesOf(suite: DashboardSuite | undefined, estimates: StepEstimate[] | undefined) {
-  return (estimates ?? []).flatMap((item) => {
-    const step = stepsOn(suite).find((s) => s.id === item.stepId);
-    return item.price && step ? [{ id: item.stepId, label: step.gate?.label ?? step.title, price: formatPrice(item.price) }] : [];
-  });
+function pricesOf(estimates: StepEstimate[] | undefined) {
+  return (estimates ?? []).flatMap((item) => (item.price ? [{ id: item.stepId, label: item.stepId, price: formatPrice(item.price) }] : []));
 }
 
 /**
@@ -72,8 +66,8 @@ export function RunButton({
   const active = runs?.find((run) => run.kind === 'suite' && isActive(run)) ?? null;
   // Runs may overlap (M5b D12): a run that's going doesn't block another.
   const blocked = !suite || !runs || suite.needsSetup;
-  const estimate = estimateOf(suite, estimates);
-  const prices = pricesOf(suite, estimates);
+  const estimate = estimateOf(estimates);
+  const prices = pricesOf(estimates);
 
   const start = async () => {
     if (starting || blocked) return;

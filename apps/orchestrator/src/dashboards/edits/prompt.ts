@@ -1,29 +1,26 @@
-import type { DeclaredCollection, EditKind, InputField, InputValue, InputValues, WorkflowKind } from '@dashagent/types';
+import type { DeclaredCollection, EditKind, InputField, InputValue, InputValues } from '@dashagent/types';
 
 /** What an edit job's agent is told (M5 "Edit jobs"). Pure. */
 
 export interface EditFacts {
   name: string;
   description: string | null;
-  /** Every default step; `off` for one turned off (M6): runs skip it, its gate still counts. */
-  steps: Array<{ id: string; title: string; gate: string | null; off?: boolean }>;
   inputs: InputField[];
   /** Setup field ids: parameters can't reuse them. */
   setup: string[];
   parameters: InputField[];
   values: InputValues;
-  scripts: string[];
   /** Files under `data/`, the dashboard's data by convention. */
   data: string[];
   /** False for a suite without `suite.yaml`: it can't have parameters. */
   hasManifest: boolean;
-  /** M5b: the workflows, `default` first, with what each runs (subagents, or `script <name>` steps). */
-  workflows: Array<{ id: string; title: string; kind: WorkflowKind; runs: string[] }>;
+  /** The workflows (M6d: saved tasks), `default` (the SOP) first, with the subagents each may use. */
+  workflows: Array<{ id: string; title: string; agents: string[] }>;
   /** M5b: the subagents (`agents/*.md`); a task may use any of them. */
   subagents: string[];
   collections: DeclaredCollection[];
-  /** M5b: `scripts:` entries, with their gates and reserved keys. */
-  namedScripts: Array<{ name: string; path: string; gate: string | null; keys: string[] }>;
+  /** M6d: `actions:` entries, with their gates and reserved keys. Task 8 rewrites the prompt around them. */
+  actions: Array<{ name: string; title: string; gate: string | null; keys: string[]; quick: boolean }>;
   /** M5b: `agents:` policies. */
   policies: Array<{ agent: string; gate: string | null; keys: string[]; mcp: string[] }>;
   domains: string[];
@@ -41,39 +38,31 @@ const oneLine = (text: string) => {
 const reserved = (keys: string[], mcp: string[] = []) => (keys.length + mcp.length > 0 ? `, reserves ${[...keys, ...mcp.map((name) => `MCP ${name}`)].join(', ')}` : '');
 
 function factsSection(facts: EditFacts): string {
-  const steps = facts.steps.map(
-    (step) => `  - ${step.id}: ${step.title}${step.gate ? ` (waits for approval: ${step.gate})` : ''}${step.off ? ' (turned off: runs skip it)' : ''}`,
-  );
   const fields = (fields: InputField[]) => list(fields.map((field) => `${field.id} (${field.type}${field.options.length > 0 ? `: ${field.options.join(' | ')}` : ''})`));
   const workflows = facts.workflows.map(
-    (workflow) => `  - ${workflow.id}${workflow.title !== workflow.id ? ` "${workflow.title}"` : ''}: ${workflow.kind === 'free' ? 'free, over' : 'steps'} ${list(workflow.runs)}`,
+    (workflow) => `  - ${workflow.id}${workflow.title !== workflow.id ? ` "${workflow.title}"` : ''}: over ${list(workflow.agents, 'no subagents')}`,
   );
   const collections = facts.collections.map((collection) => `  - ${collection.name}${collection.key ? ` (key ${collection.key})` : ''}: ${fields(collection.fields)}`);
   const gated = [
     ...facts.policies.map((policy) => `the subagent ${policy.agent}: ${policy.gate ?? 'no gate'}${reserved(policy.keys, policy.mcp)}`),
-    ...facts.namedScripts.map((script) => `the script ${script.name} (${script.path}): ${script.gate ?? 'no gate'}${reserved(script.keys)}`),
+    ...facts.actions.map((action) => `the action ${action.name}: ${action.gate ?? 'no gate'}${reserved(action.keys)}`),
   ];
   return [
     '## The suite',
     '',
     `- Name: ${facts.name}${facts.description ? `. ${facts.description}` : ''}`,
     workflows.length > 0 ? `- Workflows (the dashboard starts them by id; read them at run time):\n${workflows.join('\n')}` : null,
-    steps.length > 0
-      ? `- Default steps (for reference; the dashboard reads them at run time):\n${steps.join('\n')}`
-      : workflows.length > 0
-        ? null
-        : '- Steps: none (a coordinator runs it).',
     `- Run inputs: ${fields(facts.inputs)}`,
     `- Subagents (an ad-hoc task may use any): ${list(facts.subagents)}`,
     facts.skills && facts.skills.length > 0
       ? `- Skills:\n${facts.skills.map((skill) => `  - ${skill.name}${skill.description ? `: ${oneLine(skill.description)}` : ''}`).join('\n')}`
       : null,
     collections.length > 0 ? `- Collections (rows with their history):\n${collections.join('\n')}` : '- Collections: none',
-    gated.length > 0 ? `- Policies (agents: and scripts:): ${gated.join('; ')}` : null,
+    gated.length > 0 ? `- Policies (agents: and actions:): ${gated.join('; ')}` : null,
     `- Domains: ${list(facts.domains)}`,
     `- Setup fields (asked once; a parameter can't reuse their ids): ${list(facts.setup)}`,
     `- Parameters: ${list(facts.parameters.map((field) => `${field.id} = ${show(facts.values[field.id])}`))}`,
-    `- Scripts the dashboard can run: ${list(facts.scripts)}`,
+    `- Actions the dashboard can run (by name): ${list(facts.actions.map((action) => `${action.name}${action.quick ? ' (quick)' : ''}`))}`,
     `- Data files: ${list(facts.data)}`,
   ]
     .filter((line): line is string => line !== null)

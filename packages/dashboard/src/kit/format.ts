@@ -90,17 +90,16 @@ export function runMark(run: RunInfo): Mark {
   return runMarks[run.status];
 }
 
-/** "Run 12" for a suite run, a task's own title, or a script's file name (its folders carry no meaning here). */
+/** "Run 12" for a suite run, a task's own title, or an action's name. */
 export function runTitle(run: RunInfo): string {
   if (run.kind === 'suite') return `Run ${formatCount(run.number)}`;
+  if (run.kind === 'action') return run.action?.name ?? 'Action';
   // M5b: a task names itself; its first step is one of its subagents.
-  const title = (run.kind === 'task' ? run.task?.title : null)?.trim() || run.steps[0]?.title?.trim();
-  if (!title) return run.kind === 'task' ? 'Agent task' : 'Script';
-  return run.kind === 'script' ? (title.split(/[\\/]/).at(-1) ?? title) : title;
+  return run.task?.title?.trim() || run.steps[0]?.title?.trim() || 'Agent task';
 }
 
-/** The run's whole title, for tooltips: a script's full path. */
-export const runFullTitle = (run: RunInfo) => (run.kind === 'script' ? (run.steps[0]?.title ?? runTitle(run)) : runTitle(run));
+/** The run's whole title, for tooltips. */
+export const runFullTitle = (run: RunInfo) => runTitle(run);
 
 /** A long file name cut in its middle, keeping the end that tells similar names apart: "report-q3…v12-final.pdf". */
 export function middleTruncate(name: string, max = 28): string {
@@ -109,7 +108,7 @@ export function middleTruncate(name: string, max = 28): string {
   return `${name.slice(0, max - 1 - tail)}…${name.slice(-tail)}`;
 }
 
-export const kindLabels: Record<RunInfo['kind'], string> = { suite: 'Suite run', task: 'Agent task', script: 'Script' };
+export const kindLabels: Record<RunInfo['kind'], string> = { suite: 'Suite run', task: 'Agent task', action: 'Action' };
 
 /** Who started a run, as the end of a sentence (M5b). */
 export const startedByLabels: Record<NonNullable<RunInfo['startedBy']>, string> = { host: 'by you', chat: 'from the chat', dashboard: 'from the dashboard', schedule: 'on a schedule' };

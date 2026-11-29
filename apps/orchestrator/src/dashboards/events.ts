@@ -63,6 +63,10 @@ export function createFrames(context: ServiceContext, secrets: SecretsCache) {
         case 'learning.changed':
           if (event.payload.status === 'done') send(event.payload.suiteId, { type: 'changed', what: 'rules' });
           return;
+        // M6d: the folder watcher (task 1) says files changed: documents, bundles and file lists read them again.
+        case 'files.changed':
+          send(event.payload.suiteId, { type: 'files', paths: event.payload.paths });
+          return;
         default:
           // Our own dashboards.* events come back here too; they're never forwarded again.
           return;

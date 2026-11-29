@@ -84,7 +84,7 @@ export async function readGoose(bag: Bag, entry: string): Promise<{ meta: Plugin
       instructions: [instructionsOf(child), values.length > 0 ? `\n\n## Fixed values\n\n${values.join('\n')}` : ''].join('').slice(0, 20000),
     });
   }
-  if (agents.length > 1) note(bag, 'Goose lets the model call sub-recipes when it wants; here they run as steps after the main one (order inferred).');
+  if (agents.length > 1) note(bag, 'Goose lets the model call sub-recipes when it wants; here the orchestrator hands work to them as subagents.');
 
   const rules = [
     `# ${title}`,
@@ -96,10 +96,7 @@ export async function readGoose(bag: Bag, entry: string): Promise<{ meta: Plugin
   return {
     rules,
     meta: { name: title, title, description: asString(recipe.description), version: asString(recipe.version), author, license: null },
-    draft: {
-      agents,
-      steps: agents.map((agent) => ({ agent: agent.name, ...(agent.tier ? { tier: agent.tier } : {}) })),
-    },
+    draft: { agents },
   };
 }
 

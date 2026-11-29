@@ -40,6 +40,10 @@ import { createMcpAuth } from './env/oauth';
 import type { Keychain } from './keychain';
 import type { SettingsStore } from './settings';
 import { launchTerminal as defaultLaunchTerminal, type LaunchTerminal } from './terminal';
+import { createActionHandlers } from './actions/handlers';
+import { createFileHandlers } from './files';
+import { createCapabilityHandlers } from './mcp-proxy/handlers';
+import { createExportHandlers } from './suites/export/handlers';
 
 export interface ServiceOptions {
   /** Called after the shutdown request has been answered and every agent has stopped. */
@@ -217,6 +221,11 @@ export function createService({
     // Connect, round 2: placeholders until each task's handlers are wired in.
     ...findHandlers,
     ...agentImport.handlers,
+    // M6d: stubs until each task lands (1: files and bundles, 2: actions, 3: capabilities, 7: export).
+    ...createFileHandlers(context),
+    ...createActionHandlers(context),
+    ...createCapabilityHandlers(context),
+    ...createExportHandlers(context),
     'activity.list': () => activity.list(),
   };
   handlers = all;

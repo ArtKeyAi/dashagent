@@ -6,7 +6,7 @@ import { SuggestionSaves, type AgentEvent, type AgentId, type BuildProblem, type
 import { z } from 'zod';
 import { agentToolName, inputSchema, isBridgeTool, type BridgeTool } from '../../bridge';
 import type { ServiceContext } from '../../context';
-import { isInside } from '../../runs/script';
+import { isInside } from '../../paths';
 
 /**
  * An edit job's agent session (M5 "Edit jobs"): the suite's agent in the staging folder, in Accept edits, with no

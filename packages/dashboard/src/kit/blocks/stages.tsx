@@ -71,31 +71,25 @@ function StagesSkeleton() {
   );
 }
 
-/** Before the first run: the steps the suite will take (not the ones turned off), and which ones ask first. */
+/** Before the first run: the subagents the orchestrator may hand work to (M6d: there are no fixed steps). */
 function Plan({ suite }: { suite: DashboardSuite }) {
-  const steps = suite.steps.filter((step) => step.enabled !== false);
+  const workflow = suite.workflows?.[0];
+  const agents = (workflow?.agents ?? []).map((name) => suite.agents?.find((agent) => agent.name === name) ?? { name, description: null });
   return (
     <div>
       <p className="text-body font-medium text-fg">Not run yet</p>
       <p className="text-caption text-fg-secondary">
-        {suite.steps.length === 0
-          ? 'A coordinator picks the steps as it goes. They show here once it starts.'
-          : steps.length === 0
-            ? 'Every step is turned off. Turn one on in the app to run the suite.'
-            : 'Each step shows here live once you run the suite.'}
+        {agents.length === 0
+          ? 'The orchestrator does the work itself. Its progress shows here once you run the suite.'
+          : 'The orchestrator hands work to these subagents. Each turn shows here live once you run the suite.'}
       </p>
-      {steps.length > 0 && (
-        <ol aria-label="Steps" className="mt-3 flex flex-col gap-0.5">
-          {steps.map((step) => (
-            <li key={step.id} className="flex min-w-0 gap-2.5 py-1.5">
+      {agents.length > 0 && (
+        <ol aria-label="Subagents" className="mt-3 flex flex-col gap-0.5">
+          {agents.map((agent) => (
+            <li key={agent.name} className="flex min-w-0 gap-2.5 py-1.5">
               <StatusMark mark={{ tone: 'idle', label: 'Not run' }} className="mt-[3px]" />
               <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 text-body text-fg-secondary [overflow-wrap:anywhere]">{step.title}</p>
-                {step.gate && (
-                  <p className="text-caption text-fg-tertiary [overflow-wrap:anywhere]">
-                    Asks for your approval first{step.gate.cost ? ` · ${formatPrice(step.gate.cost)}` : ''}
-                  </p>
-                )}
+                <p className="line-clamp-2 text-body text-fg-secondary [overflow-wrap:anywhere]">{agent.description ?? agent.name}</p>
               </div>
             </li>
           ))}
@@ -214,7 +208,7 @@ function RunStages({ run, activity, lead }: { run: RunInfo; activity: Readonly<R
           ) : active ? (
             <>
               <Spinner />
-              {run.runner === 'coordinator' ? 'The coordinator is planning the first step' : 'Starting'}
+              {run.turns ? 'The orchestrator is planning the first turn' : 'Starting'}
             </>
           ) : (
             'No steps ran.'

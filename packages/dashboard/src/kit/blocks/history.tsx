@@ -29,7 +29,7 @@ import { errorMessage } from './util';
 
 type Filter = 'all' | RunKind;
 
-const filterLabels: Record<Filter, string> = { all: 'All', suite: 'Runs', task: 'Tasks', script: 'Scripts' };
+const filterLabels: Record<Filter, string> = { all: 'All', suite: 'Runs', task: 'Tasks', action: 'Actions' };
 
 function feedbackNote(run: RunInfo): string | null {
   const last = run.feedback.at(-1);
@@ -93,7 +93,7 @@ export function History({
 
   const kinds = new Set(runs.data.map((run) => run.kind));
   const shown = filter === 'all' ? runs.data : runs.data.filter((run) => run.kind === filter);
-  const filters = (['all', 'suite', 'task', 'script'] as const).filter((kind) => kind === 'all' || kinds.has(kind));
+  const filters = (['all', 'suite', 'task', 'action'] as const).filter((kind) => kind === 'all' || kinds.has(kind));
   const last = runs.data.find((run) => run.canUndo) ?? null;
 
   return (

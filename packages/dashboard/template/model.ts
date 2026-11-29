@@ -67,24 +67,13 @@ function affinity(workflow: WorkflowInfo, collection: CollectionInfo): number {
   return score;
 }
 
-/** A step's output path as the glob of the folder it's in (`notes/ideas.md` → `notes/**`), or the file at the top. */
-function outputGlob(path: string): string {
-  const parts = path.replaceAll('\\', '/').replace(/^\.\//, '').split('/');
-  // A templated or wildcard part (`posts/{{inputs.slug}}.md`) means the folder before it.
-  const fixed = parts.findIndex((part) => /[{*?[]/.test(part));
-  const folder = parts.slice(0, fixed === -1 ? parts.length - 1 : fixed);
-  if (folder.length === 0) return fixed === -1 ? parts.join('/') : '**';
-  return `${folder.join('/')}/**`;
-}
-
-/** The folders every workflow's steps declare outputs in, nested ones folded into their parent. */
+/**
+ * The folders the suite writes documents to. M6d: there are no step outputs any more; task 8 rebuilds the template
+ * on bundles and `outputs:` (`BundleView`, `DocumentView`), so this finds none until then.
+ */
 export function documentGlobs(suite: SuiteInfo): string[] {
-  const paths = [
-    ...suite.steps.flatMap((step) => step.outputs),
-    ...suite.workflows.flatMap((workflow) => [...workflow.outputs, ...workflow.steps.flatMap((step) => step.outputs)]),
-  ];
-  const globs = [...new Set(paths.map(outputGlob))].sort((a, b) => a.length - b.length);
-  return globs.filter((glob, index) => !globs.slice(0, index).some((outer) => outer.endsWith('/**') && glob.startsWith(outer.slice(0, -2))));
+  void suite;
+  return [];
 }
 
 /** Whether a row's field can fill an input, as `inputsFromRecord` reads a row: the same id and a value that fits. */

@@ -38,7 +38,8 @@ export interface Resource<T> extends ResourceState<T> {
 const idle: ResourceState<never> = { data: undefined, error: null, loading: false };
 const noop = () => {};
 
-function useResource<T>(key: string | null, fetch: () => Promise<T>, topics: readonly Topic[]): Resource<T> {
+/** A cached call, refetched when one of its topics changes. Shared by the SDK's hook modules. */
+export function useResource<T>(key: string | null, fetch: () => Promise<T>, topics: readonly Topic[]): Resource<T> {
   const dashboard = useDashboard();
   if (key) dashboard.store.use(key, fetch, topics);
   const subscribe = useCallback((listener: () => void) => (key ? dashboard.store.subscribe(key, listener) : noop), [dashboard, key]);
@@ -122,11 +123,6 @@ export function useApprovals(): Resource<Approval[]> {
 }
 
 /** Files in the suite folder, optionally narrowed by a glob such as `out/**` or `data/*.json`. */
-export function useFiles(glob?: string): Resource<DashboardFile[]> {
-  const { call } = useDashboard();
-  return useResource(`files:${glob ?? ''}`, () => call('files.list', glob ? { glob } : {}), ['files']);
-}
-
 /** A text file of the suite folder (UTF-8, cut at 5 MB), kept current as the file changes. Null reads nothing. */
 export function useFile(path: string | null): Resource<string> & { truncated: boolean } {
   const { call } = useDashboard();

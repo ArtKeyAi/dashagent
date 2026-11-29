@@ -107,7 +107,7 @@ export interface Withhold {
   servers: readonly string[];
 }
 
-/** Every key and server the suite's `agents:` and `scripts:` reserve now: what a caller that names no holder never gets. */
+/** Every key and server the suite's `agents:` and `actions:` reserve now: what a caller that names no holder never gets. */
 export function reservedIn(declares: SuiteDeclares): Withhold {
   const keys = new Set<string>();
   const servers = new Set<string>();
@@ -115,7 +115,7 @@ export function reservedIn(declares: SuiteDeclares): Withhold {
     for (const key of policy.keys) keys.add(key);
     for (const server of policy.mcp) servers.add(server);
   }
-  for (const script of declares.scripts ?? []) for (const key of script.keys) keys.add(key);
+  for (const action of declares.actions ?? []) for (const key of action.keys) keys.add(key);
   return { keys: [...keys], servers: [...servers] };
 }
 

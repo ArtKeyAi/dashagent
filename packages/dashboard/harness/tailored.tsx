@@ -7,7 +7,7 @@ import {
   Metrics,
   Page,
   Pages,
-  ScriptButton,
+  ActionButton,
   Section,
   SettingsIcon,
   Sparkline,
@@ -60,7 +60,7 @@ function Backlinks() {
       actions={
         <>
           <TaskButton title="Pitch three local sites" prompt="Find three local sites that link to competitors but not to us, and add them to data/outreach.json." />
-          <ScriptButton path="scripts/check-backlinks.py">Check backlinks</ScriptButton>
+          <ActionButton name="check-backlinks">Check backlinks</ActionButton>
         </>
       }
     >

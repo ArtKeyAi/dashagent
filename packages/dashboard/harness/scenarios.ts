@@ -10,7 +10,6 @@ import type {
   RunInfo,
   RunStep,
   Schedule,
-  StepInfo,
   Usage,
   WorkflowInfo,
 } from '@dashagent/types';
@@ -21,12 +20,14 @@ import {
   demoMessages,
   demoOutcomeFields,
   demoWorkflows,
+  demoWorkflowStages,
   emptyCollections,
   outcomesStore,
   worstAgents,
   worstCollections,
   worstMessages,
   type CollectionStore,
+  type Stage,
 } from './records';
 
 /**
@@ -38,6 +39,8 @@ export type ScenarioName = 'demo' | 'worst' | 'empty' | 'one';
 
 export interface Scenario {
   suite: DashboardSuite;
+  /** M6d: the fake orchestrator's stages for each workflow (`default` included). */
+  stages: Record<string, Stage[]>;
   runs: RunInfo[];
   files: Map<string, string>;
   parameterValues: InputValues;
@@ -63,7 +66,7 @@ export const usage = (durationMs: number, costUsd: number | null, tokens = 0): U
   durationMs,
 });
 
-export function step(info: Pick<StepInfo, 'id' | 'title'>, partial: Partial<RunStep> = {}): RunStep {
+export function step(info: Pick<Stage, 'id' | 'title'>, partial: Partial<RunStep> = {}): RunStep {
   return { id: info.id, agent: info.id, title: info.title, status: 'pending', summary: null, error: null, usage: null, startedAt: null, endedAt: null, waitingFor: null, ...partial };
 }
 
@@ -75,7 +78,6 @@ export function run(partial: Partial<RunInfo> & Pick<RunInfo, 'number' | 'status
     id: runId(),
     suiteId: 'pipe0001',
     kind: 'suite',
-    runner: 'steps',
     agentId: 'claude',
     mode: 'acceptEdits',
     inputs: {},
@@ -97,20 +99,18 @@ const out = (path: string, change: OutputFile['change'] = 'added', exists = true
 
 // ---- Demo ------------------------------------------------------------------------------------
 
-const demoSteps: StepInfo[] = [
-  { id: 'research', agent: 'researcher', title: 'Research the topic and its search intent', tier: 'standard', gate: null, outputs: ['out/brief.md'], locks: [] },
-  { id: 'draft', agent: 'writer', title: 'Draft the post', tier: 'standard', gate: null, outputs: ['out/post.md', 'out/cover.svg'], locks: [] },
+const demoSteps: Stage[] = [
+  { id: 'research', agent: 'researcher', title: 'Research the topic and its search intent', gate: null, outputs: ['out/brief.md'] },
+  { id: 'draft', agent: 'writer', title: 'Draft the post', gate: null, outputs: ['out/post.md', 'out/cover.svg'] },
   {
     id: 'publish',
     agent: 'publisher',
     title: 'Publish to the blog',
-    tier: 'fast',
     gate: { kind: 'publish', label: 'Publish the post', cost: { amount: 0.1, currency: 'USD', per: 'post' } },
     outputs: ['out/published.json'],
-    locks: [],
   },
   // M6: turned off, so runs skip it and the kit doesn't list it.
-  { id: 'social', agent: 'social', title: 'Write the social post', tier: 'fast', gate: null, outputs: ['out/social.txt'], locks: [], enabled: false },
+  { id: 'social', agent: 'social', title: 'Write the social post', gate: null, outputs: ['out/social.txt'], enabled: false },
 ];
 
 const demoInputs: InputField[] = [
@@ -304,7 +304,7 @@ function demo(): Scenario {
     run({ number: 8, status: 'stopped', startedAt: NOW - 4 * day, endedAt: NOW - 4 * day + 2_000, error: 'Stopped before the first step started.' }),
     run({
       number: 7,
-      runner: 'coordinator',
+      turns: { used: 2, limit: 20 },
       status: 'completed',
       startedAt: NOW - 5 * day,
       endedAt: NOW - 5 * day + 240_000,
@@ -332,14 +332,14 @@ function demo(): Scenario {
 
   const defaultWorkflow: WorkflowInfo = {
     id: 'default',
-    title: 'SEO content engine',
+    title: 'Run the SOP',
     description: null,
-    kind: 'steps',
     inputs: demoInputs,
-    steps: demoSteps,
-    agents: [],
-    maxTurns: null,
-    outputs: [],
+    instructions: null,
+    agents: ['researcher', 'writer', 'publisher'],
+    maxTurns: 20,
+    tier: null,
+    model: null,
   };
   const outreachRun = runs.find((r) => r.number === 12)!;
   const outcomes = outcomesStore([
@@ -356,19 +356,17 @@ function demo(): Scenario {
       'Use “café”, not “coffee shop”, in titles.',
       'Link two older posts from every new one.',
     ],
+    stages: { default: demoSteps, ...demoWorkflowStages },
     suite: {
       id: 'pipe0001',
       name: 'SEO content engine',
       description: 'Finds topics, writes posts in your voice, publishes them and tracks the backlinks they earn.',
       state: 'waiting',
-      runner: 'steps',
       mode: 'acceptEdits',
       needsSetup: false,
-      steps: demoSteps,
       inputs: demoInputs,
       parameters: demoParameters,
       keys: ['SEO_API_KEY', 'BLOG_TOKEN'],
-      scripts: ['scripts/check-backlinks.py', 'scripts/find-topics.mjs'],
       workflows: demoWorkflows(defaultWorkflow),
       agents: demoAgents,
       collections: [],
@@ -456,7 +454,7 @@ function demo(): Scenario {
 function worst(): Scenario {
   const base = demo();
   const longTitle = 'Recherche approfondie des intentions de recherche locales pour les cafés indépendants et les torréfacteurs artisanaux';
-  const steps: StepInfo[] = [
+  const steps: Stage[] = [
     { ...demoSteps[0]!, title: longTitle },
     { ...demoSteps[1]!, title: '投稿の下書きを作成し、画像とメタデータを準備する（長いステップ名）' },
     { ...demoSteps[2]!, title: 'انشر المقال على المدونة', gate: { kind: 'money', label: 'Pay the image licence for the cover and the three inline photographs', cost: { amount: 12345.6789, currency: 'EUR', per: 'per licence bundle' } } },
@@ -467,7 +465,7 @@ function worst(): Scenario {
     const status = (['completed', 'failed', 'stopped', 'completed', 'undone', 'completed'] as const)[index % 6]!;
     return run({
       number,
-      kind: index % 7 === 1 ? 'task' : index % 7 === 2 ? 'script' : 'suite',
+      kind: index % 7 === 1 ? 'task' : index % 7 === 2 ? 'action' : 'suite',
       status: index === 0 ? 'running' : status,
       startedAt: started,
       endedAt: index === 0 ? null : started + (index === 3 ? 41 * day : 4 * hour + index * 1000),
@@ -476,7 +474,7 @@ function worst(): Scenario {
         index % 7 === 1
           ? [step({ id: 'task', title: '🔎 Find 40 topics across 12 markets, translate them to 9 languages and rank them by difficulty, volume and fit' }, { status: 'done', summary: 'x'.repeat(300) })]
           : index % 7 === 2
-            ? [step({ id: 'script', title: 'scripts/very/deeply/nested/folder/structure/check-backlinks-and-referring-domains.py' }, { status: 'done', summary: 'Checked 1,234,567 backlinks.' })]
+            ? [step({ id: 'action', title: 'check-backlinks-and-referring-domains-across-every-market-and-language' }, { status: 'done', summary: 'Checked 1,234,567 backlinks.' })]
             : steps.map((info, i) =>
                 step(info, {
                   status: index === 0 ? (i === 0 ? 'done' : i === 1 ? 'running' : 'pending') : status === 'failed' && i === 0 ? 'failed' : 'done',
@@ -495,7 +493,7 @@ function worst(): Scenario {
       canUndo: index === 1,
     });
   });
-  runs[0] = { ...runs[0]!, kind: 'suite', runner: 'coordinator', steps: runs[0]!.steps.slice(0, 2) };
+  runs[0] = { ...runs[0]!, kind: 'suite', turns: { used: 2, limit: 20 }, steps: runs[0]!.steps.slice(0, 2) };
   // M6: held with no reset time, caught while its second step still reads `running` (it must not look like it works).
   runs[4] = {
     ...runs[4]!,
@@ -529,7 +527,6 @@ function worst(): Scenario {
       ],
       name: 'Suite de contenu SEO multilingue avec un nom extrêmement long qui ne tient sur aucune ligne 🚀 — édition 2026',
       description: `${'A description that keeps going and going, '.repeat(8)}end.`,
-      steps,
       inputs: [
         ...demoInputs,
         { id: 'brief', type: 'longText', title: 'A long label for a long-text input that explains in detail what the agent should consider', description: 'Hint '.repeat(30), required: true, default: null, options: [] },
@@ -566,7 +563,8 @@ function worst(): Scenario {
 function empty(): Scenario {
   const base = demo();
   return {
-    suite: { ...base.suite, name: 'New suite', description: null, state: 'idle', parameters: [], scripts: [], keys: [], workflows: base.suite.workflows!.slice(0, 1), agents: [] },
+    stages: base.stages,
+    suite: { ...base.suite, name: 'New suite', description: null, state: 'idle', parameters: [], keys: [], workflows: base.suite.workflows!.slice(0, 1), agents: [] },
     collections: emptyCollections(),
     outcomes: demoOutcomeFields,
     schedules: [],

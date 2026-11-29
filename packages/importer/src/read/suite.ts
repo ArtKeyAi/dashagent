@@ -49,31 +49,20 @@ export async function readDashagent(bag: Bag): Promise<{ meta: PluginMeta; draft
   const draft: Draft = {
     name: suite.name,
     ...(suite.description ? { description: suite.description } : {}),
-    ...(suite.declaredRunner ? { runner: suite.declaredRunner } : {}),
-    ...(suite.coordinator ? { coordinator: suite.coordinator } : {}),
     ...(suite.rules ? { rules: suite.rules.slice(0, 20000) } : {}),
-    agents: suite.agents.map((agent) => ({ name: agent.name, ...(agent.tier ? { tier: agent.tier } : {}), from: agent.file })),
-    steps: suite.steps.map((step) => ({
-      id: step.id,
-      agent: step.agent,
-      tier: step.tier,
-      ...(step.gate
-        ? { gate: { kind: step.gate.kind, ...(step.gate.label ? { label: step.gate.label } : {}), ...(step.gate.cost ? { cost: priced(step.gate.cost) } : {}) } }
-        : {}),
-      ...(step.outputs.length > 0 ? { outputs: step.outputs } : {}),
-    })),
+    agents: suite.agents.map((agent) => {
+      const gate = suite.agentPolicies.find((policy) => policy.agent === agent.name)?.gate;
+      return {
+        name: agent.name,
+        ...(agent.tier ? { tier: agent.tier } : {}),
+        from: agent.file,
+        ...(gate ? { gate: { kind: gate.kind, ...(gate.label ? { label: gate.label } : {}), ...(gate.cost ? { cost: priced(gate.cost) } : {}) } } : {}),
+      };
+    }),
     ...(suite.hasManifest ? { inputs: suite.inputs.map(toDraftField) } : {}),
     setup: declares.setup.map(toDraftField),
     keys: declares.keys.map((key) => ({ name: key.name, title: key.title, required: key.required, ...(key.description ? { description: key.description } : {}) })),
     domains: declares.domains.map((domain) => ({ host: domain.host, ...(domain.why ? { why: domain.why } : {}) })),
-    paidActions: declares.paidActions
-      .filter((action) => action.kind !== 'approval')
-      .map((action) => ({
-        label: action.label,
-        kind: action.kind as 'money',
-        ...(action.cost ? { cost: priced(action.cost) } : {}),
-        ...(action.step ? { step: action.step } : {}),
-      })),
     requirements: {
       tools: declares.requirements.tools,
       gpu: declares.requirements.gpu,
@@ -85,7 +74,6 @@ export async function readDashagent(bag: Bag): Promise<{ meta: PluginMeta; draft
               name: need.name,
               ...(need.title ? { title: need.title } : {}),
               ...(need.why ? { why: need.why } : {}),
-              ...(need.tools.length > 0 ? { tools: need.tools } : {}),
               ...(need.required ? {} : { required: false }),
             })),
           }

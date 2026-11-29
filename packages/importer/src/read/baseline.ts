@@ -53,19 +53,25 @@ export function helperAgent(bag: Bag, meta: Meta): DraftAgent {
   };
 }
 
-/** Agents become steps in file order; with no agents, one helper agent does the work. */
+/**
+ * M6d: a source that orders its work (a workflow's nodes) lists its stages in the SOP, for the orchestrator. Empty for
+ * one stage.
+ */
+export function stagesSection(agents: string[]): string[] {
+  if (agents.length < 2) return [];
+  return ['', '## Stages', '', 'Hand each stage to its subagent, in this order:', ...agents.map((name, index) => `${index + 1}. ${name}`)];
+}
+
+/** The source's agents become subagents; with none, one helper agent does the work. The SOP stays in AGENTS.md. */
 export function baselineDraft(bag: Bag, meta: Meta, rules: string | null, extra: Partial<Draft> = {}): Draft {
-  const { agents: _agents, steps: _steps, inputs: _inputs, ...rest } = extra;
+  const { agents: _agents, inputs: _inputs, ...rest } = extra;
   const agents = extra.agents ?? (bag.agents.length > 0 ? bag.agents.map(fromAgent) : [helperAgent(bag, meta)]);
-  const steps = extra.steps ?? agents.map((agent) => ({ agent: agent.name, ...(agent.tier ? { tier: agent.tier } : {}) }));
   const inputs = bag.inputs.length > 0 ? bag.inputs : [REQUEST_FIELD];
   const draft: Draft = {
     name: (meta.title ?? meta.name).slice(0, 100),
     ...(meta.description ? { description: meta.description.slice(0, 500) } : {}),
-    runner: 'steps',
     rules: (rules ?? `# ${meta.title ?? meta.name}\n\n${meta.description ?? ''}`).trim().slice(0, 20000),
     agents,
-    steps,
     inputs: extra.inputs ?? inputs.map(toDraftField),
     setup: bag.setup.map(toDraftField),
     keys: [...bag.keys.values()].map((key) => ({

@@ -28,8 +28,10 @@ export interface CallFacts {
   keys: readonly string[];
   /** The hosts the suite declares (`domains:`), such as `api.example.com`, `*.example.com` or `localhost:8080`. */
   domains: readonly string[];
-  /** Scripts `runs.script` may run: files under `scripts/` and `bin/`, relative, with forward slashes. */
-  scripts: readonly string[];
+  /** M6d: the declared actions and their inputs: `actions.run` names one of them. */
+  actions: ReadonlyArray<{ name: string; inputs: InputField[] }>;
+  /** M6d: the declared bundles, by name. */
+  bundles: readonly string[];
   /** This suite's run ids. */
   runIds: readonly string[];
   /** M5b: the workflows (`default` first when there is one) and their inputs. */
@@ -38,7 +40,7 @@ export interface CallFacts {
   agents: readonly string[];
   /** M5b: the record collections, with their fields. */
   collections: readonly CollectionSpec[];
-  /** M5b: reserved key name to its owner (`script:<name>`, `agent:<name>`). Such a key never reaches a dashboard. */
+  /** M5b: reserved key name to its owner (`action:<name>`, `agent:<name>`). Such a key never reaches a dashboard. */
   reservedKeys: Readonly<Record<string, string>>;
   /** M5b: the declared domains the user has confirmed (pinned): only these get key headers. Lowercase. */
   keyDomains: readonly string[];
@@ -102,10 +104,20 @@ function suiteProblem(facts: CallFacts, method: SdkMethodName, params: Record<st
       const unknown = ((params['agents'] as string[] | undefined) ?? []).filter((agent) => !facts.agents.includes(agent));
       return unknown.length > 0 ? `this suite has no subagent ${[...new Set(unknown)].map(quoted).join(', ')}.` : null;
     }
-    case 'runs.script': {
-      const path = params['path'] as string;
-      return pathProblem(path, 'read') ?? (facts.scripts.includes(path) ? null : `${JSON.stringify(path)} isn't a script under scripts/ or bin/.`);
+    case 'actions.run': {
+      // M6d: declared actions only, with inputs that fit them.
+      const action = facts.actions.find((item) => item.name === params['name']);
+      if (!action) return `this suite has no action ${quoted(params['name'] as string)}.`;
+      const checked = checkInputs(action.inputs, params['inputs'] as InputValues);
+      if (!checked.ok) return checked.problems.map((problem) => problem.message).join(' ');
+      params['inputs'] = checked.values;
+      return null;
     }
+    case 'bundles.list':
+    case 'bundles.get':
+      return facts.bundles.includes(params['name'] as string) ? null : `this suite has no bundle ${quoted(params['name'] as string)}.`;
+    case 'documents.get':
+      return pathProblem(params['path'] as string, 'read');
     case 'schedules.pause':
     case 'schedules.remove': {
       // A schedule id carries no suite, so only this check keeps a dashboard to its own suite's schedules.
@@ -205,7 +217,7 @@ function parameterProblem(fields: InputField[], params: Record<string, unknown>)
   return null;
 }
 
-const ownerText = (owner: string) => owner.replace(/^script:/, 'the script ').replace(/^agent:/, 'the subagent ');
+const ownerText = (owner: string) => owner.replace(/^action:/, 'the action ').replace(/^agent:/, 'the subagent ');
 
 function fetchProblem({ keys, domains, reservedKeys, keyDomains }: CallFacts, params: Record<string, unknown>): string | null {
   const url = new URL(params['url'] as string);

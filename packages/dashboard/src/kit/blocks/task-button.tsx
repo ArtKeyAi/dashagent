@@ -1,11 +1,11 @@
 import type { InputValues, RecordRow, RunId, RunInfo, Tier } from '@dashagent/types';
 import { LoadingButton, Notice, type ButtonProps } from '@dashagent/ui';
 import { useState, type ReactNode } from 'react';
-import { runScript, runTask } from '../../react/actions';
+import { runTask } from '../../react/actions';
 import { useNow, useRun } from '../../react/hooks';
 import { isActive } from '../../react/live';
 import { formatDuration, runMark } from '../format';
-import { MessageIcon, TerminalIcon } from '../icons';
+import { MessageIcon } from '../icons';
 import { StatusMark } from '../status-mark';
 import { errorMessage } from './util';
 
@@ -31,7 +31,8 @@ export function Started({ runId, compact = false }: { runId: RunId; compact?: bo
   );
 }
 
-export function ActionButton({
+/** A button that starts a run, with the run's status beside it once it started. */
+export function StartButton({
   start,
   icon,
   children,
@@ -121,7 +122,7 @@ export function TaskButton({
   onStarted?: (run: RunInfo) => void;
 }) {
   return (
-    <ActionButton
+    <StartButton
       variant={variant}
       size={size}
       disabled={disabled}
@@ -140,29 +141,6 @@ export function TaskButton({
       }
     >
       {children ?? title}
-    </ActionButton>
-  );
-}
-
-/** Runs a script from `scripts/` or `bin/` with the suite's keys, as its own run; its last output line shows beside it. */
-export function ScriptButton({
-  path,
-  args,
-  children,
-  variant,
-  size,
-  disabled,
-}: {
-  path: string;
-  args?: string[];
-  children?: ReactNode;
-  variant?: ButtonProps['variant'];
-  size?: ButtonProps['size'];
-  disabled?: boolean;
-}) {
-  return (
-    <ActionButton variant={variant} size={size} disabled={disabled} icon={<TerminalIcon aria-hidden />} start={() => runScript({ path, ...(args ? { args } : {}) })}>
-      {children ?? path.split('/').at(-1)}
-    </ActionButton>
+    </StartButton>
   );
 }

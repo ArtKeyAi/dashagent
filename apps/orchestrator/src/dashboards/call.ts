@@ -9,7 +9,7 @@ import { outcomesSpec } from '../records';
 import { readSetup } from '../suites/setup';
 import type { DecideGate } from '../runs';
 import { declaredKeyValues } from '../runs/keys';
-import { listScripts } from '../runs/script';
+import { withFields } from '../files';
 import { deleteFile, forDashboard, listFiles, readText, writeText } from './files';
 import { netFetch } from './net';
 import { scrub, type Secrets } from './secrets';
@@ -37,21 +37,18 @@ export function runIdsOf(dataDir: string, suiteId: string): string[] {
   }
 }
 
-export function dashboardSuite(detail: SuiteDetail, scripts: string[], collections: CollectionInfo[]): DashboardSuite {
+export function dashboardSuite(detail: SuiteDetail, collections: CollectionInfo[]): DashboardSuite {
   return {
     id: detail.id,
     name: detail.name,
     description: detail.description,
     state: detail.state,
-    runner: detail.settings.runner,
     mode: detail.settings.mode,
     needsSetup: detail.needsSetup,
-    steps: detail.steps,
     inputs: detail.inputs,
     parameters: detail.declares.parameters,
     keys: detail.declares.keys.map((key) => key.name),
-    scripts,
-    workflows: detail.workflows ?? [],
+    workflows: detail.workflows,
     agents: detail.agents,
     collections,
   };
@@ -73,16 +70,17 @@ type Request = { suiteId: string; method: string; params: unknown };
  * What the call is checked against. The safety facts (reserved keys, confirmed key domains) are read for `net.fetch`
  * only, and a run's pending gates for `runs.decide` and `approvals.show` only: the other calls don't need them.
  */
-async function callFacts(context: ServiceContext, detail: SuiteDetail, scripts: string[], request: Request): Promise<CallFacts> {
+async function callFacts(context: ServiceContext, detail: SuiteDetail, request: Request): Promise<CallFacts> {
   const runIds = runIdsOf(context.dataDir, detail.id);
   const facts: CallFacts = {
     inputs: detail.inputs,
     parameters: detail.declares.parameters,
     keys: detail.declares.keys.map((key) => key.name),
-    scripts,
+    actions: [],
+    bundles: [],
     domains: detail.declares.domains.map((domain) => domain.host),
     runIds,
-    workflows: (detail.workflows ?? []).map((workflow) => ({ id: workflow.id, inputs: workflow.inputs })),
+    workflows: detail.workflows.map((workflow) => ({ id: workflow.id, inputs: workflow.inputs })),
     agents: detail.agents.map((agent) => agent.name),
     collections: [
       ...(detail.declares.collections ?? []).map(({ name, title, key, fields }) => ({ name, title, key, fields })),
@@ -102,6 +100,14 @@ async function callFacts(context: ServiceContext, detail: SuiteDetail, scripts: 
       const safety = await effectiveFor(context.dataDir, detail.id, loaded.suite);
       facts.reservedKeys = Object.fromEntries(safety.reservedKeys);
       facts.keyDomains = [...safety.keyDomains];
+    }
+  }
+  // M6d: the declared actions (with their inputs) and bundles, read for the calls that name one.
+  if (request.method === 'actions.run' || request.method === 'bundles.list' || request.method === 'bundles.get') {
+    const loaded = await loadSuite(detail.folder);
+    if (loaded.ok) {
+      facts.actions = loaded.suite.actions.map(({ name, inputs }) => ({ name, inputs }));
+      facts.bundles = loaded.suite.bundles.map((bundle) => bundle.name);
     }
   }
   if (request.method === 'schedules.pause' || request.method === 'schedules.remove') {
@@ -131,14 +137,13 @@ export async function dashboardCall(deps: CallDeps, request: Request): Promise<u
   const { suiteId } = request;
   const detail = await context.call('suites.get', { suiteId }, DASHBOARD);
   await ensurePinned(context.dataDir, detail);
-  const scripts = listScripts(detail.folder);
-  const facts = await callFacts(context, detail, scripts, request);
+  const facts = await callFacts(context, detail, request);
   const checked = checkCall(facts, { method: request.method, params: request.params });
   if (!checked.ok) throw new Error(checked.reason);
   // Everything that goes back to the frame, results and errors alike, is scrubbed of key values.
   const secrets = await deps.secrets(suiteId);
   try {
-    return scrub(dashboardSdk[checked.method].result.parse(await run(deps, detail, scripts, facts, checked)), secrets);
+    return scrub(dashboardSdk[checked.method].result.parse(await run(deps, detail, facts, checked)), secrets);
   } catch (error) {
     // The code stays, so the app can act on it (`requirements_missing` opens Connect); only the text is scrubbed.
     const message = scrub((error as Error).message, secrets);
@@ -146,14 +151,14 @@ export async function dashboardCall(deps: CallDeps, request: Request): Promise<u
   }
 }
 
-async function run(deps: CallDeps, detail: SuiteDetail, scripts: string[], facts: CallFacts, checked: Extract<CheckedCall, { ok: true }>): Promise<unknown> {
+async function run(deps: CallDeps, detail: SuiteDetail, facts: CallFacts, checked: Extract<CheckedCall, { ok: true }>): Promise<unknown> {
   const { context } = deps;
   const suiteId = detail.id;
   const { folder } = detail;
   switch (checked.method) {
     case 'suite.get': {
       const collections = facts.collections.length > 0 ? await context.call('records.collections', { suiteId }, DASHBOARD) : [];
-      return dashboardSuite(detail, scripts, collections);
+      return dashboardSuite(detail, collections);
     }
     case 'runs.list':
       return (await context.call('runs.list', { suiteId }, DASHBOARD)).slice(0, checked.params.limit ?? 50);
@@ -163,8 +168,6 @@ async function run(deps: CallDeps, detail: SuiteDetail, scripts: string[], facts
       return context.call('runs.start', { ...checked.params, suiteId }, DASHBOARD);
     case 'runs.task':
       return context.call('runs.task', { ...checked.params, suiteId }, DASHBOARD);
-    case 'runs.script':
-      return context.call('runs.script', { ...checked.params, suiteId }, DASHBOARD);
     case 'runs.stop':
       return context.call('runs.stop', checked.params, DASHBOARD);
     case 'runs.resume':
@@ -183,8 +186,22 @@ async function run(deps: CallDeps, detail: SuiteDetail, scripts: string[], facts
       return context.call('runs.undo', { suiteId }, DASHBOARD);
     case 'runs.estimate':
       return context.call('runs.estimate', { suiteId }, DASHBOARD);
-    case 'files.list':
-      return forDashboard(checked.params.glob ?? '.', () => listFiles(folder, checked.params.glob));
+    case 'files.list': {
+      const files = await forDashboard(checked.params.glob ?? '.', () => listFiles(folder, checked.params.glob));
+      return checked.params.fields ? withFields(folder, files) : files;
+    }
+    // M6d: documents, bundles and actions go to their services (tasks 1 and 2), as the dashboard. A dashboard's own
+    // action is your click (`origin: user`): it never asks unless the action is gated.
+    case 'documents.get':
+      return context.call('documents.get', { ...checked.params, suiteId }, DASHBOARD);
+    case 'bundles.list':
+      return context.call('bundles.list', { ...checked.params, suiteId }, DASHBOARD);
+    case 'bundles.get':
+      return context.call('bundles.get', { ...checked.params, suiteId }, DASHBOARD);
+    case 'actions.list':
+      return context.call('actions.list', { suiteId }, DASHBOARD);
+    case 'actions.run':
+      return context.call('actions.run', { ...checked.params, suiteId, origin: 'user' }, DASHBOARD);
     case 'files.read':
       return forDashboard(checked.params.path, () => readText(folder, checked.params.path, checked.params.maxBytes));
     case 'files.write': {

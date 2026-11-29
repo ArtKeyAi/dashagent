@@ -26,7 +26,6 @@ import { shortId } from '../../suites/store';
 import { writeJsonAtomic } from '../../runs/files';
 import { detectionOf, problemText } from '../../runs/kit';
 import type { Work } from '../../routing';
-import { listScripts } from '../../runs/script';
 import { buildDashboard, type Compiler } from '../build';
 import { listFiles } from '../files';
 import type { DashboardInternals } from '../index';
@@ -225,29 +224,18 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     return {
       name: detail.name,
       description: detail.description,
-      // Turned off steps are listed (their gates still count), marked so the agent doesn't count on them running.
-      steps: detail.steps.map((step) => ({ id: step.id, title: step.title, gate: step.gate?.kind ?? null, off: step.enabled === false })),
       inputs: detail.inputs,
       setup: declares.setup.map((field) => field.id),
       parameters: declares.parameters,
       values,
       // M6b: the skills say what field the suite works in (a skills-only plugin has no collections to go by).
       skills: declares.skills.map(({ name, description }) => ({ name, description })),
-      scripts: listScripts(folder),
       data,
       hasManifest: detail.hasManifest,
-      workflows: (detail.workflows ?? []).map((workflow) => ({
-        id: workflow.id,
-        title: workflow.title,
-        kind: workflow.kind,
-        runs:
-          workflow.kind === 'free'
-            ? workflow.agents
-            : workflow.steps.map((step) => `${step.script ? `script ${step.script}` : step.agent}${step.enabled === false ? ' (turned off)' : ''}`),
-      })),
+      workflows: detail.workflows.map((workflow) => ({ id: workflow.id, title: workflow.title, agents: workflow.agents })),
       subagents: detail.agents.map((agent) => agent.name),
       collections: declares.collections ?? [],
-      namedScripts: (declares.scripts ?? []).map((script) => ({ name: script.name, path: script.path, gate: script.gate?.kind ?? null, keys: script.keys })),
+      actions: (declares.actions ?? []).map((action) => ({ name: action.name, title: action.title, gate: action.gate?.kind ?? null, keys: action.keys, quick: action.quick })),
       policies: (declares.agentPolicies ?? []).map((policy) => ({ agent: policy.agent, gate: policy.gate?.kind ?? null, keys: policy.keys, mcp: policy.mcp })),
       domains: declares.domains.map((domain) => domain.host),
     };

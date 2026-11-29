@@ -2,7 +2,7 @@ import { appendFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpa
 import { join } from 'node:path';
 import { isLogPath, snapshotLines, type CollectionSpec, type LogFile } from '@dashagent/suite';
 import type { RecordProblem } from '@dashagent/types';
-import { isInside } from '../runs/script';
+import { isInside } from '../paths';
 
 /**
  * A collection's files in the suite folder (M5b D7): the logs under `data/<collection>/` and M5's

@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { defaultRunner, type Suite } from '@dashagent/suite';
+import { actionInfo, workflowInfo, type Suite } from '@dashagent/suite';
 import type { ImportReview, ReviewFile, ReviewMcpNeed, ReviewScript } from '@dashagent/types';
 import type { CopyReport } from './copy';
 import type { Draft } from './draft';
@@ -58,12 +58,8 @@ export function buildReview(input: ReviewInput): ImportReview {
     author: declares.author ?? summary.author,
     license: declares.license ?? summary.license,
     kind: summary.kind,
-    runner: defaultRunner(suite),
     minTier: declares.minTier,
-    steps: suite.steps.map((step) => {
-      const agent = suite.agents.find((item) => item.name === step.agent);
-      return { id: step.id, agent: step.agent, title: agent?.description ?? step.agent, tier: step.tier, gate: step.gate, outputs: step.outputs, locks: step.locks };
-    }),
+    workflows: suite.workflows.map(workflowInfo),
     agents: suite.agents.map((agent) => ({ name: agent.name, description: agent.description })),
     inputs: suite.inputs,
     setup: declares.setup,
@@ -85,7 +81,7 @@ export function buildReview(input: ReviewInput): ImportReview {
         .map((key) => ({ ...key, declared: false, stored: input.storedKeys.includes(key.name) })),
     ],
     domains: declares.domains.map((domain) => ({ ...domain, foundIn: domainsFound.get(domain.host) ?? [] })),
-    paidActions: declares.paidActions,
+    actions: suite.actions.map(actionInfo),
     mcpServers: declares.mcpServers.map((server) => ({
       name: server.name,
       type: server.type,
@@ -119,7 +115,8 @@ function needsOf(input: ReviewInput): ReviewMcpNeed[] {
       name: need.name,
       title: need.title,
       why: need.why,
-      tools: need.tools,
+      // The tools the agents call, as the draft named them (suite.yaml keeps only per-tool overrides since M6d).
+      tools: input.draft.requirements?.mcp?.find((item) => item.name === need.name)?.tools ?? Object.keys(need.tools),
       required: need.required,
       declared: !(input.undeclaredMcp ?? []).includes(need.name),
       metBy,
@@ -172,7 +169,7 @@ function draftText(draft: Draft): string {
     ...(draft.notes ?? []),
     draft.requirements?.notes,
     ...draft.agents.flatMap((agent) => [agent.instructions, agent.description]),
-    ...(draft.paidActions ?? []).map((action) => action.label),
+    ...draft.agents.map((agent) => agent.gate?.label),
   ]
     .filter(Boolean)
     .join('\n');

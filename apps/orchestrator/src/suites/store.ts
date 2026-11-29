@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, readFileSync, renameSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { WINDOWS_RESERVED } from '@dashagent/suite';
-import { AgentId, PermissionMode, SuiteId, SuiteSettings, RunnerKind } from '@dashagent/types';
+import { AgentId, PermissionMode, SuiteId, SuiteSettings } from '@dashagent/types';
 import { z } from 'zod';
 import { writeJsonAtomic } from '../runs/files';
 import { SourceRecord } from './source';
@@ -15,9 +15,8 @@ export const SuiteEntry = z.object({
   folder: z.string(),
   settings: z.object({
     mode: PermissionMode,
-    /** The user's pick; null follows the suite. */
-    runner: RunnerKind.nullable(),
-    alwaysAsk: z.boolean(),
+    /** M6d: "Approve all future runs". Off unless the user turned it on. */
+    autoApprove: z.boolean().default(false),
     /** Null runs on the app's default agent. */
     agentId: AgentId.nullable(),
     /** M6b: your model picks for this suite, per role or for all its work. Absent: none. */

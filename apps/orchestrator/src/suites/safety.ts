@@ -7,7 +7,6 @@ import {
   reservedServerFiles,
   safetyChanges,
   safetySettings,
-  undeclaredGatedScripts,
   withheldFor,
   type EffectiveSafety,
   type Holder,
@@ -25,7 +24,7 @@ import { linkedServer, readSetup } from './setup';
  * or update review (`pinSafety`) and the user's own click in the app (`suites.confirmSafety`) write it. Everything
  * else that changes the suite's files (a dashboard, an edit job, the chat agent, a run's agent, the user's editor)
  * leaves it alone, so the pinned settings stay in force until the user confirms: gates only tighten, reservations
- * stay, a rewritten gated script doesn't run, and a new domain gets no key headers.
+ * stay, a rewritten gated action doesn't run, and a new domain gets no key headers.
  *
  * A suite from before M5b has no file: its settings now are pinned the first time they're read.
  */
@@ -81,12 +80,12 @@ export function needLinks(dataDir: string, suiteId: string, suite: Suite): Recor
 }
 
 /**
- * The suite's settings now, with the gated scripts outside `scripts:` and the reserved servers' files hashed from
- * disk. `links` (from `needLinks`) adds reserved MCP needs' links: compare only settings read the same way.
+ * The suite's settings now, with the reserved servers' files hashed from disk. `links` (from `needLinks`) adds reserved
+ * MCP needs' links: compare only settings read the same way.
  */
 export async function currentSafety(suite: Suite, links: Record<string, NeedLink> = {}): Promise<SafetySettings> {
   const hashes: Record<string, string | null> = {};
-  for (const path of new Set([...undeclaredGatedScripts(suite), ...reservedServerFiles(suite)])) hashes[path] = await fileHash(suite.folder, path);
+  for (const path of reservedServerFiles(suite)) hashes[path] = await fileHash(suite.folder, path);
   return safetySettings(suite, hashes, links);
 }
 
@@ -98,22 +97,20 @@ export async function pinSafety(dataDir: string, suiteId: string, suite: Suite, 
 }
 
 /**
- * What applies to a run, a session or a dashboard call right now. Pins on first sight (suites from before M5b).
- * A pinned gated script whose gate is gone from the files now is still pinned, so its file is hashed here too: a
- * rewrite after the gate was removed must not run unconfirmed either.
+ * What applies to a run, a session or a dashboard call right now. Pins on first sight. A pinned gated action whose
+ * gate is gone from the files now is still pinned (`effectiveSafety` keeps its gate), and so is its file's hash: its
+ * file changed, or the action now runs another file or an MCP tool, means it waits for the user's confirm.
+ * M6d: task 3 pins every action and tool override.
  */
 export async function effectiveFor(dataDir: string, suiteId: string, suite: Suite): Promise<EffectiveSafety> {
   const current = await currentSafety(suite, needLinks(dataDir, suiteId, suite));
   let pinned = readPinned(dataDir, suiteId)?.settings ?? null;
   if (!pinned) pinned = await pinSafety(dataDir, suiteId, suite);
   const effective = effectiveSafety(pinned, current);
-  for (const [path, hash] of Object.entries(pinned.scriptHashes)) {
-    if (path in current.scriptHashes) continue;
-    if ((await fileHash(suite.folder, path)) !== hash) effective.changedScripts.add(path);
-  }
-  // A pinned gated script now pointing at another file is a changed script too: its card would name the old one.
-  for (const script of suite.scripts) {
-    if (pinned.gates[`script:${script.name}`] && !(script.path in pinned.scriptHashes)) effective.changedScripts.add(script.path);
+  for (const [name, hash] of Object.entries(pinned.actionHashes ?? {})) {
+    if (name in current.actionHashes) continue;
+    const action = suite.actions.find((item) => item.name === name);
+    if (!action || action.hash !== hash) effective.changedActions.add(name);
   }
   return effective;
 }
@@ -124,7 +121,7 @@ export async function effectiveFor(dataDir: string, suiteId: string, suite: Suit
  */
 export async function withholdFor(dataDir: string, suiteId: string, suite: Suite, holder: Holder, cleared: boolean): Promise<Withhold> {
   const effective = await effectiveFor(dataDir, suiteId, suite);
-  return withheldFor(suite, { keys: effective.reservedKeys, servers: effective.reservedServers }, holder, cleared);
+  return withheldFor({ keys: effective.reservedKeys, servers: effective.reservedServers }, holder, cleared);
 }
 
 /** For `suites.safety`: the differences from the pinned settings, which wait for the user's click. */

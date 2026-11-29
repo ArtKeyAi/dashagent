@@ -1,4 +1,5 @@
-import type { AgentEvent, CollectionInfo, InputField, InputValue, RecordAuthor, RecordFields, RecordHistoryEntry, RecordRow, RunMessage, StepInfo, WorkflowInfo } from '@dashagent/types';
+import type {
+  GateSpec, AgentEvent, CollectionInfo, InputField, InputValue, RecordAuthor, RecordFields, RecordHistoryEntry, RecordRow, RunMessage, WorkflowInfo } from '@dashagent/types';
 
 /**
  * The harness's record collections, workflows and subagents (M5b), shaped like the SEO example
@@ -275,11 +276,42 @@ export const worstAgents = [
   ...Array.from({ length: 23 }, (_, i) => ({ name: `helper-${i + 1}`, description: i % 3 === 0 ? null : 'Helps.' })),
 ];
 
-const scriptStep = (id: string, title: string, gate: StepInfo['gate'] = null): StepInfo => ({ id, agent: id, title, tier: 'standard', gate, outputs: [], locks: [], script: id });
-const agentStep = (id: string, title: string): StepInfo => ({ id, agent: id, title, tier: 'fast', gate: null, outputs: [], locks: [] });
+/**
+ * M6d: what the fake orchestrator does in a run, turn by turn (a subagent's turn, or an action it calls). Harness only:
+ * a real run has no fixed stages.
+ */
+export interface Stage {
+  id: string;
+  agent: string;
+  title: string;
+  gate: GateSpec | null;
+  outputs: string[];
+  /** An action the orchestrator calls (no agent). */
+  action?: boolean;
+  /** Skipped by the fake orchestrator. */
+  enabled?: boolean;
+}
+
+const actionStage = (id: string, title: string, gate: GateSpec | null = null): Stage => ({ id, agent: id, title, gate, outputs: [], action: true });
+const agentStage = (id: string, title: string): Stage => ({ id, agent: id, title, gate: null, outputs: [] });
+
+/** The fake orchestrator's stages for each demo workflow. */
+export const demoWorkflowStages: Record<string, Stage[]> = {
+  'write-post': [
+    agentStage('writer', 'Writes a post for a topic'),
+    agentStage('editor', 'Tightens the draft'),
+    { ...agentStage('fact-check', 'Checks every claim against its source'), enabled: false },
+    actionStage('publish', 'Publish the post', { kind: 'publish', label: 'Publish the post to the blog', cost: null }),
+  ],
+  outreach: [agentStage('outreach', 'Writes a pitch'), actionStage('send', 'Send the pitch', { kind: 'send', label: 'Send the pitch', cost: null })],
+  'track-rankings': [actionStage('rank-check', 'Check rankings')],
+  'find-pages': [agentStage('prospector', 'Finds backlink pages')],
+  'check-views': [actionStage('check-views', 'Check views')],
+  grow: [],
+};
 
 export function demoWorkflows(defaultWorkflow: WorkflowInfo): WorkflowInfo[] {
-  const base = { description: null, inputs: [], steps: [], agents: [], maxTurns: null, outputs: [] };
+  const base = { description: null, inputs: [], agents: [], maxTurns: 20, tier: null, model: null };
   return [
     defaultWorkflow,
     {
@@ -287,56 +319,48 @@ export function demoWorkflows(defaultWorkflow: WorkflowInfo): WorkflowInfo[] {
       id: 'write-post',
       title: 'Write a post',
       description: 'The writer drafts a post for a topic, the editor tightens it, then the publish script posts it.',
-      kind: 'steps',
       inputs: [field('slug', 'text', 'Topic slug', { required: true, description: 'The topic’s slug; the post goes to posts/<slug>.md.' }), field('title', 'text', 'Title')],
-      // M6: the fact-check step is turned off (`enabled: false`): runs skip it, and its count leaves it out.
-      steps: [
-        agentStep('writer', 'Writes a post for a topic'),
-        agentStep('editor', 'Tightens the draft'),
-        { ...agentStep('fact-check', 'Checks every claim against its source'), enabled: false },
-        scriptStep('publish', 'Publish the post', { kind: 'publish', label: 'Publish the post to the blog', cost: null }),
-      ],
+      instructions: 'Have the writer draft the post for the topic, the editor tighten it, then publish it.',
+      agents: ['writer', 'editor'],
     },
     {
       ...base,
       id: 'outreach',
       title: 'Pitch a backlink',
       description: 'The outreach agent writes a pitch for the page, then the send script sends it.',
-      kind: 'steps',
       inputs: [field('url', 'text', 'Page', { required: true, description: 'The backlink page to pitch.' })],
-      steps: [agentStep('outreach', 'Writes a pitch'), scriptStep('send', 'Send the pitch', { kind: 'send', label: 'Send the pitch', cost: null })],
+      instructions: 'Have the outreach agent write a pitch for the page, then send it.',
+      agents: ['outreach'],
     },
     {
       ...base,
       id: 'track-rankings',
       title: 'Check rankings',
       description: 'Reads the day’s search results and records each keyword’s rank.',
-      kind: 'steps',
       inputs: [field('day', 'number', 'Day', { default: 1 })],
-      steps: [scriptStep('rank-check', 'Check rankings')],
+      instructions: "Check the day's rankings and record each keyword's rank.",
     },
     {
       ...base,
       id: 'find-pages',
       title: 'Find backlink pages',
       description: 'The prospector adds up to two new backlink pages from the prospects list.',
-      kind: 'steps',
-      steps: [agentStep('prospector', 'Finds backlink pages')],
+      instructions: 'Have the prospector add up to two new backlink pages from the prospects list.',
+      agents: ['prospector'],
     },
     {
       ...base,
       id: 'check-views',
       title: 'Check views',
       description: 'Reads each published post’s views from the blog’s stats and records them on the post.',
-      kind: 'steps',
-      steps: [scriptStep('check-views', 'Check views')],
+      instructions: "Check each published post's views and record them on the post.",
     },
     {
       ...base,
       id: 'grow',
       title: 'Grow traffic',
       description: 'Finds a topic, writes and publishes a post, then pitches it to two backlinks.',
-      kind: 'free',
+      instructions: 'Find one new topic, have it written, edited and published, then pitch it to two backlinks.',
       agents: demoAgents.map((agent) => agent.name),
       maxTurns: 30,
     },

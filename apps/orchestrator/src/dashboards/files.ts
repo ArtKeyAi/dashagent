@@ -4,7 +4,7 @@ import { open } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { globRegExp, pathProblem, type PathUse } from '@dashagent/dashboard/check';
 import { DASHBOARD_FILE_LIMIT, type DashboardFile } from '@dashagent/types';
-import { isInside } from '../runs/script';
+import { isInside } from '../paths';
 
 /**
  * A dashboard's files (M5 `files.*`): anything inside its suite folder, nothing outside. Each path passes the

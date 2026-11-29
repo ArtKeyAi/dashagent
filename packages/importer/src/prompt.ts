@@ -19,7 +19,7 @@ const FILE_CAP = 8_000;
 const READ_LIMIT = 20_000;
 const PREVIOUS_CAP = 12_000;
 
-const INSTRUCTIONS = `You are importing an agent workflow into Dashagent, an app that runs suites of agent steps on the user's own agents.
+const INSTRUCTIONS = `You are importing an agent workflow into Dashagent, an app that runs AI Suites on the user's own agents: an orchestrator follows the suite's SOP (AGENTS.md) and hands each stage to a subagent.
 Code has already read the source (a safe copy: secrets, keys and symlinks were removed) and written a baseline draft.
 Your job: read the source and submit a better draft. You can't run anything, and you never write files yourself.
 
@@ -29,30 +29,29 @@ Your job: read the source and submit a better draft. You can't run anything, and
 - import_submit: submit the draft (JSON). It answers with problems to fix, or that the draft was accepted.
 
 ## What to infer
-- Steps: which agents run, in which order, and what each writes (outputs, relative paths such as out/notes.md). A run fails when a listed output is missing, so list only files a step writes on every run, whatever the user asks, at a fixed path (never a placeholder such as <date> or {slug}); a step driven by a free-form request has no outputs.
-- Gates: a step that spends money, publishes, posts, sends a message or deletes gets a gate (kind money, publish, send or delete; approval for "ask before going on"). Give its price in cost when the text says one.
-- paidActions: every such action, with its kind, the step that does it and the price if the text says one.
+- The SOP: rules (AGENTS.md) say which subagent does each stage, in which order, what each writes and how to retry. The orchestrator follows it; there are no fixed steps.
+- Gates: a subagent that spends money, publishes, posts, sends a message or deletes gets a gate (kind money, publish, send or delete; approval for "ask before going on"). Give its price in cost when the text says one.
 - Inputs (asked for each run, such as a topic) versus setup fields (asked once, such as a brand name or a style).
-- Keys: secrets a step or server needs (API tokens), as environment variable names in capitals. Keys code already found are in the baseline; keep them. Also declare credentials a script looks up by a name it builds at run time (code only sees literal names).
+- Keys: secrets an agent or server needs (API tokens), as environment variable names in capitals. Keys code already found are in the baseline; keep them. Also declare credentials a script looks up by a name it builds at run time (code only sees literal names).
 - Domains: hosts the suite reaches, with why.
-- Tiers: fast for simple, mechanical steps; standard by default; strong only for hard reasoning. minTier is the lowest tier you expect to work.
+- Tiers: fast for simple, mechanical work; standard by default; strong only for hard reasoning. minTier is the lowest tier you expect to work.
 - requirements: programs it needs (node, python, git…), gpu (none, helps, required) and a short note.
-- requirements.mcp: every MCP server the steps use, with what it's for (why), the tools they call and whether a step can do without it (required: false). Include servers the text names only in prose, such as "search with TinyFish (search)". Servers code saw are listed below; keep them.
-- requirements.files: files a step reads that must exist before a run (prompts, templates, context documents, scripts it runs), as paths in the suite folder. Never files a step writes.
-- rules: AGENTS.md, rules for every step (keep the baseline's rules text: its paths are already the new ones).
+- requirements.mcp: every MCP server the agents use, with what it's for (why), the tools they call and whether they can do without it (required: false). Include servers the text names only in prose, such as "search with TinyFish (search)". Servers code saw are listed below; keep them.
+- requirements.files: files an agent reads that must exist before a run (prompts, templates, context documents, scripts it runs), as paths in the suite folder. Never files an agent writes.
+- rules: AGENTS.md, the SOP and the rules for every agent (keep the baseline's rules text: its paths are already the new ones).
 - notes: what the user should know (anything you couldn't map, assumptions you made).
 
 ## Rules
 - Never invent scripts, hooks, MCP servers or commands: code found every one, and the review lists them. Mention the ones that matter in notes.
-- Everything code found (hooks, bin/, scripts, MCP servers) is kept in the suite and can run when its steps run; hooks run without asking.
+- Everything code found (hooks, bin/, scripts, MCP servers) is kept in the suite and can run when its agents run; hooks run without asking.
 - Files move when imported: "Paths that move" and "From outside the folder" list old → new. Write every instruction with the new paths; import_submit refuses an old one.
-- Steps run from the suite folder. Say so instead of "the repo root" or "the folder above", and pass scripts full paths from the suite folder (for example node helpers/check.mjs posts/x/draft.md).
-- Files listed as left out aren't in the suite. When a step needs one, say so in notes.
+- Agents run from the suite folder. Say so instead of "the repo root" or "the folder above", and pass scripts full paths from the suite folder (for example node helpers/check.mjs posts/x/draft.md).
+- Files listed as left out aren't in the suite. When an agent needs one, say so in notes.
 - Each agent has either "from" (a source path, kept verbatim as its instructions: an agent, command or skill file) or "instructions" (text you write). Prefer "from" when a source file already holds the instructions.
 - Names: letters, digits, - and _. Field ids start with a letter. A choice field needs options.
 - Don't put secret values anywhere. Keys are names only.
-- Keep it simple: no more steps than the source has work for.
-- On an update ("Previous draft"), keep its step ids and agent names, and change only what the source changed.
+- Keep it simple: no more subagents than the source has work for.
+- On an update ("Previous draft"), keep its agent names, and change only what the source changed.
 
 When import_submit accepts the draft, reply DONE. If it lists problems, fix them and submit again.`;
 

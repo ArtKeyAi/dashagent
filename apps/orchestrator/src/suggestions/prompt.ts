@@ -5,11 +5,8 @@ import type { SuiteDetail, Suggestion, SuggestionSignal } from '@dashagent/types
 const list = (items: string[]) => (items.length > 0 ? items.join(', ') : 'none');
 
 /** The suite in a few lines: what the dashboard can show and start. */
-function factsSection(detail: Pick<SuiteDetail, 'name' | 'description' | 'workflows' | 'steps' | 'declares'>): string {
-  const workflows = (detail.workflows ?? []).map(
-    (workflow) =>
-      `  - ${workflow.id}${workflow.title !== workflow.id ? ` "${workflow.title}"` : ''}: ${workflow.kind === 'free' ? `free, over ${list(workflow.agents)}` : `steps ${list(workflow.steps.map((step) => step.id))}`}`,
-  );
+function factsSection(detail: Pick<SuiteDetail, 'name' | 'description' | 'workflows' | 'declares'>): string {
+  const workflows = detail.workflows.map((workflow) => `  - ${workflow.id}${workflow.title !== workflow.id ? ` "${workflow.title}"` : ''}: over ${list(workflow.agents)}`);
   const collections = (detail.declares.collections ?? []).map(
     (collection) => `  - ${collection.name}${collection.key ? ` (key ${collection.key})` : ''}: ${list(collection.fields.map((field) => `${field.id} (${field.type})`))}`,
   );
@@ -17,10 +14,10 @@ function factsSection(detail: Pick<SuiteDetail, 'name' | 'description' | 'workfl
     '## The suite',
     '',
     `- Name: ${detail.name}${detail.description ? `. ${detail.description}` : ''}`,
-    workflows.length > 0 ? `- Workflows (start them by id):\n${workflows.join('\n')}` : `- Steps: ${list(detail.steps.map((step) => step.id))}`,
+    workflows.length > 0 ? `- Workflows (start them by id):\n${workflows.join('\n')}` : '- Workflows: none',
     collections.length > 0 ? `- Collections (rows with their history):\n${collections.join('\n')}` : '- Collections: none',
     `- Outcome fields (recorded on runs): ${list((detail.declares.outcomes ?? []).map((field) => field.id))}`,
-    `- Named scripts: ${list((detail.declares.scripts ?? []).map((script) => script.name))}`,
+    `- Actions: ${list((detail.declares.actions ?? []).map((action) => action.name))}`,
   ].join('\n');
 }
 
@@ -46,7 +43,7 @@ const RULES = [
 ].join('\n');
 
 export interface SuggestionPromptFacts {
-  detail: Pick<SuiteDetail, 'name' | 'description' | 'workflows' | 'steps' | 'declares'>;
+  detail: Pick<SuiteDetail, 'name' | 'description' | 'workflows' | 'declares'>;
   signals: readonly SuggestionSignal[];
 }
 

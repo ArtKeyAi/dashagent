@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { loadSuite, parseManifest, MANIFEST_FILE } from '@dashagent/suite';
+import { loadSuite, Manifest, parseManifest, MANIFEST_FILE, RULES_FILE } from '@dashagent/suite';
 import type { SuiteProblem, SourceKind } from '@dashagent/types';
 import { isRecord, parseJson, readText } from './files';
 import { parseMarkdown, parseYaml } from './frontmatter';
@@ -47,7 +47,7 @@ export async function detectSource(root: string, entry: string | null = null): P
   // 1. A Dashagent suite.
   if (has(MANIFEST_FILE)) {
     const text = (await readText(root, MANIFEST_FILE)) ?? '';
-    const shaped = isRecord(parseYaml(text)) && hasSuiteShape(parseYaml(text) as Record<string, unknown>);
+    const shaped = isRecord(parseYaml(text)) && hasSuiteShape(parseYaml(text) as Record<string, unknown>, has(RULES_FILE));
     if (shaped) {
       const result = await loadSuite(root);
       if (result.ok) return found('suite', `${MANIFEST_FILE} that loads`);
@@ -119,10 +119,18 @@ export async function detectSource(root: string, entry: string | null = null): P
   };
 }
 
-function hasSuiteShape(value: Record<string, unknown>): boolean {
+/** Top-level keys of `suite.yaml`: v2's, and the ones M6d removed (such a suite fails with "Made for an older Dashagent"). */
+const SUITE_KEYS = new Set([...Object.keys(Manifest.shape), 'steps', 'runner', 'coordinator', 'scripts', 'paidActions']);
+const ABOUT_KEYS = new Set(['name', 'description', 'version', 'author', 'license']);
+
+/**
+ * Whether a `suite.yaml` is a Dashagent suite's: a name and only suite keys, with something to run (AGENTS.md beside it,
+ * or more than the name and the about keys). M6d: a suite may be just a name and AGENTS.md.
+ */
+function hasSuiteShape(value: Record<string, unknown>, hasRules: boolean): boolean {
   if (typeof value.name !== 'string') return false;
-  // M5b: a suite may have no top-level steps, only named workflows, scripts or collections.
-  return Array.isArray(value.steps) || typeof value.runner === 'string' || ['workflows', 'scripts', 'collections'].some((key) => isRecord(value[key]));
+  const keys = Object.keys(value);
+  return keys.every((key) => SUITE_KEYS.has(key)) && (hasRules || keys.some((key) => !ABOUT_KEYS.has(key)));
 }
 
 /** The kind of a single file, from its content. */

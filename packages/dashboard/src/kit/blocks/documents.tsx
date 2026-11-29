@@ -3,7 +3,8 @@ import { Button, EmptyState, formatAgo, formatBytes, formatCount, Notice, Skelet
 import { useMemo, useState, type ReactNode } from 'react';
 import { fileUrl } from '../../client/frame';
 import { openFile, revealFile } from '../../react/actions';
-import { useFile, useFiles } from '../../react/hooks';
+import { useFile } from '../../react/hooks';
+import { useFiles } from '../../react/files';
 import { fileKind, splitPath, type FileKind } from '../format';
 import { AudioIcon, DocumentIcon, FileIcon, FileTextIcon, FolderIcon, ImageIcon, OpenIcon, VideoIcon } from '../icons';
 import { Markdown } from '../markdown';

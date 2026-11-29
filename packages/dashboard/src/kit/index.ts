@@ -34,8 +34,14 @@ export { RunFacts } from './blocks/run-facts';
 export { ProposeScheduleButton, Schedules } from './blocks/schedules';
 export { currentRun, DecidedGate, Stages } from './blocks/stages';
 export { needsSetup, RunProblem } from './blocks/run-problem';
-export { ScriptButton, Started, TaskButton } from './blocks/task-button';
+export { Started, TaskButton } from './blocks/task-button';
 export { WorkflowButton } from './blocks/workflow-button';
+// M6d: filled by tasks 1 (bundles and documents), 2 (actions) and 5 (the run panel).
+export { BundleView } from './blocks/bundle-view';
+export { DocumentView } from './blocks/document-view';
+export { ActionButton } from './blocks/action-button';
+export { ActionForm } from './blocks/action-form';
+export { RunPanel } from './blocks/run-panel';
 
 // Records
 export { ALWAYS_ASK_KINDS, inputsFromRecord, isAlwaysAskKind, seriesFromHistory, type HistoryPoint } from './records';

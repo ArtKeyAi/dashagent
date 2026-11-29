@@ -4,14 +4,21 @@ import { useSuite, useRun } from '../../react/hooks';
 import { stepTitle } from '../../react/live';
 import { gateKindLabel, heldReason, heldUntil, isHeld, startedByLabels, usageParts } from '../format';
 
-const approvedIn = { host: 'approved in the app', chat: 'approved in the chat', dashboard: 'approved from the dashboard', preapproved: 'pre-approved by you' } as const;
+const approvedIn = {
+  host: 'approved in the app',
+  chat: 'approved in the chat',
+  dashboard: 'approved from the dashboard',
+  preapproved: 'pre-approved by you',
+  auto: 'approved automatically (your setting)',
+} as const;
 
-/** What a gate held, from its id: a subagent's name, "the <name> script" or a step's title. */
+/** What a gate held, from its id: a subagent's name, "the <name> action", an MCP tool or a step's title. */
 function gateTarget(run: RunInfo, gateId: string): string {
   const [kind, ...rest] = gateId.replace(/#\d+$/, '').split(':');
   const name = rest.join(':');
   if (kind === 'agent' && name) return name;
-  if (kind === 'script' && name) return `the ${name} script`;
+  if (kind === 'action' && name) return `the ${name} action`;
+  if (kind === 'mcp' && name) return `the tool ${name}`;
   return stepTitle(run, gateId);
 }
 

@@ -4,6 +4,7 @@ import { asString, asStrings, isRecord, readText } from '../files';
 import { parseMarkdown, parseYaml } from '../frontmatter';
 import { slug, tierFromModel } from '../names';
 import { addDomainsFromText, addScript, addTool, addToolsFromCommand, note, type Bag } from './collect';
+import { stagesSection } from './baseline';
 import { field } from './parts';
 import type { PluginMeta } from './plugin';
 
@@ -34,7 +35,7 @@ export async function readArchon(bag: Bag, entry: string): Promise<{ meta: Plugi
   const order = topoOrder(nodes);
   const approvals = new Map<string, { label: string }>();
   const agents: DraftAgent[] = [];
-  const steps: NonNullable<Draft['steps']> = [];
+  let gated = false;
 
   for (const node of order) {
     const id = slug(String(node.id), 'node');
@@ -89,15 +90,14 @@ export async function readArchon(bag: Bag, entry: string): Promise<{ meta: Plugi
     }
     if (!agent) continue;
     if (tier && !agent.tier) agent.tier = tier;
+    // M6d: an approval node gates the subagent after it, wherever it runs.
+    if (gate) {
+      agent.gate = { kind: 'approval', label: gate.label };
+      gated = true;
+    }
     agents.push(agent);
-    steps.push({
-      agent: agent.name,
-      ...(agent.tier ? { tier: agent.tier } : {}),
-      ...(gate ? { gate: { kind: 'approval' as const, label: gate.label } } : {}),
-      outputs: [output],
-    });
   }
-  if (approvals.size > 0 && !steps.some((step) => step.gate)) note(bag, 'An approval node had no step after it; it was left out.');
+  if (approvals.size > 0 && !gated) note(bag, 'An approval node had no step after it; it was left out.');
 
   const rules = [
     `# ${name}`,
@@ -106,10 +106,11 @@ export async function readArchon(bag: Bag, entry: string): Promise<{ meta: Plugi
     '',
     'Imported from an Archon workflow. Each step writes its result to `out/<step>.md`.',
     'In the instructions, `$<step>.output` means the file `out/<step>.md`, and `$INPUTS.<name>` or `$INPUTS_<NAME>` means the input of that name.',
+    ...stagesSection(agents.map((agent) => agent.name)),
   ].join('\n');
   return {
     meta: { name, title: null, description: asString(workflow.description), version: null, author: null, license: null },
-    draft: { agents, steps },
+    draft: { agents },
     rules,
   };
 }

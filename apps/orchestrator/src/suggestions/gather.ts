@@ -69,7 +69,7 @@ function manualRuns(dataDir: string, suiteId: string, since: number): ManualRun[
       startedAt: record.startedAt,
       workflow: record.kind === 'suite' ? (record.workflow ?? 'default') : null,
       task: record.task ? { title: record.task.title, instruction: record.task.prompt } : null,
-      script: record.script?.path ?? null,
+      action: record.action?.name ?? null,
     }));
 }
 

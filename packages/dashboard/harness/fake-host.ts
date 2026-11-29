@@ -1,6 +1,6 @@
-import type { AgentEvent, DashboardFrameEvent, EditJob, GateState, SuiteChange, RecordAuthor, RunInfo, RunStep, Schedule, StepEstimate, StepInfo } from '@dashagent/types';
+import type { AgentEvent, DashboardFrameEvent, EditJob, GateState, SuiteChange, RecordAuthor, RunInfo, RunStep, Schedule, StepEstimate } from '@dashagent/types';
 import type { SdkMethod, SdkParams, SdkResult } from '../src/protocol';
-import { applyChange, collectionInfo, serp, viewsOn, type CollectionStore } from './records';
+import { applyChange, collectionInfo, serp, viewsOn, type CollectionStore, type Stage } from './records';
 import { fileList, run, scenario, step, usage, type ScenarioName } from './scenarios';
 
 const ALWAYS_ASK = ['money', 'publish', 'send', 'delete'];
@@ -14,8 +14,8 @@ export interface SheetRequest {
 type Handlers = { [M in SdkMethod]: (params: SdkParams<M>) => SdkResult<M> | Promise<SdkResult<M>> };
 
 /**
- * A fake orchestrator for the harness: answers every SDK call from the scenario's data and plays runs, tasks,
- * scripts, chat turns and parameter jobs with events, like the real one would.
+ * A fake orchestrator for the harness: answers every SDK call from the scenario's data and plays runs, tasks, chat
+ * turns and parameter jobs with events, like the real one would. A run plays its workflow's scenario stages.
  */
 export function createFakeHost(
   name: ScenarioName,
@@ -74,11 +74,10 @@ export function createFakeHost(
     return row;
   };
 
-  /** The steps a run of the workflow takes: one turned off (M6) is skipped, as the runner does. */
-  const stepsOf = (workflow: string | null | undefined): StepInfo[] =>
-    (data.suite.workflows?.find((w) => w.id === (workflow ?? 'default'))?.steps ?? data.suite.steps).filter((info) => info.enabled !== false);
+  /** The stages the fake orchestrator plays for a workflow (one turned off is skipped). */
+  const stepsOf = (workflow: string | null | undefined): Stage[] => (data.stages[workflow ?? 'default'] ?? []).filter((info) => info.enabled !== false);
 
-  /** What a workflow's script step does to the records when it ends. */
+  /** What a workflow's action stage does to the records when it ends. */
   const effects = (r: RunInfo, stepId: string) => {
     const author: RecordAuthor = { kind: 'script', runId: r.id, stepId };
     if (stepId === 'send' && typeof r.inputs.url === 'string') change('backlinks', 'upsert', r.inputs.url, { url: r.inputs.url, status: 'pitched' }, author);
@@ -128,16 +127,16 @@ export function createFakeHost(
     put({ ...setStep(current, info.id, { status: 'running', startedAt }), status: 'running' });
     const lines = ['Reading the brief', `Searching for “${String(current.inputs.topic ?? 'the topic')}”`, 'Writing out/post.md'];
     lines.forEach((line, i) => later(700 * i + 200, () => tool(r.id, info.id, line)));
-    later(info.script ? 900 : 2600, () => {
+    later(info.action ? 900 : 2600, () => {
       turnEnd(r.id, info.id);
       const now = Date.now();
       effects(find(r.id), info.id);
-      put(setStep(find(r.id), info.id, { status: 'done', endedAt: now, summary: `${info.title}: done.`, usage: usage(now - startedAt, info.script ? null : 0.012, info.script ? 0 : 4000) }));
+      put(setStep(find(r.id), info.id, { status: 'done', endedAt: now, summary: `${info.title}: done.`, usage: usage(now - startedAt, info.action ? null : 0.012, info.action ? 0 : 4000) }));
       play(r, index + 1);
     });
   };
 
-  const oneStep = (kind: 'task' | 'script', title: string, summary: string, after?: () => void): RunInfo => {
+  const oneStep = (kind: 'task', title: string, summary: string, after?: () => void): RunInfo => {
     const stepId = kind;
     const created = put(
       run({ number: nextNumber(), kind, status: 'running', startedAt: Date.now(), steps: [step({ id: stepId, title }, { status: 'running', startedAt: Date.now() })] }),
@@ -223,16 +222,6 @@ export function createFakeHost(
       });
       return withTask;
     },
-    'runs.script': ({ path }) => {
-      if (!data.suite.scripts.includes(path)) throw new Error(`${path} isn't a script of this suite.`);
-      return oneStep('script', path, 'Checked 221 backlinks: 219 live, 2 lost.', () => {
-        const rows = JSON.parse(data.files.get('data/backlinks.json') ?? '[]') as Array<{ backlinks: number }>;
-        const today = new Date().toISOString().slice(0, 10);
-        rows.push({ id: `${today}-${rows.length}`, updatedAt: new Date().toISOString(), date: today, backlinks: (rows.at(-1)?.backlinks ?? 1000) + 9, lost: 2 } as never);
-        data.files.set('data/backlinks.json', `${JSON.stringify(rows, null, 2)}\n`);
-        emit({ type: 'changed', what: 'files' });
-      });
-    },
     'runs.stop': ({ runId }) => {
       const current = find(runId);
       return put({ ...current, status: 'stopped', endedAt: Date.now(), steps: current.steps.map((s) => (s.status === 'running' || s.status === 'waiting' || s.status === 'pending' ? { ...s, status: 'stopped' } : s)) });
@@ -274,13 +263,27 @@ export function createFakeHost(
       return put({ ...last, status: 'undone', canUndo: false });
     },
     'runs.estimate': () =>
-      data.suite.steps.filter((info) => info.enabled !== false).map(
+      stepsOf('default').map(
         (info, index): StepEstimate => ({
           stepId: info.id,
           estimate: { basis: data.runs.length > 0 ? 'sameVersion' : 'none', runs: 6, costUsd: [0.0218, 0.0467, 0.0081][index] ?? 0.01, tokens: null, durationMs: [50_000, 99_000, 20_000][index] ?? 30_000 },
           price: info.gate?.cost ?? null,
         }),
       ),
+    // M6d: filled with the real calls by tasks 1 (documents and bundles) and 2 (actions).
+    'actions.list': () => [],
+    'actions.run': () => {
+      throw new Error('not implemented (M6d task 2)');
+    },
+    'documents.get': () => {
+      throw new Error('not implemented (M6d task 1)');
+    },
+    'bundles.list': () => {
+      throw new Error('not implemented (M6d task 1)');
+    },
+    'bundles.get': () => {
+      throw new Error('not implemented (M6d task 1)');
+    },
     'files.list': ({ glob }) => {
       const files = fileList(data.files);
       if (!glob) return files;
@@ -461,7 +464,7 @@ export function createFakeHost(
     },
     /** Plays a coordinator run: the coordinator plans, then adds steps one at a time. */
     coordinatorRun() {
-      const created = put(run({ number: nextNumber(), runner: 'coordinator', status: 'running', startedAt: Date.now(), steps: [] }));
+      const created = put(run({ number: nextNumber(), turns: { used: 0, limit: 20 }, status: 'running', startedAt: Date.now(), steps: [] }));
       const lead = (title: string) => tool(created.id, 'coordinator', title);
       lead('Planning the first step');
       const add = (id: string, title: string, at: number) => {
