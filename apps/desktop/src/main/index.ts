@@ -1,17 +1,18 @@
 import type { SuiteId } from '@dashagent/types';
-import { app, BrowserWindow, nativeTheme, type Input, type WebContents } from 'electron';
+import { app, nativeTheme } from 'electron';
 import { createSettingsStore } from './app-settings';
 import { createBackground, type Background } from './background';
-import { dashboardHandlers, guardDashboardWindow, registerDashboardScheme, startDashboards } from './dashboard';
+import { dashboardHandlers, registerDashboardScheme, startDashboards } from './dashboard';
 import { fileHandlers } from './files';
 import { appUserModelId, isTestInstance } from './identity';
-import { forwardHandlers, registerApi, sendEvent } from './ipc';
+import { forwardHandlers, registerApi } from './ipc';
 import { HIDDEN_ARG, setStartAtLogin, startsHidden } from './login';
 import { openSignInUrl } from './open-url';
 import { createOrchestrator } from './orchestrator';
-import { createMainWindow } from './window';
+import { createShortcuts, windowsCommandLine } from './shortcuts';
+import { suiteFromArgv } from './suite-launch';
+import { createWindows } from './windows';
 
-let mainWindow: BrowserWindow | null = null;
 let background: Background | null = null;
 /** Set by the first quit request. Closing the window then quits instead of going to the tray. */
 let quitting = false;
@@ -35,79 +36,53 @@ if (userData) app.setPath('userData', userData);
 // Suite dashboards load from the dashboard: scheme (M5). Schemes must be registered before the app is ready.
 registerDashboardScheme();
 
-// Main's own listeners (the tray, notifications) hear every event; the window gets them only while it exists.
+// M6e: a suite's shortcuts and icons, and the app's windows (the main one, and one per suite opened on its own).
+const shortcuts = createShortcuts({ dataDir: app.getPath('userData') });
+const suiteLook = async (suiteId: SuiteId) => {
+  const suites = await orchestrator.request('suites.list', {});
+  const suite = suites.find((item) => item.id === suiteId);
+  return suite ? { name: suite.name, icon: await shortcuts.icon(suite) } : null;
+};
+const windows = createWindows({ look: suiteLook, relaunchCommand: windowsCommandLine });
+/** Only a successful list that lacks the suite counts: a failed request never deletes its shortcuts. */
+const suiteGone = async (suiteId: SuiteId) => !(await orchestrator.request('suites.list', {})).some((suite) => suite.id === suiteId);
+
+// Main's own listeners (the tray, notifications) hear every event; the windows get them only while they exist.
 const orchestrator = createOrchestrator(
   (status) => {
     background?.onStatus(status);
-    sendEvent(mainWindow, { name: 'orchestrator.status', payload: status });
+    windows.broadcast({ name: 'orchestrator.status', payload: status });
   },
   (event) => {
     background?.onEvent(event);
     if (event.name === 'mcp.openUrl') openSignInUrl(event.payload.url);
-    sendEvent(mainWindow, event);
+    if (event.name === 'suites.changed') {
+      windows.onSuites(event.payload);
+      shortcuts.sync(event.payload, suiteGone).catch((error: unknown) => console.warn(`[main] Keeping shortcuts in sync failed: ${(error as Error).message}`));
+    }
+    windows.broadcast(event);
   },
 );
 
-/** Opens the window, or brings it to the front. With a suite, the window opens on it (`#suite=<id>`). */
-function showMainWindow(suiteId?: SuiteId): void {
-  const hash = suiteId ? `suite=${suiteId}` : undefined;
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
-    // Only the fragment changes, so the page isn't reloaded. A page that hasn't loaded yet has no URL to change.
-    const current = mainWindow.webContents.getURL();
-    if (hash && current) {
-      const url = new URL(current);
-      url.hash = hash;
-      void mainWindow.webContents.loadURL(url.toString()).catch(() => {});
-    }
-    return;
-  }
-  const window = createMainWindow(hash);
-  mainWindow = window;
-  guardDashboardWindow(window);
-  window.webContents.on('before-input-event', (event, input) => {
-    if (!isQuitKey(input)) return;
-    event.preventDefault();
-    app.quit();
-  });
-  window.on('closed', () => {
-    if (mainWindow === window) mainWindow = null;
-  });
-}
-
-/** Ctrl+Q (Cmd+Q on macOS) quits. Electron's default menu has no quit shortcut on Windows. */
-function isQuitKey(input: Input): boolean {
-  const modifier = process.platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta;
-  return input.type === 'keyDown' && modifier && !input.alt && !input.shift && input.key.toLowerCase() === 'q';
-}
-
-const isWindowActive = () =>
-  !!mainWindow &&
-  !mainWindow.isDestroyed() &&
-  mainWindow.isVisible() &&
-  !mainWindow.isMinimized() &&
-  mainWindow.isFocused();
-
-const isTrusted = (sender: WebContents) => sender === mainWindow?.webContents;
-
 // One instance only: a second launch opens the first one's window instead of starting a second orchestrator. A second
-// launch with --hidden (start at login while it already runs) changes nothing.
+// launch with --hidden (start at login while it already runs) changes nothing; one with --suite=<id> (a suite's
+// shortcut) opens that suite's own window.
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   const settings = createSettingsStore(app.getPath('userData'));
 
   app.on('second-instance', (_event, argv) => {
-    if (!argv.includes(HIDDEN_ARG)) showMainWindow();
+    const suiteId = suiteFromArgv(argv);
+    if (suiteId) windows.showSuite(suiteId);
+    else if (!argv.includes(HIDDEN_ARG)) windows.showMain();
   });
 
   void app.whenReady().then(() => {
     background = createBackground({
       request: orchestrator.request,
-      isWindowActive,
-      showWindow: showMainWindow,
+      isWindowActive: windows.isActive,
+      showWindow: windows.showMain,
       quit: () => app.quit(),
     });
     startDashboards((method, params) => orchestrator.request(method, params as never));
@@ -128,17 +103,29 @@ if (!app.requestSingleInstanceLock()) {
           app.quit();
           return {};
         },
-        ...fileHandlers(() => mainWindow),
+        'app.createShortcut': async ({ suiteId }) => shortcuts.create(await orchestrator.request('suites.get', { suiteId })),
+        'app.openSuiteWindow': ({ suiteId }) => {
+          windows.showSuite(suiteId);
+          return {};
+        },
+        'app.openMainWindow': ({ suiteId }) => {
+          windows.showMain(suiteId);
+          return {};
+        },
+        ...fileHandlers(windows.focused),
         ...dashboardHandlers(),
         ...forwardHandlers((method, params) => orchestrator.request(method, params as never)),
       },
-      isTrusted,
+      windows.isTrusted,
     );
-    if (!startsHidden(process.argv)) showMainWindow();
+    // A suite's shortcut starts Dashagent with only that suite's window; the main window stays in the tray.
+    const launchSuite = suiteFromArgv(process.argv);
+    if (launchSuite) windows.showSuite(launchSuite);
+    else if (!startsHidden(process.argv)) windows.showMain();
     void orchestrator.start();
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) showMainWindow();
+      if (windows.all().length === 0) windows.showMain();
     });
   });
 
