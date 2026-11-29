@@ -1,5 +1,5 @@
-import { watch, type FSWatcher } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { statSync, watch, type FSWatcher } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
 import type { SuiteSummary } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 
@@ -57,6 +57,13 @@ interface Watched {
   close(): void;
 }
 
+/**
+ * A folder's own `change` says only that its metadata changed. On Windows, reading a folder can change its access
+ * time, so counting it would make every refetch that lists a folder report a change, and the dashboards refetch again.
+ * What changed inside a folder is reported on its files.
+ */
+const isFolder = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+
 /** One folder's watcher, or null when it can't be watched (it's gone, say). `gone` runs once if it disappears. */
 function watchFolder(folder: string, changed: (paths: string[]) => void, gone: () => void): Watched | null {
   const batch = createBatcher(changed);
@@ -66,12 +73,12 @@ function watchFolder(folder: string, changed: (paths: string[]) => void, gone: (
     watcher.close();
   };
   try {
-    watcher = watch(folder, { recursive: true }, (_event, filename) => {
+    watcher = watch(folder, { recursive: true }, (event, filename) => {
       const path = changedPath(filename);
       if (path === 'gone') {
         close();
         gone();
-      } else if (path) {
+      } else if (path && !(event === 'change' && isFolder(join(folder, path)))) {
         batch.add(path);
       }
     });
