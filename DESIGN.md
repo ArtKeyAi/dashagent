@@ -1,6 +1,6 @@
 ---
 name: Dashagent
-description: A calm, near-monochrome control room for agent pipelines. Colour appears only when something has a state.
+description: A calm, near-monochrome control room for AI Suites. Colour appears only when something has a state.
 colors:
   bg: "#FFFFFF"
   bg-subtle: "#F7F7F7"
@@ -274,7 +274,7 @@ components:
 
 ### Hierarchy
 - **Display** (28px, 600): the headline of an empty state or a first-run screen. At most one per screen.
-- **Title** (20px, 600): the heading of a page's content, such as a pipeline's name on its own page. The top bar's title is smaller (body strong), so the chrome stays quiet.
+- **Title** (20px, 600): the heading of a page's content, such as a suite's name on its own page. The top bar's title is smaller (body strong), so the chrome stays quiet.
 - **Title small** (16px, 600): panel and dialog titles, group headings inside a page.
 - **Body** (14px, 400): default UI text. **Body strong** (14px, 500) for buttons, emphasis and active navigation.
 - **Label** (13px, 500): form labels, sidebar group labels, column headers.
@@ -288,7 +288,7 @@ Numbers that change or line up (counts, durations, costs, PIDs) use tabular figu
 
 **The No Kicker Rule.** No small uppercase labels above headings. A heading carries its own weight.
 
-**Sentence case everywhere.** Buttons, titles, menus and labels use sentence case. Buttons name their action ("Import pipeline", "Restart"), never "OK" or "Submit".
+**Sentence case everywhere.** Buttons, titles, menus and labels use sentence case. Buttons name their action ("Add suite", "Restart"), never "OK" or "Submit".
 
 ## Layout
 
@@ -303,7 +303,7 @@ Numbers that change or line up (counts, durations, costs, PIDs) use tabular figu
   - Forms and reading text cap at 640px wide.
   - Lists and tables use the full width.
 - **Alignment:** every text edge on a screen lines up with something else on it. Icons sit in a 16px box and are vertically centred to the text's line height.
-- **Resizing:** the sidebar stays 240px wide down to the 960px minimum. It narrows to its 88px rail while a pipeline's dashboard is open (Navigation, "The rail"). Nothing jumps when content loads: reserve the space for anything that arrives late.
+- **Resizing:** the sidebar stays 240px wide down to the 960px minimum. It narrows to its 88px rail while a suite's dashboard is open (Navigation, "The rail"). Nothing jumps when content loads: reserve the space for anything that arrives late.
 
 ### Named Rules
 **The One Primary Rule.** Each screen has one clear primary action, and only that action uses the inverse button.
@@ -353,9 +353,9 @@ Status dots are the only round shapes. Borders are always 1px. Icons come from L
   - Hover fills with `bg-muted`.
   - The active item fills with `bg-emphasis` and switches to `fg` and body strong. There is no side bar or indicator stripe.
 - **Group labels:** label size in `fg-tertiary`.
-- **The rail.** While a pipeline's dashboard is open, the sidebar narrows to an 88px rail, so the dashboard gets the room.
+- **The rail.** While a suite's dashboard is open, the sidebar narrows to an 88px rail, so the dashboard gets the room.
   - **What it holds:**
-    - Import a pipeline on top, as a 36px secondary "+" button. It's the app's primary action, but the dashboard keeps the screen's one inverse button (The One Primary Rule);
+    - Import an AI Suite on top, as a 36px secondary "+" button. It's the app's primary action, but the dashboard keeps the screen's one inverse button (The One Primary Rule);
     - then each page as its 18px icon over a caption-size label, truncated with an ellipsis, with Settings at the foot;
     - each item has a tooltip on the right with its name and shortcut.
   - **The current page** gets the same `bg-emphasis` fill as in the full list.
@@ -399,10 +399,10 @@ Centred in the work area, at most 400px wide:
 
 No illustrations.
 
-### Pipeline page and chat (added in M3)
+### Suite page and chat (added in M3)
 - **Layout:**
-  - A pipeline opens as its chat in the middle with a 360px action panel on the right, separated by a 1px `border`.
-  - The top bar shows an icon-only back button (Escape), the pipeline's name and its mode.
+  - A suite opens as its chat in the middle with a 360px action panel on the right, separated by a 1px `border`.
+  - The top bar shows an icon-only back button (Escape), the suite's name and its mode.
 - **The action panel** has tabs: Run, History, Settings. While a run waits for the user, the Run tab's label carries the waiting dot.
 - **Choices in settings** are full-width option rows with a check at the end (the pattern of the question card), not radio circles.
 - **Switch:** a square thumb (only status dots are round), with the inverse fill when on. Used for on/off settings and toggle inputs.
@@ -410,7 +410,7 @@ No illustrations.
 - **A run's error** is a neutral notice: the run's dot and the step's dot already carry the red (the One Red Thing Rule).
 - **Chat composer:**
   - Focus shows as a 1px `focus`-coloured border instead of the 2px ring, because the composer is focused nearly all the time.
-  - Send is inverse only while there's text, so on a pipeline page it can sit beside the panel's Run.
+  - Send is inverse only while there's text, so on a suite page it can sit beside the panel's Run.
 - **An empty state's primary button** may show its key inside it (`Kbd variant="inherit"`).
 - **Durations** use the compact form from `formatDuration` ("40s", "3m 12s").
 
@@ -418,11 +418,11 @@ No illustrations.
 - **The review is the safety screen.** A banner at the top lists what needs the reviewer's eye: hooks, local MCP servers, scripts, keys, anything the code found that the import didn't declare, and merge clashes. It uses `status-waiting-subtle` with the waiting dot, because it carries a state. Each risky row below carries the waiting dot too.
 - **Commands are shown exactly,** in mono, folded to six lines.
 - **The footer** holds the mode choice (Manual selected for a new import), Discard, and the primary Add or Apply (Ctrl+Enter).
-- **The import dialog is modal, but closing it doesn't stop the import.** Open imports show above the pipeline list.
-- **The Setup tab** comes before Run while a pipeline still needs setup. Its form uses the app's own fields, and a key never shows its value.
+- **The import dialog is modal, but closing it doesn't stop the import.** Open imports show above the suite list.
+- **The Setup tab** comes before Run while a suite still needs setup. Its form uses the app's own fields, and a key never shows its value.
 
 ### Dashboards (added in M5)
-A Created pipeline opens on its dashboard: a sandboxed frame that fills the work area. The host draws only what the frame can't. These are the departures from the rules above.
+A Created suite opens on its dashboard: a sandboxed frame that fills the work area. The host draws only what the frame can't. These are the departures from the rules above.
 - **Two bars:**
   - the top bar keeps the way back, the name and the mode;
   - a 44px host bar under it, in `bg` with a 1px bottom `border`, holds "Dashboard", the request box, History, Chat and a More menu (Settings, Reload dashboard, Open folder).
@@ -440,7 +440,7 @@ A Created pipeline opens on its dashboard: a sandboxed frame that fills the work
 - **Toggle buttons** (History, Chat, and More while Settings is open) show they're on with the selected fill, `bg-emphasis` and `fg`, like the active sidebar item.
 - **The dashboard owns the primary action** while it shows (its own Run). Host actions over it are secondary, for example "Ask the agent to fix it" on a failed build's notice.
   - When there's no build to show, the host's empty state takes the primary: "Ask the agent to fix it" under a first build that failed.
-- **Create pipeline** sits in a footer at the bottom of the action panel, under every tab. It's a secondary button, so Run stays the panel's primary.
+- **Create dashboard** sits in a footer at the bottom of the action panel, under every tab. It's a secondary button, so Run stays the panel's primary.
   - The agent and tier are a ghost button beside it ("Claude Code ⌄"), which opens a popover.
   - While the agent works, the footer shows the last four progress lines at a fixed height, so the panel doesn't jump, with Stop.
 - **Motion:**
@@ -451,12 +451,12 @@ A Created pipeline opens on its dashboard: a sandboxed frame that fills the work
   - Escape and Ctrl+1–3 work everywhere, because the runtime passes them on from the frame.
 - **The import review** lists a source's own dashboard as a risky row, with the waiting dot, stating its full powers. It leads the banner's list.
 
-### Pipeline dashboards are SaaS apps (M6b)
+### Suite dashboards are SaaS apps (M6b)
 The rule for everything inside a dashboard frame: **real SaaS, invisible agents** (`docs/product.md` 6.5, as decided in M6b). A dashboard reads as a product for its field, not as an agent workflow runner.
 - **The host bar is the only fixed chrome** (the user's M6b decision): Dashboard, the "Describe a change…" box, Approvals, History, Chat and More, exactly as above.
   - There's no host Activity drawer and no "Under the hood" view.
   - Everything inside the frame is the dashboard's own and fully customisable, to full SaaS grade.
-  - Subagents, scripts and raw files stay one click away through More → Edit pipeline, and runs through the chat's run cards.
+  - Subagents, scripts and raw files stay one click away through More → Edit suite, and runs through the chat's run cards.
 - **Domain first** (advice to the dashboard's builder in `AUTHORING.md`, not a rule the app enforces):
   - the primary navigation is the field's own pages (Backlinks, Keywords, Content, Rankings; Contracts, Playbook, Redlines), not generic workflow tabs;
   - actions use the field's verbs ("Find prospects", "Send pitch", "Review contract");
@@ -472,8 +472,8 @@ The rule for everything inside a dashboard frame: **real SaaS, invisible agents*
 - **The same system everywhere:** the dashboards use the same tokens, type scale and calm. There's no field-specific colour, and no AI look.
 
 ### Workflows, tasks, data and approvals (added in M5b)
-A pipeline is now a library with saved workflows, ad-hoc tasks and record collections. These are the additions and the departures from the rules above.
-- **The action panel's tabs:** Run, Task, Data (only when the pipeline declares collections), History, Setup (when it has any), Settings.
+A suite is now a library with saved workflows, ad-hoc tasks and record collections. These are the additions and the departures from the rules above.
+- **The action panel's tabs:** Run, Task, Data (only when the suite declares collections), History, Setup (when it has any), Settings.
   - With five tabs or more they tighten to 8px padding, and Settings becomes its icon, with a tooltip. The tooltip wraps the icon, not the tab, so the tab keeps its own state.
   - Task stays mounted, so a half-written instruction survives a look at another tab. Data mounts on first open and then stays.
 - **Run:**
@@ -508,7 +508,7 @@ A pipeline is now a library with saved workflows, ad-hoc tasks and record collec
     - Messages that arrive while it's open fade in; the ones already there don't.
     - Each name caps at 38% of the line, so a short name is never squeezed by a long one.
 - **History** gets a small segmented filter (All, Workflows, Tasks, Scripts) once runs of more than one kind exist. Rows name the workflow, task or script, and who started the run.
-- **Approvals on a Created pipeline:**
+- **Approvals on a Created suite:**
   - **The host bar** gets Approvals (A) before History. Its count, with the waiting dot, shows only when something waits: every pending gate across the runs, plus one for a safety change.
   - **The approval sheet** is a fourth view of the 400px side panel.
     - It holds the "Safety settings changed" card, then each pending gate under a one-line run header, as the run card's own gate card.
@@ -521,10 +521,10 @@ A pipeline is now a library with saved workflows, ad-hoc tasks and record collec
 - **"Safety settings changed":**
   - a card with the waiting dot, the line "Gated steps and new key domains wait until you confirm.", and each change as its name over a Before and After grid, folded after four;
   - **Departure:** "Keep these changes" is a secondary button even though the card waits for the user. Accepting a change the user didn't make is the risky choice, and leaving it unconfirmed is safe. Open folder sits beside it as a ghost.
-  - It sits at the top of an Imported pipeline's Run tab, whose label then carries the waiting dot, and in a Created pipeline's approval sheet.
+  - It sits at the top of an Imported suite's Run tab, whose label then carries the waiting dot, and in a Created suite's approval sheet.
 
 ### Schedules, learning and the editor (added in M6)
-Pipelines now run on a timetable, learn from the user's words and can be edited without the chat. These are the additions and the departures from the rules above (details in `docs/milestones/m6/ui-a.md` and `ui-b.md`).
+Suites now run on a timetable, learn from the user's words and can be edited without the chat. These are the additions and the departures from the rules above (details in `docs/milestones/m6/ui-a.md` and `ui-b.md`).
 - **Pages and shortcuts:** the sidebar gains Schedules (second), so Ctrl+1–5 switch pages, and Settings sits at the sidebar's foot with Ctrl+,. Dashboards pass all six on.
 - **Schedules:**
   - "Schedule…" (S) sits beside Run as a secondary.
@@ -542,7 +542,7 @@ Pipelines now run on a timetable, learn from the user's words and can be edited 
   - **departure:** notices also float inside the action panel (M5 had them only over a dashboard).
 - **Review cards** (a chat edit waiting for Keep or Discard): the state and time on one line, then the summary, the files and a diff folded at 80 rows.
   - **Departure:** a diff's added and removed lines are grey tints, not hues: they aren't states.
-- **The editor page** (P, or "Edit pipeline"):
+- **The editor page** (P, or "Edit suite"):
   - **departure:** its own 44px section bar, the dashboard host bar's shape without the request box, with sections on 1–6;
   - **departure:** two-pane sections, a 240px list (260px for files) plus the detail, with forms capped at 720px;
   - **departure:** a floating save bar at the bottom of a pane: a layer, so it gets a border and the layer shadow. Ctrl+S saves the whole draft as one change;
@@ -579,7 +579,7 @@ Dashboards improve themselves, and every piece of work shows the model that ran 
   - its mark (the waiting dot for required and missing, a grey dot for optional or skipped, a check for met, a spinner while signing in) cross-fades in 180 ms;
   - the state line is one line, and the action column keeps a 13rem minimum, so a row never reflows when its action changes;
   - below 520px of container width, the action goes under the text.
-- **Keyboard:** each row is one roving tab stop. ↑/↓ move between rows, Enter runs the focused row's action, and Ctrl+Enter runs the pipeline once nothing required is missing.
+- **Keyboard:** each row is one roving tab stop. ↑/↓ move between rows, Enter runs the focused row's action, and Ctrl+Enter runs the suite once nothing required is missing.
 - **Motion:**
   - first show staggers rows 30 ms apart (capped at the eighth), 240 ms, opacity plus 4px;
   - an editor opened by pointer uses `.appear`; one opened from the keyboard appears at once;
@@ -587,10 +587,10 @@ Dashboards improve themselves, and every piece of work shows the model that ran 
   - reduced motion turns all of it into opacity only.
 - **The review:**
   - "From outside the folder": each file shows `from` → `to`, its size and where it's used, with a switch. A script that builds paths from its own location carries the waiting dot.
-  - "MCP servers it uses": each need, and how it's met (the pipeline's own, in Dashagent, in the source project, add by hand, or connect later).
+  - "MCP servers it uses": each need, and how it's met (the suite's own, in Dashagent, in the source project, add by hand, or connect later).
   - "Left out" is grouped by reason.
   - **Switches carry their state in words beside them** ("Included" / "Left out").
-- **The Environment page:** an OAuth server shows Signed in / Not signed in with Sign in or Sign out, and "Used by" names the pipelines. Remove names them before it asks.
+- **The Environment page:** an OAuth server shows Signed in / Not signed in with Sign in or Sign out, and "Used by" names the suites. Remove names them before it asks.
 - **Connect, round 2:**
   - **Connect everything** is the primary at the top when two or more rows can act. One confirm lists every step by name (links, values, servers from your agents' config with their file, searches, installs, sign-ins). Then each row shows its progress in place, and a summary line ends it ("N connected, M need you").
   - **Find it for me:**
@@ -607,8 +607,8 @@ Dashboards improve themselves, and every piece of work shows the model that ran 
 What the user tells the agents about their work, and the advised first page of a dashboard.
 - **Pages and shortcuts:** the sidebar gains Context (sixth, Ctrl+6), for the app-wide context. Dashboards pass Ctrl+1–6 on.
 - **Where context is edited:**
-  - **a Created pipeline:** More → Context opens a sixth view of the side panel, with tabs for Whole pipeline and Steps. A step opens in place of the list and moves like a Data row.
-  - **an Imported pipeline:** a Context button beside Edit pipeline opens the same panel in a dialog.
+  - **a Created suite:** More → Context opens a sixth view of the side panel, with tabs for Whole suite and Steps. A step opens in place of the list and moves like a Data row.
+  - **an Imported suite:** a Context button beside Edit suite opens the same panel in a dialog.
     - **Departure:** a dialog here, because the Imported page has no side panel.
 - **The editor for one scope:**
   - notes, saved on blur and with Ctrl+S, with a quiet "Saved" that fades;
@@ -618,6 +618,97 @@ What the user tells the agents about their work, and the advised first page of a
 - **The field home** (advice to the builder, not a rule):
   - 3 to 5 KPIs in the kit's `Metrics` panel, with up to five on a wide row; a row that isn't full ends in plain background;
   - then the field's main workflows as quick actions, with at most one primary.
+
+### AI Suites: files, actions, the run panel and capabilities (added in M6d)
+A suite is now an SOP that an orchestrator agent runs, with typed actions, folder bundles and gated MCP tools. These are the additions and the departures from the rules above (the plan is `docs/milestones/M6d.md`).
+- **Words:** "AI Suite" in the sidebar, page titles, headings and first mentions ("Import an AI Suite"), and "suite" in running text and on buttons ("Add suite", "Edit suite", "Export suite"). "Create pipeline" is now "Create dashboard".
+- **The run panel** (the kit's `RunPanel`, inside the frame):
+  - **Where:** a floating layer at the bottom right of the dashboard frame, 24px in from its edges, 360px wide (at most the frame's width less 48px), with the layer shadow and a 1px `border`.
+  - **Idle,** it's one 40px line: "Nothing running" in `fg-tertiary`, with no dot, because nothing has a state.
+  - **When a run starts,** the line opens into the panel: a 40px header ("Runs", the count, and a fold button), then one row per run. Folded while runs go, the line reads "2 running" with the running dot, or "1 waiting for you" with the waiting dot when a run needs the user. The open panel is at most half the frame's height and scrolls inside.
+  - **Each run is a row,** with a 1px `border` between rows:
+    - the title on one line in body strong, the workflow or action and then the row it came from ("Write post · Best running shoes"), truncated at the end with the full text on hover, and the elapsed time at the end in caption, with tabular figures;
+    - its stages under the title, in caption: each finished stage with a check in `fg-tertiary`, folded to "3 done" after three, and the current stage marked by the status indicator. Stages are the subagents' turns, named from their descriptions or the builder's labels;
+    - a waiting approval: the waiting dot, the gate's label in the field's words, and **Review**, a 28px secondary button that opens the host's approval sheet. The frame never approves (M5b);
+    - at the end, an "Open *output*" link ("Open post", or "Open files" when there's no bundle item), `fg` and underlined like every link;
+    - a failed run: the failed dot on the stage that stopped it, and the error's first line in `fg-secondary`. That's its one red thing.
+  - **Finished runs** stay for one minute, then leave.
+  - **No primary:** nothing in the panel uses the inverse fill. The dashboard keeps the screen's one primary, and Approve lives in the approval sheet.
+  - **It never covers the last table row.** The page keeps bottom padding of the panel's height plus 24px: 64px for the line, more while the panel is open. The padding changes at once, never animated.
+  - **Host layers** (notices at the bottom left, the suggestion bar in the centre, the side panel from the right) float above the frame, so they sit over the panel while they show.
+  - **Runs survive page switches and reloads** (`useActiveRuns`), so the panel never empties and refills while the user moves between pages.
+  - **Motion:**
+    - it enters by rising 8px with opacity, 200ms ease-out, and leaves in 150ms;
+    - opening and folding never animate height: the body rises 8px with opacity in 200ms, and folds away in 150ms;
+    - a new row fades in over 180ms; a row that leaves fades out, and the rows below move up with a transform, 200ms ease-out;
+    - a stage change cross-fades the dot over 180ms and swaps the label at once, as the status indicator does;
+    - all of it reverses mid-flight. Reduced motion: opacity only, 120ms, and the running ring stops.
+- **Bundles and documents** (the kit's `BundleView` and `DocumentView`):
+  - **BundleView** shows one item as a page: its title at title size, and "5 of 7 parts" in caption.
+    - **Two columns** in a frame 1100px or wider: the primary document at reading width (640px at most), and a 280px column on its right with the fields, then the parts. Narrower, the fields and parts come first, above the document.
+    - **The fields** are a quiet key-value list: the key in label size and `fg-tertiary`, the value in body and `fg`, one pair per row. An unset value is an en dash in `fg-tertiary`, URLs drop their scheme, and numbers use tabular figures. A long value wraps at word boundaries and clamps to three lines, with the full text on hover.
+    - **The media strip:** the bundle's images and videos as 96px-tall thumbnails in one row, `rounded.sm` with a 1px `border`, scrolling sideways inside the strip. A video shows its first frame and its length. A click opens the file at full size in a dialog that Escape closes.
+    - **The parts checklist,** in the manifest's order. A part that's there has a check in `fg-secondary`. A missing required part has the idle dot and "Missing", and the first one says "Next", because a resume starts there. A missing optional part says "Optional" in `fg-tertiary`. A glob part shows its count ("Images · 4 files"). While a run writes the item, the part it's on carries the running dot.
+    - **Parts carry no hue** unless a run is writing them: a file being there is a fact, not a state.
+    - **Other files** fold under "Other files (N)", closed by default. Each is a row with its icon, its name (long names give way in the middle, as in Context) and its size in caption. A text file opens in DocumentView in place.
+  - **A list of items** is a kit table with the title, a few fields and the parts count. A row opens its BundleView in place of the table, moving like a Data row (8px, 180ms).
+  - **DocumentView:**
+    - the fields first, as the same key-value list;
+    - then the body as reading text, at most 640px wide. Markdown headings map onto the type scale (title, title small, body strong), code and paths are mono on `bg-subtle` with `rounded.xs`, and links follow the link rule;
+    - a JSON file shows formatted, in mono, folded after 40 lines with "Show all";
+    - a file it can't show says so in one line, with Open folder.
+  - **Live and steady:** while a file loads, its space is held with `bg-muted` lines at the size of what's coming. When a run writes the item, the fields and parts update in place, and a part that turns done cross-fades its mark over 180ms.
+- **Actions** (the kit's `ActionButton` and `ActionForm`):
+  - **An ActionButton** is an ordinary button in the field's words ("Check post"), following the button kinds above: a 28px ghost in a row, and secondary on a page unless it's the page's one primary.
+  - **Inputs:** an action whose inputs the row doesn't fill opens its `ActionForm` in a popover from the button, with the app's own fields and the action's title as the submit button (Enter). With nothing to fill, a click runs it.
+  - **No confirmation for the user's own clicks.** An ungated action runs at once, in any mode. A gated one runs into its gate, which asks in the host's approval sheet. The kit never adds "Are you sure?".
+  - **Quick results show inline.** The button shows its spinner and keeps its width. Then the result appears under the button, or under the row: the `RESULT:` line in body, then the output as the quiet key-value list.
+    - A result over six lines opens in a small sheet inside the frame instead: 400px wide from the right, transform 240ms in and 180ms out, closed by its X or Escape.
+    - The result stays until the user dismisses it or runs the action again. It never offers Undo, because a quick action leaves no trace.
+    - A quick action that fails shows the failed dot and the error's first line in the same place, with the rest in a popover.
+  - **A tracked action turns its button into the run,** in place: the running dot and "Running · *stage*", at the button's width, with the stage truncated and the full text on hover. Waiting at a gate, it reads "Waiting for you" with the waiting dot, and a click opens the approval sheet. When the run ends, the label comes back, and the run panel's row carries the output link.
+  - **Motion:** an inline result rises 4px with opacity in 180ms and leaves in 140ms. Reduced motion: opacity only.
+- **Capabilities** (a section of the editor):
+  - **What it lists:** everything in the suite that can act, in three groups: Subagents, Actions, and MCP tools grouped by server. Each row has the name, one line of what it does in caption, and its gate in words: "Never asks", "Asks once per run", "Asks every time: sends". There's no colour, because nothing waits yet.
+  - **Where a tool's class comes from** shows in caption under its gate: "From the server's hints", "No hints from the server" or "Your override".
+  - **An override** is a select at the row's end, with option rows and the check at the end: Only reads, Needs your approval, Spends money, Publishes, Sends a message, Deletes. Saving one is a safety change, so it ends in the editor's save confirm ("Save and confirm").
+  - **A reserved server or tool** says "Only *owner*" in caption.
+  - **In Manual,** one neutral line at the top says every tool that only reads runs freely, and every other tool asks on every call.
+  - Over 20 rows, a filter input sits above the groups.
+- **The per-tool approval card** follows the gate card (M3):
+  - the waiting dot, then what the tool will do: the manifest's label in the field's words, or else the tool and its server in mono ("send_email · crm");
+  - its arguments as the quiet key-value list, folded after six rows;
+  - how often it asks, in caption: "Asks every time it sends", or "Approving covers this tool for the rest of the run".
+  - **Buttons:** Reject (secondary) and Approve (primary) at the bottom right, as on every gate card. **Approve all future runs** is a secondary at the start of the same row, never the primary, with one line under the row in caption and `fg-tertiary` that states the consequence: "Every gate of *suite* approves itself from now on, sends included. Changed actions still wait for you." It approves this call too.
+  - **A call the agent repeats** while it waits attaches to the same card. The card never duplicates, and its time doesn't restart.
+  - **Decided,** it folds to its one line: "Approved by you", or in later runs "Approved automatically (your setting)", in `fg-secondary` with no hue.
+- **"Approve all future runs" in the suite's settings** is a switch that replaces "Always ask", with its state in words beside it and the same one-line consequence under it. While it's on, Capabilities and the approval sheet each carry one neutral line that says so.
+- **Export suite** (More → Export suite):
+  - **Departure:** a dialog, because it's one choice and a file save, and nothing should change under it while the file is written.
+  - **What it holds:** "Export *suite*" as the title, then one switch, "Include my data", off by default, with its state in words ("Left out" or "Included") and a caption naming what that covers ("Collections, bundle folders and outputs: 214 files").
+  - **The file's size** shows in caption, with tabular figures, and updates when the switch changes ("About 2.4 MB"). While it's counted, its space is held, so nothing moves.
+  - **One neutral line** says what never travels: "Keys, sign-ins and run history never go in."
+  - **Export** is the primary (Ctrl+Enter). It opens the system's save dialog with `<name>.dsuite` filled in. Once the file is written, the dialog closes and a notice says "Exported *name*.dsuite", with Show in folder.
+- **Importing a `.dsuite`** (the Import page):
+  - **No agent works,** so there's no progress log. The review opens as soon as the hashes are checked.
+  - **The hash check result line** sits at the top of the review, above the banner: a check in `fg-secondary` and "All 86 files match their hashes", then in caption where it came from ("Exported from Dashagent 0.9, with data").
+  - **A file that fails is refused before any review:** the failed dot and one line naming the first file that differs, is extra or is missing, with the rest in a popover, and Choose another file. Nothing is imported.
+  - **The context that comes back** (`.dashagent/context`) has a row of its own in the review, with its count.
+- **The kit's layout** (inside the frame):
+  - **The sidebar nav** is 184px wide, in `bg-subtle` with a 1px right `border`, with items like the app's sidebar items (32px, a 16px icon and a body label).
+    - **Departure:** narrower than the app's 240px sidebar, because it sits beside the app's own rail.
+    - In a frame under 1100px it becomes a tab row under the page title: body-strong labels, with the current tab in the `bg-emphasis` fill, as in the sidebar. Tabs that don't fit go into a More menu at the row's end. The switch happens at once, with no animation.
+  - **Tables:**
+    - the row actions column sticks to the right edge on `bg`, with a 1px left `border` that shows only while columns scroll under it;
+    - columns keep a sensible minimum width, about 120px for text and 80px for numbers and dates. When they don't fit, the table scrolls sideways inside its own box, and the page never does;
+    - text cells wrap at word boundaries and clamp to two lines, with the full text in a tooltip on hover and focus;
+    - never `overflow-wrap: anywhere` or `word-break: break-all`. A token that can't break, such as a URL or an email, truncates with an ellipsis instead, with the full text on hover;
+    - numbers align right, with tabular figures.
+  - **Home pages have no prompt box** (`AgentBox` left the kit). The host bar already has "Describe a change" and Chat.
+- **The old-suites notice** (the first start of the M6d build):
+  - **One line** at the top of the AI Suites page, in `bg-subtle` with a 1px `border` and `rounded.md`, with no dot: nothing waits and nothing broke.
+  - **It lists what was removed:** "Removed 5 suites made for an older Dashagent, with their runs and schedules: blog, blog-2, sales and 2 more." The full list shows on hover.
+  - **An X** (a 28px ghost) dismisses it for good. It fades out in 150ms, and the list below moves up with a transform, 200ms ease-out. Reduced motion: opacity only.
 
 ### Browser surfaces
 These are part of the design, not leftovers:
@@ -636,7 +727,7 @@ These are part of the design, not leftovers:
 - **Do** follow the operating system's light or dark setting, and check both themes for every change.
 - **Do** keep motion short, ease-out, interruptible, and limited to transform and opacity.
 - **Do** use the platform's own controls and conventions: the native window controls, the native context menu where it fits, and standard keyboard shortcuts.
-- **Do** make a pipeline dashboard read like a SaaS product for its field: domain pages and verbs first, with the agent details, if shown at all, one step away.
+- **Do** make a suite dashboard read like a SaaS product for its field: domain pages and verbs first, with the agent details, if shown at all, one step away.
 
 ### Don't:
 - **Don't** use purple, violet or indigo, blue-to-purple gradients, gradient text, decorative gradient backgrounds, neon glows or glowing borders.

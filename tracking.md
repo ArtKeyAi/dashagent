@@ -451,6 +451,35 @@ After M0 (2026-11-25):
 
 Risks accepted on purpose. Older ones stay under Decisions (M2's OpenCode shell keys, M3's MCP keys in one Claude session).
 
+**From your M6d interview (2026-11-29).** You chose both, overriding the orchestrator session's constraints 4 and 6
+(`docs/milestones/M6d.md`):
+- **Quick actions can change or delete files with no trace and no undo, and an ungated action never asks, even in Manual
+  mode.**
+  - Your words: "No Node --permission sandbox and no folder-revert hacks"; "Quick leaves no trace"; "Quick actions never
+    ask (whether clicked by me or called by an agent). Any ungated action I click myself in the dashboard never asks a
+    second time".
+  - **What still guards it:**
+    - `quick: true` can't be combined with a gate;
+    - only a gated action can reserve keys;
+    - every action's declaration and file is pinned, so a changed action waits for the host's safety card before it
+      runs.
+  - **To tighten it later:**
+    - run quick JS actions under Node's permission model (`--permission`, write access only to their own output
+      files). This was checked working under the app's Node 24 in M6d's survey;
+    - or give quick actions' record changes one undoable change each.
+- **MCP tools are gated by their server's own hints.** A server that marks a send or write tool `readOnlyHint: true`
+  gets that tool ungated, unless the suite's `mcp.tools` overrides it. "Approve all future runs" (`autoApprove`)
+  widens this to every gate of that suite.
+  - Your words: "Trust the server's hints … and add option to auto accept everything in future runs".
+  - **What still guards it:**
+    - tools with no hints count as possibly destructive, so they ask;
+    - `destructiveHint: true` asks on every call;
+    - overrides are pinned;
+    - keys never reach an agent's config;
+    - `autoApprove` is set only by you, in the app or through a chat confirm card, never by dashboard code.
+  - **To tighten it later:** have the import agent propose each tool's class and confirm it in the review, with new
+    tools gated until marked. Or ignore `readOnlyHint` for servers from outside the app's own Connect.
+
 **Narrowed overnight by the orchestrator in M5b (2026-11-26); the user to confirm or restore:**
 - **Your M5 decision 5 ("any message from a dashboard may approve") now covers only `approval`-kind gates and step permission and question cards.**
   - A dashboard's Approve on a money, publish, send or delete gate opens the app's approval sheet, and your click there decides.
