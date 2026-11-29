@@ -84,7 +84,6 @@ function memorySettings(): SettingsStore {
   return { get: () => current, update: async (change) => (current = change(current)) };
 }
 
-const OLD_TEMPLATE = ['model.ts', 'parts.tsx', 'pages/Collection.tsx', 'pages/Documents.tsx', 'pages/Work.tsx', 'pages/Settings.tsx'];
 const PROMPT_BOX = /\b(AgentBox|NewTask|Textarea|useChat)\b|\bask\(/;
 
 /** The checks on a Created suite folder. Each failure is a sentence; `facts` records what was found. */
@@ -137,12 +136,12 @@ async function checkCreate(folder: string, before: { workflows: string[]; collec
   const unlisted = [...workflows, ...collections].filter((name) => !section.includes(`\`${name}\``));
   if (section && unlisted.length > 0) failures.push(`The generated section doesn't list ${unlisted.join(', ')}.`);
 
-  // No unused template files.
+  // No unused files, by the build's metafile. Create starts from App.tsx and pages/Home.tsx only, so a page named like
+  // one of the old template's (a Settings page at the sidebar's foot, as AUTHORING.md suggests) is the agent's own.
   const metafile = await dashboardMetafile(folder);
   const unused = metafile ? unusedFiles(metafile, sources) : ['(the dashboard does not build)'];
-  const old = OLD_TEMPLATE.filter((path) => existsSync(join(folder, 'dashboard', ...path.split('/'))));
-  facts['unused'] = [...unused, ...old];
-  if (unused.length + old.length > 0) failures.push(`Unused dashboard files: ${[...unused, ...old].join(', ')}.`);
+  facts['unused'] = unused;
+  if (unused.length > 0) failures.push(`Unused dashboard files: ${unused.join(', ')}.`);
 
   // The RunPanel.
   const app = code.find((file) => file.path === 'dashboard/App.tsx')?.text ?? '';
