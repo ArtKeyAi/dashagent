@@ -115,6 +115,16 @@ const stableJson = (value: unknown): string =>
     item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item,
   );
 
+/** A per-call card's arguments: short values first and each value cut on its own, so a recipient never falls off. */
+function argsShown(args: Record<string, unknown>, secrets: Parameters<typeof scrub>[1]): string {
+  const cut = (text: string) => (text.length > ARGS_SHOWN ? `${text.slice(0, ARGS_SHOWN - 1)}…` : text);
+  const entries = Object.entries(args).map(([name, value]) => [name, cut(scrub(typeof value === 'string' ? value : String(JSON.stringify(value)), secrets).replace(/\s+/g, ' '))] as const);
+  return entries
+    .sort(([, a], [, b]) => a.length - b.length)
+    .map(([name, value]) => `${name}: ${value}`)
+    .join('; ');
+}
+
 const textOf = (result: ToolResult) =>
   result.content
     .map((part) => (part.type === 'text' ? part.text : ''))
@@ -136,10 +146,7 @@ function gatedCall(scope: Scope, run: ProxyRun, server: string, tool: string, ar
   const flight = (async (): Promise<ToolResult> => {
     try {
       let label = cls.gate.label ?? `${server}: ${tool}`;
-      if (per === 'call' && Object.keys(args).length > 0) {
-        const shown = scrub(JSON.stringify(args), await kit.secrets.forSuite(record.suiteId));
-        label += ` · ${shown.length > ARGS_SHOWN ? `${shown.slice(0, ARGS_SHOWN - 1)}…` : shown}`;
-      }
+      if (per === 'call' && Object.keys(args).length > 0) label += ` · ${argsShown(args, await kit.secrets.forSuite(record.suiteId))}`;
       const spec = { ...cls.gate, label };
       const pass = await passGate(kit, record, state, gateId, spec);
       scope.taken.delete(gateId);

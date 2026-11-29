@@ -83,7 +83,7 @@ export function turnError(turn: Turn): string | null {
  */
 export function sessionTools(kit: RunKit, record: RunRecord, suite: Suite, stepId: string): BridgeTool[] {
   const records = suite.collections.length > 0 ? kit.records.tools(record.suiteId, { kind: 'step', runId: record.id, stepId }, { id: record.id, number: record.number }) : [];
-  return [...records, ...actionTools(suite, kit.context), scheduleProposeTool(kit, record)];
+  return [...records, ...actionTools(suite, kit.context, { kit, record, stepId }), scheduleProposeTool(kit, record)];
 }
 
 /** One subagent turn of an orchestrator run: its gate already passed (`pass`), and its own prompt. */
@@ -180,7 +180,6 @@ export async function runStep(
     };
     saveResult(dataDir, record.suiteId, record.id, result);
     history.resultsOf(record).set(step.id, result);
-    if (result.ok) history.addSample(record.suiteId, result);
     return { result, text: turn.text };
   } finally {
     release();

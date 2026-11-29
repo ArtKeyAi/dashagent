@@ -248,20 +248,18 @@ describe('what a run needs', () => {
     const run = await call<RunInfo>('runs.start', { suiteId: suite.id, workflow: 'release', inputs: {} });
     await until(() => runOf(run.id), (item) => item.gates.some((gate) => gate.state === 'pending'), 'the publish gate');
     const writer = script.sessions.find((session) => session.name === 'writer')!;
-    const archive = { name: 'archive', type: 'stdio', command: 'node', args: ['archive.mjs'], env: {} };
-    const notes = { name: 'notes', type: 'stdio', command: 'node', args: ['notes.mjs'], env: { NOTES_TOKEN: 'notes-secret-4567', MODE: 'read' } };
-    // The linked need reaches the step under the need's name, its key resolved; the reserved need doesn't reach it.
-    expect(own(writer)).toEqual([archive, notes]);
+    // The linked need reaches the step under the need's name, through the proxy (task 3: its key resolved in the
+    // orchestrator, never in the agent's config); the reserved need doesn't reach it.
+    const proxied = (seen: Seen) => own(seen)?.map((server) => `${server.name}:${server.type}`);
+    expect(proxied(writer)).toEqual(['archive:http', 'notes:http']);
+    expect(JSON.stringify(own(writer))).not.toContain('notes-secret-4567');
     expect(writer.options.env?.['NOTES_LOGIN']).toBe('login-secret-0123');
 
     await call('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' });
     expect((await until(() => runOf(run.id), (item) => item.status !== 'running' && item.status !== 'waiting', 'the end')).status).toBe('completed');
     const publisher = script.sessions.find((session) => session.name === 'publisher')!;
-    expect(own(publisher)).toEqual([
-      archive,
-      notes,
-      { name: 'blog', type: 'http', url: 'https://blog.example.test/mcp', headers: { Authorization: 'Bearer blog-secret-8901' } },
-    ]);
+    expect(proxied(publisher)).toEqual(['archive:http', 'notes:http', 'blog:http']);
+    expect(JSON.stringify(own(publisher))).not.toContain('blog-secret-8901');
 
     // Relinked to another server, the owner is held until the user confirms the change in the app.
     const other = await call<McpServer>('mcp.add', { name: 'blog-two', title: null, registryName: null, transport: { ...blog.transport } });

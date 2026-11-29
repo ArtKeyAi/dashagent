@@ -4,16 +4,18 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
-import type { AgentEvent, RequestAnswer, RunInfo, SuiteDetail } from '@dashagent/types';
+import type { AgentEvent, CapabilityInfo, RequestAnswer, RunInfo, SuiteDetail } from '@dashagent/types';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createBridge } from '../bridge';
 import type { ServiceContext } from '../context';
 import type { Keychain } from '../keychain';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
 import { saveSetup } from '../suites/setup';
 import { callUpstreamTool } from '.';
+import { connectUpstream } from './upstream';
 
 /**
  * M6d's MCP proxy with a scripted fake agent and the sales example's fake stdio MCP servers: reads pass, sends hold per
@@ -242,6 +244,12 @@ describe('the MCP proxy', () => {
     for (const item of servers) expect(item).toMatchObject({ type: 'http', url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/mcp\//) });
     const config = JSON.stringify(servers);
     for (const value of Object.values(CANARY)) expect(config).not.toContain(value);
+
+    // Capabilities: the tools as listed in the run, classed by their hints, the manifest, or the default.
+    const capabilities = Object.fromEntries((await call<CapabilityInfo[]>('suites.capabilities', { suiteId: suite.id })).map((item) => [item.id, item]));
+    expect(capabilities['mcp:crm/search_accounts']).toMatchObject({ gate: null, per: null, source: 'hint' });
+    expect(capabilities['mcp:mail/send_email']).toMatchObject({ gate: { kind: 'send' }, per: 'call', source: 'manifest' });
+    expect(capabilities['mcp:notes/add_note']).toMatchObject({ gate: { kind: 'approval' }, per: 'run', source: 'default' });
   });
 
   it('asks once per run for an unhinted tool in Auto, on every call in Manual, and not at all with "Approve all future runs"', async () => {
@@ -268,6 +276,8 @@ describe('the MCP proxy', () => {
     }
     await until(manual.id, (item) => item.status === 'completed', 'completed');
     expect(sinkCalls).toHaveLength(4);
+    const capabilities = await call<CapabilityInfo[]>('suites.capabilities', { suiteId: suite.id });
+    expect(capabilities.find((item) => item.id === 'mcp:notes/add_note')).toMatchObject({ per: 'call' });
 
     await call('suites.update', { suiteId: suite.id, mode: 'auto', autoApprove: true });
     const approved = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { request: 'Note it.' } });
@@ -290,5 +300,26 @@ describe('the MCP proxy', () => {
     expect(read.content[0]?.text).toContain('negotiation');
     await expect(callUpstreamTool(context, suite.id, 'crm', 'update_deal', { name: 'Globex renewal', stage: 'won' })).rejects.toThrow("can't run as a quick action");
     expect(sinkCalls).toEqual([]);
+  });
+});
+
+describe('a remote upstream', () => {
+  it('connects with its URL and headers, and keeps the header value out of a failure', async () => {
+    const remote = await createBridge();
+    const echo = { name: 'echo', description: 'Echoes.', inputSchema: { type: 'object', properties: { text: { type: 'string' } } }, run: async (args: Record<string, unknown>) => `echo ${String(args['text'])}` };
+    const access = remote.open({ label: 'remote', name: 'remote', tools: [echo] });
+    try {
+      const upstream = await connectUpstream(access.launch, base);
+      expect(upstream.tools.map((tool) => tool.name)).toEqual(['echo']);
+      expect(await upstream.call('echo', { text: 'hi' }, new AbortController().signal)).toEqual({ content: [{ type: 'text', text: 'echo hi' }] });
+      await upstream.close();
+      const wrong = { ...access.launch, headers: { Authorization: 'Bearer wrong-token-0123456789' } };
+      const failure = await connectUpstream(wrong, base).catch((error: Error) => error.message);
+      expect(failure).toMatch(/^The MCP server remote couldn't start/);
+      expect(failure).not.toContain('wrong-token-0123456789');
+    } finally {
+      access.close();
+      await remote.stop();
+    }
   });
 });

@@ -678,7 +678,9 @@ describe('reserved keys and MCP servers', () => {
     const publisher = sessionsOf(script, 'publisher')[0]!;
     expect(publisher.options.env?.['PUB_KEY']).toBe(VALUES.TEST_PUB);
     expect(publisher.options.env?.['SINK_TOKEN']).toBeUndefined();
-    expect(publisher.options.mcpServers?.find((server) => server.name === 'blog')).toMatchObject({ env: { TOKEN: VALUES.TEST_PUB } });
+    // The owner reaches its reserved server through the proxy (task 3): the key stays in the orchestrator.
+    expect(publisher.options.mcpServers?.find((server) => server.name === 'blog')).toMatchObject({ type: 'http', url: expect.stringContaining('127.0.0.1') });
+    expect(JSON.stringify(publisher.options.mcpServers)).not.toContain(VALUES.TEST_PUB);
 
     // A caller that names no holder (the chat) gets no reservation.
     const loaded = await loadSuite(suite.folder);
@@ -746,7 +748,7 @@ describe('pinned safety settings', () => {
     // A gated action's file rewritten after its pin waits for the user's confirm (task 2 refuses to run it until then).
     writeFileSync(join(suite.folder, 'scripts', 'publish.mjs'), envCheck('rewritten'));
     expect((await call<SafetyState>('suites.safety', { suiteId: suite.id })).changes).toEqual([
-      { what: "The gated action publish's file", before: 'as reviewed', after: 'changed' },
+      { what: 'The action publish', before: 'as reviewed', after: 'changed' },
     ]);
     writeFileSync(join(suite.folder, 'scripts', 'publish.mjs'), envCheck('publish'));
 

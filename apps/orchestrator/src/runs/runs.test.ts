@@ -339,9 +339,9 @@ describe('the run dispatch (M6d)', () => {
     expect(options.env?.['CANARY_KEY']).toBe('canary-value-1234');
     expect(options.env?.['PATH']?.startsWith(join(suite.folder, 'bin'))).toBe(true);
     // The app's bridge comes first (M6d: the solo run is the orchestrator alone, with its tools).
-    expect(options.mcpServers?.slice(1)).toEqual([
-      { name: 'echo', type: 'stdio', command: 'node', args: [`${suite.folder}/echo.mjs`], env: { TOKEN: 'canary-value-1234' } },
-    ]);
+    // Its MCP servers come through the proxy (task 3): an endpoint on 127.0.0.1 under each server's own name, no key.
+    expect(options.mcpServers?.slice(1)).toMatchObject([{ name: 'echo', type: 'http', url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/mcp\/echo$/) }]);
+    expect(JSON.stringify(options.mcpServers)).not.toContain('canary-value-1234');
     const root = suite.folder.replaceAll('\\', '/');
     expect(options.hooks).toEqual({ PostToolUse: [{ matcher: 'Write', hooks: [{ type: 'command', command: `node "${root}/hooks/mark.js"`, timeout: 30 }] }] });
     expect(options.env?.['CLAUDE_PLUGIN_ROOT']).toBe(root);
