@@ -30,6 +30,7 @@ const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('
 const fromKeyboard = () => typeof document !== 'undefined' && document.documentElement.dataset['modality'] === 'keyboard';
 
 const LEAVE_MS = 150;
+const NO_RUNS: RunInfo[] = [];
 const FOLD_MS = 150;
 
 // ---- Motion: parts that move when the layout changes ----------------------------------------------
@@ -163,7 +164,7 @@ export function RunPanel({
   const active = useActiveRuns();
   const suite = useSuite().data;
   const actions = useActions().data;
-  const runs = active.data ?? [];
+  const runs = active.data ?? NO_RUNS;
   const going = runs.some(isActive);
   const now = useNow(going);
   const bundles = useOutputBundles(outputs, runs.length > 0);
@@ -192,7 +193,8 @@ export function RunPanel({
   if (open) lastRows.current = rows;
   if (bodyShown !== open) {
     setBodyShown(open);
-    setClosing(!open && !instant && !reducedMotion());
+    // It fades away (opacity only under reduced motion); a keyboard fold is at once.
+    setClosing(!open && !instant);
   }
   useEffect(() => {
     if (!closing) return;
@@ -284,7 +286,7 @@ export function RunPanel({
           <div
             data-flip="header"
             className={cn(
-              'relative z-10 flex h-10 items-center gap-2 bg-bg [transition:transform_200ms_var(--ease-out)]',
+              'relative z-10 flex h-[38px] items-center gap-2 bg-bg [transition:transform_200ms_var(--ease-out)]',
               open ? 'rounded-t-[7px] border-b border-border pr-1.5 pl-3' : 'rounded-[7px]',
             )}
           >
@@ -319,7 +321,7 @@ export function RunPanel({
               className={cn(
                 'relative z-0 max-h-[calc(50vh-42px)] transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-opacity motion-reduce:duration-120',
                 !instant && 'starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0',
-                'data-closing:pointer-events-none data-closing:absolute data-closing:inset-x-px data-closing:bottom-px data-closing:translate-y-2 data-closing:opacity-0 data-closing:duration-150 motion-reduce:data-closing:translate-y-0',
+                'data-closing:pointer-events-none data-closing:absolute data-closing:inset-x-px data-closing:bottom-px data-closing:translate-y-2 data-closing:opacity-0 data-closing:duration-150 motion-reduce:data-closing:translate-y-0 motion-reduce:data-closing:duration-120',
                 instant && 'transition-none',
               )}
             >

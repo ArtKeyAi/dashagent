@@ -1,5 +1,5 @@
 import type { InputValues, RecordRow, RunId, RunInfo, Tier } from '@dashagent/types';
-import { LoadingButton, Notice, type ButtonProps } from '@dashagent/ui';
+import { cn, LoadingButton, Notice, type ButtonProps } from '@dashagent/ui';
 import { useRef, useState, type ReactNode } from 'react';
 import { runTask, showApproval } from '../../react/actions';
 import { useNow, useRun, useSuite } from '../../react/hooks';
@@ -51,12 +51,18 @@ export function useRunInPlace(going: RunInfo | null) {
   };
 }
 
+/**
+ * Lets a loading button's label give way inside a fixed width: its spinner grid and label row may shrink, so a long
+ * stage truncates instead of spilling out of the button.
+ */
+export const FIT_LABEL = '[&>span]:min-w-0 [&>span]:grid-cols-[minmax(0,1fr)] [&>span>span]:max-w-full';
+
 /** The button's label while its run goes: the run's dot and its words, cut at the button's width. */
 export function RunInPlaceLabel({ state }: { state: NonNullable<ReturnType<typeof useRunInPlace>['state']> }) {
   return (
     <>
       <StatusMark mark={state.mark} />
-      <span className="min-w-0 truncate" title={state.text}>
+      <span className="max-w-60 min-w-0 truncate" title={state.text}>
         {state.text}
       </span>
     </>
@@ -138,7 +144,7 @@ export function StartButton({
         disabled={disabled && !going}
         aria-live="polite"
         style={inPlace.style}
-        className="max-w-full"
+        className={cn('max-w-full', FIT_LABEL)}
         onClick={() => void go()}
       >
         {inPlace.state ? (

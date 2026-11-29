@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Run panel harness</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f7;
+        --fg: #171717;
+        --muted: #6b6b6b;
+        --border: #e5e5e5;
+        --failed: #b91c1c;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b0b0b;
+          --fg: #ededed;
+          --muted: #808080;
+          --border: #232323;
+          --failed: #e5484d;
+        }
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        background: var(--bg);
+        color: var(--fg);
+        font: 13px/18px -apple-system, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 44px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--border);
+        flex-shrink: 0;
+      }
+      header strong {
+        font-weight: 500;
+      }
+      #log {
+        margin-left: auto;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #log.failed {
+        color: var(--failed);
+      }
+      select,
+      button {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        height: 28px;
+        padding: 0 8px;
+      }
+      iframe {
+        flex: 1;
+        width: 100%;
+        border: 0;
+        background: var(--bg);
+      }
+      body.bare header {
+        display: none;
+      }
+      dialog {
+        width: min(420px, calc(100vw - 32px));
+        padding: 24px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--bg);
+        color: var(--fg);
+        box-shadow: 0 16px 48px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06);
+      }
+      dialog::backdrop {
+        background: rgb(0 0 0 / 0.4);
+      }
+      dialog h2 {
+        margin: 0;
+        font-size: 16px;
+        line-height: 24px;
+        font-weight: 600;
+      }
+      dialog p {
+        margin: 4px 0 0;
+        color: var(--muted);
+      }
+      dialog menu {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin: 24px 0 0;
+        padding: 0;
+      }
+      #sheet-approve {
+        background: var(--fg);
+        color: var(--bg);
+        border-color: var(--fg);
+      }
+    </style>
+  </head>
+  <body>
+    <!-- M6d: the run panel and the run buttons against the fake host (runs-scenario.ts). `?data=demo|worst`, `?panel=zero`
+         (a bare <RunPanel />, no labels or outputs), `?page=home|posts`, `?bare=1` (no bar, for screenshots), `?story=0` (no runs
+         start by themselves). "Play story" starts two Write a post runs: one waits at the publish gate, the other finishes its
+         post; the frame then switches page. Review opens this stand-in for the app's approval sheet. -->
+    <header>
+      <strong>Run panel harness</strong>
+      <select id="data" aria-label="Data">
+        <option value="demo">Demo data</option>
+        <option value="worst">Worst case</option>
+      </select>
+      <button id="story" type="button">Play story</button>
+      <button id="switch" type="button">Switch page</button>
+      <button id="reload" type="button">Reload frame</button>
+      <span id="log"></span>
+    </header>
+    <iframe id="frame" title="Dashboard"></iframe>
+    <dialog id="sheet" aria-labelledby="sheet-title">
+      <h2 id="sheet-title"></h2>
+      <p id="sheet-detail"></p>
+      <menu>
+        <button id="sheet-reject" type="button">Reject</button>
+        <button id="sheet-approve" type="button">Approve</button>
+      </menu>
+    </dialog>
+    <script type="module" src="./runs-host.ts"></script>
+  </body>
+</html>

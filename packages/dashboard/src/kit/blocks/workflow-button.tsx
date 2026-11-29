@@ -1,5 +1,6 @@
 import type { InputValue, InputValues, RecordRow, RunInfo } from '@dashagent/types';
 import {
+  cn,
   Kbd,
   LoadingButton,
   Notice,
@@ -18,7 +19,7 @@ import { useSuite } from '../../react/hooks';
 import { PlayIcon } from '../icons';
 import { inputsFromRecord } from '../records';
 import { draftOf, FieldsForm, toValues, validate, type Draft } from './fields';
-import { RunInPlaceLabel, sameRow, useButtonRun, useRunInPlace } from './task-button';
+import { FIT_LABEL, RunInPlaceLabel, sameRow, useButtonRun, useRunInPlace } from './task-button';
 import { errorMessage, modKey } from './util';
 
 type RowProps = { collection?: undefined; record?: undefined } | { collection: string; record: RecordRow };
@@ -148,6 +149,7 @@ export function WorkflowButton({
                     title={!inPlace.state && typeof label === 'string' ? label : undefined}
                     aria-live="polite"
                     style={inPlace.style}
+                    className={cn('max-w-full', FIT_LABEL)}
                     {...instant.trigger}
                   >
                     {inPlace.state ? (

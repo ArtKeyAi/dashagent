@@ -1,5 +1,7 @@
-import type { AgentEvent, DashboardFrameEvent, EditJob, GateState, SuiteChange, RecordAuthor, RunInfo, RunStep, Schedule, StepEstimate } from '@dashagent/types';
+import type { ActionInfo, AgentEvent, DashboardFrameEvent, EditJob, GateState, SuiteChange, RecordAuthor, RunInfo, RunStep, Schedule, StepEstimate } from '@dashagent/types';
 import type { SdkMethod, SdkParams, SdkResult } from '../src/protocol';
+import { demoActions, quickResult } from './actions';
+import { bundleHandlers, bundleState, type BundleState } from './bundles';
 import { applyChange, collectionInfo, serp, viewsOn, type CollectionStore, type Stage } from './records';
 import { fileList, run, scenario, step, usage, type ScenarioName } from './scenarios';
 
@@ -13,6 +15,13 @@ export interface SheetRequest {
 
 type Handlers = { [M in SdkMethod]: (params: SdkParams<M>) => SdkResult<M> | Promise<SdkResult<M>> };
 
+/** What a harness page swaps in (M6d): the bundle folders, the declared actions, and the runs it starts with. */
+export interface FakeHostOptions {
+  bundles?: BundleState;
+  actions?: ActionInfo[];
+  runs?: RunInfo[];
+}
+
 /**
  * A fake orchestrator for the harness: answers every SDK call from the scenario's data and plays runs, tasks, chat
  * turns and parameter jobs with events, like the real one would. A run plays its workflow's scenario stages.
@@ -23,8 +32,16 @@ export function createFakeHost(
   log: (line: string) => void,
   /** The host opens its approval sheet on a gate (the renderer does it in the app). */
   showSheet: (request: SheetRequest) => void = () => {},
+  options: FakeHostOptions = {},
 ) {
   const data = scenario(name);
+  if (options.runs) data.runs = options.runs;
+  // M6d: the bundle folders (posts/{slug}) and the declared actions.
+  const bundles = options.bundles ?? bundleState(name === 'worst' ? 'worst' : name === 'empty' ? 'empty' : 'demo');
+  const files = bundleHandlers(bundles);
+  const actions = options.actions ?? demoActions;
+  /** What a run does once its pending gate is approved, when it isn't the next workflow stage (an action's gate). */
+  const resumers = new Map<string, (run: RunInfo) => void>();
   let job: EditJob | null = null;
   const timers = new Set<ReturnType<typeof setTimeout>>();
 
@@ -165,10 +182,17 @@ export function createFakeHost(
     const current = find(runId);
     const gates = current.gates.map((g) => (g.stepId === stepId ? { ...g, state: decision === 'approve' ? ('approved' as const) : ('rejected' as const), comment: comment ?? null, decidedAt: Date.now(), byDashboard } : g));
     if (decision === 'reject') {
-      const title = current.steps.find((s) => s.id === stepId)?.title ?? stepId;
+      resumers.delete(runId);
+      const title = current.gates.find((g) => g.stepId === stepId)?.spec.label ?? current.steps.find((s) => s.id === stepId)?.title ?? stepId;
       return put({ ...setStep({ ...current, gates }, stepId, { status: 'stopped' }), status: 'stopped', endedAt: Date.now(), error: `Rejected at “${title}”${comment ? `: ${comment}` : ''}` });
     }
     const approved = put({ ...current, gates, status: 'running' });
+    const resume = resumers.get(runId);
+    if (resume) {
+      resumers.delete(runId);
+      later(150, () => resume(find(runId)));
+      return approved;
+    }
     const index = stepsOf(current.workflow).findIndex((info) => info.id === stepId);
     later(150, () => {
       const startedAt = Date.now();
@@ -206,7 +230,9 @@ export function createFakeHost(
       return created;
     },
     'runs.task': ({ title, prompt, agents, maxTurns }) => {
-      const created = oneStep('task', title, agents ? `Done with ${agents.length} subagents.` : 'Added 5 topics to data/topics.json.');
+      const solo = oneStep('task', title, agents ? `Done with ${agents.length} subagents.` : 'Added 5 topics to data/topics.json.');
+      // As the orchestrator: a task run carries its task, so a button finds the run it started.
+      const created = put({ ...solo, task: { title, instruction: prompt, agents: agents ?? null, tier: null, maxTurns: maxTurns ?? null } });
       if (!agents || agents.length === 0) return created;
       // A task with subagents: the orchestrator hands each one work by message, and they answer.
       const task = { title, instruction: prompt, agents, tier: null, maxTurns: maxTurns ?? 20 };
@@ -270,20 +296,47 @@ export function createFakeHost(
           price: info.gate?.cost ?? null,
         }),
       ),
-    // M6d: filled with the real calls by tasks 1 (documents and bundles) and 2 (actions).
-    'actions.list': () => [],
-    'actions.run': () => {
-      throw new Error('not implemented (M6d task 2)');
+    // M6d: documents and bundles from the bundle folders; actions from the fake suite. A quick action answers at once; a
+    // tracked one is a run of kind `action`, and a gated one waits at `action:<name>#1` for the app's sheet.
+    'actions.list': () => actions,
+    'actions.run': ({ name, inputs, record }) => {
+      const action = actions.find((item) => item.name === name);
+      if (!action) throw new Error(`actions.run: this suite has no action "${name}".`);
+      if (action.quick) return quickResult(name, inputs);
+      const finish = (going: RunInfo) => {
+        const startedAt = Date.now();
+        put({ ...setStep(going, 'action', { status: 'running', startedAt }), status: 'running' });
+        later(1600, () => {
+          const now = Date.now();
+          put({
+            ...setStep(find(going.id), 'action', { status: 'done', endedAt: now, summary: `${action.title}: done.`, usage: usage(now - startedAt, null) }),
+            status: 'completed',
+            endedAt: now,
+            canUndo: true,
+          });
+        });
+      };
+      const created = put(
+        run({
+          number: nextNumber(),
+          kind: 'action',
+          action: { name },
+          status: action.gate ? 'waiting' : 'running',
+          startedAt: Date.now(),
+          inputs,
+          record: record ?? null,
+          startedBy: 'dashboard',
+          steps: [step({ id: 'action', title: action.title }, action.gate ? {} : { status: 'running', startedAt: Date.now() })],
+          gates: action.gate ? [{ stepId: `action:${name}#1`, spec: action.gate, state: 'pending', comment: null, decidedAt: null, byDashboard: false, estimate: null }] : [],
+        }),
+      );
+      if (action.gate) resumers.set(created.id, finish);
+      else later(150, () => finish(find(created.id)));
+      return { kind: 'run', run: created };
     },
-    'documents.get': () => {
-      throw new Error('not implemented (M6d task 1)');
-    },
-    'bundles.list': () => {
-      throw new Error('not implemented (M6d task 1)');
-    },
-    'bundles.get': () => {
-      throw new Error('not implemented (M6d task 1)');
-    },
+    'documents.get': files['documents.get'],
+    'bundles.list': files['bundles.list'],
+    'bundles.get': files['bundles.get'],
     'files.list': ({ glob }) => {
       const files = fileList(data.files);
       if (!glob) return files;
@@ -463,10 +516,10 @@ export function createFakeHost(
       await new Promise((resolve) => queueMicrotask(() => resolve(null)));
       return (handlers[method] as (params: unknown) => unknown)(params);
     },
-    /** Plays a coordinator run: the coordinator plans, then adds steps one at a time. */
+    /** Plays a free workflow's run: the orchestrator (the lead, step id `orchestrator`) plans, then adds turns one at a time. */
     coordinatorRun() {
       const created = put(run({ number: nextNumber(), turns: { used: 0, limit: 20 }, status: 'running', startedAt: Date.now(), steps: [] }));
-      const lead = (title: string) => tool(created.id, 'coordinator', title);
+      const lead = (title: string) => tool(created.id, 'orchestrator', title);
       lead('Planning the first step');
       const add = (id: string, title: string, at: number) => {
         later(at, () => {
@@ -483,10 +536,24 @@ export function createFakeHost(
       add('researcher', 'researcher: find what people search for', 1200);
       add('writer', 'writer: draft the post', 4000);
       later(7000, () => {
-        turnEnd(created.id, 'coordinator');
+        turnEnd(created.id, 'orchestrator');
         put({ ...find(created.id), status: 'completed', endedAt: Date.now() });
       });
     },
+    // M6d, for scripted harness scenarios (`runs-scenario.ts`): play runs by hand, as the orchestrator would.
+    /** Puts a run's new state and tells the frame. */
+    put,
+    find,
+    later,
+    tool,
+    turnEnd,
+    setStep,
+    nextNumber,
+    /** The bundle folders a run writes into; tell the frame with a `files` event. */
+    bundles,
+    emit,
+    /** What the run does once its pending gate is approved in the sheet. */
+    onApprove: (runId: string, resume: (run: RunInfo) => void) => resumers.set(runId, resume),
     dispose() {
       for (const timer of timers) clearTimeout(timer);
       timers.clear();

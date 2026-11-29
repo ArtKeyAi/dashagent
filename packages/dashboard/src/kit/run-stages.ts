@@ -40,10 +40,10 @@ export function readable(id: string): string {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : id;
 }
 
-/** A row's key as words: a URL without its scheme, a slug as words, anything with spaces as it is. */
+/** A row's key or an input as words: a URL without its scheme, a slug (`best-running-shoes`) as words, anything else as it is. */
 export function readableKey(key: string): string {
   if (/^https?:\/\//i.test(key)) return key.replace(/^https?:\/\//i, '').replace(/\/$/, '');
-  return /\s/.test(key) ? key : readable(key);
+  return /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/i.test(key) ? readable(key) : key;
 }
 
 /** A description as a label: its first line, without the closing period. */
@@ -132,11 +132,12 @@ export function runStages(run: RunInfo, names: RunNames = {}): RunStages {
         done.push({ key, label, mark: DONE });
         break;
       case 'running':
-        current.push({ key, label, mark: held ? IDLE('Held') : RUNNING });
+        // A held run works on nothing until the limit resets: it says until when instead.
+        current.push(held ? { key, label: runMark(run).label, mark: IDLE('Held') } : { key, label, mark: RUNNING });
         break;
       case 'waiting':
-        // A step's own gate (a solo run's) is listed with the gates below.
-        if (!run.gates.some((gate) => gate.stepId === step.id && gate.state === 'pending')) {
+        // A step's own gate (a solo run's) and its own request are listed below, in what they ask.
+        if (!run.gates.some((gate) => gate.stepId === step.id && gate.state === 'pending') && !run.requests.some((request) => request.stepId === step.id)) {
           current.push({ key, label, mark: stepNeedsYou(step, run) ? WAITING : IDLE(step.waitingFor ? `Waiting for ${step.waitingFor}` : 'Waiting') });
         }
         break;
@@ -148,7 +149,8 @@ export function runStages(run: RunInfo, names: RunNames = {}): RunStages {
         if (run.status === 'stopped') current.push({ key, label, mark: IDLE('Stopped') });
         break;
       case 'pending':
-        if (active) current.push({ key, label, mark: IDLE('Starting') });
+        // Only a run that's starting has a step not begun yet (a solo run's one step); one waiting at its gate shows the gate.
+        if (run.status === 'running' && index === 0) current.push({ key, label, mark: IDLE('Starting') });
         break;
     }
     place(actionsAt(index + 1));
@@ -165,6 +167,7 @@ export function runStages(run: RunInfo, names: RunNames = {}): RunStages {
     }
   }
 
+  if (run.status === 'completed' && done.length === 0) done.push({ key: 'run', label: 'Done', mark: DONE });
   if (current.length === 0) {
     if (held) current.push({ key: 'run', label: runMark(run).label, mark: runMark(run) });
     else if (active) current.push({ key: 'run', label: steps.length === 0 ? 'Starting' : 'Working', mark: steps.length === 0 ? IDLE('Starting') : RUNNING });
@@ -211,7 +214,8 @@ export function runSubject(run: Pick<RunInfo, 'inputs' | 'record'>, item: Pick<B
   const named = SUBJECT_INPUTS.map((id) => inputs[id]).find(shortText);
   if (named) return named.trim();
   if (run.record) return readableKey(run.record.id);
-  return Object.values(inputs).find(shortText)?.trim() ?? null;
+  const first = Object.values(inputs).find(shortText);
+  return first ? readableKey(first.trim()) : null;
 }
 
 /** "Write post · Best running shoes". */
