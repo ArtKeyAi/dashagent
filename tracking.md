@@ -24,14 +24,14 @@ A running log of progress and decisions. Newest entries at the bottom of the log
       (`6cafd67`).
     - It used 30 agent sessions, none of them Claude Code.
     - Details are in `docs/milestones/m6d/donecheck.md`.
-  - **Build I is `6cafd67`** (installer 174,556,163 bytes, sha256 `2a206562…a681`).
+  - **The follow-ups are fixed, on your word** ("fix the rest follow ups"; the missing chart is fine):
+    - a table row shows two actions, then More (`9a56a39`);
+    - a dashboard's History lists its runs, with Undo on the latest (`5c28b0e`, `8d38250`);
+    - a held action reads "Waiting for you" (`a08a472`).
+  - **The tests:** 801 pass, and type-check is clean.
+  - **Build J is `8d38250`** (installer 174,557,815 bytes, sha256 `6d45f110…0f6e`).
   - **Part B waits for your go:** the install, then removing the five old suites (blog, blog-2, sales,
-    sample-pipeline, sample-pipeline-coordinator: their app data on first start, then their folders).
-  - **Follow-ups:**
-    - five row actions crowd a 1024-pixel table;
-    - run undo isn't in History on a suite with a dashboard;
-    - a held action's stage reads "Working";
-    - Create's home had KPIs but no chart.
+    sample-pipeline, sample-pipeline-coordinator): their app data on first start, then their folders.
   - **Accepted risks:** two new ones from your answers (below).
 - **Milestone:** **M6c** (context for the agents, workflows connected inside a pipeline, and advice for a KPI home) **is done** (2026-11-28): parts A and B of its done-check pass, and CI is green on `62745d2`. Your installed Dashagent is **build F**: current `main` at `5c41d43`, with code up to import gaps' `7ff591b`. It carries M6c and every import-gaps fix (installed 11:08 on 2026-11-28). Plan and results: `docs/milestones/M6c.md` and `docs/milestones/m6c/donecheck.md`. **M7** comes after it.
 - **Your installed Dashagent is build G** (2026-11-28, on your "Yes, install now"): `main` at `a4718d7`, CI green (run 46142276088). It carries round 2 and M6b's sidebar rail (`cf9e524`, `d0c8205`).
