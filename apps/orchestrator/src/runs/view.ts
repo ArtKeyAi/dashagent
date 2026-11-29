@@ -116,15 +116,11 @@ export function createRunView({
       : null;
     // M6d: no run declares outputs per step; it lists the files it changed (task 1 adds bundles and `outputs:`).
     const declared: string[] = [];
-    // A solo run's step shows its task or workflow, an action run's its action; a subagent's turn shows the subagent,
-    // and an action called in the run (`action:<name>`) its action.
+    // A solo run's step shows its task or workflow, an action run's its action; a subagent's turn shows the subagent.
     const workflowTitle = suite?.workflows.find((workflow) => workflow.id === record.workflow)?.title ?? null;
-    const actionTitle = (name: string) => suite?.actions.find((action) => action.name === name)?.title ?? name;
-    const called = (agent: string) => /^action:(.+)$/.exec(agent)?.[1] ?? null;
     const title = (agent: string) =>
       (agent === ONE_STEP_ID.task ? (record.task?.title ?? workflowTitle) : null) ??
-      (record.kind === 'action' && agent === ONE_STEP_ID.action && record.action ? actionTitle(record.action.name) : null) ??
-      (called(agent) ? actionTitle(called(agent)!) : null) ??
+      (record.kind === 'action' && agent === ONE_STEP_ID.action && record.action ? (suite?.actions.find((action) => action.name === record.action!.name)?.title ?? record.action.name) : null) ??
       suite?.agents.find((candidate) => candidate.name === agent)?.description ??
       agent;
     const messages = history.messagesOf(record);

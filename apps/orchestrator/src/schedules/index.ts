@@ -239,7 +239,7 @@ export function createScheduleService(context: ServiceContext, now: () => number
       try {
         const target = current.target;
         if (target.kind === 'action') {
-          await runScheduledAction(current, target, skipApproval);
+          await runScheduledAction(current, target);
           return;
         }
         const run = await context.call(
@@ -280,13 +280,13 @@ export function createScheduleService(context: ServiceContext, now: () => number
   }
 
   /**
-   * An action's fire (M6d), through `callAction` like every caller's: a tracked action is a run, logged as fired with
-   * it; a quick one answers at once, fired with its summary, or failed with its error. Its gate waits for you even on a
-   * pre-approved schedule until `callAction` takes the schedule's pre-approval (`skipApproval` is that vouch).
+   * An action's fire (M6d), through `callAction` like every caller's, as the schedule: a tracked action is a run that
+   * starts now, logged as fired with it; a quick one answers at once, fired with its summary, or failed with its error.
+   * A gated action's gate still waits for you on a pre-approved schedule: the action runner takes no pre-approval yet.
    */
-  async function runScheduledAction(schedule: StoredSchedule, target: ActionScheduleTarget, skipApproval: boolean): Promise<void> {
-    void skipApproval;
-    const result = await callAction(context, { suiteId: schedule.suiteId, name: target.name, inputs: target.inputs, record: target.record, origin: 'schedule' });
+  async function runScheduledAction(schedule: StoredSchedule, target: ActionScheduleTarget): Promise<void> {
+    const caller: CallOrigin = { by: 'schedule', scheduleId: schedule.id, fromDashboard: schedule.createdBy !== 'you' };
+    const result = await callAction(context, { suiteId: schedule.suiteId, name: target.name, inputs: target.inputs, record: target.record, origin: 'schedule', caller });
     updateSchedule(dataDir, schedule, (item) => {
       if (result.kind === 'run') return withEvent({ ...item, lastRunId: result.run.id, problem: null }, event('fired', { runId: result.run.id }));
       return result.ok

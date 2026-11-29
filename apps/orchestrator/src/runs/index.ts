@@ -488,13 +488,17 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
 
   /**
    * The expected cost of a workflow's next run (M6d): the average of its last five completed runs, as one entry named
-   * after the workflow (`basis: 'none'` before its first).
+   * after the workflow (`basis: 'none'` before its first). Unnamed, the SOP's; none when the suite has no SOP.
    */
-  async function estimate({ suiteId, workflow = DEFAULT_WORKFLOW }: { suiteId: string; workflow?: string }): Promise<StepEstimate[]> {
+  async function estimate({ suiteId, workflow }: { suiteId: string; workflow?: string }): Promise<StepEstimate[]> {
     const loaded = await loadSuite(entry(suiteId).folder);
     if (!loaded.ok) throw new Error(`This suite can't run: ${problemText(loaded.problems)}`);
-    if (!loaded.suite.workflows.some((candidate) => candidate.id === workflow)) throw new Error(`This suite has no workflow "${workflow}".`);
-    return [{ stepId: workflow, estimate: view.estimateFor(suiteId, { workflow }), price: null }];
+    const id = workflow ?? DEFAULT_WORKFLOW;
+    if (!loaded.suite.workflows.some((candidate) => candidate.id === id)) {
+      if (!workflow) return [];
+      throw new Error(`This suite has no workflow "${workflow}".`);
+    }
+    return [{ stepId: id, estimate: view.estimateFor(suiteId, { workflow: id }), price: null }];
   }
 
   return {
