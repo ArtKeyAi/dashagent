@@ -4,7 +4,7 @@ import { basename, join, relative, resolve, sep } from 'node:path';
 import { keyName, mcpEntry, parseJson } from '@dashagent/importer';
 import type { ConfigAgent, McpTransport } from '@dashagent/types';
 import { parse as parseToml } from 'smol-toml';
-import { transportKeys } from './mcp-test';
+import { placeholderKeys, transportKeys } from './mcp-test';
 import { isInside } from './source-values';
 
 /**
@@ -31,7 +31,11 @@ export interface AgentServer {
   slots: string[];
   /** What each slot holds, with `${NAME}` references read from the environment. Slots without a value are left out. */
   secrets: Record<string, string>;
+  /** An HTTP server Dashagent could sign in to itself: the transport it signs in with, if the server offers sign-in. */
+  signIn: HttpTransport | null;
 }
+
+type HttpTransport = Extract<McpTransport, { type: 'http' }>;
 
 /** The file-system calls the readers make (a seam for tests). Every file read goes through `readFile`. */
 export interface AgentFs {
@@ -290,7 +294,32 @@ function toServer(found: Found, home: string, env: NodeJS.ProcessEnv): AgentServ
     const value = Object.hasOwn(literal, slot) ? resolveValue(literal[slot]!, env) : null;
     if (value !== null) secrets[slot] = value;
   }
-  return { agent: found.agent, file, name: found.name, type: transport.type, target: made.entry.target, transport, slots, secrets };
+  const agentOnly = (slot: string) => !Object.hasOwn(secrets, slot) && REFERENCES.test(literal[slot] ?? '');
+  const signIn = signInTransport(transport, agentOnly);
+  return { agent: found.agent, file, name: found.name, type: transport.type, target: made.entry.target, transport, slots, secrets, signIn };
+}
+
+/** A value that references something to read: `${…}` (`${user_config.api_key}`, `${KEY:-}` too), `{env:…}`, a whole `$NAME`. */
+const REFERENCES = /\$\{[^}]*\}|\{env:[^}]*\}|^\s*\$[A-Za-z_][A-Za-z0-9_]*\s*$/;
+
+/**
+ * The transport an HTTP server signs in with, or null when a key would remain. A server with no keys signs in as it
+ * is. Otherwise the values only its agent can fill (`agentOnly`: a reference this environment can't read, such as a
+ * Claude plugin's `${user_config.api_key}`, in a header or the URL's query) are dropped, and with them the query's other
+ * keys (`?source=claude_plugin`): the sign-in stands in for what they did. A key left in a header or the URL's path
+ * keeps the server as it is, to paste.
+ */
+function signInTransport(transport: McpTransport, agentOnly: (slot: string) => boolean): HttpTransport | null {
+  if (transport.type !== 'http') return null;
+  if (transportKeys(transport).length === 0) return transport;
+  const headers = Object.entries(transport.headers).filter(([, value]) => !('key' in value && agentOnly(value.key)));
+  const [, base = '', query = '', hash = ''] = /^([^?#]*)(\?[^#]*)?(#.*)?$/.exec(transport.url) ?? [];
+  const pairs = query.slice(1).split('&').filter(Boolean);
+  const dropped = headers.length < Object.keys(transport.headers).length || pairs.some((pair) => placeholderKeys(pair).some(agentOnly));
+  if (!dropped) return null;
+  const kept = pairs.filter((pair) => placeholderKeys(pair).length === 0);
+  const cleaned: HttpTransport = { type: 'http', url: `${base}${kept.length > 0 ? `?${kept.join('&')}` : ''}${hash}`, headers: Object.fromEntries(headers) };
+  return transportKeys(cleaned).length === 0 ? cleaned : null;
 }
 
 /**
@@ -343,6 +372,3 @@ export function meetsNeed(server: Pick<AgentServer, 'name' | 'transport'>, need:
     .filter((arg) => !arg.startsWith('-') && !arg.includes('{{key:'))
     .some((arg) => spells(words(arg.split(/[\\/]/).slice(-2).join('/')), want));
 }
-
-/** An HTTP server with no credential in its config: Dashagent can sign in to it itself, if it offers sign-in. */
-export const signInCandidate = (server: AgentServer): boolean => server.type === 'http' && server.slots.length === 0;

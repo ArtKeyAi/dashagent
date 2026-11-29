@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "tinyfish": {
+      "type": "http",
+      "url": "https://agent.tinyfish.test/mcp?source=claude_plugin",
+      "headers": {
+        "X-API-Key": "${user_config.api_key}",
+        "X-TF-Connect-Attempt-Id": "${TINYFISH_PLUGIN_CONNECT_ATTEMPT_ID:-}"
+      }
+    },
+    "keyed": {
+      "type": "http",
+      "url": "https://keyed.test/mcp",
+      "headers": { "X-API-Key": "${KEYED_API_KEY}" }
+    },
+    "local": {
+      "command": "node",
+      "args": ["server.js"],
+      "env": { "LOCAL_TOKEN": "${user_config.token}" }
+    }
+  }
+}

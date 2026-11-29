@@ -174,6 +174,11 @@ export const AgentServerMatch = z.object({
   slots: z.array(z.string()),
   /** True when it's an HTTP server with no stored credential that asks for a sign-in: Dashagent signs in itself. */
   signIn: z.boolean(),
+  /**
+   * False when importing it leaves a key empty: its config has no value Dashagent can read for a slot (one only its
+   * agent fills, such as a Claude plugin's `${user_config.api_key}`). Absent reads as true.
+   */
+  complete: z.boolean().optional(),
 });
 export type AgentServerMatch = z.infer<typeof AgentServerMatch>;
 

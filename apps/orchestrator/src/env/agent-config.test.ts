@@ -1,6 +1,7 @@
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { AgentServerMatch, ConfigAgent, McpServer, SuiteDetail, SuiteSetup, RequirementItem } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallOrigin } from '../context';
@@ -144,6 +145,11 @@ afterEach(() => {
   rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
+/** The installed TinyFish plugin becomes one whose headers only Claude Code fills (the fixture, fake values). */
+function useAgentOnlyPlugin(): void {
+  write('.claude/plugins/cache/market/tinyfish/2.0.0/.mcp.json', readFileSync(fileURLToPath(new URL('./fixtures/agent-only.mcp.json', import.meta.url)), 'utf8'));
+}
+
 /** Every file read under the fake home, home-relative with forward slashes. */
 const openedFiles = () => opened.map((path) => relative(home, path).split(sep).join('/'));
 
@@ -224,6 +230,21 @@ describe('readAgentServers', () => {
     expect(openedFiles()).toContain('.claude/plugins/cache/market/sneaky/1.0.0/.claude-plugin/plugin.json');
     expect(servers.some((server) => server.name === 'sneaky')).toBe(false);
     expectNoSignInFileOpened();
+  });
+
+  it("signs in without the values only the agent fills, and keeps a reference the environment can read", () => {
+    useAgentOnlyPlugin();
+    const servers = readAgentServers(home, 'claude', { env: { KEYED_API_KEY: 'fake-keyed-key-01' }, fs });
+    const byName = (name: string) => servers.find((server) => server.name === name);
+    // A Claude plugin's header references only Claude Code fills: dropped for sign-in, with the query's literal too.
+    expect(byName('tinyfish')).toMatchObject({
+      slots: ['TINYFISH_X_API_KEY', 'TINYFISH_X_TF_CONNECT_ATTEMPT_ID', 'TINYFISH_SOURCE'],
+      secrets: { TINYFISH_SOURCE: 'claude_plugin' },
+      signIn: { type: 'http', url: 'https://agent.tinyfish.test/mcp', headers: {} },
+    });
+    expect(byName('keyed')).toMatchObject({ slots: ['KEYED_X_API_KEY'], secrets: { KEYED_X_API_KEY: 'fake-keyed-key-01' }, signIn: null });
+    // A stdio server's unread reference stays a slot, to paste.
+    expect(byName('local')).toMatchObject({ slots: ['LOCAL_TOKEN'], secrets: {}, signIn: null });
   });
 
   it('reads one agent only when asked, and nothing in a test instance without a fake home', () => {
@@ -410,6 +431,91 @@ describe("importing from the agents' config", () => {
     } finally {
       for (const spy of spies) spy.mockRestore();
       await service.closeAll().catch(() => {});
+    }
+  });
+
+  type Wanted = Array<{ agent: ConfigAgent; name: string; need: string }>;
+  const SIGN_IN_URL = 'https://agent.tinyfish.test/mcp';
+  const tinyfishMatch = (matches: AgentServerMatch[]) => matches.find((match) => match.need === 'tinyfish');
+
+  /** A service with the suite added; `agentImport(signsIn)` gives the agent import's handlers, where `signsIn` offer sign-in. */
+  async function connectService() {
+    const source = join(base, 'source');
+    for (const [path, text] of Object.entries(SUITE)) {
+      mkdirSync(dirname(join(source, path)), { recursive: true });
+      writeFileSync(join(source, path), text);
+    }
+    const values = new Map<string, string>();
+    const keychain: Keychain = { get: async (name) => values.get(name) ?? null, set: async (name, value) => void values.set(name, value), delete: async (name) => void values.delete(name) };
+    const settings = memorySettings();
+    const dataDir = join(base, 'data');
+    const service = createService({
+      onShutdown: () => {},
+      emit: () => {},
+      dataDir,
+      suitesDir: join(base, 'suites'),
+      settings,
+      keychain,
+      launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
+      adapters: () => [],
+    });
+    const suite = (await service.call('suites.add', { path: source })) as SuiteDetail;
+    const agentImport = (signsIn: string[]) => {
+      const { handlers } = createAgentImport({
+        context: { dataDir, settings, keychain, call: service.call },
+        suites: { entry: (id) => openSuiteStore(dataDir).get(id) },
+        homeDir: home,
+        env: {},
+        fs,
+        detectSignIn: async (url) => signsIn.includes(url),
+      });
+      return {
+        agentServers: () => (handlers['env.agentServers'] as (params: { suiteId: string }) => Promise<AgentServerMatch[]>)({ suiteId: suite.id }),
+        importFromAgents: (items: Wanted) =>
+          (handlers['env.importFromAgents'] as (params: { suiteId: string; items: Wanted }) => Promise<{ setup: SuiteSetup }>)({ suiteId: suite.id, items }),
+      };
+    };
+    const fixes = async () => ((await service.call('suites.requirements', { suiteId: suite.id })) as RequirementItem[]).find((item) => item.name === 'tinyfish')?.fixes.map((fix) => fix.action);
+    return { service, settings, values, suite, agentImport, fixes };
+  }
+
+  it('adds a server whose keys only its agent fills as a sign-in, with no slots', async () => {
+    useAgentOnlyPlugin();
+    const { service, settings, values, agentImport } = await connectService();
+    try {
+      const { agentServers, importFromAgents } = agentImport([SIGN_IN_URL]);
+      expect(tinyfishMatch(await agentServers())).toMatchObject({ name: 'tinyfish', slots: [], signIn: true, complete: true });
+      await importFromAgents([{ agent: 'claude', name: 'tinyfish', need: 'tinyfish' }]);
+      expect(settings.get().mcpServers.find((server) => server.name === 'tinyfish')).toMatchObject({ auth: 'oauth', transport: { type: 'http', url: SIGN_IN_URL, headers: {} } });
+      expect(values.size).toBe(0);
+    } finally {
+      await service.closeAll();
+    }
+  });
+
+  it("re-imports an earlier import's copy with empty keys as a sign-in, under the same id and link", async () => {
+    useAgentOnlyPlugin();
+    const { service, settings, suite, agentImport, fixes } = await connectService();
+    try {
+      // What an import before the fix added: the two header slots empty, the query's literal stored.
+      await service.call('keys.set', { name: 'TINYFISH_SOURCE', value: 'claude_plugin', label: null });
+      const headers = { 'X-API-Key': { key: 'TINYFISH_X_API_KEY' }, 'X-TF-Connect-Attempt-Id': { key: 'TINYFISH_X_TF_CONNECT_ATTEMPT_ID' } };
+      const transport = { type: 'http' as const, url: `${SIGN_IN_URL}?source={{key:TINYFISH_SOURCE}}`, headers };
+      const old = (await service.call('mcp.add', { name: 'tinyfish', title: 'TinyFish', registryName: null, transport, auth: 'none' })) as McpServer;
+      await service.call('suites.setSetup', { suiteId: suite.id, mcp: { tinyfish: old.id } });
+      expect(await fixes()).toContain('pasteKey');
+
+      // With no sign-in on offer, the agent's entry can't fill those keys: Connect everything leaves it alone.
+      expect(tinyfishMatch(await agentImport([]).agentServers())).toMatchObject({ signIn: false, complete: false });
+
+      const { agentServers, importFromAgents } = agentImport([SIGN_IN_URL]);
+      expect(tinyfishMatch(await agentServers())).toMatchObject({ slots: [], signIn: true, complete: true });
+      const result = await importFromAgents([{ agent: 'claude', name: 'tinyfish', need: 'tinyfish' }]);
+      expect(settings.get().mcpServers.filter((server) => server.name === 'tinyfish')).toEqual([{ ...old, auth: 'oauth', transport: { type: 'http', url: SIGN_IN_URL, headers: {} } }]);
+      expect(result.setup.mcp?.find((need) => need.name === 'tinyfish')?.linkedTo).toBe(old.id);
+      expect(await fixes()).toEqual(['signIn', 'skip']);
+    } finally {
+      await service.closeAll();
     }
   });
 });

@@ -8,7 +8,7 @@ import { agentNames } from './describe';
 /**
  * Connect everything (Connect round 2, decision 12): one confirm that names every step, then the steps in the plan's
  * order. Each open row takes one step, its first fix that can run without the user: link from Dashagent, import from
- * the source project, import from an agent's config (only when a server was found there), Find it for me, install
+ * the source project, import from an agent's config (only when a server found there fills every key), Find it for me, install
  * dependencies, or sign in.
  */
 
@@ -26,12 +26,15 @@ export interface ConnectPlan {
   agentsError: string | null;
 }
 
+/** An agent server that meets the row and fills every key it needs: one that leaves a key empty would import again and again. */
+const meets = (match: AgentServerMatch, item: RequirementItem) => match.need === item.name && match.complete !== false;
+
 /** The step a row takes, from its fixes in the orchestrator's order; null when it needs the user. */
 export function stepFor(item: RequirementItem, fixes: RequirementFix[], matches: AgentServerMatch[] | null): { kind: StepKind; fix: RequirementFix } | null {
   for (const fix of fixes) {
     if (fix.action === 'useShared') return { kind: 'shared', fix };
     if (fix.action === 'importSource') return { kind: 'source', fix };
-    if (fix.action === 'importAgent' && (matches === null || matches.some((match) => match.need === item.name))) return { kind: 'agents', fix };
+    if (fix.action === 'importAgent' && (matches === null || matches.some((match) => meets(match, item)))) return { kind: 'agents', fix };
     if (fix.action === 'find' && item.kind === 'mcp') return { kind: 'find', fix };
     if (fix.action === 'signIn' && fix.target) return { kind: 'signIn', fix };
     if (fix.action === 'install' && item.kind === 'deps') return { kind: 'deps', fix };
@@ -41,7 +44,7 @@ export function stepFor(item: RequirementItem, fixes: RequirementFix[], matches:
 
 /**
  * The plan, made once at the confirm from the rows as they are and the agent servers just read. A row whose agent
- * server wasn't found falls through to its next fix.
+ * server wasn't found, or can't fill its keys, falls through to its next fix.
  */
 export function planConnect(
   items: RequirementItem[],
@@ -56,7 +59,7 @@ export function planConnect(
     if (!step) continue;
     if (step.kind === 'shared') plan.shared.push(item);
     else if (step.kind === 'source') plan.source.push(item);
-    else if (step.kind === 'agents') plan.agents.push({ item, match: matches.find((match) => match.need === item.name)! });
+    else if (step.kind === 'agents') plan.agents.push({ item, match: matches.find((match) => meets(match, item))! });
     else if (step.kind === 'find') plan.finds.push(item);
     else if (step.kind === 'deps') plan.deps.push(item);
     else plan.signIns.push({ item, serverId: step.fix.target! });

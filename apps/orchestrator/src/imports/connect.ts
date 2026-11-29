@@ -7,7 +7,7 @@ import { copySource, listFiles, projectMcpEntries, projectMcpValues, regenerateN
 import { loadSuite } from '@dashagent/suite';
 import type { AgentServerMatch, ConfigAgent, McpServer, McpTransport, SuiteDeclares, SuiteSetup } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
-import { meetsNeed, readAgentServers, signInCandidate, type AgentFs, type AgentServer } from '../env/agent-config';
+import { meetsNeed, readAgentServers, type AgentFs, type AgentServer } from '../env/agent-config';
 import { offersSignIn } from '../env/mcp';
 import { renameKeys, transportKeys, transportPlaceholders } from '../env/mcp-test';
 import {
@@ -27,7 +27,7 @@ import type { SuiteInternals } from '../suites';
 import { findPackages } from '../suites/deps';
 import { noteAppWrite } from '../suites/edit/app-writes';
 import { requirementIds } from '../suites/requirements';
-import { boundKey, linkedServer, linkSetup, readSetup, saveSetup } from '../suites/setup';
+import { boundKey, linkedServer, linkSetup, readSetup, saveSetup, type SetupFile } from '../suites/setup';
 import { removeTree } from '../remove-tree';
 
 /**
@@ -465,16 +465,33 @@ export interface AgentImportOptions {
   fs?: AgentFs;
 }
 
+const hostOf = (url: string) => /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(url)?.[1]?.toLowerCase() ?? '';
+
+/** True when a shared server is the one an import added from this agent server: its name and its URL's host. */
+function sameServer(shared: McpServer, server: AgentServer, need: string): boolean {
+  if (shared.transport.type !== 'http' || server.transport.type !== 'http') return false;
+  return (shared.name === need || shared.name === server.name) && hostOf(shared.transport.url) === hostOf(server.transport.url);
+}
+
 /**
  * "Look in Claude Code" (and Codex, OpenCode, Antigravity): the servers in the agents' own MCP config that meet a
  * suite's unmet needs, names only (`env.agentServers`), and adding the chosen ones to Dashagent with their values
  * straight to the keychain (`env.importFromAgents`). Both read the config on this call only, and both refuse a
- * dashboard. An HTTP server with no credential that offers sign-in is added with Dashagent's own sign-in instead.
+ * dashboard. An HTTP server that offers sign-in, with no credential Dashagent can read (none, or only ones its agent
+ * fills), is added with Dashagent's own sign-in instead.
  */
 export function createAgentImport({ context, suites, homeDir, env = process.env, detectSignIn, fs }: AgentImportOptions) {
   const servers = () => context.settings.get().mcpServers;
   const keyStored = (name: string) => isStored(context, name);
   const read = (agent?: ConfigAgent): AgentServer[] => (homeDir ? readAgentServers(homeDir, agent, { env, ...(fs ? { fs } : {}) }) : []);
+  /** Whether a URL offers sign-in, asked once per URL for the call that makes it. */
+  const prober = () => {
+    const probes = new Map<string, Promise<boolean>>();
+    return (url: string): Promise<boolean> => {
+      if (!probes.has(url)) probes.set(url, offersSignIn(url, detectSignIn));
+      return probes.get(url)!;
+    };
+  };
 
   /** The needs not met yet: not bundled, and not linked to a server whose keys are all stored (sign-in aside). */
   async function unmetNeeds(declares: SuiteDeclares, suiteId: string): Promise<string[]> {
@@ -492,30 +509,30 @@ export function createAgentImport({ context, suites, homeDir, env = process.env,
   async function agentServers({ suiteId, agent }: { suiteId: string; agent?: ConfigAgent }, origin?: CallOrigin): Promise<AgentServerMatch[]> {
     if (fromDashboard(origin)) throw new Error("Only you can look in your agents' MCP config, from the app or in your own words in the chat.");
     const item = suites.entry(suiteId);
-    const needs = await unmetNeeds(await declaresOf(item.folder), item.id);
+    const declares = await declaresOf(item.folder);
+    const needs = await unmetNeeds(declares, item.id);
     if (needs.length === 0) return [];
+    const setup = readSetup(context.dataDir, item.id);
     const found = read(agent);
-    const probes = new Map<string, Promise<boolean>>();
-    const signIn = (server: AgentServer) => {
-      if (!signInCandidate(server) || server.transport.type !== 'http') return Promise.resolve(false);
-      const { url } = server.transport;
-      if (!probes.has(url)) probes.set(url, offersSignIn(url, detectSignIn));
-      return probes.get(url)!;
-    };
+    const probe = prober();
     return Promise.all(
       needs.flatMap((need) =>
         found
           .filter((server) => meetsNeed(server, need))
-          .map(async (server) => ({
-            agent: server.agent,
-            file: server.file,
-            name: server.name,
-            need,
-            type: server.type,
-            target: server.target,
-            slots: server.slots,
-            signIn: await signIn(server),
-          })),
+          .map(async (server) => {
+            const { via, complete } = await planImport(server, need, setup, declares, probe);
+            return {
+              agent: server.agent,
+              file: server.file,
+              name: server.name,
+              need,
+              type: server.type,
+              target: server.target,
+              slots: via ? [] : server.slots,
+              signIn: via !== null,
+              complete,
+            };
+          }),
       ),
     );
   }
@@ -526,6 +543,39 @@ export function createAgentImport({ context, suites, homeDir, env = process.env,
     const bound = Object.hasOwn(values, variable) ? values[variable] : undefined;
     const byVariable = bound && 'key' in bound && !bound.template ? server.secrets[bound.key] : undefined;
     return byVariable ?? server.secrets[slot] ?? null;
+  }
+
+  /**
+   * How importing an agent server meets a need. `existing` is the shared server it fills: the need's linked one, else
+   * one of its name. `via` is the transport it signs in with, when it offers sign-in: as a new server, or in place of
+   * the transport of the shared server an earlier import added from it (same name and host, keys still empty), so its
+   * links stay. `complete` is false when a key would stay empty.
+   */
+  async function planImport(
+    server: AgentServer,
+    need: string,
+    setup: SetupFile,
+    declares: SuiteDeclares,
+    probe: (url: string) => Promise<boolean>,
+    links: Record<string, string> = {},
+  ): Promise<{ existing: McpServer | undefined; via: AgentServer['signIn']; complete: boolean }> {
+    const linkedId = links[need] ?? linkedServer(setup, need);
+    const existing = servers().find((candidate) => candidate.id === linkedId) ?? servers().find((candidate) => candidate.name === need);
+    const via = server.signIn && (await probe(server.signIn.url)) ? server.signIn : null;
+    if (existing) {
+      const empty: Array<{ slot: string; variable: string }> = [];
+      for (const each of slotsOf(existing.transport)) if (!(await keyStored(each.slot))) empty.push(each);
+      if (via && empty.length > 0 && sameServer(existing, server, need)) return { existing, via, complete: true };
+      return { existing, via: null, complete: empty.every(({ slot, variable }) => valueFor(server, slot, variable) !== null) };
+    }
+    if (via) return { existing, via, complete: true };
+    for (const { slot } of slotsOf(server.transport)) {
+      if (Object.hasOwn(server.secrets, slot)) continue;
+      const declared = boundKey(setup, slot);
+      if (declares.keys.some((key) => key.name === slot) && declared && (await keyStored(declared))) continue;
+      return { existing, via, complete: false };
+    }
+    return { existing, via, complete: true };
   }
 
   async function importFromAgents(
@@ -543,6 +593,7 @@ export function createAgentImport({ context, suites, homeDir, env = process.env,
     const mcpLinks: Record<string, string> = {};
     /** The stored key each slot of the servers linked here reads, by slot and by variable name. */
     const slotKeys = new Map<string, string>();
+    const probe = prober();
 
     for (const wanted of items) {
       const need = (declares.requirements.mcp ?? []).find((candidate) => candidate.name === wanted.need);
@@ -553,10 +604,16 @@ export function createAgentImport({ context, suites, homeDir, env = process.env,
       }
       if (declares.mcpServers.some((bundled) => bundled.name === need.name)) continue;
       const label = `Imported from ${AGENT_NAMES[server.agent]}`;
-      const linkedId = mcpLinks[need.name] ?? linkedServer(setup, need.name);
-      const existing = servers().find((candidate) => candidate.id === linkedId) ?? servers().find((candidate) => candidate.name === need.name);
+      const { existing, via } = await planImport(server, need.name, setup, declares, probe, mcpLinks);
       let shared: McpServer;
-      if (existing) {
+      if (existing && via) {
+        // An earlier import's copy, whose keys only its agent could fill: it signs in now, under the same id and links.
+        const repaired: McpServer = { ...existing, transport: via, auth: 'oauth' };
+        await context.settings.update((current) => ({ ...current, mcpServers: current.mcpServers.map((each) => (each.id === repaired.id ? repaired : each)) }));
+        shared = repaired;
+      } else if (via) {
+        shared = await context.call('mcp.add', { name: need.name, title: need.title ?? null, registryName: null, transport: via, auth: 'oauth' });
+      } else if (existing) {
         // Fill the key slots it still lacks from the agent's entry.
         shared = existing;
         for (const { slot, variable } of slotsOf(existing.transport)) {
@@ -591,8 +648,7 @@ export function createAgentImport({ context, suites, homeDir, env = process.env,
         }
         const transport = renameKeys(server.transport, renames);
         // `auth` is always given for an HTTP server, so `mcp.add` never probes a URL that carries credentials.
-        const signIn = transport.type === 'http' && signInCandidate(server) && (await offersSignIn(transport.url, detectSignIn));
-        const auth = transport.type === 'http' ? { auth: signIn ? ('oauth' as const) : ('none' as const) } : {};
+        const auth = transport.type === 'http' ? { auth: 'none' as const } : {};
         shared = await context.call('mcp.add', { name: need.name, title: need.title ?? null, registryName: null, transport, ...auth });
       }
       mcpLinks[need.name] = shared.id;
