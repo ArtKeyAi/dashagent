@@ -39,6 +39,7 @@ import { SchedulesSheet } from '@/schedules/suite-schedules';
 import { PendingReviews } from '@/suites/review-card';
 import { ApprovalsSheet, pendingGates, type ApprovalFocus } from './approvals-sheet';
 import { ChangesView } from './changes-view';
+import { RunsSection } from './runs-section';
 import { choiceParams, CreateOptions, useAgents, type CreateChoice } from './create-suite';
 import { DashboardFrame, type FrameError, type FrameHost } from './dashboard-frame';
 import { fixRequest, problemPlace, runtimeFixRequest } from './describe';
@@ -97,7 +98,7 @@ export function DashboardPage({
   const [frameError, setFrameError] = useState<(FrameError & { count: number }) | null>(null);
   const [focus, setFocus] = useState<ApprovalFocus | null>(null);
   const editRef = useRef<HTMLInputElement>(null);
-  const { runs, put } = useRuns(suite.id);
+  const { runs, error: runsError, retry: retryRuns, put } = useRuns(suite.id);
   const safety = useSafety(suite.id);
   const learning = useLearning(suite.id);
   const pending = pendingGates(runs);
@@ -314,7 +315,11 @@ export function DashboardPage({
           {panel === 'history' && (
             <div className="min-h-0 flex-1 overflow-y-auto">
               <PendingReviews suiteId={suite.id} className="border-b border-border px-4 pt-4 pb-5" />
-              <ChangesView suiteId={suite.id} version={historyVersion} now={Date.now()} />
+              <RunsSection suiteId={suite.id} runs={runs} error={runsError} onRetry={retryRuns} workflows={suite.workflows ?? null} now={Date.now()} onRun={put} />
+              <section aria-label="Changes">
+                <h3 className="px-4 pt-4 text-label text-fg">Changes</h3>
+                <ChangesView suiteId={suite.id} version={historyVersion} now={Date.now()} />
+              </section>
             </div>
           )}
           {panel === 'settings' && (

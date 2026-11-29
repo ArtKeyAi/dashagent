@@ -331,8 +331,8 @@ export function suitesDemo(context: DemoContext): Record<string, Handler> {
       run.outputs = outputsOf(entry, run, entry.runs.length === 1);
       run.usage = total(run.steps);
       for (const other of entry.runs) other.canUndo = false;
-      // D12: a run that overlapped another can't be undone.
-      run.canUndo = !run.overlapped;
+      // D12, as the orchestrator does it: a run that overlapped another can still be undone, but only its records.
+      run.canUndo = true;
       entry.detail.lastRunAt = run.startedAt;
       idle(run);
       emitRun(run);
@@ -424,13 +424,13 @@ export function suitesDemo(context: DemoContext): Record<string, Handler> {
     run.endedAt = Date.now();
     run.usage = total(run.steps);
     for (const other of entry.runs) other.canUndo = false;
-    run.canUndo = !run.overlapped;
+    run.canUndo = true;
     idle(run);
     emitRun(run);
     emitSuites(true);
   }
 
-  /** D12: runs of one suite may overlap. A new run beside an active one marks both, and neither can be undone. */
+  /** D12: runs of one suite may overlap. A new run beside an active one marks both; an undo of either reverts only its records. */
   const startRun = (entry: Entry, run: RunInfo) => {
     for (const other of entry.runs) {
       if (other.status !== 'running' && other.status !== 'waiting') continue;
@@ -686,11 +686,12 @@ export function suitesDemo(context: DemoContext): Record<string, Handler> {
       await sleep(900);
       const entry = entryOf(suiteId);
       const run = entry.runs[0];
-      if (run?.overlapped) throw new Error(`Run ${run.number} ran alongside another run, so its file changes can't be undone on their own.`);
       if (!run?.canUndo) throw new Error('There is no run to undo. Only the last run can be undone, once it has finished.');
       run.status = 'undone';
       run.canUndo = false;
-      run.outputs = run.outputs.map((file) => (file.change === 'added' ? { ...file, exists: false } : file));
+      // D12, as the orchestrator does it: an overlapped run's file changes can't be told apart, so only its records go.
+      if (run.overlapped) run.error = `Run ${run.number} ran alongside another run, so its file changes can't be told apart and stay as they are. Its record changes were undone.`;
+      else run.outputs = run.outputs.map((file) => (file.change === 'added' ? { ...file, exists: false } : file));
       emitRun(run);
       return structuredClone(run);
     },
@@ -1297,7 +1298,7 @@ function withGateEstimates(entry: Entry): Entry {
     }
   }
   const latest = entry.runs[0];
-  if (latest?.status === 'completed' && !latest.overlapped) latest.canUndo = true;
+  if (latest?.status === 'completed') latest.canUndo = true;
   entry.detail.lastRunAt = latest?.startedAt ?? null;
   return entry;
 }
@@ -1892,6 +1893,31 @@ function worstEntries(now: number): Entry[] {
   );
 
   const oneLetter = entry(suite('wrst0003', 'J', 'j'), { plan: [turn('only', 'J', { tier: 'fast' })], summaries: { only: 'J' }, code: 'wone' });
+  // J's dashboard History lists its runs at their worst: the latest overlapped another, so its undo reverts only its
+  // records; long and unbreakable titles, a failed run, an undone one, and more runs than the panel lists.
+  const jTask = (number: number, at: number, title: string, startedBy: StartedBy, overlapped = false) =>
+    taskRun(oneLetter, number, at, {
+      title,
+      instruction: title,
+      agents: null,
+      maxTurns: 20,
+      turns: [{ agent: 'orchestrator', summary: 'J' }],
+      messages: [],
+      startedBy,
+      ending: { kind: 'completed' },
+      overlapped,
+    });
+  const jAction = actionRun(oneLetter, 13, now - 9 * minute, 'publish-quarterly-investor-update-to-every-shareholder-in-41-markets', {}, 'J');
+  jAction.overlapped = true;
+  oneLetter.runs = [
+    jTask(14, now - 6 * minute, 'Reconcile every figure from the fourteen finance exports against the board pack, then list each difference', 'dashboard', true),
+    jAction,
+    pastRun(oneLetter, 12, now - 3 * hour, { kind: 'failed', at: 0, error: longError }, { patch: { startedBy: 'schedule' } }),
+    pastRun(oneLetter, 11, now - 1 * day, { kind: 'completed' }, { undone: true, patch: { startedBy: 'chat' } }),
+    jTask(10, now - 2 * day, 'J', 'host'),
+    pastRun(oneLetter, 9, now - 3 * day, { kind: 'stopped', at: 0 }),
+    ...Array.from({ length: 8 }, (_, i) => pastRun(oneLetter, 8 - i, now - (4 + i) * day, { kind: 'completed' }, { patch: { startedBy: i % 2 ? 'schedule' : 'dashboard' } })),
+  ];
 
   const japanese = entry(
     suite('wrst0004', '四半期レポートの自動作成と配信', 'shihanki', {
