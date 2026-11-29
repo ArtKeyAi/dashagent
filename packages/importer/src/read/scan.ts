@@ -11,7 +11,7 @@ import { addMcpFile, addMcpServer, addOpencodeMcp } from './mcp';
  */
 
 export const CODE_EXT = /\.(py|js|mjs|cjs|ts|mts|cts|sh|bash|zsh|ps1|psm1|bat|cmd|rb|pl|lua|php)$/i;
-const SCRIPT_DIRS = /^(scripts|hooks|\.claude\/hooks|tools)\/|(^|\/)skills\/[^/]+\/scripts\//;
+const SCRIPT_DIRS = /^(scripts|helpers|hooks|\.claude\/hooks|tools)\/|(^|\/)skills\/[^/]+\/scripts\//;
 const MARKDOWN_WITH_CODE = /(^|\/)(commands?|skills|agents?)\/.+\.md$|(^|\/)SKILL\.md$/i;
 
 export async function scanCode(bag: Bag): Promise<void> {

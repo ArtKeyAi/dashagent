@@ -107,7 +107,7 @@ export const addByHand = (need: ReviewMcpNeed) => need.sourceEntry !== null && (
  * The things a reviewer must see before accepting, worst first. Each points at the section that lists them. `included`
  * (outside files still switched on) and `leftOut` (bundled servers switched off) follow the page's switches.
  */
-export function risksOf(review: ImportReview, choices: { included?: Set<string>; leftOut?: Set<string> } = {}): Risk[] {
+export function risksOf(review: ImportReview, choices: { included?: Set<string>; leftOut?: Set<string>; made?: Set<string> } = {}): Risk[] {
   const risks: Risk[] = [];
   const leftOut = choices.leftOut ?? new Set<string>();
   const kept = review.scripts.filter((s) => s.kept);
@@ -124,6 +124,8 @@ export function risksOf(review: ImportReview, choices: { included?: Set<string>;
     risks.push({ section: 'mcp', text: `${plural(local.length, 'MCP server runs', 'MCP servers run')} a program on this computer` });
   }
   if (programs.length > 0) risks.push({ section: 'scripts', text: `${plural(programs.length, 'script or program', 'scripts and programs')} that agents can run` });
+  const noAction = kept.filter((s) => s.newAction && !choices.made?.has(s.path)).length;
+  if (noAction > 0) risks.push({ section: 'scripts', text: `${plural(noAction, 'script', 'scripts')} without an action` });
   const outside = (review.outside ?? []).filter((file) => choices.included?.has(file.to) ?? true);
   if (outside.length > 0) {
     const notes = outside.filter((file) => file.note).length;

@@ -37,13 +37,13 @@ Your job: read the source and submit a better draft. You can't run anything, and
 - Tiers: fast for simple, mechanical work; standard by default; strong only for hard reasoning. minTier is the lowest tier you expect to work.
 - requirements: programs it needs (node, python, git…), gpu (none, helps, required) and a short note.
 - requirements.mcp: every MCP server the agents use, with what it's for (why), the tools they call and whether they can do without it (required: false). Include servers the text names only in prose, such as "search with TinyFish (search)". Servers code saw are listed below; keep them.
-- actions, bundles, outputs: code proposed them (see the baseline) from the helper scripts the texts run and the folders and files they write. Keep them; fix a gate or an arg, or drop one that's wrong. Leave a field out to keep code's.
+- actions, bundles, outputs: code proposed them (see the baseline) from the scripts the texts run and the folders and files they write. Keep them; fix a gate or an arg, or drop one that's wrong. Add an action for a script code found (in the scripts above or source_list) that the texts run in a way code missed, such as through a wrapper, a package.json script or in prose; never for a file that isn't there. To change actions, give the whole map (code's that stay, plus yours); leave the field out to keep code's as they are.
 - requirements.files: files an agent reads that must exist before a run (prompts, templates, context documents, scripts it runs), as paths in the suite folder. Never files an agent writes.
 - rules: AGENTS.md, the SOP and the rules for every agent (keep the baseline's rules text: its paths are already the new ones).
 - notes: what the user should know (anything you couldn't map, assumptions you made).
 
 ## Rules
-- Never invent scripts, hooks, MCP servers or commands: code found every one, and the review lists them. Mention the ones that matter in notes.
+- Never invent scripts, hooks, MCP servers or commands: code found every one, and the review lists them. Mention the ones that matter in notes. An action for a script code found isn't an invention.
 - Everything code found (hooks, bin/, scripts, MCP servers) is kept in the suite and can run when its agents run; hooks run without asking.
 - Files move when imported: "Paths that move" and "From outside the folder" list old → new. Write every instruction with the new paths; import_submit refuses an old one.
 - Agents run from the suite folder; code rewrites "the repo root" and "the folder above" to say so. Pass scripts paths from the suite folder (for example node helpers/check.mjs posts/x/draft.md). Code rewrites a run of an action's script to "the <name> action": agents run actions only through their tools, which carry the suite's keys and gates.

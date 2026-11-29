@@ -153,6 +153,61 @@ describe('the importer on a blog-shaped project', async () => {
   });
 });
 
+describe('the importer on a project whose scripts run through uv, python -m, npm run, cd or by path', async () => {
+  const project = await importProject(
+    {
+      'AGENTS.md': [
+        '# Research',
+        '',
+        'Fetch the sources with `uv run scripts/fetch.py <topic>`, then summarize them: `python -m tools.summarize <topic>`.',
+        'Build the report with `npm run report -- <topic>`.',
+        '',
+        '```bash',
+        'cd helpers && node publish.mjs <topic>',
+        '```',
+        '',
+        'Run `scripts/clean.sh` when done. The notes in `scripts/notes.py` are for people.',
+      ].join('\n'),
+      '.claude/agents/writer.md': agent('writer', 'Write the report from the summary.'),
+      'package.json': JSON.stringify({ name: 'research', scripts: { report: 'node scripts/report.mjs' } }),
+      'scripts/fetch.py': 'print("fetched")\n',
+      'tools/summarize.py': 'print("summarized")\n',
+      'scripts/report.mjs': 'console.log("report");\n',
+      'helpers/publish.mjs': 'console.log("published");\n',
+      'scripts/clean.sh': 'echo cleaned\n',
+      'scripts/notes.py': 'print("notes")\n',
+      'scripts/backfill.py': 'print("backfilled")\n',
+      'scripts/__init__.py': '',
+    },
+    'research',
+  );
+
+  it('makes each run into an action, whatever runs the script', () => {
+    const { actions } = project.manifest;
+    expect(actions['fetch']).toMatchObject({ run: 'scripts/fetch.py', args: ['{{inputs.topic}}'] });
+    expect(actions['summarize']).toMatchObject({ run: 'tools/summarize.py', args: ['{{inputs.topic}}'] });
+    expect(actions['report']).toMatchObject({ run: 'scripts/report.mjs', args: ['{{inputs.topic}}'] });
+    expect(actions['publish']).toMatchObject({ run: 'helpers/publish.mjs', args: ['{{inputs.topic}}'], gate: { kind: 'publish' } });
+    expect(actions['clean']).toMatchObject({ run: 'scripts/clean.sh', gate: { kind: 'delete' } });
+    // Only named in passing, so no action from the texts.
+    expect(Object.keys(actions).sort()).toEqual(['clean', 'fetch', 'publish', 'report', 'summarize']);
+  });
+
+  it('offers each kept script no action runs as one in the review, and says which action runs the others', () => {
+    const scripts = new Map(project.result.review.scripts.map((script) => [script.path, script]));
+    expect(scripts.get('scripts/fetch.py')).toMatchObject({ action: 'fetch' });
+    expect(scripts.get('scripts/backfill.py')?.newAction).toEqual({ name: 'backfill', title: 'Backfill', quick: false, gate: null });
+    expect(scripts.get('scripts/notes.py')?.newAction).toMatchObject({ name: 'notes' });
+    expect(scripts.get('scripts/__init__.py')?.newAction ?? null).toBeNull();
+  });
+
+  it("keeps code's actions when the draft gives an empty map", () => {
+    const check = checkDraft({ ...structuredClone(project.summary.baseline), actions: {} }, project.summary);
+    expect(Object.keys(check.draft.actions ?? {})).toContain('fetch');
+    expect(check.warnings.join('\n')).toContain('The draft gave no actions');
+  });
+});
+
 describe('the importer on a sales-shaped project (skills only)', async () => {
   const sales = await importProject(
     {

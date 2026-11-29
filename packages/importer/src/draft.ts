@@ -176,10 +176,13 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
     draft.domains = [...(draft.domains ?? []), ...missingDomains.map((domain) => ({ host: domain.host, ...(domain.why ? { why: domain.why } : {}) }))];
   }
   const missingNeeds = addMcpUses(draft, summary, problems);
-  // M6d: code's bundles, outputs and actions, unless the draft gives its own (an empty one drops them). What code fills
+  // M6d: code's bundles, outputs and actions, unless the draft gives its own (empty bundles drop code's). What code fills
   // in is made to fit the draft (a part by a renamed agent loses its `by`); only the draft's own fields get problems.
   const proposed = summary.proposed;
-  const own = { actions: draft.actions !== undefined, bundles: draft.bundles !== undefined };
+  // An empty actions map while code proposed some is read as keeping code's: dropping every one is almost always a slip.
+  const emptied = draft.actions !== undefined && Object.keys(draft.actions).length === 0 && Object.keys(proposed?.actions ?? {}).length > 0;
+  if (emptied) warnings.push("The draft gave no actions; the ones code found from the scripts the texts run are kept.");
+  const own = { actions: draft.actions !== undefined && !emptied, bundles: draft.bundles !== undefined };
   if (!own.actions && proposed && Object.keys(proposed.actions).length > 0) draft.actions = structuredClone(proposed.actions);
   if (!own.bundles && proposed && Object.keys(proposed.bundles).length > 0) draft.bundles = fitBundles(structuredClone(proposed.bundles), draft);
   if (draft.outputs === undefined && proposed && proposed.outputs.length > 0) draft.outputs = [...proposed.outputs];

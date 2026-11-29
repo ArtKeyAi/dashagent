@@ -291,6 +291,8 @@ export const orchestratorApi = {
       include: z.array(z.string()).optional(),
       /** Bundled MCP servers to leave out, by name. */
       leaveOut: z.array(z.string()).optional(),
+      /** M6d: scripts to make into actions, by their suite path (a review script with `newAction`). */
+      makeActions: z.array(z.string()).optional(),
     }),
     result: SuiteDetail,
   },

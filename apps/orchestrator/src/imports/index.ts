@@ -31,7 +31,7 @@ import {
   type SuiteDetail,
   type Tier,
 } from '@dashagent/types';
-import { loadSuite } from '@dashagent/suite';
+import { actionInfo, loadSuite, parseManifest, setTopLevelBlock } from '@dashagent/suite';
 import { z } from 'zod';
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
@@ -492,7 +492,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     return { path, text: text.slice(0, FILE_LIMIT), truncated: text.length > FILE_LIMIT };
   }
 
-  async function accept(params: { importId: string; mode: PermissionMode; name?: string; include?: string[]; leaveOut?: string[] }): Promise<SuiteDetail> {
+  async function accept(params: { importId: string; mode: PermissionMode; name?: string; include?: string[]; leaveOut?: string[]; makeActions?: string[] }): Promise<SuiteDetail> {
     const job = jobOf(params.importId);
     if (job.info.status !== 'ready' || !job.info.review) throw new Error('Only a ready import can be accepted.');
     if (job.accepting) throw new Error('This import is already being accepted.');
@@ -522,7 +522,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
    * `requirements.files`). Bundled servers left out: dropped from `.mcp.json`, and each agent's files made again. Both
    * happen in a copy that replaces the stage only when it loads, so a failed accept can be tried again.
    */
-  async function prepareStage(job: Job, params: { include?: string[]; leaveOut?: string[] }): Promise<Prepared> {
+  async function prepareStage(job: Job, params: { include?: string[]; leaveOut?: string[]; makeActions?: string[] }): Promise<Prepared> {
     const dirs = folders(job.info.id);
     const shown = job.info.review!;
     const built = readBuilt(job);
@@ -531,7 +531,8 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     const include = wanted === undefined ? undefined : offered.filter((file) => wanted.includes(file.to) || wanted.includes(file.from)).map((file) => file.to);
     const switchedOff = include !== undefined && include.length < offered.length;
     const leaveOut = [...new Set(params.leaveOut ?? [])].filter((name) => shown.mcpServers.some((server) => server.name === name));
-    if (!switchedOff && leaveOut.length === 0) return { review: shown, generated: generatedOf(shown), draft: built?.draft ?? null };
+    const making = shown.scripts.filter((script) => script.newAction && (params.makeActions ?? []).includes(script.path));
+    if (!switchedOff && leaveOut.length === 0 && making.length === 0) return { review: shown, generated: generatedOf(shown), draft: built?.draft ?? null };
 
     let review = shown;
     let draft = built?.draft ?? null;
@@ -571,6 +572,22 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
         mcpServers: review.mcpServers.filter((server) => !leaveOut.includes(server.name)),
         mcpNeeds: review.mcpNeeds?.map((need) => (need.metBy === 'bundled' && leaveOut.includes(need.name) ? { ...need, metBy: 'none' as const } : need)),
       };
+    }
+    if (making.length > 0) {
+      let added: Record<string, unknown>;
+      try {
+        added = await addActions(dirs.rebuild, making);
+      } catch (error) {
+        removeTree(dirs.rebuild);
+        throw error;
+      }
+      const loaded = await loadSuite(dirs.rebuild);
+      if (loaded.ok) review = { ...review, actions: loaded.suite.actions.map(actionInfo) };
+      review = {
+        ...review,
+        scripts: review.scripts.map((script) => (making.some((item) => item.path === script.path) && script.newAction ? { ...script, action: script.newAction.name, newAction: null } : script)),
+      };
+      if (draft) draft = { ...draft, actions: { ...(draft.actions ?? {}), ...(added as NonNullable<Draft['actions']>) } };
     }
     removeTree(dirs.stage);
     renameSync(dirs.rebuild, dirs.stage);
@@ -852,6 +869,34 @@ function renamedNotes(previous: Draft, review: ImportReview): string[] {
     if (!agents.has(agent.name)) notes.push(`The agent "${agent.name}" from the last import isn't in this one: it was renamed or removed.`);
   }
   return notes;
+}
+
+/**
+ * Adds an action for each script the user chose in the review ("Make an action"), named and gated as the review showed
+ * it, and checks the suite still loads. Returns what it added, for the draft.
+ */
+async function addActions(folder: string, scripts: ImportReview['scripts']): Promise<Record<string, unknown>> {
+  const file = join(folder, 'suite.yaml');
+  const text = readFileSync(file, 'utf8');
+  const parsed = parseManifest(text);
+  if (!parsed.ok) throw new Error(`suite.yaml doesn't load: ${parsed.problems.map((problem) => problem.message).join(' ')}`);
+  const current: Record<string, unknown> = { ...(parsed.manifest.actions ?? {}) };
+  const added: Record<string, unknown> = {};
+  for (const script of scripts) {
+    const made = script.newAction;
+    if (!made || made.name in current || made.name in added) continue;
+    added[made.name] = {
+      title: made.title,
+      run: script.path,
+      ...(made.quick ? { quick: true } : made.gate ? { gate: { kind: made.gate, label: made.title } } : {}),
+    };
+  }
+  writeFileSync(file, setTopLevelBlock(text, 'actions', { ...current, ...added }));
+  const loaded = await loadSuite(folder);
+  if (!loaded.ok) {
+    throw new Error(`The suite doesn't load with those actions: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
+  }
+  return added;
 }
 
 /** Drops bundled servers from a built folder's `.mcp.json`, makes each agent's files again, and checks it still loads. */

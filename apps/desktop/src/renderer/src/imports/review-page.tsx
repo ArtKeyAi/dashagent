@@ -256,6 +256,9 @@ function Review({
   const [leftOut, setLeftOut] = useState<Set<string>>(() => new Set());
   const include = (to: string, on: boolean) => setIncluded((current) => toggled(current, to, on));
   const keep = (name: string, on: boolean) => setLeftOut((current) => toggled(current, name, !on));
+  // Scripts to make into actions at accept ("Make an action").
+  const [made, setMade] = useState<Set<string>>(() => new Set());
+  const make = (path: string, on: boolean) => setMade((current) => toggled(current, path, on));
   const switchedOff = (review.outside ?? []).filter((file) => !included.has(file.to));
 
   return (
@@ -265,12 +268,12 @@ function Review({
           <div className="max-w-[760px]">
             <Header info={info} review={review} onBack={onBack} />
             {isDsuite(info) && <DsuiteCheck review={review} />}
-            <Risks review={review} update={info.updateOf !== null} included={included} leftOut={leftOut} />
+            <Risks review={review} update={info.updateOf !== null} included={included} leftOut={leftOut} made={made} />
 
             {review.merge && <ChangesSection merge={review.merge} />}
             <WorkflowsSection review={review} />
             {review.outside && review.outside.length > 0 && <OutsideSection files={review.outside} included={included} onInclude={include} />}
-            {review.scripts.length > 0 && <ScriptsSection scripts={review.scripts} />}
+            {review.scripts.length > 0 && <ScriptsSection scripts={review.scripts} made={made} onMake={make} />}
             {review.hasDashboard && <DashboardSection />}
             {review.keys.length > 0 && <KeysSection keys={review.keys} updateOf={info.updateOf} />}
             {review.domains.length > 0 && <DomainsSection domains={review.domains} />}
@@ -297,6 +300,7 @@ function Review({
         info={info}
         include={review.outside ? review.outside.filter((file) => included.has(file.to)).map((file) => file.to) : undefined}
         leaveOut={[...leftOut]}
+        makeActions={[...made]}
         onAccepting={onAccepting}
         onAccepted={onAccepted}
         onDiscarded={() => onBack(false)}
@@ -386,11 +390,11 @@ function toggled(set: Set<string>, value: string, on: boolean): Set<string> {
   return next;
 }
 
-function Risks({ review, update, included, leftOut }: { review: ImportReview; update: boolean; included: Set<string>; leftOut: Set<string> }) {
+function Risks({ review, update, included, leftOut, made }: { review: ImportReview; update: boolean; included: Set<string>; leftOut: Set<string>; made: Set<string> }) {
   // A source's own dashboard can change anything in the suite, hooks included, so it leads the list (M5).
   const risks = [
     ...(review.hasDashboard ? [{ section: 'dashboard', text: 'A dashboard that can change any file in it, use the network, start runs and approve gates' }] : []),
-    ...risksOf(review, { included, leftOut }),
+    ...risksOf(review, { included, leftOut, made }),
   ];
   if (risks.length === 0) {
     return (
@@ -438,6 +442,7 @@ function AcceptBar({
   info,
   include,
   leaveOut,
+  makeActions,
   onAccepting,
   onAccepted,
   onDiscarded,
@@ -447,6 +452,8 @@ function AcceptBar({
   include: string[] | undefined;
   /** Bundled servers to leave out, by name. */
   leaveOut: string[];
+  /** Scripts to make into actions, by their suite path. */
+  makeActions: string[];
   onAccepting: (accepting: boolean) => void;
   onAccepted: (detail: SuiteDetail, instant: boolean) => void;
   onDiscarded: () => void;
@@ -483,6 +490,7 @@ function AcceptBar({
         mode,
         ...(include ? { include } : {}),
         ...(leaveOut.length > 0 ? { leaveOut } : {}),
+        ...(makeActions.length > 0 ? { makeActions } : {}),
       });
       onAccepted(detail, fromKeyboard);
     } catch (cause) {

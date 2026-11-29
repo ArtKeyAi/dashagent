@@ -211,7 +211,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   {
     method: 'imports.accept',
     description:
-      "Accepts a ready import in a permission mode (manual unless the user asks otherwise): the suite joins the app, or the update is applied. The user confirms it in the chat when the review lists scripts, hooks, MCP commands or keys, or the mode isn't manual.",
+      "Accepts a ready import in a permission mode (manual unless the user asks otherwise): the suite joins the app, or the update is applied. makeActions: the paths of review scripts with a newAction the user wants as actions. The user confirms it in the chat when the review lists scripts, hooks, MCP commands or keys, or the mode isn't manual.",
   },
   { method: 'imports.discard', description: 'Stops an import, or throws a ready one away.' },
   { method: 'suites.setup', description: "Reads a suite's setup: its onboarding fields with their values, and its keys with the stored key each is bound to." },
@@ -375,7 +375,7 @@ export async function confirmFor(method: Method, params: unknown, call: Call, fr
       return { title: `Test the MCP server ${name}`, detail: 'Starts it on this computer once and lists its tools.' };
     }
     case 'imports.accept':
-      return acceptCard(call, String(values['importId']), values['mode'] as PermissionMode);
+      return acceptCard(call, String(values['importId']), values['mode'] as PermissionMode, Array.isArray(values['makeActions']) ? values['makeActions'].map(String) : []);
     case 'suites.undoUpdate':
       return {
         title: `Undo the update from source of ${await suiteName(call, String(values['suiteId']))}`,
@@ -447,7 +447,7 @@ async function acceptScheduleCard(call: Call, schedule: Schedule): Promise<Confi
  * Accepting an import that brings code or keys waits for the user: the card shows each command that would run, where
  * it connects, and which stored keys get bound. So does accepting in a mode other than Manual.
  */
-async function acceptCard(call: Call, importId: string, mode: PermissionMode): Promise<ConfirmAsk | null> {
+async function acceptCard(call: Call, importId: string, mode: PermissionMode, makeActions: string[] = []): Promise<ConfirmAsk | null> {
   const info = (await call('imports.get', { importId })) as ImportInfo;
   const review = info.review;
   if (!review) return null;
@@ -474,6 +474,8 @@ async function acceptCard(call: Call, importId: string, mode: PermissionMode): P
   if (bound.length > 0) shown.push(`Binds the stored keys: ${bound.join(', ')}`);
   const unbound = review.keys.filter((key) => !key.stored).map((key) => key.name);
   if (unbound.length > 0) shown.push(`Needs keys set up later: ${unbound.join(', ')}`);
+  const made = review.scripts.filter((script) => script.newAction && makeActions.includes(script.path));
+  if (made.length > 0) shown.push(`Makes actions: ${made.map((script) => `${script.newAction!.name} (${script.path})`).join(', ')}`);
   if (mode !== 'manual') shown.push(`Mode: ${mode}`);
   if (review.merge) {
     const { updated, added, removed, clashes } = review.merge;

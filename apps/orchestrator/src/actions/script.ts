@@ -74,12 +74,34 @@ function cmdLine(file: string, args: string[]): string {
   return `/d /s /c ""${[file, ...args].join('" "')}""`;
 }
 
-export function scriptCommand(file: string, args: string[], env: Record<string, string>): ScriptCommand {
+/**
+ * The uv project a Python script belongs to (a `uv.lock` beside it or in the suite folder), `''` for a script with its
+ * own inline metadata (`# /// script`), or null when uv doesn't manage it.
+ */
+function uvProject(file: string, folder: string | undefined): string | null {
+  for (const dir of [dirname(file), folder]) if (dir && existsSync(join(dir, 'uv.lock'))) return dir;
+  try {
+    return /^# \/\/\/ script\s*$/m.test(readFileSync(file, 'utf8').slice(0, 8192)) ? '' : null;
+  } catch {
+    return null;
+  }
+}
+
+export function scriptCommand(file: string, args: string[], env: Record<string, string>, folder?: string): ScriptCommand {
   const ext = extname(file).toLowerCase();
   const plain = { env: {}, verbatim: false };
   switch (ext) {
-    case '.py':
+    case '.py': {
+      // A uv-managed script runs with its own packages, as `uv run` runs it.
+      const project = uvProject(file, folder);
+      const uv = project === null ? undefined : findOnPath('uv', env)[0];
+      if (uv) return { ...plain, file: uv, args: ['run', ...(project ? ['--project', project] : []), file, ...args] };
       return { ...plain, file: python(env), args: [file, ...args] };
+    }
+    // Node 24 runs TypeScript as it is (types stripped).
+    case '.ts':
+    case '.mts':
+    case '.cts':
     case '.js':
     case '.mjs':
     case '.cjs':
@@ -187,7 +209,7 @@ export function runScript(run: ScriptRun): Promise<ScriptResult> {
     };
     let command: ScriptCommand;
     try {
-      command = scriptCommand(file, args, env);
+      command = scriptCommand(file, args, env, folder);
     } catch (error) {
       done({ ok: false, code: null, stopped: false, summary: null, error: (error as Error).message });
       return;

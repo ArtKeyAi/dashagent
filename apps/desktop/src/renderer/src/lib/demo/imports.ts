@@ -990,7 +990,10 @@ function videoReview(): ImportReview {
     scripts: [
       script('hooks/hooks.json', 'hook', 'node ${CLAUDE_PLUGIN_ROOT}/scripts/format-script.mjs --fix', { when: 'PostToolUse' }),
       script('hooks/hooks.json', 'hook', 'bash ${CLAUDE_PLUGIN_ROOT}/scripts/check-ffmpeg.sh', { when: 'SessionStart', declared: false }),
-      script('bin/render', 'bin', 'bin/render <project> --preset 1080p --captions burn-in'),
+      script('bin/render', 'bin', 'bin/render <project> --preset 1080p --captions burn-in', { action: 'render' }),
+      script('scripts/upload-video.py', 'script', 'scripts/upload-video.py', {
+        newAction: { name: 'upload-video', title: 'Upload video', quick: false, gate: 'publish' },
+      }),
       script('.mcp.json', 'mcpCommand', 'npx -y @playwright/mcp@0.0.41 --headless --isolated'),
       script('scripts/install-deps.sh', 'script', 'bash scripts/install-deps.sh', { declared: false, kept: false }),
     ],

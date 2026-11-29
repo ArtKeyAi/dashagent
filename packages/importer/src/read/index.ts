@@ -1,9 +1,9 @@
-import { basename } from 'node:path';
+import { basename, posix } from 'node:path';
 import type { SourceKind } from '@dashagent/types';
 import type { CopyReport } from '../copy';
 import type { Detection } from '../detect';
 import type { Draft } from '../draft';
-import { asString, isRecord, listFiles, readText } from '../files';
+import { asString, isRecord, listFiles, parseJson, readText } from '../files';
 import { parseMarkdown } from '../frontmatter';
 import { slug } from '../names';
 import { pathMap, rewriteDraft, rewriteOutside, type SourceFolder } from '../paths';
@@ -13,7 +13,7 @@ import { baselineDraft, type Meta } from './baseline';
 import { addKey, newBag, note, type Bag } from './collect';
 import { keepWholeFolder, suiteLeftOut } from './keep';
 import { outsideCopied, scanUses } from './uses';
-import { propose, type ProposalText } from './proposals';
+import { propose, type PackageScripts, type ProposalText } from './proposals';
 import { readGoose } from './goose';
 import { readMcpSource } from './mcp-server';
 import { readRules, readSkill } from './parts';
@@ -119,7 +119,7 @@ export async function readSource(root: string, detection: Detection, options: Re
   const sourceFolder: SourceFolder = { name: fallbackName, dir: options.sourceDir ?? null };
   let proposed: SourceSummary['proposed'];
   if (detection.kind !== 'suite') {
-    proposed = propose(await proposalTexts(bag, rules, draft, sourceFolder), new Set([...bag.files, ...(outside?.copied ?? [])]), [...bag.keep, ...(outside?.copied ?? []).map((path) => ({ from: path, to: path }))]);
+    proposed = propose(await proposalTexts(bag, rules, draft, sourceFolder), new Set([...bag.files, ...(outside?.copied ?? [])]), [...bag.keep, ...(outside?.copied ?? []).map((path) => ({ from: path, to: path }))], await packageScripts(bag));
     baseline = {
       ...baseline,
       ...(Object.keys(proposed.actions).length > 0 ? { actions: proposed.actions } : {}),
@@ -128,6 +128,19 @@ export async function readSource(root: string, detection: Detection, options: Re
     };
   }
   return { ...finish(bag, detection, options, meta, rules, baseline, { leftOut, outside, mcpUses }), ...(proposed ? { proposed } : {}), sourceFolder };
+}
+
+/** package.json scripts by folder, so `npm run <name>` in the texts finds the script it runs. */
+async function packageScripts(bag: Bag): Promise<PackageScripts> {
+  const scripts: PackageScripts = {};
+  for (const path of bag.files) {
+    if (!/(?:^|\/)package\.json$/.test(path) || path.includes('node_modules/')) continue;
+    const value = parseJson((await readText(bag.root, path)) ?? '');
+    if (!isRecord(value) || !isRecord(value.scripts)) continue;
+    const folder = posix.dirname(path) === '.' ? '' : posix.dirname(path);
+    scripts[folder] = Object.fromEntries(Object.entries(value.scripts).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  }
+  return scripts;
 }
 
 /** The instructions, in the order a run reads them: the rules, each agent, then skills and commands. */

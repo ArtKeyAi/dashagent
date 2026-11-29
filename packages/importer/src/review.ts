@@ -9,6 +9,7 @@ import { pathMap, rewriteCommand, type PathMap } from './paths';
 import { HOOKS_RUN_NOTE } from './read/hooks';
 import { refsIn } from './read/collect';
 import { keptTarget } from './read/keep';
+import { scriptAction } from './read/proposals';
 import type { LeftOut, SourceScript, SourceSummary } from './summary';
 
 /** The review the user sees before accepting: what the suite declares, every script and hook, keys, files. */
@@ -66,7 +67,7 @@ export function buildReview(input: ReviewInput): ImportReview {
     inputs: suite.inputs,
     setup: declares.setup,
     skills: declares.skills,
-    scripts: summary.scripts.map((script) => reviewScript(script, summary, suite, stageFiles, mentions, map)),
+    scripts: withActions(summary.scripts.map((script) => reviewScript(script, summary, suite, stageFiles, mentions, map)), suite),
     keys: [
       ...declares.keys.map((key) => ({
         name: key.name,
@@ -157,6 +158,31 @@ function reviewScript(
   if (script.kind === 'shellStep' || script.kind === 'inlineShell') needles.push(script.runs);
   const declared = needles.some((needle) => needle.length >= 4 && mentions.includes(needle));
   return { path, kind: script.kind, runs: script.runs, when: script.when, declared, kept };
+}
+
+/** Scripts an action could run (no hooks, packages' own files or tests). */
+const ACTION_SCRIPT = /\.(?:py|js|mjs|cjs|ts|mts|sh|bash|ps1|rb)$/i;
+const NOT_AN_ACTION = /(?:^|\/)(?:hooks|\.claude\/hooks|node_modules|__pycache__|tests?)\/|(?:^|\/)(?:__init__\.py|conftest\.py|setup\.py|test_[^/]*|[^/]*\.(?:test|spec)\.[^/]+|[^/]*\.d\.ts)$/i;
+
+/**
+ * M6d: which action runs each kept script, and for a kept script no action runs, the action "Make an action" would add
+ * (named apart from the suite's actions and each other).
+ */
+function withActions(scripts: ReviewScript[], suite: Suite): ReviewScript[] {
+  const runs = new Map(suite.actions.flatMap((action) => (action.run ? [[action.run, action.name] as const] : [])));
+  const taken: Record<string, true> = Object.fromEntries(suite.actions.map((action) => [action.name, true]));
+  return scripts.map((script) => {
+    if ((script.kind !== 'script' && script.kind !== 'bin') || !script.kept) return script;
+    const action = runs.get(script.path);
+    if (action) return { ...script, action };
+    // A `bin/` file with no extension stays a command on the agents' PATH: run by itself it needs a shebang, which Windows ignores.
+    if (NOT_AN_ACTION.test(script.path) || !ACTION_SCRIPT.test(script.path)) return script;
+    const made = scriptAction(script.path, taken);
+    if (!made) return script;
+    taken[made.name] = true;
+    const gate = made.action.gate?.kind ?? null;
+    return { ...script, action: null, newAction: { name: made.name, title: made.action.title ?? made.name, quick: made.action.quick === true, gate } };
+  });
 }
 
 /**

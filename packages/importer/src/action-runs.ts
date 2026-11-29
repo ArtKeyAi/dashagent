@@ -41,7 +41,9 @@ export function rewriteActionRuns(text: string, actions: readonly ScriptAction[]
     }
     return line.replace(CODE_SPAN, (span: string, inner: string) => {
       const command = commandScript(inner.trim());
-      const call = command ? { script: command.script, args: commandArgs(command.rest) } : { script: inner.trim(), args: [] };
+      // No runner in front: the script's own path, with any args after it.
+      const direct = /^(\S+)(.*)$/.exec(inner.trim());
+      const call = command ? { script: command.script, args: commandArgs(command.rest) } : { script: direct?.[1] ?? inner.trim(), args: commandArgs(direct?.[2] ?? '') };
       return swap(span, call) ?? span;
     });
   });

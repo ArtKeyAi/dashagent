@@ -3,6 +3,7 @@ import { AgentId, RouteInfo, Tier } from './agents';
 import { KeyName } from './environment';
 import {
   DeclaredDomain,
+  GateKind,
   InputField,
   InputValues,
   SuiteId,
@@ -81,6 +82,15 @@ export const ReviewScript = z.object({
   /** True when the import agent mentioned it. */
   declared: z.boolean(),
   kept: z.boolean(),
+  /** M6d: the action that runs it, when one does. */
+  action: z.string().nullish(),
+  /**
+   * M6d: a kept script (scripts/, bin/, helpers/, tools/, a skill's scripts/) that no action runs: the action accept's
+   * `makeActions` would add for it, by its name and how it runs. Absent for hooks and anything that isn't a script.
+   */
+  newAction: z
+    .object({ name: z.string(), title: z.string(), quick: z.boolean(), gate: GateKind.nullable() })
+    .nullish(),
 });
 export type ReviewScript = z.infer<typeof ReviewScript>;
 

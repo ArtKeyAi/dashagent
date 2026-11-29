@@ -758,4 +758,34 @@ describe('the v2 draft through import_submit', () => {
     expect(manifest).not.toContain('by: write');
     await service.closeAll();
   });
+
+  it('offers a kept script no action runs as one, and accept makes the ones chosen, gated by their name', { timeout: 60_000 }, async () => {
+    const source = join(base, 'sources', 'scripts');
+    const files: Record<string, string> = {
+      'AGENTS.md': '# Research\n\nRun `node helpers/check.mjs <topic>` after the draft.\n',
+      '.claude/agents/research.md': '---\nname: research\ndescription: Research.\n---\nWrite the draft.\n',
+      'helpers/check.mjs': 'console.log("ok");\n',
+      'helpers/publish.mjs': 'console.log("published");\n',
+      'scripts/backfill.py': 'print("backfilled")\n',
+    };
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(source, path, '..'), { recursive: true });
+      writeFileSync(join(source, path), text);
+    }
+    const { call, settled, service } = open(newScript({ submits: (baseline) => [baseline] }));
+    const ready = await settled((await call<ImportInfo>('imports.start', { source: { type: 'folder', path: source } })).id);
+    expect(ready.status).toBe('ready');
+    const scripts = Object.fromEntries(ready.review!.scripts.map((script) => [script.path, script]));
+    expect(scripts['helpers/check.mjs']).toMatchObject({ action: 'check' });
+    expect(scripts['helpers/publish.mjs']?.newAction).toEqual({ name: 'publish', title: 'Publish', quick: false, gate: 'publish' });
+    expect(scripts['scripts/backfill.py']?.newAction).toMatchObject({ name: 'backfill', gate: null });
+
+    const suite = await call<SuiteDetail>('imports.accept', { importId: ready.id, mode: 'manual', makeActions: ['helpers/publish.mjs'] });
+    expect(suite.problems).toEqual([]);
+    const manifest = readFileSync(join(suite.folder, 'suite.yaml'), 'utf8');
+    expect(manifest).toContain('run: helpers/publish.mjs');
+    expect(manifest).toContain('kind: publish');
+    expect(manifest).not.toContain('scripts/backfill.py');
+    await service.closeAll();
+  });
 });

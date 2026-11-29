@@ -213,39 +213,83 @@ function scriptLine(script: ReviewScript): ReactNode {
   if (script.kind === 'inlineShell') {
     return <p className="mt-1 text-caption text-fg-secondary">Runs when an agent uses the command or skill it’s in.</p>;
   }
+  if (script.action) {
+    return (
+      <p className="mt-1 text-caption text-fg-secondary">
+        Runs as the <Mono>{script.action}</Mono> action, with the suite’s keys and gates.
+      </p>
+    );
+  }
   if (script.kind === 'bin') return <p className="mt-1 text-caption text-fg-secondary">On every agent’s PATH. An agent can run it; in Manual it asks first.</p>;
   if (script.kind === 'shellStep') return <p className="mt-1 text-caption text-fg-secondary">A shell command the source workflow runs.</p>;
   return <p className="mt-1 text-caption text-fg-secondary">An agent can run it; in Manual it asks first.</p>;
 }
 
-export function ScriptsSection({ scripts }: { scripts: ReviewScript[] }) {
+export function ScriptsSection({ scripts, made, onMake }: { scripts: ReviewScript[]; made: Set<string>; onMake: (path: string, on: boolean) => void }) {
   const hooks = scripts.filter((s) => s.kind === 'hook').length;
+  const offers = scripts.filter((s) => s.newAction).length;
   return (
     <Section
       id="scripts"
       title="Scripts and hooks"
       count={scripts.length}
-      hint={`Everything in it that runs a program, found by reading the files. None of it ran during the import.${hooks > 0 ? ' Hooks run on their own, whatever the mode.' : ''}`}
+      hint={`Everything in it that runs a program, found by reading the files. None of it ran during the import.${hooks > 0 ? ' Hooks run on their own, whatever the mode.' : ''}${offers > 0 ? ' A script made into an action runs with the suite’s keys and gates.' : ''}`}
     >
       <Rows label="Scripts and hooks">
-        {scripts.map((script, index) => (
-          <Row key={`${script.path}-${index}`}>
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-              <Mono className="min-w-0">{script.path}</Mono>
-              <span className="text-caption text-fg-tertiary">{scriptKindLabel(script.kind)}</span>
-              {(!script.declared || !script.kept) && (
-                <span className="ml-auto flex shrink-0 gap-1.5">
-                  {!script.declared && <Badge>Found, not declared</Badge>}
-                  {!script.kept && <Badge>Left out</Badge>}
-                </span>
-              )}
-            </div>
-            {script.kept ? scriptLine(script) : <p className="mt-1 text-caption text-fg-secondary">Not copied into the suite, so it can’t run.</p>}
-            <Command text={script.runs} muted={!script.kept} />
-          </Row>
-        ))}
+        {scripts.map((script, index) => {
+          const offer = script.kept ? (script.newAction ?? null) : null;
+          const on = offer !== null && made.has(script.path);
+          return (
+            <Row key={`${script.path}-${index}`}>
+              <div className="flex min-w-0 items-start gap-4">
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <Mono className="min-w-0">{script.path}</Mono>
+                    <span className="text-caption text-fg-tertiary">{scriptKindLabel(script.kind)}</span>
+                    {(!script.declared || !script.kept || (offer && !on)) && (
+                      <span className="ml-auto flex shrink-0 gap-1.5">
+                        {offer && !on && <Badge>No action</Badge>}
+                        {!script.declared && <Badge>Found, not declared</Badge>}
+                        {!script.kept && <Badge>Left out</Badge>}
+                      </span>
+                    )}
+                  </div>
+                  {!script.kept ? (
+                    <p className="mt-1 text-caption text-fg-secondary">Not copied into the suite, so it can’t run.</p>
+                  ) : offer ? (
+                    <p className="mt-1 text-caption text-fg-secondary [overflow-wrap:anywhere]">
+                      {on ? (
+                        <>
+                          Becomes the <Mono>{offer.name}</Mono> action · {offer.gate ? `${gateKindLabel(offer.gate)}, so it waits for your approval` : 'Runs without asking'}
+                        </>
+                      ) : (
+                        'A script without an action: an agent runs it directly, without the suite’s keys or gates.'
+                      )}
+                    </p>
+                  ) : (
+                    scriptLine(script)
+                  )}
+                  <Command text={script.runs} muted={!script.kept} />
+                </div>
+                {offer && <MakeAction label={`Make an action of ${script.path}`} on={on} onChange={(next) => onMake(script.path, next)} />}
+              </div>
+            </Row>
+          );
+        })}
       </Rows>
     </Section>
+  );
+}
+
+/** "Make an action": a switch with its state in words beside it, like the review's other switches. */
+function MakeAction({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <span className="flex shrink-0 items-center gap-2">
+      <span aria-hidden className="text-caption text-fg-tertiary">
+        {on ? 'Action' : 'Make an action'}
+      </span>
+      <Switch aria-label={label} checked={on} onCheckedChange={onChange} />
+    </span>
   );
 }
 

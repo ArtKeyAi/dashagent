@@ -45,7 +45,7 @@ const keyOf = (placeholder: string) => placeholder.slice(1, -1).replaceAll('-', 
 const singular = (word: string) => word.replace(/(?<=[a-z])s$/, '');
 
 /** Proposes bundles, outputs and actions. `files` are the source's files, `keep` where they land in the suite. */
-export function propose(texts: ProposalText[], files: ReadonlySet<string>, keep: readonly KeptPath[]): Proposals {
+export function propose(texts: ProposalText[], files: ReadonlySet<string>, keep: readonly KeptPath[], packages: PackageScripts = {}): Proposals {
   const codeFolders = new Set([...files].filter((path) => CODE_EXT.test(path) && path.includes('/')).map((path) => path.split('/')[0]!.toLowerCase()));
   const outputFolder = (folder: string) => {
     const top = folder.split('/')[0]!.toLowerCase();
@@ -55,7 +55,7 @@ export function propose(texts: ProposalText[], files: ReadonlySet<string>, keep:
   // A folder inside a bundle's items (`images/<name>.webp` next to `<post>/images/cover.jpg`) is no output of its own.
   const itemFolders = new Set(bundles.flatMap((bundle) => (bundle.spec.parts ?? []).map((part) => (typeof part === 'string' ? part : part.file)).filter((file) => file.includes('/')).map((file) => file.split('/')[0]!.toLowerCase())));
   const outputs = findOutputs(texts, (folder) => outputFolder(folder) && !itemFolders.has(folder.split('/')[0]!.toLowerCase()));
-  const actions = findActions(texts, files, keep, bundles);
+  const actions = findActions(texts, { files, keep, bundles, packages });
   return { bundles: Object.fromEntries(bundles.map((bundle) => [bundle.name, bundle.spec])), outputs, actions };
 }
 
@@ -153,8 +153,18 @@ function findOutputs(texts: ProposalText[], outputFolder: (folder: string) => bo
 
 // ---- actions ----------------------------------------------------------------------------------------
 
-const RUNNER = /^(?:\$\s+)?(?:node|nodejs|python3?|py|bash|sh|zsh|pwsh|powershell|bun|deno run|tsx|npx tsx|ruby)\s+(?:-\S+\s+)*(\S+)(.*)$/;
-const DIRECT = /^(?:\$\s+)?(\.\/\S+)(.*)$/;
+/** What runs a script file: an interpreter, `uv run` or a Python tool's `run`, with flags after it. */
+const INTERPRETER = String.raw`(?:node|nodejs|python3?|py|bash|sh|zsh|pwsh|powershell|bun(?:\s+run)?|deno\s+run|tsx|npx\s+tsx|ruby|uv\s+run(?:\s+python3?)?|(?:poetry|pipenv)\s+run\s+python3?)`;
+const RUNNER = new RegExp(String.raw`^${INTERPRETER}\s+(?:-\S+\s+)*(\S+)(.*)$`);
+/** `python -m pkg.module`, also through `uv run`. */
+const MODULE = /^(?:(?:uv|poetry|pipenv)\s+run\s+)?python3?\s+-m\s+([A-Za-z_][\w.]*)(.*)$/;
+/** `npm run <name>` and the like: a package.json script. */
+const PACKAGE = /^(?:npm\s+run(?:-script)?|pnpm(?:\s+run)?|yarn(?:\s+run)?|bun\s+run)\s+([\w:.-]+)(.*)$/;
+const DIRECT = /^(\.\/\S+)(.*)$/;
+const COMMAND_START = new RegExp(String.raw`^(?:(?:${INTERPRETER}|npm\s+run|pnpm|yarn)\s|\./\S)`);
+/** Words before a code span that say to run the script it names by itself. */
+const SENTENCE_END = /[.!?:;](?:\s|$)/;
+const RUN_WORDS =/\b(?:run|runs|running|execute|executes|call|calls|invoke|invokes|use|uses|start|starts|launch|launches)\b/i;
 const SHELL_STOP = /^(?:\||\|\||&&|;|>>?|<|2>&1|2>|#)$/;
 const GATES: Array<[RegExp, 'publish' | 'send' | 'delete' | 'money']> = [
   [/^(?:publish|push|deploy|upload|post|release)$/, 'publish'],
@@ -165,21 +175,64 @@ const GATES: Array<[RegExp, 'publish' | 'send' | 'delete' | 'money']> = [
 const CHECKS = /^(?:check|lockcheck|lint|verify|validate|test|count|list|lookup|status|stat|inspect|diff|show|get|read|search|find|preview)$/;
 const CHANGES = /^(?:set|update|write|create|add|edit|move|rename|make|build|fix)$/;
 
+/** package.json scripts by the folder that holds the file (`''` for the top), as `name → command line`. */
+export type PackageScripts = Record<string, Record<string, string>>;
+
 interface Call {
   run: string;
   args: string[];
   line: string;
 }
 
+interface Context {
+  files: ReadonlySet<string>;
+  keep: readonly KeptPath[];
+  bundles: FoundBundle[];
+  packages: PackageScripts;
+}
+
 /** A code span in a line of instructions. */
 export const CODE_SPAN = /`([^`\n]+)`/g;
 /** A line that is a command by itself (in a code block), with no code span. */
-export const isCommandLine = (line: string) => /^\s{0,3}(?:\$\s+)?(?:node|python3?|bash|sh|pwsh)\s/.test(line) && !line.includes('`');
+export const isCommandLine = (line: string) => /^\s{0,3}\S/.test(line) && !line.includes('`') && COMMAND_START.test(unwrap(line).text);
 
-/** The script a command runs (quotes off, as written) and what follows it; null when it runs none. */
-export function commandScript(command: string): { script: string; rest: string } | null {
-  const match = RUNNER.exec(command) ?? DIRECT.exec(command);
-  return match ? { script: match[1]!.replace(/^["']|["']$/g, ''), rest: match[2] ?? '' } : null;
+export interface Command {
+  /** The script as written (quotes off), under the folder a `cd` in front moved to; for a module, its `.py` file. */
+  script: string;
+  rest: string;
+  /** The folder a `cd <folder> &&` in front moved to. */
+  dir: string | null;
+  /** `python -m pkg.module`: `pkg/module/__main__.py` is the script too. */
+  module?: boolean;
+  /** `npm run <name>` and the like: the package.json script it runs (resolved by the caller). */
+  packageScript?: string;
+}
+
+/** The script a command runs and what follows it; null when it runs none. */
+export function commandScript(command: string): Command | null {
+  const { text, dir } = unwrap(command);
+  const under = (script: string) => (dir ? posix.join(dir, script) : script);
+  const module = MODULE.exec(text);
+  if (module) return { script: under(`${module[1]!.replaceAll('.', '/')}.py`), rest: module[2] ?? '', dir, module: true };
+  const run = RUNNER.exec(text) ?? DIRECT.exec(text);
+  const script = run ? run[1]!.replace(/^["']|["']$/g, '') : '';
+  if (run && (CODE_EXT.test(script) || script.includes('/'))) return { script: under(script), rest: run[2] ?? '', dir };
+  const pkg = PACKAGE.exec(text);
+  if (pkg) return { script: '', rest: pkg[2] ?? '', dir, packageScript: pkg[1]! };
+  return run ? { script: under(script), rest: run[2] ?? '', dir } : null;
+}
+
+/** A command as it runs: no prompt sign, no variables set in front, and no `cd <folder> &&` first (its folder kept). */
+function unwrap(command: string): { text: string; dir: string | null } {
+  let text = command.trim().replace(/^\$\s+/, '');
+  let dir: string | null = null;
+  const cd = /^cd\s+("[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;)\s*/.exec(text);
+  if (cd) {
+    dir = cd[1]!.replace(/^["']|["']$/g, '').replace(/^(?:\.\/)+/, '').replace(/\/+$/, '') || null;
+    text = text.slice(cd[0].length);
+  }
+  text = text.replace(/^(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*)\s+)+/, '');
+  return { text, dir: dir === '.' ? null : dir };
 }
 
 /** A command's args after its script, quotes off, up to the first shell operator. */
@@ -192,14 +245,15 @@ export function commandArgs(rest: string): string[] {
   return args;
 }
 
-function findActions(texts: ProposalText[], files: ReadonlySet<string>, keep: readonly KeptPath[], bundles: FoundBundle[]): Record<string, Action> {
+function findActions(texts: ProposalText[], context: Context): Record<string, Action> {
   const calls: Call[] = [];
   for (const { text, foundIn } of texts) {
     for (const line of text.split('\n')) {
-      const spans = [...line.matchAll(CODE_SPAN)].map((match) => match[1]!);
-      if (isCommandLine(line)) spans.push(line.trim());
+      // Each span with the words before it in its sentence; a command line runs what it names.
+      const spans = [...line.matchAll(CODE_SPAN)].map((match) => ({ text: match[1]!, before: line.slice(0, match.index).split(SENTENCE_END).at(-1) ?? '' }));
+      if (isCommandLine(line)) spans.push({ text: line.trim(), before: 'run' });
       for (const span of spans) {
-        const call = parseCall(span.trim(), foundIn, files, keep, bundles);
+        const call = parseCall(span.text.trim(), span.before, foundIn, context);
         if (call) calls.push({ ...call, line: line.replace(/^[\s>*-]+|\*\*/g, '').trim() });
       }
     }
@@ -212,7 +266,7 @@ function findActions(texts: ProposalText[], files: ReadonlySet<string>, keep: re
     const subs = [...new Set(list.map((call) => call.args[0]).filter((arg): arg is string => !!arg && /^[a-z][a-z-]*$/.test(arg)))];
     const groups = subs.length >= 2 ? subs.map((sub) => ({ sub, calls: list.filter((call) => call.args[0] === sub) })) : [{ sub: null, calls: list }];
     for (const { sub, calls: group } of groups) {
-      const base = posix.basename(run).replace(/\.[^.]+$/, '');
+      const base = scriptBase(run);
       const name = actionName(sub ? `${base}-${sub}` : base, actions);
       if (!name) continue;
       const withArgs = group.filter((call) => call.args.length > 0);
@@ -234,23 +288,69 @@ function findActions(texts: ProposalText[], files: ReadonlySet<string>, keep: re
   return actions;
 }
 
-/** One command line in a code span: the script it runs (a kept source file) and its args as templates. */
-function parseCall(span: string, foundIn: string, files: ReadonlySet<string>, keep: readonly KeptPath[], bundles: FoundBundle[]): Omit<Call, 'line'> | null {
-  const command = commandScript(span);
+/**
+ * The action a kept script becomes on its own (the review's "Make an action"): named, titled and gated from its file
+ * name the way code names the scripts the texts run. Null when no name fits.
+ */
+export function scriptAction(run: string, taken: Record<string, unknown>): { name: string; action: Action } | null {
+  const base = scriptBase(run);
+  const name = actionName(base, taken);
+  if (!name) return null;
+  const title = titleOf(base).slice(0, 100);
+  const kind = classify(base, null);
+  return { name, action: { title, run, ...(kind === 'quick' ? { quick: true } : kind ? { gate: { kind, label: title } } : {}) } };
+}
+
+/** A script's name for its action: the file's, or its folder's for `__main__.py` and `index.js`. */
+function scriptBase(run: string): string {
+  const stem = posix.basename(run).replace(/\.[^.]+$/, '');
+  return /^(?:__main__|index|main)$/.test(stem) && posix.dirname(run) !== '.' ? posix.basename(posix.dirname(run)) : stem;
+}
+
+/** One command in a code span or on a command line: the script it runs (a kept source file) and its args as templates. */
+function parseCall(span: string, before: string, foundIn: string, context: Context): Omit<Call, 'line'> | null {
+  let command = commandScript(span) ?? directCall(span, before);
+  if (command?.packageScript) command = packageCall(command, foundIn, context.packages);
   if (!command) return null;
   const token = command.script;
-  if (!CODE_EXT.test(token) && !/^(?:\.\/)?bin\//.test(token)) return null;
-  const bare = token.replace(/^\$\{?CLAUDE_PLUGIN_ROOT\}?\//, '').replace(/^(?:\.\/)+/, '');
+  const binName = !token.includes('/') && context.files.has(`bin/${token}`);
+  if (!CODE_EXT.test(token) && !/^(?:\.\/)?bin\//.test(token) && !binName) return null;
+  const bare = binName ? `bin/${token}` : token.replace(/^\$\{?CLAUDE_PLUGIN_ROOT\}?\//, '').replace(/^(?:\.\/)+/, '');
   const candidates = [bare];
   if (/^\$\{?CLAUDE_SKILL_DIR\}?\//.test(token)) candidates.unshift(posix.join(posix.dirname(foundIn), token.replace(/^\$\{?CLAUDE_SKILL_DIR\}?\//, '')));
   else candidates.push(posix.normalize(posix.join(posix.dirname(foundIn), bare)));
-  const source = candidates.find((path) => files.has(path));
-  const run = source ? keptTarget(keep, source) : null;
+  if (command.module) candidates.push(...candidates.map((path) => path.replace(/\.py$/, '/__main__.py')));
+  const source = candidates.find((path) => context.files.has(path));
+  const run = source ? keptTarget(context.keep, source) : null;
   if (!run) return null;
 
-  const args = commandArgs(command.rest).map((arg) => arg.replace(new RegExp(PLACEHOLDER, 'g'), (placeholder) => template(keyOf(placeholder), bundles)));
+  const args = commandArgs(command.rest).map((arg) => arg.replace(new RegExp(PLACEHOLDER, 'g'), (placeholder) => template(keyOf(placeholder), context.bundles)));
   if (args.some((arg) => /\{\{inputs\.(?![A-Za-z]\w{0,63}\}\})/.test(arg))) return null;
   return { run, args };
+}
+
+/**
+ * A span that starts with a script's own path (`scripts/fetch.py <topic>`) or a `bin/` name (`blog-publish push`).
+ * A path alone counts only when the words before it say to run it, so a sentence that only mentions a script proposes
+ * nothing.
+ */
+function directCall(span: string, before: string): Command | null {
+  const match = /^(\S+)(.*)$/.exec(span);
+  if (!match || (!match[2]!.trim() && !RUN_WORDS.test(before))) return null;
+  return { script: match[1]!.replace(/^["']|["']$/g, ''), rest: match[2]!, dir: null };
+}
+
+/** `npm run <name>`: the command its package.json script runs, from the `cd` folder or the instructions' own folder. */
+function packageCall(command: Command, foundIn: string, packages: PackageScripts): Command | null {
+  const own = posix.dirname(foundIn);
+  for (const folder of [...new Set([command.dir ?? '', own === '.' ? '' : own])]) {
+    const line = packages[folder]?.[command.packageScript!];
+    const inner = line ? commandScript(line) : null;
+    if (!inner || inner.packageScript) continue;
+    const extra = command.rest.replace(/^\s*--(?=\s|$)/, '');
+    return { ...inner, script: folder ? posix.join(folder, inner.script) : inner.script, rest: `${inner.rest} ${extra}` };
+  }
+  return null;
 }
 
 /** A placeholder as a template: a bundle's alias (`<post>`) is its item folder, keyed by the bundle's key input. */
@@ -271,7 +371,7 @@ function classify(base: string, sub: string | null): 'quick' | 'publish' | 'send
   return null;
 }
 
-function actionName(text: string, taken: Record<string, Action>): string | null {
+function actionName(text: string, taken: Record<string, unknown>): string | null {
   const base = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
   if (!ActionName.safeParse(base).success) return null;
   if (!(base in taken)) return base;
