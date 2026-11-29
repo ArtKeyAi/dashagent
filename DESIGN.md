@@ -456,7 +456,7 @@ The rule for everything inside a dashboard frame: **real SaaS, invisible agents*
 - **The host bar is the only fixed chrome** (the user's M6b decision): Dashboard, the "Describe a change…" box, Approvals, History, Chat and More, exactly as above.
   - There's no host Activity drawer and no "Under the hood" view.
   - Everything inside the frame is the dashboard's own and fully customisable, to full SaaS grade.
-  - Subagents, scripts and raw files stay one click away through More → Edit suite, and runs through the chat's run cards.
+  - Subagents, scripts and raw files stay one click away through More → Edit suite, and runs through the chat's run cards and History (M6d: a dashboard's History lists its Changes first, then its last ten runs, with Undo on the latest).
 - **Domain first** (advice to the dashboard's builder in `AUTHORING.md`, not a rule the app enforces):
   - the primary navigation is the field's own pages (Backlinks, Keywords, Content, Rankings; Contracts, Playbook, Redlines), not generic workflow tabs;
   - actions use the field's verbs ("Find prospects", "Send pitch", "Review contract");

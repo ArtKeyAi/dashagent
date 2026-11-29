@@ -33,7 +33,7 @@ export function RunsSection({
   const headingId = useId();
   const shown = runs?.slice(0, RUNS_SHOWN) ?? [];
   return (
-    <section aria-labelledby={headingId} className="border-b border-border px-4 pt-4 pb-3">
+    <section aria-labelledby={headingId} className="px-4 pt-4 pb-6">
       <h3 id={headingId} className="flex items-baseline gap-2 text-label text-fg">
         Runs
         {runs && runs.length > 0 && (

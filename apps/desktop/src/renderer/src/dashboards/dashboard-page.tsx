@@ -315,11 +315,11 @@ export function DashboardPage({
           {panel === 'history' && (
             <div className="min-h-0 flex-1 overflow-y-auto">
               <PendingReviews suiteId={suite.id} className="border-b border-border px-4 pt-4 pb-5" />
-              <RunsSection suiteId={suite.id} runs={runs} error={runsError} onRetry={retryRuns} workflows={suite.workflows ?? null} now={Date.now()} onRun={put} />
-              <section aria-label="Changes">
+              <section aria-label="Changes" className="border-b border-border">
                 <h3 className="px-4 pt-4 text-label text-fg">Changes</h3>
                 <ChangesView suiteId={suite.id} version={historyVersion} now={Date.now()} />
               </section>
+              <RunsSection suiteId={suite.id} runs={runs} error={runsError} onRetry={retryRuns} workflows={suite.workflows ?? null} now={Date.now()} onRun={put} />
             </div>
           )}
           {panel === 'settings' && (
