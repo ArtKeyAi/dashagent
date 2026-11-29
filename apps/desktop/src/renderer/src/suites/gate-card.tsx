@@ -29,7 +29,8 @@ export function toolGate(gate: Pick<GateState, 'stepId' | 'spec'>): ToolGate | n
   const head = cut < 0 ? text : text.slice(0, cut);
   const rest = cut < 0 ? '' : text.slice(cut + 3);
   const args = rest
-    ? rest.split('; ').map((pair): [string, string] => {
+    ? // A value may hold "; " itself (an email body): a new argument starts only where a name and ": " follow.
+      rest.split(/; (?=[A-Za-z_$][\w$.-]{0,99}: )/).map((pair): [string, string] => {
         const colon = pair.indexOf(': ');
         return colon < 0 ? ['', pair] : [pair.slice(0, colon), pair.slice(colon + 2)];
       })

@@ -353,8 +353,10 @@ export const isDsuite = (info: Pick<ImportInfo, 'label'>) => /\.dsuite$/i.test(i
  * review exists, so a review means every file matched. Then the context that comes back, with its count.
  */
 function DsuiteCheck({ review }: { review: ImportReview }) {
-  const context = review.files.filter((file) => file.path.startsWith('.dashagent/context/')).length;
-  const files = review.files.length;
+  // The agents' own copies (CLAUDE.md, .claude/…) are written by the import, not carried in the file, so they aren't counted.
+  const carried = review.files.filter((file) => file.kind !== 'generated');
+  const context = carried.filter((file) => file.path.startsWith('.dashagent/context/')).length;
+  const files = carried.length;
   return (
     <section aria-label="File check" className="mt-6 flex flex-col gap-1.5">
       <p className="flex items-center gap-2 text-body text-fg-secondary">
