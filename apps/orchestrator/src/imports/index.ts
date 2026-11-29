@@ -282,6 +282,8 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
       throw new Error([detected.message, ...problems].join('\n'));
     }
     let detection: Detection = detected.detection;
+    // A `.dsuite` holds an exported suite and nothing else: it never goes to an import agent.
+    if (fetched.dsuite && detection.kind !== 'suite') throw new Error("This .dsuite file doesn't hold a Dashagent suite that loads.");
     let root = dirs.copy;
     let market: ReadOptions['market'];
     let copy: CopyReport = fetched.copy;
@@ -322,7 +324,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
       detection = { ...detection, entry: choices.find((item) => item.name === picked)?.where ?? null };
     }
 
-    let summary = await readSource(root, detection, { name: fetched.name, copy, market });
+    let summary = await readSource(root, detection, { name: fetched.name, copy, market, sourceDir: origin?.dir ?? null });
     job.data.root = root.slice(dirOf(job.info.id).length + 1).replaceAll('\\', '/');
     job.data.hash = treeHash(await fileHashes(root));
 
@@ -334,7 +336,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     if (origin) {
       outside = await gatherOutside({ dataDir, summary, origin, root, dest: dirs.outside, homeDir: homedir(), signal });
       if (outside.files.length > 0) {
-        summary = await readSource(root, detection, { name: fetched.name, copy, market, outside: { dir: dirs.outside, files: outside.files } });
+        summary = await readSource(root, detection, { name: fetched.name, copy, market, sourceDir: origin.dir, outside: { dir: dirs.outside, files: outside.files } });
         say(job, `Found ${outside.files.length} file${outside.files.length === 1 ? '' : 's'} outside the folder that its steps use.`);
       }
       projectMcp = projectMcpOf(origin, temporary);

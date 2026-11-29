@@ -1,15 +1,38 @@
+import { existsSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { packDsuite } from '@dashagent/importer';
+import { loadSuite } from '@dashagent/suite';
 import type { ExportResult } from '@dashagent/types';
+import { version } from '../../../package.json';
 import type { ServiceContext } from '../../context';
+import { folderSlug } from '../store';
 
 /**
- * M6d: writes one `<name>.dsuite` file (a zip made with fflate): the suite's definition, its data when asked, and
- * `dashagent-suite.json` with every file's sha256. Never keys, sign-ins, run history, `.git` or the agents' native
- * copies. Filled by task 7.
+ * M6d: writes one `<name>.dsuite` file (a zip made with fflate): the suite's definition, `.dashagent/context`, its data
+ * when asked, and `dashagent-suite.json` with every file's sha256. Never keys, sign-ins, run history, `.git` or the
+ * agents' native copies (`packDsuite` picks the files). `path` is the file, or a folder to write it in.
  */
 export async function exportSuite(ctx: ServiceContext, suiteId: string, includeData: boolean, path: string): Promise<ExportResult> {
-  void ctx;
-  void suiteId;
-  void includeData;
-  void path;
-  throw new Error('not implemented (M6d task 7)');
+  const { folder } = await ctx.call('suites.get', { suiteId });
+  const loaded = await loadSuite(folder);
+  if (!loaded.ok) throw new Error(`The suite doesn't load, so it can't be exported: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
+  const { zip, files } = await packDsuite(folder, loaded.suite, { includeData, appVersion: version, exportedAt: Date.now() });
+
+  const target = resolve(path);
+  const file =
+    existsSync(target) && statSync(target).isDirectory()
+      ? join(target, `${folderSlug(loaded.suite.name, () => false)}.dsuite`)
+      : /\.dsuite$/i.test(target)
+        ? target
+        : `${target}.dsuite`;
+  // Written beside the target, then renamed: a failed export never leaves half a file.
+  const partial = `${file}.partial`;
+  try {
+    writeFileSync(partial, zip);
+    renameSync(partial, file);
+  } catch (error) {
+    rmSync(partial, { force: true });
+    throw new Error(`Couldn't write ${file}: ${(error as Error).message}`);
+  }
+  return { path: file, bytes: zip.length, files };
 }

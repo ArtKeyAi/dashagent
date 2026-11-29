@@ -108,7 +108,12 @@ export async function readDsuite(file: string, dest: string): Promise<SuiteExpor
   if (total > COPY_LIMITS.maxBytes) throw new DsuiteError('The .dsuite file unpacks to over 200 MB.');
   if (!seen.has(DSUITE_MANIFEST)) throw new DsuiteError(`It has no ${DSUITE_MANIFEST}, so it wasn't made by Dashagent's Export.`);
 
-  const unpacked = unzipSync(zip, { filter: (entry) => !(entry.name.endsWith('/') && entry.originalSize === 0) });
+  let unpacked: Record<string, Uint8Array>;
+  try {
+    unpacked = unzipSync(zip, { filter: (entry) => !(entry.name.endsWith('/') && entry.originalSize === 0) });
+  } catch (error) {
+    throw new DsuiteError(`It's damaged: ${(error as Error).message}.`);
+  }
   const raw = parseJson(new TextDecoder().decode(unpacked[DSUITE_MANIFEST]));
   const format = typeof raw === 'object' && raw !== null ? (raw as { format?: unknown }).format : undefined;
   if (typeof format === 'number' && format > DSUITE_FORMAT) throw new DsuiteError(`It was made by a newer Dashagent (format ${format}). Update Dashagent and import it again.`);

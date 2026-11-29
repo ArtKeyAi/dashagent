@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { copySource, findRepoRoot, scrubSecrets, type CopyReport } from '@dashagent/importer';
+import { copySource, DsuiteError, findRepoRoot, readDsuite, scrubSecrets, type CopyReport } from '@dashagent/importer';
 import type { ImportSource } from '@dashagent/types';
 import { cloneGithub, parseGithubUrl } from './github';
 import type { Origin } from './outside';
@@ -33,6 +33,8 @@ export interface Fetched {
   name: string;
   /** Where the files are on disk, for outside files and project values; null for a file, a zip or pasted config. */
   origin: Origin | null;
+  /** M6d: the source was a `.dsuite` file, every hash checked: it must hold a suite, and needs no import agent. */
+  dsuite: boolean;
 }
 
 /** A short label for the source, as the review and the source record show it. Never the pasted text. */
@@ -66,10 +68,10 @@ export async function fetchSource(
   /** Keep a GitHub folder's clone (the caller removes it) so its outside files can be found. */
   keepClone = false,
 ): Promise<Fetched> {
-  const done = (copy: CopyReport, ref: string | null, name: string, origin: Origin | null = null): Fetched => {
+  const done = (copy: CopyReport, ref: string | null, name: string, origin: Origin | null = null, dsuite = false): Fetched => {
     say(`Copied ${count(copy.files, 'file')} into a safe copy.${copy.skipped.length > 0 ? ` Left out ${copy.skipped.length}.` : ''}`);
     if (copy.secretsRemoved.length > 0) say(`Replaced ${count(copy.secretsRemoved.length, 'secret')} with a key reference.`);
-    return { copy, dir: folders.copy, ref, name, origin };
+    return { copy, dir: folders.copy, ref, name, origin, dsuite };
   };
   switch (source.type) {
     case 'folder': {
@@ -83,6 +85,7 @@ export async function fetchSource(
     case 'file': {
       const path = resolve(source.path);
       if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`There is no file at ${path}.`);
+      if (/\.dsuite$/i.test(path)) return fetchDsuite(path, folders, say, done);
       say('Copying the file into a safe copy.');
       return done(await copySource({ type: 'file', path }, folders.copy), null, fileName(path));
     }
@@ -113,6 +116,30 @@ export async function fetchSource(
         if (!kept) removeTree(folders.clone);
       }
     }
+  }
+}
+
+/**
+ * A `.dsuite` file (M6d): unpacked into the clone folder only once every hash matches and no file is extra or missing,
+ * then through the same safe copy as any folder (no `.gitignore`; `.dashagent/context` passes). Its name is the suite's.
+ */
+async function fetchDsuite(
+  path: string,
+  folders: { copy: string; clone: string },
+  say: (line: string) => void,
+  done: (copy: CopyReport, ref: null, name: string, origin: null, dsuite: true) => Fetched,
+): Promise<Fetched> {
+  say('Checking the .dsuite file.');
+  removeTree(folders.clone);
+  try {
+    const manifest = await readDsuite(path, folders.clone).catch((error: unknown) => {
+      throw new Error(error instanceof DsuiteError ? `This .dsuite file can't be imported: ${error.message}` : (error as Error).message);
+    });
+    say(`Every file matches its hash (${count(Object.keys(manifest.files).length, 'file')}${manifest.includeData ? ', with its data' : ''}).`);
+    const copy = await copySource({ type: 'folder', path: folders.clone }, folders.copy, undefined, { dsuite: true });
+    return done(copy, null, manifest.name, null, true);
+  } finally {
+    removeTree(folders.clone);
   }
 }
 

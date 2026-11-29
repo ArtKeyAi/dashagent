@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { AgentAdapter, AgentSession, McpLaunch } from '@dashagent/agents';
+import { IMPORTER_VERSION } from '@dashagent/importer';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { AgentEvent, ImportInfo, McpServer, SuiteDetail, SuiteSetup, RequestAnswer } from '@dashagent/types';
@@ -644,11 +645,59 @@ describe('import gaps', () => {
     expect(updated.agents.map((agent) => agent.name)).toEqual(suite.agents.map((agent) => agent.name));
     expect(readFileSync(agentFile, 'utf8')).toContain('Keep every issue under 600 words.');
     const record = openSuiteStore(join(base, 'data')).get(suite.id).source!;
-    expect(record).toMatchObject({ importer: 2, outside: expect.arrayContaining([expect.objectContaining({ to: 'skills/chart-maker' })]) });
+    expect(record).toMatchObject({ importer: IMPORTER_VERSION, outside: expect.arrayContaining([expect.objectContaining({ to: 'skills/chart-maker' })]) });
     expect(record.draft).toBeDefined();
 
     // Now everything it reads is recorded: unchanged means up to date.
     expect((await settled((await call<ImportInfo>('imports.update', { suiteId: suite.id })).id)).status).toBe('upToDate');
+    await service.closeAll();
+  });
+});
+
+describe('export and import (.dsuite)', () => {
+  const BLOG = fileURLToPath(new URL('../../../../packages/suite/examples/blog', import.meta.url));
+
+  it('exports a suite with its data and context, imports it with no agent, and refuses a tampered copy', { timeout: 60_000 }, async () => {
+    const script = newScript();
+    const { call, settled, service } = open(script);
+    const folder = join(base, 'mine', 'blog');
+    cpSync(BLOG, folder, { recursive: true });
+    mkdirSync(join(folder, '.dashagent', 'context'), { recursive: true });
+    writeFileSync(join(folder, '.dashagent', 'context', 'notes.md'), 'The blog is for founders.');
+    mkdirSync(join(folder, 'posts', 'how-to-x'), { recursive: true });
+    writeFileSync(join(folder, 'posts', 'how-to-x', 'post.md'), '# How to x\n');
+    writeFileSync(join(folder, '.env'), `PUBLISH_TOKEN=${CANARY}\n`);
+    const suite = await call<SuiteDetail>('suites.add', { path: folder });
+
+    mkdirSync(join(base, 'out'));
+    const exported = await call<{ path: string; bytes: number; files: number }>('suites.export', { suiteId: suite.id, includeData: true, path: join(base, 'out') });
+    expect(exported.path).toBe(join(base, 'out', 'blog-studio.dsuite'));
+    expect(exported.files).toBeGreaterThan(10);
+    expect(readFileSync(exported.path).includes(Buffer.from(CANARY))).toBe(false);
+
+    const ready = await settled((await call<ImportInfo>('imports.start', { source: { type: 'file', path: exported.path } })).id);
+    expect(ready.error).toBeNull();
+    expect(ready).toMatchObject({ status: 'ready', kind: 'suite', agentId: null, label: exported.path });
+    expect(script.prompts).toEqual([]);
+    expect(ready.progress).toEqual(expect.arrayContaining([expect.stringMatching(/^Every file matches its hash \(\d+ files, with its data\)\.$/)]));
+    const paths = ready.review!.files.map((file) => file.path);
+    expect(paths).toEqual(expect.arrayContaining(['.dashagent/context/notes.md', 'posts/how-to-x/post.md', 'data/topics.json', 'CLAUDE.md']));
+    expect(paths.some((path) => path === '.env' || path.startsWith('.git/'))).toBe(false);
+
+    const imported = await call<SuiteDetail>('imports.accept', { importId: ready.id, mode: 'manual', name: 'Blog copy' });
+    expect(readFileSync(join(imported.folder, '.dashagent', 'context', 'notes.md'), 'utf8')).toBe('The blog is for founders.');
+    expect(readFileSync(join(imported.folder, 'AGENTS.md'), 'utf8')).toBe(readFileSync(join(folder, 'AGENTS.md'), 'utf8'));
+    expect(imported.source).toMatchObject({ kind: 'suite' });
+
+    // One changed byte in AGENTS.md's data (right after its name in the zip), and the whole file is refused.
+    const zip = readFileSync(exported.path);
+    const at = zip.indexOf(Buffer.from('AGENTS.md')) + 'AGENTS.md'.length + 4;
+    zip[at] = zip[at]! ^ 0xff;
+    const tampered = join(base, 'out', 'tampered.dsuite');
+    writeFileSync(tampered, zip);
+    const refused = await settled((await call<ImportInfo>('imports.start', { source: { type: 'file', path: tampered } })).id);
+    expect(refused.status).toBe('failed');
+    expect(refused.error).toMatch(/^This \.dsuite file can't be imported: /);
     await service.closeAll();
   });
 });

@@ -163,7 +163,8 @@ function reviewScript(
  * review lists actions on their own). Until `ImportReview` has fields for them, they are notes.
  */
 function v2Notes(suite: Suite, rewrites: Array<{ file: string; from: string; to: string }>): string[] {
-  const notes = rewrites.map((item) => `${item.file}: "${item.from}" ${item.to ? `became "${item.to}"` : 'was dropped'}, since agents run in the suite folder.`);
+  const words = (text: string) => text.replace(/\s+/g, ' ');
+  const notes = rewrites.map((item) => `${item.file}: "${words(item.from)}" ${item.to ? `became "${item.to}"` : 'was dropped'}, since agents run in the suite folder.`);
   for (const bundle of suite.bundles) {
     notes.push(`Bundle ${bundle.name}: one folder per item at ${bundle.path}${bundle.primary ? `, shown as ${bundle.primary}` : ''}, with ${bundle.parts.length} part${bundle.parts.length === 1 ? '' : 's'}.`);
   }

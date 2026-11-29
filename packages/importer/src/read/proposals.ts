@@ -52,7 +52,9 @@ export function propose(texts: ProposalText[], files: ReadonlySet<string>, keep:
     return !top.startsWith('.') && !NOT_OUTPUT.has(top) && !codeFolders.has(top);
   };
   const bundles = findBundles(texts, outputFolder);
-  const outputs = findOutputs(texts, outputFolder);
+  // A folder inside a bundle's items (`images/<name>.webp` next to `<post>/images/cover.jpg`) is no output of its own.
+  const itemFolders = new Set(bundles.flatMap((bundle) => (bundle.spec.parts ?? []).map((part) => (typeof part === 'string' ? part : part.file)).filter((file) => file.includes('/')).map((file) => file.split('/')[0]!.toLowerCase())));
+  const outputs = findOutputs(texts, (folder) => outputFolder(folder) && !itemFolders.has(folder.split('/')[0]!.toLowerCase()));
   const actions = findActions(texts, files, keep, bundles);
   return { bundles: Object.fromEntries(bundles.map((bundle) => [bundle.name, bundle.spec])), outputs, actions };
 }
