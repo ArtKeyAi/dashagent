@@ -41,7 +41,7 @@ import type { Keychain } from './keychain';
 import type { SettingsStore } from './settings';
 import { launchTerminal as defaultLaunchTerminal, type LaunchTerminal } from './terminal';
 import { createActionHandlers } from './actions/handlers';
-import { createFileHandlers } from './files';
+import { createFileHandlers, watchSuiteFolders } from './files';
 import { createCapabilityHandlers } from './mcp-proxy/handlers';
 import { createExportHandlers } from './suites/export/handlers';
 
@@ -183,6 +183,7 @@ export function createService({
   const closeAll = async () => {
     // Schedules first, so nothing fires while the rest stops.
     await closeSchedules();
+    folders.close();
     await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), closeSuggestions(), closeContext(), closeFinds(), imports.closeAll(), closeSuites(), closeAgents()]);
     await bridge?.then((started) => started.stop()).catch(() => {});
   };
@@ -230,6 +231,8 @@ export function createService({
   };
   handlers = all;
   const dispatch = createDispatcher(orchestratorApi, all);
+  // M6d: the suites' folders, watched so the dashboards' file hooks refresh while a run writes (needs the handlers).
+  const folders = watchSuiteFolders(context);
 
   // `call` runs a method in-process with a caller's origin (the app's own requests through `dispatch` are the host's).
   return { dispatch, closeAll, call: context.call };
