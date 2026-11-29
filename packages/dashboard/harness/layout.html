@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Layout harness</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f7;
+        --fg: #171717;
+        --muted: #6b6b6b;
+        --border: #e5e5e5;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b0b0b;
+          --fg: #ededed;
+          --muted: #808080;
+          --border: #232323;
+        }
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        background: var(--bg);
+        color: var(--fg);
+        font: 13px/18px -apple-system, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 44px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--border);
+        flex-shrink: 0;
+      }
+      header strong {
+        font-weight: 500;
+      }
+      #log {
+        margin-left: auto;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      select,
+      button {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        height: 28px;
+        padding: 0 8px;
+      }
+      iframe {
+        flex: 1;
+        width: 100%;
+        border: 0;
+        background: var(--bg);
+      }
+      body.bare header {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- M6d task 8: the kit's layout with worst-case data: the 184px sidebar (a tab row with a More menu in frames under
+         1100px), record tables with pinned row actions, and a plain table of long values. `?data=demo|worst|empty|one`,
+         `?page=<id>`, `?bare=1` (no bar, for screenshots at a given frame width). -->
+    <header>
+      <strong>Layout harness</strong>
+      <select id="data" aria-label="Data">
+        <option value="demo">Demo data</option>
+        <option value="worst">Worst case</option>
+        <option value="empty">Empty</option>
+        <option value="one">One of each</option>
+      </select>
+      <span id="log"></span>
+    </header>
+    <iframe id="frame" title="Dashboard"></iframe>
+    <script type="module" src="./layout-host.ts"></script>
+  </body>
+</html>

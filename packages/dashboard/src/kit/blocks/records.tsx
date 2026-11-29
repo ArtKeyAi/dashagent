@@ -111,7 +111,7 @@ function HistoryItem({ entry, author, fieldOf }: { entry: RecordHistoryEntry; au
     <li className="min-w-0">
       <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-caption text-fg-secondary">
         <span className="font-medium text-fg">{what}</span>
-        <span className="min-w-0 [overflow-wrap:anywhere]">{author}</span>
+        <span className="min-w-0 [overflow-wrap:break-word]">{author}</span>
         <time dateTime={new Date(entry.at).toISOString()} title={new Date(entry.at).toLocaleString()} className="text-fg-tertiary tabular-nums">
           {formatAgo(entry.at)}
         </time>
@@ -125,7 +125,7 @@ function HistoryItem({ entry, author, fieldOf }: { entry: RecordHistoryEntry; au
                 <dt className="max-w-40 truncate text-fg-tertiary" title={field?.title ?? change.field}>
                   {field?.title ?? change.field}
                 </dt>
-                <dd className="line-clamp-2 min-w-0 text-fg tabular-nums [overflow-wrap:anywhere]">
+                <dd className="line-clamp-2 min-w-0 text-fg tabular-nums [overflow-wrap:break-word]">
                   {entry.op === 'create' ? formatValue(change.to, field) : `${formatValue(change.from, field)} → ${formatValue(change.to, field)}`}
                 </dd>
               </div>
@@ -155,7 +155,7 @@ function RecordBody({ info, row, render, stacked }: { info: CollectionInfo; row:
               <dt className="max-w-48 truncate text-fg-secondary" title={field.title}>
                 {field.title}
               </dt>
-              <dd className="min-w-0 text-fg tabular-nums whitespace-pre-wrap select-text [overflow-wrap:anywhere]">{render[field.id]?.(row) ?? formatValue(row.fields[field.id], field)}</dd>
+              <dd className="min-w-0 text-fg tabular-nums whitespace-pre-wrap select-text [overflow-wrap:break-word]">{render[field.id]?.(row) ?? formatValue(row.fields[field.id], field)}</dd>
             </div>
           ))}
         </dl>
@@ -181,7 +181,7 @@ function RecordDetails({ info, row, render, onClose }: { info: CollectionInfo; r
     <section ref={panel} aria-label={`${info.title}: ${name}`} className="appear mt-4 min-w-0 scroll-mt-16 rounded-md border border-border bg-bg p-4">
       <header className="flex min-w-0 items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-title-sm text-fg [overflow-wrap:anywhere]">{name}</h3>
+          <h3 className="text-title-sm text-fg [overflow-wrap:break-word]">{name}</h3>
           <p className="text-caption text-fg-tertiary">
             Added {formatAgo(row.createdAt)} · changed {formatAgo(row.updatedAt)}
           </p>
@@ -358,6 +358,8 @@ export function RecordTable({
         title: field.title,
         numeric: field.type === 'number',
         sortable: false,
+        // The cell's text, for its tooltip and to tell a long URL (which truncates) from words (which wrap).
+        value: (row) => (field.type === 'text' || field.type === 'longText' ? formatValue(row.fields[field.id], field) : undefined),
         render:
           render[field.id] ??
           ((row) =>
@@ -393,8 +395,8 @@ export function RecordTable({
             key: '__actions',
             title: '',
             sortable: false,
-            // Numeric cells sit right and don't clamp, which is what buttons need.
-            numeric: true,
+            // Pinned to the right edge, so a row's buttons stay in view while wide tables scroll sideways.
+            sticky: true,
             render: (row: RecordRow) => (
               // A click or Enter on a button in the row is the button's, not the row's.
               // -my-1 keeps a row with a 28px button as tall as a row of text (36px).
@@ -470,8 +472,7 @@ export function RecordTable({
         columns={columns}
         rowKey={(row) => row.id}
         caption={caption ?? info?.title}
-        // Text columns keep about 140px each; a narrower frame scrolls the table sideways.
-        minWidth={Math.max(560, columns.length * 140)}
+        // Columns keep their least widths (the Table's); a narrower frame scrolls the table sideways under the actions.
         selectedKey={current?.id ?? null}
         onRowClick={open}
         empty={

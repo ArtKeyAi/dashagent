@@ -1,6 +1,7 @@
-import { cn, Tabs, TabsContent, TabsList, TabsTrigger } from '@dashagent/ui';
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Tabs, TabsContent, TabsList, TabsTrigger } from '@dashagent/ui';
+import { createContext, useContext, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ErrorBoundary } from './boundary';
+import { ChevronDownIcon } from './icons';
 
 export interface PageEntry {
   /** Stable id, for `usePages().go(id)`. */
@@ -30,11 +31,134 @@ export function usePages() {
   return pages;
 }
 
+/** A navigation item's look, in the sidebar and in the narrow frame's tab row: 32px, a 16px icon, the current one filled. */
+const itemClass = (current: boolean) =>
+  cn(
+    'flex h-8 min-w-0 shrink-0 items-center gap-2 rounded-sm px-2 text-left text-body transition-colors duration-120 ease-out [&_svg]:size-4 [&_svg]:shrink-0',
+    current ? 'bg-bg-emphasis font-medium text-fg' : 'text-fg-secondary hover:bg-bg-muted hover:text-fg',
+  );
+
+function ItemLabel({ page, wide }: { page: PageEntry; wide?: boolean }) {
+  return (
+    <>
+      {page.icon}
+      <span className={cn('min-w-0 truncate', wide && 'flex-1')} title={page.title}>
+        {page.title}
+      </span>
+      {page.badge}
+    </>
+  );
+}
+
+/** ←/→ (and Home/End) move between a row's tabs; Enter or Space shows one. */
+function onArrows(event: KeyboardEvent<HTMLElement>) {
+  const keys: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity };
+  if (!(event.key in keys)) return;
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-tab]')];
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  if (at < 0) return;
+  event.preventDefault();
+  const step = keys[event.key]!;
+  const next = Number.isFinite(step) ? Math.min(items.length - 1, Math.max(0, at + step)) : step < 0 ? 0 : items.length - 1;
+  items[next]?.focus();
+}
+
 /**
- * A dashboard's pages, switched in place: a tab row on top, or a sidebar on the left (`layout="sidebar"`, which turns
- * into the tab row on narrow frames). `header` names the product atop the sidebar (or before the tabs). Pages in the
- * `secondary` group sit at the sidebar's foot, like Settings in any SaaS app. It's state only and never changes the
- * frame's address; switching is instant because it's frequent. Arrow keys move between tabs.
+ * The sidebar's pages as a tab row, for a frame under 1100px (M6d): the same items in a row, and the ones that don't
+ * fit in a More menu at the row's end. An invisible copy of the row measures each item, so the split never jumps.
+ */
+function TabRow({ pages, current, go, header }: { pages: PageEntry[]; current: string; go: (id: string) => void; header?: ReactNode }) {
+  const row = useRef<HTMLDivElement>(null);
+  const measure = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(pages.length);
+  const ids = pages.map((page) => page.id).join('\n');
+
+  useLayoutEffect(() => {
+    const box = row.current;
+    const ruler = measure.current;
+    if (!box || !ruler) return;
+    const fit = () => {
+      const items = [...ruler.children] as HTMLElement[];
+      const more = items.pop()?.offsetWidth ?? 0;
+      const gap = 2;
+      const widths = items.map((item) => item.offsetWidth + gap);
+      const room = box.clientWidth;
+      if (widths.reduce((sum, width) => sum + width, 0) <= room) return setShown(widths.length);
+      let used = more;
+      let count = 0;
+      while (count < widths.length && used + widths[count]! <= room) used += widths[count++]!;
+      setShown(count);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [ids, current]);
+
+  const visible = pages.slice(0, shown);
+  const rest = pages.slice(shown);
+  const inMore = rest.some((page) => page.id === current);
+
+  return (
+    <div className="sticky top-0 z-20 flex h-12 min-w-0 items-center gap-4 border-b border-border bg-bg px-6 min-[1100px]:hidden">
+      {header}
+      <div className="relative flex min-w-0 flex-1 items-center">
+        <div ref={row} role="tablist" aria-label="Pages" aria-orientation="horizontal" onKeyDown={onArrows} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
+          {visible.map((page) => (
+            <button
+              key={page.id}
+              type="button"
+              role="tab"
+              data-tab
+              aria-selected={page.id === current}
+              tabIndex={page.id === current ? 0 : -1}
+              onClick={() => go(page.id)}
+              className={cn(itemClass(page.id === current), 'max-w-56')}
+            >
+              <ItemLabel page={page} />
+            </button>
+          ))}
+          {rest.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" data-tab tabIndex={inMore ? 0 : -1} className={itemClass(inMore)} aria-label={`More pages (${rest.length})`}>
+                  <span>More</span>
+                  {rest.find((page) => page.badge)?.badge}
+                  <ChevronDownIcon aria-hidden />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-w-72">
+                {rest.map((page) => (
+                  <DropdownMenuItem key={page.id} onSelect={() => go(page.id)} className={cn(page.id === current && 'bg-bg-emphasis font-medium')}>
+                    <ItemLabel page={page} wide />
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+        {/* The ruler: every item and the More button at their natural width, never seen or reached. */}
+        <div ref={measure} aria-hidden className="pointer-events-none invisible absolute top-0 left-0 flex h-0 items-center gap-0.5 overflow-hidden whitespace-nowrap">
+          {pages.map((page) => (
+            <span key={page.id} className={cn(itemClass(page.id === current), 'max-w-56')}>
+              <ItemLabel page={page} />
+            </span>
+          ))}
+          <span className={itemClass(false)}>
+            <span>More</span>
+            <ChevronDownIcon />
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A dashboard's pages, switched in place: a tab row on top, or a sidebar on the left (`layout="sidebar"`, 184px, which
+ * turns into a tab row with a More menu in frames under 1100px). `header` names the product atop the sidebar (or
+ * before the tabs). Pages in the `secondary` group sit at the sidebar's foot, like Settings in any SaaS app. It's state
+ * only and never changes the frame's address; switching is instant because it's frequent. Arrow keys move between tabs.
  */
 export function Pages({
   pages,
@@ -63,6 +187,12 @@ export function Pages({
     window.scrollTo({ top: 0 });
   };
 
+  const title = header && (
+    <p className="hidden max-w-40 shrink-0 truncate py-3.5 text-body font-medium text-fg sm:block" title={header.subtitle ? `${header.title} · ${header.subtitle}` : header.title}>
+      {header.title}
+    </p>
+  );
+
   const trigger = (page: PageEntry) => (
     <TabsTrigger key={page.id} value={page.id} className="max-w-56">
       {page.icon}
@@ -71,13 +201,9 @@ export function Pages({
     </TabsTrigger>
   );
 
-  const tabs = (className?: string) => (
-    <div className={cn('sticky top-0 z-20 flex min-w-0 items-center gap-4 border-b border-border bg-bg px-6', className)}>
-      {header && (
-        <p className="hidden max-w-40 shrink-0 truncate py-3.5 text-body font-medium text-fg sm:block lg:max-w-56" title={header.subtitle ? `${header.title} · ${header.subtitle}` : header.title}>
-          {header.title}
-        </p>
-      )}
+  const tabs = (
+    <div className="sticky top-0 z-20 flex min-w-0 items-center gap-4 border-b border-border bg-bg px-6">
+      {title}
       {navigable && (
         <TabsList aria-label="Pages" className="h-12 min-w-0 flex-1 overflow-x-auto">
           {primary.map(trigger)}
@@ -89,34 +215,22 @@ export function Pages({
   );
 
   const item = (page: PageEntry) => (
-    <button
-      key={page.id}
-      type="button"
-      aria-current={page.id === current ? 'page' : undefined}
-      onClick={() => go(page.id)}
-      className={cn(
-        'flex h-8 min-w-0 shrink-0 items-center gap-2 rounded-sm px-2 text-left text-body [&_svg]:size-4 [&_svg]:shrink-0',
-        page.id === current ? 'bg-bg-emphasis font-medium text-fg' : 'text-fg-secondary hover:bg-bg-muted hover:text-fg',
-      )}
-    >
-      {page.icon}
-      <span className="min-w-0 flex-1 truncate" title={page.title}>
-        {page.title}
-      </span>
-      {page.badge}
+    <button key={page.id} type="button" aria-current={page.id === current ? 'page' : undefined} onClick={() => go(page.id)} className={itemClass(page.id === current)}>
+      <ItemLabel page={page} wide />
     </button>
   );
 
   const sidebar = layout === 'sidebar' && (navigable || header);
-  const topBar = (navigable || header) && (layout === 'tabs' ? tabs() : tabs('md:hidden'));
+  // The narrow frame's bar: the sidebar's pages as a tab row, or just the product's name when there's one page.
+  const narrowBar = navigable ? <TabRow pages={visible} current={current} go={go} header={title} /> : <div className="min-[1100px]:hidden">{tabs}</div>;
 
   return (
     <PagesContext.Provider value={{ current, go }}>
       <Tabs value={current} onValueChange={go} orientation={layout === 'sidebar' ? 'vertical' : 'horizontal'} className="min-h-screen">
-        {topBar}
-        <div className={cn(sidebar && 'md:flex')}>
+        {layout === 'tabs' ? (navigable || header) && tabs : sidebar && narrowBar}
+        <div className={cn(sidebar && 'min-[1100px]:flex')}>
           {sidebar && (
-            <nav aria-label="Pages" className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-border bg-bg-subtle md:flex">
+            <nav aria-label="Pages" className="sticky top-0 hidden h-screen w-[184px] shrink-0 flex-col border-r border-border bg-bg-subtle min-[1100px]:flex">
               {header && (
                 <div className="shrink-0 px-4 pt-4 pb-2">
                   <p className="truncate text-body font-medium text-fg" title={header.title}>

@@ -1,5 +1,5 @@
 import { Button, cn, formatCount, Skeleton } from '@dashagent/ui';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDownIcon, ChevronUpIcon } from './icons';
 
 export interface Column<T> {
@@ -14,8 +14,13 @@ export interface Column<T> {
   sortable?: boolean;
   /** Numbers align right, with tabular figures. */
   numeric?: boolean;
-  /** A fixed width, such as `120px` or `20%`. */
+  /** A fixed width, such as `120px` or `20%`. Without one, a column keeps about 120px (80px for numbers). */
   width?: string;
+  /**
+   * M6d: pins the column to the table's right edge, as wide as its content, for row buttons: they stay visible while
+   * the other columns scroll sideways under it.
+   */
+  sticky?: boolean;
 }
 
 type Sort = { key: string; direction: 'asc' | 'desc' };
@@ -35,6 +40,42 @@ function field<T>(row: T, key: string): unknown {
   return row && typeof row === 'object' ? (row as Record<string, unknown>)[key] : undefined;
 }
 
+/** A column's least width when it has none of its own (DESIGN.md, the kit's tables). */
+const leastWidth = (column: { width?: string; sticky?: boolean; numeric?: boolean }) => (column.width || column.sticky ? undefined : column.numeric ? 80 : 120);
+/** A value that can't break between words (a URL, an email, a path) and is too long to sit in a cell whole. */
+const unbreakable = (text: string | undefined) => text !== undefined && text.length > 24 && !/\s/.test(text);
+
+/**
+ * What a text cell's tooltip shows: the column's `value` when it's text, else the row's field when it's text or a number.
+ * A sort key that isn't text (a timestamp) is no tooltip.
+ */
+function textOf<T>(column: Column<T>, row: T): string | undefined {
+  const value = column.value ? column.value(row) : field(row, column.key);
+  if (typeof value === 'string') return value || undefined;
+  return !column.value && typeof value === 'number' ? value.toLocaleString() : undefined;
+}
+
+/** True while columns scroll under a pinned one: the box can still scroll right. */
+function useHiddenRight(enabled: boolean) {
+  const box = useRef<HTMLDivElement>(null);
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    const element = box.current;
+    if (!enabled || !element) return;
+    const update = () => setHidden(element.scrollWidth - element.clientWidth - element.scrollLeft > 1);
+    update();
+    element.addEventListener('scroll', update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    if (element.firstElementChild) observer.observe(element.firstElementChild);
+    return () => {
+      element.removeEventListener('scroll', update);
+      observer.disconnect();
+    };
+  }, [enabled]);
+  return { box, hidden };
+}
+
 function show(value: unknown): ReactNode {
   if (value === null || value === undefined || value === '') return <span className="text-fg-tertiary">–</span>;
   if (typeof value === 'number') return value.toLocaleString();
@@ -45,7 +86,9 @@ function show(value: unknown): ReactNode {
 
 /**
  * Rows of records, full width, with sortable columns. Empty rows show `empty` (say what belongs here and how it gets
- * filled); `loading` holds the space with quiet placeholder rows so nothing jumps.
+ * filled); `loading` holds the space with quiet placeholder rows so nothing jumps. M6d: text cells wrap between words
+ * and clamp to two lines (a long URL or email truncates), with the whole text on hover; columns keep a least width, and
+ * a table too wide for its box scrolls sideways inside it, under a `sticky` column of row buttons.
  */
 export function Table<T>({
   rows,
@@ -97,9 +140,19 @@ export function Table<T>({
 
   const busy = loading && (rows?.length ?? 0) === 0;
   const visible = sorted.length > shownCount ? sorted.slice(0, shownCount) : sorted;
+  const pinned = columns.some((column) => column.sticky);
+  const { box, hidden } = useHiddenRight(pinned);
+  // A pinned cell sits on the page's background, follows the row's hover and selection, and shows its divider only
+  // while columns scroll under it.
+  const pin = (selected = false) =>
+    cn(
+      'sticky right-0 z-[1] w-px whitespace-nowrap transition-colors duration-120 ease-out',
+      selected ? 'bg-bg-emphasis' : onRowClick ? 'bg-bg group-hover:bg-bg-muted' : 'bg-bg',
+      hidden && 'shadow-[inset_1px_0_0_var(--border)]',
+    );
 
   return (
-    <div className={cn('min-w-0 overflow-x-auto', className)}>
+    <div ref={box} className={cn('min-w-0 overflow-x-auto', className)}>
       <table className="w-full border-collapse text-left text-body" style={minWidth ? { minWidth } : undefined}>
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>
@@ -113,8 +166,10 @@ export function Table<T>({
                   scope="col"
                   style={column.width ? { width: column.width } : undefined}
                   aria-sort={active === 'asc' ? 'ascending' : active === 'desc' ? 'descending' : undefined}
-                  className={cn('h-9 px-3 align-middle text-label font-medium whitespace-nowrap text-fg-secondary', column.numeric && 'text-right')}
+                  className={cn('h-9 px-3 align-middle text-label font-medium whitespace-nowrap text-fg-secondary', (column.numeric || column.sticky) && 'text-right', column.sticky && pin())}
                 >
+                  {/* The least width sits on the header's content: not every engine honours min-width on a table cell. */}
+                  <div style={{ minWidth: leastWidth(column) }}>
                   {sortable ? (
                     <button
                       type="button"
@@ -134,6 +189,7 @@ export function Table<T>({
                   ) : (
                     column.title
                   )}
+                  </div>
                 </th>
               );
             })}
@@ -177,22 +233,37 @@ export function Table<T>({
                 }
                 tabIndex={onRowClick ? 0 : undefined}
                 className={cn(
-                  'border-b border-border transition-colors duration-120 ease-out',
+                  'group border-b border-border transition-colors duration-120 ease-out',
                   onRowClick && 'cursor-pointer hover:bg-bg-muted',
                   selected && 'bg-bg-emphasis hover:bg-bg-emphasis',
                 )}
               >
-                {columns.map((column) => (
-                  <td key={column.key} className={cn('h-9 px-3 py-2 align-top', column.numeric ? 'text-right whitespace-nowrap tabular-nums' : 'text-fg')}>
-                    {column.numeric ? (
-                      column.render ? column.render(row) : show(field(row, column.key))
-                    ) : (
-                      <div className="line-clamp-2 min-w-0 select-text [overflow-wrap:anywhere]">
-                        {column.render ? column.render(row) : show(field(row, column.key))}
+                {columns.map((column) => {
+                  const content = column.render ? column.render(row) : show(field(row, column.key));
+                  if (column.sticky) {
+                    return (
+                      <td key={column.key} className={cn('h-9 px-3 py-2 text-right align-top', pin(selected))}>
+                        {content}
+                      </td>
+                    );
+                  }
+                  if (column.numeric) {
+                    return (
+                      <td key={column.key} className="h-9 px-3 py-2 text-right align-top whitespace-nowrap tabular-nums">
+                        {content}
+                      </td>
+                    );
+                  }
+                  const text = textOf(column, row);
+                  return (
+                    <td key={column.key} className="h-9 px-3 py-2 align-top text-fg">
+                      {/* Words never break: a long one truncates, other text wraps between words and clamps. */}
+                      <div title={text} className={cn('min-w-0 select-text', unbreakable(text) ? 'max-w-60 truncate' : 'line-clamp-2')}>
+                        {content}
                       </div>
-                    )}
-                  </td>
-                ))}
+                    </td>
+                  );
+                })}
               </tr>
             );
           })}
