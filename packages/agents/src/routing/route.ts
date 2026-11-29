@@ -78,7 +78,7 @@ const active = (until: number | null, now: number) => until === null || until > 
 const PREFERRED_REASON = { default: 'your default agent', suite: "this suite's agent", request: 'the agent you chose' } as const;
 
 function pinReason(by: NonNullable<RouteRequest['pin']>['by'], role: Role): string {
-  if (by === 'step') return 'your pick for this step';
+  if (by === 'step') return 'the model you pinned here';
   if (by === 'suite') return 'your pick for this suite';
   if (by === 'global') return `your pick for ${ROLE_WORDS[role]}`;
   return 'the model you chose';
@@ -190,7 +190,7 @@ function info(role: Role, agent: RouteAgent, model: ModelInfo | null, reason: st
 
 function routePin(req: RouteRequest, pin: NonNullable<RouteRequest['pin']>): RouteResult {
   const agent = req.agents.find((item) => item.id === pin.agentId);
-  const where = pin.by === 'step' ? 'your pick for this step' : pin.by === 'request' ? 'the model you chose' : 'your pick';
+  const where = pin.by === 'step' ? 'the model you pinned here' : pin.by === 'request' ? 'the model you chose' : 'your pick';
   if (!agent) return { error: `${AGENT_NAMES[pin.agentId]} isn't installed, and ${where} runs there.` };
   if (!agent.signedIn) return { error: `${agent.name} isn't signed in, and ${where} runs there.` };
   const model = agent.models.find((item) => item.id === pin.model);

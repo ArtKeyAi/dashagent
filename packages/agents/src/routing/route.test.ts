@@ -94,13 +94,13 @@ describe('route: picks, capabilities and limits', () => {
       model: 'haiku',
       modelLabel: 'Haiku 5.5',
       role: 'writing',
-      reason: 'your pick for this step',
+      reason: 'the model you pinned here',
       movedFrom: null,
       pinned: true,
     });
     expect(routed(route(request({ role: 'writing', pin: { ...pin, by: 'global' } }))).reason).toBe('your pick for writing');
     expect(route(request({ pin, agents: [agent('claude', models.claude, false)] }))).toEqual({
-      error: "Claude Code isn't signed in, and your pick for this step runs there.",
+      error: "Claude Code isn't signed in, and the model you pinned here runs there.",
     });
   });
 

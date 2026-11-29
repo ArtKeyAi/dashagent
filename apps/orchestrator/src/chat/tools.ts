@@ -93,7 +93,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
     description:
       "Undoes a suite's last run (only suiteId is needed): its changes to the folder and its record changes are reverted. The user confirms it on a card in the chat, which also names what the undo can't take back (a message sent, a post published), so don't ask first.",
   },
-  { method: 'runs.estimate', description: "The expected cost of a workflow's next run (none yet: the orchestrator picks its subagents as it goes)." },
+  { method: 'runs.estimate', description: "The expected tokens, cost and time of each workflow's next run: the average of its last five finished runs." },
   {
     method: 'runs.outcome',
     description:

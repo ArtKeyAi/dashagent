@@ -22,7 +22,7 @@ const SuiteSetParams = z.object({
 });
 const PinParams = z.object({
   suiteId: SuiteId,
-  target: ModelTarget.describe('A step ({ kind: "step", workflow, step }) or a subagent wherever it runs ({ kind: "agent", agent }).'),
+  target: ModelTarget.describe('A subagent wherever it runs ({ kind: "agent", agent }) or the orchestrator that runs the suite ({ kind: "orchestrator" }).'),
   pick: Pick,
 });
 const PreviewParams = z.object({ suiteId: SuiteId, workflow: z.string().min(1).max(40).optional() });
