@@ -1,5 +1,7 @@
 import type { InputField, SuiteMcpServer, ReviewScript, SourceKind, Tier } from '@dashagent/types';
 import type { Draft } from './draft';
+import type { SourceFolder } from './paths';
+import type { Proposals } from './read/proposals';
 
 /**
  * What a reader learned from a source: one normalized shape for every kind. Paths are relative to the source root
@@ -164,4 +166,8 @@ export interface SourceSummary {
   notes: string[];
   /** Every file in the source, for checks and the import prompt. */
   files: string[];
+  /** M6d: the bundles, outputs and actions code proposes from the texts (the baseline carries them). */
+  proposed?: Proposals;
+  /** M6d: where the source was, for rewriting instructions that point outside it. Absent in older imports. */
+  sourceFolder?: SourceFolder;
 }

@@ -168,7 +168,7 @@ describe('the workspace-repo fixture', () => {
     for (const canary of ws.canaries) expect(seen.includes(canary), canary).toBe(false);
   });
 
-  it('refuses a draft that still uses an old path, and only warns about other outside wording', () => {
+  it("refuses a draft that still uses an old path, and only warns about outside wording the build can't rewrite", () => {
     const old = structuredClone(ws.draft);
     old.agents[1]!.instructions = 'Draw the chart with ../.agents/skills/chart-maker/SKILL.md, then run node ../helpers/draft-check.mjs.';
     const refused = checkDraft(old, summary);
@@ -177,9 +177,11 @@ describe('the workspace-repo fixture', () => {
       expect(refused.problems.join('\n')).toContain('../helpers/draft-check.mjs moves to helpers/draft-check.mjs');
       expect(refused.problems.join('\n')).toContain('moves to skills/chart-maker/SKILL.md');
     }
-    const worded = checkDraft({ ...ws.draft, rules: 'Run helpers from the repo root.' }, summary);
+    // M6d: the build rewrites "the repo root" to the suite folder; a ../ path it can't place still warns.
+    const worded = checkDraft({ ...ws.draft, rules: 'Run helpers from the repo root, then read ../notes/plan.md.' }, summary);
     if (!worded.ok) throw new Error(worded.problems.join('\n'));
-    expect(worded.warnings.join('\n')).toContain('repo root');
+    expect(worded.warnings.join('\n')).not.toContain('repo root');
+    expect(worded.warnings.join('\n')).toContain('../notes/plan.md');
     // The baseline always passes: its rules came through the path map.
     expect(checkDraft(summary.baseline, summary).ok).toBe(true);
   });

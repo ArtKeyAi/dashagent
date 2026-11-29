@@ -1,0 +1,118 @@
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { loadSuite } from '@dashagent/suite';
+import { strToU8, unzipSync, zipSync } from 'fflate';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { copySource } from './copy';
+import { detectSource } from './detect';
+import { DSUITE_MANIFEST, packDsuite, readDsuite } from './dsuite';
+import { fileHashes } from './files';
+import { finishImport } from './finish';
+import { readSource } from './read';
+import { cleanTemps, tempDir } from './test-helpers';
+
+const BLOG = join(import.meta.dirname, '..', '..', 'suite', 'examples', 'blog');
+const AT = Date.UTC(2026, 10, 29);
+
+let folder: string;
+let work: string;
+
+/** The blog fixture with what a suite folder holds after use: context, a post, native copies, app files and secrets. */
+beforeAll(async () => {
+  work = await tempDir();
+  folder = join(work, 'blog');
+  cpSync(BLOG, folder, { recursive: true });
+  const files: Record<string, string> = {
+    '.dashagent/context/notes.md': 'The blog is for founders.',
+    '.dashagent/cache/state.json': '{}',
+    'posts/how-to-x/post.md': '# How to x\n',
+    'posts/how-to-x/meta.json': '{"title":"How to x"}',
+    '.claude/agents/write.md': '---\nname: write\n---\nnative copy\n',
+    'CLAUDE.md': '@AGENTS.md\n',
+    '.env': 'PUBLISH_TOKEN=live-secret\n',
+    '.env.example': 'PUBLISH_TOKEN=example-value\n',
+    '.git/config': '[core]\n',
+    // A .gitignore that hides the data must not cost an import its verified data.
+    '.gitignore': 'data/\nposts/\n',
+  };
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(folder, path, '..'), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
+});
+afterAll(cleanTemps);
+
+async function pack(includeData: boolean): Promise<Uint8Array> {
+  const loaded = await loadSuite(folder);
+  if (!loaded.ok) throw new Error(loaded.problems.map((problem) => problem.message).join('\n'));
+  return (await packDsuite(folder, loaded.suite, { includeData, appVersion: '0.0.0-test', exportedAt: AT })).zip;
+}
+
+async function write(zip: Uint8Array, name: string): Promise<string> {
+  const file = join(work, name);
+  writeFileSync(file, zip);
+  return file;
+}
+
+describe('.dsuite', () => {
+  it('round-trips with every hash, and its safe copy keeps every file as exported (context included)', async () => {
+    const file = await write(await pack(true), 'blog.dsuite');
+    const unpacked = join(work, 'unpacked');
+    const manifest = await readDsuite(file, unpacked);
+    expect(manifest).toMatchObject({ format: 1, name: 'Blog studio', includeData: true, appVersion: '0.0.0-test' });
+
+    const listed = Object.keys(manifest.files);
+    expect(listed).toEqual(expect.arrayContaining(['suite.yaml', 'AGENTS.md', 'agents/write.md', 'helpers/blog-check.mjs', '.dashagent/context/notes.md', 'data/topics.json', 'posts/how-to-x/post.md', 'tracking.md', '.env.example', '.gitignore']));
+    // Never keys, .git, app state or the agents' native copies.
+    for (const path of listed) expect(path).not.toMatch(/^(\.env$|\.git\/|\.claude\/|CLAUDE\.md$|\.dashagent\/cache\/)/);
+    expect(readFileSync(join(unpacked, '.env.example'), 'utf8')).toBe('PUBLISH_TOKEN=\n');
+
+    const copy = join(work, 'copy');
+    const report = await copySource({ type: 'folder', path: unpacked }, copy, undefined, { dsuite: true });
+    expect(report.skipped).toEqual([]);
+    expect(await fileHashes(copy)).toEqual(manifest.files);
+  });
+
+  it('leaves the data out unless asked', async () => {
+    const manifest = await readDsuite(await write(await pack(false), 'no-data.dsuite'), join(work, 'no-data'));
+    const listed = Object.keys(manifest.files);
+    expect(manifest.includeData).toBe(false);
+    expect(listed.filter((path) => /^(data|posts)\/|^tracking\.md$/.test(path))).toEqual([]);
+    expect(listed).toEqual(expect.arrayContaining(['suite.yaml', '.dashagent/context/notes.md']));
+  });
+
+  it('refuses a tampered, an extra or a missing file, and anything that is no export', async () => {
+    const entries = unzipSync(await pack(false));
+    const variant = async (name: string, change: (files: Record<string, Uint8Array>) => void) => {
+      const files = { ...entries };
+      change(files);
+      return readDsuite(await write(zipSync(files), name), join(work, `out-${name}`));
+    };
+    await expect(variant('tampered.dsuite', (files) => (files['AGENTS.md'] = strToU8('# Changed\n')))).rejects.toThrow(/changed after export.*AGENTS\.md/);
+    await expect(variant('extra.dsuite', (files) => (files['helpers/evil.mjs'] = strToU8('process.exit(1)')))).rejects.toThrow(/doesn't list: helpers\/evil\.mjs/);
+    await expect(variant('missing.dsuite', (files) => delete files['agents/write.md'])).rejects.toThrow(/missing 1 file.*agents\/write\.md/);
+    await expect(variant('slip.dsuite', (files) => (files['../outside.md'] = strToU8('x')))).rejects.toThrow(/unsafe path/);
+    await expect(variant('bare.dsuite', (files) => delete files[DSUITE_MANIFEST])).rejects.toThrow(/no dashagent-suite\.json/);
+    await expect(readDsuite(await write(strToU8('not a zip'), 'text.dsuite'), join(work, 'out-text'))).rejects.toThrow(/isn't a \.dsuite file/);
+  });
+
+  it('imports as a Dashagent suite with no agent: AGENTS.md as it was, the context back, native config regenerated', async () => {
+    const unpacked = join(work, 'unpacked-import');
+    await readDsuite(await write(await pack(true), 'import.dsuite'), unpacked);
+    const copy = join(work, 'copy-import');
+    const report = await copySource({ type: 'folder', path: unpacked }, copy, undefined, { dsuite: true });
+    const detected = await detectSource(copy);
+    if (!detected.ok) throw new Error(detected.message);
+    expect(detected.detection.kind).toBe('suite');
+    const summary = await readSource(copy, detected.detection, { copy: report });
+    const stage = join(work, 'stage-import');
+    const result = await finishImport({ summary, draft: summary.baseline, copy: report, source: copy, stage });
+    if (!result.ok) throw new Error(result.problems.join('\n'));
+    expect(readFileSync(join(stage, 'AGENTS.md'), 'utf8')).toBe(readFileSync(join(folder, 'AGENTS.md'), 'utf8'));
+    expect(readFileSync(join(stage, '.dashagent', 'context', 'notes.md'), 'utf8')).toBe('The blog is for founders.');
+    const files = result.review.files.map((item) => item.path);
+    expect(files).toEqual(expect.arrayContaining(['.dashagent/context/notes.md', 'posts/how-to-x/post.md', 'CLAUDE.md']));
+    expect(result.review.files.find((item) => item.path === 'CLAUDE.md')?.kind).toBe('generated');
+    expect(result.review.actions.map((action) => action.name).sort()).toEqual(['check-post', 'publish', 'render-cover']);
+  });
+});

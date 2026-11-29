@@ -47,6 +47,11 @@ export interface CopyOptions {
    * `.gitignore` files inside the source do.
    */
   gitignoreRoot?: string;
+  /**
+   * M6d: an unpacked `.dsuite` (its hashes already checked). No `.gitignore` applies, so verified data stays, and
+   * `.dashagent/context/**` passes the filter: the one part of `.dashagent/` that travels.
+   */
+  dsuite?: boolean;
 }
 
 const IGNORED = 'ignored by .gitignore';
@@ -66,13 +71,17 @@ const SKIP_DIRS: Record<string, string> = {
 };
 const CREDENTIAL_FILES = new Set(['.npmrc', '.netrc', '_netrc', '.pypirc', '.git-credentials', 'auth.json', '.credentials.json']);
 
-/** Why a file or folder is left out by name, or null. Matched the way Windows stores names (any case, no trailing dot). */
-export function skipReason(path: string, isDir: boolean): string | null {
+/**
+ * Why a file or folder is left out by name, or null. Matched the way Windows stores names (any case, no trailing dot).
+ * `context` lets `.dashagent/context/**` through (a `.dsuite`'s, and an export's).
+ */
+export function skipReason(path: string, isDir: boolean, context = false): string | null {
   const unsafe = unsafePath(path);
   if (unsafe) return unsafe === 'escapes the folder' || unsafe === 'absolute path' ? `${unsafe} (path traversal)` : unsafe;
   const parts = toPosix(path).split('/').map((part) => part.replace(/[. ]+$/, '').toLowerCase());
   for (const [index, part] of parts.entries()) {
     const dir = isDir || index < parts.length - 1;
+    if (context && index === 0 && part === '.dashagent' && (parts[1] === 'context' || (isDir && parts.length === 1))) continue;
     if (dir && SKIP_DIRS[part]) return SKIP_DIRS[part]!;
   }
   if (isDir) return null;
@@ -102,7 +111,8 @@ export async function copySource(input: CopyInput, dest: string, limits: CopyLim
   if (info.isSymbolicLink()) throw new CopyError('The source is a symlink or junction. Import the folder it points to.');
   if (input.type === 'folder') {
     if (!info.isDirectory()) throw new CopyError(`${input.path} is not a folder.`);
-    await copyFolder(input.path, '', writer, await walkFor(input.path, options, ''));
+    if (options.dsuite) writer.context = true;
+    await copyFolder(input.path, '', writer, options.dsuite ? { rules: null, prefix: '', base: '' } : await walkFor(input.path, options, ''));
     return writer.report(null);
   }
   if (!info.isFile()) throw new CopyError(`${input.path} is not a file.`);
@@ -132,9 +142,32 @@ async function copyItem(item: { path: string; to: string }, writer: Writer, opti
 // ---- the writer: one filter for every way in --------------------------------------------------------
 
 interface Writer {
+  /** `.dashagent/context/**` passes (a `.dsuite`). */
+  context: boolean;
   add(path: string, data: Uint8Array, mode: number): Promise<void>;
   skip(path: string, reason: string): void;
   report(entry: string | null): CopyReport;
+}
+
+/**
+ * A file's bytes as the safe copy keeps them: `.env.example` values blanked and literal secrets replaced by `${NAME}`
+ * in text files. Applying it twice changes nothing, so an export made with it passes the copy unchanged.
+ */
+export function safeBytes(path: string, data: Uint8Array): { data: Uint8Array; secrets: CopyReport['secretsRemoved']; exampleKeys: CopyReport['keyNamesFromExamples'] } {
+  const secrets: CopyReport['secretsRemoved'] = [];
+  const exampleKeys: CopyReport['keyNamesFromExamples'] = [];
+  if (!looksLikeText(data)) return { data, secrets, exampleKeys };
+  const original = new TextDecoder().decode(data);
+  let text = original;
+  if (ENV_EXAMPLES.has(basename(path).toLowerCase())) {
+    text = text.replace(/^(\s*(?:export\s+)?)([A-Za-z_][A-Za-z0-9_]*)[ \t]*=.*$/gm, (_, lead: string, name: string) => {
+      exampleKeys.push({ name, file: path });
+      return `${lead}${name}=`;
+    });
+  }
+  const scrubbed = scrubSecrets(text, path);
+  for (const hit of scrubbed.hits) secrets.push({ path, ...hit });
+  return { data: scrubbed.text === original ? data : new TextEncoder().encode(scrubbed.text), secrets, exampleKeys };
 }
 
 async function newWriter(dest: string, limits: CopyLimits): Promise<Writer> {
@@ -146,30 +179,21 @@ async function newWriter(dest: string, limits: CopyLimits): Promise<Writer> {
   const skip = (path: string, reason: string) => {
     state.skipped.push({ path, reason });
   };
-  return {
+  const writer: Writer = {
+    context: false,
     skip,
     async add(rawPath, data, mode) {
       const path = toPosix(rawPath);
-      const reason = skipReason(rawPath, false);
+      const reason = skipReason(rawPath, false, writer.context);
       if (reason) return skip(rawPath, reason);
       if (data.length > limits.maxFileBytes) return skip(path, 'over 5 MB');
       if (state.files + 1 > limits.maxFiles) throw new CopyError('The source has more than 5,000 files. Import a smaller folder.');
       if (state.bytes + data.length > limits.maxBytes) throw new CopyError('The source is over 200 MB. Import a smaller folder.');
 
-      let out = data;
-      if (looksLikeText(data)) {
-        const original = new TextDecoder().decode(data);
-        let text = original;
-        if (ENV_EXAMPLES.has(basename(path).toLowerCase())) {
-          text = text.replace(/^(\s*(?:export\s+)?)([A-Za-z_][A-Za-z0-9_]*)[ \t]*=.*$/gm, (_, lead: string, name: string) => {
-            state.keyNamesFromExamples.push({ name, file: path });
-            return `${lead}${name}=`;
-          });
-        }
-        const scrubbed = scrubSecrets(text, path);
-        for (const hit of scrubbed.hits) state.secretsRemoved.push({ path, ...hit });
-        if (scrubbed.text !== original) out = new TextEncoder().encode(scrubbed.text);
-      }
+      const safe = safeBytes(path, data);
+      const out = safe.data;
+      state.keyNamesFromExamples.push(...safe.exampleKeys);
+      state.secretsRemoved.push(...safe.secrets);
       const target = join(dest, ...path.split('/'));
       await mkdir(dirname(target), { recursive: true });
       try {
@@ -187,14 +211,15 @@ async function newWriter(dest: string, limits: CopyLimits): Promise<Writer> {
       return { ...state, hash: treeHash(hashes), entry };
     },
   };
+  return writer;
 }
 
 /**
  * A folder walk's `.gitignore` state. `prefix` is the walked folder's path under the rules' root (the repo root, or
- * the folder itself); `base` is where the folder lands in the copy.
+ * the folder itself); `base` is where the folder lands in the copy. No rules: no `.gitignore` applies (a `.dsuite`).
  */
 interface Walk {
-  rules: IgnoreRules;
+  rules: IgnoreRules | null;
   prefix: string;
   base: string;
 }
@@ -207,8 +232,9 @@ async function walkFor(folder: string, options: CopyOptions, base: string): Prom
 const joinPath = (a: string, b: string) => (a && b ? `${a}/${b}` : a || b);
 
 async function copyFolder(root: string, relative: string, writer: Writer, walk: Walk): Promise<void> {
-  const gitignore = await readGitignore(join(root, relative));
-  if (gitignore !== null) walk.rules.add(joinPath(walk.prefix, relative), gitignore);
+  const { rules } = walk;
+  const gitignore = rules ? await readGitignore(join(root, relative)) : null;
+  if (rules && gitignore !== null) rules.add(joinPath(walk.prefix, relative), gitignore);
   const names = (await readdir(join(root, relative))).sort();
   for (const name of names) {
     const path = relative ? `${relative}/${name}` : name;
@@ -218,11 +244,11 @@ async function copyFolder(root: string, relative: string, writer: Writer, walk: 
       writer.skip(target, 'symlink or junction');
     } else if (info.isDirectory()) {
       // The safety filter's reason first; then the .gitignore.
-      const reason = skipReason(path, true) ?? (walk.rules.ignored(joinPath(walk.prefix, path), true) ? IGNORED : null);
+      const reason = skipReason(path, true, writer.context) ?? (rules?.ignored(joinPath(walk.prefix, path), true) ? IGNORED : null);
       if (reason) writer.skip(`${target}/`, reason);
       else await copyFolder(root, path, writer, walk);
     } else if (info.isFile()) {
-      if (!skipReason(path, false) && walk.rules.ignored(joinPath(walk.prefix, path), false)) writer.skip(target, IGNORED);
+      if (!skipReason(path, false, writer.context) && rules?.ignored(joinPath(walk.prefix, path), false)) writer.skip(target, IGNORED);
       else await copyOne(root, path, writer, target);
     } else {
       writer.skip(target, 'not a regular file');
@@ -232,7 +258,7 @@ async function copyFolder(root: string, relative: string, writer: Writer, walk: 
 
 /** Copies one file found by a walk or a plan, checking it again with lstat. It lands at `target`. */
 async function copyOne(root: string, path: string, writer: Writer, target = path): Promise<void> {
-  const reason = skipReason(path, false);
+  const reason = skipReason(path, false, writer.context);
   if (reason) return writer.skip(target, reason);
   const full = join(root, ...path.split('/'));
   const info = await lstat(full);

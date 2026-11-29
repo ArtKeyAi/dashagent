@@ -2,7 +2,7 @@ import { AgentName, Manifest, WINDOWS_RESERVED } from '@dashagent/suite';
 import { GateKind, GpuNeed, InputType, InputValue, Tier } from '@dashagent/types';
 import { z } from 'zod';
 import { isRecord, toPosix } from './files';
-import { oldPaths, outsideWording, pathMap } from './paths';
+import { oldPaths, outsideWording, pathMap, rewriteOutside } from './paths';
 import { keptTarget } from './read/keep';
 import type { SourceSummary } from './summary';
 
@@ -95,6 +95,13 @@ export const Draft = z.strictObject({
     .optional(),
   minTier: Tier.optional(),
   notes: z.array(z.string().min(1).max(500)).max(30).optional(),
+  /**
+   * M6d, in suite.yaml's own shapes: actions (helper scripts the instructions run), bundles (item folders such as
+   * posts/{slug}) and outputs (files outside bundles). Code proposes them; a draft that leaves one out keeps code's.
+   */
+  actions: Manifest.shape.actions,
+  bundles: Manifest.shape.bundles,
+  outputs: Manifest.shape.outputs,
 });
 export type Draft = z.infer<typeof Draft>;
 
@@ -169,6 +176,11 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
     draft.domains = [...(draft.domains ?? []), ...missingDomains.map((domain) => ({ host: domain.host, ...(domain.why ? { why: domain.why } : {}) }))];
   }
   const missingNeeds = addMcpUses(draft, summary, problems);
+  // M6d: code's bundles, outputs and actions, unless the draft gives its own (an empty one drops them).
+  const proposed = summary.proposed;
+  if (draft.actions === undefined && proposed && Object.keys(proposed.actions).length > 0) draft.actions = structuredClone(proposed.actions);
+  if (draft.bundles === undefined && proposed && Object.keys(proposed.bundles).length > 0) draft.bundles = structuredClone(proposed.bundles);
+  if (draft.outputs === undefined && proposed && proposed.outputs.length > 0) draft.outputs = [...proposed.outputs];
 
   // Instructions use the new paths; other wording that points outside the folder is only a warning.
   const map = pathMap(summary, draft);
@@ -178,7 +190,8 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
   ];
   for (const { where, text } of texts) {
     for (const hit of oldPaths(text, map)) problems.push(`${where}: ${hit.old} moves to ${hit.now} in the suite folder; write ${hit.now}.`);
-    const outside = outsideWording(text);
+    // The build rewrites "the repo root" and the like; what it can't still gets a warning.
+    const outside = outsideWording(rewriteOutside(text, summary.sourceFolder ?? null).text);
     if (outside) warnings.push(`${where} points outside the suite folder ("${outside}"); agents run from the suite folder.`);
   }
   const present = new Set([
@@ -189,6 +202,7 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
   for (const file of draft.requirements?.files ?? []) {
     if (!present.has(toPosix(file))) warnings.push(`requirements.files: ${file} isn't in the suite folder; a run waits until it is there.`);
   }
+  problems.push(...v2Problems(draft, summary, present));
 
   const manifest = Manifest.safeParse(toManifest(draft, summary));
   if (!manifest.success) {
@@ -206,6 +220,33 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
     undeclared: { keys: missingKeys.map((key) => key.name), domains: missingDomains.map((domain) => domain.host), mcp: missingNeeds },
     warnings,
   };
+}
+
+/** What the suite loader would refuse in the draft's actions and bundles, said so the import agent can fix it. */
+function v2Problems(draft: Draft, summary: SourceSummary, present: Set<string>): string[] {
+  const problems: string[] = [];
+  const keys = new Set((draft.keys ?? []).map((key) => key.name));
+  const servers = new Set([...(draft.requirements?.mcp ?? []).map((need) => need.name), ...summary.mcpServers.map((item) => item.server.name)]);
+  for (const [name, action] of Object.entries(draft.actions ?? {})) {
+    const where = `actions.${name}`;
+    if (action.run && !present.has(toPosix(action.run))) problems.push(`${where}: ${action.run} isn't in the suite folder. Use a script path from source_list, as the suite keeps it.`);
+    for (const key of action.keys ?? []) if (!keys.has(key)) problems.push(`${where}: the key ${key} isn't declared under keys.`);
+    if (action.mcp && !servers.has(action.mcp.server)) problems.push(`${where}: the MCP server "${action.mcp.server}" isn't one of the suite's MCP needs.`);
+    const templates = [...(action.args ?? []), ...Object.values(action.mcp?.args ?? {}).filter((value): value is string => typeof value === 'string')];
+    for (const text of templates) {
+      for (const match of text.matchAll(/\{\{\s*inputs\.([A-Za-z0-9_]+)\s*\}\}/g)) {
+        if (!action.inputs?.[match[1]!]) problems.push(`${where}: {{inputs.${match[1]}}} names an input the action doesn't declare.`);
+      }
+    }
+  }
+  const agents = new Set(draft.agents.map((agent) => agent.name));
+  for (const [name, bundle] of Object.entries(draft.bundles ?? {})) {
+    if (bundle.collection) problems.push(`bundles.${name}: an import makes no collections; leave collection out.`);
+    for (const part of bundle.parts ?? []) {
+      if (typeof part !== 'string' && part.by && !agents.has(part.by)) problems.push(`bundles.${name}: the part ${part.file} is by "${part.by}", which isn't one of the agents.`);
+    }
+  }
+  return problems;
 }
 
 /** Adds the MCP servers code saw the texts use and the draft left out (and their tools to declared ones). */
@@ -251,6 +292,9 @@ export function toManifest(draft: Draft, summary: Pick<SourceSummary, 'version' 
     setup: fields(draft.setup),
     agents: agentPolicies(draft.agents),
     mcp: mcpOf(draft.requirements?.mcp),
+    actions: draft.actions,
+    bundles: draft.bundles,
+    outputs: draft.outputs,
   };
   return JSON.parse(JSON.stringify(manifest)) as Record<string, unknown>;
 }

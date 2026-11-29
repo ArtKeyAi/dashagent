@@ -6,13 +6,14 @@ import type { Draft } from '../draft';
 import { asString, isRecord, listFiles, readText } from '../files';
 import { parseMarkdown } from '../frontmatter';
 import { slug } from '../names';
-import { pathMap, rewriteDraft } from '../paths';
+import { pathMap, rewriteDraft, rewriteOutside, type SourceFolder } from '../paths';
 import type { OutsideFiles, SourceSummary } from '../summary';
 import { readArchon } from './archon';
 import { baselineDraft, type Meta } from './baseline';
 import { addKey, newBag, note, type Bag } from './collect';
 import { keepWholeFolder, suiteLeftOut } from './keep';
 import { outsideCopied, scanUses } from './uses';
+import { propose, type ProposalText } from './proposals';
 import { readGoose } from './goose';
 import { readMcpSource } from './mcp-server';
 import { readRules, readSkill } from './parts';
@@ -30,6 +31,8 @@ export interface ReadOptions {
   copy?: CopyReport;
   /** Outside files the texts use (`findOutside`), already copied through `copySource` into `dir` at `dir/<to>`. */
   outside?: OutsideFiles;
+  /** The source folder on this computer, when it is one: absolute paths into it are rewritten to the suite folder. */
+  sourceDir?: string | null;
 }
 
 /** Folder kinds that keep every file of the read root (minus agent config and paths the suite owns). */
@@ -112,7 +115,32 @@ export async function readSource(root: string, detection: Detection, options: Re
   let baseline = fullDraft ?? baselineDraft(bag, meta, rules?.text ?? null, draft);
   const kind = options.market?.kind ?? detection.kind;
   baseline = rewriteDraft(baseline, pathMap({ kind, keep: bag.keep, agents: bag.agents, outside }, baseline));
-  return finish(bag, detection, options, meta, rules, baseline, { leftOut, outside, mcpUses });
+  // M6d: a Dashagent suite keeps its own suite.yaml; any other source gets code's bundles, outputs and actions.
+  const sourceFolder: SourceFolder = { name: fallbackName, dir: options.sourceDir ?? null };
+  let proposed: SourceSummary['proposed'];
+  if (detection.kind !== 'suite') {
+    proposed = propose(await proposalTexts(bag, rules, draft, sourceFolder), new Set([...bag.files, ...(outside?.copied ?? [])]), [...bag.keep, ...(outside?.copied ?? []).map((path) => ({ from: path, to: path }))]);
+    baseline = {
+      ...baseline,
+      ...(Object.keys(proposed.actions).length > 0 ? { actions: proposed.actions } : {}),
+      ...(Object.keys(proposed.bundles).length > 0 ? { bundles: proposed.bundles } : {}),
+      ...(proposed.outputs.length > 0 ? { outputs: proposed.outputs } : {}),
+    };
+  }
+  return { ...finish(bag, detection, options, meta, rules, baseline, { leftOut, outside, mcpUses }), ...(proposed ? { proposed } : {}), sourceFolder };
+}
+
+/** The instructions, in the order a run reads them: the rules, each agent, then skills and commands. */
+async function proposalTexts(bag: Bag, rules: { file: string; text: string } | null, draft: Partial<Draft>, source: SourceFolder): Promise<ProposalText[]> {
+  const texts: ProposalText[] = [];
+  if (rules) texts.push({ text: rules.text, foundIn: rules.file, agent: null });
+  for (const agent of bag.agents) texts.push({ text: agent.body, foundIn: agent.file, agent: agent.name });
+  for (const agent of draft.agents ?? []) if (agent.instructions) texts.push({ text: agent.instructions, foundIn: `agents/${agent.name}.md`, agent: agent.name });
+  for (const file of [...bag.skills.map((skill) => skill.file), ...bag.commands.map((command) => command.file)]) {
+    const text = await readText(bag.root, file);
+    if (text !== null) texts.push({ text: parseMarkdown(text).body, foundIn: file, agent: null });
+  }
+  return texts.map((item) => ({ ...item, text: rewriteOutside(item.text, source).text }));
 }
 
 function finish(

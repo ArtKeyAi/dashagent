@@ -89,6 +89,50 @@ export function outsideWording(text: string): string | null {
   return pathTokens(text).find(({ token }) => token.startsWith('../'))?.token ?? null;
 }
 
+/** Where the source was: its folder's name (`<blog>/x` means `x`) and, for a folder on this computer, its path. */
+export interface SourceFolder {
+  name: string;
+  dir: string | null;
+}
+
+export interface OutsideRewrite {
+  from: string;
+  to: string;
+}
+
+const SUITE_FOLDER = 'the suite folder';
+
+/**
+ * M6d: instructions that point outside the suite, rewritten to the suite's own folder (agents run there): "the repo
+ * root (the folder above `<blog>`)", "the parent folder", `<blog>/x` for the source's own folder, and absolute paths
+ * into the source folder. `../` paths to copied outside files are `rewritePaths`'s; any other stays, with a warning.
+ */
+export function rewriteOutside(text: string, source: SourceFolder | null): { text: string; rewrites: OutsideRewrite[] } {
+  const rewrites: OutsideRewrite[] = [];
+  const swap = (pattern: RegExp, to: (match: string, ...groups: string[]) => string) => {
+    text = text.replace(pattern, (match: string, ...groups: string[]) => {
+      const now = to(match, ...groups);
+      if (now !== match && !rewrites.some((item) => item.from === match)) rewrites.push({ from: match, to: now });
+      return now;
+    });
+  };
+  swap(/\b(?:the\s+)?repo(?:sitory)?\s+root(?:\s*\((?:the\s+)?(?:folder|directory)\s+above\s+[^)\n]*\))?/gi, () => SUITE_FOLDER);
+  swap(/\b(?:the\s+)?(?:folder|directory)\s+above\s+(?:`[^`\n]*`|<[^>\s]*>|[^\s.,;:)]+)/gi, () => SUITE_FOLDER);
+  swap(/\b(?:the\s+)?parent\s+(?:folder|directory)\b/gi, () => SUITE_FOLDER);
+  if (source) {
+    const name = escape(source.name);
+    swap(new RegExp(`<${name}>/`, 'g'), () => '');
+    swap(new RegExp(`\`<${name}>\``, 'g'), () => SUITE_FOLDER);
+    if (source.dir) {
+      const dir = source.dir.replace(/[\\/]+$/, '').split(/[\\/]/).map(escape).join('[\\\\/]');
+      swap(new RegExp(`${dir}(?:[\\\\/]([^\\s\`'")\\]]*)|(?![\\w.-]))`, 'gi'), (_match, rest = '') => (rest ? rest.replaceAll('\\', '/') : SUITE_FOLDER));
+    }
+  }
+  return { text, rewrites };
+}
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const SKILL_TAIL = /(?:^|\/)((?:\.agents\/|\.claude\/)?skills\/[^/]+)$/;
 
 /**

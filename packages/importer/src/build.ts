@@ -8,7 +8,7 @@ import { toManifest, type Draft, type DraftAgent } from './draft';
 import { fileHashes, toPosix } from './files';
 import { parseMarkdown } from './frontmatter';
 import { writeNativeFiles } from './native';
-import { pathMap, rewriteCommand, rewritePaths, type PathMap } from './paths';
+import { pathMap, rewriteCommand, rewriteOutside, rewritePaths, type PathMap, type SourceFolder } from './paths';
 import { REPLACED } from './read/keep';
 import type { LeftOut, OutsideCandidate, SourceSummary } from './summary';
 
@@ -39,6 +39,8 @@ export type BuildResult =
       notes: string[];
       /** Kept and outside files the build didn't copy, and why (a clash with the suite's own file, switched off). */
       leftOut: LeftOut[];
+      /** M6d: wording that pointed outside the suite, rewritten to the suite folder, by file (the review lists each). */
+      rewrites: Array<{ file: string; from: string; to: string }>;
     }
   | { ok: false; problems: string[] };
 
@@ -77,6 +79,8 @@ async function build(input: BuildInput, stage: string): Promise<BuildResult> {
 
   const imported = summary.kind !== 'suite';
   const map = pathMap(summary, draft);
+  const edits: Edits = { source: summary.sourceFolder ?? null, rewrites: [], notes };
+  const outside = (file: string, text: string) => fixOutside(file, text, edits);
   const owned = suiteOwned(summary, draft);
   const leftOut: LeftOut[] = [];
   const copiedFrom = new Map<string, string>();
@@ -91,7 +95,7 @@ async function build(input: BuildInput, stage: string): Promise<BuildResult> {
           leftOut.push({ path, reason: REPLACED });
           continue;
         }
-        await copyKept(join(source, path), path, stage, target, imported ? map : null);
+        await copyKept(join(source, path), path, stage, target, imported ? map : null, edits);
         origin.set(target, 'copied');
         copiedFrom.set(target, path);
       }
@@ -104,16 +108,16 @@ async function build(input: BuildInput, stage: string): Promise<BuildResult> {
       for (const target of summary.outside!.copied.filter((path) => path === candidate.to || path.startsWith(`${candidate.to}/`))) {
         if (owned(target) || origin.has(target)) continue;
         const sourcePath = posix.join(candidate.from, posix.relative(candidate.to, target));
-        await copyKept(join(summary.outside!.dir, ...target.split('/')), sourcePath, stage, target, map);
+        await copyKept(join(summary.outside!.dir, ...target.split('/')), sourcePath, stage, target, map, edits);
         origin.set(target, 'copied');
       }
     }
 
     if (imported) {
       await write('suite.yaml', `# Imported by Dashagent from ${summary.detectedBy}.\n${stringify(toManifest(draft, summary))}`, 'suite');
-      await write('AGENTS.md', `${rewritePaths(draft.rules ?? `# ${draft.name}\n\n${draft.description ?? ''}`, map).trim()}\n`, 'suite');
+      await write('AGENTS.md', `${outside('AGENTS.md', rewritePaths(draft.rules ?? `# ${draft.name}\n\n${draft.description ?? ''}`, map)).trim()}\n`, 'suite');
       for (const agent of draft.agents) {
-        await write(`agents/${agent.name}.md`, await agentFile(agent, summary, source, map), 'agent');
+        await write(`agents/${agent.name}.md`, await agentFile(agent, summary, source, map, (text) => outside(`agents/${agent.name}.md`, text)), 'agent');
       }
       if (summary.hooks.length > 0) await write('hooks/hooks.json', `${JSON.stringify(hooksFile(summary, map), null, 2)}\n`, 'copied');
       if (summary.mcpServers.length > 0) await write('.mcp.json', `${JSON.stringify(mcpFile(summary, map), null, 2)}\n`, 'copied');
@@ -141,7 +145,7 @@ async function build(input: BuildInput, stage: string): Promise<BuildResult> {
     for (const path of Object.keys(after).sort()) {
       files.push({ path, kind: origin.get(path) ?? 'copied', bytes: (await stat(join(stage, path))).size });
     }
-    return { ok: true, suite: loaded.suite, files, notes, leftOut };
+    return { ok: true, suite: loaded.suite, files, notes, leftOut, rewrites: edits.rewrites };
   } catch (error) {
     return { ok: false, problems: [`The build failed: ${(error as Error).message}`] };
   }
@@ -156,14 +160,29 @@ function suiteOwned(summary: SourceSummary, draft: Draft): (path: string) => boo
   return (path) => paths.has(path.toLowerCase()) || /^dashboard\//i.test(path);
 }
 
+/** What the build changes in imported texts, collected for the review. */
+interface Edits {
+  source: SourceFolder | null;
+  rewrites: Array<{ file: string; from: string; to: string }>;
+  notes: string[];
+}
+
+/** M6d: a text with its outside wording pointed at the suite folder, each rewrite listed. */
+function fixOutside(file: string, text: string, edits: Edits): string {
+  const fixed = rewriteOutside(text, edits.source);
+  for (const item of fixed.rewrites) edits.rewrites.push({ file, ...item });
+  return fixed.text;
+}
+
 /**
  * Copies one kept or outside file (`from` on disk; `path` is its source path, for paths relative to it). With a path
- * map, text files get the suite's paths; Markdown that refers to the plugin's own folder gets suite-relative
- * paths (steps run in the suite folder, and agents don't expand these variables in skill text), and frontmatter
- * hooks and MCP servers are taken out (they would run code the review lists as not kept). Unchanged files are copied
- * byte for byte.
+ * map, text files get the suite's paths and wording that points outside the suite gets the suite folder; Markdown that
+ * refers to the plugin's own folder gets suite-relative paths (steps run in the suite folder, and agents don't expand
+ * these variables in skill text), and frontmatter hooks and MCP servers are taken out (they would run code the review
+ * lists as not kept). Frontmatter that parses only with its values quoted (an unquoted colon) is written quoted, so
+ * the suite loads. Unchanged files are copied byte for byte.
  */
-async function copyKept(from: string, path: string, stage: string, target: string, map: PathMap | null): Promise<void> {
+async function copyKept(from: string, path: string, stage: string, target: string, map: PathMap | null, edits: Edits): Promise<void> {
   const to = join(stage, target);
   await mkdir(dirname(to), { recursive: true });
   if (map === null || !REWRITTEN.test(path)) return copyFile(from, to);
@@ -173,23 +192,24 @@ async function copyKept(from: string, path: string, stage: string, target: strin
     const skill = /^skills\/([^/]+)\//.exec(target)?.[1];
     text = text.replace(/\$\{CLAUDE_PLUGIN_ROOT\}\//g, './').replace(/\$\{CLAUDE_PLUGIN_ROOT\}/g, '.');
     if (skill) text = text.replace(/\$\{CLAUDE_SKILL_DIR\}/g, `skills/${skill}`);
-    const { data, body } = parseMarkdown(text);
-    if (data.hooks !== undefined || data.mcpServers !== undefined) {
+    const { data, body, loose } = parseMarkdown(text);
+    if (loose) edits.notes.push(`${target}: its frontmatter had an unquoted colon, so its values were quoted.`);
+    if (data.hooks !== undefined || data.mcpServers !== undefined || loose) {
       const { hooks: _hooks, mcpServers: _servers, ...rest } = data;
       text = `---\n${stringify(rest).trimEnd()}\n---\n${body}\n`;
     }
   }
-  text = rewritePaths(text, map, path);
+  text = fixOutside(target, rewritePaths(text, map, path), edits);
   if (text === original) return copyFile(from, to);
   await writeFile(to, text);
 }
 
 /** An agent file: Claude's subagent format with `name`, `description` and `tier`; the body from the source or the draft. */
-async function agentFile(agent: DraftAgent, summary: SourceSummary, source: string, map: PathMap): Promise<string> {
+async function agentFile(agent: DraftAgent, summary: SourceSummary, source: string, map: PathMap, outside: (text: string) => string): Promise<string> {
   const known = agent.from ? summary.agents.find((item) => item.file === agent.from) : undefined;
   let body = agent.instructions ?? known?.body;
   if (body === undefined && agent.from) body = parseMarkdown(await readFile(join(source, agent.from), 'utf8')).body;
-  if (body !== undefined) body = rewritePaths(body, map, agent.from);
+  if (body !== undefined) body = outside(rewritePaths(body, map, agent.from));
   const frontmatter: Record<string, unknown> = {
     name: agent.name,
     description: agent.description ?? known?.description ?? `The ${agent.name} step.`,

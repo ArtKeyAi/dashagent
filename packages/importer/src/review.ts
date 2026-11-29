@@ -22,7 +22,7 @@ export interface ReviewInput {
   warnings: string[];
   copy: CopyReport;
   /** The successful build. */
-  build: { suite: Suite; files: ReviewFile[]; notes: string[]; leftOut?: LeftOut[] };
+  build: { suite: Suite; files: ReviewFile[]; notes: string[]; leftOut?: LeftOut[]; rewrites?: Array<{ file: string; from: string; to: string }> };
   /** Key names already in the keychain. */
   storedKeys: string[];
   /** MCP needs code found that the draft didn't declare (`checkDraft(...).undeclared.mcp`). */
@@ -50,6 +50,7 @@ export function buildReview(input: ReviewInput): ImportReview {
     if (entry.reason && mcpNeeds.some((need) => need.name === entry.name && need.metBy === 'none')) notes.push(`The MCP server "${entry.name}" in ${entry.file}: ${entry.reason}.`);
   }
   for (const file of summary.outside?.files ?? []) if (file.note) notes.push(`${file.to}: ${file.note}`);
+  notes.push(...v2Notes(suite, build.rewrites ?? []));
 
   return {
     name: suite.name,
@@ -155,6 +156,19 @@ function reviewScript(
   if (script.kind === 'shellStep' || script.kind === 'inlineShell') needles.push(script.runs);
   const declared = needles.some((needle) => needle.length >= 4 && mentions.includes(needle));
   return { path, kind: script.kind, runs: script.runs, when: script.when, declared, kept };
+}
+
+/**
+ * M6d: each rewrite of wording that pointed outside the suite, and the bundles and outputs the suite declares (the
+ * review lists actions on their own). Until `ImportReview` has fields for them, they are notes.
+ */
+function v2Notes(suite: Suite, rewrites: Array<{ file: string; from: string; to: string }>): string[] {
+  const notes = rewrites.map((item) => `${item.file}: "${item.from}" ${item.to ? `became "${item.to}"` : 'was dropped'}, since agents run in the suite folder.`);
+  for (const bundle of suite.bundles) {
+    notes.push(`Bundle ${bundle.name}: one folder per item at ${bundle.path}${bundle.primary ? `, shown as ${bundle.primary}` : ''}, with ${bundle.parts.length} part${bundle.parts.length === 1 ? '' : 's'}.`);
+  }
+  if (suite.outputs.length > 0) notes.push(`Outputs: ${suite.outputs.join(', ')}.`);
+  return notes;
 }
 
 /** Where a source file landed in the suite, or null when it wasn't kept. */

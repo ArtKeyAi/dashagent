@@ -37,6 +37,7 @@ Your job: read the source and submit a better draft. You can't run anything, and
 - Tiers: fast for simple, mechanical work; standard by default; strong only for hard reasoning. minTier is the lowest tier you expect to work.
 - requirements: programs it needs (node, python, git…), gpu (none, helps, required) and a short note.
 - requirements.mcp: every MCP server the agents use, with what it's for (why), the tools they call and whether they can do without it (required: false). Include servers the text names only in prose, such as "search with TinyFish (search)". Servers code saw are listed below; keep them.
+- actions, bundles, outputs: code proposed them (see the baseline) from the helper scripts the texts run and the folders and files they write. Keep them; fix a gate or an arg, or drop one that's wrong. Leave a field out to keep code's.
 - requirements.files: files an agent reads that must exist before a run (prompts, templates, context documents, scripts it runs), as paths in the suite folder. Never files an agent writes.
 - rules: AGENTS.md, the SOP and the rules for every agent (keep the baseline's rules text: its paths are already the new ones).
 - notes: what the user should know (anything you couldn't map, assumptions you made).
@@ -45,7 +46,7 @@ Your job: read the source and submit a better draft. You can't run anything, and
 - Never invent scripts, hooks, MCP servers or commands: code found every one, and the review lists them. Mention the ones that matter in notes.
 - Everything code found (hooks, bin/, scripts, MCP servers) is kept in the suite and can run when its agents run; hooks run without asking.
 - Files move when imported: "Paths that move" and "From outside the folder" list old → new. Write every instruction with the new paths; import_submit refuses an old one.
-- Agents run from the suite folder. Say so instead of "the repo root" or "the folder above", and pass scripts full paths from the suite folder (for example node helpers/check.mjs posts/x/draft.md).
+- Agents run from the suite folder; code rewrites "the repo root" and "the folder above" to say so. Pass scripts paths from the suite folder (for example node helpers/check.mjs posts/x/draft.md).
 - Files listed as left out aren't in the suite. When an agent needs one, say so in notes.
 - Each agent has either "from" (a source path, kept verbatim as its instructions: an agent, command or skill file) or "instructions" (text you write). Prefer "from" when a source file already holds the instructions.
 - Names: letters, digits, - and _. Field ids start with a letter. A choice field needs options.

@@ -7,6 +7,8 @@ export interface Markdown {
   body: string;
   /** Set when the frontmatter block didn't parse. */
   error: string | null;
+  /** True when it parsed only with its plain values quoted (`description: Use it: when\u2026`, as real plugins write). */
+  loose?: boolean;
 }
 
 export function parseMarkdown(text: string): Markdown {
@@ -14,12 +16,26 @@ export function parseMarkdown(text: string): Markdown {
   const match = /^---\n([\s\S]*?)\n---[ \t]*(\n|$)/.exec(normalized);
   if (!match) return { data: {}, body: normalized.trim(), error: null };
   const body = normalized.slice(match[0].length).trim();
+  const yaml = match[1] ?? '';
   try {
-    const value: unknown = parse(match[1] ?? '', { prettyErrors: false });
+    const value: unknown = parse(yaml, { prettyErrors: false });
     return { data: isRecord(value) ? value : {}, body, error: null };
   } catch (error) {
+    try {
+      const value: unknown = parse(quotePlainValues(yaml), { prettyErrors: false });
+      if (isRecord(value)) return { data: value, body, error: null, loose: true };
+    } catch {
+      // Still broken: report the first error.
+    }
     return { data: {}, body, error: (error as Error).message.split('\n')[0] ?? 'Invalid frontmatter.' };
   }
+}
+
+/** Top-level `key: value` lines whose plain value holds `: ` or ` #`, with the value double-quoted. */
+function quotePlainValues(yaml: string): string {
+  return yaml.replace(/^([A-Za-z_][\w-]*):[ \t]+(?![\s"'[{|>&*!])(.*?)[ \t]*$/gm, (line, key: string, value: string) =>
+    /: |:$| #/.test(value) ? `${key}: ${JSON.stringify(value)}` : line,
+  );
 }
 
 /** Parses YAML leniently: null when it isn't valid. */

@@ -24,9 +24,14 @@
  *    builds (`buildSuite`, which ends with `loadSuite`) and returns the `ImportReview`.
  * 6. Update from source: `fileHashes` of the last import, the folder and the new build, then
  *    `planMerge(base, ours, theirs, isGenerated)` and `mergeSummary(plan, conflicted)` for the review's `merge`.
+ *
+ * M6d `.dsuite` files: `packDsuite(folder, suite, …)` makes one; `readDsuite(file, dest)` checks every hash and unpacks
+ * it, then `copySource({ type: 'folder', path: dest }, …, { dsuite: true })` is step 1 and the rest runs as for a
+ * Dashagent suite (no agent).
  */
 
-export { copySource, skipReason, CopyError, COPY_LIMITS, type CopyInput, type CopyLimits, type CopyOptions, type CopyReport } from './copy';
+export { copySource, skipReason, safeBytes, CopyError, COPY_LIMITS, type CopyInput, type CopyLimits, type CopyOptions, type CopyReport } from './copy';
+export { dsuiteFiles, packDsuite, readDsuite, DsuiteError, DSUITE_MANIFEST } from './dsuite';
 export { scrubSecrets, type SecretHit } from './secrets';
 export { detectSource, type Detection, type DetectResult } from './detect';
 export { readMarketplace, resolveChoice, archonChoices, type Marketplace, type ResolvedChoice } from './marketplace';
@@ -49,5 +54,6 @@ export type * from './summary';
 /**
  * The importer's format version, kept in an import's source record: an update whose source is unchanged still
  * re-imports when the version moved. 2: whole folders, outside files, path rewrites and MCP needs (import gaps).
+ * 3 (M6d): actions, bundles and outputs proposed, MCP needs named in prose, outside wording rewritten.
  */
-export const IMPORTER_VERSION = 2;
+export const IMPORTER_VERSION = 3;
