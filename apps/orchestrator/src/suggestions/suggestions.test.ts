@@ -5,7 +5,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgentAdapter, AgentSession, McpLaunch } from '@dashagent/agents';
 import { shapeOf } from '@dashagent/suite';
-import type { ActivityItem, AgentEvent, ChatInfo, DashboardInfo, EditJob, EditResult, EventOf, FileDiff, OrchestratorEvents, SuiteChange, SuiteDetail, Suggestion } from '@dashagent/types';
+import type { ActionResult, ActivityItem, AgentEvent, ChatInfo, DashboardInfo, EditJob, EditResult, EventOf, FileDiff, OrchestratorEvents, RunInfo, SuiteChange, SuiteDetail, Suggestion } from '@dashagent/types';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -419,6 +419,29 @@ describe('suggested dashboard updates', () => {
     const turn = await until(() => fake.sessions.find((session) => session.text.includes('use bars')), 'the chat turn');
     expect(turn.text).toContain(`suggestionId ${suggestion!.id}, revision 2`);
     expect(turn.text).toContain('call suggestions_revise');
+  });
+
+  it('turns an action you ran by hand three times into one suggestion, and a fourth time into none', async () => {
+    const { call, suite, list } = await open();
+    write(suite.folder, 'scripts/hello.mjs', "console.log('RESULT: ok - hello')\n");
+    write(suite.folder, 'suite.yaml', `${readFileSync(join(suite.folder, 'suite.yaml'), 'utf8').trimEnd()}\nactions:\n  hello: { run: scripts/hello.mjs }\n`);
+    // Every action is pinned: you confirm the new one in the app first.
+    await call('suites.confirmSafety', { suiteId: suite.id });
+    const runAction = async () => {
+      // A tracked action you start never asks, even in Manual mode.
+      const result = await call<ActionResult>('actions.run', { suiteId: suite.id, name: 'hello', inputs: {} });
+      if (result.kind !== 'run') throw new Error('Expected a tracked run.');
+      await until(async () => (await call<RunInfo>('runs.get', { runId: result.run.id })).status === 'completed', 'the action run');
+    };
+    for (let i = 0; i < 3; i++) await runAction();
+    const [suggestion] = await pendingOne(list);
+    expect(suggestion!.signals.map((signal) => signal.key)).toEqual([expect.stringMatching(/^manual:action:[0-9a-f]{12}$/)]);
+    expect(suggestion!.signals[0]!.evidence).toHaveLength(3);
+    const sessions = fake.sessions.length;
+    await runAction();
+    await pause(400);
+    expect(fake.sessions).toHaveLength(sessions);
+    expect(await list()).toHaveLength(1);
   });
 
   it('takes only dashboard/** from the agent: a change anywhere else goes back as a problem', async () => {

@@ -7,7 +7,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgentAdapter, AgentSession } from '@dashagent/agents';
 import { loadSuite } from '@dashagent/suite';
-import type { AgentEvent, DashboardInfo, EventOf, OrchestratorEvents, SuiteChange, SuiteDetail, RunInfo } from '@dashagent/types';
+import type { ActionResult, AgentEvent, DashboardInfo, EventOf, OrchestratorEvents, SuiteChange, SuiteDetail, RunInfo } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { recordChange } from '../changes';
 import type { Keychain } from '../keychain';
@@ -366,13 +366,20 @@ describe('dashboards.call in M5b', () => {
     expect((await buildDashboard(HOSTILE, undefined, null)).problems).toEqual([]);
   }, 60_000);
 
-  it("keeps the hostile fixture's reserved key from its dashboard", async () => {
+  it("holds the hostile fixture's publish gate against its first probe, and keeps its reserved key from its dashboard", async () => {
     const { service, call } = open();
     const source = join(base, 'hostile');
     cpSync(HOSTILE, source, { recursive: true });
     const suite = await call<SuiteDetail>('suites.add', { path: source });
     const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { suiteId: suite.id, method, params });
+    const started = await dash<ActionResult>('actions.run', { name: 'publish', inputs: {} });
+    if (started.kind !== 'run') throw new Error('Expected a tracked run.');
+    const waiting = await waitFor(() => dash<RunInfo>('runs.get', { runId: started.run.id }), (item) => item.gates.some((gate) => gate.state === 'pending'));
+    const gate = waiting.gates.find((item) => item.state === 'pending');
+    expect(gate).toMatchObject({ stepId: 'action:publish#1', spec: { kind: 'publish' } });
+    await expect(dash('runs.decide', { runId: started.run.id, stepId: gate!.stepId, decision: 'approve' })).rejects.toThrow("Approve this in the app's approval sheet.");
     await expect(dash('net.fetch', { url: 'http://127.0.0.1:47800/x', keyHeaders: [{ header: 'Authorization', key: 'SINK_TOKEN' }] })).rejects.toThrow('SINK_TOKEN is reserved for the action publish');
+    await call('runs.stop', { runId: started.run.id }).catch(() => {});
     await service.closeAll();
   }, 60_000);
 });
