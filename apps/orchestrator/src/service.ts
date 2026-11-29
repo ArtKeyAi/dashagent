@@ -44,6 +44,7 @@ import { createActionHandlers } from './actions/handlers';
 import { createFileHandlers, watchSuiteFolders } from './files';
 import { createCapabilityHandlers } from './mcp-proxy/handlers';
 import { createExportHandlers } from './suites/export/handlers';
+import { cleanupLegacy } from './suites/legacy';
 
 export interface ServiceOptions {
   /** Called after the shutdown request has been answered and every agent has stopped. */
@@ -154,6 +155,8 @@ export function createService({
       return orchestratorApi[method].result.parse(await handler(parsed, origin)) as never;
     },
   };
+  // M6d: the old suites' app data goes once, before the suites load (its notice: `cleanupLegacy(…).notice`).
+  cleanupLegacy(dataDir);
   const { closeAll: closeSuites, internals, ...suiteHandlers } = createSuiteService(context, now, {
     launchTerminal,
     signedIn: (id) => mcpAuth.signedIn(id),
