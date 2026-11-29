@@ -713,6 +713,20 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
   - **It lists what was removed:** "Removed 5 suites made for an older Dashagent, with their runs and schedules: blog, blog-2, sales and 2 more." The full list shows on hover.
   - **An X** (a 28px ghost) dismisses it for good. It fades out in 150ms, and the list below moves up with a transform, 200ms ease-out. Reduced motion: opacity only.
 
+### A suite as its own app (added in M6e)
+- **Full window** gives a dashboard the whole window: the sidebar's column goes to 0.
+  - **The toggle** is a 28px ghost button after the rail toggle, before the title: Maximize2, then Minimize2 ("Show the sidebar"). `F` does the same on a dashboard. While it's on, the rail toggle hides, and Ctrl+B does nothing.
+  - **What holds:** it lasts from one dashboard to the next. Every other page keeps its sidebar.
+  - **Layout:** the work area loses its left border and its top-left radius, because it meets the window's edge. On macOS the top bar clears the traffic lights (80px).
+  - **Motion:** the rail's (one column change, the top bar and work area slide with transform, 200ms `--ease-out`, the sidebar layers fade underneath). `F` switches at once.
+- **A suite's own window** is Full window, locked on: the top bar, then the suite alone.
+  - **The title** is the suite's own, with no "Back to AI Suites", and Escape doesn't leave it. On Windows it has its own taskbar button and icon.
+  - **What only the main window shows** (another suite from the waiting list, an app page) opens there.
+  - **A removed suite** shows the empty state "This suite was removed", with "Open Dashagent" as its primary.
+- **The actions:** "Open in its own window" (AppWindow) and "Create desktop shortcut" (MonitorUp), together between Export suite and Open folder in More, and as two secondary buttons in the suite's settings ("On your desktop"). In a suite's own window, the first reads "Open in Dashagent".
+- **The result** is a notice at the bottom left (Notices, above): a check and "Blog is on your Desktop and in the Start menu.", with "It opens in its own window." in caption. A failure has the red dot and names the reason. It leaves after 8s, never while hovered.
+- **The icon** (outside the app, so it's the one place with a hue that isn't a status): the suite's `icon.png`, else its initial in white, semibold, on a rounded square in one of eight muted colours, picked from the suite's id. None of them is purple.
+
 ### Browser surfaces
 These are part of the design, not leftovers:
 - text selection uses `selection`;
