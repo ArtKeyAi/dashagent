@@ -1,5 +1,6 @@
 import { checkInputs, defaultTurns, isAlwaysAsk, loadSuite, ONE_STEP_ID, runFlags, SOP_INSTRUCTION, type Suite, type RunRecord, type Workflow } from '@dashagent/suite';
 import { DEFAULT_WORKFLOW, RpcError, type AgentId, type FeedbackVerdict, type InputValues, type RecordLink, type RequestAnswer, type RunInfo, type StepEstimate, type Tier } from '@dashagent/types';
+import { provideActionRunner } from '../actions';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import { createSecrets } from '../dashboards/secrets';
 import { UndoConflictError } from '../suites/checkpoints';
@@ -294,6 +295,26 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
     );
     return info(record, suite);
   }
+
+  // M6d: a tracked action is a run of kind `action`; `callAction` (task 2) starts it here.
+  provideActionRunner(context, {
+    async start({ suiteId, name, inputs, record: link }, origin) {
+      const item = entry(suiteId);
+      const suite = await loadRunnable(item);
+      return begin(
+        item,
+        {
+          kind: 'action',
+          action: { name },
+          agentId: item.settings.agentId ?? registry.defaultAgent() ?? 'claude',
+          inputs,
+          plan: [{ id: ONE_STEP_ID.action, agent: ONE_STEP_ID.action }],
+          record: checkLink(suite, link ?? undefined),
+        },
+        origin,
+      );
+    },
+  });
 
   async function stop({ runId }: { runId: string }): Promise<RunInfo> {
     const record = history.findRun(runId);
