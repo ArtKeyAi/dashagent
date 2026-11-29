@@ -45,6 +45,9 @@ export interface ActionCall {
   runId?: string;
   /** Who made the call, as the API saw it: a tracked action's run is started by them. The app's own UI by default. */
   caller?: CallOrigin;
+  /** A tracked action's run starts pre-approved, as `runs.start` does: only on your own word or your schedule's. */
+  skipApproval?: boolean;
+  approveAll?: boolean;
 }
 
 export const ACTION_CHANGED = 'This action changed since you reviewed it; confirm the change in the app first.';
@@ -53,7 +56,10 @@ export const QUICK_TOOL_GATED = "This tool needs approval, so it can't be a quic
 /** What `callAction` needs from the runner to start a tracked action's run. `createRuns` provides it. */
 export interface ActionRunner {
   /** Begins a run of kind `action` and returns its record as soon as it's begun, before its loop reaches the action. */
-  start(params: { suiteId: string; name: string; inputs: InputValues; record: RecordLink | null }, caller: CallOrigin): Promise<RunRecord>;
+  start(
+    params: { suiteId: string; name: string; inputs: InputValues; record: RecordLink | null; skipApproval?: boolean; approveAll?: boolean },
+    caller: CallOrigin,
+  ): Promise<RunRecord>;
 }
 
 const runners = new WeakMap<ServiceContext, ActionRunner>();
@@ -140,7 +146,7 @@ export function toolOutput(result: unknown): { output: unknown; error: string | 
   }
 }
 
-type Quick = Extract<ActionResult, { kind: 'quick' }>;
+export type Quick = Extract<ActionResult, { kind: 'quick' }>;
 const failed = (error: string, summary: string | null = null, output: unknown = null): Quick => ({ kind: 'quick', ok: false, summary, output, records: 0, error });
 
 /** A quick script action: run inline with no run; its record changes go straight to the day's edits log. */
@@ -194,10 +200,10 @@ async function applyToEditsLog(ctx: ServiceContext, suiteId: string, changes: Re
 }
 
 /** A quick MCP action: one call of the tool, refused when the tool turns out gated. */
-async function quickTool(ctx: ServiceContext, suiteId: string, mcp: NonNullable<SuiteAction['mcp']>, args: Record<string, unknown>, runId: string | undefined, secrets: Secrets): Promise<Quick> {
+async function quickTool(ctx: ServiceContext, suiteId: string, mcp: NonNullable<SuiteAction['mcp']>, args: Record<string, unknown>, secrets: Secrets): Promise<Quick> {
   let result: unknown;
   try {
-    result = await callUpstreamTool(ctx, suiteId, mcp.server, mcp.tool, args, runId);
+    result = await callUpstreamTool(ctx, suiteId, mcp.server, mcp.tool, args);
   } catch (error) {
     return failed(scrub((error as Error).message, secrets));
   }
@@ -215,14 +221,23 @@ async function callerOf(ctx: ServiceContext, call: ActionCall): Promise<CallOrig
   return call.caller ?? HOST_ORIGIN;
 }
 
-/**
- * Runs a declared action. A quick one (never gated, by the files or the pins) answers inline; anything else starts a
- * run of kind `action`, which passes the action's gate and, when an agent started it, Manual's card.
- */
-export async function callAction(ctx: ServiceContext, call: ActionCall): Promise<ActionResult> {
+/** An action call checked and ready: its suite, its inputs (the row's fields filled in) and whether it's quick. */
+export interface PreparedAction {
+  folder: string;
+  suite: Suite;
+  action: SuiteAction;
+  effective: EffectiveSafety;
+  inputs: InputValues;
+  row: RecordFields | null;
+  caller: CallOrigin;
+  /** Quick by the files and never gated by the pins: a gate the pins still hold keeps it tracked. */
+  quick: boolean;
+}
+
+export async function prepareAction(ctx: ServiceContext, call: ActionCall): Promise<PreparedAction> {
   const { suiteId, name } = call;
-  const detail = await ctx.call('suites.get', { suiteId });
-  const loaded = await loadSuite(detail.folder);
+  const { folder } = await ctx.call('suites.get', { suiteId });
+  const loaded = await loadSuite(folder);
   if (!loaded.ok) throw new Error(`This suite doesn't load: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
   const suite = loaded.suite;
   const action = findAction(suite, name);
@@ -231,20 +246,33 @@ export async function callAction(ctx: ServiceContext, call: ActionCall): Promise
   const row = await rowOf(ctx, suiteId, call.record);
   const inputs = inputsOf(action, call.inputs, row);
   const caller = await callerOf(ctx, call);
+  return { folder, suite, action, effective, inputs, row, caller, quick: action.quick && !effective.gate(actionTarget(name)) };
+}
 
-  // A gate the pins still hold keeps an action tracked, whatever the files say now.
-  if (action.quick && !effective.gate(actionTarget(name))) {
-    const secrets = await secretsOf(ctx).forSuite(suiteId);
-    if (action.mcp) {
-      if (toolGated(suite, effective, action.mcp.server, action.mcp.tool)) throw new Error(QUICK_TOOL_GATED);
-      return quickTool(ctx, suiteId, action.mcp, renderValue(action.mcp.args, inputs, row) as Record<string, unknown>, call.runId, secrets);
-    }
-    return quickScript(ctx, detail.folder, suite, action, effective, renderArgs(action.args, inputs, row), caller, suiteId, secrets);
+/** A quick action, inline: no run, no checkpoint, no History entry and no undo. */
+export async function runQuick(ctx: ServiceContext, suiteId: string, prepared: PreparedAction): Promise<Quick> {
+  const { folder, suite, action, effective, inputs, row, caller } = prepared;
+  const secrets = await secretsOf(ctx).forSuite(suiteId);
+  if (action.mcp) {
+    if (toolGated(suite, effective, action.mcp.server, action.mcp.tool)) throw new Error(QUICK_TOOL_GATED);
+    // No run: the proxy refuses a tool that its hints gate, rather than asking for it.
+    return quickTool(ctx, suiteId, action.mcp, renderValue(action.mcp.args, inputs, row) as Record<string, unknown>, secrets);
   }
+  return quickScript(ctx, folder, suite, action, effective, renderArgs(action.args, inputs, row), caller, suiteId, secrets);
+}
 
+/**
+ * Runs a declared action. A quick one answers inline; anything else starts a run of kind `action`, which passes the
+ * action's gate and, when an agent started it, Manual's card. (An agent in a run calls it as a step of that run
+ * instead: `actionTools`.)
+ */
+export async function callAction(ctx: ServiceContext, call: ActionCall): Promise<ActionResult> {
+  const prepared = await prepareAction(ctx, call);
+  if (prepared.quick) return runQuick(ctx, call.suiteId, prepared);
   const runner = runners.get(ctx);
   if (!runner) throw new Error("Tracked actions can't start yet.");
-  const record = await runner.start({ suiteId, name, inputs, record: call.record }, caller);
+  const { skipApproval, approveAll } = call;
+  const record = await runner.start({ suiteId: call.suiteId, name: call.name, inputs: prepared.inputs, record: call.record, skipApproval, approveAll }, prepared.caller);
   origins.set(record.id, call.origin);
   return { kind: 'run', run: await ctx.call('runs.get', { runId: record.id }) };
 }

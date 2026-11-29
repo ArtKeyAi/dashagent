@@ -5,13 +5,15 @@ import { fileURLToPath } from 'node:url';
 import type { AgentAdapter, AgentSession } from '@dashagent/agents';
 import type { ActionInfo, ActionResult, AgentEvent, RunInfo, SuiteDetail } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { loadSuite } from '@dashagent/suite';
+import type { ServiceContext } from '../context';
 import type { Keychain } from '../keychain';
 import { openCheckpoints } from '../suites/checkpoints';
 import { saveSetup } from '../suites/setup';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
 import { QUICK_TOOL_GATED } from './index';
-import { actionToolName } from './tools';
+import { actionToolName, actionTools } from './tools';
 
 /** Actions through `actions.run`, on a small suite and the blog example, with no live agent. */
 
@@ -122,12 +124,13 @@ function memorySettings(): SettingsStore {
 async function open(source?: string) {
   const stored: Record<string, string> = { STORED_OPEN: 'open-value-123', STORED_TOKEN: 'token-value-456' };
   const keychain: Keychain = { get: async (name) => stored[name] ?? null, set: async () => {}, delete: async () => {} };
+  const settings = memorySettings();
   const service = createService({
     onShutdown: () => {},
     emit: () => {},
     dataDir: join(base, 'data'),
     suitesDir: join(base, 'suites'),
-    settings: memorySettings(),
+    settings,
     keychain,
     launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
     adapters: () => [idleAdapter],
@@ -151,7 +154,9 @@ async function open(source?: string) {
   await call('suites.update', { suiteId: suite.id, mode: 'manual' });
   const run = (name: string, inputs: Record<string, unknown> = {}, origin?: string) => call<ActionResult>('actions.run', { suiteId: suite.id, name, inputs, ...(origin ? { origin } : {}) });
   const get = (runId: string) => call<RunInfo>('runs.get', { runId });
-  return { service, call, suite, run, get };
+  // What an agent session's bridge tools get, over the same service.
+  const ctx = { dataDir: join(base, 'data'), keychain, settings, call: service.call, on: () => () => {} } as unknown as ServiceContext;
+  return { service, call, suite, run, get, ctx };
 }
 
 /** Reads until `done` holds, for about 10 s. */
@@ -236,9 +241,18 @@ describe('actions', () => {
     await service.closeAll();
   }, 60_000);
 
-  it('names each bridge tool after its action', () => {
+  it('gives an agent each action as a tool with its schema, which answers with the result', async () => {
+    const { service, suite, ctx } = await open();
+    const loaded = await loadSuite(suite.folder);
+    if (!loaded.ok) throw new Error('The suite should load.');
+    const tools = actionTools(loaded.suite, ctx);
+    expect(tools.map((tool) => tool.name)).toEqual(['action_check', 'action_note', 'action_publish', 'action_lookup']);
     expect(actionToolName('check-post')).toBe('action_check_post');
-  });
+    expect(tools[0]!.inputSchema).toMatchObject({ type: 'object', required: ['slug'] });
+    expect(tools[0]!.description).toContain('Quick');
+    expect(await tools[0]!.run({ slug: 'tea' }, new AbortController().signal)).toMatchObject({ ok: true, summary: 'checked tea', output: { slug: 'tea' } });
+    await service.closeAll();
+  }, 60_000);
 });
 
 describe('the blog example', () => {
