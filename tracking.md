@@ -4,6 +4,12 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **Milestone M6e: a suite as its own desktop app** (2026-11-29, your request: "make the suit itself as a separate app
+  in the desktop like a shortcut that opens this suit"). Plan: `docs/milestones/M6e.md`.
+  - **Your interview decided:** the shortcut opens the suite in its own window, plus a Full window button in the main
+    app; the suite's own `icon.png`, else its initial; Desktop and Start menu from More and the chat; shortcuts kept in
+    sync with renames and removals.
+  - **Status:** planned; building.
 - **Fixes after M6d** (2026-11-29, from your report on the re-imported blog: "connect everything can't connect
   everything", "the env didn't get from the .env", "install dependancis doesn't work"). Each was reproduced on a test
   instance of your blog's setup, with dummy values and none of your data.
