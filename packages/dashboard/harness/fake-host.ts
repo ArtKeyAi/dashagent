@@ -344,7 +344,8 @@ export function createFakeHost(
       return files.filter((file) => pattern.test(file.path));
     },
     'files.read': ({ path }) => {
-      const text = data.files.get(path);
+      // The bundle folders are files of the suite too (a run's outputs, read from its row's "Open files").
+      const text = data.files.get(path) ?? bundles.files.get(path);
       if (text === undefined) throw new Error(`${path} doesn't exist.`);
       return { path, text, truncated: false, size: text.length };
     },

@@ -44,13 +44,16 @@ function currentTransform(element: HTMLElement): { y: number; scale: number } {
   return { y: matrix.m42, scale: matrix.m22 || 1 };
 }
 
-/** Starts a part at `from` with no transition, then lets its own transition carry it home. */
+const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
+const moves = new WeakMap<HTMLElement, Animation>();
+
+/**
+ * Carries a part from `from` home in 200ms, ease-out. A move of its own, so a row's fade (a CSS transition) runs on
+ * untouched; a new move replaces the one in flight, from where the part is.
+ */
 function settle(element: HTMLElement, from: string) {
-  element.style.transition = 'none';
-  element.style.transform = from;
-  void element.offsetHeight;
-  element.style.transition = '';
-  element.style.transform = '';
+  moves.get(element)?.cancel();
+  moves.set(element, element.animate([{ transform: from }, { transform: 'none' }], { duration: 200, easing: EASE_OUT }));
 }
 
 /**
@@ -75,8 +78,14 @@ class Flip extends Component<{ instant: boolean; children: ReactNode }> {
 
   override componentDidUpdate(_props: unknown, _state: unknown, measured: Measured | null) {
     const root = this.root.current;
-    if (!root || !measured || this.props.instant || reducedMotion()) return;
+    if (!root || !measured) return;
+    const still = this.props.instant || reducedMotion();
     for (const element of root.querySelectorAll<HTMLElement>('[data-flip]')) {
+      // A keyboard action, or reduced motion: everything lands at once.
+      if (still) {
+        moves.get(element)?.cancel();
+        continue;
+      }
       const before = measured.get(element.dataset['flip']!);
       if (!before) continue;
       const rect = element.getBoundingClientRect();
@@ -280,13 +289,13 @@ export function RunPanel({
           data-flip="surface"
           data-flip-scale=""
           aria-hidden
-          className="pointer-events-none absolute inset-0 origin-bottom rounded-md border border-border bg-bg shadow-layer [transition:transform_200ms_var(--ease-out)]"
+          className="pointer-events-none absolute inset-0 origin-bottom rounded-md border border-border bg-bg shadow-layer"
         />
         <div ref={surface} className="relative p-px">
           <div
             data-flip="header"
             className={cn(
-              'relative z-10 flex h-[38px] items-center gap-2 bg-bg [transition:transform_200ms_var(--ease-out)]',
+              'relative z-10 flex h-[38px] items-center gap-2 bg-bg',
               open ? 'rounded-t-[7px] border-b border-border pr-1.5 pl-3' : 'rounded-[7px]',
             )}
           >
@@ -409,11 +418,11 @@ function RunRow({
       // Upper rows paint over lower ones: a row that grows slides under the one above as it moves up.
       style={{ zIndex: layer }}
       className={cn(
-        'relative bg-bg px-3 py-2.5 [transition:transform_200ms_var(--ease-out),opacity_180ms_var(--ease-out)] motion-reduce:[transition:opacity_120ms_var(--ease-out)]',
+        'relative bg-bg px-3 py-2.5 transition-opacity duration-180 ease-out motion-reduce:duration-120',
         !first && 'border-t border-border',
         last && 'rounded-b-[7px]',
         enter && 'starting:opacity-0',
-        'data-leaving:pointer-events-none data-leaving:opacity-0 data-leaving:[transition:transform_200ms_var(--ease-out),opacity_150ms_var(--ease-out)]',
+        'data-leaving:pointer-events-none data-leaving:opacity-0 data-leaving:duration-150 motion-reduce:data-leaving:duration-120',
       )}
     >
       <div className="flex min-w-0 items-baseline gap-3">

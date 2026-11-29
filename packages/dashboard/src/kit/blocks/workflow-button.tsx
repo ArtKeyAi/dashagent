@@ -19,7 +19,7 @@ import { useSuite } from '../../react/hooks';
 import { PlayIcon } from '../icons';
 import { inputsFromRecord } from '../records';
 import { draftOf, FieldsForm, toValues, validate, type Draft } from './fields';
-import { FIT_LABEL, RunInPlaceLabel, sameRow, useButtonRun, useRunInPlace } from './task-button';
+import { FIT_LABEL, RunInPlaceLabel, sameInputs, sameRow, useButtonRun, useRunInPlace } from './task-button';
 import { errorMessage, modKey } from './util';
 
 type RowProps = { collection?: undefined; record?: undefined } | { collection: string; record: RecordRow };
@@ -32,8 +32,9 @@ const present = (inputs: Readonly<Record<string, InputValue | null | undefined>>
  * Runs one of the suite's workflows (`useSuite().data.workflows`). With a data row (`collection` and `record`),
  * the row's fields fill the inputs whose ids match, and the run is linked to the row, so its history shows the run.
  * When every required input has a value it starts at once; otherwise it asks for the rest in a small form. While its
- * run goes (one of this workflow, from this row, started here or anywhere else), the button turns into it: "Running ·
- * stage", or "Waiting for you", which opens the app's approval sheet. When the run ends, the label comes back.
+ * run goes (one of this workflow, from this row and with its fixed inputs, started here or anywhere else), the button
+ * turns into it: "Running · stage", or "Waiting for you", which opens the app's approval sheet. When the run ends, the
+ * label comes back.
  */
 export function WorkflowButton({
   workflow,
@@ -69,7 +70,9 @@ export function WorkflowButton({
   const [showErrors, setShowErrors] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const going = useButtonRun((run) => run.kind === 'suite' && (run.workflow ?? 'default') === workflow && sameRow(run, collection, record));
+  const going = useButtonRun(
+    (run) => run.kind === 'suite' && (run.workflow ?? 'default') === workflow && sameRow(run, collection, record) && sameInputs(run, inputs),
+  );
   const inPlace = useRunInPlace(going);
 
   const info = suite?.workflows.find((item) => item.id === workflow);
@@ -128,7 +131,7 @@ export function WorkflowButton({
         <Popover
           open={open}
           onOpenChange={(next) => {
-            if (next || going) void start();
+            if (next) void start();
             else {
               setOpen(false);
               setShowErrors(false);

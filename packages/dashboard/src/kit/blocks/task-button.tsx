@@ -5,7 +5,7 @@ import { runTask, showApproval } from '../../react/actions';
 import { useNow, useRun, useSuite } from '../../react/hooks';
 import { isActive } from '../../react/live';
 import { useActiveRuns } from '../../react/runs-live';
-import { formatDuration, runMark } from '../format';
+import { formatDuration, isHeld, runMark } from '../format';
 import { MessageIcon } from '../icons';
 import { buttonState } from '../run-stages';
 import { StatusMark } from '../status-mark';
@@ -16,12 +16,18 @@ export function sameRow(run: RunInfo, collection: string | undefined, record: Re
   return record ? run.record?.collection === collection && run.record?.id === record.id : !run.record;
 }
 
+/** True when the run has the button's fixed inputs (a missing or null one fixes nothing). */
+export function sameInputs(run: RunInfo, inputs: Readonly<Record<string, unknown>> = {}): boolean {
+  return Object.entries(inputs).every(([key, value]) => value === null || value === undefined || JSON.stringify(run.inputs[key]) === JSON.stringify(value));
+}
+
 /**
  * The run a button stands for: the newest going run it matches, from `useActiveRuns`, so a button that remounts (a
  * page switch, a reload) still shows the run it started, and one started elsewhere (the chat, a schedule) shows too.
+ * A run held for its agent's plan limit doesn't hold the button: another can start.
  */
 export function useButtonRun(matches: (run: RunInfo) => boolean): RunInfo | null {
-  return useActiveRuns().data?.find((run) => isActive(run) && matches(run)) ?? null;
+  return useActiveRuns().data?.find((run) => isActive(run) && !isHeld(run) && matches(run)) ?? null;
 }
 
 /**
@@ -207,7 +213,7 @@ export function TaskButton({
       size={size}
       disabled={disabled}
       onStarted={onStarted}
-      matches={(run) => run.kind === 'task' && run.task?.title === title && sameRow(run, collection, record)}
+      matches={(run) => run.kind === 'task' && run.task?.title === title && sameRow(run, collection, record) && sameInputs(run, inputs)}
       icon={<MessageIcon aria-hidden />}
       start={() =>
         runTask({
