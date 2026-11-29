@@ -1,5 +1,6 @@
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fixPath } from '@dashagent/agents';
 import type { EventMessage } from '@dashagent/types';
 import { createKeychain } from './keychain';
 import { createService } from './service';
@@ -14,7 +15,9 @@ const dataDir = process.env['DASHAGENT_DATA_DIR'] ?? join(tmpdir(), 'dashagent-o
 // The app passes the same folder main uses for `files.*`.
 const suitesDir = process.env['DASHAGENT_SUITES_DIR'] ?? join(homedir(), 'Dashagent');
 
-const service = openSettings(dataDir).then((settings) =>
+// On macOS and Linux, PATH comes from the login shell before anything looks for an agent (an app started from a menu
+// inherits a short one).
+const service = Promise.all([openSettings(dataDir), fixPath()]).then(([settings]) =>
   createService({
     onShutdown: exit,
     emit: (event) => channel.send({ type: 'event', name: event.name, payload: event.payload } satisfies EventMessage),
