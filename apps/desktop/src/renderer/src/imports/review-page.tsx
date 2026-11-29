@@ -1,8 +1,8 @@
 import type { AgentId, AgentInfo, ImportId, ImportInfo, ImportReview, PermissionMode, SuiteDetail } from '@dashagent/types';
-import { Check, ChevronLeft, RotateCcw, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { BookOpenText, Check, ChevronLeft, RotateCcw, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Badge, Button, cn, EmptyState, formatUsd, Kbd, LoadingButton, Notice, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Badge, Button, cn, EmptyState, formatCount, formatUsd, Kbd, LoadingButton, Notice, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
@@ -264,6 +264,7 @@ function Review({
         <article aria-label={`Review of ${review.name}`} className="px-6 pt-5 pb-16">
           <div className="max-w-[760px]">
             <Header info={info} review={review} onBack={onBack} />
+            {isDsuite(info) && <DsuiteCheck review={review} />}
             <Risks review={review} update={info.updateOf !== null} included={included} leftOut={leftOut} />
 
             {review.merge && <ChangesSection merge={review.merge} />}
@@ -341,6 +342,37 @@ function Header({ info, review, onBack }: { info: ImportInfo; review: ImportRevi
       </div>
       {info.agentId && <ImportAgain info={info} onLeave={() => onBack(false)} />}
     </header>
+  );
+}
+
+/** M6d: an import of a `.dsuite` export: no agent reads it, and every file was checked against its hash first. */
+export const isDsuite = (info: Pick<ImportInfo, 'label'>) => /\.dsuite$/i.test(info.label.trim());
+
+/**
+ * The hash check's line, above the banner: the import refuses any file that differs, is extra or is missing before a
+ * review exists, so a review means every file matched. Then the context that comes back, with its count.
+ */
+function DsuiteCheck({ review }: { review: ImportReview }) {
+  const context = review.files.filter((file) => file.path.startsWith('.dashagent/context/')).length;
+  const files = review.files.length;
+  return (
+    <section aria-label="File check" className="mt-6 flex flex-col gap-1.5">
+      <p className="flex items-center gap-2 text-body text-fg-secondary">
+        <Check className="size-4 shrink-0 text-fg-secondary" strokeWidth={1.75} aria-hidden />
+        <span className="tabular-nums">
+          {files === 1 ? 'Its one file matches its hash' : `All ${formatCount(files)} files match their hashes`}
+        </span>
+      </p>
+      <p className="pl-6 text-caption text-fg-tertiary">Exported from Dashagent as a .dsuite file. Keys and sign-ins never travel: add them in Connect.</p>
+      {context > 0 && (
+        <p className="flex items-center gap-2 text-body text-fg-secondary">
+          <BookOpenText className="size-4 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
+          <span className="tabular-nums">
+            Its context comes back: {formatCount(context)} {context === 1 ? 'file' : 'files'} in <span className="font-mono text-[13px]">.dashagent/context</span>
+          </span>
+        </p>
+      )}
+    </section>
   );
 }
 

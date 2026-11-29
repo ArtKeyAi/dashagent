@@ -15,6 +15,7 @@ import { useWaitingSuites } from '@/attention/use-attention';
 import { doneSuiteRequest, useSuiteRequest } from '@/lib/navigate';
 import { onImportRequest } from '@/lib/rail';
 import { whenLeaving } from '@/lib/leave-guard';
+import { LegacyNotice } from './legacy-notice';
 import { SuiteList } from './suite-list';
 import { SuiteView } from './suite-view';
 
@@ -119,17 +120,19 @@ function Suites() {
       onBack={back}
     />
   ) : (
-    <div className={cn('h-full', !listInstant && 'transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120')}>
-      <SuiteList
-        suites={suites}
-        waiting={waiting}
-        loadError={loadError}
-        imports={openImports.length > 0 ? <ImportRows imports={openImports} suites={suites} now={now} onOpen={openImport} /> : null}
-        now={now}
-        onImport={(instant) => flow.open(instant)}
-        onOpen={(suite, instant) => setOpen({ id: suite.id, initial: null, instant })}
-        onRetry={load}
-      />
+    <div className={cn('flex h-full flex-col', !listInstant && 'transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120')}>
+      <LegacyNotice>
+        <SuiteList
+          suites={suites}
+          waiting={waiting}
+          loadError={loadError}
+          imports={openImports.length > 0 ? <ImportRows imports={openImports} suites={suites} now={now} onOpen={openImport} /> : null}
+          now={now}
+          onImport={(instant) => flow.open(instant)}
+          onOpen={(suite, instant) => setOpen({ id: suite.id, initial: null, instant })}
+          onRetry={load}
+        />
+      </LegacyNotice>
     </div>
   );
 

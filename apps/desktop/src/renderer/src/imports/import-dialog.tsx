@@ -12,13 +12,14 @@ import { ImportProgress } from './import-progress';
 import { McpSource } from './mcp-source';
 
 /** What the file picker offers: skills, recipes, workflows, plugin archives and MCP configs. */
-const FILE_TYPES = ['md', 'yaml', 'yml', 'json', 'zip', 'plugin'];
+const FILE_TYPES = ['md', 'yaml', 'yml', 'json', 'zip', 'plugin', 'dsuite'];
 
 const SUPPORTED = [
   'A folder or GitHub repo of an agent workflow',
   'Claude Code, Codex and Cowork plugins, and their marketplaces',
   'A single skill or MCP server',
   'Goose recipes and Archon workflows',
+  'A .dsuite file exported from Dashagent',
 ];
 
 /**

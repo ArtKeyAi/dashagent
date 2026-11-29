@@ -81,7 +81,7 @@ interface Overlay {
   previous: Omit<Overlay, 'previous'> | null;
 }
 
-type Scenario = 'plugin' | 'cowork' | 'suite' | 'skill' | 'mcp' | 'marketplace' | 'failed' | 'update' | 'upToDate' | 'blog';
+type Scenario = 'plugin' | 'cowork' | 'suite' | 'skill' | 'mcp' | 'marketplace' | 'failed' | 'update' | 'upToDate' | 'blog' | 'dsuite';
 
 interface Job {
   info: ImportInfo;
@@ -236,7 +236,7 @@ export function importsDemo(
         await pause(job, 900);
       }
 
-      if (scenario !== 'suite') {
+      if (scenario !== 'suite' && scenario !== 'dsuite') {
         set(job, { status: 'importing', agentId: agentId ?? 'claude', tier });
         for (const line of agentLines(scenario, worst)) {
           await pause(job, (700 + (line.length % 5) * 150) * slow);
@@ -244,11 +244,11 @@ export function importsDemo(
         }
         await pause(job, 600);
       } else {
-        say(job, 'It already holds a Dashagent suite, so no agent is needed.');
+        say(job, scenario === 'dsuite' ? 'Every file matches its hash in dashagent-suite.json.' : 'It already holds a Dashagent suite, so no agent is needed.');
       }
 
       set(job, { status: 'building' });
-      say(job, scenario === 'suite' ? 'Checking suite.yaml.' : 'Writing suite.yaml, 4 agents and the files for each agent.');
+      say(job, scenario === 'suite' || scenario === 'dsuite' ? 'Checking suite.yaml.' : 'Writing suite.yaml, 4 agents and the files for each agent.');
       await pause(job, 1000 * slow);
       const review = reviewFor(job, worst);
       set(job, {
@@ -256,7 +256,7 @@ export function importsDemo(
         endedAt: Date.now(),
         review,
         usage:
-          scenario === 'suite'
+          scenario === 'suite' || scenario === 'dsuite'
             ? null
             : { inputTokens: worst ? 2_184_331 : 48_210, outputTokens: worst ? 96_002 : 6_904, costUsd: worst ? 41.2871 : 0.2143, durationMs: Date.now() - job.info.startedAt },
       });
@@ -269,6 +269,8 @@ export function importsDemo(
     switch (job.scenario) {
       case 'suite':
         return sampleSuiteReview();
+      case 'dsuite':
+        return dsuiteReview(worstCase);
       case 'skill':
         return skillReview(worstCase);
       case 'mcp':
@@ -515,6 +517,8 @@ function labelOf(source: ImportSource): string {
 
 function scenarioOf(source: ImportSource): Scenario {
   const label = labelOf(source).toLowerCase();
+  // M6d: a .dsuite export: no agent reads it; "tampered" in its name fails the hash check.
+  if (source.type === 'file' && label.endsWith('.dsuite')) return /tamper|fail/.test(label) ? 'failed' : 'dsuite';
   if (/fail|private|missing/.test(label)) return 'failed';
   if (source.type === 'folder' && /blog|studio/.test(label)) return 'blog';
   if (source.type === 'mcpRegistry' || source.type === 'mcpConfig') return 'mcp';
@@ -528,6 +532,7 @@ function scenarioOf(source: ImportSource): Scenario {
 function kindOf(scenario: Scenario, source: ImportSource): ImportInfo['kind'] {
   switch (scenario) {
     case 'suite':
+    case 'dsuite':
       return 'suite';
     case 'skill':
       return 'skill';
@@ -616,6 +621,9 @@ function agentLines(scenario: Scenario, worst: boolean): string[] {
 }
 
 function failure(source: ImportSource, worst: boolean): string {
+  if (source.type === 'file' && source.path.toLowerCase().endsWith('.dsuite')) {
+    return 'This .dsuite file can’t be imported: posts/best-running-shoes/post.md doesn’t match its hash, and 2 more files differ. Nothing was imported.';
+  }
   if (worst) {
     return [
       'Couldn’t read the source: the safe copy stopped at 5,000 files (Cowork’s limit), and 3 paths escape the folder:',
@@ -1344,6 +1352,26 @@ function needsOf(needs: ReviewMcpNeed[]) {
  * in the project's `.mcp.json`, TinyFish signed in with OAuth, bhived optional), its own `blog` server, a SerpAPI entry
  * that must be added by hand, helpers and skills from the folder above, and every reason a file was left out.
  */
+/** M6d: the blog studio as a .dsuite export: a suite already, its context back, and keys left for Connect. */
+function dsuiteReview(worst: boolean): ImportReview {
+  const blog = blogReview();
+  const context = worst
+    ? Array.from({ length: 24 }, (_, i) => `.dashagent/context/suite/files/${i === 3 ? 'brand-voice-and-tone-guidelines-for-every-market-and-channel-v14-final-approved.md' : `notes-${i + 1}.md`}`)
+    : ['.dashagent/context/suite/notes.md', '.dashagent/context/suite/files/house-style.md', '.dashagent/context/agents/draft/notes.md'];
+  const data = worst ? Array.from({ length: 180 }, (_, i) => `posts/post-${i + 1}/post.md`) : ['posts/best-running-shoes/post.md', 'posts/best-running-shoes/meta.json'];
+  const paths = ['suite.yaml', 'AGENTS.md', ...blog.agents.map((agent) => `agents/${agent.name}.md`), 'helpers/blog-check.mjs', 'helpers/blog-publish.mjs', 'dashboard/App.tsx', ...context, ...data];
+  return {
+    ...blog,
+    kind: 'suite',
+    scripts: blog.scripts.filter((item) => item.path !== '.mcp.json'),
+    keys: blog.keys.map((key) => ({ ...key, stored: false })),
+    files: paths.map((path, index) => ({ path, bytes: 400 + ((index * 977) % 9000), kind: path === 'suite.yaml' ? 'suite' : path.startsWith('agents/') ? 'agent' : 'copied' })),
+    secretsRemoved: [],
+    skipped: [],
+    notes: [`It brings ${context.length} context files (.dashagent/context). Agents read context as yours: check them in Files.`],
+  };
+}
+
 function blogReview(): ImportReview {
   const agents = ['research', 'outline', 'draft', 'check', 'publish'];
   const needs: ReviewMcpNeed[] = [

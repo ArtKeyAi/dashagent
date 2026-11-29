@@ -143,14 +143,22 @@ export function SuiteSettings({
           <label htmlFor="suite-auto-approve" className="text-body text-fg-secondary">
             Approve this suite’s gates as they come, without asking you. Off by default.
           </label>
-          <Switch
-            id="suite-auto-approve"
-            className="mt-0.5"
-            checked={settings.autoApprove}
-            disabled={saving !== null}
-            onCheckedChange={(autoApprove) => void save({ autoApprove })}
-          />
+          <span className="flex shrink-0 items-center gap-2">
+            <span className="w-6 text-right text-caption text-fg-secondary" aria-hidden>
+              {settings.autoApprove ? 'On' : 'Off'}
+            </span>
+            <Switch
+              id="suite-auto-approve"
+              className="mt-0.5"
+              checked={settings.autoApprove}
+              disabled={saving !== null}
+              onCheckedChange={(autoApprove) => void save({ autoApprove })}
+            />
+          </span>
         </div>
+        <p className="mt-1.5 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
+          {settings.autoApprove ? 'Every gate' : 'When it’s on, every gate'} of {suite.name} approves itself, sends included. Changed actions still wait for you.
+        </p>
         {settings.autoApprove && (
           <Notice icon={TriangleAlert} className="mt-2">
             Runs spend money, publish, send and delete without asking you first. History shows each as approved automatically.

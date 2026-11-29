@@ -37,6 +37,7 @@ export function ApprovalsSheet({
   focus,
   safetyChanges,
   onSafety,
+  onSuite,
 }: {
   suite: SuiteDetail;
   runs: RunInfo[] | null;
@@ -44,6 +45,8 @@ export function ApprovalsSheet({
   focus: ApprovalFocus | null;
   safetyChanges: SafetyChange[];
   onSafety: (state: SafetyState) => void;
+  /** M6d: "Approve all future runs" turned the suite's setting on. */
+  onSuite: (suite: SuiteDetail) => void;
 }) {
   const pending = pendingGates(runs);
   const [settled, setSettled] = useState<Record<string, Item>>({});
@@ -101,6 +104,9 @@ export function ApprovalsSheet({
   return (
     <div ref={list} className="flex flex-col gap-4 px-4 pt-4 pb-8" onPointerDown={() => setMarked(null)}>
       {missing && <Notice>That approval was already answered, or its run ended.</Notice>}
+      {suite.settings.autoApprove && (
+        <Notice icon={Stamp}>Approve all future runs is on: every new run of {suite.name} approves its gates itself. Change it in Settings.</Notice>
+      )}
       {!leading && safetyCard}
       {empty ? (
         <EmptyState icon={Stamp} title={openRequests > 0 ? 'No gates wait for you' : 'Nothing waits for you'} className="px-2">
@@ -130,7 +136,13 @@ export function ApprovalsSheet({
                   </span>
                 </p>
                 {live ? (
-                  <GateCard run={live.run} gate={live.gate} stepTitle={step?.title ?? live.gate.stepId} onDecided={(next) => decided(live, next)} />
+                  <GateCard
+                    run={live.run}
+                    gate={live.gate}
+                    stepTitle={step?.title ?? live.gate.stepId}
+                    approveAll={suite.settings.autoApprove ? undefined : { suite, onSuite }}
+                    onDecided={(next) => decided(live, next)}
+                  />
                 ) : (
                   <DecidedGate gate={item.gate} now={now} />
                 )}

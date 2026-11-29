@@ -123,6 +123,18 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
     },
     // The demo never quits the app.
     'app.quit': async () => ({}),
+    // M6d: More → Export suite. The worst case's suite has a file over 5 MB, which stops the export.
+    'files.pickSave': async ({ name }: { name: string }) => {
+      await sleep(300);
+      return { path: ['C:', 'Users', 'you', 'Documents', name].join('\\') };
+    },
+    'suites.export': async ({ includeData, path }: { suiteId: string; includeData: boolean; path: string }) => {
+      await sleep(mode === 'worst' ? 1400 : 900);
+      if (mode === 'worst') {
+        throw new Error('A .dsuite holds files up to 5 MB each, and 1 file is bigger: exports/rankings-export-2026-11-every-market-and-device.json.');
+      }
+      return { path, bytes: includeData ? 2_412_904 : 184_330, files: includeData ? 214 : 38 };
+    },
 
     'orchestrator.status': () => status(),
     'orchestrator.restart': async () => {
@@ -337,7 +349,21 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
     }
     return {
       state: 'running' as const,
-      info: { version: '0.1.0', pid: 4242, nodeVersion: '24.22.3', platform: 'win32', arch: 'x64', uptimeMs: 1000 },
+      info: {
+        version: '0.1.0',
+        pid: 4242,
+        nodeVersion: '24.22.3',
+        platform: 'win32',
+        arch: 'x64',
+        uptimeMs: 1000,
+        // M6d: the old suites' cleanup, as the first start of the build reports it.
+        legacyNotice:
+          mode === 'worst'
+            ? 'Removed 41 old pipelines made for an earlier Dashagent, with their runs, checkpoints, schedules and dashboard builds: blog, blog-2, sales, sample-pipeline, sample-pipeline-coordinator and 36 more. Their folders stay on disk.'
+            : mode === 'demo'
+              ? 'Removed 5 old pipelines made for an earlier Dashagent.'
+              : null,
+      },
       error: null,
       since: startedAt,
     };

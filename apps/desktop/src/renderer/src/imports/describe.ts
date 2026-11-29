@@ -65,7 +65,7 @@ export function parseSource(text: string): { source: ImportSource } | { error: s
     return { error: 'Only public github.com links can be imported. For anything else, download it and import the folder or file.' };
   }
   const path = value.replace(/^"(.*)"$/, '$1');
-  return /\.(md|ya?ml|json|zip|plugin)$/i.test(path) ? { source: { type: 'file', path } } : { source: { type: 'folder', path } };
+  return /\.(md|ya?ml|json|zip|plugin|dsuite)$/i.test(path) ? { source: { type: 'file', path } } : { source: { type: 'folder', path } };
 }
 
 const scriptKinds: Record<ReviewScript['kind'], string> = {

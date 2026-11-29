@@ -1,9 +1,10 @@
 import type { SuiteDetail, SuiteId, SuiteSummary } from '@dashagent/types';
-import { BookOpenText, ChevronLeft, Pencil, TriangleAlert } from 'lucide-react';
+import { BookOpenText, ChevronLeft, Ellipsis, FileArchive, Pencil, TriangleAlert } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatThread } from '@/chat/chat-thread';
 import { SuiteContextSheet } from '@/context/context-sheet';
 import { CreateSuite } from '@/dashboards/create-suite';
+import { ExportDialog } from '@/dashboards/export-dialog';
 import { DashboardPage } from '@/dashboards/dashboard-page';
 import { useDashboard } from '@/dashboards/use-dashboard';
 import { Badge, Skeleton } from '@dashagent/ui';
@@ -12,7 +13,7 @@ import { EmptyState } from '@dashagent/ui';
 import { Kbd } from '@dashagent/ui';
 import { LoadingButton } from '@dashagent/ui';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dashagent/ui';
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, useInstant } from '@dashagent/ui';
 import { call, errorMessage, listen } from '@/lib/data';
 import { useTopBarTitle } from '@/lib/top-bar';
 import { useHotkey } from '@/lib/use-hotkey';
@@ -141,6 +142,8 @@ export function SuiteView({
   const hasDetail = suite !== null;
   // M6c: a suite without a dashboard reaches its context from the top bar (a Created one: More → Context).
   const [contextOpen, setContextOpen] = useState<{ instant: boolean } | null>(null);
+  // M6d: More → Export suite (a Created page has it in its dashboard's More menu).
+  const [exportOpen, setExportOpen] = useState<{ instant: boolean } | null>(null);
   const mode = suite?.settings.mode ?? summary?.settings.mode ?? null;
   const isEditing = editing !== null;
   const title = useMemo(
@@ -217,9 +220,10 @@ export function SuiteView({
               <TooltipContent side="bottom">What this suite's agents should know: notes, files and web pages</TooltipContent>
             </Tooltip>
           )}
+          {hasDetail && created === false && <SuiteMoreMenu onExport={(instant) => setExportOpen({ instant })} />}
         </div>
       ),
-    [name, mode, onBack, isEditing, hasDetail, openEditor, closeEditor],
+    [name, mode, onBack, isEditing, hasDetail, created, openEditor, closeEditor],
   );
   useTopBarTitle(title);
 
@@ -306,7 +310,33 @@ export function SuiteView({
         )}
       </aside>
       {contextDialog}
+      {suite && <ExportDialog suite={suite} open={exportOpen !== null} instant={exportOpen?.instant} onOpenChange={(open) => !open && setExportOpen(null)} />}
     </div>
+  );
+}
+
+/** An Imported suite's More menu in the top bar (M6d): Export suite. */
+function SuiteMoreMenu({ onExport }: { onExport: (instant: boolean) => void }) {
+  const menu = useInstant();
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" aria-label="More" className="w-7 shrink-0 px-0" {...menu.trigger}>
+              <Ellipsis strokeWidth={1.75} aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">More: export suite</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent instant={menu.instant} align="start" {...menu.content}>
+        <DropdownMenuItem onSelect={() => onExport(menu.instant)}>
+          <FileArchive strokeWidth={1.75} aria-hidden />
+          Export suite
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

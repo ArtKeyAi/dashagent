@@ -633,6 +633,7 @@ export function suitesDemo(context: DemoContext): Record<string, Handler> {
       gate.state = decision === 'approve' ? 'approved' : 'rejected';
       gate.comment = comment?.trim() || null;
       gate.decidedAt = Date.now();
+      gate.decidedBy = 'host';
       const live = lives.get(run.id);
       const waiter = live?.waiters.get(`gate:${stepId}`);
       if (decision === 'reject') {
@@ -1176,6 +1177,8 @@ interface TaskSeed {
   ending: { kind: 'completed' } | { kind: 'gate'; agent: string; spec: GateSpec } | { kind: 'failed'; error: string };
   /** Gates passed before a turn (by its index), with who approved them. */
   gates?: Array<{ turn: number; spec: GateSpec; approvedBy: NonNullable<GatedAction['approvedBy']> }>;
+  /** M6d: per-tool gates of the MCP proxy waiting for you (`mcp:<server>/<tool>`, `#<n>` per call). */
+  toolGates?: Array<{ id: string; spec: GateSpec }>;
   overlapped?: boolean;
   record?: RecordLink;
   feedback?: Feedback[];
@@ -1214,6 +1217,10 @@ function taskRun(entry: Entry, number: number, startedAt: number, seed: TaskSeed
     status = 'waiting';
   } else if (seed.ending.kind === 'failed') {
     status = 'failed';
+  }
+  for (const gate of seed.toolGates ?? []) {
+    gates.push({ stepId: gate.id, spec: gate.spec, state: 'pending', comment: null, decidedAt: null, byDashboard: false, estimate: null });
+    status = 'waiting';
   }
   const span = Math.max(clock - startedAt, 60_000);
   const messages: RunMessage[] = seed.messages.map(([from, to, text], index) => ({
@@ -1620,6 +1627,12 @@ function seoEntry(now: number): Entry {
       ],
       startedBy: 'dashboard',
       ending: { kind: 'gate', agent: 'publisher', spec: { ...publishGate, label: 'Publish “Cold brew for beginners” to the blog' } },
+      toolGates: [
+        {
+          id: 'mcp:mail/send_email#1',
+          spec: { kind: 'send', label: 'mail: send_email · to: editor@brewlab.example; subject: Cold brew for beginners is ready; body: Hi Sam, the post is ready for a last look before it goes out on Tuesday.', cost: null },
+        },
+      ],
       overlapped: true,
     }),
     pastRun(seo, 8, now - 9 * minute, { kind: 'completed' }, {
@@ -2046,6 +2059,17 @@ function worstSeo(now: number): Entry {
       startedBy: 'schedule',
       gates: Array.from({ length: 9 }, (_, i) => ({ turn: i * 10 + 5, spec: i % 2 ? longGate : { kind: (['money', 'send', 'delete'] as const)[i % 3]!, label: null, cost: null }, approvedBy: (['host', 'chat', 'dashboard'] as const)[i % 3]! })),
       ending: { kind: 'gate', agent: 'publisher', spec: longGate },
+      toolGates: [
+        {
+          id: 'mcp:fitzgerald-montgomery-partner-crm-production/send_partner_outreach_email_with_tracking_and_attachments#7',
+          spec: {
+            kind: 'send',
+            label: `fitzgerald-montgomery-partner-crm-production: send_partner_outreach_email_with_tracking_and_attachments · ${Array.from({ length: 11 }, (_, i) => `${['to', 'cc', 'subject', 'body', 'locale', 'tracking_campaign_identifier', 'attachments'][i % 7]}${i > 6 ? `_${i}` : ''}: ${i === 3 ? 'Sehr geehrte Damen und Herren, wir möchten Ihnen unseren Ratgeber zu Kaltgetränken im Büro vorstellen, der seit dieser Woche online ist und sich gut als Ergänzung zu Ihrem Artikel eignet…' : i === 0 ? 'aleksandra.wisniewska-kowalczyk@fitzgerald-montgomery-logistics-und-praezisionstechnik.example' : `value ${i + 1}`}`).join('; ')}`,
+            cost: null,
+          },
+        },
+        { id: 'mcp:dataforseo/api_request', spec: { kind: 'approval', label: 'dataforseo: api_request', cost: null } },
+      ],
       overlapped: true,
       record: { collection: 'backlinks', id: 'https://www.fitzgerald-montgomery-logistics-und-praezisionstechnik.example/de-at/ratgeber/kaltgetraenke/cold-brew-im-buero-ohne-maschine-so-gelingt-es-jedem-team?utm_source=partner&utm_medium=referral' },
     }),

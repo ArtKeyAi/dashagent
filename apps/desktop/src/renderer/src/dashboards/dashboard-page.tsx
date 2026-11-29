@@ -1,5 +1,5 @@
 import type { BuildProblem, DashboardInfo, SuiteDetail, RunId, RunInfo } from '@dashagent/types';
-import { BookOpenText, CalendarClock, Ellipsis, FolderOpen, History, Info, MessageSquare, Pencil, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { BookOpenText, CalendarClock, Ellipsis, FileArchive, FolderOpen, History, Info, MessageSquare, Pencil, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
@@ -43,6 +43,7 @@ import { choiceParams, CreateOptions, useAgents, type CreateChoice } from './cre
 import { DashboardFrame, type FrameError, type FrameHost } from './dashboard-frame';
 import { fixRequest, problemPlace, runtimeFixRequest } from './describe';
 import { EditBox } from './edit-box';
+import { ExportDialog } from './export-dialog';
 import { SuggestionBar } from './suggestion-bar';
 import { adjustText, useSuggestionFlow, type SuggestionFlow, type SuggestionNotice } from './suggestion-state';
 import type { DashboardState } from './use-dashboard';
@@ -88,6 +89,8 @@ export function DashboardPage({
   // The app's sidebar narrows to its rail while a dashboard is open.
   useEffect(() => showDashboard(suite.id), [suite.id]);
   const [panelInstant, setPanelInstant] = useState(false);
+  // M6d: More → Export suite, opened by pointer or from the keyboard.
+  const [exporting, setExporting] = useState<{ instant: boolean } | null>(null);
   const [chatOpened, setChatOpened] = useState(false);
   const [reloads, setReloads] = useState(0);
   const [layers, setLayers] = useState<Record<string, boolean>>({});
@@ -206,7 +209,9 @@ export function DashboardPage({
             }}
             folder={suite.folder}
             onLayer={layer('menu')}
+            onExport={(kb) => setExporting({ instant: kb })}
           />
+          <ExportDialog suite={suite} open={exporting !== null} instant={exporting?.instant} onOpenChange={(next) => !next && setExporting(null)} />
         </div>
       </header>
 
@@ -297,6 +302,7 @@ export function DashboardPage({
                 focus={focus}
                 safetyChanges={safety.changes}
                 onSafety={safety.setState}
+                onSuite={onSuite}
               />
             </div>
           )}
@@ -422,6 +428,7 @@ function PageMenu({
   onReload,
   folder,
   onLayer,
+  onExport,
 }: {
   settingsOpen: boolean;
   onContext: (fromKeyboard: boolean) => void;
@@ -431,6 +438,7 @@ function PageMenu({
   onReload: () => void;
   folder: string;
   onLayer: (open: boolean) => void;
+  onExport: (fromKeyboard: boolean) => void;
 }) {
   const instant = useInstant();
   const [error, setError] = useState<string | null>(null);
@@ -451,7 +459,7 @@ function PageMenu({
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end">
-          {error ? `Couldn’t open the folder: ${error}` : 'Edit suite, context, settings, schedules, reload and folder'}
+          {error ? `Couldn’t open the folder: ${error}` : 'Edit suite, context, settings, schedules, reload, export and folder'}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent instant={instant.instant} align="end" {...instant.content}>
@@ -476,6 +484,10 @@ function PageMenu({
         <DropdownMenuItem onSelect={onReload}>
           <RotateCw strokeWidth={1.75} aria-hidden />
           Reload dashboard
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onExport(instant.instant)}>
+          <FileArchive strokeWidth={1.75} aria-hidden />
+          Export suite
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

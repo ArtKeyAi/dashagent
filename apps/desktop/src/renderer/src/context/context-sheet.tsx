@@ -17,9 +17,9 @@ interface StepRow {
 }
 
 /**
- * A suite's context, in its dashboard's side panel (More → Context): the whole suite's, then each subagent's.
- * A step opens in place of the list, as a row opens in the Data tab: forward settles in from 8px right, back from 8px
- * left, instantly from the keyboard.
+ * A suite's context, in its dashboard's side panel (More → Context): the whole suite's, then each subagent's (M6d:
+ * the Subagents tab; step context was always keyed by subagent). A subagent opens in place of the list, as a row opens
+ * in the Data tab: forward settles in from 8px right, back from 8px left, instantly from the keyboard.
  */
 export function SuiteContextSheet({ suite }: { suite: SuiteDetail }) {
   const [tab, setTab] = useState<'suite' | 'steps'>('suite');
@@ -59,7 +59,7 @@ export function SuiteContextSheet({ suite }: { suite: SuiteDetail }) {
       <div className="sticky top-0 z-10 border-b border-border bg-bg px-4 py-2">
         <TabsList aria-label="Context for">
           <TabsTrigger value="suite">Whole suite</TabsTrigger>
-          <TabsTrigger value="steps">Agents</TabsTrigger>
+          <TabsTrigger value="steps">Subagents</TabsTrigger>
         </TabsList>
       </div>
 
@@ -141,7 +141,7 @@ function StepList({
             </Button>
           }
         >
-          Couldn’t read which steps have context: {error}
+          Couldn’t read which subagents have context: {error}
         </Notice>
       )}
       <ul className="-mx-2 flex flex-col">
@@ -181,7 +181,7 @@ function StepView({ suite, row, onBack }: { suite: SuiteDetail; row: StepRow; on
     <div className="px-4 pt-3 pb-10">
       <Button ref={backRef} variant="ghost" size="sm" className="-ml-2" onClick={(event) => onBack(event.detail === 0)}>
         <ChevronLeft strokeWidth={1.75} aria-hidden />
-        Steps
+        Subagents
       </Button>
       <h3 className="mt-2 truncate text-title-sm text-fg" title={row.agent}>
         {row.agent}

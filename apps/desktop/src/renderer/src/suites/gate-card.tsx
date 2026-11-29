@@ -1,23 +1,70 @@
-import type { GateState, RunInfo } from '@dashagent/types';
+import type { GateKind, GateState, RunInfo, SuiteDetail } from '@dashagent/types';
 import { Ban, Check } from 'lucide-react';
 import { useId, useState } from 'react';
-import { StatusDot } from '@dashagent/ui';
-import { Input } from '@dashagent/ui';
-import { LoadingButton } from '@dashagent/ui';
+import { cn, formatAgo, Input, LoadingButton, StatusDot } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
-import { formatAgo } from '@dashagent/ui';
-import { cn } from '@dashagent/ui';
 import { describeEstimate, formatPrice, gateKindLabel } from './describe';
 
+/** A per-tool gate (M6d's MCP proxy): `mcp:<server>/<tool>` once per run, or with `#<n>` on every call. */
+export interface ToolGate {
+  server: string;
+  tool: string;
+  per: 'run' | 'call';
+  /** The manifest's label in the field's words, when it gives one. */
+  label: string | null;
+  /** The call's arguments, as the proxy shows them (`name: value`). */
+  args: Array<[string, string]>;
+}
+
 /**
- * A step waiting for approval before it starts: what it does, the price the suite declares for it, and the agent
- * usage to expect. Approve runs the step; Reject ends the run, with the comment as the reason.
+ * Reads a per-tool gate from its id and its label, which the proxy writes as "<label or server: tool> · a: 1; b: 2".
+ * Null for any other gate (a subagent's or an action's).
+ */
+export function toolGate(gate: Pick<GateState, 'stepId' | 'spec'>): ToolGate | null {
+  const match = /^mcp:([^/]+)\/([^#]+)(#.*)?$/.exec(gate.stepId);
+  if (!match) return null;
+  const [, server, tool, call] = match as unknown as [string, string, string, string | undefined];
+  const text = gate.spec.label ?? '';
+  const cut = text.indexOf(' · ');
+  const head = cut < 0 ? text : text.slice(0, cut);
+  const rest = cut < 0 ? '' : text.slice(cut + 3);
+  const args = rest
+    ? rest.split('; ').map((pair): [string, string] => {
+        const colon = pair.indexOf(': ');
+        return colon < 0 ? ['', pair] : [pair.slice(0, colon), pair.slice(colon + 2)];
+      })
+    : [];
+  return { server, tool, per: call ? 'call' : 'run', label: head && head !== `${server}: ${tool}` ? head : null, args };
+}
+
+const asksWords: Record<GateKind, string> = {
+  approval: 'Asks every time it runs',
+  money: 'Asks every time it spends money',
+  publish: 'Asks every time it publishes',
+  send: 'Asks every time it sends',
+  delete: 'Asks every time it deletes',
+};
+
+/** "Approve all future runs": the suite it turns on for, and what to do with the suite once it's on. */
+export interface ApproveAll {
+  suite: Pick<SuiteDetail, 'id' | 'name'>;
+  onSuite: (suite: SuiteDetail) => void;
+}
+
+const ARGS_SHOWN = 6;
+
+/**
+ * A gate waiting for approval before it runs: a subagent's or an action's (what it does, the declared price and the
+ * agent usage to expect), or a per-tool gate of the MCP proxy (what the tool will do, its arguments and how often it
+ * asks). Approve lets it run; Reject ends it, with the comment as the reason. `approveAll` adds "Approve all future
+ * runs": it approves this one, then turns on the suite's setting.
  */
 export function GateCard({
   run,
   gate,
   stepTitle,
   flat = false,
+  approveAll,
   onDecided,
 }: {
   run: RunInfo;
@@ -25,28 +72,37 @@ export function GateCard({
   stepTitle: string;
   /** Inside another card (the chat's run card): no border of its own, because cards never nest. */
   flat?: boolean;
+  approveAll?: ApproveAll;
   onDecided?: (run: RunInfo) => void;
 }) {
   const titleId = useId();
   const commentId = useId();
+  const consequenceId = useId();
   const [comment, setComment] = useState('');
-  const [sending, setSending] = useState<'approve' | 'reject' | null>(null);
+  const [sending, setSending] = useState<'approve' | 'reject' | 'all' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const tool = toolGate(gate);
+  const [allArgs, setAllArgs] = useState(false);
 
-  const decide = async (decision: 'approve' | 'reject') => {
+  const decide = async (decision: 'approve' | 'reject' | 'all') => {
     setSending(decision);
     setError(null);
+    let decided: RunInfo | null = null;
     try {
       const text = comment.trim();
-      const next = await call('runs.decide', { runId: run.id, stepId: gate.stepId, decision, ...(text ? { comment: text } : {}) });
-      onDecided?.(next);
+      decided = await call('runs.decide', { runId: run.id, stepId: gate.stepId, decision: decision === 'reject' ? 'reject' : 'approve', ...(text ? { comment: text } : {}) });
+      // The setting is read when a run starts, so this gate is approved first, then the next runs approve themselves.
+      if (decision === 'all' && approveAll) approveAll.onSuite(await call('suites.update', { suiteId: approveAll.suite.id, autoApprove: true }));
+      onDecided?.(decided);
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(decided ? `Approved, but the setting didn’t change: ${errorMessage(cause)}` : errorMessage(cause));
+      if (decided) onDecided?.(decided);
       setSending(null);
     }
   };
 
-  const title = gate.spec.label ?? `Run “${stepTitle}”`;
+  const title = tool ? tool.label : (gate.spec.label ?? `Run “${stepTitle}”`);
+  const shownArgs = tool && !allArgs && tool.args.length > ARGS_SHOWN + 1 ? tool.args.slice(0, ARGS_SHOWN) : (tool?.args ?? []);
 
   return (
     <section
@@ -58,19 +114,61 @@ export function GateCard({
         <StatusDot tone="waiting" />
         Waiting for your approval
       </p>
-      <h3 id={titleId} className="mt-2 text-body font-medium text-fg [overflow-wrap:anywhere]">
-        {title}
-      </h3>
-      <p className="text-body text-fg-secondary [overflow-wrap:anywhere]">
-        {gateKindLabel(gate.spec.kind)}. {!gate.spec.label ? 'It starts once you approve.' : run.steps.some((step) => step.id === gate.stepId) ? `“${stepTitle}” starts once you approve.` : 'It runs once you approve.'}
-      </p>
-
-      <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
-        <dt className="text-fg-tertiary">Paid action</dt>
-        <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{gate.spec.cost ? formatPrice(gate.spec.cost) : 'No price declared'}</dd>
-        <dt className="text-fg-tertiary">Agent usage</dt>
-        <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{describeEstimate(gate.estimate)}</dd>
-      </dl>
+      {tool ? (
+        <>
+          <h3 id={titleId} className="mt-2 min-w-0 text-body font-medium text-fg [overflow-wrap:anywhere]">
+            {title ?? (
+              <span className="font-mono text-[13px]">
+                {tool.tool} <span className="text-fg-tertiary">·</span> {tool.server}
+              </span>
+            )}
+          </h3>
+          {title && (
+            <p className="truncate font-mono text-caption text-fg-tertiary" title={`${tool.tool} · ${tool.server}`}>
+              {tool.tool} · {tool.server}
+            </p>
+          )}
+          {tool.args.length > 0 && (
+            <dl aria-label="Arguments" className="mt-3 grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
+              {shownArgs.map(([name, value], index) => (
+                <div key={`${name}-${index}`} className="contents">
+                  <dt className="max-w-40 truncate text-fg-tertiary" title={name}>
+                    {name || '–'}
+                  </dt>
+                  <dd className="line-clamp-3 min-w-0 text-fg [overflow-wrap:anywhere]" title={value}>
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {shownArgs.length < tool.args.length && (
+            <button type="button" onClick={() => setAllArgs(true)} className="mt-1 text-caption text-fg underline underline-offset-2 tabular-nums">
+              Show all {tool.args.length}
+            </button>
+          )}
+          <p className="mt-2 text-caption text-fg-tertiary">
+            {tool.per === 'call' ? asksWords[gate.spec.kind] : 'Approving covers this tool for the rest of the run.'}
+            {gate.spec.cost && ` · ${formatPrice(gate.spec.cost)}`}
+          </p>
+        </>
+      ) : (
+        <>
+          <h3 id={titleId} className="mt-2 text-body font-medium text-fg [overflow-wrap:anywhere]">
+            {title}
+          </h3>
+          <p className="text-body text-fg-secondary [overflow-wrap:anywhere]">
+            {gateKindLabel(gate.spec.kind)}.{' '}
+            {!gate.spec.label ? 'It starts once you approve.' : run.steps.some((step) => step.id === gate.stepId) ? `“${stepTitle}” starts once you approve.` : 'It runs once you approve.'}
+          </p>
+          <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
+            <dt className="text-fg-tertiary">Paid action</dt>
+            <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{gate.spec.cost ? formatPrice(gate.spec.cost) : 'No price declared'}</dd>
+            <dt className="text-fg-tertiary">Agent usage</dt>
+            <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{describeEstimate(gate.estimate)}</dd>
+          </dl>
+        </>
+      )}
 
       <div className="mt-3">
         <label htmlFor={commentId} className="sr-only">
@@ -92,32 +190,61 @@ export function GateCard({
             {error}
           </p>
         )}
-        <LoadingButton loading={sending === 'reject'} disabled={sending === 'approve'} onClick={() => void decide('reject')}>
+        {approveAll && (
+          <LoadingButton
+            className="mr-auto"
+            aria-describedby={consequenceId}
+            loading={sending === 'all'}
+            disabled={sending !== null && sending !== 'all'}
+            onClick={() => void decide('all')}
+          >
+            Approve all future runs
+          </LoadingButton>
+        )}
+        <LoadingButton loading={sending === 'reject'} disabled={sending !== null && sending !== 'reject'} onClick={() => void decide('reject')}>
           Reject
         </LoadingButton>
-        <LoadingButton variant="primary" loading={sending === 'approve'} disabled={sending === 'reject'} onClick={() => void decide('approve')}>
+        <LoadingButton variant="primary" loading={sending === 'approve'} disabled={sending !== null && sending !== 'approve'} onClick={() => void decide('approve')}>
           Approve
         </LoadingButton>
       </div>
+      {approveAll && (
+        <p id={consequenceId} className="mt-2 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
+          Every gate of {approveAll.suite.name} approves itself from now on, sends included. Changed actions still wait for you.
+        </p>
+      )}
     </section>
   );
 }
 
 /**
- * A gate already answered, folded to one line under its step: approved or rejected (and whether by the dashboard), its
- * kind and label, price, when, and the comment. `target` names what it held when no step row does. `all`: the run was
- * started with "Approve everything".
+ * A gate already answered, folded to one line under its step: approved or rejected (and by whom), its kind and label,
+ * price, when, and the comment. `target` names what it held when no step row does. `all`: the run was started with
+ * "Approve everything".
  */
 export function DecidedGate({ gate, now, target, all = false }: { gate: GateState; now: number; target?: string; all?: boolean }) {
   const approved = gate.state === 'approved';
   const Icon = approved ? Check : Ban;
-  const what = [gate.spec.kind === 'approval' ? null : gateKindLabel(gate.spec.kind), gate.spec.label ?? target].filter(Boolean).join(': ');
+  const tool = toolGate(gate);
+  const label = tool ? (tool.label ?? `${tool.tool} · ${tool.server}`) : gate.spec.label;
+  const what = [gate.spec.kind === 'approval' ? null : gateKindLabel(gate.spec.kind), label ?? target].filter(Boolean).join(': ');
+  const who = !approved
+    ? 'Rejected'
+    : gate.decidedBy === 'auto'
+      ? 'Approved automatically (your setting)'
+      : gate.decidedBy === 'preapproved'
+        ? all
+          ? 'Approved everything, by you'
+          : 'Pre-approved by you'
+        : gate.decidedBy === 'host' || gate.decidedBy === 'chat'
+          ? 'Approved by you'
+          : 'Approved';
   return (
     <p className="flex min-w-0 items-start gap-1.5 text-caption text-fg-secondary">
       <Icon className="mt-px size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
       <span className="min-w-0 [overflow-wrap:anywhere]">
         <span className="text-fg">
-          {approved ? (gate.decidedBy === 'preapproved' ? (all ? 'Approved everything, by you' : 'Pre-approved by you') : 'Approved') : 'Rejected'}
+          {who}
           {gate.byDashboard && ' by the dashboard'}
         </span>
         {what && ` · ${what}`}
