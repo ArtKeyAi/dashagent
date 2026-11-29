@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, r
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanupLegacy } from './legacy';
+import { cleanupLegacy, legacyNotice } from './legacy';
 
 /**
  * The old suites' cleanup, on a copy of the user's backup app data when this computer has it (never on the real app
@@ -73,5 +73,7 @@ describe('cleanupLegacy', () => {
     expect(readFileSync(join(data, 'settings.json'), 'utf8')).toBe(settings);
 
     expect(cleanupLegacy(data)).toEqual({ removed: [], notice: null });
+    // A later start still finds the notice, for an app that wasn't listening the first time.
+    expect(legacyNotice(data)).toBe('Removed 2 old pipelines made for an earlier Dashagent.');
   });
 });

@@ -50,7 +50,7 @@ export function buildReview(input: ReviewInput): ImportReview {
     if (entry.reason && mcpNeeds.some((need) => need.name === entry.name && need.metBy === 'none')) notes.push(`The MCP server "${entry.name}" in ${entry.file}: ${entry.reason}.`);
   }
   for (const file of summary.outside?.files ?? []) if (file.note) notes.push(`${file.to}: ${file.note}`);
-  notes.push(...v2Notes(suite, build.rewrites ?? []));
+  notes.push(...v2Notes(suite, build.rewrites ?? []), ...contextNote(build.files));
 
   return {
     name: suite.name,
@@ -170,6 +170,12 @@ function v2Notes(suite: Suite, rewrites: Array<{ file: string; from: string; to:
   }
   if (suite.outputs.length > 0) notes.push(`Outputs: ${suite.outputs.join(', ')}.`);
   return notes;
+}
+
+/** A `.dsuite` brings `.dashagent/context`, which agents read as yours: worth a look before accepting. */
+function contextNote(files: ReviewFile[]): string[] {
+  const context = files.filter((file) => file.path.startsWith('.dashagent/context/')).length;
+  return context > 0 ? [`It brings ${context} context file${context === 1 ? '' : 's'} (.dashagent/context). Agents read context as yours: check ${context === 1 ? 'it' : 'them'} in Files.`] : [];
 }
 
 /** Where a source file landed in the suite, or null when it wasn't kept. */

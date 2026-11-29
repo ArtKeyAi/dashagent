@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadSuite } from '@dashagent/suite';
 import { strToU8, unzipSync, zipSync } from 'fflate';
@@ -94,6 +94,18 @@ describe('.dsuite', () => {
     await expect(variant('slip.dsuite', (files) => (files['../outside.md'] = strToU8('x')))).rejects.toThrow(/unsafe path/);
     await expect(variant('bare.dsuite', (files) => delete files[DSUITE_MANIFEST])).rejects.toThrow(/no dashagent-suite\.json/);
     await expect(readDsuite(await write(strToU8('not a zip'), 'text.dsuite'), join(work, 'out-text'))).rejects.toThrow(/isn't a \.dsuite file/);
+  });
+
+  it('refuses to export a file over 5 MB, naming it, since import would leave it out', async () => {
+    const big = join(folder, 'posts', 'how-to-x', 'hero.png');
+    writeFileSync(big, Buffer.alloc(5 * 1024 * 1024 + 1));
+    try {
+      await expect(pack(true)).rejects.toThrow(/up to 5 MB each, and 1 file is bigger: posts\/how-to-x\/hero\.png/);
+      // Without the data, it isn't part of the export.
+      await expect(pack(false)).resolves.toBeInstanceOf(Uint8Array);
+    } finally {
+      rmSync(big);
+    }
   });
 
   it('imports as a Dashagent suite with no agent: AGENTS.md as it was, the context back, native config regenerated', async () => {

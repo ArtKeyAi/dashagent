@@ -80,7 +80,9 @@ export async function importPrompt(root: string, summary: SourceSummary, options
     sections.push(`## From outside the folder\n\nThe user can switch each off. Read them with source_read at their new path.\n\n${capped(rows, 50)}`);
   }
   if (summary.mcpUses.length > 0) {
-    const rows = summary.mcpUses.map((use) => `- ${use.name}: ${use.tools.length > 0 ? use.tools.join(', ') : 'no tool named'} (in ${use.foundIn.slice(0, 3).join(', ')})`);
+    const rows = summary.mcpUses.map(
+      (use) => `- ${use.name}: ${use.tools.length > 0 ? use.tools.join(', ') : 'no tool named'} (${use.prose ? 'named only in prose, a guess; ' : ''}in ${use.foundIn.slice(0, 3).join(', ')})`,
+    );
     sections.push(`## MCP servers code saw the texts use\n\n${capped(rows, 40)}`);
   }
   sections.push(`## Baseline draft\n\n\`\`\`json\n${JSON.stringify(summary.baseline, null, 1)}\n\`\`\``);

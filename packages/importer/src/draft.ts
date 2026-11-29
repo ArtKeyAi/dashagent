@@ -176,10 +176,12 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
     draft.domains = [...(draft.domains ?? []), ...missingDomains.map((domain) => ({ host: domain.host, ...(domain.why ? { why: domain.why } : {}) }))];
   }
   const missingNeeds = addMcpUses(draft, summary, problems);
-  // M6d: code's bundles, outputs and actions, unless the draft gives its own (an empty one drops them).
+  // M6d: code's bundles, outputs and actions, unless the draft gives its own (an empty one drops them). What code fills
+  // in is made to fit the draft (a part by a renamed agent loses its `by`); only the draft's own fields get problems.
   const proposed = summary.proposed;
-  if (draft.actions === undefined && proposed && Object.keys(proposed.actions).length > 0) draft.actions = structuredClone(proposed.actions);
-  if (draft.bundles === undefined && proposed && Object.keys(proposed.bundles).length > 0) draft.bundles = structuredClone(proposed.bundles);
+  const own = { actions: draft.actions !== undefined, bundles: draft.bundles !== undefined };
+  if (!own.actions && proposed && Object.keys(proposed.actions).length > 0) draft.actions = structuredClone(proposed.actions);
+  if (!own.bundles && proposed && Object.keys(proposed.bundles).length > 0) draft.bundles = fitBundles(structuredClone(proposed.bundles), draft);
   if (draft.outputs === undefined && proposed && proposed.outputs.length > 0) draft.outputs = [...proposed.outputs];
 
   // Instructions use the new paths; other wording that points outside the folder is only a warning.
@@ -191,7 +193,7 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
   for (const { where, text } of texts) {
     for (const hit of oldPaths(text, map)) problems.push(`${where}: ${hit.old} moves to ${hit.now} in the suite folder; write ${hit.now}.`);
     // The build rewrites "the repo root" and the like; what it can't still gets a warning.
-    const outside = outsideWording(rewriteOutside(text, summary.sourceFolder ?? null).text);
+    const outside = outsideWording(summary.kind === 'agentProject' ? rewriteOutside(text, summary.sourceFolder ?? null).text : text);
     if (outside) warnings.push(`${where} points outside the suite folder ("${outside}"); agents run from the suite folder.`);
   }
   const present = new Set([
@@ -202,7 +204,7 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
   for (const file of draft.requirements?.files ?? []) {
     if (!present.has(toPosix(file))) warnings.push(`requirements.files: ${file} isn't in the suite folder; a run waits until it is there.`);
   }
-  problems.push(...v2Problems(draft, summary, present));
+  problems.push(...v2Problems({ ...draft, ...(own.actions ? {} : { actions: undefined }), ...(own.bundles ? {} : { bundles: undefined }) }, summary, present));
 
   const manifest = Manifest.safeParse(toManifest(draft, summary));
   if (!manifest.success) {
@@ -220,6 +222,19 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
     undeclared: { keys: missingKeys.map((key) => key.name), domains: missingDomains.map((domain) => domain.host), mcp: missingNeeds },
     warnings,
   };
+}
+
+/** Code's bundles for a draft whose agents may differ from the source's: a part's `by` must name one of them. */
+function fitBundles(bundles: NonNullable<Draft['bundles']>, draft: Draft): NonNullable<Draft['bundles']> {
+  const agents = new Set(draft.agents.map((agent) => agent.name));
+  for (const bundle of Object.values(bundles)) {
+    bundle.parts = bundle.parts?.map((part) => {
+      if (typeof part === 'string' || !part.by || agents.has(part.by)) return part;
+      const { by: _by, ...rest } = part;
+      return Object.keys(rest).length === 1 ? rest.file : rest;
+    });
+  }
+  return bundles;
 }
 
 /** What the suite loader would refuse in the draft's actions and bundles, said so the import agent can fix it. */
@@ -266,7 +281,8 @@ function addMcpUses(draft: Draft, summary: SourceSummary, problems: string[]): s
       ...draft.requirements,
       mcp: [
         ...needs,
-        ...missing.map((use) => ({ name: use.name, ...(use.tools.length > 0 ? { tools: use.tools.slice(0, 100) } : {}), ...(use.required ? {} : { required: false }) })),
+        // A need only prose names is code's guess: optional, so a wrong one never holds a run.
+        ...missing.map((use) => ({ name: use.name, ...(use.tools.length > 0 ? { tools: use.tools.slice(0, 100) } : {}), ...(use.required && !use.prose ? {} : { required: false }) })),
       ],
     };
   }

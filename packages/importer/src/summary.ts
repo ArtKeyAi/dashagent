@@ -125,6 +125,8 @@ export interface McpUse {
   foundIn: string[];
   /** False when only data, code or logs name it (an old output, say): then it's optional. */
   required: boolean;
+  /** M6d: only prose names it ("TinyFish (`search`)"): a guess, optional unless the draft declares it. */
+  prose?: boolean;
 }
 
 export interface SourceSummary {

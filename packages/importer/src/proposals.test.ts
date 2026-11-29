@@ -4,6 +4,7 @@ import { parse } from 'yaml';
 import { afterAll, describe, expect, it } from 'vitest';
 import { copySource } from './copy';
 import { detectSource } from './detect';
+import { checkDraft } from './draft';
 import { finishImport } from './finish';
 import { readSource } from './read';
 import { cleanTemps, tempDir } from './test-helpers';
@@ -66,6 +67,7 @@ describe('the importer on a blog-shaped project', async () => {
       'helpers/blog-publish.mjs': 'console.log("published");\n',
       'helpers/ai-fanout.mjs': 'console.log("fanned out");\n',
       'context.md': 'What the product is.\n',
+      'posts/hello/post.md': 'Run it from the repo root.\n',
     },
     'blog',
   );
@@ -95,11 +97,29 @@ describe('the importer on a blog-shaped project', async () => {
     expect(blog.result.review.actions.map((action) => action.name).sort()).toEqual(['ai-fanout', 'blog-check', 'blog-publish-push', 'blog-publish-verify']);
   });
 
-  it('makes MCP servers named only in prose into needs; a fallback is optional', () => {
-    expect(blog.manifest.mcp).toEqual({ exa: { required: false }, tinyfish: {} });
+  it('makes MCP servers named only in prose into needs, optional until the draft says otherwise', () => {
+    // Code's guess for the import agent: TinyFish is relied on, Exa is a fallback.
+    expect(blog.summary.mcpUses.map(({ name, required, prose }) => ({ name, required, prose }))).toEqual([
+      { name: 'exa', required: false, prose: true },
+      { name: 'tinyfish', required: true, prose: true },
+    ]);
+    // Without the agent, both are needs that never hold a run.
+    expect(blog.manifest.mcp).toEqual({ exa: { required: false }, tinyfish: { required: false } });
     const needs = blog.result.review.mcpNeeds ?? [];
-    expect(needs.find((need) => need.name === 'tinyfish')).toMatchObject({ required: true, tools: ['search', 'fetch_content'], metBy: 'none' });
-    expect(needs.find((need) => need.name === 'exa')).toMatchObject({ required: false, tools: ['web_search_exa', 'web_fetch_exa'] });
+    expect(needs.find((need) => need.name === 'tinyfish')).toMatchObject({ tools: ['search', 'fetch_content'], metBy: 'none' });
+    expect(needs.find((need) => need.name === 'exa')).toMatchObject({ tools: ['web_search_exa', 'web_fetch_exa'] });
+  });
+
+  it("fits code's bundles to a draft that renamed an agent, and leaves a kept post's words alone", () => {
+    const draft = { ...blog.summary.baseline, agents: blog.summary.baseline.agents.map((item) => (item.name === 'write' ? { ...item, name: 'writer' } : item)) };
+    delete draft.bundles;
+    const check = checkDraft(draft, blog.summary);
+    if (!check.ok) throw new Error(check.problems.join('\n'));
+    expect(check.draft.bundles?.posts?.parts).toContain('03-draft.md');
+    // A draft's own bundle with an unknown agent is the agent's to fix.
+    const own = checkDraft({ ...draft, bundles: { posts: { path: 'posts/{slug}', parts: [{ file: 'x.md', by: 'nobody' }] } } }, blog.summary);
+    expect(own.ok ? [] : own.problems).toEqual(['bundles.posts: the part x.md is by "nobody", which isn\'t one of the agents.']);
+    expect(readFileSync(join(blog.stage, 'posts', 'hello', 'post.md'), 'utf8')).toBe('Run it from the repo root.\n');
   });
 
   it('rewrites instructions that point outside the suite to its own folder, and the review lists each', () => {
@@ -126,6 +146,8 @@ describe('the importer on a sales-shaped project (skills only)', async () => {
         '---',
         'Look the account up with HubSpot (`search_contacts`, `get_company`).',
         'Save the brief to `reports/<date>-<account>-brief.md` with frontmatter. Compare it with Exa results if you like.',
+        'Frontmatter (`seo_title`, `meta_description`) comes first.',
+        'Fill `seo_title` from the account name.',
       ].join('\n'),
       '.claude/skills/draft-outreach/SKILL.md': [
         '---',
@@ -150,5 +172,20 @@ describe('the importer on a sales-shaped project (skills only)', async () => {
     expect(sales.manifest.bundles).toBeUndefined();
     expect(Object.keys(sales.manifest.mcp ?? {}).sort()).toEqual(['gmail', 'hubspot']);
     expect(sales.manifest.actions).toBeUndefined();
+  });
+});
+
+describe('the importer on a plugin', async () => {
+  const plugin = await importProject(
+    {
+      '.claude-plugin/plugin.json': '{ "name": "test-runner", "description": "Runs your tests." }',
+      'skills/run-tests/SKILL.md': '---\nname: run-tests\ndescription: Runs the tests.\n---\nRun the tests from the repo root of your project.\n',
+    },
+    'test-runner',
+  );
+
+  it("keeps a plugin's own wording: its repo root is the user's project, not the suite", () => {
+    expect(readFileSync(join(plugin.stage, 'skills', 'run-tests', 'SKILL.md'), 'utf8')).toContain('from the repo root of your project');
+    expect(plugin.result.review.notes.join('\n')).not.toContain('became');
   });
 });

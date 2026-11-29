@@ -24,18 +24,21 @@ export class DsuiteError extends Error {}
 
 /**
  * The files a `.dsuite` holds, relative to the folder: everything but what the safe copy skips (`.git`, keys, `.env`,
- * credentials, `.dashagent` except its context), the agents' native copies (import regenerates them), files over 5 MB,
- * and the data (`dataPaths`) unless `includeData`.
+ * credentials, `.dashagent` except its context), the agents' native copies (import regenerates them) and the data
+ * (`dataPaths`) unless `includeData`. A file over 5 MB refuses the export, naming it.
  */
 export async function dsuiteFiles(folder: string, suite: Pick<Suite, 'bundles' | 'outputs' | 'collections'>, includeData: boolean): Promise<string[]> {
   const data = dataPaths(suite).map(globRegExp);
   const picked: string[] = [];
+  const big: string[] = [];
   for (const path of await listFiles(folder)) {
     if (path === DSUITE_MANIFEST || skipReason(path, false, true) || NATIVE_CONFIG.test(path)) continue;
     if (!includeData && data.some((glob) => glob.test(path))) continue;
-    if ((await stat(join(folder, ...path.split('/')))).size > COPY_LIMITS.maxFileBytes) continue;
-    picked.push(path);
+    if ((await stat(join(folder, ...path.split('/')))).size > COPY_LIMITS.maxFileBytes) big.push(path);
+    else picked.push(path);
   }
+  // Import would leave such a file out, so export refuses rather than drop it unseen.
+  if (big.length > 0) throw new DsuiteError(`A .dsuite holds files up to 5 MB each, and ${count(big.length, 'file')} ${big.length === 1 ? 'is' : 'are'} bigger: ${shown(big)}.`);
   return picked;
 }
 

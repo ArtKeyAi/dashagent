@@ -29,14 +29,19 @@ const NAME = String.raw`\b([A-Z][A-Za-z0-9]*)\**`;
 const TOOL = '`([a-z][a-z0-9_]*)`';
 const LISTED = new RegExp(String.raw`${NAME}\s*\(\s*(${TOOL}(?:\s*(?:,|and|or)\s*${TOOL})*)\s*\)`, 'g');
 const NEXT_TO = new RegExp(String.raw`${NAME}\s+${TOOL}`, 'g');
-/** Words that start a sentence or name a file type, a program or the agents themselves: never an MCP server. */
+/** Words that start a sentence or name a field, a file type, a program or the agents themselves: never an MCP server. */
 const NOT_SERVERS = new Set(
   `a an and as at by if in into on or the then to via with from for each every only also never always
-  add ask build call check copy create delete edit fetch find get give go keep list load make open pass post put read
-  return returns run save search see send set show start stop store test try update use write
-  api args bash chrome claude codex example field fields git http input inputs json mcp node note opencode output
-  outputs python step steps tool tools url yaml antigravity`.split(/\s+/),
+  add ask build call check copy create delete edit fetch fill find get give go include keep list load make open pass
+  post put read return returns run save search see send set show start stop store test try update use write
+  api args bash chrome claude codex example git http json mcp node note opencode python url yaml antigravity
+  body column columns config data default env environment field fields file files folder format frontmatter header
+  headers input inputs key keys meta metadata name names option optional options output outputs param params
+  parameter parameters path paths payload properties property record records request required response result results
+  row rows schema settings slug step steps title tool tools value values variable variables`.split(/\s+/),
 );
+/** Where a sentence or a list item starts: a name there followed by one tool is a verb ("Fill `seo_title`"). */
+const SENTENCE_START = /(?:^\s*(?:[-*>]|\d+\.)?\s*|[.!?:]\s+)\**$/;
 const FALLBACK = /fallback|optional|only when|\bfails?\b|if available/i;
 
 export function proseMcpNames(text: string, known: ReadonlySet<string> = new Set()): Array<{ server: string; tools: string[]; required: boolean }> {
@@ -48,7 +53,9 @@ export function proseMcpNames(text: string, known: ReadonlySet<string> = new Set
   };
   for (const line of text.split('\n')) {
     for (const match of line.matchAll(LISTED)) add(match[1]!, [...match[2]!.matchAll(/`([a-z][a-z0-9_]*)`/g)].map((item) => item[1]!), line);
-    for (const match of line.matchAll(NEXT_TO)) add(match[1]!, [match[2]!], line);
+    for (const match of line.matchAll(NEXT_TO)) {
+      if (!SENTENCE_START.test(line.slice(0, match.index))) add(match[1]!, [match[2]!], line);
+    }
   }
   // A name with only a plain tool ("TinyFish `search`") counts once it's known from a stronger mention.
   const strong = new Set([...known, ...seen.filter((item) => item.strong).map((item) => item.server)]);
@@ -59,7 +66,7 @@ export function proseMcpNames(text: string, known: ReadonlySet<string> = new Set
 export function newUses(): { add(text: string, foundIn: string, strong: boolean): void; list(): McpUse[] } {
   const uses = new Map<string, McpUse>();
   const use = (server: string, foundIn: string) => {
-    const item = uses.get(server) ?? { name: server, tools: [], foundIn: [], required: false };
+    const item: McpUse = uses.get(server) ?? { name: server, tools: [], foundIn: [], required: false, prose: true };
     uses.set(server, item);
     if (!item.foundIn.includes(foundIn)) item.foundIn.push(foundIn);
     return item;
@@ -70,6 +77,7 @@ export function newUses(): { add(text: string, foundIn: string, strong: boolean)
         const item = use(server, foundIn);
         if (tool && !item.tools.includes(tool)) item.tools.push(tool);
         item.required ||= strong;
+        delete item.prose;
       }
       // Prose names count only in instructions (strong texts), never in data or logs.
       if (!strong) return;

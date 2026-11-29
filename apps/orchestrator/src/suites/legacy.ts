@@ -20,7 +20,25 @@ export interface LegacyCleanup {
 /** An old id (`shortId`): checked before any path is built from it, since this deletes folders. */
 const OLD_ID = /^[a-z0-9]{8}$/;
 
+/** Never stops the app starting: anything it can't do is logged and left. */
 export function cleanupLegacy(dataDir: string): LegacyCleanup {
+  try {
+    return cleanup(dataDir);
+  } catch (error) {
+    console.error(`[orchestrator] The old suites' cleanup failed: ${(error as Error).message}`);
+    return { removed: [], notice: null };
+  }
+}
+
+/** The notice of the cleanup that ran, from `pipelines.json.removed`, on any later start too (null when none ran). */
+export function legacyNotice(dataDir: string): string | null {
+  const file = join(dataDir, 'pipelines.json.removed');
+  return existsSync(file) ? noticeFor(listed(file).filter((entry) => OLD_ID.test(entry.id)).length) : null;
+}
+
+const noticeFor = (n: number) => (n > 0 ? `Removed ${n} old pipeline${n === 1 ? '' : 's'} made for an earlier Dashagent.` : null);
+
+function cleanup(dataDir: string): LegacyCleanup {
   const file = join(dataDir, 'pipelines.json');
   if (!existsSync(file)) return { removed: [], notice: null };
   const current = registeredIds(dataDir);
@@ -46,8 +64,7 @@ export function cleanupLegacy(dataDir: string): LegacyCleanup {
   } catch (error) {
     console.error(`[orchestrator] Couldn't rename pipelines.json: ${(error as Error).message}`);
   }
-  const n = removed.length;
-  return { removed, notice: n > 0 ? `Removed ${n} old pipeline${n === 1 ? '' : 's'} made for an earlier Dashagent.` : null };
+  return { removed, notice: noticeFor(removed.length) };
 }
 
 /** The old list's entries, read leniently: an unreadable file lists nothing. */

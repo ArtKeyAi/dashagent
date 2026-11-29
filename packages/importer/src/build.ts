@@ -46,6 +46,8 @@ export type BuildResult =
 
 /** Text files whose moved paths the build rewrites. Code is never changed. */
 const REWRITTEN = /\.(md|txt|ya?ml)$/i;
+/** Kept files that are instructions, where outside wording is rewritten (M6d). */
+const INSTRUCTIONS = /^(?:agents|skills|commands|prompts|instructions)\/.+\.md$/i;
 export const SWITCHED_OFF = 'outside file switched off';
 
 /** True when the review's `include` list takes the candidate (by its suite path or its source path). */
@@ -79,7 +81,8 @@ async function build(input: BuildInput, stage: string): Promise<BuildResult> {
 
   const imported = summary.kind !== 'suite';
   const map = pathMap(summary, draft);
-  const edits: Edits = { source: summary.sourceFolder ?? null, rewrites: [], notes };
+  // Only an agent project's instructions mean its own repo by "the repo root"; a plugin's mean the user's.
+  const edits: Edits = { source: summary.kind === 'agentProject' ? (summary.sourceFolder ?? null) : null, rewrites: [], notes };
   const outside = (file: string, text: string) => fixOutside(file, text, edits);
   const owned = suiteOwned(summary, draft);
   const leftOut: LeftOut[] = [];
@@ -162,6 +165,7 @@ function suiteOwned(summary: SourceSummary, draft: Draft): (path: string) => boo
 
 /** What the build changes in imported texts, collected for the review. */
 interface Edits {
+  /** Where an agent project was; null for other kinds, whose texts are never rewritten. */
   source: SourceFolder | null;
   rewrites: Array<{ file: string; from: string; to: string }>;
   notes: string[];
@@ -169,6 +173,7 @@ interface Edits {
 
 /** M6d: a text with its outside wording pointed at the suite folder, each rewrite listed. */
 function fixOutside(file: string, text: string, edits: Edits): string {
+  if (!edits.source) return text;
   const fixed = rewriteOutside(text, edits.source);
   for (const item of fixed.rewrites) edits.rewrites.push({ file, ...item });
   return fixed.text;
@@ -199,7 +204,9 @@ async function copyKept(from: string, path: string, stage: string, target: strin
       text = `---\n${stringify(rest).trimEnd()}\n---\n${body}\n`;
     }
   }
-  text = fixOutside(target, rewritePaths(text, map, path), edits);
+  text = rewritePaths(text, map, path);
+  // Instructions only: a kept post or report keeps its own words.
+  if (INSTRUCTIONS.test(target)) text = fixOutside(target, text, edits);
   if (text === original) return copyFile(from, to);
   await writeFile(to, text);
 }

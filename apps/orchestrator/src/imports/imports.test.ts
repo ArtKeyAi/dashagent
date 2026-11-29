@@ -701,3 +701,41 @@ describe('export and import (.dsuite)', () => {
     await service.closeAll();
   });
 });
+
+describe('the v2 draft through import_submit', () => {
+  it("takes a draft with code's actions and bundles, and fits code's bundles to a draft that renamed an agent", { timeout: 60_000 }, async () => {
+    const source = join(base, 'sources', 'blog');
+    const files: Record<string, string> = {
+      'AGENTS.md': '# Blog\n\nEach post lives in `posts/<slug>/`: `<post>/01-serp.json`, `<post>/03-draft.md`, then `<post>/post.md`.\nRun `node helpers/blog-check.mjs <slug>` after write.\n',
+      '.claude/agents/research.md': '---\nname: research\ndescription: Research.\n---\nWrite `<post>/01-serp.json`. Check URLs with TinyFish (`search`, `fetch_content`).\n',
+      '.claude/agents/write.md': '---\nname: write\ndescription: Write.\n---\nWrite `<post>/03-draft.md`, then `<post>/post.md`.\n',
+      'helpers/blog-check.mjs': 'console.log("ok");\n',
+    };
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(source, path, '..'), { recursive: true });
+      writeFileSync(join(source, path), text);
+    }
+    const script = newScript({
+      submits: (baseline) => {
+        const { bundles: _bundles, ...rest } = baseline;
+        const agents = (baseline.agents as Array<{ name: string }>).map((agent) => (agent.name === 'write' ? { ...agent, name: 'writer' } : agent));
+        // First the baseline as it is (actions and bundles included), refused only for a bad action; then a renamed agent.
+        return [{ ...baseline, actions: { 'blog-check': { run: 'helpers/missing.mjs', quick: true } } }, { ...rest, agents }];
+      },
+    });
+    const { call, settled, service } = open(script);
+    const ready = await settled((await call<ImportInfo>('imports.start', { source: { type: 'folder', path: source } })).id);
+    expect(ready.error).toBeNull();
+    expect(ready.status).toBe('ready');
+    expect(script.replies[1]).toContain('actions.blog-check: helpers/missing.mjs isn\'t in the suite folder');
+    expect(script.replies[2]).toMatch(/^Accepted/);
+    expect(ready.review?.actions.map((action) => [action.name, action.quick])).toEqual([['blog-check', true]]);
+    expect(ready.review?.mcpNeeds?.map((need) => need.name)).toEqual(['tinyfish']);
+    expect(script.prompts[0]).toContain('tinyfish: search, fetch_content (named only in prose, a guess; in');
+    const manifest = (await call<{ text: string }>('imports.file', { importId: ready.id, path: 'suite.yaml' })).text;
+    expect(manifest).toContain('path: posts/{slug}');
+    expect(manifest).toContain('by: research');
+    expect(manifest).not.toContain('by: write');
+    await service.closeAll();
+  });
+});
