@@ -140,7 +140,7 @@ export function risksOf(review: ImportReview, choices: { included?: Set<string>;
     const missing = review.keys.filter((k) => !k.stored).length;
     risks.push({
       section: 'keys',
-      text: `${plural(review.keys.length, 'key', 'keys')} passed to every agent${missing > 0 ? `, ${missing} not in your keychain yet` : ''}`,
+      text: `${plural(review.keys.length, 'key', 'keys')} this suite uses${missing > 0 ? `, ${missing} not in your keychain yet` : ''}`,
     });
   }
   if (undeclared > 0) {

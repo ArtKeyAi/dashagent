@@ -981,6 +981,7 @@ function printManifest(folder: Folder): { text: string; lines: Map<string, numbe
     for (const bundle of bundles) {
       put(`  ${bundle.name}:`);
       put(`    title: ${scalar(bundle.title)}`);
+      if (bundle.description) put(`    description: ${scalar(bundle.description)}`);
       put(`    path: ${scalar(bundle.path)}`);
       if (bundle.primary) put(`    primary: ${scalar(bundle.primary)}`);
       if (bundle.meta) put(`    meta: ${scalar(bundle.meta)}`);
