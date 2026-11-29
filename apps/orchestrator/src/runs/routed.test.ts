@@ -183,7 +183,7 @@ describe('routing in runs (M6b)', () => {
       { agentId: 'codex', model: 'gpt-small', reason: 'your pick for this suite' },
       // The suite's pick for all its work wins over the global pick for writing.
       { agentId: 'claude', model: 'haiku', reason: 'your pick for this suite' },
-      { agentId: 'codex', model: 'gpt-big', reason: 'your pick for this step' },
+      { agentId: 'codex', model: 'gpt-big', reason: 'the model you pinned here' },
     ]);
     expect(done.steps.every((step) => step.route?.pinned)).toBe(true);
     // Without a workflow named, the preview lists every subagent (the editor's picker), the workflow's three among them.
@@ -234,7 +234,7 @@ describe('routing in runs (M6b)', () => {
     expect(Object.values(routeOf(done)).map(where)).toEqual([
       { agentId: 'codex', model: 'gpt-mid', reason: 'moved from Claude Code (weekly 81%)' },
       { agentId: 'codex', model: 'gpt-big', reason: 'moved from Claude Code (weekly 81%)' },
-      { agentId: 'claude', model: 'haiku', reason: 'your pick for this step' },
+      { agentId: 'claude', model: 'haiku', reason: 'the model you pinned here' },
     ]);
     expect(done.agentId).toBe('codex');
 
