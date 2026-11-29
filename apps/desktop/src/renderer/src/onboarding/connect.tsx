@@ -1034,6 +1034,8 @@ function without<T>(record: Record<string, T>, id: string): Record<string, T> {
 }
 
 function sourceNote(imported: string[], missing: string[]): { text: string; failed: boolean } {
+  // Nothing read and nothing missing: what's stored already met it, and stays.
+  if (imported.length === 0 && missing.length === 0) return { text: 'Nothing was imported: the value already in your keychain is kept.', failed: false };
   if (imported.length === 0) return { text: `The project doesn’t have ${missing.join(', ') || 'them'}. Connect ${missing.length === 1 ? 'it' : 'them'} another way.`, failed: true };
   const got = `Imported ${imported.join(', ')} into your keychain.`;
   return { text: missing.length > 0 ? `${got} Not in the project: ${missing.join(', ')}.` : got, failed: false };
