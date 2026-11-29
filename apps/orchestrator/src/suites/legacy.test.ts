@@ -63,7 +63,7 @@ describe('cleanupLegacy', () => {
     const settings = readFileSync(join(data, 'settings.json'), 'utf8');
 
     const result = cleanupLegacy(data);
-    expect(result).toEqual({ removed: ['blog', 'sales'], notice: 'Removed 2 old pipelines made for an earlier Dashagent.' });
+    expect(result).toEqual({ removed: ['blog', 'sales'], notice: 'Removed 2 old suites made for an earlier Dashagent.' });
     for (const path of [join('pipelines', BLOG), join('runs', BLOG), join('git', BLOG), join('dashboards', BLOG), 'pipelines', 'pipelines.json']) {
       expect(existsSync(join(data, path)), path).toBe(false);
     }
@@ -74,6 +74,6 @@ describe('cleanupLegacy', () => {
 
     expect(cleanupLegacy(data)).toEqual({ removed: [], notice: null });
     // A later start still finds the notice, for an app that wasn't listening the first time.
-    expect(legacyNotice(data)).toBe('Removed 2 old pipelines made for an earlier Dashagent.');
+    expect(legacyNotice(data)).toBe('Removed 2 old suites made for an earlier Dashagent.');
   });
 });

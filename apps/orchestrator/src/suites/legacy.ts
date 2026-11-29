@@ -36,7 +36,7 @@ export function legacyNotice(dataDir: string): string | null {
   return existsSync(file) ? noticeFor(listed(file).filter((entry) => OLD_ID.test(entry.id)).length) : null;
 }
 
-const noticeFor = (n: number) => (n > 0 ? `Removed ${n} old pipeline${n === 1 ? '' : 's'} made for an earlier Dashagent.` : null);
+const noticeFor = (n: number) => (n > 0 ? `Removed ${n} old suite${n === 1 ? '' : 's'} made for an earlier Dashagent.` : null);
 
 function cleanup(dataDir: string): LegacyCleanup {
   const file = join(dataDir, 'pipelines.json');

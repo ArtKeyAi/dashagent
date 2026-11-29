@@ -78,7 +78,7 @@ export function SuiteList({
         {imports && <div className="px-6 pt-5">{imports}</div>}
         <div className="flex flex-1 items-center justify-center pb-16">
           <EmptyState icon={Workflow} title="No suites yet" action={importButton(true)}>
-            A suite is a workflow of agent steps that runs on your own agents. Import one from a folder, a GitHub repo,
+            A suite runs its SOP and actions on your own agents. Import one from a folder, a GitHub repo,
             a plugin, a skill or an MCP server.
           </EmptyState>
         </div>
