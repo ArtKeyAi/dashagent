@@ -2,7 +2,9 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgentAdapter, AgentSession } from '@dashagent/agents';
+import type { AgentAdapter, AgentSession, McpLaunch } from '@dashagent/agents';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { ActionInfo, ActionResult, AgentEvent, RunInfo, SuiteDetail } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadSuite } from '@dashagent/suite';
@@ -19,7 +21,23 @@ import { actionToolName, actionTools } from './tools';
 
 const BLOG = fileURLToPath(new URL('../../../../packages/suite/examples/blog', import.meta.url));
 
-/** No action needs an agent; one is installed only because a suite's runs need one to exist. */
+/** What the fake orchestrator's `action_note` calls answered. */
+const replies: string[] = [];
+
+/** Calls one bridge tool as an agent would. */
+async function callTool(bridge: McpLaunch | undefined, name: string, args: Record<string, unknown>): Promise<string> {
+  if (!bridge || bridge.type !== 'http') return 'no bridge';
+  const client = new Client({ name: 'fake-orchestrator', version: '0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(bridge.url), { requestInit: { headers: bridge.headers } }));
+  try {
+    const result = (await client.callTool({ name, arguments: args })) as { content: Array<{ text: string }> };
+    return result.content[0]?.text ?? '';
+  } finally {
+    await client.close().catch(() => {});
+  }
+}
+
+/** Actions need no agent. As an orchestrator, it calls `action_note` once, as a step of its run. */
 const idleAdapter: AgentAdapter = {
   id: 'claude',
   name: 'Fake Claude',
@@ -28,7 +46,7 @@ const idleAdapter: AgentAdapter = {
   defaultTiers: () => ({ strong: 'big', standard: 'mid', fast: 'small' }),
   installScript: () => null,
   signInScript: () => null,
-  async start(): Promise<AgentSession> {
+  async start(_detection, options): Promise<AgentSession> {
     const listeners = new Set<(event: AgentEvent) => void>();
     return {
       agentId: 'claude',
@@ -37,7 +55,11 @@ const idleAdapter: AgentAdapter = {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
-      async prompt() {
+      async prompt(text) {
+        if (text.startsWith('You are the orchestrator')) {
+          replies.push(await callTool(options.mcpServers?.find((server) => server.name === 'dashagent'), 'action_note', { slug: 'tea' }));
+        }
+        listeners.forEach((listener) => listener({ type: 'text', delta: 'RESULT: ok - done' }));
         listeners.forEach((listener) => listener({ type: 'turnEnd', status: 'completed', error: null }));
       },
       answer: async () => {},
@@ -89,6 +111,7 @@ actions:
 
 const FILES: Record<string, string> = {
   'AGENTS.md': '# SOP\n\nNothing to do.\n',
+  'agents/helper.md': '---\nname: helper\ndescription: Helps.\n---\nHelp.\n',
   'suite.yaml': SUITE_YAML,
   // Reports which keys it got, writes its output file and one record change.
   'helpers/check.mjs': [
@@ -251,6 +274,25 @@ describe('actions', () => {
     expect(tools[0]!.inputSchema).toMatchObject({ type: 'object', required: ['slug'] });
     expect(tools[0]!.description).toContain('Quick');
     expect(await tools[0]!.run({ slug: 'tea' }, new AbortController().signal)).toMatchObject({ ok: true, summary: 'checked tea', output: { slug: 'tea' } });
+    await service.closeAll();
+  }, 60_000);
+});
+
+describe('an agent in a run', () => {
+  it('runs a tracked action as a step of its run: the card shows there, its changes go with that run, and no other run starts', async () => {
+    replies.length = 0;
+    const { service, call, suite, get } = await open();
+    const parent = await call<RunInfo>('runs.task', { suiteId: suite.id, title: 'Note it', prompt: 'Write the note.', agents: ['helper'] });
+    const ended = (info: RunInfo) => info.status !== 'running' && info.status !== 'waiting';
+    const asking = await waitFor(() => get(parent.id), (info) => info.requests.length > 0 || ended(info));
+    expect(asking.requests).toMatchObject([{ type: 'permission', toolName: 'action', title: 'Run Write note' }]);
+    await call('runs.answer', { runId: parent.id, requestId: asking.requests[0]!.requestId, answer: { type: 'permission', decision: 'allow' } });
+    expect(await waitFor(() => get(parent.id), ended)).toMatchObject({ status: 'completed' });
+    expect(JSON.parse(replies[0]!)).toMatchObject({ ok: true, summary: 'noted' });
+    expect((await call<RunInfo[]>('runs.list', { suiteId: suite.id })).map((run) => run.id)).toEqual([parent.id]);
+    expect(existsSync(join(suite.folder, 'notes', 'tea.md'))).toBe(true);
+    await call('runs.undo', { suiteId: suite.id });
+    expect(existsSync(join(suite.folder, 'notes', 'tea.md'))).toBe(false);
     await service.closeAll();
   }, 60_000);
 });
