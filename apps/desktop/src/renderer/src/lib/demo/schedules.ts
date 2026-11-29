@@ -66,6 +66,7 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
   const checkTarget = async (suiteId: string, target: ScheduleTarget): Promise<SuiteDetail> => {
     const detail = (await request('suites.get', { suiteId })) as SuiteDetail;
     const workflows = detail.workflows ?? [];
+    if (target.kind === 'action') return detail;
     if (target.workflow !== 'default' && !workflows.some((w) => w.id === target.workflow)) {
       throw new Error(`${detail.name} has no workflow named “${target.workflow}”. Pick one of its workflows.`);
     }
@@ -190,7 +191,8 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
       await sleep(400);
       checkCron(params.cron);
       const detail = await checkTarget(params.suiteId, params.target);
-      const workflow = detail.workflows?.find((w) => w.id === params.target.workflow);
+      const target = params.target;
+      const workflow = target.kind === 'action' ? undefined : detail.workflows?.find((w) => w.id === target.workflow);
       const schedule: Schedule = {
         id: `new${String(++made).padStart(5, '0')}`,
         suiteId: params.suiteId,
@@ -397,7 +399,7 @@ function schedule(
   suiteId: string,
   title: string,
   cron: string,
-  target: Partial<ScheduleTarget> & { workflow: string },
+  target: { workflow: string; inputs?: ScheduleTarget['inputs']; record?: ScheduleTarget['record'] },
   extra: Partial<Schedule> & { createdBy?: ScheduleCreator } = {},
 ): Schedule {
   return {

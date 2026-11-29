@@ -404,6 +404,7 @@ export function createFakeHost(
     // M6: a dashboard proposes (off, waiting for you in the app), pauses any schedule and removes only its own.
     'schedules.list': () => data.schedules,
     'schedules.propose': ({ title, target, cron, timezone }) => {
+      if (target.kind === 'action') throw new Error('The harness proposes workflow schedules only.');
       const workflow = data.suite.workflows?.find((item) => item.id === target.workflow);
       if (!workflow) throw new Error(`schedules.propose: this suite has no workflow "${target.workflow}".`);
       if (cron.trim().split(/\s+/).length !== 5) throw new Error(`The cron "${cron}" needs five fields.`);

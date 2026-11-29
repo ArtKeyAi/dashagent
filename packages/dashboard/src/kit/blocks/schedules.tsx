@@ -37,6 +37,10 @@ import { cronOf, dayName, lastText, presets, scheduleState, whenError, whenOf, w
 import { draftOf, FieldsForm, toValues, validate, type Draft } from './fields';
 import { errorMessage, modKey } from './util';
 
+/** M6d: a schedule runs a workflow or an action; the action is named by its name. */
+const targetTitle = (target: Schedule['target'], workflows: Parameters<typeof workflowTitle>[1]): string =>
+  target.kind === 'action' ? target.name : workflowTitle(target.workflow, workflows);
+
 /**
  * Schedules (M6 decision 2): a dashboard proposes one, and only you turn it on, in the app, which asks you at once.
  * It can pause any of the suite's schedules and remove the ones it proposed; it never switches one on or skips
@@ -83,7 +87,7 @@ export function Schedules({ workflow, propose = true }: { workflow?: string; /**
   }
 
   // What waits for you first (a proposal, one that can't fire), declined proposals last.
-  const shown = schedules.data.filter((schedule) => !workflow || schedule.target.workflow === workflow).sort((a, b) => rank(a) - rank(b));
+  const shown = schedules.data.filter((schedule) => !workflow || (schedule.target.kind !== 'action' && schedule.target.workflow === workflow)).sort((a, b) => rank(a) - rank(b));
   const proposeButton = propose && <ProposeScheduleButton workflow={workflow} />;
 
   if (shown.length === 0) {
@@ -122,7 +126,7 @@ function ScheduleRow({ schedule, workflows, runs, isNew }: { schedule: Schedule;
   const when = whenText(schedule.cron);
   const state = scheduleState(schedule);
   const last = lastText(schedule, runs);
-  const title = schedule.title || workflowTitle(schedule.target.workflow, workflows);
+  const title = schedule.title || targetTitle(schedule.target, workflows);
 
   const pause = async () => {
     setPausing(true);
@@ -146,7 +150,7 @@ function ScheduleRow({ schedule, workflows, runs, isNew }: { schedule: Schedule;
           <p className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-caption text-fg-secondary">
             {when.custom ? <code className="font-mono text-caption [overflow-wrap:anywhere]">{when.text}</code> : <span>{when.text}</span>}
             <span aria-hidden>·</span>
-            <span className="min-w-0 [overflow-wrap:anywhere]">{workflowTitle(schedule.target.workflow, workflows)}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{targetTitle(schedule.target, workflows)}</span>
           </p>
           <p className="mt-0.5 flex min-w-0 items-center gap-2 text-caption text-fg-secondary tabular-nums">
             {state.tone && <StatusDot tone={state.tone} />}

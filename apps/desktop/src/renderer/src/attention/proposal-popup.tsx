@@ -169,8 +169,10 @@ function Proposal({ item, position, total }: { item: AttentionItem; position: nu
   const who = schedule?.createdBy === 'agent' ? 'An agent' : 'The dashboard';
   const when = schedule ? whenText(schedule.cron) : null;
   // Only a suite with named workflows has one to name.
-  const workflow = schedule && (suite?.workflows?.length ?? 0) > 1 ? workflowTitle(schedule.target.workflow, suite?.workflows) : null;
-  const fields = schedule ? (suite?.workflows?.find((w) => w.id === schedule.target.workflow)?.inputs ?? suite?.inputs ?? []) : [];
+  const target = schedule?.target;
+  const workflowId = target && target.kind !== 'action' ? target.workflow : null;
+  const workflow = target?.kind === 'action' ? target.name : schedule && workflowId && (suite?.workflows?.length ?? 0) > 1 ? workflowTitle(workflowId, suite?.workflows) : null;
+  const fields = schedule && workflowId ? (suite?.workflows?.find((w) => w.id === workflowId)?.inputs ?? suite?.inputs ?? []) : [];
   const values = schedule?.target.inputs ?? {};
   const row = useRowLabel(item.suiteId, schedule?.target.record ?? null, suite?.declares.collections);
   const inputs =

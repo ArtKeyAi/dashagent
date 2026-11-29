@@ -497,7 +497,7 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
     }) as Handler,
     'suites.setModelPin': (async ({ suiteId, target, pick }: { suiteId: string; target: ModelTarget; pick: ModelPick | null }) => {
       await sleep(250);
-      const key = `agent:${target.agent}`;
+      const key = target.kind === 'orchestrator' ? 'orchestrator' : `agent:${target.agent}`;
       const map = pins.get(suiteId) ?? new Map<string, ModelPick>();
       if (pick) map.set(key, pick);
       else map.delete(key);

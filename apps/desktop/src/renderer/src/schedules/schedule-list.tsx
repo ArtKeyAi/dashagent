@@ -71,7 +71,8 @@ export function ScheduleRow({
   const pending = schedule.proposal === 'pending';
   const skipping = schedule.preApproved && !schedule.preApprovalPaused;
   const on = schedule.on && schedule.proposal === null;
-  const workflow = workflowTitle(schedule.target.workflow, workflows);
+  const target = schedule.target;
+  const workflow = target.kind === 'action' ? target.name : workflowTitle(target.workflow, workflows);
   const row = useRowLabel(schedule.suiteId, schedule.target.record, collections);
 
   const act = async (kind: Exclude<Busy, null>, run: () => Promise<Schedule | null>) => {
@@ -109,7 +110,7 @@ export function ScheduleRow({
         </p>
         {showWorkflow && (workflows?.length ?? 0) > 1 && workflow !== schedule.title && (
           <p className="truncate text-caption text-fg-secondary" title={workflow}>
-            {schedule.target.workflow === 'default' ? 'Runs the suite' : `Runs “${workflow}”`}
+            {target.kind !== 'action' && target.workflow === 'default' ? 'Runs the suite' : `Runs “${workflow}”`}
           </p>
         )}
         {row && (

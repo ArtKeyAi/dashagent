@@ -12,7 +12,7 @@ import { call, errorMessage, listen } from '@/lib/data';
  * join the draft, the Save bar or Changes. The file's `tier:` stays as written, a hint this page doesn't edit.
  */
 
-export const targetKey = (target: ModelTarget) => `agent:${target.agent}`;
+export const targetKey = (target: ModelTarget) => (target.kind === 'orchestrator' ? 'orchestrator' : `agent:${target.agent}`);
 
 export interface EditorModels {
   items: ModelPreviewItem[] | null;

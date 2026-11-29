@@ -324,7 +324,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
       const agents = workflow.agents.length > 0 ? workflow.agents : [...changedAgents];
       return agents.some((agent) => changedAgents.has(agent));
     };
-    return list.filter((s) => changed(s.target.workflow)).map((s) => s.title);
+    return list.filter((s) => s.target.kind !== 'action' && changed(s.target.workflow)).map((s) => s.title);
   }
 
   async function undo(suiteId: string, changeId: string): Promise<SuiteChange> {

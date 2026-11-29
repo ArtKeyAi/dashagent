@@ -118,7 +118,7 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
   const [suites, setSuites] = useState<SuiteSummary[] | null>(null);
   const [suite, setSuite] = useState<SuiteDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [workflowId, setWorkflowId] = useState<string | null>(editing?.target.workflow ?? (draft.kind === 'new' ? (draft.workflow ?? null) : null));
+  const [workflowId, setWorkflowId] = useState<string | null>((editing && editing.target.kind !== 'action' ? editing.target.workflow : undefined) ?? (draft.kind === 'new' ? (draft.workflow ?? null) : null));
   const startInputs = editing?.target.inputs ?? (draft.kind === 'new' ? draft.inputs : undefined);
   const startRecord = editing?.target.record ?? (draft.kind === 'new' ? (draft.record ?? null) : null);
   // A row's fields fill the inputs when it's picked; a fire runs on the inputs saved here, linked to the row.
@@ -174,7 +174,7 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
   const fields = fieldsOf(workflowId);
   const workflowName = workflow?.title ?? suite?.name ?? '';
   const draftKey = workflowId ?? '';
-  const carriedWorkflow = editing?.target.workflow ?? (draft.kind === 'new' ? draft.workflow : undefined);
+  const carriedWorkflow = (editing && editing.target.kind !== 'action' ? editing.target.workflow : undefined) ?? (draft.kind === 'new' ? draft.workflow : undefined);
   // A workflow's inputs: its defaults, then what was carried in for it, then what was typed or filled here.
   const draftOf = (id: string | null, current = edits): Draft => ({
     ...initialDraft(fieldsOf(id)),

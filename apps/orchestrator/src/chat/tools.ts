@@ -421,8 +421,11 @@ const whenText = (schedule: Schedule) => `When: ${schedule.cron} (${schedule.tim
 /** Turning on a proposal: what it runs, with which inputs, when it fires next, and who proposed it. */
 async function acceptScheduleCard(call: Call, schedule: Schedule): Promise<ConfirmAsk> {
   const suite = (await call('suites.get', { suiteId: schedule.suiteId }).catch(() => null)) as SuiteDetail | null;
-  const { workflow, inputs, record } = schedule.target;
-  const title = suite?.workflows?.find((item) => item.id === workflow)?.title;
+  const { target } = schedule;
+  const { inputs, record } = target;
+  // M6d: a schedule runs a workflow or an action.
+  const workflow = target.kind === 'action' ? `action ${target.name}` : target.workflow;
+  const title = target.kind === 'action' ? undefined : suite?.workflows?.find((item) => item.id === target.workflow)?.title;
   const given = Object.entries(inputs).map(([id, value]) => `${id}: ${String(value).slice(0, 80)}`);
   const preview = (await call('schedules.preview', { cron: schedule.cron, timezone: schedule.timezone, count: 3 }).catch(() => null)) as SchedulePreview | null;
   const next = preview?.next.length ? `; next ${preview.next.map((at) => timeText(at)).join(', ')}` : '';
