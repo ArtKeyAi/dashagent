@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseUsageLimit, type AgentSession } from '@dashagent/agents';
-import { loadSuite } from '@dashagent/suite';
+import { loadSuite, type Suite } from '@dashagent/suite';
 import type { AgentEvent, AgentId, ChatId, ChatInfo, ChatItem, PermissionMode, SuiteDetail, Suggestion } from '@dashagent/types';
 import { allowBridgeTools, isBridgeTool, type BridgeAccess, type BridgeTool } from '../bridge';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
+import { openProxy, type McpProxy } from '../mcp-proxy';
 import { snapshotTurn, sweepTurn, type TurnSnapshot } from '../suites/edit/sweep';
 import { suiteLaunch, type Withhold } from '../suites/launch';
 import { withholdFor } from '../suites/safety';
@@ -34,6 +35,8 @@ interface Live {
   agentId: AgentId;
   session: AgentSession;
   access: BridgeAccess;
+  /** M6d: the suite's MCP servers, through the proxy (no gates in a chat: the agent's own cards ask). */
+  proxy: McpProxy | null;
   tools: BridgeTool[];
   mode: PermissionMode;
   /** The preamble, until the first prompt of a fresh (not resumed) session has carried it. */
@@ -222,6 +225,7 @@ export function createChatService(
     if (live.idle) clearTimeout(live.idle);
     live.access.close();
     await live.session.close().catch(() => {});
+    await live.proxy?.close();
   }
 
   function hooks(chat: Chat) {
@@ -250,14 +254,16 @@ export function createChatService(
    * isn't set up yet is left out with a notice, so the chat still helps finish the setup.
    */
   async function suiteParts(chat: Chat, suite: SuiteDetail | null, cwd: string) {
-    if (!suite?.declares) return { launch: null, setup: {} };
+    if (!suite?.declares) return { launch: null, setup: {}, proxy: null };
     const setup = readSetup(context.dataDir, suite.id);
     // Never a reserved key or server, pinned or current (D8, D10): a reservation removed from suite.yaml stays
     // withheld until the user confirms. Without a pin to read, suiteLaunch withholds the current ones.
     let withhold: Withhold | undefined;
+    let loadedSuite: Suite | null = null;
     try {
       const loaded = await loadSuite(cwd);
       if (loaded.ok) withhold = await withholdFor(context.dataDir, suite.id, loaded.suite, { kind: 'chat' }, false);
+      if (loaded.ok) loadedSuite = loaded.suite;
     } catch {
       withhold = undefined;
     }
@@ -271,7 +277,11 @@ export function createChatService(
       ...(withhold ? { withhold } : {}),
     });
     if (problems.length > 0) notice(chat, 'info', `Until the suite's setup is finished, this chat runs without part of it. ${problems.join(' ')}`);
-    return { launch, setup: setup.values };
+    // M6d: the servers, resolved with their keys, stay in the orchestrator; the agent gets the proxy's endpoints.
+    const proxy = loadedSuite
+      ? await openProxy(context, { suiteId: suite.id, suite: loadedSuite, folder: cwd, upstreams: launch.mcpServers, label: `chat:${chat.id}` })
+      : null;
+    return { launch, setup: setup.values, proxy };
   }
 
   async function start(chat: Chat, { agentId, mode, suite }: Target & { agentId: AgentId }): Promise<Live> {
@@ -279,7 +289,7 @@ export function createChatService(
     if (!detection?.installed) throw new Error(`${registry.info(agentId).name} isn't installed.`);
     const cwd = suite ? await realpath(suite.folder) : join(context.dataDir, 'chat');
     await mkdir(cwd, { recursive: true });
-    const { launch, setup } = await suiteParts(chat, suite, cwd);
+    const { launch, setup, proxy } = await suiteParts(chat, suite, cwd);
 
     const tools = chatTools(hooks(chat));
     const access = (await context.bridge()).open({ label: `chat:${chat.id}`, tools });
@@ -289,7 +299,7 @@ export function createChatService(
       mode,
       model: context.routing.on(agentId, { kind: 'chat', tier: 'standard', suiteId: suite?.id ?? null, wanted: suite?.settings.agentId, wantedBy: 'suite' }).model,
       persist: true,
-      mcpServers: [access.launch, ...(launch?.mcpServers ?? [])],
+      mcpServers: [access.launch, ...(proxy?.servers ?? [])],
       ...(Object.keys(env).length > 0 ? { env } : {}),
       ...(launch?.hooks ? { hooks: launch.hooks } : {}),
     };
@@ -313,14 +323,15 @@ export function createChatService(
         chat.meta.sessionId = null;
         void saveMeta(chat);
       }
-      return attach(chat, { agentId, session, access, tools, mode, intro: resumed ? null : preamble(suite, setup, promptContextFor(context.dataDir, suite ? cwd : null)) });
+      return attach(chat, { agentId, session, access, proxy, tools, mode, intro: resumed ? null : preamble(suite, setup, promptContextFor(context.dataDir, suite ? cwd : null)) });
     } catch (error) {
       access.close();
+      await proxy?.close();
       throw error;
     }
   }
 
-  function attach(chat: Chat, parts: Pick<Live, 'agentId' | 'session' | 'access' | 'tools' | 'mode' | 'intro'>): Live {
+  function attach(chat: Chat, parts: Pick<Live, 'agentId' | 'session' | 'access' | 'proxy' | 'tools' | 'mode' | 'intro'>): Live {
     const { session, tools } = parts;
     const live: Live = { ...parts, idle: null, answered: new Set(), closing: false, prefix: randomUUID().slice(0, 8) };
     chat.live = live;

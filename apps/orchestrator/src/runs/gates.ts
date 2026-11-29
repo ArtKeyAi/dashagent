@@ -2,6 +2,7 @@ import { ALLOWED_ACTION_PREFIX } from '@dashagent/types';
 import { randomUUID } from 'node:crypto';
 import type { GateRecord, RunRecord } from '@dashagent/suite';
 import type { GateSpec, RequestAnswer, RunRequest } from '@dashagent/types';
+import type { ServiceContext } from '../context';
 import { scrub, type Secrets } from '../dashboards/secrets';
 import { missingText, requirementsFor } from '../suites/requirements';
 import { dashboardStarted, type GateDecision, type Live, type RunKit } from './kit';
@@ -10,6 +11,16 @@ import { dashboardStarted, type GateDecision, type Live, type RunKit } from './k
  * Gates (M5b D8, D11, M6d): every gated subagent, action and MCP tool passes through `passGate`, whoever starts it. The
  * gate spec comes from the pinned safety settings (`effectiveFor`), so a gate removed from the files still holds.
  */
+
+/** The runs' kit by the service context, so `callUpstreamTool(ctx, …, runId)` can reach a live run's gates (M6d). */
+const kits = new WeakMap<ServiceContext, RunKit>();
+
+/** Notes the runs' kit for its context. `runTurn` and `passGate` call it; so should the runs service when it starts. */
+export function bindKit(kit: RunKit): void {
+  kits.set(kit.context, kit);
+}
+
+export const kitOf = (context: ServiceContext): RunKit | null => kits.get(context) ?? null;
 
 /** Waits at a gate while the run is live; a second wait on the same gate shares the first. Stop counts as "stopped". */
 export function waitForGate(kit: RunKit, record: RunRecord, state: Live, stepId: string): Promise<GateDecision> {
@@ -68,6 +79,7 @@ async function missingBeforeGate(kit: RunKit, record: RunRecord, label: string):
  * approved), so nothing is approved or spent for something that can't start. Callers refuse changed pinned files first.
  */
 export async function passGate(kit: RunKit, record: RunRecord, state: Live, gateId: string, spec: GateSpec | null): Promise<GatePass> {
+  bindKit(kit);
   if (!spec) return 'none';
   const existing = record.gates.find((gate) => gate.stepId === gateId);
   if (existing?.state === 'approved' || existing?.state === 'rejected') return passOf(existing);
@@ -133,11 +145,11 @@ export function noteAllowed(kit: RunKit, record: RunRecord, card: { requestId: s
 
 /**
  * The next per-call gate id of a target (`action:<name>` or `mcp:<server>/<tool>`): one more than the highest so far,
- * so a rejected-and-dropped one is never reused.
+ * so a rejected-and-dropped one is never reused. `taken`: ids handed out but not on the record yet (calls side by side).
  */
-export function nextCallGateId(record: RunRecord, target: string): string {
+export function nextCallGateId(record: RunRecord, target: string, taken: Iterable<string> = []): string {
   const prefix = `${target}#`;
-  const numbers = record.gates.map((gate) => (gate.stepId.startsWith(prefix) ? Number(gate.stepId.slice(prefix.length)) || 0 : 0));
+  const numbers = [...record.gates.map((gate) => gate.stepId), ...taken].map((id) => (id.startsWith(prefix) ? Number(id.slice(prefix.length)) || 0 : 0));
   return `${prefix}${Math.max(0, ...numbers) + 1}`;
 }
 

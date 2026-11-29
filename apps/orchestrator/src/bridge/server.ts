@@ -12,6 +12,8 @@ import { callTool, listTools, type BridgeTool } from './tools';
  * The bridge: one MCP server on 127.0.0.1 that gives each agent session the app's tools.
  * Each session gets its own bearer token, which picks its tool set. Stateless streamable HTTP:
  * every POST gets a fresh MCP server over that session's tools, closed when the request ends.
+ * M6d: the MCP proxy opens one more access per upstream server, named after it (`/mcp/<name>`), so each reaches the
+ * agent under its own name.
  */
 
 /** The MCP server name every agent sees. Agents build tool names from it (see `agents.ts`). */
@@ -20,7 +22,11 @@ export const BRIDGE_NAME = 'dashagent';
 export interface BridgeContext {
   /** Names the session in the bridge's log, for example `chat:app`. Never the token. */
   label: string;
+  /** The MCP server name the agent sees: the app's own (`dashagent`) by default, or a proxied upstream's own name. */
+  name?: string;
   tools: BridgeTool[];
+  /** M6d: when given, the tools come from it each time they're listed or called (a proxied upstream lists its own). */
+  load?: () => Promise<BridgeTool[]>;
 }
 
 export interface BridgeAccess {
@@ -57,10 +63,12 @@ function plain(res: ServerResponse, status: number, message: string, headers: Re
 }
 
 function mcpServer(entry: Entry): Server {
-  const server = new Server({ name: BRIDGE_NAME, version }, { capabilities: { tools: {} } });
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: listTools(entry.context.tools) as Tool[] }));
-  server.setRequestHandler(CallToolRequestSchema, (request, extra) =>
-    callTool(entry.context.tools, request.params.name, request.params.arguments, extra.signal),
+  const { name = BRIDGE_NAME, tools, load } = entry.context;
+  const current = async () => (load ? load() : tools);
+  const server = new Server({ name, version }, { capabilities: { tools: {} } });
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listTools(await current()) as Tool[] }));
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) =>
+    callTool(await current(), request.params.name, request.params.arguments, extra.signal),
   );
   return server;
 }
@@ -115,8 +123,9 @@ export async function createBridge({ log = () => {} }: BridgeOptions = {}): Prom
       const token = randomBytes(32).toString('base64url');
       const entry: Entry = { context, inFlight: new Set() };
       sessions.set(token, entry);
+      const name = context.name ?? BRIDGE_NAME;
       return {
-        launch: { name: BRIDGE_NAME, type: 'http', url, headers: { Authorization: `Bearer ${token}` } },
+        launch: { name, type: 'http', url: name === BRIDGE_NAME ? url : `${url}/${encodeURIComponent(name)}`, headers: { Authorization: `Bearer ${token}` } },
         close() {
           sessions.delete(token);
           for (const end of [...entry.inFlight]) end();

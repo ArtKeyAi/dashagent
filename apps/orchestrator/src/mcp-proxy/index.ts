@@ -1,32 +1,314 @@
+import { createHash } from 'node:crypto';
+import { realpath } from 'node:fs/promises';
 import type { McpLaunch } from '@dashagent/agents';
-import type { Holder, RunRecord } from '@dashagent/suite';
+import { classifyTool, loadSuite, toolOverride, type EffectiveSafety, type McpToolDescription, type RunRecord, type Suite, type ToolClass } from '@dashagent/suite';
+import type { AgentId } from '@dashagent/types';
+import { agentToolName, type BridgeAccess, type BridgeTool, type ToolResult } from '../bridge';
 import type { ServiceContext } from '../context';
+import { scrub } from '../dashboards/secrets';
+import { kitOf, nextCallGateId, noteAction, passGate } from '../runs/gates';
+import { trackCall, type Live, type RunKit } from '../runs/kit';
+import { createReentry } from '../runs/reentry';
+import { binPath, suiteLaunch } from '../suites/launch';
+import { effectiveFor } from '../suites/safety';
+import { readSetup } from '../suites/setup';
+import { connectUpstream, toolFailure, type Upstream } from './upstream';
 
 /**
  * M6d's MCP proxy: every MCP server a suite uses reaches agents only through the orchestrator, one endpoint per server
- * on 127.0.0.1 under the server's own name. The orchestrator holds the real connection (pooled per run), classes each
- * tool by its hints and the manifest's overrides, and gates calls. Keys never reach an agent's config. Filled by task 3.
+ * on 127.0.0.1 under the server's own name (so `mcp__crm__search_accounts` keeps its name). The orchestrator holds the
+ * real connection, pooled per run and opened on first use, with its `tools/list` read once. Each call is classed by the
+ * tool's own hints and the manifest's overrides (`classifyTool`) and gated through the run's `passGate`. Keys stay in
+ * the orchestrator: an agent's config only holds the proxy's URL and a session token.
  */
 
+/** A held call answers within this (agents cut a call off after 3 to 5 minutes), and the next same call re-attaches. */
+const HOLD_MS = 110_000;
+export const HELD = 'Waiting for your approval; call again with the same arguments.';
+export const TOOL_CHANGED = (key: string) => `The MCP tool ${key}'s gate changed since you reviewed it; confirm the change in the app first.`;
+const ARGS_SHOWN = 160;
+
+/** The run whose gates a proxied call passes. */
+export interface ProxyRun {
+  kit: RunKit;
+  record: RunRecord;
+  state: Live;
+}
+
+/** The connections and gates one run (or one chat session) shares. */
+interface Scope {
+  context: ServiceContext;
+  suiteId: string;
+  suite: Suite;
+  /** The suite folder (real path): stdio servers start there. */
+  folder: string;
+  effective: EffectiveSafety;
+  run: ProxyRun | null;
+  /** Resolved servers (keys included) by name: what this run's sessions were given. Only the orchestrator holds them. */
+  specs: Map<string, McpLaunch>;
+  conns: Map<string, Promise<Upstream>>;
+  /** Sessions and calls using it: at zero it closes. */
+  refs: number;
+  closed: boolean;
+  flights: ReturnType<typeof createReentry<ToolResult>>;
+  /** Per-call gate ids handed out but not on the record yet. */
+  taken: Set<string>;
+}
+
+/** Live runs' scopes, by context and run id. */
+const runScopes = new WeakMap<ServiceContext, Map<string, Scope>>();
+/** The last `tools/list` of each suite's servers, for `suites.capabilities`. */
+const listed = new WeakMap<ServiceContext, Map<string, Record<string, McpToolDescription[]>>>();
+
+export function listedTools(context: ServiceContext, suiteId: string): Record<string, McpToolDescription[]> {
+  return listed.get(context)?.get(suiteId) ?? {};
+}
+
+function noteListed(scope: Scope, server: string, tools: McpToolDescription[]): void {
+  let bySuite = listed.get(scope.context);
+  if (!bySuite) listed.set(scope.context, (bySuite = new Map()));
+  bySuite.set(scope.suiteId, { ...bySuite.get(scope.suiteId), [server]: tools.map(({ name, title, annotations }) => ({ name, ...(title ? { title } : {}), ...(annotations ? { annotations } : {}) })) });
+}
+
+function newScope(context: ServiceContext, options: { suiteId: string; suite: Suite; folder: string; effective: EffectiveSafety; run: ProxyRun | null }): Scope {
+  return { ...options, context, specs: new Map(), conns: new Map(), refs: 0, closed: false, flights: createReentry<ToolResult>(), taken: new Set() };
+}
+
+function connect(scope: Scope, server: string): Promise<Upstream> {
+  let conn = scope.conns.get(server);
+  if (!conn) {
+    const spec = scope.specs.get(server);
+    if (!spec) return Promise.reject(new Error(`The MCP server ${server} isn't available here.`));
+    const env: Record<string, string> = scope.suite.declares.hasBin ? { PATH: binPath(scope.folder) } : {};
+    conn = connectUpstream(spec, scope.folder, env).then((upstream) => {
+      noteListed(scope, server, upstream.tools);
+      // Closed while it connected: nobody will use it.
+      if (scope.closed) void upstream.close();
+      return upstream;
+    });
+    scope.conns.set(server, conn);
+    // A server that couldn't start is tried again on the next use.
+    conn.catch(() => scope.conns.get(server) === conn && scope.conns.delete(server));
+  }
+  return conn;
+}
+
+async function release(scope: Scope): Promise<void> {
+  scope.refs -= 1;
+  if (scope.refs > 0 || scope.closed) return;
+  scope.closed = true;
+  if (scope.run) runScopes.get(scope.context)?.delete(scope.run.record.id);
+  const conns = [...scope.conns.values()];
+  scope.conns.clear();
+  await Promise.all(conns.map((conn) => conn.then((upstream) => upstream.close()).catch(() => {})));
+}
+
+/** What a call to this tool needs now: blocked (its override changed since pinned), a read, or a gate. */
+function classOf(scope: Scope, upstream: Upstream | null, server: string, tool: string): ToolClass | 'blocked' {
+  if (scope.effective.changedTools.has(`${server}/${tool}`)) return 'blocked';
+  const listedTool = upstream?.tools.find((item) => item.name === tool) ?? { name: tool };
+  return classifyTool(listedTool as McpToolDescription, toolOverride(scope.suite, server, tool));
+}
+
+const stableJson = (value: unknown): string =>
+  JSON.stringify(value, (_key, item: unknown) =>
+    item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item,
+  );
+
+const textOf = (result: ToolResult) =>
+  result.content
+    .map((part) => (part.type === 'text' ? part.text : ''))
+    .join('\n')
+    .trim();
+
+/**
+ * Passes the call's gate, then runs it once. Never rejects: a rejection, a stop or a failure is a tool error. A per-call
+ * gate gets its own id (`mcp:<server>/<tool>#<k>`); a per-run one is shared by every call to the tool in the run.
+ */
+function gatedCall(scope: Scope, run: ProxyRun, server: string, tool: string, args: Record<string, unknown>, cls: Exclude<ToolClass, 'read'>): Promise<ToolResult> {
+  const { kit, record, state } = run;
+  const target = `mcp:${server}/${tool}`;
+  // In Manual mode every tool that isn't read-only asks on every call: an agent started it (your answer 3).
+  const per = record.mode === 'manual' ? 'call' : cls.per;
+  const gateId = per === 'call' ? nextCallGateId(record, target, scope.taken) : target;
+  if (per === 'call') scope.taken.add(gateId);
+  scope.refs += 1;
+  const flight = (async (): Promise<ToolResult> => {
+    try {
+      let label = cls.gate.label ?? `${server}: ${tool}`;
+      if (per === 'call' && Object.keys(args).length > 0) {
+        const shown = scrub(JSON.stringify(args), await kit.secrets.forSuite(record.suiteId));
+        label += ` · ${shown.length > ARGS_SHOWN ? `${shown.slice(0, ARGS_SHOWN - 1)}…` : shown}`;
+      }
+      const spec = { ...cls.gate, label };
+      const pass = await passGate(kit, record, state, gateId, spec);
+      scope.taken.delete(gateId);
+      if (pass === 'rejected') return toolFailure(`The user rejected this call to ${tool}. Don't make it again unless they ask.`);
+      if (pass === 'stopped') return toolFailure('The run was stopped.');
+      noteAction(kit, record, { gateId, target, spec, pass });
+      return await (await connect(scope, server)).call(tool, args, state.abort.signal);
+    } catch (error) {
+      return toolFailure((error as Error).message);
+    } finally {
+      scope.taken.delete(gateId);
+      void release(scope);
+    }
+  })();
+  return trackCall(state, flight);
+}
+
+/** A proxied tool call from an agent: reads pass, gated calls hold up to `HOLD_MS`, and a same call re-attaches. */
+async function proxiedCall(scope: Scope, server: string, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult> {
+  const upstream = await connect(scope, server);
+  const cls = classOf(scope, upstream, server, tool);
+  if (cls === 'blocked') return toolFailure(TOOL_CHANGED(`${server}/${tool}`));
+  // The chat has no run to hold a gate: there the agent's own permission cards are the check, as before M6d.
+  if (cls === 'read' || !scope.run) return upstream.call(tool, args, signal);
+  const run = scope.run;
+  const key = createHash('sha256').update(`${server}/${tool}\n${stableJson(args)}`).digest('hex');
+  const outcome = await scope.flights.call(key, () => gatedCall(scope, run, server, tool, args, cls), Math.min(HOLD_MS, run.kit.toolWaitMs), signal);
+  return outcome.done ? outcome.value : { content: [{ type: 'text', text: HELD }] };
+}
+
+async function serverTools(scope: Scope, server: string): Promise<BridgeTool[]> {
+  const upstream = await connect(scope, server);
+  return upstream.tools.map((tool) => ({
+    name: tool.name,
+    ...(tool.title ? { title: tool.title } : {}),
+    description: tool.description ?? '',
+    inputSchema: tool.inputSchema as Record<string, unknown>,
+    ...(tool.annotations ? { annotations: tool.annotations as Record<string, unknown> } : {}),
+    raw: true,
+    run: (args, signal) => proxiedCall(scope, server, tool.name, args, signal),
+  }));
+}
+
 export interface McpProxy {
-  /** The proxied servers a session of this holder gets. */
-  servers(sessionOwner: Holder): McpLaunch[];
+  /** The proxied servers to pass to the agent: each an http server on 127.0.0.1 under its own name, with a session token. */
+  servers: McpLaunch[];
+  /** Whether a permission event's tool is one of these servers' (it's answered allow: the proxy is the policy). */
+  owns(agentId: AgentId, toolName: string): boolean;
   close(): Promise<void>;
 }
 
-export async function openProxy(ctx: ServiceContext, run: RunRecord): Promise<McpProxy> {
-  void ctx;
-  void run;
-  throw new Error('not implemented (M6d task 3)');
+export interface ProxyOptions {
+  suiteId: string;
+  suite: Suite;
+  /** The suite folder's real path: stdio servers start there. */
+  folder: string;
+  /** The servers this session may reach, resolved with their keys: `suiteLaunch`'s `mcpServers` for its holder. */
+  upstreams: McpLaunch[];
+  /** Names the session in the bridge's log. */
+  label: string;
+  /** The run whose gates apply (its connections are shared by its sessions); none for the chat. */
+  run?: ProxyRun;
+  /** What applies now (`effectiveFor`), when the caller has it. */
+  effective?: EffectiveSafety;
 }
 
-/** Calls one upstream tool (an MCP action's call, for task 2), through the run's pool when it has one. */
-export async function callUpstreamTool(ctx: ServiceContext, suiteId: string, server: string, tool: string, args: Record<string, unknown>, runId?: string): Promise<unknown> {
-  void ctx;
-  void suiteId;
-  void server;
-  void tool;
-  void args;
-  void runId;
-  throw new Error('not implemented (M6d task 3)');
+/**
+ * Opens a session's proxied servers. A run's sessions share one scope (connections, cached tool lists, held calls),
+ * closed when its last session and call are done; a chat session gets its own, with no gates.
+ */
+export async function openProxy(context: ServiceContext, options: ProxyOptions): Promise<McpProxy> {
+  const { suiteId, suite, folder, upstreams, label, run } = options;
+  if (upstreams.length === 0) return { servers: [], owns: () => false, close: async () => {} };
+  let scope: Scope | undefined;
+  if (run) {
+    let scopes = runScopes.get(context);
+    if (!scopes) runScopes.set(context, (scopes = new Map()));
+    scope = scopes.get(run.record.id);
+    if (!scope) {
+      scope = newScope(context, { suiteId, suite, folder, run, effective: options.effective ?? (await effectiveFor(context.dataDir, suiteId, suite)) });
+      scopes.set(run.record.id, scope);
+    }
+  } else {
+    scope = newScope(context, { suiteId, suite, folder, run: null, effective: options.effective ?? (await effectiveFor(context.dataDir, suiteId, suite)) });
+  }
+  const own = scope;
+  own.refs += 1;
+  for (const upstream of upstreams) if (!own.specs.has(upstream.name)) own.specs.set(upstream.name, upstream);
+  const bridge = await context.bridge();
+  const accesses: BridgeAccess[] = upstreams.map((upstream) =>
+    bridge.open({ label: `${label}:${upstream.name}`, name: upstream.name, tools: [], load: () => serverTools(own, upstream.name) }),
+  );
+  let closed = false;
+  return {
+    servers: accesses.map((access) => access.launch),
+    owns(agentId, toolName) {
+      return upstreams.some((upstream) => (listedTools(context, suiteId)[upstream.name] ?? []).some((tool) => agentToolName(agentId, tool.name, upstream.name) === toolName));
+    },
+    async close() {
+      if (closed) return;
+      closed = true;
+      for (const access of accesses) access.close();
+      await release(own);
+    },
+  };
+}
+
+/**
+ * Calls one upstream tool for an MCP action (task 2), under the same rules as an agent's call: a reserved server is
+ * refused, a tool whose override changed since pinned is refused, a read runs, and a gated tool passes its gate in the
+ * run `runId` (waiting as long as the run does). With no run, a gated tool is refused: a quick action never asks.
+ * Resolves with the tool's `tools/call` result; throws with its text when the tool fails, is rejected or the run stops.
+ */
+export async function callUpstreamTool(context: ServiceContext, suiteId: string, server: string, tool: string, args: Record<string, unknown>, runId?: string): Promise<unknown> {
+  let run: ProxyRun | null = null;
+  if (runId) {
+    const kit = kitOf(context);
+    const state = kit?.live.get(runId);
+    if (!kit || !state) throw new Error("That run isn't going any more.");
+    run = { kit, record: kit.history.findRun(runId), state };
+  }
+  let scope = run ? runScopes.get(context)?.get(run.record.id) : undefined;
+  let suite = scope?.suite;
+  let folder = scope?.folder;
+  if (!suite || !folder) {
+    const detail = await context.call('suites.get', { suiteId });
+    const loaded = await loadSuite(detail.folder);
+    if (!loaded.ok) throw new Error(`This suite can't load: ${loaded.problems.map((problem) => problem.message).join(' ')}`);
+    suite = loaded.suite;
+    folder = await realpath(detail.folder);
+  }
+  const effective = scope?.effective ?? (await effectiveFor(context.dataDir, suiteId, suite));
+  const owner = effective.reservedServers.get(server);
+  if (owner) throw new Error(`The MCP server ${server} is reserved for ${owner.replace(':', ' ')}: only it can use it.`);
+  if (!scope) {
+    scope = newScope(context, { suiteId, suite, folder, effective, run });
+    if (run) {
+      let scopes = runScopes.get(context);
+      if (!scopes) runScopes.set(context, (scopes = new Map()));
+      scopes.set(run.record.id, scope);
+    }
+  }
+  const own = scope;
+  own.refs += 1;
+  try {
+    if (!own.specs.has(server)) {
+      // Resolved as a session that names no holder gets them: every reservation withheld.
+      const { launch, problems } = await suiteLaunch({
+        folder,
+        declares: suite.declares,
+        setup: readSetup(context.dataDir, suiteId),
+        keychain: context.keychain,
+        sharedServers: context.settings.get().mcpServers,
+        ...(run?.kit.connect.authHeader ? { authHeader: run.kit.connect.authHeader } : context.mcpAuthHeader ? { authHeader: context.mcpAuthHeader } : {}),
+      });
+      const spec = launch.mcpServers.find((item) => item.name === server);
+      if (!spec) throw new Error(problems.find((problem) => problem.includes(`"${server}"`) || problem.includes(` ${server} `)) ?? `The suite has no MCP server ${server}.`);
+      own.specs.set(server, spec);
+    }
+    const upstream = await connect(own, server);
+    const cls = classOf(own, upstream, server, tool);
+    if (cls === 'blocked') throw new Error(TOOL_CHANGED(`${server}/${tool}`));
+    let result: ToolResult;
+    if (cls === 'read') result = await upstream.call(tool, args, run?.state.abort.signal ?? new AbortController().signal);
+    else if (!run) throw new Error(`${server}'s ${tool} asks before it runs (${cls.gate.kind}), so it can't run as a quick action.`);
+    else result = await gatedCall(own, run, server, tool, args, cls);
+    if (result.isError) throw new Error(textOf(result) || `${tool} failed.`);
+    return result;
+  } finally {
+    await release(own);
+  }
 }

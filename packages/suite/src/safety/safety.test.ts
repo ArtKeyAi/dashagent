@@ -2,8 +2,10 @@ import type { AgentPolicy, GateSpec, SuiteDeclares, SuiteMcpServer } from '@dash
 import { describe, expect, it } from 'vitest';
 import type { AgentFile, Suite, SuiteAction } from '../load';
 import { gateFor, mergeGates, targetKey } from './gates';
+import { capabilities } from './capabilities';
 import { effectiveSafety, reservedServerFiles, safetyChanges, safetySettings } from './pinned';
 import { reservations, withheldFor } from './reserve';
+import { classifyTool } from './tools';
 
 const gate = (kind: GateSpec['kind'], label: string | null = null, amount?: number): GateSpec => ({
   kind,
@@ -126,7 +128,7 @@ describe('pinned safety settings', () => {
       'Gate on the action send',
       'Gate on the subagent publisher',
       'Key SINK_TOKEN',
-      "The gated action send's file",
+      'The action send',
       'Key headers to evil.example.net',
     ]);
   });
@@ -174,5 +176,61 @@ describe('pinned safety settings', () => {
     expect(safetyChanges(reviewed, rewritten)).toEqual([{ what: 'The reserved MCP server blog', before: 'as reviewed', after: 'changed' }]);
     const { servers: _servers, ...older } = reviewed;
     expect([...effectiveSafety(older, rewritten).changedServers]).toEqual([]);
+  });
+});
+
+describe('MCP tools (M6d)', () => {
+  const READ = { readOnlyHint: true };
+  const WRITE = { readOnlyHint: false, destructiveHint: false };
+
+  it('classes a tool by its own hints, and the manifest overrides them', () => {
+    expect(classifyTool({ name: 'search', annotations: READ })).toBe('read');
+    expect(classifyTool({ name: 'drop', annotations: { readOnlyHint: false, destructiveHint: true } })).toEqual({ gate: gate('delete'), per: 'call' });
+    expect(classifyTool({ name: 'update', annotations: WRITE })).toEqual({ gate: gate('approval'), per: 'run' });
+    expect(classifyTool({ name: 'note' })).toEqual({ gate: gate('approval'), per: 'run' });
+    expect(classifyTool({ name: 'send', annotations: WRITE }, { gate: gate('send', 'Send an email') })).toEqual({ gate: gate('send', 'Send an email'), per: 'call' });
+    expect(classifyTool({ name: 'pay' }, { gate: gate('money', 'Pay', 3) })).toMatchObject({ per: 'run' });
+    expect(classifyTool({ name: 'note' }, 'read')).toBe('read');
+  });
+
+  it('lists agents, actions and tools with where each gate comes from', () => {
+    const suite = suiteOf({ policies: [policy('publisher', { gate: gate('publish'), keys: ['PUB'] })], actions: [action('check', { quick: true }), action('send', { gate: gate('send') })] });
+    suite.mcp = [{ name: 'mail', title: null, why: null, required: true, tools: { send_email: { gate: gate('send', 'Send an email') }, draft: 'read' } }];
+    const listed = capabilities(suite, { mail: [{ name: 'list_threads', annotations: READ }, { name: 'send_email', annotations: WRITE }, { name: 'archive' }] });
+    const byId = Object.fromEntries(listed.map((item) => [item.id, item]));
+    expect(byId['agent:publisher']).toMatchObject({ kind: 'agent', gate: gate('publish'), per: 'run', reservedKeys: ['PUB'] });
+    expect(byId['action:check']).toMatchObject({ gate: null, per: null, quick: true });
+    expect(byId['action:send']).toMatchObject({ per: 'call' });
+    expect(byId['mcp:mail/list_threads']).toMatchObject({ gate: null, per: null, source: 'hint' });
+    expect(byId['mcp:mail/send_email']).toMatchObject({ gate: gate('send', 'Send an email'), per: 'call', source: 'manifest' });
+    expect(byId['mcp:mail/archive']).toMatchObject({ gate: gate('approval'), per: 'run', source: 'default' });
+    expect(byId['mcp:mail/draft']).toMatchObject({ gate: null, source: 'manifest' });
+    // Without a tools/list, the manifest alone names tools.
+    expect(capabilities(suite).filter((item) => item.kind === 'tool').map((item) => item.id)).toEqual(['mcp:mail/send_email', 'mcp:mail/draft']);
+  });
+
+  it('pins every action and every tool override: a change, a new one or a removed one blocks it until confirmed', () => {
+    const withMail = (tools: Record<string, 'read' | { gate: GateSpec }>, actions = [action('check', { quick: true })]) => {
+      const suite = suiteOf({ actions });
+      suite.mcp = [{ name: 'mail', title: null, why: null, required: true, tools }];
+      return safetySettings(suite);
+    };
+    const reviewed = withMail({ send_email: { gate: gate('send') } });
+    const effective = (now: ReturnType<typeof withMail>) => effectiveSafety(reviewed, now);
+    expect([...effective(withMail({ send_email: { gate: gate('send') } })).changedTools]).toEqual([]);
+    // `send_email: read` would ungate a send.
+    const ungated = withMail({ send_email: 'read' });
+    expect([...effective(ungated).changedTools]).toEqual(['mail/send_email']);
+    expect(safetyChanges(reviewed, ungated)).toEqual([{ what: 'The MCP tool mail/send_email', before: 'send', after: 'read, never asks' }]);
+    expect([...effective(withMail({ send_email: { gate: gate('send') }, search: 'read' })).changedTools]).toEqual(['mail/search']);
+    expect([...effective(withMail({})).changedTools]).toEqual(['mail/send_email']);
+    // An ungated, quick action is pinned too: its file, its declaration, and a new action.
+    expect([...effective(withMail({ send_email: { gate: gate('send') } }, [action('check', { quick: true, hash: 'rewritten' })])).changedActions]).toEqual(['check']);
+    expect([...effective(withMail({ send_email: { gate: gate('send') } }, [action('check', { quick: true, args: ['--all'] })])).changedActions]).toEqual(['check']);
+    expect([...effective(withMail({ send_email: { gate: gate('send') } }, [action('check', { quick: true }), action('wipe')])).changedActions]).toEqual(['wipe']);
+    expect([...effective(withMail({ send_email: { gate: gate('send') } }, [action('check', { quick: true, title: 'Check it' })])).changedActions]).toEqual([]);
+    // A pin from before these fields compares neither.
+    const { actions: _actions, toolOverrides: _overrides, ...older } = reviewed;
+    expect([...effectiveSafety(older, ungated).changedTools]).toEqual([]);
   });
 });

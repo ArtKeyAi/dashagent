@@ -3,8 +3,9 @@ import { realpathSync } from 'node:fs';
 import type { AgentSession } from '@dashagent/agents';
 import { parseResultLine, stepVersion, withheldFor, type EffectiveSafety, type Holder, type Suite, type RunRecord, type StepResult } from '@dashagent/suite';
 import type { AgentEvent, RouteInfo } from '@dashagent/types';
-import { allowBridgeTools, isBridgeTool, type BridgeTool } from '../bridge';
+import { allowBridgeTools, allowTools, isBridgeTool, type BridgeTool } from '../bridge';
 import { scrub } from '../dashboards/secrets';
+import { openProxy } from '../mcp-proxy';
 import type { Work } from '../routing';
 import { subagentWork } from '../routing/work';
 import { suiteLaunch } from '../suites/launch';
@@ -12,7 +13,7 @@ import { effectiveFor } from '../suites/safety';
 import { readSetup, type SetupFile } from '../suites/setup';
 import type { SuiteEntry } from '../suites/store';
 import { removeResult, saveResult } from './files';
-import { approvesAll, cleared, noteAllowed, type GatePass } from './gates';
+import { approvesAll, bindKit, cleared, noteAllowed, type GatePass } from './gates';
 import { afterLimit, holdIfLimited } from './hold';
 import { dashboardStarted, detectionOf, type Live, type RunKit, type StepOutcome } from './kit';
 import { noteEdits } from './others';
@@ -226,6 +227,8 @@ const failureOf = (turn: Turn) => (turn.turnEnd?.status === 'failed' ? turn.turn
  * One turn of a fresh agent: streams its events (scrubbed of stored key values), turns its requests into the run's,
  * and closes it. The session gets what its holder may have (M5b D8): every reserved key and MCP server is left out
  * except the holder's own once `cleared`, and a dashboard-started run never puts a reserved key in an agent's env.
+ * M6d: its MCP servers reach it only through the run's proxy (`openProxy`), which gates each tool call; the agent's own
+ * permission requests for those tools are answered allow, as the bridge's are.
  */
 export async function runSession(kit: RunKit, options: SessionOptions): Promise<Turn> {
   const { record, state } = options;
@@ -245,6 +248,7 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
   const { context } = kit;
   const { signal } = state.abort;
   const turn = newTurn(route);
+  bindKit(kit);
   const detection = await detectionOf(context.registry, agentId);
   state.routes.set(stepId, route);
   kit.emitRun(record);
@@ -273,7 +277,20 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
   }
   const secrets = await kit.secrets.forSuite(record.suiteId);
   const access = tools ? (await context.bridge()).open({ label: `run:${record.id}:${stepId}`, tools }) : null;
-  const mcpServers = [...(access ? [access.launch] : []), ...launch.mcpServers];
+  // The suite's servers, resolved with their keys, stay in the orchestrator: the agent gets the proxy's endpoints.
+  const proxy = await openProxy(context, {
+    suiteId: record.suiteId,
+    suite,
+    folder: cwd,
+    upstreams: launch.mcpServers,
+    label: `run:${record.id}:${stepId}`,
+    run: { kit, record, state },
+    effective,
+  }).catch((error: unknown) => {
+    access?.close();
+    throw error;
+  });
+  const mcpServers = [...(access ? [access.launch] : []), ...proxy.servers];
   const noteWrites = watchWrites(record.suiteId, cwd);
   let session: AgentSession;
   try {
@@ -289,6 +306,7 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
     });
   } catch (error) {
     access?.close();
+    await proxy.close();
     throw error;
   }
   const working = context.activity.start({ kind, agentId, suiteId: record.suiteId, label, modelLabel: route.modelLabel });
@@ -300,7 +318,7 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
     state.requests = state.requests.filter((entry) => !(entry.session === session && entry.agentRequestId === agentRequestId));
   };
   const ownId = () => `${stepId}:${randomUUID().slice(0, 8)}`;
-  const isOwnTool = (toolName: string) => !!tools && isBridgeTool(agentId, toolName, tools);
+  const isOwnTool = (toolName: string) => (!!tools && isBridgeTool(agentId, toolName, tools)) || proxy.owns(agentId, toolName);
   const track = (request: Parameters<typeof state.requests.push>[0]['request'], agentRequestId: string) => {
     state.requests.push({ request, session, agentRequestId, answer: (reply) => session.answer(agentRequestId, reply) });
     kit.emitRun(record);
@@ -362,6 +380,7 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
   });
   // After our own listener: the first subscriber gets the events queued at start.
   const offTools = tools ? allowBridgeTools(session, tools) : () => {};
+  const offProxied = allowTools(session, (toolName) => proxy.owns(agentId, toolName));
 
   try {
     if (!signal.aborted) await Promise.race([session.prompt(prompt), exit]);
@@ -373,7 +392,9 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
     noteWrites();
     off();
     offTools();
+    offProxied();
     access?.close();
+    await proxy.close();
     working();
     state.requests = state.requests.filter((entry) => entry.session !== session);
   }

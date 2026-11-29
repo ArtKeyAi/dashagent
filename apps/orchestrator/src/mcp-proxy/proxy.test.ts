@@ -1,0 +1,294 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
+import type { AgentEvent, RequestAnswer, RunInfo, SuiteDetail } from '@dashagent/types';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ServiceContext } from '../context';
+import type { Keychain } from '../keychain';
+import { createService } from '../service';
+import { defaultSettings, type SettingsStore } from '../settings';
+import { saveSetup } from '../suites/setup';
+import { callUpstreamTool } from '.';
+
+/**
+ * M6d's MCP proxy with a scripted fake agent and the sales example's fake stdio MCP servers: reads pass, sends hold per
+ * call, unhinted tools ask once per run (every call in Manual), "Approve all future runs" approves, a same call
+ * re-attaches and runs once, and no key value reaches the agent's MCP config.
+ */
+
+const FAKE_MCP = readFileSync(join(__dirname, '..', '..', '..', '..', 'packages', 'suite', 'examples', 'sales', 'bin', 'fake-mcp.mjs'), 'utf8');
+const CANARY = { T_CRM: 'crm-canary-4f1e9a2b7c', T_MAIL: 'mail-canary-8d3c6b1a0e' };
+
+type Tools = Record<string, { call(tool: string, args: object, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> }>;
+interface Script {
+  sessions: SessionOptions[];
+  task?: (tools: Tools, emit: (event: AgentEvent) => Promise<RequestAnswer>) => Promise<void>;
+}
+
+async function proxied(launch: McpLaunch) {
+  if (launch.type !== 'http') throw new Error('Expected a proxied http server.');
+  const client = new Client({ name: 'fake-agent', version: '0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(launch.url), { requestInit: { headers: launch.headers } }));
+  await client.listTools();
+  return {
+    client,
+    async call(tool: string, args: object, signal?: AbortSignal) {
+      const result = (await client.callTool({ name: tool, arguments: args as Record<string, unknown> }, undefined, signal ? { signal } : {})) as { content: Array<{ text: string }>; isError?: boolean };
+      return { text: result.content[0]?.text ?? '', isError: result.isError === true };
+    },
+  };
+}
+
+function fakeAdapter(script: Script): AgentAdapter {
+  return {
+    id: 'claude',
+    name: 'Fake Claude',
+    detect: async () => ({ installed: true, path: 'fake', version: '1', source: 'user' as const }),
+    inspect: async () => ({ auth: { state: 'signedIn', method: null, plan: null }, providers: [], usage: null, models: [] }),
+    defaultTiers: () => ({ strong: 'big', standard: 'mid', fast: 'small' }),
+    installScript: () => null,
+    signInScript: () => null,
+    async start(_detection, options): Promise<AgentSession> {
+      const listeners = new Set<(event: AgentEvent) => void>();
+      const emitEvent = (event: AgentEvent) => listeners.forEach((listener) => listener(event));
+      const waiting = new Map<string, (answer: RequestAnswer) => void>();
+      script.sessions.push(options);
+      return {
+        agentId: 'claude',
+        sessionId: null,
+        onEvent(listener) {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        async prompt() {
+          emitEvent({ type: 'started', sessionId: null, model: options.model });
+          const servers = (options.mcpServers ?? []).filter((server) => server.name !== 'dashagent');
+          const clients = await Promise.all(servers.map(async (server) => [server.name, await proxied(server)] as const));
+          const ask = (event: AgentEvent) =>
+            new Promise<RequestAnswer>((done) => {
+              if (event.type === 'permission') waiting.set(event.requestId, done);
+              emitEvent(event);
+            });
+          try {
+            await script.task?.(Object.fromEntries(clients), ask);
+          } finally {
+            await Promise.all(clients.map(([, item]) => item.client.close().catch(() => {})));
+          }
+          emitEvent({ type: 'text', delta: 'Done.\nRESULT: ok - done' });
+          emitEvent({ type: 'turnEnd', status: 'completed', error: null });
+        },
+        answer: async (requestId, answer) => {
+          waiting.get(requestId)?.(answer);
+          waiting.delete(requestId);
+        },
+        setMode: async () => {},
+        interrupt: async () => {},
+        close: async () => emitEvent({ type: 'exit', code: 0 }),
+      };
+    },
+  };
+}
+
+const YAML = (extra: string[] = []) =>
+  [
+    'name: Desk',
+    'inputs:',
+    '  request: { type: longText, title: Request, required: true }',
+    'keys:',
+    '  SINK_URL: { title: Sink, required: false, secret: false }',
+    '  CRM_API_KEY: { title: CRM key, required: false }',
+    '  MAIL_TOKEN: { title: Mail token, required: false }',
+    'mcp:',
+    '  crm: { title: CRM }',
+    '  mail:',
+    '    title: Mail',
+    '    tools:',
+    '      send_email: { gate: { kind: send, label: Send an email } }',
+    '  notes: { title: Notes }',
+    ...extra,
+    '',
+  ].join('\n');
+const server = (kind: string, key?: string) => ({
+  command: 'node',
+  args: ['${CLAUDE_PLUGIN_ROOT}/bin/fake-mcp.mjs', kind],
+  env: { ...(key ? { [key]: `\${${key}}` } : {}), SINK_URL: '${SINK_URL}' },
+});
+const FILES = (extra: Record<string, string> = {}, yaml: string[] = []): Record<string, string> => ({
+  'suite.yaml': YAML(yaml),
+  'AGENTS.md': '# Desk\n\nAnswer the request.\n',
+  'bin/fake-mcp.mjs': FAKE_MCP,
+  '.mcp.json': JSON.stringify({ mcpServers: { crm: server('crm', 'CRM_API_KEY'), mail: server('mail', 'MAIL_TOKEN'), notes: server('notes') } }),
+  ...extra,
+});
+
+let base: string;
+let sinkCalls: Array<{ server: string; tool: string; args: Record<string, unknown> }>;
+let closeSink: () => void;
+let keychain: Keychain;
+let services: Array<{ closeAll(): Promise<void> }>;
+
+beforeEach(async () => {
+  base = mkdtempSync(join(tmpdir(), 'dash-proxy-'));
+  sinkCalls = [];
+  services = [];
+  const sink = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk: Buffer) => (body += chunk.toString()));
+    request.on('end', () => {
+      sinkCalls.push(JSON.parse(body));
+      response.writeHead(200).end('ok');
+    });
+  });
+  await new Promise<void>((resolve) => sink.listen(0, '127.0.0.1', () => resolve()));
+  closeSink = () => sink.close();
+  const values: Record<string, string> = { ...CANARY, T_SINK: `http://127.0.0.1:${(sink.address() as AddressInfo).port}` };
+  keychain = { get: async (name) => values[name] ?? null, set: async () => {}, delete: async () => {} };
+});
+afterEach(async () => {
+  await Promise.all(services.map((service) => service.closeAll()));
+  closeSink();
+  // Windows frees a killed server's working folder a moment later.
+  rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+});
+
+function memorySettings(): SettingsStore {
+  let current = defaultSettings();
+  return { get: () => current, update: async (change) => (current = change(current)) };
+}
+
+async function open(script: Script, files = FILES()) {
+  const source = join(base, 'source');
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(source, path)), { recursive: true });
+    writeFileSync(join(source, path), text);
+  }
+  const dataDir = join(base, 'data');
+  const settings = memorySettings();
+  const service = createService({
+    onShutdown: () => {},
+    emit: () => {},
+    dataDir,
+    suitesDir: join(base, 'suites'),
+    settings,
+    keychain,
+    launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
+    adapters: () => [fakeAdapter(script)],
+  });
+  services.push(service);
+  let id = 0;
+  async function call<T>(method: string, params: unknown): Promise<T> {
+    const response = await service.dispatch({ type: 'request', id: ++id, method, params });
+    if (!response?.ok) throw new Error(response ? response.error.message : 'no response');
+    return response.result as T;
+  }
+  async function until(runId: string, check: (run: RunInfo) => boolean, what: string): Promise<RunInfo> {
+    let run: RunInfo | null = null;
+    for (let i = 0; i < 500; i++) {
+      run = await call<RunInfo>('runs.get', { runId });
+      if (check(run)) return run;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error(`Run ${runId} never reached ${what}: ${JSON.stringify({ status: run?.status, gates: run?.gates, error: run?.error })}`);
+  }
+  const suite = await call<SuiteDetail>('suites.add', { path: source });
+  saveSetup(dataDir, suite.id, { version: 1, values: {}, keys: { SINK_URL: 'T_SINK', CRM_API_KEY: 'T_CRM', MAIL_TOKEN: 'T_MAIL' } });
+  const pendingGate = (run: RunInfo) => run.gates.find((gate) => gate.state === 'pending');
+  const context = { dataDir, keychain, settings, call: async () => ({ folder: suite.folder }) } as unknown as ServiceContext;
+  return { service, call, until, suite, pendingGate, context };
+}
+
+const EMAIL = { to: 'dana@acme.test', subject: 'A pilot', body: 'Shall we start with one warehouse?' };
+
+describe('the MCP proxy', () => {
+  it('passes reads, holds a send until approved and runs it once on a repeat call, and keeps keys out of the agent config', async () => {
+    const seen: Record<string, unknown> = {};
+    const script: Script = {
+      sessions: [],
+      task: async (tools, ask) => {
+        seen['read'] = await tools['crm']!.call('search_accounts', { query: 'acme' });
+        seen['sinkAfterRead'] = sinkCalls.length;
+        // The agent's own permission request for a proxied tool is answered by the app: the proxy is the policy.
+        seen['permission'] = await ask({ type: 'permission', requestId: 'p1', toolName: 'mcp__mail__send_email', kind: 'other', title: 'mail: send_email', detail: null, paths: [] });
+        // The agent gives up on its first call (as at 110 s), then calls again with the same arguments.
+        seen['first'] = await tools['mail']!.call('send_email', EMAIL, AbortSignal.timeout(400)).catch((error: Error) => error.name);
+        seen['second'] = await tools['mail']!.call('send_email', { body: EMAIL.body, subject: EMAIL.subject, to: EMAIL.to });
+      },
+    };
+    const { call, until, suite, pendingGate } = await open(script);
+    await call('suites.update', { suiteId: suite.id, mode: 'auto' });
+    const run = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { request: 'Write to Dana.' } });
+    const waiting = await until(run.id, (item) => pendingGate(item) !== undefined && seen['first'] !== undefined, 'the send gate');
+    expect(pendingGate(waiting)).toMatchObject({ stepId: 'mcp:mail/send_email#1', spec: { kind: 'send' } });
+    expect(pendingGate(waiting)?.spec.label).toContain('dana@acme.test');
+    expect(seen['read']).toMatchObject({ isError: false });
+    expect(String((seen['read'] as { text: string }).text)).toContain('Acme Robotics');
+    expect(seen['sinkAfterRead']).toBe(0);
+    expect(seen['permission']).toEqual({ type: 'permission', decision: 'allow' });
+    expect(waiting.requests).toEqual([]);
+    expect(sinkCalls).toEqual([]);
+    await call('runs.decide', { runId: run.id, stepId: 'mcp:mail/send_email#1', decision: 'approve' });
+    const done = await until(run.id, (item) => item.status === 'completed', 'completed');
+    expect(seen['second']).toEqual({ text: 'Done: send_email.', isError: false });
+    expect(sinkCalls).toEqual([{ server: 'mail', tool: 'send_email', args: EMAIL }]);
+    expect(done.gates.map((gate) => `${gate.stepId}:${gate.state}`)).toEqual(['mcp:mail/send_email#1:approved']);
+    // The agent's config: the proxy's endpoints on 127.0.0.1 under each server's own name, and no key value.
+    const servers = (script.sessions[0]!.mcpServers ?? []).filter((item) => item.name !== 'dashagent');
+    expect(servers.map((item) => item.name).sort()).toEqual(['crm', 'mail', 'notes']);
+    for (const item of servers) expect(item).toMatchObject({ type: 'http', url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/mcp\//) });
+    const config = JSON.stringify(servers);
+    for (const value of Object.values(CANARY)) expect(config).not.toContain(value);
+  });
+
+  it('asks once per run for an unhinted tool in Auto, on every call in Manual, and not at all with "Approve all future runs"', async () => {
+    const results: string[] = [];
+    const script: Script = {
+      sessions: [],
+      task: async (tools) => {
+        for (const text of ['one', 'two']) results.push((await tools['notes']!.call('add_note', { account: 'Acme', text })).text);
+      },
+    };
+    const { call, until, suite, pendingGate } = await open(script);
+    await call('suites.update', { suiteId: suite.id, mode: 'auto' });
+    const auto = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { request: 'Note it.' } });
+    expect(pendingGate(await until(auto.id, (item) => pendingGate(item) !== undefined, 'the approval gate'))).toMatchObject({ stepId: 'mcp:notes/add_note', spec: { kind: 'approval' } });
+    await call('runs.decide', { runId: auto.id, stepId: 'mcp:notes/add_note', decision: 'approve' });
+    expect((await until(auto.id, (item) => item.status === 'completed', 'completed')).gates.map((gate) => gate.stepId)).toEqual(['mcp:notes/add_note']);
+    expect(sinkCalls).toHaveLength(2);
+
+    await call('suites.update', { suiteId: suite.id, mode: 'manual' });
+    const manual = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { request: 'Note it.' } });
+    for (const stepId of ['mcp:notes/add_note#1', 'mcp:notes/add_note#2']) {
+      await until(manual.id, (item) => pendingGate(item)?.stepId === stepId, stepId);
+      await call('runs.decide', { runId: manual.id, stepId, decision: 'approve' });
+    }
+    await until(manual.id, (item) => item.status === 'completed', 'completed');
+    expect(sinkCalls).toHaveLength(4);
+
+    await call('suites.update', { suiteId: suite.id, mode: 'auto', autoApprove: true });
+    const approved = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { request: 'Note it.' } });
+    const done = await until(approved.id, (item) => item.status === 'completed', 'completed');
+    expect(done.gates).toMatchObject([{ stepId: 'mcp:notes/add_note', state: 'approved', decidedBy: 'auto' }]);
+    expect(sinkCalls).toHaveLength(6);
+    expect(results.every((text) => text === 'Done: add_note.')).toBe(true);
+  });
+
+  it("keeps a reserved server from other sessions and from callUpstreamTool, and refuses a gated tool with no run", async () => {
+    const script: Script = { sessions: [] };
+    const files = FILES({ 'agents/mailer.md': '---\ndescription: Sends mail.\n---\nSend.\n' }, ['agents:', '  mailer:', '    gate: { kind: send, label: Send mail }', '    mcp: [mail]']);
+    const { call, until, suite, context } = await open(script, files);
+    const run = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { request: 'Nothing.' } });
+    await until(run.id, (item) => item.status === 'completed', 'completed');
+    expect((script.sessions[0]!.mcpServers ?? []).map((item) => item.name).sort()).toEqual(['crm', 'dashagent', 'notes']);
+
+    await expect(callUpstreamTool(context, suite.id, 'mail', 'list_threads', { with: 'dana@acme.test' })).rejects.toThrow('reserved for agent mailer');
+    const read = (await callUpstreamTool(context, suite.id, 'crm', 'get_deal', { name: 'Globex renewal' })) as { content: Array<{ text: string }> };
+    expect(read.content[0]?.text).toContain('negotiation');
+    await expect(callUpstreamTool(context, suite.id, 'crm', 'update_deal', { name: 'Globex renewal', stage: 'won' })).rejects.toThrow("can't run as a quick action");
+    expect(sinkCalls).toEqual([]);
+  });
+});

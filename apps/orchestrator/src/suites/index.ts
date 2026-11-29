@@ -257,8 +257,9 @@ export function createSuiteService(
   ): Promise<SuiteDetail> {
     store.get(params.suiteId);
     // M6d: "Approve all future runs" is the user's own call: never a dashboard's, nor a chat turn a dashboard started.
-    // The chat's own turn goes through a confirm card (task 3 owns the rest of the rule).
-    if (params.autoApprove !== undefined && origin && (origin.by === 'dashboard' || origin.fromDashboard)) {
+    // Only the app's own UI or the chat (its tool asks through a confirm card first) may change it: never a dashboard, a
+    // chat turn a dashboard started, or a schedule.
+    if (params.autoApprove !== undefined && origin && (!(origin.by === 'host' || origin.by === 'chat') || origin.fromDashboard)) {
       throw new Error('Only you can turn "Approve all future runs" on or off, in the app or in your own words in the chat.');
     }
     const change: Partial<SuiteEntry['settings']> = {};

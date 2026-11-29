@@ -100,13 +100,15 @@ export async function pinSafety(dataDir: string, suiteId: string, suite: Suite, 
  * What applies to a run, a session or a dashboard call right now. Pins on first sight. A pinned gated action whose
  * gate is gone from the files now is still pinned (`effectiveSafety` keeps its gate), and so is its file's hash: its
  * file changed, or the action now runs another file or an MCP tool, means it waits for the user's confirm.
- * M6d: task 3 pins every action and tool override.
+ * M6d: every action and every MCP tool override is pinned: a changed, new or removed one waits for the user's confirm
+ * (`changedActions`, `changedTools`). The loop below only serves pins made before that.
  */
 export async function effectiveFor(dataDir: string, suiteId: string, suite: Suite): Promise<EffectiveSafety> {
   const current = await currentSafety(suite, needLinks(dataDir, suiteId, suite));
   let pinned = readPinned(dataDir, suiteId)?.settings ?? null;
   if (!pinned) pinned = await pinSafety(dataDir, suiteId, suite);
   const effective = effectiveSafety(pinned, current);
+  if (pinned.actions) return effective;
   for (const [name, hash] of Object.entries(pinned.actionHashes ?? {})) {
     if (name in current.actionHashes) continue;
     const action = suite.actions.find((item) => item.name === name);

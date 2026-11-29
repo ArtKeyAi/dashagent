@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { GateSpec, SuiteMcpServer, SafetyChange } from '@dashagent/types';
+import type { GateSpec, McpNeed, SuiteMcpServer, SafetyChange } from '@dashagent/types';
 import type { Suite } from '../load';
 import { gateFor, mergeGates, targetKey, type GateTarget } from './gates';
 import { reservations } from './reserve';
@@ -18,8 +18,19 @@ export interface SafetySettings {
   /** Reserved key or MCP server name to its owner's target key. */
   reservedKeys: Record<string, string>;
   reservedServers: Record<string, string>;
-  /** M6d: gated script actions, by name, to their file's sha256 (null when missing). Task 3 pins every action. */
+  /** M6d: gated script actions, by name, to their file's sha256 (null when missing). Kept for pins made before `actions`. */
   actionHashes: Record<string, string | null>;
+  /**
+   * M6d: every action, by name, to the sha256 of its declaration (what it runs, its args or MCP call, `quick`, its keys)
+   * and its file's sha256. Since a click never asks, any change, a new action included, waits for the user's confirm.
+   * Absent in pins made before this field existed (then only `actionHashes` is compared).
+   */
+  actions?: Record<string, string>;
+  /**
+   * M6d: every `mcp.<server>.tools.<tool>` override, keyed `<server>/<tool>`, as stable JSON: `send_email: read` would
+   * ungate a send, so a changed, added or removed override blocks that tool until confirmed. Absent in older pins.
+   */
+  toolOverrides?: Record<string, string>;
   /**
    * Every agent file's sha256. Only the subagents gated when pinned are compared, so a gated subagent's rewritten
    * instructions don't run unconfirmed. Absent in pins made before this field existed.
@@ -45,7 +56,7 @@ export interface PinnedServer {
   files: Record<string, string | null>;
 }
 
-type SafetySuite = Pick<Suite, 'agentPolicies' | 'actions' | 'declares' | 'agents'>;
+type SafetySuite = Pick<Suite, 'agentPolicies' | 'actions' | 'declares' | 'agents'> & { mcp?: McpNeed[] };
 
 const PLUGIN_ROOT_REF = '${CLAUDE_PLUGIN_ROOT}';
 
@@ -104,6 +115,23 @@ function serverEntry(server: SuiteMcpServer): string {
   );
 }
 
+/** An action's fingerprint: what it runs and how, with its file's hash. Title, description and inputs don't count. */
+function actionFingerprint(action: Suite['actions'][number]): string {
+  const { kind, run, args, mcp, quick, keys, hash } = action;
+  return createHash('sha256').update(JSON.stringify({ kind, run, args, mcp, quick, keys: [...keys].sort(), hash })).digest('hex');
+}
+
+/** The manifest's MCP tool overrides, `<server>/<tool>` to stable JSON. */
+function toolOverrides(suite: SafetySuite): Record<string, string> {
+  const overrides: Record<string, string> = {};
+  for (const need of suite.mcp ?? suite.declares.requirements?.mcp ?? []) {
+    for (const [tool, override] of Object.entries(need.tools ?? {})) {
+      overrides[`${need.name}/${tool}`] = JSON.stringify(override === 'read' ? 'read' : { kind: override.gate.kind, label: override.gate.label, cost: override.gate.cost });
+    }
+  }
+  return overrides;
+}
+
 /** Every subagent and action that could run. */
 function targets(suite: SafetySuite): GateTarget[] {
   return [...suite.agents.map((agent) => ({ kind: 'agent' as const, name: agent.name })), ...suite.actions.map((action) => ({ kind: 'action' as const, name: action.name }))];
@@ -140,6 +168,8 @@ export function safetySettings(suite: SafetySuite, hashes: Record<string, string
     reservedKeys: sortKeys(Object.fromEntries(reserved.keys)),
     reservedServers: sortKeys(Object.fromEntries(reserved.servers)),
     actionHashes: sortKeys(actionHashes),
+    actions: sortKeys(Object.fromEntries(suite.actions.map((action) => [action.name, actionFingerprint(action)]))),
+    toolOverrides: sortKeys(toolOverrides(suite)),
     keyDomains: [...new Set(suite.declares.domains.map((domain) => domain.host.toLowerCase()))].sort(),
   };
 }
@@ -158,8 +188,13 @@ export interface EffectiveSafety {
   reservedKeys: Map<string, string>;
   reservedServers: Map<string, string>;
   keyDomains: Set<string>;
-  /** Gated actions (by name) whose file changed since it was pinned: they don't run until the user confirms. */
+  /**
+   * Actions (by name) changed since they were pinned, new ones included (M6d: every action; older pins, gated ones
+   * whose file changed): they don't run until the user confirms.
+   */
   changedActions: Set<string>;
+  /** M6d: MCP tools (`<server>/<tool>`) whose manifest override changed, came or went: blocked until the user confirms. */
+  changedTools: Set<string>;
   /** Gated subagents whose agent file changed since it was pinned: they don't run until the user confirms. */
   changedAgents: Set<string>;
   /** Reserved MCP servers whose entry or files changed since they were pinned: their owner doesn't run until the user confirms. */
@@ -176,15 +211,19 @@ export function effectiveSafety(pinned: SafetySettings | null, current: SafetySe
       changedActions: new Set(),
       changedAgents: new Set(),
       changedServers: new Set(),
+      changedTools: new Set(),
     };
   }
   const changedAgents = new Set(changedGatedAgents(pinned, current));
   const changedServers = new Set(changedReservedServers(pinned, current));
   const changedActions = new Set(
-    Object.entries(current.actionHashes)
-      .filter(([name, hash]) => name in pinned.actionHashes && pinned.actionHashes[name] !== hash)
-      .map(([name]) => name),
+    pinned.actions
+      ? changedNames(pinned.actions, current.actions ?? {})
+      : Object.entries(current.actionHashes)
+          .filter(([name, hash]) => name in pinned.actionHashes && pinned.actionHashes[name] !== hash)
+          .map(([name]) => name),
   );
+  const changedTools = new Set(pinned.toolOverrides ? changedNames(pinned.toolOverrides, current.toolOverrides ?? {}) : []);
   return {
     gate: (key) => mergeGates([pinned.gates[key], current.gates[key]]),
     reservedKeys: new Map([...Object.entries(current.reservedKeys), ...Object.entries(pinned.reservedKeys)]),
@@ -193,7 +232,13 @@ export function effectiveSafety(pinned: SafetySettings | null, current: SafetySe
     changedActions,
     changedAgents,
     changedServers,
+    changedTools,
   };
+}
+
+/** Names in either record whose value differs: changed, added or removed. */
+function changedNames(pinned: Record<string, string>, current: Record<string, string>): string[] {
+  return [...new Set([...Object.keys(pinned), ...Object.keys(current)])].filter((name) => (Object.hasOwn(pinned, name) ? pinned[name] : null) !== (Object.hasOwn(current, name) ? current[name] : null));
 }
 
 /** Reserved servers pinned whose entry or files differ now, or that are gone. */
@@ -214,6 +259,12 @@ function changedGatedAgents(pinned: SafetySettings, current: SafetySettings): st
 
 const gateText = (gate: GateSpec | undefined) =>
   gate ? `${gate.kind}${gate.label ? ` (${gate.label})` : ''}${gate.cost ? `, ${gate.cost.amount} ${gate.cost.currency}` : ''}` : null;
+/** An override as the safety card says it: `read`, its gate, or the server's own hints when there's none. */
+function overrideText(json: string | undefined): string {
+  if (json === undefined) return "the server's own hints";
+  const value = JSON.parse(json) as 'read' | GateSpec;
+  return value === 'read' ? 'read, never asks' : `${gateText(value)}`;
+}
 const targetText = (key: string) => key.replace(/^agent:/, 'the subagent ').replace(/^action:/, 'the action ');
 
 /** The differences the user confirms, in plain words. Empty when nothing changed. */
@@ -237,7 +288,19 @@ export function safetyChanges(pinned: SafetySettings, current: SafetySettings): 
   };
   reservedText('Key', pinned.reservedKeys, current.reservedKeys);
   reservedText('MCP server', pinned.reservedServers, current.reservedServers);
-  for (const name of new Set([...Object.keys(pinned.actionHashes), ...Object.keys(current.actionHashes)])) {
+  if (pinned.actions) {
+    for (const name of changedNames(pinned.actions, current.actions ?? {})) {
+      const before = Object.hasOwn(pinned.actions, name);
+      const after = Object.hasOwn(current.actions ?? {}, name);
+      changes.push({ what: `The action ${name}`, before: before ? 'as reviewed' : 'not reviewed', after: !after ? 'removed' : before ? 'changed' : 'new, not reviewed yet' });
+    }
+  }
+  if (pinned.toolOverrides) {
+    for (const key of changedNames(pinned.toolOverrides, current.toolOverrides ?? {})) {
+      changes.push({ what: `The MCP tool ${key}`, before: overrideText(pinned.toolOverrides[key]), after: overrideText(current.toolOverrides?.[key]) });
+    }
+  }
+  for (const name of pinned.actions ? [] : new Set([...Object.keys(pinned.actionHashes), ...Object.keys(current.actionHashes)])) {
     const before = name in pinned.actionHashes;
     const after = name in current.actionHashes;
     if (before && after && pinned.actionHashes[name] !== current.actionHashes[name]) {

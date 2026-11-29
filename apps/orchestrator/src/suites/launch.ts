@@ -15,6 +15,10 @@ import { boundKey, linkedServer, type SetupFile } from './setup';
  */
 export interface SuiteLaunch {
   env: Record<string, string>;
+  /**
+   * The MCP servers this session's holder may reach, resolved with their keys. M6d: they're for the orchestrator's
+   * proxy (`openProxy`) only, which holds the real connections: an agent gets the proxy's endpoints, never these.
+   */
   mcpServers: McpLaunch[];
   /** The suite's hooks for `SessionOptions.hooks` (Claude format, the root filled in), or null when it has none. */
   hooks: Record<string, unknown> | null;

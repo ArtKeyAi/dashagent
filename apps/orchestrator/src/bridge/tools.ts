@@ -18,13 +18,20 @@ export interface BridgeTool {
    * on a person or a step should answer "still waiting, call again" before then (see `docs/milestones/m3/bridge.md`).
    */
   run(args: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
+  /** M6d, proxied tools: the upstream's title and hints, listed as they are. */
+  title?: string;
+  annotations?: Record<string, unknown>;
+  /** M6d, proxied tools: `run` returns an MCP `tools/call` result, passed on as it is (content, structured content, isError). */
+  raw?: boolean;
 }
 
 /** What `tools/list` returns for one tool. */
 export interface ListedTool {
   name: string;
+  title?: string;
   description: string;
   inputSchema: JsonSchema;
+  annotations?: Record<string, unknown>;
 }
 
 /** An MCP `tools/call` result. */
@@ -77,7 +84,13 @@ export function contractTools<C extends Contract>(
 }
 
 export const listTools = (tools: readonly BridgeTool[]): ListedTool[] =>
-  tools.map(({ name, description, inputSchema: schema }) => ({ name, description, inputSchema: schema }));
+  tools.map(({ name, title, description, inputSchema: schema, annotations }) => ({
+    name,
+    ...(title ? { title } : {}),
+    description,
+    inputSchema: schema,
+    ...(annotations ? { annotations } : {}),
+  }));
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : (JSON.stringify(value) ?? 'null'));
 const failure = (message: string): ToolResult => ({ content: [{ type: 'text', text: message }], isError: true });
@@ -89,7 +102,9 @@ export async function callTool(tools: readonly BridgeTool[], name: string, args:
   const input = args ?? {};
   if (typeof input !== 'object' || Array.isArray(input)) return failure(`${name} takes an object of named arguments.`);
   try {
-    return { content: [{ type: 'text', text: text(await tool.run(input as Record<string, unknown>, signal)) }] };
+    const result = await tool.run(input as Record<string, unknown>, signal);
+    if (tool.raw) return result as ToolResult;
+    return { content: [{ type: 'text', text: text(result) }] };
   } catch (error) {
     if (signal.aborted) return failure(`${name} was cancelled.`);
     return failure(error instanceof Error ? error.message : String(error));
