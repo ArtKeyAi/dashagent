@@ -145,7 +145,7 @@ function OtherDetails({ fields, setup, state }: { fields: InputField[]; setup: S
       <h3 id="setup-other" className="text-label text-fg">
         Other details
       </h3>
-      <p className="mt-0.5 mb-3 text-caption text-fg-tertiary">Optional. Every step sees them under “Setup”.</p>
+      <p className="mt-0.5 mb-3 text-caption text-fg-tertiary">Optional. Every agent sees them under “Setup”.</p>
       <SetupForm
         fields={fields}
         data={formData}

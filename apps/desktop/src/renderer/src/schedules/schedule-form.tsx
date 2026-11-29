@@ -653,7 +653,7 @@ function WorkflowSelect({
         </SelectTrigger>
         <SelectContent instant={instant.instant} {...instant.content}>
           {workflows.map((w) => (
-            <SelectItem key={w.id} value={w.id} description={w.kind === 'free' ? 'A saved task' : undefined}>
+            <SelectItem key={w.id} value={w.id}>
               {w.title}
             </SelectItem>
           ))}

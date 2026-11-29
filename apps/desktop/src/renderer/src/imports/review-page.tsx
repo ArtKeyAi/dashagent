@@ -28,12 +28,12 @@ import {
   McpSection,
   NotesSection,
   OutsideSection,
-  PaidSection,
+  ActionsSection,
   RequirementsSection,
   ScriptsSection,
   SetupSection,
   SkillsSection,
-  StepsSection,
+  WorkflowsSection,
 } from './review-sections';
 
 const ACCEPT_KEY = platform === 'darwin' ? '⌘ Enter' : 'Ctrl Enter';
@@ -267,13 +267,13 @@ function Review({
             <Risks review={review} update={info.updateOf !== null} included={included} leftOut={leftOut} />
 
             {review.merge && <ChangesSection merge={review.merge} />}
-            <StepsSection review={review} />
+            <WorkflowsSection review={review} />
             {review.outside && review.outside.length > 0 && <OutsideSection files={review.outside} included={included} onInclude={include} />}
             {review.scripts.length > 0 && <ScriptsSection scripts={review.scripts} />}
             {review.hasDashboard && <DashboardSection />}
             {review.keys.length > 0 && <KeysSection keys={review.keys} updateOf={info.updateOf} />}
             {review.domains.length > 0 && <DomainsSection domains={review.domains} />}
-            {review.paidActions.length > 0 && <PaidSection review={review} />}
+            {review.actions.length > 0 && <ActionsSection actions={review.actions} />}
             {review.mcpNeeds && review.mcpNeeds.length > 0 && (
               <McpNeedsSection needs={review.mcpNeeds} servers={review.mcpServers} leftOut={leftOut} onKeep={keep} />
             )}

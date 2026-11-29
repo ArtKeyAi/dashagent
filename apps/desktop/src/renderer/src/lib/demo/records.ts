@@ -289,7 +289,7 @@ function demoStores(now: number): Array<[string, Map<string, Store>]> {
     const author = i < 5 ? by('step', seoRun(4), 'turn-2-outreach') : i % 3 === 0 ? by('dashboard') : by('user');
     backlinks.push(line(created, url, { url, status: 'found', rating: 30 + ((i * 17) % 60), ...(i % 4 === 0 ? { notes: 'Links out to brewing guides; the editor answers within a week.' } : {}) }, author));
     if (i === 0) {
-      backlinks.push(line(now - 8 * minute, url, { status: 'pitched', notes: 'Pitched “Cold brew ratios” to the forum’s editor.' }, by('step', seoRun(8), 'send')));
+      backlinks.push(line(now - 8 * minute, url, { status: 'pitched', notes: 'Pitched “Cold brew ratios” to the forum’s editor.' }, by('step', seoRun(8), 'outreach')));
       return;
     }
     if (i % 3 === 1) backlinks.push(line(created + 2 * day, url, { status: 'pitched' }, by('step', seoRun(3), 'turn-5-outreach')));

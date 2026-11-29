@@ -10,10 +10,10 @@ export const roleOrder: Role[] = ['code', 'writing', 'extraction', 'summary', 'g
 
 export const roleInfo: Record<Role, { label: string; short: string; hint: string }> = {
   code: { label: 'UI code', short: 'UI code', hint: 'Create, dashboard changes and suggested updates.' },
-  writing: { label: 'Writing and judgment', short: 'Writing', hint: 'Imports, tidying rules, and steps that write or review.' },
-  extraction: { label: 'Extraction and classification', short: 'Extraction', hint: 'Learning rules, and steps that extract, tag or score.' },
-  summary: { label: 'Quick summaries', short: 'Summaries', hint: 'Steps that summarise, digest or recap.' },
-  general: { label: 'General work', short: 'General', hint: 'Chats, orchestrators, coordinators and anything else.' },
+  writing: { label: 'Writing and judgment', short: 'Writing', hint: 'Imports, tidying rules, and subagents that write or review.' },
+  extraction: { label: 'Extraction and classification', short: 'Extraction', hint: 'Learning rules, and subagents that extract, tag or score.' },
+  summary: { label: 'Quick summaries', short: 'Summaries', hint: 'Subagents that summarise, digest or recap.' },
+  general: { label: 'General work', short: 'General', hint: 'Chats, orchestrators and anything else.' },
 };
 
 /** "Sonnet 5.5 on Claude Code". */

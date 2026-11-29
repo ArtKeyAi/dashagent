@@ -154,7 +154,7 @@ export function ConnectConfirm({
             title="Find it for me"
             note={
               autoAccept
-                ? 'A fast model searches the MCP Registry and the vendor’s pages. What it finds is added as proposed; nothing runs until a step uses it.'
+                ? 'A fast model searches the MCP Registry and the vendor’s pages. What it finds is added as proposed; nothing runs until an agent uses it.'
                 : 'A fast model searches the MCP Registry and the vendor’s pages. What it finds waits for you as a card.'
             }
             extra={

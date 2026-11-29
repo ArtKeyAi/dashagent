@@ -105,7 +105,7 @@ export function ActionPanel({
   const alsoWaiting = waiting.filter((run) => run.id !== shown?.id);
   const needsYou = waiting.length > 0 || safety.changes.length > 0;
   // Estimates change when a run finishes or the agent changes.
-  const version = `${runs?.filter((run) => !isActive(run)).length ?? 0}-${suite.settings.agentId}-${suite.steps.length}`;
+  const version = `${runs?.filter((run) => !isActive(run)).length ?? 0}-${suite.settings.agentId}-${suite.workflows.length}`;
   const estimates = useEstimate(suite.id, version);
   const broken = suite.problems.length > 0;
   const hasData = dataCollections(suite.declares).length > 0;

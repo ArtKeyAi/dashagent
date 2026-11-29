@@ -125,8 +125,8 @@ function SaveConfirm({
           <AlertDialogTitle>{safety.length > 0 ? 'This save changes safety settings' : 'This save pauses a pre-approved schedule'}</AlertDialogTitle>
           <AlertDialogDescription>
             {safety.length > 0
-              ? 'Saving here also confirms them, including any earlier change that was still waiting for you. Runs then ask before these steps as set below.'
-              : 'The workflow it runs is changing, so it will ask before its gated steps again until you turn Skip approval back on.'}
+              ? 'Saving here also confirms them, including any earlier change that was still waiting for you. Runs then ask as set below.'
+              : 'The workflow it runs is changing, so it will ask at its gates again until you turn Skip approval back on.'}
           </AlertDialogDescription>
 
           {safety.length > 0 && (

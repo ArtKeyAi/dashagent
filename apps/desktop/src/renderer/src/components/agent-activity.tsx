@@ -5,8 +5,8 @@ import { call, listen } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
 
 const kinds: Record<ActivityItem['kind'], string> = {
-  step: 'Step',
-  coordinator: 'Coordinator',
+  step: 'Run',
+  coordinator: 'Orchestrator',
   chat: 'Chat',
   test: 'Agent test',
   import: 'Import',
@@ -23,7 +23,7 @@ const agentNames: Record<ActivityItem['agentId'], string> = {
 };
 
 /**
- * How many agents are working right now, across steps, coordinators, chats, jobs and agent tests, each with its model's
+ * How many agents are working right now, across steps, orchestrators, chats, jobs and agent tests, each with its model's
  * name (M6b). Hidden at zero.
  */
 export function AgentActivity() {

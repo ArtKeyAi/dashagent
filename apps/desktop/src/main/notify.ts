@@ -21,7 +21,7 @@ function recordedToast(options: { title: string; body: string }, record: (toast:
 
 const titles: Record<AttentionKind, string> = {
   gate: 'Waiting for your approval',
-  request: 'A step needs your answer',
+  request: 'An agent needs your answer',
   safety: 'Safety settings changed',
   proposal: 'A schedule needs you',
   fireFailed: "A schedule couldn't start",

@@ -1468,7 +1468,7 @@ function TokenField({
         </LoadingButton>
       </div>
       <p className="text-caption text-fg-tertiary [overflow-wrap:anywhere]">
-        It goes straight to your keychain as <span className="font-mono">{keyName}</span>. Agents get it only while a step runs.
+        It goes straight to your keychain as <span className="font-mono">{keyName}</span>. Agents get it only while a run is going.
       </p>
       {error && <Notice tone="failed">{error}</Notice>}
     </form>

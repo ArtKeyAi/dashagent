@@ -538,7 +538,7 @@ function SidePanel({
   );
 }
 
-/** Settings as they were in the action panel: setup (when the suite asks for any), then mode, agent, runner, source, remove. */
+/** Settings as they were in the action panel: setup (when the suite asks for any), then mode, agent, approvals, source, remove. */
 function SettingsSheet({
   suite,
   setup,

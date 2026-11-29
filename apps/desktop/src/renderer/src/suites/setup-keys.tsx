@@ -260,7 +260,7 @@ export function KeyLink({
                   </LoadingButton>
                 </div>
                 <p className="text-caption text-fg-tertiary [overflow-wrap:anywhere]">
-                  A new key goes straight to your keychain as <span className="font-mono">{saveAs}</span>. Agents get it only while a step runs.
+                  A new key goes straight to your keychain as <span className="font-mono">{saveAs}</span>. Agents get it only while a run is going.
                 </p>
               </form>
               {(choosing || changing || onCancel) && (

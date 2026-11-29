@@ -1,51 +1,11 @@
-import type { AgentInput, EditOp, EditableFile, InputField, StepInfo, StepInput, Tier, WorkflowInfo, WorkflowInput } from '@dashagent/types';
+import { DEFAULT_WORKFLOW, type EditableFile, type InputField, type Tier, type WorkflowInfo, type WorkflowInput } from '@dashagent/types';
 
 /**
  * The editor's pure parts: a draft's ops for `suites.edit`, `preferences.md`'s front matter, the file tree and a
  * file's language. No React, no CodeMirror.
  */
 
-// ---- Steps -------------------------------------------------------------------------------------
-
-/** A step in the editor's draft: one that was loaded (by its index then), or one added since. */
-export type DraftStep =
-  | { key: string; kind: 'existing'; index: number; info: StepInfo; enabled: boolean }
-  | { key: string; kind: 'new'; step: StepInput; newAgent?: AgentInput; enabled: boolean };
-
-export function draftSteps(steps: StepInfo[]): DraftStep[] {
-  return steps.map((info, index) => ({ key: `s${index}-${info.id}`, kind: 'existing', index, info, enabled: info.enabled !== false }));
-}
-
-/**
- * The ops that turn a workflow's `count` loaded steps into `draft`, in the order the service applies them (each op sees
- * the ones before): removals from the end, then moves into the draft's order, then switches, then additions at their
- * place. Indexes count every step, turned off ones included.
- */
-export function stepOps(workflow: string, count: number, draft: DraftStep[]): EditOp[] {
-  const ops: EditOp[] = [];
-  const kept = draft.flatMap((step) => (step.kind === 'existing' ? [step] : []));
-  const keptIndexes = new Set(kept.map((step) => step.index));
-  for (let index = count - 1; index >= 0; index--) {
-    if (!keptIndexes.has(index)) ops.push({ op: 'step.remove', workflow, index });
-  }
-  const current = [...keptIndexes].sort((a, b) => a - b);
-  kept.forEach((step, target) => {
-    const from = current.indexOf(step.index);
-    if (from === target) return;
-    ops.push({ op: 'step.move', workflow, from, to: target });
-    current.splice(from, 1);
-    current.splice(target, 0, step.index);
-  });
-  kept.forEach((step, index) => {
-    if (step.enabled !== (step.info.enabled !== false)) ops.push({ op: 'step.toggle', workflow, index, enabled: step.enabled });
-  });
-  draft.forEach((step, index) => {
-    if (step.kind !== 'new') return;
-    ops.push({ op: 'step.add', workflow, index, step: step.step, ...(step.newAgent ? { newAgent: step.newAgent } : {}) });
-    if (!step.enabled) ops.push({ op: 'step.toggle', workflow, index, enabled: false });
-  });
-  return ops;
-}
+// ---- Lists ------------------------------------------------------------------------------------
 
 /** Moves the item at `from` to `to`, for Alt+↑/↓. */
 export function moved<T>(list: T[], from: number, to: number): T[] {
@@ -58,14 +18,16 @@ export function moved<T>(list: T[], from: number, to: number): T[] {
 
 // ---- Workflows ---------------------------------------------------------------------------------
 
-/** A workflow as the editor edits it. A free workflow's instructions and tier come with `WorkflowInfo` (M6). */
+/** A workflow as the editor edits it: a saved task's fields. */
 export interface WorkflowFields {
   title: string;
   description: string;
   inputs: InputField[];
-  /** A free workflow's instructions; empty for a steps workflow, or one that has none yet. */
+  /** What the orchestrator does. Empty for the default workflow, which follows the SOP (AGENTS.md). */
   instructions: string;
+  /** The subagents it may use; null or empty for every one. */
   agents: string[] | null;
+  /** Null while the field is blank. */
   maxTurns: number | null;
   tier: Tier | null;
 }
@@ -76,26 +38,28 @@ export function workflowFields(workflow: WorkflowInfo): WorkflowFields {
     description: workflow.description ?? '',
     inputs: workflow.inputs,
     instructions: workflow.instructions ?? '',
-    agents: workflow.kind === 'free' ? workflow.agents : null,
+    agents: workflow.agents,
     maxTurns: workflow.maxTurns,
     tier: workflow.tier ?? null,
   };
 }
 
-/** Only the fields that changed, so the service rewrites nothing else. Null when nothing did. */
-export function workflowChanges(kind: WorkflowInfo['kind'], before: WorkflowFields | null, after: WorkflowFields): WorkflowInput | null {
+/**
+ * Only the fields that changed, so the service rewrites nothing else. Null when nothing did. The default workflow is
+ * the SOP: only its title (the suite's name), description and inputs change here.
+ */
+export function workflowChanges(id: string, before: WorkflowFields | null, after: WorkflowFields): WorkflowInput | null {
   const input: WorkflowInput = {};
   const isNew = before === null;
   if (isNew || before.title !== after.title) input.title = after.title.trim() || null;
   if (isNew || before.description !== after.description) input.description = after.description.trim() || null;
   if (isNew ? after.inputs.length > 0 : JSON.stringify(before.inputs) !== JSON.stringify(after.inputs)) input.inputs = after.inputs;
-  if (kind === 'free') {
+  if (id !== DEFAULT_WORKFLOW) {
     if (isNew || before.instructions !== after.instructions) input.instructions = after.instructions;
     if (isNew || JSON.stringify(before.agents) !== JSON.stringify(after.agents)) input.agents = after.agents;
     if (isNew || before.maxTurns !== after.maxTurns) input.maxTurns = after.maxTurns;
     if (isNew || before.tier !== after.tier) input.tier = after.tier;
   }
-  if (isNew) input.kind = kind;
   return Object.keys(input).length > 0 ? input : null;
 }
 

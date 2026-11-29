@@ -79,7 +79,7 @@ export function SafetyCard({
         <StatusDot tone="waiting" />
         Safety settings changed
       </h3>
-      <p className="mt-1 text-body text-fg-secondary">Gated steps and new key domains wait until you confirm.</p>
+      <p className="mt-1 text-body text-fg-secondary">Gated agents, actions and new key domains wait until you confirm.</p>
 
       <ul aria-label="Changes" className="mt-3 flex flex-col gap-2.5 border-t border-border pt-3">
         {shown.map((change, index) => (

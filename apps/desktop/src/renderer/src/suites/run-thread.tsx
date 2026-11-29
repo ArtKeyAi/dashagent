@@ -8,7 +8,7 @@ const LONG_TEXT = 280;
 const LONG_LINES = 4;
 
 /**
- * The messages of a task or free workflow, through the orchestrator: who wrote to whom, when, and what. Oldest first,
+ * The messages of a task or workflow, through the orchestrator: who wrote to whom, when, and what. Oldest first,
  * folded to the latest `fold` until "Show all". The run keeps its latest 200; when there were more, the thread says so
  * rather than pretend it's complete. A message that arrives while the thread is open fades in; the ones already there
  * when it opened don't.

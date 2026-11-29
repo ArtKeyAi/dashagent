@@ -7,12 +7,12 @@ import { useAgentList } from '@/agents/use-models';
 import { call, errorMessage, listen } from '@/lib/data';
 
 /**
- * The editor's model picks (M6b). Where each step and subagent runs now comes from `models.preview`; a pick pins it
+ * The editor's model picks (M6b). Where each subagent runs now comes from `models.preview`; a pick pins it
  * with `suites.setModelPin`. Pins are the app's data, not the suite's files, so they save at once: they never
  * join the draft, the Save bar or Changes. The file's `tier:` stays as written, a hint this page doesn't edit.
  */
 
-export const targetKey = (target: ModelTarget) => (target.kind === 'step' ? `step:${target.workflow}:${target.step}` : `agent:${target.agent}`);
+export const targetKey = (target: ModelTarget) => `agent:${target.agent}`;
 
 export interface EditorModels {
   items: ModelPreviewItem[] | null;
@@ -69,8 +69,8 @@ export function useEditorModels(suite: SuiteDetail): EditorModels {
 }
 
 /**
- * A step's or subagent's model: "Automatic (Opus 5.5)" or your pick, as a compact picker. A step that isn't saved yet
- * has no id to pin, so it says Automatic until Save.
+ * A subagent's model: "Automatic (Opus 5.5)" or your pick, as a compact picker. One that isn't saved yet has nothing
+ * to pin, so it says Automatic until Save.
  */
 export function TargetModel({
   models,
@@ -114,7 +114,7 @@ export function TargetModel({
       busy={models.pending === targetKey(target)}
       disabled={models.items === null}
       label={`Model for ${name}`}
-      // In a step's row the title keeps its room first; the picker gives way, truncated, with the whole name in its title.
+      // In a list row the title keeps its room first; the picker gives way, truncated, with the whole name in its title.
       className={variant === 'ghost' ? 'min-w-0 max-w-[220px] shrink' : undefined}
     />
   );

@@ -148,7 +148,7 @@ export function ItemsSection({
       {showBudget && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-3">
-            <Meter value={sent.bytes / sent.budget} label="Context text a step gets, of its budget" className="w-24 shrink-0" />
+            <Meter value={sent.bytes / sent.budget} label="Context text an agent gets, of its budget" className="w-24 shrink-0" />
             <span className="min-w-0 text-caption text-fg-secondary tabular-nums">{budgetText(scope, sent)}</span>
             <Tooltip>
               <TooltipTrigger asChild>

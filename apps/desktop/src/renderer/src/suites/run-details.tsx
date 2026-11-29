@@ -23,7 +23,7 @@ export function OverlapNotice({ run, className }: { run: RunInfo; className?: st
   );
 }
 
-/** A task's instruction, the subagents used and the turns, for tasks and free workflows. */
+/** A task's instruction, the subagents used and the turns, for tasks and workflows. */
 export function TaskFacts({ run, compact }: { run: RunInfo; compact: boolean }) {
   const hasTurns = Boolean(run.turns);
   if (!run.task && !hasTurns) return null;

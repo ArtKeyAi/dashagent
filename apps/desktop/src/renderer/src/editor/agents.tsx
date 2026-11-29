@@ -28,30 +28,18 @@ import { useHotkey } from '@/lib/use-hotkey';
 import { Code } from './code';
 import { useDirty, useEditor } from './context';
 import { AGENT_NAME } from './ops';
-import { destructive, Detail, Group, ListHeader, ListRow, ProblemsNotice, SaveBar, TwoPane } from './parts';
+import { destructive, Detail, GateBadge, Group, ListHeader, ListRow, ProblemsNotice, SaveBar, TwoPane } from './parts';
 import { TargetModel, useEditorModels, type EditorModels } from './models';
-import { GateBadge } from './steps';
 
-/** The gates an agent runs behind: its own policy in `agents:`, and any step's gate that runs it. */
+/** The gates an agent runs behind: its own policy in `agents:`. */
 function gatesOf(suite: SuiteDetail, name: string): GateSpec[] {
-  const gates: GateSpec[] = [];
   const policy = suite.declares.agentPolicies?.find((p) => p.agent === name)?.gate;
-  if (policy) gates.push(policy);
-  for (const workflow of suite.workflows ?? []) {
-    for (const step of workflow.steps) if (!step.script && step.agent === name && step.gate) gates.push(step.gate);
-  }
-  const seen = new Set<string>();
-  return gates.filter((gate) => {
-    const key = `${gate.kind}-${gate.label}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return policy ? [policy] : [];
 }
 
-/** "Used by 2", "Not used", for the list: the workflows whose steps or subagent list name it. */
+/** "Used by 2", "Not used", for the list: the workflows whose subagent list names it. */
 function usesOf(suite: SuiteDetail, name: string): string {
-  const count = (suite.workflows ?? []).filter((w) => (w.kind === 'free' ? w.agents.includes(name) : w.steps.some((s) => !s.script && s.agent === name))).length;
+  const count = (suite.workflows ?? []).filter((w) => w.agents.includes(name)).length;
   return count === 0 ? 'Not used' : `Used by ${count}`;
 }
 
@@ -97,7 +85,7 @@ export function AgentsSection() {
             </Button>
           }
         >
-          An agent is a file in agents/ with its instructions. Steps hand their work to one; free workflows choose among them.
+          An agent is a file in agents/ with its instructions. The orchestrator hands work to the ones a workflow may use.
         </EmptyState>
         <NewAgent state={creating} taken={[]} onClose={() => setCreating(null)} onCreated={created} />
       </>
@@ -229,7 +217,7 @@ function AgentEditor({ name, models }: { name: string; models: EditorModels }) {
                 {usedBy.join(', ')}
               </>
             ) : (
-              <span className="text-fg-tertiary">No workflow names it yet. Free workflows without a subagent list may still use it.</span>
+              <span className="text-fg-tertiary">No workflow names it yet. Workflows without a subagent list may still use it.</span>
             )}
           </p>
           {gates.length > 0 && (
@@ -245,7 +233,7 @@ function AgentEditor({ name, models }: { name: string; models: EditorModels }) {
         <ProblemsNotice problems={problems} error={error} className="mt-4" onOpen={(problem) => go({ section: 'files', target: problem.file })} />
 
         <Group title="Front matter" className="mt-8">
-          <Field id="agent-description" label="Description" hint="What it’s for. Steps show it as their title." aside="Optional">
+          <Field id="agent-description" label="Description" hint="What it’s for. The orchestrator reads it to pick who does what." aside="Optional">
             <Input id="agent-description" value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
           </Field>
         </Group>
@@ -280,7 +268,7 @@ function AgentEditor({ name, models }: { name: string; models: EditorModels }) {
   );
 }
 
-/** Where this subagent runs, wherever a step or free workflow uses it, and your pick for it. Saves at once. */
+/** Where this subagent runs, wherever a workflow uses it, and your pick for it. Saves at once. */
 function AgentModel({ name, models }: { name: string; models: EditorModels }) {
   const target = { kind: 'agent', agent: name } as const;
   const item = models.find(target);
@@ -340,7 +328,7 @@ function DeleteAgent({ name, usedBy }: { name: string; usedBy: string[] }) {
         <AlertDialogTitle>Delete {name}?</AlertDialogTitle>
         <AlertDialogDescription>
           {usedBy.length > 0
-            ? `${usedBy.join(', ')} ${usedBy.length === 1 ? 'uses' : 'use'} it, so the suite refuses this until it’s out of their steps and subagents.`
+            ? `${usedBy.join(', ')} ${usedBy.length === 1 ? 'uses' : 'use'} it, so the suite refuses this until it’s out of their subagents.`
             : `agents/${name}.md is deleted. You can undo this from Changes.`}
         </AlertDialogDescription>
         {refusal && (

@@ -1,4 +1,4 @@
-import type { AgentId, AgentInfo, ModelPick, ModelsState, SuiteDetail, SuiteSettings as Settings, Role, RunnerKind } from '@dashagent/types';
+import type { AgentId, AgentInfo, ModelPick, ModelsState, SuiteDetail, SuiteSettings as Settings, Role } from '@dashagent/types';
 import { Check, FolderOpen, ListTree, Trash2, TriangleAlert } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useEffect, useId, useState, type ReactNode } from 'react';
@@ -28,16 +28,11 @@ import { ModelPicker } from '@/agents/model-picker';
 import { pickName, roleInfo, roleModelText, roleOrder } from '@/agents/models';
 import { useModels } from '@/agents/use-models';
 
-type Change = { mode?: SuiteDetail['settings']['mode']; runner?: RunnerKind; alwaysAsk?: boolean; agentId?: AgentId | null; models?: Settings['models'] };
-
-const runners: Array<{ value: RunnerKind; label: string; hint: string }> = [
-  { value: 'steps', label: 'Steps', hint: 'Each step runs as a fresh agent, in the order suite.yaml lists them.' },
-  { value: 'coordinator', label: 'Coordinator', hint: 'One agent leads and runs each step through the app, as it sees fit.' },
-];
+type Change = { mode?: SuiteDetail['settings']['mode']; autoApprove?: boolean; agentId?: AgentId | null; models?: Settings['models'] };
 
 const DEFAULT_AGENT = 'default';
 
-/** How the suite runs: mode, agent, models, runner and the always-ask gates. Every change saves at once. */
+/** How the suite runs: mode, agent, models and approvals. Every change saves at once. */
 export function SuiteSettings({
   suite,
   running,
@@ -54,7 +49,6 @@ export function SuiteSettings({
   const [optimizing, setOptimizing] = useState<'sending' | 'sent' | null>(null);
   const [agents, setAgents] = useState<AgentInfo[] | null>(null);
   const settings = suite.settings;
-  const bothRunners = suite.hasManifest && suite.steps.length > 0;
 
   useEffect(() => {
     const stop = listen((event) => {
@@ -128,56 +122,38 @@ export function SuiteSettings({
         />
       </Setting>
 
-      <Setting title="Runner" busy={saving === 'runner'}>
-        {bothRunners ? (
-          <OptionList
-            label="Runner"
-            value={settings.runner}
-            options={runners}
-            disabled={saving !== null}
-            onChange={(runner) => void save({ runner })}
-          />
-        ) : (
-          <div className="flex flex-col gap-3">
-            <p className="text-body text-fg-secondary">
-              {suite.hasManifest
-                ? 'Runs with a coordinator, because suite.yaml lists no steps.'
-                : 'Runs with a coordinator: one agent leads and runs each step through the app, because this suite has no suite.yaml.'}
+      {!suite.hasManifest && (
+        <Setting title="suite.yaml">
+          <div className="flex flex-col items-start gap-2">
+            <LoadingButton size="sm" loading={optimizing === 'sending'} disabled={optimizing === 'sent'} onClick={() => void optimize()}>
+              <ListTree strokeWidth={1.75} aria-hidden />
+              Write suite.yaml
+            </LoadingButton>
+            <p className="text-caption text-fg-tertiary" aria-live="polite">
+              {optimizing === 'sent'
+                ? 'The agent is writing suite.yaml in the chat. Its workflows appear once it loads.'
+                : 'This suite has no suite.yaml. Asks the agent to write one, so its inputs, workflows and gates are declared.'}
             </p>
-            {!suite.hasManifest && (
-              <div className="flex flex-col items-start gap-2">
-                <LoadingButton size="sm" loading={optimizing === 'sending'} disabled={optimizing === 'sent'} onClick={() => void optimize()}>
-                  <ListTree strokeWidth={1.75} aria-hidden />
-                  Optimize into steps
-                </LoadingButton>
-                <p className="text-caption text-fg-tertiary" aria-live="polite">
-                  {optimizing === 'sent'
-                    ? 'The agent is writing suite.yaml in the chat. Steps appear here once it loads.'
-                    : 'Asks the agent to write a suite.yaml, so runs go step by step with known costs.'}
-                </p>
-              </div>
-            )}
           </div>
-        )}
-      </Setting>
+        </Setting>
+      )}
 
-      <Setting title="Always ask" busy={saving === 'alwaysAsk'}>
+      <Setting title="Approve all future runs" busy={saving === 'autoApprove'}>
         <div className="flex items-start justify-between gap-4">
-          <label htmlFor="suite-always-ask" className="text-body text-fg-secondary">
-            Wait for your approval before a step spends money, publishes, sends or deletes.
+          <label htmlFor="suite-auto-approve" className="text-body text-fg-secondary">
+            Approve this suite’s gates as they come, without asking you. Off by default.
           </label>
           <Switch
-            id="suite-always-ask"
+            id="suite-auto-approve"
             className="mt-0.5"
-            checked={settings.alwaysAsk}
+            checked={settings.autoApprove}
             disabled={saving !== null}
-            onCheckedChange={(alwaysAsk) => void save({ alwaysAsk })}
+            onCheckedChange={(autoApprove) => void save({ autoApprove })}
           />
         </div>
-        {!settings.alwaysAsk && (
+        {settings.autoApprove && (
           <Notice icon={TriangleAlert} className="mt-2">
-            Steps that spend money, publish, send or delete run without asking you first, on every agent and in every mode.
-            Approval gates still wait.
+            Runs spend money, publish, send and delete without asking you first. History shows each as approved automatically.
           </Notice>
         )}
       </Setting>

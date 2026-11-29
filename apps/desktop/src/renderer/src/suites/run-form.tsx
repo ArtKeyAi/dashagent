@@ -148,24 +148,19 @@ export function RunForm({
     { enabled: scheduling === null },
   );
 
-  // The estimate covers the default workflow's steps (`runs.estimate` takes no workflow yet). A named workflow lists
-  // its declared prices from its steps' gates, without an agent-usage figure.
-  const free = workflow?.kind === 'free';
-  const steps = named ? workflow.steps : suite.steps;
-  const estimate =
-    free || (steps.length === 0 && !named)
-      ? { figure: null, basis: 'No estimate yet: the orchestrator picks the subagents as it goes.' }
-      : named
-        ? { figure: null, basis: 'No estimate yet for this workflow.' }
-        : estimates === null
-          ? { figure: null, basis: 'Estimating the cost' }
-          : describeRunEstimate(estimates);
-  const prices = named
-    ? steps.flatMap((step) => (step.gate?.cost ? [{ id: step.id, label: step.gate.label ?? step.title, price: formatPrice(step.gate.cost) }] : []))
-    : (estimates ?? []).flatMap((item) => {
-        const step = suite.steps.find((s) => s.id === item.stepId);
-        return item.price && step ? [{ id: item.stepId, label: step.gate?.label ?? step.title, price: formatPrice(item.price) }] : [];
-      });
+  // The estimate covers the default workflow (`runs.estimate` takes no workflow yet). The prices are the declared
+  // ones on the gates of the subagents the workflow may use.
+  const estimate = named
+    ? { figure: null, basis: 'No estimate yet for this workflow.' }
+    : estimates === null
+      ? { figure: null, basis: 'Estimating the cost' }
+      : estimates.length === 0
+        ? { figure: null, basis: 'No estimate yet: the orchestrator picks the subagents as it goes.' }
+        : describeRunEstimate(estimates);
+  const usable = workflow && workflow.agents.length > 0 ? workflow.agents : suite.agents.map((agent) => agent.name);
+  const prices = (suite.declares.agentPolicies ?? []).flatMap((policy) =>
+    policy.gate?.cost && usable.includes(policy.agent) ? [{ id: policy.agent, label: policy.gate.label ?? policy.agent, price: formatPrice(policy.gate.cost) }] : [],
+  );
 
   return (
     <section aria-label="New run" className="flex flex-col gap-3">
@@ -323,7 +318,7 @@ export function RunForm({
 
 /**
  * Which workflow Run starts: a select, because the list can be long, with each workflow's shape as its caption. Under
- * it, what the chosen one does, and a free workflow's subagents.
+ * it, what the chosen one does, and the subagents it may use.
  */
 function WorkflowPicker({
   workflows,
@@ -353,13 +348,13 @@ function WorkflowPicker({
           ))}
         </SelectContent>
       </Select>
-      {(workflow.description || workflow.kind === 'free') && (
+      {(workflow.description || workflow.agents.length > 0) && (
         <div className="flex min-w-0 flex-col gap-1.5">
           {workflow.description && <p className="line-clamp-3 text-caption text-fg-tertiary [overflow-wrap:anywhere]">{workflow.description}</p>}
-          {workflow.kind === 'free' && workflow.agents.length > 0 && (
+          {workflow.agents.length > 0 && (
             <div className="flex min-w-0 flex-col gap-1">
               <p className="text-caption text-fg-secondary tabular-nums">
-                The orchestrator decides who works, up to {formatCount(workflow.maxTurns ?? 20)} turns:
+                The orchestrator decides who works, up to {formatCount(workflow.maxTurns)} turns:
               </p>
               <Chips names={workflow.agents} />
             </div>
@@ -370,13 +365,9 @@ function WorkflowPicker({
   );
 }
 
-/** "3 steps", "1 step, a script", "Free, 5 subagents". */
+/** "Follows AGENTS.md", "5 subagents", "Every subagent". */
 function shape(workflow: WorkflowInfo): string {
-  if (workflow.kind === 'free') return `Free, ${formatCount(workflow.agents.length)} ${workflow.agents.length === 1 ? 'subagent' : 'subagents'}`;
-  const count = workflow.steps.length;
-  if (count === 0) return 'No steps yet';
-  const scripts = workflow.steps.filter((step) => step.script).length;
-  const base = `${formatCount(count)} ${count === 1 ? 'step' : 'steps'}`;
-  if (scripts === 0) return base;
-  return scripts === count ? `${base}, ${count === 1 ? 'a script' : 'all scripts'}` : `${base}, ${formatCount(scripts)} ${scripts === 1 ? 'script' : 'scripts'}`;
+  if (workflow.id === DEFAULT_WORKFLOW) return 'Follows AGENTS.md';
+  const count = workflow.agents.length;
+  return count === 0 ? 'Every subagent' : `${formatCount(count)} ${count === 1 ? 'subagent' : 'subagents'}`;
 }

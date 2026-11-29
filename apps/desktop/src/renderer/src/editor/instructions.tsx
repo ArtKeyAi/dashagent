@@ -15,7 +15,7 @@ const docs: Record<Doc, { path: string; label: string; about: string }> = {
   preferences: {
     path: 'preferences.md',
     label: 'Your preferences',
-    about: 'Plain sentences every step follows. The parameter values above them stay with Parameters and aren’t shown here.',
+    about: 'Plain sentences every agent follows. The parameter values above them stay with Parameters and aren’t shown here.',
   },
 };
 
@@ -129,7 +129,7 @@ function InstructionDoc({ doc }: { doc: Doc }) {
       >
         {doc === 'agents'
           ? 'It tells every agent what this suite is for, how it writes and where things go. Without it, each agent only has its own file.'
-          : 'Create dashboard writes them from your parameters. You can also write a few sentences yourself: every step follows them.'}
+          : 'Create dashboard writes them from your parameters. You can also write a few sentences yourself: every agent follows them.'}
       </EmptyState>
     );
   }

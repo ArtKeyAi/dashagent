@@ -59,7 +59,7 @@ export function InputsEditor({ fields, onChange, idPrefix }: { fields: InputFiel
                     <Field id={`${id}-title`} label="Title">
                       <Input id={`${id}-title`} value={field.title} onChange={(event) => update(index, { title: event.target.value })} />
                     </Field>
-                    <Field id={`${id}-id`} label="Id" hint="How steps and scripts read it." error={problem}>
+                    <Field id={`${id}-id`} label="Id" hint="How agents and actions read it." error={problem}>
                       <Input id={`${id}-id`} value={field.id} invalid={problem !== null} className="font-mono" onChange={(event) => update(index, { id: event.target.value.trim() })} />
                     </Field>
                     <Field id={`${id}-type`} label="Kind">

@@ -1,10 +1,11 @@
-import type { SuiteProblem } from '@dashagent/types';
-import { Plus } from 'lucide-react';
+import type { GateKind, GateSpec, SuiteProblem } from '@dashagent/types';
+import { Plus, ShieldCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
-import { Button, cn, Kbd, LoadingButton, Notice, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Badge, Button, cn, Kbd, LoadingButton, Notice, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { useHotkey } from '@/lib/use-hotkey';
+import { formatPrice } from '@/suites/describe';
 
 export const modKey = platform === 'darwin' ? '⌘' : 'Ctrl';
 
@@ -189,3 +190,25 @@ export function ProblemsNotice({ problems, error, className, onOpen }: { problem
 
 /** A destructive secondary button: the label and icon in the failed hue, never a red fill (DESIGN.md buttons). */
 export const destructive = 'text-status-failed enabled:hover:text-status-failed';
+
+const gateWords: Record<GateKind, string> = { approval: 'Asks first', money: 'Spends money', publish: 'Publishes', send: 'Sends', delete: 'Deletes' };
+
+/** A gate as a quiet badge: no hue, because nothing waits yet. Its label and price are in the tooltip. */
+export function GateBadge({ gate }: { gate: Pick<GateSpec, 'kind' | 'label' | 'cost'> }) {
+  const detail = [gate.label, gate.cost ? formatPrice(gate.cost) : null].filter(Boolean).join(' · ');
+  const badge = (
+    <Badge className="gap-1">
+      <ShieldCheck className="size-3" strokeWidth={1.75} aria-hidden />
+      {gateWords[gate.kind]}
+    </Badge>
+  );
+  if (!detail) return badge;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{badge}</TooltipTrigger>
+      <TooltipContent side="bottom" className="max-w-72 [overflow-wrap:anywhere]">
+        {detail}
+      </TooltipContent>
+    </Tooltip>
+  );
+}

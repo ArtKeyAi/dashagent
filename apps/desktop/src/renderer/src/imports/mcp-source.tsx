@@ -56,7 +56,7 @@ export function McpSource({
         </Button>
         <div className="min-w-0">
           <DialogTitle>Import an MCP server</DialogTitle>
-          <DialogDescription className="mt-1">It becomes a one-step suite whose agent can use the server.</DialogDescription>
+          <DialogDescription className="mt-1">It becomes a suite whose agent can use the server.</DialogDescription>
         </div>
       </div>
 

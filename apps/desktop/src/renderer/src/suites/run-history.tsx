@@ -9,7 +9,7 @@ import { StatusMark } from './status-mark';
 
 type Filter = 'all' | RunGroup;
 
-const filterLabels: Record<Filter, string> = { all: 'All', workflow: 'Workflows', task: 'Tasks', script: 'Scripts' };
+const filterLabels: Record<Filter, string> = { all: 'All', workflow: 'Workflows', task: 'Tasks', action: 'Actions' };
 
 /**
  * Every run of the suite, newest first. Picking one shows it in the Run tab. Each row names what the run did (its
@@ -37,7 +37,7 @@ export function RunHistory({
       </div>
     );
   }
-  const groups = (['workflow', 'task', 'script'] as const).filter((group) => runs.some((run) => runGroup(run) === group));
+  const groups = (['workflow', 'task', 'action'] as const).filter((group) => runs.some((run) => runGroup(run) === group));
   const active: Filter = filter !== 'all' && !groups.includes(filter) ? 'all' : filter;
   const listed = active === 'all' ? runs : runs.filter((run) => runGroup(run) === active);
   return (
@@ -81,7 +81,7 @@ export function RunHistory({
                   <span className="flex min-w-0 items-baseline gap-2">
                     <span className="shrink-0 text-body font-medium text-fg tabular-nums">Run {run.number}</span>
                     <span className="min-w-0 flex-1 truncate text-body text-fg-secondary" title={title?.text}>
-                      {title && (title.group === 'script' ? <span className="font-mono text-mono">{title.text}</span> : title.text)}
+                      {title && (title.group === 'action' ? <span className="font-mono text-mono">{title.text}</span> : title.text)}
                     </span>
                     <span className="shrink-0 text-caption whitespace-nowrap text-fg-tertiary tabular-nums">
                       {[isActive(run) ? null : formatDuration(elapsed), cost].filter(Boolean).join(' · ')}

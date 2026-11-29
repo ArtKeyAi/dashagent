@@ -179,9 +179,9 @@ export function describeEstimate(estimate: CostEstimate | null): string {
     case 'sameVersion':
       return `${amount}, from the last ${estimate.runs === 1 ? 'run' : `${formatCount(estimate.runs)} runs`}`;
     case 'olderVersion':
-      return `${amount}, from the last run. The step changed since`;
+      return `${amount}, from the last run. The agent changed since`;
     case 'similarSteps':
-      return `${amount}. First run, estimated from other steps`;
+      return `${amount}. First run, estimated from similar work`;
   }
 }
 
@@ -204,15 +204,15 @@ export function describeRunEstimate(estimates: StepEstimate[]): { figure: string
   if (!amount) return none;
   const bases = new Set(known.map((step) => step.estimate.basis));
   const runs = Math.min(...known.map((step) => step.estimate.runs));
-  const partial = known.length < estimates.length ? ` for ${formatCount(known.length)} of ${formatCount(estimates.length)} steps` : '';
+  const partial = known.length < estimates.length ? ` for ${formatCount(known.length)} of ${formatCount(estimates.length)} turns` : '';
   const basis =
     bases.size === 1 && bases.has('sameVersion')
       ? `From the last ${runs === 1 ? 'run' : `${formatCount(runs)} runs`}`
       : bases.size === 1 && bases.has('similarSteps')
-        ? 'First run, estimated from other steps'
+        ? 'First run, estimated from similar work'
         : bases.has('olderVersion')
-          ? 'From earlier runs. Some steps changed since'
-          : 'Partly estimated from other steps';
+          ? 'From earlier runs. Some agents changed since'
+          : 'Partly estimated from similar work';
   return { figure: `${amount}${partial}`, basis };
 }
 
@@ -228,7 +228,7 @@ export function splitPath(path: string): [string, string] {
   return [path.slice(0, cut), path.slice(cut)];
 }
 
-// ---- M5b: workflows, tasks, scripts and who started a run ----
+// ---- M5b: workflows, tasks, actions and who started a run ----
 
 /** The always-ask kinds (`packages/suite` safety): a dashboard can't decide them; only the user's click or words can. */
 export { ALWAYS_ASK_KINDS as ALWAYS_ASK, isAlwaysAskKind as isAlwaysAsk } from '@dashagent/types';
@@ -243,30 +243,36 @@ const starters: Record<StartedBy, string> = {
 /** "from the dashboard", for "Started 4 minutes ago from the dashboard". Null when the run doesn't say. */
 export const startedByLabel = (by: StartedBy | null | undefined): string | null => (by ? starters[by] : null);
 
-export type RunGroup = 'workflow' | 'task' | 'script';
-export const runGroup = (run: Pick<RunInfo, 'kind'>): RunGroup => (run.kind === 'task' ? 'task' : run.kind === 'script' ? 'script' : 'workflow');
+export type RunGroup = 'workflow' | 'task' | 'action';
+export const runGroup = (run: Pick<RunInfo, 'kind'>): RunGroup => (run.kind === 'task' ? 'task' : run.kind === 'action' ? 'action' : 'workflow');
 
 /**
- * What a run did, in a few words: a task's title, a script's command, or its workflow's title. Null for a run of a
+ * What a run did, in a few words: a task's title, an action's name, or its workflow's title. Null for a run of a
  * suite that has only its default workflow, where there's nothing to tell apart.
  */
 export function runTitle(run: RunInfo, workflows: WorkflowInfo[] | null | undefined): { group: RunGroup; text: string } | null {
   if (run.kind === 'task' && run.task) return { group: 'task', text: run.task.title };
-  if (run.kind === 'script' && run.script) return { group: 'script', text: [run.script.path, ...run.script.args].join(' ') };
+  if (run.kind === 'action' && run.action) return { group: 'action', text: run.action.name };
   if (!run.workflow || !workflows || workflows.length < 2) return null;
   return { group: 'workflow', text: workflows.find((w) => w.id === run.workflow)?.title ?? run.workflow };
 }
 
-export const groupLabels: Record<RunGroup, string> = { workflow: 'Workflow', task: 'Task', script: 'Script' };
+export const groupLabels: Record<RunGroup, string> = { workflow: 'Workflow', task: 'Task', action: 'Action' };
 
-/** "agent:publisher" to "publisher", "script:send" to "the send script". */
+/** "agent:publisher" to "publisher", "action:send" to "the send action", "mcp:gmail/send" to "gmail/send". */
 export function actionTarget(target: string): string {
   const [kind, ...rest] = target.split(':');
   const name = rest.join(':') || target;
-  return kind === 'script' ? `the ${name} script` : name;
+  return kind === 'action' ? `the ${name} action` : name;
 }
 
-const approvers = { host: 'approved in the app', chat: 'approved in the chat', dashboard: 'approved by the dashboard', preapproved: 'pre-approved by you' } as const;
+const approvers = {
+  host: 'approved in the app',
+  chat: 'approved in the chat',
+  dashboard: 'approved by the dashboard',
+  preapproved: 'pre-approved by you',
+  auto: 'approved automatically (your setting)',
+} as const;
 export const approvedByLabel = (by: GateDecider | null) => (by ? approvers[by] : 'ran without a click');
 
 /** A title for a task from its instruction: the first line, cut at a word under 80 characters. */

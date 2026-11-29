@@ -494,7 +494,7 @@ function authorLabel(by: RecordAuthor, run: RunInfo | undefined): string {
   if (by.kind === 'chat') return 'by the chat';
   if (run) return `by run ${run.number}${partOf(by, run)}`;
   if (by.runId) return 'by a run that’s no longer listed';
-  return by.kind === 'script' ? 'by a script' : by.kind === 'orchestrator' ? 'by a task' : 'by a step';
+  return by.kind === 'script' ? 'by a script' : by.kind === 'orchestrator' ? 'by a task' : 'by an agent';
 }
 
 /** Which part of the run wrote it: " (Send the pitch)", " (the orchestrator)". */

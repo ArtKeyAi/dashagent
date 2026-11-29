@@ -5,7 +5,7 @@ import { ContextEditor } from './context-editor';
 
 /**
  * The Context page (M6c): the app-wide context, what every agent should know about you and your work. Every suite's
- * steps, tasks and coordinators, both chats and the dashboard builder get it. A suite's own context, and each of its
+ * steps, tasks and orchestrators, both chats and the dashboard builder get it. A suite's own context, and each of its
  * steps', live in the suite's More → Context.
  */
 export function ContextPage() {

@@ -1,4 +1,4 @@
-import type { ImportReview, InputField, KeyInfo, KeyUse, ReviewFile, ReviewMcpNeed, ReviewOutsideFile, ReviewScript } from '@dashagent/types';
+import type { ActionInfo, ImportReview, InputField, KeyInfo, KeyUse, ReviewFile, ReviewMcpNeed, ReviewOutsideFile, ReviewScript } from '@dashagent/types';
 import { ArrowRight, Check, ChevronRight, FileText, Link2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Badge, cn, formatBytes, formatCount, StatusDot, Switch } from '@dashagent/ui';
@@ -159,10 +159,11 @@ function PathList({ paths }: { paths: string[] }) {
   );
 }
 
-export function StepsSection({ review }: { review: ImportReview }) {
-  if (review.runner === 'coordinator' || review.steps.length === 0) {
+/** The workflows (saved tasks), each with the subagents it may use. Without any, the agents an orchestrator would lead. */
+export function WorkflowsSection({ review }: { review: ImportReview }) {
+  if (review.workflows.length === 0) {
     return (
-      <Section id="steps" title="Runs with a coordinator" hint="One agent leads and runs these agents as it sees fit, through the app.">
+      <Section id="workflows" title="Agents" hint="An orchestrator leads these agents as it sees fit, through the app.">
         {review.agents.length > 0 && (
           <Rows label="Agents">
             {review.agents.map((agent) => (
@@ -177,38 +178,27 @@ export function StepsSection({ review }: { review: ImportReview }) {
     );
   }
   return (
-    <Section id="steps" title="Steps" count={review.steps.length} hint="In order. Each step runs as a fresh agent, on the model that fits its work.">
-      <ol aria-label="Steps" className="border-t border-border">
-        {review.steps.map((step, index) => (
-          <li key={step.id} className="grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)] border-b border-border py-3">
-            <span className="text-body text-fg-tertiary tabular-nums">{index + 1}</span>
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-baseline justify-between gap-4">
-                <span dir="auto" className="min-w-0 text-body font-medium text-fg [overflow-wrap:anywhere]">
-                  {step.title}
-                </span>
-              </div>
-              <p className="mt-0.5 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
-                <span className="font-mono">agents/{step.agent}.md</span>
-                {step.outputs.length > 0 && <> · writes {step.outputs.join(', ')}</>}
-                {step.locks.length > 0 && <> · waits for {step.locks.join(', ')}</>}
-              </p>
-              {step.gate && (
-                <p className="mt-1 text-caption text-fg-secondary [overflow-wrap:anywhere]">
-                  {step.gate.kind === 'approval' ? 'Waits for your approval' : `Waits for your approval: ${gateKindLabel(step.gate.kind).toLowerCase()}`}
-                  {step.gate.label?.trim() && (
-                    <>
-                      {' '}
-                      · “<bdi>{step.gate.label.trim()}</bdi>”
-                    </>
-                  )}
-                  {step.gate.kind !== 'approval' && <> · {step.gate.cost ? formatPrice(step.gate.cost) : 'no price declared'}</>}
-                </p>
-              )}
+    <Section
+      id="workflows"
+      title="Workflows"
+      count={review.workflows.length}
+      hint="Each runs with an orchestrator that hands work to the subagents it may use. The default one follows AGENTS.md."
+    >
+      <Rows label="Workflows">
+        {review.workflows.map((workflow) => (
+          <Row key={workflow.id}>
+            <div className="flex min-w-0 items-baseline justify-between gap-4">
+              <span dir="auto" className="min-w-0 text-body font-medium text-fg [overflow-wrap:anywhere]">
+                {workflow.title}
+              </span>
+              <span className="shrink-0 font-mono text-caption text-fg-tertiary">{workflow.id}</span>
             </div>
-          </li>
+            <p className="mt-0.5 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
+              {workflow.agents.length > 0 ? <span className="font-mono">{workflow.agents.join(', ')}</span> : 'Every subagent'}
+            </p>
+          </Row>
         ))}
-      </ol>
+      </Rows>
     </Section>
   );
 }
@@ -218,14 +208,14 @@ function scriptLine(script: ReviewScript): ReactNode {
     // Hooks run on Claude Code and Codex at run time; OpenCode and Antigravity don't run them (M4 runtime spike).
     return <Attention>Runs on {script.when ?? 'an agent event'} without asking, in every mode · Claude Code and Codex only</Attention>;
   }
-  if (script.kind === 'mcpCommand') return <Attention>Starts on this computer when a step uses the server</Attention>;
+  if (script.kind === 'mcpCommand') return <Attention>Starts on this computer when an agent uses the server</Attention>;
   if (script.kind === 'plugin') return <Attention>The agent loads and runs it without asking, in every mode</Attention>;
   if (script.kind === 'inlineShell') {
     return <p className="mt-1 text-caption text-fg-secondary">Runs when an agent uses the command or skill it’s in.</p>;
   }
-  if (script.kind === 'bin') return <p className="mt-1 text-caption text-fg-secondary">On every step’s PATH. A step’s agent can run it; in Manual it asks first.</p>;
-  if (script.kind === 'shellStep') return <p className="mt-1 text-caption text-fg-secondary">A shell command the workflow runs as a step.</p>;
-  return <p className="mt-1 text-caption text-fg-secondary">A step’s agent can run it; in Manual it asks first.</p>;
+  if (script.kind === 'bin') return <p className="mt-1 text-caption text-fg-secondary">On every agent’s PATH. An agent can run it; in Manual it asks first.</p>;
+  if (script.kind === 'shellStep') return <p className="mt-1 text-caption text-fg-secondary">A shell command the source workflow runs.</p>;
+  return <p className="mt-1 text-caption text-fg-secondary">An agent can run it; in Manual it asks first.</p>;
 }
 
 export function ScriptsSection({ scripts }: { scripts: ReviewScript[] }) {
@@ -275,7 +265,7 @@ export function KeysSection({ keys, updateOf }: { keys: ImportReview['keys']; up
   }, []);
 
   return (
-    <Section id="keys" title="Keys" count={keys.length} hint="Each step gets these as environment variables, from your keychain. Values are never written to the suite.">
+    <Section id="keys" title="Keys" count={keys.length} hint="Each agent gets these as environment variables, from your keychain. Values are never written to the suite.">
       <Rows label="Keys">
         {keys.map((key) => (
           <Row key={key.name}>
@@ -337,25 +327,24 @@ export function DomainsSection({ domains }: { domains: ImportReview['domains'] }
   );
 }
 
-export function PaidSection({ review }: { review: ImportReview }) {
-  const stepTitle = (id: string | null) => review.steps.find((s) => s.id === id)?.title ?? id;
+export function ActionsSection({ actions }: { actions: ActionInfo[] }) {
   return (
-    <Section
-      id="paid"
-      title="Paid actions"
-      count={review.paidActions.length}
-      hint="Actions that spend money, publish, send or delete. Each waits for your approval, in every mode, unless you turn that off."
-    >
-      <Rows label="Paid actions">
-        {review.paidActions.map((action, index) => (
-          <Row key={`${action.label}-${index}`}>
+    <Section id="actions" title="Actions" count={actions.length} hint="Declared work that runs without a model. A gated one waits for your approval before it runs.">
+      <Rows label="Actions">
+        {actions.map((action) => (
+          <Row key={action.name}>
             <div className="flex min-w-0 items-baseline justify-between gap-4">
-              <span className="min-w-0 text-body text-fg [overflow-wrap:anywhere]">{action.label}</span>
-              <span className="shrink-0 text-body text-fg tabular-nums">{action.cost ? formatPrice(action.cost) : <span className="text-fg-tertiary">No price declared</span>}</span>
+              <Mono>{action.name}</Mono>
+              {action.gate?.cost && <span className="shrink-0 text-body text-fg tabular-nums">{formatPrice(action.gate.cost)}</span>}
             </div>
             <p className="mt-0.5 text-caption text-fg-secondary [overflow-wrap:anywhere]">
-              {gateKindLabel(action.kind)}
-              {action.step && <> · in “{stepTitle(action.step)}”</>}
+              {action.gate ? gateKindLabel(action.gate.kind) : 'Runs without asking'}
+              {action.gate?.label?.trim() && (
+                <>
+                  {' '}
+                  · “<bdi>{action.gate.label.trim()}</bdi>”
+                </>
+              )}
             </p>
           </Row>
         ))}
@@ -381,7 +370,7 @@ export function McpSection({
 }) {
   const covered = new Set(needs.filter((need) => need.metBy === 'bundled').map((need) => need.name));
   return (
-    <Section id="mcp" title="Its own MCP servers" count={servers.length} hint="Servers in the suite’s own .mcp.json. A server that runs on this computer starts when a step uses it.">
+    <Section id="mcp" title="Its own MCP servers" count={servers.length} hint="Servers in the suite’s own .mcp.json. A server that runs on this computer starts when an agent uses it.">
       <Rows label="Its own MCP servers">
         {servers.map((server) => (
           <Row key={server.name}>
@@ -446,7 +435,7 @@ export function RequirementsSection({ requirements }: { requirements: ImportRevi
 
 export function SkillsSection({ skills }: { skills: ImportReview['skills'] }) {
   return (
-    <Section id="skills" title="Skills" count={skills.length} hint="Listed in every step’s prompt, so any agent can read them.">
+    <Section id="skills" title="Skills" count={skills.length} hint="Listed in every agent’s prompt, so any agent can read them.">
       <Rows label="Skills">
         {skills.map((skill) => (
           <Row key={skill.path}>
@@ -499,7 +488,7 @@ function FieldRows({ label, fields }: { label: string; fields: InputField[] }) {
 
 export function SetupSection({ review }: { review: ImportReview }) {
   return (
-    <Section id="setup" title="Setup" count={review.setup.length} hint="Asked once, after you add it. Every step sees the answers.">
+    <Section id="setup" title="Setup" count={review.setup.length} hint="Asked once, after you add it. Every agent sees the answers.">
       <FieldRows label="Setup fields" fields={review.setup} />
     </Section>
   );
@@ -586,7 +575,7 @@ export function LeftOutSection({ review, switchedOff = [] }: { review: ImportRev
             <p className="text-body text-fg">
               A secret replaced by a reference <span className="text-caption text-fg-tertiary tabular-nums">{formatCount(review.secretsRemoved.length)}</span>
             </p>
-            <p className="mt-0.5 text-caption text-fg-secondary">The file is in the suite; the value isn’t. Steps get the key from your keychain instead.</p>
+            <p className="mt-0.5 text-caption text-fg-secondary">The file is in the suite; the value isn’t. Agents get the key from your keychain instead.</p>
             <SecretList secrets={review.secretsRemoved} />
           </Row>
         )}
@@ -664,7 +653,7 @@ export function OutsideSection({
       id="outside"
       title="From outside the folder"
       count={files.length}
-      hint={`The steps use these, and they sit above the folder you picked. Each is copied in at the path shown, and the instructions are changed to use it: ${formatBytes(bytes)} in all.`}
+      hint={`The agents use these, and they sit above the folder you picked. Each is copied in at the path shown, and the instructions are changed to use it: ${formatBytes(bytes)} in all.`}
     >
       <Rows label="From outside the folder">
         {shown.map((file) => {
@@ -696,7 +685,7 @@ export function OutsideSection({
                 file.kind === 'package' && <p className="mt-1 text-caption text-fg-secondary">Comes with the script beside it, so its imports resolve.</p>
               )}
               {file.note && <Attention>{file.note}</Attention>}
-              {!on && <p className="appear mt-1 text-caption text-fg-secondary">Left out. If a step needs it, Connect offers Include from source.</p>}
+              {!on && <p className="appear mt-1 text-caption text-fg-secondary">Left out. If an agent needs it, Connect offers Include from source.</p>}
             </Row>
           );
         })}
@@ -733,7 +722,7 @@ export function McpNeedsSection({
       id="mcp-needs"
       title="MCP servers it uses"
       count={needs.length}
-      hint="Found in its steps. Once it’s added, Connect links, signs in to or adds each one before the first run. No values are shown here."
+      hint="Found in its agents. Once it’s added, Connect links, signs in to or adds each one before the first run. No values are shown here."
     >
       <Rows label="MCP servers it uses">
         {shown.map((need) => (
@@ -787,7 +776,7 @@ function MetBy({
       <div className="mt-2 flex min-w-0 items-start justify-between gap-4">
         {leftOut ? (
           <p className="min-w-0 text-caption text-fg-secondary [overflow-wrap:anywhere]">
-            Left out. {need.required ? 'You’ll connect another server for it in Connect before it can run.' : 'Its steps go without these tools.'}
+            Left out. {need.required ? 'You’ll connect another server for it in Connect before it can run.' : 'Its agents go without these tools.'}
           </p>
         ) : (
           <p className="flex min-w-0 items-start gap-1.5 text-caption text-fg-secondary [overflow-wrap:anywhere]">

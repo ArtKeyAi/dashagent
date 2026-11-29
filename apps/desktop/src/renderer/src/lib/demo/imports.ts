@@ -1,6 +1,8 @@
 import type {
+  ActionInfo,
   AppApi,
   AppEvent,
+  GateSpec,
   ImportInfo,
   ImportReview,
   ImportSource,
@@ -19,8 +21,8 @@ import type {
   ReviewMcpNeed,
   ReviewOutsideFile,
   ReviewScript,
-  StepInfo,
   Tier,
+  WorkflowInfo,
 } from '@dashagent/types';
 import type { DemoContext, Handler } from './backend';
 
@@ -35,10 +37,10 @@ import type { DemoContext, Handler } from './backend';
  * - "fail", "private" or "missing" anywhere: fails while reading;
  * - "marketplace": a marketplace of three plugins (one unsupported) to choose from;
  * - the picked folder (`sample-suite`): already a suite, imported without an agent;
- * - a `.md` file: a single skill; a `.zip` or `.plugin`: a Cowork plugin; an MCP server: a one-step suite;
+ * - a `.md` file: a single skill; a `.zip` or `.plugin`: a Cowork plugin; an MCP server: a suite with one agent;
  * - a folder with "blog" or "studio" in its path: the blog review (import gaps): outside files, MCP needs, every
  *   reason a file was left out; accepting it hands the suite to the Connect demo (`lib/demo/onboarding.ts`);
- * - anything else: the rich plugin review (4 steps, 2 hooks, a stdio MCP server, a paid voice step).
+ * - anything else: the rich plugin review (4 agents, 2 hooks, a stdio MCP server, a paid voice-over action).
  * Update from source: Weekly newsletter merges with a clash; Social posts is up to date.
  */
 
@@ -100,7 +102,7 @@ export function importsDemo(
   const overlays = new Map<string, Overlay>(seedOverlays(fixture, now));
   const jobs: Job[] = [];
   /** The suite an update reads, as it was when the update started. */
-  const updating = new Map<string, Pick<SuiteDetail, 'name' | 'steps'>>();
+  const updating = new Map<string, Pick<SuiteDetail, 'name' | 'agents'>>();
   let counter = 0;
 
   // The suites demo sends `suites.changed` with its own names; imported suites keep theirs.
@@ -143,7 +145,8 @@ export function importsDemo(
     const setup = setupOf(overlay, await storedKeys());
     return {
       ...patchSummary(detail),
-      declares: structuredClone(overlay.declares),
+      // The subagents' gates stay the suite's own unless the import declared some.
+      declares: { ...structuredClone(overlay.declares), agentPolicies: overlay.declares.agentPolicies ?? detail.declares.agentPolicies },
       source: overlay.source ? { ...overlay.source } : null,
       needsSetup: !setup.complete,
     };
@@ -277,7 +280,7 @@ export function importsDemo(
       case 'update': {
         const base = updating.get(job.info.id);
         const overlay = job.info.updateOf ? overlays.get(job.info.updateOf) : undefined;
-        return updateReview(base?.name ?? 'Weekly newsletter', base?.steps ?? [], overlay?.declares ?? blankDeclares(), worstCase);
+        return updateReview(base?.name ?? 'Weekly newsletter', (base?.agents ?? []).map((a) => a.name), overlay?.declares ?? blankDeclares(), worstCase);
       }
       default:
         return worstCase ? worstReview() : videoReview();
@@ -296,14 +299,14 @@ export function importsDemo(
       review: worst ? worstReview() : videoReview(),
       usage: { inputTokens: 48_210, outputTokens: 6_904, costUsd: 0.2143, durationMs: 2 * minute },
     });
-    // Import gaps: a blog workflow whose steps use files and MCP servers from outside its folder.
+    // Import gaps: a blog workflow whose agents use files and MCP servers from outside its folder.
     newJob({ type: 'folder', path: worst ? 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Projects\\studio\\blog' : 'C:\\Users\\you\\Projects\\studio\\blog' }, 'blog', {
       status: 'ready',
       kind: 'agentProject',
       agentId: 'codex',
       startedAt: now - 3 * minute,
       endedAt: now - 1 * minute,
-      progress: ['Copied 241 files into a safe copy. Left out 9, ignored by .gitignore.', 'Found 6 files and 2 skills the steps use from outside the folder.'],
+      progress: ['Copied 241 files into a safe copy. Left out 9, ignored by .gitignore.', 'Found 6 files and 2 skills the agents use from outside the folder.'],
       review: worst ? worstBlogReview() : blogReview(),
       usage: { inputTokens: 61_480, outputTokens: 8_112, costUsd: 0, durationMs: 2 * minute },
     });
@@ -366,9 +369,9 @@ export function importsDemo(
         : { type: 'folder', path: overlay.source.label };
       // Seeded suites have upstream changes; one imported in this session is still up to date.
       const upToDate = overlay.source.importedAt > now || (worst && suiteId === 'wrst0004');
-      const { name, steps } = patchSummary(await callBase('suites.get', { suiteId }));
+      const { name, agents } = patchSummary(await callBase('suites.get', { suiteId }));
       const job = newJob(source, upToDate ? 'upToDate' : 'update', { updateOf: suiteId, label: overlay.source.label });
-      updating.set(job.info.id, { name, steps });
+      updating.set(job.info.id, { name, agents });
       void drive(job, agentId ?? null, tier ?? 'standard');
       return structuredClone(job.info);
     },
@@ -557,7 +560,7 @@ function fetchLine(source: ImportSource): string {
 function readLine(scenario: Scenario, worst: boolean): string {
   switch (scenario) {
     case 'suite':
-      return 'Found suite.yaml: a Dashagent suite with 3 steps.';
+      return 'Found suite.yaml: a Dashagent suite with 3 agents.';
     case 'skill':
       return 'Found SKILL.md: a single skill.';
     case 'mcp':
@@ -580,32 +583,32 @@ function agentLines(scenario: Scenario, worst: boolean): string[] {
   if (worst) {
     return [
       'Reading plugin.json, README.md and 12 agent files.',
-      'Ordering the steps: data pull → reconciliation → 四半期レポートの下書き → legal review → translation (العربية) → board pack → distribution to 18,000 recipients.',
+      'Planning the workflow: data pull → reconciliation → 四半期レポートの下書き → legal review → translation (العربية) → board pack → distribution to 18,000 recipients.',
       'Estimating prices from the vendors’ published rates. The translation vendor bills per 1,000 characters in JPY.',
       'Checking which keys the 5 MCP servers need: none are declared in the README, so none are listed.',
       'Submitting the draft.',
-      'The draft had 3 problems: step “distribute” lists an output outside the folder (C:\\Shared\\Board\\), the gate “wire-transfer” has no price, and agents/legal.md is over 200 KB. Fixing them.',
+      'The draft had 3 problems: agent “distribute” writes an output outside the folder (C:\\Shared\\Board\\), the gate “wire-transfer” has no price, and agents/legal.md is over 200 KB. Fixing them.',
       'Submitting again.',
       'The draft is valid.',
     ];
   }
   switch (scenario) {
     case 'skill':
-      return ['Reading SKILL.md.', 'Making it a one-step suite that uses the skill.', 'Submitting the draft.', 'The draft is valid.'];
+      return ['Reading SKILL.md.', 'Making it a suite with one agent that uses the skill.', 'Submitting the draft.', 'The draft is valid.'];
     case 'mcp':
-      return ['Listing the server’s tools from its README.', 'Making it a one-step suite with the server.', 'Submitting the draft.', 'The draft is valid.'];
+      return ['Listing the server’s tools from its README.', 'Making it a suite with one agent that uses the server.', 'Submitting the draft.', 'The draft is valid.'];
     case 'update':
-      return ['Reading what changed since the last import: 4 files.', 'Updating the draft step and adding the subject-lines skill.', 'Submitting the draft.', 'The draft is valid.'];
+      return ['Reading what changed since the last import: 4 files.', 'Updating the draft agent and adding the subject-lines skill.', 'Submitting the draft.', 'The draft is valid.'];
     case 'cowork':
-      return ['Reading 2 skills and the plugin’s commands.', 'Making a two-step suite: draft, then check the tone.', 'Submitting the draft.', 'The draft is valid.'];
+      return ['Reading 2 skills and the plugin’s commands.', 'Making a suite with two agents: draft, then check the tone.', 'Submitting the draft.', 'The draft is valid.'];
     default:
       return [
         'Reading plugin.json, README.md and 4 agent files.',
-        'Ordering the steps: script, voice-over, screen captures, render.',
-        'Pricing the voice step from OpenAI’s text-to-speech rates in README.md.',
+        'Planning the workflow: script, voice-over, screen captures, render.',
+        'Pricing the voice-over action from OpenAI’s text-to-speech rates in README.md.',
         'Checking which keys the MCP servers need.',
         'Submitting the draft.',
-        'The draft had 1 problem: step “render” writes to renders/, which no step declares. Fixing it.',
+        'The draft had 1 problem: agent “renderer” writes to renders/, which nothing declares. Fixing it.',
         'Submitting again.',
         'The draft is valid.',
       ];
@@ -681,7 +684,6 @@ function blankDeclares(): SuiteDeclares {
     keys: [],
     domains: [],
     requirements: { tools: [], gpu: 'none', notes: null },
-    paidActions: [],
     setup: [],
     skills: [],
     mcpServers: [],
@@ -800,7 +802,7 @@ function seedOverlays(fixture: DemoContext['fixture'], now: number): Array<[stri
               {
                 name: 'NORTHWIND_INDUSTRIES_HOLDINGS_ENTERPRISE_ANALYTICS_WAREHOUSE_READ',
                 title: 'Northwind warehouse (read-only replica in the Frankfurt region, rotated quarterly)',
-                description: `${'Used by the data pull and the reconciliation steps to read the ledger. '.repeat(3)}`,
+                description: `${'Used by the data pull and the reconciliation agents to read the ledger. '.repeat(3)}`,
                 required: true,
               },
               { name: 'openai-api-key.v2', title: 'OpenAI', description: 'Declared with a name the keychain can’t use as is.', required: true },
@@ -878,7 +880,7 @@ function declaresOf(review: ImportReview, leaveOut: string[] = []): SuiteDeclare
     keys: review.keys.map(({ name, title, description, required }) => ({ name, title, description, required })),
     domains: review.domains.map(({ host, why }) => ({ host, why })),
     requirements: review.requirements,
-    paidActions: review.paidActions,
+    actions: review.actions.map(({ name, title, gate, quick }) => ({ name, title, gate, keys: [], quick })),
     setup: review.setup,
     skills: review.skills,
     mcpServers: review.mcpServers.filter((server) => !leaveOut.includes(server.name)).map((server) =>
@@ -895,8 +897,12 @@ function declaresOf(review: ImportReview, leaveOut: string[] = []): SuiteDeclare
 
 // ---- Reviews ----
 
-function step(id: string, title: string, extra: Partial<StepInfo> = {}): StepInfo {
-  return { id, agent: id, title, tier: 'standard', gate: null, outputs: [], locks: [], ...extra };
+function workflow(id: string, title: string, extra: Partial<WorkflowInfo> = {}): WorkflowInfo {
+  return { id, title, description: null, inputs: [], instructions: id === 'default' ? null : '', agents: [], maxTurns: 20, tier: null, model: null, ...extra };
+}
+
+function action(name: string, title: string, gate: GateSpec | null, extra: Partial<ActionInfo> = {}): ActionInfo {
+  return { name, title, description: null, kind: 'script', inputs: [], quick: false, gate, ...extra };
 }
 
 function script(path: string, kind: ReviewScript['kind'], runs: string, extra: Partial<ReviewScript> = {}): ReviewScript {
@@ -916,8 +922,9 @@ function agentFiles(agents: string[]): Array<[string, ReviewFile['kind'], number
   ]);
 }
 
+/** A review; without workflows of its own it gets the default one (the SOP) over every agent. */
 function blankReview(name: string, extra: Partial<ImportReview> = {}): ImportReview {
-  return {
+  const review: ImportReview = {
     hasDashboard: false,
     name,
     description: null,
@@ -925,9 +932,8 @@ function blankReview(name: string, extra: Partial<ImportReview> = {}): ImportRev
     author: null,
     license: null,
     kind: 'agentProject',
-    runner: 'steps',
     minTier: null,
-    steps: [],
+    workflows: [],
     agents: [],
     inputs: [],
     setup: [],
@@ -935,7 +941,7 @@ function blankReview(name: string, extra: Partial<ImportReview> = {}): ImportRev
     scripts: [],
     keys: [],
     domains: [],
-    paidActions: [],
+    actions: [],
     mcpServers: [],
     requirements: { tools: [], gpu: 'none', notes: null },
     files: [],
@@ -945,6 +951,10 @@ function blankReview(name: string, extra: Partial<ImportReview> = {}): ImportRev
     merge: null,
     ...extra,
   };
+  if (!extra.workflows) {
+    review.workflows = [workflow('default', review.name, { description: review.description, inputs: review.inputs, agents: review.agents.map((a) => a.name) })];
+  }
+  return review;
 }
 
 function videoReview(): ImportReview {
@@ -956,21 +966,6 @@ function videoReview(): ImportReview {
     license: 'MIT',
     kind: 'claudePlugin',
     minTier: 'standard',
-    steps: [
-      step('script', 'Write the script', { agent: 'script-writer', tier: 'strong', outputs: ['out/script.md'] }),
-      step('voice', 'Record the voice-over', {
-        tier: 'fast',
-        gate: { kind: 'money', label: 'Generate the voice-over', cost: { amount: 0.3, currency: 'USD', per: 'per minute' } },
-        outputs: ['out/voice.mp3'],
-      }),
-      step('captures', 'Capture the screens', { agent: 'screen-capture', locks: ['chrome'], outputs: ['out/captures/'] }),
-      step('render', 'Render the video', {
-        agent: 'renderer',
-        locks: ['gpu'],
-        gate: { kind: 'publish', label: 'Upload the video to YouTube', cost: null },
-        outputs: ['out/video.mp4'],
-      }),
-    ],
     agents: agents.map((name) => ({ name, description: null })),
     inputs: [
       field('topic', 'text', 'Topic', { required: true, description: 'What the video explains.' }),
@@ -1016,9 +1011,9 @@ function videoReview(): ImportReview {
       { host: 'api.elevenlabs.io', why: null, foundIn: ['scripts/voice-fallback.py'] },
       { host: 'www.googleapis.com', why: 'Uploading to YouTube', foundIn: ['agents/renderer.md'] },
     ],
-    paidActions: [
-      { label: 'Generate the voice-over', kind: 'money', cost: { amount: 0.3, currency: 'USD', per: 'per minute' }, step: 'voice' },
-      { label: 'Upload the video to YouTube', kind: 'publish', cost: null, step: 'render' },
+    actions: [
+      action('voice-over', 'Generate the voice-over', { kind: 'money', label: 'Generate the voice-over', cost: { amount: 0.3, currency: 'USD', per: 'per minute' } }),
+      action('upload', 'Upload the video to YouTube', { kind: 'publish', label: 'Upload the video to YouTube', cost: null }),
     ],
     mcpServers: [
       { name: 'playwright', type: 'stdio', target: 'npx -y @playwright/mcp@0.0.41 --headless --isolated', keys: [] },
@@ -1050,7 +1045,7 @@ function videoReview(): ImportReview {
     ],
     secretsRemoved: [{ path: 'scripts/voice-fallback.py', name: 'ELEVENLABS_API_KEY' }],
     notes: [
-      'The voice step’s price comes from OpenAI’s published text-to-speech rate in README.md. Check it against your own plan.',
+      'The voice-over action’s price comes from OpenAI’s published text-to-speech rate in README.md. Check it against your own plan.',
       'The SessionStart hook checks that ffmpeg is installed. The plugin’s README doesn’t mention it.',
     ],
   });
@@ -1063,7 +1058,6 @@ function brandVoiceReview(): ImportReview {
     author: 'Anthropic',
     license: 'Apache-2.0',
     kind: 'claudePlugin',
-    steps: [step('draft', 'Draft the copy', { tier: 'standard', outputs: ['out/draft.md'] }), step('check', 'Check the tone', { tier: 'fast', outputs: ['out/notes.md'] })],
     agents: [
       { name: 'draft', description: 'Drafts copy.' },
       { name: 'check', description: 'Checks the tone.' },
@@ -1088,24 +1082,15 @@ function brandVoiceReview(): ImportReview {
 
 function sampleSuiteReview(): ImportReview {
   return blankReview('Sample suite', {
-    description: 'Three text-file steps with a gate before the last one.',
+    description: 'Three subagents that write text files, with a gate before the note is published.',
     kind: 'suite',
-    steps: [
-      step('ideas', 'Find ideas', { tier: 'fast', outputs: ['out/ideas.md'] }),
-      step('draft', 'Write the draft', { tier: 'fast', outputs: ['out/draft.md'] }),
-      step('publish', 'Publish the note', {
-        tier: 'fast',
-        gate: { kind: 'publish', label: 'Publish the note', cost: { amount: 0.1, currency: 'USD', per: null } },
-        outputs: ['out/published.md'],
-      }),
-    ],
     agents: [
       { name: 'ideas', description: 'Find ideas' },
       { name: 'draft', description: 'Write the draft' },
       { name: 'publish', description: 'Publish the note' },
     ],
     inputs: [field('topic', 'text', 'Topic', { required: true, default: 'Tea' })],
-    paidActions: [{ label: 'Publish the note', kind: 'publish', cost: { amount: 0.1, currency: 'USD', per: null }, step: 'publish' }],
+    actions: [action('publish', 'Publish the note', { kind: 'publish', label: 'Publish the note', cost: { amount: 0.1, currency: 'USD', per: null } })],
     files: files([
       ['suite.yaml', 'copied', 640],
       ['agents/ideas.md', 'copied', 410],
@@ -1120,7 +1105,7 @@ function skillReview(worst: boolean): ImportReview {
   return blankReview(worst ? '四半期レポート作成スキル' : 'Meeting notes', {
     description: worst ? '会議の議事録から四半期レポートの下書きを作成します。' : 'Turns a meeting transcript into notes with decisions and owners.',
     kind: 'skill',
-    steps: [step('notes', worst ? 'スキルを使う' : 'Write the notes', { outputs: ['out/notes.md'] })],
+    agents: [{ name: 'notes', description: worst ? 'スキルを使う' : 'Writes the notes.' }],
     inputs: [field('transcript', 'longText', 'Transcript', { required: true })],
     skills: [{ name: 'meeting-notes', description: 'Writes notes with decisions and owners.', path: 'skills/meeting-notes/SKILL.md' }],
     files: files([
@@ -1136,9 +1121,9 @@ function skillReview(worst: boolean): ImportReview {
 function mcpReview(source: ImportSource, worst: boolean): ImportReview {
   const name = source.type === 'mcpRegistry' ? source.name.split('/').at(-1) ?? source.name : 'pasted-server';
   return blankReview(`MCP server: ${name}`, {
-    description: 'A one-step suite that gives its agent this MCP server.',
+    description: 'A suite with one agent that uses this MCP server.',
     kind: 'mcpServer',
-    steps: [step('use', `Use ${name}`, { outputs: ['out/result.md'] })],
+    agents: [{ name: 'use', description: `Uses ${name}.` }],
     inputs: [field('task', 'longText', 'What to do', { required: true })],
     scripts: [script('.mcp.json', 'mcpCommand', worst ? `npx -y @northwind/${name}-mcp@latest ${'--flag '.repeat(40)}` : `npx -y @modelcontextprotocol/server-${name}`)],
     keys: [
@@ -1155,7 +1140,7 @@ function mcpReview(source: ImportSource, worst: boolean): ImportReview {
   });
 }
 
-function updateReview(name: string, steps: StepInfo[], declares: SuiteDeclares, worst: boolean): ImportReview {
+function updateReview(name: string, agents: string[], declares: SuiteDeclares, worst: boolean): ImportReview {
   if (worst) {
     const review = worstReview();
     review.merge = {
@@ -1168,7 +1153,6 @@ function updateReview(name: string, steps: StepInfo[], declares: SuiteDeclares, 
     };
     return review;
   }
-  const agents = steps.map((s) => s.agent);
   const first = agents[0] ?? 'draft';
   const last = agents.at(-1) ?? 'publish';
   return blankReview(name, {
@@ -1177,15 +1161,12 @@ function updateReview(name: string, steps: StepInfo[], declares: SuiteDeclares, 
     author: declares.author,
     license: declares.license,
     kind: 'claudePlugin',
-    steps,
     agents: agents.map((agent) => ({ name: agent, description: null })),
     setup: declares.setup,
     skills: [{ name: 'subject-lines', description: 'Writes three subject lines to choose from.', path: 'skills/subject-lines/SKILL.md' }],
     keys: declares.keys.map((key) => ({ ...key, foundIn: [`agents/${first}.md`], declared: true, stored: true })),
     domains: declares.domains.map((domain) => ({ ...domain, foundIn: [`agents/${first}.md`] })),
-    paidActions: steps.flatMap((s) =>
-      s.gate && s.gate.kind !== 'approval' ? [{ label: s.gate.label ?? s.title, kind: s.gate.kind, cost: s.gate.cost, step: s.id }] : [],
-    ),
+    actions: (declares.actions ?? []).map((declared) => action(declared.name, declared.title, declared.gate, { quick: declared.quick })),
     files: files([
       ['suite.yaml', 'suite', 1210],
       ['AGENTS.md', 'suite', 860],
@@ -1223,21 +1204,20 @@ function worstReview(): ImportReview {
     'J',
   ];
   const kinds = ['money', 'publish', 'send', 'delete', 'approval'] as const;
-  const steps = titles.map((title, i) =>
-    step(`s${String(i + 1).padStart(2, '0')}-${'x'.repeat(i % 3 ? 2 : 30)}`, title, {
-      agent: `agent-${i}-${'with-a-very-long-agent-file-name'.repeat(i === 0 ? 2 : 0)}`,
-      tier: (['strong', 'standard', 'fast'] as const)[i % 3],
-      gate:
-        i % 2 === 0
-          ? {
-              kind: kinds[i % 5]!,
-              label: i === 0 ? null : `${title} — ${'needs the CFO’s sign-off before anything leaves the building. '.repeat(i === 2 ? 3 : 1)}`,
-              cost: i % 4 === 0 ? { amount: i === 0 ? 125000 : 0.0004, currency: i === 0 ? 'JPY' : 'EUR', per: i === 0 ? 'per run' : 'per 1,000 characters' } : null,
-            }
-          : null,
-      locks: i === 1 ? ['gpu', 'chrome', 'the-shared-board-drive'] : [],
-    }),
-  );
+  const steps = titles.map((title, i) => ({
+    id: `s${String(i + 1).padStart(2, '0')}-${'x'.repeat(i % 3 ? 2 : 30)}`,
+    title,
+    agent: `agent-${i}-${'with-a-very-long-agent-file-name'.repeat(i === 0 ? 2 : 0)}`,
+    gate:
+      i % 2 === 0
+        ? {
+            kind: kinds[i % 5]!,
+            label: i === 0 ? null : `${title} — ${'needs the CFO’s sign-off before anything leaves the building. '.repeat(i === 2 ? 3 : 1)}`,
+            cost: i % 4 === 0 ? { amount: i === 0 ? 125000 : 0.0004, currency: i === 0 ? 'JPY' : 'EUR', per: i === 0 ? 'per run' : 'per 1,000 characters' } : null,
+          }
+        : null,
+  }));
+  const agents = steps.map((s) => ({ name: s.agent, description: s.title }));
   const scripts: ReviewScript[] = Array.from({ length: 14 }, (_, i) => {
     if (i < 7) {
       return script('hooks/hooks.json', 'hook', i === 0 ? hugeCommand : `node \${CLAUDE_PLUGIN_ROOT}/hooks/${events[i]}.mjs`, {
@@ -1265,9 +1245,18 @@ function worstReview(): ImportReview {
     license: 'LicenseRef-Northwind-Proprietary-Internal-Use-Only-No-Redistribution-Without-Written-Consent',
     kind: 'codexPlugin',
     minTier: 'strong',
-    steps,
-    agents: steps.map((s) => ({ name: s.agent, description: s.title })),
+    agents,
     inputs: [field('quarter', 'choice', 'Quarter', { required: true, options: ['Q1', 'Q2', 'Q3', 'Q4'] })],
+    workflows: [
+      workflow('default', 'Wiśniewska-Kowalczyk quarterly investor update', { inputs: [field('quarter', 'choice', 'Quarter', { required: true, options: ['Q1', 'Q2', 'Q3', 'Q4'] })], agents: agents.map((a) => a.name) }),
+      workflow('board-pack-in-four-languages-with-legal', `Build the board pack in German, Polish, Japanese and Arabic, with legal review and the CFO’s sign-off before anything is sent`, {
+        instructions: 'Build the board pack.\n',
+        agents: agents.slice(4, 9).map((a) => a.name),
+        maxTurns: 100,
+        tier: 'strong',
+      }),
+      workflow('j', 'J', { instructions: 'J\n' }),
+    ],
     setup: [
       field('company', 'text', 'Company name as it should appear on the cover of every report, including the legal suffix', { required: true }),
       field('intro', 'longText', 'المقدمة'),
@@ -1286,7 +1275,7 @@ function worstReview(): ImportReview {
       why: i % 3 === 0 ? null : i === 1 ? 'Rechnungen abrufen' : 'Sends the report.',
       foundIn: i === 0 ? Array.from({ length: 9 }, (_, j) => `agents/agent-${j}.md`) : ['README.md'],
     })),
-    paidActions: steps.flatMap((s) => (s.gate && s.gate.kind !== 'approval' ? [{ label: s.gate.label ?? s.title, kind: s.gate.kind, cost: s.gate.cost, step: s.id }] : [])),
+    actions: steps.flatMap((s) => (s.gate && s.gate.kind !== 'approval' ? [action(s.id, s.gate.label ?? s.title, s.gate)] : [])),
     mcpServers: [
       { name: 'warehouse', type: 'stdio', target: hugeCommand, keys: [] },
       { name: 'j', type: 'stdio', target: 'uvx j-mcp', keys: [] },
@@ -1345,9 +1334,9 @@ function outside(from: string, to: string, kind: ReviewOutsideFile['kind'], byte
   return { from, to, kind, bytes, referencedIn, note };
 }
 
-/** The MCP needs a review declares, as the suite's `requirements.mcp`. */
+/** The MCP needs a review declares, as the suite's `requirements.mcp`: no overrides of the servers' own tool hints. */
 function needsOf(needs: ReviewMcpNeed[]) {
-  return needs.map(({ name, title, why, tools, required }) => ({ name, title, why, tools, required }));
+  return needs.map(({ name, title, why, required }) => ({ name, title, why, tools: {}, required }));
 }
 
 /**
@@ -1358,14 +1347,14 @@ function needsOf(needs: ReviewMcpNeed[]) {
 function blogReview(): ImportReview {
   const agents = ['research', 'outline', 'draft', 'check', 'publish'];
   const needs: ReviewMcpNeed[] = [
-    need('dataforseo', 'DataForSEO', 'SERP and keyword data for the research step', ['api_request'], { metBy: 'shared', sharedServerId: 'srv_dataforseo' }),
+    need('dataforseo', 'DataForSEO', 'SERP and keyword data for the research agent', ['api_request'], { metBy: 'shared', sharedServerId: 'srv_dataforseo' }),
     need('tinyfish', 'TinyFish', 'Resolves and checks every URL before a post cites it', ['search', 'fetch_content'], { metBy: 'shared', sharedServerId: 'srv_tinyfish', declared: false }),
     need('exa', 'Exa', 'Search when TinyFish can’t fetch a page', ['web_search_exa', 'web_fetch_exa'], {
       metBy: 'source',
       declared: false,
       sourceEntry: { file: '../.mcp.json', type: 'http', target: 'https://mcp.exa.ai/mcp', slots: ['EXA_API_KEY'] },
     }),
-    need('bhived', 'bhived', 'Looks up lessons before the hard steps', ['bhived_query'], { required: false }),
+    need('bhived', 'bhived', 'Looks up lessons before the hard parts', ['bhived_query'], { required: false }),
     need('serpapi', 'SerpAPI', 'Backup rankings when DataForSEO is over its limit', ['search'], {
       required: false,
       sourceEntry: { file: '../.mcp.json', type: 'http', target: 'https://mcp.serpapi.example.com/mcp?api_key=…', slots: [] },
@@ -1375,13 +1364,6 @@ function blogReview(): ImportReview {
   return blankReview('Blog studio', {
     description: 'Researches a keyword, outlines and drafts a post in the house style, checks every claim and link, then publishes it.',
     kind: 'agentProject',
-    steps: [
-      step('research', 'Research the keyword', { gate: { kind: 'money', label: 'Pull keyword data from DataForSEO', cost: { amount: 0.6, currency: 'USD', per: 'per run' } }, outputs: ['posts/{slug}/01-research.md'] }),
-      step('outline', 'Outline the post', { outputs: ['posts/{slug}/02-outline.md'] }),
-      step('draft', 'Write the draft', { outputs: ['posts/{slug}/03-draft.md'] }),
-      step('check', 'Check claims and links', { outputs: ['posts/{slug}/04-check.md'] }),
-      step('publish', 'Publish the post', { gate: { kind: 'publish', label: 'Publish the post to the blog', cost: null }, outputs: ['posts/{slug}/published.md'] }),
-    ],
     agents: agents.map((name) => ({ name, description: null })),
     inputs: [field('keyword', 'text', 'Keyword', { required: true, description: 'What the post should rank for.' })],
     setup: [
@@ -1398,7 +1380,7 @@ function blogReview(): ImportReview {
       script('.mcp.json', 'mcpCommand', 'node mcp/blog-server.mjs'),
     ],
     keys: [
-      { name: 'PUBLISH_TOKEN', title: 'Blog publishing token', description: 'The CMS token the publish step uses.', required: true, foundIn: ['publishing-api.md'], declared: true, stored: false },
+      { name: 'PUBLISH_TOKEN', title: 'Blog publishing token', description: 'The CMS token the publish agent uses.', required: true, foundIn: ['publishing-api.md'], declared: true, stored: false },
       {
         name: 'DATAFORSEO_LOGIN',
         title: 'DataForSEO login',
@@ -1410,9 +1392,13 @@ function blogReview(): ImportReview {
       },
     ],
     domains: [{ host: 'api.dataforseo.com', why: 'Keyword data', foundIn: ['helpers/ai-fanout.mjs'] }],
-    paidActions: [
-      { label: 'Pull keyword data from DataForSEO', kind: 'money', cost: { amount: 0.6, currency: 'USD', per: 'per run' }, step: 'research' },
-      { label: 'Publish the post to the blog', kind: 'publish', cost: null, step: 'publish' },
+    actions: [
+      action('keyword-data', 'Pull keyword data from DataForSEO', { kind: 'money', label: 'Pull keyword data from DataForSEO', cost: { amount: 0.6, currency: 'USD', per: 'per run' } }, {
+        kind: 'mcp',
+        server: 'dataforseo',
+        tool: 'api_request',
+      }),
+      action('publish', 'Publish the post to the blog', { kind: 'publish', label: 'Publish the post to the blog', cost: null }, { kind: 'mcp', server: 'blog', tool: 'create_post' }),
     ],
     mcpServers: [{ name: 'blog', type: 'stdio', target: 'node mcp/blog-server.mjs', keys: ['PUBLISH_TOKEN'] }],
     requirements: {
@@ -1441,7 +1427,7 @@ function blogReview(): ImportReview {
     ]),
     outside: [
       outside('../helpers/ai-fanout.mjs', 'helpers/ai-fanout.mjs', 'file', 18_420, ['prompts/01-research.md', 'agents/research.md'],
-        'Builds paths from its own folder (import.meta.url and ..). Steps pass it full post paths, so it works from the suite folder; check it if a step can’t find a post.'),
+        'Builds paths from its own folder (import.meta.url and ..). Agents pass it full post paths, so it works from the suite folder; check it if an agent can’t find a post.'),
       outside('../helpers/blog-check.mjs', 'helpers/blog-check.mjs', 'file', 7_904, ['agents/check.md']),
       outside('../helpers/lib/words.mjs', 'helpers/lib/words.mjs', 'file', 2_116, ['helpers/ai-fanout.mjs']),
       outside('../helpers/package.json', 'helpers/package.json', 'package', 412, []),
@@ -1473,7 +1459,7 @@ function worstBlogReview(): ImportReview {
     need(
       i === 0 ? 'northwind-enterprise-analytics-warehouse-read-replica-eu-central' : i === 1 ? 'j' : `server-${String(i).padStart(2, '0')}`,
       i === 0 ? longTitle : i === 1 ? 'J' : i === 2 ? '四半期レポート' : i === 3 ? 'خادم التقارير' : i % 4 === 0 ? null : `Server ${i}`,
-      i === 0 ? `${'Reads the ledger for every reconciliation step, '.repeat(4)}and nothing else.` : i % 3 === 0 ? null : 'Used by two steps.',
+      i === 0 ? `${'Reads the ledger for every reconciliation, '.repeat(4)}and nothing else.` : i % 3 === 0 ? null : 'Used by two agents.',
       i === 0 ? Array.from({ length: 14 }, (_, t) => `query_reporting_warehouse_tool_${t}`) : i % 2 ? ['search'] : [],
       {
         required: i % 5 !== 4,
@@ -1527,6 +1513,7 @@ function fileText(review: ImportReview, file: ReviewFile, worst: boolean): { pat
     return { path: file.path, text: `${'# '.padEnd(400, '=')}\n${Array.from({ length: 2000 }, (_, i) => `line ${i}: ${'lorem ipsum '.repeat(i % 20)}`).join('\n')}`, truncated: true };
   }
   if (file.path === 'suite.yaml') {
+    const named = review.workflows.filter((w) => w.id !== 'default');
     const lines = [
       `name: ${review.name}`,
       review.description ? `description: ${review.description}` : null,
@@ -1537,14 +1524,18 @@ function fileText(review: ImportReview, file: ReviewFile, worst: boolean): { pat
       ...review.keys.map((k) => `  ${k.name}: { title: ${k.title}, required: ${k.required} }`),
       review.domains.length ? 'domains:' : null,
       ...review.domains.map((d) => `  - { host: ${d.host}${d.why ? `, why: ${d.why}` : ''} }`),
-      'steps:',
-      ...review.steps.flatMap((s) => [
-        `  - id: ${s.id}`,
-        `    agent: ${s.agent}`,
-        `    tier: ${s.tier}`,
-        ...(s.gate ? [`    gate: { kind: ${s.gate.kind}${s.gate.label ? `, label: ${s.gate.label}` : ''}${s.gate.cost ? `, cost: { amount: ${s.gate.cost.amount}, currency: ${s.gate.cost.currency} }` : ''} }`] : []),
-        ...(s.outputs.length ? [`    outputs: [${s.outputs.join(', ')}]`] : []),
+      named.length ? 'workflows:' : null,
+      ...named.flatMap((w) => [
+        `  ${w.id}:`,
+        `    title: ${w.title}`,
+        ...(w.agents.length ? [`    agents: [${w.agents.join(', ')}]`] : []),
+        `    maxTurns: ${w.maxTurns}`,
       ]),
+      review.actions.length ? 'actions:' : null,
+      ...review.actions.map(
+        (a) =>
+          `  ${a.name}: { title: ${a.title}${a.gate ? `, gate: { kind: ${a.gate.kind}${a.gate.cost ? `, cost: { amount: ${a.gate.cost.amount}, currency: ${a.gate.cost.currency} }` : ''} }` : ''} }`,
+      ),
     ];
     return { path: file.path, text: lines.filter((line) => line !== null).join('\n'), truncated: false };
   }
@@ -1559,7 +1550,7 @@ function fileText(review: ImportReview, file: ReviewFile, worst: boolean): { pat
     const name = file.path.split('/').at(-1)!.replace(/\.md$/, '');
     return {
       path: file.path,
-      text: `---\nname: ${name}\ndescription: ${review.description ?? name}\n---\n\nYou are the ${name} step of ${review.name}.\n\nRead the inputs under "Inputs" and the setup under "Setup". Write only the outputs your step declares.\n`,
+      text: `---\nname: ${name}\ndescription: ${review.description ?? name}\n---\n\nYou are the ${name} subagent of ${review.name}.\n\nRead the inputs under "Inputs" and the setup under "Setup". Write only what the orchestrator asks of you.\n`,
       truncated: false,
     };
   }

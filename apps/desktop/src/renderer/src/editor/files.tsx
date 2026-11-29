@@ -437,7 +437,7 @@ function RenameFile({ state, path, taken, onClose, onRenamed }: { state: Dialogs
     <Dialog open={state !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent instant={state?.instant} className="p-6">
         <DialogTitle>Rename {path.slice(path.lastIndexOf('/') + 1)}</DialogTitle>
-        <DialogDescription className="mt-1">A new folder in the path is made for it. Steps and scripts that name the old path aren’t changed.</DialogDescription>
+        <DialogDescription className="mt-1">A new folder in the path is made for it. Instructions and scripts that name the old path aren’t changed.</DialogDescription>
         <form
           className="mt-5 flex flex-col gap-4"
           onSubmit={async (event) => {

@@ -13,7 +13,7 @@ import { useAttention } from './use-attention';
 /** Each kind's icon, and a label when the title doesn't already say what it is. */
 const kinds: Record<AttentionKind, { label: string | null; icon: LucideIcon | null }> = {
   gate: { label: 'Approval', icon: Stamp },
-  request: { label: 'A step asks', icon: MessageCircleQuestion },
+  request: { label: 'An agent asks', icon: MessageCircleQuestion },
   safety: { label: null, icon: ShieldAlert },
   proposal: { label: 'Schedule proposal', icon: CalendarClock },
   // A fire that couldn't start failed: the red dot, not an icon.

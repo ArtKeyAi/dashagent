@@ -142,7 +142,7 @@ function RunView({
   const cost = usageParts(run.usage)[1];
   const pendingGates = run.status === 'waiting' ? run.gates.filter((gate) => gate.state === 'pending') : [];
   const titleOf = (stepId: string) => run.steps.find((step) => step.id === stepId)?.title ?? stepId;
-  // Decided gates no listed step holds still show: a subagent's or a script's (rejected ones too), or a coordinator's approval.
+  // Decided gates no listed step holds still show: a subagent's or an action's (rejected ones too), or the orchestrator's approval.
   const orphanGates = run.gates.filter((gate) => gate.state !== 'pending' && !run.steps.some((step) => step.id === gate.stepId));
 
   return (
@@ -168,7 +168,7 @@ function RunView({
               title={title.text.length > 60 ? title.text : undefined}
             >
               <span className="text-fg-tertiary">{groupLabels[title.group]} · </span>
-              <span className={title.group === 'script' ? 'font-mono' : undefined}>{title.text}</span>
+              <span className={title.group === 'action' ? 'font-mono' : undefined}>{title.text}</span>
             </p>
           )}
           {!chat && (
@@ -281,7 +281,7 @@ function RunView({
       <TaskFacts run={run} compact={chat} />
 
       {run.steps.length > 0 ? (
-        <ol aria-label="Steps" className={cn('flex flex-col', chat ? 'mt-3 gap-1' : 'mt-4 gap-0.5')}>
+        <ol aria-label="Turns" className={cn('flex flex-col', chat ? 'mt-3 gap-1' : 'mt-4 gap-0.5')}>
           {run.steps.map((step) => (
             <StepRow key={step.id} step={step} run={run} compact={chat} activity={activity[step.id]} now={now} />
           ))}
@@ -291,10 +291,10 @@ function RunView({
           {active ? (
             <>
               <Spinner />
-              {run.kind === 'task' || run.turns ? 'The orchestrator is reading the task' : run.runner === 'coordinator' ? 'The coordinator is planning the first step' : 'Starting'}
+              {run.kind === 'task' || run.turns ? 'The orchestrator is reading the task' : 'Starting'}
             </>
           ) : (
-            'No steps ran.'
+            'Nothing ran.'
           )}
         </p>
       )}

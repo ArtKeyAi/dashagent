@@ -214,7 +214,7 @@ export function SuiteView({
                   Context
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="bottom">What this suite's steps should know: notes, files and web pages</TooltipContent>
+              <TooltipContent side="bottom">What this suite's agents should know: notes, files and web pages</TooltipContent>
             </Tooltip>
           )}
         </div>
@@ -245,7 +245,7 @@ export function SuiteView({
         className="max-w-[560px] gap-1 px-5 pt-5"
       >
         <DialogTitle>Context</DialogTitle>
-        <DialogDescription className="text-caption">Notes, files and web pages this suite's steps get with their instructions.</DialogDescription>
+        <DialogDescription className="text-caption">Notes, files and web pages this suite's agents get with their instructions.</DialogDescription>
         <div className="-mx-5 mt-2 max-h-[min(640px,calc(100vh-180px))] overflow-y-auto px-5 pb-5">
           <SuiteContextSheet suite={suite} />
         </div>

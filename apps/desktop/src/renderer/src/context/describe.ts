@@ -32,9 +32,9 @@ export function itemDelivery(scope: ContextScope, info: ContextInfo, item: Conte
   return over || !item.text ? 'path' : null;
 }
 
-/** "Each step gets 12 KB of 64 KB" (a step's own editor: "This step gets…"). */
+/** "Each agent gets 12 KB of 64 KB" (an agent's own editor: "This agent gets…"). */
 export function budgetText(scope: ContextScope, sent: ContextInfo['sent']): string {
-  const who = scope.kind === 'step' ? 'This step gets' : 'Each step gets';
+  const who = scope.kind === 'step' ? 'This agent gets' : 'Each agent gets';
   return `${who} ${formatBytes(Math.min(sent.bytes, sent.budget))} of ${formatBytes(sent.budget)}`;
 }
 
@@ -42,9 +42,9 @@ export function budgetText(scope: ContextScope, sent: ContextInfo['sent']): stri
 export function overText(scope: ContextScope, over: string[]): string {
   const names = listNames(over);
   if (scope.kind === 'app') {
-    return `Over the budget: ${names} ${over.length === 1 ? 'isn’t' : 'aren’t'} sent to the agents. App-wide text has to fit; a suite’s or a step’s files are read by their path instead.`;
+    return `Over the budget: ${names} ${over.length === 1 ? 'isn’t' : 'aren’t'} sent to the agents. App-wide text has to fit; a suite’s or an agent’s files are read by their path instead.`;
   }
-  return `Over the budget: ${names}. A suite’s or a step’s file is read by its path instead; an app-wide one isn’t sent.`;
+  return `Over the budget: ${names}. A suite’s or an agent’s file is read by its path instead; an app-wide one isn’t sent.`;
 }
 
 /** A step's row badge: "Notes", "2 items", "Notes, 2 items". Null when it has no context. */
@@ -60,8 +60,8 @@ export function notesPlaceholder(scope: ContextScope): string {
   if (scope.kind === 'app') {
     return 'Your product, audience and voice. For example: We sell handmade ceramics to cafés in the UK. Plain, friendly English; no jargon.';
   }
-  if (scope.kind === 'suite') return 'What every step of this suite should know. For example: Posts go out on Tuesdays and link to the docs, not the home page.';
-  return 'What only this step should know. For example: Keep titles under 60 characters.';
+  if (scope.kind === 'suite') return 'What every agent of this suite should know. For example: Posts go out on Tuesdays and link to the docs, not the home page.';
+  return 'What only this agent should know. For example: Keep titles under 60 characters.';
 }
 
 /** Client-side check before a fetch: the contract takes an http(s) URL of at most 2,048 characters. */

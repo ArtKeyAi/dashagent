@@ -1,5 +1,5 @@
-import type { EditOp, SuiteProblem, WorkflowInfo } from '@dashagent/types';
-import { Check, FileCode2, Plus, Trash2, Workflow as WorkflowIcon } from 'lucide-react';
+import { DEFAULT_WORKFLOW, type EditOp, type SuiteProblem, type WorkflowInfo } from '@dashagent/types';
+import { Check, FileCode2, Trash2, Workflow as WorkflowIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertDialog,
@@ -7,7 +7,6 @@ import {
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
-  Badge,
   Button,
   cn,
   Dialog,
@@ -31,40 +30,33 @@ import { useHotkey } from '@/lib/use-hotkey';
 import { Code } from './code';
 import { useDirty, useEditor } from './context';
 import { InputsEditor, inputProblem } from './inputs-editor';
-import { draftSteps, stepOps, WORKFLOW_ID, workflowChanges, workflowFields, workflowId, type DraftStep, type WorkflowFields } from './ops';
+import { WORKFLOW_ID, workflowChanges, workflowFields, workflowId, type WorkflowFields } from './ops';
 import { destructive, Detail, Group, ListHeader, ListRow, ProblemsNotice, SaveBar, TwoPane } from './parts';
-import { useEditorModels } from './models';
-import { AddStep, StepList } from './steps';
 import { roleInfo, roleModelText } from '@/agents/models';
 import { useAgentList, useModels } from '@/agents/use-models';
 
 interface Draft {
   id: string;
-  kind: WorkflowInfo['kind'];
   fields: WorkflowFields;
-  steps: DraftStep[];
 }
 
-const draftOf = (workflow: WorkflowInfo): Draft => ({ id: workflow.id, kind: workflow.kind, fields: workflowFields(workflow), steps: draftSteps(workflow.steps) });
+const draftOf = (workflow: WorkflowInfo): Draft => ({ id: workflow.id, fields: workflowFields(workflow) });
 
 /** What the draft would send: none when it matches what's saved. */
 function opsOf(original: WorkflowInfo | null, draft: Draft): EditOp[] {
-  const ops: EditOp[] = [];
-  const changes = workflowChanges(draft.kind, original ? workflowFields(original) : null, draft.fields);
-  if (changes) ops.push({ op: 'workflow.set', id: draft.id, workflow: changes });
-  if (draft.kind === 'steps') ops.push(...stepOps(draft.id, original?.steps.length ?? 0, draft.steps));
-  return ops;
+  const changes = workflowChanges(draft.id, original ? workflowFields(original) : null, draft.fields);
+  return changes ? [{ op: 'workflow.set', id: draft.id, workflow: changes }] : [];
 }
 
 const shapeOf = (workflow: WorkflowInfo) => {
-  if (workflow.kind === 'free') return workflow.agents.length > 0 ? `Free, ${formatCount(workflow.agents.length)} subagents` : 'Free, every subagent';
-  const off = workflow.steps.filter((s) => s.enabled === false).length;
-  return `${formatCount(workflow.steps.length)} ${workflow.steps.length === 1 ? 'step' : 'steps'}${off > 0 ? `, ${off} off` : ''}`;
+  if (workflow.id === DEFAULT_WORKFLOW) return 'Follows AGENTS.md';
+  return workflow.agents.length > 0 ? `${formatCount(workflow.agents.length)} ${workflow.agents.length === 1 ? 'subagent' : 'subagents'}` : 'Every subagent';
 };
 
 /**
- * Workflows: the list on the left (N adds one), the picked workflow's steps and fields on the right. A new workflow
- * stays a draft until its first save, because a steps workflow needs a step and a free one needs instructions.
+ * Workflows: the list on the left (N adds one), the picked workflow's fields on the right. A workflow is a saved task:
+ * instructions for the orchestrator and the subagents it may use. The default one is the suite's SOP (AGENTS.md). A
+ * new workflow stays a draft until its first save, because it needs instructions.
  */
 export function WorkflowsSection() {
   const { suite, focus, confirmLeave } = useEditor();
@@ -125,7 +117,7 @@ export function WorkflowsSection() {
             </Button>
           }
         >
-          A workflow is a saved recipe: steps in a fixed order, or instructions for an orchestrator with the subagents it may use.
+          A workflow is a saved task: instructions for the orchestrator and the subagents it may use.
         </EmptyState>
         <NewWorkflow state={naming} taken={[]} onClose={() => setNaming(null)} onCreate={(draft) => { setCreated(draft); setSelected(draft.id); setNaming(null); }} />
       </>
@@ -156,8 +148,7 @@ export function WorkflowsSection() {
 }
 
 function WorkflowEditor({ original, initial, onDiscardNew }: { original: WorkflowInfo | null; initial: Draft | null; onDiscardNew?: () => void }) {
-  const { suite, save, saving, go } = useEditor();
-  const models = useEditorModels(suite);
+  const { save, saving, go } = useEditor();
   const fresh = useMemo(() => (original ? draftOf(original) : initial!), [original, initial]);
   const [draft, setDraft] = useState<Draft>(fresh);
   const [base, setBase] = useState(fresh);
@@ -166,7 +157,6 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
     setBase(fresh);
     setDraft(fresh);
   }
-  const [adding, setAdding] = useState(false);
   const [problems, setProblems] = useState<SuiteProblem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
@@ -174,16 +164,14 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
   const isNew = original === null;
   const dirty = isNew || ops.length > 0;
   useDirty('workflow', dirty);
-  const isDefault = draft.id === 'default';
-  const free = draft.kind === 'free';
+  const isDefault = draft.id === DEFAULT_WORKFLOW;
   const fields = draft.fields;
   const setFields = (change: Partial<WorkflowFields>) => setDraft((current) => ({ ...current, fields: { ...current.fields, ...change } }));
 
   const titleProblem = !fields.title.trim() ? (isDefault ? 'The suite needs a name.' : 'Give the workflow a title.') : null;
-  const instructionsProblem = free && !isDefault && !fields.instructions.trim() ? 'Say what the orchestrator should do.' : null;
-  const stepsProblem = !free && !isDefault && draft.steps.length === 0 ? 'Add at least one step, or delete the workflow.' : null;
+  const instructionsProblem = !isDefault && !fields.instructions.trim() ? 'Say what the orchestrator should do.' : null;
   const inputsBroken = fields.inputs.some((field) => inputProblem(field, fields.inputs) !== null);
-  const blocked = titleProblem ?? instructionsProblem ?? stepsProblem ?? (inputsBroken ? 'Fix the inputs marked below.' : null);
+  const blocked = titleProblem ?? instructionsProblem ?? (inputsBroken ? 'Fix the inputs marked below.' : null);
 
   const submit = async () => {
     setTried(true);
@@ -211,7 +199,6 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
               {fields.title || 'Untitled workflow'}
             </h2>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-fg-tertiary">
-              <Badge>{free ? 'Free' : 'Steps'}</Badge>
               <span className="font-mono">{draft.id}</span>
               {isDefault && <span>The suite’s own workflow: its title is the suite’s name.</span>}
               {isNew && <span>Not saved yet</span>}
@@ -227,52 +214,12 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
           </Notice>
         )}
 
-        {!free && (
-          <Group
-            title="Steps"
-            className="mt-6"
-            aside={
-              draft.steps.length > 0 && (
-                <span className="text-caption text-fg-tertiary tabular-nums">
-                  {formatCount(draft.steps.length)} {draft.steps.length === 1 ? 'step' : 'steps'}
-                </span>
-              )
-            }
-          >
-            {models.error && (
-              <Notice tone="failed" className="mb-3">
-                Couldn’t change the model: {models.error}
-              </Notice>
-            )}
-            {draft.steps.length > 0 ? (
-              <StepList steps={draft.steps} workflow={draft.id} models={models} onChange={(steps) => setDraft((current) => ({ ...current, steps }))} />
-            ) : (
-              !adding && <p className="text-body text-fg-secondary">No steps yet. A run does them in order, top to bottom.</p>
-            )}
-            {adding ? (
-              <AddStep
-                suite={suite}
-                onCancel={() => setAdding(false)}
-                onAdd={(step) => {
-                  setDraft((current) => ({ ...current, steps: [...current.steps, step] }));
-                  setAdding(false);
-                }}
-              />
-            ) : (
-              <Button className="mt-3" onClick={() => setAdding(true)}>
-                <Plus strokeWidth={1.75} aria-hidden />
-                Add step
-              </Button>
-            )}
-          </Group>
-        )}
-
-        {free && isDefault && (
+        {isDefault && (
           <Notice icon={FileCode2} className="mt-6" action={<Button size="sm" onClick={() => go({ section: 'instructions' })}>Open Instructions</Button>}>
-            This suite runs with an orchestrator over its agents, so it has no steps to edit here. What it does is in AGENTS.md; its agents are under Agents.
+            This is the suite’s SOP: its instructions are AGENTS.md, and its subagents are under Agents.
           </Notice>
         )}
-        {free && !isDefault && <FreeFields draft={draft} setFields={setFields} tried={tried} instructionsProblem={instructionsProblem} />}
+        {!isDefault && <TaskFields draft={draft} setFields={setFields} tried={tried} instructionsProblem={instructionsProblem} />}
 
         <Group title="Details">
           <div className="flex flex-col gap-4">
@@ -294,7 +241,7 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
   );
 }
 
-function FreeFields({
+function TaskFields({
   draft,
   setFields,
   tried,
@@ -386,7 +333,7 @@ function FreeFields({
 
 /**
  * The orchestrator does general work, so it runs on this suite's pick for general (or all) work, else yours in
- * Settings → Models, else Automatic. There's no pick per free workflow (M6b's targets are steps and subagents).
+ * Settings → Models, else Automatic. There's no pick per workflow (M6b's targets are subagents).
  */
 function OrchestratorModel() {
   const { suite } = useEditor();
@@ -409,7 +356,7 @@ function DeleteWorkflow({ workflow }: { workflow: WorkflowInfo }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (workflow.id === 'default') {
+  if (workflow.id === DEFAULT_WORKFLOW) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>
@@ -421,7 +368,7 @@ function DeleteWorkflow({ workflow }: { workflow: WorkflowInfo }) {
           </span>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end" className="max-w-64">
-          The default workflow is the suite’s own steps. Remove its steps instead.
+          The default workflow is the suite’s SOP (AGENTS.md), so it can’t be deleted.
         </TooltipContent>
       </Tooltip>
     );
@@ -470,12 +417,11 @@ function DeleteWorkflow({ workflow }: { workflow: WorkflowInfo }) {
   );
 }
 
-/** Names a new workflow and picks its kind. It opens as a draft; nothing is written until Save. */
+/** Names a new workflow. It opens as a draft; nothing is written until Save. */
 function NewWorkflow({ state, taken, onClose, onCreate }: { state: { instant: boolean } | null; taken: string[]; onClose: () => void; onCreate: (draft: Draft) => void }) {
   const [title, setTitle] = useState('');
   const [id, setId] = useState('');
   const [idEdited, setIdEdited] = useState(false);
-  const [kind, setKind] = useState<WorkflowInfo['kind']>('steps');
   const [tried, setTried] = useState(false);
   const shownId = idEdited ? id : workflowId(title || 'workflow', taken);
   const idProblem = !WORKFLOW_ID.test(shownId) ? 'Lowercase letters, digits and -, starting with a letter.' : taken.includes(shownId) ? 'Another workflow has this id.' : null;
@@ -486,9 +432,7 @@ function NewWorkflow({ state, taken, onClose, onCreate }: { state: { instant: bo
     if (idProblem || titleProblem) return;
     onCreate({
       id: shownId,
-      kind,
-      fields: { title: title.trim(), description: '', inputs: [], instructions: '', agents: null, maxTurns: kind === 'free' ? 20 : null, tier: null },
-      steps: [],
+      fields: { title: title.trim(), description: '', inputs: [], instructions: '', agents: null, maxTurns: 20, tier: null },
     });
     setTitle('');
     setId('');
@@ -500,7 +444,7 @@ function NewWorkflow({ state, taken, onClose, onCreate }: { state: { instant: bo
     <Dialog open={state !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent instant={state?.instant} className="p-6">
         <DialogTitle>New workflow</DialogTitle>
-        <DialogDescription className="mt-1">It opens as a draft. Add its steps or instructions, then save.</DialogDescription>
+        <DialogDescription className="mt-1">It opens as a draft. Write its instructions, then save.</DialogDescription>
         <form
           className="mt-5 flex flex-col gap-4"
           onSubmit={(event) => {
@@ -521,18 +465,6 @@ function NewWorkflow({ state, taken, onClose, onCreate }: { state: { instant: bo
                 setIdEdited(true);
                 setId(event.target.value.trim());
               }}
-            />
-          </Field>
-          <Field id="new-workflow-kind" label="Kind">
-            <Segmented
-              aria-label="Kind"
-              className="self-start"
-              value={kind}
-              onValueChange={setKind}
-              options={[
-                { value: 'steps', label: 'Steps in order' },
-                { value: 'free', label: 'Free: an orchestrator' },
-              ]}
             />
           </Field>
           <div className="mt-2 flex justify-end gap-2">

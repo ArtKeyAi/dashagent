@@ -100,7 +100,7 @@ export function FindPanel({
           <span className="min-w-0">
             {/* In full, however long: it's what the user approves. */}
             <span className="block font-mono text-fg [overflow-wrap:anywhere] select-text">{describeTransport(proposal.transport)}</span>
-            {proposal.runsLocally && <span className="block text-fg-tertiary">A command on this computer, run only when a step uses it</span>}
+            {proposal.runsLocally && <span className="block text-fg-tertiary">A command on this computer, run only when an agent uses it</span>}
           </span>
         </dd>
         {proposal.signIn && (
@@ -264,7 +264,7 @@ function KeyFields({
   return (
     <form onSubmit={submit} className={cn('mt-4 flex flex-col gap-3 border-t border-border pt-3', !instant && 'appear')}>
       <p className="text-caption text-fg-secondary">
-        {mode === 'keys' ? 'Added. Now its key: it goes straight to your keychain, and agents get it only while a step runs.' : 'With a key, it’s added without the sign-in. The key goes straight to your keychain.'}
+        {mode === 'keys' ? 'Added. Now its key: it goes straight to your keychain, and agents get it only while a run is going.' : 'With a key, it’s added without the sign-in. The key goes straight to your keychain.'}
       </p>
       {slots.map((slot, index) => (
         <div key={slot.name} className="flex min-w-0 flex-col gap-1">

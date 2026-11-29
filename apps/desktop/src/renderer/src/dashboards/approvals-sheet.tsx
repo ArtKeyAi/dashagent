@@ -105,7 +105,7 @@ export function ApprovalsSheet({
       {empty ? (
         <EmptyState icon={Stamp} title={openRequests > 0 ? 'No gates wait for you' : 'Nothing waits for you'} className="px-2">
           {openRequests > 0
-            ? `${openRequests === 1 ? 'One step asks' : `${openRequests} steps ask`} a question or before running something; answer on the dashboard.`
+            ? `${openRequests === 1 ? 'One agent asks' : `${openRequests} agents ask`} a question or before running something; answer on the dashboard.`
             : 'Gates that need your click show here, from every run of this suite. The dashboard’s approve buttons open this sheet.'}
         </EmptyState>
       ) : (

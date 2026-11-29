@@ -1,12 +1,10 @@
 import type {
   AgentDetail,
   AgentInput,
-  DeclaredScript,
   EditOp,
   EditResult,
   EditableFile,
   FileDiff,
-  GateInput,
   GateSpec,
   InputField,
   InputValues,
@@ -18,8 +16,6 @@ import type {
   RunInfo,
   SafetyChange,
   Schedule,
-  StepInfo,
-  StepInput,
   Tier,
   WorkflowInfo,
   WorkflowInput,
@@ -33,10 +29,10 @@ import type { DemoContext, Handler } from './backend';
  * `suite.yaml`; raw writes change the files. Every save is a change with before and after, and any change can be
  * undone unless a later one touched the same file.
  * - Refused saves: a tab or an unknown key in `suite.yaml`, an unclosed `{`, a bad `tier:` in an agent file, a
- *   steps workflow with no steps, a step whose agent file is gone, removing an agent a workflow uses.
- * - Safety: adding, removing or changing a gate asks to confirm; turning a gated step off doesn't (it still gates).
- *   Pre-approved schedules (Skip approval on, not paused) whose workflow changes are listed too.
- * - Worst case: SEO studio for Fitzgerald-Montgomery gains a 40-step workflow, a 5,000-line file, a binary, a file
+ *   workflow without instructions, a subagent whose agent file is gone, removing an agent a workflow uses.
+ * - Safety: a workflow that gains or loses a gated subagent asks to confirm. Pre-approved schedules (Skip approval
+ *   on, not paused) whose workflow changes are listed too.
+ * - Worst case: SEO studio for Fitzgerald-Montgomery gains a 40-market workflow, a 5,000-line file, a binary, a file
  *   over 1 MB, a whole rewrite in its history and 30 changes; "J" is an empty suite.
  * - Demo limits: a raw `suite.yaml` save keeps the workflows as they were (the editor doesn't parse YAML here), and
  *   runs don't follow edits.
@@ -57,7 +53,8 @@ interface Folder {
   description: string | null;
   workflows: Workflow[];
   files: Map<string, FileRec>;
-  scripts: DeclaredScript[];
+  /** The gated subagents (`agents:` policies), by name. */
+  gates: Record<string, GateSpec>;
   collections: string[];
 }
 
@@ -82,7 +79,7 @@ const hour = 60 * minute;
 const day = 24 * hour;
 const MANIFEST = 'suite.yaml';
 const LIMIT = 1024 * 1024;
-const TOP_KEYS = new Set(['name', 'description', 'author', 'license', 'minTier', 'inputs', 'steps', 'runner', 'coordinator', 'workflows', 'scripts', 'agents', 'keys', 'domains', 'requires', 'paidActions', 'setup', 'parameters', 'collections', 'outcomes']);
+const TOP_KEYS = new Set(['name', 'description', 'author', 'license', 'minTier', 'inputs', 'workflows', 'actions', 'agents', 'keys', 'domains', 'requires', 'mcp', 'setup', 'parameters', 'collections', 'outcomes']);
 const GENERATED = [/^CLAUDE\.md$/, /^\.claude\//, /^\.codex\//, /^\.opencode\//, /^opencode\.jsonc$/, /^\.agents\//];
 const gateKinds: Record<GateSpec['kind'], string> = { approval: 'Needs your approval', money: 'Spends money', publish: 'Publishes', send: 'Sends a message', delete: 'Deletes' };
 
@@ -113,8 +110,8 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
   }
 
   function reprint(folder: Folder) {
-    // No suite.yaml for a folder without one: an empty one, or one that runs with an orchestrator (a free default).
-    if (!folder.files.has(MANIFEST) && folder.workflows.every((w) => w.id === 'default' && w.kind === 'free')) return;
+    // No suite.yaml for a folder without one, while it has nothing but its SOP (the default workflow).
+    if (!folder.files.has(MANIFEST) && folder.workflows.every((w) => w.id === 'default')) return;
     const text = printManifest(folder).text;
     const current = folder.files.get(MANIFEST);
     if (current?.text !== text) folder.files.set(MANIFEST, { text, modifiedAt: Date.now() });
@@ -137,14 +134,13 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
   /** The detail as the other demo modules built it, with this folder's workflows and agents. */
   function withFolder<T extends SuiteSummary>(summary: T, folder: Folder): T {
     const next = { ...summary, name: folder.name, description: folder.description };
-    if (!('steps' in summary)) return next;
+    if (!('workflows' in summary)) return next;
     const agents = agentsOf(folder);
-    const workflows = folder.workflows.map((workflow) => ({ ...workflow, steps: workflow.steps.map((step) => titled(step, agents, folder)) }));
+    const workflows = structuredClone(folder.workflows);
     const fallback = workflows.find((w) => w.id === 'default');
     return {
       ...next,
       workflows,
-      steps: fallback?.steps ?? [],
       inputs: fallback?.inputs ?? [],
       agents: agents.map(({ name, description, tier }) => ({ name, description, tier })),
     } as T;
@@ -153,50 +149,11 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
   // ---- Ops ----
 
   async function applyOp(suiteId: string, folder: Folder, op: EditOp): Promise<string> {
-    const workflowOf = (id: string) => {
-      const found = folder.workflows.find((w) => w.id === id);
-      if (!found) throw new Refusal(`There is no workflow "${id}".`);
-      if (found.kind === 'free') throw new Refusal(`"${found.title}" is a free workflow: it has instructions, not steps.`);
-      return found;
-    };
-    const index = (workflow: Workflow, at: number) => {
-      if (at < 0 || at >= workflow.steps.length) throw new Refusal(`Step ${at + 1} isn't in "${workflow.id}": it has ${workflow.steps.length}.`);
-      return at;
-    };
     switch (op.op) {
-      case 'step.move': {
-        const workflow = workflowOf(op.workflow);
-        const [step] = workflow.steps.splice(index(workflow, op.from), 1);
-        workflow.steps.splice(Math.min(op.to, workflow.steps.length), 0, step!);
-        return `Moved ${step!.id} to position ${op.to + 1} in ${op.workflow}`;
-      }
-      case 'step.toggle': {
-        const workflow = workflowOf(op.workflow);
-        const step = workflow.steps[index(workflow, op.index)]!;
-        step.enabled = op.enabled;
-        return `Turned ${op.enabled ? 'on' : 'off'} ${step.id} in ${op.workflow}`;
-      }
-      case 'step.add': {
-        const workflow = workflowOf(op.workflow);
-        if (op.newAgent) {
-          if (!op.step.agent) throw new Refusal('A new agent needs a name: give the step its agent.');
-          const path = `agents/${op.step.agent}.md`;
-          if (folder.files.has(path)) throw new Refusal(`There is already an agent called ${op.step.agent}.`, path);
-          folder.files.set(path, { text: newAgentText(op.newAgent), modifiedAt: Date.now() });
-        }
-        const step = stepFrom(op.step, workflow, folder);
-        workflow.steps.splice(Math.min(op.index ?? workflow.steps.length, workflow.steps.length), 0, step);
-        return `Added ${step.id}${op.newAgent ? ' (a new agent)' : ''} to ${op.workflow}`;
-      }
-      case 'step.remove': {
-        const workflow = workflowOf(op.workflow);
-        const [step] = workflow.steps.splice(index(workflow, op.index), 1);
-        return `Removed ${step!.id} from ${op.workflow}`;
-      }
       case 'workflow.set':
         return setWorkflow(folder, op.id, op.workflow);
       case 'workflow.remove': {
-        if (op.id === 'default') throw new Refusal('The default workflow is the top-level steps: remove its steps instead.');
+        if (op.id === 'default') throw new Refusal('The default workflow is the suite’s SOP (AGENTS.md), so it stays.');
         if (!folder.workflows.some((w) => w.id === op.id)) throw new Refusal(`There is no workflow "${op.id}".`);
         folder.workflows = folder.workflows.filter((w) => w.id !== op.id);
         return `Removed the workflow ${op.id}`;
@@ -206,7 +163,6 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
         if (!run || run.suiteId !== suiteId || run.kind !== 'task' || !run.task) throw new Refusal(`Run ${op.runId} isn't a task of this suite.`);
         if (op.id === 'default' || folder.workflows.some((w) => w.id === op.id)) throw new Refusal(`There is already a workflow "${op.id}". Pick another name.`);
         return `${setWorkflow(folder, op.id, {
-          kind: 'free',
           title: (op.title ?? run.task.title).trim().slice(0, 100) || null,
           inputs: fieldsFrom(run.inputs),
           instructions: run.task.instruction,
@@ -226,7 +182,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
         if (!folder.files.has(path)) throw new Refusal(`There is no ${path}.`, path);
         const uses = usesOf(folder, op.name);
         if (uses.length > 0) {
-          throw new Refusal(`${op.name} is used by ${listOf(uses.map((w) => `“${w.title}”`))}. Take it out of their steps and subagents first.`, MANIFEST, lineOf(folder, uses[0]!.id));
+          throw new Refusal(`${op.name} is used by ${listOf(uses.map((w) => `“${w.title}”`))}. Take it out of their subagents first.`, MANIFEST, lineOf(folder, uses[0]!.id));
         }
         folder.files.delete(path);
         return `Removed the agent ${op.name}`;
@@ -289,15 +245,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
     if (problems.length > 0 || (manifest && !printed.has(manifest.text))) return problems;
     const { lines } = printManifest(folder);
     for (const workflow of folder.workflows) {
-      if (workflow.kind === 'steps' && workflow.id !== 'default' && workflow.steps.length === 0) {
-        problems.push({ file: MANIFEST, line: lines.get(workflow.id) ?? null, message: `The workflow “${workflow.title}” has no steps. Add one, or delete the workflow.` });
-      }
-      workflow.steps.forEach((step, i) => {
-        if (!step.script && !agentFiles.has(step.agent)) {
-          problems.push({ file: MANIFEST, line: lines.get(`${workflow.id}/${i}`) ?? null, message: `There is no agents/${step.agent}.md for the step ${step.id}.` });
-        }
-      });
-      for (const agent of workflow.kind === 'free' ? (workflow.agents ?? []) : []) {
+      for (const agent of workflow.agents) {
         if (!agentFiles.has(agent)) problems.push({ file: MANIFEST, line: lines.get(workflow.id) ?? null, message: `There is no agents/${agent}.md for “${workflow.title}”.` });
       }
     }
@@ -373,7 +321,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
       if (JSON.stringify(a) !== JSON.stringify(b)) return true;
       const workflow = b ?? a;
       if (!workflow) return false;
-      const agents = workflow.kind === 'free' ? (workflow.agents.length > 0 ? workflow.agents : [...changedAgents]) : workflow.steps.map((s) => s.agent);
+      const agents = workflow.agents.length > 0 ? workflow.agents : [...changedAgents];
       return agents.some((agent) => changedAgents.has(agent));
     };
     return list.filter((s) => changed(s.target.workflow)).map((s) => s.title);
@@ -497,48 +445,15 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
 
 // ---- The folder ----
 
-function titled(step: StepInfo, agents: Array<{ name: string; description: string | null; tier: Tier | null }>, folder: Folder): StepInfo {
-  if (step.script) {
-    const script = folder.scripts.find((s) => s.name === step.script || s.path === step.script);
-    return { ...step, title: script?.title ?? step.script };
-  }
-  const agent = agents.find((a) => a.name === step.agent);
-  return { ...step, title: agent?.description ?? step.agent };
-}
-
-function stepFrom(input: StepInput, workflow: Workflow, folder: Folder): StepInfo {
-  const name = input.script ? (input.script.replace(/^.*\//, '').replace(/\.[^.]+$/, '') || input.script) : (input.agent ?? '');
-  if (!name) throw new Refusal('A step needs an agent or a script.');
-  if (input.script && !folder.scripts.some((s) => s.name === input.script) && !/^(scripts|bin)\//.test(input.script)) {
-    throw new Refusal(`There is no script “${input.script}”: name one from scripts:, or a file under scripts/ or bin/.`);
-  }
-  let id = name;
-  for (let n = 2; workflow.steps.some((s) => s.id.toLowerCase() === id.toLowerCase()); n++) id = `draft-${n}`;
-  const agentTier = parseAgent(folder.files.get(`agents/${input.agent}.md`)?.text ?? '').tier;
-  return {
-    id,
-    agent: name,
-    title: name,
-    tier: input.tier ?? agentTier ?? 'standard',
-    gate: input.gate ? gateOf(input.gate) : null,
-    outputs: input.outputs ?? [],
-    locks: [],
-    script: input.script ?? null,
-    enabled: true,
-  };
-}
-
-const gateOf = (gate: GateInput): GateSpec => ({ kind: gate.kind, label: gate.label ?? null, cost: gate.cost ?? null });
-
 function setWorkflow(folder: Folder, id: string, input: WorkflowInput): string {
   if (id === 'default') {
-    if (input.kind === 'free' || input.instructions !== undefined || input.agents != null || input.maxTurns != null || input.tier != null) {
-      throw new Refusal('The default workflow is the top-level steps; its instructions are AGENTS.md. Only its title, description and inputs change here.');
+    if (input.instructions !== undefined || input.agents != null || input.maxTurns != null || input.tier != null) {
+      throw new Refusal('The default workflow follows the SOP: its instructions are AGENTS.md. Only its title, description and inputs change here.');
     }
     if (input.title === null || input.title === '') throw new Refusal('The suite needs a name.');
     let workflow = folder.workflows.find((w) => w.id === 'default');
     if (!workflow) {
-      workflow = blankWorkflow('default', folder.name, 'steps');
+      workflow = blankWorkflow('default', folder.name);
       folder.workflows.unshift(workflow);
     }
     if (input.title !== undefined) {
@@ -554,29 +469,23 @@ function setWorkflow(folder: Folder, id: string, input: WorkflowInput): string {
   }
   if (!/^[a-z][a-z0-9-]{0,39}$/.test(id)) throw new Refusal(`"${id}" can't name a workflow: use lowercase letters, digits and -, starting with a letter.`);
   const existing = folder.workflows.find((w) => w.id === id);
-  const free = input.kind ? input.kind === 'free' : existing ? existing.kind === 'free' : input.instructions !== undefined;
-  if (free && !(input.instructions ?? existing?.instructions)?.trim()) throw new Refusal(existing ? 'A free workflow needs instructions.' : 'A new free workflow needs instructions.');
-  if (!free && (input.instructions !== undefined || input.agents != null || input.maxTurns != null || input.tier != null)) {
-    throw new Refusal('Instructions, subagents, tier and turn limit belong to a free workflow.');
+  if (!(input.instructions ?? existing?.instructions)?.trim()) {
+    throw new Refusal(`${existing ? 'A workflow' : 'A new workflow'} needs instructions: say what the orchestrator should do.`);
   }
-  const workflow = existing ?? blankWorkflow(id, input.title ?? id, free ? 'free' : 'steps');
+  const workflow = existing ?? blankWorkflow(id, input.title ?? id);
   if (!existing) folder.workflows.push(workflow);
-  workflow.kind = free ? 'free' : 'steps';
   if (input.title !== undefined) workflow.title = input.title || id;
   if (input.description !== undefined) workflow.description = input.description || null;
   if (input.inputs !== undefined) workflow.inputs = input.inputs;
-  if (free) {
-    workflow.steps = [];
-    if (input.instructions !== undefined) workflow.instructions = input.instructions;
-    if (input.agents !== undefined) workflow.agents = input.agents ?? [];
-    if (input.tier !== undefined) workflow.tier = input.tier;
-    if (input.maxTurns !== undefined) workflow.maxTurns = input.maxTurns;
-  }
+  if (input.instructions !== undefined) workflow.instructions = input.instructions;
+  if (input.agents !== undefined) workflow.agents = input.agents ?? [];
+  if (input.tier !== undefined) workflow.tier = input.tier;
+  if (input.maxTurns !== undefined) workflow.maxTurns = input.maxTurns ?? 20;
   return `${existing ? 'Changed' : 'Added'} the workflow ${id}`;
 }
 
-function blankWorkflow(id: string, title: string, kind: Workflow['kind']): Workflow {
-  return { id, title, description: null, kind, inputs: [], steps: [], agents: [], maxTurns: null, outputs: [], instructions: kind === 'free' ? '' : null, tier: null };
+function blankWorkflow(id: string, title: string): Workflow {
+  return { id, title, description: null, inputs: [], instructions: id === 'default' ? null : '', agents: [], maxTurns: 20, tier: null, model: null };
 }
 
 function fieldsFrom(values: InputValues): InputField[] {
@@ -592,7 +501,7 @@ function fieldsFrom(values: InputValues): InputField[] {
 }
 
 function usesOf(folder: Folder, agent: string): Workflow[] {
-  return folder.workflows.filter((w) => (w.kind === 'free' ? w.agents.includes(agent) : w.steps.some((s) => !s.script && s.agent === agent)));
+  return folder.workflows.filter((w) => w.agents.includes(agent));
 }
 
 function isRecordLog(folder: Folder, path: string): boolean {
@@ -606,15 +515,16 @@ function lineOf(folder: Folder, key: string): number | null {
   return printManifest(folder).lines.get(key) ?? null;
 }
 
-/** What changed in the gates: added, removed or different. Turned off steps still count, so turning one off isn't a change. */
+/** What changed in the gates: a workflow that gains or loses a gated subagent, or a gate that's different. */
 function safetyChanges(before: Folder, after: Folder): SafetyChange[] {
   const gates = (folder: Folder) => {
     const map = new Map<string, { what: string; text: string }>();
     for (const workflow of folder.workflows) {
-      for (const step of workflow.steps) {
-        if (!step.gate) continue;
-        const what = `Gate on the ${step.script ? 'script' : 'step'} ${step.id}${workflow.id === 'default' ? '' : ` in “${workflow.title}”`}`;
-        map.set(`${workflow.id}/${step.id}`, { what, text: describeGate(step.gate) });
+      for (const agent of workflow.agents) {
+        const gate = folder.gates[agent];
+        if (!gate) continue;
+        const what = `Gated subagent ${agent}${workflow.id === 'default' ? '' : ` in “${workflow.title}”`}`;
+        map.set(`${workflow.id}/${agent}`, { what, text: describeGate(gate) });
       }
     }
     return map;
@@ -636,7 +546,7 @@ function describeGate(gate: GateSpec): string {
 
 // ---- Text formats ----
 
-/** `suite.yaml` from the workflows, with the line each workflow (`id`) and step (`id/index`) starts on. */
+/** `suite.yaml` from the workflows, with the line each workflow (`id`) starts on. */
 function printManifest(folder: Folder): { text: string; lines: Map<string, number> } {
   const out: string[] = [];
   const lines = new Map<string, number>();
@@ -656,28 +566,9 @@ function printManifest(folder: Folder): { text: string; lines: Map<string, numbe
       put(`${indent}  ${field.id}: { ${parts.join(', ')} }`);
     }
   };
-  const steps = (workflow: Workflow, indent: string) => {
-    put(`${indent}steps:${workflow.steps.length === 0 ? ' []' : ''}`);
-    workflow.steps.forEach((step, i) => {
-      lines.set(`${workflow.id}/${i}`, out.length + 1);
-      put(`${indent}  - ${step.script ? `script: ${scalar(step.script)}` : `agent: ${scalar(step.agent)}`}`);
-      if (step.id !== (step.script ?? step.agent)) put(`${indent}    id: ${step.id}`);
-      if (step.tier !== 'standard') put(`${indent}    tier: ${step.tier}`);
-      if (step.enabled === false) put(`${indent}    enabled: false`);
-      if (step.gate) {
-        const gate = [`kind: ${step.gate.kind}`];
-        if (step.gate.label) gate.push(`label: ${scalar(step.gate.label)}`);
-        if (step.gate.cost) gate.push(`cost: { amount: ${step.gate.cost.amount}, currency: ${step.gate.cost.currency} }`);
-        put(`${indent}    gate: { ${gate.join(', ')} }`);
-      }
-      if (step.outputs.length > 0) put(`${indent}    outputs: [${step.outputs.map(scalar).join(', ')}]`);
-    });
-  };
-  if (fallback && fallback.kind === 'steps') {
+  if (fallback) {
     lines.set('default', out.length + 1);
     inputs(fallback.inputs, '');
-    put('');
-    steps(fallback, '');
   }
   const named = folder.workflows.filter((w) => w.id !== 'default');
   if (named.length > 0) {
@@ -689,21 +580,11 @@ function printManifest(folder: Folder): { text: string; lines: Map<string, numbe
       put(`    title: ${scalar(workflow.title)}`);
       if (workflow.description) put(`    description: ${scalar(workflow.description)}`);
       inputs(workflow.inputs, '    ');
-      if (workflow.kind === 'free') {
-        put('    instructions: |');
-        for (const line of (workflow.instructions ?? '').split('\n')) put(line ? `      ${line}` : '');
-        if (workflow.agents.length > 0) put(`    agents: [${workflow.agents.map(scalar).join(', ')}]`);
-        if (workflow.maxTurns !== null) put(`    maxTurns: ${workflow.maxTurns}`);
-        if (workflow.tier) put(`    tier: ${workflow.tier}`);
-      } else steps(workflow, '    ');
-    }
-  }
-  if (folder.scripts.length > 0) {
-    put('');
-    put('scripts:');
-    for (const script of folder.scripts) {
-      const gate = script.gate ? `, gate: { kind: ${script.gate.kind}${script.gate.label ? `, label: ${scalar(script.gate.label)}` : ''} }` : '';
-      put(`  ${script.name}: { path: ${script.path}${gate} }`);
+      put('    instructions: |');
+      for (const line of (workflow.instructions ?? '').replace(/\n$/, '').split('\n')) put(line ? `      ${line}` : '');
+      if (workflow.agents.length > 0) put(`    agents: [${workflow.agents.map(scalar).join(', ')}]`);
+      put(`    maxTurns: ${workflow.maxTurns}`);
+      if (workflow.tier) put(`    tier: ${workflow.tier}`);
     }
   }
   if (folder.collections.length > 0) {
@@ -801,57 +682,30 @@ function seedFolder(detail: SuiteDetail, worst: boolean, now: number): Folder {
   const files = new Map<string, FileRec>();
   const put = (path: string, text: string, extra: Partial<FileRec> = {}) => files.set(path, { text, modifiedAt: at, ...extra });
   const empty = worst && detail.id === 'wrst0003';
-  const workflows: Workflow[] = empty
-    ? []
-    : structuredClone(
-        detail.workflows && detail.workflows.length > 0
-          ? detail.workflows
-          : detail.steps.length > 0
-            ? [{ id: 'default', title: detail.name, description: detail.description, kind: 'steps' as const, inputs: detail.inputs, steps: detail.steps, agents: [], maxTurns: null, outputs: [] }]
-            : detail.agents.length > 0
-              ? [{ id: 'default', title: detail.name, description: detail.description, kind: 'free' as const, inputs: detail.inputs, steps: [], agents: detail.agents.map((a) => a.name), maxTurns: null, outputs: [] }]
-              : [],
-      );
+  const workflows: Workflow[] = empty ? [] : structuredClone(detail.workflows);
   for (const workflow of workflows) {
-    if (workflow.id === 'default') workflow.title = detail.name;
-    // Steps workflows and a free default (it follows AGENTS.md) carry no instructions or tier.
-    workflow.instructions = null;
-    workflow.tier = null;
-    if (workflow.kind === 'free' && workflow.id !== 'default') {
-      workflow.instructions =
-        workflow.id === 'growth'
-          ? 'Grow the blog’s organic traffic this week.\n\n1. Have the topic finder pick one topic.\n2. Have the writer draft it and the editor approve it.\n3. Publish it.\n4. Pitch it to two backlink prospects from Backlinks.\n'
-          : `Work through ${workflow.title.toLowerCase()} with the subagents you need. Report what changed at the end.\n`;
-      workflow.tier = workflow.id === 'growth' ? 'standard' : null;
-    }
+    // The default follows the SOP (AGENTS.md): no instructions or tier of its own.
+    if (workflow.id === 'default') Object.assign(workflow, { title: detail.name, instructions: null, tier: null });
+    else if (!workflow.instructions?.trim()) workflow.instructions = `Work through ${workflow.title.toLowerCase()} with the subagents you need. Report what changed at the end.\n`;
   }
   const agents = new Map<string, { description: string | null; tier: Tier | null }>();
-  for (const agent of empty ? [] : detail.agents) agents.set(agent.name, { description: agent.description, tier: null });
+  for (const agent of empty ? [] : detail.agents) agents.set(agent.name, { description: agent.description, tier: agent.tier ?? null });
   for (const workflow of workflows) {
-    for (const step of workflow.steps) {
-      if (step.script) continue;
-      const known = agents.get(step.agent);
-      agents.set(step.agent, { description: known?.description ?? step.title, tier: known?.tier ?? (step.tier === 'standard' ? null : step.tier) });
-    }
+    for (const agent of workflow.agents) if (!agents.has(agent)) agents.set(agent, { description: null, tier: null });
   }
 
   if (worst && detail.id === 'wrst0006') {
     const names = [...agents.keys()];
-    const gate = (i: number): GateSpec | null =>
-      i % 13 === 4 ? { kind: 'publish', label: `Publish market ${i + 1} of 41`, cost: null } : i % 17 === 9 ? { kind: 'money', label: 'Buy rank data', cost: { amount: 12345.68, currency: 'USD', per: null } } : null;
     workflows.push({
       id: 'every-market',
-      title: 'Localize, check and publish one post in every market, one step per market, with a review before each publish and the rankings checked after',
-      description: 'Forty steps, one per market.',
-      kind: 'steps',
+      title: 'Localize, check and publish one post in every market, one market at a time, with a review before each publish and the rankings checked after',
+      description: 'Forty markets, one after another.',
       inputs: [],
-      steps: Array.from({ length: 40 }, (_, i): StepInfo => {
-        const agent = names[i % names.length]!;
-        return { id: i < names.length ? agent : `market-${String(i + 1).padStart(2, '0')}`, agent, title: agent, tier: i % 3 === 0 ? 'fast' : 'standard', gate: gate(i), outputs: [], locks: [], script: null, enabled: i % 7 !== 3 };
-      }),
-      agents: [],
-      maxTurns: null,
-      outputs: [],
+      instructions: `${Array.from({ length: 40 }, (_, i) => `${i + 1}. Market ${i + 1}: have ${names[i % names.length]} localize the post and check it, then publish it once it’s approved.`).join('\n')}\n`,
+      agents: names,
+      maxTurns: 100,
+      tier: 'strong',
+      model: null,
     });
   }
 
@@ -868,8 +722,8 @@ function seedFolder(detail: SuiteDetail, worst: boolean, now: number): Folder {
     const body = instructionsFor[name] ?? `Do your part of the work, then say in one line what you changed.\n`;
     put(`agents/${name}.md`, head.length > 0 ? `---\n${head.join('\n')}\n---\n\n${body}` : body);
   }
-  for (const script of detail.declares.scripts ?? []) {
-    put(script.path, `// ${script.title}\nimport { readFile } from 'node:fs/promises';\n\nconst input = JSON.parse(await readFile(0, 'utf8'));\nconsole.log(JSON.stringify({ ok: true, input }));\n`);
+  for (const action of detail.declares.actions ?? []) {
+    put(`scripts/${action.name}.mjs`, `// ${action.title}\nimport { readFile } from 'node:fs/promises';\n\nconst input = JSON.parse(await readFile(0, 'utf8'));\nconsole.log(JSON.stringify({ ok: true, input }));\n`);
   }
   if (detail.declares.hasDashboard) {
     const values = detail.declares.parameters.map((field) => `${field.id}: ${field.default === null ? '' : String(field.default)}`);
@@ -890,13 +744,15 @@ function seedFolder(detail: SuiteDetail, worst: boolean, now: number): Folder {
     put('exports/rankings-export-2026-11-every-market-and-device.json', '', { size: 3_400_000 });
     put('scripts/rank-tracker-for-all-markets-and-devices.mjs', Array.from({ length: 420 }, (_, i) => `export const row${i} = await fetchRankings({ market: ${i % 41}, device: '${['desktop', 'mobile', 'tablet'][i % 3]}' });`).join('\n') + '\n');
   }
+  // A folder with a suite.yaml gets it printed from its workflows.
+  if (detail.hasManifest) put(MANIFEST, '');
   if (empty) put(MANIFEST, 'name: J\n');
   return {
     name: detail.name,
     description: detail.description,
     workflows,
     files,
-    scripts: detail.declares.scripts ?? [],
+    gates: Object.fromEntries((detail.declares.agentPolicies ?? []).flatMap((policy) => (policy.gate ? [[policy.agent, policy.gate]] : []))),
     collections,
   };
 }
@@ -929,7 +785,7 @@ function seedChanges(suiteId: string, folder: Folder, worst: boolean, now: numbe
     const yaml = folder.files.get(MANIFEST)!;
     const outreachBefore = outreach.text.replace('under 120 words, naming the post in the first line and saying why it helps their readers', 'short and friendly');
     const editorBefore = editor.text.replace(/\nUse British spelling[^\n]*\n/, '\n').replace('accuracy and tone.', 'accuracy and tone.');
-    const yamlBefore = yaml.text.replace('  - agent: editor\n    tier: fast\n', '');
+    const yamlBefore = yaml.text.replace('writer, editor, ', 'writer, ');
     return [
       make(record('edtseed1', now - 5 * hour, { summary: 'Changed the agent outreach: shorter pitches that name the post first' }), [
         { path: 'agents/outreach.md', before: file(outreachBefore, now - 9 * day), after: { ...outreach } },
@@ -937,7 +793,7 @@ function seedChanges(suiteId: string, folder: Folder, worst: boolean, now: numbe
       make(record('rch00090', now - 2 * day, { kind: 'chat', by: 'chat', summary: 'The chat rewrote the editor’s instructions', request: 'Make the editor stricter about British spelling.', agentId: 'claude' }), [
         { path: 'agents/editor.md', before: file(editorBefore, now - 9 * day), after: { ...editor } },
       ]),
-      make(record('edtseed2', now - 4 * day, { summary: 'Removed editor from default', undone: true, canUndo: false }), [
+      make(record('edtseed2', now - 4 * day, { summary: 'Removed editor from “Grow traffic”', undone: true, canUndo: false }), [
         { path: MANIFEST, before: { ...yaml }, after: file(yamlBefore, now - 4 * day) },
       ]),
       make(record('edtseed3', now - 6 * day, { kind: 'rules', summary: 'Edited the rules: 6 rules', canUndo: true }), [
@@ -963,7 +819,7 @@ function seedChanges(suiteId: string, folder: Folder, worst: boolean, now: numbe
     ];
     for (let i = 0; i < 28; i++) {
       list.push(
-        make(record(`edtw${String(i).padStart(4, '0')}`, now - (4 + i) * day, { summary: i % 5 === 0 ? 'J' : `Turned off market-${String(i + 1).padStart(2, '0')} in “Localize, check and publish one post in every market”`, undone: i % 4 === 1, canUndo: i % 4 !== 1 }), [
+        make(record(`edtw${String(i).padStart(4, '0')}`, now - (4 + i) * day, { summary: i % 5 === 0 ? 'J' : `Changed market ${i + 1} in “Localize, check and publish one post in every market”`, undone: i % 4 === 1, canUndo: i % 4 !== 1 }), [
           { path: 'AGENTS.md', before: file(`# Old ${i}\n`, now - (5 + i) * day), after: file(`# New ${i}\n`, now - (4 + i) * day) },
         ]),
       );

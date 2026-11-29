@@ -59,13 +59,13 @@ export function SuiteContextSheet({ suite }: { suite: SuiteDetail }) {
       <div className="sticky top-0 z-10 border-b border-border bg-bg px-4 py-2">
         <TabsList aria-label="Context for">
           <TabsTrigger value="suite">Whole suite</TabsTrigger>
-          <TabsTrigger value="steps">Steps</TabsTrigger>
+          <TabsTrigger value="steps">Agents</TabsTrigger>
         </TabsList>
       </div>
 
       <TabsContent value="suite" className="px-4 pt-4 pb-10 outline-none">
         <p className="mb-6 text-caption text-fg-secondary [overflow-wrap:anywhere]">
-          Every step, task and chat of this suite gets this, on top of the{' '}
+          Every agent, task and chat of this suite gets this, on top of the{' '}
           <button type="button" className="text-fg underline underline-offset-2 hover:text-fg-secondary" onClick={() => openAppPage('context')}>
             app-wide context
           </button>

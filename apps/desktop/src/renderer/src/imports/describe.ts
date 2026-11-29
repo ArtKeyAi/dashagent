@@ -73,7 +73,7 @@ const scriptKinds: Record<ReviewScript['kind'], string> = {
   hook: 'Hook',
   bin: 'Program in bin/',
   mcpCommand: 'MCP server',
-  shellStep: 'Shell step',
+  shellStep: 'Shell command',
   inlineShell: 'Command inside a command or skill',
   plugin: 'Plugin code',
 };
@@ -123,7 +123,7 @@ export function risksOf(review: ImportReview, choices: { included?: Set<string>;
   if (local.length > 0) {
     risks.push({ section: 'mcp', text: `${plural(local.length, 'MCP server runs', 'MCP servers run')} a program on this computer` });
   }
-  if (programs.length > 0) risks.push({ section: 'scripts', text: `${plural(programs.length, 'script or program', 'scripts and programs')} that steps can run` });
+  if (programs.length > 0) risks.push({ section: 'scripts', text: `${plural(programs.length, 'script or program', 'scripts and programs')} that agents can run` });
   const outside = (review.outside ?? []).filter((file) => choices.included?.has(file.to) ?? true);
   if (outside.length > 0) {
     const notes = outside.filter((file) => file.note).length;
@@ -140,7 +140,7 @@ export function risksOf(review: ImportReview, choices: { included?: Set<string>;
     const missing = review.keys.filter((k) => !k.stored).length;
     risks.push({
       section: 'keys',
-      text: `${plural(review.keys.length, 'key', 'keys')} passed to every step${missing > 0 ? `, ${missing} not in your keychain yet` : ''}`,
+      text: `${plural(review.keys.length, 'key', 'keys')} passed to every agent${missing > 0 ? `, ${missing} not in your keychain yet` : ''}`,
     });
   }
   if (undeclared > 0) {

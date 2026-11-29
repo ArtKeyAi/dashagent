@@ -272,15 +272,12 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
           name: p.name,
           description: p.description,
           state: p.state,
-          runner: p.settings.runner,
           mode: p.settings.mode,
           needsSetup: p.needsSetup,
-          steps: p.steps,
           inputs: p.inputs,
           parameters: dash.fields,
           keys: p.declares.keys.map((key) => key.name),
-          scripts: ['scripts/fetch-open-rates.py'],
-          ...(p.workflows ? { workflows: p.workflows } : {}),
+          workflows: p.workflows,
           agents: p.agents,
           collections: await ask<CollectionInfo[]>('records.collections'),
         };
@@ -449,7 +446,7 @@ function summaryFor(job: EditJob, fellBack: boolean): string {
       ? 'Added the dashboard template, the parameters, rules.md and preferences.md. The tailored dashboard didn’t build, so the template is in use.'
       : 'Created the dashboard and tailored its Overview to this suite. Proposed 3 parameters and wrote your preferences.';
   }
-  if (job.kind === 'parameters') return 'Applied the new parameter values: updated preferences.md and the draft step’s instructions.';
+  if (job.kind === 'parameters') return 'Applied the new parameter values: updated preferences.md and the draft agent’s instructions.';
   return 'Added a Backlinks page with a weekly chart, fed by data/backlinks.json.';
 }
 
@@ -489,7 +486,7 @@ function demoSeeds(now: number): Array<[string, Dash]> {
     [
       'nwslttr1',
       created([
-        change('chg00003', 'parameters', now - 2 * hour, 'Made the tone warmer and the issues shorter: updated preferences.md and the draft step’s instructions.', [
+        change('chg00003', 'parameters', now - 2 * hour, 'Made the tone warmer and the issues shorter: updated preferences.md and the draft agent’s instructions.', [
           p('preferences.md'),
           p('agents/draft.md'),
         ]),

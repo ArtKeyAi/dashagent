@@ -1,47 +1,20 @@
-import type { EditOp, StepInfo } from '@dashagent/types';
 import { describe, expect, it } from 'vitest';
-import { draftSteps, fileTree, moved, splitFrontMatter, stepOps, workflowId, type DraftStep } from './ops';
+import { fileTree, moved, splitFrontMatter, workflowChanges, workflowId, type WorkflowFields } from './ops';
 
-const step = (id: string, enabled = true): StepInfo => ({ id, agent: id, title: id, tier: 'standard', gate: null, outputs: [], locks: [], enabled });
-
-/** Applies ops the way the service does, each seeing the ones before, to a list of step ids. */
-function apply(ids: string[], ops: EditOp[]): string[] {
-  const list = ids.map((id) => ({ id, on: !id.endsWith('-off') }));
-  for (const op of ops) {
-    if (op.op === 'step.remove') list.splice(op.index, 1);
-    if (op.op === 'step.move') list.splice(op.to, 0, ...list.splice(op.from, 1));
-    if (op.op === 'step.toggle') list[op.index]!.on = op.enabled;
-    if (op.op === 'step.add') list.splice(op.index ?? list.length, 0, { id: op.step.agent!, on: true });
-  }
-  return list.map((s) => (s.on ? s.id.replace(/-off$/, '') : `${s.id.replace(/-off$/, '')}-off`));
-}
-
-describe('stepOps', () => {
-  it('turns a draft with removals, moves, switches and additions into ops that reach it', () => {
-    const loaded = [step('a'), step('b'), step('c'), step('d-off', false), step('e')];
-    const draft = draftSteps(loaded);
-    const [a, b, , d, e] = draft as [DraftStep, DraftStep, DraftStep, DraftStep, DraftStep];
-    const next: DraftStep[] = [
-      { ...e },
-      { key: 'n1', kind: 'new', step: { agent: 'x' }, enabled: true },
-      { ...a, enabled: false },
-      { ...d, enabled: true },
-      { key: 'n2', kind: 'new', step: { agent: 'y' }, enabled: false },
-      { ...b },
-    ];
-    const ops = stepOps('default', loaded.length, next);
-    expect(apply(['a', 'b', 'c', 'd-off', 'e'], ops)).toEqual(['e', 'x', 'a-off', 'd', 'y-off', 'b']);
-    expect(ops[0]).toEqual({ op: 'step.remove', workflow: 'default', index: 2 });
-  });
-
-  it('sends nothing for an unchanged draft', () => {
-    const loaded = [step('a'), step('b', false)];
-    expect(stepOps('w', 2, draftSteps(loaded))).toEqual([]);
-  });
-
+describe('moved', () => {
   it('moves one item for Alt+arrow', () => {
     expect(moved(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b']);
     expect(moved(['a', 'b'], 0, -1)).toEqual(['a', 'b']);
+  });
+});
+
+describe('workflowChanges', () => {
+  it('sends only the changed fields, and never a task field for the default workflow (the SOP)', () => {
+    const before: WorkflowFields = { title: 'Blog', description: '', inputs: [], instructions: '', agents: null, maxTurns: 20, tier: null };
+    const after: WorkflowFields = { ...before, title: 'Blog posts', instructions: 'Write one post.', maxTurns: 5 };
+    expect(workflowChanges('default', before, after)).toEqual({ title: 'Blog posts' });
+    expect(workflowChanges('pitch', before, after)).toEqual({ title: 'Blog posts', instructions: 'Write one post.', maxTurns: 5 });
+    expect(workflowChanges('pitch', before, before)).toBeNull();
   });
 });
 

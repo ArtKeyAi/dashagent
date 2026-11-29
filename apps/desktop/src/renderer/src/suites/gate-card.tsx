@@ -62,7 +62,7 @@ export function GateCard({
         {title}
       </h3>
       <p className="text-body text-fg-secondary [overflow-wrap:anywhere]">
-        {gateKindLabel(gate.spec.kind)}. {!gate.spec.label ? 'The step starts once you approve.' : run.steps.some((step) => step.id === gate.stepId) ? `“${stepTitle}” starts once you approve.` : 'It runs once you approve.'}
+        {gateKindLabel(gate.spec.kind)}. {!gate.spec.label ? 'It starts once you approve.' : run.steps.some((step) => step.id === gate.stepId) ? `“${stepTitle}” starts once you approve.` : 'It runs once you approve.'}
       </p>
 
       <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">

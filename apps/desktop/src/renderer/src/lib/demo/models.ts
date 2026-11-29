@@ -14,14 +14,13 @@ import type {
   RouteMove,
   RouteNudge,
   LimitedAgent,
-  StepInfo,
   UsageWindow,
 } from '@dashagent/types';
 import type { DemoContext, Handler } from './backend';
 
 /**
  * Development only: smart model choosing (M6b), in memory. The roles and their automatic picks, your picks, paid
- * fallback, the 80% nudge and moves, pins per step, and model names on runs and jobs.
+ * fallback, the 80% nudge and moves, pins per subagent, and model names on runs and jobs.
  *
  * The other demo areas don't know about models. This module wraps their results (runs, jobs, imports, activity,
  * changes, suite details, agents) and adds `route` and `modelLabel`. Their own events are sent once more with the
@@ -143,13 +142,13 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
         ? []
         : [['seostdo1', { writing: { agentId: 'claude', model: 'opus' } }]],
   );
-  /** Per suite: `step:<workflow>:<step>` or `agent:<name>` to a pick. */
+  /** Per suite: `agent:<name>` to a pick. */
   const pins = new Map<string, Map<string, ModelPick>>(
     worst
       ? [['wrst0006', new Map([['agent:writer', { agentId: 'claude', model: LONG_MODEL_ID }]])]]
       : empty
         ? []
-        : [['seostdo1', new Map([['step:outreach:outreach', { agentId: 'codex', model: 'gpt-6.1-sol@medium' }]])]],
+        : [['seostdo1', new Map([['agent:outreach', { agentId: 'codex', model: 'gpt-6.1-sol@medium' }]])]],
   );
   const month = new Date().toISOString().slice(0, 7);
   let paid: PaidFallback = worst
@@ -260,10 +259,10 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
   const defaultWhy = (role: Role) =>
     role === 'writing' ? 'the most capable model on your default agent' : STRENGTH[role] === 1 ? 'the quickest model on your default agent' : 'your default agent';
 
-  /** The full precedence: the step's pin, the suite's role or all-work pick, your role pick, then the agent's best fit. */
+  /** The full precedence: the subagent's pin, the suite's role or all-work pick, your role pick, then the agent's best fit. */
   const routeFor = (role: Role, suite: Pick<SuiteDetail, 'id' | 'settings'> | null, pinKey: string | null, agentId?: AgentId | null, at?: number): RouteInfo | null => {
     const pin = suite && pinKey ? pins.get(suite.id)?.get(pinKey) : undefined;
-    if (pin) return pinned(pin, role, pinKey!.startsWith('agent:') ? 'your pick for this subagent' : 'your pick for this step');
+    if (pin) return pinned(pin, role, 'your pick for this subagent');
     const ofSuite = suite ? suitePicks.get(suite.id) : undefined;
     if (ofSuite?.[role]) return pinned(ofSuite[role]!, role, `this suite’s pick for ${ROLE_WORDS[role]}`);
     if (ofSuite?.all) return pinned(ofSuite.all, role, 'this suite’s pick for all work');
@@ -276,23 +275,13 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
   // ---- Suites, read once and kept for the synchronous decorations ----
 
   const details = new Map<string, SuiteDetail>();
-  const stepInfo = (suiteId: string, workflow: string | null, stepId: string): StepInfo | null => {
-    const detail = details.get(suiteId);
-    if (!detail) return null;
-    const flows = detail.workflows ?? [];
-    const own = flows.find((w) => w.id === (workflow ?? 'default'))?.steps.find((s) => s.id === stepId);
-    return own ?? detail.steps.find((s) => s.id === stepId) ?? flows.flatMap((w) => w.steps).find((s) => s.id === stepId) ?? null;
-  };
-  const roleOfStep = (step: Pick<StepInfo, 'id' | 'agent' | 'title' | 'role'>): Role => step.role ?? inferRole(step.id, step.agent, step.title);
+  /** A subagent's role: its policy's `role:`, else its words. */
+  const roleOfAgent = (detail: SuiteDetail | null, agent: string, ...words: string[]): Role =>
+    detail?.declares.agentPolicies?.find((p) => p.agent === agent)?.role ??
+    inferRole(agent, detail?.agents.find((a) => a.name === agent)?.description, ...words);
 
   const decorateDetail = (detail: SuiteDetail): SuiteDetail => {
-    const withRole = (step: StepInfo): StepInfo => ({ ...step, role: roleOfStep(step) });
-    const next: SuiteDetail = {
-      ...detail,
-      settings: { ...detail.settings, models: { ...(suitePicks.get(detail.id) ?? {}) } },
-      steps: detail.steps.map(withRole),
-      ...(detail.workflows ? { workflows: detail.workflows.map((w) => ({ ...w, steps: w.steps.map(withRole) })) } : {}),
-    };
+    const next: SuiteDetail = { ...detail, settings: { ...detail.settings, models: { ...(suitePicks.get(detail.id) ?? {}) } } };
     details.set(detail.id, next);
     return next;
   };
@@ -305,15 +294,13 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
   const decorateRun = (run: Plain): Plain => {
     const suiteId = run.suiteId as string;
     const detail = details.get(suiteId) ?? null;
-    const workflow = (run.workflow as string | null | undefined) ?? null;
-    const script = run.kind === 'script';
-    const subagents = run.kind === 'task' || Boolean(run.turns);
+    // A tracked action runs no agent.
+    const action = run.kind === 'action';
     const steps = (run.steps as Plain[]).map((step) => {
       if (step.route !== undefined) return step;
-      const info = stepInfo(suiteId, workflow, step.id as string);
-      if (script || info?.script) return { ...step, route: null };
-      const role = info ? roleOfStep(info) : inferRole(step.id as string, step.agent as string, step.title as string);
-      const pinKey = subagents ? `agent:${step.agent as string}` : `step:${workflow ?? 'default'}:${step.id as string}`;
+      if (action) return { ...step, route: null };
+      const role = roleOfAgent(detail, step.agent as string, step.id as string, step.title as string);
+      const pinKey = `agent:${step.agent as string}`;
       const active = run.status === 'running' || run.status === 'waiting';
       let route = routeFor(role, detail, pinKey, run.agentId as AgentId, active ? undefined : (run.startedAt as number));
       // The demo's moved step: support run 6 drafted its replies while Claude Code's 5-hour window was full.
@@ -415,22 +402,15 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
 
   const preview = async (suiteId: string, workflow?: string): Promise<ModelPreviewItem[]> => {
     const detail = decorate(await base('suites.get', { suiteId })) as SuiteDetail;
-    const flows = (detail.workflows ?? [{ id: 'default', kind: 'steps', steps: detail.steps }]).filter((w) => !workflow || w.id === workflow);
     const pinOf = (key: string) => pins.get(suiteId)?.get(key) ?? null;
-    const items: ModelPreviewItem[] = [];
-    for (const flow of flows) {
-      for (const step of flow.steps) {
-        const key = `step:${flow.id}:${step.id}`;
-        const target: ModelTarget = { kind: 'step', workflow: flow.id, step: step.id };
-        items.push({ target, title: step.title, route: step.script ? null : routeFor(roleOfStep(step), detail, key), pick: step.script ? null : pinOf(key) });
-      }
-    }
-    if (!workflow) {
-      for (const agent of detail.agents) {
-        const key = `agent:${agent.name}`;
-        items.push({ target: { kind: 'agent', agent: agent.name }, title: agent.name, route: routeFor(inferRole(agent.name, agent.description), detail, key), pick: pinOf(key) });
-      }
-    }
+    // A workflow's subagents, or every subagent when it names none (or no workflow is given).
+    const named = workflow ? (detail.workflows.find((w) => w.id === workflow)?.agents ?? []) : [];
+    const names = named.length > 0 ? named : detail.agents.map((agent) => agent.name);
+    const items: ModelPreviewItem[] = names.map((name) => {
+      const key = `agent:${name}`;
+      const target: ModelTarget = { kind: 'agent', agent: name };
+      return { target, title: name, route: routeFor(roleOfAgent(detail, name), detail, key), pick: pinOf(key) };
+    });
     return structuredClone(items);
   };
 
@@ -517,7 +497,7 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
     }) as Handler,
     'suites.setModelPin': (async ({ suiteId, target, pick }: { suiteId: string; target: ModelTarget; pick: ModelPick | null }) => {
       await sleep(250);
-      const key = target.kind === 'step' ? `step:${target.workflow}:${target.step}` : `agent:${target.agent}`;
+      const key = `agent:${target.agent}`;
       const map = pins.get(suiteId) ?? new Map<string, ModelPick>();
       if (pick) map.set(key, pick);
       else map.delete(key);

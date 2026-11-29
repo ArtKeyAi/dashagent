@@ -7,7 +7,7 @@ import { useEdit } from '@/editor/save';
 import { useWorkflows } from './use-workflows';
 
 /**
- * "Save as workflow" on a finished task's run card (M6): a free workflow from the task's title, instruction,
+ * "Save as workflow" on a finished task's run card (M6): a workflow from the task's title, instruction,
  * subagents, turn limit, tier and inputs (`workflow.fromTask`), so it can be run again or scheduled. The popover asks
  * for its title and id; the save goes through the editor's one path, save confirm included.
  */
@@ -74,7 +74,7 @@ export function SaveTaskAsWorkflow({ run }: { run: RunInfo & { task: NonNullable
           >
             <div>
               <h3 className="text-body font-medium text-fg">Save task as workflow</h3>
-              <p className="mt-0.5 text-caption text-fg-tertiary">A free workflow with this task’s instruction, subagents, limits and inputs, to run again or schedule.</p>
+              <p className="mt-0.5 text-caption text-fg-tertiary">A workflow with this task’s instruction, subagents, limits and inputs, to run again or schedule.</p>
             </div>
             <Field id={`save-task-${run.id}-title`} label="Title">
               <Input id={`save-task-${run.id}-title`} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} />
