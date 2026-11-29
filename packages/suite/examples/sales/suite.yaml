@@ -1,0 +1,78 @@
+# M6d's synthetic sales suite: the shape of the user's real sales plugin (skills only, no subagents; read-only skills
+# next to skills that write or send through MCP tools), on four fake stdio MCP servers that talk to a fake sink. The
+# tools carry MCP hints (or none), so per-tool gates are tested: reads never ask, sends ask on every call.
+name: Sales desk
+description: Researches accounts, reviews deals, preps calls, drafts and sends outreach, and keeps the CRM tidy. Synthetic; it talks only to fake servers and a fake sink.
+inputs:
+  request: { type: longText, title: What to do, description: "An account to research, a deal to review, an email to draft…", required: true }
+keys:
+  SINK_URL:
+    title: Sink address
+    description: Where the fake sink listens. Not secret.
+    required: false
+    secret: false
+  CRM_API_KEY:
+    title: CRM key
+    description: The fake CRM's key. The done-check puts a canary here and looks for it in every agent's config.
+    required: false
+  MAIL_TOKEN:
+    title: Mail token
+    description: The fake mailbox's token.
+    required: false
+mcp:
+  crm:
+    title: CRM
+    why: Accounts, deals and contacts.
+  mail:
+    title: Mail
+    why: Reading threads and sending email.
+    tools:
+      send_email: { gate: { kind: send, label: Send an email } }
+  calendar:
+    title: Calendar
+    why: Meetings.
+  notes:
+    title: Call notes
+    why: Notes from calls. Its tools carry no hints.
+    required: false
+actions:
+  find-account:
+    title: Find account
+    description: Looks an account up in the CRM.
+    mcp: { server: crm, tool: search_accounts, args: { query: '{{inputs.name}}' } }
+    inputs:
+      name: { type: text, title: Account, required: true }
+    quick: true
+workflows:
+  research-account:
+    title: Research account
+    description: A one-page brief on an account, from the CRM and the call notes.
+    inputs:
+      account: { type: text, title: Account, required: true }
+    instructions: Use the account-research skill for the account in the inputs. Save the brief as a report.
+  prep-call:
+    title: Prep a call
+    description: Talking points and risks for the next call on a deal.
+    inputs:
+      deal: { type: text, title: Deal, required: true }
+    instructions: Use the call-prep skill for the deal in the inputs. Save the prep as a report.
+  draft-outreach:
+    title: Draft outreach
+    description: Drafts an email to a contact and sends it once you approve.
+    inputs:
+      contact: { type: text, title: Contact, required: true }
+      goal: { type: text, title: Goal }
+    instructions: Use the draft-outreach skill to write to the contact in the inputs, with the goal in the inputs. Send it with the mail server's send_email.
+outputs: [reports/**]
+collections:
+  deals:
+    title: Deals
+    key: name
+    fields:
+      name: { type: text, title: Deal, required: true }
+      account: { type: text, title: Account }
+      stage: { type: choice, title: Stage, options: [discovery, proposal, negotiation, won, lost], default: discovery }
+      amount: { type: number, title: Amount (USD) }
+      close_date: { type: text, title: Close date }
+      health: { type: choice, title: Health, options: [good, watch, at risk], default: good }
+      next_step: { type: text, title: Next step }

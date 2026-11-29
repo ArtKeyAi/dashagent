@@ -1,0 +1,24 @@
+{
+ "people_also_ask": [
+  "How do I keep a team checklist up to date?",
+  "Where should a release checklist live?",
+  "What goes in a code review checklist?"
+ ],
+ "organic": [
+  {
+   "position": 1,
+   "title": "Release checklists that stay current",
+   "url": "https://example-a.test/release-checklists"
+  },
+  {
+   "position": 2,
+   "title": "Checklists for small teams",
+   "url": "https://example-b.test/team-checklists"
+  },
+  {
+   "position": 3,
+   "title": "The code review checklist",
+   "url": "https://example-c.test/review-checklist"
+  }
+ ]
+}

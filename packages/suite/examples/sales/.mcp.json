@@ -1,0 +1,46 @@
+{
+  "mcpServers": {
+    "crm": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/bin/fake-mcp.mjs",
+        "crm"
+      ],
+      "env": {
+        "CRM_API_KEY": "${CRM_API_KEY}",
+        "SINK_URL": "${SINK_URL}"
+      }
+    },
+    "mail": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/bin/fake-mcp.mjs",
+        "mail"
+      ],
+      "env": {
+        "MAIL_TOKEN": "${MAIL_TOKEN}",
+        "SINK_URL": "${SINK_URL}"
+      }
+    },
+    "calendar": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/bin/fake-mcp.mjs",
+        "calendar"
+      ],
+      "env": {
+        "SINK_URL": "${SINK_URL}"
+      }
+    },
+    "notes": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/bin/fake-mcp.mjs",
+        "notes"
+      ],
+      "env": {
+        "SINK_URL": "${SINK_URL}"
+      }
+    }
+  }
+}

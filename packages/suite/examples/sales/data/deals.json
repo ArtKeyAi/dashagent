@@ -1,0 +1,35 @@
+[
+ {
+  "id": "Acme expansion",
+  "updatedAt": "2026-11-20T09:00:00Z",
+  "name": "Acme expansion",
+  "account": "Acme Robotics",
+  "stage": "proposal",
+  "amount": 48000,
+  "close_date": "2026-12-15",
+  "health": "good",
+  "next_step": "Send the revised proposal"
+ },
+ {
+  "id": "Globex renewal",
+  "updatedAt": "2026-11-24T10:00:00Z",
+  "name": "Globex renewal",
+  "account": "Globex",
+  "stage": "negotiation",
+  "amount": 120000,
+  "close_date": "2026-12-31",
+  "health": "watch",
+  "next_step": "Call on budget"
+ },
+ {
+  "id": "Initech pilot",
+  "updatedAt": "2026-11-25T11:00:00Z",
+  "name": "Initech pilot",
+  "account": "Initech",
+  "stage": "discovery",
+  "amount": 15000,
+  "close_date": "2027-01-20",
+  "health": "at risk",
+  "next_step": "Find the champion"
+ }
+]

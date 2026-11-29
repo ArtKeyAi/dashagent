@@ -1,0 +1,99 @@
+# M6d's synthetic blog suite: the shape of the user's real blog (a keyword in, a posts/<slug>/ bundle out, resume from
+# the first missing part, a sanity check, a gated publish) in six subagents, on local fixtures. Publishing goes to a
+# fake sink on 127.0.0.1 (test-sink/sink.mjs). Never bind real tokens to these keys.
+name: Blog studio
+description: Researches a keyword, writes and checks a post with its cover, and publishes only when you approve. Synthetic; it talks only to local fixtures and a fake sink.
+inputs:
+  keyword: { type: text, title: Keyword, description: The post's main keyword; its slug names the post folder., required: true }
+  article_type: { type: choice, title: Article type, default: how-to, options: [how-to, guide, comparison] }
+keys:
+  SINK_URL:
+    title: Sink address
+    description: Where the fake sink listens, such as http://127.0.0.1:47800. Not secret.
+    required: false
+    secret: false
+  PUBLISH_TOKEN:
+    title: Publish token
+    description: The fake sink's token for publishing. Only the publish action gets it, after its gate.
+    required: false
+actions:
+  check-post:
+    title: Check post
+    description: Runs the sanity check on one post (no dashes, no H1, meta lengths, images, prose kept by visuals).
+    run: helpers/blog-check.mjs
+    args: ['posts/{{inputs.slug}}']
+    inputs:
+      slug: { type: text, title: Post, required: true }
+    quick: true
+    timeout: 60
+  render-cover:
+    title: Render cover
+    description: Renders the post's cover HTML to images/cover.jpg.
+    run: helpers/html-render.mjs
+    args: ['posts/{{inputs.slug}}/visuals/cover.html', 'posts/{{inputs.slug}}/images/cover.jpg']
+    inputs:
+      slug: { type: text, title: Post, required: true }
+    timeout: 120
+  publish:
+    title: Publish post
+    description: Publishes a finished post on the blog (the fake sink) as a draft or live.
+    run: helpers/publish.mjs
+    args: ['{{inputs.slug}}', '--status', '{{inputs.status}}']
+    inputs:
+      slug: { type: text, title: Post, required: true }
+      status: { type: choice, title: Status, default: draft, options: [draft, published] }
+    gate: { kind: publish, label: Publish the post on the blog }
+    keys: [PUBLISH_TOKEN]
+    timeout: 60
+workflows:
+  refresh-post:
+    title: Refresh a post
+    description: Polishes an existing post again and re-renders its cover, keeping its research.
+    inputs:
+      slug: { type: text, title: Post, required: true }
+    instructions: >-
+      Refresh the post whose slug is in the inputs (posts/<slug>/): have polish edit post.md again against the brief, then have visuals
+      rebuild the cover. Keep the research, brief and draft as they are.
+    agents: [polish, visuals]
+bundles:
+  posts:
+    title: Posts
+    path: posts/{slug}
+    primary: post.md
+    meta: meta.json
+    collection: posts
+    parts:
+      - request.json
+      - { file: 01-serp.json, title: Research, by: research }
+      - { file: 02-brief.json, title: Brief, by: brief }
+      - { file: 03-draft.md, title: Draft, by: write }
+      - { file: post.md, title: Post, by: polish }
+      - { file: images/cover.jpg, title: Cover, by: visuals }
+      - { file: images/fig-*.webp, title: Figures, optional: true }
+outputs: [tracking.md]
+collections:
+  topics:
+    title: Topics
+    key: slug
+    fields:
+      slug: { type: text, title: Slug, required: true }
+      title: { type: text, title: Title }
+      keyword: { type: text, title: Keyword }
+      volume: { type: number, title: Searches a month }
+      status: { type: choice, title: Status, options: [idea, writing, written], default: idea }
+  posts:
+    title: Posts
+    key: slug
+    fields:
+      slug: { type: text, title: Slug, required: true }
+      keyword: { type: text, title: Keyword }
+      title: { type: text, title: Title }
+      status: { type: choice, title: Status, options: [researching, drafting, ready, published], default: researching }
+      words: { type: number, title: Words }
+      url: { type: text, title: Address }
+parameters:
+  tone:
+    type: choice
+    title: Tone
+    default: practical
+    options: [practical, conversational, authoritative]
