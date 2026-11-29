@@ -9,13 +9,17 @@ import type { AgentEvent, ChatItem, DashboardFrameEvent, GateState, RunId, RunIn
 export interface LiveRuns {
   byId: Readonly<Record<RunId, RunInfo>>;
   /**
-   * What each running step's agent is doing now (its latest tool), by run and step id. The coordinator of a
-   * coordinator run streams under the step id `coordinator`: that's the run's lead activity.
+   * What each running step's agent is doing now (its latest tool), by run and step id. The orchestrator of a free
+   * workflow or task streams under the step id `orchestrator`: that's the run's lead activity.
    */
   activity: Readonly<Record<RunId, Readonly<Record<string, string>>>>;
 }
 
-export const COORDINATOR = 'coordinator';
+/** The step id the orchestrator streams under (M6d): the one lead of a run. */
+export const ORCHESTRATOR = 'orchestrator';
+
+/** @deprecated The coordinator is gone (M6d): the orchestrator is the lead. Kept so older dashboards still read it. */
+export const COORDINATOR = ORCHESTRATOR;
 
 export const emptyRuns: LiveRuns = { byId: {}, activity: {} };
 
@@ -82,7 +86,7 @@ export type Approval =
   | { type: 'question'; key: string; run: RunInfo; stepTitle: string; request: QuestionRequest };
 
 export function stepTitle(run: RunInfo, stepId: string): string {
-  if (stepId === COORDINATOR) return 'Coordinator';
+  if (stepId === ORCHESTRATOR) return 'Orchestrator';
   return run.steps.find((step) => step.id === stepId)?.title ?? stepId;
 }
 
