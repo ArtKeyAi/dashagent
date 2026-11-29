@@ -30,7 +30,7 @@ export function CollectionPage({ plan }: { plan: CollectionPlan }) {
                 ))
             : undefined
         }
-        empty={`No ${noun} yet. The pipeline's steps, scripts and agents add them as they work.`}
+        empty={`No ${noun} yet. The suite's steps, scripts and agents add them as they work.`}
       />
     </Page>
   );

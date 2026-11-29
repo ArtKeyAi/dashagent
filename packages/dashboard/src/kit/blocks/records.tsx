@@ -1,7 +1,7 @@
 import type { CollectionInfo, InputField, InputValue, RecordAuthor, RecordHistoryEntry, RecordRow, RecordWhere, RunInfo } from '@dashagent/types';
 import { Button, cn, formatAgo, formatCount, Notice, Segmented, StatusDot, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, useInstant } from '@dashagent/ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
-import { useCollection, usePipeline, useRecordHistory, useRuns } from '../../react/hooks';
+import { useCollection, useSuite, useRecordHistory, useRuns } from '../../react/hooks';
 import { runTitle } from '../format';
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from '../icons';
 import { matchesTerms, searchTerms, searchText } from '../search';
@@ -70,7 +70,7 @@ const HISTORY_SHOWN = 12;
 /** One row's changes, newest first: when, who (and in which run), and each field from → to. */
 export function RecordHistory({ collection, id }: { collection: string; id: string }) {
   const history = useRecordHistory(collection, { id });
-  const info = usePipeline().data?.collections.find((item) => item.name === collection);
+  const info = useSuite().data?.collections.find((item) => item.name === collection);
   const runs = useRuns().data;
   const [all, setAll] = useState(false);
 
@@ -262,7 +262,7 @@ export function RecordTable({
   filters,
   details = 'inline',
 }: {
-  /** The collection's name in `pipeline.yaml`. */
+  /** The collection's name in `suite.yaml`. */
   collection: string;
   /** Which fields to show, in order. Default: all of them. */
   fields?: string[];
@@ -287,8 +287,8 @@ export function RecordTable({
   /** Where a clicked row's fields and history open: under the table (default) or in a sheet over the page. */
   details?: 'inline' | 'sheet';
 }) {
-  const pipeline = usePipeline().data;
-  const info = pipeline?.collections.find((item) => item.name === collection);
+  const suite = useSuite().data;
+  const info = suite?.collections.find((item) => item.name === collection);
   // Pages are reached by cursor: each page's cursor is the last row id of the one before it.
   const [cursors, setCursors] = useState<Array<string | undefined>>([undefined]);
   const [selected, setSelected] = useState<RecordRow | null>(null);
@@ -342,7 +342,7 @@ export function RecordTable({
   }, [index, termKey]);
   useEffect(() => setSearchPage(0), [termKey]);
 
-  if (pipeline && !info) return <Notice tone="failed">This pipeline has no collection “{collection}”. Declare it under collections: in pipeline.yaml.</Notice>;
+  if (suite && !info) return <Notice tone="failed">This suite has no collection “{collection}”. Declare it under collections: in suite.yaml.</Notice>;
   const error = page.error ?? (searching ? pool.error : null);
   if (error) return <Notice tone="failed">Couldn't read {info?.title ?? collection}: {error}</Notice>;
 

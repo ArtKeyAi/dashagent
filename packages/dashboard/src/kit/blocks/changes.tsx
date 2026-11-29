@@ -1,4 +1,4 @@
-import type { ChangeKind, PipelineChange } from '@dashagent/types';
+import type { ChangeKind, SuiteChange } from '@dashagent/types';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,13 +25,13 @@ import { PenIcon, UndoIcon } from '../icons';
 import { errorMessage } from './util';
 
 export const changeKinds: Record<ChangeKind, string> = {
-  create: 'Create pipeline',
+  create: 'Create dashboard',
   dashboard: 'Dashboard change',
   parameters: 'Parameters',
   rule: 'New rule',
   consolidate: 'Rules tidied',
   rules: 'Rules edited',
-  edit: 'Pipeline edit',
+  edit: 'Suite edit',
   chat: 'Chat edit',
   dashboardFiles: 'Dashboard edits',
   suggestion: 'Suggested update',
@@ -40,7 +40,7 @@ export const changeKinds: Record<ChangeKind, string> = {
 };
 
 /**
- * The app's edits to this pipeline, newest first: Create, dashboard changes and parameter saves, each with what it
+ * The app's edits to this suite, newest first: Create, dashboard changes and parameter saves, each with what it
  * changed. Undo reverts the latest one that isn't undone yet.
  */
 export function ChangeHistory() {
@@ -97,7 +97,7 @@ export function ChangeHistory() {
 }
 
 /** Undo for the latest change, after a confirm that names it. */
-export function UndoChangeButton({ change }: { change: PipelineChange }) {
+export function UndoChangeButton({ change }: { change: SuiteChange }) {
   const [open, setOpen] = useState(false);
   const [undoing, setUndoing] = useState(false);
   const [error, setError] = useState<string | null>(null);

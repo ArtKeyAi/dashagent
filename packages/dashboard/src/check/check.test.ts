@@ -56,9 +56,9 @@ const theirs = 'run99999';
 
 /** Every SDK method, once allowed and once refused (with part of the reason). */
 const cases: Record<string, { allowed: unknown; refused: unknown; reason: string }> = {
-  'pipeline.get': { allowed: {}, refused: 'all', reason: 'expected object' },
+  'suite.get': { allowed: {}, refused: 'all', reason: 'expected object' },
   'runs.list': { allowed: { limit: 20 }, refused: { limit: 0 }, reason: 'limit' },
-  'runs.get': { allowed: { runId: ours }, refused: { runId: theirs }, reason: "isn't one of this pipeline's runs" },
+  'runs.get': { allowed: { runId: ours }, refused: { runId: theirs }, reason: "isn't one of this suite's runs" },
   'runs.start': {
     allowed: { inputs: { url: 'https://news.example.org/a' }, workflow: 'outreach', record: { collection: 'backlinks', id: 'https://news.example.org/a' } },
     refused: { inputs: {}, workflow: 'outreach' },
@@ -70,7 +70,7 @@ const cases: Record<string, { allowed: unknown; refused: unknown; reason: string
     reason: 'no subagent "publisher"',
   },
   'runs.script': { allowed: { path: 'scripts/check-links.py', args: ['--fast'] }, refused: { path: 'agents/ideas.md' }, reason: "isn't a script" },
-  'runs.stop': { allowed: { runId: ours }, refused: { runId: theirs }, reason: "isn't one of this pipeline's runs" },
+  'runs.stop': { allowed: { runId: ours }, refused: { runId: theirs }, reason: "isn't one of this suite's runs" },
   'runs.resume': { allowed: { runId: ours }, refused: { runId: 'nope' }, reason: 'runId' },
   'runs.decide': {
     allowed: { runId: ours, stepId: 'review', decision: 'approve' },
@@ -85,18 +85,18 @@ const cases: Record<string, { allowed: unknown; refused: unknown; reason: string
   'runs.feedback': {
     allowed: { runId: ours, verdict: 'comment', comment: 'Shorter, please.' },
     refused: { runId: theirs, verdict: 'approve', comment: null },
-    reason: "isn't one of this pipeline's runs",
+    reason: "isn't one of this suite's runs",
   },
   'runs.undo': { allowed: {}, refused: [], reason: 'expected object' },
   'runs.estimate': { allowed: undefined, refused: 'now', reason: 'expected object' },
   'files.list': { allowed: { glob: 'data/**/*.json' }, refused: { glob: '../**' }, reason: '. or .. parts' },
-  'files.read': { allowed: { path: 'notes/draft.md' }, refused: { path: 'C:/Windows/win.ini' }, reason: 'relative to the pipeline folder' },
+  'files.read': { allowed: { path: 'notes/draft.md' }, refused: { path: 'C:/Windows/win.ini' }, reason: 'relative to the suite folder' },
   'files.write': { allowed: { path: 'data/backlinks.json', text: '[]' }, refused: { path: '.claude/settings.json', text: '{}' }, reason: 'generates this file' },
   'files.delete': { allowed: { path: 'data/old.json' }, refused: { path: 'CLAUDE.md' }, reason: 'generates this file' },
   'net.fetch': {
     allowed: { url: 'https://api.example.com/v1/rank', keyHeaders: [{ header: 'Authorization', key: 'SEO_API_KEY', format: 'Bearer {key}' }] },
     refused: { url: 'https://api.example.com/v1/rank', keyHeaders: [{ header: 'Authorization', key: 'OPENAI_API_KEY' }] },
-    reason: "OPENAI_API_KEY isn't a key this pipeline declares",
+    reason: "OPENAI_API_KEY isn't a key this suite declares",
   },
   'files.open': { allowed: { path: 'notes/published.md' }, refused: { path: '.git/config' }, reason: '.git folders are off limits' },
   'files.reveal': { allowed: { path: 'notes' }, refused: { path: 'notes\\draft.md' }, reason: 'forward slashes' },
@@ -124,9 +124,9 @@ const cases: Record<string, { allowed: unknown; refused: unknown; reason: string
     refused: { target: { workflow: 'growth', inputs: {}, record: null }, cron: '0 9 * * 1' },
     reason: 'no workflow "growth"',
   },
-  'schedules.pause': { allowed: { scheduleId: 'mine0001' }, refused: { scheduleId: 'zzzz9999' }, reason: "isn't one of this pipeline's" },
+  'schedules.pause': { allowed: { scheduleId: 'mine0001' }, refused: { scheduleId: 'zzzz9999' }, reason: "isn't one of this suite's" },
   'schedules.remove': { allowed: { scheduleId: 'abcd1234' }, refused: { scheduleId: 'mine0001' }, reason: 'removes only the schedules it proposed' },
-  'outcomes.get': { allowed: { runId: ours }, refused: { runId: theirs }, reason: "isn't one of this pipeline's runs" },
+  'outcomes.get': { allowed: { runId: ours }, refused: { runId: theirs }, reason: "isn't one of this suite's runs" },
   'outcomes.set': { allowed: { runId: ours, values: { replied: true, signed: null } }, refused: { runId: ours, values: { colour: 'red' } }, reason: 'Unknown field "colour".' },
   'rules.list': { allowed: {}, refused: 'x', reason: 'expected object' },
 };
@@ -156,7 +156,7 @@ describe('checkCall', () => {
     expect(save).toMatchObject({ ok: false, reason: 'parameters.save: length must be a number.' });
   });
 
-  it("sends keys only to the pipeline's declared domains, and anything without keys anywhere", () => {
+  it("sends keys only to the suite's declared domains, and anything without keys anywhere", () => {
     const keyHeaders = [{ header: 'X-Key', key: 'SEO_API_KEY' }];
     const fetch = (url: string, withKeys = true) => checkCall(facts, { method: 'net.fetch', params: { url, ...(withKeys ? { keyHeaders } : {}) } });
     expect(fetch('https://API.example.com:443/v1').ok).toBe(true);
@@ -202,17 +202,17 @@ describe('checkCall', () => {
 
   it('runs a workflow that exists, with its own inputs, and links only to collections that exist', () => {
     const start = (params: unknown) => checkCall(facts, { method: 'runs.start', params });
-    expect(start({ inputs: {}, workflow: 'grow' })).toMatchObject({ ok: false, reason: 'runs.start: this pipeline has no workflow "grow" (it has default, outreach).' });
+    expect(start({ inputs: {}, workflow: 'grow' })).toMatchObject({ ok: false, reason: 'runs.start: this suite has no workflow "grow" (it has default, outreach).' });
     expect(start({ inputs: { url: 'https://a.example.org/' }, workflow: 'outreach', record: { collection: 'posts', id: 'x' } })).toMatchObject({
       ok: false,
-      reason: 'runs.start: this pipeline has no collection "posts".',
+      reason: 'runs.start: this suite has no collection "posts".',
     });
     expect(start({ inputs: { url: 'https://a.example.org/', topic: 'dropped' }, workflow: 'outreach' })).toEqual({
       ok: true,
       method: 'runs.start',
       params: { inputs: { url: 'https://a.example.org/' }, workflow: 'outreach' },
     });
-    // A pipeline from before M5b lists no workflows: the default takes the top-level inputs.
+    // A suite from before M5b lists no workflows: the default takes the top-level inputs.
     expect(checkCall({ ...facts, workflows: [] }, { method: 'runs.start', params: { inputs: {} } })).toMatchObject({ ok: true, params: { inputs: { topic: 'Green tea' } } });
   });
 
@@ -233,15 +233,15 @@ describe('checkCall', () => {
     });
     expect(checkCall(facts, { method: 'schedules.propose', params: { target: { workflow: 'outreach', inputs: { url: 'x' }, record: { collection: 'posts', id: 'a' } }, cron: '0 9 * * *' } })).toMatchObject({
       ok: false,
-      reason: 'schedules.propose: this pipeline has no collection "posts".',
+      reason: 'schedules.propose: this suite has no collection "posts".',
     });
-    // Pause any of this pipeline's; remove only what a dashboard proposed; another pipeline's schedule is out of reach.
+    // Pause any of this suite's; remove only what a dashboard proposed; another suite's schedule is out of reach.
     expect(checkCall(facts, { method: 'schedules.pause', params: { scheduleId: 'abcd1234' } }).ok).toBe(true);
     expect(checkCall(facts, { method: 'schedules.remove', params: { scheduleId: 'mine0001' } })).toEqual({
       ok: false,
       reason: 'schedules.remove: a dashboard removes only the schedules it proposed. Pause this one instead.',
     });
-    expect(checkCall({ ...facts, schedules: [] }, { method: 'schedules.remove', params: { scheduleId: 'abcd1234' } })).toMatchObject({ ok: false, reason: expect.stringContaining("isn't one of this pipeline's") });
+    expect(checkCall({ ...facts, schedules: [] }, { method: 'schedules.remove', params: { scheduleId: 'abcd1234' } })).toMatchObject({ ok: false, reason: expect.stringContaining("isn't one of this suite's") });
     for (const method of ['schedules.setOn', 'schedules.accept', 'schedules.update', 'schedules.create']) expect(checkCall(facts, { method, params: { scheduleId: 'abcd1234', on: true } }).ok).toBe(false);
   });
 

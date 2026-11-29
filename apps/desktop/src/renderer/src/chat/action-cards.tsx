@@ -32,7 +32,7 @@ function FailedLine({ children }: { children: string }) {
 const panel = 'appear min-w-0 rounded-md border border-border bg-bg p-4 select-text';
 
 /**
- * A deleting action the chat agent asked for (removing a key, a server or a pipeline, undoing a run). The agent's
+ * A deleting action the chat agent asked for (removing a key, a server or a suite, undoing a run). The agent's
  * call waits until the user confirms or cancels here.
  */
 export function ConfirmCard({ part }: { part: Extract<ChatPart, { type: 'confirm' }> }) {

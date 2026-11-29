@@ -1,4 +1,4 @@
-import type { PendingReview, PipelineDetail } from '@dashagent/types';
+import type { PendingReview, SuiteDetail } from '@dashagent/types';
 import { FolderOpen } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -22,7 +22,7 @@ import {
 import { ChangesView } from '@/dashboards/changes-view';
 import { call, listen } from '@/lib/data';
 import { setLeaveGuard } from '@/lib/leave-guard';
-import { PendingReviews } from '@/pipelines/review-card';
+import { PendingReviews } from '@/suites/review-card';
 import { AgentsSection } from './agents';
 import { EditorContext, type Editor, type Focus, type Section } from './context';
 import { FilesSection } from './files';
@@ -41,26 +41,26 @@ const sections: Array<{ id: Section; label: string }> = [
 ];
 
 /**
- * The pipeline editor (M6): Workflows, Agents, Instructions, Rules, Files and Changes, for Imported and Created
- * pipelines alike. Each section edits a draft and saves it as one change you can undo; leaving a section, the page or
+ * The suite editor (M6): Workflows, Agents, Instructions, Rules, Files and Changes, for Imported and Created
+ * suites alike. Each section edits a draft and saves it as one change you can undo; leaving a section, the page or
  * a picked item with unsaved edits asks first. 1–6 switch sections, N adds in the current one, Ctrl+S saves and
- * Escape goes back to the pipeline. Loaded lazily, with `motion`; CodeMirror is a further chunk.
+ * Escape goes back to the suite. Loaded lazily, with `motion`; CodeMirror is a further chunk.
  */
 export default function EditorPage({
-  pipeline,
-  onPipeline,
+  suite,
+  onSuite,
   onClose,
   initial,
 }: {
-  pipeline: PipelineDetail;
-  onPipeline: (pipeline: PipelineDetail) => void;
+  suite: SuiteDetail;
+  onSuite: (suite: SuiteDetail) => void;
   onClose: () => void;
   initial?: Focus;
 }) {
   const [focus, setFocus] = useState<Focus>(initial ?? { section: 'workflows' });
   const dirty = useRef(new Map<string, boolean>());
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
-  const reviews = usePendingReviews(pipeline.id);
+  const reviews = usePendingReviews(suite.id);
 
   const isDirty = useCallback(() => [...dirty.current.values()].some(Boolean), []);
   const setDirty = useCallback((key: string, value: boolean) => {
@@ -74,31 +74,31 @@ export default function EditorPage({
     },
     [isDirty],
   );
-  // The sidebar, Ctrl+1–5 and pipeline requests from elsewhere ask through the same dialog.
+  // The sidebar, Ctrl+1–5 and suite requests from elsewhere ask through the same dialog.
   useEffect(() => setLeaveGuard({ dirty: isDirty, ask: (proceed) => setLeaving(() => proceed) }), [isDirty]);
 
   const refresh = useCallback(async () => {
     try {
-      onPipeline(await call('pipelines.get', { pipelineId: pipeline.id }));
+      onSuite(await call('suites.get', { suiteId: suite.id }));
     } catch {
       // The next save or event reads it again.
     }
-  }, [pipeline.id, onPipeline]);
-  const edit = useEdit(pipeline.id, () => void refresh());
+  }, [suite.id, onSuite]);
+  const edit = useEdit(suite.id, () => void refresh());
   // Something else changed the folder (a chat edit kept, an undo, a rule learned): read the detail again, unless a
   // draft is open, which keeps the detail it started from (its step indexes count from it).
   useEffect(
     () =>
       listen((event) => {
-        if (event.name === 'history.changed' && event.payload.pipelineId === pipeline.id && !isDirty()) void refresh();
+        if (event.name === 'history.changed' && event.payload.suiteId === suite.id && !isDirty()) void refresh();
       }),
-    [pipeline.id, isDirty, refresh],
+    [suite.id, isDirty, refresh],
   );
 
   const go = useCallback((next: Focus) => confirmLeave(() => setFocus(next)), [confirmLeave]);
 
   // 1–6 switch sections. Escape: the first one leaves a text field or the code editor; the next goes back to the
-  // pipeline. Both stand down while a dialog or menu is open.
+  // suite. Both stand down while a dialog or menu is open.
   const section = focus.section;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -122,8 +122,8 @@ export default function EditorPage({
   }, [confirmLeave, onClose, go, section]);
 
   const editor: Editor = useMemo(
-    () => ({ pipeline, save: edit.save, saving: edit.saving, refresh, setDirty, confirmLeave, go, focus }),
-    [pipeline, edit.save, edit.saving, refresh, setDirty, confirmLeave, go, focus],
+    () => ({ suite, save: edit.save, saving: edit.saving, refresh, setDirty, confirmLeave, go, focus }),
+    [suite, edit.save, edit.saving, refresh, setDirty, confirmLeave, go, focus],
   );
 
   return (
@@ -150,7 +150,7 @@ export default function EditorPage({
               </TabsList>
             </Tabs>
             <div className="ml-auto flex items-center">
-              <Button variant="ghost" size="sm" onClick={() => void call('files.open', { path: pipeline.folder }).catch(() => {})}>
+              <Button variant="ghost" size="sm" onClick={() => void call('files.open', { path: suite.folder }).catch(() => {})}>
                 <FolderOpen strokeWidth={1.75} aria-hidden />
                 Open folder
               </Button>
@@ -165,8 +165,8 @@ export default function EditorPage({
             {focus.section === 'changes' && (
               <div className="h-full min-h-0 overflow-y-auto">
                 <div className={cn('max-w-[760px] px-2 pt-2 pb-12')}>
-                  <PendingReviews pipelineId={pipeline.id} className="mx-4 mt-3 mb-2 border-b border-border pb-5" />
-                  <ChangesView pipelineId={pipeline.id} version="editor" now={Date.now()} wide onUndone={() => void refresh()} />
+                  <PendingReviews suiteId={suite.id} className="mx-4 mt-3 mb-2 border-b border-border pb-5" />
+                  <ChangesView suiteId={suite.id} version="editor" now={Date.now()} wide onUndone={() => void refresh()} />
                 </div>
               </div>
             )}
@@ -193,7 +193,7 @@ function DiscardDialog({ open, onDiscard, onCancel }: { open: boolean; onDiscard
     <AlertDialog open={open} onOpenChange={(next) => !next && onCancel()}>
       <AlertDialogContent>
         <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
-        <AlertDialogDescription>What you changed here hasn’t been saved. Leaving drops it; the pipeline stays as it was.</AlertDialogDescription>
+        <AlertDialogDescription>What you changed here hasn’t been saved. Leaving drops it; the suite stays as it was.</AlertDialogDescription>
         <div className="mt-6 flex justify-end gap-2">
           <AlertDialogCancel asChild>
             <Button>Keep editing</Button>
@@ -208,23 +208,23 @@ function DiscardDialog({ open, onDiscard, onCancel }: { open: boolean; onDiscard
 }
 
 /** How many chat edits wait for Keep or Discard: the Changes tab carries the waiting dot. */
-function usePendingReviews(pipelineId: string): number {
+function usePendingReviews(suiteId: string): number {
   const [count, setCount] = useState(0);
   useEffect(() => {
     let live = true;
     const load = () =>
-      call('pipelines.reviews', { pipelineId }).then(
+      call('suites.reviews', { suiteId }).then(
         (list: PendingReview[]) => live && setCount(list.filter((r) => r.state === 'pending').length),
         () => {},
       );
     void load();
     const stop = listen((event) => {
-      if (event.name === 'history.changed' && event.payload.pipelineId === pipelineId) void load();
+      if (event.name === 'history.changed' && event.payload.suiteId === suiteId) void load();
     });
     return () => {
       live = false;
       stop();
     };
-  }, [pipelineId]);
+  }, [suiteId]);
   return count;
 }

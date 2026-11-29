@@ -1,4 +1,4 @@
-import type { EditOp, PipelineChange, PipelineId, PipelineProblem, SafetyChange } from '@dashagent/types';
+import type { EditOp, SuiteChange, SuiteId, SuiteProblem, SafetyChange } from '@dashagent/types';
 import { CalendarClock, ShieldAlert } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import {
@@ -14,14 +14,14 @@ import {
 import { call, errorMessage } from '@/lib/data';
 
 /**
- * The one way the app saves an edit (M6): `pipelines.edit`, and when the service answers `needsConfirm`, the save
+ * The one way the app saves an edit (M6): `suites.edit`, and when the service answers `needsConfirm`, the save
  * confirm, then the same ops again with `confirmSafety`. Every editor section and the run card's "Save as workflow"
  * use it. No CodeMirror and no `motion` here: the run card sits in the main chunk.
  */
 
 export type SaveResult =
-  | { status: 'applied'; change: PipelineChange }
-  | { status: 'refused'; problems: PipelineProblem[] }
+  | { status: 'applied'; change: SuiteChange }
+  | { status: 'refused'; problems: SuiteProblem[] }
   | { status: 'cancelled' }
   | { status: 'failed'; error: string };
 
@@ -31,7 +31,7 @@ interface Pending {
   decide: (confirmed: boolean) => void;
 }
 
-export function useEdit(pipelineId: PipelineId, onApplied?: (change: PipelineChange) => void) {
+export function useEdit(suiteId: SuiteId, onApplied?: (change: SuiteChange) => void) {
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -42,13 +42,13 @@ export function useEdit(pipelineId: PipelineId, onApplied?: (change: PipelineCha
     async (ops: EditOp[], summary?: string): Promise<SaveResult> => {
       setSaving(true);
       try {
-        const params = { pipelineId, ops, ...(summary ? { summary } : {}) };
-        let result = await call('pipelines.edit', params);
+        const params = { suiteId, ops, ...(summary ? { summary } : {}) };
+        let result = await call('suites.edit', params);
         if (result.status === 'needsConfirm') {
           const { safety, schedules } = result;
           const confirmed = await new Promise<boolean>((decide) => setPending({ safety, schedules, decide }));
           if (!confirmed) return { status: 'cancelled' };
-          result = await call('pipelines.edit', { ...params, confirmSafety: true });
+          result = await call('suites.edit', { ...params, confirmSafety: true });
         }
         switch (result.status) {
           case 'applied':
@@ -69,7 +69,7 @@ export function useEdit(pipelineId: PipelineId, onApplied?: (change: PipelineCha
         setConfirming(false);
       }
     },
-    [pipelineId],
+    [suiteId],
   );
 
   const dialog = (

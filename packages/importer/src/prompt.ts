@@ -19,7 +19,7 @@ const FILE_CAP = 8_000;
 const READ_LIMIT = 20_000;
 const PREVIOUS_CAP = 12_000;
 
-const INSTRUCTIONS = `You are importing an agent workflow into Dashagent, an app that runs pipelines of agent steps on the user's own agents.
+const INSTRUCTIONS = `You are importing an agent workflow into Dashagent, an app that runs suites of agent steps on the user's own agents.
 Code has already read the source (a safe copy: secrets, keys and symlinks were removed) and written a baseline draft.
 Your job: read the source and submit a better draft. You can't run anything, and you never write files yourself.
 
@@ -34,20 +34,20 @@ Your job: read the source and submit a better draft. You can't run anything, and
 - paidActions: every such action, with its kind, the step that does it and the price if the text says one.
 - Inputs (asked for each run, such as a topic) versus setup fields (asked once, such as a brand name or a style).
 - Keys: secrets a step or server needs (API tokens), as environment variable names in capitals. Keys code already found are in the baseline; keep them. Also declare credentials a script looks up by a name it builds at run time (code only sees literal names).
-- Domains: hosts the pipeline reaches, with why.
+- Domains: hosts the suite reaches, with why.
 - Tiers: fast for simple, mechanical steps; standard by default; strong only for hard reasoning. minTier is the lowest tier you expect to work.
 - requirements: programs it needs (node, python, git…), gpu (none, helps, required) and a short note.
 - requirements.mcp: every MCP server the steps use, with what it's for (why), the tools they call and whether a step can do without it (required: false). Include servers the text names only in prose, such as "search with TinyFish (search)". Servers code saw are listed below; keep them.
-- requirements.files: files a step reads that must exist before a run (prompts, templates, context documents, scripts it runs), as paths in the pipeline folder. Never files a step writes.
+- requirements.files: files a step reads that must exist before a run (prompts, templates, context documents, scripts it runs), as paths in the suite folder. Never files a step writes.
 - rules: AGENTS.md, rules for every step (keep the baseline's rules text: its paths are already the new ones).
 - notes: what the user should know (anything you couldn't map, assumptions you made).
 
 ## Rules
 - Never invent scripts, hooks, MCP servers or commands: code found every one, and the review lists them. Mention the ones that matter in notes.
-- Everything code found (hooks, bin/, scripts, MCP servers) is kept in the pipeline and can run when its steps run; hooks run without asking.
+- Everything code found (hooks, bin/, scripts, MCP servers) is kept in the suite and can run when its steps run; hooks run without asking.
 - Files move when imported: "Paths that move" and "From outside the folder" list old → new. Write every instruction with the new paths; import_submit refuses an old one.
-- Steps run from the pipeline folder. Say so instead of "the repo root" or "the folder above", and pass scripts full paths from the pipeline folder (for example node helpers/check.mjs posts/x/draft.md).
-- Files listed as left out aren't in the pipeline. When a step needs one, say so in notes.
+- Steps run from the suite folder. Say so instead of "the repo root" or "the folder above", and pass scripts full paths from the suite folder (for example node helpers/check.mjs posts/x/draft.md).
+- Files listed as left out aren't in the suite. When a step needs one, say so in notes.
 - Each agent has either "from" (a source path, kept verbatim as its instructions: an agent, command or skill file) or "instructions" (text you write). Prefer "from" when a source file already holds the instructions.
 - Names: letters, digits, - and _. Field ids start with a letter. A choice field needs options.
 - Don't put secret values anywhere. Keys are names only.
@@ -60,7 +60,7 @@ export interface PromptOptions {
   copy?: CopyReport;
   /** Total size of the prompt's file section, in characters. */
   budget?: number;
-  /** On an update: the draft the pipeline was built from (or `draftFromPipeline` for an older import). */
+  /** On an update: the draft the suite was built from (or `draftFromSuite` for an older import). */
   previous?: Draft;
 }
 
@@ -175,7 +175,7 @@ function mainFiles(summary: SourceSummary, files: string[]): string[] {
     '.claude-plugin/plugin.json',
     '.codex-plugin/plugin.json',
     'plugin.json',
-    'pipeline.yaml',
+    'suite.yaml',
     ...files.filter((path) => /^readme(\.md)?$/i.test(path)),
     'AGENTS.md',
     'CLAUDE.md',
@@ -196,7 +196,7 @@ function mainFiles(summary: SourceSummary, files: string[]): string[] {
   return [...new Set(ordered)].filter((path) => present.has(path));
 }
 
-/** `source_list`: every file in the copy, with its size, then the copied outside files under their pipeline paths. */
+/** `source_list`: every file in the copy, with its size, then the copied outside files under their suite paths. */
 export async function listSource(root: string, outside?: OutsideFiles): Promise<Array<{ path: string; bytes: number; outside?: true }>> {
   const files = await listFiles(root);
   const inside = await Promise.all(files.map(async (path) => ({ path, bytes: (await stat(join(root, path))).size })));

@@ -1,7 +1,7 @@
 import type { AgentInput, EditOp, EditableFile, InputField, StepInfo, StepInput, Tier, WorkflowInfo, WorkflowInput } from '@dashagent/types';
 
 /**
- * The editor's pure parts: a draft's ops for `pipelines.edit`, `preferences.md`'s front matter, the file tree and a
+ * The editor's pure parts: a draft's ops for `suites.edit`, `preferences.md`'s front matter, the file tree and a
  * file's language. No React, no CodeMirror.
  */
 

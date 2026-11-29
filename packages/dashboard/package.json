@@ -19,7 +19,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@dashagent/pipeline": "workspace:*",
+    "@dashagent/suite": "workspace:*",
     "@dashagent/types": "workspace:*",
     "@dashagent/ui": "workspace:*",
     "react": "19.3.1",

@@ -42,9 +42,9 @@ export function budgetText(scope: ContextScope, sent: ContextInfo['sent']): stri
 export function overText(scope: ContextScope, over: string[]): string {
   const names = listNames(over);
   if (scope.kind === 'app') {
-    return `Over the budget: ${names} ${over.length === 1 ? 'isn’t' : 'aren’t'} sent to the agents. App-wide text has to fit; a pipeline’s or a step’s files are read by their path instead.`;
+    return `Over the budget: ${names} ${over.length === 1 ? 'isn’t' : 'aren’t'} sent to the agents. App-wide text has to fit; a suite’s or a step’s files are read by their path instead.`;
   }
-  return `Over the budget: ${names}. A pipeline’s or a step’s file is read by its path instead; an app-wide one isn’t sent.`;
+  return `Over the budget: ${names}. A suite’s or a step’s file is read by its path instead; an app-wide one isn’t sent.`;
 }
 
 /** A step's row badge: "Notes", "2 items", "Notes, 2 items". Null when it has no context. */
@@ -60,7 +60,7 @@ export function notesPlaceholder(scope: ContextScope): string {
   if (scope.kind === 'app') {
     return 'Your product, audience and voice. For example: We sell handmade ceramics to cafés in the UK. Plain, friendly English; no jargon.';
   }
-  if (scope.kind === 'pipeline') return 'What every step of this pipeline should know. For example: Posts go out on Tuesdays and link to the docs, not the home page.';
+  if (scope.kind === 'suite') return 'What every step of this suite should know. For example: Posts go out on Tuesdays and link to the docs, not the home page.';
   return 'What only this step should know. For example: Keep titles under 60 characters.';
 }
 

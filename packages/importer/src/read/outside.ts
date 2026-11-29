@@ -84,7 +84,7 @@ export async function findOutside(opts: {
   const sourceDir = resolve(opts.sourceDir);
   const repoRoot = opts.repoRoot ? resolve(opts.repoRoot) : null;
   const bounds = ancestorsOf(sourceDir, repoRoot, homeDir);
-  if (bounds.length === 0 || summary.kind === 'pipeline') return [];
+  if (bounds.length === 0 || summary.kind === 'suite') return [];
   // Without a repo root, only explicit `../` paths are followed: a bare `helpers/x.mjs` is never looked for above.
   const search = repoRoot ? bounds : [];
   const gitignoreRoot = repoRoot ?? bounds[bounds.length - 1]!;
@@ -144,7 +144,7 @@ export async function findOutside(opts: {
   const followScript = async (script: OutsideCandidate, ancestor: string): Promise<void> => {
     const text = await readFile(script.abs, 'utf8').catch(() => '');
     if (SELF_LOCATED.test(text) && /['"`]\.\.(?:[/'"`])/.test(text)) {
-      script.note = `It finds files from its own location (${script.to}); check it still finds them in the pipeline folder.`;
+      script.note = `It finds files from its own location (${script.to}); check it still finds them in the suite folder.`;
     }
     for (const match of text.matchAll(IMPORTS)) {
       const target = resolveImport(dirname(script.abs), match[1]!);
@@ -192,7 +192,7 @@ function neverOffered(rel: string): boolean {
   return parts.some((part) => part === '.claude' || part === '.codex');
 }
 
-/** Every path token in the texts the pipeline keeps: rules, agents, kept text and code files, and commands' paths. */
+/** Every path token in the texts the suite keeps: rules, agents, kept text and code files, and commands' paths. */
 async function referencesOf(summary: SourceSummary, sourceDir: string): Promise<Reference[]> {
   const references: Reference[] = [];
   const addText = (text: string, foundIn: string, base: string) => {

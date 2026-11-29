@@ -1,4 +1,4 @@
-import type { EditJob, PipelineChange } from '@dashagent/types';
+import type { EditJob, SuiteChange } from '@dashagent/types';
 import { Button, EmptyState, Kbd, LoadingButton, Meter, Notice, plural, Skeleton, Spinner } from '@dashagent/ui';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { saveParameters } from '../../react/actions';
@@ -14,7 +14,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 let keptDraft: Draft | null = null;
 
 /**
- * The pipeline's parameters as a form. Save (Ctrl+Enter) stores the values and starts an agent that updates whatever
+ * The suite's parameters as a form. Save (Ctrl+Enter) stores the values and starts an agent that updates whatever
  * instructions need it; its progress shows here, then the change it made, with Undo.
  */
 export function Parameters() {
@@ -67,7 +67,7 @@ export function Parameters() {
   if (fields.length === 0) {
     return (
       <EmptyState icon={SlidersIcon} title="No parameters">
-        This pipeline has no settings to tune yet. Ask for some in the Edit box, for example “add a parameter for the tone”.
+        This suite has no settings to tune yet. Ask for some in the Edit box, for example “add a parameter for the tone”.
       </EmptyState>
     );
   }
@@ -112,8 +112,8 @@ export function Parameters() {
       <div className="flex flex-wrap items-center justify-end gap-3">
         <p className="mr-auto text-caption text-fg-tertiary">
           {working && !ours
-            ? 'Another change to this pipeline is being made. Save once it’s done.'
-            : 'Saving updates the pipeline’s instructions to match. You can undo it.'}
+            ? 'Another change to this suite is being made. Save once it’s done.'
+            : 'Saving updates the suite’s instructions to match. You can undo it.'}
         </p>
         {dirty && !working && (
           <Button variant="ghost" onClick={() => setDraft(null)}>
@@ -135,7 +135,7 @@ export function Parameters() {
 /** A parameter save's agent at work, then the change it made (with Undo), or why it failed. */
 function JobStatus({ job }: { job: EditJob }) {
   const changes = useChanges();
-  const change: PipelineChange | undefined = job.changeId ? changes.data?.find((item) => item.id === job.changeId) : undefined;
+  const change: SuiteChange | undefined = job.changeId ? changes.data?.find((item) => item.id === job.changeId) : undefined;
 
   if (job.status === 'working') {
     const line = job.progress.at(-1);
@@ -143,9 +143,9 @@ function JobStatus({ job }: { job: EditJob }) {
       <section aria-live="polite" className="appear flex flex-col gap-2 border-t border-border pt-4">
         <p className="flex items-center gap-2 text-body text-fg">
           <Spinner className="text-fg-tertiary" />
-          Updating the pipeline’s instructions
+          Updating the suite’s instructions
         </p>
-        <Meter value={null} label="Updating the pipeline’s instructions" />
+        <Meter value={null} label="Updating the suite’s instructions" />
         {line && <p className="line-clamp-2 text-caption text-fg-tertiary [overflow-wrap:anywhere]">{line}</p>}
       </section>
     );

@@ -1,4 +1,4 @@
-import type { AgentEvent, ChangedPath, ChatItem, DashboardInfo, FileDiff, PipelineChange, RouteInfo, Suggestion } from '@dashagent/types';
+import type { AgentEvent, ChangedPath, ChatItem, DashboardInfo, FileDiff, SuiteChange, RouteInfo, Suggestion } from '@dashagent/types';
 import type { DemoContext, Handler } from './backend';
 
 /**
@@ -10,8 +10,8 @@ import type { DemoContext, Handler } from './backend';
  * - Worst case, on “J” (which already stacks three notices): five waiting, with a title and a why near the contract's limits, a draft
  *   that throws in the frame, one whose Accept is refused as outdated, one being adjusted, and a one-letter one; plus
  *   one of each decided state.
- * Wraps everything registered before it: `dashboards.mount` gains `suggestionId`, and `pipelines.changes`,
- * `pipelines.undoChange` and `dashboards.get` overlay what accepting changed.
+ * Wraps everything registered before it: `dashboards.mount` gains `suggestionId`, and `suites.changes`,
+ * `suites.undoChange` and `dashboards.get` overlay what accepting changed.
  */
 
 const minute = 60_000;
@@ -31,8 +31,8 @@ export function suggestionsDemo(context: DemoContext, previous: Record<string, H
   const worst = fixture === 'worst';
   const now = Date.now();
   const entries = seeds(fixture, now);
-  const changes: Array<{ pipelineId: string; record: PipelineChange }> = seededChanges(entries);
-  // The build an accept or an undo made, per pipeline, laid over the dashboards demo's own.
+  const changes: Array<{ suiteId: string; record: SuiteChange }> = seededChanges(entries);
+  // The build an accept or an undo made, per suite, laid over the dashboards demo's own.
   const builds = new Map<string, { buildId: string; builtAt: number }>();
   let counter = 0;
 
@@ -44,40 +44,40 @@ export function suggestionsDemo(context: DemoContext, previous: Record<string, H
   };
   const update = (entry: Entry, patch: Partial<Suggestion>): Suggestion => {
     entry.suggestion = { ...entry.suggestion, ...patch, updatedAt: Date.now() };
-    emit({ name: 'suggestions.changed', payload: { pipelineId: entry.suggestion.pipelineId } });
+    emit({ name: 'suggestions.changed', payload: { suiteId: entry.suggestion.suiteId } });
     return structuredClone(entry.suggestion);
   };
   const waiting = (entry: Entry) => {
     if (entry.suggestion.state !== 'pending') throw new Error(`This suggestion was already ${decidedWord[entry.suggestion.state]}.`);
   };
 
-  const dashboardInfo = async (pipelineId: string): Promise<DashboardInfo> => {
-    const info = await base<DashboardInfo>('dashboards.get', { pipelineId });
-    const bumped = builds.get(pipelineId);
+  const dashboardInfo = async (suiteId: string): Promise<DashboardInfo> => {
+    const info = await base<DashboardInfo>('dashboards.get', { suiteId });
+    const bumped = builds.get(suiteId);
     return bumped && (info.builtAt ?? 0) <= bumped.builtAt ? { ...info, buildId: bumped.buildId, builtAt: bumped.builtAt } : info;
   };
-  const rebuild = async (pipelineId: string) => {
-    builds.set(pipelineId, { buildId: `sg${++counter}`, builtAt: Date.now() });
-    emit({ name: 'dashboards.changed', payload: await dashboardInfo(pipelineId) });
-    emit({ name: 'dashboards.frame', payload: { pipelineId, event: { type: 'changed', what: 'changes' } } });
+  const rebuild = async (suiteId: string) => {
+    builds.set(suiteId, { buildId: `sg${++counter}`, builtAt: Date.now() });
+    emit({ name: 'dashboards.changed', payload: await dashboardInfo(suiteId) });
+    emit({ name: 'dashboards.frame', payload: { suiteId, event: { type: 'changed', what: 'changes' } } });
   };
 
   const revise = (entry: Entry, ms: number) => {
-    const pipelineId = entry.suggestion.pipelineId;
+    const suiteId = entry.suggestion.suiteId;
     setTimeout(() => {
       if (entry.suggestion.state !== 'pending' || !entry.suggestion.revising) return;
       const revision = entry.suggestion.revision + 1;
       update(entry, { revising: false, revision, buildId: `${entry.suggestion.id}r${revision}` });
-      emit({ name: 'history.changed', payload: { pipelineId } });
+      emit({ name: 'history.changed', payload: { suiteId } });
     }, ms);
   };
   // Worst case: one is already being adjusted when the app opens.
   for (const entry of entries) if (entry.suggestion.revising) revise(entry, 15_000);
 
   return {
-    'suggestions.list': async ({ pipelineId }: { pipelineId: string }) => {
+    'suggestions.list': async ({ suiteId }: { suiteId: string }) => {
       await sleep(worst ? 500 : 150);
-      const mine = entries.filter((e) => e.suggestion.pipelineId === pipelineId).map((e) => e.suggestion);
+      const mine = entries.filter((e) => e.suggestion.suiteId === suiteId).map((e) => e.suggestion);
       const pending = mine.filter((s) => s.state === 'pending').sort((a, b) => a.createdAt - b.createdAt);
       const decided = mine.filter((s) => s.state !== 'pending').sort((a, b) => b.updatedAt - a.updatedAt);
       return structuredClone([...pending, ...decided]);
@@ -92,7 +92,7 @@ export function suggestionsDemo(context: DemoContext, previous: Record<string, H
       if (entry.suggestion.revising) throw new Error('It’s being adjusted. Accept it once the new draft is ready.');
       // The rebuild and type check.
       await sleep(worst ? 2400 : 1200);
-      const { pipelineId } = entry.suggestion;
+      const { suiteId } = entry.suggestion;
       if (entry.outdatedOnAccept) {
         const why =
           'The dashboard changed since this was drafted, so it wasn’t applied: dashboard/App.tsx and dashboard/pages/outreach.tsx were edited after it. A fresh draft follows if it’s still worth it.';
@@ -100,10 +100,10 @@ export function suggestionsDemo(context: DemoContext, previous: Record<string, H
         throw new Error(why);
       }
       const record = acceptedChange(entry.suggestion, `chsg${String(++counter).padStart(4, '0')}`, Date.now());
-      changes.unshift({ pipelineId, record });
+      changes.unshift({ suiteId, record });
       const result = update(entry, { state: 'accepted', changeId: record.id });
-      await rebuild(pipelineId);
-      emit({ name: 'history.changed', payload: { pipelineId } });
+      await rebuild(suiteId);
+      emit({ name: 'history.changed', payload: { suiteId } });
       return result;
     },
     'suggestions.discard': async ({ suggestionId }: { suggestionId: string }) => {
@@ -129,31 +129,31 @@ export function suggestionsDemo(context: DemoContext, previous: Record<string, H
       return result;
     },
 
-    'dashboards.mount': async (params: { pipelineId: string; suggestionId?: string }) => {
+    'dashboards.mount': async (params: { suiteId: string; suggestionId?: string }) => {
       if (!params.suggestionId) return base('dashboards.mount', params);
       const entry = find(params.suggestionId);
       await sleep(120);
       const url = new URL('/src/dashboards/demo-frame.htm', window.location.origin);
-      url.searchParams.set('pipeline', params.pipelineId);
+      url.searchParams.set('suite', params.suiteId);
       url.searchParams.set('suggestion', params.suggestionId);
       // The stand-in frame reports an error 1.5 s after it loads with `#worst`: only the draft that throws gets it.
       return { url: `${url.toString()}${entry.throws ? '#worst' : ''}` };
     },
-    'dashboards.get': async ({ pipelineId }: { pipelineId: string }) => dashboardInfo(pipelineId),
+    'dashboards.get': async ({ suiteId }: { suiteId: string }) => dashboardInfo(suiteId),
 
-    'pipelines.changes': async (params: { pipelineId: string }) => {
-      const earlier = ((await base<PipelineChange[]>('pipelines.changes', params).catch(() => [])) ?? []) as PipelineChange[];
-      const mine = changes.filter((c) => c.pipelineId === params.pipelineId).map((c) => structuredClone(c.record));
+    'suites.changes': async (params: { suiteId: string }) => {
+      const earlier = ((await base<SuiteChange[]>('suites.changes', params).catch(() => [])) ?? []) as SuiteChange[];
+      const mine = changes.filter((c) => c.suiteId === params.suiteId).map((c) => structuredClone(c.record));
       return [...mine, ...earlier].sort((a, b) => b.at - a.at);
     },
-    'pipelines.undoChange': async (params: { pipelineId: string; changeId?: string }) => {
+    'suites.undoChange': async (params: { suiteId: string; changeId?: string }) => {
       const change = changes.find((c) => c.record.id === params.changeId);
-      if (!change) return base('pipelines.undoChange', params);
+      if (!change) return base('suites.undoChange', params);
       await sleep(500);
       if (change.record.undone) throw new Error('That change was already undone.');
       change.record = { ...change.record, undone: true, canUndo: false };
-      await rebuild(change.pipelineId);
-      emit({ name: 'history.changed', payload: { pipelineId: change.pipelineId } });
+      await rebuild(change.suiteId);
+      emit({ name: 'history.changed', payload: { suiteId: change.suiteId } });
       return structuredClone(change.record);
     },
   };
@@ -167,12 +167,12 @@ const decidedWord: Record<Suggestion['state'], string> = {
   failed: 'dropped',
 };
 
-/** The chat's record cards: one `suggestion` item per seeded suggestion of this pipeline (`chat.ts` adds them on open). */
+/** The chat's record cards: one `suggestion` item per seeded suggestion of this suite (`chat.ts` adds them on open). */
 export function suggestionChat(chatId: string, fixture: DemoContext['fixture']): ChatItem[] {
   return seeds(fixture, Date.now())
-    .filter((e) => e.suggestion.pipelineId === chatId)
+    .filter((e) => e.suggestion.suiteId === chatId)
     .sort((a, b) => a.suggestion.createdAt - b.suggestion.createdAt)
-    .map(({ suggestion }): ChatItem => ({ type: 'suggestion', suggestionId: suggestion.id, pipelineId: suggestion.pipelineId, at: suggestion.createdAt }));
+    .map(({ suggestion }): ChatItem => ({ type: 'suggestion', suggestionId: suggestion.id, suiteId: suggestion.suiteId, at: suggestion.createdAt }));
 }
 
 /**
@@ -201,7 +201,7 @@ export async function adjustReply(
   const request = text.replace(/^About the suggestion “[^”]+”:\s*/, '').trim() || text;
   let revision: number | null = null;
   try {
-    const list = (await context.request('suggestions.list', { pipelineId: chat.id })) as Suggestion[];
+    const list = (await context.request('suggestions.list', { suiteId: chat.id })) as Suggestion[];
     const target = list.find((item) => item.state === 'pending' && item.title === title) ?? list.find((item) => item.state === 'pending');
     if (target) revision = ((await context.request('suggestions.revise', { suggestionId: target.id, request })) as Suggestion).revision + 1;
   } catch (error) {
@@ -235,10 +235,10 @@ const route = (extra: Partial<RouteInfo> = {}): RouteInfo => ({
 
 const file = (path: string, change: ChangedPath['change'] = 'modified'): ChangedPath => ({ path, change });
 
-function suggestion(id: string, pipelineId: string, createdAt: number, fields: Partial<Suggestion> & Pick<Suggestion, 'title' | 'why'>): Suggestion {
+function suggestion(id: string, suiteId: string, createdAt: number, fields: Partial<Suggestion> & Pick<Suggestion, 'title' | 'why'>): Suggestion {
   return {
     id,
-    pipelineId,
+    suiteId,
     saves: 'data',
     signals: [],
     state: 'pending',
@@ -289,8 +289,8 @@ function demoSeeds(now: number): Entry[] {
     {
       suggestion: suggestion('sgnws001', p, now - 40 * minute, {
         title: 'Subscribers page',
-        why: 'Your pipeline now keeps a subscribers list, but no page shows it. A table with each reader’s status and source saves opening the data folder.',
-        signals: [{ key: 'shape:collection:subscribers', kind: 'shape', summary: 'New collection Subscribers isn’t on any page', evidence: ['pipeline.yaml declares collections.subscribers (email, status, source)', 'No file under dashboard/ names “subscribers”'] }],
+        why: 'Your suite now keeps a subscribers list, but no page shows it. A table with each reader’s status and source saves opening the data folder.',
+        signals: [{ key: 'shape:collection:subscribers', kind: 'shape', summary: 'New collection Subscribers isn’t on any page', evidence: ['suite.yaml declares collections.subscribers (email, status, source)', 'No file under dashboard/ names “subscribers”'] }],
         files: [file('dashboard/pages/subscribers.tsx', 'added'), file('dashboard/App.tsx')],
       }),
     },
@@ -391,7 +391,7 @@ function worstSeeds(now: number): Entry[] {
   ];
 }
 
-function acceptedChange(s: Suggestion, id: string, at: number): PipelineChange {
+function acceptedChange(s: Suggestion, id: string, at: number): SuiteChange {
   return {
     id,
     kind: 'suggestion',
@@ -409,10 +409,10 @@ function acceptedChange(s: Suggestion, id: string, at: number): PipelineChange {
   };
 }
 
-function seededChanges(entries: Entry[]): Array<{ pipelineId: string; record: PipelineChange }> {
+function seededChanges(entries: Entry[]): Array<{ suiteId: string; record: SuiteChange }> {
   return entries
     .filter((e) => e.suggestion.state === 'accepted' && e.suggestion.changeId)
-    .map(({ suggestion: s }) => ({ pipelineId: s.pipelineId, record: acceptedChange(s, s.changeId!, s.updatedAt) }));
+    .map(({ suggestion: s }) => ({ suiteId: s.suiteId, record: acceptedChange(s, s.changeId!, s.updatedAt) }));
 }
 
 function diffOf(changed: ChangedPath): FileDiff {

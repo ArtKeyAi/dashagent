@@ -1,6 +1,6 @@
 /**
  * The importer (M4): turns a source (a plugin, a marketplace, a skill, an MCP server, a Goose recipe, an Archon
- * workflow, an agent project, a Dashagent pipeline) into a pipeline folder in the M3 format. Plain functions over
+ * workflow, an agent project, a Dashagent suite) into a suite folder in the M3 format. Plain functions over
  * files: no agents, no network, no git. The orchestrator fetches and clones, runs the import agent and keeps state.
  * Notes: `docs/milestones/m4/importer.md`.
  *
@@ -17,11 +17,11 @@
  *    `copySource({ type: 'paths', items }, outsideDir, …)` and read again with `{ …, outside: { dir, files } }`.
  *    `projectMcpEntries(text, file, names)` reads the needed entries of a project `.mcp.json` above the folder
  *    (names only); `projectMcpValues` and `mcpEntry` also give the values, for the user's click that stores them.
- * 4. A Dashagent pipeline skips the agent: use `summary.baseline` as the draft. Otherwise the import agent gets
+ * 4. A Dashagent suite skips the agent: use `summary.baseline` as the draft. Otherwise the import agent gets
  *    `importPrompt(root, summary, { copy })` and three bridge tools: `listSource`, `readSourceFile` and import_submit,
  *    whose input is checked with `checkDraft` (schema: `draftJsonSchema()`); its problems go back to the agent.
  * 5. `finishImport({ summary, draft, copy, source: root, stage, include?, sharedServers?, sourceMcp? })` → checks,
- *    builds (`buildPipeline`, which ends with `loadPipeline`) and returns the `ImportReview`.
+ *    builds (`buildSuite`, which ends with `loadSuite`) and returns the `ImportReview`.
  * 6. Update from source: `fileHashes` of the last import, the folder and the new build, then
  *    `planMerge(base, ours, theirs, isGenerated)` and `mergeSummary(plan, conflicted)` for the review's `merge`.
  */
@@ -32,14 +32,14 @@ export { detectSource, type Detection, type DetectResult } from './detect';
 export { readMarketplace, resolveChoice, archonChoices, type Marketplace, type ResolvedChoice } from './marketplace';
 export { readSource, type ReadOptions } from './read';
 export { findOutside, findRepoRoot } from './read/outside';
-export { draftFromPipeline } from './read/pipeline';
+export { draftFromSuite } from './read/suite';
 export { REGENERATED, REPLACED, NOT_IMPORTED } from './read/keep';
 export { mcpEntry, projectMcpEntries, projectMcpValues, type McpEntryValues, type SourceMcpEntry } from './mcp-entries';
 export { keyName } from './names';
 export { pathMap, rewritePaths, type PathMap } from './paths';
 export { Draft, DraftAgent, checkDraft, draftJsonSchema, toManifest, type DraftCheck } from './draft';
 export { importPrompt, listSource, readSourceFile, type PromptOptions, type SourceRead } from './prompt';
-export { buildPipeline, launchProblems, regenerateNativeFiles, setPipelineName, SWITCHED_OFF, type BuildInput, type BuildResult } from './build';
+export { buildSuite, launchProblems, regenerateNativeFiles, setSuiteName, SWITCHED_OFF, type BuildInput, type BuildResult } from './build';
 export { buildReview, keptPath, type ReviewInput } from './review';
 export { finishImport, type FinishResult } from './finish';
 export { planMerge, mergeSummary, type FileMap, type MergeAction, type MergeStep } from './merge';

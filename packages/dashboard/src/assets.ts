@@ -13,7 +13,7 @@ const files = import.meta.glob<string>('../template/**/*.{ts,tsx}', { query: '?r
 /** `AUTHORING.md`: the guide the agent reads before it writes or changes a dashboard. */
 export const authoring: string = guide;
 
-/** The template, by path under the pipeline's `dashboard/` folder (`App.tsx`, `pages/Overview.tsx`…). */
+/** The template, by path under the suite's `dashboard/` folder (`App.tsx`, `pages/Overview.tsx`…). */
 export const templateFiles: Record<string, string> = Object.fromEntries(
   Object.entries(files).map(([path, text]) => [path.replace(/^\.\.\/template\//, ''), text]),
 );

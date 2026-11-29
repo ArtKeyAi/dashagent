@@ -115,15 +115,15 @@ export function recordsDemo(context: DemoContext, _previous: Record<string, Hand
   const safety = new Map<string, SafetyState>(fixture === 'demo' ? demoSafety(now) : fixture === 'worst' ? worstSafety(now) : []);
   let made = 0;
 
-  const storeOf = (pipelineId: string, collection: string): Store => {
-    const store = stores.get(pipelineId)?.get(collection);
-    if (!store) throw new Error(`This pipeline has no collection named “${collection}”. Declare it under collections: in pipeline.yaml.`);
+  const storeOf = (suiteId: string, collection: string): Store => {
+    const store = stores.get(suiteId)?.get(collection);
+    if (!store) throw new Error(`This suite has no collection named “${collection}”. Declare it under collections: in suite.yaml.`);
     return store;
   };
   const rowsOf = (store: Store): Map<string, RecordRow> => (store.folded ??= fold(store.lines));
-  const changed = (pipelineId: string, store: Store) => {
+  const changed = (suiteId: string, store: Store) => {
     store.folded = null;
-    emit({ name: 'records.changed', payload: { pipelineId, collection: store.collection.name } });
+    emit({ name: 'records.changed', payload: { suiteId, collection: store.collection.name } });
   };
   const infoOf = (store: Store): CollectionInfo => {
     const rows = rowsOf(store);
@@ -138,13 +138,13 @@ export function recordsDemo(context: DemoContext, _previous: Record<string, Hand
   };
 
   return {
-    'records.collections': async ({ pipelineId }: { pipelineId: string }) => {
+    'records.collections': async ({ suiteId }: { suiteId: string }) => {
       await sleep(fixture === 'worst' ? 500 : 150);
-      return [...(stores.get(pipelineId)?.values() ?? [])].map(infoOf);
+      return [...(stores.get(suiteId)?.values() ?? [])].map(infoOf);
     },
-    'records.list': async (params: { pipelineId: string; collection: string; where?: Record<string, InputValue | null>; limit?: number; cursor?: string }) => {
+    'records.list': async (params: { suiteId: string; collection: string; where?: Record<string, InputValue | null>; limit?: number; cursor?: string }) => {
       await sleep(fixture === 'worst' ? 450 : 180);
-      const store = storeOf(params.pipelineId, params.collection);
+      const store = storeOf(params.suiteId, params.collection);
       const where = Object.entries(params.where ?? {});
       const all = [...rowsOf(store).values()]
         .filter((row) => where.every(([key, value]) => (row.fields[key] ?? null) === value))
@@ -154,55 +154,55 @@ export function recordsDemo(context: DemoContext, _previous: Record<string, Hand
       const rows = all.slice(start, start + limit);
       return { rows: structuredClone(rows), next: start + limit < all.length ? (rows.at(-1)?.id ?? null) : null, total: all.length };
     },
-    'records.get': async ({ pipelineId, collection, id }: { pipelineId: string; collection: string; id: string }) => {
+    'records.get': async ({ suiteId, collection, id }: { suiteId: string; collection: string; id: string }) => {
       await sleep(120);
-      const row = rowsOf(storeOf(pipelineId, collection)).get(id);
+      const row = rowsOf(storeOf(suiteId, collection)).get(id);
       if (!row) throw new Error(`There’s no row “${id}” in ${collection}. It may have been deleted.`);
       return structuredClone(row);
     },
-    'records.upsert': async ({ pipelineId, collection, id, fields }: { pipelineId: string; collection: string; id?: string; fields: RecordFields }) => {
+    'records.upsert': async ({ suiteId, collection, id, fields }: { suiteId: string; collection: string; id?: string; fields: RecordFields }) => {
       await sleep(200);
-      const store = storeOf(pipelineId, collection);
+      const store = storeOf(suiteId, collection);
       const key = store.collection.key;
       const rowId = id ?? (key ? fields[key] : null) ?? `row-${String(++made).padStart(4, '0')}`;
       if (typeof rowId !== 'string' || rowId === '') throw new Error(`Rows in ${store.collection.title} are named by ${key}: fill it in.`);
       store.lines.push(line(Date.now(), rowId, fields, by('user')));
-      changed(pipelineId, store);
+      changed(suiteId, store);
       return structuredClone(rowsOf(store).get(rowId)!);
     },
-    'records.delete': async ({ pipelineId, collection, id }: { pipelineId: string; collection: string; id: string }) => {
+    'records.delete': async ({ suiteId, collection, id }: { suiteId: string; collection: string; id: string }) => {
       await sleep(200);
-      const store = storeOf(pipelineId, collection);
+      const store = storeOf(suiteId, collection);
       if (!rowsOf(store).has(id)) throw new Error(`There’s no row “${id}” in ${collection}.`);
       store.lines.push(line(Date.now(), id, {}, by('user'), 'delete'));
-      changed(pipelineId, store);
+      changed(suiteId, store);
       return {};
     },
-    'records.history': async (params: { pipelineId: string; collection: string; id?: string; field?: string; since?: number; limit?: number }) => {
+    'records.history': async (params: { suiteId: string; collection: string; id?: string; field?: string; since?: number; limit?: number }) => {
       await sleep(fixture === 'worst' ? 400 : 160);
-      const store = storeOf(params.pipelineId, params.collection);
+      const store = storeOf(params.suiteId, params.collection);
       const entries = historyOf(store.lines, params.id)
         .filter((entry) => (params.since === undefined || entry.at >= params.since) && (!params.field || entry.changes.some((c) => c.field === params.field)))
         .slice(-(params.limit ?? 500));
       return structuredClone(entries);
     },
-    'records.problems': async ({ pipelineId, collection }: { pipelineId: string; collection: string }) => {
+    'records.problems': async ({ suiteId, collection }: { suiteId: string; collection: string }) => {
       await sleep(120);
-      return structuredClone(storeOf(pipelineId, collection).problems);
+      return structuredClone(storeOf(suiteId, collection).problems);
     },
 
-    'pipelines.safety': async ({ pipelineId }: { pipelineId: string }) => {
+    'suites.safety': async ({ suiteId }: { suiteId: string }) => {
       await sleep(fixture === 'worst' ? 400 : 120);
-      return structuredClone(safety.get(pipelineId) ?? { pipelineId, pinnedAt: now - 30 * day, changes: [] });
+      return structuredClone(safety.get(suiteId) ?? { suiteId, pinnedAt: now - 30 * day, changes: [] });
     },
-    'pipelines.confirmSafety': async ({ pipelineId }: { pipelineId: string }) => {
+    'suites.confirmSafety': async ({ suiteId }: { suiteId: string }) => {
       await sleep(fixture === 'worst' ? 900 : 350);
-      if (fixture === 'worst' && pipelineId === 'wrst0006' && (safety.get(pipelineId)?.changes.length ?? 0) > 10) {
-        safety.set(pipelineId, { ...safety.get(pipelineId)!, changes: safety.get(pipelineId)!.changes.slice(0, 10) });
-        throw new Error('pipeline.yaml changed again while you were reading this. Check the new list, then confirm again.');
+      if (fixture === 'worst' && suiteId === 'wrst0006' && (safety.get(suiteId)?.changes.length ?? 0) > 10) {
+        safety.set(suiteId, { ...safety.get(suiteId)!, changes: safety.get(suiteId)!.changes.slice(0, 10) });
+        throw new Error('suite.yaml changed again while you were reading this. Check the new list, then confirm again.');
       }
-      const state: SafetyState = { pipelineId, pinnedAt: Date.now(), changes: [] };
-      safety.set(pipelineId, state);
+      const state: SafetyState = { suiteId, pinnedAt: Date.now(), changes: [] };
+      safety.set(suiteId, state);
       return structuredClone(state);
     },
   };
@@ -345,7 +345,7 @@ function demoStores(now: number): Array<[string, Map<string, Store>]> {
 }
 
 function demoSafety(now: number): Array<[string, SafetyState]> {
-  const changes = (pipelineId: string, list: SafetyChange[]): [string, SafetyState] => [pipelineId, { pipelineId, pinnedAt: now - 3 * day, changes: list }];
+  const changes = (suiteId: string, list: SafetyChange[]): [string, SafetyState] => [suiteId, { suiteId, pinnedAt: now - 3 * day, changes: list }];
   return [
     changes('nwslttr1', [{ what: 'Gate on the step “Publish the note”', before: 'Publishes: “Publish the issue to 1,240 subscribers”', after: null }]),
     changes('seostdo1', [
@@ -443,7 +443,7 @@ function worstSafety(now: number): Array<[string, SafetyState]> {
     after: i % 3 === 1 ? null : i % 2 ? 'Allowed for SINK_TOKEN, PARTNER_PORTAL_API_KEY and NEWSLETTER_ARCHIVE_TOKEN' : 'J',
   });
   return [
-    ['wrst0006', { pipelineId: 'wrst0006', pinnedAt: now - 90 * day, changes: Array.from({ length: 12 }, (_, i) => long(i)) }],
-    ['wrst0004', { pipelineId: 'wrst0004', pinnedAt: null, changes: Array.from({ length: 5 }, (_, i) => long(i + 1)) }],
+    ['wrst0006', { suiteId: 'wrst0006', pinnedAt: now - 90 * day, changes: Array.from({ length: 12 }, (_, i) => long(i)) }],
+    ['wrst0004', { suiteId: 'wrst0004', pinnedAt: null, changes: Array.from({ length: 5 }, (_, i) => long(i + 1)) }],
   ];
 }

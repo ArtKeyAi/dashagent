@@ -1,4 +1,4 @@
-import type { PipelineDetail, PipelineId, PipelineSummary, Schedule } from '@dashagent/types';
+import type { SuiteDetail, SuiteId, SuiteSummary, Schedule } from '@dashagent/types';
 import { CalendarClock, Pause, Play, Plus, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -16,14 +16,14 @@ import {
 import { ServiceDown } from '@/components/ui/service-down';
 import { call, errorMessage, listen, useServiceRunning } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
-import { openPipeline } from '@/lib/navigate';
+import { openSuite } from '@/lib/navigate';
 import { useHotkey } from '@/lib/use-hotkey';
 import { scheduleRank } from './describe';
 import { ScheduleForm, type ScheduleDraft } from './schedule-form';
 import { ScheduleRow } from './schedule-list';
 import { usePausedAll, useSchedules } from './use-schedules';
 
-/** The Schedules page (M6): every schedule across the pipelines, grouped by pipeline, with Pause all and New schedule (N). */
+/** The Schedules page (M6): every schedule across the suites, grouped by suite, with Pause all and New schedule (N). */
 export function SchedulesPage() {
   return (
     <DataScope>
@@ -39,18 +39,18 @@ function Schedules() {
   const [pausing, setPausing] = useState(false);
   const [pauseError, setPauseError] = useState<string | null>(null);
   const [form, setForm] = useState<{ draft: ScheduleDraft; instant: boolean } | null>(null);
-  const pipelines = usePipelines(schedules);
+  const suites = useSuites(schedules);
   const create = (instant: boolean) => setForm({ draft: { kind: 'new' }, instant });
   useHotkey('n', () => create(true), { enabled: form === null && service.running });
 
   const groups = useMemo(() => {
-    const byPipeline = new Map<PipelineId, Schedule[]>();
-    for (const schedule of schedules ?? []) byPipeline.set(schedule.pipelineId, [...(byPipeline.get(schedule.pipelineId) ?? []), schedule]);
-    const name = (id: PipelineId) => pipelines.summaries?.find((p) => p.id === id)?.name ?? '';
-    return [...byPipeline.entries()]
-      .map(([pipelineId, list]) => ({ pipelineId, name: name(pipelineId), list: list.sort((a, b) => scheduleRank(a) - scheduleRank(b) || a.createdAt - b.createdAt) }))
+    const bySuite = new Map<SuiteId, Schedule[]>();
+    for (const schedule of schedules ?? []) bySuite.set(schedule.suiteId, [...(bySuite.get(schedule.suiteId) ?? []), schedule]);
+    const name = (id: SuiteId) => suites.summaries?.find((p) => p.id === id)?.name ?? '';
+    return [...bySuite.entries()]
+      .map(([suiteId, list]) => ({ suiteId, name: name(suiteId), list: list.sort((a, b) => scheduleRank(a) - scheduleRank(b) || a.createdAt - b.createdAt) }))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [schedules, pipelines.summaries]);
+  }, [schedules, suites.summaries]);
 
   if (!service.running) {
     return <ServiceDown service={service}>Schedules fire through it. Restart it to see them, and to let them fire again.</ServiceDown>;
@@ -113,8 +113,8 @@ function Schedules() {
     return (
       <div className="flex min-h-full items-center justify-center pb-16">
         <EmptyState icon={CalendarClock} title="No schedules yet" action={newButton(true)}>
-          A schedule runs one of a pipeline’s workflows on a timetable, such as a rankings check every morning. It fires with the window
-          closed too, from the tray. You can also choose Schedule… beside Run in any pipeline.
+          A schedule runs one of a suite’s workflows on a timetable, such as a rankings check every morning. It fires with the window
+          closed too, from the tray. You can also choose Schedule… beside Run in any suite.
         </EmptyState>
         {formEl}
       </div>
@@ -125,7 +125,7 @@ function Schedules() {
     <div className="px-6 pt-5 pb-16">
       <header className="flex min-h-8 flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <p className="max-w-[640px] text-body text-fg-secondary">
-          {formatCount(schedules.length)} {schedules.length === 1 ? 'schedule' : 'schedules'} across your pipelines. They fire with the window closed
+          {formatCount(schedules.length)} {schedules.length === 1 ? 'schedule' : 'schedules'} across your suites. They fire with the window closed
           too.
         </p>
         <div className="ml-auto flex items-center gap-2">
@@ -148,13 +148,13 @@ function Schedules() {
       )}
 
       {groups.map((group) => (
-        <section key={group.pipelineId} aria-labelledby={`group-${group.pipelineId}`} className="mt-8">
+        <section key={group.suiteId} aria-labelledby={`group-${group.suiteId}`} className="mt-8">
           <div className="flex min-w-0 items-center justify-between gap-4">
-            <h2 id={`group-${group.pipelineId}`} className="min-w-0 truncate text-title-sm text-fg" title={group.name}>
-              {group.name || 'A pipeline that was removed'}
+            <h2 id={`group-${group.suiteId}`} className="min-w-0 truncate text-title-sm text-fg" title={group.name}>
+              {group.name || 'A suite that was removed'}
             </h2>
-            <Button variant="ghost" size="sm" className="shrink-0" onClick={() => openPipeline(group.pipelineId)}>
-              Open pipeline
+            <Button variant="ghost" size="sm" className="shrink-0" onClick={() => openSuite(group.suiteId)}>
+              Open suite
             </Button>
           </div>
           <ul className="mt-2 divide-y divide-border border-y border-border">
@@ -163,8 +163,8 @@ function Schedules() {
                 key={schedule.id}
                 schedule={schedule}
                 pausedAll={paused === true}
-                workflows={pipelines.details.get(schedule.pipelineId)?.workflows ?? null}
-                collections={pipelines.details.get(schedule.pipelineId)?.declares.collections}
+                workflows={suites.details.get(schedule.suiteId)?.workflows ?? null}
+                collections={suites.details.get(schedule.suiteId)?.declares.collections}
                 showWorkflow
                 onEdit={(s, instant) => setForm({ draft: { kind: 'edit', schedule: s }, instant })}
                 onChanged={put}
@@ -179,23 +179,23 @@ function Schedules() {
   );
 }
 
-/** The pipelines' names, and the details of those with schedules (for workflow and collection titles). */
-function usePipelines(schedules: Schedule[] | null) {
-  const [summaries, setSummaries] = useState<PipelineSummary[] | null>(null);
-  const [details, setDetails] = useState(new Map<PipelineId, PipelineDetail>());
+/** The suites' names, and the details of those with schedules (for workflow and collection titles). */
+function useSuites(schedules: Schedule[] | null) {
+  const [summaries, setSummaries] = useState<SuiteSummary[] | null>(null);
+  const [details, setDetails] = useState(new Map<SuiteId, SuiteDetail>());
   useEffect(() => {
-    const load = () => void call('pipelines.list', {}).then(setSummaries, () => {});
+    const load = () => void call('suites.list', {}).then(setSummaries, () => {});
     load();
     return listen((event) => {
-      if (event.name === 'pipelines.changed') setSummaries(event.payload);
+      if (event.name === 'suites.changed') setSummaries(event.payload);
     });
   }, []);
-  const ids = [...new Set((schedules ?? []).map((s) => s.pipelineId))].sort().join(',');
+  const ids = [...new Set((schedules ?? []).map((s) => s.suiteId))].sort().join(',');
   useEffect(() => {
     let live = true;
     for (const id of ids ? ids.split(',') : []) {
       if (details.has(id)) continue;
-      call('pipelines.get', { pipelineId: id }).then(
+      call('suites.get', { suiteId: id }).then(
         (detail) => live && setDetails((current) => new Map(current).set(id, detail)),
         () => {},
       );

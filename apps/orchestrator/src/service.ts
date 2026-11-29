@@ -25,8 +25,8 @@ import type { Emit, OrchestratorHandlers } from './handlers';
 import { createImportService, type ImportServiceOptions } from './imports';
 import { createAgentImport, createConnect } from './imports/connect';
 import { agentHome } from './env/agent-config';
-import { createPipelineService } from './pipelines';
-import { createEditingService } from './pipelines/edit';
+import { createSuiteService } from './suites';
+import { createEditingService } from './suites/edit';
 import { createScheduleService } from './schedules';
 import { createLearningService } from './learning';
 import { createAttention } from './attention';
@@ -35,7 +35,7 @@ import { createRouting, type Routing } from './routing';
 import { createSuggestionService } from './suggestions';
 import { createContextService } from './user-context';
 import { createMcpFind } from './env/find';
-import { keyUses, mcpUses, unlinkServer } from './pipelines/setup';
+import { keyUses, mcpUses, unlinkServer } from './suites/setup';
 import { createMcpAuth } from './env/oauth';
 import type { Keychain } from './keychain';
 import type { SettingsStore } from './settings';
@@ -46,8 +46,8 @@ export interface ServiceOptions {
   onShutdown: () => void;
   emit: Emit;
   dataDir: string;
-  /** Where pipeline folders live. */
-  pipelinesDir: string;
+  /** Where suite folders live. */
+  suitesDir: string;
   settings: SettingsStore;
   keychain: Keychain;
   launchTerminal?: LaunchTerminal;
@@ -73,7 +73,7 @@ export function createService({
   onShutdown,
   emit,
   dataDir,
-  pipelinesDir,
+  suitesDir,
   settings,
   keychain,
   launchTerminal = defaultLaunchTerminal,
@@ -102,7 +102,7 @@ export function createService({
     openUrl: (url) => send({ name: 'mcp.openUrl', payload: { url } }),
     now,
   });
-  // Called only after start-up, once `context` exists: `keys.list` reads which pipelines link each key.
+  // Called only after start-up, once `context` exists: `keys.list` reads which suites link each key.
   const environment = createEnvironment({
     settings,
     keychain,
@@ -130,7 +130,7 @@ export function createService({
   let handlers: OrchestratorHandlers | null = null;
   const context: ServiceContext = {
     dataDir,
-    pipelinesDir,
+    suitesDir,
     settings,
     keychain,
     emit: send,
@@ -150,19 +150,19 @@ export function createService({
       return orchestratorApi[method].result.parse(await handler(parsed, origin)) as never;
     },
   };
-  const { closeAll: closePipelines, internals, ...pipelineHandlers } = createPipelineService(context, now, {
+  const { closeAll: closeSuites, internals, ...suiteHandlers } = createSuiteService(context, now, {
     launchTerminal,
     signedIn: (id) => mcpAuth.signedIn(id),
     authHeader: (id) => mcpAuth.authHeader(id),
     // Offers "Look in Claude Code" (etc.) when any of the four agents is installed; nothing is read until the click.
     agentsInstalled: () => (['claude', 'codex', 'opencode', 'antigravity'] as const).some((agent) => registry.detection(agent)?.installed),
-    // Late-bound: "Import from the source project" needs the pipeline service's internals.
-    sourceHas: (pipelineId, id) => connect?.sourceHas(pipelineId, id) ?? false,
+    // Late-bound: "Import from the source project" needs the suite service's internals.
+    sourceHas: (suiteId, id) => connect?.sourceHas(suiteId, id) ?? false,
   });
-  const imports = createImportService({ context, pipelines: internals, ...importOptions });
-  const connect: ReturnType<typeof createConnect> | null = createConnect({ context, pipelines: internals });
+  const imports = createImportService({ context, suites: internals, ...importOptions });
+  const connect: ReturnType<typeof createConnect> | null = createConnect({ context, suites: internals });
   // MCP servers from the agents' own config, read on the user's click (a test instance reads DASHAGENT_AGENT_HOME only).
-  const agentImport = createAgentImport({ context, pipelines: internals, homeDir: agentHome(), detectSignIn: (url) => mcpAuth.detectSignIn(url) });
+  const agentImport = createAgentImport({ context, suites: internals, homeDir: agentHome(), detectSignIn: (url) => mcpAuth.detectSignIn(url) });
   const { closeAll: closeChats, ...chatHandlers } = createChatService(context);
   const { closeAll: closeDashboards, ...dashboardHandlers } = createDashboardService(context, { runs: { decide: internals.decide }, retireOnStart });
   // M6: schedules, the learning loop, what waits for you, outcomes and editing.
@@ -179,7 +179,7 @@ export function createService({
   const closeAll = async () => {
     // Schedules first, so nothing fires while the rest stops.
     await closeSchedules();
-    await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), closeSuggestions(), closeContext(), closeFinds(), imports.closeAll(), closePipelines(), closeAgents()]);
+    await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), closeSuggestions(), closeContext(), closeFinds(), imports.closeAll(), closeSuites(), closeAgents()]);
     await bridge?.then((started) => started.stop()).catch(() => {});
   };
 
@@ -199,7 +199,7 @@ export function createService({
     },
     ...agentHandlers,
     ...environment,
-    ...pipelineHandlers,
+    ...suiteHandlers,
     ...chatHandlers,
     ...imports.handlers,
     ...dashboardHandlers,

@@ -27,11 +27,11 @@ const SEARCH_OVER = 10;
 
 const sizeText = (bytes: number) => (bytes === 0 ? 'Empty' : formatBytes(bytes));
 
-/** The folder without its trailing slash, or null at the pipeline folder's top. */
+/** The folder without its trailing slash, or null at the suite folder's top. */
 const folderOf = (path: string) => splitPath(path)[0].replace(/\/$/, '') || null;
 
 /**
- * The pipeline's files under a glob, as a documents table: name, folder, size and when each changed, newest first.
+ * The suite's files under a glob, as a documents table: name, folder, size and when each changed, newest first.
  * A row opens the file in a sheet: Markdown and text read in place, images, video and audio preview, and anything
  * else offers Open and Show in folder. `render` replaces the sheet's preview for a file (return null to keep it), for
  * example a contract's redline. For contracts, reports, posts: `<Documents glob="contracts/**" title="Contracts" />`.
@@ -42,7 +42,7 @@ export function Documents({
   empty,
   render,
 }: {
-  /** Which files, relative to the pipeline folder: `out/**`, `contracts/*.md`. */
+  /** Which files, relative to the suite folder: `out/**`, `contracts/*.md`. */
   glob: string;
   /** A heading above the table, with the count. */
   title?: string;
@@ -133,7 +133,7 @@ export function Documents({
       {header}
       {loaded && total === 0 ? (
         <EmptyState icon={DocumentIcon} title={title ? `No ${title.toLowerCase()} yet` : 'No documents yet'} className="py-10">
-          {empty ?? `Files under ${glob} show here as the pipeline writes them.`}
+          {empty ?? `Files under ${glob} show here as the suite writes them.`}
         </EmptyState>
       ) : (
         <Table<DashboardFile>

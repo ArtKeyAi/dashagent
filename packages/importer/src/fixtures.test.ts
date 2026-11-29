@@ -7,7 +7,7 @@ import { cleanTemps, FIXTURES, importCase, type FixtureCase, type Imported } fro
 
 /**
  * Every fixture's detection and translation against its `expected.json`: the summary, the baseline draft, the build
- * (which ends with `loadPipeline`) and the review. Where the importer's design differs from the fixture on purpose,
+ * (which ends with `loadSuite`) and the review. Where the importer's design differs from the fixture on purpose,
  * the check is adapted and the deviation is listed in docs/milestones/m4/importer.md.
  */
 
@@ -146,7 +146,7 @@ async function checkCase(fixture: string, expected: Expected, imported: Imported
   }
   for (const secret of expected.secretsRemoved ?? []) expect(copy.secretsRemoved.map((item) => item.name)).toContain(secret.proposedName);
 
-  // Ordered sources: Archon nodes and pipeline steps. An approval node becomes the next step's gate.
+  // Ordered sources: Archon nodes and suite steps. An approval node becomes the next step's gate.
   if (expected.steps && expected.steps.length > 0) {
     const ids = (summary.baseline.steps ?? []).map((step) => step.id ?? step.agent);
     const gates = expected.steps.filter((step) => step.gate === 'approval').map((step) => step.id);
@@ -157,7 +157,7 @@ async function checkCase(fixture: string, expected: Expected, imported: Imported
   if (!result.ok) throw new Error(`${result.stage}: ${result.problems.join('\n')}`);
   const review = ImportReview.parse(result.review);
   expect(review.kind).toBe(expected.kind);
-  expect(review.files.find((file) => file.path === 'pipeline.yaml')).toBeTruthy();
+  expect(review.files.find((file) => file.path === 'suite.yaml')).toBeTruthy();
   expect(review.files.find((file) => file.path === 'CLAUDE.md')?.kind).toBe('generated');
   expect(review.mcpServers.map((server) => server.name).sort()).toEqual((expected.mcpServers ?? []).map((server) => server.name).sort());
   for (const key of expected.keys ?? []) expect(review.keys.map((item) => item.name)).toContain(key.proposedName);

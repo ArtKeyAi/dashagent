@@ -8,7 +8,7 @@ import { mount } from '../src/runtime';
 const apps: Record<string, () => Promise<ComponentType>> = {
   template: () => import('../template/App').then((module) => module.default),
   tailored: () => import('./tailored').then((module) => module.TailoredApp),
-  seo: () => import('../../pipeline/examples/seo/dashboard/App').then((module) => module.default),
+  seo: () => import('../../suite/examples/seo/dashboard/App').then((module) => module.default),
   kit: () => import('./kit').then((module) => module.KitApp),
 };
 

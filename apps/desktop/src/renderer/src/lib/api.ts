@@ -21,7 +21,7 @@ const listeners = new Set<(event: AppEvent) => void>();
 let unsubscribe: (() => void) | null = null;
 
 /**
- * One bridge subscription fans out to every listener. A Created pipeline's page alone listens from more than ten
+ * One bridge subscription fans out to every listener. A Created suite's page alone listens from more than ten
  * places, and one IPC listener each tripped Node's MaxListenersExceededWarning.
  */
 export function onEvent(listener: (event: AppEvent) => void): () => void {

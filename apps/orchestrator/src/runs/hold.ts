@@ -1,5 +1,5 @@
 import { parseUsageLimit } from '@dashagent/agents';
-import { usageHold, type RunRecord } from '@dashagent/pipeline';
+import { usageHold, type RunRecord } from '@dashagent/suite';
 import type { AgentId } from '@dashagent/types';
 import { readingText, limitMessage, usedUpReason } from '../usage/text';
 import type { Live, RunKit } from './kit';
@@ -53,7 +53,7 @@ export function holdIfLimited(kit: RunKit, record: RunRecord, state: Live, agent
 export async function holdAtStart(kit: RunKit, record: RunRecord, state: Live, agentId: AgentId = record.agentId): Promise<boolean> {
   if (!guarded(record)) return false;
   const reading = await kit.context.registry.limits.fresh(agentId).catch(() => null);
-  console.log(`[orchestrator] Scheduled run ${record.number} of ${record.pipelineId} starts under ${agentName(kit, agentId)}: ${readingText(reading)}.`);
+  console.log(`[orchestrator] Scheduled run ${record.number} of ${record.suiteId} starts under ${agentName(kit, agentId)}: ${readingText(reading)}.`);
   return holdIfLimited(kit, record, state, agentId);
 }
 

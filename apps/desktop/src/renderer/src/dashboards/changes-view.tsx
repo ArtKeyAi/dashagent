@@ -1,4 +1,4 @@
-import type { ChangeAuthor, ChangedPath, FileDiff, PipelineChange, PipelineId } from '@dashagent/types';
+import type { ChangeAuthor, ChangedPath, FileDiff, SuiteChange, SuiteId } from '@dashagent/types';
 import { ChevronRight, FileMinus, FilePen, FilePlus, History, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -21,8 +21,8 @@ import {
   useInstant,
 } from '@dashagent/ui';
 import { call, errorMessage, listen } from '@/lib/data';
-import { agentNames, usageParts } from '@/pipelines/describe';
-import { FileDiffView } from '@/pipelines/review-card';
+import { agentNames, usageParts } from '@/suites/describe';
+import { FileDiffView } from '@/suites/review-card';
 import { changeKindLabel, undoQuestion } from './describe';
 
 const authors: Record<ChangeAuthor, string> = {
@@ -34,56 +34,56 @@ const authors: Record<ChangeAuthor, string> = {
 };
 
 /**
- * History: every change to this pipeline's folder, newest first (M6: Create, dashboard and parameter changes, rules
+ * History: every change to this suite's folder, newest first (M6: Create, dashboard and parameter changes, rules
  * learned or edited, editor saves, chat edits you kept, a dashboard's own writes). Each says what it was, who made it
  * and which files it touched; each file opens its before and after. Any change not undone has Undo, behind a confirm;
  * one that clashes with a later change is refused, and the confirm shows why. Reloads on `history.changed`.
  * `wide` is the editor page's Changes; the default fits the 400px History panel.
  */
 export function ChangesView({
-  pipelineId,
+  suiteId,
   version,
   now,
   wide = false,
   onUndone,
 }: {
-  pipelineId: PipelineId;
+  suiteId: SuiteId;
   version: string;
   now: number;
   wide?: boolean;
-  onUndone?: (change: PipelineChange) => void;
+  onUndone?: (change: SuiteChange) => void;
 }) {
-  const [changes, setChanges] = useState<PipelineChange[] | null>(null);
+  const [changes, setChanges] = useState<SuiteChange[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   const load = useCallback(
     () =>
-      call('pipelines.changes', { pipelineId }).then(
+      call('suites.changes', { suiteId }).then(
         (next) => {
           setChanges(next);
           setError(null);
         },
         (cause: unknown) => setError(errorMessage(cause)),
       ),
-    [pipelineId],
+    [suiteId],
   );
 
   useEffect(() => {
     let live = true;
     setError(null);
-    call('pipelines.changes', { pipelineId }).then(
+    call('suites.changes', { suiteId }).then(
       (next) => live && setChanges(next),
       (cause: unknown) => live && setError(errorMessage(cause)),
     );
     const stop = listen((event) => {
-      if (event.name === 'history.changed' && event.payload.pipelineId === pipelineId) void load();
+      if (event.name === 'history.changed' && event.payload.suiteId === suiteId) void load();
     });
     return () => {
       live = false;
       stop();
     };
-  }, [pipelineId, version, attempt, load]);
+  }, [suiteId, version, attempt, load]);
 
   if (!changes) {
     return error ? (
@@ -108,7 +108,7 @@ export function ChangesView({
   if (changes.length === 0) {
     return (
       <EmptyState icon={History} title="No changes yet">
-        Every change to this pipeline shows here: your edits, the chat’s once you keep them, rules it learns and the dashboard’s own writes. Each can be undone.
+        Every change to this suite shows here: your edits, the chat’s once you keep them, rules it learns and the dashboard’s own writes. Each can be undone.
       </EmptyState>
     );
   }
@@ -118,7 +118,7 @@ export function ChangesView({
       {changes.map((change) => (
         <ChangeRow
           key={change.id}
-          pipelineId={pipelineId}
+          suiteId={suiteId}
           change={change}
           now={now}
           wide={wide}
@@ -135,17 +135,17 @@ export function ChangesView({
 }
 
 function ChangeRow({
-  pipelineId,
+  suiteId,
   change,
   now,
   wide,
   onUndone,
 }: {
-  pipelineId: PipelineId;
-  change: PipelineChange;
+  suiteId: SuiteId;
+  change: SuiteChange;
   now: number;
   wide: boolean;
-  onUndone: (change: PipelineChange) => void;
+  onUndone: (change: SuiteChange) => void;
 }) {
   const [filesOpen, setFilesOpen] = useState(false);
   const facts = [
@@ -167,7 +167,7 @@ function ChangeRow({
         {change.undone && <Badge className="shrink-0">Undone</Badge>}
         {change.canUndo && !change.undone && (
           <span className="ml-auto shrink-0">
-            <UndoChange pipelineId={pipelineId} change={change} onUndone={onUndone} />
+            <UndoChange suiteId={suiteId} change={change} onUndone={onUndone} />
           </span>
         )}
       </div>
@@ -193,7 +193,7 @@ function ChangeRow({
             {change.files.length === 1 ? '1 file' : `${change.files.length} files`}
             <span className="text-fg-tertiary">· before and after</span>
           </button>
-          {filesOpen && <ChangeFiles pipelineId={pipelineId} change={change} wide={wide} />}
+          {filesOpen && <ChangeFiles suiteId={suiteId} change={change} wide={wide} />}
         </div>
       )}
       {facts.length > 0 && <p className="mt-2 text-caption text-fg-tertiary tabular-nums">{facts.join(' · ')}</p>}
@@ -206,8 +206,8 @@ const fileWords = { added: 'Added', modified: 'Changed', deleted: 'Deleted' } as
 /** Files listed before "Show all", so a change of hundreds of files stays short. */
 const FILES_SHOWN = 8;
 
-/** A change's files, each opening its line diff. `pipelines.changeDiff` is read once, on the first open. */
-function ChangeFiles({ pipelineId, change, wide }: { pipelineId: PipelineId; change: PipelineChange; wide: boolean }) {
+/** A change's files, each opening its line diff. `suites.changeDiff` is read once, on the first open. */
+function ChangeFiles({ suiteId, change, wide }: { suiteId: SuiteId; change: SuiteChange; wide: boolean }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(change.files.length === 1 ? [change.files[0]!.path] : []));
   const [diffs, setDiffs] = useState<FileDiff[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -217,14 +217,14 @@ function ChangeFiles({ pipelineId, change, wide }: { pipelineId: PipelineId; cha
   useEffect(() => {
     if (!wanted || diffs) return;
     let live = true;
-    call('pipelines.changeDiff', { pipelineId, changeId: change.id }).then(
+    call('suites.changeDiff', { suiteId, changeId: change.id }).then(
       (next) => live && setDiffs(next),
       (cause: unknown) => live && setError(errorMessage(cause)),
     );
     return () => {
       live = false;
     };
-  }, [wanted, diffs, pipelineId, change.id]);
+  }, [wanted, diffs, suiteId, change.id]);
 
   const folded = !all && change.files.length > FILES_SHOWN + 1;
   const files = folded ? change.files.slice(0, FILES_SHOWN) : change.files;
@@ -308,13 +308,13 @@ function ChangeFile({
 }
 
 function UndoChange({
-  pipelineId,
+  suiteId,
   change,
   onUndone,
 }: {
-  pipelineId: PipelineId;
-  change: PipelineChange;
-  onUndone: (change: PipelineChange) => void;
+  suiteId: SuiteId;
+  change: SuiteChange;
+  onUndone: (change: SuiteChange) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -326,7 +326,7 @@ function UndoChange({
     setBusy(true);
     setError(null);
     try {
-      onUndone(await call('pipelines.undoChange', { pipelineId, changeId: change.id }));
+      onUndone(await call('suites.undoChange', { suiteId, changeId: change.id }));
       setOpen(false);
     } catch (cause) {
       setError(errorMessage(cause));

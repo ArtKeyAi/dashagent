@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { AgentId, ModelPick, Role, RouteInfo, UsageWindowKind } from './agents';
-import { PipelineId } from './pipelines';
+import { SuiteId } from './suites';
 import type { Contract } from './rpc';
 
 /**
  * Smart model choosing (M6b). Every piece of work is routed by its kind (`Role`), the model's strength, cost and the
- * agents' live plan usage. The user's picks pin what they cover: a step's, then the pipeline's, then the global role's.
+ * agents' live plan usage. The user's picks pin what they cover: a step's, then the suite's, then the global role's.
  */
 
 export const RoleModels = z.object({
@@ -90,14 +90,14 @@ export const modelsApi = {
   'models.setPaidFallback': { params: z.object({ on: z.boolean(), capUsd: z.number().min(0).max(10000) }), result: ModelsState },
   /** Answers an 80% nudge: Move (true) or Not now (false), until that window resets. */
   'models.move': { params: z.object({ agentId: AgentId, accept: z.boolean() }), result: ModelsState },
-  /** Where each step (and subagent) of a pipeline's workflows would run now. */
+  /** Where each step (and subagent) of a suite's workflows would run now. */
   'models.preview': {
-    params: z.object({ pipelineId: PipelineId, workflow: z.string().min(1).max(40).optional() }),
+    params: z.object({ suiteId: SuiteId, workflow: z.string().min(1).max(40).optional() }),
     result: z.array(ModelPreviewItem),
   },
-  /** Pins (or unpins, with null) one step or subagent of a pipeline to a model. Kept in app data. */
-  'pipelines.setModelPin': {
-    params: z.object({ pipelineId: PipelineId, target: ModelTarget, pick: ModelPick.nullable() }),
+  /** Pins (or unpins, with null) one step or subagent of a suite to a model. Kept in app data. */
+  'suites.setModelPin': {
+    params: z.object({ suiteId: SuiteId, target: ModelTarget, pick: ModelPick.nullable() }),
     result: z.array(ModelPreviewItem),
   },
 } satisfies Contract;

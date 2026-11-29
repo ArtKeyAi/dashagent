@@ -1,7 +1,7 @@
 import type { ServiceContext } from '../context';
 
 /**
- * M6: "a comment becomes a rule that the next run follows". A run started while a learning job for its pipeline is
+ * M6: "a comment becomes a rule that the next run follows". A run started while a learning job for its suite is
  * queued or working waits for it, up to `limitMs`, so its sessions read the new `rules.md`. Learned from the
  * `learning.changed` events alone, so the runs and the learning service stay apart.
  */
@@ -12,23 +12,23 @@ export function learningWaits(context: Pick<ServiceContext, 'on'>, limitMs = 60_
   context.on((event) => {
     if (event.name !== 'learning.changed') return;
     const job = event.payload;
-    const jobs = pending.get(job.pipelineId) ?? new Set<string>();
+    const jobs = pending.get(job.suiteId) ?? new Set<string>();
     if (job.status === 'queued' || job.status === 'working') jobs.add(job.id);
     else jobs.delete(job.id);
-    pending.set(job.pipelineId, jobs);
+    pending.set(job.suiteId, jobs);
     if (jobs.size === 0) {
-      for (const wake of waiters.get(job.pipelineId) ?? []) wake();
-      waiters.delete(job.pipelineId);
+      for (const wake of waiters.get(job.suiteId) ?? []) wake();
+      waiters.delete(job.suiteId);
     }
   });
 
-  /** Resolves once no learning job of the pipeline is pending, or after `limitMs`. */
-  return function waitForLearning(pipelineId: string): Promise<void> {
-    if ((pending.get(pipelineId)?.size ?? 0) === 0) return Promise.resolve();
+  /** Resolves once no learning job of the suite is pending, or after `limitMs`. */
+  return function waitForLearning(suiteId: string): Promise<void> {
+    if ((pending.get(suiteId)?.size ?? 0) === 0) return Promise.resolve();
     return new Promise((resolve) => {
       const timer = setTimeout(resolve, limitMs);
-      waiters.set(pipelineId, [
-        ...(waiters.get(pipelineId) ?? []),
+      waiters.set(suiteId, [
+        ...(waiters.get(suiteId) ?? []),
         () => {
           clearTimeout(timer);
           resolve();

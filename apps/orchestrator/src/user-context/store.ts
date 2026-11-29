@@ -1,9 +1,9 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { skipReason } from '@dashagent/importer';
-import { CONTEXT_FILES_DIR, CONTEXT_ITEMS_FILE, CONTEXT_NOTES_FILE, readContextItems, type StoredContextItem } from '@dashagent/pipeline';
+import { CONTEXT_FILES_DIR, CONTEXT_ITEMS_FILE, CONTEXT_NOTES_FILE, readContextItems, type StoredContextItem } from '@dashagent/suite';
 import type { ContextItem } from '@dashagent/types';
-import { shortId } from '../pipelines/store';
+import { shortId } from '../suites/store';
 import { writeJsonAtomic } from '../runs/files';
 
 /**
@@ -19,7 +19,7 @@ const TEXT_EXTENSIONS = new Set([
   'md', 'mdx', 'markdown', 'txt', 'text', 'csv', 'tsv', 'json', 'jsonl', 'yaml', 'yml', 'xml', 'html', 'htm', 'log', 'ini',
   'toml', 'cfg', 'conf', 'rst', 'adoc', 'org', 'tex', 'srt', 'vtt', 'sql',
 ]);
-/** Kept as they are in a pipeline's or a step's context; steps read them by path. */
+/** Kept as they are in a suite's or a step's context; steps read them by path. */
 const BINARY_EXTENSIONS = new Set(['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp']);
 
 const extensionOf = (name: string) => extname(name).slice(1).toLowerCase();
@@ -46,7 +46,7 @@ export function classifyFile(name: string, bytes: Uint8Array, appWide: boolean):
   if (BINARY_EXTENSIONS.has(extension)) {
     if (appWide) {
       throw new Error(
-        `The app-wide context takes text files only: ${name} would have to be read by path, and app-wide files live outside every pipeline's folder. Add it to a pipeline's or a step's context instead.`,
+        `The app-wide context takes text files only: ${name} would have to be read by path, and app-wide files live outside every suite's folder. Add it to a suite's or a step's context instead.`,
       );
     }
     return { text: false };
@@ -61,7 +61,7 @@ export function classifyFile(name: string, bytes: Uint8Array, appWide: boolean):
 
 /** File names Windows reserves, with or without an extension. */
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
-/** Names stay short: Windows limits a path's length, and steps' context sits deep in the pipeline folder. */
+/** Names stay short: Windows limits a path's length, and steps' context sits deep in the suite folder. */
 const NAME_LIMIT = 80;
 
 /** A name that is safe as one file name on every platform, close to the one given. */

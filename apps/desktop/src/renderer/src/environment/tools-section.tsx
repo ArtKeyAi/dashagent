@@ -8,7 +8,7 @@ import { SectionHeader, ShortcutHint } from './section-header';
 
 type ToolNotice = { kind: 'terminal'; launch: TerminalLaunch } | { kind: 'error'; message: string };
 
-/** The programs pipelines call (FFmpeg, Chrome, Python, Node.js): found with version and path, or one click to install. */
+/** The programs suites call (FFmpeg, Chrome, Python, Node.js): found with version and path, or one click to install. */
 export function ToolsSection() {
   const [tools, setTools] = useState<ToolCheck[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -79,7 +79,7 @@ export function ToolsSection() {
           </Tooltip>
         }
       >
-        Programs your pipelines can call, found on this computer. Missing ones install with your system's package manager.
+        Programs your suites can call, found on this computer. Missing ones install with your system's package manager.
       </SectionHeader>
       <span id="tools-title" className="sr-only">
         Tools

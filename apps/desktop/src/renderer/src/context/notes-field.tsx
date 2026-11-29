@@ -11,7 +11,7 @@ type Status = 'idle' | 'saving' | 'saved';
 
 /**
  * A scope's notes: Markdown, saved when the field loses focus or on Ctrl+S (⌘S), and only when they changed (a
- * pipeline's or a step's save is a History entry). A save says so quietly beside the label. A draft the user is
+ * suite's or a step's save is a History entry). A save says so quietly beside the label. A draft the user is
  * still writing is never replaced by a refetch, and one left unsaved (a page switch unmounts without a blur) is saved
  * on the way out.
  */

@@ -59,7 +59,7 @@ export function Outputs({ runId, limit, empty }: { runId?: RunId | null; limit?:
       <>
         {empty ?? (
           <EmptyState icon={FileIcon} title="No outputs yet" className="py-8">
-            Files a run writes show here, with previews for images, video, audio and text. Run the pipeline (R) to make some.
+            Files a run writes show here, with previews for images, video, audio and text. Run the suite (R) to make some.
           </EmptyState>
         )}
       </>

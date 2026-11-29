@@ -1,4 +1,4 @@
-import type { EditJob, PipelineId } from '@dashagent/types';
+import type { EditJob, SuiteId } from '@dashagent/types';
 import { Check, Pencil, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
@@ -18,7 +18,7 @@ import {
 } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
-import { useNow } from '@/pipelines/use-runs';
+import { useNow } from '@/suites/use-runs';
 import { jobDoneLabel, jobWorkingLabel } from './describe';
 
 /** A finished or stopped job's note fades back to the box after this long. */
@@ -32,14 +32,14 @@ const STALE_AFTER = 60_000;
  * Stop; the job's lines open in a popover. A finished job leaves a short note, a failed one stays until dismissed.
  */
 export function EditBox({
-  pipelineId,
+  suiteId,
   job,
   inputRef,
   buildFailed,
   onShowHistory,
   onLayer,
 }: {
-  pipelineId: PipelineId;
+  suiteId: SuiteId;
   job: EditJob | null;
   /** The build after the job failed: the page says so, so the box doesn't claim success. */
   buildFailed: boolean;
@@ -77,7 +77,7 @@ export function EditBox({
     setSending(true);
     setSendError(null);
     try {
-      const next = await call('dashboards.change', { pipelineId, request: trimmed });
+      const next = await call('dashboards.change', { suiteId, request: trimmed });
       setSent(next);
       setText('');
       inputRef.current?.blur();
@@ -97,7 +97,7 @@ export function EditBox({
       </Note>
     );
   }
-  if (shown?.status === 'working') return <Progress job={shown} pipelineId={pipelineId} onLayer={onLayer} />;
+  if (shown?.status === 'working') return <Progress job={shown} suiteId={suiteId} onLayer={onLayer} />;
   if (shown?.status === 'failed') {
     const request = shown.kind === 'dashboard' ? shown.request : null;
     return (
@@ -223,7 +223,7 @@ function Note({
 }
 
 /** A job at work: what it's doing now, how long it's taken, and Stop. The whole log opens in a popover. */
-function Progress({ job, pipelineId, onLayer }: { job: EditJob; pipelineId: PipelineId; onLayer: (open: boolean) => void }) {
+function Progress({ job, suiteId, onLayer }: { job: EditJob; suiteId: SuiteId; onLayer: (open: boolean) => void }) {
   const now = useNow(true);
   const [open, setOpen] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -239,7 +239,7 @@ function Progress({ job, pipelineId, onLayer }: { job: EditJob; pipelineId: Pipe
     setStopping(true);
     setStopError(null);
     try {
-      await call('dashboards.stop', { pipelineId });
+      await call('dashboards.stop', { suiteId });
     } catch (cause) {
       setStopError(errorMessage(cause));
     } finally {

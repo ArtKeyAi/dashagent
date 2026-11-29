@@ -98,7 +98,7 @@ export function createDashboard(connection: Connection) {
         return;
       case 'changed':
         store.invalidate(event.what as Topic);
-        if (event.what === 'pipeline') store.invalidate('estimate');
+        if (event.what === 'suite') store.invalidate('estimate');
         return;
       case 'chat':
       case 'chatBusy':
@@ -112,9 +112,9 @@ export function createDashboard(connection: Connection) {
         emit();
         return;
       case 'records':
-        // The collection's rows and history, and the pipeline for its row counts.
+        // The collection's rows and history, and the suite for its row counts.
         store.invalidate(`records:${event.collection}`);
-        store.invalidate('pipeline');
+        store.invalidate('suite');
         return;
     }
   };

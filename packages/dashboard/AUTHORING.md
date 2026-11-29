@@ -1,15 +1,15 @@
-# Writing a pipeline dashboard
+# Writing a suite dashboard
 
-A dashboard is the pipeline's own app: a **real SaaS product for its field**, with the agents underneath. An SEO
-pipeline's dashboard is an SEO tool (topics, posts, backlinks, rankings); a contract-review pipeline's is a
-contract-review tool (contracts, a playbook, redlines). You write it in React (TSX) in the pipeline's `dashboard/`
+A dashboard is the suite's own app: a **real SaaS product for its field**, with the agents underneath. An SEO
+suite's dashboard is an SEO tool (topics, posts, backlinks, rankings); a contract-review suite's is a
+contract-review tool (contracts, a playbook, redlines). You write it in React (TSX) in the suite's `dashboard/`
 folder. The app compiles it and shows it in a sandboxed frame that talks to the app only through `@dashagent/dashboard`.
 
 ## Real SaaS, invisible agents
 
 Advice, not a rule: nothing checks it, and a dashboard may break it when the field needs to.
 
-- **Name the field first.** From the pipeline's name, description, skills and collections, say in a few words what
+- **Name the field first.** From the suite's name, description, skills and collections, say in a few words what
   product this is ("an SEO tool", "a contract-review tool"), then build the dashboard that product would have.
 - **A home first, then the field's own pages.** The first page is the field's home, named for it ("Studio",
   "Today", "Desk", "Home"): the 3 to 5 figures that matter in the field and its main verbs as quick actions (The
@@ -26,7 +26,7 @@ Advice, not a rule: nothing checks it, and a dashboard may break it when the fie
   Posts, "Pitches to send" on Backlinks, with the waiting dot on that page in the sidebar.
 - **Agent plumbing** (runs, subagents, message threads, `NewTask`, `RunFacts`, `Stages`, `History`) only if it helps
   someone, and then somewhere secondary: an Activity page in the sidebar's `secondary` group, a row's status, or a
-  sheet. Leave it out when nothing needs it: the app's chat shows every run as a card, and More → Edit pipeline holds
+  sheet. Leave it out when nothing needs it: the app's chat shows every run as a card, and More → Edit suite holds
   the subagents, scripts and files.
 - **The host bar above the frame is the app's** (Dashboard, the request box, Approvals, History, Chat, More). Don't
   rebuild it inside the frame. Everything under it is yours.
@@ -48,13 +48,13 @@ scripts/             # scripts the dashboard runs (runScript, or a workflow's sc
 - **Imports:** only `react`, `@dashagent/dashboard` and relative files under `dashboard/`. Anything else fails the
   build. No npm packages, no Node APIs, no `@dashagent/types` (every data type is exported by `@dashagent/dashboard`).
 - **Never hard-code step ids, step titles or input ids.** An update from the source can rename them. Read them at run
-  time from `usePipeline()`. Workflow ids and collection names may be written in a page (they're the pipeline's own
-  names, from `pipeline.yaml`): the kit's blocks show a notice, not a crash, when one is missing.
+  time from `useSuite()`. Workflow ids and collection names may be written in a page (they're the suite's own
+  names, from `suite.yaml`): the kit's blocks show a notice, not a crash, when one is missing.
 - **The template** (what Create starts from, and what a Create that fails falls back to) is a plain shell laid out at
-  run time by `dashboard/model.ts`: a Home with the pipeline's figures (rows per collection, what waits, what the work
+  run time by `dashboard/model.ts`: a Home with the suite's figures (rows per collection, what waits, what the work
   cost this month) and every workflow as a quick action; a page per collection with its workflows (a workflow is a
   row's action when the row's fields fill every required input, or it takes the row's key); a Documents page when
-  steps declare outputs; and Settings at the foot. With no collections, one page titled after the pipeline with its
+  steps declare outputs; and Settings at the foot. With no collections, one page titled after the suite with its
   figures, actions, documents and latest work. It's a starting point, not something to keep: replace its pages with
   the field's.
 
@@ -62,7 +62,7 @@ scripts/             # scripts the dashboard runs (runScript, or a workflow's sc
 
 ```tsx
 // App.tsx (SEO studio's): the home, the field's pages with icons, the product's name on top, the agents' side at the foot.
-import { ActivityIcon, HomeIcon, LightbulbIcon, LinkIcon, NewspaperIcon, Pages, StatusDot, TrendingUpIcon, useApprovals, usePipeline } from '@dashagent/dashboard';
+import { ActivityIcon, HomeIcon, LightbulbIcon, LinkIcon, NewspaperIcon, Pages, StatusDot, TrendingUpIcon, useApprovals, useSuite } from '@dashagent/dashboard';
 import { Activity } from './pages/Activity';
 import { Backlinks } from './pages/Backlinks';
 import { Home } from './pages/Home';
@@ -71,7 +71,7 @@ import { Rankings } from './pages/Rankings';
 import { Topics } from './pages/Topics';
 
 export default function App() {
-  const name = usePipeline().data?.name ?? '';
+  const name = useSuite().data?.name ?? '';
   const approvals = useApprovals().data ?? [];
   // The waiting dot sits on the page where the decision is: a publish on Posts.
   const publish = approvals.some((item) => item.type === 'gate' && item.gate.spec.kind === 'publish');
@@ -121,7 +121,7 @@ Advice, not a rule: nothing checks it. The first page is where someone in the fi
 
 ## Connected workflows
 
-Inside one pipeline, one workflow's results start the next with a click: Find keywords fills a keywords collection,
+Inside one suite, one workflow's results start the next with a click: Find keywords fills a keywords collection,
 and each keyword has Write blog.
 
 - **When the rows one workflow fills can fill another workflow's required inputs,** each row gets that action:
@@ -131,7 +131,7 @@ and each keyword has Write blog.
   `inputs={{ keyword: row.fields.term }}`. An empty field fills nothing, so the button asks for it.
 - **When a step produces a list another workflow could take** (related keywords from research, clauses to negotiate,
   leads from a search), give the list a collection, so each item is a row with its action:
-  1. declare the collection in `pipeline.yaml`, with a `status` that says where each row stands;
+  1. declare the collection in `suite.yaml`, with a `status` that says where each row stands;
   2. tell the step's agent to write it, in its `agents/<name>.md`: "Add each keyword you find to the `keywords`
      collection with `records_upsert`: `term`, `volume`, `status` new" (a script writes it through
      `DASHAGENT_RECORDS_OUT`), and the next workflow's agent to set the row's status when it's done;
@@ -188,22 +188,22 @@ block's own) while loading, a `Notice tone="failed"` on error, and a useful empt
 
 | Hook | Data |
 |---|---|
-| `usePipeline()` | `name`, `description`, `steps` (`id`, `title`, `gate`, `outputs`, and `enabled: false` on a step turned off, which runs skip), `inputs`, `parameters`, `keys` (names only), `scripts`, `needsSetup`, `state`, and always (empty when none): `workflows` (`id`, `title`, `description`, `kind`: `steps` or `free`, `inputs`, `steps`, `agents`, `outputs`), `agents` (`name`, `description`: the subagents a task may use) and `collections` (`name`, `title`, `key`, `fields`, `count`; the reserved `outcomes` is among them when the pipeline records outcomes) |
+| `useSuite()` | `name`, `description`, `steps` (`id`, `title`, `gate`, `outputs`, and `enabled: false` on a step turned off, which runs skip), `inputs`, `parameters`, `keys` (names only), `scripts`, `needsSetup`, `state`, and always (empty when none): `workflows` (`id`, `title`, `description`, `kind`: `steps` or `free`, `inputs`, `steps`, `agents`, `outputs`), `agents` (`name`, `description`: the subagents a task may use) and `collections` (`name`, `title`, `key`, `fields`, `count`; the reserved `outcomes` is among them when the suite records outcomes) |
 | `useCollection(name, { where?, limit?, cursor? })` | `data` is the rows, **an array of `RecordRow`** (`row.id`, `row.fields.status`, `row.updatedAt`, `row.by`), newest change first; `total` and `next` (the next page's cursor) sit beside it. `limit` is 100 by default, at most 1,000. Live |
 | `useRecordHistory(name, { id?, field? })` | `RecordHistoryEntry[]`, oldest first: `at`, `id`, `op` (`create`, `update`, `delete`), `changes` (`field`, `from`, `to`), `by` (`kind`, `runId`, `stepId`). Live |
-| `useRuns({ limit? })` | `RunInfo[]`, newest first, live. Includes agent tasks and scripts: `run.kind` is `pipeline`, `task` or `script` |
+| `useRuns({ limit? })` | `RunInfo[]`, newest first, live. Includes agent tasks and scripts: `run.kind` is `suite`, `task` or `script` |
 | `useRun(runId)` | One run, live, plus `activity` (each running step's current tool line) and `lead` (a coordinator's own line) |
 | `useApprovals()` | `Approval[]`: pending gates (`type: 'gate'`, with `gate.spec.kind` and `gate.spec.label`) and steps' permission and question requests across runs |
 | `useEstimate()` | `StepEstimate[]`: the next run's expected cost per step, and declared prices |
-| `useFiles(glob?)` | `DashboardFile[]` (`path`, `size`, `modifiedAt`) in the pipeline folder, e.g. `useFiles('contracts/**')` |
+| `useFiles(glob?)` | `DashboardFile[]` (`path`, `size`, `modifiedAt`) in the suite folder, e.g. `useFiles('contracts/**')` |
 | `useFile(path)` | `data` **is the text itself, a string** (UTF-8, up to 5 MB), and `truncated` sits beside it: `const { data: text, truncated } = useFile('out/report.md')`, then `text?.trim()`. (`readFile` is the one that returns `{ text, truncated, size }`.) |
 | `useJsonFile<T>(path)` | The file parsed as JSON (plain data files; prefer collections) |
 | `useParameters()` | `{ fields, values }` |
-| `useChanges()` | `PipelineChange[]`: the app's edits (Create, dashboard changes, parameter saves, the editor, learned rules…), each with `canUndo` |
+| `useChanges()` | `SuiteChange[]`: the app's edits (Create, dashboard changes, parameter saves, the editor, learned rules…), each with `canUndo` |
 | `useSchedules()` | `Schedule[]`: `title`, `target` (`workflow`, `inputs`, `record`), `cron`, `on`, `nextFireAt`, `createdBy` (`you`, `dashboard`, `agent`), `proposal` (`pending` while it waits for you, `declined`, or null), `problem`, `events` (what happened, newest last). Live |
-| `useOutcomes(runId)` | `{ fields, values }`: the pipeline's `outcomes:` fields and what's recorded on that run (empty `fields` when it declares none). Live |
-| `useRules()` | `string[]`: the rules the pipeline learned from your words, one line each. Read only |
-| `useChat()` | `{ busy, items }`: the pipeline chat |
+| `useOutcomes(runId)` | `{ fields, values }`: the suite's `outcomes:` fields and what's recorded on that run (empty `fields` when it declares none). Live |
+| `useRules()` | `string[]`: the rules the suite learned from your words, one line each. Read only |
+| `useChat()` | `{ busy, items }`: the suite chat |
 | `useJob()` | The running edit job (a parameter save), or `null` |
 | `useDraft()` | The suggested update this frame runs as a draft (`suggestionId`, `title`), or `null` (Suggested updates, below) |
 | `useNow(active)` | The time, ticking each second while `active`, for elapsed times |
@@ -234,12 +234,12 @@ reason when the app refuses (show it with `Notice tone="failed"`). Runs they ret
 | `pauseSchedule({ scheduleId })` | Switches a schedule off. Only you switch it on again, in the app |
 | `removeSchedule({ scheduleId })` | Removes a schedule this dashboard proposed (others are refused: pause them) |
 | `readFile({ path })` | `{ text, truncated, size }` |
-| `writeFile({ path, text })`, `writeJsonFile({ path, data })` | Writes inside the pipeline folder (folders are created) |
+| `writeFile({ path, text })`, `writeJsonFile({ path, data })` | Writes inside the suite folder (folders are created) |
 | `deleteFile({ path })`, `openFile({ path })`, `revealFile({ path })` | Open uses the system's app; reveal shows it in its folder |
 | `netFetch({ url, method?, headers?, body?, keyHeaders?, timeoutMs? })` | An HTTP request made by the app (below) |
 | `saveParameters({ values })` | Saves parameter values; an agent then updates the instructions (watch `useJob()`) |
 | `undoChange({ changeId? })` | Undoes one change (`useChanges`), or the latest one not undone |
-| `ask({ text })` | Sends a message to the pipeline's chat agent; the reply shows in `useChat()` |
+| `ask({ text })` | Sends a message to the suite's chat agent; the reply shows in `useChat()` |
 
 `fileUrl(path)` gives a URL for `<img>`, `<video>` and `<audio>` previews of a file in the folder.
 
@@ -280,7 +280,7 @@ const [error, setError] = useState<string | null>(null);
 - `Schedules workflow? propose?`, `ProposeScheduleButton workflow? cron? title? inputs? size?`: the schedules, and the
   Propose form.
 - `Parameters`, `Outputs runId? limit?` (a run's files with previews), `Feedback runId` (ends with the run's
-  `Outcome` form when the pipeline declares `outcomes:`), `ChangeHistory`, `AgentBox`.
+  `Outcome` form when the suite declares `outcomes:`), `ChangeHistory`, `AgentBox`.
 - `RunProblem run`: a failed run, said plainly where its work shows (a work sheet, a row's details): which step didn't
   finish, its error in its own words, a hint when a tool, key or file isn't set up, and Try again. Renders nothing for
   a run that didn't fail. Never show a failed run as "stopped" or leave its row looking busy.
@@ -346,7 +346,7 @@ Columns sort by clicking their header (`sortable: false` to stop it); `value` se
 
 ## Worked example: an SEO tool
 
-SEO studio (`packages/pipeline/examples/seo`) has the collections `topics`, `posts`, `backlinks` and `rankings`, and
+SEO studio (`packages/suite/examples/seo`) has the collections `topics`, `posts`, `backlinks` and `rankings`, and
 the workflows `write-post` (inputs `slug`, `title`), `outreach` (`url`), `find-pages`, `track-rankings` (`day`),
 `check-views` and `grow`. Its dashboard opens on Home, then Topics, Posts, Backlinks, Rankings and Performance, with
 Activity (a new task, the runs) at the sidebar's foot.
@@ -527,7 +527,7 @@ the figures (views, published posts, live backlinks, average rank), a views char
 ## Worked example: a contract-review tool
 
 A skills-only plugin (here, a legal one: skills such as `review-contract` and `triage-nda`, and one agent, `legal`)
-tracks nothing until Create gives it the data its field needs. Create adds a collection to `pipeline.yaml`, with a
+tracks nothing until Create gives it the data its field needs. Create adds a collection to `suite.yaml`, with a
 workflow that fills it and one that each of its rows starts:
 
 ```yaml
@@ -677,8 +677,8 @@ to send for signature" with the SEO `Waiting` component, never with `decide`.
 
 ## Record collections
 
-Data the pipeline tracks (backlinks with a status, topics, posts, rankings, contracts) is a **collection**, declared
-in `pipeline.yaml`. Steps, scripts, subagents (their `records_*` tools), the chat and the dashboard all change the same
+Data the suite tracks (backlinks with a status, topics, posts, rankings, contracts) is a **collection**, declared
+in `suite.yaml`. Steps, scripts, subagents (their `records_*` tools), the chat and the dashboard all change the same
 rows, and every change is kept: who made it, in which run, from what to what.
 
 ```yaml
@@ -693,8 +693,8 @@ collections:
 ```
 
 - Field types are the input types: `text`, `longText`, `number`, `toggle`, `choice`. Writes are checked against them.
-- **Create may declare collections** when the field needs tracked data the pipeline doesn't have yet (contracts with
-  a status), as in the contract-review example, and a workflow or a task that fills them. `pipeline.yaml` must still
+- **Create may declare collections** when the field needs tracked data the suite doesn't have yet (contracts with
+  a status), as in the contract-review example, and a workflow or a task that fills them. `suite.yaml` must still
   load: the check reports a problem with its file and line.
 - **Read** with `useCollection('backlinks')` (`data` is the rows: `row.fields.url`), one row's or one field's changes
   with `useRecordHistory('backlinks', { id })`. **Write** with `upsertRecord` and `deleteRecord`. Show them with
@@ -730,8 +730,8 @@ named by environment variables:
 
 ## Workflows, tasks and subagents
 
-A pipeline is a library (subagents in `agents/`, scripts, collections) with saved recipes over it, the **workflows** in
-`pipeline.yaml`. The top-level `steps` (or `AGENTS.md`) are the workflow `default`, titled after the pipeline.
+A suite is a library (subagents in `agents/`, scripts, collections) with saved recipes over it, the **workflows** in
+`suite.yaml`. The top-level `steps` (or `AGENTS.md`) are the workflow `default`, titled after the suite.
 
 - A **steps** workflow runs its steps in order; a step is `{ agent }` or `{ script, args }` (`{{inputs.url}}` in an
   argument is the run's input). A **free** workflow has `instructions` and the `agents` it may use, and an orchestrator
@@ -756,18 +756,18 @@ runs only after they accept. A dashboard can never switch one on, change one or 
   (`0 9 * * 1-5` is weekdays at 09:00). The inputs are checked like a run's. Times are the user's time zone.
 - A proposed schedule's runs count as started by the dashboard: their gates wait for the user, and they get no
   reserved key. So schedule what needs no gate (a script that reads stats) or let its gate wait in the app.
-- `pauseSchedule` switches any of the pipeline's schedules off; `removeSchedule` removes only the ones the dashboard
+- `pauseSchedule` switches any of the suite's schedules off; `removeSchedule` removes only the ones the dashboard
   proposed.
 - Read them with `useSchedules()` (or show `Schedules`). Propose once: check for one on the same workflow first, so a
   second click doesn't stack proposals.
 
 ## Outcomes: measured and recorded
 
-How the pipeline's work turned out is tracked two ways, and a dashboard shows both over time.
+How the suite's work turned out is tracked two ways, and a dashboard shows both over time.
 
 - **Measured** (a post's views, a video's plays, a keyword's rank): a **field on the item's collection row**, kept
   fresh by a collecting workflow (a script, or an agent) that runs on a schedule. Each run writes the current number;
-  the row's history keeps every one, so `useRecordHistory` charts it. Nothing else is needed in `pipeline.yaml`:
+  the row's history keeps every one, so `useRecordHistory` charts it. Nothing else is needed in `suite.yaml`:
   ```yaml
   collections:
     posts: { key: slug, fields: { slug: { type: text, required: true }, views: { type: number, title: Views } } }
@@ -793,7 +793,7 @@ How the pipeline's work turned out is tracked two ways, and a dashboard shows bo
 ```tsx
 // Replies per workflow, from the recorded outcomes: a bar chart on the page where the pitches are.
 const outcomes = useCollection('outcomes', { limit: 1000 });
-const workflows = usePipeline().data?.workflows ?? [];
+const workflows = useSuite().data?.workflows ?? [];
 const replies = workflows
   .map((workflow) => {
     const rows = (outcomes.data ?? []).filter((row) => row.fields._workflow === workflow.id);
@@ -819,13 +819,13 @@ const replies = workflows
 ## Scripts and agent tasks
 
 - **Scripts** (`runScript`, `ScriptButton`) run a file under `scripts/` or `bin/` by its extension (`.py` python, `.js`
-  and `.mjs` node, `.ps1` PowerShell, `.sh` bash, `.cmd` and `.bat` cmd). The working folder is the pipeline folder,
-  the pipeline's keys are environment variables by name, arguments are passed as they are (no shell), and **the last
+  and `.mjs` node, `.ps1` PowerShell, `.sh` bash, `.cmd` and `.bat` cmd). The working folder is the suite folder,
+  the suite's keys are environment variables by name, arguments are passed as they are (no shell), and **the last
   line printed is the run's summary**. Have scripts write their results to a collection through
   `DASHAGENT_RECORDS_OUT` (above), so the dashboard's tables and charts update and every change is kept. A script never
   gets a reserved key (one a gated script or subagent reserves) unless it is that gated owner, and outside Auto the app
   shows a card before a script runs (the run waits for it).
-- **Agent tasks** (`runTask`, `TaskButton`) give a one-off job to the pipeline's agent. Say exactly what to do and which
+- **Agent tasks** (`runTask`, `TaskButton`) give a one-off job to the suite's agent. Say exactly what to do and which
   rows or files to write ("add 5 topics to the topics collection with status idea", "write posts/<slug>.md"). Use `tier: 'fast'` for
   small jobs. Tasks and scripts are runs: the chat shows them with their cost, and they can be undone.
 - Prefer a script for anything mechanical (checking links, fetching an API, counting) and a task for judgement
@@ -834,15 +834,15 @@ const replies = workflows
 ## Network
 
 - Plain `fetch()` works only for APIs open to any origin (CORS `*`). The frame's origin is `null`, so most APIs refuse it.
-- `netFetch` makes the request from the app instead: no CORS. To use a key the pipeline declares (`usePipeline().data.keys`),
+- `netFetch` makes the request from the app instead: no CORS. To use a key the suite declares (`useSuite().data.keys`),
   name it in `keyHeaders`; the key's value never reaches the dashboard:
   ```ts
   const res = await netFetch({ url: 'https://api.example.com/v1/backlinks', keyHeaders: [{ header: 'Authorization', key: 'SEO_API_KEY', format: 'Bearer {key}' }] });
   const body = JSON.parse(res.body);
   ```
-- A key header only goes to hosts the key's pipeline declares under `domains:` in `pipeline.yaml`; any other host is
+- A key header only goes to hosts the key's suite declares under `domains:` in `suite.yaml`; any other host is
   refused. Private and loopback addresses (`localhost`, `192.168.…`) are refused too, unless declared there.
-- A domain added to `domains:` since the user last confirmed the pipeline's safety settings (by a dashboard, an agent or
+- A domain added to `domains:` since the user last confirmed the suite's safety settings (by a dashboard, an agent or
   an editor) can be fetched, but gets no key headers until the user confirms it in the app ("isn't confirmed yet").
 - A reserved key (one a gated script or subagent reserves) is never sent: "<KEY> is reserved for …; it never reaches a
   dashboard".
@@ -913,7 +913,7 @@ The frame has no origin of its own and a strict content policy:
 
 ## Tailoring: the field's own product
 
-The template fits every pipeline and is nobody's product. What makes a dashboard this pipeline's own is **pages for
+The template fits every suite and is nobody's product. What makes a dashboard this suite's own is **pages for
 its field**, built from its collections, workflows, outputs and skills:
 
 - **A home** first: the field's 3 to 5 figures and its main verbs as quick actions (The home, above).
@@ -927,7 +927,7 @@ its field**, built from its collections, workflows, outputs and skills:
   row, so one workflow's results start the next (Connected workflows, above).
 - **A list a step produces** that another workflow could take: a collection for it, the step's agent told to fill it,
   and the row's action.
-- **Data the field needs but the pipeline lacks:** a collection in `pipeline.yaml` and a way to fill it.
+- **Data the field needs but the suite lacks:** a collection in `suite.yaml` and a way to fill it.
 - **The agents' side**, if anything needs it: an Activity page in the `secondary` group with `NewTask` and `History`.
 
 ## Before you finish
@@ -943,5 +943,5 @@ its field**, built from its collections, workflows, outputs and skills:
   `title`, `wrap-anywhere` for paths and URLs, formatted numbers.
 - One primary button per page; destructive actions confirm in an `AlertDialog`.
 - Nothing calls `decide` for a money, publish, send or delete gate: `GateCard`, `Approvals` or `showApproval` does it.
-- `pipeline.yaml` still loads if you changed it, and its gates, keys and domains are as strict as before.
+- `suite.yaml` still loads if you changed it, and its gates, keys and domains are as strict as before.
 - Only `react`, `@dashagent/dashboard` and relative imports.

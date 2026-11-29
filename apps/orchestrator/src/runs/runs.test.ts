@@ -6,18 +6,18 @@ import { fileURLToPath } from 'node:url';
 import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { AgentEvent, PipelineDetail, RequestAnswer, RunInfo } from '@dashagent/types';
+import type { AgentEvent, SuiteDetail, RequestAnswer, RunInfo } from '@dashagent/types';
 import { exec } from 'dugite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Keychain } from '../keychain';
-import { checkpointsGitDir, gitEnvironment } from '../pipelines/checkpoints';
-import { appWritesSince } from '../pipelines/edit/app-writes';
-import { saveSetup } from '../pipelines/setup';
+import { checkpointsGitDir, gitEnvironment } from '../suites/checkpoints';
+import { appWritesSince } from '../suites/edit/app-writes';
+import { saveSetup } from '../suites/setup';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
 
-const SAMPLE = fileURLToPath(new URL('../../../../packages/pipeline/examples/sample', import.meta.url));
-const SAMPLE_COORDINATOR = fileURLToPath(new URL('../../../../packages/pipeline/examples/sample-coordinator', import.meta.url));
+const SAMPLE = fileURLToPath(new URL('../../../../packages/suite/examples/sample', import.meta.url));
+const SAMPLE_COORDINATOR = fileURLToPath(new URL('../../../../packages/suite/examples/sample-coordinator', import.meta.url));
 
 type Script = {
   prompts: string[];
@@ -145,7 +145,7 @@ function open(script: Script, keychain = noKeys) {
     onShutdown: () => {},
     emit: () => {},
     dataDir: join(base, 'data'),
-    pipelinesDir: join(base, 'pipelines'),
+    suitesDir: join(base, 'suites'),
     settings: memorySettings(),
     keychain,
     launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
@@ -181,11 +181,11 @@ describe('runs, steps mode', () => {
   it('waits at the gate across a restart, finishes after approval, lists outputs, and undoes', async () => {
     const script = { prompts: [] as string[], hang: new Set<string>() };
     const first = open(script);
-    const pipeline = await first.call<PipelineDetail>('pipelines.add', { path: SAMPLE });
-    expect(existsSync(join(pipeline.folder, '.git'))).toBe(false);
-    const before = hashes(pipeline.folder);
+    const suite = await first.call<SuiteDetail>('suites.add', { path: SAMPLE });
+    expect(existsSync(join(suite.folder, '.git'))).toBe(false);
+    const before = hashes(suite.folder);
 
-    const started = await first.call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: { topic: 'Tea' } });
+    const started = await first.call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { topic: 'Tea' } });
     const waiting = await first.until(started.id, (run) => run.status === 'waiting');
     expect(waiting.steps.map((step) => step.status)).toEqual(['done', 'done', 'waiting']);
     expect(script.prompts).toEqual(['ideas', 'draft']);
@@ -210,24 +210,24 @@ describe('runs, steps mode', () => {
     ]);
     expect(done.usage).toMatchObject({ inputTokens: 300, outputTokens: 30 });
 
-    const undone = await second.call<RunInfo>('runs.undo', { pipelineId: pipeline.id });
+    const undone = await second.call<RunInfo>('runs.undo', { suiteId: suite.id });
     expect(undone.status).toBe('undone');
-    expect(hashes(pipeline.folder)).toEqual(before);
+    expect(hashes(suite.folder)).toEqual(before);
     await second.service.closeAll();
   }, 60_000);
 
   it('stops mid-step, then resume reruns only that step, with one commit for the run', async () => {
     const script = { prompts: [] as string[], hang: new Set(['draft']) };
     const { service, call, until } = open(script);
-    const pipeline = await call<PipelineDetail>('pipelines.add', { path: SAMPLE });
-    await call('pipelines.update', { pipelineId: pipeline.id, alwaysAsk: false });
+    const suite = await call<SuiteDetail>('suites.add', { path: SAMPLE });
+    await call('suites.update', { suiteId: suite.id, alwaysAsk: false });
 
-    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
     await until(started.id, (run) => run.steps[1]?.status === 'running');
     const stopped = await call<RunInfo>('runs.stop', { runId: started.id });
     expect(stopped.status).toBe('stopped');
     expect(stopped.canResume).toBe(true);
-    const steps = join(base, 'data', 'runs', pipeline.id, started.id, 'steps');
+    const steps = join(base, 'data', 'runs', suite.id, started.id, 'steps');
     expect(readdirSync(steps).sort()).toEqual(['ideas.json']);
 
     await call('runs.resume', { runId: started.id });
@@ -236,8 +236,8 @@ describe('runs, steps mode', () => {
     expect(script.prompts).toEqual(['ideas', 'draft', 'draft', 'publish']);
 
     const log = await exec(
-      [`--git-dir=${checkpointsGitDir(join(base, 'data'), pipeline.id)}`, 'log', '--format=%s'],
-      pipeline.folder,
+      [`--git-dir=${checkpointsGitDir(join(base, 'data'), suite.id)}`, 'log', '--format=%s'],
+      suite.folder,
       { env: gitEnvironment(join(base, 'data')) },
     );
     expect(log.stdout.trim().split('\n')).toEqual(['Run 1', 'Start']);
@@ -255,10 +255,10 @@ describe('runs, steps mode', () => {
       seen.push(await tool('run_step', { agent: 'publish' }));
       seen.push(await tool('run_step', { agent: 'ideas' }));
     };
-    const pipeline = await call<PipelineDetail>('pipelines.add', { path: SAMPLE_COORDINATOR });
-    expect(pipeline.settings.runner).toBe('coordinator');
+    const suite = await call<SuiteDetail>('suites.add', { path: SAMPLE_COORDINATOR });
+    expect(suite.settings.runner).toBe('coordinator');
 
-    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: { request: 'Tea' } });
+    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { request: 'Tea' } });
     const waiting = await until(started.id, (run) => run.status === 'waiting');
     expect(waiting.gates).toMatchObject([{ stepId: 'approval-1', state: 'pending', spec: { kind: 'publish', label: 'Publish the note' } }]);
     await call('runs.decide', { runId: started.id, stepId: 'approval-1', decision: 'approve' });
@@ -276,9 +276,9 @@ describe('runs, steps mode', () => {
   it("shows a step's permission request on the run and passes the answer back", async () => {
     const script: Script = { prompts: [], hang: new Set(), ask: new Set(['ideas']) };
     const { service, call, until } = open(script);
-    const pipeline = await call<PipelineDetail>('pipelines.add', { path: SAMPLE });
-    await call('pipelines.update', { pipelineId: pipeline.id, alwaysAsk: false });
-    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    const suite = await call<SuiteDetail>('suites.add', { path: SAMPLE });
+    await call('suites.update', { suiteId: suite.id, alwaysAsk: false });
+    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
 
     const asking = await until(started.id, (run) => run.requests.length > 0);
     expect(asking.status).toBe('waiting');
@@ -301,7 +301,7 @@ describe('runs, steps mode', () => {
       mkdirSync(dirname(join(source, path)), { recursive: true });
       writeFileSync(join(source, path), text);
     };
-    write('pipeline.yaml', ['name: Pass-through', 'keys:', '  CANARY_KEY: { title: Canary }', 'setup:', '  brand: { type: text, title: Brand name, required: true }', 'steps:', '  - agent: check', ''].join('\n'));
+    write('suite.yaml', ['name: Pass-through', 'keys:', '  CANARY_KEY: { title: Canary }', 'setup:', '  brand: { type: text, title: Brand name, required: true }', 'steps:', '  - agent: check', ''].join('\n'));
     write('agents/check.md', '---\ndescription: Checks what it got.\n---\nCheck.\n');
     write('skills/tone/SKILL.md', '---\ndescription: How to sound.\n---\nBe calm.\n');
     write('.mcp.json', JSON.stringify({ mcpServers: { echo: { command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/echo.mjs'], env: { TOKEN: '${CANARY_KEY}' } } } }));
@@ -312,25 +312,25 @@ describe('runs, steps mode', () => {
     const keychain: Keychain = { get: async (name) => values.get(name) ?? null, set: async (name, value) => void values.set(name, value), delete: async (name) => void values.delete(name) };
     const script: Script = { prompts: [], hang: new Set(), sessions: [] };
     const { service, call, until } = open(script, keychain);
-    const pipeline = await call<PipelineDetail>('pipelines.add', { path: source });
+    const suite = await call<SuiteDetail>('suites.add', { path: source });
 
-    await expect(call('runs.start', { pipelineId: pipeline.id, inputs: {} })).rejects.toThrow(
-      'Connect what this pipeline needs first: CANARY_KEY (key, not linked), Brand name (setup field, not filled in).',
+    await expect(call('runs.start', { suiteId: suite.id, inputs: {} })).rejects.toThrow(
+      'Connect what this suite needs first: CANARY_KEY (key, not linked), Brand name (setup field, not filled in).',
     );
 
     await call('keys.set', { name: 'TEST_CANARY', value: 'canary-value-1234', label: null });
-    saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: { brand: 'Acme' }, keys: { CANARY_KEY: 'TEST_CANARY' } });
-    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    saveSetup(join(base, 'data'), suite.id, { version: 1, values: { brand: 'Acme' }, keys: { CANARY_KEY: 'TEST_CANARY' } });
+    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
     const done = await until(started.id, (run) => run.canUndo);
     expect(done.status).toBe('completed');
 
     const { options, text } = script.sessions![0]!;
     expect(options.env?.['CANARY_KEY']).toBe('canary-value-1234');
-    expect(options.env?.['PATH']?.startsWith(join(pipeline.folder, 'bin'))).toBe(true);
+    expect(options.env?.['PATH']?.startsWith(join(suite.folder, 'bin'))).toBe(true);
     expect(options.mcpServers).toEqual([
-      { name: 'echo', type: 'stdio', command: 'node', args: [`${pipeline.folder}/echo.mjs`], env: { TOKEN: 'canary-value-1234' } },
+      { name: 'echo', type: 'stdio', command: 'node', args: [`${suite.folder}/echo.mjs`], env: { TOKEN: 'canary-value-1234' } },
     ]);
-    const root = pipeline.folder.replaceAll('\\', '/');
+    const root = suite.folder.replaceAll('\\', '/');
     expect(options.hooks).toEqual({ PostToolUse: [{ matcher: 'Write', hooks: [{ type: 'command', command: `node "${root}/hooks/mark.js"`, timeout: 30 }] }] });
     expect(options.env?.['CLAUDE_PLUGIN_ROOT']).toBe(root);
     expect(text).toContain('- tone: How to sound. (skills/tone/SKILL.md)');
@@ -369,39 +369,39 @@ describe('one-step runs (M5)', () => {
       "console.log('all good: ' + process.argv.slice(2).join(' '));",
       '',
     ].join('\n');
-    const yaml = readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8').replace('steps:', 'keys:\n  CANARY_KEY: { title: Canary }\nsteps:');
+    const yaml = readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8').replace('steps:', 'keys:\n  CANARY_KEY: { title: Canary }\nsteps:');
     const values = new Map<string, string>([['TEST_CANARY', 'canary-value-1234']]);
     const keychain: Keychain = { get: async (name) => values.get(name) ?? null, set: async () => {}, delete: async () => {} };
     const { service, call, until } = open({ prompts: [], hang: new Set() }, keychain);
-    const pipeline = await call<PipelineDetail>('pipelines.add', {
-      path: source({ 'pipeline.yaml': yaml, 'scripts/report.mjs': report, 'bin/tool.txt': 'x', 'scripts/wait.mjs': "import { writeFileSync } from 'node:fs';\nwriteFileSync('pid.txt', String(process.pid));\nsetInterval(() => {}, 1000);\n" }),
+    const suite = await call<SuiteDetail>('suites.add', {
+      path: source({ 'suite.yaml': yaml, 'scripts/report.mjs': report, 'bin/tool.txt': 'x', 'scripts/wait.mjs': "import { writeFileSync } from 'node:fs';\nwriteFileSync('pid.txt', String(process.pid));\nsetInterval(() => {}, 1000);\n" }),
     });
     await call('keys.set', { name: 'TEST_CANARY', value: 'canary-value-1234', label: null });
-    saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: {}, keys: { CANARY_KEY: 'TEST_CANARY' } });
+    saveSetup(join(base, 'data'), suite.id, { version: 1, values: {}, keys: { CANARY_KEY: 'TEST_CANARY' } });
     // In Manual and Accept edits a script asks first (M5b D6); Auto runs it.
-    await call('pipelines.update', { pipelineId: pipeline.id, mode: 'auto' });
+    await call('suites.update', { suiteId: suite.id, mode: 'auto' });
 
-    await expect(call('runs.script', { pipelineId: pipeline.id, path: 'agents/ideas.md' })).rejects.toThrow("isn't under scripts/ or bin/");
-    await expect(call('runs.script', { pipelineId: pipeline.id, path: 'scripts/../agents/ideas.md' })).rejects.toThrow('. or .. parts');
+    await expect(call('runs.script', { suiteId: suite.id, path: 'agents/ideas.md' })).rejects.toThrow("isn't under scripts/ or bin/");
+    await expect(call('runs.script', { suiteId: suite.id, path: 'scripts/../agents/ideas.md' })).rejects.toThrow('. or .. parts');
 
-    const started = await call<RunInfo>('runs.script', { pipelineId: pipeline.id, path: 'scripts/report.mjs', args: ['--fast', 'a b'] });
+    const started = await call<RunInfo>('runs.script', { suiteId: suite.id, path: 'scripts/report.mjs', args: ['--fast', 'a b'] });
     expect(started).toMatchObject({ kind: 'script', steps: [{ id: 'script', title: 'scripts/report.mjs' }] });
     const done = await until(started.id, (run) => run.canUndo);
     expect(done.status, done.error ?? '').toBe('completed');
     expect(done.steps[0]).toMatchObject({ status: 'done', summary: 'all good: --fast a b' });
     expect(done.outputs).toMatchObject([{ path: 'data/report.json', change: 'added', declared: false }]);
-    expect(JSON.parse(readFileSync(join(pipeline.folder, 'data', 'report.json'), 'utf8'))).toEqual({ key: true, bin: true, args: ['--fast', 'a b'] });
-    const log = readFileSync(join(base, 'data', 'runs', pipeline.id, started.id, 'script.log'), 'utf8');
+    expect(JSON.parse(readFileSync(join(suite.folder, 'data', 'report.json'), 'utf8'))).toEqual({ key: true, bin: true, args: ['--fast', 'a b'] });
+    const log = readFileSync(join(base, 'data', 'runs', suite.id, started.id, 'script.log'), 'utf8');
     expect(log).toContain('checked 3 links');
     expect(log).toContain('a warning');
 
-    await call('runs.undo', { pipelineId: pipeline.id });
-    expect(existsSync(join(pipeline.folder, 'data', 'report.json'))).toBe(false);
+    await call('runs.undo', { suiteId: suite.id });
+    expect(existsSync(join(suite.folder, 'data', 'report.json'))).toBe(false);
 
     // Stop ends the script's process.
-    const waiting = await call<RunInfo>('runs.script', { pipelineId: pipeline.id, path: 'scripts/wait.mjs' });
-    for (let i = 0; i < 250 && !existsSync(join(pipeline.folder, 'pid.txt')); i++) await new Promise((resolve) => setTimeout(resolve, 20));
-    const pid = Number(readFileSync(join(pipeline.folder, 'pid.txt'), 'utf8'));
+    const waiting = await call<RunInfo>('runs.script', { suiteId: suite.id, path: 'scripts/wait.mjs' });
+    for (let i = 0; i < 250 && !existsSync(join(suite.folder, 'pid.txt')); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+    const pid = Number(readFileSync(join(suite.folder, 'pid.txt'), 'utf8'));
     const stopped = await call<RunInfo>('runs.stop', { runId: waiting.id });
     expect(stopped.status).toBe('stopped');
     let alive = true;
@@ -417,41 +417,41 @@ describe('one-step runs (M5)', () => {
     await service.closeAll();
   }, 60_000);
 
-  it("notes a script's writes to the pipeline's own files, and its undo's, so a chat turn's sweep leaves them alone", async () => {
+  it("notes a script's writes to the suite's own files, and its undo's, so a chat turn's sweep leaves them alone", async () => {
     const { service, call, until } = open({ prompts: [], hang: new Set() });
-    const pipeline = await call<PipelineDetail>('pipelines.add', {
+    const suite = await call<SuiteDetail>('suites.add', {
       path: source({ 'scripts/seen.mjs': "import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('bin', { recursive: true });\nwriteFileSync('bin/seen.txt', 'seen');\n" }),
     });
-    await call('pipelines.update', { pipelineId: pipeline.id, mode: 'auto' });
+    await call('suites.update', { suiteId: suite.id, mode: 'auto' });
     const ranAt = Date.now();
-    const run = await call<RunInfo>('runs.script', { pipelineId: pipeline.id, path: 'scripts/seen.mjs' });
+    const run = await call<RunInfo>('runs.script', { suiteId: suite.id, path: 'scripts/seen.mjs' });
     await until(run.id, (info) => info.canUndo);
-    expect(appWritesSince(pipeline.id, ranAt)).toEqual(new Set(['bin/seen.txt']));
+    expect(appWritesSince(suite.id, ranAt)).toEqual(new Set(['bin/seen.txt']));
     const undoneAt = Date.now() + 1;
     await new Promise((resolve) => setTimeout(resolve, 2));
-    await call('runs.undo', { pipelineId: pipeline.id });
-    expect(existsSync(join(pipeline.folder, 'bin', 'seen.txt'))).toBe(false);
-    expect(appWritesSince(pipeline.id, undoneAt)).toEqual(new Set(['bin/seen.txt']));
+    await call('runs.undo', { suiteId: suite.id });
+    expect(existsSync(join(suite.folder, 'bin', 'seen.txt'))).toBe(false);
+    expect(appWritesSince(suite.id, undoneAt)).toEqual(new Set(['bin/seen.txt']));
     await service.closeAll();
   }, 60_000);
 
-  it('runs a task on the pipeline agent with the whole context and the tier asked for', async () => {
+  it('runs a task on the suite agent with the whole context and the tier asked for', async () => {
     const script: Script = { prompts: [], hang: new Set(), sessions: [] };
     const { service, call, until } = open(script);
-    const pipeline = await call<PipelineDetail>('pipelines.add', {
+    const suite = await call<SuiteDetail>('suites.add', {
       path: source({ 'rules.md': '- Keep notes under 100 words.\n', 'preferences.md': '---\n---\nFriendly tone.\n' }),
     });
-    const started = await call<RunInfo>('runs.task', { pipelineId: pipeline.id, title: 'Find topics', prompt: 'List three topics.', tier: 'fast' });
+    const started = await call<RunInfo>('runs.task', { suiteId: suite.id, title: 'Find topics', prompt: 'List three topics.', tier: 'fast' });
     const done = await until(started.id, (run) => run.canUndo);
     expect(done).toMatchObject({ kind: 'task', status: 'completed', gates: [], steps: [{ id: 'task', title: 'Find topics', status: 'done' }] });
     const { options, text } = script.sessions![0]!;
     expect(options.model).toBe('small');
     expect(options.persist).toBe(false);
-    expect(text).toContain('## Pipeline rules');
+    expect(text).toContain('## Suite rules');
     expect(text).toContain('- Keep notes under 100 words.');
     expect(text).toContain('Friendly tone.');
     expect(text).toContain('## Your task: Find topics\n\nList three topics.');
-    // The pipeline's steps never ran.
+    // The suite's steps never ran.
     expect(script.prompts).toEqual(['?']);
     await service.closeAll();
   }, 60_000);

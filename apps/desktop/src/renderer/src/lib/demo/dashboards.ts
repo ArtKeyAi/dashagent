@@ -4,27 +4,27 @@ import type {
   CollectionInfo,
   ChangedPath,
   DashboardInfo,
-  DashboardPipeline,
+  DashboardSuite,
   EditJob,
   EditKind,
   ImportInfo,
   InputField,
   InputValues,
-  PipelineChange,
-  PipelineDetail,
+  SuiteChange,
+  SuiteDetail,
   RunInfo,
   Tier,
 } from '@dashagent/types';
 import type { DemoContext, Handler } from './backend';
 
 /**
- * Development only: Created pipelines, their dashboards, edit jobs and change history, in memory (M5).
+ * Development only: Created suites, their dashboards, edit jobs and change history, in memory (M5).
  * - Demo: Weekly newsletter is Created and ready; Social posts is Created but needs setup first. The rest are Imported,
- *   so they offer "Create pipeline". Create on the fast tier falls back to the template.
+ *   so they offer "Create dashboard". Create on the fast tier falls back to the template.
  * - A change request with "fail" or "break" in it leaves a failed build (the last good one stays); "error" fails the job.
- * - Worst case: a Created pipeline that needs setup first (60 changes); a failed build over an older one with 40
+ * - Worst case: a Created suite that needs setup first (60 changes); a failed build over an older one with 40
  *   problems and a Create that fell back; a long-running job with long progress lines; a first build that failed.
- * Wraps the handlers registered before it, so it sees pipelines and imports as the other demo modules built them.
+ * Wraps the handlers registered before it, so it sees suites and imports as the other demo modules built them.
  */
 
 const minute = 60_000;
@@ -40,7 +40,7 @@ interface Dash {
   builtAt: number | null;
   problems: BuildProblem[];
   job: EditJob | null;
-  changes: PipelineChange[];
+  changes: SuiteChange[];
   fields: InputField[];
   values: InputValues;
   stopped: boolean;
@@ -57,21 +57,21 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
   let jobs = 0;
 
   const base = <T>(method: string, params: unknown) => (previous[method] as (params: unknown) => Promise<T>)(params);
-  const detail = (pipelineId: string) => base<PipelineDetail>('pipelines.get', { pipelineId });
+  const detail = (suiteId: string) => base<SuiteDetail>('suites.get', { suiteId });
 
-  const dashOf = (pipelineId: string): Dash => {
-    let dash = dashes.get(pipelineId);
+  const dashOf = (suiteId: string): Dash => {
+    let dash = dashes.get(suiteId);
     if (!dash) {
       dash = blank();
-      dashes.set(pipelineId, dash);
+      dashes.set(suiteId, dash);
     }
     return dash;
   };
 
-  const infoOf = (pipelineId: string): DashboardInfo => {
-    const dash = dashOf(pipelineId);
+  const infoOf = (suiteId: string): DashboardInfo => {
+    const dash = dashOf(suiteId);
     return structuredClone({
-      pipelineId,
+      suiteId,
       status: dash.created ? dash.status : 'none',
       buildId: dash.created ? dash.buildId : null,
       builtAt: dash.created ? dash.builtAt : null,
@@ -81,33 +81,33 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
     });
   };
 
-  const changesOf = (dash: Dash): PipelineChange[] => {
+  const changesOf = (dash: Dash): SuiteChange[] => {
     const next = dash.changes.find((change) => !change.undone);
     return structuredClone(dash.changes.map((change) => ({ ...change, canUndo: change === next })));
   };
 
-  const publish = (pipelineId: string) => {
-    const info = infoOf(pipelineId);
+  const publish = (suiteId: string) => {
+    const info = infoOf(suiteId);
     emit({ name: 'dashboards.changed', payload: info });
-    emit({ name: 'dashboards.frame', payload: { pipelineId, event: { type: 'job', job: info.job } } });
+    emit({ name: 'dashboards.frame', payload: { suiteId, event: { type: 'job', job: info.job } } });
   };
 
   // ---- Edit jobs ----
 
-  async function startJob(pipelineId: string, kind: EditKind, request: string | null, agentId: AgentId | null | undefined, tier: Tier | undefined) {
-    const dash = dashOf(pipelineId);
-    if (dash.job?.status === 'working') throw new Error('An edit is already running on this pipeline. Wait for it, or stop it.');
-    const pipeline = await detail(pipelineId);
+  async function startJob(suiteId: string, kind: EditKind, request: string | null, agentId: AgentId | null | undefined, tier: Tier | undefined) {
+    const dash = dashOf(suiteId);
+    if (dash.job?.status === 'working') throw new Error('An edit is already running on this suite. Wait for it, or stop it.');
+    const suite = await detail(suiteId);
     await sleep(250);
     jobs += 1;
     dash.stopped = false;
     dash.job = {
       id: `job${String(jobs).padStart(5, '0')}`,
-      pipelineId,
+      suiteId,
       kind,
       status: 'working',
       request,
-      agentId: agentId ?? pipeline.settings.agentId ?? 'claude',
+      agentId: agentId ?? suite.settings.agentId ?? 'claude',
       tier: tier ?? (kind === 'parameters' ? 'fast' : 'standard'),
       progress: [],
       startedAt: Date.now(),
@@ -117,21 +117,21 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
       fellBack: false,
       usage: null,
     };
-    publish(pipelineId);
-    void drive(pipelineId, dash, pipeline).catch((error: unknown) => {
+    publish(suiteId);
+    void drive(suiteId, dash, suite).catch((error: unknown) => {
       if (!(error instanceof Stopped)) throw error;
     });
     return structuredClone(dash.job);
   }
 
-  async function drive(pipelineId: string, dash: Dash, pipeline: PipelineDetail) {
+  async function drive(suiteId: string, dash: Dash, suite: SuiteDetail) {
     const job = dash.job!;
     const slow = worst ? 1.6 : 1;
     const say = async (line: string, ms = 900) => {
       await sleep(ms * slow);
       if (dash.stopped || dash.job !== job) throw new Stopped();
       job.progress = [...job.progress, line].slice(-40);
-      publish(pipelineId);
+      publish(suiteId);
     };
     const fellBack = job.kind === 'create' && job.tier === 'fast';
     const fails = job.kind === 'dashboard' && /\b(fail|break)/i.test(job.request ?? '');
@@ -139,8 +139,8 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
 
     if (job.kind === 'create') {
       await say('Copied the dashboard template into a staging folder.');
-      await say(`Reading pipeline.yaml, AGENTS.md and ${pipeline.agents.length} agent files.`);
-      await say(`Tailoring the Overview page to ${pipeline.name}.`);
+      await say(`Reading suite.yaml, AGENTS.md and ${suite.agents.length} agent files.`);
+      await say(`Tailoring the Overview page to ${suite.name}.`);
       await say('Proposing parameters: tone and issue length.');
       await say('Writing the “Your preferences” text in preferences.md.');
       if (fellBack) {
@@ -149,16 +149,16 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
       } else {
         await say('Checking the build: no problems.');
       }
-      await say('Committed “Create pipeline”.', 600);
+      await say('Committed “Create dashboard”.', 600);
     } else if (job.kind === 'dashboard') {
-      await say('Staged the pipeline and its dashboard.');
+      await say('Staged the suite and its dashboard.');
       await say('Reading dashboard/App.tsx and 4 pages.');
       if (errors) {
         await sleep(700);
-        finish(pipelineId, dash, {
+        finish(suiteId, dash, {
           status: 'failed',
           error:
-            'Claude Code stopped: the usage limit for this window was reached. Try again after it resets, or pick another agent for this pipeline.',
+            'Claude Code stopped: the usage limit for this window was reached. Try again after it resets, or pick another agent for this suite.',
         });
         return;
       }
@@ -172,7 +172,7 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
     }
 
     const files = filesFor(job.kind, fails);
-    const change: PipelineChange = {
+    const change: SuiteChange = {
       id: `new${String(jobs).padStart(5, '0')}`,
       kind: job.kind,
       summary: summaryFor(job, fellBack),
@@ -192,14 +192,14 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
       dash.values = { tone: 'Friendly', length: 300, signOff: 'Until next week' };
     }
     if (job.kind === 'parameters') {
-      finish(pipelineId, dash, { status: 'done', changeId: change.id, usage: change.usage });
-      emitFrame(pipelineId, 'parameters');
+      finish(suiteId, dash, { status: 'done', changeId: change.id, usage: change.usage });
+      emitFrame(suiteId, 'parameters');
       return;
     }
 
     // A new build: the frame keeps the last good one meanwhile.
     dash.status = 'building';
-    finish(pipelineId, dash, { status: 'done', changeId: change.id, usage: change.usage, fellBack });
+    finish(suiteId, dash, { status: 'done', changeId: change.id, usage: change.usage, fellBack });
     await sleep(1100 * slow);
     if (fails) {
       dash.status = 'failed';
@@ -213,31 +213,31 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
       dash.builtAt = Date.now();
       dash.problems = [];
     }
-    publish(pipelineId);
-    emitFrame(pipelineId, 'changes');
+    publish(suiteId);
+    emitFrame(suiteId, 'changes');
   }
 
-  function finish(pipelineId: string, dash: Dash, change: Partial<EditJob>) {
+  function finish(suiteId: string, dash: Dash, change: Partial<EditJob>) {
     if (!dash.job) return;
     const ended = { ...dash.job, endedAt: Date.now(), ...change };
     dash.job = ended;
-    publish(pipelineId);
+    publish(suiteId);
     // Like the orchestrator, a finished job is kept only while it's fresh.
     setTimeout(() => {
       if (dash.job !== ended) return;
       dash.job = null;
-      publish(pipelineId);
+      publish(suiteId);
     }, JOB_FRESH_MS);
   }
 
-  function emitFrame(pipelineId: string, what: 'pipeline' | 'parameters' | 'changes' | 'files') {
-    emit({ name: 'dashboards.frame', payload: { pipelineId, event: { type: 'changed', what } } });
+  function emitFrame(suiteId: string, what: 'suite' | 'parameters' | 'changes' | 'files') {
+    emit({ name: 'dashboards.frame', payload: { suiteId, event: { type: 'changed', what } } });
   }
 
-  async function undo(pipelineId: string): Promise<PipelineChange> {
-    const dash = dashOf(pipelineId);
+  async function undo(suiteId: string): Promise<SuiteChange> {
+    const dash = dashOf(suiteId);
     await sleep(600);
-    if (dash.job?.status === 'working') throw new Error('An edit is running on this pipeline. Wait for it to finish, then undo.');
+    if (dash.job?.status === 'working') throw new Error('An edit is running on this suite. Wait for it to finish, then undo.');
     const target = dash.changes.find((change) => !change.undone);
     if (!target) throw new Error('There’s no change left to undo.');
     if (worst) {
@@ -254,20 +254,20 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
       dash.builtAt = Date.now();
       dash.problems = [];
     }
-    publish(pipelineId);
-    emitFrame(pipelineId, 'changes');
+    publish(suiteId);
+    emitFrame(suiteId, 'changes');
     return changesOf(dash).find((change) => change.id === target.id)!;
   }
 
   // ---- What a dashboard frame may ask (the SDK) ----
 
-  async function frameCall(pipelineId: string, method: string, params: Record<string, unknown>): Promise<unknown> {
-    const dash = dashOf(pipelineId);
-    const ask = <T>(name: string, extra: Record<string, unknown> = {}) => context.request(name, { pipelineId, ...extra }) as Promise<T>;
+  async function frameCall(suiteId: string, method: string, params: Record<string, unknown>): Promise<unknown> {
+    const dash = dashOf(suiteId);
+    const ask = <T>(name: string, extra: Record<string, unknown> = {}) => context.request(name, { suiteId, ...extra }) as Promise<T>;
     switch (method) {
-      case 'pipeline.get': {
-        const p = await detail(pipelineId);
-        const shaped: DashboardPipeline = {
+      case 'suite.get': {
+        const p = await detail(suiteId);
+        const shaped: DashboardSuite = {
           id: p.id,
           name: p.name,
           description: p.description,
@@ -325,82 +325,82 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
         return { fields: structuredClone(dash.fields), values: { ...dash.values } };
       case 'parameters.save':
         dash.values = { ...(params['values'] as InputValues) };
-        return startJob(pipelineId, 'parameters', 'Saved new parameter values.', null, 'fast');
+        return startJob(suiteId, 'parameters', 'Saved new parameter values.', null, 'fast');
       case 'changes.list':
         return changesOf(dash);
       case 'changes.undo':
-        return undo(pipelineId);
+        return undo(suiteId);
       case 'chat.send':
-        return context.request('chat.send', { chatId: pipelineId, text: `From the dashboard: ${String(params['text'])}` });
+        return context.request('chat.send', { chatId: suiteId, text: `From the dashboard: ${String(params['text'])}` });
       default:
         throw new Error(`${method} isn’t in the demo dashboard.`);
     }
   }
 
   const handlers: Record<string, Handler> = {
-    'pipelines.get': async ({ pipelineId }: { pipelineId: string }) => {
-      const p = await detail(pipelineId);
-      const dash = dashOf(pipelineId);
+    'suites.get': async ({ suiteId }: { suiteId: string }) => {
+      const p = await detail(suiteId);
+      const dash = dashOf(suiteId);
       return { ...p, declares: { ...p.declares, hasDashboard: dash.created, parameters: structuredClone(dash.fields) } };
     },
     'imports.get': async (params: { importId: string }) => {
       const info = await base<ImportInfo>('imports.get', params);
-      // A folder that already holds a pipeline, and the seeded ready import, carry their own dashboard/.
-      if (info.review && (info.review.kind === 'pipeline' || info.label.includes('video-producer'))) {
+      // A folder that already holds a suite, and the seeded ready import, carry their own dashboard/.
+      if (info.review && (info.review.kind === 'suite' || info.label.includes('video-producer'))) {
         return { ...info, review: { ...info.review, hasDashboard: true } };
       }
       return info;
     },
 
-    'dashboards.mount': async ({ pipelineId }: { pipelineId: string }) => {
+    'dashboards.mount': async ({ suiteId }: { suiteId: string }) => {
       await sleep(120);
-      return { url: `${window.location.origin}/src/dashboards/demo-frame.htm?pipeline=${encodeURIComponent(pipelineId)}${worst ? '#worst' : ''}` };
+      return { url: `${window.location.origin}/src/dashboards/demo-frame.htm?suite=${encodeURIComponent(suiteId)}${worst ? '#worst' : ''}` };
     },
     'dashboards.unmount': async () => ({}),
 
-    'dashboards.get': async ({ pipelineId }: { pipelineId: string }) => {
+    'dashboards.get': async ({ suiteId }: { suiteId: string }) => {
       await sleep(180);
-      await detail(pipelineId);
-      return infoOf(pipelineId);
+      await detail(suiteId);
+      return infoOf(suiteId);
     },
-    'pipelines.create': async ({ pipelineId, agentId, tier }: { pipelineId: string; agentId?: AgentId | null; tier?: Tier }) =>
-      startJob(pipelineId, 'create', null, agentId, tier),
-    'dashboards.change': async ({ pipelineId, request, agentId, tier }: { pipelineId: string; request: string; agentId?: AgentId | null; tier?: Tier }) => {
-      if (!dashOf(pipelineId).created) throw new Error('Create the pipeline first: it has no dashboard to change.');
-      return startJob(pipelineId, 'dashboard', request, agentId, tier);
+    'suites.create': async ({ suiteId, agentId, tier }: { suiteId: string; agentId?: AgentId | null; tier?: Tier }) =>
+      startJob(suiteId, 'create', null, agentId, tier),
+    'dashboards.change': async ({ suiteId, request, agentId, tier }: { suiteId: string; request: string; agentId?: AgentId | null; tier?: Tier }) => {
+      if (!dashOf(suiteId).created) throw new Error('Create the suite first: it has no dashboard to change.');
+      return startJob(suiteId, 'dashboard', request, agentId, tier);
     },
-    'dashboards.stop': async ({ pipelineId }: { pipelineId: string }) => {
-      const dash = dashOf(pipelineId);
+    'dashboards.stop': async ({ suiteId }: { suiteId: string }) => {
+      const dash = dashOf(suiteId);
       await sleep(300);
       if (dash.job?.status !== 'working') return {};
       dash.stopped = true;
-      finish(pipelineId, dash, { status: 'stopped' });
+      finish(suiteId, dash, { status: 'stopped' });
       return {};
     },
     'dashboards.bundle': async () => ({ buildId: 'demo', script: '' }),
-    'dashboards.filePath': async ({ pipelineId, path }: { pipelineId: string; path: string }) => {
-      const p = await detail(pipelineId);
-      if (path.includes('..') || /^([a-z]:|[\\/])/i.test(path)) throw new Error('Only files inside the pipeline folder can be opened.');
+    'dashboards.filePath': async ({ suiteId, path }: { suiteId: string; path: string }) => {
+      const p = await detail(suiteId);
+      if (path.includes('..') || /^([a-z]:|[\\/])/i.test(path)) throw new Error('Only files inside the suite folder can be opened.');
       return { path: `${p.folder}\\${path.replace(/\//g, '\\')}` };
     },
-    'dashboards.call': async ({ pipelineId, method, params }: { pipelineId: string; method: string; params: unknown }) => {
+    'dashboards.call': async ({ suiteId, method, params }: { suiteId: string; method: string; params: unknown }) => {
       await sleep(80);
-      return frameCall(pipelineId, method, (params ?? {}) as Record<string, unknown>);
+      return frameCall(suiteId, method, (params ?? {}) as Record<string, unknown>);
     },
 
-    'pipelines.parameters': async ({ pipelineId }: { pipelineId: string }) => {
-      const dash = dashOf(pipelineId);
+    'suites.parameters': async ({ suiteId }: { suiteId: string }) => {
+      const dash = dashOf(suiteId);
       return { fields: structuredClone(dash.fields), values: { ...dash.values } };
     },
-    'pipelines.setParameters': async ({ pipelineId, values, agentId, tier }: { pipelineId: string; values: InputValues; agentId?: AgentId | null; tier?: Tier }) => {
-      dashOf(pipelineId).values = { ...values };
-      return startJob(pipelineId, 'parameters', 'Saved new parameter values.', agentId, tier ?? 'fast');
+    'suites.setParameters': async ({ suiteId, values, agentId, tier }: { suiteId: string; values: InputValues; agentId?: AgentId | null; tier?: Tier }) => {
+      dashOf(suiteId).values = { ...values };
+      return startJob(suiteId, 'parameters', 'Saved new parameter values.', agentId, tier ?? 'fast');
     },
-    'pipelines.changes': async ({ pipelineId }: { pipelineId: string }) => {
+    'suites.changes': async ({ suiteId }: { suiteId: string }) => {
       await sleep(worst ? 700 : 250);
-      return changesOf(dashOf(pipelineId));
+      return changesOf(dashOf(suiteId));
     },
-    'pipelines.undoChange': async ({ pipelineId }: { pipelineId: string }) => undo(pipelineId),
+    'suites.undoChange': async ({ suiteId }: { suiteId: string }) => undo(suiteId),
   };
   return handlers;
 }
@@ -435,7 +435,7 @@ function filesFor(kind: EditKind, failed: boolean): ChangedPath[] {
       p('dashboard/pages/parameters.tsx', 'added'),
       p('rules.md', 'added'),
       p('preferences.md', 'added'),
-      p('pipeline.yaml'),
+      p('suite.yaml'),
       p('AGENTS.md'),
     ];
   }
@@ -447,13 +447,13 @@ function summaryFor(job: EditJob, fellBack: boolean): string {
   if (job.kind === 'create') {
     return fellBack
       ? 'Added the dashboard template, the parameters, rules.md and preferences.md. The tailored dashboard didn’t build, so the template is in use.'
-      : 'Created the dashboard and tailored its Overview to this pipeline. Proposed 3 parameters and wrote your preferences.';
+      : 'Created the dashboard and tailored its Overview to this suite. Proposed 3 parameters and wrote your preferences.';
   }
   if (job.kind === 'parameters') return 'Applied the new parameter values: updated preferences.md and the draft step’s instructions.';
   return 'Added a Backlinks page with a weekly chart, fed by data/backlinks.json.';
 }
 
-function change(id: string, kind: EditKind, at: number, summary: string, files: ChangedPath[], extra: Partial<PipelineChange> = {}): PipelineChange {
+function change(id: string, kind: EditKind, at: number, summary: string, files: ChangedPath[], extra: Partial<SuiteChange> = {}): SuiteChange {
   return {
     id,
     kind,
@@ -470,7 +470,7 @@ function change(id: string, kind: EditKind, at: number, summary: string, files: 
   };
 }
 
-function created(changes: PipelineChange[], extra: Partial<Dash> = {}): Dash {
+function created(changes: SuiteChange[], extra: Partial<Dash> = {}): Dash {
   return {
     ...blank(),
     created: true,
@@ -501,7 +501,7 @@ function demoSeeds(now: number): Array<[string, Dash]> {
           [p('dashboard/pages/open-rates.tsx', 'added'), p('dashboard/App.tsx'), p('scripts/fetch-open-rates.py', 'added'), p('data/open-rates.json', 'added')],
           { request: 'Add a page that tracks open rates per issue' },
         ),
-        change('chg00001', 'create', now - 3 * day, 'Created the dashboard and tailored its Overview to this pipeline. Proposed 3 parameters and wrote your preferences.', filesFor('create', false)),
+        change('chg00001', 'create', now - 3 * day, 'Created the dashboard and tailored its Overview to this suite. Proposed 3 parameters and wrote your preferences.', filesFor('create', false)),
       ]),
     ],
     ['socials1', created([change('chg00004', 'create', now - 5 * day, 'Created the dashboard from the template. Proposed 2 parameters.', filesFor('create', false))])],
@@ -546,9 +546,9 @@ function worstSeeds(now: number): Array<[string, Dash]> {
       },
     ),
   );
-  const longJob = (pipelineId: string): EditJob => ({
+  const longJob = (suiteId: string): EditJob => ({
     id: 'job99999',
-    pipelineId,
+    suiteId,
     kind: 'dashboard',
     status: 'working',
     request:
@@ -556,8 +556,8 @@ function worstSeeds(now: number): Array<[string, Dash]> {
     agentId: 'opencode',
     tier: 'strong',
     progress: [
-      'Staged the pipeline and its dashboard.',
-      'Reading C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\edits\\job99999\\pipeline\\dashboard\\components\\wisniewska-kowalczyk\\quarterly-investor-update\\board-approved-figures\\reconciliation-table.tsx',
+      'Staged the suite and its dashboard.',
+      'Reading C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\edits\\job99999\\suite\\dashboard\\components\\wisniewska-kowalczyk\\quarterly-investor-update\\board-approved-figures\\reconciliation-table.tsx',
       'Writing dashboard/pages/backlinks.tsx, dashboard/pages/outreach.tsx, dashboard/components/backlink-chart.tsx, scripts/find-backlinks.py and data/outreach.json, then checking that every page still renders at 960 × 600 in both themes.',
       'Checking the build: 14 problems. Fixing them.',
       'Checking the build: 3 problems. Fixing them.',

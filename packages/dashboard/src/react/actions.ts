@@ -1,4 +1,4 @@
-import type { EditJob, InputValues, PipelineChange, RecordLink, RecordRow, RunInfo, Schedule } from '@dashagent/types';
+import type { EditJob, InputValues, SuiteChange, RecordLink, RecordRow, RunInfo, Schedule } from '@dashagent/types';
 import type { SdkMethod, SdkParams, SdkResult } from '../protocol';
 import { current } from './dashboard';
 
@@ -18,7 +18,7 @@ async function runCall<M extends SdkMethod>(method: M, params: SdkParams<M>): Pr
 // ---- Runs --------------------------------------------------------------------------------------
 
 /**
- * Runs a workflow: `workflow` names one of `usePipeline().data.workflows` (the `default` one when left out), and
+ * Runs a workflow: `workflow` names one of `useSuite().data.workflows` (the `default` one when left out), and
  * `inputs` are checked against that workflow's inputs. `record` links the run to the data row its inputs came from
  * (`{ collection, id }`), so the row's history shows the run.
  */
@@ -28,18 +28,18 @@ export const stopRun = (options: SdkParams<'runs.stop'>) => runCall('runs.stop',
 
 export const resumeRun = (options: SdkParams<'runs.resume'>) => runCall('runs.resume', options);
 
-/** Undoes the pipeline's last run: puts back the files it changed. What it sent or published stays. */
+/** Undoes the suite's last run: puts back the files it changed. What it sent or published stays. */
 export const undoLastRun = (options: SdkParams<'runs.undo'> = {}) => runCall('runs.undo', options);
 
 /**
- * An ad-hoc task: `prompt` is the instruction. With `agents` (subagent names from `usePipeline().data.agents`, from
+ * An ad-hoc task: `prompt` is the instruction. With `agents` (subagent names from `useSuite().data.agents`, from
  * any workflow), an orchestrator agent runs it and hands work to them by message, up to `maxTurns` subagent turns
  * (20 by default). Without, the agent works alone. `inputs` and `record` work as in `startRun`. It's a run
  * (`kind: 'task'`), kept in history with its messages, cost and Undo.
  */
 export const runTask = (options: SdkParams<'runs.task'>) => runCall('runs.task', options);
 
-/** Runs a script under `scripts/` or `bin/` with the pipeline's keys: a run with one step (`kind: 'script'`). */
+/** Runs a script under `scripts/` or `bin/` with the suite's keys: a run with one step (`kind: 'script'`). */
 export const runScript = (options: SdkParams<'runs.script'>) => runCall('runs.script', options);
 
 // ---- Approvals and feedback --------------------------------------------------------------------
@@ -65,7 +65,7 @@ export const feedback = ({ comment = null, ...options }: Omit<SdkParams<'runs.fe
   runCall('runs.feedback', { ...options, comment });
 
 /**
- * Records how a run turned out (M6): `values` sets the pipeline's `outcomes:` fields (null clears one). Kept on the
+ * Records how a run turned out (M6): `values` sets the suite's `outcomes:` fields (null clears one). Kept on the
  * run and as the run's row of the `outcomes` collection, with history, by the dashboard.
  */
 export async function recordOutcome(options: SdkParams<'outcomes.set'>): Promise<RunInfo> {
@@ -105,10 +105,10 @@ export async function removeSchedule(options: SdkParams<'schedules.remove'>): Pr
 
 // ---- Files -------------------------------------------------------------------------------------
 
-/** A text file of the pipeline folder (UTF-8, cut at 5 MB). */
+/** A text file of the suite folder (UTF-8, cut at 5 MB). */
 export const readFile = (options: SdkParams<'files.read'>) => call('files.read', options);
 
-/** Writes a text file (folders are created). It's committed with the pipeline's next checkpoint. */
+/** Writes a text file (folders are created). It's committed with the suite's next checkpoint. */
 export async function writeFile(options: SdkParams<'files.write'>) {
   const file = await call('files.write', options);
   current().store.invalidate('files');
@@ -155,7 +155,7 @@ export async function deleteRecord(options: SdkParams<'records.delete'>): Promis
 // ---- Network -----------------------------------------------------------------------------------
 
 /**
- * An HTTP request made by the app, not the frame: no CORS, and `keyHeaders` put the pipeline's keys into headers
+ * An HTTP request made by the app, not the frame: no CORS, and `keyHeaders` put the suite's keys into headers
  * (`{ header: 'Authorization', key: 'SEO_API_KEY', format: 'Bearer {key}' }`) without the key reaching the dashboard.
  */
 export const netFetch = (options: SdkParams<'net.fetch'>) => call('net.fetch', options);
@@ -169,8 +169,8 @@ export async function saveParameters(options: SdkParams<'parameters.save'>): Pro
   return job;
 }
 
-/** Undoes a change the app made to the pipeline (`changeId`, from `useChanges`), or the latest one not undone. */
-export async function undoChange(options: SdkParams<'changes.undo'> = {}): Promise<PipelineChange> {
+/** Undoes a change the app made to the suite (`changeId`, from `useChanges`), or the latest one not undone. */
+export async function undoChange(options: SdkParams<'changes.undo'> = {}): Promise<SuiteChange> {
   const change = await call('changes.undo', options);
   const { store } = current();
   store.invalidate('changes');
@@ -180,7 +180,7 @@ export async function undoChange(options: SdkParams<'changes.undo'> = {}): Promi
   return change;
 }
 
-/** Sends a message to the pipeline's chat agent, marked as coming from the dashboard. Its reply shows in `useChat`. */
+/** Sends a message to the suite's chat agent, marked as coming from the dashboard. Its reply shows in `useChat`. */
 export async function ask(options: SdkParams<'chat.send'>): Promise<void> {
   await call('chat.send', options);
 }

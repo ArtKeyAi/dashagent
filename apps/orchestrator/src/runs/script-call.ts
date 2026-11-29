@@ -3,24 +3,24 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { join, relative, sep } from 'node:path';
 import {
   DEFAULT_SCRIPT_TIMEOUT_S,
-  loadPipeline,
+  loadSuite,
   parseRecordsOut,
   scriptOf,
   targetKey,
   withheldFor,
   type EffectiveSafety,
-  type Pipeline,
-  type PipelineScript,
-  type PipelineStep,
+  type Suite,
+  type SuiteScript,
+  type SuiteStep,
   type RunRecord,
   type StepResult,
-} from '@dashagent/pipeline';
+} from '@dashagent/suite';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { scrub } from '../dashboards/secrets';
-import { effectiveFor } from '../pipelines/safety';
-import { readSetup } from '../pipelines/setup';
-import type { PipelineEntry } from '../pipelines/store';
+import { effectiveFor } from '../suites/safety';
+import { readSetup } from '../suites/setup';
+import type { SuiteEntry } from '../suites/store';
 import type { StepOutcome } from './coordinator';
 import { oneStepVersion, removeResult, runDir, saveResult } from './files';
 import { approvesAll, askCard, cleared, nextScriptGateId, noteAction, noteAllowed, passGate } from './gates';
@@ -44,8 +44,8 @@ export const SCRIPT_CHANGED = 'This script changed since you reviewed it; confir
 export interface ScriptContext {
   record: RunRecord;
   state: Live;
-  pipeline: Pipeline;
-  item: PipelineEntry;
+  suite: Suite;
+  item: SuiteEntry;
 }
 
 export type ScriptCallResult =
@@ -61,15 +61,15 @@ interface Resolved {
   path: string;
   /** The declared name, else the path: what gates and reservations know it by. */
   ref: string;
-  declared: PipelineScript | null;
+  declared: SuiteScript | null;
 }
 
 /** Which script a name or path means. A path matches a declared script in any case on Windows, as the file system does. */
-function resolveScript(folder: string, pipeline: Pipeline, ref: string): Resolved {
-  let declared = scriptOf(pipeline, ref);
+function resolveScript(folder: string, suite: Suite, ref: string): Resolved {
+  let declared = scriptOf(suite, ref);
   const file = scriptFile(folder, declared?.path ?? ref.replaceAll('\\', '/'));
   const real = relative(realpathSync.native(folder), file).split(sep).join('/');
-  declared ??= pipeline.scripts.find((script) => samePath(script.path, real)) ?? null;
+  declared ??= suite.scripts.find((script) => samePath(script.path, real)) ?? null;
   return { file, path: declared?.path ?? real, ref: declared?.name ?? real, declared };
 }
 
@@ -100,15 +100,15 @@ export async function callScript(
   const refused = (error: string): ScriptCallResult => ({ status: 'refused', summary: null, error });
   if (signal.aborted) return stopped;
 
-  let pipeline = context.pipeline;
+  let suite = context.suite;
   let resolved: Resolved;
   try {
-    resolved = resolveScript(item.folder, pipeline, options.ref);
+    resolved = resolveScript(item.folder, suite, options.ref);
   } catch (error) {
     return refused((error as Error).message);
   }
-  const target = targetKey(pipeline, { kind: 'script', ref: resolved.ref });
-  let effective = await effectiveFor(kit.dataDir, record.pipelineId, pipeline);
+  const target = targetKey(suite, { kind: 'script', ref: resolved.ref });
+  let effective = await effectiveFor(kit.dataDir, record.suiteId, suite);
   const spec = effective.gate(target);
   if (spec && changed(effective, resolved.path)) return refused(SCRIPT_CHANGED);
 
@@ -120,7 +120,7 @@ export async function callScript(
     return { status: 'rejected', summary: null, error: `Rejected at "${spec?.label ?? resolved.path}"${gate?.comment ? `: ${gate.comment.replace(/[.!?]+$/, '')}` : ''}.` };
   }
 
-  const secrets = await kit.secrets.forPipeline(record.pipelineId);
+  const secrets = await kit.secrets.forSuite(record.suiteId);
   const command = scrub([resolved.path, ...args].join(' '), secrets);
   if (pass !== 'approved' && record.mode !== 'auto') {
     const card = { title: `Run ${command}`.slice(0, 300), detail: resolved.declared?.title ?? null };
@@ -135,36 +135,36 @@ export async function callScript(
   }
 
   // The files may have changed during the waits: read them again right before the script runs.
-  const fresh = await loadPipeline(item.folder);
-  if (!fresh.ok) return refused(`The pipeline doesn't load: ${fresh.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
-  pipeline = fresh.pipeline;
+  const fresh = await loadSuite(item.folder);
+  if (!fresh.ok) return refused(`The suite doesn't load: ${fresh.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
+  suite = fresh.suite;
   try {
-    resolved = { ...resolveScript(item.folder, pipeline, options.ref), ref: resolved.ref };
+    resolved = { ...resolveScript(item.folder, suite, options.ref), ref: resolved.ref };
   } catch (error) {
     return refused((error as Error).message);
   }
-  effective = await effectiveFor(kit.dataDir, record.pipelineId, pipeline);
+  effective = await effectiveFor(kit.dataDir, record.suiteId, suite);
   if (spec && changed(effective, resolved.path)) return refused(SCRIPT_CHANGED);
   noteAction(kit, record, { gateId, target, spec, pass });
 
   // Only its own reserved keys, and only once its gate is cleared; never another holder's.
   const reserved = { keys: effective.reservedKeys, servers: effective.reservedServers };
-  const withheld = withheldFor(pipeline, reserved, { kind: 'script', ref: resolved.ref }, cleared(record, pass)).keys;
-  const keys = await declaredKeyValues(pipeline.declares, readSetup(kit.dataDir, record.pipelineId), kit.context.keychain, withheld);
+  const withheld = withheldFor(suite, reserved, { kind: 'script', ref: resolved.ref }, cleared(record, pass)).keys;
+  const keys = await declaredKeyValues(suite.declares, readSetup(kit.dataDir, record.suiteId), kit.context.keychain, withheld);
   if (keys.problems.length > 0) return { status: 'failed', summary: null, error: `The script can't start: ${keys.problems.join(' ')}` };
 
-  const dir = runDir(kit.dataDir, record.pipelineId, record.id);
+  const dir = runDir(kit.dataDir, record.suiteId, record.id);
   const prefix = join(dir, 'records', `${stepId}-${randomUUID().slice(0, 8)}`);
   mkdirSync(join(dir, 'records'), { recursive: true });
-  const input = await kit.records.scriptInput(record.pipelineId).catch(() => null);
+  const input = await kit.records.scriptInput(record.suiteId).catch(() => null);
   const files = input ? { in: `${prefix}-in.json`, out: `${prefix}-out.jsonl` } : null;
   if (files && input) {
     writeFileSync(files.in, input.text, 'utf8');
     writeFileSync(files.out, '', 'utf8');
   }
-  // The pipeline's other active runs, as the agents' notes have them (decision 2 after M5b), beside the records files.
+  // The suite's other active runs, as the agents' notes have them (decision 2 after M5b), beside the records files.
   const othersFile = `${prefix}-other-runs.json`;
-  writeFileSync(othersFile, `${JSON.stringify(otherRunsOf(kit, record, pipeline), null, 2)}\n`, 'utf8');
+  writeFileSync(othersFile, `${JSON.stringify(otherRunsOf(kit, record, suite), null, 2)}\n`, 'utf8');
 
   const timeoutS = resolved.declared?.timeoutSeconds ?? DEFAULT_SCRIPT_TIMEOUT_S;
   const control = new AbortController();
@@ -180,21 +180,21 @@ export async function callScript(
     ...(files ? { DASHAGENT_RECORDS_IN: files.in, DASHAGENT_RECORDS_OUT: files.out } : {}),
     DASHAGENT_OTHER_RUNS: othersFile,
   };
-  const noteWrites = watchWrites(record.pipelineId, folder);
+  const noteWrites = watchWrites(record.suiteId, folder);
   let result;
   try {
     result = await runScript({
       folder,
       file: resolved.file,
       args,
-      env: scriptEnv({ folder, keys: { ...keys.values, ...recordsEnv }, hasBin: pipeline.declares.hasBin }),
+      env: scriptEnv({ folder, keys: { ...keys.values, ...recordsEnv }, hasBin: suite.declares.hasBin }),
       logFile,
       signal: control.signal,
       // Output streams like an agent's text, so the run's card and the dashboard's stages show it live.
       onOutput: (delta) =>
         kit.context.emit({
           name: 'runs.event',
-          payload: { runId: record.id, pipelineId: record.pipelineId, event: { type: 'agent', stepId, event: { type: 'text', delta: scrub(delta, secrets) } } },
+          payload: { runId: record.id, suiteId: record.suiteId, event: { type: 'agent', stepId, event: { type: 'text', delta: scrub(delta, secrets) } } },
         }),
     });
   } finally {
@@ -213,7 +213,7 @@ export async function callScript(
     const parsed = parseRecordsOut(readFileSync(files.out, 'utf8'), input.specs);
     const skipped = [
       ...parsed.problems.map((problem) => `line ${problem.line}: ${problem.message}`),
-      ...(await kit.records.applyChanges(record.pipelineId, parsed.changes, { kind: 'script', runId: record.id, stepId }, { id: record.id, number: record.number })),
+      ...(await kit.records.applyChanges(record.suiteId, parsed.changes, { kind: 'script', runId: record.id, stepId }, { id: record.id, number: record.number })),
     ];
     if (skipped.length > 0) {
       writeFileSync(logFile, `${readFileSync(logFile, 'utf8')}\n[Records] ${skipped.length} ${skipped.length === 1 ? 'change was' : 'changes were'} skipped:\n${skipped.join('\n')}\n`, 'utf8');
@@ -225,10 +225,10 @@ export async function callScript(
 }
 
 /** A steps workflow's script step: one call, its gate the step's own, its result saved like an agent step's. */
-export async function runScriptStep(kit: RunKit, context: ScriptContext, step: PipelineStep): Promise<StepOutcome> {
+export async function runScriptStep(kit: RunKit, context: ScriptContext, step: SuiteStep): Promise<StepOutcome> {
   const { record, state, item } = context;
-  const script = step.script as NonNullable<PipelineStep['script']>;
-  removeResult(kit.dataDir, record.pipelineId, record.id, step.id);
+  const script = step.script as NonNullable<SuiteStep['script']>;
+  removeResult(kit.dataDir, record.suiteId, record.id, step.id);
   kit.history.resultsOf(record).delete(step.id);
   const startedAt = kit.now();
   state.active.set(step.id, { startedAt, waitingFor: null });
@@ -239,7 +239,7 @@ export async function runScriptStep(kit: RunKit, context: ScriptContext, step: P
       args: fillArgs(script.args, record.inputs),
       stepId: step.id,
       gateId: step.id,
-      logFile: join(runDir(kit.dataDir, record.pipelineId, record.id), 'logs', `${step.id}.log`),
+      logFile: join(runDir(kit.dataDir, record.suiteId, record.id), 'logs', `${step.id}.log`),
     });
     if (call.status === 'stopped') return 'stopped';
     if (call.status === 'rejected' || call.status === 'declined') {
@@ -264,7 +264,7 @@ export async function runScriptStep(kit: RunKit, context: ScriptContext, step: P
       startedAt,
       endedAt,
     };
-    saveResult(kit.dataDir, record.pipelineId, record.id, result);
+    saveResult(kit.dataDir, record.suiteId, record.id, result);
     kit.history.resultsOf(record).set(step.id, result);
     return { result };
   } finally {
@@ -274,7 +274,7 @@ export async function runScriptStep(kit: RunKit, context: ScriptContext, step: P
 }
 
 const RunScriptArgs = z.object({
-  script: z.string().min(1).max(500).describe('The script: its name under scripts: in pipeline.yaml, or its path under scripts/ or bin/.'),
+  script: z.string().min(1).max(500).describe('The script: its name under scripts: in suite.yaml, or its path under scripts/ or bin/.'),
   args: z.array(z.string().max(2000)).max(50).optional().describe('Its arguments. No shell sees them.'),
 });
 
@@ -287,13 +287,13 @@ export function runScriptTool(kit: RunKit, context: ScriptContext, caller: strin
   return {
     name: 'run_script',
     description:
-      "Runs one of the pipeline's scripts and returns its result. A gated script waits for the user's approval. If it answers that it is still waiting, call it again with the same script and args.",
+      "Runs one of the suite's scripts and returns its result. A gated script waits for the user's approval. If it answers that it is still waiting, call it again with the same script and args.",
     inputSchema: inputSchema(RunScriptArgs),
     async run(raw, signal) {
       const parsed = RunScriptArgs.safeParse(raw);
       if (!parsed.success) throw new Error('run_script takes `script` (a name or a path under scripts/ or bin/) and optional `args` (a list of strings).');
       const { script, args = [] } = parsed.data;
-      const logFile = join(runDir(kit.dataDir, context.record.pipelineId, context.record.id), 'logs', `${caller}-${randomUUID().slice(0, 8)}.log`);
+      const logFile = join(runDir(kit.dataDir, context.record.suiteId, context.record.id), 'logs', `${caller}-${randomUUID().slice(0, 8)}.log`);
       const start = () =>
         trackCall(
           context.state,

@@ -1,4 +1,4 @@
-import type { PipelineProblem } from '@dashagent/types';
+import type { SuiteProblem } from '@dashagent/types';
 import { Plus } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
@@ -154,7 +154,7 @@ export function SaveBar({
 }
 
 /** A refused save: nothing was written, and each problem with its file and line. */
-export function ProblemsNotice({ problems, error, className, onOpen }: { problems: PipelineProblem[] | null; error?: string | null; className?: string; onOpen?: (problem: PipelineProblem) => void }) {
+export function ProblemsNotice({ problems, error, className, onOpen }: { problems: SuiteProblem[] | null; error?: string | null; className?: string; onOpen?: (problem: SuiteProblem) => void }) {
   if (error) {
     return (
       <Notice tone="failed" className={className}>
@@ -165,7 +165,7 @@ export function ProblemsNotice({ problems, error, className, onOpen }: { problem
   if (!problems || problems.length === 0) return null;
   return (
     <Notice tone="failed" className={className}>
-      <span className="text-fg">Nothing was saved.</span> {problems.length === 1 ? 'The pipeline wouldn’t load with this change:' : 'The pipeline wouldn’t load with these changes:'}
+      <span className="text-fg">Nothing was saved.</span> {problems.length === 1 ? 'The suite wouldn’t load with this change:' : 'The suite wouldn’t load with these changes:'}
       {problems.slice(0, 6).map((problem, index) => (
         <span key={index} className="mt-0.5 block">
           {onOpen ? (

@@ -1,9 +1,9 @@
 import { join } from 'node:path';
-import { ONE_STEP_ID, parseResultLine, readAppFiles, taskPrompt, type Pipeline, type RunRecord, type StepResult } from '@dashagent/pipeline';
+import { ONE_STEP_ID, parseResultLine, readAppFiles, taskPrompt, type Suite, type RunRecord, type StepResult } from '@dashagent/suite';
 import type { AgentId, RouteInfo, Usage } from '@dashagent/types';
-import { skippedNames } from '../pipelines/requirements';
-import { readSetup } from '../pipelines/setup';
-import type { PipelineEntry } from '../pipelines/store';
+import { skippedNames } from '../suites/requirements';
+import { readSetup } from '../suites/setup';
+import type { SuiteEntry } from '../suites/store';
 import type { Work } from '../routing';
 import { taskWork } from '../routing/work';
 import { promptContextFor } from '../user-context';
@@ -16,7 +16,7 @@ import { runSession, turnError } from './step';
 
 /**
  * One-step runs (M5): a one-off agent task (`runs.task` without subagents) or a script (`runs.script`). Each is a normal
- * run with one step, so history, cost, the checkpoint commit, undo and Stop work as for pipeline runs. M5b: a script
+ * run with one step, so history, cost, the checkpoint commit, undo and Stop work as for suite runs. M5b: a script
  * meets its gate and the mode's card, and a task's session gets no reserved key or server.
  */
 
@@ -27,7 +27,7 @@ interface Begun {
 
 /** Clears an earlier attempt's result (a resumed run) and shows the step as running. */
 function begin(kit: RunKit, record: RunRecord, state: Live, stepId: string): Begun {
-  removeResult(kit.dataDir, record.pipelineId, record.id, stepId);
+  removeResult(kit.dataDir, record.suiteId, record.id, stepId);
   kit.history.resultsOf(record).delete(stepId);
   const startedAt = kit.now();
   state.active.set(stepId, { startedAt, waitingFor: null });
@@ -58,29 +58,29 @@ function saveStep(
     endedAt,
     route: result.route,
   };
-  saveResult(kit.dataDir, record.pipelineId, record.id, step);
+  saveResult(kit.dataDir, record.suiteId, record.id, step);
   kit.history.resultsOf(record).set(stepId, step);
 }
 
 /** What a one-step task run asks of routing. */
-export function taskRunWork(record: RunRecord, item: PipelineEntry, pipeline: Pipeline): Work {
+export function taskRunWork(record: RunRecord, item: SuiteEntry, suite: Suite): Work {
   const task = record.task;
-  return taskWork({ pipeline, pipelineId: record.pipelineId, agentId: item.settings.agentId, mode: record.mode, title: task?.title ?? '', instruction: task?.prompt ?? '', tier: task?.tier ?? null });
+  return taskWork({ suite, suiteId: record.suiteId, agentId: item.settings.agentId, mode: record.mode, title: task?.title ?? '', instruction: task?.prompt ?? '', tier: task?.tier ?? null });
 }
 
-export async function driveTask(kit: RunKit, record: RunRecord, state: Live, pipeline: Pipeline, item: PipelineEntry): Promise<RunOutcome> {
+export async function driveTask(kit: RunKit, record: RunRecord, state: Live, suite: Suite, item: SuiteEntry): Promise<RunOutcome> {
   const task = record.task;
   if (!task) throw new Error('This task run has no task.');
   if (state.abort.signal.aborted) return 'stopped';
   const { registry, routing } = kit.context;
   // M6b: a task routes at its own fresh session, like a step (checked before it clears its last result).
-  const work = taskRunWork(record, item, pipeline);
+  const work = taskRunWork(record, item, suite);
   const route = await routing.pick(work);
   await detectionOf(registry, route.agentId);
   const begun = begin(kit, record, state, ONE_STEP_ID.task);
   try {
-    const setup = readSetup(kit.dataDir, record.pipelineId);
-    const row = record.record ? { ...record.record, fields: await kit.records.rowOf(record.pipelineId, record.record) } : null;
+    const setup = readSetup(kit.dataDir, record.suiteId);
+    const row = record.record ? { ...record.record, fields: await kit.records.rowOf(record.suiteId, record.record) } : null;
     const turn = await runSession(kit, {
       record,
       state,
@@ -88,13 +88,13 @@ export async function driveTask(kit: RunKit, record: RunRecord, state: Live, pip
       work,
       route,
       item,
-      pipeline,
+      suite,
       setup,
       // A one-step task is nobody's owner: it gets no reserved key or server.
       holder: { kind: 'task' },
       cleared: false,
-      prompt: taskPrompt({ pipeline, task, setup: setup.values, skipped: skippedNames(pipeline.declares, setup), appFiles: readAppFiles(item.folder), context: promptContextFor(kit.dataDir, item.folder), inputs: record.inputs, row, otherRuns: otherRunsOf(kit, record, pipeline) }),
-      label: `${pipeline.name} · ${task.title}`,
+      prompt: taskPrompt({ suite, task, setup: setup.values, skipped: skippedNames(suite.declares, setup), appFiles: readAppFiles(item.folder), context: promptContextFor(kit.dataDir, item.folder), inputs: record.inputs, row, otherRuns: otherRunsOf(kit, record, suite) }),
+      label: `${suite.name} · ${task.title}`,
       kind: 'step',
       retry: true,
     });
@@ -116,7 +116,7 @@ export async function driveTask(kit: RunKit, record: RunRecord, state: Live, pip
   }
 }
 
-export async function driveScript(kit: RunKit, record: RunRecord, state: Live, pipeline: Pipeline, item: PipelineEntry): Promise<RunOutcome> {
+export async function driveScript(kit: RunKit, record: RunRecord, state: Live, suite: Suite, item: SuiteEntry): Promise<RunOutcome> {
   const script = record.script;
   if (!script) throw new Error('This script run has no script.');
   if (state.abort.signal.aborted) return 'stopped';
@@ -125,8 +125,8 @@ export async function driveScript(kit: RunKit, record: RunRecord, state: Live, p
   try {
     const call = await callScript(
       kit,
-      { record, state, pipeline, item },
-      { ref: script.path, args: script.args, stepId: begun.stepId, gateId: null, logFile: join(runDir(kit.dataDir, record.pipelineId, record.id), 'script.log') },
+      { record, state, suite, item },
+      { ref: script.path, args: script.args, stepId: begun.stepId, gateId: null, logFile: join(runDir(kit.dataDir, record.suiteId, record.id), 'script.log') },
     );
     if (call.status === 'stopped') return 'stopped';
     if (call.status === 'rejected' || call.status === 'declined') {

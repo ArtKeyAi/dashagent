@@ -113,7 +113,7 @@ export function addDomainFromUrl(bag: Bag, url: string, foundIn: string, why: st
   }
 }
 
-/** Programs the pipeline needs, from the first word of a command. */
+/** Programs the suite needs, from the first word of a command. */
 const TOOL_NAMES: Record<string, string> = {
   node: 'node', npx: 'node', npm: 'node', pnpm: 'node', python: 'python', python3: 'python', py: 'python', pip: 'python',
   uv: 'uv', uvx: 'uv', bun: 'bun', bunx: 'bun', deno: 'deno', docker: 'docker', podman: 'podman', git: 'git', gh: 'gh',

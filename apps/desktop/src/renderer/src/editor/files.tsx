@@ -1,4 +1,4 @@
-import type { EditableFile, PipelineProblem } from '@dashagent/types';
+import type { EditableFile, SuiteProblem } from '@dashagent/types';
 import { ChevronRight, File, FileCode2, FilePlus, Folder, FolderOpen, Lock, PenLine, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
@@ -37,11 +37,11 @@ type Dialogs = { kind: 'new' | 'rename' | 'delete'; instant: boolean } | null;
 
 /**
  * Files: every file in the folder as a tree, read-only ones marked with why, and a raw editor (CodeMirror, its mode
- * by file type). Ctrl+S saves through `file.write`; a save the pipeline wouldn't load with is refused, and its
+ * by file type). Ctrl+S saves through `file.write`; a save the suite wouldn't load with is refused, and its
  * problems show on their lines. New, rename and delete each save as one change.
  */
 export function FilesSection() {
-  const { pipeline, focus, confirmLeave } = useEditor();
+  const { suite, focus, confirmLeave } = useEditor();
   const [files, setFiles] = useState<EditableFile[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -52,24 +52,24 @@ export function FilesSection() {
   useEffect(() => {
     let live = true;
     setLoadError(null);
-    call('pipelines.files', { pipelineId: pipeline.id }).then(
+    call('suites.files', { suiteId: suite.id }).then(
       (next) => live && setFiles(next),
       (cause: unknown) => live && setLoadError(errorMessage(cause)),
     );
     return () => {
       live = false;
     };
-  }, [pipeline, attempt]);
+  }, [suite, attempt]);
 
-  // Land on the asked-for file, else pipeline.yaml, else the first one; a file that went away hands over the same way.
+  // Land on the asked-for file, else suite.yaml, else the first one; a file that went away hands over the same way.
   useEffect(() => {
     if (!files) return;
     if (draftPath && files.some((f) => f.path === draftPath)) setDraftPath(null);
     if (selected && (files.some((f) => f.path === selected) || selected === draftPath)) return;
-    setSelected(files.find((f) => f.path === 'pipeline.yaml')?.path ?? files[0]?.path ?? null);
+    setSelected(files.find((f) => f.path === 'suite.yaml')?.path ?? files[0]?.path ?? null);
   }, [files, selected, draftPath]);
 
-  // Asked for a file from elsewhere in the editor (a problem's file and line, "Open pipeline.yaml").
+  // Asked for a file from elsewhere in the editor (a problem's file and line, "Open suite.yaml").
   useEffect(() => {
     if (focus.target) setSelected(focus.target);
   }, [focus]);
@@ -217,27 +217,27 @@ function FileEditor({
   onDelete: (instant: boolean) => void;
   onDiscardNew: () => void;
 }) {
-  const { pipeline, save, saving, go } = useEditor();
+  const { suite, save, saving, go } = useEditor();
   const [loaded, setLoaded] = useState<{ text: string; readOnly: string | null; size: number } | null>(isNew ? { text: '', readOnly: null, size: 0 } : null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [text, setText] = useState(loaded?.text ?? '');
   const [base, setBase] = useState(loaded);
-  const [problems, setProblems] = useState<PipelineProblem[] | null>(null);
+  const [problems, setProblems] = useState<SuiteProblem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isNew) return;
     let live = true;
     setLoadError(null);
-    call('pipelines.readFile', { pipelineId: pipeline.id, path }).then(
+    call('suites.readFile', { suiteId: suite.id, path }).then(
       (next) => live && setLoaded({ text: next.text, readOnly: next.readOnly, size: next.size }),
       (cause: unknown) => live && setLoadError(errorMessage(cause)),
     );
     return () => {
       live = false;
     };
-  }, [pipeline, path, isNew, attempt]);
+  }, [suite, path, isNew, attempt]);
 
   if (loaded !== base) {
     setBase(loaded);
@@ -289,10 +289,10 @@ function FileEditor({
           <Badge>Not saved yet</Badge>
         ) : (
           <div className="flex shrink-0 items-center">
-            <IconAction label={generated ? 'The app makes this file: it can’t be renamed here' : 'Rename'} disabled={generated || path === 'pipeline.yaml'} onClick={onRename}>
+            <IconAction label={generated ? 'The app makes this file: it can’t be renamed here' : 'Rename'} disabled={generated || path === 'suite.yaml'} onClick={onRename}>
               <PenLine strokeWidth={1.75} aria-hidden />
             </IconAction>
-            <IconAction label={generated ? 'The app makes this file: it can’t be deleted here' : 'Delete'} disabled={generated || path === 'pipeline.yaml'} onClick={onDelete}>
+            <IconAction label={generated ? 'The app makes this file: it can’t be deleted here' : 'Delete'} disabled={generated || path === 'suite.yaml'} onClick={onDelete}>
               <Trash2 strokeWidth={1.75} aria-hidden />
             </IconAction>
           </div>
@@ -320,7 +320,7 @@ function FileEditor({
             <Skeleton className="h-3.5 w-1/3" />
           </div>
         ) : unreadable ? (
-          <EmptyState icon={File} title={readOnly === 'A binary file.' ? 'A binary file' : 'Too big to open here'} className="h-full items-center" action={<Button onClick={() => void call('files.open', { path: pipeline.folder }).catch(() => {})}>Open folder</Button>}>
+          <EmptyState icon={File} title={readOnly === 'A binary file.' ? 'A binary file' : 'Too big to open here'} className="h-full items-center" action={<Button onClick={() => void call('files.open', { path: suite.folder }).catch(() => {})}>Open folder</Button>}>
             {readOnly === 'A binary file.' ? 'It isn’t text, so the editor can’t show it. Change it with its own app.' : `It’s ${formatBytes(loaded.size)}; the editor opens files up to 1 MB. Edit it in your own editor.`}
           </EmptyState>
         ) : (
@@ -364,7 +364,7 @@ function IconAction({ label, disabled, onClick, children }: { label: string; dis
 
 function pathProblem(path: string, taken: string[]): string | null {
   if (!path) return 'Name the file, with its folder: scripts/check.mjs.';
-  if (path.split('/').some((part) => part === '..' || part === '.' || part === '')) return 'Use a path inside the pipeline folder.';
+  if (path.split('/').some((part) => part === '..' || part === '.' || part === '')) return 'Use a path inside the suite folder.';
   if (/[<>:"|?*]/.test(path)) return 'Windows doesn’t allow < > : " | ? * in file names.';
   if (taken.includes(path)) return 'There’s already a file with this path.';
   return null;
@@ -402,7 +402,7 @@ function NewFile({ state, taken, onClose, onCreate }: { state: Dialogs; taken: s
             setTried(false);
           }}
         >
-          <Field id="new-file-path" label="Path" hint="Inside the pipeline folder, with forward slashes." error={tried ? problem : null}>
+          <Field id="new-file-path" label="Path" hint="Inside the suite folder, with forward slashes." error={tried ? problem : null}>
             <Input id="new-file-path" autoFocus className="font-mono" value={path} invalid={tried && problem !== null} onChange={(event) => setPath(event.target.value)} placeholder="scripts/check-links.mjs" />
           </Field>
           <div className="flex justify-end gap-2">

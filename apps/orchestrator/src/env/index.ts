@@ -27,7 +27,7 @@ export interface EnvironmentDeps {
   settings: SettingsStore;
   keychain: Keychain;
   launchTerminal: LaunchTerminal;
-  /** Which pipelines link each key, for `keys.list`. */
+  /** Which suites link each key, for `keys.list`. */
   keyUses?: KeyUses;
   /** What `mcp.*` needs from the rest of the app (uses, unlinking, sign-in). */
   mcp?: McpDeps;

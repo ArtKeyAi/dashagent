@@ -1,4 +1,4 @@
-import type { PipelineMcpServer } from '@dashagent/types';
+import type { SuiteMcpServer } from '@dashagent/types';
 import { z } from 'zod';
 import { asString, isRecord } from '../files';
 import { keyName, PLUGIN_VARS, RESERVED_ENV } from '../names';
@@ -14,14 +14,14 @@ import {
 
 /**
  * MCP servers in every spelling the sources use (Claude `.mcp.json`, Codex snake_case and portable `mcp.json`, Codex
- * `config.toml`, OpenCode, Goose extensions, registry entries), normalized to `PipelineMcpServer` in Claude's format.
+ * `config.toml`, OpenCode, Goose extensions, registry entries), normalized to `SuiteMcpServer` in Claude's format.
  * Keys reach a server only through `env` and headers at run time, so a key in a command, its args or a URL leaves the
- * server out with a note instead of a pipeline that fails at launch.
+ * server out with a note instead of a suite that fails at launch.
  */
 
 const Url = z.string().url();
 
-/** Rewrites a source's variables into the pipeline's: plugin root, user_config values, Goose and OpenCode forms. */
+/** Rewrites a source's variables into the suite's: plugin root, user_config values, Goose and OpenCode forms. */
 export function rewriteVars(text: string, options: { goose?: boolean } = {}): string {
   let out = text
     .replace(/\$\{user_config\.([A-Za-z0-9_]+)\}/g, (_, name: string) => `\${${keyName(name)}}`)
@@ -54,7 +54,7 @@ export interface McpInput {
 }
 
 /** Normalizes one server entry and records its keys, domains, tools and command. Null when it's left out. */
-export function addMcpServer(bag: Bag, input: McpInput): PipelineMcpServer | null {
+export function addMcpServer(bag: Bag, input: McpInput): SuiteMcpServer | null {
   const { name, raw, file } = input;
   const rewrite = (text: string) => normalizeRefs(rewriteVars(text, { goose: input.goose }));
   if (name.toLowerCase() === 'dashagent') {
@@ -81,7 +81,7 @@ export function addMcpServer(bag: Bag, input: McpInput): PipelineMcpServer | nul
   const command = commandList ? commandList[0] : asString(commandValue);
   const url = asString(raw.url) ?? asString(raw.serverUrl) ?? asString(raw.httpUrl) ?? asString(raw.uri);
 
-  let server: PipelineMcpServer;
+  let server: SuiteMcpServer;
   if (command) {
     const args = [...(commandList?.slice(1) ?? []), ...(Array.isArray(raw.args) ? raw.args.filter((a): a is string => typeof a === 'string') : [])].map(rewrite);
     const env: Record<string, string> = {};
@@ -110,7 +110,7 @@ export function addMcpServer(bag: Bag, input: McpInput): PipelineMcpServer | nul
     if (bearer) {
       // The copy's secret scan has made a literal token a reference already; anything else literal becomes one here.
       const reference = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/.test(rewrite(bearer)) ? rewrite(bearer) : `\${${keyName(`${name}_bearer_token`)}}`;
-      if (reference !== rewrite(bearer)) note(bag, `The MCP server "${name}" in ${file} had a literal bearer token; the pipeline uses the key ${reference.slice(2, -1)} instead.`);
+      if (reference !== rewrite(bearer)) note(bag, `The MCP server "${name}" in ${file} had a literal bearer token; the suite uses the key ${reference.slice(2, -1)} instead.`);
       headers.Authorization = `Bearer ${reference}`;
     }
     for (const key of Array.isArray(raw.env_keys) ? raw.env_keys : []) {
@@ -162,7 +162,7 @@ export function addMcpServer(bag: Bag, input: McpInput): PipelineMcpServer | nul
     addToolsFromCommand(bag, line);
     addReferencedFiles(bag, line, 'file an MCP server runs', file);
     if (/\$\{CLAUDE_PLUGIN_ROOT\}\/\.data/.test(JSON.stringify(server))) {
-      note(bag, `\${CLAUDE_PLUGIN_DATA} in "${name}" now points at .data/ in the pipeline folder.`);
+      note(bag, `\${CLAUDE_PLUGIN_DATA} in "${name}" now points at .data/ in the suite folder.`);
     }
   } else {
     addDomainFromUrl(bag, server.url, file);
@@ -171,7 +171,7 @@ export function addMcpServer(bag: Bag, input: McpInput): PipelineMcpServer | nul
   return server;
 }
 
-function transportOf(raw: Record<string, unknown>, server: PipelineMcpServer): string {
+function transportOf(raw: Record<string, unknown>, server: SuiteMcpServer): string {
   const type = asString(raw.type) ?? asString(raw.transport);
   return type ?? (server.type === 'stdio' ? 'stdio' : 'http (no type key)');
 }

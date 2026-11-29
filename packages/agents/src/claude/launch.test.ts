@@ -42,7 +42,7 @@ describe('Claude Code launch', () => {
     expect(launch({ mode: 'manual', model: null }).args).not.toContain('--model');
   });
 
-  it("passes a pipeline's hooks as --settings, and no settings without them", () => {
+  it("passes a suite's hooks as --settings, and no settings without them", () => {
     const hooks = { PostToolUse: [{ matcher: 'Write', hooks: [{ type: 'command', command: 'node "C:/p/hooks/mark.js"', timeout: 30 }] }] };
     const { args } = launch({ mode: 'manual', model: null, hooks });
     expect(JSON.parse(args[args.indexOf('--settings') + 1] ?? '')).toEqual({ hooks });

@@ -6,7 +6,7 @@ import type { ChangedPath } from '@dashagent/types';
 import { resolvePath } from '../files';
 
 /**
- * An edit job's copy of the pipeline (M5 "Edit jobs"): what's copied out, and which of its files the agent changed.
+ * An edit job's copy of the suite (M5 "Edit jobs"): what's copied out, and which of its files the agent changed.
  * Changes are measured against what was copied, not against the folder now, so a run that writes meanwhile keeps its
  * files: only files the job itself changed go back.
  */
@@ -36,8 +36,8 @@ function walk(root: string, visit: (path: string, full: string) => void, relativ
   }
 }
 
-/** Copies the pipeline folder into `stage` (made fresh), and returns what it copied. */
-export function stagePipeline(folder: string, stage: string): Snapshot {
+/** Copies the suite folder into `stage` (made fresh), and returns what it copied. */
+export function stageSuite(folder: string, stage: string): Snapshot {
   rmSync(stage, { recursive: true, force: true });
   mkdirSync(stage, { recursive: true });
   const snapshot: Snapshot = new Map();
@@ -76,7 +76,7 @@ export function changedSince(folder: string, snapshot: Snapshot, changes: Change
     .map((change) => change.path);
 }
 
-/** Copies the changed files back into the pipeline folder, each path checked like a dashboard's write. */
+/** Copies the changed files back into the suite folder, each path checked like a dashboard's write. */
 export function applyChanges(stage: string, folder: string, changes: ChangedPath[]): void {
   writeFiles(
     folder,
@@ -84,7 +84,7 @@ export function applyChanges(stage: string, folder: string, changes: ChangedPath
   );
 }
 
-/** Writes files into the pipeline folder (null deletes one), each path checked like a dashboard's write. */
+/** Writes files into the suite folder (null deletes one), each path checked like a dashboard's write. */
 export function writeFiles(folder: string, files: Array<{ path: string; data: Buffer | null }>): void {
   const root = realpathSync.native(folder);
   for (const { path, data } of files) {

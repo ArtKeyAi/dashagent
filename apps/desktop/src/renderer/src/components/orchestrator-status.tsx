@@ -151,7 +151,7 @@ function StatusDetails({ status, label, tone, open, canRestart, restart, restart
   return (
     <div className="select-text">
       <h2 className="text-body font-medium text-fg">Orchestrator</h2>
-      <p className="text-caption text-fg-tertiary">The background service that runs your pipelines.</p>
+      <p className="text-caption text-fg-tertiary">The background service that runs your suites.</p>
 
       <div className="mt-3 flex items-center gap-2 text-body">
         <StatusDot tone={tone} pulse={status.state === 'running'} />

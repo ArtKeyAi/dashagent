@@ -7,7 +7,7 @@ import { DASHBOARD_FILE_LIMIT, type DashboardFile } from '@dashagent/types';
 import { isInside } from '../runs/script';
 
 /**
- * A dashboard's files (M5 `files.*`): anything inside its pipeline folder, nothing outside. Each path passes the
+ * A dashboard's files (M5 `files.*`): anything inside its suite folder, nothing outside. Each path passes the
  * lexical check (`pathProblem`), then resolves with `realpath`, so a junction or a link can't lead out.
  */
 
@@ -37,14 +37,14 @@ export function resolvePath(folder: string, path: string, use: PathUse): string 
   } catch {
     throw new Error(`"${path}" goes through a link that leads nowhere.`);
   }
-  if (!isInside(root, real)) throw new Error(`"${path}" leads outside the pipeline folder.`);
+  if (!isInside(root, real)) throw new Error(`"${path}" leads outside the suite folder.`);
   return join(real, ...rest);
 }
 
 /** An existing file or folder, for reading, previews and opening. */
 export function existingPath(folder: string, path: string): string {
   const full = resolvePath(folder, path, 'read');
-  if (!lstatSync(full, { throwIfNoEntry: false })) throw new Error(`There is no "${path}" in the pipeline folder.`);
+  if (!lstatSync(full, { throwIfNoEntry: false })) throw new Error(`There is no "${path}" in the suite folder.`);
   return full;
 }
 
@@ -131,7 +131,7 @@ export function writeText(folder: string, path: string, text: string): Dashboard
 export function deleteFile(folder: string, path: string): void {
   const full = resolvePath(folder, path, 'write');
   const stats = lstatSync(full, { throwIfNoEntry: false });
-  if (!stats) throw new Error(`There is no "${path}" in the pipeline folder.`);
+  if (!stats) throw new Error(`There is no "${path}" in the suite folder.`);
   if (!stats.isFile()) throw new Error(`"${path}" isn't a file; only files can be deleted.`);
   rmSync(full);
 }

@@ -90,7 +90,7 @@ export function createConnection(port: PortLike, hello: HelloMessage): Connectio
 export function connect({ timeoutMs = 15_000 }: { timeoutMs?: number } = {}): Promise<Connection> {
   return new Promise((resolve, reject) => {
     if (window.parent === window) {
-      reject(new Error('This dashboard runs inside Dashagent. Open its pipeline in the app to see it.'));
+      reject(new Error('This dashboard runs inside Dashagent. Open its suite in the app to see it.'));
       return;
     }
     const onMessage = (event: MessageEvent) => {
@@ -104,7 +104,7 @@ export function connect({ timeoutMs = 15_000 }: { timeoutMs?: number } = {}): Pr
     window.addEventListener('message', onMessage);
     const timer = setTimeout(() => {
       window.removeEventListener('message', onMessage);
-      reject(new Error("The app didn't connect to this dashboard. Reload it from the pipeline's menu."));
+      reject(new Error("The app didn't connect to this dashboard. Reload it from the suite's menu."));
     }, timeoutMs);
   });
 }

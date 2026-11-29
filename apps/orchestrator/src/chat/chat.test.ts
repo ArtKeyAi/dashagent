@@ -8,15 +8,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActivity } from '../activity';
 import type { BridgeContext, BridgeTool } from '../bridge';
 import type { CallOrigin, ServiceContext } from '../context';
-import { noteAppWrite } from '../pipelines/edit/app-writes';
-import { findReview } from '../pipelines/edit/reviews';
+import { noteAppWrite } from '../suites/edit/app-writes';
+import { findReview } from '../suites/edit/reviews';
 import { createRouting } from '../routing';
 import { defaultSettings } from '../settings';
 import { watchWrites } from '../runs/writes';
 import { createChatService } from '.';
 import { CHAT_METHODS, CONFIRM_REPLY, KEY_REPLY, REVIEW_REPLY } from './tools';
 
-const SAMPLE = fileURLToPath(new URL('../../../../packages/pipeline/examples/sample', import.meta.url));
+const SAMPLE = fileURLToPath(new URL('../../../../packages/suite/examples/sample', import.meta.url));
 
 /**
  * A Claude-like agent: each prompt reports its session, says "ok" and ends the turn. `during` runs mid-turn, where
@@ -82,7 +82,7 @@ function fakeContext(dataDir: string, adapter: AgentAdapter, answers: Record<str
   let opened: BridgeContext | null = null;
   const context = {
     dataDir,
-    pipelinesDir: dataDir,
+    suitesDir: dataDir,
     emit,
     on(listener: (event: EventOf<OrchestratorEvents>) => void) {
       listeners.add(listener);
@@ -132,17 +132,17 @@ function fakeContext(dataDir: string, adapter: AgentAdapter, answers: Record<str
 
 const signal = new AbortController().signal;
 
-/** A pipeline's chat in a copy of the sample pipeline. `during` runs mid-turn and gets the folder and the tools. */
-function pipelineChat(
+/** A suite's chat in a copy of the sample suite. `during` runs mid-turn and gets the folder and the tools. */
+function suiteChat(
   during: (text: string, folder: string, tool: (name: string) => BridgeTool) => void | Promise<void>,
   answers: Record<string, (params: unknown, origin?: CallOrigin) => unknown> = {},
 ) {
   dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
   const folder = join(dataDir, 'sample');
   cpSync(SAMPLE, folder, { recursive: true });
-  const pipeline = { id: 'pipe0001', name: 'Sample', folder, settings: { mode: 'acceptEdits', runner: 'steps', alwaysAsk: true, agentId: null } };
+  const suite = { id: 'pipe0001', name: 'Sample', folder, settings: { mode: 'acceptEdits', runner: 'steps', alwaysAsk: true, agentId: null } };
   const agent = fakeAdapter((text) => during(text, folder, (name) => fake.tool(name)));
-  const fake = fakeContext(dataDir, agent.adapter, { 'pipelines.get': () => pipeline, 'pipelines.list': () => [], ...answers });
+  const fake = fakeContext(dataDir, agent.adapter, { 'suites.get': () => suite, 'suites.list': () => [], ...answers });
   const service = createChatService(fake.context);
   return { dataDir, folder, agent, fake, service };
 }
@@ -226,16 +226,16 @@ describe('chat service', () => {
     await service.closeAll();
   });
 
-  it('runs a pipeline chat in its folder and mode, shows each run once, and sends "Optimize into steps"', async () => {
+  it('runs a suite chat in its folder and mode, shows each run once, and sends "Optimize into steps"', async () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
     const folder = join(dataDir, 'sample');
     mkdirSync(folder);
-    const pipeline = { id: 'pipe0001', name: 'Sample', folder, settings: { mode: 'acceptEdits', runner: 'steps', alwaysAsk: true, agentId: null } };
+    const suite = { id: 'pipe0001', name: 'Sample', folder, settings: { mode: 'acceptEdits', runner: 'steps', alwaysAsk: true, agentId: null } };
     const agent = fakeAdapter();
-    const fake = fakeContext(dataDir, agent.adapter, { 'pipelines.get': () => pipeline, 'pipelines.list': () => [] });
+    const fake = fakeContext(dataDir, agent.adapter, { 'suites.get': () => suite, 'suites.list': () => [] });
     const service = createChatService(fake.context);
 
-    const run = { name: 'runs.event', payload: { runId: 'run00001', pipelineId: 'pipe0001', event: { type: 'run', run: {} } } } as never;
+    const run = { name: 'runs.event', payload: { runId: 'run00001', suiteId: 'pipe0001', event: { type: 'run', run: {} } } } as never;
     fake.context.emit(run);
     fake.context.emit(run);
     await vi.waitFor(async () => {
@@ -243,15 +243,15 @@ describe('chat service', () => {
       expect(items.filter((item) => item.type === 'run')).toEqual([expect.objectContaining({ runId: 'run00001' })]);
     });
 
-    await service['pipelines.optimize']({ pipelineId: 'pipe0001' });
+    await service['suites.optimize']({ suiteId: 'pipe0001' });
     await fake.idle('pipe0001');
     expect(agent.starts[0]).toMatchObject({ cwd: realpathSync(folder), mode: 'acceptEdits' });
-    expect(agent.prompts[0]).toContain('pipeline "Sample" (id pipe0001)');
-    expect(agent.prompts[0]).toContain('Write a pipeline.yaml for this pipeline');
+    expect(agent.prompts[0]).toContain('suite "Sample" (id pipe0001)');
+    expect(agent.prompts[0]).toContain('Write a suite.yaml for this suite');
     expect(fake.items().find((item) => item.type === 'user')).toMatchObject({ text: 'Optimize into steps' });
-    expect(fake.events.some((event) => event.name === 'pipelines.changed')).toBe(true);
+    expect(fake.events.some((event) => event.name === 'suites.changed')).toBe(true);
 
-    expect(await fake.tool('runs_undo').run({ pipelineId: 'pipe0001' }, new AbortController().signal)).toBe(CONFIRM_REPLY);
+    expect(await fake.tool('runs_undo').run({ suiteId: 'pipe0001' }, new AbortController().signal)).toBe(CONFIRM_REPLY);
     expect(fake.items().filter((item) => item.type === 'confirm').at(-1)).toMatchObject({ title: 'Undo the last run of "Sample"', state: 'pending' });
     await service.closeAll();
   });
@@ -278,7 +278,7 @@ describe('chat service', () => {
     expect(readFileSync(join(dataDir, 'chats', 'app', 'current.jsonl'), 'utf8')).not.toContain('sk-not-a-real-key');
   });
 
-  it("lists the records tools and pipelines_safety, never pipelines_confirm_safety, and confirms deleting a row", async () => {
+  it("lists the records tools and suites_safety, never suites_confirm_safety, and confirms deleting a row", async () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
     const agent = fakeAdapter();
     const row = { id: 'https://a.example/post', fields: { url: 'https://a.example/post', status: 'pitched' }, createdAt: 1, updatedAt: 2, by: { kind: 'user', runId: null, stepId: null } };
@@ -287,17 +287,17 @@ describe('chat service', () => {
     await service['chat.send']({ chatId: 'app', text: 'hello' });
     await fake.idle();
 
-    for (const name of ['records_collections', 'records_list', 'records_get', 'records_upsert', 'records_delete', 'records_history', 'records_problems', 'pipelines_safety']) {
+    for (const name of ['records_collections', 'records_list', 'records_get', 'records_upsert', 'records_delete', 'records_history', 'records_problems', 'suites_safety']) {
       expect(fake.tool(name)).toBeTruthy();
     }
-    expect(() => fake.tool('pipelines_confirm_safety')).toThrow('No tool');
-    expect(CHAT_METHODS.some((entry) => entry.method === 'pipelines.confirmSafety')).toBe(false);
+    expect(() => fake.tool('suites_confirm_safety')).toThrow('No tool');
+    expect(CHAT_METHODS.some((entry) => entry.method === 'suites.confirmSafety')).toBe(false);
 
     const signal = new AbortController().signal;
-    await fake.tool('records_list').run({ pipelineId: 'pipe0001', collection: 'backlinks' }, signal);
+    await fake.tool('records_list').run({ suiteId: 'pipe0001', collection: 'backlinks' }, signal);
     expect(fake.calls.find((call) => call.method === 'records.list')).toMatchObject({ params: { limit: 50 }, origin: { by: 'chat' } });
 
-    expect(await fake.tool('records_delete').run({ pipelineId: 'pipe0001', collection: 'backlinks', id: row.id }, signal)).toBe(CONFIRM_REPLY);
+    expect(await fake.tool('records_delete').run({ suiteId: 'pipe0001', collection: 'backlinks', id: row.id }, signal)).toBe(CONFIRM_REPLY);
     expect(fake.calls.filter((call) => call.method === 'records.delete')).toEqual([]);
     const card = fake.items().find((item) => item.type === 'confirm');
     expect(card).toMatchObject({
@@ -311,24 +311,24 @@ describe('chat service', () => {
 
   it('leaves approval to the user: always ask changes on a confirm card, and skipApproval only on their own words', async () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
-    const pipeline = { id: 'pipe0001', name: 'SEO', folder: dataDir, settings: { mode: 'manual', runner: 'steps', alwaysAsk: true, agentId: null } };
+    const suite = { id: 'pipe0001', name: 'SEO', folder: dataDir, settings: { mode: 'manual', runner: 'steps', alwaysAsk: true, agentId: null } };
     const agent = fakeAdapter();
-    const usedBy = [{ pipelineId: 'pipe0001', name: 'SEO', keyNames: ['PUBLISH_TOKEN'] }];
-    const fake = fakeContext(dataDir, agent.adapter, { 'pipelines.get': () => pipeline, 'keys.list': () => [{ name: 'MY_TOKEN', label: null, updatedAt: 1, usedBy }] });
+    const usedBy = [{ suiteId: 'pipe0001', name: 'SEO', keyNames: ['PUBLISH_TOKEN'] }];
+    const fake = fakeContext(dataDir, agent.adapter, { 'suites.get': () => suite, 'keys.list': () => [{ name: 'MY_TOKEN', label: null, updatedAt: 1, usedBy }] });
     const service = createChatService(fake.context);
     await service['chat.send']({ chatId: 'app', text: 'hello' });
     await fake.idle();
     const signal = new AbortController().signal;
 
-    expect(await fake.tool('pipelines_update').run({ pipelineId: 'pipe0001', alwaysAsk: false }, signal)).toBe(CONFIRM_REPLY);
+    expect(await fake.tool('suites_update').run({ suiteId: 'pipe0001', alwaysAsk: false }, signal)).toBe(CONFIRM_REPLY);
     expect(fake.items().filter((item) => item.type === 'confirm').at(-1)).toMatchObject({ title: 'Change the settings of "SEO"', detail: 'Always ask: on → off' });
-    expect(fake.calls.some((call) => call.method === 'pipelines.update')).toBe(false);
+    expect(fake.calls.some((call) => call.method === 'suites.update')).toBe(false);
     // A dashboard can't change it at all.
-    expect(Object.hasOwn(dashboardSdk, 'pipelines.update')).toBe(false);
+    expect(Object.hasOwn(dashboardSdk, 'suites.update')).toBe(false);
 
-    // Deleting a stored key names the pipelines whose setup links it.
+    // Deleting a stored key names the suites whose setup links it.
     expect(await fake.tool('keys_delete').run({ name: 'MY_TOKEN' }, signal)).toBe(CONFIRM_REPLY);
-    expect(fake.items().filter((item) => item.type === 'confirm').at(-1)).toMatchObject({ title: 'Delete the key MY_TOKEN', detail: expect.stringContaining('Linked in the pipeline "SEO"') });
+    expect(fake.items().filter((item) => item.type === 'confirm').at(-1)).toMatchObject({ title: 'Delete the key MY_TOKEN', detail: expect.stringContaining('Linked in the suite "SEO"') });
 
     for (const name of ['runs_start', 'runs_task']) {
       const tool = fake.tool(name);
@@ -342,12 +342,12 @@ describe('chat service', () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
     const folder = join(dataDir, 'seo');
     mkdirSync(folder);
-    const pipeline = { id: 'pipe0001', name: 'SEO', folder, settings: { mode: 'manual', runner: 'steps', alwaysAsk: true, agentId: null } };
+    const suite = { id: 'pipe0001', name: 'SEO', folder, settings: { mode: 'manual', runner: 'steps', alwaysAsk: true, agentId: null } };
     const run = { id: 'run00001', number: 3, requests: [{ type: 'permission', requestId: 'r1', title: 'Run publish.mjs', detail: 'node scripts/publish.mjs' }] };
     const agent = fakeAdapter();
     const fake = fakeContext(dataDir, agent.adapter, {
-      'pipelines.get': () => pipeline,
-      'pipelines.list': () => [],
+      'suites.get': () => suite,
+      'suites.list': () => [],
       'runs.get': () => run,
       // What the runs service does (task 5): a dashboard turn can't decide money, publish, send or delete.
       'runs.decide': (_params, origin) => {
@@ -371,7 +371,7 @@ describe('chat service', () => {
     expect(await fake.tool('runs_answer').run(answer, signal)).toBe(CONFIRM_REPLY);
     expect(fake.items().filter((item) => item.type === 'confirm').at(-1)).toMatchObject({ title: 'Allow a request in run 3', state: 'pending' });
     expect(fake.calls.some((call) => call.method === 'runs.answer')).toBe(false);
-    await fake.tool('runs_task').run({ pipelineId: 'pipe0001', title: 'Pitch', prompt: 'Pitch two backlinks.', agents: ['outreach'] }, signal);
+    await fake.tool('runs_task').run({ suiteId: 'pipe0001', title: 'Pitch', prompt: 'Pitch two backlinks.', agents: ['outreach'] }, signal);
     expect(fake.calls.find((call) => call.method === 'runs.task')?.origin).toEqual({ by: 'chat', fromDashboard: true });
 
     // The user's own words: the chat's calls carry no dashboard mark.
@@ -388,7 +388,7 @@ describe('chat service', () => {
 describe('chat, M6: schedules, rules, outcomes and reviewed edits', () => {
   const proposal = {
     id: 'sch00001',
-    pipelineId: 'pipe0001',
+    suiteId: 'pipe0001',
     title: 'Check rankings',
     target: { workflow: 'check-rankings', inputs: { keyword: 'green tea' }, record: null },
     cron: '0 9 * * *',
@@ -415,31 +415,31 @@ describe('chat, M6: schedules, rules, outcomes and reviewed edits', () => {
       'rules_add',
       'rules_tidy',
       'runs_outcome',
-      ...['edit', 'files', 'read_file', 'agent', 'reviews', 'review', 'change_diff', 'undo_change'].map((name) => `pipelines_${name}`),
+      ...['edit', 'files', 'read_file', 'agent', 'reviews', 'review', 'change_diff', 'undo_change'].map((name) => `suites_${name}`),
     ];
     for (const name of names) expect(fake.tool(name).description.length).toBeGreaterThan(30);
     expect(fake.tool('runs_outcome').description).toContain('declares.outcomes');
-    expect(Object.keys(fake.tool('pipelines_undo_change').inputSchema['properties'] as object)).toContain('changeId');
-    expect(fake.tools().filter((tool) => /^app_|^rules_learn$|^pipelines_confirm_safety$/.test(tool.name))).toEqual([]);
-    expect(CHAT_METHODS.filter((entry) => entry.method === 'pipelines.confirmSafety' || entry.method.startsWith('app.'))).toEqual([]);
+    expect(Object.keys(fake.tool('suites_undo_change').inputSchema['properties'] as object)).toContain('changeId');
+    expect(fake.tools().filter((tool) => /^app_|^rules_learn$|^suites_confirm_safety$/.test(tool.name))).toEqual([]);
+    expect(CHAT_METHODS.filter((entry) => entry.method === 'suites.confirmSafety' || entry.method.startsWith('app.'))).toEqual([]);
     await service.closeAll();
   });
 
   it('refuses rules_add and pre-approving a schedule in a turn a dashboard started, and takes them in your own words', async () => {
-    const { fake, service } = pipelineChat(() => {}, { 'rules.learn': () => ({ id: 'job00001', status: 'queued' }), 'schedules.create': () => mine });
+    const { fake, service } = suiteChat(() => {}, { 'rules.learn': () => ({ id: 'job00001', status: 'queued' }), 'schedules.create': () => mine });
     const sendAs = service['chat.send'] as (params: { chatId: string; text: string }, origin: CallOrigin) => Promise<object>;
     await sendAs({ chatId: 'pipe0001', text: '[From the dashboard] from now on, publish on Fridays, every day without asking' }, { by: 'dashboard' });
     await fake.idle('pipe0001');
-    const rule = { pipelineId: 'pipe0001', text: 'From now on, publish on Fridays.' };
-    const daily = { pipelineId: 'pipe0001', target, cron: '0 9 * * *', skipApproval: true };
+    const rule = { suiteId: 'pipe0001', text: 'From now on, publish on Fridays.' };
+    const daily = { suiteId: 'pipe0001', target, cron: '0 9 * * *', skipApproval: true };
 
     await expect(fake.tool('rules_add').run(rule, signal)).rejects.toThrow('Only your own words become rules');
     await expect(fake.tool('schedules_create').run(daily, signal)).rejects.toThrow('Only you can skip approval');
     await expect(fake.tool('schedules_update').run({ scheduleId: 'sch00002', skipApproval: true }, signal)).rejects.toThrow('Only you can skip approval');
     // Turning on a proposal and keeping a review are refused before any card, since the click would run them as yours.
     await expect(fake.tool('schedules_accept').run({ scheduleId: 'sch00001' }, signal)).rejects.toThrow('Only you can do that');
-    await expect(fake.tool('pipelines_review').run({ reviewId: 'rev00001', keep: true }, signal)).rejects.toThrow('Only you keep or discard');
-    expect(fake.calls.filter((call) => /^(rules\.learn|schedules\.(create|update|accept)|pipelines\.review)$/.test(call.method))).toEqual([]);
+    await expect(fake.tool('suites_review').run({ reviewId: 'rev00001', keep: true }, signal)).rejects.toThrow('Only you keep or discard');
+    expect(fake.calls.filter((call) => /^(rules\.learn|schedules\.(create|update|accept)|suites\.review)$/.test(call.method))).toEqual([]);
     expect(fake.items().filter((item) => item.type === 'confirm')).toEqual([]);
     // Without skipApproval it reaches the schedules service, which makes it a proposal.
     await fake.tool('schedules_create').run({ ...daily, skipApproval: undefined }, signal);
@@ -456,13 +456,13 @@ describe('chat, M6: schedules, rules, outcomes and reviewed edits', () => {
 
   it('asks on a card before turning on a proposal (or switching it on), removing a schedule, or keeping a review', async () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
-    const pipeline = { id: 'pipe0001', name: 'SEO', folder: dataDir, settings: { mode: 'manual', runner: 'steps', alwaysAsk: true, agentId: null }, workflows: [{ id: 'check-rankings', title: 'Check rankings' }] };
+    const suite = { id: 'pipe0001', name: 'SEO', folder: dataDir, settings: { mode: 'manual', runner: 'steps', alwaysAsk: true, agentId: null }, workflows: [{ id: 'check-rankings', title: 'Check rankings' }] };
     const fake = fakeContext(dataDir, fakeAdapter().adapter, {
-      'pipelines.get': () => pipeline,
+      'suites.get': () => suite,
       'schedules.list': () => [proposal, mine],
       'schedules.preview': () => ({ valid: true, error: null, next: [Date.now() + 3_600_000] }),
       'schedules.setOn': () => mine,
-      'pipelines.reviewDiff': () => [{ path: 'agents/draft.md', change: 'modified', before: 'a', after: 'b', binary: false, truncated: false }],
+      'suites.reviewDiff': () => [{ path: 'agents/draft.md', change: 'modified', before: 'a', after: 'b', binary: false, truncated: false }],
     });
     const service = createChatService(fake.context);
     await service['chat.send']({ chatId: 'app', text: 'Turn on the rankings check, drop the digest, and keep the draft change' });
@@ -478,9 +478,9 @@ describe('chat, M6: schedules, rules, outcomes and reviewed edits', () => {
     await fake.tool('schedules_set_on').run({ scheduleId: 'sch00002', on: false }, signal);
     expect(await fake.tool('schedules_remove').run({ scheduleId: 'sch00002' }, signal)).toBe(CONFIRM_REPLY);
     expect(cards().at(-1)).toMatchObject({ title: 'Remove the schedule "Weekly digest"', detail: 'When: 0 9 * * * (Africa/Cairo)\nThe runs it started stay.' });
-    expect(await fake.tool('pipelines_review').run({ reviewId: 'rev00001', keep: true }, signal)).toBe(CONFIRM_REPLY);
+    expect(await fake.tool('suites_review').run({ reviewId: 'rev00001', keep: true }, signal)).toBe(CONFIRM_REPLY);
     expect(cards().at(-1)).toMatchObject({ title: 'Keep the reviewed change', detail: 'agents/draft.md (modified)\nApplied as one change you can undo.' });
-    expect(fake.calls.filter((call) => /^(schedules\.(accept|setOn|remove)|pipelines\.review)$/.test(call.method))).toMatchObject([{ method: 'schedules.setOn', params: { scheduleId: 'sch00002' } }]);
+    expect(fake.calls.filter((call) => /^(schedules\.(accept|setOn|remove)|suites\.review)$/.test(call.method))).toMatchObject([{ method: 'schedules.setOn', params: { scheduleId: 'sch00002' } }]);
 
     await service['chat.answer']({ chatId: 'app', requestId: cards()[0]!.requestId, answer: { type: 'confirm', ok: true } });
     expect(fake.calls.filter((call) => call.method === 'schedules.accept')).toEqual([{ method: 'schedules.accept', params: { scheduleId: 'sch00001' }, origin: { by: 'chat' } }]);
@@ -489,30 +489,30 @@ describe('chat, M6: schedules, rules, outcomes and reviewed edits', () => {
 
   it('shows a review card for a chat edit and for a chat change job, instead of applying them', async () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
-    const review = { id: 'rev00001', pipelineId: 'pipe0001', source: 'edit', summary: 'Turned off ideas in default', files: [{ path: 'pipeline.yaml', change: 'modified' }], at: 1, state: 'pending', changeId: null, safety: [] };
-    const job = { id: 'job00001', pipelineId: 'pipe0001', kind: 'dashboard', status: 'done', request: 'Add a views page', progress: [], reviewId: null };
-    const fake = fakeContext(dataDir, fakeAdapter().adapter, { 'pipelines.edit': () => ({ status: 'review', review }), 'dashboards.change': () => job });
+    const review = { id: 'rev00001', suiteId: 'pipe0001', source: 'edit', summary: 'Turned off ideas in default', files: [{ path: 'suite.yaml', change: 'modified' }], at: 1, state: 'pending', changeId: null, safety: [] };
+    const job = { id: 'job00001', suiteId: 'pipe0001', kind: 'dashboard', status: 'done', request: 'Add a views page', progress: [], reviewId: null };
+    const fake = fakeContext(dataDir, fakeAdapter().adapter, { 'suites.edit': () => ({ status: 'review', review }), 'dashboards.change': () => job });
     const service = createChatService(fake.context);
     await service['chat.send']({ chatId: 'app', text: 'Turn off the ideas step, and add a views page' });
     await fake.idle();
     const reviews = () => fake.items().filter((item) => item.type === 'review');
 
-    const edited = await fake.tool('pipelines_edit').run({ pipelineId: 'pipe0001', ops: [{ op: 'step.toggle', workflow: 'default', index: 0, enabled: false }] }, signal);
+    const edited = await fake.tool('suites_edit').run({ suiteId: 'pipe0001', ops: [{ op: 'step.toggle', workflow: 'default', index: 0, enabled: false }] }, signal);
     expect(edited).toMatchObject({ status: 'review', review: { id: 'rev00001' }, message: REVIEW_REPLY });
-    expect(fake.calls.find((call) => call.method === 'pipelines.edit')?.origin).toEqual({ by: 'chat' });
-    // In the app chat too, the card names the review's pipeline.
-    expect(reviews()).toEqual([expect.objectContaining({ reviewId: 'rev00001', pipelineId: 'pipe0001' })]);
+    expect(fake.calls.find((call) => call.method === 'suites.edit')?.origin).toEqual({ by: 'chat' });
+    // In the app chat too, the card names the review's suite.
+    expect(reviews()).toEqual([expect.objectContaining({ reviewId: 'rev00001', suiteId: 'pipe0001' })]);
 
     // The job parks its review (dashboards.changed while working, then done): one card, in the chat that asked.
-    await fake.tool('dashboards_change').run({ pipelineId: 'pipe0001', request: 'Add a views page' }, signal);
-    for (const status of ['working', 'done']) fake.context.emit({ name: 'dashboards.changed', payload: { pipelineId: 'pipe0001', job: { ...job, status, reviewId: 'rev00002' } } } as never);
+    await fake.tool('dashboards_change').run({ suiteId: 'pipe0001', request: 'Add a views page' }, signal);
+    for (const status of ['working', 'done']) fake.context.emit({ name: 'dashboards.changed', payload: { suiteId: 'pipe0001', job: { ...job, status, reviewId: 'rev00002' } } } as never);
     await vi.waitFor(() => expect(reviews().map((item) => (item as { reviewId: string }).reviewId)).toEqual(['rev00001', 'rev00002']));
-    expect(fake.calls.some((call) => call.method === 'pipelines.review')).toBe(false);
+    expect(fake.calls.some((call) => call.method === 'suites.review')).toBe(false);
     await service.closeAll();
   });
 
-  it("puts back what the agent wrote itself during a pipeline chat's turn, and shows it as a review card", async () => {
-    const { dataDir: data, folder, agent, fake, service } = pipelineChat((text, dir) => {
+  it("puts back what the agent wrote itself during a suite chat's turn, and shows it as a review card", async () => {
+    const { dataDir: data, folder, agent, fake, service } = suiteChat((text, dir) => {
       if (text.includes('shorter')) writeFileSync(join(dir, 'agents', 'draft.md'), 'Write it shorter.\n');
     });
     const before = readFileSync(join(folder, 'agents', 'draft.md'), 'utf8');
@@ -529,9 +529,9 @@ describe('chat, M6: schedules, rules, outcomes and reviewed edits', () => {
   });
 
   it('leaves alone a rule rules_add wrote during the turn', async () => {
-    const { folder, fake, service } = pipelineChat(
+    const { folder, fake, service } = suiteChat(
       async (text, _dir, tool) => {
-        if (text.includes('Fridays')) await tool('rules_add').run({ pipelineId: 'pipe0001', text: 'From now on, never publish on Fridays.' }, signal);
+        if (text.includes('Fridays')) await tool('rules_add').run({ suiteId: 'pipe0001', text: 'From now on, never publish on Fridays.' }, signal);
       },
       {
         // What the learning service does: it writes rules.md and notes it as the app's own write.
@@ -550,7 +550,7 @@ describe('chat, M6: schedules, rules, outcomes and reviewed edits', () => {
   });
 
   it("leaves alone a run's write during the turn", async () => {
-    const { folder, fake, service } = pipelineChat((text, dir) => {
+    const { folder, fake, service } = suiteChat((text, dir) => {
       if (!text.includes('Run')) return;
       // A run's script, as the runs service wraps every script and agent session.
       const noteWrites = watchWrites('pipe0001', dir);

@@ -16,7 +16,7 @@ import {
   TaskButton,
   useApprovals,
   useJsonFile,
-  usePipeline,
+  useSuite,
   type PageEntry,
 } from '@dashagent/dashboard';
 import { collectionIcon, collectionPageId, plan } from '../template/model';
@@ -24,7 +24,7 @@ import { CollectionPage } from '../template/pages/Collection';
 import { SettingsPage } from '../template/pages/Settings';
 
 /**
- * What a tailored dashboard looks like: a page the agent added for this pipeline first (Backlinks over time, reading
+ * What a tailored dashboard looks like: a page the agent added for this suite first (Backlinks over time, reading
  * plain data files, `data/<name>.json` with `id` and `updatedAt`, into figures, a chart and a table, with buttons that
  * run a script and hand a task to the agent), then the template's collection pages and its settings.
  */
@@ -116,9 +116,9 @@ function Backlinks() {
 }
 
 export function TailoredApp() {
-  const pipeline = usePipeline().data;
+  const suite = useSuite().data;
   const waiting = (useApprovals().data?.length ?? 0) > 0;
-  const layout = pipeline ? plan(pipeline) : null;
+  const layout = suite ? plan(suite) : null;
   const collections: PageEntry[] = (layout?.collections ?? []).map((item) => {
     const Icon = collectionIcon(item.collection);
     return { id: collectionPageId(item.collection), title: item.collection.title, icon: <Icon />, content: <CollectionPage plan={item} /> };
@@ -126,7 +126,7 @@ export function TailoredApp() {
   return (
     <Pages
       layout="sidebar"
-      header={{ title: pipeline?.name ?? '' }}
+      header={{ title: suite?.name ?? '' }}
       pages={[
         { id: 'links', title: 'Backlinks over time', icon: <LinkIcon />, content: <Backlinks />, badge: waiting ? <StatusDot tone="waiting" /> : undefined },
         ...collections,

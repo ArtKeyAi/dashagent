@@ -1,4 +1,4 @@
-import type { PipelineDetail, StepContextSummary } from '@dashagent/types';
+import type { SuiteDetail, StepContextSummary } from '@dashagent/types';
 import { Bot, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Button, cn, Notice, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@dashagent/ui';
@@ -12,19 +12,19 @@ type View = { agent: string | null; direction: 'forward' | 'back'; instant: bool
 interface StepRow {
   agent: string;
   description: string | null;
-  /** Context kept for a subagent the pipeline no longer has. */
+  /** Context kept for a subagent the suite no longer has. */
   gone: boolean;
 }
 
 /**
- * A pipeline's context, in its dashboard's side panel (More → Context): the whole pipeline's, then each subagent's.
+ * A suite's context, in its dashboard's side panel (More → Context): the whole suite's, then each subagent's.
  * A step opens in place of the list, as a row opens in the Data tab: forward settles in from 8px right, back from 8px
  * left, instantly from the keyboard.
  */
-export function PipelineContextSheet({ pipeline }: { pipeline: PipelineDetail }) {
-  const [tab, setTab] = useState<'pipeline' | 'steps'>('pipeline');
+export function SuiteContextSheet({ suite }: { suite: SuiteDetail }) {
+  const [tab, setTab] = useState<'suite' | 'steps'>('suite');
   const [view, setView] = useState<View>({ agent: null, direction: 'forward', instant: false });
-  const { steps, error, reload } = useStepSummaries(pipeline.id);
+  const { steps, error, reload } = useStepSummaries(suite.id);
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const backFrom = useRef<string | null>(null);
@@ -32,7 +32,7 @@ export function PipelineContextSheet({ pipeline }: { pipeline: PipelineDetail })
   // The panel scrolls as one (its parent), so each tab and each step starts at its top, not where the last one was.
   const toTop = () => rootRef.current?.parentElement?.scrollTo({ top: 0 });
 
-  const rows: StepRow[] = pipeline.agents.map((agent) => ({ agent: agent.name, description: agent.description, gone: false }));
+  const rows: StepRow[] = suite.agents.map((agent) => ({ agent: agent.name, description: agent.description, gone: false }));
   for (const summary of steps ?? []) {
     if (!rows.some((row) => row.agent === summary.agent)) rows.push({ agent: summary.agent, description: null, gone: true });
   }
@@ -51,27 +51,27 @@ export function PipelineContextSheet({ pipeline }: { pipeline: PipelineDetail })
       ref={rootRef}
       value={tab}
       onValueChange={(value) => {
-        setTab(value as 'pipeline' | 'steps');
+        setTab(value as 'suite' | 'steps');
         toTop();
       }}
       className="flex min-h-full flex-col"
     >
       <div className="sticky top-0 z-10 border-b border-border bg-bg px-4 py-2">
         <TabsList aria-label="Context for">
-          <TabsTrigger value="pipeline">Whole pipeline</TabsTrigger>
+          <TabsTrigger value="suite">Whole suite</TabsTrigger>
           <TabsTrigger value="steps">Steps</TabsTrigger>
         </TabsList>
       </div>
 
-      <TabsContent value="pipeline" className="px-4 pt-4 pb-10 outline-none">
+      <TabsContent value="suite" className="px-4 pt-4 pb-10 outline-none">
         <p className="mb-6 text-caption text-fg-secondary [overflow-wrap:anywhere]">
-          Every step, task and chat of this pipeline gets this, on top of the{' '}
+          Every step, task and chat of this suite gets this, on top of the{' '}
           <button type="button" className="text-fg underline underline-offset-2 hover:text-fg-secondary" onClick={() => openAppPage('context')}>
             app-wide context
           </button>
           .
         </p>
-        <ContextEditor scope={{ kind: 'pipeline', pipelineId: pipeline.id }} />
+        <ContextEditor scope={{ kind: 'suite', suiteId: suite.id }} />
       </TabsContent>
 
       <TabsContent value="steps" className="outline-none">
@@ -86,7 +86,7 @@ export function PipelineContextSheet({ pipeline }: { pipeline: PipelineDetail })
         >
           {open ? (
             <StepView
-              pipeline={pipeline}
+              suite={suite}
               row={open}
               onBack={(instant) => {
                 backFrom.current = open.agent;
@@ -124,7 +124,7 @@ function StepList({
         <Bot className="size-5 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
         <p className="mt-3 text-body font-medium text-fg">No subagents</p>
         <p className="mt-1 text-body text-balance text-fg-secondary">
-          This pipeline’s work runs in one agent, so the whole pipeline’s context covers it. Add a subagent in Edit pipeline to give it its own.
+          This suite’s work runs in one agent, so the whole suite’s context covers it. Add a subagent in Edit suite to give it its own.
         </p>
       </div>
     );
@@ -160,7 +160,7 @@ function StepList({
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-body text-fg">{row.agent}</span>
                   {(row.description || row.gone) && (
-                    <span className="truncate text-caption text-fg-tertiary">{row.gone ? 'No longer in this pipeline' : row.description}</span>
+                    <span className="truncate text-caption text-fg-tertiary">{row.gone ? 'No longer in this suite' : row.description}</span>
                   )}
                 </span>
                 {steps === null && !error ? <Skeleton className="h-5 w-14" /> : badge && <Badge className="tabular-nums">{badge}</Badge>}
@@ -174,7 +174,7 @@ function StepList({
   );
 }
 
-function StepView({ pipeline, row, onBack }: { pipeline: PipelineDetail; row: StepRow; onBack: (instant: boolean) => void }) {
+function StepView({ suite, row, onBack }: { suite: SuiteDetail; row: StepRow; onBack: (instant: boolean) => void }) {
   const backRef = useRef<HTMLButtonElement>(null);
   useEffect(() => backRef.current?.focus({ preventScroll: true }), []);
   return (
@@ -189,10 +189,10 @@ function StepView({ pipeline, row, onBack }: { pipeline: PipelineDetail; row: St
       {row.description && <p className="mt-0.5 line-clamp-2 text-caption text-fg-tertiary [overflow-wrap:anywhere]">{row.description}</p>}
       <p className="mt-3 mb-6 text-caption text-fg-secondary [overflow-wrap:anywhere]">
         {row.gone
-          ? `${pipeline.name} has no subagent by this name any more, so nothing gets this. Remove it, or add the subagent back in Edit pipeline.`
-          : 'Only this subagent gets this, in whatever workflow or task runs it, on top of the whole pipeline’s and the app-wide context.'}
+          ? `${suite.name} has no subagent by this name any more, so nothing gets this. Remove it, or add the subagent back in Edit suite.`
+          : 'Only this subagent gets this, in whatever workflow or task runs it, on top of the whole suite’s and the app-wide context.'}
       </p>
-      <ContextEditor scope={{ kind: 'step', pipelineId: pipeline.id, agent: row.agent }} />
+      <ContextEditor scope={{ kind: 'step', suiteId: suite.id, agent: row.agent }} />
     </div>
   );
 }

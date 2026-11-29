@@ -6,7 +6,7 @@ import { ModelPicker } from '@/agents/model-picker';
 import { canPickOn, modelOn, pickName, roleInfo, roleOrder } from '@/agents/models';
 import { useAgentList, useModels } from '@/agents/use-models';
 import { call, errorMessage } from '@/lib/data';
-import { agentNames } from '@/pipelines/describe';
+import { agentNames } from '@/suites/describe';
 import { formatUntil } from '@/schedules/describe';
 
 /**

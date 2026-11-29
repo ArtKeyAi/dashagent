@@ -23,7 +23,7 @@ const inAppNouns: Record<GateState['spec']['kind'], string> = { approval: 'This'
 type RequestUi = { state: PermissionState | QuestionState; error?: string | null; note?: string; answers?: Record<string, string> };
 
 /**
- * Everything the pipeline's runs wait for you to decide, oldest first: gates (with the declared price and the expected
+ * Everything the suite's runs wait for you to decide, oldest first: gates (with the declared price and the expected
  * agent usage) and steps' permission and question requests. Renders nothing when nothing waits, unless `empty` says
  * what to show then.
  */
@@ -92,7 +92,7 @@ export function Approvals({ empty }: { empty?: ReactNode }) {
 }
 
 /**
- * A step waiting for approval before it starts: what it does, the price the pipeline declares for it, and the agent
+ * A step waiting for approval before it starts: what it does, the price the suite declares for it, and the agent
  * usage to expect. Approve runs the step; Reject ends the run, with the comment as the reason. Money, publish, send
  * and delete gates are decided in the app, not by a dashboard: their card's one button, Approve in the app, opens the
  * app's approval sheet (`showApproval`), where the user's click decides.

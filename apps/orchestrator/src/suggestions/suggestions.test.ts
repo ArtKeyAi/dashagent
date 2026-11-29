@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgentAdapter, AgentSession, McpLaunch } from '@dashagent/agents';
-import { shapeOf } from '@dashagent/pipeline';
-import type { ActivityItem, AgentEvent, ChatInfo, DashboardInfo, EditJob, EditResult, EventOf, FileDiff, OrchestratorEvents, PipelineChange, PipelineDetail, RunInfo, Suggestion } from '@dashagent/types';
+import { shapeOf } from '@dashagent/suite';
+import type { ActivityItem, AgentEvent, ChatInfo, DashboardInfo, EditJob, EditResult, EventOf, FileDiff, OrchestratorEvents, SuiteChange, SuiteDetail, RunInfo, Suggestion } from '@dashagent/types';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -25,7 +25,7 @@ import { readState, saveShape, suggestionDir } from './store';
  * type check is turned off (its shipped declarations may predate the kit's `Suggested`), so the build alone decides.
  */
 
-const SAMPLE = fileURLToPath(new URL('../../../../packages/pipeline/examples/sample', import.meta.url));
+const SAMPLE = fileURLToPath(new URL('../../../../packages/suite/examples/sample', import.meta.url));
 
 const APP = `import { Home } from './Home';
 import { Notes } from './Notes';
@@ -131,8 +131,8 @@ const edit = (dir: string, path: string, change: (text: string) => string) => wr
 
 /** The suggestion for a new keywords collection: a page, placed under the header, marked. */
 const keywordsPage: Behaviour = async ({ cwd, tool }) => {
-  write(cwd, 'pipeline/dashboard/Keywords.tsx', 'export function Keywords() {\n  return <section>Keywords</section>;\n}\n');
-  edit(cwd, 'pipeline/dashboard/App.tsx', (text) =>
+  write(cwd, 'suite/dashboard/Keywords.tsx', 'export function Keywords() {\n  return <section>Keywords</section>;\n}\n');
+  edit(cwd, 'suite/dashboard/App.tsx', (text) =>
     text
       .replace("import { Notes } from './Notes';\n", "import { Notes } from './Notes';\nimport { Keywords } from './Keywords';\nimport { Suggested } from '@dashagent/dashboard';\n")
       .replace('        <Home />\n', '        <Home />\n        <Suggested note="Keywords">\n          <Keywords />\n        </Suggested>\n'),
@@ -142,7 +142,7 @@ const keywordsPage: Behaviour = async ({ cwd, tool }) => {
 };
 /** The suggestion for a new rankings collection: a footer line. */
 const rankingsFooter: Behaviour = async ({ cwd, tool }) => {
-  edit(cwd, 'pipeline/dashboard/App.tsx', (text) => text.replace('<footer>Made with Dashagent</footer>', '<footer>Rankings are tracked</footer>'));
+  edit(cwd, 'suite/dashboard/App.tsx', (text) => text.replace('<footer>Made with Dashagent</footer>', '<footer>Rankings are tracked</footer>'));
   await tool('suggestion_submit', { title: 'Rankings note', why: 'Says the rankings are tracked.', saves: 'clicks' });
 };
 const byCollection: Behaviour = (agent) => (agent.text.includes('(rankings)') ? rankingsFooter(agent) : keywordsPage(agent));
@@ -185,7 +185,7 @@ async function open() {
     onShutdown: () => {},
     emit: (event) => void events.push(event),
     dataDir,
-    pipelinesDir: join(base, 'pipelines'),
+    suitesDir: join(base, 'suites'),
     settings: memorySettings(),
     keychain: { get: async () => null, set: async () => {}, delete: async () => {} },
     launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
@@ -203,18 +203,18 @@ async function open() {
   const source = join(base, 'source');
   cpSync(SAMPLE, source, { recursive: true });
   for (const [path, text] of Object.entries(DASHBOARD)) write(source, path, text);
-  const pipeline = await call<PipelineDetail>('pipelines.add', { path: source });
-  // The dashboard was made for the pipeline as it is now.
-  saveShape(dataDir, pipeline.id, shapeOf(pipeline), Date.now());
-  const list = () => call<Suggestion[]>('suggestions.list', { pipelineId: pipeline.id });
+  const suite = await call<SuiteDetail>('suites.add', { path: source });
+  // The dashboard was made for the suite as it is now.
+  saveShape(dataDir, suite.id, shapeOf(suite), Date.now());
+  const list = () => call<Suggestion[]>('suggestions.list', { suiteId: suite.id });
   const addCollection = async (name: string) => {
-    const manifest = readFileSync(join(pipeline.folder, 'pipeline.yaml'), 'utf8');
+    const manifest = readFileSync(join(suite.folder, 'suite.yaml'), 'utf8');
     const text = `${manifest.trimEnd()}\n${manifest.includes('collections:') ? '' : 'collections:\n'}  ${name}:\n    title: ${name[0]!.toUpperCase()}${name.slice(1)}\n    fields:\n      name: { type: text, title: Name }\n`;
-    const result = await call<EditResult>('pipelines.edit', { pipelineId: pipeline.id, ops: [{ op: 'file.write', path: 'pipeline.yaml', text }] });
+    const result = await call<EditResult>('suites.edit', { suiteId: suite.id, ops: [{ op: 'file.write', path: 'suite.yaml', text }] });
     expect(result.status).toBe('applied');
   };
-  const editorSave = (path: string, text: string) => call<EditResult>('pipelines.edit', { pipelineId: pipeline.id, ops: [{ op: 'file.write', path, text }] });
-  return { call, as, events, dataDir, pipeline, list, addCollection, editorSave };
+  const editorSave = (path: string, text: string) => call<EditResult>('suites.edit', { suiteId: suite.id, ops: [{ op: 'file.write', path, text }] });
+  return { call, as, events, dataDir, suite, list, addCollection, editorSave };
 }
 
 async function until<T>(check: () => Promise<T | null | undefined | false> | T | null | undefined | false, what: string, ms = 20_000): Promise<T> {
@@ -244,11 +244,11 @@ const pendingOne = (list: () => Promise<Suggestion[]>, count = 1) => until(async
 
 describe('suggested dashboard updates', () => {
   it('turns a signal into one pending suggestion with its draft built in its own folder, out of sight of edit jobs', async () => {
-    const { call, dataDir, pipeline, list, addCollection, editorSave } = await open();
-    const before = hashes(pipeline.folder);
+    const { call, dataDir, suite, list, addCollection, editorSave } = await open();
+    const before = hashes(suite.folder);
     let seen: { job: DashboardInfo['job']; activity: ActivityItem[] } | null = null;
     fake.suggest = async (agent) => {
-      seen = { job: (await call<DashboardInfo>('dashboards.get', { pipelineId: pipeline.id })).job, activity: await call<ActivityItem[]>('activity.list', {}) };
+      seen = { job: (await call<DashboardInfo>('dashboards.get', { suiteId: suite.id })).job, activity: await call<ActivityItem[]>('activity.list', {}) };
       await keywordsPage(agent);
     };
     await addCollection('keywords');
@@ -261,17 +261,17 @@ describe('suggested dashboard updates', () => {
     ]);
     // The job never showed as an edit job; the top bar's activity showed it as a suggestion.
     expect(seen!.job).toBeNull();
-    expect(seen!.activity).toEqual([expect.objectContaining({ kind: 'suggestion', label: 'Sample pipeline · Suggesting an update', modelLabel: 'mid' })]);
-    // The draft is built in the suggestion's own folder and served by id; the pipeline's dashboard is untouched.
-    const bundle = await call<{ buildId: string; script: string }>('dashboards.bundle', { pipelineId: pipeline.id, suggestionId: suggestion!.id });
+    expect(seen!.activity).toEqual([expect.objectContaining({ kind: 'suggestion', label: 'Sample suite · Suggesting an update', modelLabel: 'mid' })]);
+    // The draft is built in the suggestion's own folder and served by id; the suite's dashboard is untouched.
+    const bundle = await call<{ buildId: string; script: string }>('dashboards.bundle', { suiteId: suite.id, suggestionId: suggestion!.id });
     expect(bundle.buildId).toBe(suggestion!.buildId);
     expect(bundle.script).toContain('Keywords');
-    expect(existsSync(join(suggestionDir(dataDir, pipeline.id, suggestion!.id), 'build', 'bundle.js'))).toBe(true);
-    const { ['pipeline.yaml']: _manifest, ...rest } = hashes(pipeline.folder);
-    const { ['pipeline.yaml']: _old, ...restBefore } = before;
+    expect(existsSync(join(suggestionDir(dataDir, suite.id, suggestion!.id), 'build', 'bundle.js'))).toBe(true);
+    const { ['suite.yaml']: _manifest, ...rest } = hashes(suite.folder);
+    const { ['suite.yaml']: _old, ...restBefore } = before;
     expect(rest).toEqual(restBefore);
     // The chat has its card.
-    await until(async () => (await call<ChatInfo>('chat.open', { chatId: pipeline.id })).items.some((item) => item.type === 'suggestion' && item.suggestionId === suggestion!.id), 'the chat card');
+    await until(async () => (await call<ChatInfo>('chat.open', { chatId: suite.id })).items.some((item) => item.type === 'suggestion' && item.suggestionId === suggestion!.id), 'the chat card');
     // Another change raises no second suggestion for the same thing.
     const sessions = fake.sessions.length;
     await editorSave('notes/extra.md', 'More notes.\n');
@@ -281,10 +281,10 @@ describe('suggested dashboard updates', () => {
   });
 
   it('makes no suggestion when the agent judges none worth it, and keeps those signals quiet', async () => {
-    const { dataDir, pipeline, list, addCollection, editorSave } = await open();
+    const { dataDir, suite, list, addCollection, editorSave } = await open();
     fake.suggest = nothing;
     await addCollection('keywords');
-    await until(() => readState(dataDir, pipeline.id).keys['shape:collection:keywords']?.status === 'none', 'the key judged none');
+    await until(() => readState(dataDir, suite.id).keys['shape:collection:keywords']?.status === 'none', 'the key judged none');
     expect(await list()).toEqual([]);
     const sessions = fake.sessions.length;
     await editorSave('notes/extra.md', 'More notes.\n');
@@ -293,38 +293,38 @@ describe('suggested dashboard updates', () => {
   });
 
   it('accepts only for you: strips the marks, builds, records one change, and undo restores the files', async () => {
-    const { call, as, pipeline, list, addCollection } = await open();
+    const { call, as, suite, list, addCollection } = await open();
     await addCollection('keywords');
     const [suggestion] = await pendingOne(list);
-    const before = hashes(pipeline.folder);
+    const before = hashes(suite.folder);
     // Never from a dashboard, nor from a chat turn a dashboard's message started.
     await expect(as('suggestions.accept', { suggestionId: suggestion!.id }, { by: 'dashboard' })).rejects.toThrow(ONLY_YOU_SUGGESTION);
     await expect(as('suggestions.accept', { suggestionId: suggestion!.id }, { by: 'chat', fromDashboard: true })).rejects.toThrow(ONLY_YOU_SUGGESTION);
     await expect(as('suggestions.discard', { suggestionId: suggestion!.id }, { by: 'dashboard' })).rejects.toThrow(ONLY_YOU_SUGGESTION);
-    expect(hashes(pipeline.folder)).toEqual(before);
+    expect(hashes(suite.folder)).toEqual(before);
 
     const accepted = await call<Suggestion>('suggestions.accept', { suggestionId: suggestion!.id });
     expect(accepted.state).toBe('accepted');
-    const after = hashes(pipeline.folder);
+    const after = hashes(suite.folder);
     const changedPaths = Object.keys({ ...before, ...after }).filter((path) => before[path] !== after[path]);
     expect(changedPaths.sort()).toEqual(['dashboard/App.tsx', 'dashboard/Keywords.tsx']);
-    const app = readFileSync(join(pipeline.folder, 'dashboard', 'App.tsx'), 'utf8');
+    const app = readFileSync(join(suite.folder, 'dashboard', 'App.tsx'), 'utf8');
     expect(app).toContain('<Keywords />');
     expect(app).not.toContain('Suggested');
-    const [change] = await call<PipelineChange[]>('pipelines.changes', { pipelineId: pipeline.id });
+    const [change] = await call<SuiteChange[]>('suites.changes', { suiteId: suite.id });
     expect(change).toMatchObject({ id: accepted.changeId, kind: 'suggestion', by: 'you', summary: 'Keywords page' });
     const info = await until(async () => {
-      const current = await call<DashboardInfo>('dashboards.get', { pipelineId: pipeline.id });
+      const current = await call<DashboardInfo>('dashboards.get', { suiteId: suite.id });
       return current.status !== 'building' && current;
     }, 'the build');
     expect(info).toMatchObject({ status: 'ready', problems: [] });
 
-    await call('pipelines.undoChange', { pipelineId: pipeline.id, changeId: change!.id });
-    expect(hashes(pipeline.folder)).toEqual(before);
+    await call('suites.undoChange', { suiteId: suite.id, changeId: change!.id });
+    expect(hashes(suite.folder)).toEqual(before);
   });
 
   it('moves a waiting draft onto the dashboard when another is accepted, and outdates it on a clash', async () => {
-    const { call, dataDir, pipeline, list, addCollection, editorSave } = await open();
+    const { call, dataDir, suite, list, addCollection, editorSave } = await open();
     await addCollection('keywords');
     const [keywords] = await pendingOne(list);
     await addCollection('rankings');
@@ -344,33 +344,33 @@ describe('suggested dashboard updates', () => {
     expect(app!.before).toContain('Rankings are tracked');
     expect(app!.after).toContain('Rankings are tracked');
     expect(app!.after).toContain('<Keywords />');
-    const bundle = await call<{ script: string }>('dashboards.bundle', { pipelineId: pipeline.id, suggestionId: keywords!.id });
+    const bundle = await call<{ script: string }>('dashboards.bundle', { suiteId: suite.id, suggestionId: keywords!.id });
     expect(bundle.script).toContain('Rankings are tracked');
 
     // Your edit to the same lines clashes: the draft turns outdated, and its signals fire once more.
     fake.suggest = nothing;
     const sessions = fake.sessions.length;
-    await editorSave('dashboard/App.tsx', readFileSync(join(pipeline.folder, 'dashboard', 'App.tsx'), 'utf8').replace('<Home />', '<Home title="Notes" />'));
+    await editorSave('dashboard/App.tsx', readFileSync(join(suite.folder, 'dashboard', 'App.tsx'), 'utf8').replace('<Home />', '<Home title="Notes" />'));
     const outdated = await until(async () => {
       const current = (await list()).find((item) => item.id === keywords!.id)!;
       return current.state === 'outdated' && current;
     }, 'the clash');
     expect(outdated.error).toContain('dashboard/App.tsx');
-    await until(() => readState(dataDir, pipeline.id).keys['shape:collection:keywords']?.status === 'none', 'the retry');
+    await until(() => readState(dataDir, suite.id).keys['shape:collection:keywords']?.status === 'none', 'the retry');
     expect(fake.sessions.length).toBe(sessions + 1);
-    await expect(call('dashboards.bundle', { pipelineId: pipeline.id, suggestionId: keywords!.id })).rejects.toThrow(/outdated/);
+    await expect(call('dashboards.bundle', { suiteId: suite.id, suggestionId: keywords!.id })).rejects.toThrow(/outdated/);
   });
 
   it('discards without touching a file, and the signal stays quiet', async () => {
-    const { call, dataDir, pipeline, list, addCollection, editorSave } = await open();
+    const { call, dataDir, suite, list, addCollection, editorSave } = await open();
     await addCollection('keywords');
     const [suggestion] = await pendingOne(list);
-    const before = hashes(pipeline.folder);
+    const before = hashes(suite.folder);
     const discarded = await call<Suggestion>('suggestions.discard', { suggestionId: suggestion!.id });
     expect(discarded.state).toBe('discarded');
-    expect(hashes(pipeline.folder)).toEqual(before);
-    expect(existsSync(join(suggestionDir(dataDir, pipeline.id, suggestion!.id), 'build'))).toBe(false);
-    expect(readState(dataDir, pipeline.id).keys['shape:collection:keywords']?.status).toBe('discarded');
+    expect(hashes(suite.folder)).toEqual(before);
+    expect(existsSync(join(suggestionDir(dataDir, suite.id, suggestion!.id), 'build'))).toBe(false);
+    expect(readState(dataDir, suite.id).keys['shape:collection:keywords']?.status).toBe('discarded');
     const sessions = fake.sessions.length;
     await editorSave('notes/extra.md', 'More notes.\n');
     await pause(400);
@@ -378,26 +378,26 @@ describe('suggested dashboard updates', () => {
   });
 
   it('marks a draft that threw in the frame failed, for the app only, and keeps its signal quiet', async () => {
-    const { call, as, dataDir, pipeline, list, addCollection } = await open();
+    const { call, as, dataDir, suite, list, addCollection } = await open();
     await addCollection('keywords');
     const [suggestion] = await pendingOne(list);
-    const before = hashes(pipeline.folder);
+    const before = hashes(suite.folder);
     await expect(as('suggestions.fail', { suggestionId: suggestion!.id, error: 'boom' }, { by: 'chat' })).rejects.toThrow(/Only the app/);
     const failed = await call<Suggestion>('suggestions.fail', { suggestionId: suggestion!.id, error: 'TypeError: boom' });
     expect(failed).toMatchObject({ state: 'failed', error: expect.stringContaining('TypeError: boom') });
-    expect(hashes(pipeline.folder)).toEqual(before);
-    expect(readState(dataDir, pipeline.id).keys['shape:collection:keywords']?.status).toBe('failed');
-    await expect(call('dashboards.bundle', { pipelineId: pipeline.id, suggestionId: suggestion!.id })).rejects.toThrow(/failed/);
+    expect(hashes(suite.folder)).toEqual(before);
+    expect(readState(dataDir, suite.id).keys['shape:collection:keywords']?.status).toBe('failed');
+    await expect(call('dashboards.bundle', { suiteId: suite.id, suggestionId: suggestion!.id })).rejects.toThrow(/failed/);
   });
 
   it('revises a waiting suggestion in place as revision 2', async () => {
-    const { call, pipeline, list, addCollection } = await open();
+    const { call, suite, list, addCollection } = await open();
     await addCollection('keywords');
     const [suggestion] = await pendingOne(list);
     let prompt = '';
     fake.revise = async ({ cwd, text, tool }) => {
       prompt = text;
-      edit(cwd, 'pipeline/dashboard/Keywords.tsx', (source) => source.replace('<section>Keywords</section>', '<section>Keywords chart</section>'));
+      edit(cwd, 'suite/dashboard/Keywords.tsx', (source) => source.replace('<section>Keywords</section>', '<section>Keywords chart</section>'));
       await tool('suggestion_submit', { title: 'Keywords chart', why: 'Shows the keywords as a chart.', saves: 'data' });
     };
     const started = await call<Suggestion>('suggestions.revise', { suggestionId: suggestion!.id, request: 'make it a chart instead' });
@@ -415,18 +415,18 @@ describe('suggested dashboard updates', () => {
     expect(await list()).toHaveLength(1);
 
     // Adjust in chat: the turn names the suggestion, so the chat's agent revises that one.
-    await call('chat.send', { chatId: pipeline.id, text: 'About the suggestion "Keywords chart": use bars', about: { suggestionId: suggestion!.id } });
+    await call('chat.send', { chatId: suite.id, text: 'About the suggestion "Keywords chart": use bars', about: { suggestionId: suggestion!.id } });
     const turn = await until(() => fake.sessions.find((session) => session.text.includes('use bars')), 'the chat turn');
     expect(turn.text).toContain(`suggestionId ${suggestion!.id}, revision 2`);
     expect(turn.text).toContain('call suggestions_revise');
   });
 
   it('turns a script you ran by hand three times into one suggestion, and a fourth time into none', async () => {
-    const { call, pipeline, list } = await open();
-    write(pipeline.folder, 'scripts/hello.mjs', "console.log('RESULT: hello')\n");
+    const { call, suite, list } = await open();
+    write(suite.folder, 'scripts/hello.mjs', "console.log('RESULT: hello')\n");
     const runScript = async () => {
-      const run = await call<RunInfo>('runs.script', { pipelineId: pipeline.id, path: 'scripts/hello.mjs' });
-      // The pipeline runs in Manual mode: you allow the script on its card.
+      const run = await call<RunInfo>('runs.script', { suiteId: suite.id, path: 'scripts/hello.mjs' });
+      // The suite runs in Manual mode: you allow the script on its card.
       await until(async () => {
         const current = await call<RunInfo>('runs.get', { runId: run.id });
         for (const request of current.requests) {
@@ -450,32 +450,32 @@ describe('suggested dashboard updates', () => {
     const { list, addCollection } = await open();
     const answers: string[] = [];
     fake.suggest = async ({ cwd, tool }) => {
-      const manifest = readFileSync(join(cwd, 'pipeline', 'pipeline.yaml'), 'utf8');
-      writeFileSync(join(cwd, 'pipeline', 'pipeline.yaml'), `${manifest}# touched\n`);
-      edit(cwd, 'pipeline/dashboard/Notes.tsx', (text) => text.replace('The latest notes.', 'The latest notes and keywords.'));
+      const manifest = readFileSync(join(cwd, 'suite', 'suite.yaml'), 'utf8');
+      writeFileSync(join(cwd, 'suite', 'suite.yaml'), `${manifest}# touched\n`);
+      edit(cwd, 'suite/dashboard/Notes.tsx', (text) => text.replace('The latest notes.', 'The latest notes and keywords.'));
       const submit = () => tool('suggestion_submit', { title: 'Keywords in notes', why: 'Names the keywords.', saves: 'data' });
       answers.push(await submit());
-      writeFileSync(join(cwd, 'pipeline', 'pipeline.yaml'), manifest);
+      writeFileSync(join(cwd, 'suite', 'suite.yaml'), manifest);
       answers.push(await submit());
     };
     await addCollection('keywords');
     const [suggestion] = await pendingOne(list);
-    expect(answers[0]).toContain('pipeline.yaml: a suggestion changes only files under dashboard/');
+    expect(answers[0]).toContain('suite.yaml: a suggestion changes only files under dashboard/');
     expect(answers[1]).toContain('Accepted');
     expect(suggestion!.files).toEqual([{ path: 'dashboard/Notes.tsx', change: 'modified' }]);
     // The policy denies such an edit when the agent asks, too.
     const ask = (path: string) =>
-      editPolicy('claude', { type: 'permission', requestId: '1', toolName: 'Edit', kind: 'edit', title: path, detail: null, paths: [path] }, [], base, join(base, 'pipeline', 'dashboard'));
-    expect(ask('pipeline/pipeline.yaml')).toMatchObject({ decision: 'deny' });
-    expect(ask('pipeline/dashboard/App.tsx')).toMatchObject({ decision: 'allow' });
+      editPolicy('claude', { type: 'permission', requestId: '1', toolName: 'Edit', kind: 'edit', title: path, detail: null, paths: [path] }, [], base, join(base, 'suite', 'dashboard'));
+    expect(ask('suite/suite.yaml')).toMatchObject({ decision: 'deny' });
+    expect(ask('suite/dashboard/App.tsx')).toMatchObject({ decision: 'allow' });
   });
 
   it('keeps the marks on Accept when removing them would break the build', async () => {
-    const { call, pipeline, list, addCollection } = await open();
+    const { call, suite, list, addCollection } = await open();
     fake.suggest = async ({ cwd, tool }) => {
       write(
         cwd,
-        'pipeline/dashboard/Notes.tsx',
+        'suite/dashboard/Notes.tsx',
         "import { Suggested } from '@dashagent/dashboard';\n\nexport function Notes() {\n  return (\n    <Suggested note=\"Keywords\">\n      <p>The latest notes.</p>\n      <p>Keywords: none yet.</p>\n    </Suggested>\n  );\n}\n",
       );
       await tool('suggestion_submit', { title: 'Keywords line', why: 'Shows the keywords under the notes.', saves: 'data' });
@@ -483,19 +483,19 @@ describe('suggested dashboard updates', () => {
     await addCollection('keywords');
     const [suggestion] = await pendingOne(list);
     await call('suggestions.accept', { suggestionId: suggestion!.id });
-    expect(readFileSync(join(pipeline.folder, 'dashboard', 'Notes.tsx'), 'utf8')).toContain('<Suggested note="Keywords">');
+    expect(readFileSync(join(suite.folder, 'dashboard', 'Notes.tsx'), 'utf8')).toContain('<Suggested note="Keywords">');
     const info = await until(async () => {
-      const current = await call<DashboardInfo>('dashboards.get', { pipelineId: pipeline.id });
+      const current = await call<DashboardInfo>('dashboards.get', { suiteId: suite.id });
       return current.status !== 'building' && current;
     }, 'the build');
     expect(info.status).toBe('ready');
   });
 
   it("yields to your editor save, Keep, undo and edit job at once, and they never wait for it", async () => {
-    const { call, as, pipeline, list, addCollection, editorSave } = await open();
+    const { call, as, suite, list, addCollection, editorSave } = await open();
     fake.suggest = hang;
     fake.edit = async ({ cwd, tool }) => {
-      write(cwd, 'pipeline/notes/edited.md', 'Edited.\n');
+      write(cwd, 'suite/notes/edited.md', 'Edited.\n');
       await tool('edit_submit', { summary: 'Added a note.' });
     };
     const suggestionSessions = () => fake.sessions.filter((session) => session.text.includes('You may suggest'));
@@ -512,21 +512,21 @@ describe('suggested dashboard updates', () => {
     await stopped(job);
 
     job = await working();
-    const parked = await as<EditResult>('pipelines.edit', { pipelineId: pipeline.id, ops: [{ op: 'file.write', path: 'notes/two.md', text: 'Two.\n' }] }, { by: 'chat' });
+    const parked = await as<EditResult>('suites.edit', { suiteId: suite.id, ops: [{ op: 'file.write', path: 'notes/two.md', text: 'Two.\n' }] }, { by: 'chat' });
     expect(parked.status).toBe('review');
     expect(job.closed).toBe(false);
-    await call('pipelines.review', { reviewId: (parked as Extract<EditResult, { status: 'review' }>).review.id, keep: true });
+    await call('suites.review', { reviewId: (parked as Extract<EditResult, { status: 'review' }>).review.id, keep: true });
     await stopped(job);
 
     job = await working();
-    await call('pipelines.undoChange', { pipelineId: pipeline.id });
+    await call('suites.undoChange', { suiteId: suite.id });
     await stopped(job);
 
     job = await working();
-    const edit = await call<EditJob>('dashboards.change', { pipelineId: pipeline.id, request: 'Add a note.' });
+    const edit = await call<EditJob>('dashboards.change', { suiteId: suite.id, request: 'Add a note.' });
     expect(edit.status).toBe('working');
     await stopped(job);
-    await until(async () => (await call<DashboardInfo>('dashboards.get', { pipelineId: pipeline.id })).job?.status === 'done', 'your edit job');
+    await until(async () => (await call<DashboardInfo>('dashboards.get', { suiteId: suite.id })).job?.status === 'done', 'your edit job');
     expect(await list()).toEqual([]);
   });
 });
@@ -550,7 +550,7 @@ describe("a draft's check", () => {
 describe("the chat's suggestion tools", () => {
   const suggestion: Suggestion = {
     id: 'abcd1234',
-    pipelineId: 'pipe1234',
+    suiteId: 'pipe1234',
     title: 'Keywords page',
     why: 'Shows the keywords.',
     saves: 'data',
@@ -586,7 +586,7 @@ describe("the chat's suggestion tools", () => {
     return { tool, calls, cards };
   }
   const signal = new AbortController().signal;
-  const ids = { pipelineId: 'pipe1234', suggestionId: 'abcd1234' };
+  const ids = { suiteId: 'pipe1234', suggestionId: 'abcd1234' };
 
   it('asks before accepting, and refuses every decision in a turn a dashboard started, before any card', async () => {
     const user = tools(false);

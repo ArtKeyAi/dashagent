@@ -5,7 +5,7 @@ import { z } from 'zod';
 export const AgentId = z.enum(['claude', 'codex', 'opencode', 'antigravity']);
 export type AgentId = z.infer<typeof AgentId>;
 
-/** The three pipeline modes from build-plan 2.2. Each adapter maps them onto its agent's own settings. */
+/** The three suite modes from build-plan 2.2. Each adapter maps them onto its agent's own settings. */
 export const PermissionMode = z.enum(['manual', 'acceptEdits', 'auto']);
 export type PermissionMode = z.infer<typeof PermissionMode>;
 

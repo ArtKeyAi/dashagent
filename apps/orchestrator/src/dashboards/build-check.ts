@@ -3,7 +3,7 @@ import type { BuildProblem } from '@dashagent/types';
 /** A dashboard's sources, and the style-class check after it compiles (M5 "Building and serving"). Pure. */
 
 export interface SourceFile {
-  /** Relative to the pipeline folder, with forward slashes (`dashboard/App.tsx`). */
+  /** Relative to the suite folder, with forward slashes (`dashboard/App.tsx`). */
   path: string;
   text: string;
 }

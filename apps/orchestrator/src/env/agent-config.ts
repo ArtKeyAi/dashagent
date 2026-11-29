@@ -325,7 +325,7 @@ function spells(list: string[], want: string): boolean {
 }
 
 /**
- * True when a server meets a pipeline's MCP need: by name (case and `-`/`_` ignored), or by its URL's host or its
+ * True when a server meets a suite's MCP need: by name (case and `-`/`_` ignored), or by its URL's host or its
  * package naming the need on word boundaries (`mcp.exa.ai` meets `exa`, `npx -y dataforseo-mcp-server` meets
  * `dataforseo`; `search.example.com` doesn't meet `exa`).
  */

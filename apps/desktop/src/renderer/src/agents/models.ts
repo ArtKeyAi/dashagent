@@ -1,5 +1,5 @@
-import type { AgentId, AgentInfo, ModelInfo, ModelPick, ModelsState, PipelineSettings, Role, RouteInfo } from '@dashagent/types';
-import { agentNames } from '@/pipelines/describe';
+import type { AgentId, AgentInfo, ModelInfo, ModelPick, ModelsState, SuiteSettings, Role, RouteInfo } from '@dashagent/types';
+import { agentNames } from '@/suites/describe';
 
 /**
  * How models read in the UI (M6b): the kinds of work, a route's one line, a model's price and context. Wording only:
@@ -66,7 +66,7 @@ export function pickName(pick: ModelPick, agents: AgentInfo[] | null): { model: 
 }
 
 /**
- * What a pipeline's work of one kind runs on, in the order your picks pin it: the pipeline's pick for the role, its
+ * What a suite's work of one kind runs on, in the order your picks pin it: the suite's pick for the role, its
  * pick for all work, then your pick in Settings → Models. Without a pick it's Automatic, named by the app's own
  * automatic pick when it runs on that agent. Wording only: the orchestrator routes the work.
  */
@@ -74,9 +74,9 @@ export function roleModelText(
   role: Role,
   models: ModelsState | null,
   agents: AgentInfo[] | null,
-  pipeline?: { models?: PipelineSettings['models']; agentId?: AgentId | null } | null,
+  suite?: { models?: SuiteSettings['models']; agentId?: AgentId | null } | null,
 ): { text: string; short: string; pinned: boolean; phrase: string } {
-  const own = pipeline?.models?.[role] ?? pipeline?.models?.all ?? null;
+  const own = suite?.models?.[role] ?? suite?.models?.all ?? null;
   const global = models?.roles.find((row) => row.role === role) ?? null;
   const pick = own ?? global?.pick ?? null;
   if (pick) {
@@ -85,7 +85,7 @@ export function roleModelText(
     return { text, short: name.model, pinned: true, phrase: text };
   }
   const auto = global?.auto ?? null;
-  const agent = pipeline?.agentId ?? null;
+  const agent = suite?.agentId ?? null;
   const kind = roleInfo[role].short.toLowerCase();
   if (agent && auto && agent !== (auto.movedFrom ?? auto.agentId)) {
     return { text: `Automatic on ${agentNames[agent]}`, short: `on ${agentNames[agent]}`, pinned: false, phrase: `${agentNames[agent]}’s automatic pick for ${kind}` };

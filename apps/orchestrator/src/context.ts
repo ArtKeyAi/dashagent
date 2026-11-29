@@ -25,11 +25,11 @@ export interface CallOrigin {
 
 export const HOST_ORIGIN: CallOrigin = { by: 'host' };
 
-/** What the M3 services (pipelines and runs, chats) get from the orchestrator. */
+/** What the M3 services (suites and runs, chats) get from the orchestrator. */
 export interface ServiceContext {
   dataDir: string;
-  /** Where pipeline folders live (`~/Dashagent`, or `DASHAGENT_PIPELINES_DIR`). */
-  pipelinesDir: string;
+  /** Where suite folders live (`~/Dashagent`, or `DASHAGENT_SUITES_DIR`). */
+  suitesDir: string;
   settings: SettingsStore;
   keychain: Keychain;
   /** Sends an event to the app. Services inside the orchestrator see it too, through `on`. */

@@ -1,12 +1,12 @@
 import type {
   CollectionInfo,
   DashboardFile,
-  DashboardPipeline,
+  DashboardSuite,
   EditJob,
   InputField,
   OutcomeValues,
-  PipelineChange,
-  PipelineParameters,
+  SuiteChange,
+  SuiteParameters,
   RecordHistoryEntry,
   RecordRow,
   RecordWhere,
@@ -52,31 +52,31 @@ function useSnapshot() {
   return useSyncExternalStore(dashboard.subscribe, dashboard.snapshot);
 }
 
-/** The pipeline as `usePipeline` gives it: the M5b lists are always there (empty when the pipeline has none). */
-export type PipelineInfo = DashboardPipeline & {
+/** The suite as `useSuite` gives it: the M5b lists are always there (empty when the suite has none). */
+export type SuiteInfo = DashboardSuite & {
   workflows: WorkflowInfo[];
   agents: Array<{ name: string; description: string | null }>;
   collections: CollectionInfo[];
 };
 
 /**
- * The pipeline: name, steps, inputs, parameter fields, key names and scripts, plus its workflows (`default` first),
+ * The suite: name, steps, inputs, parameter fields, key names and scripts, plus its workflows (`default` first),
  * the subagents a task may use and its record collections with their row counts.
  */
-export function usePipeline(): Resource<PipelineInfo> {
+export function useSuite(): Resource<SuiteInfo> {
   const { call } = useDashboard();
   return useResource(
-    'pipeline',
-    async (): Promise<PipelineInfo> => {
-      const pipeline = await call('pipeline.get', {});
-      return { ...pipeline, workflows: pipeline.workflows ?? [], agents: pipeline.agents ?? [], collections: pipeline.collections ?? [] };
+    'suite',
+    async (): Promise<SuiteInfo> => {
+      const suite = await call('suite.get', {});
+      return { ...suite, workflows: suite.workflows ?? [], agents: suite.agents ?? [], collections: suite.collections ?? [] };
     },
-    ['pipeline'],
+    ['suite'],
   );
 }
 
 /**
- * The pipeline's runs, newest first: pipeline runs, agent tasks and scripts (`run.kind`). Live: a run that starts,
+ * The suite's runs, newest first: suite runs, agent tasks and scripts (`run.kind`). Live: a run that starts,
  * moves or ends updates here at once.
  */
 export function useRuns({ limit = DEFAULT_RUNS }: { limit?: number } = {}): Resource<RunInfo[]> {
@@ -114,20 +114,20 @@ export function useRun(runId: RunId | null | undefined): LiveRun {
   return { data: run, error, loading: !run && !error, activity, lead: activity[COORDINATOR] ?? null, refresh };
 }
 
-/** Everything the pipeline's runs wait for you to decide: gates, and steps' permission and question requests. */
+/** Everything the suite's runs wait for you to decide: gates, and steps' permission and question requests. */
 export function useApprovals(): Resource<Approval[]> {
   const runs = useRuns();
   const data = useMemo(() => (runs.data ? approvalsOf(runs.data) : undefined), [runs.data]);
   return { ...runs, data };
 }
 
-/** Files in the pipeline folder, optionally narrowed by a glob such as `out/**` or `data/*.json`. */
+/** Files in the suite folder, optionally narrowed by a glob such as `out/**` or `data/*.json`. */
 export function useFiles(glob?: string): Resource<DashboardFile[]> {
   const { call } = useDashboard();
   return useResource(`files:${glob ?? ''}`, () => call('files.list', glob ? { glob } : {}), ['files']);
 }
 
-/** A text file of the pipeline folder (UTF-8, cut at 5 MB), kept current as the file changes. Null reads nothing. */
+/** A text file of the suite folder (UTF-8, cut at 5 MB), kept current as the file changes. Null reads nothing. */
 export function useFile(path: string | null): Resource<string> & { truncated: boolean } {
   const { call } = useDashboard();
   const file = useResource(path ? `file:${path}` : null, () => call('files.read', { path: path! }), ['files']);
@@ -206,19 +206,19 @@ export function useRecordHistory(
 }
 
 /** The parameter fields and their saved values (from `preferences.md`). */
-export function useParameters(): Resource<PipelineParameters> {
+export function useParameters(): Resource<SuiteParameters> {
   const { call } = useDashboard();
   return useResource('parameters', () => call('parameters.get', {}), ['parameters']);
 }
 
-/** The app's edits to this pipeline (Create, dashboard changes, parameter saves), newest first. */
-export function useChanges(): Resource<PipelineChange[]> {
+/** The app's edits to this suite (Create, dashboard changes, parameter saves), newest first. */
+export function useChanges(): Resource<SuiteChange[]> {
   const { call } = useDashboard();
   return useResource('changes', () => call('changes.list', {}), ['changes']);
 }
 
 /**
- * The pipeline's schedules (M6): each one's workflow (`target`), when it fires (`cron`, `nextFireAt`), whether it's
+ * The suite's schedules (M6): each one's workflow (`target`), when it fires (`cron`, `nextFireAt`), whether it's
  * `on`, and what happened last (`events`). A proposal waits for you in the app (`proposal: 'pending'`). Live.
  */
 export function useSchedules(): Resource<Schedule[]> {
@@ -226,30 +226,30 @@ export function useSchedules(): Resource<Schedule[]> {
   return useResource('schedules', () => call('schedules.list', {}), ['schedules']);
 }
 
-/** What you can record on a run (the pipeline's `outcomes:` fields) and what's recorded on it so far. */
+/** What you can record on a run (the suite's `outcomes:` fields) and what's recorded on it so far. */
 export interface Outcomes {
   fields: InputField[];
   values: OutcomeValues;
 }
 
 /**
- * The outcome recorded on a run (M6): `fields` are the pipeline's `outcomes:` (empty when it declares none), `values`
+ * The outcome recorded on a run (M6): `fields` are the suite's `outcomes:` (empty when it declares none), `values`
  * what's set. Each run's values are also its row of the `outcomes` collection (the row id is the run id), so
  * `useCollection('outcomes')` and `useRecordHistory('outcomes')` read them across runs. Live. Null reads nothing.
  */
 export function useOutcomes(runId: RunId | null | undefined): Resource<Outcomes> {
   const { call } = useDashboard();
-  return useResource(runId ? `outcomes:${runId}` : null, () => call('outcomes.get', { runId: runId! }), ['records:outcomes', 'pipeline']);
+  return useResource(runId ? `outcomes:${runId}` : null, () => call('outcomes.get', { runId: runId! }), ['records:outcomes', 'suite']);
 }
 
-/** The rules the pipeline learned from your words, one line each, in `rules.md`'s order (M6). Read only. Live. */
+/** The rules the suite learned from your words, one line each, in `rules.md`'s order (M6). Read only. Live. */
 export function useRules(): Resource<string[]> {
   const { call } = useDashboard();
   const rules = useResource('rules', () => call('rules.list', {}), ['rules']);
   return { ...rules, data: rules.data?.rules };
 }
 
-/** The pipeline chat: its items and whether the agent is working. Live. */
+/** The suite chat: its items and whether the agent is working. Live. */
 export function useChat(): Resource<ChatState> {
   const { call } = useDashboard();
   return useResource('chat', () => call('chat.get', {}), ['chat']);
@@ -261,7 +261,7 @@ export function useEstimate(): Resource<StepEstimate[]> {
   return useResource('estimate', () => call('runs.estimate', {}), ['estimate']);
 }
 
-/** The pipeline's edit job (a parameter save, a dashboard change) while it runs and just after, or null. */
+/** The suite's edit job (a parameter save, a dashboard change) while it runs and just after, or null. */
 export function useJob(): EditJob | null {
   return useSnapshot().job;
 }

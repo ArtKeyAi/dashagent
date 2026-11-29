@@ -24,7 +24,7 @@ export class FindStopped extends Error {}
 export interface FindSessionOptions {
   context: Pick<ServiceContext, 'registry' | 'bridge' | 'activity'>;
   label: string;
-  pipelineId: string;
+  suiteId: string;
   agentId: AgentId;
   detection: Detection;
   model: string | null;
@@ -63,12 +63,12 @@ const FetchArgs = z.object({ url: z.string().min(1).max(2000).describe('An https
 /** The search prompt: the need, how to search, and what a proposal holds. */
 export function findPrompt(need: McpNeed, taken: string[]): string {
   return [
-    "You find an MCP server for a pipeline's need and propose exactly one with propose_server. Your only tools are registry_search, web_fetch and propose_server; every other tool is denied.",
+    "You find an MCP server for a suite's need and propose exactly one with propose_server. Your only tools are registry_search, web_fetch and propose_server; every other tool is denied.",
     '',
     '## The need',
     `- Name: ${need.name} (the steps call its tools as mcp__${need.name}__<tool>)`,
     `- Title: ${need.title ?? 'none given'}`,
-    `- Why the pipeline needs it: ${need.why ?? 'not given'}`,
+    `- Why the suite needs it: ${need.why ?? 'not given'}`,
     `- Tools the steps call: ${need.tools.length > 0 ? need.tools.join(', ') : 'not listed'}`,
     '',
     '## How to search',
@@ -187,7 +187,7 @@ export async function runFindSession(options: FindSessionOptions): Promise<McpPr
       mcpServers: [access.launch],
     });
     const live = session;
-    working = context.activity.start({ kind: 'import', agentId, pipelineId: options.pipelineId, label: options.label, modelLabel: options.modelLabel });
+    working = context.activity.start({ kind: 'import', agentId, suiteId: options.suiteId, label: options.label, modelLabel: options.modelLabel });
     let exited!: () => void;
     const exit = new Promise<void>((resolve) => (exited = resolve));
     // Ours first: the first listener gets the events the session queued at start.

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
 /**
- * Lets a page put its own title (and page-level actions) in the top bar, for example a pipeline's name and mode.
+ * Lets a page put its own title (and page-level actions) in the top bar, for example a suite's name and mode.
  * The page's default title shows when nothing is set.
  */
 const SetTitle = createContext<(title: ReactNode | null) => void>(() => {});

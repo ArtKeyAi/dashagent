@@ -3,7 +3,7 @@ import { extname } from 'node:path';
 import { Readable } from 'node:stream';
 
 /**
- * A file from a pipeline folder as a `dashboard:` response, for previews: images, video (with Range, so seeking reads
+ * A file from a suite folder as a `dashboard:` response, for previews: images, video (with Range, so seeking reads
  * only what it needs), audio, PDF and text. Only data types are sent: anything that could run as code goes out as
  * plain text or bytes (the frame's CSP is what keeps scripts to `_app/`; this is a second layer).
  */

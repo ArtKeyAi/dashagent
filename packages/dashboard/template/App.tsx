@@ -9,7 +9,7 @@ import {
   Skeleton,
   StatusDot,
   useApprovals,
-  usePipeline,
+  useSuite,
   type PageEntry,
 } from '@dashagent/dashboard';
 import { collectionIcon, collectionPageId, plan } from './model';
@@ -19,7 +19,7 @@ import { HomePage } from './pages/Home';
 import { SettingsPage } from './pages/Settings';
 import { WorkPage } from './pages/Work';
 
-/** While the pipeline loads: the page's shape, so nothing jumps when it arrives. */
+/** While the suite loads: the page's shape, so nothing jumps when it arrives. */
 function Loading() {
   return (
     <Page title={<Skeleton className="h-7 w-48" />}>
@@ -30,22 +30,22 @@ function Loading() {
 }
 
 /**
- * The dashboard's entry: the product's pages, laid out from the pipeline at run time (`./model.ts`), so it fits any
- * pipeline. A home with its figures and quick actions; a page per record collection, named after it, with its
- * workflows; the documents the steps write; and the settings at the sidebar's foot. A pipeline with no collections
- * opens on its own work, titled after it. Replace any of it with pages of this pipeline's own: add a file under
+ * The dashboard's entry: the product's pages, laid out from the suite at run time (`./model.ts`), so it fits any
+ * suite. A home with its figures and quick actions; a page per record collection, named after it, with its
+ * workflows; the documents the steps write; and the settings at the sidebar's foot. A suite with no collections
+ * opens on its own work, titled after it. Replace any of it with pages of this suite's own: add a file under
  * `pages/` and an entry here.
  */
 export default function App() {
-  const pipeline = usePipeline();
+  const suite = useSuite();
   const waiting = (useApprovals().data?.length ?? 0) > 0;
-  const info = pipeline.data;
+  const info = suite.data;
 
   if (!info) {
-    // The sidebar is there from the first frame; the pages fill it once the pipeline has loaded.
-    const content = pipeline.error ? (
+    // The sidebar is there from the first frame; the pages fill it once the suite has loaded.
+    const content = suite.error ? (
       <Page title="This dashboard couldn't load">
-        <Notice tone="failed">Couldn't read the pipeline: {pipeline.error}</Notice>
+        <Notice tone="failed">Couldn't read the suite: {suite.error}</Notice>
       </Page>
     ) : (
       <Loading />
@@ -57,9 +57,9 @@ export default function App() {
   const badge = waiting ? <StatusDot tone="waiting" /> : undefined;
   const pages: PageEntry[] =
     layout.collections.length === 0
-      ? [{ id: 'work', title: info.name, icon: <BriefcaseIcon />, content: <WorkPage pipeline={info} plan={layout} />, badge }]
+      ? [{ id: 'work', title: info.name, icon: <BriefcaseIcon />, content: <WorkPage suite={info} plan={layout} />, badge }]
       : [
-          { id: 'home', title: 'Home', icon: <HomeIcon />, content: <HomePage pipeline={info} plan={layout} />, badge },
+          { id: 'home', title: 'Home', icon: <HomeIcon />, content: <HomePage suite={info} plan={layout} />, badge },
           ...layout.collections.map((item) => {
             const Icon = collectionIcon(item.collection);
             return { id: collectionPageId(item.collection), title: item.collection.title, icon: <Icon />, content: <CollectionPage plan={item} /> };

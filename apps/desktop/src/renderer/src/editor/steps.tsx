@@ -1,4 +1,4 @@
-import type { GateKind, GateSpec, PipelineDetail, StepInput } from '@dashagent/types';
+import type { GateKind, GateSpec, SuiteDetail, StepInput } from '@dashagent/types';
 import { ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
@@ -21,7 +21,7 @@ import {
 } from '@dashagent/ui';
 import { roleInfo } from '@/agents/models';
 import { call } from '@/lib/data';
-import { formatPrice } from '@/pipelines/describe';
+import { formatPrice } from '@/suites/describe';
 import { AGENT_NAME, type DraftStep } from './ops';
 import { TargetModel, type EditorModels } from './models';
 import { Sortable } from './sortable';
@@ -192,10 +192,10 @@ const blank: StepForm = {
  * instructions), and an optional gate. Adding puts it in the draft; Save writes it. Its model is picked on its row once
  * it's saved (M6b): a model pick needs the step's id.
  */
-export function AddStep({ pipeline, onAdd, onCancel }: { pipeline: PipelineDetail; onAdd: (step: DraftStep) => void; onCancel: () => void }) {
-  const [form, setForm] = useState<StepForm>({ ...blank, agent: pipeline.agents[0]?.name ?? '', source: pipeline.agents.length > 0 ? 'agent' : 'new' });
+export function AddStep({ suite, onAdd, onCancel }: { suite: SuiteDetail; onAdd: (step: DraftStep) => void; onCancel: () => void }) {
+  const [form, setForm] = useState<StepForm>({ ...blank, agent: suite.agents[0]?.name ?? '', source: suite.agents.length > 0 ? 'agent' : 'new' });
   const [tried, setTried] = useState(false);
-  const scripts = useScripts(pipeline, form.source === 'script');
+  const scripts = useScripts(suite, form.source === 'script');
   const set = <K extends keyof StepForm>(key: K, value: StepForm[K]) => setForm((current) => ({ ...current, [key]: value }));
   const id = (name: string) => `add-step-${name}`;
 
@@ -204,7 +204,7 @@ export function AddStep({ pipeline, onAdd, onCancel }: { pipeline: PipelineDetai
   if (form.source === 'script' && !form.script) problems.script = 'Pick a script.';
   if (form.source === 'new') {
     if (!AGENT_NAME.test(form.name)) problems.name = 'Use letters, digits, - and _, starting with a letter or digit.';
-    else if (pipeline.agents.some((a) => a.name.toLowerCase() === form.name.toLowerCase())) problems.name = `There's already an agent called ${form.name}. Pick it under Existing agent.`;
+    else if (suite.agents.some((a) => a.name.toLowerCase() === form.name.toLowerCase())) problems.name = `There's already an agent called ${form.name}. Pick it under Existing agent.`;
     if (!form.instructions.trim()) problems.instructions = 'Say what the agent does: these are its instructions.';
   }
   if (form.gate) {
@@ -259,10 +259,10 @@ export function AddStep({ pipeline, onAdd, onCancel }: { pipeline: PipelineDetai
           <Field id={id('agent')} label="Agent" error={shown('agent')} className="col-span-2">
             <Select value={form.agent} onValueChange={(value) => set('agent', value)}>
               <SelectTrigger id={id('agent')} invalid={Boolean(shown('agent'))}>
-                <SelectValue placeholder={pipeline.agents.length > 0 ? 'Pick an agent' : 'No agents yet: make a new one'} />
+                <SelectValue placeholder={suite.agents.length > 0 ? 'Pick an agent' : 'No agents yet: make a new one'} />
               </SelectTrigger>
               <SelectContent>
-                {pipeline.agents.map((agent) => (
+                {suite.agents.map((agent) => (
                   <SelectItem key={agent.name} value={agent.name} description={agent.description ?? undefined}>
                     {agent.name}
                   </SelectItem>
@@ -272,10 +272,10 @@ export function AddStep({ pipeline, onAdd, onCancel }: { pipeline: PipelineDetai
           </Field>
         )}
         {form.source === 'script' && (
-          <Field id={id('script')} label="Script" hint="Named in pipeline.yaml’s scripts:, or a file under scripts/ or bin/." error={shown('script')} className="col-span-2">
+          <Field id={id('script')} label="Script" hint="Named in suite.yaml’s scripts:, or a file under scripts/ or bin/." error={shown('script')} className="col-span-2">
             <Select value={form.script} onValueChange={(value) => set('script', value)}>
               <SelectTrigger id={id('script')} invalid={Boolean(shown('script'))}>
-                <SelectValue placeholder={scripts === null ? 'Reading the folder…' : scripts.length > 0 ? 'Pick a script' : 'No scripts in this pipeline'} />
+                <SelectValue placeholder={scripts === null ? 'Reading the folder…' : scripts.length > 0 ? 'Pick a script' : 'No scripts in this suite'} />
               </SelectTrigger>
               <SelectContent>
                 {(scripts ?? []).map((script) => (
@@ -357,22 +357,22 @@ export function AddStep({ pipeline, onAdd, onCancel }: { pipeline: PipelineDetai
 }
 
 /** The scripts a step can run: the named ones in `scripts:`, then files under `scripts/` and `bin/`. Read once. */
-function useScripts(pipeline: PipelineDetail, wanted: boolean): Array<{ value: string; description?: string }> | null {
+function useScripts(suite: SuiteDetail, wanted: boolean): Array<{ value: string; description?: string }> | null {
   const [files, setFiles] = useState<string[] | null>(null);
   useEffect(() => {
     if (!wanted || files) return;
     let live = true;
-    call('pipelines.files', { pipelineId: pipeline.id }).then(
+    call('suites.files', { suiteId: suite.id }).then(
       (list) => live && setFiles(list.filter((f) => /^(scripts|bin)\//.test(f.path) && !f.readOnly).map((f) => f.path)),
       () => live && setFiles([]),
     );
     return () => {
       live = false;
     };
-  }, [wanted, files, pipeline.id]);
+  }, [wanted, files, suite.id]);
   if (!wanted) return [];
-  const named = (pipeline.declares.scripts ?? []).map((script) => ({ value: script.name, description: `${script.title} · ${script.path}` }));
+  const named = (suite.declares.scripts ?? []).map((script) => ({ value: script.name, description: `${script.title} · ${script.path}` }));
   if (files === null) return named.length > 0 ? named : null;
-  const declared = new Set((pipeline.declares.scripts ?? []).map((s) => s.path));
+  const declared = new Set((suite.declares.scripts ?? []).map((s) => s.path));
   return [...named, ...files.filter((path) => !declared.has(path)).map((path) => ({ value: path }))];
 }

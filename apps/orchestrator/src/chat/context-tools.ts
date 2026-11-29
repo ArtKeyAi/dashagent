@@ -1,6 +1,6 @@
 import { lstatSync } from 'node:fs';
 import { basename, isAbsolute } from 'node:path';
-import { CONTEXT_NOTES_LIMIT, PipelineId, ShortId, type ContextInfo, type ContextScope } from '@dashagent/types';
+import { CONTEXT_NOTES_LIMIT, SuiteId, ShortId, type ContextInfo, type ContextScope } from '@dashagent/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { ONLY_YOU_CONTEXT } from '../user-context';
@@ -15,17 +15,17 @@ import { CONFIRM_REPLY, type ChatToolHooks } from './tools';
 
 const Where = z.object({
   scope: z
-    .enum(['app', 'pipeline', 'step'])
+    .enum(['app', 'suite', 'step'])
     .optional()
     .describe(
-      "Whose context: 'app' (shared by every pipeline, chat and step), 'pipeline' (every step, task and chat of one pipeline) or 'step' (one subagent, wherever it runs). Left out: this chat's pipeline, or the app-wide context in the app chat.",
+      "Whose context: 'app' (shared by every suite, chat and step), 'suite' (every step, task and chat of one suite) or 'step' (one subagent, wherever it runs). Left out: this chat's suite, or the app-wide context in the app chat.",
     ),
-  pipelineId: PipelineId.optional().describe("The pipeline, for 'pipeline' and 'step'. Left out: this chat's own."),
-  agent: z.string().min(1).max(200).optional().describe("For 'step': the subagent's name (pipelines_get lists them)."),
+  suiteId: SuiteId.optional().describe("The suite, for 'suite' and 'step'. Left out: this chat's own."),
+  agent: z.string().min(1).max(200).optional().describe("For 'step': the subagent's name (suites_get lists them)."),
 });
 type Where = z.infer<typeof Where>;
 
-const StepsParams = z.object({ pipelineId: PipelineId.optional().describe("Left out: this chat's pipeline.") });
+const StepsParams = z.object({ suiteId: SuiteId.optional().describe("Left out: this chat's suite.") });
 const NotesParams = Where.extend({
   notes: z.string().max(CONTEXT_NOTES_LIMIT).describe("The scope's whole notes, in Markdown: they replace what's there, so read context_get first and keep what should stay."),
 });
@@ -43,25 +43,25 @@ export function contextTools(hooks: ChatToolHooks): BridgeTool[] {
     if (!parsed.success) throw new Error(`Invalid arguments for ${name}:\n${z.prettifyError(parsed.error)}`);
     return parsed.data;
   };
-  const pipelineOf = (given: string | undefined) => {
-    const pipelineId = given ?? hooks.pipelineId ?? null;
-    if (!pipelineId) throw new Error('Name the pipeline (pipelineId): this is the app chat.');
-    return pipelineId;
+  const suiteOf = (given: string | undefined) => {
+    const suiteId = given ?? hooks.suiteId ?? null;
+    if (!suiteId) throw new Error('Name the suite (suiteId): this is the app chat.');
+    return suiteId;
   };
   const scopeOf = (where: Where): ContextScope => {
-    const kind = where.scope ?? (where.agent ? 'step' : where.pipelineId || hooks.pipelineId ? 'pipeline' : 'app');
+    const kind = where.scope ?? (where.agent ? 'step' : where.suiteId || hooks.suiteId ? 'suite' : 'app');
     if (kind === 'app') return { kind };
-    if (kind === 'pipeline') return { kind, pipelineId: pipelineOf(where.pipelineId) };
+    if (kind === 'suite') return { kind, suiteId: suiteOf(where.suiteId) };
     if (!where.agent) throw new Error("Name the subagent (agent) for a step's context.");
-    return { kind, pipelineId: pipelineOf(where.pipelineId), agent: where.agent };
+    return { kind, suiteId: suiteOf(where.suiteId), agent: where.agent };
   };
   const whose = async (scope: ContextScope) => {
     if (scope.kind === 'app') return 'the app-wide context';
     const name = await hooks
-      .call('pipelines.get', { pipelineId: scope.pipelineId })
+      .call('suites.get', { suiteId: scope.suiteId })
       .then((detail) => `"${(detail as { name: string }).name}"`)
-      .catch(() => scope.pipelineId);
-    return scope.kind === 'pipeline' ? `the context of ${name}` : `the context of ${scope.agent} in ${name}`;
+      .catch(() => scope.suiteId);
+    return scope.kind === 'suite' ? `the context of ${name}` : `the context of ${scope.agent} in ${name}`;
   };
   const itemName = async (scope: ContextScope, itemId: string) => {
     const info = (await hooks.call('context.get', { scope })) as ContextInfo;
@@ -90,10 +90,10 @@ export function contextTools(hooks: ChatToolHooks): BridgeTool[] {
     },
     {
       name: 'context_steps',
-      description: "Lists a pipeline's subagents that have their own step context, with whether they have notes and how many items.",
+      description: "Lists a suite's subagents that have their own step context, with whether they have notes and how many items.",
       inputSchema: inputSchema(StepsParams),
       async run(args) {
-        return hooks.call('context.steps', { pipelineId: pipelineOf(parse(StepsParams, 'context_steps', args).pipelineId) });
+        return hooks.call('context.steps', { suiteId: suiteOf(parse(StepsParams, 'context_steps', args).suiteId) });
       },
     },
     {
@@ -112,7 +112,7 @@ export function contextTools(hooks: ChatToolHooks): BridgeTool[] {
     {
       name: 'context_add_file',
       description:
-        "Copies a file from this computer into a context when the user asks: text (Markdown, CSV, JSON…) goes into the instructions; a pipeline's or a step's context also takes PDFs and images, which steps read by path. The app-wide context takes text only. At most 5 MB. The user confirms it on a card.",
+        "Copies a file from this computer into a context when the user asks: text (Markdown, CSV, JSON…) goes into the instructions; a suite's or a step's context also takes PDFs and images, which steps read by path. The app-wide context takes text only. At most 5 MB. The user confirms it on a card.",
       inputSchema: inputSchema(FileParams),
       async run(args) {
         const { path, ...where } = parse(FileParams, 'context_add_file', args);
@@ -159,7 +159,7 @@ export function contextTools(hooks: ChatToolHooks): BridgeTool[] {
         refuse();
         const scope = scopeOf(where);
         const item = await itemName(scope, itemId);
-        const undo = scope.kind === 'app' ? 'The app-wide context has no undo.' : "Undo is in the pipeline's History.";
+        const undo = scope.kind === 'app' ? 'The app-wide context has no undo.' : "Undo is in the suite's History.";
         return ask('context.remove', { scope, itemId }, `Remove ${item.name} from ${await whose(scope)}`, undo);
       },
     },

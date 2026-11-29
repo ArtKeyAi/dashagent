@@ -3,16 +3,16 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { AppApi, Handlers } from '@dashagent/types';
 import { app, dialog, shell, type BrowserWindow } from 'electron';
 
-/** Where pipeline folders live. The orchestrator gets the same folder through its environment. */
-export function pipelinesDir(): string {
-  return process.env['DASHAGENT_PIPELINES_DIR'] ?? join(app.getPath('home'), 'Dashagent');
+/** Where suite folders live. The orchestrator gets the same folder through its environment. */
+export function suitesDir(): string {
+  return process.env['DASHAGENT_SUITES_DIR'] ?? join(app.getPath('home'), 'Dashagent');
 }
 
-/** The UI may only open or reveal what sits inside the pipelines folder. */
+/** The UI may only open or reveal what sits inside the suites folder. */
 function checked(path: string): string {
   const full = resolve(path);
-  const rel = relative(pipelinesDir(), full);
-  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) throw new Error('Only files inside the pipelines folder can be opened.');
+  const rel = relative(suitesDir(), full);
+  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) throw new Error('Only files inside the suites folder can be opened.');
   if (!existsSync(full)) throw new Error('That file no longer exists.');
   return full;
 }

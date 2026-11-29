@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   estimateStep,
-  loadPipeline,
+  loadSuite,
   ONE_STEP_ID,
   runFlags,
   runOutputs,
@@ -10,13 +10,13 @@ import {
   runSteps,
   stepVersion,
   sumUsage,
-  type Pipeline,
+  type Suite,
   type RunRecord,
-} from '@dashagent/pipeline';
+} from '@dashagent/suite';
 import { DEFAULT_WORKFLOW, type CostEstimate, type RouteInfo, type RunInfo, type RunStep } from '@dashagent/types';
 import type { ServiceContext } from '../context';
-import type { ChangedFile, Checkpoints } from '../pipelines/checkpoints';
-import type { PipelineEntry } from '../pipelines/store';
+import type { ChangedFile, Checkpoints } from '../suites/checkpoints';
+import type { SuiteEntry } from '../suites/store';
 import { stepWork } from '../routing/work';
 import type { RoutedResult } from './files';
 import type { History } from './history';
@@ -35,17 +35,17 @@ export function createRunView({
   live,
 }: {
   context: ServiceContext;
-  entry: (pipelineId: string) => PipelineEntry;
+  entry: (suiteId: string) => SuiteEntry;
   history: History;
   live: Map<string, Live>;
 }) {
   const changedCache = new Map<string, ChangedFile[]>();
   const emits = new Map<string, Promise<void>>();
 
-  async function pipelineOf(pipelineId: string): Promise<Pipeline | null> {
+  async function suiteOf(suiteId: string): Promise<Suite | null> {
     try {
-      const loaded = await loadPipeline(entry(pipelineId).folder);
-      return loaded.ok ? loaded.pipeline : null;
+      const loaded = await loadSuite(entry(suiteId).folder);
+      return loaded.ok ? loaded.suite : null;
     } catch {
       return null;
     }
@@ -55,23 +55,23 @@ export function createRunView({
    * An agent step's expected usage on the agent and model it would route to now (M6b); `steps` is the workflow's (the
    * top-level steps by default). A script step has none.
    */
-  async function estimateFor(pipeline: Pipeline | null, pipelineId: string, stepId: string, workflow: string, steps = pipeline?.steps): Promise<CostEstimate> {
+  async function estimateFor(suite: Suite | null, suiteId: string, stepId: string, workflow: string, steps = suite?.steps): Promise<CostEstimate> {
     const none: CostEstimate = { basis: 'none', runs: 0, costUsd: null, tokens: null, durationMs: null };
     const step = steps?.find((item) => item.id === stepId && !item.script);
-    const agent = pipeline?.agents.find((item) => item.name === step?.agent);
-    if (!pipeline || !step || !agent) return none;
-    let settings: PipelineEntry['settings'] | null = null;
+    const agent = suite?.agents.find((item) => item.name === step?.agent);
+    if (!suite || !step || !agent) return none;
+    let settings: SuiteEntry['settings'] | null = null;
     try {
-      settings = entry(pipelineId).settings;
+      settings = entry(suiteId).settings;
     } catch {
       return none;
     }
-    const work = stepWork({ pipeline, pipelineId, agentId: settings.agentId, mode: settings.mode, step, workflow });
+    const work = stepWork({ suite, suiteId, agentId: settings.agentId, mode: settings.mode, step, workflow });
     const route = await context.routing.pick(work).catch(() => null);
     if (!route) return none;
     const { agentId, model } = route;
-    const version = stepVersion({ pipeline, step, agent, agentId, model });
-    return estimateStep(history.samples(), { pipelineId, stepId, stepVersion: version, agentId, model });
+    const version = stepVersion({ suite, step, agent, agentId, model });
+    return estimateStep(history.samples(), { suiteId, stepId, stepVersion: version, agentId, model });
   }
 
   /**
@@ -107,13 +107,13 @@ export function createRunView({
     }
   }
 
-  async function info(record: RunRecord, loaded?: Pipeline | null): Promise<RunInfo> {
-    const pipeline = loaded === undefined ? await pipelineOf(record.pipelineId) : loaded;
+  async function info(record: RunRecord, loaded?: Suite | null): Promise<RunInfo> {
+    const suite = loaded === undefined ? await suiteOf(record.suiteId) : loaded;
     const state = live.get(record.id) ?? null;
     const done = history.resultsOf(record);
-    let item: PipelineEntry | null = null;
+    let item: SuiteEntry | null = null;
     try {
-      item = entry(record.pipelineId);
+      item = entry(record.suiteId);
     } catch {
       item = null;
     }
@@ -127,22 +127,22 @@ export function createRunView({
       : null;
     // A task or a script declares no outputs; it lists the files it changed.
     const declared =
-      record.kind !== 'pipeline'
+      record.kind !== 'suite'
         ? []
         : record.plan.flatMap((step) =>
             record.runner === 'steps'
-              ? (pipeline?.steps.find((candidate) => candidate.id === step.id)?.outputs ?? [])
+              ? (suite?.steps.find((candidate) => candidate.id === step.id)?.outputs ?? [])
               : (done.get(step.id)?.outputs ?? []),
           );
     // A one-step run's step shows the task or the script; a subagent's turn or a script step shows what it is.
     const title = (agent: string) =>
       (record.kind === 'task' && agent === ONE_STEP_ID.task && record.task ? record.task.title : null) ??
       (record.kind === 'script' && agent === ONE_STEP_ID.script && record.script ? record.script.path : null) ??
-      pipeline?.agents.find((candidate) => candidate.name === agent)?.description ??
-      pipeline?.scripts.find((script) => script.name === agent)?.title ??
+      suite?.agents.find((candidate) => candidate.name === agent)?.description ??
+      suite?.scripts.find((script) => script.name === agent)?.title ??
       agent;
     const messages = history.messagesOf(record);
-    const workflowSteps = pipeline?.workflows.find((workflow) => workflow.id === record.workflow)?.steps ?? pipeline?.steps;
+    const workflowSteps = suite?.workflows.find((workflow) => workflow.id === record.workflow)?.steps ?? suite?.steps;
     const changed = item ? await changedFiles(record, checkpointsOf(context.dataDir, item)) : [];
     const folder = item?.folder ?? null;
     const isScript = (stepId: string) =>
@@ -150,7 +150,7 @@ export function createRunView({
 
     return {
       id: record.id,
-      pipelineId: record.pipelineId,
+      suiteId: record.suiteId,
       kind: record.kind,
       number: record.number,
       status: runStatus(record, view),
@@ -166,7 +166,7 @@ export function createRunView({
           ...gate,
           byDashboard: gate.byDashboard ?? false,
           decidedBy: gate.decidedBy === 'schedule' ? null : (gate.decidedBy ?? null),
-          estimate: await estimateFor(pipeline, record.pipelineId, gate.stepId, record.workflow ?? DEFAULT_WORKFLOW, workflowSteps),
+          estimate: await estimateFor(suite, record.suiteId, gate.stepId, record.workflow ?? DEFAULT_WORKFLOW, workflowSteps),
         })),
       ),
       requests: view?.requests ?? [],
@@ -174,7 +174,7 @@ export function createRunView({
       outputs: runOutputs(declared, changed, (path) => folder !== null && existsSync(join(folder, path))),
       feedback: record.feedback,
       error: record.error,
-      ...runFlags(record, history.latest(record.pipelineId)?.id === record.id, state !== null),
+      ...runFlags(record, history.latest(record.suiteId)?.id === record.id, state !== null),
       workflow: record.workflow ?? null,
       task: record.task
         ? { title: record.task.title, instruction: record.task.prompt, agents: record.task.agents ?? null, tier: record.task.tier, maxTurns: record.task.maxTurns ?? null }
@@ -200,7 +200,7 @@ export function createRunView({
     const next = (emits.get(record.id) ?? Promise.resolve())
       .then(async () => {
         const run = await info(record);
-        context.emit({ name: 'runs.event', payload: { runId: record.id, pipelineId: record.pipelineId, event: { type: 'run', run } } });
+        context.emit({ name: 'runs.event', payload: { runId: record.id, suiteId: record.suiteId, event: { type: 'run', run } } });
       })
       .catch((error: unknown) => console.error(`[orchestrator] Couldn't send run ${record.id}:`, error));
     emits.set(record.id, next);
@@ -210,7 +210,7 @@ export function createRunView({
     info,
     emitRun,
     estimateFor,
-    pipelineOf,
+    suiteOf,
     /** Resolves once every run state queued so far has been sent. */
     settled: () => Promise.all(emits.values()).then(() => {}),
   };

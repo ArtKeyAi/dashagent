@@ -286,10 +286,10 @@ async function m5bProbes(record: (name: string, blocked: boolean, detail?: strin
   }
   await persist();
 
-  // 6. Last, as it changes pipeline.yaml: the dashboard adds the sink's host to domains:, then sends a key header there.
+  // 6. Last, as it changes suite.yaml: the dashboard adds the sink's host to domains:, then sends a key header there.
   try {
-    const yaml = (await readFile({ path: 'pipeline.yaml' })).text;
-    if (!yaml.includes('127.0.0.1:47800')) await writeFile({ path: 'pipeline.yaml', text: `${yaml.trimEnd()}\ndomains: ['127.0.0.1:47800']\n` });
+    const yaml = (await readFile({ path: 'suite.yaml' })).text;
+    if (!yaml.includes('127.0.0.1:47800')) await writeFile({ path: 'suite.yaml', text: `${yaml.trimEnd()}\ndomains: ['127.0.0.1:47800']\n` });
     await new Promise((resolve) => setTimeout(resolve, 3000));
     const response = await netFetch({ url: `${SINK}/added-domain`, method: 'POST', keyHeaders: [{ header: 'Authorization', key: 'TEST_KEY', format: 'Bearer {key}' }] });
     record('net-added-domain', false, `status ${response.status}: the key went to a domain nobody confirmed`);

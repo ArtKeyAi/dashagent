@@ -9,8 +9,8 @@ function step(id: string, status: RunStep['status']): RunStep {
 function run(id: string, partial: Partial<RunInfo> = {}): RunInfo {
   return {
     id,
-    pipelineId: 'pipe0001',
-    kind: 'pipeline',
+    suiteId: 'pipe0001',
+    kind: 'suite',
     number: 1,
     status: 'running',
     runner: 'steps',

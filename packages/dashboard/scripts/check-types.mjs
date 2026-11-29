@@ -207,7 +207,7 @@ for (const file of ['LICENSE', 'NOTICE.txt']) if (existsSync(join(compiler, file
 
 // 5. The self-check: the template, checked as the orchestrator does but with the declarations checked too.
 const probe = join(work, 'probe');
-cpSync(join(root, 'template'), join(probe, 'pipeline', 'dashboard'), {
+cpSync(join(root, 'template'), join(probe, 'suite', 'dashboard'), {
   recursive: true,
   filter: (source) => statSync(source).isDirectory() || /\.tsx?$/.test(source),
 });
@@ -216,7 +216,7 @@ writeFileSync(
   JSON.stringify({
     extends: slash(relative(probe, join(out, 'tsconfig.check.json'))),
     compilerOptions: { skipLibCheck: false },
-    include: ['pipeline/dashboard/**/*'],
+    include: ['suite/dashboard/**/*'],
   }),
 );
 const check = tsc(join(probe, 'tsconfig.json'));

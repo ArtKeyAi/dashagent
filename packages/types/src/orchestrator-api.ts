@@ -33,10 +33,10 @@ import {
   ChatItem,
   FeedbackVerdict,
   InputValues,
-  PipelineDetail,
-  PipelineId,
-  PipelineSettings,
-  PipelineSummary,
+  SuiteDetail,
+  SuiteId,
+  SuiteSettings,
+  SuiteSummary,
   RequirementItem,
   RunEvent,
   RunId,
@@ -47,7 +47,7 @@ import {
   SafetyState,
   ShortId,
   StepEstimate,
-} from './pipelines';
+} from './suites';
 import { RecordsChanged, recordsApi } from './records';
 import { SchedulesChanged, schedulesApi } from './schedules';
 import { LearningJob, learningApi } from './learning';
@@ -56,8 +56,8 @@ import { modelsApi, ModelsChanged } from './models';
 import { suggestionsApi, SuggestionsChanged } from './suggestions';
 import { contextApi, ContextChanged } from './context';
 import { editingApi, HistoryChanged } from './editing';
-import { ImportId, ImportInfo, ImportSource, PipelineSetup } from './imports';
-import { DashboardFrameEvent, DashboardInfo, EditJob, PipelineChange, PipelineParameters } from './dashboards';
+import { ImportId, ImportInfo, ImportSource, SuiteSetup } from './imports';
+import { DashboardFrameEvent, DashboardInfo, EditJob, SuiteChange, SuiteParameters } from './dashboards';
 import type { Contract, EventContract } from './rpc';
 
 /**
@@ -77,7 +77,7 @@ export type SystemInfo = z.infer<typeof SystemInfo>;
 
 const none = z.object({});
 const agent = z.object({ agentId: AgentId });
-const pipeline = z.object({ pipelineId: PipelineId });
+const suite = z.object({ suiteId: SuiteId });
 /** M6b: a model id the user picked from the agent's list (a pin for that job). */
 const modelId = z.string().min(1).max(200);
 const run = z.object({ runId: RunId });
@@ -168,70 +168,70 @@ export const orchestratorApi = {
 
   /** True when an HTTP MCP URL answers that it offers sign-in (401 with OAuth metadata), so no key is needed. */
   'mcp.probe': { params: z.object({ url: z.string().min(1).max(2000) }), result: z.object({ signIn: z.boolean() }) },
-  /** Starts an agent search for a pipeline's MCP need ("Find it for me"); follow it with `mcp.findChanged`. */
-  'mcp.find': { params: z.object({ pipelineId: PipelineId, need: z.string().min(1).max(64) }), result: McpFind },
+  /** Starts an agent search for a suite's MCP need ("Find it for me"); follow it with `mcp.findChanged`. */
+  'mcp.find': { params: z.object({ suiteId: SuiteId, need: z.string().min(1).max(64) }), result: McpFind },
   'mcp.findGet': { params: z.object({ findId: z.string() }), result: McpFind },
   /** Adds the proposed server to Dashagent and links it to the need. An HTTP server that offers sign-in is added as `oauth`. */
-  'mcp.findAccept': { params: z.object({ findId: z.string() }), result: z.object({ server: McpServer, setup: PipelineSetup }) },
+  'mcp.findAccept': { params: z.object({ findId: z.string() }), result: z.object({ server: McpServer, setup: SuiteSetup }) },
   'mcp.findDiscard': { params: z.object({ findId: z.string() }), result: none },
 
-  // Connecting what a pipeline needs (onboarding).
+  // Connecting what a suite needs (onboarding).
   /**
    * Reads, on this call only, the agents' own MCP config (Claude Code's ~/.claude.json and its plugins, Codex,
-   * OpenCode, Antigravity) for servers that meet the pipeline's unmet needs. Names only; sign-in and token files are
+   * OpenCode, Antigravity) for servers that meet the suite's unmet needs. Names only; sign-in and token files are
    * never read.
    */
-  'env.agentServers': { params: z.object({ pipelineId: PipelineId, agent: ConfigAgent.optional() }), result: z.array(AgentServerMatch) },
+  'env.agentServers': { params: z.object({ suiteId: SuiteId, agent: ConfigAgent.optional() }), result: z.array(AgentServerMatch) },
   /** Adds the chosen servers from the agents' config to Dashagent, their values straight to the keychain, and links them. */
   'env.importFromAgents': {
-    params: z.object({ pipelineId: PipelineId, items: z.array(z.object({ agent: ConfigAgent, name: z.string(), need: z.string() })).min(1) }),
-    result: z.object({ imported: z.array(z.string()), missing: z.array(z.string()), setup: PipelineSetup }),
+    params: z.object({ suiteId: SuiteId, items: z.array(z.object({ agent: ConfigAgent, name: z.string(), need: z.string() })).min(1) }),
+    result: z.object({ imported: z.array(z.string()), missing: z.array(z.string()), setup: SuiteSetup }),
   },
   /** Links every missing MCP need and key to a same-named shared server or stored key ("Import from Dashagent"). */
-  'env.importFromDashagent': { params: z.object({ pipelineId: PipelineId }), result: PipelineSetup },
+  'env.importFromDashagent': { params: z.object({ suiteId: SuiteId }), result: SuiteSetup },
   /**
    * Reads, on this call only, the values the named requirements need from the source project's `.env` and
-   * `.mcp.json` (the folder the pipeline was imported from, up to its repo root), stores them in the keychain and
+   * `.mcp.json` (the folder the suite was imported from, up to its repo root), stores them in the keychain and
    * links them. Takes and returns names only.
    */
   'env.importFromSource': {
-    params: z.object({ pipelineId: PipelineId, items: z.array(z.string()).min(1) }),
-    result: z.object({ imported: z.array(z.string()), missing: z.array(z.string()), setup: PipelineSetup }),
+    params: z.object({ suiteId: SuiteId, items: z.array(z.string()).min(1) }),
+    result: z.object({ imported: z.array(z.string()), missing: z.array(z.string()), setup: SuiteSetup }),
   },
 
   // Shared tools.
   'tools.check': { params: none, result: z.array(ToolCheck) },
   'tools.install': { params: z.object({ id: ToolId }), result: TerminalLaunch },
 
-  // Pipelines (M3). Each lives in its own folder under the pipelines folder (~/Dashagent).
-  'pipelines.list': { params: none, result: z.array(PipelineSummary) },
-  'pipelines.get': { params: pipeline, result: PipelineDetail },
-  /** Copies a folder that already holds a pipeline into the pipelines folder (without its `.git`). */
-  'pipelines.add': { params: z.object({ path: z.string().min(1) }), result: PipelineDetail },
-  /** Removes the pipeline from the app. Its folder stays on disk. */
-  'pipelines.remove': { params: pipeline, result: none },
-  'pipelines.update': {
+  // Suites (M3). Each lives in its own folder under the suites folder (~/Dashagent).
+  'suites.list': { params: none, result: z.array(SuiteSummary) },
+  'suites.get': { params: suite, result: SuiteDetail },
+  /** Copies a folder that already holds a suite into the suites folder (without its `.git`). */
+  'suites.add': { params: z.object({ path: z.string().min(1) }), result: SuiteDetail },
+  /** Removes the suite from the app. Its folder stays on disk. */
+  'suites.remove': { params: suite, result: none },
+  'suites.update': {
     params: z.object({
-      pipelineId: PipelineId,
+      suiteId: SuiteId,
       mode: PermissionMode.optional(),
       runner: RunnerKind.optional(),
       alwaysAsk: z.boolean().optional(),
       agentId: AgentId.nullable().optional(),
-      /** M6b: your model picks for this pipeline (per role, or all); replaces the whole set. */
-      models: PipelineSettings.shape.models,
+      /** M6b: your model picks for this suite (per role, or all); replaces the whole set. */
+      models: SuiteSettings.shape.models,
     }),
-    result: PipelineDetail,
+    result: SuiteDetail,
   },
 
-  /** Asks the pipeline's chat agent to write a `pipeline.yaml` for a pipeline that has none ("Optimize into steps"). */
-  'pipelines.optimize': { params: pipeline, result: none },
+  /** Asks the suite's chat agent to write a `suite.yaml` for a suite that has none ("Optimize into steps"). */
+  'suites.optimize': { params: suite, result: none },
 
-  /** The pipeline's onboarding: setup fields, declared keys and what's filled in (M4). */
-  'pipelines.setup': { params: pipeline, result: PipelineSetup },
+  /** The suite's onboarding: setup fields, declared keys and what's filled in (M4). */
+  'suites.setup': { params: suite, result: SuiteSetup },
   /** Saves setup values and which keychain key each declared key uses (null unbinds). Key values go through `keys.set`. */
-  'pipelines.setSetup': {
+  'suites.setSetup': {
     params: z.object({
-      pipelineId: PipelineId,
+      suiteId: SuiteId,
       /** Absent: unchanged. */
       values: InputValues.optional(),
       /** Declared key to stored key (null unbinds). Absent: unchanged. */
@@ -241,29 +241,29 @@ export const orchestratorApi = {
       /** Requirement ids set to "Run without it"; replaces the list. Absent: unchanged. */
       skip: z.array(z.string()).optional(),
     }),
-    result: PipelineSetup,
+    result: SuiteSetup,
   },
   /** What a run needs, met or not, with the ways to meet each (onboarding's checklist). */
-  'pipelines.requirements': { params: pipeline, result: z.array(RequirementItem) },
+  'suites.requirements': { params: suite, result: z.array(RequirementItem) },
   /** Installs a kept folder's Node dependencies (`npm install --ignore-scripts`) in a visible terminal, after the user's click. */
-  'pipelines.installDeps': { params: z.object({ pipelineId: PipelineId, folder: z.string() }), result: TerminalLaunch },
-  /** Copies files from where the pipeline was imported from (outside files switched off at accept), through the import's safety filter. */
+  'suites.installDeps': { params: z.object({ suiteId: SuiteId, folder: z.string() }), result: TerminalLaunch },
+  /** Copies files from where the suite was imported from (outside files switched off at accept), through the import's safety filter. */
   'imports.includeFromSource': {
-    params: z.object({ pipelineId: PipelineId, paths: z.array(z.string()).min(1) }),
+    params: z.object({ suiteId: SuiteId, paths: z.array(z.string()).min(1) }),
     result: z.object({ included: z.array(z.string()), missing: z.array(z.string()) }),
   },
   /** Reverts the latest update from source. */
-  'pipelines.undoUpdate': { params: pipeline, result: PipelineDetail },
+  'suites.undoUpdate': { params: suite, result: SuiteDetail },
 
-  // Imports (M4): a source becomes a pipeline after the user's review.
+  // Imports (M4): a source becomes a suite after the user's review.
   /** Starts importing a source. The import runs in the background; follow it with `imports.changed`. */
   'imports.start': {
     params: z.object({ source: ImportSource, agentId: AgentId.nullable().optional(), tier: Tier.optional(), model: modelId.optional() }),
     result: ImportInfo,
   },
-  /** Re-imports a pipeline from where it came from, for a three-way merge with local edits. */
+  /** Re-imports a suite from where it came from, for a three-way merge with local edits. */
   'imports.update': {
-    params: z.object({ pipelineId: PipelineId, agentId: AgentId.nullable().optional(), tier: Tier.optional(), model: modelId.optional() }),
+    params: z.object({ suiteId: SuiteId, agentId: AgentId.nullable().optional(), tier: Tier.optional(), model: modelId.optional() }),
     result: ImportInfo,
   },
   /** Picks a marketplace's plugin, for an import waiting in `choosing`. */
@@ -276,18 +276,18 @@ export const orchestratorApi = {
     params: z.object({ importId: ImportId, path: z.string().min(1) }),
     result: z.object({ path: z.string(), text: z.string(), truncated: z.boolean() }),
   },
-  /** Accepts a ready import: the pipeline joins the app (or the update is applied) in the chosen mode. */
+  /** Accepts a ready import: the suite joins the app (or the update is applied) in the chosen mode. */
   'imports.accept': {
     params: z.object({
       importId: ImportId,
       mode: PermissionMode,
       name: z.string().min(1).max(100).optional(),
-      /** Outside files to include, by their pipeline path (`to`). Absent: every one offered. */
+      /** Outside files to include, by their suite path (`to`). Absent: every one offered. */
       include: z.array(z.string()).optional(),
       /** Bundled MCP servers to leave out, by name. */
       leaveOut: z.array(z.string()).optional(),
     }),
-    result: PipelineDetail,
+    result: SuiteDetail,
   },
   /** Stops an import, or throws a ready one away. */
   'imports.discard': { params: z.object({ importId: ImportId }), result: none },
@@ -296,7 +296,7 @@ export const orchestratorApi = {
   /** Runs a workflow (M5b; `default` when absent). `record` links the run to the data row its inputs came from. */
   'runs.start': {
     params: z.object({
-      pipelineId: PipelineId,
+      suiteId: SuiteId,
       inputs: InputValues,
       workflow: z.string().min(1).max(40).optional(),
       record: RecordLink.optional(),
@@ -309,7 +309,7 @@ export const orchestratorApi = {
   /** Continues a stopped or failed run from its first step without a good result. */
   'runs.resume': { params: run, result: RunInfo },
   /** Newest first. */
-  'runs.list': { params: pipeline, result: z.array(RunInfo) },
+  'runs.list': { params: suite, result: z.array(RunInfo) },
   'runs.get': { params: run, result: RunInfo },
   /** Answers a permission or question request from a running step's agent. */
   'runs.answer': { params: z.object({ runId: RunId, requestId: z.string(), answer: RequestAnswer }), result: none },
@@ -327,20 +327,20 @@ export const orchestratorApi = {
     params: z.object({ runId: RunId, verdict: FeedbackVerdict, comment: z.string().max(4000).nullable() }),
     result: RunInfo,
   },
-  /** Undoes the pipeline's last run: its changes to the folder are reverted. */
-  'runs.undo': { params: pipeline, result: RunInfo },
-  /** Records the outcome of a run (M6, the pipeline's `outcomes:` fields). Null clears a field. */
+  /** Undoes the suite's last run: its changes to the folder are reverted. */
+  'runs.undo': { params: suite, result: RunInfo },
+  /** Records the outcome of a run (M6, the suite's `outcomes:` fields). Null clears a field. */
   'runs.outcome': { params: z.object({ runId: RunId, values: OutcomeValues }), result: RunInfo },
   /** The expected cost of each step of the next run. */
   /** Per step of the workflow's next run (M5b: `default` when absent). */
-  'runs.estimate': { params: pipeline.extend({ workflow: z.string().min(1).max(40).optional() }), result: z.array(StepEstimate) },
+  'runs.estimate': { params: suite.extend({ workflow: z.string().min(1).max(40).optional() }), result: z.array(StepEstimate) },
   /**
    * An ad-hoc task (M5b): an orchestrator agent runs the instruction (`prompt`) with the subagents it may use, from any
    * workflow, exchanging messages through it. Without `agents`, it works alone, as M5's one-off agent task.
    */
   'runs.task': {
     params: z.object({
-      pipelineId: PipelineId,
+      suiteId: SuiteId,
       title: z.string().min(1).max(200),
       prompt: z.string().min(1).max(20000),
       tier: Tier.optional(),
@@ -353,13 +353,13 @@ export const orchestratorApi = {
     }),
     result: RunInfo,
   },
-  /** Runs a script from the pipeline's `scripts/` or `bin/` with its keys: a run with one step (M5). */
+  /** Runs a script from the suite's `scripts/` or `bin/` with its keys: a run with one step (M5). */
   'runs.script': {
-    params: z.object({ pipelineId: PipelineId, path: z.string().min(1).max(500), args: z.array(z.string().max(2000)).max(50).optional() }),
+    params: z.object({ suiteId: SuiteId, path: z.string().min(1).max(500), args: z.array(z.string().max(2000)).max(50).optional() }),
     result: RunInfo,
   },
 
-  // Chats: one per pipeline, plus the app chat (`app`).
+  // Chats: one per suite, plus the app chat (`app`).
   'chat.open': { params: chat, result: ChatInfo },
   'chat.send': {
     params: z.object({
@@ -376,16 +376,16 @@ export const orchestratorApi = {
   'chat.reset': { params: chat, result: ChatInfo },
 
   // Dashboards and the app's own edits (M5). An edit job runs an agent on a staged copy and commits one change.
-  /** "Create pipeline": adds the dashboard, the parameters, `rules.md` and `preferences.md`. Runs in the background. */
-  'pipelines.create': {
-    params: z.object({ pipelineId: PipelineId, agentId: AgentId.nullable().optional(), tier: Tier.optional(), model: modelId.optional() }),
+  /** "Create dashboard": adds the dashboard, the parameters, `rules.md` and `preferences.md`. Runs in the background. */
+  'suites.create': {
+    params: z.object({ suiteId: SuiteId, agentId: AgentId.nullable().optional(), tier: Tier.optional(), model: modelId.optional() }),
     result: EditJob,
   },
-  'dashboards.get': { params: pipeline, result: DashboardInfo },
-  /** Changes the dashboard, or anything else in the pipeline, as asked ("add a page that…"). Runs in the background. */
+  'dashboards.get': { params: suite, result: DashboardInfo },
+  /** Changes the dashboard, or anything else in the suite, as asked ("add a page that…"). Runs in the background. */
   'dashboards.change': {
     params: z.object({
-      pipelineId: PipelineId,
+      suiteId: SuiteId,
       request: z.string().min(1).max(4000),
       agentId: AgentId.nullable().optional(),
       tier: Tier.optional(),
@@ -393,34 +393,34 @@ export const orchestratorApi = {
     }),
     result: EditJob,
   },
-  /** Stops the pipeline's running edit job; nothing it did is kept. */
-  'dashboards.stop': { params: pipeline, result: none },
+  /** Stops the suite's running edit job; nothing it did is kept. */
+  'dashboards.stop': { params: suite, result: none },
   /** The current build's script, for main to serve into the frame. */
-  'dashboards.bundle': { params: pipeline.extend({ suggestionId: ShortId.optional() }), result: z.object({ buildId: z.string(), script: z.string() }) },
-  /** A file inside the pipeline folder, as an absolute path, for main to serve or open. Refused outside the folder. */
+  'dashboards.bundle': { params: suite.extend({ suggestionId: ShortId.optional() }), result: z.object({ buildId: z.string(), script: z.string() }) },
+  /** A file inside the suite folder, as an absolute path, for main to serve or open. Refused outside the folder. */
   'dashboards.filePath': {
-    params: z.object({ pipelineId: PipelineId, path: z.string().min(1).max(500) }),
+    params: z.object({ suiteId: SuiteId, path: z.string().min(1).max(500) }),
     result: z.object({ path: z.string() }),
   },
-  /** A dashboard's SDK call (`dashboardSdk`), checked against the pipeline's manifest. The host sets the pipeline. */
+  /** A dashboard's SDK call (`dashboardSdk`), checked against the suite's manifest. The host sets the suite. */
   'dashboards.call': {
-    params: z.object({ pipelineId: PipelineId, method: z.string().min(1).max(100), params: z.unknown() }),
+    params: z.object({ suiteId: SuiteId, method: z.string().min(1).max(100), params: z.unknown() }),
     result: z.unknown(),
   },
   /** The parameter fields and their values (from `preferences.md`). */
-  'pipelines.parameters': { params: pipeline, result: PipelineParameters },
+  'suites.parameters': { params: suite, result: SuiteParameters },
   /** Saves parameter values; an agent then updates whatever files need it. Runs in the background. */
-  'pipelines.setParameters': {
-    params: z.object({ pipelineId: PipelineId, values: InputValues, agentId: AgentId.nullable().optional(), tier: Tier.optional() }),
+  'suites.setParameters': {
+    params: z.object({ suiteId: SuiteId, values: InputValues, agentId: AgentId.nullable().optional(), tier: Tier.optional() }),
     result: EditJob,
   },
-  /** The app's edits to the pipeline (Create, dashboard changes, parameter saves), newest first. */
-  'pipelines.changes': { params: pipeline, result: z.array(PipelineChange) },
+  /** The app's edits to the suite (Create, dashboard changes, parameter saves), newest first. */
+  'suites.changes': { params: suite, result: z.array(SuiteChange) },
   /**
    * Undoes a change (M6: any one, by id), or the latest not yet undone. A clash with later edits is refused, with the
    * folder unchanged.
    */
-  'pipelines.undoChange': { params: pipeline.extend({ changeId: ShortId.optional() }), result: PipelineChange },
+  'suites.undoChange': { params: suite.extend({ changeId: ShortId.optional() }), result: SuiteChange },
 
   // Agents at work, across steps, coordinators, chats and agent tests.
   'activity.list': { params: none, result: z.array(ActivityItem) },
@@ -435,12 +435,12 @@ export const orchestratorApi = {
   ...modelsApi,
   ...suggestionsApi,
   ...editingApi,
-  // M6c: context for the agents (app-wide, a pipeline, one step).
+  // M6c: context for the agents (app-wide, a suite, one step).
   ...contextApi,
 
   // Safety settings (M5b): gates and reservations are pinned. Confirming is the app's own click: never a chat tool or a dashboard call.
-  'pipelines.safety': { params: pipeline, result: SafetyState },
-  'pipelines.confirmSafety': { params: pipeline, result: SafetyState },
+  'suites.safety': { params: suite, result: SafetyState },
+  'suites.confirmSafety': { params: suite, result: SafetyState },
 } satisfies Contract;
 export type OrchestratorApi = typeof orchestratorApi;
 
@@ -449,7 +449,7 @@ export const orchestratorEvents = {
   'agents.changed': z.array(AgentInfo),
   'agents.download': DownloadProgress,
   'session.event': z.object({ sessionId: z.string(), agentId: AgentId, event: AgentEvent }),
-  'pipelines.changed': z.array(PipelineSummary),
+  'suites.changed': z.array(SuiteSummary),
   /** An import changed: its status, progress or review. */
   'imports.changed': ImportInfo,
   /** The shared MCP servers, after an add, a remove or a sign-in change. */
@@ -458,7 +458,7 @@ export const orchestratorEvents = {
   'mcp.openUrl': z.object({ url: z.string() }),
   /** An agent search for an MCP need, as it goes. */
   'mcp.findChanged': McpFind,
-  'runs.event': z.object({ runId: RunId, pipelineId: PipelineId, event: RunEvent }),
+  'runs.event': z.object({ runId: RunId, suiteId: SuiteId, event: RunEvent }),
   /**
    * A new chat item, or a newer version of a confirm or key card (same request id). `index` is the item's place in
    * the transcript (`ChatInfo.items`), so a UI that opened the chat meanwhile can drop what it already has.
@@ -469,21 +469,21 @@ export const orchestratorEvents = {
   'activity.changed': z.array(ActivityItem),
   /** A dashboard's build or edit job changed. */
   'dashboards.changed': DashboardInfo,
-  /** Something for a pipeline's dashboard frame; the host forwards it into that frame only. */
-  'dashboards.frame': z.object({ pipelineId: PipelineId, event: DashboardFrameEvent }),
+  /** Something for a suite's dashboard frame; the host forwards it into that frame only. */
+  'dashboards.frame': z.object({ suiteId: SuiteId, event: DashboardFrameEvent }),
   /** A collection's rows changed (M5b). */
   'records.changed': RecordsChanged,
-  /** M6: a pipeline's schedules changed, or every schedule was paused or resumed. */
+  /** M6: a suite's schedules changed, or every schedule was paused or resumed. */
   'schedules.changed': SchedulesChanged,
   /** M6: a learning job was queued, started or ended. */
   'learning.changed': LearningJob,
   /** M6: what waits for you changed. Carries the whole list. */
   'attention.changed': z.array(AttentionItem),
-  /** M6: a pipeline's changes or chat reviews changed. */
+  /** M6: a suite's changes or chat reviews changed. */
   'history.changed': HistoryChanged,
   /** M6b: model picks, moves, nudges or limits changed. */
   'models.changed': ModelsChanged,
-  /** M6b: a pipeline's suggestions changed. */
+  /** M6b: a suite's suggestions changed. */
   'suggestions.changed': SuggestionsChanged,
   /** M6c: a scope's context changed. */
   'context.changed': ContextChanged,

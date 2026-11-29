@@ -5,7 +5,7 @@ import { inputSchema, isBridgeTool, type BridgeTool } from '../bridge';
 import type { ServiceContext } from '../context';
 
 /**
- * A learning job's agent session (M6 "The rule job"): the pipeline's agent in an empty staging folder, in Manual mode,
+ * A learning job's agent session (M6 "The rule job"): the suite's agent in an empty staging folder, in Manual mode,
  * with no history, shell, keys, MCP servers (but the bridge) or hooks. Its one tool is `rules_submit`; code denies
  * every other tool. Copied from the edit job's session (`dashboards/edits/session.ts`), with one tool and no files.
  */
@@ -29,7 +29,7 @@ export class LearningStopped extends Error {}
 
 export interface RulesSessionOptions {
   context: ServiceContext;
-  pipelineId: string;
+  suiteId: string;
   label: string;
   agentId: AgentId;
   detection: Detection;
@@ -101,7 +101,7 @@ export async function runRulesSession(options: RulesSessionOptions): Promise<Rul
       mcpServers: [access.launch],
     });
     const live = session;
-    working = context.activity.start({ kind: 'edit', agentId, pipelineId: options.pipelineId, label: options.label, modelLabel: options.modelLabel ?? null });
+    working = context.activity.start({ kind: 'edit', agentId, suiteId: options.suiteId, label: options.label, modelLabel: options.modelLabel ?? null });
     let exited!: () => void;
     const exit = new Promise<void>((done) => (exited = done));
     const usage: Usage = { inputTokens: null, outputTokens: null, costUsd: null, durationMs: 0 };

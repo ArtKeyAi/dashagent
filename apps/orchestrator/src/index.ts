@@ -12,14 +12,14 @@ const channel = connectToParent(exit);
 // The app passes its data folder. A bare `node` run (tests, later the server mode) falls back to a temp folder.
 const dataDir = process.env['DASHAGENT_DATA_DIR'] ?? join(tmpdir(), 'dashagent-orchestrator');
 // The app passes the same folder main uses for `files.*`.
-const pipelinesDir = process.env['DASHAGENT_PIPELINES_DIR'] ?? join(homedir(), 'Dashagent');
+const suitesDir = process.env['DASHAGENT_SUITES_DIR'] ?? join(homedir(), 'Dashagent');
 
 const service = openSettings(dataDir).then((settings) =>
   createService({
     onShutdown: exit,
     emit: (event) => channel.send({ type: 'event', name: event.name, payload: event.payload } satisfies EventMessage),
     dataDir,
-    pipelinesDir,
+    suitesDir,
     settings,
     keychain: createKeychain(process.env['DASHAGENT_KEYCHAIN_SERVICE'] ?? 'Dashagent'),
   }),

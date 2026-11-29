@@ -141,7 +141,7 @@ export function agentsFixture(mode: FixtureMode, now: number): AgentInfo[] {
           version: '0.160.0',
           path: 'C:\\Users\\you\\AppData\\Roaming\\npm\\codex.cmd',
           auth: { state: 'signedOut', method: null, plan: null },
-          // Pipelines can run Codex on an API key even while the ChatGPT sign-in is out.
+          // Suites can run Codex on an API key even while the ChatGPT sign-in is out.
           connections: [{ provider: 'openai', keyName: 'OPENAI_API_KEY' }],
           models: codexModels,
           tiers: { strong: 'gpt-5-codex', standard: 'gpt-5', fast: 'gpt-5-mini' },
@@ -224,7 +224,7 @@ export function agentsFixture(mode: FixtureMode, now: number): AgentInfo[] {
 export function keysFixture(mode: FixtureMode, now: number): KeyInfo[] {
   if (mode === 'empty') return [];
   if (mode === 'demo') {
-    // Which pipelines use each key matches the setups the imports demo seeds (`lib/demo/imports.ts`). It's fixed:
+    // Which suites use each key matches the setups the imports demo seeds (`lib/demo/imports.ts`). It's fixed:
     // the demo's `keys.list` lives in `backend.ts` and doesn't follow later links.
     return [
       { name: 'OPENROUTER_API_KEY', label: 'OpenRouter, personal', updatedAt: now - 2 * day, usedBy: [] },
@@ -233,8 +233,8 @@ export function keysFixture(mode: FixtureMode, now: number): KeyInfo[] {
         label: 'GitHub MCP server',
         updatedAt: now - 19 * day,
         usedBy: [
-          { pipelineId: 'nwslttr1', name: 'Weekly newsletter', keyNames: ['GITHUB_TOKEN'] },
-          { pipelineId: 'photos01', name: 'Product photos', keyNames: ['GH_RELEASE_TOKEN'] },
+          { suiteId: 'nwslttr1', name: 'Weekly newsletter', keyNames: ['GITHUB_TOKEN'] },
+          { suiteId: 'photos01', name: 'Product photos', keyNames: ['GH_RELEASE_TOKEN'] },
         ],
       },
       { name: 'OPENAI_API_KEY', label: null, updatedAt: now - 5 * hour, usedBy: [] },
@@ -248,7 +248,7 @@ export function keysFixture(mode: FixtureMode, now: number): KeyInfo[] {
     'A',
     'OPENROUTER_API_KEY',
     'ZAI_API_KEY',
-    'GITHUB_PERSONAL_ACCESS_TOKEN_FOR_THE_RELEASE_AUTOMATION_PIPELINE',
+    'GITHUB_PERSONAL_ACCESS_TOKEN_FOR_THE_RELEASE_AUTOMATION_SUITE',
   ];
   const labels = [
     'Klucz API – Wiśniewska-Kowalczyk, produkcja (rotated quarterly by the platform team, ask Jo before replacing it)',
@@ -257,15 +257,15 @@ export function keysFixture(mode: FixtureMode, now: number): KeyInfo[] {
     '王秀英的密钥',
     '<script>alert(1)</script> &amp; **bold**',
   ];
-  // The extremes of who uses a key: a long name under four declared names, and one key shared by 23 pipelines.
-  const longPipeline = 'Wiśniewska-Kowalczyk quarterly investor update with board-approved figures, translated into German, French and Japanese (draft for legal review)';
+  // The extremes of who uses a key: a long name under four declared names, and one key shared by 23 suites.
+  const longSuite = 'Wiśniewska-Kowalczyk quarterly investor update with board-approved figures, translated into German, French and Japanese (draft for legal review)';
   const usedBy = (i: number) =>
     i === 0
-      ? [{ pipelineId: 'wrst0001', name: longPipeline, keyNames: ['NORTHWIND_INDUSTRIES_HOLDINGS_ENTERPRISE_ANALYTICS_WAREHOUSE_READ', 'WAREHOUSE', 'LEDGER_READ', 'A'] }]
+      ? [{ suiteId: 'wrst0001', name: longSuite, keyNames: ['NORTHWIND_INDUSTRIES_HOLDINGS_ENTERPRISE_ANALYTICS_WAREHOUSE_READ', 'WAREHOUSE', 'LEDGER_READ', 'A'] }]
       : i === 2
         ? Array.from({ length: 23 }, (_, n) => ({
-            pipelineId: `wrst01${String(n).padStart(2, '0')}`,
-            name: n === 0 ? '四半期レポートの自動作成と配信' : n === 1 ? longPipeline : `Client ${n} weekly digest`,
+            suiteId: `wrst01${String(n).padStart(2, '0')}`,
+            name: n === 0 ? '四半期レポートの自動作成と配信' : n === 1 ? longSuite : `Client ${n} weekly digest`,
             keyNames: ['OPENROUTER_API_KEY'],
           }))
         : [];

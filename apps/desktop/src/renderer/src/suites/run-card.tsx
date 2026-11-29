@@ -1,0 +1,415 @@
+import type { RequestAnswer, RunId, RunInfo, RunRequest, RunStep, WorkflowInfo } from '@dashagent/types';
+import { ArrowRightLeft, CircleAlert, CircleMinus, Hourglass, Play, Square } from 'lucide-react';
+import { useState } from 'react';
+import { PermissionCard, type PermissionState } from '@dashagent/ui';
+import { QuestionCard, type QuestionState } from '@dashagent/ui';
+import { Skeleton } from '@dashagent/ui';
+import { Button } from '@dashagent/ui';
+import { Notice } from '@dashagent/ui';
+import { LoadingButton, Spinner } from '@dashagent/ui';
+import { call, errorMessage } from '@/lib/data';
+import { openAppPage } from '@/lib/navigate';
+import { formatDuration } from '@/lib/format';
+import { formatAgo, formatCount } from '@dashagent/ui';
+import { cn } from '@dashagent/ui';
+import { actionTarget, agentNames, groupLabels, heldUntil, isActive, isHeld, modeLabel, needsSetup, runMarkOf, runTitle, startedByLabel, stepMark, stepNeedsYou, usageParts } from './describe';
+
+/** The step a failed run stopped on, by its title (M6b). */
+const failedStepTitle = (run: RunInfo) => (run.status === 'failed' ? (run.steps.find((step) => step.status === 'failed')?.title ?? null) : null);
+import { DecidedGate, GateCard } from './gate-card';
+import { GatedActions, OverlapNotice, TaskFacts } from './run-details';
+import { MessageThread } from './run-thread';
+import { StatusMark } from './status-mark';
+import { useNow, useRun } from './use-runs';
+import { useWorkflows } from './use-workflows';
+import { modelOn, roleInfo } from '@/agents/models';
+import { SaveTaskAsWorkflow } from './save-task';
+
+type Variant = 'panel' | 'chat';
+
+/**
+ * One run, live: status, steps, gates with cost, and the running step's permission and question cards (M3 task 6).
+ * The action panel shows it in full; a chat shows it inline (`variant="chat"`), where the user can answer it too.
+ * It loads and follows the run by itself; `initial` (a snapshot the caller already holds) skips the loading state.
+ */
+export function RunCard({
+  runId,
+  variant,
+  initial,
+  workflows,
+}: {
+  runId: RunId;
+  variant: Variant;
+  initial?: RunInfo;
+  /** The suite's workflows, to name the run's; fetched once when the caller doesn't hold them (the chat). */
+  workflows?: WorkflowInfo[] | null;
+}) {
+  return <LiveRunCard key={runId} runId={runId} variant={variant} initial={initial} workflows={workflows} />;
+}
+
+function LiveRunCard({ runId, variant, initial, workflows }: { runId: RunId; variant: Variant; initial?: RunInfo; workflows?: WorkflowInfo[] | null }) {
+  const { run, error, activity, retry, setRun } = useRun(runId, initial);
+  const chat = variant === 'chat';
+  const frame = chat ? 'rounded-md border border-border bg-bg p-4' : '';
+
+  if (!run) {
+    return (
+      <section aria-label="Run" aria-busy={!error} className={cn('min-w-0', frame)}>
+        {error ? (
+          <Notice tone="failed" action={<Button size="sm" onClick={retry}>Try again</Button>}>
+            Couldn't load this run: {error}
+          </Notice>
+        ) : (
+          <RunSkeleton compact={chat} />
+        )}
+      </section>
+    );
+  }
+  return <RunView run={run} variant={variant} activity={activity} onRun={setRun} className={frame} workflows={workflows} />;
+}
+
+function RunSkeleton({ compact }: { compact: boolean }) {
+  return (
+    <div aria-hidden className="flex flex-col gap-2">
+      <Skeleton className="h-5 w-20" />
+      <Skeleton className="h-3.5 w-40" />
+      <div className={cn('flex flex-col gap-3', compact ? 'mt-2' : 'mt-5')}>
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="flex items-center gap-2.5">
+            <Skeleton className="size-3.5" />
+            <Skeleton className="h-3.5 w-36" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+type RequestUi = { state: PermissionState | QuestionState; error?: string | null; note?: string; answers?: Record<string, string> };
+
+function RunView({
+  run,
+  variant,
+  activity,
+  onRun,
+  className,
+  workflows,
+}: {
+  run: RunInfo;
+  variant: Variant;
+  activity: Record<string, string>;
+  onRun: (run: RunInfo) => void;
+  className?: string;
+  workflows?: WorkflowInfo[] | null;
+}) {
+  const chat = variant === 'chat';
+  const active = isActive(run);
+  const now = useNow(active);
+  const [busy, setBusy] = useState<'stop' | 'resume' | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [requests, setRequests] = useState<Record<string, RequestUi>>({});
+  const agentName = agentNames[run.agentId];
+  // M6b: each step picks its own agent, so the run names every agent its steps ran on.
+  const ranOn = [...new Set([run.agentId, ...run.steps.flatMap((step) => (step.route ? [step.route.agentId] : []))])].map((id) => agentNames[id]);
+  const mark = runMarkOf(run);
+  const title = runTitle(run, useWorkflows(run.suiteId, workflows));
+  const starter = startedByLabel(run.startedBy);
+  const messages = run.messages ?? [];
+
+  const act = async (action: 'stop' | 'resume') => {
+    setBusy(action);
+    setActionError(null);
+    try {
+      onRun(await call(action === 'stop' ? 'runs.stop' : 'runs.resume', { runId: run.id }));
+    } catch (cause) {
+      setActionError(errorMessage(cause));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const answer = async (request: RunRequest, reply: RequestAnswer, sending: RequestUi['state'], done: RequestUi) => {
+    setRequests((current) => ({ ...current, [request.requestId]: { state: sending } }));
+    try {
+      await call('runs.answer', { runId: run.id, requestId: request.requestId, answer: reply });
+      setRequests((current) => ({ ...current, [request.requestId]: done }));
+    } catch (cause) {
+      setRequests((current) => ({ ...current, [request.requestId]: { state: 'pending', error: errorMessage(cause) } }));
+    }
+  };
+
+  const elapsed = (run.endedAt ?? now) - run.startedAt;
+  const cost = usageParts(run.usage)[1];
+  const pendingGates = run.status === 'waiting' ? run.gates.filter((gate) => gate.state === 'pending') : [];
+  const titleOf = (stepId: string) => run.steps.find((step) => step.id === stepId)?.title ?? stepId;
+  // Decided gates no listed step holds still show: a subagent's or a script's (rejected ones too), or a coordinator's approval.
+  const orphanGates = run.gates.filter((gate) => gate.state !== 'pending' && !run.steps.some((step) => step.id === gate.stepId));
+
+  return (
+    <section aria-label={`Run ${run.number}`} className={cn('min-w-0', className)}>
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className={cn('text-fg tabular-nums', chat ? 'text-body font-medium' : 'text-title-sm')}>Run {run.number}</h2>
+          <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-caption text-fg-secondary tabular-nums">
+            <StatusMark mark={mark} className="mr-0.5" />
+            <span className="text-fg">{mark.label}</span>
+            <span aria-hidden>·</span>
+            <span>{formatDuration(elapsed)}</span>
+            {cost && (
+              <>
+                <span aria-hidden>·</span>
+                <span>{cost}</span>
+              </>
+            )}
+          </p>
+          {title && (
+            <p
+              className={cn('mt-1 line-clamp-2 min-w-0 text-fg [overflow-wrap:anywhere]', chat ? 'text-caption' : 'text-body')}
+              title={title.text.length > 60 ? title.text : undefined}
+            >
+              <span className="text-fg-tertiary">{groupLabels[title.group]} · </span>
+              <span className={title.group === 'script' ? 'font-mono' : undefined}>{title.text}</span>
+            </p>
+          )}
+          {!chat && (
+            <p className="mt-0.5 text-caption text-fg-tertiary">
+              {ranOn.join(', ')} · {modeLabel(run.mode)} · Started {formatAgo(run.startedAt, now)}
+              {starter && ` ${starter}`}
+              {run.preApproved && (run.preApproved.all ? ' · Approved everything, by you' : ' · Approvals skipped')}
+            </p>
+          )}
+          {!chat && run.record && (
+            <p className="mt-0.5 truncate text-caption text-fg-tertiary" title={run.record.id}>
+              From the {run.record.collection} row {run.record.id}
+            </p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {!chat && !active && run.kind === 'task' && run.task && !run.workflow && <SaveTaskAsWorkflow run={{ ...run, task: run.task }} />}
+          {active && (
+            <LoadingButton size="sm" loading={busy === 'stop'} disabled={busy === 'resume'} onClick={() => void act('stop')}>
+              <Square strokeWidth={1.75} aria-hidden />
+              Stop
+            </LoadingButton>
+          )}
+          {run.canResume && !active && (
+            <LoadingButton size="sm" loading={busy === 'resume'} disabled={busy === 'stop'} onClick={() => void act('resume')}>
+              <Play strokeWidth={1.75} aria-hidden />
+              {run.status === 'failed' ? 'Try again' : 'Resume'}
+            </LoadingButton>
+          )}
+        </div>
+      </header>
+
+      {actionError && (
+        <Notice tone="failed" className="mt-3">
+          {actionError}
+        </Notice>
+      )}
+      {run.error && (
+        // Neutral even on a failed run: the run's dot and the failed step's dot already carry the red. M6b: it names the
+        // step that didn't finish, and a missing tool, key or file points to Environment.
+        <Notice
+          icon={run.status === 'failed' ? CircleAlert : CircleMinus}
+          className="mt-3"
+          action={
+            run.status === 'failed' && needsSetup(run.error) ? (
+              <Button size="sm" variant="ghost" onClick={() => openAppPage('environment')}>
+                Open Environment
+              </Button>
+            ) : undefined
+          }
+        >
+          {failedStepTitle(run) ? `${failedStepTitle(run)} didn’t finish: ${run.error}` : run.error}
+        </Notice>
+      )}
+      {isHeld(run) && (
+        // Idle grey, never amber: nothing waits for the user, and there's no "run anyway" (past the limit the agent would only fail).
+        <Notice icon={Hourglass} className="mt-3">
+          <span className="text-fg">
+            {heldUntil(run.held)}: {run.held.reason.replace(/\.$/, '')}.
+          </span>{' '}
+          It continues by itself then. Stop ends it as usual.
+        </Notice>
+      )}
+      <OverlapNotice run={run} className="mt-3" />
+
+      {(pendingGates.length > 0 || run.requests.length > 0) && (
+        <div className={cn('flex flex-col', chat ? 'mt-3 gap-3' : 'mt-4 gap-3')}>
+          {pendingGates.map((gate) => (
+            <GateCard key={gate.stepId} run={run} gate={gate} stepTitle={titleOf(gate.stepId)} flat={chat} onDecided={onRun} />
+          ))}
+          {run.requests.map((request) => {
+            const ui = requests[request.requestId] ?? { state: 'pending' };
+            const flat = chat ? 'rounded-none border-0 border-t p-0 pt-3' : undefined;
+            if (request.type === 'permission') {
+              return (
+                <PermissionCard
+                  key={request.requestId}
+                  className={flat}
+                  request={request}
+                  agentName={`${agentName}, in “${titleOf(request.stepId)}”,`}
+                  state={ui.state as PermissionState}
+                  note={ui.note}
+                  error={ui.error}
+                  onAllow={() => void answer(request, { type: 'permission', decision: 'allow' }, 'allowing', { state: 'allowed' })}
+                  onDeny={(note) =>
+                    void answer(request, { type: 'permission', decision: 'deny', ...(note ? { message: note } : {}) }, 'denying', {
+                      state: 'denied',
+                      note: note || undefined,
+                    })
+                  }
+                />
+              );
+            }
+            return (
+              <QuestionCard
+                key={request.requestId}
+                className={flat}
+                questions={request.questions}
+                agentName={agentName}
+                state={ui.state as QuestionState}
+                answers={ui.answers}
+                error={ui.error}
+                onSubmit={(answers) => void answer(request, { type: 'question', answers }, 'sending', { state: 'answered', answers })}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      <TaskFacts run={run} compact={chat} />
+
+      {run.steps.length > 0 ? (
+        <ol aria-label="Steps" className={cn('flex flex-col', chat ? 'mt-3 gap-1' : 'mt-4 gap-0.5')}>
+          {run.steps.map((step) => (
+            <StepRow key={step.id} step={step} run={run} compact={chat} activity={activity[step.id]} now={now} />
+          ))}
+        </ol>
+      ) : (
+        <p className="mt-4 flex items-center gap-2 text-caption text-fg-tertiary">
+          {active ? (
+            <>
+              <Spinner />
+              {run.kind === 'task' || run.turns ? 'The orchestrator is reading the task' : run.runner === 'coordinator' ? 'The coordinator is planning the first step' : 'Starting'}
+            </>
+          ) : (
+            'No steps ran.'
+          )}
+        </p>
+      )}
+
+      {orphanGates.length > 0 && (
+        <div className="mt-2 flex flex-col gap-1">
+          {orphanGates.map((gate) => (
+            <DecidedGate key={gate.stepId} gate={gate} now={now} target={actionTarget(gate.stepId.replace(/#\d+$/, ''))} all={run.preApproved?.all === true} />
+          ))}
+        </div>
+      )}
+
+      <GatedActions actions={run.actions ?? []} now={now} compact={chat} />
+
+      {messages.length > 0 && (
+        <section aria-label="Messages" className={chat ? 'mt-3' : 'mt-5'}>
+          <h3 className="flex items-baseline gap-2 text-label text-fg">
+            Messages
+            <span className="text-caption font-normal text-fg-tertiary tabular-nums">{formatCount(run.messageCount ?? messages.length)}</span>
+          </h3>
+          <div className="mt-2">
+            <MessageThread messages={messages} count={run.messageCount ?? messages.length} fold={chat ? 3 : 6} now={now} compact={chat} />
+          </div>
+        </section>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Where a step ran and why (M6b): "Sonnet 5.5 on Claude Code · UI code · your default agent". A step that left its agent
+ * says so as its reason, with the move icon; it's grey, because nothing waits for you. The chat's compact card keeps
+ * the model and agent only.
+ */
+function RouteLine({ route, compact }: { route: NonNullable<RunStep['route']>; compact: boolean }) {
+  const line = compact ? modelOn(route) : `${modelOn(route)} · ${roleInfo[route.role].short} · ${route.reason}`;
+  return (
+    <p className="flex min-w-0 items-start gap-1 text-caption text-fg-tertiary" title={`${modelOn(route)} · ${roleInfo[route.role].short} · ${route.reason}`}>
+      {route.movedFrom && <ArrowRightLeft className="mt-0.5 size-3 shrink-0" strokeWidth={1.75} aria-label="Moved" />}
+      <span className={cn('min-w-0 [overflow-wrap:anywhere]', compact ? 'truncate' : 'line-clamp-2')}>{line}</span>
+    </p>
+  );
+}
+
+function StepRow({
+  step,
+  run,
+  compact,
+  activity,
+  now,
+}: {
+  step: RunStep;
+  run: RunInfo;
+  compact: boolean;
+  activity: string | undefined;
+  now: number;
+}) {
+  const mark = stepMark(step, run);
+  const decided = run.gates.find((gate) => gate.stepId === step.id && gate.state !== 'pending');
+  const parts =
+    step.status === 'running' && step.startedAt !== null ? [formatDuration(now - step.startedAt)] : usageParts(step.usage);
+  const detail = (() => {
+    if (step.status === 'failed' && step.error) return { text: step.error, tone: 'text-fg-secondary' };
+    if (step.status === 'waiting') {
+      if (stepNeedsYou(step, run)) {
+        const gate = run.gates.some((g) => g.stepId === step.id && g.state === 'pending');
+        const request = run.requests.find((r) => r.stepId === step.id);
+        const text = gate ? 'Waiting for your approval' : request?.type === 'permission' ? 'Waiting for your permission' : 'Waiting for your answer';
+        return { text, tone: 'text-fg-secondary' };
+      }
+      if (step.waitingFor) return { text: `Waiting for ${step.waitingFor}`, tone: 'text-fg-tertiary' };
+      const gated = run.gates.some((g) => g.stepId === step.id && g.state === 'pending');
+      return { text: gated ? 'Asks for your approval when the run resumes' : 'Waiting', tone: 'text-fg-tertiary' };
+    }
+    if (step.status === 'running') return { text: activity ?? 'Working', tone: 'text-fg-tertiary' };
+    if (step.status === 'stopped') return { text: 'Stopped', tone: 'text-fg-tertiary' };
+    if (step.status === 'done' && step.summary && !compact) return { text: step.summary, tone: 'text-fg-secondary' };
+    return null;
+  })();
+
+  return (
+    <li className={cn('flex min-w-0 gap-2.5', compact ? 'py-0.5' : 'py-1.5')}>
+      <StatusMark mark={mark} className="mt-[3px]" />
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-baseline justify-between gap-3">
+          <span
+            className={cn('min-w-0 text-body [overflow-wrap:anywhere]', step.status === 'pending' ? 'text-fg-secondary' : 'text-fg', compact ? 'truncate' : 'line-clamp-2')}
+            title={step.title}
+          >
+            {step.title}
+          </span>
+          {parts.length > 0 && (
+            <span className="shrink-0 text-caption whitespace-nowrap text-fg-tertiary tabular-nums">{parts.join(' · ')}</span>
+          )}
+        </div>
+        <span className="sr-only">{mark.label}</span>
+        {detail && (
+          <p
+            className={cn(
+              'min-w-0 text-caption [overflow-wrap:anywhere]',
+              detail.tone,
+              compact || step.status === 'running' ? 'line-clamp-1' : 'line-clamp-3',
+            )}
+            title={detail.text.length > 80 ? detail.text : undefined}
+          >
+            {detail.text}
+          </p>
+        )}
+        {step.route && <RouteLine route={step.route} compact={compact} />}
+        {decided && !compact && (
+          <div className="mt-0.5">
+            <DecidedGate gate={decided} now={now} all={run.preApproved?.all === true} />
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}

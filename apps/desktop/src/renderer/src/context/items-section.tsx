@@ -157,7 +157,7 @@ export function ItemsSection({
                 </button>
               </TooltipTrigger>
               <TooltipContent side="top" className="max-w-[300px]">
-                Notes always go in. Files and pages share {formatBytes(sent.budget)} a step, filled from the step’s own first, then the pipeline’s, then
+                Notes always go in. Files and pages share {formatBytes(sent.budget)} a step, filled from the step’s own first, then the suite’s, then
                 app-wide.
               </TooltipContent>
             </Tooltip>

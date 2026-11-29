@@ -2,9 +2,9 @@ import type { ImportId, ImportInfo } from '@dashagent/types';
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 
 /**
- * The way into the import screens from anywhere on the Pipelines page: the source picker, an import's progress (an
- * update started from a pipeline's settings, a row on the list), and a ready import's review. The page owns the dialog
- * and the review, so a pipeline's panel can start an update without knowing where they live.
+ * The way into the import screens from anywhere on the Suites page: the source picker, an import's progress (an
+ * update started from a suite's settings, a row on the list), and a ready import's review. The page owns the dialog
+ * and the review, so a suite's panel can start an update without knowing where they live.
  */
 export interface ImportFlow {
   /** Opens the source picker. `instant` when opened from the keyboard. */
@@ -20,7 +20,7 @@ export const ImportFlowProvider = Flow.Provider;
 
 export function useImportFlow(): ImportFlow {
   const flow = useContext(Flow);
-  if (!flow) throw new Error('useImportFlow needs an ImportFlowProvider (the Pipelines page).');
+  if (!flow) throw new Error('useImportFlow needs an ImportFlowProvider (the Suites page).');
   return flow;
 }
 
@@ -31,7 +31,7 @@ export interface DialogState {
   following: ImportInfo | null;
 }
 
-/** The Pipelines page's import state: the dialog, and the import whose review is open. */
+/** The Suites page's import state: the dialog, and the import whose review is open. */
 export function useImportFlowState() {
   const [dialog, setDialog] = useState<DialogState>({ open: false, instant: false, following: null });
   const [reviewing, setReviewing] = useState<ImportId | null>(null);

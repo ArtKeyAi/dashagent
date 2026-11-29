@@ -32,12 +32,12 @@ describe('route: the model on one agent', () => {
   });
 
   it('shows the model by its real name and the agent\'s own reason', () => {
-    expect(route(request({ role: 'code', preferredBy: 'pipeline' }))).toEqual({
+    expect(route(request({ role: 'code', preferredBy: 'suite' }))).toEqual({
       agentId: 'claude',
       model: 'sonnet',
       modelLabel: 'Sonnet 5.5',
       role: 'code',
-      reason: "this pipeline's agent",
+      reason: "this suite's agent",
       movedFrom: null,
       pinned: false,
     });
@@ -199,7 +199,7 @@ describe('route: paid fallback', () => {
   it('routes to a pay-per-token agent or model you chose yourself, whatever paid fallback says', () => {
     const codexOnKey = models.codex.map((model) => ({ ...model, billing: 'key' as const }));
     const agents = [agent('claude'), agent('codex', codexOnKey)];
-    // A chat or an import on Codex with an API key (unmovable), and a step of a pipeline that runs on it (movable).
+    // A chat or an import on Codex with an API key (unmovable), and a step of a suite that runs on it (movable).
     for (const movable of [false, true]) {
       expect(route(request({ role: 'general', preferred: 'codex', agents, movable }))).toMatchObject({
         agentId: 'codex',

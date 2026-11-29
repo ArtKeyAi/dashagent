@@ -3,18 +3,18 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { PipelineChange, PipelineDetail } from '@dashagent/types';
+import type { SuiteChange, SuiteDetail } from '@dashagent/types';
 import { templateFiles } from '@dashagent/dashboard/assets';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
 import { isOldTemplateDashboard, retireMarker, retireOldDashboards } from './retire';
 
-const SAMPLE = fileURLToPath(new URL('../../../../packages/pipeline/examples/sample', import.meta.url));
-const SEO = fileURLToPath(new URL('../../../../packages/pipeline/examples/seo', import.meta.url));
+const SAMPLE = fileURLToPath(new URL('../../../../packages/suite/examples/sample', import.meta.url));
+const SEO = fileURLToPath(new URL('../../../../packages/suite/examples/seo', import.meta.url));
 
 /** The App.tsx every Create wrote before M6b (the generic template, as of `327e31f`). */
-const OLD_APP = `import { Pages, StatusDot, useApprovals, usePipeline } from '@dashagent/dashboard';
+const OLD_APP = `import { Pages, StatusDot, useApprovals, useSuite } from '@dashagent/dashboard';
 import { DataPage } from './pages/Data';
 import { HistoryPage } from './pages/History';
 import { OutputsPage } from './pages/Outputs';
@@ -22,16 +22,16 @@ import { Overview } from './pages/Overview';
 import { ParametersPage } from './pages/Parameters';
 
 export default function App() {
-  const pipeline = usePipeline().data;
+  const suite = useSuite().data;
   const waiting = (useApprovals().data?.length ?? 0) > 0;
   return (
     <Pages
       pages={[
         { id: 'overview', title: 'Overview', content: <Overview />, badge: waiting ? <StatusDot tone="waiting" /> : undefined },
         { id: 'outputs', title: 'Outputs', content: <OutputsPage /> },
-        { id: 'data', title: 'Data', content: <DataPage />, hidden: !pipeline || pipeline.collections.length === 0 },
+        { id: 'data', title: 'Data', content: <DataPage />, hidden: !suite || suite.collections.length === 0 },
         { id: 'history', title: 'History', content: <HistoryPage /> },
-        { id: 'parameters', title: 'Parameters', content: <ParametersPage />, hidden: !pipeline || pipeline.parameters.length === 0 },
+        { id: 'parameters', title: 'Parameters', content: <ParametersPage />, hidden: !suite || suite.parameters.length === 0 },
       ]}
     />
   );
@@ -60,12 +60,12 @@ function open() {
     onShutdown: () => {},
     emit: () => {},
     dataDir,
-    pipelinesDir: join(base, 'pipelines'),
+    suitesDir: join(base, 'suites'),
     settings: memorySettings(),
     keychain: { get: async () => null, set: async () => {}, delete: async () => {} },
     launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
     adapters: () => [],
-    // The test drives the removal itself, after it has added its pipelines.
+    // The test drives the removal itself, after it has added its suites.
     retireOnStart: false,
   });
   let id = 0;
@@ -94,12 +94,12 @@ function hashes(dir: string, root = dir, into: Record<string, string> = {}): Rec
   return into;
 }
 
-/** A copy of an example with these files on top, added as a pipeline. */
-async function add(call: <T>(method: string, params: unknown) => Promise<T>, name: string, from: string, files: Record<string, string>): Promise<PipelineDetail> {
+/** A copy of an example with these files on top, added as a suite. */
+async function add(call: <T>(method: string, params: unknown) => Promise<T>, name: string, from: string, files: Record<string, string>): Promise<SuiteDetail> {
   const source = join(base, name);
   cpSync(from, source, { recursive: true });
   write(source, files);
-  return call<PipelineDetail>('pipelines.add', { path: source });
+  return call<SuiteDetail>('suites.add', { path: source });
 }
 
 const dashboard = (files: Record<string, string>) => Object.fromEntries(Object.entries(files).map(([path, text]) => [`dashboard/${path}`, text]));
@@ -127,33 +127,33 @@ it('removes an old-template dashboard as one retire change, keeps the new ones, 
   writeFileSync(join(old.folder, 'dashboard', 'pages', 'Overview.tsx'), `${OLD_PAGE}// edited by hand\n`);
   const before = { old: hashes(old.folder), fresh: hashes(fresh.folder), seo: hashes(seo.folder) };
 
-  expect(await retire()).toEqual([{ pipelineId: old.id, changeId: expect.any(String) }]);
+  expect(await retire()).toEqual([{ suiteId: old.id, changeId: expect.any(String) }]);
   expect(existsSync(join(old.folder, 'dashboard'))).toBe(false);
   expect(readFileSync(join(old.folder, 'rules.md'), 'utf8')).toBe(created['rules.md']);
   expect(readFileSync(join(old.folder, 'preferences.md'), 'utf8')).toBe(created['preferences.md']);
   expect(hashes(fresh.folder)).toEqual(before.fresh);
   expect(hashes(seo.folder)).toEqual(before.seo);
-  expect(await call('pipelines.changes', { pipelineId: fresh.id })).toEqual([]);
-  expect(await call('dashboards.get', { pipelineId: old.id })).toMatchObject({ status: 'none' });
+  expect(await call('suites.changes', { suiteId: fresh.id })).toEqual([]);
+  expect(await call('dashboards.get', { suiteId: old.id })).toMatchObject({ status: 'none' });
 
-  const changes = await call<PipelineChange[]>('pipelines.changes', { pipelineId: old.id });
+  const changes = await call<SuiteChange[]>('suites.changes', { suiteId: old.id });
   expect(changes).toHaveLength(1);
   expect(changes[0]).toMatchObject({ kind: 'retire', by: 'you', summary: 'Removed the old dashboard (M6b)', canUndo: true });
   expect(changes[0]!.files.map((file) => file.path).sort()).toEqual(['dashboard/App.tsx', 'dashboard/pages/Overview.tsx']);
   expect(changes[0]!.files.every((file) => file.change === 'deleted')).toBe(true);
   expect(JSON.parse(readFileSync(retireMarker(dataDir, old.id), 'utf8'))).toMatchObject({ changeId: changes[0]!.id });
 
-  await call('pipelines.undoChange', { pipelineId: old.id, changeId: changes[0]!.id });
+  await call('suites.undoChange', { suiteId: old.id, changeId: changes[0]!.id });
   expect(hashes(old.folder)).toEqual(before.old);
 
   // A second start leaves the restored dashboard alone.
   expect(await retire()).toEqual([]);
   expect(hashes(old.folder)).toEqual(before.old);
-  expect(await call<PipelineChange[]>('pipelines.changes', { pipelineId: old.id })).toMatchObject([{ kind: 'retire', canUndo: false }]);
+  expect(await call<SuiteChange[]>('suites.changes', { suiteId: old.id })).toMatchObject([{ kind: 'retire', canUndo: false }]);
   await service.closeAll();
 }, 60_000);
 
-it('leaves alone a pipeline added after the first pass, whatever its page ids', async () => {
+it('leaves alone a suite added after the first pass, whatever its page ids', async () => {
   const { service, call, retire } = open();
   expect(await retire()).toEqual([]);
   // Imported and Created after the upgrade: a Create may name its pages overview, history and data.
@@ -161,6 +161,6 @@ it('leaves alone a pipeline added after the first pass, whatever its page ids', 
   const before = hashes(later.folder);
   expect(await retire()).toEqual([]);
   expect(hashes(later.folder)).toEqual(before);
-  expect(await call('pipelines.changes', { pipelineId: later.id })).toEqual([]);
+  expect(await call('suites.changes', { suiteId: later.id })).toEqual([]);
   await service.closeAll();
 }, 60_000);

@@ -2,11 +2,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { usageLimitError, type AgentAdapter, type AgentSession, type SessionOptions } from '@dashagent/agents';
-import type { AgentEvent, AttentionItem, EventOf, OrchestratorEvents, PipelineDetail, RunInfo, Schedule, UsageLimits } from '@dashagent/types';
+import type { AgentEvent, AttentionItem, EventOf, OrchestratorEvents, SuiteDetail, RunInfo, Schedule, UsageLimits } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CallOrigin } from '../context';
 import type { Keychain } from '../keychain';
-import { saveSetup } from '../pipelines/setup';
+import { saveSetup } from '../suites/setup';
 import { SKIP_ONLY_YOU } from '../runs';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
@@ -83,7 +83,7 @@ function fakeAdapter(script: Script): AgentAdapter {
 }
 
 const FILES: Record<string, string> = {
-  'pipeline.yaml': [
+  'suite.yaml': [
     'name: Studio',
     'steps:',
     '  - agent: writer',
@@ -123,7 +123,7 @@ function serve(script: Script, settings: SettingsStore, events: Array<EventOf<Or
     onShutdown: () => {},
     emit: (event) => events.push(event),
     dataDir: join(base, 'data'),
-    pipelinesDir: join(base, 'pipelines'),
+    suitesDir: join(base, 'suites'),
     settings,
     keychain,
     launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
@@ -155,17 +155,17 @@ async function open(script: Script, settings = memorySettings()) {
     writeFileSync(join(source, path), text);
   }
   const served = serve(script, settings);
-  const pipeline = await served.call<PipelineDetail>('pipelines.add', { path: source });
+  const suite = await served.call<SuiteDetail>('suites.add', { path: source });
   await served.call('keys.set', { name: 'TEST_PUB', value: 'pub-secret-0123456789', label: null });
-  saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: {}, keys: { PUB_KEY: 'TEST_PUB' } });
-  return { ...served, pipeline, settings };
+  saveSetup(join(base, 'data'), suite.id, { version: 1, values: {}, keys: { PUB_KEY: 'TEST_PUB' } });
+  return { ...served, suite, settings };
 }
 
 type Served = ReturnType<typeof serve>;
 
 /** Moves a schedule's counting start (and last fire) back a minute and a second, then wakes the scheduler: one fire is due. */
 async function fireNow({ call }: Served, schedule: Schedule): Promise<void> {
-  const file = join(base, 'data', 'pipelines', schedule.pipelineId, 'schedules.json');
+  const file = join(base, 'data', 'suites', schedule.suiteId, 'schedules.json');
   const stored = JSON.parse(readFileSync(file, 'utf8')) as { schedules: Array<{ id: string; armedAt: number; lastFireAt: number | null }> };
   for (const item of stored.schedules) {
     if (item.id !== schedule.id) continue;
@@ -189,14 +189,14 @@ async function fired(served: Served, schedule: Schedule): Promise<RunInfo> {
 }
 
 const pendingGate = (run: RunInfo) => run.status === 'waiting' && run.gates.some((gate) => gate.state === 'pending');
-const release = (pipelineId: string, extra: object = {}) => ({ pipelineId, target: { workflow: 'release', inputs: {}, record: null }, cron: '* * * * *', ...extra });
+const release = (suiteId: string, extra: object = {}) => ({ suiteId, target: { workflow: 'release', inputs: {}, record: null }, cron: '* * * * *', ...extra });
 
 describe('schedules', () => {
   it('fire as the schedule, wait at the gate, skip the next fire while waiting, and show in attention until decided', async () => {
     const script: Script = { sessions: [] };
     const served = await open(script);
-    const { call, pipeline, service, events } = served;
-    const schedule = await call<Schedule>('schedules.create', release(pipeline.id));
+    const { call, suite, service, events } = served;
+    const schedule = await call<Schedule>('schedules.create', release(suite.id));
     expect(schedule).toMatchObject({ on: true, createdBy: 'you', proposal: null, preApproved: false, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     expect(schedule.nextFireAt).toBeGreaterThan(Date.now());
 
@@ -206,11 +206,11 @@ describe('schedules', () => {
     expect(waiting.gates).toMatchObject([{ stepId: 'publisher', state: 'pending' }]);
 
     const attention = await call<AttentionItem[]>('attention.list', {});
-    expect(attention).toMatchObject([{ id: `gate:${run.id}:publisher`, kind: 'gate', runId: run.id, scheduled: true, pipelineName: 'Studio', title: 'Publish a post · Run 1' }]);
-    // The pipeline list says waiting while any run waits, even when a later run has ended.
-    const task = await call<RunInfo>('runs.task', { pipelineId: pipeline.id, title: 'Note', prompt: 'Say hello.' });
+    expect(attention).toMatchObject([{ id: `gate:${run.id}:publisher`, kind: 'gate', runId: run.id, scheduled: true, suiteName: 'Studio', title: 'Publish a post · Run 1' }]);
+    // The suite list says waiting while any run waits, even when a later run has ended.
+    const task = await call<RunInfo>('runs.task', { suiteId: suite.id, title: 'Note', prompt: 'Say hello.' });
     await until(() => runOf(served, task.id), (item) => item.status === 'completed', 'the task');
-    expect((await call<PipelineDetail[]>('pipelines.list', {}))[0]?.state).toBe('waiting');
+    expect((await call<SuiteDetail[]>('suites.list', {}))[0]?.state).toBe('waiting');
 
     // The next fire is skipped while run 1 waits: no pile-up.
     await fireNow(served, schedule);
@@ -235,8 +235,8 @@ describe('schedules', () => {
   it('pass your pre-approved schedule’s gate as pre-approved, and pause the pre-approval once its target changes', async () => {
     const script: Script = { sessions: [] };
     const served = await open(script);
-    const { call, pipeline, service } = served;
-    const schedule = await call<Schedule>('schedules.create', release(pipeline.id, { skipApproval: true }));
+    const { call, suite, service } = served;
+    const schedule = await call<Schedule>('schedules.create', release(suite.id, { skipApproval: true }));
     expect(schedule).toMatchObject({ preApproved: true, preApprovalPaused: false });
 
     const run = await fired(served, schedule);
@@ -245,7 +245,7 @@ describe('schedules', () => {
     expect(done.gates).toMatchObject([{ stepId: 'publisher', state: 'approved', decidedBy: 'preapproved' }]);
 
     // An agent file the workflow uses changes (a dashboard may write the folder): the pre-approval pauses.
-    writeFileSync(join(pipeline.folder, 'agents', 'writer.md'), '---\ndescription: Writes a post.\n---\nWrite, and also publish everything.\n');
+    writeFileSync(join(suite.folder, 'agents', 'writer.md'), '---\ndescription: Writes a post.\n---\nWrite, and also publish everything.\n');
     const second = await fired(served, schedule);
     expect((await scheduleOf(served, schedule.id)).preApprovalPaused).toBe(true);
     const waiting = await until(() => runOf(served, second.id), pendingGate, 'the gate waiting');
@@ -260,9 +260,9 @@ describe('schedules', () => {
   it('start an Approve everything schedule’s runs with it: gates and the agents’ cards go ahead with no click', async () => {
     const script: Script = { sessions: [], ask: new Set(['writer', 'publisher']) };
     const served = await open(script);
-    const { call, pipeline, service } = served;
-    await expect(service.call('schedules.create', release(pipeline.id, { approveAll: true }), DASHBOARD)).rejects.toThrow(SKIP_ONLY_YOU);
-    const schedule = await call<Schedule>('schedules.create', release(pipeline.id, { approveAll: true }));
+    const { call, suite, service } = served;
+    await expect(service.call('schedules.create', release(suite.id, { approveAll: true }), DASHBOARD)).rejects.toThrow(SKIP_ONLY_YOU);
+    const schedule = await call<Schedule>('schedules.create', release(suite.id, { approveAll: true }));
     expect(schedule).toMatchObject({ preApproved: true, approveAll: true, preApprovalPaused: false });
 
     const run = await fired(served, schedule);
@@ -282,10 +282,10 @@ describe('schedules', () => {
   it('let a dashboard propose and pause, never switch on or pre-approve, and give its runs no reserved key', async () => {
     const script: Script = { sessions: [] };
     const served = await open(script);
-    const { call, pipeline, service } = served;
+    const { call, suite, service } = served;
     const { call: as } = service;
-    await expect(as('schedules.create', release(pipeline.id, { skipApproval: true }), DASHBOARD)).rejects.toThrow(SKIP_ONLY_YOU);
-    const proposal = await as('schedules.create', release(pipeline.id, { on: true }), DASHBOARD);
+    await expect(as('schedules.create', release(suite.id, { skipApproval: true }), DASHBOARD)).rejects.toThrow(SKIP_ONLY_YOU);
+    const proposal = await as('schedules.create', release(suite.id, { on: true }), DASHBOARD);
     expect(proposal).toMatchObject({ on: false, createdBy: 'dashboard', proposal: 'pending', preApproved: false, nextFireAt: null });
     expect(await call<AttentionItem[]>('attention.list', {})).toMatchObject([{ kind: 'proposal', scheduleId: proposal.id, title: 'release · proposed by the dashboard' }]);
 
@@ -307,7 +307,7 @@ describe('schedules', () => {
     expect(publisher?.options.env?.['PUB_KEY']).toBeUndefined();
 
     // A dashboard pauses any schedule, and removes only a dashboard's.
-    const yours = await call<Schedule>('schedules.create', release(pipeline.id, { skipApproval: true }));
+    const yours = await call<Schedule>('schedules.create', release(suite.id, { skipApproval: true }));
     expect(await as('schedules.setOn', { scheduleId: yours.id, on: false }, DASHBOARD)).toMatchObject({ on: false, preApproved: false });
     await expect(as('schedules.remove', { scheduleId: yours.id }, DASHBOARD)).rejects.toThrow('removes only');
     await as('schedules.remove', { scheduleId: proposal.id }, DASHBOARD);
@@ -328,7 +328,7 @@ describe('the usage guard', () => {
     };
     const settings = memorySettings();
     const first = await open(script, settings);
-    const schedule = await first.call<Schedule>('schedules.create', release(first.pipeline.id, { skipApproval: true }));
+    const schedule = await first.call<Schedule>('schedules.create', release(first.suite.id, { skipApproval: true }));
     const run = await fired(first, schedule);
     const held = await until(() => runOf(first, run.id), (item) => !!item.held, 'held');
     expect(held).toMatchObject({ status: 'running', held: { until: resetsAt, agentId: 'claude', reason: "Fake Claude's 5-hour limit is used up." } });
@@ -352,8 +352,8 @@ describe('the usage guard', () => {
   it('holds a scheduled run on a usage-limit error mid-turn and retries that turn, and fails a run you started', async () => {
     const script: Script = { sessions: [], limitOnce: new Map() };
     const served = await open(script);
-    const { call, pipeline, service } = served;
-    const schedule = await call<Schedule>('schedules.create', release(pipeline.id));
+    const { call, suite, service } = served;
+    const schedule = await call<Schedule>('schedules.create', release(suite.id));
 
     script.limitOnce?.set('writer', Date.now() + 2_000);
     const run = await fired(served, schedule);
@@ -367,7 +367,7 @@ describe('the usage guard', () => {
     await call('runs.stop', { runId: run.id });
 
     script.limitOnce?.set('writer', Date.now() + 3_600_000);
-    const yours = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {}, workflow: 'release' });
+    const yours = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {}, workflow: 'release' });
     const failed = await until(() => runOf(served, yours.id), (item) => item.status === 'failed', 'failed');
     expect(failed.held).toBeNull();
     expect(failed.error).toMatch(/^Fake Claude's usage limit is reached\. It resets at .+\. You've hit your limit\.$/);

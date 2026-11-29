@@ -1,4 +1,4 @@
-import type { StepAnswer } from '@dashagent/pipeline';
+import type { StepAnswer } from '@dashagent/suite';
 import type { LearningSource, RunInfo } from '@dashagent/types';
 
 /**
@@ -11,13 +11,13 @@ import type { LearningSource, RunInfo } from '@dashagent/types';
 export interface WordsContext {
   /** A task's title, when the run was a task. */
   task: string | null;
-  /** The workflow a pipeline run followed. */
+  /** The workflow a suite run followed. */
   workflow: string | null;
   step: string | null;
   agent: string | null;
   /** What you did, for example "rejected the run". */
   verdict: string | null;
-  /** Where you said it: "the app", "the chat", "the pipeline's dashboard". */
+  /** Where you said it: "the app", "the chat", "the suite's dashboard". */
   from: string;
 }
 
@@ -31,7 +31,7 @@ export interface Words {
   context: WordsContext;
 }
 
-const FROM = { host: 'the app', chat: 'the chat', dashboard: "the pipeline's dashboard" } as const;
+const FROM = { host: 'the app', chat: 'the chat', dashboard: "the suite's dashboard" } as const;
 const VERDICT = { approve: 'approved the run', reject: 'rejected the run', comment: 'commented on the run' } as const;
 
 /** Every one of your words in a run, picked up or not; the caller drops the keys it has seen. */

@@ -30,8 +30,8 @@ import { Notice } from '@dashagent/ui';
 import { Spinner } from '@dashagent/ui';
 import { formatCount, formatUsd, plural } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
-import { LiveReviewCard } from '@/pipelines/review-card';
-import { RunCard } from '@/pipelines/run-card';
+import { LiveReviewCard } from '@/suites/review-card';
+import { RunCard } from '@/suites/run-card';
 import { ConfirmCard, KeyCard } from './action-cards';
 import { LiveSuggestionCard } from './suggestion-card';
 import { useChatActions } from './chat-context';
@@ -66,9 +66,9 @@ export function DataPart({ data }: { data: PartData }) {
         </div>
       );
     case 'review':
-      return <LiveReviewCard reviewId={part.reviewId} pipelineId={chatId === 'app' ? null : chatId} className={enter} />;
+      return <LiveReviewCard reviewId={part.reviewId} suiteId={chatId === 'app' ? null : chatId} className={enter} />;
     case 'suggestion':
-      return <LiveSuggestionCard suggestionId={part.suggestionId} pipelineId={part.pipelineId} className={enter} />;
+      return <LiveSuggestionCard suggestionId={part.suggestionId} suiteId={part.suiteId} className={enter} />;
     case 'confirm':
       return <ConfirmCard part={part} />;
     case 'keyInput':
@@ -103,7 +103,7 @@ const kindIcon: Record<ToolKind, LucideIcon> = {
 
 /** The app's own actions carry the icon of the page they belong to. */
 const areaIcon: Record<string, LucideIcon> = {
-  pipelines: Workflow,
+  suites: Workflow,
   runs: Workflow,
   agents: SquareTerminal,
   session: SquareTerminal,

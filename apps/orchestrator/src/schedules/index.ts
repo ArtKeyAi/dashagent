@@ -1,19 +1,19 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { CATCH_UP_MS, dueFires, fireAction, LATE_MS, MISSED_CAP, skipReason } from '@dashagent/pipeline';
+import { CATCH_UP_MS, dueFires, fireAction, LATE_MS, MISSED_CAP, skipReason } from '@dashagent/suite';
 import { RpcError, Schedule, type RunInfo, type ScheduleEvent } from '@dashagent/types';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { readRuns } from '../runs/files';
 import { SKIP_ONLY_YOU } from '../runs';
 import { readingText, timeText } from '../usage/text';
-import { addSchedule, checkCron, checkTarget, loadTargetPipeline, targetHash } from './create';
+import { addSchedule, checkCron, checkTarget, loadTargetSuite, targetHash } from './create';
 import { cronOf, cronProblem, previewFires, systemZone } from './cron';
 import {
   findSchedule,
   readPaused,
   readSchedules,
-  schedulePipelines,
+  scheduleSuites,
   updateSchedule,
   updateSchedules,
   withEvent,
@@ -73,7 +73,7 @@ const byDashboard = (origin: CallOrigin) => origin.by === 'dashboard' || origin.
 const shownFields = Schedule.omit({ nextFireAt: true });
 
 interface HeldRun {
-  pipelineId: string;
+  suiteId: string;
   scheduleId: string | null;
   at: number;
 }
@@ -88,13 +88,13 @@ export function createScheduleService(context: ServiceContext, now: () => number
   const held = new Map<string, HeldRun>();
   /** Holds already logged on their schedule, as `runId:until`. */
   const loggedHolds = new Set<string>();
-  /** The pipelines in the app; a removed pipeline's schedules are left alone. */
+  /** The suites in the app; a removed suite's schedules are left alone. */
   let known: Set<string> | null = null;
 
-  const changed = (pipelineId: string | null) => context.emit({ name: 'schedules.changed', payload: { pipelineId } });
+  const changed = (suiteId: string | null) => context.emit({ name: 'schedules.changed', payload: { suiteId } });
 
-  async function pipelines(): Promise<Set<string>> {
-    known ??= new Set((await context.call('pipelines.list', {})).map((item) => item.id));
+  async function suites(): Promise<Set<string>> {
+    known ??= new Set((await context.call('suites.list', {})).map((item) => item.id));
     return known;
   }
 
@@ -118,8 +118,8 @@ export function createScheduleService(context: ServiceContext, now: () => number
     return { ...shownFields.parse(schedule), nextFireAt: nextFire(schedule, paused) };
   }
 
-  function stored(pipelineIds: Iterable<string>): StoredSchedule[] {
-    return [...pipelineIds].flatMap((pipelineId) => readSchedules(dataDir, pipelineId));
+  function stored(suiteIds: Iterable<string>): StoredSchedule[] {
+    return [...suiteIds].flatMap((suiteId) => readSchedules(dataDir, suiteId));
   }
 
   // ---- The timer ----------------------------------------------------------------------------------
@@ -129,12 +129,12 @@ export function createScheduleService(context: ServiceContext, now: () => number
     timer = null;
     if (closed) return;
     if (!known) {
-      void pipelines().then(plan, () => {});
+      void suites().then(plan, () => {});
       return;
     }
     const paused = readPaused(dataDir);
     let at = Infinity;
-    for (const schedule of stored(schedulePipelines(dataDir).filter((id) => known?.has(id)))) {
+    for (const schedule of stored(scheduleSuites(dataDir).filter((id) => known?.has(id)))) {
       const next = nextFire(schedule, paused);
       if (next !== null && !firing.has(schedule.id)) at = Math.min(at, next);
     }
@@ -148,10 +148,10 @@ export function createScheduleService(context: ServiceContext, now: () => number
   async function check(): Promise<void> {
     if (closed) return;
     try {
-      const ids = await pipelines();
+      const ids = await suites();
       const at = now();
       if (!readPaused(dataDir)) {
-        for (const schedule of stored(schedulePipelines(dataDir).filter((id) => ids.has(id)))) {
+        for (const schedule of stored(scheduleSuites(dataDir).filter((id) => ids.has(id)))) {
           if (!live(schedule) || firing.has(schedule.id)) continue;
           let times;
           try {
@@ -195,14 +195,14 @@ export function createScheduleService(context: ServiceContext, now: () => number
     if (schedule.createdBy !== 'you' || !schedule.preApproved || schedule.preApprovalPaused) return false;
     let hash: string | null = null;
     try {
-      hash = await targetHash(await loadTargetPipeline(context, schedule.pipelineId), schedule.target);
+      hash = await targetHash(await loadTargetSuite(context, schedule.suiteId), schedule.target);
     } catch {
-      // A pipeline that doesn't load can't be vouched for; the run's start says why.
+      // A suite that doesn't load can't be vouched for; the run's start says why.
       return false;
     }
     if (hash !== null && hash === schedule.approvedHash) return true;
     updateSchedule(dataDir, schedule, (item) => ({ ...item, preApprovalPaused: true }));
-    changed(schedule.pipelineId);
+    changed(schedule.suiteId);
     return false;
   }
 
@@ -239,7 +239,7 @@ export function createScheduleService(context: ServiceContext, now: () => number
         const run = await context.call(
           'runs.start',
           {
-            pipelineId: current.pipelineId,
+            suiteId: current.suiteId,
             workflow: current.target.workflow,
             inputs: current.target.inputs,
             ...(current.target.record ? { record: current.target.record } : {}),
@@ -267,7 +267,7 @@ export function createScheduleService(context: ServiceContext, now: () => number
     } finally {
       firing.delete(schedule.id);
       if (!closed) {
-        changed(schedule.pipelineId);
+        changed(schedule.suiteId);
         plan();
       }
     }
@@ -295,7 +295,7 @@ export function createScheduleService(context: ServiceContext, now: () => number
         if (!schedule) return;
         try {
           updateSchedule(dataDir, schedule, (item) => withEvent({ ...item, problem: error.message }, event('failed', { runId, reason: error.message })));
-          changed(schedule.pipelineId);
+          changed(schedule.suiteId);
         } catch {
           // The schedule is gone; the run has ended either way.
         }
@@ -317,7 +317,7 @@ export function createScheduleService(context: ServiceContext, now: () => number
       return;
     }
     if (!held.has(run.id)) {
-      held.set(run.id, { pipelineId: run.pipelineId, scheduleId: run.scheduleId ?? null, at: run.held.until ?? now() + scheduleTimings.heldRecheckMs });
+      held.set(run.id, { suiteId: run.suiteId, scheduleId: run.scheduleId ?? null, at: run.held.until ?? now() + scheduleTimings.heldRecheckMs });
       plan();
     }
     const key = `${run.id}:${run.held.until ?? 'none'}`;
@@ -327,7 +327,7 @@ export function createScheduleService(context: ServiceContext, now: () => number
         const schedule = findSchedule(dataDir, run.scheduleId);
         const until = run.held.until ? ` Held until ${timeText(run.held.until, now())}.` : '';
         updateSchedule(dataDir, schedule, (item) => withEvent(item, event('held', { runId: run.id, reason: `${run.held?.reason ?? ''}${until}`.trim() })));
-        changed(schedule.pipelineId);
+        changed(schedule.suiteId);
       } catch {
         // The schedule is gone; the run still continues.
       }
@@ -343,7 +343,7 @@ export function createScheduleService(context: ServiceContext, now: () => number
       .flatMap((entry) =>
         readRuns(dataDir, entry.name).flatMap((record): Array<[string, HeldRun]> =>
           record.status === 'running' && record.held
-            ? [[record.id, { pipelineId: record.pipelineId, scheduleId: record.scheduleId ?? null, at: record.held.until ?? now() + scheduleTimings.heldRecheckMs }]]
+            ? [[record.id, { suiteId: record.suiteId, scheduleId: record.scheduleId ?? null, at: record.held.until ?? now() + scheduleTimings.heldRecheckMs }]]
             : [],
         ),
       );
@@ -351,7 +351,7 @@ export function createScheduleService(context: ServiceContext, now: () => number
 
   const off = context.on((emitted) => {
     if (closed) return;
-    if (emitted.name === 'pipelines.changed') {
+    if (emitted.name === 'suites.changed') {
       known = new Set(emitted.payload.map((item) => item.id));
       plan();
     } else if (emitted.name === 'schedules.changed') {
@@ -366,9 +366,9 @@ export function createScheduleService(context: ServiceContext, now: () => number
     void (async () => {
       try {
         const holding = heldOnDisk();
-        if (schedulePipelines(dataDir).length === 0 && holding.length === 0) return;
-        const ids = await pipelines();
-        for (const [runId, run] of holding) if (ids.has(run.pipelineId) && !held.has(runId)) held.set(runId, run);
+        if (scheduleSuites(dataDir).length === 0 && holding.length === 0) return;
+        const ids = await suites();
+        for (const [runId, run] of holding) if (ids.has(run.suiteId) && !held.has(runId)) held.set(runId, run);
         await check();
       } catch (error) {
         if (!closed) console.error("[orchestrator] Couldn't start the schedules:", error);
@@ -386,15 +386,15 @@ export function createScheduleService(context: ServiceContext, now: () => number
   /** Saves a change made by `origin`, and arms the timer again. */
   function save(schedule: StoredSchedule, change: (item: StoredSchedule) => StoredSchedule): Schedule {
     const saved = updateSchedule(dataDir, schedule, change);
-    changed(schedule.pipelineId);
+    changed(schedule.suiteId);
     return toSchedule(saved);
   }
 
   return {
-    'schedules.list': async ({ pipelineId }) => {
-      const ids = await pipelines();
+    'schedules.list': async ({ suiteId }) => {
+      const ids = await suites();
       const paused = readPaused(dataDir);
-      const from = pipelineId ? [pipelineId] : schedulePipelines(dataDir).filter((id) => ids.has(id));
+      const from = suiteId ? [suiteId] : scheduleSuites(dataDir).filter((id) => ids.has(id));
       return stored(from).map((schedule) => toSchedule(schedule, paused));
     },
 
@@ -413,9 +413,9 @@ export function createScheduleService(context: ServiceContext, now: () => number
       const timezone = params.timezone ?? schedule.timezone;
       const cron = params.cron?.trim() ?? schedule.cron;
       if (params.cron !== undefined || params.timezone !== undefined) checkCron(cron, timezone);
-      const pipeline = params.target || skipOn ? await loadTargetPipeline(context, schedule.pipelineId) : null;
-      const target = pipeline && params.target ? checkTarget(pipeline, params.target).target : schedule.target;
-      const approvedHash = skipOn && pipeline ? await targetHash(pipeline, target) : null;
+      const suite = params.target || skipOn ? await loadTargetSuite(context, schedule.suiteId) : null;
+      const target = suite && params.target ? checkTarget(suite, params.target).target : schedule.target;
+      const approvedHash = skipOn && suite ? await targetHash(suite, target) : null;
       const timing = cron !== schedule.cron || timezone !== schedule.timezone;
       if (timing) catchUps.delete(schedule.id);
       return save(schedule, (item) => ({
@@ -454,8 +454,8 @@ export function createScheduleService(context: ServiceContext, now: () => number
         throw new Error('A dashboard removes only the schedules it proposed. Pause this one instead.');
       }
       catchUps.delete(scheduleId);
-      updateSchedules(dataDir, schedule.pipelineId, (list) => list.filter((item) => item.id !== scheduleId));
-      changed(schedule.pipelineId);
+      updateSchedules(dataDir, schedule.suiteId, (list) => list.filter((item) => item.id !== scheduleId));
+      changed(schedule.suiteId);
       return {};
     },
 
@@ -482,7 +482,7 @@ export function createScheduleService(context: ServiceContext, now: () => number
       if (was && !paused) {
         // Fires while paused were paused, not missed: counting starts again now.
         const at = now();
-        for (const pipelineId of schedulePipelines(dataDir)) updateSchedules(dataDir, pipelineId, (list) => list.map((item) => ({ ...item, armedAt: at })));
+        for (const suiteId of scheduleSuites(dataDir)) updateSchedules(dataDir, suiteId, (list) => list.map((item) => ({ ...item, armedAt: at })));
       }
       catchUps.clear();
       changed(null);

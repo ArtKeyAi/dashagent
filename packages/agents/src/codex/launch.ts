@@ -99,7 +99,7 @@ const flags = (entries: [string, string][]) => entries.flatMap(([key, value]) =>
  * Shuts out what the user's global setup would add to a session: notify hooks, plugins, apps, hooks, memories,
  * subagents, skill instructions and project docs (M0). Workspace-write would also make TEMP writable; it doesn't here.
  * The global `AGENTS.md` and execpolicy rules still load on the user's home; a private home has neither.
- * Hooks stay off unless the session brings a pipeline's own (`hooks.ts`), passed as `hookArgs`.
+ * Hooks stay off unless the session brings a suite's own (`hooks.ts`), passed as `hookArgs`.
  */
 export function launchArgs(profile: Profile, platform: NodeJS.Platform, hookArgs: string[] = []): string[] {
   const args = [

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { AgentAdapter, AgentSession } from '@dashagent/agents';
-import type { AgentEvent, CollectionInfo, PipelineDetail, RecordHistoryEntry, RecordRow, RunInfo } from '@dashagent/types';
+import type { AgentEvent, CollectionInfo, SuiteDetail, RecordHistoryEntry, RecordRow, RunInfo } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OUTCOMES_READ_ONLY } from '../records';
 import { createService } from '../service';
@@ -76,7 +76,7 @@ function memorySettings(): SettingsStore {
 
 async function open(yaml = YAML, home = 'one') {
   const source = join(base, home, 'source');
-  const files = { 'pipeline.yaml': yaml, 'agents/writer.md': '---\ndescription: Writes a pitch.\n---\nWrite.\n' };
+  const files = { 'suite.yaml': yaml, 'agents/writer.md': '---\ndescription: Writes a pitch.\n---\nWrite.\n' };
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(source, path)), { recursive: true });
     writeFileSync(join(source, path), text);
@@ -85,7 +85,7 @@ async function open(yaml = YAML, home = 'one') {
     onShutdown: () => {},
     emit: () => {},
     dataDir: join(base, home, 'data'),
-    pipelinesDir: join(base, home, 'pipelines'),
+    suitesDir: join(base, home, 'suites'),
     settings: memorySettings(),
     keychain: { get: async () => null, set: async () => {}, delete: async () => {} },
     launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
@@ -97,8 +97,8 @@ async function open(yaml = YAML, home = 'one') {
     if (!response?.ok) throw new Error(response ? response.error.message : 'no response');
     return response.result as T;
   }
-  const pipeline = await call<PipelineDetail>('pipelines.add', { path: source });
-  const dash = <T>(method: string, params: unknown) => call<T>('dashboards.call', { pipelineId: pipeline.id, method, params });
+  const suite = await call<SuiteDetail>('suites.add', { path: source });
+  const dash = <T>(method: string, params: unknown) => call<T>('dashboards.call', { suiteId: suite.id, method, params });
   async function ended(runId: string): Promise<RunInfo> {
     for (let i = 0; i < 250; i++) {
       const run = await call<RunInfo>('runs.get', { runId });
@@ -107,18 +107,18 @@ async function open(yaml = YAML, home = 'one') {
     }
     throw new Error(`Run ${runId} never ended.`);
   }
-  return { service, call, dash, pipeline, ended };
+  return { service, call, dash, suite, ended };
 }
 
 describe('runs.outcome', () => {
   it('keeps a value on the run and in the outcomes collection, with its history; null clears it', async () => {
-    const { service, call, dash, pipeline, ended } = await open();
-    await call('records.upsert', { pipelineId: pipeline.id, collection: 'leads', fields: { name: 'acme' } });
-    const run = await ended((await call<RunInfo>('runs.start', { pipelineId: pipeline.id, workflow: 'pitch', inputs: { name: 'acme' }, record: { collection: 'leads', id: 'acme' } })).id);
+    const { service, call, dash, suite, ended } = await open();
+    await call('records.upsert', { suiteId: suite.id, collection: 'leads', fields: { name: 'acme' } });
+    const run = await ended((await call<RunInfo>('runs.start', { suiteId: suite.id, workflow: 'pitch', inputs: { name: 'acme' }, record: { collection: 'leads', id: 'acme' } })).id);
 
-    const collections = await call<CollectionInfo[]>('records.collections', { pipelineId: pipeline.id });
+    const collections = await call<CollectionInfo[]>('records.collections', { suiteId: suite.id });
     expect(collections.map((collection) => collection.name)).toEqual(['leads', 'outcomes']);
-    // Every outcome field is optional on the row, whatever pipeline.yaml says: an outcome is often only partly known.
+    // Every outcome field is optional on the row, whatever suite.yaml says: an outcome is often only partly known.
     expect(collections[1]!.fields.map((field) => [field.id, field.required])).toEqual([
       ['replied', false],
       ['signed', false],
@@ -129,7 +129,7 @@ describe('runs.outcome', () => {
     const replied = await call<RunInfo>('runs.outcome', { runId: run.id, values: { replied: true } });
     expect(replied.outcome).toEqual({ replied: true });
     expect((await call<RunInfo>('runs.get', { runId: run.id })).outcome).toEqual({ replied: true });
-    const row = await call<RecordRow>('records.get', { pipelineId: pipeline.id, collection: 'outcomes', id: run.id });
+    const row = await call<RecordRow>('records.get', { suiteId: suite.id, collection: 'outcomes', id: run.id });
     expect(row).toMatchObject({ fields: { replied: true, _workflow: 'pitch', _record: 'leads/acme' }, by: { kind: 'user', runId: null } });
 
     // From a dashboard: recorded by it, merged with what's there.
@@ -142,29 +142,29 @@ describe('runs.outcome', () => {
     expect((await call<RunInfo>('runs.outcome', { runId: run.id, values: {} })).outcome).toEqual({ replied: true, signed: 'yes' });
     const cleared = await call<RunInfo>('runs.outcome', { runId: run.id, values: { replied: null } });
     expect(cleared.outcome).toEqual({ signed: 'yes' });
-    const history = await call<RecordHistoryEntry[]>('records.history', { pipelineId: pipeline.id, collection: 'outcomes', id: run.id, field: 'replied' });
+    const history = await call<RecordHistoryEntry[]>('records.history', { suiteId: suite.id, collection: 'outcomes', id: run.id, field: 'replied' });
     expect(history.map((entry) => entry.changes)).toEqual([[{ field: 'replied', from: null, to: true }], [{ field: 'replied', from: true, to: null }]]);
     await service.closeAll();
   }, 60_000);
 
-  it('refuses unknown fields, wrong types and direct writes, and a pipeline with no outcomes', async () => {
-    const { service, call, dash, pipeline, ended } = await open();
-    const run = await ended((await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} })).id);
+  it('refuses unknown fields, wrong types and direct writes, and a suite with no outcomes', async () => {
+    const { service, call, dash, suite, ended } = await open();
+    const run = await ended((await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} })).id);
     await expect(call('runs.outcome', { runId: run.id, values: { colour: 'red' } })).rejects.toThrow('Unknown field "colour".');
     await expect(call('runs.outcome', { runId: run.id, values: { _record: 'leads/x' } })).rejects.toThrow('Unknown field "_record".');
     await expect(call('runs.outcome', { runId: run.id, values: { signed: 'maybe' } })).rejects.toThrow('Contract signed must be one of: yes, no, pending.');
     await expect(dash('outcomes.set', { runId: run.id, values: { colour: 'red' } })).rejects.toThrow('Unknown field "colour".');
     // Nothing was written: no row, and nothing on the run.
-    expect((await call<{ total: number }>('records.list', { pipelineId: pipeline.id, collection: 'outcomes' })).total).toBe(0);
+    expect((await call<{ total: number }>('records.list', { suiteId: suite.id, collection: 'outcomes' })).total).toBe(0);
     expect((await call<RunInfo>('runs.get', { runId: run.id })).outcome ?? null).toBeNull();
     // Only a run's outcome writes the collection, so its rows always match the runs.
-    await expect(call('records.upsert', { pipelineId: pipeline.id, collection: 'outcomes', id: run.id, fields: { replied: true } })).rejects.toThrow(OUTCOMES_READ_ONLY);
+    await expect(call('records.upsert', { suiteId: suite.id, collection: 'outcomes', id: run.id, fields: { replied: true } })).rejects.toThrow(OUTCOMES_READ_ONLY);
     await expect(dash('records.upsert', { collection: 'outcomes', id: run.id, fields: { replied: true } })).rejects.toThrow('use recordOutcome');
 
     const plain = await open('name: Plain\nsteps:\n  - agent: writer\n');
-    const other = await plain.ended((await plain.call<RunInfo>('runs.start', { pipelineId: plain.pipeline.id, inputs: {} })).id);
+    const other = await plain.ended((await plain.call<RunInfo>('runs.start', { suiteId: plain.suite.id, inputs: {} })).id);
     await expect(plain.call('runs.outcome', { runId: other.id, values: { replied: true } })).rejects.toThrow(NO_OUTCOMES);
-    expect(await plain.call<CollectionInfo[]>('records.collections', { pipelineId: plain.pipeline.id })).toEqual([]);
+    expect(await plain.call<CollectionInfo[]>('records.collections', { suiteId: plain.suite.id })).toEqual([]);
     await Promise.all([service.closeAll(), plain.service.closeAll()]);
   }, 60_000);
 });

@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { PipelineId, RunId, ShortId } from './pipelines';
+import { SuiteId, RunId, ShortId } from './suites';
 import type { Contract } from './rpc';
 
 /**
- * What waits for you, across every pipeline (M6): for the tray menu, the top bar's count, OS notifications and the
- * pipeline list.
+ * What waits for you, across every suite (M6): for the tray menu, the top bar's count, OS notifications and the
+ * suite list.
  * - `gate`: a gate waiting for approval;
  * - `request`: a step's permission or question card;
  * - `safety`: "Safety settings changed";
@@ -19,8 +19,8 @@ export const AttentionItem = z.object({
   /** Stable while the item waits, so notifications fire once per item. */
   id: z.string(),
   kind: AttentionKind,
-  pipelineId: PipelineId,
-  pipelineName: z.string(),
+  suiteId: SuiteId,
+  suiteName: z.string(),
   /** One line, for example "Publish a post · Run 12". */
   title: z.string(),
   runId: RunId.nullable(),

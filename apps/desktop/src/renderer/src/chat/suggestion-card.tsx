@@ -1,13 +1,13 @@
 import { useAui } from '@assistant-ui/react';
-import type { ChangedPath, FileDiff, PipelineId, Suggestion } from '@dashagent/types';
+import type { ChangedPath, FileDiff, SuiteId, Suggestion } from '@dashagent/types';
 import { ChevronRight, FileMinus, FilePen, FilePlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button, cn, formatAgo, formatCount, LoadingButton, Notice, Skeleton, Spinner } from '@dashagent/ui';
 import { adjustText, useSuggestions } from '@/dashboards/suggestion-state';
 import { call, errorMessage } from '@/lib/data';
-import type { Mark } from '@/pipelines/describe';
-import { FileDiffView } from '@/pipelines/review-card';
-import { StatusMark } from '@/pipelines/status-mark';
+import type { Mark } from '@/suites/describe';
+import { FileDiffView } from '@/suites/review-card';
+import { StatusMark } from '@/suites/status-mark';
 import { useChatActions } from './chat-context';
 import { fillComposer } from './composer-prefill';
 
@@ -35,8 +35,8 @@ const changeLabels = { added: 'Added', modified: 'Changed', deleted: 'Deleted' }
  * waits: the state and time, the title, the why, the model that drafted it, the files (each opens its before and
  * after) and the bar's three buttons. Once decided it folds to one line ("Accepted · … · Undo in History").
  */
-export function LiveSuggestionCard({ suggestionId, pipelineId, className }: { suggestionId: string; pipelineId: PipelineId; className?: string }) {
-  const { list, error, put } = useSuggestions(pipelineId);
+export function LiveSuggestionCard({ suggestionId, suiteId, className }: { suggestionId: string; suiteId: SuiteId; className?: string }) {
+  const { list, error, put } = useSuggestions(suiteId);
   const suggestion = list?.find((s) => s.id === suggestionId) ?? null;
 
   if (!suggestion) {

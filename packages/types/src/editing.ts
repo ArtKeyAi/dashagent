@@ -1,18 +1,18 @@
 import { z } from 'zod';
 import { Tier } from './agents';
-import { ChangedPath, PipelineChange } from './dashboards';
-import { GateKind, InputField, PipelineId, PipelineProblem, Price, RunId, SafetyChange, ShortId } from './pipelines';
+import { ChangedPath, SuiteChange } from './dashboards';
+import { GateKind, InputField, SuiteId, SuiteProblem, Price, RunId, SafetyChange, ShortId } from './suites';
 import type { Contract } from './rpc';
 
 /**
- * Editing a pipeline without the chat (M6): workflows and steps, agents, instructions, the rules list and raw files.
+ * Editing a suite without the chat (M6): workflows and steps, agents, instructions, the rules list and raw files.
  * Every edit is a list of typed ops applied to a staged copy, checked with the loader, then written and committed as
  * one change you can undo. From the chat, the same edit ends in a review (Keep or Discard) instead of being applied.
  */
 
 const AgentNameText = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, 'Use letters, digits, - and _ (up to 64).');
 const WorkflowIdText = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Use lowercase letters, digits and -, starting with a letter.');
-/** A path inside the pipeline folder, with forward slashes. */
+/** A path inside the suite folder, with forward slashes. */
 const FilePath = z.string().min(1).max(500);
 
 /** A gate as the editor sets it. */
@@ -88,7 +88,7 @@ export type EditOp = z.infer<typeof EditOp>;
 /** A chat edit waiting for your Keep or Discard. Nothing reaches a run before Keep. */
 export const PendingReview = z.object({
   id: ShortId,
-  pipelineId: PipelineId,
+  suiteId: SuiteId,
   /** `edit`: a typed edit from the chat. `job`: a free-form change job from the chat. `sweep`: files the chat agent wrote itself. */
   source: z.enum(['edit', 'job', 'sweep']),
   summary: z.string(),
@@ -103,7 +103,7 @@ export const PendingReview = z.object({
 export type PendingReview = z.infer<typeof PendingReview>;
 
 export const EditResult = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('applied'), change: PipelineChange }),
+  z.object({ status: z.literal('applied'), change: SuiteChange }),
   /**
    * The edit changes safety settings (a gate, a reservation, a gated agent or script, a key domain), or the target
    * of a pre-approved schedule: send it again with `confirmSafety` to save it. Only the app can.
@@ -117,7 +117,7 @@ export const EditResult = z.discriminatedUnion('status', [
   /** From the chat: waiting for Keep or Discard. */
   z.object({ status: z.literal('review'), review: PendingReview }),
   /** The result wouldn't load (or an op can't apply). Nothing was written. */
-  z.object({ status: z.literal('refused'), problems: z.array(PipelineProblem) }),
+  z.object({ status: z.literal('refused'), problems: z.array(SuiteProblem) }),
 ]);
 export type EditResult = z.infer<typeof EditResult>;
 
@@ -146,7 +146,7 @@ export type EditableFile = z.infer<typeof EditableFile>;
 /** An agent as the editor shows it. */
 export const AgentDetail = z.object({
   name: z.string(),
-  /** Relative to the pipeline folder. */
+  /** Relative to the suite folder. */
   file: z.string(),
   description: z.string().nullable(),
   tier: Tier.nullable(),
@@ -156,13 +156,13 @@ export const AgentDetail = z.object({
 });
 export type AgentDetail = z.infer<typeof AgentDetail>;
 
-const pipeline = z.object({ pipelineId: PipelineId });
+const suite = z.object({ suiteId: SuiteId });
 
 export const editingApi = {
   /** Applies typed edits as one change (or, from the chat, a review). */
-  'pipelines.edit': {
+  'suites.edit': {
     params: z.object({
-      pipelineId: PipelineId,
+      suiteId: SuiteId,
       ops: z.array(EditOp).min(1).max(50),
       /** The app's save confirm for a safety change: saving also re-pins the safety settings. Never from the chat. */
       confirmSafety: z.boolean().optional(),
@@ -172,22 +172,22 @@ export const editingApi = {
     result: EditResult,
   },
   /** The folder's files for the editor, with why some are read only. */
-  'pipelines.files': { params: pipeline, result: z.array(EditableFile) },
-  'pipelines.readFile': {
-    params: pipeline.extend({ path: FilePath }),
+  'suites.files': { params: suite, result: z.array(EditableFile) },
+  'suites.readFile': {
+    params: suite.extend({ path: FilePath }),
     result: z.object({ path: z.string(), text: z.string(), size: z.number().int().nonnegative(), readOnly: z.string().nullable() }),
   },
-  'pipelines.agent': { params: pipeline.extend({ name: AgentNameText }), result: AgentDetail },
+  'suites.agent': { params: suite.extend({ name: AgentNameText }), result: AgentDetail },
   /** A change's files before and after. */
-  'pipelines.changeDiff': { params: pipeline.extend({ changeId: ShortId }), result: z.array(FileDiff) },
+  'suites.changeDiff': { params: suite.extend({ changeId: ShortId }), result: z.array(FileDiff) },
   /** Chat edits waiting for you, then the latest decided, newest first. */
-  'pipelines.reviews': { params: pipeline, result: z.array(PendingReview) },
-  'pipelines.reviewDiff': { params: z.object({ reviewId: ShortId }), result: z.array(FileDiff) },
+  'suites.reviews': { params: suite, result: z.array(PendingReview) },
+  'suites.reviewDiff': { params: z.object({ reviewId: ShortId }), result: z.array(FileDiff) },
   /** Keep applies the review as one change; Discard drops it. The app's own click, or the chat behind a confirm card. */
-  'pipelines.review': { params: z.object({ reviewId: ShortId, keep: z.boolean() }), result: PendingReview },
+  'suites.review': { params: z.object({ reviewId: ShortId, keep: z.boolean() }), result: PendingReview },
 } satisfies Contract;
 export type EditingApi = typeof editingApi;
 
-/** A pipeline's changes or reviews changed: read them again. */
-export const HistoryChanged = z.object({ pipelineId: PipelineId });
+/** A suite's changes or reviews changed: read them again. */
+export const HistoryChanged = z.object({ suiteId: SuiteId });
 export type HistoryChanged = z.infer<typeof HistoryChanged>;

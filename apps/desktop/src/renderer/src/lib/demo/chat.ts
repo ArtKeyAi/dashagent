@@ -54,22 +54,22 @@ export function chatDemo(context: DemoContext): Record<string, Handler> {
   // Worst case: the saved history holds a real demo run, started once per session (opens can overlap).
   let worstRun: Promise<string> | null = null;
   const worstRunId = async (): Promise<string> => {
-    for (const pipelineId of ['wrst0001', 'wrst0002', 'wrst0003', 'wrst0004', 'wrst0005']) {
+    for (const suiteId of ['wrst0001', 'wrst0002', 'wrst0003', 'wrst0004', 'wrst0005']) {
       try {
-        return ((await context.request('runs.start', { pipelineId, inputs: {} })) as RunInfo).id;
+        return ((await context.request('runs.start', { suiteId, inputs: {} })) as RunInfo).id;
       } catch {
         // Broken, or a run is still going: try the next one.
       }
     }
     try {
-      const runs = (await context.request('runs.list', { pipelineId: 'wrst0004' })) as RunInfo[];
+      const runs = (await context.request('runs.list', { suiteId: 'wrst0004' })) as RunInfo[];
       if (runs[0]) return runs[0].id;
     } catch {
-      // No Pipelines demo: the run card shows its own error.
+      // No Suites demo: the run card shows its own error.
     }
     return 'wrst0run';
   };
-  // M6: a pipeline chat opens on the chat edits waiting for review (Keep or Discard).
+  // M6: a suite chat opens on the chat edits waiting for review (Keep or Discard).
   const open = async (id: ChatId): Promise<Chat> => {
     // M6b: and on its suggested dashboard updates' record cards.
     const cards = [...reviewChat(id, context.fixture), ...suggestionChat(id, context.fixture)];
@@ -81,7 +81,7 @@ export function chatDemo(context: DemoContext): Record<string, Handler> {
 
   const info = (chat: Chat): ChatInfo => ({
     id: chat.id,
-    pipelineId: chat.id === 'app' ? null : chat.id,
+    suiteId: chat.id === 'app' ? null : chat.id,
     agentId: chat.agentId,
     mode: chat.mode,
     busy: chat.busy,
@@ -232,7 +232,7 @@ const showcaseReply: Script = async (s) => {
   agent({
     type: 'thinking',
     delta:
-      'They want to know which agents can run pipelines. I can list the agents through the app, then have a subagent check each sign-in in parallel.',
+      'They want to know which agents can run suites. I can list the agents through the app, then have a subagent check each sign-in in parallel.',
   });
   await stream('Let me check your agents.');
   agent(tool('t1', bridge('agents.list'), 'agents_list', 'running'));
@@ -269,9 +269,9 @@ const showcaseReply: Script = async (s) => {
   await pause(200);
   await stream(
     [
-      '\n\nThree of your four agents can run pipelines:',
+      '\n\nThree of your four agents can run suites:',
       '',
-      '| Agent | Version | Signed in | Runs pipelines |',
+      '| Agent | Version | Signed in | Runs suites |',
       '| --- | --- | --- | --- |',
       '| Claude Code | 2.1 | claude.ai (Max), your default | Yes |',
       allowed ? '| OpenCode | 2.3 | OpenRouter, Anthropic | Yes |' : '| OpenCode | 2.3 | Not checked | Probably |',
@@ -299,32 +299,32 @@ const runReply: Script = async (s, text) => {
   const topic = /[“"]([^”"]+)[”"]/.exec(text)?.[1] ?? 'green tea';
   await stream(`I’ll start a run with the topic “${topic}”.`);
 
-  let pipelineId: string | null = chat.id === 'app' ? null : chat.id;
-  if (!pipelineId) {
-    agent(tool('r1', bridge('pipelines.list'), 'pipelines_list', 'running'));
+  let suiteId: string | null = chat.id === 'app' ? null : chat.id;
+  if (!suiteId) {
+    agent(tool('r1', bridge('suites.list'), 'suites_list', 'running'));
     await pause(300);
     try {
-      const list = (await context.request('pipelines.list', {})) as Array<{ id: string }>;
-      pipelineId = list[0]?.id ?? null;
+      const list = (await context.request('suites.list', {})) as Array<{ id: string }>;
+      suiteId = list[0]?.id ?? null;
     } catch {
-      pipelineId = 'sample01';
+      suiteId = 'sample01';
     }
-    agent(tool('r1', bridge('pipelines.list'), 'pipelines_list', 'done'));
+    agent(tool('r1', bridge('suites.list'), 'suites_list', 'done'));
   }
 
   agent(tool('r2', bridge('runs.start'), 'runs_start', 'running'));
   await pause(500);
-  if (!pipelineId) {
+  if (!suiteId) {
     agent(tool('r2', bridge('runs.start'), 'runs_start', 'failed'));
-    await stream('\n\nThere are no pipelines yet. Add one from a folder on the Pipelines page, then ask me again.');
+    await stream('\n\nThere are no suites yet. Add one from a folder on the AI Suites page, then ask me again.');
     finish(s, 0.0031);
     return;
   }
   let run: Pick<RunInfo, 'id' | 'number'>;
   try {
-    run = (await context.request('runs.start', { pipelineId, inputs: { topic } })) as RunInfo;
+    run = (await context.request('runs.start', { suiteId, inputs: { topic } })) as RunInfo;
   } catch (error) {
-    // The Pipelines demo may not have runs yet: show the card anyway, with a made-up run.
+    // The Suites demo may not have runs yet: show the card anyway, with a made-up run.
     if (!(error instanceof RpcError && error.code === 'unknown_method')) {
       agent(tool('r2', bridge('runs.start'), 'runs_start', 'failed'));
       await stream(`\n\nI couldn’t start it: ${error instanceof Error ? error.message : String(error)}`);
@@ -345,23 +345,23 @@ const undoReply: Script = async (s) => {
   const { chat, agent, stream, pause, wait, card, context } = s;
   await pause(350);
   agent({ type: 'started', sessionId: 'c0ffee12', model: 'claude-haiku-4-5' });
-  await stream('I’ll undo run 2. That reverts what it changed in the pipeline’s folder.');
+  await stream('I’ll undo run 2. That reverts what it changed in the suite’s folder.');
   agent(tool('u1', bridge('runs.undo'), 'runs_undo', 'running'));
   await pause(300);
   const requestId = 'confirm-undo';
   card({
     type: 'confirm',
     requestId,
-    title: 'Undo run 2 of Sample pipeline?',
+    title: 'Undo run 2 of Sample suite?',
     detail: 'Reverts the 3 files run 2 changed. Later edits stay, and you can undo the undo from history.',
     state: 'pending',
     at: Date.now(),
   });
   const answer = await wait(requestId);
   const ok = answer.type === 'confirm' && answer.ok;
-  addItem(s, { type: 'confirm', requestId, title: 'Undo run 2 of Sample pipeline?', detail: null, state: ok ? 'confirmed' : 'cancelled', at: Date.now() });
+  addItem(s, { type: 'confirm', requestId, title: 'Undo run 2 of Sample suite?', detail: null, state: ok ? 'confirmed' : 'cancelled', at: Date.now() });
   s.chat.cards.delete(requestId);
-  if (ok && chat.id !== 'app') await context.request('runs.undo', { pipelineId: chat.id }).catch(() => {});
+  if (ok && chat.id !== 'app') await context.request('runs.undo', { suiteId: chat.id }).catch(() => {});
   await pause(400);
   agent(tool('u1', bridge('runs.undo'), 'runs_undo', ok ? 'done' : 'declined'));
   await stream(ok ? '\n\nDone. Run 2 is undone: `out/ideas.md` and `out/draft.md` are back to how they were.' : '\n\nOkay, I left run 2 as it is.');
@@ -405,7 +405,7 @@ const hugeCode = Array.from(
 ).join('\n');
 
 const worstMarkdown = [
-  '# Report on the quarterly board pipeline and every one of its steps, with a heading long enough to wrap twice',
+  '# Report on the quarterly board suite and every one of its steps, with a heading long enough to wrap twice',
   '',
   `I read \`${longPath}\` and found 14 problems. Here is the full list, with the evidence for each one and what I suggest:`,
   '',
@@ -502,7 +502,7 @@ function worstHistory(runId: string): ChatItem[] {
     { type: 'user', id: 'w-u2', text: 'Undo the last run, add my OpenAI key, and run it again', at: at() },
     agent({ type: 'text', delta: 'Undoing first.' }),
     { type: 'confirm', requestId: 'w-c1', title: `Undo run 12 of ${'Quarterly board reporting — FINAL (revised) v12 '.repeat(2)}?`, detail: null, state: 'cancelled', at: at() },
-    { type: 'keyInput', requestId: 'w-k1', name: 'OPENAI_API_KEY_FOR_THE_QUARTERLY_BOARD_REPORTING_PIPELINE', label: null, state: 'saved', at: at() },
+    { type: 'keyInput', requestId: 'w-k1', name: 'OPENAI_API_KEY_FOR_THE_QUARTERLY_BOARD_REPORTING_SUITE', label: null, state: 'saved', at: at() },
     { type: 'run', runId, at: at() },
     { type: 'notice', level: 'info', text: 'The chat’s agent was closed after 10 idle minutes. Your next message resumes it.' },
     agent({ type: 'turnEnd', status: 'completed', error: null }),

@@ -30,7 +30,7 @@ import { aboutFor, ComposerPrefill, forgetAbout } from './composer-prefill';
 import { MarkdownText } from './markdown';
 
 /**
- * One chat: a pipeline's, or the app chat. Its transcript comes from the orchestrator (`chat.open`, then
+ * One chat: a suite's, or the app chat. Its transcript comes from the orchestrator (`chat.open`, then
  * `chat.event` and `chat.busy`); assistant-ui's external-store runtime renders it and drives the composer.
  */
 export function ChatThread({ chatId }: { chatId: ChatId }) {
@@ -223,7 +223,7 @@ function Chat({ chatId }: { chatId: ChatId }) {
         busy={busy}
         stopping={stopping}
         resetting={resetting}
-        pipeline={chat.info.pipelineId !== null}
+        suite={chat.info.suiteId !== null}
         reason={reason}
         sendError={sendError}
         onSend={send}
@@ -240,7 +240,7 @@ type RuntimeProps = {
   busy: boolean;
   stopping: boolean;
   resetting: boolean;
-  pipeline: boolean;
+  suite: boolean;
   reason: ReactNode | null;
   sendError: string | null;
   onSend: (text: string) => Promise<void>;
@@ -250,7 +250,7 @@ type RuntimeProps = {
 };
 
 /** The assistant-ui runtime over our transcript. Remounted on "New chat", so it starts from a clean thread. */
-function ChatRuntime({ log, busy, stopping, resetting, pipeline, reason, sendError, onSend, onSendError, onStop, onReset }: RuntimeProps) {
+function ChatRuntime({ log, busy, stopping, resetting, suite, reason, sendError, onSend, onSendError, onStop, onReset }: RuntimeProps) {
   // When the agent isn't working, its last turn can't still be running.
   const messages = useMemo(() => withBusy(log, busy), [log, busy]);
   const onNew = useCallback(
@@ -304,7 +304,7 @@ function ChatRuntime({ log, busy, stopping, resetting, pipeline, reason, sendErr
         thread={
           <>
             <AuiIf condition={(state) => state.thread.isEmpty}>
-              <ChatEmpty pipeline={pipeline} disabled={reason !== null} />
+              <ChatEmpty suite={suite} disabled={reason !== null} />
             </AuiIf>
             <ThreadPrimitive.Messages>
               {({ message }) => (message.role === 'user' ? <UserMessage /> : <AgentMessage />)}
@@ -331,7 +331,7 @@ function ChatRuntime({ log, busy, stopping, resetting, pipeline, reason, sendErr
               hasContent={log.length > 0}
               resetting={resetting}
               onReset={() => void onReset()}
-              placeholder={pipeline ? 'Ask about this pipeline, or tell it what to do' : 'Ask the app to do something'}
+              placeholder={suite ? 'Ask about this suite, or tell it what to do' : 'Ask the app to do something'}
             />
           </>
         }

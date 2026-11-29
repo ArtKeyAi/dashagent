@@ -121,7 +121,7 @@ export function ConnectConfirm({
       </div>
       <ol aria-label="What happens" className="mt-3 border-t border-border">
         {plan.shared.length > 0 && (
-          <Step title="Link from Dashagent" note="Nothing is copied: a new value on the Environment page reaches this pipeline too.">
+          <Step title="Link from Dashagent" note="Nothing is copied: a new value on the Environment page reaches this suite too.">
             {plan.shared.map((item) => (
               <Name key={item.id} title={item.title} detail={item.kind === 'key' ? item.name : null} />
             ))}

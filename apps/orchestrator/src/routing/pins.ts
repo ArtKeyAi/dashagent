@@ -2,12 +2,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ModelPick, ModelTarget } from '@dashagent/types';
 import { z } from 'zod';
-import { PipelineEntry } from '../pipelines/store';
+import { SuiteEntry } from '../suites/store';
 import { writeJsonAtomic } from '../runs/files';
 
 /**
  * Where the user's picks live (M6b "Overrides"), all in app data so an update from source never clobbers them: a step's
- * or subagent's in `<data>/pipelines/<id>/routing.json`, the pipeline's in its settings (`pipelines.json`), the global
+ * or subagent's in `<data>/suites/<id>/routing.json`, the suite's in its settings (`suites.json`), the global
  * ones in `settings.json`.
  */
 
@@ -15,14 +15,14 @@ const RoutingFile = z.object({ pins: z.array(z.object({ target: ModelTarget, pic
 type RoutingFile = z.infer<typeof RoutingFile>;
 export type Pin = RoutingFile['pins'][number];
 
-export const routingFile = (dataDir: string, pipelineId: string) => join(dataDir, 'pipelines', pipelineId, 'routing.json');
+export const routingFile = (dataDir: string, suiteId: string) => join(dataDir, 'suites', suiteId, 'routing.json');
 
 const sameTarget = (a: ModelTarget, b: ModelTarget) =>
   a.kind === 'step' && b.kind === 'step' ? a.workflow === b.workflow && a.step === b.step : a.kind === 'agent' && b.kind === 'agent' && a.agent === b.agent;
 
-/** The pipeline's step and subagent pins. A missing or damaged file has none. */
-export function readPins(dataDir: string, pipelineId: string): Pin[] {
-  const file = routingFile(dataDir, pipelineId);
+/** The suite's step and subagent pins. A missing or damaged file has none. */
+export function readPins(dataDir: string, suiteId: string): Pin[] {
+  const file = routingFile(dataDir, suiteId);
   if (!dataDir || !existsSync(file)) return [];
   try {
     return RoutingFile.parse(JSON.parse(readFileSync(file, 'utf8'))).pins;
@@ -37,20 +37,20 @@ export function pinOf(pins: Pin[], target: ModelTarget): ModelPick | null {
 }
 
 /** Sets (or, with null, clears) one target's pin. */
-export function savePin(dataDir: string, pipelineId: string, target: ModelTarget, pick: ModelPick | null): void {
-  const pins = readPins(dataDir, pipelineId).filter((pin) => !sameTarget(pin.target, target));
-  writeJsonAtomic(routingFile(dataDir, pipelineId), { pins: pick ? [...pins, { target, pick }] : pins } satisfies RoutingFile);
+export function savePin(dataDir: string, suiteId: string, target: ModelTarget, pick: ModelPick | null): void {
+  const pins = readPins(dataDir, suiteId).filter((pin) => !sameTarget(pin.target, target));
+  writeJsonAtomic(routingFile(dataDir, suiteId), { pins: pick ? [...pins, { target, pick }] : pins } satisfies RoutingFile);
 }
 
 /**
- * A pipeline as the pipelines service last saved it (its folder and settings). Read from `pipelines.json` each time:
+ * A suite as the suites service last saved it (its folder and settings). Read from `suites.json` each time:
  * routing has no handle on that service, and the file is written whole on every change.
  */
-export function pipelineEntry(dataDir: string, pipelineId: string): PipelineEntry | null {
-  const file = join(dataDir, 'pipelines.json');
+export function suiteEntry(dataDir: string, suiteId: string): SuiteEntry | null {
+  const file = join(dataDir, 'suites.json');
   if (!dataDir || !existsSync(file)) return null;
   try {
-    return z.object({ pipelines: z.array(PipelineEntry) }).parse(JSON.parse(readFileSync(file, 'utf8'))).pipelines.find((item) => item.id === pipelineId) ?? null;
+    return z.object({ suites: z.array(SuiteEntry) }).parse(JSON.parse(readFileSync(file, 'utf8'))).suites.find((item) => item.id === suiteId) ?? null;
   } catch {
     return null;
   }

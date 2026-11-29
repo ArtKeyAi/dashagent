@@ -1,12 +1,12 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkCall, type CallFacts, type CheckedCall } from '@dashagent/dashboard/check';
-import { loadPipeline } from '@dashagent/pipeline';
-import { dashboardSdk, RpcError, type CollectionInfo, type DashboardPipeline, type PipelineDetail } from '@dashagent/types';
+import { loadSuite } from '@dashagent/suite';
+import { dashboardSdk, RpcError, type CollectionInfo, type DashboardSuite, type SuiteDetail } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
-import { effectiveFor, pinSafety, safetyFile } from '../pipelines/safety';
+import { effectiveFor, pinSafety, safetyFile } from '../suites/safety';
 import { outcomesSpec } from '../records';
-import { readSetup } from '../pipelines/setup';
+import { readSetup } from '../suites/setup';
 import type { DecideGate } from '../runs';
 import { declaredKeyValues } from '../runs/keys';
 import { listScripts } from '../runs/script';
@@ -15,7 +15,7 @@ import { netFetch } from './net';
 import { scrub, type Secrets } from './secrets';
 
 /**
- * `dashboards.call` (M5 "The message path"): a frame's SDK call, checked with `checkCall` against its pipeline, run on
+ * `dashboards.call` (M5 "The message path"): a frame's SDK call, checked with `checkCall` against its suite, run on
  * the existing services or the dashboard's own (files, network), and shaped by the SDK's result schema, so nothing
  * the dashboard shouldn't see (folder paths, key values, setup values) gets out. Every service call it makes carries
  * the dashboard as its origin (M5b): runs record `startedBy: dashboard`, records are written by the dashboard, and
@@ -28,16 +28,16 @@ export const FROM_DASHBOARD = '[From the dashboard]';
 const CHAT_ITEMS = 200;
 const DASHBOARD: CallOrigin = { by: 'dashboard' };
 
-/** This pipeline's run ids: the folders under `<data>/runs/<pipelineId>/`. */
-export function runIdsOf(dataDir: string, pipelineId: string): string[] {
+/** This suite's run ids: the folders under `<data>/runs/<suiteId>/`. */
+export function runIdsOf(dataDir: string, suiteId: string): string[] {
   try {
-    return readdirSync(join(dataDir, 'runs', pipelineId), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    return readdirSync(join(dataDir, 'runs', suiteId), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
   } catch {
     return [];
   }
 }
 
-export function dashboardPipeline(detail: PipelineDetail, scripts: string[], collections: CollectionInfo[]): DashboardPipeline {
+export function dashboardSuite(detail: SuiteDetail, scripts: string[], collections: CollectionInfo[]): DashboardSuite {
   return {
     id: detail.id,
     name: detail.name,
@@ -62,18 +62,18 @@ export interface CallDeps {
   /** The runs' own gate decision, which records that a dashboard decided (and refuses the always-ask kinds). */
   decide: DecideGate;
   /** The key values to scrub from what goes back to the frame. */
-  secrets(pipelineId: string): Promise<Secrets>;
+  secrets(suiteId: string): Promise<Secrets>;
   /** A file the dashboard wrote or deleted (its path in the folder): its frame lists files again. */
-  filesChanged(pipelineId: string, path: string): void;
+  filesChanged(suiteId: string, path: string): void;
 }
 
-type Request = { pipelineId: string; method: string; params: unknown };
+type Request = { suiteId: string; method: string; params: unknown };
 
 /**
  * What the call is checked against. The safety facts (reserved keys, confirmed key domains) are read for `net.fetch`
  * only, and a run's pending gates for `runs.decide` and `approvals.show` only: the other calls don't need them.
  */
-async function callFacts(context: ServiceContext, detail: PipelineDetail, scripts: string[], request: Request): Promise<CallFacts> {
+async function callFacts(context: ServiceContext, detail: SuiteDetail, scripts: string[], request: Request): Promise<CallFacts> {
   const runIds = runIdsOf(context.dataDir, detail.id);
   const facts: CallFacts = {
     inputs: detail.inputs,
@@ -96,17 +96,17 @@ async function callFacts(context: ServiceContext, detail: PipelineDetail, script
     schedules: [],
   };
   if (request.method === 'net.fetch') {
-    // A pipeline that doesn't load declares no keys (NO_DECLARES), so every key header is refused already.
-    const loaded = await loadPipeline(detail.folder);
+    // A suite that doesn't load declares no keys (NO_DECLARES), so every key header is refused already.
+    const loaded = await loadSuite(detail.folder);
     if (loaded.ok) {
-      const safety = await effectiveFor(context.dataDir, detail.id, loaded.pipeline);
+      const safety = await effectiveFor(context.dataDir, detail.id, loaded.suite);
       facts.reservedKeys = Object.fromEntries(safety.reservedKeys);
       facts.keyDomains = [...safety.keyDomains];
     }
   }
   if (request.method === 'schedules.pause' || request.method === 'schedules.remove') {
-    // A schedule id names no pipeline: checkCall keeps the dashboard to its own pipeline's schedules.
-    facts.schedules = (await context.call('schedules.list', { pipelineId: detail.id }, DASHBOARD)).map(({ id, createdBy }) => ({ id, createdBy }));
+    // A schedule id names no suite: checkCall keeps the dashboard to its own suite's schedules.
+    facts.schedules = (await context.call('schedules.list', { suiteId: detail.id }, DASHBOARD)).map(({ id, createdBy }) => ({ id, createdBy }));
   }
   const runId = (request.params as { runId?: unknown } | null)?.runId;
   if ((request.method === 'runs.decide' || request.method === 'approvals.show') && typeof runId === 'string' && runIds.includes(runId)) {
@@ -117,26 +117,26 @@ async function callFacts(context: ServiceContext, detail: PipelineDetail, script
 }
 
 /**
- * Pins the safety settings of a pipeline that has none yet (one from before M5b), before the dashboard can change
+ * Pins the safety settings of a suite that has none yet (one from before M5b), before the dashboard can change
  * anything: otherwise a dashboard could add its own host to `domains:` and have it pinned on the first `net.fetch`.
  */
-async function ensurePinned(dataDir: string, detail: PipelineDetail): Promise<void> {
+async function ensurePinned(dataDir: string, detail: SuiteDetail): Promise<void> {
   if (existsSync(safetyFile(dataDir, detail.id))) return;
-  const loaded = await loadPipeline(detail.folder);
-  if (loaded.ok) await pinSafety(dataDir, detail.id, loaded.pipeline);
+  const loaded = await loadSuite(detail.folder);
+  if (loaded.ok) await pinSafety(dataDir, detail.id, loaded.suite);
 }
 
 export async function dashboardCall(deps: CallDeps, request: Request): Promise<unknown> {
   const { context } = deps;
-  const { pipelineId } = request;
-  const detail = await context.call('pipelines.get', { pipelineId }, DASHBOARD);
+  const { suiteId } = request;
+  const detail = await context.call('suites.get', { suiteId }, DASHBOARD);
   await ensurePinned(context.dataDir, detail);
   const scripts = listScripts(detail.folder);
   const facts = await callFacts(context, detail, scripts, request);
   const checked = checkCall(facts, { method: request.method, params: request.params });
   if (!checked.ok) throw new Error(checked.reason);
   // Everything that goes back to the frame, results and errors alike, is scrubbed of key values.
-  const secrets = await deps.secrets(pipelineId);
+  const secrets = await deps.secrets(suiteId);
   try {
     return scrub(dashboardSdk[checked.method].result.parse(await run(deps, detail, scripts, facts, checked)), secrets);
   } catch (error) {
@@ -146,25 +146,25 @@ export async function dashboardCall(deps: CallDeps, request: Request): Promise<u
   }
 }
 
-async function run(deps: CallDeps, detail: PipelineDetail, scripts: string[], facts: CallFacts, checked: Extract<CheckedCall, { ok: true }>): Promise<unknown> {
+async function run(deps: CallDeps, detail: SuiteDetail, scripts: string[], facts: CallFacts, checked: Extract<CheckedCall, { ok: true }>): Promise<unknown> {
   const { context } = deps;
-  const pipelineId = detail.id;
+  const suiteId = detail.id;
   const { folder } = detail;
   switch (checked.method) {
-    case 'pipeline.get': {
-      const collections = facts.collections.length > 0 ? await context.call('records.collections', { pipelineId }, DASHBOARD) : [];
-      return dashboardPipeline(detail, scripts, collections);
+    case 'suite.get': {
+      const collections = facts.collections.length > 0 ? await context.call('records.collections', { suiteId }, DASHBOARD) : [];
+      return dashboardSuite(detail, scripts, collections);
     }
     case 'runs.list':
-      return (await context.call('runs.list', { pipelineId }, DASHBOARD)).slice(0, checked.params.limit ?? 50);
+      return (await context.call('runs.list', { suiteId }, DASHBOARD)).slice(0, checked.params.limit ?? 50);
     case 'runs.get':
       return context.call('runs.get', checked.params, DASHBOARD);
     case 'runs.start':
-      return context.call('runs.start', { ...checked.params, pipelineId }, DASHBOARD);
+      return context.call('runs.start', { ...checked.params, suiteId }, DASHBOARD);
     case 'runs.task':
-      return context.call('runs.task', { ...checked.params, pipelineId }, DASHBOARD);
+      return context.call('runs.task', { ...checked.params, suiteId }, DASHBOARD);
     case 'runs.script':
-      return context.call('runs.script', { ...checked.params, pipelineId }, DASHBOARD);
+      return context.call('runs.script', { ...checked.params, suiteId }, DASHBOARD);
     case 'runs.stop':
       return context.call('runs.stop', checked.params, DASHBOARD);
     case 'runs.resume':
@@ -180,45 +180,45 @@ async function run(deps: CallDeps, detail: PipelineDetail, scripts: string[], fa
     case 'runs.feedback':
       return context.call('runs.feedback', checked.params, DASHBOARD);
     case 'runs.undo':
-      return context.call('runs.undo', { pipelineId }, DASHBOARD);
+      return context.call('runs.undo', { suiteId }, DASHBOARD);
     case 'runs.estimate':
-      return context.call('runs.estimate', { pipelineId }, DASHBOARD);
+      return context.call('runs.estimate', { suiteId }, DASHBOARD);
     case 'files.list':
       return forDashboard(checked.params.glob ?? '.', () => listFiles(folder, checked.params.glob));
     case 'files.read':
       return forDashboard(checked.params.path, () => readText(folder, checked.params.path, checked.params.maxBytes));
     case 'files.write': {
       const file = await forDashboard(checked.params.path, () => writeText(folder, checked.params.path, checked.params.text));
-      deps.filesChanged(pipelineId, file.path);
+      deps.filesChanged(suiteId, file.path);
       return file;
     }
     case 'files.delete':
       await forDashboard(checked.params.path, () => deleteFile(folder, checked.params.path));
-      deps.filesChanged(pipelineId, checked.params.path);
+      deps.filesChanged(suiteId, checked.params.path);
       return {};
     case 'net.fetch': {
       // Only the named keys that aren't reserved are read at all (checkCall refused the reserved ones already).
       const named = new Set((checked.params.keyHeaders ?? []).map((header) => header.key));
       const declared = detail.declares.keys.filter((key) => named.has(key.name) && !Object.hasOwn(facts.reservedKeys, key.name));
-      const { values } = await declaredKeyValues({ keys: declared }, readSetup(context.dataDir, pipelineId), context.keychain);
+      const { values } = await declaredKeyValues({ keys: declared }, readSetup(context.dataDir, suiteId), context.keychain);
       return netFetch(checked.params, values, facts.domains, facts.keyDomains);
     }
     case 'files.open':
     case 'files.reveal':
       throw new Error(`${checked.method} is handled by the app: it resolves the path with dashboards.filePath and opens it itself.`);
     case 'parameters.get':
-      return context.call('pipelines.parameters', { pipelineId }, DASHBOARD);
+      return context.call('suites.parameters', { suiteId }, DASHBOARD);
     case 'parameters.save':
-      return context.call('pipelines.setParameters', { pipelineId, values: checked.params.values }, DASHBOARD);
+      return context.call('suites.setParameters', { suiteId, values: checked.params.values }, DASHBOARD);
     case 'changes.list':
-      return context.call('pipelines.changes', { pipelineId }, DASHBOARD);
+      return context.call('suites.changes', { suiteId }, DASHBOARD);
     case 'changes.undo':
-      return context.call('pipelines.undoChange', { pipelineId, changeId: checked.params.changeId }, DASHBOARD);
+      return context.call('suites.undoChange', { suiteId, changeId: checked.params.changeId }, DASHBOARD);
     // Schedules (M6 decision 2): a dashboard proposes (off, never pre-approved), pauses, and removes only its own.
     case 'schedules.list':
-      return context.call('schedules.list', { pipelineId }, DASHBOARD);
+      return context.call('schedules.list', { suiteId }, DASHBOARD);
     case 'schedules.propose':
-      return context.call('schedules.create', { ...checked.params, pipelineId, on: false }, DASHBOARD);
+      return context.call('schedules.create', { ...checked.params, suiteId, on: false }, DASHBOARD);
     case 'schedules.pause':
       return context.call('schedules.setOn', { scheduleId: checked.params.scheduleId, on: false }, DASHBOARD);
     case 'schedules.remove':
@@ -231,26 +231,26 @@ async function run(deps: CallDeps, detail: PipelineDetail, scripts: string[], fa
     case 'outcomes.set':
       return context.call('runs.outcome', checked.params, DASHBOARD);
     case 'rules.list':
-      return { rules: (await context.call('rules.list', { pipelineId }, DASHBOARD)).rules };
+      return { rules: (await context.call('rules.list', { suiteId }, DASHBOARD)).rules };
     case 'chat.get': {
-      const chat = await context.call('chat.open', { chatId: pipelineId }, DASHBOARD);
+      const chat = await context.call('chat.open', { chatId: suiteId }, DASHBOARD);
       return { busy: chat.busy, items: chat.items.slice(-CHAT_ITEMS) };
     }
     case 'chat.send':
       // The chat knows the turn came from a dashboard, so it can't decide an always-ask gate in it (D11).
-      await context.call('chat.send', { chatId: pipelineId, text: `${FROM_DASHBOARD} ${checked.params.text}`.slice(0, 20_000) }, DASHBOARD);
+      await context.call('chat.send', { chatId: suiteId, text: `${FROM_DASHBOARD} ${checked.params.text}`.slice(0, 20_000) }, DASHBOARD);
       return {};
     case 'records.collections':
-      return context.call('records.collections', { pipelineId }, DASHBOARD);
+      return context.call('records.collections', { suiteId }, DASHBOARD);
     case 'records.list':
-      return context.call('records.list', { ...checked.params, pipelineId }, DASHBOARD);
+      return context.call('records.list', { ...checked.params, suiteId }, DASHBOARD);
     case 'records.get':
-      return context.call('records.get', { ...checked.params, pipelineId }, DASHBOARD);
+      return context.call('records.get', { ...checked.params, suiteId }, DASHBOARD);
     case 'records.upsert':
-      return context.call('records.upsert', { ...checked.params, pipelineId }, DASHBOARD);
+      return context.call('records.upsert', { ...checked.params, suiteId }, DASHBOARD);
     case 'records.delete':
-      return context.call('records.delete', { ...checked.params, pipelineId }, DASHBOARD);
+      return context.call('records.delete', { ...checked.params, suiteId }, DASHBOARD);
     case 'records.history':
-      return context.call('records.history', { ...checked.params, pipelineId }, DASHBOARD);
+      return context.call('records.history', { ...checked.params, suiteId }, DASHBOARD);
   }
 }

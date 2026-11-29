@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { RouteInfo } from './agents';
-import { PipelineId, RunId, ShortId } from './pipelines';
+import { SuiteId, RunId, ShortId } from './suites';
 import type { Contract } from './rpc';
 
 /**
@@ -26,7 +26,7 @@ export type RuleChange = z.infer<typeof RuleChange>;
 
 export const LearningJob = z.object({
   id: ShortId,
-  pipelineId: PipelineId,
+  suiteId: SuiteId,
   kind: LearningJobKind,
   status: z.enum(['queued', 'working', 'done', 'failed']),
   source: LearningSource,
@@ -37,7 +37,7 @@ export const LearningJob = z.object({
   change: RuleChange.nullable(),
   /** One line on what changed, for the notice ("New rule: …"). */
   summary: z.string().nullable(),
-  /** The change it made (undo it with `pipelines.undoChange`). */
+  /** The change it made (undo it with `suites.undoChange`). */
   changeId: ShortId.nullable(),
   error: z.string().nullable(),
   queuedAt: z.number(),
@@ -48,7 +48,7 @@ export const LearningJob = z.object({
 export type LearningJob = z.infer<typeof LearningJob>;
 
 export const RulesInfo = z.object({
-  pipelineId: PipelineId,
+  suiteId: SuiteId,
   /** One line each, in the file's order. */
   rules: z.array(z.string()),
   /** Hand-written lines that aren't rules (kept and passed to agents as they are). */
@@ -61,13 +61,13 @@ export const RulesInfo = z.object({
 });
 export type RulesInfo = z.infer<typeof RulesInfo>;
 
-const pipeline = z.object({ pipelineId: PipelineId });
+const suite = z.object({ suiteId: SuiteId });
 
 export const learningApi = {
-  'rules.list': { params: pipeline, result: RulesInfo },
+  'rules.list': { params: suite, result: RulesInfo },
   /** Turns your words into a rule (checked for duplicates and contradictions): the chat's "from now on…". */
-  'rules.learn': { params: pipeline.extend({ text: z.string().min(1).max(4000) }), result: LearningJob },
+  'rules.learn': { params: suite.extend({ text: z.string().min(1).max(4000) }), result: LearningJob },
   /** Consolidates the rules now, on the strong tier ("Tidy rules"). */
-  'rules.tidy': { params: pipeline, result: LearningJob },
+  'rules.tidy': { params: suite, result: LearningJob },
 } satisfies Contract;
 export type LearningApi = typeof learningApi;

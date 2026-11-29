@@ -44,11 +44,11 @@ export interface SessionOptions {
   model: string | null;
   /** The agent's own session id from an earlier `started` event. */
   resumeId?: string;
-  /** Extra environment variables, such as the keys a pipeline declares. */
+  /** Extra environment variables, such as the keys a suite declares. */
   env?: Record<string, string>;
   mcpServers?: McpLaunch[];
   /**
-   * A pipeline's hooks in Claude's `hooks/hooks.json` format (event → matcher groups → command hooks), with
+   * A suite's hooks in Claude's `hooks/hooks.json` format (event → matcher groups → command hooks), with
    * `${CLAUDE_PLUGIN_ROOT}` already replaced. Claude Code and Codex run them; the other agents ignore them.
    * Never set for import sessions.
    */

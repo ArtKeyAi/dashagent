@@ -24,7 +24,7 @@ function copyKeyringBinding(): Plugin {
 }
 
 /**
- * esbuild compiles pipeline dashboards (M5). Its JS API is bundled; its binary can't be, so this platform's binary is
+ * esbuild compiles suite dashboards (M5). Its JS API is bundled; its binary can't be, so this platform's binary is
  * copied next to the bundle. Main points `ESBUILD_BINARY_PATH` at it when it forks the orchestrator. The JS API and
  * the binary must come from the same esbuild version (it checks).
  */

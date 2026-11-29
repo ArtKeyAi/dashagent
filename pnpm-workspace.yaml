@@ -12,7 +12,7 @@ minimumReleaseAgeExclude:
 allowBuilds:
   # Only used by electron-builder's Squirrel target, which we don't build.
   electron-winstaller: false
-  # Downloads the Git that dugite runs (pipeline checkpoints).
+  # Downloads the Git that dugite runs (suite checkpoints).
   dugite: true
   # Its binary comes from the @esbuild/<platform> optional package; the install script only re-checks it.
   esbuild: false

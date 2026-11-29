@@ -14,7 +14,7 @@ export {
   useNow,
   useOutcomes,
   useParameters,
-  usePipeline,
+  useSuite,
   useRecordHistory,
   useRules,
   useRun,
@@ -25,7 +25,7 @@ export {
   type Draft,
   type LiveRun,
   type Outcomes,
-  type PipelineInfo,
+  type SuiteInfo,
   type Resource,
 } from './hooks';
 export { approvalsOf, COORDINATOR, isActive, sortRuns, stepTitle, type Approval, type ChatState } from './live';

@@ -11,22 +11,22 @@ import {
   withheldFor,
   type EffectiveSafety,
   type Holder,
-  type Pipeline,
-  type PipelineStep,
+  type Suite,
+  type SuiteStep,
   type RunRecord,
   type StepResult,
-} from '@dashagent/pipeline';
+} from '@dashagent/suite';
 import type { AgentEvent, RouteInfo } from '@dashagent/types';
 import { allowBridgeTools, isBridgeTool, type BridgeTool } from '../bridge';
 import { scrub } from '../dashboards/secrets';
 import type { Work } from '../routing';
 import { stepWork } from '../routing/work';
 import { promptContextFor } from '../user-context';
-import { pipelineLaunch } from '../pipelines/launch';
-import { skippedNames } from '../pipelines/requirements';
-import { effectiveFor } from '../pipelines/safety';
-import { readSetup, type SetupFile } from '../pipelines/setup';
-import type { PipelineEntry } from '../pipelines/store';
+import { suiteLaunch } from '../suites/launch';
+import { skippedNames } from '../suites/requirements';
+import { effectiveFor } from '../suites/safety';
+import { readSetup, type SetupFile } from '../suites/setup';
+import type { SuiteEntry } from '../suites/store';
 import type { StepOutcome } from './coordinator';
 import { removeResult, saveResult } from './files';
 import { approvesAll, cleared, noteAction, noteAllowed, passGate, type GatePass } from './gates';
@@ -70,7 +70,7 @@ export function ownerRefusal(effective: EffectiveSafety, agent: string): string 
 }
 
 /** A step that was refused before it ran: a failed result, so the run (or the coordinator) hears why. */
-function refusedStep(kit: RunKit, record: RunRecord, step: PipelineStep, error: string): StepOutcome {
+function refusedStep(kit: RunKit, record: RunRecord, step: SuiteStep, error: string): StepOutcome {
   const at = kit.now();
   const result: StepResult = {
     version: 1,
@@ -87,7 +87,7 @@ function refusedStep(kit: RunKit, record: RunRecord, step: PipelineStep, error: 
     startedAt: at,
     endedAt: at,
   };
-  saveResult(kit.dataDir, record.pipelineId, record.id, result);
+  saveResult(kit.dataDir, record.suiteId, record.id, result);
   kit.history.resultsOf(record).set(step.id, result);
   kit.emitRun(record);
   return { result };
@@ -103,12 +103,12 @@ export function turnError(turn: Turn): string | null {
 }
 
 /**
- * The app's tools in a step's or subagent's session (M5b): `run_script` and, when the pipeline has collections, the
+ * The app's tools in a step's or subagent's session (M5b): `run_script` and, when the suite has collections, the
  * `records_*` tools, which write to this run's log as this step.
  */
 export function sessionTools(kit: RunKit, context: ScriptContext, stepId: string): BridgeTool[] {
-  const { record, pipeline } = context;
-  const records = pipeline.collections.length > 0 ? kit.records.tools(record.pipelineId, { kind: 'step', runId: record.id, stepId }, { id: record.id, number: record.number }) : [];
+  const { record, suite } = context;
+  const records = suite.collections.length > 0 ? kit.records.tools(record.suiteId, { kind: 'step', runId: record.id, stepId }, { id: record.id, number: record.number }) : [];
   return [runScriptTool(kit, context, stepId), ...records, scheduleProposeTool(kit, record)];
 }
 
@@ -117,29 +117,29 @@ export async function runStep(
   options: {
     record: RunRecord;
     state: Live;
-    pipeline: Pipeline;
-    item: PipelineEntry;
-    step: PipelineStep;
+    suite: Suite;
+    item: SuiteEntry;
+    step: SuiteStep;
     position: { index: number; total: number } | null;
     extra?: string | null;
     /** A subagent's turn in a task or free workflow (M5b): its gate already passed, and its own prompt. */
     turn?: { pass: GatePass; prompt: string };
   },
 ): Promise<StepOutcome> {
-  const { record, state, pipeline, item, step, position, extra, turn: subagent } = options;
+  const { record, state, suite, item, step, position, extra, turn: subagent } = options;
   const { dataDir, history, now } = kit;
   const { registry } = kit.context;
   const { signal } = state.abort;
   if (signal.aborted) return 'stopped';
-  if (step.script) return runScriptStep(kit, { record, state, pipeline, item }, step);
+  if (step.script) return runScriptStep(kit, { record, state, suite, item }, step);
 
   // The gate follows the agent wherever it runs (D8), from the pinned settings; its id stays the step's (M3).
   let pass: GatePass;
   if (subagent) {
     pass = subagent.pass;
   } else {
-    const target = targetKey(pipeline, { kind: 'agent', name: step.agent });
-    const effective = await effectiveFor(dataDir, record.pipelineId, pipeline);
+    const target = targetKey(suite, { kind: 'agent', name: step.agent });
+    const effective = await effectiveFor(dataDir, record.suiteId, suite);
     // The prompt uses this same loaded file, so what would run is exactly what changed since the review.
     const refusal = ownerRefusal(effective, step.agent);
     if (refusal) return refusedStep(kit, record, step, refusal);
@@ -153,7 +153,7 @@ export async function runStep(
   if (step.locks.length > 0) {
     state.active.set(step.id, { startedAt: null, waitingFor: null });
     try {
-      release = await kit.locks.acquire(step.locks, pipeline.name, signal, (text) => {
+      release = await kit.locks.acquire(step.locks, suite.name, signal, (text) => {
         const active = state.active.get(step.id);
         if (active) active.waitingFor = text;
         kit.emitRun(record);
@@ -167,15 +167,15 @@ export async function runStep(
 
   try {
     if (signal.aborted) return 'stopped';
-    const agentFile = pipeline.agents.find((agent) => agent.name === step.agent);
+    const agentFile = suite.agents.find((agent) => agent.name === step.agent);
     if (!agentFile) throw new Error(`There is no agents/${step.agent}.md.`);
     // M6b: each step picks its agent and model at its own fresh session (checked before it clears its last result).
-    const work = runWork(record, item, pipeline, step, !!subagent);
+    const work = runWork(record, item, suite, step, !!subagent);
     const route = await kit.context.routing.pick(work);
     await detectionOf(registry, route.agentId);
 
     // A rerun starts clean: a killed step leaves no result, so "first missing" stays exact.
-    removeResult(dataDir, record.pipelineId, record.id, step.id);
+    removeResult(dataDir, record.suiteId, record.id, step.id);
     history.resultsOf(record).delete(step.id);
     const startedAt = now();
     state.active.set(step.id, { startedAt, waitingFor: null });
@@ -183,10 +183,10 @@ export async function runStep(
 
     const done = history.resultsOf(record);
     const at = record.plan.findIndex((planned) => planned.id === step.id);
-    const setup = readSetup(dataDir, record.pipelineId);
-    const context = { record, state, pipeline, item };
-    // Old pipelines' steps keep exactly the session they had: the app's tools come with M5b's collections and scripts.
-    const tools = subagent || pipeline.collections.length > 0 || pipeline.scripts.length > 0 ? sessionTools(kit, context, step.id) : undefined;
+    const setup = readSetup(dataDir, record.suiteId);
+    const context = { record, state, suite, item };
+    // Old suites' steps keep exactly the session they had: the app's tools come with M5b's collections and scripts.
+    const tools = subagent || suite.collections.length > 0 || suite.scripts.length > 0 ? sessionTools(kit, context, step.id) : undefined;
     const turn = await runSession(kit, {
       record,
       state,
@@ -194,7 +194,7 @@ export async function runStep(
       work,
       route,
       item,
-      pipeline,
+      suite,
       setup,
       holder: { kind: 'agent', name: step.agent },
       cleared: cleared(record, pass),
@@ -204,26 +204,26 @@ export async function runStep(
       prompt:
         subagent?.prompt ??
         stepPrompt({
-          pipeline,
+          suite,
           runner: record.runner,
           step,
           agent: agentFile,
           position,
           inputs: record.inputs,
-          fields: pipeline.workflows.find((workflow) => workflow.id === record.workflow)?.inputs ?? pipeline.inputs,
+          fields: suite.workflows.find((workflow) => workflow.id === record.workflow)?.inputs ?? suite.inputs,
           extra,
           setup: setup.values,
-          skipped: skippedNames(pipeline.declares, setup),
+          skipped: skippedNames(suite.declares, setup),
           appFiles: readAppFiles(item.folder),
           context: promptContextFor(kit.dataDir, item.folder),
-          row: record.record ? { ...record.record, fields: await kit.records.rowOf(record.pipelineId, record.record) } : null,
-          otherRuns: otherRunsOf(kit, record, pipeline),
+          row: record.record ? { ...record.record, fields: await kit.records.rowOf(record.suiteId, record.record) } : null,
+          otherRuns: otherRunsOf(kit, record, suite),
           earlier: record.plan.slice(0, at === -1 ? record.plan.length : at).flatMap((planned) => {
             const result = done.get(planned.id);
             return result ? [{ id: planned.id, ok: result.ok, summary: result.summary, outputs: result.outputs }] : [];
           }),
         }),
-      label: `${pipeline.name} · ${step.id}`,
+      label: `${suite.name} · ${step.id}`,
       kind: 'step',
     });
     if (signal.aborted) return 'stopped';
@@ -245,14 +245,14 @@ export async function runStep(
       agentId,
       // The routed model, so estimates match it; what the agent reported when none is set.
       model: model ?? turn.reportedModel,
-      stepVersion: stepVersion({ pipeline, step, agent: agentFile, agentId, model }),
+      stepVersion: stepVersion({ suite, step, agent: agentFile, agentId, model }),
       startedAt,
       endedAt,
       route: turn.route,
     };
-    saveResult(dataDir, record.pipelineId, record.id, result);
+    saveResult(dataDir, record.suiteId, record.id, result);
     history.resultsOf(record).set(step.id, result);
-    if (result.ok) history.addSample(record.pipelineId, result);
+    if (result.ok) history.addSample(record.suiteId, result);
     return { result, text: turn.text };
   } finally {
     release();
@@ -262,8 +262,8 @@ export async function runStep(
 }
 
 /** What a step (or a subagent's turn) of this run asks of routing. Estimates and `models.preview` ask the same. */
-export function runWork(record: RunRecord, item: PipelineEntry, pipeline: Pipeline, step: PipelineStep, subagent = false): Work {
-  return stepWork({ pipeline, pipelineId: record.pipelineId, agentId: item.settings.agentId, mode: record.mode, step, workflow: record.workflow ?? null, subagent });
+export function runWork(record: RunRecord, item: SuiteEntry, suite: Suite, step: SuiteStep, subagent = false): Work {
+  return stepWork({ suite, suiteId: record.suiteId, agentId: item.settings.agentId, mode: record.mode, step, workflow: record.workflow ?? null, subagent });
 }
 
 interface SessionOptions {
@@ -273,8 +273,8 @@ interface SessionOptions {
   /** What routing was asked, and its answer: the session runs on the route `routing.session` hands it. */
   work: Work;
   route: RouteInfo;
-  item: PipelineEntry;
-  pipeline: Pipeline;
+  item: SuiteEntry;
+  suite: Suite;
   setup: SetupFile;
   prompt: string;
   label: string;
@@ -313,7 +313,7 @@ export async function runSession(kit: RunKit, options: SessionOptions): Promise<
 
 /** The turn itself, on the route it was given: everything that depends on the agent reads it from `route`. */
 async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): Promise<Turn> {
-  const { record, state, stepId, item, pipeline, setup, prompt, label, kind, holder, tools, noSubagents } = options;
+  const { record, state, stepId, item, suite, setup, prompt, label, kind, holder, tools, noSubagents } = options;
   const { agentId, model } = route;
   const { context } = kit;
   const { signal } = state.abort;
@@ -323,16 +323,16 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
   kit.emitRun(record);
 
   const cwd = realpathSync.native(item.folder);
-  const effective = await effectiveFor(kit.dataDir, record.pipelineId, pipeline);
+  const effective = await effectiveFor(kit.dataDir, record.suiteId, suite);
   const reserved = { keys: effective.reservedKeys, servers: effective.reservedServers };
-  const withheld = withheldFor(pipeline, reserved, holder, options.cleared);
+  const withheld = withheldFor(suite, reserved, holder, options.cleared);
   const withhold = { keys: dashboardStarted(record) ? [...reserved.keys.keys()] : withheld.keys, servers: withheld.servers };
   // A session left holding any reserved key or server runs no hook: hooks are files anyone with write access can change.
   const holds = [...reserved.keys.keys()].some((key) => !withhold.keys.includes(key)) || [...reserved.servers.keys()].some((server) => !withhold.servers.includes(server));
   // Key values are read here and go only into the agent's environment and its MCP servers.
-  const { launch, problems } = await pipelineLaunch({
+  const { launch, problems } = await suiteLaunch({
     folder: cwd,
-    declares: pipeline.declares,
+    declares: suite.declares,
     setup,
     keychain: context.keychain,
     withhold,
@@ -344,10 +344,10 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
     turn.failure = `${kind === 'step' ? 'The step' : 'The coordinator'} can't start: ${problems.join(' ')}`;
     return turn;
   }
-  const secrets = await kit.secrets.forPipeline(record.pipelineId);
+  const secrets = await kit.secrets.forSuite(record.suiteId);
   const access = tools ? (await context.bridge()).open({ label: `run:${record.id}:${stepId}`, tools }) : null;
   const mcpServers = [...(access ? [access.launch] : []), ...launch.mcpServers];
-  const noteWrites = watchWrites(record.pipelineId, cwd);
+  const noteWrites = watchWrites(record.suiteId, cwd);
   let session: AgentSession;
   try {
     session = await context.registry.adapter(agentId).start(detection, {
@@ -364,7 +364,7 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
     access?.close();
     throw error;
   }
-  const working = context.activity.start({ kind, agentId, pipelineId: record.pipelineId, label, modelLabel: route.modelLabel });
+  const working = context.activity.start({ kind, agentId, suiteId: record.suiteId, label, modelLabel: route.modelLabel });
   const closeOnStop = () => void session.close().catch(() => {});
   signal.addEventListener('abort', closeOnStop, { once: true });
   let exited!: () => void;
@@ -381,8 +381,8 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
 
   const off = session.onEvent((event) => {
     if (event.type === 'permission' && isOwnTool(event.toolName)) return;
-    noteEdits(state, event, cwd, record.pipelineId);
-    context.emit({ name: 'runs.event', payload: { runId: record.id, pipelineId: record.pipelineId, event: { type: 'agent', stepId, event: scrub(event, secrets) } } });
+    noteEdits(state, event, cwd, record.suiteId);
+    context.emit({ name: 'runs.event', payload: { runId: record.id, suiteId: record.suiteId, event: { type: 'agent', stepId, event: scrub(event, secrets) } } });
     // Text after a tool call is a new message (Codex sends one per message, with no line break between them),
     // so it starts on a new line and the closing RESULT line stays at the start of one.
     if ((event.type === 'tool' || event.type === 'permission') && turn.text && !turn.text.endsWith('\n')) turn.text += '\n';

@@ -33,14 +33,14 @@ export interface RouteRequest {
   floor: 1 | 2 | 3;
   /** A ceiling on the model (suggestion jobs: 2). */
   cap?: 1 | 2 | 3;
-  /** A pipeline's `model:` hint: used when the chosen agent offers it, else the nearest of its family and strength. */
+  /** A suite's `model:` hint: used when the chosen agent offers it, else the nearest of its family and strength. */
   modelHint?: string | null;
   /** The most specific pick of the user's, resolved by the caller. It wins over everything. */
-  pin?: (ModelPick & { by: 'step' | 'pipeline' | 'global' | 'request' }) | null;
-  /** The pipeline's agent setting, else the default agent. */
+  pin?: (ModelPick & { by: 'step' | 'suite' | 'global' | 'request' }) | null;
+  /** The suite's agent setting, else the default agent. */
   preferred: AgentId | null;
-  /** Who set `preferred`, for the reason: your default agent (when unset), this pipeline's agent, or the agent you chose. */
-  preferredBy?: 'default' | 'pipeline' | 'request';
+  /** Who set `preferred`, for the reason: your default agent (when unset), this suite's agent, or the agent you chose. */
+  preferredBy?: 'default' | 'suite' | 'request';
   movable: boolean;
   /**
    * Features the work needs. `hooks`: only Claude Code and Codex run them. `autoMode`: Claude Code's auto mode, which
@@ -75,11 +75,11 @@ interface Pool {
 
 const active = (until: number | null, now: number) => until === null || until > now;
 
-const PREFERRED_REASON = { default: 'your default agent', pipeline: "this pipeline's agent", request: 'the agent you chose' } as const;
+const PREFERRED_REASON = { default: 'your default agent', suite: "this suite's agent", request: 'the agent you chose' } as const;
 
 function pinReason(by: NonNullable<RouteRequest['pin']>['by'], role: Role): string {
   if (by === 'step') return 'your pick for this step';
-  if (by === 'pipeline') return 'your pick for this pipeline';
+  if (by === 'suite') return 'your pick for this suite';
   if (by === 'global') return `your pick for ${ROLE_WORDS[role]}`;
   return 'the model you chose';
 }
@@ -109,7 +109,7 @@ const blocked = (pool: Pool, agentId: AgentId, model: ModelInfo) => windowsFor(p
 /**
  * An agent's models that work may run on (never a pay-per-token model with no known price, which nothing could hold
  * under a cap):
- * - `own`: the agent the user chose (the pipeline's or the default): its free and plan models; its pay-per-token ones
+ * - `own`: the agent the user chose (the suite's or the default): its free and plan models; its pay-per-token ones
  *   too when paid fallback is on and under its cap, or when it has no free or plan model at all (Codex on an API key).
  *   A mixed agent (OpenCode with OpenRouter beside Copilot) never uses its keys with paid fallback off, even when a
  *   key model would fit better. The pick still prefers free and plan models when they fit equally;
@@ -208,7 +208,7 @@ function routePin(req: RouteRequest, pin: NonNullable<RouteRequest['pin']>): Rou
 /**
  * Where a piece of work runs, and why (M6b "Smart model choosing"):
  * 1. **A pin** (the user's pick) wins: never moved, even to leave a limited agent (the caller holds or fails, as M6 does).
- * 2. **The preferred agent** (the pipeline's, else the default), if it's signed in and can do the work (hooks: Claude
+ * 2. **The preferred agent** (the suite's, else the default), if it's signed in and can do the work (hooks: Claude
  *    Code and Codex; auto mode: Claude's models that support it). If not, movable work and work it can't run at all
  *    go to the best other agent; unmovable work it can't reach is an error.
  * 3. **A Move** you accepted sends movable work from that agent to the Move's agent until the window resets.

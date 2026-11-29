@@ -9,11 +9,11 @@ import { cleanTemps, FIXTURES, tempDir } from './test-helpers';
 
 afterAll(cleanTemps);
 
-/** A source's own `dashboard/` (M5): copied like any file, and the review says the pipeline has one. */
-it('marks a pipeline that brings its own dashboard/ in the review', async () => {
+/** A source's own `dashboard/` (M5): copied like any file, and the review says the suite has one. */
+it('marks a suite that brings its own dashboard/ in the review', async () => {
   const dir = await tempDir();
   const source = join(dir, 'tea-notes');
-  await cp(join(FIXTURES, 'dashagent-pipeline', 'tea-notes'), source, { recursive: true });
+  await cp(join(FIXTURES, 'dashagent-suite', 'tea-notes'), source, { recursive: true });
   await mkdir(join(source, 'dashboard'));
   await writeFile(join(source, 'dashboard', 'App.tsx'), "import { Page } from '@dashagent/dashboard';\nexport default () => null;\n");
 
@@ -31,6 +31,6 @@ it('marks a pipeline that brings its own dashboard/ in the review', async () => 
   expect(withDashboard.review.hasDashboard).toBe(true);
   expect(withDashboard.review.files.map((file) => file.path)).toContain('dashboard/App.tsx');
 
-  const without = await imported(join(FIXTURES, 'dashagent-pipeline', 'tea-notes'), 'without');
+  const without = await imported(join(FIXTURES, 'dashagent-suite', 'tea-notes'), 'without');
   expect(without.review.hasDashboard).toBe(false);
 });

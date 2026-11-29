@@ -1,27 +1,27 @@
-import { checkFields } from '@dashagent/pipeline';
+import { checkFields } from '@dashagent/suite';
 import type { OutcomeValues, RecordFields, RunInfo } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
-import type { PipelineInternals } from '../pipelines';
+import type { SuiteInternals } from '../suites';
 import { authorOf, createRecords, OUTCOME_RECORD, OUTCOME_WORKFLOW, outcomesSpec } from '../records';
 
 /**
- * Outcomes you record on a run (M6 decision 10): the pipeline's `outcomes:` fields, from the app, the chat
+ * Outcomes you record on a run (M6 decision 10): the suite's `outcomes:` fields, from the app, the chat
  * (`runs_outcome`) or a dashboard (`recordOutcome`). Each value goes to the reserved `outcomes` collection first (the
  * run's row, in the day's edits log, by whoever recorded it), so it keeps its history and dashboards chart it, then
  * onto the run itself.
  */
 
-export const NO_OUTCOMES = "This pipeline records no outcomes. Declare them under outcomes: in pipeline.yaml.";
+export const NO_OUTCOMES = "This suite records no outcomes. Declare them under outcomes: in suite.yaml.";
 
-export function createOutcomes(context: ServiceContext, pipelines: Pick<PipelineInternals, 'entry' | 'setOutcome' | 'detail'>): HandlerGroup<'runs.outcome'> {
-  // Its own records instance: the pipelines' one refuses every write to `outcomes`, so only this one writes them.
-  const records = createRecords({ context, entry: pipelines.entry });
+export function createOutcomes(context: ServiceContext, suites: Pick<SuiteInternals, 'entry' | 'setOutcome' | 'detail'>): HandlerGroup<'runs.outcome'> {
+  // Its own records instance: the suites' one refuses every write to `outcomes`, so only this one writes them.
+  const records = createRecords({ context, entry: suites.entry });
 
   return {
     async 'runs.outcome'({ runId, values }: { runId: string; values: OutcomeValues }, origin?: CallOrigin): Promise<RunInfo> {
       const run = await context.call('runs.get', { runId });
-      const fields = (await pipelines.detail(run.pipelineId)).declares.outcomes ?? [];
+      const fields = (await suites.detail(run.suiteId)).declares.outcomes ?? [];
       if (fields.length === 0) throw new Error(NO_OUTCOMES);
       // Nothing to record (a form saved unchanged): the run as it is.
       if (Object.keys(values).length === 0) return run;
@@ -32,8 +32,8 @@ export function createOutcomes(context: ServiceContext, pipelines: Pick<Pipeline
       const row: RecordFields = { ...checked.fields };
       if (run.workflow) row[OUTCOME_WORKFLOW] = run.workflow;
       if (run.record) row[OUTCOME_RECORD] = `${run.record.collection}/${run.record.id}`;
-      await records.writeOutcome(run.pipelineId, runId, row, authorOf(origin));
-      return pipelines.setOutcome(runId, checked.fields);
+      await records.writeOutcome(run.suiteId, runId, row, authorOf(origin));
+      return suites.setOutcome(runId, checked.fields);
     },
   };
 }

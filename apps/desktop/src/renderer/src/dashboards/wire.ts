@@ -8,7 +8,7 @@ import { FrameMessage, PROTOCOL_VERSION, type FrameKey, type HelloMessage, type 
 
 export type { HostMessage };
 
-/** The hello that carries a frame's port: the pipeline's edit job, and the suggestion whose draft it runs (M6b), if any. */
+/** The hello that carries a frame's port: the suite's edit job, and the suggestion whose draft it runs (M6b), if any. */
 export function hello(job: EditJob | null, draft: HelloMessage['draft'] = null): HelloMessage {
   return { type: 'hello', version: PROTOCOL_VERSION, job, draft: draft ?? null };
 }
@@ -30,9 +30,9 @@ export function keyEventFor(key: FrameKey, mac: boolean): KeyboardEventInit | nu
   return { key: pressed, ctrlKey: !mac, metaKey: mac };
 }
 
-/** A `dashboards.frame` event, when it belongs to this frame's pipeline. */
-export function frameEventFor(pipelineId: string, payload: { pipelineId: string; event: unknown }): DashboardFrameEvent | null {
-  if (payload.pipelineId !== pipelineId) return null;
+/** A `dashboards.frame` event, when it belongs to this frame's suite. */
+export function frameEventFor(suiteId: string, payload: { suiteId: string; event: unknown }): DashboardFrameEvent | null {
+  if (payload.suiteId !== suiteId) return null;
   const parsed = DashboardFrameEvent.safeParse(payload.event);
   return parsed.success ? parsed.data : null;
 }

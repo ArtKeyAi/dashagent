@@ -1,6 +1,6 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DASHBOARD_DIR } from '@dashagent/pipeline';
+import { DASHBOARD_DIR } from '@dashagent/suite';
 import type { BuildProblem } from '@dashagent/types';
 import { buildDashboard, readSources } from '../dashboards/build';
 import { CODE_FILE } from '../dashboards/build-check';
@@ -8,7 +8,7 @@ import { esbuildCompiler } from '../dashboards/compile';
 import { problemKey } from '../dashboards/edits';
 import { fileBytes } from '../dashboards/edits/staging';
 import { findTypeChecker, shown, typeCheckDashboard } from '../dashboards/edits/typecheck';
-import { mergeFileText } from '../pipelines/checkpoints';
+import { mergeFileText } from '../suites/checkpoints';
 import type { DraftFile } from './store';
 
 /**
@@ -16,7 +16,7 @@ import type { DraftFile } from './store';
  * type-checked; and its rebase when the dashboard changed under it, one three-way merge per file.
  */
 
-/** The hash of a pipeline's dashboard sources, or null when it has none. */
+/** The hash of a suite's dashboard sources, or null when it has none. */
 export function dashboardHash(folder: string): string | null {
   return readSources(folder, esbuildCompiler.id)?.hash ?? null;
 }

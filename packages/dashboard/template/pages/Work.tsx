@@ -19,7 +19,7 @@ import {
   useRun,
   useRuns,
   WorkflowButton,
-  type PipelineInfo,
+  type SuiteInfo,
   type RunId,
   type RunInfo,
 } from '@dashagent/dashboard';
@@ -31,10 +31,10 @@ import { Actions, Figures, folderTitle, Waiting } from '../parts';
 const RECENT = 20;
 
 /** What someone asked for, in their words when the run took a request; otherwise the workflow's name. */
-function workTitle(run: RunInfo, pipeline: PipelineInfo): string {
+function workTitle(run: RunInfo, suite: SuiteInfo): string {
   const request = run.inputs['request'];
   if (typeof request === 'string' && request.trim()) return request.trim().split('\n')[0]!;
-  const workflow = run.workflow && run.workflow !== 'default' ? pipeline.workflows.find((item) => item.id === run.workflow) : null;
+  const workflow = run.workflow && run.workflow !== 'default' ? suite.workflows.find((item) => item.id === run.workflow) : null;
   return workflow ? workflow.title : runTitle(run);
 }
 
@@ -65,7 +65,7 @@ function WorkSheet({ runId, title, open, onOpenChange }: { runId: RunId | null; 
 }
 
 /** The latest work, newest first: what was asked, where it stands, and what it wrote. */
-function RecentWork({ pipeline }: { pipeline: PipelineInfo }) {
+function RecentWork({ suite }: { suite: SuiteInfo }) {
   const runs = useRuns({ limit: RECENT });
   const [open, setOpen] = useState(false);
   // The work shown stays while the sheet slides out.
@@ -95,10 +95,10 @@ function RecentWork({ pipeline }: { pipeline: PipelineInfo }) {
           {
             key: 'what',
             title: 'What',
-            value: (run) => workTitle(run, pipeline),
+            value: (run) => workTitle(run, suite),
             render: (run) => (
-              <span className="line-clamp-2 [overflow-wrap:anywhere]" title={workTitle(run, pipeline)}>
-                {workTitle(run, pipeline)}
+              <span className="line-clamp-2 [overflow-wrap:anywhere]" title={workTitle(run, suite)}>
+                {workTitle(run, suite)}
               </span>
             ),
           },
@@ -130,31 +130,31 @@ function RecentWork({ pipeline }: { pipeline: PipelineInfo }) {
           },
         ]}
       />
-      <WorkSheet runId={shown?.id ?? null} title={shown ? workTitle(shown, pipeline) : ''} open={open} onOpenChange={setOpen} />
+      <WorkSheet runId={shown?.id ?? null} title={shown ? workTitle(shown, suite) : ''} open={open} onOpenChange={setOpen} />
     </Section>
   );
 }
 
 /**
- * The first page of a pipeline that tracks no collections (a skills-only plugin, a writer of documents): its work,
- * titled after the pipeline. It opens on its figures (what waits, what the work costs), its workflows are the
+ * The first page of a suite that tracks no collections (a skills-only plugin, a writer of documents): its work,
+ * titled after the suite. It opens on its figures (what waits, what the work costs), its workflows are the
  * actions, what waits for you comes next, then the documents its steps write and the latest work with what each wrote.
  */
-export function WorkPage({ pipeline, plan }: { pipeline: PipelineInfo; plan: Plan }) {
+export function WorkPage({ suite, plan }: { suite: SuiteInfo; plan: Plan }) {
   const [first, ...rest] = plan.general;
   // A few actions sit at the top; more than that read better as a list with what each one does.
   const listed = plan.general.length > 2 ? rest : [];
 
   return (
     <Page
-      title={pipeline.name}
-      description={pipeline.description ? <span className="line-clamp-2">{pipeline.description}</span> : undefined}
+      title={suite.name}
+      description={suite.description ? <span className="line-clamp-2">{suite.description}</span> : undefined}
       actions={<Actions workflows={listed.length > 0 ? (first ? [first] : []) : plan.general} />}
     >
       <Figures collections={[]} />
       <Waiting />
       {!first && (
-        <Section title="New task" description="Say what should be done. The agent works in this pipeline's folder, with its skills and rules.">
+        <Section title="New task" description="Say what should be done. The agent works in this suite's folder, with its skills and rules.">
           <NewTask />
         </Section>
       )}
@@ -182,7 +182,7 @@ export function WorkPage({ pipeline, plan }: { pipeline: PipelineInfo; plan: Pla
       {plan.documents.map((glob) => (
         <Documents key={glob} glob={glob} title={plan.documents.length > 1 ? folderTitle(glob) : 'Documents'} />
       ))}
-      <RecentWork pipeline={pipeline} />
+      <RecentWork suite={suite} />
     </Page>
   );
 }

@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url';
-import { loadPipeline, type GateRecord, type RunRecord, type StepResult } from '@dashagent/pipeline';
+import { loadSuite, type GateRecord, type RunRecord, type StepResult } from '@dashagent/suite';
 import { describe, expect, it } from 'vitest';
 import { coordinatorTools, type StepOutcome } from './coordinator';
 
-const SAMPLE_COORDINATOR = fileURLToPath(new URL('../../../../packages/pipeline/examples/sample-coordinator', import.meta.url));
+const SAMPLE_COORDINATOR = fileURLToPath(new URL('../../../../packages/suite/examples/sample-coordinator', import.meta.url));
 const signal = new AbortController().signal;
 
 const failed: StepResult = {
@@ -24,7 +24,7 @@ const failed: StepResult = {
 
 describe('coordinator tools', () => {
   it('answer "still running" in time, re-attach, report a failure that lands between calls, and reuse an approval', async () => {
-    const loaded = await loadPipeline(SAMPLE_COORDINATOR);
+    const loaded = await loadSuite(SAMPLE_COORDINATOR);
     if (!loaded.ok) throw new Error('The example should load.');
     const record = { plan: [], gates: [], alwaysAsk: true } as unknown as RunRecord;
     const results = new Map<string, StepResult>();
@@ -32,7 +32,7 @@ describe('coordinator tools', () => {
     let starts = 0;
     let finish!: (outcome: StepOutcome) => void;
     const [runStep, askApproval] = coordinatorTools({
-      pipeline: loaded.pipeline,
+      suite: loaded.suite,
       record,
       results: () => results,
       inFlight: (stepId) => flights.get(stepId),

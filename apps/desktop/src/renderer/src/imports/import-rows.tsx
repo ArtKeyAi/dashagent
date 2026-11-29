@@ -1,27 +1,27 @@
-import type { ImportInfo, PipelineSummary } from '@dashagent/types';
+import type { ImportInfo, SuiteSummary } from '@dashagent/types';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { Button, cn, formatAgo, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { call } from '@/lib/data';
-import { StatusMark } from '@/pipelines/status-mark';
+import { StatusMark } from '@/suites/status-mark';
 import { importMark, isOpen, isWorking, shortLabel, sourceKindLabel } from './describe';
 
-// The pipeline list's columns, so an import's state lines up with the pipelines' states below it.
+// The suite list's columns, so an import's state lines up with the suites' states below it.
 const columns = 'grid-cols-[minmax(0,1fr)_minmax(0,9.5rem)_minmax(0,9rem)]';
 
 /**
- * Imports still open, above the pipelines: working ones (closing the dialog doesn't stop them), ones waiting for a
+ * Imports still open, above the suites: working ones (closing the dialog doesn't stop them), ones waiting for a
  * plugin choice or a review, and failed ones until dismissed. A row opens its progress, or its review once ready.
  */
 export function ImportRows({
   imports,
-  pipelines,
+  suites,
   now,
   onOpen,
   className,
 }: {
   imports: ImportInfo[] | null;
-  pipelines: PipelineSummary[] | null;
+  suites: SuiteSummary[] | null;
   now: number;
   onOpen: (info: ImportInfo, instant: boolean) => void;
   className?: string;
@@ -35,7 +35,7 @@ export function ImportRows({
       </h2>
       <ul aria-labelledby="imports-title" className="mt-2 border-t border-border">
         {open.map((info) => (
-          <ImportRow key={info.id} info={info} pipelines={pipelines} now={now} onOpen={onOpen} />
+          <ImportRow key={info.id} info={info} suites={suites} now={now} onOpen={onOpen} />
         ))}
       </ul>
     </section>
@@ -44,18 +44,18 @@ export function ImportRows({
 
 function ImportRow({
   info,
-  pipelines,
+  suites,
   now,
   onOpen,
 }: {
   info: ImportInfo;
-  pipelines: PipelineSummary[] | null;
+  suites: SuiteSummary[] | null;
   now: number;
   onOpen: (info: ImportInfo, instant: boolean) => void;
 }) {
   const [dismissing, setDismissing] = useState(false);
   const mark = importMark(info.status);
-  const updated = info.updateOf ? pipelines?.find((p) => p.id === info.updateOf)?.name : null;
+  const updated = info.updateOf ? suites?.find((p) => p.id === info.updateOf)?.name : null;
   const name = updated ? `Update for ${updated}` : (info.review?.name ?? shortLabel(info));
   const detail = [info.kind && sourceKindLabel(info.kind), info.review || updated ? shortLabel(info) : null].filter(Boolean).join(' · ');
   const when = isWorking(info.status) || info.status === 'choosing' || !info.endedAt ? `Started ${formatAgo(info.startedAt, now)}` : `Finished ${formatAgo(info.endedAt, now)}`;

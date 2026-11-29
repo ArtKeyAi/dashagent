@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { McpFind, McpNeed, McpServer, PipelineDetail, PipelineSetup } from '@dashagent/types';
+import type { McpFind, McpNeed, McpServer, SuiteDetail, SuiteSetup } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../../context';
 import type { HandlerGroup } from '../../handlers';
-import { linkSetup, saveSetup } from '../../pipelines/setup';
+import { linkSetup, saveSetup } from '../../suites/setup';
 import type { Work, WorkKind } from '../../routing';
 import { detectionOf } from '../../runs/kit';
 import { searchRegistry } from '../registry';
@@ -15,9 +15,9 @@ import { findPrompt, FindStopped, runFindSession } from './session';
 import { findsDir, loadFinds, removeFind, saveFind } from './store';
 
 /**
- * "Find it for me" (Connect round 2): a quick model searches the MCP Registry and the vendor's pages for a pipeline's
+ * "Find it for me" (Connect round 2): a quick model searches the MCP Registry and the vendor's pages for a suite's
  * missing MCP server and proposes one; code checks the proposal and probes it for sign-in; the user adds it
- * (`mcp.findAccept`), and nothing runs before that. One live search per pipeline need, in memory and in
+ * (`mcp.findAccept`), and nothing runs before that. One live search per suite need, in memory and in
  * `<data>/finds/`, each change sent as `mcp.findChanged`.
  */
 
@@ -74,16 +74,16 @@ export function createMcpFind({ context, probeSignIn, fetch: fetchImpl, lookup =
     return job;
   }
 
-  async function needOf(pipelineId: string, need: string): Promise<{ detail: PipelineDetail; declared: McpNeed }> {
-    const detail = await context.call('pipelines.get', { pipelineId });
+  async function needOf(suiteId: string, need: string): Promise<{ detail: SuiteDetail; declared: McpNeed }> {
+    const detail = await context.call('suites.get', { suiteId });
     const declared = detail.declares.requirements.mcp?.find((item) => item.name === need);
     if (!declared) throw new Error(`"${detail.name}" doesn't need an MCP server named ${need}.`);
     if (detail.declares.mcpServers.some((server) => server.name === need)) throw new Error(`"${detail.name}" brings its own ${need} server, so there is nothing to find.`);
     return { detail, declared };
   }
 
-  async function search(job: Job, detail: PipelineDetail, need: McpNeed, signal: AbortSignal): Promise<void> {
-    const work: Work = { kind: FIND_KIND, tier: 'fast', role: 'extraction', pipelineId: detail.id, wanted: detail.settings.agentId, wantedBy: 'pipeline' };
+  async function search(job: Job, detail: SuiteDetail, need: McpNeed, signal: AbortSignal): Promise<void> {
+    const work: Work = { kind: FIND_KIND, tier: 'fast', role: 'extraction', suiteId: detail.id, wanted: detail.settings.agentId, wantedBy: 'suite' };
     const route = await context.routing.pick(work);
     set(job, { modelLabel: route.modelLabel });
     const proposal = await context.routing.session(
@@ -98,7 +98,7 @@ export function createMcpFind({ context, probeSignIn, fetch: fetchImpl, lookup =
           return await runFindSession({
             context,
             label: `Find a server · ${need.name}`,
-            pipelineId: detail.id,
+            suiteId: detail.id,
             agentId: used.agentId,
             detection: await detectionOf(context.registry, used.agentId),
             model: used.model,
@@ -125,15 +125,15 @@ export function createMcpFind({ context, probeSignIn, fetch: fetchImpl, lookup =
     set(job, { status: 'proposed', proposal });
   }
 
-  function start(detail: PipelineDetail, need: McpNeed): McpFind {
+  function start(detail: SuiteDetail, need: McpNeed): McpFind {
     // A newer search for the need replaces an older one that failed.
     for (const old of jobs.values()) {
-      if (old.info.pipelineId === detail.id && old.info.need === need.name && old.info.status === 'failed') {
+      if (old.info.suiteId === detail.id && old.info.need === need.name && old.info.status === 'failed') {
         jobs.delete(old.info.id);
         removeFind(dataDir, old.info.id);
       }
     }
-    const info: McpFind = { id: randomUUID(), pipelineId: detail.id, need: need.name, status: 'searching', progress: [], modelLabel: null, proposal: null, error: null, startedAt: now() };
+    const info: McpFind = { id: randomUUID(), suiteId: detail.id, need: need.name, status: 'searching', progress: [], modelLabel: null, proposal: null, error: null, startedAt: now() };
     const controller = new AbortController();
     const job: Job = { info, controller, running: null };
     jobs.set(info.id, job);
@@ -150,35 +150,35 @@ export function createMcpFind({ context, probeSignIn, fetch: fetchImpl, lookup =
     return job.info;
   }
 
-  const liveJob = (pipelineId: string, need: string) =>
-    [...jobs.values()].find((job) => job.info.pipelineId === pipelineId && job.info.need === need && (job.info.status === 'searching' || job.info.status === 'proposed'));
+  const liveJob = (suiteId: string, need: string) =>
+    [...jobs.values()].find((job) => job.info.suiteId === suiteId && job.info.need === need && (job.info.status === 'searching' || job.info.status === 'proposed'));
 
   /** Links the need to the server and takes it off "Run without it", as accepted imports do. */
-  function link(pipelineId: string, need: string, serverId: string): void {
-    const setup = linkSetup(dataDir, pipelineId, { mcp: { [need]: serverId } });
-    if (setup.skip?.includes(`mcp:${need}`)) saveSetup(dataDir, pipelineId, { ...setup, skip: setup.skip.filter((id) => id !== `mcp:${need}`) });
+  function link(suiteId: string, need: string, serverId: string): void {
+    const setup = linkSetup(dataDir, suiteId, { mcp: { [need]: serverId } });
+    if (setup.skip?.includes(`mcp:${need}`)) saveSetup(dataDir, suiteId, { ...setup, skip: setup.skip.filter((id) => id !== `mcp:${need}`) });
   }
 
   const handlers = {
-    async 'mcp.find'({ pipelineId, need }, origin?: CallOrigin): Promise<McpFind> {
+    async 'mcp.find'({ suiteId, need }, origin?: CallOrigin): Promise<McpFind> {
       if (fromDashboard(origin)) throw new Error(ONLY_YOU_FIND);
       // One live search per need: a second ask (or a reloaded window) gets the running search or its proposal.
-      const live = liveJob(pipelineId, need);
+      const live = liveJob(suiteId, need);
       if (live) return live.info;
-      const { detail, declared } = await needOf(pipelineId, need);
+      const { detail, declared } = await needOf(suiteId, need);
       // Checked again after the await: two asks at once start one search.
-      return liveJob(pipelineId, need)?.info ?? start(detail, declared);
+      return liveJob(suiteId, need)?.info ?? start(detail, declared);
     },
     async 'mcp.findGet'({ findId }): Promise<McpFind> {
       return jobOf(findId).info;
     },
-    async 'mcp.findAccept'({ findId }, origin?: CallOrigin): Promise<{ server: McpServer; setup: PipelineSetup }> {
+    async 'mcp.findAccept'({ findId }, origin?: CallOrigin): Promise<{ server: McpServer; setup: SuiteSetup }> {
       if (fromDashboard(origin)) throw new Error(ONLY_YOU_FIND);
       const job = jobOf(findId);
-      const { proposal, pipelineId, need } = job.info;
+      const { proposal, suiteId, need } = job.info;
       if (job.info.status === 'accepted') throw new Error('This server was already added.');
       if (job.info.status !== 'proposed' || !proposal) throw new Error('This search has no proposal to add.');
-      await needOf(pipelineId, need);
+      await needOf(suiteId, need);
       // A server offering sign-in is added as `oauth`: its sign-in replaces the keys, whose slots stay unbound otherwise.
       const server = await context.call('mcp.add', {
         name: proposal.name,
@@ -187,8 +187,8 @@ export function createMcpFind({ context, probeSignIn, fetch: fetchImpl, lookup =
         transport: proposal.signIn ? signInTransport(proposal.transport) : proposal.transport,
         auth: proposal.signIn ? 'oauth' : 'none',
       });
-      link(pipelineId, need, server.id);
-      const setup = await context.call('pipelines.setup', { pipelineId });
+      link(suiteId, need, server.id);
+      const setup = await context.call('suites.setup', { suiteId });
       set(job, { status: 'accepted', progress: [...job.info.progress, `Added ${server.name}.`] });
       return { server, setup };
     },

@@ -20,7 +20,7 @@ export async function readArchon(bag: Bag, entry: string): Promise<{ meta: Plugi
   if (!isRecord(workflow) || !Array.isArray(workflow.nodes)) throw new Error(`${entry} isn't an Archon workflow.`);
   const name = asString(workflow.name) ?? posix.basename(entry).replace(/\.ya?ml$/i, '');
   const defaultTier = tierFromModel(asString(workflow.model));
-  if (asString(workflow.provider)) note(bag, `The workflow asks for ${workflow.provider}; here the pipeline runs on your chosen agent.`);
+  if (asString(workflow.provider)) note(bag, `The workflow asks for ${workflow.provider}; here the suite runs on your chosen agent.`);
   if (workflow.model !== undefined) note(bag, `Model tier words: small → fast, medium → standard, large → strong.`);
 
   if (isRecord(workflow.inputs)) {
@@ -75,7 +75,7 @@ export async function readArchon(bag: Bag, entry: string): Promise<{ meta: Plugi
         name: id,
         description: `Runs the "${id}" ${kind} step of ${name}.`,
         tier: 'fast',
-        instructions: `${preface}Run this ${kind === 'bash' ? 'shell command' : `${asString(node.runtime) ?? 'bun'} script`} from the pipeline folder, once, and save its output to ${output}. Don't change it.\n\n\`\`\`${kind === 'bash' ? 'sh' : ''}\n${code}\n\`\`\``,
+        instructions: `${preface}Run this ${kind === 'bash' ? 'shell command' : `${asString(node.runtime) ?? 'bun'} script`} from the suite folder, once, and save its output to ${output}. Don't change it.\n\n\`\`\`${kind === 'bash' ? 'sh' : ''}\n${code}\n\`\`\``,
       };
     } else if (isRecord(node.approval) || (isRecord(node.wait) && (node.wait.form === 'approval' || isRecord(node.wait.form)))) {
       const spec = isRecord(node.approval) ? node.approval : (node.wait as Record<string, unknown>);
@@ -84,7 +84,7 @@ export async function readArchon(bag: Bag, entry: string): Promise<{ meta: Plugi
       continue;
     } else {
       const mode = ['loop', 'loop_group', 'wait', 'cancel', 'include', 'workflow'].find((key) => node[key] !== undefined) ?? 'unknown';
-      note(bag, `The ${mode} node "${id}" has no equivalent in a pipeline; it was left out.`);
+      note(bag, `The ${mode} node "${id}" has no equivalent in a suite; it was left out.`);
       continue;
     }
     if (!agent) continue;

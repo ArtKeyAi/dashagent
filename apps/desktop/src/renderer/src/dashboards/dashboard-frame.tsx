@@ -1,10 +1,10 @@
-import { RpcError, type EditJob, type PipelineId, type RunId, type RunInfo } from '@dashagent/types';
+import { RpcError, type EditJob, type SuiteId, type RunId, type RunInfo } from '@dashagent/types';
 import { parseCall, type SdkMethod } from '@dashagent/dashboard/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { Button, cn, Spinner } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
-import { isAlwaysAsk } from '@/pipelines/describe';
+import { isAlwaysAsk } from '@/suites/describe';
 import type { FrameDraft } from './suggestion-state';
 import { frameEventFor, hello, keyEventFor, parseFrameMessage, type HostMessage } from './wire';
 
@@ -41,19 +41,19 @@ interface Frame {
 }
 
 /**
- * A pipeline's dashboard in a sandboxed iframe: scripts, and pop-ups that main sends to the user's browser (https only);
+ * A suite's dashboard in a sandboxed iframe: scripts, and pop-ups that main sends to the user's browser (https only);
  * no same-origin, forms, downloads or top navigation. Main
  * mints the `dashboard://<token>/` URL; the frame talks to the app only over the MessageChannel port it gets on each
- * load. The renderer only carries messages: calls go to the orchestrator with this pipeline's id added (a frame never
- * names a pipeline), results and this pipeline's events come back.
+ * load. The renderer only carries messages: calls go to the orchestrator with this suite's id added (a frame never
+ * names a suite), results and this suite's events come back.
  *
  * A new build (or Reload) loads a second frame underneath; once it says it rendered, it fades in over the old one and
  * the old one goes, so the dashboard never flashes empty or shifts. A suggested update's draft (M6b) is the same move:
  * main mounts the draft under its own token, the draft's frame fades in over the dashboard, and back again on Discard.
- * Each frame keeps its token until it has faded out. Mount it with `key={pipelineId}`: it doesn't follow a new pipeline.
+ * Each frame keeps its token until it has faded out. Mount it with `key={suiteId}`: it doesn't follow a new suite.
  */
 export function DashboardFrame({
-  pipelineId,
+  suiteId,
   draft,
   version,
   job,
@@ -61,12 +61,12 @@ export function DashboardFrame({
   host,
   onError,
 }: {
-  pipelineId: PipelineId;
+  suiteId: SuiteId;
   /** M6b: the suggestion whose draft to run instead of the dashboard's own build, or null. */
   draft: FrameDraft | null;
   /** Changes when the frame should load again: a new build id (the draft's, while one shows), or Reload. */
   version: string;
-  /** The pipeline's edit job, handed to each frame with its port. */
+  /** The suite's edit job, handed to each frame with its port. */
   job: EditJob | null;
   title: string;
   host: FrameHost;
@@ -101,7 +101,7 @@ export function DashboardFrame({
   useEffect(() => {
     let live = true;
     setMountError(null);
-    call('dashboards.mount', { pipelineId, ...(suggestionId ? { suggestionId } : {}) }).then(
+    call('dashboards.mount', { suiteId, ...(suggestionId ? { suggestionId } : {}) }).then(
       (result) => {
         if (!live) {
           void call('dashboards.unmount', { url: result.url }).catch(() => {});
@@ -120,7 +120,7 @@ export function DashboardFrame({
     return () => {
       live = false;
     };
-  }, [pipelineId, suggestionId, attempt]);
+  }, [suiteId, suggestionId, attempt]);
 
   // Each new version is a new frame on top, hidden until it's ready. The shown frame stays under it; one still on its
   // way is dropped, so stepping quickly never leaves the area empty.
@@ -151,17 +151,17 @@ export function DashboardFrame({
     };
   }, []);
 
-  // This pipeline's events go to every connected frame.
+  // This suite's events go to every connected frame.
   useEffect(
     () =>
       listen((event) => {
         if (event.name !== 'dashboards.frame') return;
-        const forFrame = frameEventFor(pipelineId, event.payload);
+        const forFrame = frameEventFor(suiteId, event.payload);
         if (!forFrame) return;
         const message: HostMessage = { type: 'event', event: forFrame };
         for (const port of ports.current) port.postMessage(message);
       }),
-    [pipelineId],
+    [suiteId],
   );
 
   const show = (key: number) => {
@@ -198,7 +198,7 @@ export function DashboardFrame({
           key={frame.key}
           src={frame.src}
           title={frame.draft ? `${title}, running the suggested update “${frame.draft.title}”` : title}
-          pipelineId={pipelineId}
+          suiteId={suiteId}
           draft={frame.draft}
           shown={frame.shown}
           // Only the newest frame takes input; an outgoing one is inert while it fades.
@@ -259,7 +259,7 @@ function FrameLoading() {
 function FrameView({
   src,
   title,
-  pipelineId,
+  suiteId,
   draft,
   shown,
   current,
@@ -272,7 +272,7 @@ function FrameView({
 }: {
   src: string;
   title: string;
-  pipelineId: PipelineId;
+  suiteId: SuiteId;
   /** The draft this frame runs, told to it in the hello. Fixed for the frame's life. */
   draft: FrameDraft | null;
   shown: boolean;
@@ -316,7 +316,7 @@ function FrameView({
             reply(target, { type: 'result', id: message.id, ok: false, error: { message: checked.message } });
             return;
           }
-          relay(pipelineId, checked.method, checked.params, hostRef.current).then(
+          relay(suiteId, checked.method, checked.params, hostRef.current).then(
             (result) => reply(target, { type: 'result', id: message.id, ok: true, result }),
             (cause: unknown) => {
               // A run refused for something missing opens Connect in the app, and the dashboard says nothing was spent.
@@ -376,7 +376,7 @@ function FrameView({
         port.close();
       }
     };
-  }, [pipelineId, ports, jobRef, hostRef]);
+  }, [suiteId, ports, jobRef, hostRef]);
 
   return (
     <iframe
@@ -400,17 +400,17 @@ function FrameView({
 
 /**
  * Carries one checked SDK call. Opening or revealing a file is the host's job: the orchestrator resolves the path
- * inside the pipeline folder, then the app opens it. The approval sheet is the host's too (M5b D11):
+ * inside the suite folder, then the app opens it. The approval sheet is the host's too (M5b D11):
  * - `approvals.show` opens it on a gate and answers `{}`;
  * - `runs.decide` on a money, publish, send or delete gate is never forwarded, approve or reject: the sheet opens on
  *   that gate and the frame's call fails with `DECIDE_IN_APP`. The orchestrator refuses it in code as well; this is
  *   where the user is shown the way. A gate the host can't look up is not forwarded either.
  * Everything else goes to the orchestrator as it is.
  */
-async function relay(pipelineId: PipelineId, method: SdkMethod, params: unknown, host: FrameHost): Promise<unknown> {
+async function relay(suiteId: SuiteId, method: SdkMethod, params: unknown, host: FrameHost): Promise<unknown> {
   if (method === 'files.open' || method === 'files.reveal') {
     const { path } = params as { path: string };
-    const resolved = await call('dashboards.filePath', { pipelineId, path });
+    const resolved = await call('dashboards.filePath', { suiteId, path });
     await call(method, { path: resolved.path });
     return {};
   }
@@ -426,10 +426,10 @@ async function relay(pipelineId: PipelineId, method: SdkMethod, params: unknown,
     // A gate newer than the host's copy is looked up afresh; a run that can't be read fails the call here.
     const run = known && gateIn(known) ? known : await call('runs.get', { runId });
     const gate = gateIn(run);
-    if (run.pipelineId === pipelineId && gate && isAlwaysAsk(gate.spec.kind)) {
+    if (run.suiteId === suiteId && gate && isAlwaysAsk(gate.spec.kind)) {
       host.openApprovals({ runId, stepId });
       throw new Error(DECIDE_IN_APP);
     }
   }
-  return call('dashboards.call', { pipelineId, method, params });
+  return call('dashboards.call', { suiteId, method, params });
 }

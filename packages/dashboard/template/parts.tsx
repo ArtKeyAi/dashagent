@@ -73,7 +73,7 @@ const monthStart = (now: number) => {
 const loading = <Skeleton className="h-7 w-16" />;
 
 /**
- * The pipeline's figures, worked out at run time: the first collections' rows, what waits for you, and this month's
+ * The suite's figures, worked out at run time: the first collections' rows, what waits for you, and this month's
  * spend when the runs report a cost (else the runs of the last 7 days). Four at most, so they stay on one row.
  */
 export function Figures({ collections }: { collections: CollectionInfo[] }) {

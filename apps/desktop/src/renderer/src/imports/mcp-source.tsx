@@ -8,7 +8,7 @@ const MIN_QUERY = 3;
 
 /**
  * The secondary way in: an MCP server, found in the official registry or pasted as a config. Either one becomes a
- * one-step pipeline that gives its agent the server.
+ * one-step suite that gives its agent the server.
  */
 export function McpSource({
   onBack,
@@ -56,7 +56,7 @@ export function McpSource({
         </Button>
         <div className="min-w-0">
           <DialogTitle>Import an MCP server</DialogTitle>
-          <DialogDescription className="mt-1">It becomes a one-step pipeline whose agent can use the server.</DialogDescription>
+          <DialogDescription className="mt-1">It becomes a one-step suite whose agent can use the server.</DialogDescription>
         </div>
       </div>
 

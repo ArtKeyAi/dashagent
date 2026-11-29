@@ -6,7 +6,7 @@ import { scopeKey, useContextInfo } from './use-context';
 
 /**
  * One scope's context: its notes, then its files and pages with the budget a step gets. Used on the Context page
- * (app-wide) and in a dashboard's Context panel (the pipeline, and each step). `page` adds the page's shortcuts and
+ * (app-wide) and in a dashboard's Context panel (the suite, and each step). `page` adds the page's shortcuts and
  * lets its empty state hold the primary action; in the panel the dashboard keeps both.
  */
 export function ContextEditor({ scope, page = false }: { scope: ContextScope; page?: boolean }) {

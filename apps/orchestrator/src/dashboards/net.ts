@@ -4,7 +4,7 @@ import { hostMatches } from '@dashagent/dashboard/check';
 import { DASHBOARD_FILE_LIMIT, type Params, type Result, type DashboardSdk } from '@dashagent/types';
 
 /**
- * `net.fetch` (M5): an HTTP request made by the orchestrator for a dashboard. It puts the pipeline's keys into the
+ * `net.fetch` (M5): an HTTP request made by the orchestrator for a dashboard. It puts the suite's keys into the
  * headers the dashboard names, so key values never enter the frame, and it takes them out of anything that comes back.
  */
 
@@ -31,7 +31,7 @@ export function isLocalAddress(address: string): boolean {
 }
 
 /**
- * Why the app won't fetch this URL: a host that is, or resolves to, a local address, unless the pipeline declares it
+ * Why the app won't fetch this URL: a host that is, or resolves to, a local address, unless the suite declares it
  * under `domains:`. Checked before the request and at every redirect.
  */
 export async function localProblem(url: URL, domains: readonly string[]): Promise<string | null> {
@@ -45,7 +45,7 @@ export async function localProblem(url: URL, domains: readonly string[]): Promis
     return `Couldn't find ${url.hostname} (${(error as NodeJS.ErrnoException).code ?? 'DNS error'}).`;
   }
   if (addresses.some(isLocalAddress)) {
-    return `${url.host} is on this computer or its local network. Declare it under domains: in pipeline.yaml to let the dashboard reach it.`;
+    return `${url.host} is on this computer or its local network. Declare it under domains: in suite.yaml to let the dashboard reach it.`;
   }
   return null;
 }

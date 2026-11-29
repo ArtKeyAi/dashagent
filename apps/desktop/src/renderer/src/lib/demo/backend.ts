@@ -25,7 +25,7 @@ import {
 import { chatDemo } from './chat';
 import { dashboardsDemo } from './dashboards';
 import { importsDemo } from './imports';
-import { pipelinesDemo } from './pipelines';
+import { suitesDemo } from './suites';
 import { recordsDemo } from './records';
 import { learningDemo } from './learning';
 import { schedulesDemo } from './schedules';
@@ -305,15 +305,15 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
 
   // The M3 areas keep their demo state in their own modules, and may call each other through `request`.
   const context: DemoContext = { mode, fixture, emit, tap, sleep, request: (method, params) => request(method, params) };
-  Object.assign(handlers, importsDemo(context, pipelinesDemo), chatDemo(context));
-  // Dashboards (M5) wrap the pipeline and import handlers above, so they register last.
+  Object.assign(handlers, importsDemo(context, suitesDemo), chatDemo(context));
+  // Dashboards (M5) wrap the suite and import handlers above, so they register last.
   Object.assign(handlers, dashboardsDemo(context, { ...handlers }));
   // Records and safety settings (M5b) register last.
   Object.assign(handlers, recordsDemo(context, { ...handlers }));
   // Schedules, attention, the learning loop and chat reviews (M6) wrap everything above.
   Object.assign(handlers, schedulesDemo(context, { ...handlers }));
   Object.assign(handlers, learningDemo(context, { ...handlers }));
-  // The pipeline editor (M6 task 8b) wraps them all: it overlays its own workflows, agents and files on the detail.
+  // The suite editor (M6 task 8b) wraps them all: it overlays its own workflows, agents and files on the detail.
   Object.assign(handlers, editorDemo(context, { ...handlers }));
   // M6b: model choosing (task 7b) and suggested dashboard updates (task 7a) wrap everything above.
   Object.assign(handlers, modelsDemo(context, { ...handlers }));

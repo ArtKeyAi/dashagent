@@ -16,7 +16,7 @@ describe('background', () => {
   });
 
   it('the tray menu shows what waits, opens the oldest, and offers pause only once it is known', () => {
-    const waiting = [{ id: 'a', pipelineId: 'blog0001' }, { id: 'b' }] as AttentionItem[];
+    const waiting = [{ id: 'a', suiteId: 'blog0001' }, { id: 'b' }] as AttentionItem[];
     const actions = { open: vi.fn(), openItem: vi.fn(), setSchedulesPaused: vi.fn(), quit: vi.fn() };
     const labels = (menu: ReturnType<typeof trayMenu>) =>
       menu.map((entry) => (entry.type === 'separator' ? '-' : `${entry.label}${entry.enabled === false ? ' (off)' : ''}`));

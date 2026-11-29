@@ -81,12 +81,12 @@
         var port = null;
         var nextId = 1;
         var waiting = new Map();
-        // M6b: the field's own pages, as the template lays them out: one per record collection (or the pipeline's own
+        // M6b: the field's own pages, as the template lays them out: one per record collection (or the suite's own
         // work, titled after it, when it has none), and Settings at the sidebar's foot. Ids are collection names.
         var pages = [];
         var current = null;
         var rows = {};
-        var pipeline = null;
+        var suite = null;
         var runs = [];
         var readySent = false;
         // M6b: the suggested update this frame runs the draft of (`hello.draft`), or null.
@@ -114,10 +114,10 @@
         }
 
         function layoutPages() {
-          var collections = ((pipeline && pipeline.collections) || []).filter(function (c) { return c.name !== 'outcomes'; });
+          var collections = ((suite && suite.collections) || []).filter(function (c) { return c.name !== 'outcomes'; });
           pages = collections.length
             ? collections.map(function (c) { return { id: c.name, title: c.title, collection: c }; })
-            : [{ id: '', title: pipeline ? pipeline.name : 'Pipeline', collection: null }];
+            : [{ id: '', title: suite ? suite.name : 'Suite', collection: null }];
           pages.push({ id: '#settings', title: 'Settings', secondary: true });
           if (!pages.some(function (page) { return page.id === current; })) current = pages[0].id;
         }
@@ -130,7 +130,7 @@
             return el('button', attrs);
           };
           nav.replaceChildren(
-            el('p', { class: 'product', text: pipeline ? pipeline.name : '', title: pipeline ? pipeline.name : '' }),
+            el('p', { class: 'product', text: suite ? suite.name : '', title: suite ? suite.name : '' }),
             el('div', { class: 'group primary' }, pages.filter(function (page) { return !page.secondary; }).map(item)),
             el('div', { class: 'group secondary' }, pages.filter(function (page) { return page.secondary; }).map(item))
           );
@@ -143,12 +143,12 @@
 
         function defaults() {
           var values = {};
-          (pipeline ? pipeline.inputs : []).forEach(function (field) { if (field.default !== null) values[field.id] = field.default; });
+          (suite ? suite.inputs : []).forEach(function (field) { if (field.default !== null) values[field.id] = field.default; });
           return values;
         }
 
         // A page of the field's own: its title and Run, what waits for you (first page only), then its rows, or, for a
-        // pipeline with no collections, the documents its latest work wrote.
+        // suite with no collections, the documents its latest work wrote.
         function domainPage(page) {
           var first = page.id === pages[0].id;
           var latest = runs[0];
@@ -160,7 +160,7 @@
             el('div', { class: 'row' }, [
               el('div', { style: 'min-width:0' }, [
                 el('h2', { text: page.title, style: 'overflow-wrap:anywhere' }),
-                el('p', { class: 'muted', style: 'margin:0', text: page.collection ? page.collection.count + ' ' + page.title.toLowerCase() + ', newest change first.' : pipeline && pipeline.description ? pipeline.description : 'What it wrote, and what waits for you.' }),
+                el('p', { class: 'muted', style: 'margin:0', text: page.collection ? page.collection.count + ' ' + page.title.toLowerCase() + ', newest change first.' : suite && suite.description ? suite.description : 'What it wrote, and what waits for you.' }),
               ]),
               start,
             ]),
@@ -217,7 +217,7 @@
         function settings() {
           return [el('section', {}, [
             el('h2', { text: 'Settings' }),
-            el('p', { class: 'muted', style: 'margin:0', text: 'Preferences and schedules for this pipeline. The real dashboard draws them from the kit.' }),
+            el('p', { class: 'muted', style: 'margin:0', text: 'Preferences and schedules for this suite. The real dashboard draws them from the kit.' }),
           ])];
         }
 
@@ -257,8 +257,8 @@
         function report(message) { port && port.postMessage({ type: 'error', message: String(message), stack: null }); }
 
         function load() {
-          return Promise.all([call('pipeline.get'), call('runs.list', { limit: 20 })]).then(function (results) {
-            pipeline = results[0];
+          return Promise.all([call('suite.get'), call('runs.list', { limit: 20 })]).then(function (results) {
+            suite = results[0];
             runs = results[1];
             layoutPages();
             render();

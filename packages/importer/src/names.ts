@@ -1,8 +1,8 @@
 import type { Tier } from '@dashagent/types';
 
-/** Names the pipeline format accepts, made from whatever the source called things. */
+/** Names the suite format accepts, made from whatever the source called things. */
 
-/** An agent, step or skill name: letters, digits, - and _ (up to 64), as `AgentName` in `packages/pipeline`. */
+/** An agent, step or skill name: letters, digits, - and _ (up to 64), as `AgentName` in `packages/suite`. */
 export function slug(text: string, fallback = 'agent'): string {
   const base = text
     .normalize('NFKD')

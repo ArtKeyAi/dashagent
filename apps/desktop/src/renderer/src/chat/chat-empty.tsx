@@ -2,16 +2,16 @@ import { useAui } from '@assistant-ui/react';
 import { MessageSquare } from 'lucide-react';
 import { Kbd } from '@dashagent/ui';
 
-const appExamples = ['Which of my agents are ready to run pipelines?', 'Run the sample pipeline', 'Add my OpenAI key'];
-const pipelineExamples = ['Run it now', 'What did the last run change?', 'Undo the last run'];
+const appExamples = ['Which of my agents are ready to run suites?', 'Run the sample suite', 'Add my OpenAI key'];
+const suiteExamples = ['Run it now', 'What did the last run change?', 'Undo the last run'];
 
 /**
  * A chat with nothing in it yet: what it can do, and a few prompts that fill the message box (they don't send,
  * so the user can edit them first).
  */
-export function ChatEmpty({ pipeline, disabled }: { pipeline: boolean; disabled: boolean }) {
+export function ChatEmpty({ suite, disabled }: { suite: boolean; disabled: boolean }) {
   const aui = useAui();
-  const examples = pipeline ? pipelineExamples : appExamples;
+  const examples = suite ? suiteExamples : appExamples;
 
   const fill = (text: string) => {
     aui.composer.setText(text);
@@ -23,11 +23,11 @@ export function ChatEmpty({ pipeline, disabled }: { pipeline: boolean; disabled:
   return (
     <div className="my-auto flex flex-col items-center py-10 text-center">
       <MessageSquare className="size-5 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
-      <h2 className="mt-4 text-title-sm text-balance text-fg">{pipeline ? 'Chat with this pipeline' : 'Ask for anything the app can do'}</h2>
+      <h2 className="mt-4 text-title-sm text-balance text-fg">{suite ? 'Chat with this suite' : 'Ask for anything the app can do'}</h2>
       <p className="mt-1 max-w-[400px] text-body text-balance text-fg-secondary">
-        {pipeline
+        {suite
           ? 'Run it, change its steps, or ask about its outputs. Runs show here as they go, with their approvals.'
-          : 'Your agent can run and change pipelines, set up agents, and manage keys and MCP servers. It asks before anything that deletes.'}
+          : 'Your agent can run and change suites, set up agents, and manage keys and MCP servers. It asks before anything that deletes.'}
       </p>
       <ul aria-label="Example prompts" className="mt-6 flex w-full max-w-[400px] flex-col gap-1.5">
         {examples.map((example) => (

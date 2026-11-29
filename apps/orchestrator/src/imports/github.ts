@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { killTree } from '@dashagent/agents';
 import { exec, type IGitStringResult } from 'dugite';
-import { ensureGitEnvironment, gitEnvironment } from '../pipelines/checkpoints';
+import { ensureGitEnvironment, gitEnvironment } from '../suites/checkpoints';
 
 /**
  * Public GitHub sources, cloned with the bundled Git and isolated like the checkpoints: no system or global config,

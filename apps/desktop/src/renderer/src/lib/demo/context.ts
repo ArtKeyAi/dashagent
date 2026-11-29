@@ -1,16 +1,16 @@
 import { CONTEXT_BUDGET, CONTEXT_NOTES_LIMIT } from '@dashagent/types';
-import type { ContextInfo, ContextItem, ContextScope, PipelineDetail, StepContextSummary } from '@dashagent/types';
+import type { ContextInfo, ContextItem, ContextScope, SuiteDetail, StepContextSummary } from '@dashagent/types';
 import type { DemoContext, Handler } from './backend';
 
 /**
- * Development only: context (M6c) in memory, for the app, each pipeline and each of its subagents.
- * - Demo: app-wide notes, `bhived-context.md` and a fetched pricing page; every pipeline has notes, a style guide and a
+ * Development only: context (M6c) in memory, for the app, each suite and each of its subagents.
+ * - Demo: app-wide notes, `bhived-context.md` and a fetched pricing page; every suite has notes, a style guide and a
  *   brand guide PDF (read by path); its first subagent has notes and a file, its second a page.
  * - Worst case: 40 app-wide items with long and non-Latin names, a page whose address is 2,000 characters, notes near
  *   the limit, and every scope over the 64 KB budget. Fetches are slow and some fail; a PDF is refused app-wide.
  * - Empty: nothing anywhere.
  * A scope's store is made on first read. `sent` follows the orchestrator's rule: text from the most specific scope
- * first (step, pipeline, app), oldest first within each, until the budget is spent.
+ * first (step, suite, app), oldest first within each, until the budget is spent.
  */
 
 const minute = 60_000;
@@ -38,11 +38,11 @@ export function contextDemo(context: DemoContext, previous: Record<string, Handl
 
   const id = () => `ctx${(++made).toString(36).padStart(5, '0')}`.slice(-8);
   const keyOf = (scope: ContextScope) =>
-    scope.kind === 'app' ? 'app' : scope.kind === 'pipeline' ? `pipeline:${scope.pipelineId}` : `step:${scope.pipelineId}:${scope.agent}`;
+    scope.kind === 'app' ? 'app' : scope.kind === 'suite' ? `suite:${scope.suiteId}` : `step:${scope.suiteId}:${scope.agent}`;
 
-  const agentsOf = async (pipelineId: string): Promise<string[]> => {
+  const agentsOf = async (suiteId: string): Promise<string[]> => {
     try {
-      const detail = (await request('pipelines.get', { pipelineId })) as PipelineDetail;
+      const detail = (await request('suites.get', { suiteId })) as SuiteDetail;
       return detail.agents.map((agent) => agent.name);
     } catch {
       return [];
@@ -63,16 +63,16 @@ export function contextDemo(context: DemoContext, previous: Record<string, Handl
     const now = Date.now();
     if (fixture === 'empty') return { notes: '', items: [] };
     if (scope.kind === 'app') return worst ? worstApp(now, id) : demoApp(now, id);
-    if (scope.kind === 'pipeline') return worst ? worstPipeline(now, id) : demoPipeline(now, id);
-    const index = (await agentsOf(scope.pipelineId)).indexOf(scope.agent);
+    if (scope.kind === 'suite') return worst ? worstSuite(now, id) : demoSuite(now, id);
+    const index = (await agentsOf(scope.suiteId)).indexOf(scope.agent);
     return worst ? worstStep(index, now, id) : demoStep(index, now, id);
   };
 
   /** The scopes a step in this scope inherits, most specific first. */
   const chain = (scope: ContextScope): ContextScope[] => {
     if (scope.kind === 'app') return [scope];
-    const pipeline: ContextScope = { kind: 'pipeline', pipelineId: scope.pipelineId };
-    return scope.kind === 'pipeline' ? [scope, { kind: 'app' }] : [scope, pipeline, { kind: 'app' }];
+    const suite: ContextScope = { kind: 'suite', suiteId: scope.suiteId };
+    return scope.kind === 'suite' ? [scope, { kind: 'app' }] : [scope, suite, { kind: 'app' }];
   };
 
   const info = async (scope: ContextScope): Promise<ContextInfo> => {
@@ -106,17 +106,17 @@ export function contextDemo(context: DemoContext, previous: Record<string, Handl
       return info(scope);
     },
 
-    'context.steps': async ({ pipelineId }: { pipelineId: string }) => {
+    'context.steps': async ({ suiteId }: { suiteId: string }) => {
       await sleep(200);
       const summaries: StepContextSummary[] = [];
-      for (const agent of await agentsOf(pipelineId)) {
-        const found = await store({ kind: 'step', pipelineId, agent });
+      for (const agent of await agentsOf(suiteId)) {
+        const found = await store({ kind: 'step', suiteId, agent });
         if (found.notes.trim() || found.items.length) summaries.push({ agent, notes: found.notes.trim() !== '', items: found.items.length });
       }
-      // Context kept for a subagent the pipeline no longer has.
+      // Context kept for a subagent the suite no longer has.
       for (const [key, found] of stores) {
         const [kind, owner, agent] = key.split(':');
-        if (kind !== 'step' || owner !== pipelineId || !agent || summaries.some((s) => s.agent === agent)) continue;
+        if (kind !== 'step' || owner !== suiteId || !agent || summaries.some((s) => s.agent === agent)) continue;
         if (found.notes.trim() || found.items.length) summaries.push({ agent, notes: found.notes.trim() !== '', items: found.items.length });
       }
       return summaries;
@@ -135,7 +135,7 @@ export function contextDemo(context: DemoContext, previous: Record<string, Handl
       const type = name.includes('.') ? name.split('.').pop()!.toLowerCase() : '';
       const text = TEXT_TYPES.has(type);
       if (scope.kind === 'app' && !text) {
-        throw new Error(`The app-wide context takes text files only, and ${name} isn’t one. Add it to a pipeline or a step instead: steps read it by its path.`);
+        throw new Error(`The app-wide context takes text files only, and ${name} isn’t one. Add it to a suite or a step instead: steps read it by its path.`);
       }
       if (worst && type === 'zip') throw new Error(`Couldn’t copy ${name}: it’s 212 MB, and context files can be at most 5 MB.`);
       const found = await store(scope);
@@ -235,7 +235,7 @@ function demoApp(now: number, id: () => string): Store {
   };
 }
 
-function demoPipeline(now: number, id: () => string): Store {
+function demoSuite(now: number, id: () => string): Store {
   return {
     notes: 'Posts go out on Tuesdays. Link to the docs, never the home page. Every post ends with one clear next step.',
     items: [
@@ -294,7 +294,7 @@ function worstApp(now: number, id: () => string): Store {
   return { notes: `# Kontekst — 会社について\n\n${paragraph.repeat(Math.floor((CONTEXT_NOTES_LIMIT - 300) / paragraph.length))}`, items };
 }
 
-function worstPipeline(now: number, id: () => string): Store {
+function worstSuite(now: number, id: () => string): Store {
   return {
     notes: 'Every post needs legal review before it’s published. Używaj polskich znaków. 日本語の記事は敬語で書いてください。',
     items: [

@@ -319,7 +319,7 @@ describe.runIf(DRY)('OpenCode contract: provider keys stay out of shells (stub)'
     const adapter = createOpenCodeAdapter({ dataDir: join(DIR, 'data'), providerKeys: async () => ({ openrouter: FAKE_KEY }) }, { extraConfig: stubConfig(stubPort) });
     const detection: Detection = { installed: true, path: process.env['OPENCODE_CONTRACT_BIN'] ?? privateBinary(join(DIR, 'private-data')), version: '2.3.2', source: 'private' };
     const cwd = workDir('scrub');
-    // The stub key arrives as a pipeline variable, which the shell should see: the control.
+    // The stub key arrives as a suite variable, which the shell should see: the control.
     const session = await adapter.start(detection, { cwd, mode: 'auto', model: 'stub/stub-model', env: { DASHAGENT_STUB_KEY: 'stub' } });
     const log = watch(session);
     const probe = (file: string) =>

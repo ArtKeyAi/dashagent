@@ -1,4 +1,4 @@
-import type { BuildProblem, DashboardInfo, PipelineDetail, RunId, RunInfo } from '@dashagent/types';
+import type { BuildProblem, DashboardInfo, SuiteDetail, RunId, RunInfo } from '@dashagent/types';
 import { BookOpenText, CalendarClock, Ellipsis, FolderOpen, History, Info, MessageSquare, Pencil, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -22,24 +22,24 @@ import {
   useInstant,
 } from '@dashagent/ui';
 import { ChatThread } from '@/chat/chat-thread';
-import { PipelineContextSheet } from '@/context/context-sheet';
+import { SuiteContextSheet } from '@/context/context-sheet';
 import { prefillComposer } from '@/chat/composer-prefill';
 import { call, errorMessage } from '@/lib/data';
 import { openAppPage } from '@/lib/navigate';
 import { showDashboard } from '@/lib/rail';
 import { useHotkey } from '@/lib/use-hotkey';
-import { isActive, needsSetup } from '@/pipelines/describe';
-import { PipelineProblems } from '@/pipelines/pipeline-problems';
-import { PipelineSettings } from '@/pipelines/pipeline-settings';
-import { useSafety } from '@/pipelines/safety-card';
-import { hasSetup, SetupTab, usePipelineSetup, type SetupState } from '@/pipelines/setup-tab';
-import { useRuns } from '@/pipelines/use-runs';
-import { LearningNotices, useLearning } from '@/pipelines/learning';
-import { SchedulesSheet } from '@/schedules/pipeline-schedules';
-import { PendingReviews } from '@/pipelines/review-card';
+import { isActive, needsSetup } from '@/suites/describe';
+import { SuiteProblems } from '@/suites/suite-problems';
+import { SuiteSettings } from '@/suites/suite-settings';
+import { useSafety } from '@/suites/safety-card';
+import { hasSetup, SetupTab, useSuiteSetup, type SetupState } from '@/suites/setup-tab';
+import { useRuns } from '@/suites/use-runs';
+import { LearningNotices, useLearning } from '@/suites/learning';
+import { SchedulesSheet } from '@/schedules/suite-schedules';
+import { PendingReviews } from '@/suites/review-card';
 import { ApprovalsSheet, pendingGates, type ApprovalFocus } from './approvals-sheet';
 import { ChangesView } from './changes-view';
-import { choiceParams, CreateOptions, useAgents, type CreateChoice } from './create-pipeline';
+import { choiceParams, CreateOptions, useAgents, type CreateChoice } from './create-suite';
 import { DashboardFrame, type FrameError, type FrameHost } from './dashboard-frame';
 import { fixRequest, problemPlace, runtimeFixRequest } from './describe';
 import { EditBox } from './edit-box';
@@ -59,34 +59,34 @@ const panelTitles: Record<Panel, string> = {
 };
 
 /**
- * A Created pipeline: its dashboard fills the work area. The host bar above it carries the request box (Edit),
+ * A Created suite: its dashboard fills the work area. The host bar above it carries the request box (Edit),
  * Approvals (M5b), History, Chat and a menu (Settings, Reload, Open folder). Approvals, History, Chat and Settings open
  * in one panel on the right, over the dashboard, so the frame never resizes. Approvals holds what only the user's click
  * here can decide: every pending gate across the runs, and a "Safety settings changed" card. Build problems, a Create that fell back and the frame's own errors
  * float at the bottom left, for the same reason. While setup is missing, the Setup form comes first.
  */
 export function DashboardPage({
-  pipeline,
-  onPipeline,
+  suite,
+  onSuite,
   dashboard,
   onRemoved,
   instant,
   onEdit,
 }: {
-  pipeline: PipelineDetail;
-  onPipeline: (pipeline: PipelineDetail) => void;
+  suite: SuiteDetail;
+  onSuite: (suite: SuiteDetail) => void;
   dashboard: DashboardState;
   onRemoved: () => void;
   /** Opened from the keyboard: appear at once. */
   instant: boolean;
-  /** Opens the pipeline editor (M6, also P). */
+  /** Opens the suite editor (M6, also P). */
   onEdit: (fromKeyboard: boolean) => void;
 }) {
   const { info, error: infoError, retry } = dashboard;
-  const setup = usePipelineSetup(pipeline, onPipeline);
+  const setup = useSuiteSetup(suite, onSuite);
   const [panel, setPanel] = useState<Panel | null>(null);
   // The app's sidebar narrows to its rail while a dashboard is open.
-  useEffect(() => showDashboard(pipeline.id), [pipeline.id]);
+  useEffect(() => showDashboard(suite.id), [suite.id]);
   const [panelInstant, setPanelInstant] = useState(false);
   const [chatOpened, setChatOpened] = useState(false);
   const [reloads, setReloads] = useState(0);
@@ -94,13 +94,13 @@ export function DashboardPage({
   const [frameError, setFrameError] = useState<(FrameError & { count: number }) | null>(null);
   const [focus, setFocus] = useState<ApprovalFocus | null>(null);
   const editRef = useRef<HTMLInputElement>(null);
-  const { runs, put } = useRuns(pipeline.id);
-  const safety = useSafety(pipeline.id);
-  const learning = useLearning(pipeline.id);
+  const { runs, put } = useRuns(suite.id);
+  const safety = useSafety(suite.id);
+  const learning = useLearning(suite.id);
   const pending = pendingGates(runs);
   const approvals = pending.length + (safety.changes.length > 0 ? 1 : 0);
   // M6b: suggested updates. While one waits, the frame runs its draft and the bar floats over the frame.
-  const suggestions = useSuggestionFlow(pipeline.id, info?.buildId ?? null);
+  const suggestions = useSuggestionFlow(suite.id, info?.buildId ?? null);
   const [barHeight, setBarHeight] = useState(0);
 
   const open = (next: Panel | null, fromKeyboard: boolean) => {
@@ -147,8 +147,8 @@ export function DashboardPage({
 
   const job = info?.job ?? null;
   const building = info?.status === 'building';
-  const ready = !pipeline.needsSetup || !setup.enabled;
-  const broken = pipeline.problems.length > 0;
+  const ready = !suite.needsSetup || !setup.enabled;
+  const broken = suite.problems.length > 0;
   // The History list follows each finished job and each new build.
   const historyVersion = `${job?.id}-${job?.status}-${info?.buildId}-${info?.status}`;
 
@@ -183,7 +183,7 @@ export function DashboardPage({
         <div className="flex min-w-0 flex-1 justify-start">
           <div className="flex w-full max-w-[560px] min-w-0">
             <EditBox
-              pipelineId={pipeline.id}
+              suiteId={suite.id}
               job={job}
               inputRef={editRef}
               buildFailed={info?.status === 'failed'}
@@ -204,7 +204,7 @@ export function DashboardPage({
               setFrameError(null);
               setReloads((n) => n + 1);
             }}
-            folder={pipeline.folder}
+            folder={suite.folder}
             onLayer={layer('menu')}
           />
         </div>
@@ -213,10 +213,10 @@ export function DashboardPage({
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {broken ? (
           <Column>
-            <PipelineProblems pipeline={pipeline} onPipeline={onPipeline} />
+            <SuiteProblems suite={suite} onSuite={onSuite} />
           </Column>
         ) : !ready ? (
-          <SetupFirst pipeline={pipeline} setup={setup} />
+          <SetupFirst suite={suite} setup={setup} />
         ) : !info ? (
           infoError ? (
             <EmptyState
@@ -233,12 +233,12 @@ export function DashboardPage({
           ) : null
         ) : info.buildId ? (
           <DashboardFrame
-            key={pipeline.id}
-            pipelineId={pipeline.id}
+            key={suite.id}
+            suiteId={suite.id}
             draft={suggestions.shown}
             version={`${suggestions.shown?.version ?? info.buildId}-${reloads}`}
             job={job}
-            title={`${pipeline.name} dashboard`}
+            title={`${suite.name} dashboard`}
             host={host}
             onError={(error, draft) => {
               // A suggestion's draft that breaks is set aside with its own notice; the dashboard's own errors keep theirs.
@@ -247,7 +247,7 @@ export function DashboardPage({
             }}
           />
         ) : info.status === 'failed' ? (
-          <FirstBuildFailed pipeline={pipeline} info={info} />
+          <FirstBuildFailed suite={suite} info={info} />
         ) : (
           <FirstBuild />
         )}
@@ -263,13 +263,13 @@ export function DashboardPage({
 
         {ready && !broken && info && (
           <Notices lift={info.buildId && barHeight ? barHeight + 8 : 0}>
-            {info.status === 'failed' && info.buildId && <BuildFailedNotice pipeline={pipeline} info={info} />}
-            <FellBackNotice pipeline={pipeline} info={info} onDescribe={() => editRef.current?.focus()} />
-            {frameError && <FrameErrorNotice pipeline={pipeline} info={info} error={frameError} onDismiss={() => setFrameError(null)} />}
+            {info.status === 'failed' && info.buildId && <BuildFailedNotice suite={suite} info={info} />}
+            <FellBackNotice suite={suite} info={info} onDescribe={() => editRef.current?.focus()} />
+            {frameError && <FrameErrorNotice suite={suite} info={info} error={frameError} onDismiss={() => setFrameError(null)} />}
             <RunFailedNotice runs={runs} />
 
             <SuggestionNotices flow={suggestions} />
-            <LearningNotices pipelineId={pipeline.id} learning={learning} />
+            <LearningNotices suiteId={suite.id} learning={learning} />
           </Notices>
         )}
 
@@ -281,7 +281,7 @@ export function DashboardPage({
             onHeight={setBarHeight}
             onAdjust={(suggestion, fromKeyboard) => {
               // The chat opens with the message started; the user says what to change, and the chat agent revises it.
-              prefillComposer(pipeline.id, adjustText(suggestion.title), { suggestionId: suggestion.id });
+              prefillComposer(suite.id, adjustText(suggestion.title), { suggestionId: suggestion.id });
               open('chat', fromKeyboard);
             }}
           />
@@ -291,7 +291,7 @@ export function DashboardPage({
           {panel === 'approvals' && (
             <div className="min-h-0 flex-1 overflow-y-auto">
               <ApprovalsSheet
-                pipeline={pipeline}
+                suite={suite}
                 runs={runs}
                 onRun={put}
                 focus={focus}
@@ -302,28 +302,28 @@ export function DashboardPage({
           )}
           {chatOpened && (
             <div className={cn('flex min-h-0 flex-1 flex-col', panel !== 'chat' && 'hidden')}>
-              <ChatThread chatId={pipeline.id} />
+              <ChatThread chatId={suite.id} />
             </div>
           )}
           {panel === 'history' && (
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <PendingReviews pipelineId={pipeline.id} className="border-b border-border px-4 pt-4 pb-5" />
-              <ChangesView pipelineId={pipeline.id} version={historyVersion} now={Date.now()} />
+              <PendingReviews suiteId={suite.id} className="border-b border-border px-4 pt-4 pb-5" />
+              <ChangesView suiteId={suite.id} version={historyVersion} now={Date.now()} />
             </div>
           )}
           {panel === 'settings' && (
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <SettingsSheet pipeline={pipeline} setup={setup} onPipeline={onPipeline} onRemoved={onRemoved} />
+              <SettingsSheet suite={suite} setup={setup} onSuite={onSuite} onRemoved={onRemoved} />
             </div>
           )}
           {panel === 'schedules' && (
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <SchedulesSheet pipeline={pipeline} runs={runs} />
+              <SchedulesSheet suite={suite} runs={runs} />
             </div>
           )}
           {panel === 'context' && (
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <PipelineContextSheet pipeline={pipeline} />
+              <SuiteContextSheet suite={suite} />
             </div>
           )}
         </SidePanel>
@@ -451,13 +451,13 @@ function PageMenu({
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end">
-          {error ? `Couldn’t open the folder: ${error}` : 'Edit pipeline, context, settings, schedules, reload and folder'}
+          {error ? `Couldn’t open the folder: ${error}` : 'Edit suite, context, settings, schedules, reload and folder'}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent instant={instant.instant} align="end" {...instant.content}>
         <DropdownMenuItem onSelect={() => onEdit(instant.instant)}>
           <Pencil strokeWidth={1.75} aria-hidden />
-          Edit pipeline
+          Edit suite
           <Kbd className="ml-auto">P</Kbd>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -538,29 +538,29 @@ function SidePanel({
   );
 }
 
-/** Settings as they were in the action panel: setup (when the pipeline asks for any), then mode, agent, runner, source, remove. */
+/** Settings as they were in the action panel: setup (when the suite asks for any), then mode, agent, runner, source, remove. */
 function SettingsSheet({
-  pipeline,
+  suite,
   setup,
-  onPipeline,
+  onSuite,
   onRemoved,
 }: {
-  pipeline: PipelineDetail;
+  suite: SuiteDetail;
   setup: SetupState;
-  onPipeline: (pipeline: PipelineDetail) => void;
+  onSuite: (suite: SuiteDetail) => void;
   onRemoved: () => void;
 }) {
-  const { runs } = useRuns(pipeline.id);
+  const { runs } = useRuns(suite.id);
   const running = runs?.[0] ? isActive(runs[0]) : false;
   return (
     <>
-      {hasSetup(pipeline) && (
+      {hasSetup(suite) && (
         <section aria-label="Setup" className="border-b border-border">
           <h3 className="px-4 pt-4 text-label text-fg">Setup</h3>
-          <SetupTab pipeline={pipeline} state={setup} />
+          <SetupTab suite={suite} state={setup} />
         </section>
       )}
-      <PipelineSettings pipeline={pipeline} running={running} onPipeline={onPipeline} onRemoved={onRemoved} />
+      <SuiteSettings suite={suite} running={running} onSuite={onSuite} onRemoved={onRemoved} />
     </>
   );
 }
@@ -574,15 +574,15 @@ function Column({ children }: { children: ReactNode }) {
 }
 
 /** Setup comes first: the dashboard opens once the required keys and details are in. */
-function SetupFirst({ pipeline, setup }: { pipeline: PipelineDetail; setup: SetupState }) {
+function SetupFirst({ suite, setup }: { suite: SuiteDetail; setup: SetupState }) {
   return (
     <Column>
       <h2 className="text-title text-fg">Finish setup</h2>
       <p className="mt-1 text-body text-fg-secondary">
-        {pipeline.name} needs these before it can run. The dashboard opens as soon as they’re in. Keys stay in your keychain.
+        {suite.name} needs these before it can run. The dashboard opens as soon as they’re in. Keys stay in your keychain.
       </p>
       <div className="-mx-4 mt-2">
-        <SetupTab pipeline={pipeline} state={setup} />
+        <SetupTab suite={suite} state={setup} />
       </div>
     </Column>
   );
@@ -601,7 +601,7 @@ function FirstBuild() {
   );
 }
 
-function useFixRequest(pipeline: PipelineDetail, info: DashboardInfo) {
+function useFixRequest(suite: SuiteDetail, info: DashboardInfo) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const working = info.job?.status === 'working';
@@ -609,7 +609,7 @@ function useFixRequest(pipeline: PipelineDetail, info: DashboardInfo) {
     setBusy(true);
     setError(null);
     try {
-      await call('dashboards.change', { pipelineId: pipeline.id, request: fixRequest(info.problems) });
+      await call('dashboards.change', { suiteId: suite.id, request: fixRequest(info.problems) });
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -620,8 +620,8 @@ function useFixRequest(pipeline: PipelineDetail, info: DashboardInfo) {
 }
 
 /** No build has ever worked: the problems, and the agent to fix them. */
-function FirstBuildFailed({ pipeline, info }: { pipeline: PipelineDetail; info: DashboardInfo }) {
-  const fix = useFixRequest(pipeline, info);
+function FirstBuildFailed({ suite, info }: { suite: SuiteDetail; info: DashboardInfo }) {
+  const fix = useFixRequest(suite, info);
   return (
     <Column>
       <h2 className="flex items-center gap-2 text-title-sm text-fg">
@@ -636,7 +636,7 @@ function FirstBuildFailed({ pipeline, info }: { pipeline: PipelineDetail; info: 
         <LoadingButton variant="primary" loading={fix.busy} disabled={fix.working} onClick={() => void fix.ask()}>
           Ask the agent to fix it
         </LoadingButton>
-        <Button onClick={() => void call('files.open', { path: pipeline.folder }).catch(() => {})}>
+        <Button onClick={() => void call('files.open', { path: suite.folder }).catch(() => {})}>
           <FolderOpen strokeWidth={1.75} aria-hidden />
           Open folder
         </Button>
@@ -746,12 +746,12 @@ function FloatingNotice({
 
 /** The running dashboard reported an error: what it said, and the agent to fix it (the same change job as the Edit box). */
 function FrameErrorNotice({
-  pipeline,
+  suite,
   info,
   error,
   onDismiss,
 }: {
-  pipeline: PipelineDetail;
+  suite: SuiteDetail;
   info: DashboardInfo;
   error: FrameError & { count: number };
   onDismiss: () => void;
@@ -763,7 +763,7 @@ function FrameErrorNotice({
     setBusy(true);
     setFailed(null);
     try {
-      await call('dashboards.change', { pipelineId: pipeline.id, request: runtimeFixRequest(error) });
+      await call('dashboards.change', { suiteId: suite.id, request: runtimeFixRequest(error) });
       // The job shows in the Edit box from here.
       onDismiss();
     } catch (cause) {
@@ -794,7 +794,7 @@ function FrameErrorNotice({
 }
 
 /**
- * The pipeline's latest run failed (M6b): say so over any dashboard, built before M6b or not, with the step that failed
+ * The suite's latest run failed (M6b): say so over any dashboard, built before M6b or not, with the step that failed
  * and its own words. Try again goes on from that step; a missing tool, key or file points to Environment. Calm: the
  * failed tone on the card, the error as running text, and gone once dismissed or once a newer run starts.
  */
@@ -845,8 +845,8 @@ function RunFailedNotice({ runs }: { runs: RunInfo[] | null }) {
 }
 
 /** A newer build failed: the last good one stays on screen, with the problems a click away. */
-function BuildFailedNotice({ pipeline, info }: { pipeline: PipelineDetail; info: DashboardInfo }) {
-  const fix = useFixRequest(pipeline, info);
+function BuildFailedNotice({ suite, info }: { suite: SuiteDetail; info: DashboardInfo }) {
+  const fix = useFixRequest(suite, info);
   const [expanded, setExpanded] = useState(false);
   // Hidden until the build fails differently: a new set of problems shows again.
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -880,7 +880,7 @@ function BuildFailedNotice({ pipeline, info }: { pipeline: PipelineDetail; info:
 }
 
 /** Create kept the template because the agent's dashboard didn't build: say so, and offer another go or a change. */
-function FellBackNotice({ pipeline, info, onDescribe }: { pipeline: PipelineDetail; info: DashboardInfo; onDescribe: () => void }) {
+function FellBackNotice({ suite, info, onDescribe }: { suite: SuiteDetail; info: DashboardInfo; onDescribe: () => void }) {
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [choice, setChoice] = useState<CreateChoice>({ agentId: null, tier: null });
   const [busy, setBusy] = useState(false);
@@ -893,11 +893,11 @@ function FellBackNotice({ pipeline, info, onDescribe }: { pipeline: PipelineDeta
     setBusy(true);
     setError(null);
     try {
-      // The pipeline is already Created (with the template), so another go is a change that tailors it.
+      // The suite is already Created (with the template), so another go is a change that tailors it.
       await call('dashboards.change', {
-        pipelineId: pipeline.id,
-        request: 'Tailor this dashboard to the pipeline. Create kept the plain template because the first attempt did not build.',
-        ...choiceParams(choice, agents, pipeline.settings.agentId),
+        suiteId: suite.id,
+        request: 'Tailor this dashboard to the suite. Create kept the plain template because the first attempt did not build.',
+        ...choiceParams(choice, agents, suite.settings.agentId),
       });
       close();
     } catch (cause) {
@@ -923,8 +923,8 @@ function FellBackNotice({ pipeline, info, onDescribe }: { pipeline: PipelineDeta
           choice={choice}
           onChoice={setChoice}
           agents={agents}
-          pipelineAgent={pipeline.settings.agentId}
-          pipelineModels={pipeline.settings.models}
+          suiteAgent={suite.settings.agentId}
+          suiteModels={suite.settings.models}
           trigger={
             <Button size="sm">
               <RotateCw strokeWidth={1.75} aria-hidden />

@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import type { EventOf, OrchestratorEvents } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { openCheckpoints, UndoConflictError, type Checkpoints } from '../pipelines/checkpoints';
+import { openCheckpoints, UndoConflictError, type Checkpoints } from '../suites/checkpoints';
 import { writeJsonAtomic } from '../runs/files';
 import { changeDiff, changesFile, DIFF_CAP_BYTES, listChanges, recordChange, undoChange, type ChangeDeps, type NewChange } from './index';
 
-const PIPELINE = 'abcd1234';
+const SUITE = 'abcd1234';
 let base: string;
 let folder: string;
 let deps: ChangeDeps;
@@ -23,7 +23,7 @@ beforeEach(async () => {
   deps = { dataDir: join(base, 'data'), emit: (event) => events.push(event) };
   write('AGENTS.md', '# Notes\n\nWrite short notes.\n');
   write('notes/old.md', 'old\n');
-  checkpoints = openCheckpoints({ dataDir: deps.dataDir, pipelineId: PIPELINE, folder });
+  checkpoints = openCheckpoints({ dataDir: deps.dataDir, suiteId: SUITE, folder });
   await checkpoints.ensureRepo();
 });
 
@@ -53,7 +53,7 @@ async function change(files: Record<string, string | Buffer | null>, summary: st
   }
   const commit = await checkpoints.commitPaths(Object.keys(files), summary);
   if (!commit) throw new Error('nothing to commit');
-  return recordChange(deps, PIPELINE, { kind: 'edit', by: 'you', summary, request: null, commit, ...extra }, checkpoints);
+  return recordChange(deps, SUITE, { kind: 'edit', by: 'you', summary, request: null, commit, ...extra }, checkpoints);
 }
 
 describe('the change history (M6)', () => {
@@ -65,7 +65,7 @@ describe('the change history (M6)', () => {
     const dates = await change({ 'rules.md': rules('Keep posts under 800 words.', 'Write dates as YYYY-MM-DD.') }, 'New rule: dates', learned);
     await change({ 'rules.md': rules('Keep posts under 700 words.', 'Write dates as YYYY-MM-DD.', 'End with a one-line summary.') }, 'Merged: shorter posts', learned);
 
-    const undone = await undoChange(deps, PIPELINE, checkpoints, dates.id, folder);
+    const undone = await undoChange(deps, SUITE, checkpoints, dates.id, folder);
     expect(undone.undone).toBe(true);
     const text = readFileSync(join(folder, 'rules.md'), 'utf8');
     expect(text).not.toContain('YYYY-MM-DD');
@@ -77,33 +77,33 @@ describe('the change history (M6)', () => {
   it('undoes an older change by id while a later one stays, once, and tells the app', async () => {
     const first = await change({ 'rules.md': '- Be brief.\n' }, 'Added a rule', { kind: 'rule', by: 'learned' });
     const second = await change({ 'AGENTS.md': '# Notes\n\nWrite long notes.\n' }, 'Asked for long notes');
-    expect(listChanges(deps.dataDir, PIPELINE)).toMatchObject([
+    expect(listChanges(deps.dataDir, SUITE)).toMatchObject([
       { id: second.id, kind: 'edit', by: 'you', canUndo: true },
       { id: first.id, kind: 'rule', by: 'learned', canUndo: true, files: [{ path: 'rules.md', change: 'added' }] },
     ]);
 
     events.length = 0;
-    expect(await undoChange(deps, PIPELINE, checkpoints, first.id)).toMatchObject({ id: first.id, undone: true, canUndo: false });
+    expect(await undoChange(deps, SUITE, checkpoints, first.id)).toMatchObject({ id: first.id, undone: true, canUndo: false });
     expect(existsSync(join(folder, 'rules.md'))).toBe(false);
     expect(readFileSync(join(folder, 'AGENTS.md'), 'utf8')).toContain('Write long notes.');
-    expect(listChanges(deps.dataDir, PIPELINE).map((item) => [item.id, item.canUndo])).toEqual([
+    expect(listChanges(deps.dataDir, SUITE).map((item) => [item.id, item.canUndo])).toEqual([
       [second.id, true],
       [first.id, false],
     ]);
-    expect(events).toEqual([{ name: 'history.changed', payload: { pipelineId: PIPELINE } }]);
-    await expect(undoChange(deps, PIPELINE, checkpoints, first.id)).rejects.toThrow('"Added a rule" is undone already.');
-    await expect(undoChange(deps, PIPELINE, checkpoints, 'zzzz9999')).rejects.toThrow('There is no change zzzz9999');
+    expect(events).toEqual([{ name: 'history.changed', payload: { suiteId: SUITE } }]);
+    await expect(undoChange(deps, SUITE, checkpoints, first.id)).rejects.toThrow('"Added a rule" is undone already.');
+    await expect(undoChange(deps, SUITE, checkpoints, 'zzzz9999')).rejects.toThrow('There is no change zzzz9999');
   }, 60_000);
 
   it('refuses an undo that clashes with a later change, with the folder and the history unchanged', async () => {
     const first = await change({ 'AGENTS.md': '# Notes\n\nWrite long notes.\n' }, 'Asked for long notes');
     await change({ 'AGENTS.md': '# Notes\n\nWrite long notes, with sources.\n' }, 'Asked for sources');
     const before = hashes();
-    const error = await undoChange(deps, PIPELINE, checkpoints, first.id).catch((caught: unknown) => caught);
+    const error = await undoChange(deps, SUITE, checkpoints, first.id).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(UndoConflictError);
     expect((error as Error).message).toBe(`Can't undo "Asked for long notes": AGENTS.md changed since, in ways that clash with it. Nothing was changed.`);
     expect(hashes()).toEqual(before);
-    expect(listChanges(deps.dataDir, PIPELINE).every((item) => !item.undone)).toBe(true);
+    expect(listChanges(deps.dataDir, SUITE).every((item) => !item.undone)).toBe(true);
   }, 60_000);
 
   it('gives each file before and after: added, modified, deleted, binary and cut long', async () => {
@@ -118,7 +118,7 @@ describe('the change history (M6)', () => {
       },
       'Rewrote the notes',
     );
-    const diff = await changeDiff(deps.dataDir, PIPELINE, made.id, checkpoints);
+    const diff = await changeDiff(deps.dataDir, SUITE, made.id, checkpoints);
     expect(diff).toEqual([
       { path: 'AGENTS.md', change: 'modified', before: '# Notes\n\nWrite short notes.\n', after: '# Notes\n\nWrite long notes.\n', binary: false, truncated: false },
       { path: 'dashboard/logo.png', change: 'added', before: null, after: null, binary: true, truncated: false },
@@ -129,7 +129,7 @@ describe('the change history (M6)', () => {
   }, 60_000);
 
   it('reads a changes.json written before M6, whose records have no author', () => {
-    writeJsonAtomic(changesFile(deps.dataDir, PIPELINE), {
+    writeJsonAtomic(changesFile(deps.dataDir, SUITE), {
       version: 1,
       changes: [
         {
@@ -148,9 +148,9 @@ describe('the change history (M6)', () => {
         },
       ],
     });
-    const [old] = listChanges(deps.dataDir, PIPELINE);
+    const [old] = listChanges(deps.dataDir, SUITE);
     expect(old).toMatchObject({ id: 'chg00001', kind: 'parameters', canUndo: true });
     expect(old).not.toHaveProperty('by');
-    expect(existsSync(changesFile(deps.dataDir, PIPELINE))).toBe(true);
+    expect(existsSync(changesFile(deps.dataDir, SUITE))).toBe(true);
   });
 });

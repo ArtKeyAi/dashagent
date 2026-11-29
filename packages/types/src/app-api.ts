@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { orchestratorApi, orchestratorEvents, SystemInfo } from './orchestrator-api';
-import { PipelineId, ShortId } from './pipelines';
+import { SuiteId, ShortId } from './suites';
 import type { Contract, EventContract, EventOf } from './rpc';
 
 /** What the UI can ask the app. The UI reaches the orchestrator only through this API. */
@@ -39,9 +39,9 @@ export const appApi = {
   'app.quit': { params: z.object({}), result: z.object({}) },
   'orchestrator.status': { params: z.object({}), result: OrchestratorStatus },
   'orchestrator.restart': { params: z.object({}), result: OrchestratorStatus },
-  /** Opens a file or folder with the system's app. Only paths inside the pipelines folder. */
+  /** Opens a file or folder with the system's app. Only paths inside the suites folder. */
   'files.open': { params: z.object({ path: z.string().min(1) }), result: z.object({}) },
-  /** Shows a file or folder in Explorer, Finder or the file manager. Only paths inside the pipelines folder. */
+  /** Shows a file or folder in Explorer, Finder or the file manager. Only paths inside the suites folder. */
   'files.reveal': { params: z.object({ path: z.string().min(1) }), result: z.object({}) },
   /** The system's folder picker. Null when the user cancels. */
   'files.pickFolder': { params: z.object({ title: z.string().max(200) }), result: z.object({ path: z.string().nullable() }) },
@@ -50,8 +50,8 @@ export const appApi = {
     params: z.object({ title: z.string().max(200), extensions: z.array(z.string().regex(/^[a-z0-9]{1,10}$/)).max(20) }),
     result: z.object({ path: z.string().nullable() }),
   },
-  /** Mounts a pipeline's dashboard: a `dashboard://<token>/` URL that serves only that pipeline's dashboard. */
-  'dashboards.mount': { params: z.object({ pipelineId: PipelineId, suggestionId: ShortId.optional() }), result: z.object({ url: z.string() }) },
+  /** Mounts a suite's dashboard: a `dashboard://<token>/` URL that serves only that suite's dashboard. */
+  'dashboards.mount': { params: z.object({ suiteId: SuiteId, suggestionId: ShortId.optional() }), result: z.object({ url: z.string() }) },
   /** Forgets a mounted dashboard's token. */
   'dashboards.unmount': { params: z.object({ url: z.string() }), result: z.object({}) },
   ...forwardedApi,

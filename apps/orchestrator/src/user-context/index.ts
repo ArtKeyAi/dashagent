@@ -5,28 +5,28 @@ import {
   CONTEXT_ITEMS_FILE,
   CONTEXT_NOTES_FILE,
   isSafeAgentName,
-  PIPELINE_CONTEXT_DIR,
+  SUITE_CONTEXT_DIR,
   planContext,
   readContextItems,
   readContextNotes,
   readPromptContext,
   stepContextPath,
   type PromptContext,
-} from '@dashagent/pipeline';
+} from '@dashagent/suite';
 import type { ContextApi, ContextInfo, ContextScope, StepContextSummary } from '@dashagent/types';
 import { recordChange } from '../changes';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
-import { openCheckpoints } from '../pipelines/checkpoints';
-import { noteAppWrite } from '../pipelines/edit/app-writes';
+import { openCheckpoints } from '../suites/checkpoints';
+import { noteAppWrite } from '../suites/edit/app-writes';
 import { fetchPage, type Fetch } from './page';
 import { addItem, classifyFile, findItem, FILE_LIMIT, itemView, pageFileName, readScope, removeItem, replaceItem, writeNotes } from './store';
 
 /**
- * Context for the agents (M6c): the app-wide, pipeline and step scopes, their notes, copied files and fetched pages.
+ * Context for the agents (M6c): the app-wide, suite and step scopes, their notes, copied files and fetched pages.
  * Steps, tasks, coordinators, chats and the dashboard builder read them through `readPromptContext` in
- * `@dashagent/pipeline`. You change them in the app, or the chat behind a confirm card; a dashboard never can.
- * A pipeline's or a step's change is one recorded change (kind `context`) with undo; the app-wide context isn't versioned.
+ * `@dashagent/suite`. You change them in the app, or the chat behind a confirm card; a dashboard never can.
+ * A suite's or a step's change is one recorded change (kind `context`) with undo; the app-wide context isn't versioned.
  */
 
 export type ContextMethods = keyof ContextApi;
@@ -36,7 +36,7 @@ export const ONLY_YOU_CONTEXT = "Only you change context, in the app or in the c
 /** The app-wide context's folder. */
 export const appContextDir = (dataDir: string) => join(dataDir, APP_CONTEXT_DIR);
 
-/** What a session's prompt carries: the app-wide context and, with a pipeline folder, the pipeline's and its steps'. */
+/** What a session's prompt carries: the app-wide context and, with a suite folder, the suite's and its steps'. */
 export const promptContextFor = (dataDir: string, folder: string | null): PromptContext =>
   readPromptContext({ appDir: appContextDir(dataDir), folder });
 
@@ -53,9 +53,9 @@ interface Resolved {
   scope: ContextScope;
   /** The scope's folder. */
   dir: string;
-  /** The pipeline it belongs to; null for the app-wide context. */
-  pipeline: { id: string; folder: string } | null;
-  /** The scope's folder relative to the pipeline folder; null for the app-wide context. */
+  /** The suite it belongs to; null for the app-wide context. */
+  suite: { id: string; folder: string } | null;
+  /** The scope's folder relative to the suite folder; null for the app-wide context. */
   relative: string | null;
   /** How History and the summaries name it. */
   label: string;
@@ -68,26 +68,26 @@ export function createContextService(
   const appDir = appContextDir(context.dataDir);
 
   async function resolve(scope: ContextScope): Promise<Resolved> {
-    if (scope.kind === 'app') return { scope, dir: appDir, pipeline: null, relative: null, label: 'the app-wide context' };
-    const detail = await context.call('pipelines.get', { pipelineId: scope.pipelineId });
-    const pipeline = { id: detail.id, folder: detail.folder };
-    if (scope.kind === 'pipeline') {
-      return { scope, dir: join(detail.folder, ...PIPELINE_CONTEXT_DIR.split('/')), pipeline, relative: PIPELINE_CONTEXT_DIR, label: "the pipeline's context" };
+    if (scope.kind === 'app') return { scope, dir: appDir, suite: null, relative: null, label: 'the app-wide context' };
+    const detail = await context.call('suites.get', { suiteId: scope.suiteId });
+    const suite = { id: detail.id, folder: detail.folder };
+    if (scope.kind === 'suite') {
+      return { scope, dir: join(detail.folder, ...SUITE_CONTEXT_DIR.split('/')), suite, relative: SUITE_CONTEXT_DIR, label: "the suite's context" };
     }
     if (!isSafeAgentName(scope.agent) || !detail.agents.some((agent) => agent.name === scope.agent)) {
       throw new Error(`"${scope.agent}" isn't a subagent of "${detail.name}".`);
     }
     const relative = stepContextPath(scope.agent);
-    return { scope, dir: join(detail.folder, ...relative.split('/')), pipeline, relative, label: `${scope.agent}'s context` };
+    return { scope, dir: join(detail.folder, ...relative.split('/')), suite, relative, label: `${scope.agent}'s context` };
   }
 
   /** The scope as the API shows it, with what a step in it gets (`sent`), planned the way the prompts are. */
   function info(resolved: Resolved): ContextInfo {
-    const { scope, dir, pipeline } = resolved;
+    const { scope, dir, suite } = resolved;
     const stored = readScope(dir);
-    const all = readPromptContext({ appDir, folder: pipeline?.folder ?? null });
+    const all = readPromptContext({ appDir, folder: suite?.folder ?? null });
     const seen: PromptContext =
-      scope.kind === 'app' ? { app: all.app, pipeline: null, steps: {} } : scope.kind === 'pipeline' ? { ...all, steps: {} } : all;
+      scope.kind === 'app' ? { app: all.app, suite: null, steps: {} } : scope.kind === 'suite' ? { ...all, steps: {} } : all;
     const plan = planContext(seen, scope.kind === 'step' ? scope.agent : null);
     return { scope, notes: stored.notes, items: stored.items.map(itemView), sent: { bytes: plan.bytes, budget: plan.budget, over: plan.over } };
   }
@@ -102,7 +102,7 @@ export function createContextService(
 
   /**
    * One write: `change` edits the scope's folder and returns the paths it wrote (relative to the folder) and a summary.
-   * In a pipeline, the paths are committed alone and recorded as a `context` change; the app hears `context.changed`.
+   * In a suite, the paths are committed alone and recorded as a `context` change; the app hears `context.changed`.
    */
   async function write(
     scope: ContextScope,
@@ -112,8 +112,8 @@ export function createContextService(
     if (!mayWrite(origin)) throw new Error(ONLY_YOU_CONTEXT);
     const resolved = await resolve(scope);
     await serialized(resolved.dir, async () => {
-      const { pipeline, relative } = resolved;
-      const checkpoints = pipeline && openCheckpoints({ dataDir: context.dataDir, pipelineId: pipeline.id, folder: pipeline.folder });
+      const { suite, relative } = resolved;
+      const checkpoints = suite && openCheckpoints({ dataDir: context.dataDir, suiteId: suite.id, folder: suite.folder });
       const inFolder = (paths: string[]) => paths.map((path) => `${relative}/${path}`);
       if (checkpoints) {
         await checkpoints.ensureRepo();
@@ -121,14 +121,14 @@ export function createContextService(
         await checkpoints.commitPaths(inFolder([CONTEXT_NOTES_FILE, CONTEXT_ITEMS_FILE]), 'Changes before the context change', { force: true });
       }
       const { paths, summary } = await change(resolved);
-      if (!checkpoints || !pipeline) return;
-      noteAppWrite(pipeline.id, inFolder(paths));
+      if (!checkpoints || !suite) return;
+      noteAppWrite(suite.id, inFolder(paths));
       // Forced: the context is versioned whatever the folder's own .gitignore says.
       const commit = await checkpoints.commitPaths(inFolder(paths), `Context: ${summary}`, { force: true });
       if (!commit) return;
       await recordChange(
         { dataDir: context.dataDir, emit: context.emit, now },
-        pipeline.id,
+        suite.id,
         { kind: 'context', by: origin.by === 'chat' ? 'chat' : 'you', summary, request: null, commit },
         checkpoints,
       );
@@ -158,8 +158,8 @@ export function createContextService(
     async 'context.get'({ scope }) {
       return info(await resolve(scope));
     },
-    async 'context.steps'({ pipelineId }) {
-      const detail = await context.call('pipelines.get', { pipelineId });
+    async 'context.steps'({ suiteId }) {
+      const detail = await context.call('suites.get', { suiteId });
       return detail.agents.flatMap(({ name }): StepContextSummary[] => {
         if (!isSafeAgentName(name)) return [];
         const dir = join(detail.folder, ...stepContextPath(name).split('/'));

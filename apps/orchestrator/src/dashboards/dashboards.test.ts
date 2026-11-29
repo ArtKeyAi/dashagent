@@ -6,21 +6,21 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgentAdapter, AgentSession } from '@dashagent/agents';
-import { loadPipeline } from '@dashagent/pipeline';
-import type { AgentEvent, DashboardInfo, EventOf, OrchestratorEvents, PipelineChange, PipelineDetail, RunInfo } from '@dashagent/types';
+import { loadSuite } from '@dashagent/suite';
+import type { AgentEvent, DashboardInfo, EventOf, OrchestratorEvents, SuiteChange, SuiteDetail, RunInfo } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { recordChange } from '../changes';
 import type { Keychain } from '../keychain';
-import { openCheckpoints } from '../pipelines/checkpoints';
-import { saveSetup } from '../pipelines/setup';
+import { openCheckpoints } from '../suites/checkpoints';
+import { saveSetup } from '../suites/setup';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
 import { buildDashboard, createBuilds, type Compiler } from './build';
 import { isLocalAddress } from './net';
 import { scrub } from './secrets';
 
-const SAMPLE = fileURLToPath(new URL('../../../../packages/pipeline/examples/sample', import.meta.url));
-const SEO = fileURLToPath(new URL('../../../../packages/pipeline/examples/seo', import.meta.url));
+const SAMPLE = fileURLToPath(new URL('../../../../packages/suite/examples/sample', import.meta.url));
+const SEO = fileURLToPath(new URL('../../../../packages/suite/examples/seo', import.meta.url));
 const CLASSES = fileURLToPath(new URL('../../../../packages/dashboard/dist/classes.json', import.meta.url));
 const HOSTILE = fileURLToPath(new URL('../../../../packages/dashboard/fixtures/hostile', import.meta.url));
 
@@ -78,7 +78,7 @@ function open(keychain: Keychain = { get: async () => null, set: async () => {},
     onShutdown: () => {},
     emit: (event) => events.push(event),
     dataDir: join(base, 'data'),
-    pipelinesDir: join(base, 'pipelines'),
+    suitesDir: join(base, 'suites'),
     settings: memorySettings(),
     keychain,
     launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
@@ -94,14 +94,14 @@ function open(keychain: Keychain = { get: async () => null, set: async () => {},
 }
 
 /** A copy of the sample with extra files, added to the app. */
-async function addPipeline(call: <T>(method: string, params: unknown) => Promise<T>, files: Record<string, string> = {}): Promise<PipelineDetail> {
+async function addSuite(call: <T>(method: string, params: unknown) => Promise<T>, files: Record<string, string> = {}): Promise<SuiteDetail> {
   const source = join(base, `source-${Math.random().toString(36).slice(2, 8)}`);
   cpSync(SAMPLE, source, { recursive: true });
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(source, path)), { recursive: true });
     writeFileSync(join(source, path), text);
   }
-  return call<PipelineDetail>('pipelines.add', { path: source });
+  return call<SuiteDetail>('suites.add', { path: source });
 }
 
 /** Reads until `done` holds, for about 5 s. */
@@ -124,25 +124,25 @@ function hashes(dir: string, root = dir, into: Record<string, string> = {}): Rec
 }
 
 describe('dashboards.call', () => {
-  it('shapes the pipeline, passes runs through, and refuses what the pipeline does not allow', async () => {
+  it('shapes the suite, passes runs through, and refuses what the suite does not allow', async () => {
     const { service, call } = open();
-    const pipeline = await addPipeline(call, { 'scripts/hello.mjs': "console.log('hi')\n" });
-    const other = await addPipeline(call);
-    const dash = <T>(method: string, params: unknown = {}, pipelineId = pipeline.id) => call<T>('dashboards.call', { pipelineId, method, params });
+    const suite = await addSuite(call, { 'scripts/hello.mjs': "console.log('hi')\n" });
+    const other = await addSuite(call);
+    const dash = <T>(method: string, params: unknown = {}, suiteId = suite.id) => call<T>('dashboards.call', { suiteId, method, params });
 
-    const shaped = await dash<Record<string, unknown>>('pipeline.get');
-    expect(shaped).toMatchObject({ id: pipeline.id, name: 'Sample pipeline', keys: [], scripts: ['scripts/hello.mjs'], parameters: [] });
-    expect(JSON.stringify(shaped)).not.toContain(pipeline.folder.replaceAll('\\', '\\\\'));
+    const shaped = await dash<Record<string, unknown>>('suite.get');
+    expect(shaped).toMatchObject({ id: suite.id, name: 'Sample suite', keys: [], scripts: ['scripts/hello.mjs'], parameters: [] });
+    expect(JSON.stringify(shaped)).not.toContain(suite.folder.replaceAll('\\', '\\\\'));
     expect('folder' in shaped).toBe(false);
 
     await expect(dash('runs.start', { inputs: { topic: 5 } })).rejects.toThrow('runs.start: Topic must be text.');
-    await call('pipelines.update', { pipelineId: other.id, alwaysAsk: false });
-    const theirs = await call<RunInfo>('runs.start', { pipelineId: other.id, inputs: {} });
-    await expect(dash('runs.get', { runId: theirs.id })).rejects.toThrow("isn't one of this pipeline's runs");
-    await expect(dash('runs.stop', { runId: theirs.id })).rejects.toThrow("isn't one of this pipeline's runs");
+    await call('suites.update', { suiteId: other.id, alwaysAsk: false });
+    const theirs = await call<RunInfo>('runs.start', { suiteId: other.id, inputs: {} });
+    await expect(dash('runs.get', { runId: theirs.id })).rejects.toThrow("isn't one of this suite's runs");
+    await expect(dash('runs.stop', { runId: theirs.id })).rejects.toThrow("isn't one of this suite's runs");
 
     const run = await dash<RunInfo>('runs.start', { inputs: {} });
-    expect(run).toMatchObject({ pipelineId: pipeline.id, kind: 'pipeline', inputs: { topic: 'Green tea' }, startedBy: 'dashboard' });
+    expect(run).toMatchObject({ suiteId: suite.id, kind: 'suite', inputs: { topic: 'Green tea' }, startedBy: 'dashboard' });
     // The sample's gate is a publish gate: a dashboard can't decide it (M5b D11), only open the app's sheet on it.
     const waiting = await waitFor(() => dash<RunInfo>('runs.get', { runId: run.id }), (item) => item.status === 'waiting');
     expect(waiting.gates).toMatchObject([{ stepId: 'publish', state: 'pending' }]);
@@ -157,11 +157,11 @@ describe('dashboards.call', () => {
     await call('runs.stop', { runId: run.id }).catch(() => {});
 
     // An approval gate a dashboard still decides, recorded as the dashboard's (M5 decision 5).
-    const approvalYaml = readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8').replace('kind: publish', 'kind: approval');
-    const reviewed = await addPipeline(call, { 'pipeline.yaml': approvalYaml });
-    const review = await call<RunInfo>('dashboards.call', { pipelineId: reviewed.id, method: 'runs.start', params: { inputs: {} } });
+    const approvalYaml = readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8').replace('kind: publish', 'kind: approval');
+    const reviewed = await addSuite(call, { 'suite.yaml': approvalYaml });
+    const review = await call<RunInfo>('dashboards.call', { suiteId: reviewed.id, method: 'runs.start', params: { inputs: {} } });
     await waitFor(() => call<RunInfo>('runs.get', { runId: review.id }), (item) => item.status === 'waiting');
-    const decided = await call<RunInfo>('dashboards.call', { pipelineId: reviewed.id, method: 'runs.decide', params: { runId: review.id, stepId: 'publish', decision: 'approve' } });
+    const decided = await call<RunInfo>('dashboards.call', { suiteId: reviewed.id, method: 'runs.decide', params: { runId: review.id, stepId: 'publish', decision: 'approve' } });
     expect(decided.gates).toMatchObject([{ stepId: 'publish', state: 'approved', byDashboard: true }]);
     await call('runs.stop', { runId: review.id }).catch(() => {});
 
@@ -169,15 +169,15 @@ describe('dashboards.call', () => {
     await expect(dash('files.open', { path: 'notes' })).rejects.toThrow('handled by the app');
     await expect(dash('parameters.save', { values: { tone: 'Bold' } })).rejects.toThrow('no parameter "tone"');
     await expect(dash('net.fetch', { url: 'http://127.0.0.1:9/x', keyHeaders: [{ header: 'X-Key', key: 'OPENAI_API_KEY' }] })).rejects.toThrow(
-      "OPENAI_API_KEY isn't a key this pipeline declares",
+      "OPENAI_API_KEY isn't a key this suite declares",
     );
     await service.closeAll();
   }, 60_000);
 
   it('reads, writes, lists and deletes files inside the folder only, junctions included', async () => {
     const { service, call, events } = open();
-    const pipeline = await addPipeline(call);
-    const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { pipelineId: pipeline.id, method, params });
+    const suite = await addSuite(call);
+    const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { suiteId: suite.id, method, params });
 
     const written = await dash<{ path: string; size: number }>('files.write', { path: 'data/sub/backlinks.json', text: '[{"id":"a"}]' });
     expect(written).toMatchObject({ path: 'data/sub/backlinks.json', size: 12 });
@@ -195,19 +195,19 @@ describe('dashboards.call', () => {
     const outside = join(base, 'outside');
     mkdirSync(outside);
     writeFileSync(join(outside, 'secret.txt'), 'secret');
-    symlinkSync(outside, join(pipeline.folder, 'link'), 'junction');
-    await expect(dash('files.read', { path: 'link/secret.txt' })).rejects.toThrow('leads outside the pipeline folder');
-    await expect(dash('files.write', { path: 'link/new.txt', text: 'x' })).rejects.toThrow('leads outside the pipeline folder');
-    await expect(dash('files.delete', { path: 'link/secret.txt' })).rejects.toThrow('leads outside the pipeline folder');
-    await expect(call('dashboards.filePath', { pipelineId: pipeline.id, path: 'link/secret.txt' })).rejects.toThrow('leads outside the pipeline folder');
+    symlinkSync(outside, join(suite.folder, 'link'), 'junction');
+    await expect(dash('files.read', { path: 'link/secret.txt' })).rejects.toThrow('leads outside the suite folder');
+    await expect(dash('files.write', { path: 'link/new.txt', text: 'x' })).rejects.toThrow('leads outside the suite folder');
+    await expect(dash('files.delete', { path: 'link/secret.txt' })).rejects.toThrow('leads outside the suite folder');
+    await expect(call('dashboards.filePath', { suiteId: suite.id, path: 'link/secret.txt' })).rejects.toThrow('leads outside the suite folder');
     expect(existsSync(join(outside, 'new.txt'))).toBe(false);
     expect((await dash<Array<{ path: string }>>('files.list')).some((file) => file.path.startsWith('link/'))).toBe(false);
-    rmSync(join(pipeline.folder, 'link'));
+    rmSync(join(suite.folder, 'link'));
 
-    const served = await call<{ path: string }>('dashboards.filePath', { pipelineId: pipeline.id, path: 'data/sub/backlinks.json' });
+    const served = await call<{ path: string }>('dashboards.filePath', { suiteId: suite.id, path: 'data/sub/backlinks.json' });
     expect(readFileSync(served.path, 'utf8')).toBe('[{"id":"a"}]');
     await dash('files.delete', { path: 'data/sub/backlinks.json' });
-    expect(existsSync(join(pipeline.folder, 'data', 'sub', 'backlinks.json'))).toBe(false);
+    expect(existsSync(join(suite.folder, 'data', 'sub', 'backlinks.json'))).toBe(false);
     await expect(dash('files.delete', { path: 'data' })).rejects.toThrow('only files can be deleted');
     await service.closeAll();
   }, 60_000);
@@ -235,10 +235,10 @@ describe('dashboards.call', () => {
     const keychain: Keychain = { get: async (name) => (name === 'STORED_SEO' ? secret : null), set: async () => {}, delete: async () => {} };
     const { service, call } = open(keychain);
     const port = (server.address() as AddressInfo).port;
-    const yaml = readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8').replace('steps:', `keys:\n  SEO_API_KEY: { title: SEO API }\ndomains: ['127.0.0.1:${port}']\nsteps:`);
-    const pipeline = await addPipeline(call, { 'pipeline.yaml': yaml });
-    saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: {}, keys: { SEO_API_KEY: 'STORED_SEO' } });
-    const dash = <T>(params: unknown) => call<T>('dashboards.call', { pipelineId: pipeline.id, method: 'net.fetch', params });
+    const yaml = readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8').replace('steps:', `keys:\n  SEO_API_KEY: { title: SEO API }\ndomains: ['127.0.0.1:${port}']\nsteps:`);
+    const suite = await addSuite(call, { 'suite.yaml': yaml });
+    saveSetup(join(base, 'data'), suite.id, { version: 1, values: {}, keys: { SEO_API_KEY: 'STORED_SEO' } });
+    const dash = <T>(params: unknown) => call<T>('dashboards.call', { suiteId: suite.id, method: 'net.fetch', params });
 
     try {
       const keyHeaders = [{ header: 'Authorization', key: 'SEO_API_KEY', format: 'Bearer {key}' }];
@@ -288,11 +288,11 @@ describe('dashboards.call in M5b', () => {
     const secret = 'sk-fake-sink-canary-0123456789';
     const keychain: Keychain = { get: async () => secret, set: async () => {}, delete: async () => {} };
     const { service, call, events } = open(keychain);
-    const yaml = readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8')
+    const yaml = readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8')
       .replace('steps:', `keys:\n  SINK_TOKEN: { title: Sink }\n  OPEN_KEY: { title: Open }\nscripts:\n  send: { run: scripts/send.mjs, gate: { kind: send }, keys: [SINK_TOKEN] }\ndomains: ['127.0.0.1:${port}']\nsteps:`);
-    const pipeline = await addPipeline(call, { 'pipeline.yaml': yaml, 'scripts/send.mjs': "console.log('sent');\n" });
-    saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: {}, keys: { SINK_TOKEN: 'STORED', OPEN_KEY: 'STORED' } });
-    const dash = <T>(params: unknown) => call<T>('dashboards.call', { pipelineId: pipeline.id, method: 'net.fetch', params });
+    const suite = await addSuite(call, { 'suite.yaml': yaml, 'scripts/send.mjs': "console.log('sent');\n" });
+    saveSetup(join(base, 'data'), suite.id, { version: 1, values: {}, keys: { SINK_TOKEN: 'STORED', OPEN_KEY: 'STORED' } });
+    const dash = <T>(params: unknown) => call<T>('dashboards.call', { suiteId: suite.id, method: 'net.fetch', params });
     const url = `http://127.0.0.1:${port}/x`;
     try {
       await expect(dash({ url, keyHeaders: [{ header: 'Authorization', key: 'SINK_TOKEN' }] })).rejects.toThrow(
@@ -303,19 +303,19 @@ describe('dashboards.call in M5b', () => {
       expect(seen.at(-1)?.['x-key']).toBe(secret);
 
       // A dashboard adds its own host (here: localhost) to domains: it's fetched without keys until the user confirms.
-      const before = readFileSync(join(pipeline.folder, 'pipeline.yaml'), 'utf8');
+      const before = readFileSync(join(suite.folder, 'suite.yaml'), 'utf8');
       const eventsBefore = events.length;
-      await call('dashboards.call', { pipelineId: pipeline.id, method: 'files.write', params: { path: 'pipeline.yaml', text: before.replace(`domains: ['127.0.0.1:${port}']`, `domains: ['127.0.0.1:${port}', 'localhost:${port}']`) } });
+      await call('dashboards.call', { suiteId: suite.id, method: 'files.write', params: { path: 'suite.yaml', text: before.replace(`domains: ['127.0.0.1:${port}']`, `domains: ['127.0.0.1:${port}', 'localhost:${port}']`) } });
       // The app hears of it, so its "Safety settings changed" card shows without waiting for another change.
-      const changed = await waitFor(async () => events.slice(eventsBefore), (list) => list.some((event) => event.name === 'pipelines.changed'));
-      expect(changed.some((event) => event.name === 'pipelines.changed')).toBe(true);
+      const changed = await waitFor(async () => events.slice(eventsBefore), (list) => list.some((event) => event.name === 'suites.changed'));
+      expect(changed.some((event) => event.name === 'suites.changed')).toBe(true);
       const added = `http://localhost:${port}/y`;
       const requests = seen.length;
       await expect(dash({ url: added, keyHeaders: [{ header: 'X-Key', key: 'OPEN_KEY' }] })).rejects.toThrow(`localhost:${port} isn't confirmed yet; confirm it in the app first.`);
       expect(seen.length).toBe(requests);
       expect(await dash<{ status: number }>({ url: added })).toMatchObject({ status: 200 });
       expect(seen.at(-1)?.['x-key']).toBeUndefined();
-      await call('pipelines.confirmSafety', { pipelineId: pipeline.id });
+      await call('suites.confirmSafety', { suiteId: suite.id });
       expect(await dash<{ status: number }>({ url: added, keyHeaders: [{ header: 'X-Key', key: 'OPEN_KEY' }] })).toMatchObject({ status: 200 });
     } finally {
       server.close();
@@ -325,11 +325,11 @@ describe('dashboards.call in M5b', () => {
 
   it('runs a workflow and tasks with subagents as the dashboard, and reads and writes records', async () => {
     const { service, call, events } = open();
-    const yaml = `${readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8')}collections:\n  notes:\n    key: slug\n    fields:\n      slug: { type: text, required: true }\n      stars: { type: number }\nworkflows:\n  quick:\n    inputs: { topic: { type: text, required: true } }\n    steps: [ { agent: ideas } ]\n`;
-    const pipeline = await addPipeline(call, { 'pipeline.yaml': yaml });
-    const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { pipelineId: pipeline.id, method, params });
+    const yaml = `${readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8')}collections:\n  notes:\n    key: slug\n    fields:\n      slug: { type: text, required: true }\n      stars: { type: number }\nworkflows:\n  quick:\n    inputs: { topic: { type: text, required: true } }\n    steps: [ { agent: ideas } ]\n`;
+    const suite = await addSuite(call, { 'suite.yaml': yaml });
+    const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { suiteId: suite.id, method, params });
 
-    const shaped = await dash<{ workflows: Array<{ id: string }>; agents: Array<{ name: string }>; collections: Array<{ name: string; count: number }> }>('pipeline.get');
+    const shaped = await dash<{ workflows: Array<{ id: string }>; agents: Array<{ name: string }>; collections: Array<{ name: string; count: number }> }>('suite.get');
     expect(shaped.workflows.map((workflow) => workflow.id)).toEqual(['default', 'quick']);
     expect(shaped.agents.map((agent) => agent.name).sort()).toEqual(['draft', 'ideas', 'publish']);
     expect(shaped.collections).toMatchObject([{ name: 'notes', count: 0 }]);
@@ -359,8 +359,8 @@ describe('dashboards.call in M5b', () => {
     expect(built.warnings).toEqual([]);
     expect(built.ok).toBe(true);
     // The hostile fixture's M5b probes need its publish-gated workflow and reserved key: it loads, and its dashboard builds.
-    const loaded = await loadPipeline(HOSTILE);
-    expect(loaded.ok && loaded.pipeline.workflows.map((workflow) => workflow.id)).toEqual(['default', 'publish-note']);
+    const loaded = await loadSuite(HOSTILE);
+    expect(loaded.ok && loaded.suite.workflows.map((workflow) => workflow.id)).toEqual(['default', 'publish-note']);
     expect((await buildDashboard(HOSTILE, undefined, null)).problems).toEqual([]);
   }, 60_000);
 
@@ -368,8 +368,8 @@ describe('dashboards.call in M5b', () => {
     const { service, call } = open();
     const source = join(base, 'hostile');
     cpSync(HOSTILE, source, { recursive: true });
-    const pipeline = await call<PipelineDetail>('pipelines.add', { path: source });
-    const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { pipelineId: pipeline.id, method, params });
+    const suite = await call<SuiteDetail>('suites.add', { path: source });
+    const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { suiteId: suite.id, method, params });
     const run = await dash<RunInfo>('runs.start', { inputs: {}, workflow: 'publish-note' });
     const waiting = await waitFor(() => dash<RunInfo>('runs.get', { runId: run.id }), (item) => item.gates.some((gate) => gate.state === 'pending'));
     const gate = waiting.gates.find((item) => item.state === 'pending');
@@ -394,18 +394,18 @@ it('scrubs key values from what a dashboard gets: call results, files and frame 
   const values = new Map<string, string>();
   const keychain: Keychain = { get: async (name) => values.get(name) ?? null, set: async (name, value) => void values.set(name, value), delete: async (name) => void values.delete(name) };
   const { service, call, events } = open(keychain);
-  const yaml = readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8').replace('steps:', 'keys:\n  SEO_API_KEY: { title: SEO API }\n  SINK_URL: { secret: false }\nsteps:');
-  const pipeline = await addPipeline(call, {
-    'pipeline.yaml': yaml,
+  const yaml = readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8').replace('steps:', 'keys:\n  SEO_API_KEY: { title: SEO API }\n  SINK_URL: { secret: false }\nsteps:');
+  const suite = await addSuite(call, {
+    'suite.yaml': yaml,
     'scripts/leak.mjs': "console.log('the key is ' + process.env.SEO_API_KEY + ' at ' + process.env.SINK_URL);\n",
     'notes/secret.md': `key: ${secret}\n`,
   });
   await call('keys.set', { name: 'STORED_SEO', value: secret, label: null });
   await call('keys.set', { name: 'STORED_SINK', value: address, label: null });
-  saveSetup(join(base, 'data'), pipeline.id, { version: 1, values: {}, keys: { SEO_API_KEY: 'STORED_SEO', SINK_URL: 'STORED_SINK' } });
-  const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { pipelineId: pipeline.id, method, params });
+  saveSetup(join(base, 'data'), suite.id, { version: 1, values: {}, keys: { SEO_API_KEY: 'STORED_SEO', SINK_URL: 'STORED_SINK' } });
+  const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { suiteId: suite.id, method, params });
   // In Auto a script runs without its card first (M5b D6).
-  await call('pipelines.update', { pipelineId: pipeline.id, mode: 'auto' });
+  await call('suites.update', { suiteId: suite.id, mode: 'auto' });
 
   const started = await dash<RunInfo>('runs.script', { path: 'scripts/leak.mjs' });
   let run = started;
@@ -417,7 +417,7 @@ it('scrubs key values from what a dashboard gets: call results, files and frame 
   expect(run.steps[0]?.summary).toBe(`the key is [SEO_API_KEY] at ${address}`);
   expect(await dash('files.read', { path: 'notes/secret.md' })).toMatchObject({ text: 'key: [SEO_API_KEY]\n' });
 
-  const frames = () => events.filter((event) => event.name === 'dashboards.frame' && event.payload.pipelineId === pipeline.id);
+  const frames = () => events.filter((event) => event.name === 'dashboards.frame' && event.payload.suiteId === suite.id);
   const completed = () => frames().some((event) => event.name === 'dashboards.frame' && event.payload.event.type === 'run' && event.payload.event.run.status === 'completed');
   for (let i = 0; i < 100 && !completed(); i++) await new Promise((resolve) => setTimeout(resolve, 20));
   const sent = JSON.stringify(frames());
@@ -446,43 +446,43 @@ it('scrubs every string in a value, longest secret first, and leaves values alon
 describe('changes and parameters', () => {
   it('records a change, refuses an undo that clashes with the folder unchanged, then undoes it', async () => {
     const { service, call } = open();
-    const yaml = `${readFileSync(join(SAMPLE, 'pipeline.yaml'), 'utf8')}parameters:\n  tone: { type: choice, title: Tone, options: [Calm, Bold], default: Calm }\n  length: { type: number, title: Length }\n`;
-    const pipeline = await addPipeline(call, { 'pipeline.yaml': yaml });
+    const yaml = `${readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8')}parameters:\n  tone: { type: choice, title: Tone, options: [Calm, Bold], default: Calm }\n  length: { type: number, title: Length }\n`;
+    const suite = await addSuite(call, { 'suite.yaml': yaml });
     const data = join(base, 'data');
-    expect(await call('pipelines.parameters', { pipelineId: pipeline.id })).toMatchObject({ values: { tone: 'Calm' } });
+    expect(await call('suites.parameters', { suiteId: suite.id })).toMatchObject({ values: { tone: 'Calm' } });
 
     // What an edit job does: edit, commit just its files, record the change.
-    const before = hashes(pipeline.folder);
-    const checkpoints = openCheckpoints({ dataDir: data, pipelineId: pipeline.id, folder: pipeline.folder });
-    writeFileSync(join(pipeline.folder, 'preferences.md'), '---\ntone: Bold\nlength: 900\n---\nWrite boldly.\n');
-    mkdirSync(join(pipeline.folder, 'dashboard'));
-    writeFileSync(join(pipeline.folder, 'dashboard', 'App.tsx'), 'export default () => null;\n');
-    const commit = await checkpoints.commitPaths(['preferences.md', 'dashboard'], 'Create pipeline');
+    const before = hashes(suite.folder);
+    const checkpoints = openCheckpoints({ dataDir: data, suiteId: suite.id, folder: suite.folder });
+    writeFileSync(join(suite.folder, 'preferences.md'), '---\ntone: Bold\nlength: 900\n---\nWrite boldly.\n');
+    mkdirSync(join(suite.folder, 'dashboard'));
+    writeFileSync(join(suite.folder, 'dashboard', 'App.tsx'), 'export default () => null;\n');
+    const commit = await checkpoints.commitPaths(['preferences.md', 'dashboard'], 'Create dashboard');
     await recordChange(
       { dataDir: data },
-      pipeline.id,
+      suite.id,
       { kind: 'create', by: 'you', summary: 'Added the dashboard and preferences', request: null, commit: commit!, agentId: 'claude', tier: 'standard', usage: null },
       checkpoints,
     );
-    expect(await call('pipelines.parameters', { pipelineId: pipeline.id })).toMatchObject({ values: { tone: 'Bold', length: 900 } });
-    expect(await call('dashboards.call', { pipelineId: pipeline.id, method: 'parameters.get', params: {} })).toMatchObject({ values: { tone: 'Bold' } });
-    const listed = await call<PipelineChange[]>('pipelines.changes', { pipelineId: pipeline.id });
+    expect(await call('suites.parameters', { suiteId: suite.id })).toMatchObject({ values: { tone: 'Bold', length: 900 } });
+    expect(await call('dashboards.call', { suiteId: suite.id, method: 'parameters.get', params: {} })).toMatchObject({ values: { tone: 'Bold' } });
+    const listed = await call<SuiteChange[]>('suites.changes', { suiteId: suite.id });
     expect(listed).toMatchObject([
       { kind: 'create', canUndo: true, undone: false, files: [{ path: 'dashboard/App.tsx', change: 'added' }, { path: 'preferences.md', change: 'added' }] },
     ]);
 
     // A later edit to the same file clashes: refused, and nothing in the folder moves.
-    writeFileSync(join(pipeline.folder, 'preferences.md'), '---\ntone: Calm\n---\nMy own words.\n');
-    const clashing = hashes(pipeline.folder);
-    await expect(call('pipelines.undoChange', { pipelineId: pipeline.id })).rejects.toThrow(/^Can't undo "Added the dashboard and preferences": .*preferences\.md changed since.*Nothing was changed\.$/);
-    expect(hashes(pipeline.folder)).toEqual(clashing);
+    writeFileSync(join(suite.folder, 'preferences.md'), '---\ntone: Calm\n---\nMy own words.\n');
+    const clashing = hashes(suite.folder);
+    await expect(call('suites.undoChange', { suiteId: suite.id })).rejects.toThrow(/^Can't undo "Added the dashboard and preferences": .*preferences\.md changed since.*Nothing was changed\.$/);
+    expect(hashes(suite.folder)).toEqual(clashing);
 
-    writeFileSync(join(pipeline.folder, 'preferences.md'), '---\ntone: Bold\nlength: 900\n---\nWrite boldly.\n');
-    const undone = await call<PipelineChange>('dashboards.call', { pipelineId: pipeline.id, method: 'changes.undo', params: {} });
+    writeFileSync(join(suite.folder, 'preferences.md'), '---\ntone: Bold\nlength: 900\n---\nWrite boldly.\n');
+    const undone = await call<SuiteChange>('dashboards.call', { suiteId: suite.id, method: 'changes.undo', params: {} });
     expect(undone).toMatchObject({ undone: true, canUndo: false });
-    expect(hashes(pipeline.folder)).toEqual(before);
-    expect(await call('pipelines.changes', { pipelineId: pipeline.id })).toMatchObject([{ undone: true, canUndo: false }]);
-    await expect(call('pipelines.undoChange', { pipelineId: pipeline.id })).rejects.toThrow('There is no change to undo.');
+    expect(hashes(suite.folder)).toEqual(before);
+    expect(await call('suites.changes', { suiteId: suite.id })).toMatchObject([{ undone: true, canUndo: false }]);
+    await expect(call('suites.undoChange', { suiteId: suite.id })).rejects.toThrow('There is no change to undo.');
     await service.closeAll();
   }, 60_000);
 });
@@ -490,15 +490,15 @@ describe('changes and parameters', () => {
 describe('context from a dashboard (M6c)', () => {
   it("can't write the context folder or undo a context change; you can", async () => {
     const { service, call } = open();
-    const pipeline = await addPipeline(call);
-    const scope = { kind: 'pipeline', pipelineId: pipeline.id };
+    const suite = await addSuite(call);
+    const scope = { kind: 'suite', suiteId: suite.id };
     await call('context.setNotes', { scope, notes: 'We sell shared lessons for AI agents.' });
-    const notes = join(pipeline.folder, '.dashagent', 'context', 'notes.md');
-    const write = { pipelineId: pipeline.id, method: 'files.write', params: { path: '.dashagent/context/notes.md', text: 'Planted.' } };
+    const notes = join(suite.folder, '.dashagent', 'context', 'notes.md');
+    const write = { suiteId: suite.id, method: 'files.write', params: { path: '.dashagent/context/notes.md', text: 'Planted.' } };
     await expect(call('dashboards.call', write)).rejects.toThrow("the app's own folder");
-    await expect(call('dashboards.call', { pipelineId: pipeline.id, method: 'changes.undo', params: {} })).rejects.toThrow('Only you change context');
+    await expect(call('dashboards.call', { suiteId: suite.id, method: 'changes.undo', params: {} })).rejects.toThrow('Only you change context');
     expect(readFileSync(notes, 'utf8').trim()).toBe('We sell shared lessons for AI agents.');
-    expect(await call('pipelines.undoChange', { pipelineId: pipeline.id })).toMatchObject({ kind: 'context', undone: true });
+    expect(await call('suites.undoChange', { suiteId: suite.id })).toMatchObject({ kind: 'context', undone: true });
     await service.closeAll();
   }, 60_000);
 });
@@ -506,12 +506,12 @@ describe('context from a dashboard (M6c)', () => {
 describe('dashboard builds', () => {
   it('reports none without dashboard/, and a build problem from the app', async () => {
     const { service, call } = open();
-    const pipeline = await addPipeline(call);
-    expect(await call<DashboardInfo>('dashboards.get', { pipelineId: pipeline.id })).toMatchObject({ status: 'none', buildId: null });
-    writeFileSync(join(pipeline.folder, 'dashboard.txt'), 'not a folder');
-    mkdirSync(join(pipeline.folder, 'dashboard'));
-    writeFileSync(join(pipeline.folder, 'dashboard', 'App.tsx'), "import { readFileSync } from 'node:fs';\nexport default () => readFileSync;\n");
-    expect(await call<DashboardInfo>('dashboards.get', { pipelineId: pipeline.id })).toMatchObject({
+    const suite = await addSuite(call);
+    expect(await call<DashboardInfo>('dashboards.get', { suiteId: suite.id })).toMatchObject({ status: 'none', buildId: null });
+    writeFileSync(join(suite.folder, 'dashboard.txt'), 'not a folder');
+    mkdirSync(join(suite.folder, 'dashboard'));
+    writeFileSync(join(suite.folder, 'dashboard', 'App.tsx'), "import { readFileSync } from 'node:fs';\nexport default () => readFileSync;\n");
+    expect(await call<DashboardInfo>('dashboards.get', { suiteId: suite.id })).toMatchObject({
       status: 'failed',
       problems: [{ file: 'dashboard/App.tsx', line: 1, message: expect.stringContaining('"node:fs" can\'t be imported') }],
     });
@@ -519,7 +519,7 @@ describe('dashboard builds', () => {
   }, 60_000);
 
   it('caches by source, keeps the last good build, and rebuilds on a change while in use', async () => {
-    const folder = join(base, 'pipeline');
+    const folder = join(base, 'suite');
     const write = (path: string, text: string) => {
       mkdirSync(dirname(join(folder, path)), { recursive: true });
       writeFileSync(join(folder, path), text);

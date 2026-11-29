@@ -1,5 +1,5 @@
 /**
- * `@dashagent/dashboard`: the SDK and UI kit that pipeline dashboards import. Together with `react`, it's the only
+ * `@dashagent/dashboard`: the SDK and UI kit that suite dashboards import. Together with `react`, it's the only
  * package a dashboard may import (AUTHORING.md). The runtime ships it as one module, so everything here is public API.
  */
 
@@ -47,7 +47,7 @@ export {
   useNow,
   useOutcomes,
   useParameters,
-  usePipeline,
+  useSuite,
   useRecordHistory,
   useRules,
   useRun,
@@ -62,7 +62,7 @@ export {
   type Draft,
   type LiveRun,
   type Outcomes,
-  type PipelineInfo,
+  type SuiteInfo,
   type Resource,
 } from './react';
 export { DashboardError, fileUrl } from './client';
@@ -142,7 +142,7 @@ export type {
   CostEstimate,
   DashboardFile,
   DashboardFrameEvent,
-  DashboardPipeline,
+  DashboardSuite,
   EditJob,
   Feedback as FeedbackEntry,
   FeedbackVerdict,
@@ -154,8 +154,8 @@ export type {
   InputValues,
   OutcomeValues,
   OutputFile,
-  PipelineChange,
-  PipelineParameters,
+  SuiteChange,
+  SuiteParameters,
   Price,
   RecordAuthor,
   RecordFields,

@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import type { AgentSession, Detection } from '@dashagent/agents';
-import { Manifest } from '@dashagent/pipeline';
+import { Manifest } from '@dashagent/suite';
 import { SuggestionSaves, type AgentEvent, type AgentId, type BuildProblem, type EditKind, type RequestAnswer, type ToolKind, type Usage } from '@dashagent/types';
 import { z } from 'zod';
 import { agentToolName, inputSchema, isBridgeTool, type BridgeTool } from '../../bridge';
@@ -9,11 +9,11 @@ import type { ServiceContext } from '../../context';
 import { isInside } from '../../runs/script';
 
 /**
- * An edit job's agent session (M5 "Edit jobs"): the pipeline's agent in the staging folder, in Accept edits, with no
+ * An edit job's agent session (M5 "Edit jobs"): the suite's agent in the staging folder, in Accept edits, with no
  * history, keys, MCP servers (but the bridge) or hooks. It edits the staged copy, checks it with `dashboard_check` and
  * hands it in with `edit_submit`. Code denies every command and every read or write outside the staging folder.
  * M6b: the suggestion job runs on it too (`kind: 'suggestion'`): it hands in with `suggestion_submit` or says there is
- * nothing worth suggesting with `suggestion_none`, and may edit only `pipeline/dashboard/`.
+ * nothing worth suggesting with `suggestion_none`, and may edit only `suite/dashboard/`.
  */
 
 export const MAX_TRIES = 3;
@@ -24,11 +24,11 @@ const DENIED = 'Edit jobs work only on the files in this folder and run no comma
 const SUGGEST_NUDGE =
   "You haven't handed in a suggestion. Call dashboard_check and fix what it reports, then call suggestion_submit; or call suggestion_none if no change is worth it. Then reply DONE.";
 const SUGGEST_DENIED =
-  'A suggestion changes only files under pipeline/dashboard/ and runs no commands. Edit those files directly, check with dashboard_check and hand in with suggestion_submit.';
+  'A suggestion changes only files under suite/dashboard/ and runs no commands. Edit those files directly, check with dashboard_check and hand in with suggestion_submit.';
 
 export interface Submission {
   summary: string;
-  /** Create only: `pipeline.yaml`'s `parameters:` entries. */
+  /** Create only: `suite.yaml`'s `parameters:` entries. */
   parameters?: Record<string, unknown>;
   /** M6b, a suggestion (`summary` is its title): why it helps, and what it saves. */
   why?: string;
@@ -42,18 +42,18 @@ export interface EditSessionOptions {
   /** M6b: `suggestion` for the suggestion job and its revisions. */
   kind: EditKind | 'suggestion';
   label: string;
-  pipelineId: string;
+  suiteId: string;
   agentId: AgentId;
   detection: Detection;
   model: string | null;
   /** The staging folder: the agent's cwd, and the only place it may read or write. */
   cwd: string;
-  /** M6b: the only folder it may edit, inside `cwd` (the suggestion job's `pipeline/dashboard/`). Anywhere in `cwd` when unset. */
+  /** M6b: the only folder it may edit, inside `cwd` (the suggestion job's `suite/dashboard/`). Anywhere in `cwd` when unset. */
   writable?: string;
   /** M6b: the model's name, for the top bar's activity. */
   modelLabel?: string | null;
   prompt: string;
-  /** What `dashboard_check` reports for the staged pipeline; `note` says what it couldn't check. */
+  /** What `dashboard_check` reports for the staged suite; `note` says what it couldn't check. */
   check(): Promise<{ problems: BuildProblem[]; warnings: BuildProblem[]; note: string | null }>;
   /** Code's checks of a submission (Create writes its parameters first). No problems means accepted. */
   submit(submission: Submission): Promise<string[]>;
@@ -82,7 +82,7 @@ const SubmitArgs = z.object({ summary: SUMMARY });
 const CreateSubmitArgs = z.object({
   summary: SUMMARY,
   parameters: Manifest.shape.parameters.describe(
-    "The pipeline's parameters, as pipeline.yaml's parameters: entries, by id. Leave it out when nothing fits.",
+    "The suite's parameters, as suite.yaml's parameters: entries, by id. Leave it out when nothing fits.",
   ),
 });
 
@@ -113,7 +113,7 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
   const dashboardCheck: BridgeTool = {
     name: 'dashboard_check',
     description:
-      'Checks the staged pipeline: that pipeline.yaml and the agent files load, and that pipeline/dashboard/ compiles and type-checks against the SDK. Returns the problems (to fix) and warnings (to consider).',
+      'Checks the staged suite: that suite.yaml and the agent files load, and that suite/dashboard/ compiles and type-checks against the SDK. Returns the problems (to fix) and warnings (to consider).',
     inputSchema: inputSchema(z.object({})),
     async run() {
       const result = await options.check();
@@ -136,7 +136,7 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
         : 'Hands in your edit. It answers with problems to fix (then call it again), or that the edit is accepted.',
     inputSchema: inputSchema(schema),
     run(args) {
-      // One at a time: a submit writes into the staged pipeline before it checks it.
+      // One at a time: a submit writes into the staged suite before it checks it.
       const run = submitting.then(() => submit(args));
       submitting = run.catch(() => {});
       return run;
@@ -171,7 +171,7 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
       const nudge = options.nudge(submission);
       if (nudge) {
         nudged = submission;
-        say('Asked the agent to tailor the dashboard to this pipeline.');
+        say('Asked the agent to tailor the dashboard to this suite.');
         return nudge;
       }
     }
@@ -215,7 +215,7 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
     working = context.activity.start({
       kind: suggesting ? 'suggestion' : 'edit',
       agentId,
-      pipelineId: options.pipelineId,
+      suiteId: options.suiteId,
       label: options.label,
       ...(options.modelLabel ? { modelLabel: options.modelLabel } : {}),
     });
@@ -305,7 +305,7 @@ function bridgeToolName(name: string): (typeof BRIDGE_TOOLS)[number] | null {
 
 /**
  * What the user reads for one of the agent's tool calls, or null to show nothing (tool searches and other plumbing).
- * Paths are shown relative to the staged pipeline, the folder the user knows.
+ * Paths are shown relative to the staged suite, the folder the user knows.
  */
 export function progressLine(event: { name: string; kind: ToolKind; title: string }, cwd: string): string | null {
   const bridge = bridgeToolName(event.name);
@@ -319,7 +319,7 @@ export function progressLine(event: { name: string; kind: ToolKind; title: strin
   return file ? `Reading ${file}` : 'Looking through the files';
 }
 
-/** A tool title as a file of the staged pipeline (`dashboard/App.tsx`), or null for a folder or something else. */
+/** A tool title as a file of the staged suite (`dashboard/App.tsx`), or null for a folder or something else. */
 function stagedFile(title: string, cwd: string): string | null {
   const text = title.trim();
   if (!text || /\s/.test(text) || /[*?]/.test(text)) return null;
@@ -330,10 +330,10 @@ function stagedFile(title: string, cwd: string): string | null {
   } catch {
     // Not there (yet): a file the agent is about to write, or a guess. Name it anyway.
   }
-  const pipeline = join(cwd, 'pipeline');
-  const shownFrom = isInside(pipeline, path) ? pipeline : cwd;
+  const suite = join(cwd, 'suite');
+  const shownFrom = isInside(suite, path) ? suite : cwd;
   const name = relative(shownFrom, path).replaceAll('\\', '/');
-  return name && name !== 'pipeline' ? name : null;
+  return name && name !== 'suite' ? name : null;
 }
 
 /**

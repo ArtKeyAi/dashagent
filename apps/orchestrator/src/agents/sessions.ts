@@ -55,7 +55,7 @@ export function createSessions({
     const session = await registry.adapter(agentId).start(detection, { cwd, mode, model: route.model, persist: false });
     const sessionId = randomUUID();
     running.set(sessionId, { agentId, session });
-    const done = activity.start({ kind: 'test', agentId, pipelineId: null, label: `Testing ${registry.info(agentId).name}`, modelLabel: route.modelLabel });
+    const done = activity.start({ kind: 'test', agentId, suiteId: null, label: `Testing ${registry.info(agentId).name}`, modelLabel: route.modelLabel });
     session.onEvent((event) => {
       emit({ name: 'session.event', payload: { sessionId, agentId, event } });
       if (event.type === 'exit') {

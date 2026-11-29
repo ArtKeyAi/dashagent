@@ -9,7 +9,7 @@ import { runScript, scriptEnv, scriptFile } from './script';
 
 let folder: string;
 beforeEach(() => {
-  folder = join(realpathSync.native(mkdtempSync(join(tmpdir(), 'dash-script-'))), 'my pipeline');
+  folder = join(realpathSync.native(mkdtempSync(join(tmpdir(), 'dash-script-'))), 'my suite');
   mkdirSync(join(folder, 'scripts'), { recursive: true });
 });
 afterEach(() => rmSync(join(folder, '..'), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));

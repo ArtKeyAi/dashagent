@@ -1,4 +1,4 @@
-import type { PipelineProblem } from '@dashagent/types';
+import type { SuiteProblem } from '@dashagent/types';
 import { FileText, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button, EmptyState, Notice, Segmented, Skeleton } from '@dashagent/ui';
@@ -11,7 +11,7 @@ import { ProblemsNotice, SaveBar } from './parts';
 type Doc = 'agents' | 'preferences';
 
 const docs: Record<Doc, { path: string; label: string; about: string }> = {
-  agents: { path: 'AGENTS.md', label: 'AGENTS.md', about: 'What this pipeline is for, its house style and its folders. Every agent reads it first.' },
+  agents: { path: 'AGENTS.md', label: 'AGENTS.md', about: 'What this suite is for, its house style and its folders. Every agent reads it first.' },
   preferences: {
     path: 'preferences.md',
     label: 'Your preferences',
@@ -20,7 +20,7 @@ const docs: Record<Doc, { path: string; label: string; about: string }> = {
 };
 
 const starters: Record<Doc, string> = {
-  agents: '# What this pipeline does\n\n\n## House style\n\n- \n',
+  agents: '# What this suite does\n\n\n## House style\n\n- \n',
   preferences: '# Your preferences\n\n',
 };
 
@@ -48,13 +48,13 @@ export function InstructionsSection() {
 }
 
 function InstructionDoc({ doc }: { doc: Doc }) {
-  const { pipeline, save, saving } = useEditor();
+  const { suite, save, saving } = useEditor();
   const { path } = docs[doc];
   const [loaded, setLoaded] = useState<{ head: string; body: string; exists: boolean } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [text, setText] = useState<string | null>(null);
-  const [problems, setProblems] = useState<PipelineProblem[] | null>(null);
+  const [problems, setProblems] = useState<SuiteProblem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -62,12 +62,12 @@ function InstructionDoc({ doc }: { doc: Doc }) {
     setLoadError(null);
     void (async () => {
       try {
-        const files = await call('pipelines.files', { pipelineId: pipeline.id });
+        const files = await call('suites.files', { suiteId: suite.id });
         if (!files.some((file) => file.path === path)) {
           if (live) setLoaded({ head: '', body: '', exists: false });
           return;
         }
-        const file = await call('pipelines.readFile', { pipelineId: pipeline.id, path });
+        const file = await call('suites.readFile', { suiteId: suite.id, path });
         const parts = doc === 'preferences' ? splitFrontMatter(file.text) : { head: '', body: file.text };
         if (live) setLoaded({ ...parts, exists: true });
       } catch (cause) {
@@ -77,7 +77,7 @@ function InstructionDoc({ doc }: { doc: Doc }) {
     return () => {
       live = false;
     };
-  }, [pipeline, path, doc, attempt]);
+  }, [suite, path, doc, attempt]);
 
   const [base, setBase] = useState(loaded);
   if (loaded !== base) {
@@ -128,8 +128,8 @@ function InstructionDoc({ doc }: { doc: Doc }) {
         }
       >
         {doc === 'agents'
-          ? 'It tells every agent what this pipeline is for, how it writes and where things go. Without it, each agent only has its own file.'
-          : 'Create pipeline writes them from your parameters. You can also write a few sentences yourself: every step follows them.'}
+          ? 'It tells every agent what this suite is for, how it writes and where things go. Without it, each agent only has its own file.'
+          : 'Create dashboard writes them from your parameters. You can also write a few sentences yourself: every step follows them.'}
       </EmptyState>
     );
   }

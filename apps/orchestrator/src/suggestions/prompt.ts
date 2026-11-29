@@ -1,11 +1,11 @@
-import type { PipelineDetail, Suggestion, SuggestionSignal } from '@dashagent/types';
+import type { SuiteDetail, Suggestion, SuggestionSignal } from '@dashagent/types';
 
 /** What the suggestion job's agent is told (M6b "Suggested dashboard updates"). Pure. */
 
 const list = (items: string[]) => (items.length > 0 ? items.join(', ') : 'none');
 
-/** The pipeline in a few lines: what the dashboard can show and start. */
-function factsSection(detail: Pick<PipelineDetail, 'name' | 'description' | 'workflows' | 'steps' | 'declares'>): string {
+/** The suite in a few lines: what the dashboard can show and start. */
+function factsSection(detail: Pick<SuiteDetail, 'name' | 'description' | 'workflows' | 'steps' | 'declares'>): string {
   const workflows = (detail.workflows ?? []).map(
     (workflow) =>
       `  - ${workflow.id}${workflow.title !== workflow.id ? ` "${workflow.title}"` : ''}: ${workflow.kind === 'free' ? `free, over ${list(workflow.agents)}` : `steps ${list(workflow.steps.map((step) => step.id))}`}`,
@@ -14,7 +14,7 @@ function factsSection(detail: Pick<PipelineDetail, 'name' | 'description' | 'wor
     (collection) => `  - ${collection.name}${collection.key ? ` (key ${collection.key})` : ''}: ${list(collection.fields.map((field) => `${field.id} (${field.type})`))}`,
   );
   return [
-    '## The pipeline',
+    '## The suite',
     '',
     `- Name: ${detail.name}${detail.description ? `. ${detail.description}` : ''}`,
     workflows.length > 0 ? `- Workflows (start them by id):\n${workflows.join('\n')}` : `- Steps: ${list(detail.steps.map((step) => step.id))}`,
@@ -37,22 +37,22 @@ const MARKS = [
 const RULES = [
   '## Rules',
   '',
-  '- Change only files under pipeline/dashboard/. A change anywhere else (pipeline.yaml, agents, scripts, data) is refused.',
-  "- The dashboard imports only `react`, `@dashagent/dashboard` and its own files under pipeline/dashboard/ (relative imports). You can't run commands.",
-  '- Never hard-code step ids or step counts: read the pipeline at run time.',
+  '- Change only files under suite/dashboard/. A change anywhere else (suite.yaml, agents, scripts, data) is refused.',
+  "- The dashboard imports only `react`, `@dashagent/dashboard` and its own files under suite/dashboard/ (relative imports). You can't run commands.",
+  '- Never hard-code step ids or step counts: read the suite at run time.',
   "- Keep everything else as it is: the pages, their order and names, the layout and the user's own edits.",
   '- When your edits are done, call `dashboard_check`. It builds and type-checks the dashboard. Fix what it reports and call it again until it reports no problems.',
   '- Then call `suggestion_submit` with a title of a few words the user reads on a bar ("Keywords page", at most 120 characters), why it helps in one or two sentences (at most 600 characters), and what it mainly saves: `clicks`, `time` or `data` (it shows useful data). When it answers that the suggestion is accepted, reply DONE.',
 ].join('\n');
 
 export interface SuggestionPromptFacts {
-  detail: Pick<PipelineDetail, 'name' | 'description' | 'workflows' | 'steps' | 'declares'>;
+  detail: Pick<SuiteDetail, 'name' | 'description' | 'workflows' | 'steps' | 'declares'>;
   signals: readonly SuggestionSignal[];
 }
 
 /** A fresh suggestion from signals. */
 export function suggestionPrompt({ detail, signals }: SuggestionPromptFacts): string {
-  const intro = `You may suggest an update to the dashboard of the Dashagent pipeline "${detail.name}", which is in ./pipeline. First read AUTHORING.md in this folder: it explains how dashboards are written, the SDK and the kit. Then read pipeline/dashboard/.`;
+  const intro = `You may suggest an update to the dashboard of the Dashagent suite "${detail.name}", which is in ./suite. First read AUTHORING.md in this folder: it explains how dashboards are written, the SDK and the kit. Then read suite/dashboard/.`;
   const job = [
     '## Your job: suggest one update, only if it is worth it',
     '',
@@ -66,7 +66,7 @@ export function suggestionPrompt({ detail, signals }: SuggestionPromptFacts): st
 
 /** Adjust in chat: the user's request about a waiting suggestion, on its draft. */
 export function revisionPrompt({ detail, suggestion, request }: { detail: SuggestionPromptFacts['detail']; suggestion: Pick<Suggestion, 'title' | 'why' | 'signals'>; request: string }): string {
-  const intro = `You are revising a suggested update to the dashboard of the Dashagent pipeline "${detail.name}", which is in ./pipeline. First read AUTHORING.md in this folder: it explains how dashboards are written, the SDK and the kit. The draft is already in pipeline/dashboard/: its new and changed parts are wrapped in \`<Suggested>\`.`;
+  const intro = `You are revising a suggested update to the dashboard of the Dashagent suite "${detail.name}", which is in ./suite. First read AUTHORING.md in this folder: it explains how dashboards are written, the SDK and the kit. The draft is already in suite/dashboard/: its new and changed parts are wrapped in \`<Suggested>\`.`;
   const job = [
     '## Your job: change the draft as the user asks',
     '',

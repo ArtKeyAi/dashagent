@@ -3,12 +3,12 @@ import type { HandlerGroup } from '../handlers';
 import type { Keychain } from '../keychain';
 import type { SettingsStore } from '../settings';
 
-/** Which pipelines link each stored key, by key name. */
+/** Which suites link each stored key, by key name. */
 export type KeyUses = () => Promise<Map<string, KeyUse[]>>;
 
 /**
  * Stored keys. The settings file keeps only names and labels; values go straight to the
- * keychain and never come back out through the API. `keys.list` adds the pipelines that link each key (never saved).
+ * keychain and never come back out through the API. `keys.list` adds the suites that link each key (never saved).
  */
 export function createKeys(
   settings: SettingsStore,

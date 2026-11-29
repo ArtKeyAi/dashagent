@@ -1,15 +1,15 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { DASHBOARD_DIR } from '@dashagent/pipeline';
-import type { BuildProblem, PipelineDetail, RouteInfo, SuggestionSaves, Usage } from '@dashagent/types';
+import { DASHBOARD_DIR } from '@dashagent/suite';
+import type { BuildProblem, SuiteDetail, RouteInfo, SuggestionSaves, Usage } from '@dashagent/types';
 import { authoring } from '@dashagent/dashboard/assets';
 import type { ServiceContext } from '../context';
 import { buildDashboard, readSources } from '../dashboards/build';
 import { esbuildCompiler } from '../dashboards/compile';
 import { checkStage, problemKey, type StageTypes } from '../dashboards/edits';
 import { runEditSession } from '../dashboards/edits/session';
-import { stagedChanges, stagePipeline, type Snapshot } from '../dashboards/edits/staging';
+import { stagedChanges, stageSuite, type Snapshot } from '../dashboards/edits/staging';
 import { findTypeChecker, typeCheckDashboard } from '../dashboards/edits/typecheck';
 import type { Work } from '../routing';
 import { detectionOf } from '../runs/kit';
@@ -17,7 +17,7 @@ import type { DraftFile } from './store';
 
 /**
  * The suggestion job (M6b): the edit engine's staged copy, session, `dashboard_check`, build and type check, without
- * the edit lock, the job file or the request box. The pipeline is copied to `<data>/suggest/<jobId>/pipeline/`; the
+ * the edit lock, the job file or the request box. The suite is copied to `<data>/suggest/<jobId>/suite/`; the
  * agent drafts on the copy, or says nothing is worth suggesting. Only `dashboard/**` comes back, as a draft.
  */
 
@@ -31,7 +31,7 @@ export type JobResult =
 
 export interface JobInput {
   context: ServiceContext;
-  detail: PipelineDetail;
+  detail: SuiteDetail;
   jobId: string;
   prompt: string;
   /** A revision: the draft's files, laid over the copy before the agent starts. */
@@ -52,9 +52,9 @@ function outside(stage: string, snapshot: Snapshot): string[] {
 export async function runSuggestionJob({ context, detail, jobId, prompt, draft, signal, timeoutMs = SUGGEST_TIMEOUT_MS }: JobInput): Promise<JobResult> {
   const { dataDir, registry } = context;
   const dir = join(jobsDir(dataDir), jobId);
-  const stage = join(dir, 'pipeline');
+  const stage = join(dir, 'suite');
   try {
-    const snapshot = stagePipeline(detail.folder, stage);
+    const snapshot = stageSuite(detail.folder, stage);
     // The dashboard the draft is made over: its bytes (for the three-way merge later) and its hash.
     const base = join(dir, 'base');
     if (existsSync(join(stage, DASHBOARD_DIR))) cpSync(join(stage, DASHBOARD_DIR), join(base, DASHBOARD_DIR), { recursive: true });
@@ -74,7 +74,7 @@ export async function runSuggestionJob({ context, detail, jobId, prompt, draft, 
     }
     writeFileSync(join(dir, 'AUTHORING.md'), authoring);
 
-    const work: Work = { kind: 'suggestion', tier: 'standard', pipelineId: detail.id, wanted: detail.settings.agentId, wantedBy: 'pipeline' };
+    const work: Work = { kind: 'suggestion', tier: 'standard', suiteId: detail.id, wanted: detail.settings.agentId, wantedBy: 'suite' };
     const route = await context.routing.pick(work);
     const problems = async () => [...outside(stage, snapshot), ...(await checkStage(stage, true, types)).problems.map(problemLine)];
     let usage: Usage | null = null;
@@ -87,7 +87,7 @@ export async function runSuggestionJob({ context, detail, jobId, prompt, draft, 
         context,
         kind: 'suggestion',
         label: `${detail.name} · Suggesting an update`,
-        pipelineId: detail.id,
+        suiteId: detail.id,
         agentId: used.agentId,
         detection: await detectionOf(registry, used.agentId),
         model: used.model,

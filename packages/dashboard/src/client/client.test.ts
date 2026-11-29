@@ -17,17 +17,17 @@ describe('calls', () => {
   it('settles each call with the result that carries its id, in any order', async () => {
     const { calls, sent } = callsWithOutbox();
     const first = calls.call('files.read', { path: 'a.md' });
-    const second = calls.call('pipeline.get', {});
+    const second = calls.call('suite.get', {});
     expect(sent.map((message) => [message.id, message.method])).toEqual([
       [1, 'files.read'],
-      [2, 'pipeline.get'],
+      [2, 'suite.get'],
     ]);
 
-    expect(calls.receive({ type: 'result', id: 2, ok: false, error: { message: 'No pipeline' } })).toBe(true);
+    expect(calls.receive({ type: 'result', id: 2, ok: false, error: { message: 'No suite' } })).toBe(true);
     expect(calls.receive({ type: 'result', id: 1, ok: true, result: { path: 'a.md', text: 'hi', truncated: false, size: 2 } })).toBe(true);
 
     await expect(first).resolves.toMatchObject({ text: 'hi' });
-    await expect(second).rejects.toMatchObject({ name: 'DashboardError', method: 'pipeline.get', message: 'No pipeline' });
+    await expect(second).rejects.toMatchObject({ name: 'DashboardError', method: 'suite.get', message: 'No suite' });
     // A late or stray answer settles nothing.
     expect(calls.receive({ type: 'result', id: 1, ok: true, result: null })).toBe(false);
     expect(calls.pendingCount).toBe(0);
@@ -44,7 +44,7 @@ describe('calls', () => {
   it('times out a call nobody answers, and fails every waiting call on close', async () => {
     vi.useFakeTimers();
     const { calls } = callsWithOutbox();
-    const slow = calls.call('pipeline.get', {});
+    const slow = calls.call('suite.get', {});
     vi.advanceTimersByTime(60_001);
     await expect(slow).rejects.toThrow('got no answer');
 

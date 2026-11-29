@@ -20,7 +20,7 @@ import type { ServiceContext } from '../context';
 /**
  * The import session (M4 "The import agent never works in the source"): the user's agent in an empty folder, in
  * Manual mode, with no history, no hooks, no keys and no MCP servers but the bridge. It reads the safe copy through
- * `source_list` and `source_read` and submits a draft through `import_submit`; code builds the pipeline. Every
+ * `source_list` and `source_read` and submits a draft through `import_submit`; code builds the suite. Every
  * permission the agent asks for its own tools is denied by code.
  */
 
@@ -51,7 +51,7 @@ export interface ImportSessionOptions {
   sharedServers: Array<{ id: string; name: string }>;
   /** The project `.mcp.json` above the source folder, read at each submit. */
   projectMcp: ProjectMcp | null;
-  /** On an update: the draft the pipeline was built from, so step ids and agent names stay. */
+  /** On an update: the draft the suite was built from, so step ids and agent names stay. */
   previous?: Draft;
   signal: AbortSignal;
   timeoutMs: number;
@@ -123,7 +123,7 @@ export async function runImportSession(options: ImportSessionOptions): Promise<A
   const importSubmit: BridgeTool = {
     name: 'import_submit',
     description:
-      'Submits the draft pipeline. It answers with problems to fix (call it again with the fixed draft), or that the draft was accepted.',
+      'Submits the draft suite. It answers with problems to fix (call it again with the fixed draft), or that the draft was accepted.',
     inputSchema: draftSchema,
     run(args) {
       // One submit at a time: the build needs an empty stage.
@@ -148,13 +148,13 @@ export async function runImportSession(options: ImportSessionOptions): Promise<A
     });
     if (result.ok) {
       accepted = { ...result, submitted: draft };
-      say('The draft was accepted, and the pipeline is built.');
+      say('The draft was accepted, and the suite is built.');
       settle.resolve();
-      return 'Accepted: the pipeline is built and waits for the user to review it. Reply DONE.';
+      return 'Accepted: the suite is built and waits for the user to review it. Reply DONE.';
     }
     if (result.stage === 'build') {
       // The importer's own fault: the agent can't fix it.
-      settle.reject(new ImportFailure(`The pipeline couldn't be built: ${result.problems.join(' ')}`));
+      settle.reject(new ImportFailure(`The suite couldn't be built: ${result.problems.join(' ')}`));
       return 'The import failed for a reason you can\'t fix. Reply DONE.';
     }
     failed += 1;
@@ -186,7 +186,7 @@ export async function runImportSession(options: ImportSessionOptions): Promise<A
       mcpServers: [access.launch],
     });
     const live = session;
-    working = context.activity.start({ kind: 'import', agentId, pipelineId: null, label: `Import · ${options.label}`, modelLabel: options.modelLabel ?? null });
+    working = context.activity.start({ kind: 'import', agentId, suiteId: null, label: `Import · ${options.label}`, modelLabel: options.modelLabel ?? null });
     let exited!: () => void;
     const exit = new Promise<void>((resolve) => (exited = resolve));
     const usage: Usage = { inputTokens: null, outputTokens: null, costUsd: null, durationMs: 0 };

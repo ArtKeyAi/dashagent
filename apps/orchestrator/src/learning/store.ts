@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { writeJsonAtomic } from '../runs/files';
 
 /**
- * `<data>/pipelines/<id>/learning.json`: which of your words were already picked up (so a restart doesn't learn them
+ * `<data>/suites/<id>/learning.json`: which of your words were already picked up (so a restart doesn't learn them
  * twice), the latest jobs, and the rules a consolidation already started from or produced (so it isn't run again on
  * them by itself).
  */
@@ -28,11 +28,11 @@ const LearningFile = z.object({
 });
 export type LearningState = z.infer<typeof LearningFile>;
 
-export const learningFile = (dataDir: string, pipelineId: string) => join(dataDir, 'pipelines', pipelineId, 'learning.json');
+export const learningFile = (dataDir: string, suiteId: string) => join(dataDir, 'suites', suiteId, 'learning.json');
 
-/** The pipeline's state; a new one (picking up words from `since`) when there is none or it is damaged. */
-export function readLearning(dataDir: string, pipelineId: string, since: number): LearningState {
-  const file = learningFile(dataDir, pipelineId);
+/** The suite's state; a new one (picking up words from `since`) when there is none or it is damaged. */
+export function readLearning(dataDir: string, suiteId: string, since: number): LearningState {
+  const file = learningFile(dataDir, suiteId);
   const fresh: LearningState = { version: 1, since, seen: {}, jobs: [], tried: [] };
   if (!existsSync(file)) return fresh;
   try {
@@ -45,7 +45,7 @@ export function readLearning(dataDir: string, pipelineId: string, since: number)
   }
 }
 
-export function saveLearning(dataDir: string, pipelineId: string, state: LearningState): void {
+export function saveLearning(dataDir: string, suiteId: string, state: LearningState): void {
   const pending = state.jobs.filter((job) => job.status === 'queued' || job.status === 'working');
   const ended = state.jobs.filter((job) => job.status === 'done' || job.status === 'failed').slice(-ENDED_KEPT);
   state.jobs = state.jobs.filter((job) => pending.includes(job) || ended.includes(job));
@@ -57,8 +57,8 @@ export function saveLearning(dataDir: string, pipelineId: string, state: Learnin
   }
   state.tried = state.tried.slice(-TRIED_KEPT);
   try {
-    writeJsonAtomic(learningFile(dataDir, pipelineId), state);
+    writeJsonAtomic(learningFile(dataDir, suiteId), state);
   } catch (error) {
-    console.error(`[orchestrator] Couldn't save the learning state of ${pipelineId}: ${(error as Error).message}`);
+    console.error(`[orchestrator] Couldn't save the learning state of ${suiteId}: ${(error as Error).message}`);
   }
 }

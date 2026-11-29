@@ -23,7 +23,7 @@ const review = (extra: Partial<ImportReview> = {}): ImportReview => ({
   paidActions: [],
   mcpServers: [],
   requirements: { tools: [], gpu: 'none', notes: null },
-  files: [{ path: 'pipeline.yaml', kind: 'pipeline', bytes: 10 }],
+  files: [{ path: 'suite.yaml', kind: 'suite', bytes: 10 }],
   skipped: [],
   secretsRemoved: [],
   notes: [],
@@ -47,7 +47,7 @@ const info = (value: ImportReview): ImportInfo => ({
   error: null,
   review: value,
   usage: null,
-  pipelineId: null,
+  suiteId: null,
 });
 
 describe('the chat and imports', () => {

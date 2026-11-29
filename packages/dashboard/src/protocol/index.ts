@@ -13,7 +13,7 @@ import { DashboardFrameEvent, EditJob, dashboardSdk, type DashboardSdk, type Par
  *    `hello` whose `event.source` is `window.parent` and that carries exactly one port.
  * 3. From then on everything goes over the port. The frame sends `ready` once the dashboard has rendered (the host
  *    can fade the frame in then), `call`s for the SDK, forwarded `key`s and uncaught `error`s. The host answers each
- *    call with one `result` (same `id`) and forwards its own pipeline's `event`s.
+ *    call with one `result` (same `id`) and forwards its own suite's `event`s.
  *
  * A reload (the dashboard rebuilt) is a new frame: the host sends a new `hello` with a new port.
  */
@@ -36,7 +36,7 @@ const CallId = z.number().int().positive();
 // ---- Host to frame ----------------------------------------------------------------------------
 
 /**
- * Posted with the port, on `window` (the only message that isn't on the port). `job` is the pipeline's edit job, if
+ * Posted with the port, on `window` (the only message that isn't on the port). `job` is the suite's edit job, if
  * one is running or just finished, so a frame that reloaded mid-job (a parameter save rebuilds it) still shows it.
  */
 export const HelloMessage = z.object({
@@ -57,7 +57,7 @@ export const ResultMessage = z.union([
 ]);
 export type ResultMessage = z.infer<typeof ResultMessage>;
 
-/** Something that happened to the frame's pipeline. The host forwards only its own pipeline's events. */
+/** Something that happened to the frame's suite. The host forwards only its own suite's events. */
 export const EventMessage = z.object({ type: z.literal('event'), event: DashboardFrameEvent });
 export type EventMessage = z.infer<typeof EventMessage>;
 
@@ -69,8 +69,8 @@ export type HostMessage = z.infer<typeof HostMessage>;
 
 /**
  * An SDK call. `method` is any string here, so the host can still answer an unknown method with an error under the
- * call's `id`; `parseCall` checks the method and its params against `dashboardSdk`. The frame never names a pipeline:
- * the host adds the pipeline id of the frame it mounted.
+ * call's `id`; `parseCall` checks the method and its params against `dashboardSdk`. The frame never names a suite:
+ * the host adds the suite id of the frame it mounted.
  */
 export const CallMessage = z.object({
   type: z.literal('call'),

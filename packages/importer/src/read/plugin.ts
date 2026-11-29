@@ -91,7 +91,7 @@ export async function readPlugin(bag: Bag, fallbackName: string, entry: Record<s
       if (name) note(bag, `Needs the plugin "${name}", which isn't imported with this one.`);
     }
     for (const key of ['lspServers', 'outputStyles', 'themes', 'channels', 'monitors', 'workflows', 'apps']) {
-      if (value[key] !== undefined) note(bag, `${file}: "${key}" has no equivalent in a pipeline and was left out.`);
+      if (value[key] !== undefined) note(bag, `${file}: "${key}" has no equivalent in a suite and was left out.`);
     }
     const prompt = asString(iface(value).defaultPrompt);
     if (prompt) note(bag, `The plugin suggests starting with: "${prompt.slice(0, 200)}"`);

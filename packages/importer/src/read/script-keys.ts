@@ -1,4 +1,4 @@
-import { EnvName } from '@dashagent/pipeline';
+import { EnvName } from '@dashagent/suite';
 import { PLUGIN_VARS, RESERVED_ENV } from '../names';
 
 /**
@@ -16,7 +16,7 @@ const READS = [
   /\$env:([A-Za-z_][A-Za-z0-9_]*)/gi,
 ];
 
-/** Runtime switches every platform or tool sets: never a pipeline key. */
+/** Runtime switches every platform or tool sets: never a suite key. */
 const RUNTIME = new Set([
   'NODE_ENV', 'CI', 'DEBUG', 'FORCE_COLOR', 'NO_COLOR', 'TERM', 'TZ', 'HOSTNAME', 'COMPUTERNAME', 'OS', 'PROGRAMFILES',
   'SYSTEMDRIVE', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'PWSH', 'EDITOR', 'VISUAL', 'XDG_CONFIG_HOME',

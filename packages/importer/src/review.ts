@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { defaultRunner, type Pipeline } from '@dashagent/pipeline';
+import { defaultRunner, type Suite } from '@dashagent/suite';
 import type { ImportReview, ReviewFile, ReviewMcpNeed, ReviewScript } from '@dashagent/types';
 import type { CopyReport } from './copy';
 import type { Draft } from './draft';
@@ -10,7 +10,7 @@ import { refsIn } from './read/collect';
 import { keptTarget } from './read/keep';
 import type { LeftOut, SourceScript, SourceSummary } from './summary';
 
-/** The review the user sees before accepting: what the pipeline declares, every script and hook, keys, files. */
+/** The review the user sees before accepting: what the suite declares, every script and hook, keys, files. */
 
 export interface ReviewInput {
   summary: SourceSummary;
@@ -22,7 +22,7 @@ export interface ReviewInput {
   warnings: string[];
   copy: CopyReport;
   /** The successful build. */
-  build: { pipeline: Pipeline; files: ReviewFile[]; notes: string[]; leftOut?: LeftOut[] };
+  build: { suite: Suite; files: ReviewFile[]; notes: string[]; leftOut?: LeftOut[] };
   /** Key names already in the keychain. */
   storedKeys: string[];
   /** MCP needs code found that the draft didn't declare (`checkDraft(...).undeclared.mcp`). */
@@ -35,8 +35,8 @@ export interface ReviewInput {
 
 export function buildReview(input: ReviewInput): ImportReview {
   const { summary, draft, copy, build } = input;
-  const { pipeline } = build;
-  const { declares } = pipeline;
+  const { suite } = build;
+  const { declares } = suite;
   const stageFiles = new Set(build.files.map((file) => file.path));
   const mentions = draftText(draft);
   const map = pathMap(summary, draft);
@@ -52,23 +52,23 @@ export function buildReview(input: ReviewInput): ImportReview {
   for (const file of summary.outside?.files ?? []) if (file.note) notes.push(`${file.to}: ${file.note}`);
 
   return {
-    name: pipeline.name,
-    description: pipeline.description,
-    version: pipeline.version ?? summary.version,
+    name: suite.name,
+    description: suite.description,
+    version: suite.version ?? summary.version,
     author: declares.author ?? summary.author,
     license: declares.license ?? summary.license,
     kind: summary.kind,
-    runner: defaultRunner(pipeline),
+    runner: defaultRunner(suite),
     minTier: declares.minTier,
-    steps: pipeline.steps.map((step) => {
-      const agent = pipeline.agents.find((item) => item.name === step.agent);
+    steps: suite.steps.map((step) => {
+      const agent = suite.agents.find((item) => item.name === step.agent);
       return { id: step.id, agent: step.agent, title: agent?.description ?? step.agent, tier: step.tier, gate: step.gate, outputs: step.outputs, locks: step.locks };
     }),
-    agents: pipeline.agents.map((agent) => ({ name: agent.name, description: agent.description })),
-    inputs: pipeline.inputs,
+    agents: suite.agents.map((agent) => ({ name: agent.name, description: agent.description })),
+    inputs: suite.inputs,
     setup: declares.setup,
     skills: declares.skills,
-    scripts: summary.scripts.map((script) => reviewScript(script, summary, pipeline, stageFiles, mentions, map)),
+    scripts: summary.scripts.map((script) => reviewScript(script, summary, suite, stageFiles, mentions, map)),
     keys: [
       ...declares.keys.map((key) => ({
         name: key.name,
@@ -79,7 +79,7 @@ export function buildReview(input: ReviewInput): ImportReview {
         declared: !input.undeclaredKeys.includes(key.name),
         stored: input.storedKeys.includes(key.name),
       })),
-      // A pipeline source is copied as it is: a key its files use but its pipeline.yaml doesn't declare still shows.
+      // A suite source is copied as it is: a key its files use but its suite.yaml doesn't declare still shows.
       ...summary.keys
         .filter((key) => !declares.keys.some((item) => item.name === key.name))
         .map((key) => ({ ...key, declared: false, stored: input.storedKeys.includes(key.name) })),
@@ -105,11 +105,11 @@ export function buildReview(input: ReviewInput): ImportReview {
 }
 
 /**
- * Each MCP need and how it's met: by the pipeline's own server of that name, a shared server already in the app, an
+ * Each MCP need and how it's met: by the suite's own server of that name, a shared server already in the app, an
  * entry in a project `.mcp.json` above the folder that can be added as it is, or nothing yet. Never carries a value.
  */
 function needsOf(input: ReviewInput): ReviewMcpNeed[] {
-  const { declares } = input.build.pipeline;
+  const { declares } = input.build.suite;
   const bundled = new Set(declares.mcpServers.map((server) => server.name));
   return (declares.requirements.mcp ?? []).map((need) => {
     const shared = input.sharedServers?.find((server) => server.name === need.name);
@@ -132,7 +132,7 @@ function needsOf(input: ReviewInput): ReviewMcpNeed[] {
 function reviewScript(
   script: SourceScript,
   summary: SourceSummary,
-  pipeline: Pipeline,
+  suite: Suite,
   stageFiles: Set<string>,
   mentions: string,
   map: PathMap,
@@ -142,13 +142,13 @@ function reviewScript(
   // The build writes command lines with moved files under ${CLAUDE_PLUGIN_ROOT}.
   const runs = [script.runs, rewriteCommand(script.runs, map)];
   if (script.kind === 'hook') {
-    kept = pipeline.declares.hooks.some((hook) => runs.includes(hook.command));
+    kept = suite.declares.hooks.some((hook) => runs.includes(hook.command));
     if (kept) path = 'hooks/hooks.json';
   } else if (script.kind === 'mcpCommand') {
-    kept = pipeline.declares.mcpServers.some((server) => server.type === 'stdio' && runs.includes([server.command, ...server.args].join(' ')));
+    kept = suite.declares.mcpServers.some((server) => server.type === 'stdio' && runs.includes([server.command, ...server.args].join(' ')));
     if (kept) path = '.mcp.json';
   } else if (script.kind === 'shellStep') {
-    kept = pipeline.agents.some((agent) => agent.body.includes(script.runs));
+    kept = suite.agents.some((agent) => agent.body.includes(script.runs));
   } else {
     const target = keptPath(summary, script.path);
     kept = target !== null && stageFiles.has(target);
@@ -160,7 +160,7 @@ function reviewScript(
   return { path, kind: script.kind, runs: script.runs, when: script.when, declared, kept };
 }
 
-/** Where a source file landed in the pipeline, or null when it wasn't kept. */
+/** Where a source file landed in the suite, or null when it wasn't kept. */
 export function keptPath(summary: SourceSummary, path: string): string | null {
   return keptTarget(summary.keep, path) ?? (summary.outside?.copied.includes(path) ? path : null);
 }

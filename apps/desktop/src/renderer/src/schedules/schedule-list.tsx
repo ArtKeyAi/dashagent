@@ -49,10 +49,10 @@ export function ScheduleRow({
 }: {
   schedule: Schedule;
   pausedAll: boolean;
-  /** The pipeline's runs, to say how the last fire's run went. */
+  /** The suite's runs, to say how the last fire's run went. */
   runs?: RunInfo[] | null;
   workflows?: WorkflowInfo[] | null;
-  /** The pipeline's collections, to name a data row by its collection's title. */
+  /** The suite's collections, to name a data row by its collection's title. */
   collections?: DeclaredCollection[] | null;
   /** Name the workflow under the title (the Schedules page, where rows from many workflows mix). */
   showWorkflow?: boolean;
@@ -72,7 +72,7 @@ export function ScheduleRow({
   const skipping = schedule.preApproved && !schedule.preApprovalPaused;
   const on = schedule.on && schedule.proposal === null;
   const workflow = workflowTitle(schedule.target.workflow, workflows);
-  const row = useRowLabel(schedule.pipelineId, schedule.target.record, collections);
+  const row = useRowLabel(schedule.suiteId, schedule.target.record, collections);
 
   const act = async (kind: Exclude<Busy, null>, run: () => Promise<Schedule | null>) => {
     setBusy(kind);
@@ -109,7 +109,7 @@ export function ScheduleRow({
         </p>
         {showWorkflow && (workflows?.length ?? 0) > 1 && workflow !== schedule.title && (
           <p className="truncate text-caption text-fg-secondary" title={workflow}>
-            {schedule.target.workflow === 'default' ? 'Runs the pipeline' : `Runs “${workflow}”`}
+            {schedule.target.workflow === 'default' ? 'Runs the suite' : `Runs “${workflow}”`}
           </p>
         )}
         {row && (

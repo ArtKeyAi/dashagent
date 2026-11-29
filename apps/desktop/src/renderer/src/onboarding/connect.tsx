@@ -25,9 +25,9 @@ import { RegistryDialog } from '@/environment/registry-dialog';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
-import { SetupForm } from '@/pipelines/setup-form';
-import { KeyLink } from '@/pipelines/setup-keys';
-import { initialData, keyNameFor, toValues, type SetupData } from '@/pipelines/setup-schema';
+import { SetupForm } from '@/suites/setup-form';
+import { KeyLink } from '@/suites/setup-keys';
+import { initialData, keyNameFor, toValues, type SetupData } from '@/suites/setup-schema';
 import { AgentServers, type AgentImport } from './agent-servers';
 import { ConnectConfirm, planConnect, plannedRows, stepFor, summaryLine, type ConnectPlan } from './connect-all';
 import { agentLabel, agentNames, agentOf, canSkip, groups, isMissing, isOpen, missingLine, sentence, sourceLabel, stateLine } from './describe';
@@ -70,7 +70,7 @@ function newRun(): RunToken {
 }
 
 /**
- * Connect (import gaps, decision 4; Connect round 2): what a pipeline needs before a run, as one calm checklist.
+ * Connect (import gaps, decision 4; Connect round 2): what a suite needs before a run, as one calm checklist.
  * Groups follow the plan's order (MCP servers, keys, setup, tools, files). Each row has one state, one action from its
  * first fix (the others under its menu) and a quiet "Run without it"; a skipped row says so with Undo. When Dashagent,
  * the source project or the agents' own config already has some of it, a banner offers to import it first. A row
@@ -82,12 +82,12 @@ function newRun(): RunToken {
  *
  * The parent gives it its width: the Setup tab's 360px, the dashboard's setup column, or the full review page. Rows
  * put their action under the text when narrow and beside it when wide. ↑/↓ move between rows, Enter runs a row's
- * action, and Ctrl+Enter runs the pipeline once nothing required is missing (when `onRun` is given), or opens
+ * action, and Ctrl+Enter runs the suite once nothing required is missing (when `onRun` is given), or opens
  * Connect everything before that.
  */
 export function Connect({
-  pipelineId,
-  pipelineName,
+  suiteId,
+  suiteName,
   data,
   focus,
   reason,
@@ -95,8 +95,8 @@ export function Connect({
   onRun,
   runBusy = false,
 }: {
-  pipelineId: string;
-  pipelineName: string;
+  suiteId: string;
+  suiteName: string;
   data: RequirementsState;
   /** A row to focus, with a sequence number so the same row can be asked for twice; null id means the first missing row. */
   focus?: { id: string | null; seq: number } | null;
@@ -125,7 +125,7 @@ export function Connect({
   // Only the first show staggers: opening the Setup tab again, with the rows already read, shows them at once.
   const [stagger, setStagger] = useState(!instant && data.items === null);
   // Round 2: the agents' config, the agent search, and Connect everything.
-  const finds = useFinds(pipelineId);
+  const finds = useFinds(suiteId);
   const [notInAgents, setNotInAgents] = useState<Set<string>>(new Set());
   // The rows the agents' list was opened for, kept while it's open: a need found missing there still shows as missing.
   const [agentsOpen, setAgentsOpen] = useState<RequirementItem[] | null>(null);
@@ -305,7 +305,7 @@ export function Connect({
         return act(item, fix.action, async () => {
           const launch =
             item.kind === 'deps'
-              ? await call('pipelines.installDeps', { pipelineId, folder: fix.target ?? item.name })
+              ? await call('suites.installDeps', { suiteId, folder: fix.target ?? item.name })
               : ToolId.safeParse(fix.target ?? item.name).success
                 ? await call('tools.install', { id: ToolId.parse(fix.target ?? item.name) })
                 : null;
@@ -315,7 +315,7 @@ export function Connect({
         });
       case 'include':
         return act(item, fix.action, async () => {
-          const result = await call('imports.includeFromSource', { pipelineId, paths: [fix.target ?? item.name] });
+          const result = await call('imports.includeFromSource', { suiteId, paths: [fix.target ?? item.name] });
           await data.settle();
           if (result.missing.length > 0) throw new Error(`Not at the source any more: ${result.missing.join(', ')}.`);
         });
@@ -328,7 +328,7 @@ export function Connect({
       case 'find':
         return act(item, fix.action, async () => {
           setFindErrors((current) => without(current, item.id));
-          await startFind(pipelineId, item.name);
+          await startFind(suiteId, item.name);
         });
       case 'pasteKey':
         setExpanded({ id: item.id, editor: item.kind === 'key' ? 'key' : 'token', instant: fromKeyboard });
@@ -394,7 +394,7 @@ export function Connect({
 
   /** The rows that ask for a sign-in now, among these needs (after an import or an accept linked them). */
   const signInsFor = async (needs: string[]): Promise<SignIn[]> => {
-    const fresh = await call('pipelines.requirements', { pipelineId }).catch(() => null);
+    const fresh = await call('suites.requirements', { suiteId }).catch(() => null);
     return (fresh ?? []).flatMap((row) => {
       const fix = row.fixes.find((each) => each.action === 'signIn' && each.target);
       return row.kind === 'mcp' && needs.includes(row.name) && isOpen(row) && fix ? [{ item: row, serverId: fix.target! }] : [];
@@ -407,10 +407,10 @@ export function Connect({
     setOfferNote(null);
     const before = sharedRows.length;
     try {
-      await call('env.importFromDashagent', { pipelineId });
+      await call('env.importFromDashagent', { suiteId });
       await data.settle();
       void loadKeys();
-      setOfferNote({ text: `Linked ${before === 1 ? 'it' : 'them'} from Dashagent. A new value on the Environment page reaches this pipeline too.`, failed: false });
+      setOfferNote({ text: `Linked ${before === 1 ? 'it' : 'them'} from Dashagent. A new value on the Environment page reaches this suite too.`, failed: false });
     } catch (cause) {
       setOfferNote({ text: `Couldn’t import from Dashagent: ${errorMessage(cause)}`, failed: true });
     } finally {
@@ -421,7 +421,7 @@ export function Connect({
   const importFromSource = async (rows: RequirementItem[]) => {
     const ids = rows.map((item) => item.id);
     if (ids.length === 0) return;
-    const result = await call('env.importFromSource', { pipelineId, items: ids });
+    const result = await call('env.importFromSource', { suiteId, items: ids });
     await data.settle();
     void loadKeys();
     return result;
@@ -505,7 +505,7 @@ export function Connect({
   const searchAgain = (item: RequirementItem) =>
     onFind(item, 'again', async () => {
       setKeysMode((current) => without(current, item.id));
-      await startFind(pipelineId, item.name);
+      await startFind(suiteId, item.name);
     });
 
   /**
@@ -544,7 +544,7 @@ export function Connect({
     const looking = actionable.filter((item) => fixesOf(item).some((fix) => fix.action === 'importAgent'));
     if (looking.length > 0) {
       try {
-        const found = await call('env.agentServers', { pipelineId, agent: agentOf(looking.flatMap((item) => item.fixes)) ?? undefined });
+        const found = await call('env.agentServers', { suiteId, agent: agentOf(looking.flatMap((item) => item.fixes)) ?? undefined });
         matches = found.filter((match) => looking.some((item) => item.name === match.need));
         agentsRead(looking, matches);
       } catch (cause) {
@@ -589,14 +589,14 @@ export function Connect({
       if (plan.shared.length > 0 && !token.stopped) {
         setRunning('Linking from Dashagent');
         say(plan.shared, 'Linking from Dashagent');
-        await call('env.importFromDashagent', { pipelineId }).catch((cause: unknown) => failed(plan.shared, cause));
+        await call('env.importFromDashagent', { suiteId }).catch((cause: unknown) => failed(plan.shared, cause));
         say(plan.shared, null);
       }
       if (plan.source.length > 0 && !token.stopped) {
         setRunning(`Importing from ${project}`);
         say(plan.source, `Reading from ${project}`);
         try {
-          const result = await call('env.importFromSource', { pipelineId, items: plan.source.map((item) => item.id) });
+          const result = await call('env.importFromSource', { suiteId, items: plan.source.map((item) => item.id) });
           for (const item of plan.source) if (result.missing.includes(item.name)) mark('error', item.id, `${project} doesn’t have it. Connect it another way.`);
         } catch (cause) {
           failed(plan.source, cause);
@@ -609,7 +609,7 @@ export function Connect({
         for (const { item, match } of plan.agents) say([item], `Importing from ${agentNames[match.agent]}`);
         try {
           const result = await call('env.importFromAgents', {
-            pipelineId,
+            suiteId,
             items: plan.agents.map(({ match }) => ({ agent: match.agent, name: match.name, need: match.need })),
           });
           for (const { item, match } of plan.agents) if (result.missing.includes(match.name)) mark('error', item.id, `${match.name} isn’t in ${agentNames[match.agent]}’s config any more.`);
@@ -626,7 +626,7 @@ export function Connect({
         await Promise.all(
           plan.finds.map(async (item) => {
             try {
-              const started = await startFind(pipelineId, item.name);
+              const started = await startFind(suiteId, item.name);
               // From here the row shows the search itself.
               say([item], null);
               const done = await Promise.race([settled(started), token.stopping]);
@@ -652,7 +652,7 @@ export function Connect({
           say([item], 'Opening a terminal');
           try {
             const folder = item.fixes.find((fix) => fix.action === 'install')?.target ?? item.name;
-            const launch = await call('pipelines.installDeps', { pipelineId, folder });
+            const launch = await call('suites.installDeps', { suiteId, folder });
             if (!launch.started) throw new Error(launch.error ?? 'The terminal didn’t open.');
             mark('note', item.id, `A terminal opened and runs ${launch.command}. Come back when it’s done.`);
           } catch (cause) {
@@ -666,7 +666,7 @@ export function Connect({
         // Sign-ins last, one at a time: the ones planned, and the servers the imports and the search just linked.
         await data.settle();
         const queue = new Map(found.map((each) => [each.item.id, each]));
-        const fresh = await call('pipelines.requirements', { pipelineId }).catch(() => null);
+        const fresh = await call('suites.requirements', { suiteId }).catch(() => null);
         for (const row of fresh ?? []) {
           const fix = row.fixes.find((each) => each.action === 'signIn' && each.target);
           if (ids.has(row.id) && isOpen(row) && fix && !queue.has(row.id)) queue.set(row.id, { item: row, serverId: fix.target! });
@@ -675,7 +675,7 @@ export function Connect({
       }
     } finally {
       setProgress({});
-      const final = await call('pipelines.requirements', { pipelineId }).catch(() => null);
+      const final = await call('suites.requirements', { suiteId }).catch(() => null);
       await data.settle();
       void loadKeys();
       if (run.current === token) {
@@ -737,7 +737,7 @@ export function Connect({
     return (
       <EmptyState
         icon={CircleCheck}
-        title="Everything this pipeline needs is connected"
+        title="Everything this suite needs is connected"
         className="py-8"
         action={onRun && <RunButton primary onRun={onRun} busy={runBusy} withKey />}
       >
@@ -842,7 +842,7 @@ export function Connect({
         >
           {agentsOpen && (
             <AgentServers
-              pipelineId={pipelineId}
+              suiteId={suiteId}
               agent={agentOf(agentsOpen.flatMap((item) => item.fixes))}
               needs={agentsOpen}
               intro={false}
@@ -919,7 +919,7 @@ export function Connect({
                           {expanded.editor === 'agents' ? (
                             <div className="mt-3 rounded-sm border border-border bg-bg-subtle px-3 py-2.5">
                               <AgentServers
-                                pipelineId={pipelineId}
+                                suiteId={suiteId}
                                 agent={agentOf(item.fixes)}
                                 needs={[item]}
                                 primary={primary === item.id}
@@ -938,8 +938,8 @@ export function Connect({
                               editor={expanded.editor}
                               data={data}
                               stored={stored}
-                              pipelineId={pipelineId}
-                              pipelineName={pipelineName}
+                              suiteId={suiteId}
+                              suiteName={suiteName}
                               primary={primary === item.id}
                               onKeys={() => void loadKeys()}
                               onSource={async () => {
@@ -1053,7 +1053,7 @@ function RunButton({ primary, onRun, busy, withKey = false }: { primary: boolean
         </LoadingButton>
       </TooltipTrigger>
       <TooltipContent side="bottom" align="end" className="flex items-center gap-2">
-        Run the pipeline <Kbd variant="inverse">{RUN_KEY}</Kbd>
+        Run the suite <Kbd variant="inverse">{RUN_KEY}</Kbd>
       </TooltipContent>
     </Tooltip>
   );
@@ -1320,8 +1320,8 @@ function EditorFor({
   editor,
   data,
   stored,
-  pipelineId,
-  pipelineName,
+  suiteId,
+  suiteName,
   primary,
   onKeys,
   onSource,
@@ -1331,8 +1331,8 @@ function EditorFor({
   editor: Editor;
   data: RequirementsState;
   stored: KeyInfo[] | null;
-  pipelineId: string;
-  pipelineName: string;
+  suiteId: string;
+  suiteName: string;
   primary: boolean;
   onKeys: () => void;
   onSource: () => Promise<void>;
@@ -1341,7 +1341,7 @@ function EditorFor({
   const setup = data.setup;
   if (editor === 'fill') {
     const field = setup?.fields.find((each) => each.id === item.name || `setup:${each.id}` === item.id) ?? null;
-    if (!field || !setup) return <p className="mt-2 text-caption text-fg-tertiary">This field isn’t in the pipeline’s setup any more.</p>;
+    if (!field || !setup) return <p className="mt-2 text-caption text-fg-tertiary">This field isn’t in the suite’s setup any more.</p>;
     return <FieldEditor key={field.id} field={field} data={data} primary={primary} onDone={onClose} />;
   }
   if (editor === 'key') {
@@ -1352,8 +1352,8 @@ function EditorFor({
           <KeyLink
             entry={entry}
             stored={stored}
-            pipelineId={pipelineId}
-            pipelineName={pipelineName}
+            suiteId={suiteId}
+            suiteName={suiteName}
             startChanging={item.state === 'met'}
             onCancel={onClose}
             onBind={async (name, keyName) => {
@@ -1368,7 +1368,7 @@ function EditorFor({
   }
   if (editor === 'source') return <SourceConfirm item={item} primary={primary} onConfirm={onSource} onCancel={onClose} />;
   const target = item.fixes.find((fix) => fix.action === 'pasteKey')?.target ?? keyNameFor(item.name);
-  return <TokenField item={item} keyName={target} pipelineName={pipelineName} primary={primary} data={data} onKeys={onKeys} onDone={onClose} />;
+  return <TokenField item={item} keyName={target} suiteName={suiteName} primary={primary} data={data} onKeys={onKeys} onDone={onClose} />;
 }
 
 function FieldEditor({ field, data, primary, onDone }: { field: NonNullable<RequirementsState['setup']>['fields'][number]; data: RequirementsState; primary: boolean; onDone: () => void }) {
@@ -1408,7 +1408,7 @@ function FieldEditor({ field, data, primary, onDone }: { field: NonNullable<Requ
 function TokenField({
   item,
   keyName,
-  pipelineName,
+  suiteName,
   primary,
   data,
   onKeys,
@@ -1416,7 +1416,7 @@ function TokenField({
 }: {
   item: RequirementItem;
   keyName: string;
-  pipelineName: string;
+  suiteName: string;
   primary: boolean;
   data: RequirementsState;
   onKeys: () => void;
@@ -1433,7 +1433,7 @@ function TokenField({
     setSaving(true);
     setError(null);
     try {
-      await call('keys.set', { name: keyName, value, label: `${pipelineName}: ${item.title}`.slice(0, 200) });
+      await call('keys.set', { name: keyName, value, label: `${suiteName}: ${item.title}`.slice(0, 200) });
       setValue('');
       onKeys();
       await data.settle();

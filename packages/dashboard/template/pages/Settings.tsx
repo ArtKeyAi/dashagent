@@ -1,8 +1,8 @@
-import { Page, Parameters, Schedules, Section, usePipeline } from '@dashagent/dashboard';
+import { Page, Parameters, Schedules, Section, useSuite } from '@dashagent/dashboard';
 
-/** How the pipeline works and when it runs: its parameters (saved as one change you can undo) and its schedules. */
+/** How the suite works and when it runs: its parameters (saved as one change you can undo) and its schedules. */
 export function SettingsPage() {
-  const hasParameters = (usePipeline().data?.parameters.length ?? 0) > 0;
+  const hasParameters = (useSuite().data?.parameters.length ?? 0) > 0;
   return (
     <Page title="Settings" description="How the work is done, and when it runs on its own.">
       {hasParameters && (

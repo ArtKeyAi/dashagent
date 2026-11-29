@@ -17,7 +17,7 @@ export interface PageEntry {
   group?: 'primary' | 'secondary';
   /** Something beside the title that carries state, such as `<StatusDot tone="waiting" />` while runs wait for you. */
   badge?: ReactNode;
-  /** Leaves the page out, for example Parameters when the pipeline has none. */
+  /** Leaves the page out, for example Parameters when the suite has none. */
   hidden?: boolean;
 }
 

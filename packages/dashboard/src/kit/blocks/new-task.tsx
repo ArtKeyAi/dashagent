@@ -2,7 +2,7 @@ import type { RunId, RunInfo, Tier } from '@dashagent/types';
 import { Button, cn, Field, Input, Kbd, Label, LoadingButton, Notice, Skeleton, Textarea } from '@dashagent/ui';
 import { useEffect, useId, useState, type KeyboardEvent } from 'react';
 import { runTask } from '../../react/actions';
-import { usePipeline } from '../../react/hooks';
+import { useSuite } from '../../react/hooks';
 import { CheckIcon, PlayIcon } from '../icons';
 import { MessageThread } from './message-thread';
 import { Started } from './task-button';
@@ -21,7 +21,7 @@ const optionClass =
   'flex w-full min-w-0 items-start gap-3 rounded-sm border border-border px-3 py-2 text-left transition-colors duration-120 ease-out hover:bg-bg-muted disabled:text-fg-disabled aria-checked:border-border-strong aria-checked:bg-bg-emphasis';
 
 /**
- * An ad-hoc task (M5b): what should be done, the subagents it may use (the pipeline's, from every workflow; `agents`
+ * An ad-hoc task (M5b): what should be done, the subagents it may use (the suite's, from every workflow; `agents`
  * are ticked to start with), a limit on subagent turns, and Start (Ctrl+Enter). An orchestrator agent runs it,
  * handing work to the subagents by message; the messages show under the form once it starts.
  */
@@ -40,7 +40,7 @@ export function NewTask({
   placeholder?: string;
   onStarted?: (run: RunInfo) => void;
 }) {
-  const pipeline = usePipeline().data;
+  const suite = useSuite().data;
   const ids = useId();
   const [instruction, setInstruction] = useState('');
   const [chosen, setChosen] = useState<string[] | null>(null);
@@ -50,8 +50,8 @@ export function NewTask({
   const [error, setError] = useState<string | null>(null);
   const [runId, setRunId] = useState<RunId | null>(null);
 
-  const available = pipeline?.agents ?? [];
-  // Preselected names the pipeline doesn't have are dropped, so a stale name can't refuse the task.
+  const available = suite?.agents ?? [];
+  // Preselected names the suite doesn't have are dropped, so a stale name can't refuse the task.
   const picked = chosen ?? preselected.filter((name) => available.some((agent) => agent.name === name));
   useEffect(() => setChosen(null), [preselected.join('|')]);
 
@@ -62,7 +62,7 @@ export function NewTask({
   const toggle = (name: string) => setChosen(picked.includes(name) ? picked.filter((item) => item !== name) : [...picked, name]);
 
   const start = async () => {
-    if (starting || !pipeline) return;
+    if (starting || !suite) return;
     if (instructionProblem || turnsProblem) {
       setShowErrors(true);
       return;
@@ -124,13 +124,13 @@ export function NewTask({
               </span>
             )}
           </div>
-          {!pipeline ? (
+          {!suite ? (
             <div aria-hidden className="grid grid-cols-1 gap-1.5 md:grid-cols-2">
               <Skeleton className="h-10" />
               <Skeleton className="h-10" />
             </div>
           ) : available.length === 0 ? (
-            <p className="text-body text-fg-secondary">This pipeline has no subagents, so the agent works on its own.</p>
+            <p className="text-body text-fg-secondary">This suite has no subagents, so the agent works on its own.</p>
           ) : (
             <div className="grid grid-cols-1 gap-1.5 md:grid-cols-2">
               {available.map((agent) => {
@@ -178,7 +178,7 @@ export function NewTask({
         </Field>
 
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-          <LoadingButton variant="primary" loading={starting} disabled={!pipeline || pipeline.needsSetup} onClick={() => void start()}>
+          <LoadingButton variant="primary" loading={starting} disabled={!suite || suite.needsSetup} onClick={() => void start()}>
             <PlayIcon aria-hidden />
             Start task
           </LoadingButton>
@@ -187,7 +187,7 @@ export function NewTask({
           </span>
           {runId && <Started runId={runId} />}
         </div>
-        {pipeline?.needsSetup && <Notice>Finish the pipeline’s setup to start tasks.</Notice>}
+        {suite?.needsSetup && <Notice>Finish the suite’s setup to start tasks.</Notice>}
         {error && <Notice tone="failed">Couldn't start the task: {error}</Notice>}
       </div>
 

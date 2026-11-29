@@ -7,14 +7,14 @@ import type { SettingsStore } from '../settings';
 import { placeholderKeys, testMcpServer } from './mcp-test';
 import { searchRegistry } from './registry';
 
-/** A pipeline that links a shared server, and the needs it meets there. */
+/** A suite that links a shared server, and the needs it meets there. */
 type McpUse = NonNullable<McpServer['usedBy']>[number];
 
 /** What `mcp.*` gets from the rest of the app. Each is optional: without it, the list leaves that part out. */
 export interface McpDeps {
-  /** Which pipelines link each server, by server id (from their `setup.json`). */
+  /** Which suites link each server, by server id (from their `setup.json`). */
   uses?: () => Promise<Map<string, McpUse[]>>;
-  /** Unlinks a server from every pipeline's setup, before it's removed. */
+  /** Unlinks a server from every suite's setup, before it's removed. */
   unlink?: (serverId: string) => Promise<void>;
   /** Whether a sign-in is stored for an `oauth` server. */
   signedIn?: (serverId: string) => Promise<boolean>;
@@ -49,7 +49,7 @@ export function createMcp(
   now: () => number = Date.now,
   { uses, unlink, signedIn, emit, detectSignIn, forget, authHeader }: McpDeps = {},
 ): HandlerGroup<'mcp.list' | 'mcp.search' | 'mcp.add' | 'mcp.remove' | 'mcp.test' | 'mcp.probe'> {
-  /** The stored servers, each with its sign-in state and the pipelines that link it (never saved). */
+  /** The stored servers, each with its sign-in state and the suites that link it (never saved). */
   async function list(): Promise<McpServer[]> {
     const used = (await uses?.().catch(() => null)) ?? new Map<string, McpUse[]>();
     return Promise.all(
@@ -84,7 +84,7 @@ export function createMcp(
       return server;
     },
     'mcp.remove': async ({ id }) => {
-      // Pipelines that linked it lose the link first, so none points at a server that's gone. The app confirms first,
+      // Suites that linked it lose the link first, so none points at a server that's gone. The app confirms first,
       // naming them (`usedBy`).
       await unlink?.(id);
       await forget?.(id).catch(() => {});

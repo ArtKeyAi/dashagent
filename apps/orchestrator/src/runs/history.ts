@@ -1,4 +1,4 @@
-import type { RunRecord, StepResult, UsageSample } from '@dashagent/pipeline';
+import type { RunRecord, StepResult, UsageSample } from '@dashagent/suite';
 import type { RunMessage } from '@dashagent/types';
 import { appendMessage, readMessages, readResults, readRuns, readSamples, sample, saveRun } from './files';
 
@@ -7,17 +7,17 @@ import { appendMessage, readMessages, readResults, readRuns, readSamples, sample
  * samples estimates learn from. A run left `running` by an app that closed is stopped when it's first read, unless the
  * usage guard held it (M6).
  */
-export function createHistory({ dataDir, pipelineIds, now }: { dataDir: string; pipelineIds: () => string[]; now: () => number }) {
+export function createHistory({ dataDir, suiteIds, now }: { dataDir: string; suiteIds: () => string[]; now: () => number }) {
   const records = new Map<string, Map<string, RunRecord>>();
   const results = new Map<string, Map<string, StepResult>>();
   const messages = new Map<string, RunMessage[]>();
   let samples: UsageSample[] | null = null;
 
-  function runsOf(pipelineId: string): Map<string, RunRecord> {
-    let runs = records.get(pipelineId);
+  function runsOf(suiteId: string): Map<string, RunRecord> {
+    let runs = records.get(suiteId);
     if (!runs) {
       runs = new Map();
-      for (const record of readRuns(dataDir, pipelineId)) {
+      for (const record of readRuns(dataDir, suiteId)) {
         // M6: a run the usage guard held stays `running`; the scheduler continues it.
         if (record.status === 'running' && !record.held) {
           Object.assign(record, { status: 'stopped', error: 'The app closed during this run.', endedAt: record.endedAt ?? now() });
@@ -25,14 +25,14 @@ export function createHistory({ dataDir, pipelineIds, now }: { dataDir: string; 
         }
         runs.set(record.id, record);
       }
-      records.set(pipelineId, runs);
+      records.set(suiteId, runs);
     }
     return runs;
   }
 
-  function latest(pipelineId: string): RunRecord | null {
+  function latest(suiteId: string): RunRecord | null {
     let found: RunRecord | null = null;
-    for (const record of runsOf(pipelineId).values()) if (!found || record.number > found.number) found = record;
+    for (const record of runsOf(suiteId).values()) if (!found || record.number > found.number) found = record;
     return found;
   }
 
@@ -40,7 +40,7 @@ export function createHistory({ dataDir, pipelineIds, now }: { dataDir: string; 
   function messagesOf(record: RunRecord): RunMessage[] {
     let found = messages.get(record.id);
     if (!found) {
-      found = readMessages(dataDir, record.pipelineId, record.id);
+      found = readMessages(dataDir, record.suiteId, record.id);
       messages.set(record.id, found);
     }
     return found;
@@ -50,8 +50,8 @@ export function createHistory({ dataDir, pipelineIds, now }: { dataDir: string; 
     runsOf,
     latest,
     findRun(runId: string): RunRecord {
-      for (const pipelineId of pipelineIds()) {
-        const record = runsOf(pipelineId).get(runId);
+      for (const suiteId of suiteIds()) {
+        const record = runsOf(suiteId).get(runId);
         if (record) return record;
       }
       throw new Error('That run is no longer in the app.');
@@ -59,14 +59,14 @@ export function createHistory({ dataDir, pipelineIds, now }: { dataDir: string; 
     resultsOf(record: RunRecord): Map<string, StepResult> {
       let found = results.get(record.id);
       if (!found) {
-        found = readResults(dataDir, record.pipelineId, record.id);
+        found = readResults(dataDir, record.suiteId, record.id);
         results.set(record.id, found);
       }
       return found;
     },
     messagesOf,
     addMessage(record: RunRecord, message: RunMessage): void {
-      appendMessage(dataDir, record.pipelineId, record.id, message);
+      appendMessage(dataDir, record.suiteId, record.id, message);
       messagesOf(record).push(message);
     },
     samples(): UsageSample[] {
@@ -74,8 +74,8 @@ export function createHistory({ dataDir, pipelineIds, now }: { dataDir: string; 
       return samples;
     },
     /** Once loaded, the samples stay current here; before that, the next load reads the result file. */
-    addSample(pipelineId: string, result: StepResult): void {
-      samples?.push(sample(pipelineId, result));
+    addSample(suiteId: string, result: StepResult): void {
+      samples?.push(sample(suiteId, result));
     },
   };
 }

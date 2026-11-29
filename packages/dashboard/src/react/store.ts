@@ -1,5 +1,5 @@
 /**
- * A tiny cache of what the dashboard fetched, one entry per resource ("pipeline", "file:data/x.json"…). Each entry
+ * A tiny cache of what the dashboard fetched, one entry per resource ("suite", "file:data/x.json"…). Each entry
  * names the topics that make it stale; the host's `changed` events (and the SDK's own writes) refetch those. While
  * an entry refetches it keeps its data, so nothing flashes. No data library: this is all the frame needs.
  */
@@ -8,7 +8,7 @@
  * What makes a resource stale. `records:<collection>` is one collection's rows and history (M5b); `schedules` and
  * `rules` are M6's.
  */
-export type Topic = 'pipeline' | 'parameters' | 'changes' | 'files' | 'estimate' | 'chat' | 'schedules' | 'rules' | `records:${string}`;
+export type Topic = 'suite' | 'parameters' | 'changes' | 'files' | 'estimate' | 'chat' | 'schedules' | 'rules' | `records:${string}`;
 
 export interface ResourceState<T> {
   /** The latest data, kept while it refetches. */

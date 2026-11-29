@@ -1,6 +1,6 @@
 import type { RunId, RunInfo } from '@dashagent/types';
 import { formatAgo, formatCount, Skeleton } from '@dashagent/ui';
-import { usePipeline, useRun } from '../../react/hooks';
+import { useSuite, useRun } from '../../react/hooks';
 import { stepTitle } from '../../react/live';
 import { gateKindLabel, heldReason, heldUntil, isHeld, startedByLabels, usageParts } from '../format';
 
@@ -21,7 +21,7 @@ function gateTarget(run: RunInfo, gateId: string): string {
  */
 export function RunFacts({ runId }: { runId: RunId }) {
   const run = useRun(runId).data;
-  const workflows = usePipeline().data?.workflows ?? [];
+  const workflows = useSuite().data?.workflows ?? [];
   if (!run) return <Skeleton aria-hidden className="h-16 w-full" />;
   const workflow = run.workflow ? (workflows.find((w) => w.id === run.workflow)?.title ?? run.workflow) : null;
   const what = run.task ? `Task: ${run.task.title}` : workflow ? `Workflow: ${workflow}` : null;

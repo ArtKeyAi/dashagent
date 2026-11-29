@@ -1,4 +1,4 @@
-import { gateWaits, WINDOWS_RESERVED, type GateRecord, type Pipeline, type PipelineStep, type RunRecord, type StepResult } from '@dashagent/pipeline';
+import { gateWaits, WINDOWS_RESERVED, type GateRecord, type Suite, type SuiteStep, type RunRecord, type StepResult } from '@dashagent/suite';
 import { GateKind, type GateSpec } from '@dashagent/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
@@ -16,13 +16,13 @@ export type StepOutcome = { result: StepResult; text?: string } | 'stopped' | 'r
 export type GateDecision = 'approved' | 'rejected' | 'stopped';
 
 export interface CoordinatorDeps {
-  pipeline: Pipeline;
+  suite: Suite;
   record: RunRecord;
   results(): ReadonlyMap<string, StepResult>;
   /** The step's run while it is going. */
   inFlight(stepId: string): Promise<StepOutcome> | undefined;
   /** Adds the step to the plan and runs it in the background, after any step already going. */
-  startStep(step: PipelineStep, instructions: string | null): Promise<StepOutcome>;
+  startStep(step: SuiteStep, instructions: string | null): Promise<StepOutcome>;
   /** Waits for a pending gate; a second wait on the same gate shares the first. */
   waitForGate(stepId: string): Promise<GateDecision>;
   addGate(gate: GateRecord): void;
@@ -61,13 +61,13 @@ const gateReport = (gate: GateRecord) => ({
 });
 
 /**
- * A step for an agent the coordinator or orchestrator runs. Its tier, locks and outputs come from `pipeline.yaml`: the
+ * A step for an agent the coordinator or orchestrator runs. Its tier, locks and outputs come from `suite.yaml`: the
  * agent's `agents:` policy, else a step that uses it. Its gate is resolved when it runs (`runStep`, pinned).
  */
-export function coordinatorStep(pipeline: Pipeline, agent: string, id: string): PipelineStep {
-  const declared = pipeline.steps.find((step) => step.agent === agent && !step.script);
-  const policy = pipeline.agentPolicies.find((item) => item.agent === agent);
-  const file = pipeline.agents.find((candidate) => candidate.name === agent);
+export function coordinatorStep(suite: Suite, agent: string, id: string): SuiteStep {
+  const declared = suite.steps.find((step) => step.agent === agent && !step.script);
+  const policy = suite.agentPolicies.find((item) => item.agent === agent);
+  const file = suite.agents.find((candidate) => candidate.name === agent);
   return {
     id,
     agent,
@@ -89,18 +89,18 @@ export function nextStepId(record: RunRecord, agent: string): string {
   return id;
 }
 
-/** `ask_approval`: a gate for an action the pipeline declares no gate for. Asking again after a resume gets the same answer. */
+/** `ask_approval`: a gate for an action the suite declares no gate for. Asking again after a resume gets the same answer. */
 export function askApprovalTool(deps: Pick<CoordinatorDeps, 'record' | 'waitForGate' | 'addGate' | 'waitMs'>): BridgeTool {
   const { record } = deps;
   return {
     name: 'ask_approval',
     description:
-      'Asks the user to approve an action the pipeline has no gate for. If it answers that it is still waiting, call it again with the same title and kind.',
+      'Asks the user to approve an action the suite has no gate for. If it answers that it is still waiting, call it again with the same title and kind.',
     inputSchema: inputSchema(AskApprovalArgs),
     async run(args, signal) {
       const { title, kind, cost } = AskApprovalArgs.parse(args);
       const spec: GateSpec = { kind, label: title, cost: cost ? { ...cost, per: null } : null };
-      if (!gateWaits(spec, record.alwaysAsk)) return { status: 'approved', message: "This pipeline doesn't ask for this kind of action: go ahead." };
+      if (!gateWaits(spec, record.alwaysAsk)) return { status: 'approved', message: "This suite doesn't ask for this kind of action: go ahead." };
 
       // A resumed coordinator asking again gets the earlier decision.
       let gate = [...record.gates].reverse().find((item) => item.stepId.startsWith('approval-') && item.spec.label === title && item.spec.kind === kind);
@@ -128,15 +128,15 @@ export function askApprovalTool(deps: Pick<CoordinatorDeps, 'record' | 'waitForG
 }
 
 export function coordinatorTools(deps: CoordinatorDeps): BridgeTool[] {
-  const { pipeline, record } = deps;
-  const stepAgents = pipeline.agents.filter((agent) => agent.name !== pipeline.coordinator).map((agent) => agent.name);
+  const { suite, record } = deps;
+  const stepAgents = suite.agents.filter((agent) => agent.name !== suite.coordinator).map((agent) => agent.name);
   /** Steps last answered "still running/waiting": the next call reports how they ended, even a failure. */
   const owed = new Set<string>();
 
   const runStep: BridgeTool = {
     name: 'run_step',
     description:
-      'Runs one step of the pipeline as a fresh agent and returns its result. If it answers that the step is still running or waiting, call it again with the same agent.',
+      'Runs one step of the suite as a fresh agent and returns its result. If it answers that the step is still running or waiting, call it again with the same agent.',
     inputSchema: inputSchema(RunStepArgs),
     async run(args, signal) {
       const { agent, instructions, again } = RunStepArgs.parse(args);
@@ -152,7 +152,7 @@ export function coordinatorTools(deps: CoordinatorDeps): BridgeTool[] {
         if (last && saved?.ok && !again) return stepReport(last, saved);
         // A new step, or the last one again when it failed or never finished.
         if (!last || (saved?.ok && again)) stepId = nextStepId(record, agent);
-        running = deps.startStep(coordinatorStep(pipeline, agent, stepId as string), instructions?.trim() || null);
+        running = deps.startStep(coordinatorStep(suite, agent, stepId as string), instructions?.trim() || null);
       }
 
       const outcome = await waitUpTo(running, deps.waitMs, signal);

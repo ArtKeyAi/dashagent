@@ -9,8 +9,8 @@ import { LoadingButton } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
 import { cn } from '@dashagent/ui';
-import { agentNames, type Mark } from '@/pipelines/describe';
-import { StatusMark } from '@/pipelines/status-mark';
+import { agentNames, type Mark } from '@/suites/describe';
+import { StatusMark } from '@/suites/status-mark';
 import { isWorking, shortLabel, sourceKindLabel } from './describe';
 import { useImport } from './use-imports';
 
@@ -79,7 +79,7 @@ export function ImportProgress({
     act('retry', async () => {
       const options = { agentId: info.agentId, tier: info.tier };
       const next = info.updateOf
-        ? await call('imports.update', { pipelineId: info.updateOf, ...options })
+        ? await call('imports.update', { suiteId: info.updateOf, ...options })
         : await call('imports.start', { source: info.source, ...options });
       void call('imports.discard', { importId: info.id }).catch(() => {});
       onRestart(next);
@@ -190,7 +190,7 @@ function useFailedStage(info: ImportInfo): StageId {
 
 function stageStates(info: ImportInfo, failedAt: StageId, stages: StageId[]): Record<StageId, StageState> {
   const states = {} as Record<StageId, StageState>;
-  const noAgent = info.kind === 'pipeline';
+  const noAgent = info.kind === 'suite';
   for (const stage of stages) {
     const at = FLOW.indexOf(stage);
     let state: StageState;
@@ -217,10 +217,10 @@ function Stages({ info, failedAt }: { info: ImportInfo; failedAt: StageId }) {
     ...(info.choices.length > 0 ? [{ id: 'choosing' as const, label: 'Choose a plugin', meta: null }] : []),
     {
       id: 'importing',
-      label: info.kind === 'pipeline' ? 'No agent needed: it’s already a pipeline' : agent ? `Import with ${agent}` : 'Import with your default agent',
+      label: info.kind === 'suite' ? 'No agent needed: it’s already a suite' : agent ? `Import with ${agent}` : 'Import with your default agent',
       meta: agent ? (info.route?.modelLabel ?? null) : null,
     },
-    { id: 'building', label: update ? 'Merge with your edits' : 'Write the pipeline', meta: null },
+    { id: 'building', label: update ? 'Merge with your edits' : 'Write the suite', meta: null },
   ];
   const states = stageStates(
     info,

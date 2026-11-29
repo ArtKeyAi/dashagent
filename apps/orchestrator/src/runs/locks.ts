@@ -1,6 +1,6 @@
 /**
  * The lock table for heavy jobs: a step that names a lock (for example `gpu`) runs only while it
- * holds it, across every pipeline. Waiters queue first in, first out.
+ * holds it, across every suite. Waiters queue first in, first out.
  */
 
 class LockWaitCancelled extends Error {}

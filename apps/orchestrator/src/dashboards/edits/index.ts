@@ -6,7 +6,7 @@ import {
   checkInputs,
   contextSections,
   LEARNED_RULES_FILE,
-  loadPipeline,
+  loadSuite,
   MANIFEST_FILE,
   PREFERENCES_FILE,
   readPromptContext,
@@ -16,13 +16,13 @@ import {
   withManifestParameters,
   withParameterValues,
   type SafetySettings,
-} from '@dashagent/pipeline';
-import { EditJob, type AgentId, type BuildProblem, type ChangeAuthor, type EditKind, type InputValues, type PipelineDetail, type RouteInfo, type Tier, type Usage } from '@dashagent/types';
+} from '@dashagent/suite';
+import { EditJob, type AgentId, type BuildProblem, type ChangeAuthor, type EditKind, type InputValues, type SuiteDetail, type RouteInfo, type Tier, type Usage } from '@dashagent/types';
 import type { ServiceContext } from '../../context';
-import { noteAppWrite } from '../../pipelines/edit/app-writes';
-import { createReview } from '../../pipelines/edit/reviews';
-import { currentSafety } from '../../pipelines/safety';
-import { shortId } from '../../pipelines/store';
+import { noteAppWrite } from '../../suites/edit/app-writes';
+import { createReview } from '../../suites/edit/reviews';
+import { currentSafety } from '../../suites/safety';
+import { shortId } from '../../suites/store';
 import { writeJsonAtomic } from '../../runs/files';
 import { detectionOf, problemText } from '../../runs/kit';
 import type { Work } from '../../routing';
@@ -34,14 +34,14 @@ import { readParameters } from '../parameters';
 import { authoring, templateFiles } from '@dashagent/dashboard/assets';
 import { editPrompt, type EditFacts } from './prompt';
 import { EditStopped, runEditSession, type EditSessionOptions, type Submission } from './session';
-import { applyChanges, changedSince, fileBytes, stagedChanges, stagePipeline, type Snapshot } from './staging';
+import { applyChanges, changedSince, fileBytes, stagedChanges, stageSuite, type Snapshot } from './staging';
 import { isTailored, tailoringNudge } from './tailoring';
 import { findTypeChecker, shown, typeCheckDashboard, type TypeChecker } from './typecheck';
 
 /**
- * Edit jobs (M5 task 6): Create, a dashboard change and a parameter save run on one engine. The pipeline is copied to
- * `<data>/edits/<id>/pipeline/`, the agent edits the copy, and code checks it (it loads, its dashboard builds), copies
- * back exactly the files the job changed, commits those paths alone and records the change. One job per pipeline.
+ * Edit jobs (M5 task 6): Create, a dashboard change and a parameter save run on one engine. The suite is copied to
+ * `<data>/edits/<id>/suite/`, the agent edits the copy, and code checks it (it loads, its dashboard builds), copies
+ * back exactly the files the job changed, commits those paths alone and records the change. One job per suite.
  * M6: a dashboard change the chat asked for isn't applied; its result waits in a review for Keep or Discard.
  */
 
@@ -55,8 +55,8 @@ const FALLBACK_PREFERENCES = '# Your preferences\n\nNone written yet. Say how yo
 /** What a job left working shows after the app starts again (M5's finding: jobs lived in memory only). */
 export const APP_CLOSED = 'The app closed while this was running.';
 
-/** Each pipeline's current job, so a relaunch can show an interrupted one as stopped. */
-export const jobFile = (dataDir: string, pipelineId: string) => join(dataDir, 'pipelines', pipelineId, 'job.json');
+/** Each suite's current job, so a relaunch can show an interrupted one as stopped. */
+export const jobFile = (dataDir: string, suiteId: string) => join(dataDir, 'suites', suiteId, 'job.json');
 
 export interface EditsDeps {
   context: ServiceContext;
@@ -72,7 +72,7 @@ export interface EditsDeps {
 /** A type problem without its column, which moves with any edit above it. */
 export const problemKey = (problem: BuildProblem) => `${problem.file}|${problem.message.replace(/, column \d+\)/, ')')}`;
 
-/** A job's type check: where its tsconfig goes (outside `pipeline/`), and the problems the dashboard had before it. */
+/** A job's type check: where its tsconfig goes (outside `suite/`), and the problems the dashboard had before it. */
 export interface StageTypes {
   checker: TypeChecker | null;
   configDir: string;
@@ -86,7 +86,7 @@ export interface StageCheck {
 }
 
 /**
- * The staged pipeline's problems (it must load; a dashboard must build and type-check) and warnings. Build problems
+ * The staged suite's problems (it must load; a dashboard must build and type-check) and warnings. Build problems
  * come first, then type problems. A type problem the dashboard already had before the job is only a warning, so a
  * change isn't blocked by someone else's old mistake. M6b: the suggestion job checks its drafts with it too.
  */
@@ -96,7 +96,7 @@ export async function checkStage(
   types: StageTypes,
   { compiler, classes }: { compiler?: Compiler; classes?: ReadonlySet<string> | null } = {},
 ): Promise<StageCheck> {
-  const loaded = await loadPipeline(stage);
+  const loaded = await loadSuite(stage);
   const problems = loaded.ok ? [] : loaded.problems.map(prefixed);
   if (!needsBuild || !existsSync(join(stage, 'dashboard'))) return { problems, warnings: [], note: null };
   const built = await buildDashboard(stage, compiler, classes);
@@ -113,14 +113,14 @@ export async function checkStage(
   };
 }
 
-/** The staged pipeline's safety settings, or null when it doesn't load. */
+/** The staged suite's safety settings, or null when it doesn't load. */
 async function stageSafety(stage: string): Promise<SafetySettings | null> {
-  const loaded = await loadPipeline(stage);
-  return loaded.ok ? currentSafety(loaded.pipeline) : null;
+  const loaded = await loadSuite(stage);
+  return loaded.ok ? currentSafety(loaded.suite) : null;
 }
 
 interface StartParams {
-  pipelineId: string;
+  suiteId: string;
   request?: string;
   agentId?: AgentId | null;
   tier?: Tier;
@@ -131,7 +131,7 @@ interface StartParams {
   by: ChangeAuthor;
 }
 
-const prefixed = (problem: BuildProblem): BuildProblem => ({ ...problem, file: `pipeline/${problem.file}` });
+const prefixed = (problem: BuildProblem): BuildProblem => ({ ...problem, file: `suite/${problem.file}` });
 const problemLine = (problem: BuildProblem) => `${problem.file}${problem.line ? `:${problem.line}` : ''}: ${problem.message}`;
 
 export function createEdits({ context, internals, compiler, classes, timeoutMs = EDIT_TIMEOUT_MS, now = Date.now, typeChecker }: EditsDeps) {
@@ -143,7 +143,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
 
   function saveJob(job: EditJob): void {
     try {
-      writeJsonAtomic(jobFile(dataDir, job.pipelineId), job);
+      writeJsonAtomic(jobFile(dataDir, job.suiteId), job);
     } catch (error) {
       console.error(`[orchestrator] Couldn't save an edit job: ${(error as Error).message}`);
     }
@@ -153,18 +153,18 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
   function restoreJobs(): void {
     let ids: string[];
     try {
-      ids = readdirSync(join(dataDir, 'pipelines'));
+      ids = readdirSync(join(dataDir, 'suites'));
     } catch {
       return;
     }
-    for (const pipelineId of ids) {
-      const file = jobFile(dataDir, pipelineId);
+    for (const suiteId of ids) {
+      const file = jobFile(dataDir, suiteId);
       if (!existsSync(file)) continue;
       try {
         const saved = EditJob.safeParse(JSON.parse(readFileSync(file, 'utf8')));
-        if (!saved.success || saved.data.status !== 'working' || saved.data.pipelineId !== pipelineId) continue;
+        if (!saved.success || saved.data.status !== 'working' || saved.data.suiteId !== suiteId) continue;
         const job: EditJob = { ...saved.data, status: 'stopped', error: APP_CLOSED, endedAt: now(), progress: [...saved.data.progress, APP_CLOSED].slice(-50) };
-        internals.jobs.set(pipelineId, job);
+        internals.jobs.set(suiteId, job);
         saveJob(job);
       } catch (error) {
         console.error(`[orchestrator] Couldn't read ${file}: ${(error as Error).message}`);
@@ -185,13 +185,13 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     }
   }
 
-  /** Create's parameters go into `pipeline.yaml` and their defaults into `preferences.md`'s front matter. */
+  /** Create's parameters go into `suite.yaml` and their defaults into `preferences.md`'s front matter. */
   function writeParameters(stage: string, parameters: Record<string, unknown>): string[] {
     const manifest = join(stage, MANIFEST_FILE);
     if (existsSync(manifest)) {
       writeFileSync(manifest, withManifestParameters(readFileSync(manifest, 'utf8'), parameters));
     } else if (Object.keys(parameters).length > 0) {
-      return ['This pipeline has no pipeline.yaml, so it has no parameters. Call edit_submit again without parameters.'];
+      return ['This suite has no suite.yaml, so it has no parameters. Call edit_submit again without parameters.'];
     }
     const preferences = join(stage, PREFERENCES_FILE);
     const body = splitFrontMatter(existsSync(preferences) ? readFileSync(preferences, 'utf8') : PREFERENCES_TEXT).body;
@@ -214,7 +214,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     if (!text.includes(POINTER_LINE)) writeFileSync(agents, text.trim() ? `${text.replace(/\s*$/, '')}\n\n${POINTER_LINE}\n` : `${POINTER_LINE}\n`);
   }
 
-  function facts(detail: PipelineDetail, folder: string, values: InputValues): EditFacts {
+  function facts(detail: SuiteDetail, folder: string, values: InputValues): EditFacts {
     let data: string[] = [];
     try {
       data = listFiles(folder, 'data/**').map((file) => file.path).slice(0, 50);
@@ -231,7 +231,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       setup: declares.setup.map((field) => field.id),
       parameters: declares.parameters,
       values,
-      // M6b: the skills say what field the pipeline works in (a skills-only plugin has no collections to go by).
+      // M6b: the skills say what field the suite works in (a skills-only plugin has no collections to go by).
       skills: declares.skills.map(({ name, description }) => ({ name, description })),
       scripts: listScripts(folder),
       data,
@@ -254,11 +254,11 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
   }
 
   /** Checks parameter values like a run's inputs; unknown ones are refused. Returns the merged values. */
-  function checkValues(detail: PipelineDetail, saved: InputValues, given: InputValues): InputValues {
+  function checkValues(detail: SuiteDetail, saved: InputValues, given: InputValues): InputValues {
     const fields = detail.declares.parameters;
-    if (fields.length === 0) throw new Error('This pipeline has no parameters.');
+    if (fields.length === 0) throw new Error('This suite has no parameters.');
     const unknown = Object.keys(given).filter((id) => !fields.some((field) => field.id === id));
-    if (unknown.length > 0) throw new Error(`This pipeline has no parameter ${unknown.join(', ')}.`);
+    if (unknown.length > 0) throw new Error(`This suite has no parameter ${unknown.join(', ')}.`);
     const values: InputValues = { ...saved };
     const problems: string[] = [];
     for (const field of fields) {
@@ -272,12 +272,12 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
   }
 
   async function start(kind: EditKind, params: StartParams): Promise<EditJob> {
-    const { pipelineId } = params;
-    if (internals.editing.has(pipelineId)) throw new Error('An edit is already being made to this pipeline. Wait for it to finish, or stop it.');
-    const detail = await internals.detail(pipelineId);
-    if (detail.problems.length > 0) throw new Error(`This pipeline doesn't load: ${problemText(detail.problems)}`);
+    const { suiteId } = params;
+    if (internals.editing.has(suiteId)) throw new Error('An edit is already being made to this suite. Wait for it to finish, or stop it.');
+    const detail = await internals.detail(suiteId);
+    if (detail.problems.length > 0) throw new Error(`This suite doesn't load: ${problemText(detail.problems)}`);
     if (kind === 'create' && detail.declares.hasDashboard) {
-      throw new Error('This pipeline already has a dashboard. Ask for a change to it, or undo its Create first.');
+      throw new Error('This suite already has a dashboard. Ask for a change to it, or undo its Create first.');
     }
 
     let request = params.request?.trim() || null;
@@ -293,18 +293,18 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     const routed: Work = {
       kind,
       tier,
-      pipelineId,
+      suiteId,
       wanted: params.agentId ?? detail.settings.agentId,
-      wantedBy: params.agentId ? 'request' : 'pipeline',
+      wantedBy: params.agentId ? 'request' : 'suite',
       model: params.model ?? null,
     };
     const route = await context.routing.pick(routed);
     // Checked again after the awaits, so two starts can't both pass.
-    if (internals.editing.has(pipelineId)) throw new Error('An edit is already being made to this pipeline. Wait for it to finish, or stop it.');
+    if (internals.editing.has(suiteId)) throw new Error('An edit is already being made to this suite. Wait for it to finish, or stop it.');
 
     const job: EditJob = {
       id: shortId(),
-      pipelineId,
+      suiteId,
       kind,
       status: 'working',
       request,
@@ -319,9 +319,9 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       fellBack: false,
       usage: null,
     };
-    internals.editing.add(pipelineId);
-    internals.jobs.set(pipelineId, job);
-    internals.jobChanged(pipelineId);
+    internals.editing.add(suiteId);
+    internals.jobs.set(suiteId, job);
+    internals.jobChanged(suiteId);
     saveJob(job);
     const abort = new AbortController();
     const dir = join(dataDir, 'edits', job.id);
@@ -337,10 +337,10 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       job.endedAt = now();
       // Stopped by the app closing: the file keeps "working", so the next start shows it as stopped, once.
       if (!(closing && job.status === 'stopped')) saveJob(job);
-      internals.editing.delete(pipelineId);
-      running.delete(pipelineId);
+      internals.editing.delete(suiteId);
+      running.delete(suiteId);
       try {
-        internals.jobChanged(pipelineId);
+        internals.jobChanged(suiteId);
       } catch (error) {
         console.error(`[orchestrator] Couldn't send an edit job: ${(error as Error).message}`);
       }
@@ -349,25 +349,25 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       );
     };
     const done = finish();
-    running.set(pipelineId, { abort, done });
+    running.set(suiteId, { abort, done });
     return { ...job };
   }
 
   async function work(
     job: EditJob,
-    detail: PipelineDetail,
+    detail: SuiteDetail,
     { saved, values, by, routed, route }: { saved: InputValues; values: InputValues; by: ChangeAuthor; routed: Work; route: RouteInfo },
     dir: string,
     signal: AbortSignal,
   ) {
     const say = (line: string) => {
       job.progress = [...job.progress, line].slice(-50);
-      internals.jobChanged(job.pipelineId);
+      internals.jobChanged(job.suiteId);
     };
-    const stage = join(dir, 'pipeline');
+    const stage = join(dir, 'suite');
     await cleared;
-    say('Copying the pipeline for the agent.');
-    let snapshot: Snapshot = stagePipeline(detail.folder, stage);
+    say('Copying the suite for the agent.');
+    let snapshot: Snapshot = stageSuite(detail.folder, stage);
     // Compared with the copy at the end: a change to gates, reservations, gated scripts or domains is listed in the
     // change record. It waits for the user's click in the app, because the job never re-pins the settings (D10).
     const safetyBefore = await stageSafety(stage);
@@ -397,14 +397,14 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       context,
       kind: job.kind,
       label: `${detail.name} · ${job.kind === 'create' ? 'Create' : job.kind === 'dashboard' ? 'change' : 'parameters'}`,
-      pipelineId: job.pipelineId,
+      suiteId: job.suiteId,
       cwd: dir,
       prompt: editPrompt({
         kind: job.kind,
         request: job.request,
         facts: facts(detail, detail.folder, values),
         oldValues: saved,
-        // M6c: the user's app-wide and pipeline context, from the pipeline's own folder (the agent works on a copy).
+        // M6c: the user's app-wide and suite context, from the suite's own folder (the agent works on a copy).
         context: contextSections(readPromptContext({ appDir: join(dataDir, APP_CONTEXT_DIR), folder: detail.folder }), null),
       }),
       check: () => checkJob(stage, true, types),
@@ -425,7 +425,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     const session = context.routing.session(routed, route, async (used) => {
       // The route that really runs (a retry may move it), for the job and its change record.
       Object.assign(job, { agentId: used.agentId, route: used });
-      internals.jobChanged(job.pipelineId);
+      internals.jobChanged(job.suiteId);
       return runEditSession({ ...options, agentId: used.agentId, detection: await detectionOf(registry, used.agentId), model: used.model, modelLabel: used.modelLabel });
     }, () => null);
     // Create always ends with a dashboard: an agent that fails or times out leaves the template (decision 2).
@@ -448,13 +448,13 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     let problems = outcome.accepted ? (await checkJob(stage, needsBuild(), types)).problems : [];
     if (job.kind === 'create') {
       if (!outcome.accepted || problems.length > 0) {
-        // Decision 2: the template stays. First only the dashboard goes back; if the pipeline still doesn't load,
+        // Decision 2: the template stays. First only the dashboard goes back; if the suite still doesn't load,
         // the whole copy starts over from the folder, with the template and no parameters.
         say("The agent's dashboard didn't pass the checks, so the template stays.");
         job.fellBack = true;
         writeTemplate(stage);
-        if (!(await loadPipeline(stage)).ok) {
-          snapshot = stagePipeline(detail.folder, stage);
+        if (!(await loadSuite(stage)).ok) {
+          snapshot = stageSuite(detail.folder, stage);
           writeTemplate(stage);
           writeFileSync(join(stage, PREFERENCES_FILE), withParameterValues(FALLBACK_PREFERENCES, {}));
         }
@@ -462,7 +462,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       }
       job.tailored = !job.fellBack && isTailored(stage);
       finishCreate(stage);
-      problems = (await loadPipeline(stage)).ok ? [] : [{ file: MANIFEST_FILE, line: null, message: "The pipeline doesn't load after Create." }];
+      problems = (await loadSuite(stage)).ok ? [] : [{ file: MANIFEST_FILE, line: null, message: "The suite doesn't load after Create." }];
     } else if (!outcome.accepted) {
       throw new Error(`The agent's edit didn't pass the checks after its tries: ${outcome.problems.join(' ')}`);
     }
@@ -481,7 +481,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     if (job.kind === 'dashboard' && by === 'chat') {
       // From the chat: parked for Keep or Discard (copied out now: the stage goes when the job ends). No change yet.
       const review = createReview(context, {
-        pipelineId: job.pipelineId,
+        suiteId: job.suiteId,
         source: 'job',
         summary: summary ?? job.request ?? 'A change from the chat',
         safety,
@@ -498,7 +498,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     }
     if (safety.length > 0) say('It changes safety settings: they wait for your confirmation in the app.');
     // From here the job finishes: a stop no longer applies, so the folder never gets half an edit.
-    const checkpoints = await internals.checkpoints(job.pipelineId);
+    const checkpoints = await internals.checkpoints(job.suiteId);
     // Edits not yet in a checkpoint (yours, by hand) are committed first, so undoing this change keeps them.
     await checkpoints.commitPaths(
       changes.filter((change) => change.change !== 'added').map((change) => change.path),
@@ -506,11 +506,11 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     );
     // The app's own write: the chat's after-turn sweep leaves these paths alone.
     noteAppWrite(
-      job.pipelineId,
+      job.suiteId,
       changes.map((change) => change.path),
     );
     applyChanges(stage, detail.folder, changes);
-    const message = job.kind === 'create' ? 'Create pipeline' : job.kind === 'dashboard' ? `Change: ${summary}` : `Parameters: ${job.request}`;
+    const message = job.kind === 'create' ? 'Create dashboard' : job.kind === 'dashboard' ? `Change: ${summary}` : `Parameters: ${job.request}`;
     const commit = await checkpoints.commitPaths(
       changes.map((change) => change.path),
       message,
@@ -520,7 +520,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       safety.length > 0
         ? ` Waiting for your confirmation in the app: ${safety.map((item) => `${item.what}: ${item.before ?? 'none'} → ${item.after ?? 'none'}`).join('; ')}.`
         : '';
-    const change = await internals.recordChange(job.pipelineId, {
+    const change = await internals.recordChange(job.suiteId, {
       kind: job.kind,
       by,
       summary: `${summary ?? message}${safetyNote}`,
@@ -538,9 +538,9 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
 
   return {
     start,
-    /** Stops the pipeline's running job; nothing it did is kept. */
-    async stop(pipelineId: string): Promise<void> {
-      const job = running.get(pipelineId);
+    /** Stops the suite's running job; nothing it did is kept. */
+    async stop(suiteId: string): Promise<void> {
+      const job = running.get(suiteId);
       if (!job) return;
       job.abort.abort();
       await job.done;

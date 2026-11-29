@@ -90,9 +90,9 @@ export function runMark(run: RunInfo): Mark {
   return runMarks[run.status];
 }
 
-/** "Run 12" for a pipeline run, a task's own title, or a script's file name (its folders carry no meaning here). */
+/** "Run 12" for a suite run, a task's own title, or a script's file name (its folders carry no meaning here). */
 export function runTitle(run: RunInfo): string {
-  if (run.kind === 'pipeline') return `Run ${formatCount(run.number)}`;
+  if (run.kind === 'suite') return `Run ${formatCount(run.number)}`;
   // M5b: a task names itself; its first step is one of its subagents.
   const title = (run.kind === 'task' ? run.task?.title : null)?.trim() || run.steps[0]?.title?.trim();
   if (!title) return run.kind === 'task' ? 'Agent task' : 'Script';
@@ -109,7 +109,7 @@ export function middleTruncate(name: string, max = 28): string {
   return `${name.slice(0, max - 1 - tail)}…${name.slice(-tail)}`;
 }
 
-export const kindLabels: Record<RunInfo['kind'], string> = { pipeline: 'Pipeline run', task: 'Agent task', script: 'Script' };
+export const kindLabels: Record<RunInfo['kind'], string> = { suite: 'Suite run', task: 'Agent task', script: 'Script' };
 
 /** Who started a run, as the end of a sentence (M5b). */
 export const startedByLabels: Record<NonNullable<RunInfo['startedBy']>, string> = { host: 'by you', chat: 'from the chat', dashboard: 'from the dashboard', schedule: 'on a schedule' };

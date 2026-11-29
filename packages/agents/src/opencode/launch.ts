@@ -73,7 +73,7 @@ export interface ServerEnvOptions {
   cwd: string;
   /** Provider keys and MCP values: in the server's env only, scrubbed from every shell. */
   secrets: Record<string, string>;
-  /** Variables a pipeline declares for its tools. They stay visible to the shell. */
+  /** Variables a suite declares for its tools. They stay visible to the shell. */
   extra?: Record<string, string>;
   platform?: NodeJS.Platform;
   base?: NodeJS.ProcessEnv;

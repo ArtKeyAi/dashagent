@@ -1,0 +1,64 @@
+{
+  "fixture": "dashagent-suite",
+  "about": "A folder that already holds a Dashagent suite (M3 format plus every M4 key). It imports without the agent: safe copy, review, accept.",
+  "cases": [
+    {
+      "source": "tea-notes",
+      "feed": "folder",
+      "choose": null,
+      "kind": "suite",
+      "detectedBy": "suite.yaml that loads with loadSuite",
+      "usesAgent": false,
+      "name": "Tea notes",
+      "description": "Researches a tea, drafts a short post and publishes it after approval.",
+      "version": "1.0.0",
+      "author": "Example Tools",
+      "license": "MIT",
+      "minTier": "fast",
+      "runner": "steps",
+      "choices": [],
+      "agents": [
+        { "name": "research", "file": "agents/research.md", "tier": "fast" },
+        { "name": "draft", "file": "agents/draft.md", "model": "haiku", "tier": "fast" },
+        { "name": "publish", "file": "agents/publish.md", "tier": "standard" }
+      ],
+      "steps": [
+        { "id": "research", "from": "steps[0]", "outputs": ["notes/research.md"] },
+        { "id": "draft", "from": "steps[1]", "tier": "fast", "outputs": ["notes/draft.md"] },
+        { "id": "publish", "from": "steps[2]", "gate": { "kind": "publish", "label": "Publish the post", "cost": { "amount": 0.05, "currency": "USD", "per": "post" } }, "outputs": ["notes/published.md"] }
+      ],
+      "skills": [
+        { "name": "house-style", "path": "skills/house-style/SKILL.md" }
+      ],
+      "commands": [],
+      "mcpServers": [
+        { "name": "blog", "type": "http", "transport": "http", "target": "https://api.blog.example.com/mcp", "refs": ["BLOG_API_KEY"] }
+      ],
+      "scripts": [],
+      "keys": [
+        { "from": "suite.yaml keys", "file": "suite.yaml", "ref": "keys.BLOG_API_KEY", "required": true, "proposedName": "BLOG_API_KEY", "declared": true },
+        { "from": ".mcp.json reference", "file": ".mcp.json", "ref": "${BLOG_API_KEY} in mcpServers.blog.headers.Authorization", "proposedName": "BLOG_API_KEY" }
+      ],
+      "domains": [
+        { "host": "api.blog.example.com", "foundIn": ["suite.yaml", ".mcp.json"], "why": "Publishing the post" },
+        { "host": "search.example.com", "foundIn": ["suite.yaml"] }
+      ],
+      "inputs": [
+        { "id": "topic", "type": "text", "title": "Topic", "default": "Green tea", "required": true }
+      ],
+      "setup": [
+        { "id": "blog_name", "type": "text", "title": "Blog name", "required": true },
+        { "id": "tone", "type": "choice", "title": "Tone", "options": ["Formal", "Friendly"], "default": "Friendly" }
+      ],
+      "paidActions": [
+        { "label": "Publish the post", "kind": "publish", "cost": { "amount": 0.05, "currency": "USD", "per": "post" }, "step": "publish" }
+      ],
+      "requirements": { "tools": ["node"], "gpu": "none", "notes": "Needs a blog account." },
+      "skipped": [],
+      "secretsRemoved": [],
+      "dropped": [],
+      "inferred": {},
+      "runTime": null
+    }
+  ]
+}

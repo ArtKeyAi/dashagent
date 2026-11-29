@@ -60,13 +60,13 @@
           "name": "Newsletter",
           "description": "A weekly newsletter about indoor plants.",
           "runner": "steps",
-          "rules": "# Newsletter\n\nA weekly newsletter about indoor plants, written in two steps. Steps run from the pipeline folder.\n",
+          "rules": "# Newsletter\n\nA weekly newsletter about indoor plants, written in two steps. Steps run from the suite folder.\n",
           "agents": [
             { "name": "gather", "description": "Finds this week's plant news.", "instructions": "Follow prompts/01-gather.md." },
             {
               "name": "draft",
               "description": "Writes the issue and checks it.",
-              "instructions": "Follow prompts/02-draft.md. Draw the chart with skills/chart-maker/SKILL.md. Run node helpers/draft-check.mjs with the issue's full path from the pipeline folder."
+              "instructions": "Follow prompts/02-draft.md. Draw the chart with skills/chart-maker/SKILL.md. Run node helpers/draft-check.mjs with the issue's full path from the suite folder."
             }
           ],
           "steps": [{ "agent": "gather", "outputs": ["out/stories.md"] }, { "agent": "draft" }],

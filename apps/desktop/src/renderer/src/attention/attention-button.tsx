@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { cn, formatAgo, formatCount, LoadingButton, Popover, PopoverContent, PopoverTrigger, StatusDot, useInstant } from '@dashagent/ui';
 import { useModels } from '@/agents/use-models';
 import { call, errorMessage } from '@/lib/data';
-import { openPipeline } from '@/lib/navigate';
-import { agentNames } from '@/pipelines/describe';
+import { openSuite } from '@/lib/navigate';
+import { agentNames } from '@/suites/describe';
 import { formatUntil } from '@/schedules/describe';
 import { showProposal } from './proposals';
 import { useAttention } from './use-attention';
@@ -31,12 +31,12 @@ type Row =
   | { type: 'settled'; since: number; settled: Settled };
 
 /**
- * The top bar's waiting count: everything across the pipelines that waits for the user (gates, step cards, safety
+ * The top bar's waiting count: everything across the suites that waits for the user (gates, step cards, safety
  * changes, schedule proposals, fires that couldn't start, chat edits to review), with the amber dot. Hidden at zero.
- * Its list opens a pipeline, or brings a proposal's popup back.
+ * Its list opens a suite, or brings a proposal's popup back.
  *
  * M6b adds the 80% nudges from `models.get`: "Claude Code is at 82% of its weekly window", answered in place with Move
- * or Not now. A nudge never notifies the OS, and it has no pipeline to open. After Move, its row says where the work
+ * or Not now. A nudge never notifies the OS, and it has no suite to open. After Move, its row says where the work
  * goes for a moment before it leaves.
  */
 export function AttentionButton() {
@@ -66,7 +66,7 @@ export function AttentionButton() {
   const go = (item: AttentionItem) => {
     setOpen(false);
     if (item.kind === 'proposal' && item.scheduleId) showProposal(item.scheduleId);
-    else openPipeline(item.pipelineId);
+    else openSuite(item.suiteId);
   };
 
   const moved = (nudge: RouteNudge) => {
@@ -126,9 +126,9 @@ export function AttentionButton() {
                     <span className="line-clamp-2 text-body text-fg [overflow-wrap:anywhere]" title={item.title.length > 70 ? item.title : undefined}>
                       {item.title}
                     </span>
-                    <span className={cn('block truncate text-caption text-fg-tertiary')} title={item.pipelineName}>
+                    <span className={cn('block truncate text-caption text-fg-tertiary')} title={item.suiteName}>
                       {label && `${label} · `}
-                      {item.pipelineName}
+                      {item.suiteName}
                       {item.scheduled && item.kind !== 'proposal' && item.kind !== 'fireFailed' ? ' · on a schedule' : ''}
                     </span>
                   </span>

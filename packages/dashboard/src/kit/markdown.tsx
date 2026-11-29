@@ -60,7 +60,7 @@ function components(basePath: string | undefined): Components {
 
 /**
  * Markdown, styled like the app (GitHub flavour: tables, task lists, strikethrough). Links open in your browser.
- * `basePath` is the file the text came from, so its relative images (`![](cover.png)`) load from the pipeline folder.
+ * `basePath` is the file the text came from, so its relative images (`![](cover.png)`) load from the suite folder.
  */
 export function Markdown({ children, basePath, className }: { children: string; basePath?: string; className?: string }) {
   return (

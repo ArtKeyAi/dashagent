@@ -11,12 +11,12 @@ import type { OutsideFiles, SourceSummary } from '../summary';
 import { readArchon } from './archon';
 import { baselineDraft, type Meta } from './baseline';
 import { addKey, newBag, note, type Bag } from './collect';
-import { keepWholeFolder, pipelineLeftOut } from './keep';
+import { keepWholeFolder, suiteLeftOut } from './keep';
 import { outsideCopied, scanUses } from './uses';
 import { readGoose } from './goose';
 import { readMcpSource } from './mcp-server';
 import { readRules, readSkill } from './parts';
-import { readDashagent } from './pipeline';
+import { readDashagent } from './suite';
 import { readPlugin, type PluginMeta } from './plugin';
 import { readProject } from './project';
 import { scanCode } from './scan';
@@ -32,7 +32,7 @@ export interface ReadOptions {
   outside?: OutsideFiles;
 }
 
-/** Folder kinds that keep every file of the read root (minus agent config and paths the pipeline owns). */
+/** Folder kinds that keep every file of the read root (minus agent config and paths the suite owns). */
 const WHOLE_FOLDER = new Set<SourceKind>(['agentProject', 'claudePlugin', 'codexPlugin', 'claudeMarketplace', 'codexMarketplace', 'gooseRecipe', 'archonWorkflow']);
 
 /** Reads a copied source into one `SourceSummary`. `root` is the folder the detection ran on. */
@@ -46,7 +46,7 @@ export async function readSource(root: string, detection: Detection, options: Re
   let fullDraft: Draft | null = null;
 
   switch (detection.kind) {
-    case 'pipeline': {
+    case 'suite': {
       const read = await readDashagent(bag);
       meta = read.meta;
       fullDraft = read.draft;
@@ -97,17 +97,17 @@ export async function readSource(root: string, detection: Detection, options: Re
   for (const name of await exampleKeyNames(bag)) addKey(bag, name.name, name.file, { required: false });
   for (const text of detection.notes) note(bag, text);
 
-  // Single-file sources and Dashagent pipelines keep what they kept before.
+  // Single-file sources and Dashagent suites keep what they kept before.
   const whole = WHOLE_FOLDER.has(detection.kind) && !options.copy?.entry;
   // A Goose recipe or Archon workflow names its own file as the rules' file; only AGENTS.md or CLAUDE.md are regenerated.
   const rulesFile = rules && /^(AGENTS|CLAUDE)\.md$/i.test(rules.file) ? rules.file : null;
-  const leftOut = detection.kind === 'pipeline' ? pipelineLeftOut(bag) : whole ? keepWholeFolder(bag, rulesFile) : [];
-  const outside = options.outside && detection.kind !== 'pipeline' ? { ...options.outside, copied: await outsideCopied(options.outside) } : null;
+  const leftOut = detection.kind === 'suite' ? suiteLeftOut(bag) : whole ? keepWholeFolder(bag, rulesFile) : [];
+  const outside = options.outside && detection.kind !== 'suite' ? { ...options.outside, copied: await outsideCopied(options.outside) } : null;
   const texts = [
     ...(rules ? [{ text: rules.text, foundIn: rules.file }] : []),
     ...(draft.agents ?? []).flatMap((agent) => (agent.instructions ? [{ text: agent.instructions, foundIn: `agents/${agent.name}.md` }] : [])),
   ];
-  const mcpUses = detection.kind === 'pipeline' ? [] : await scanUses(bag, outside, texts);
+  const mcpUses = detection.kind === 'suite' ? [] : await scanUses(bag, outside, texts);
 
   let baseline = fullDraft ?? baselineDraft(bag, meta, rules?.text ?? null, draft);
   const kind = options.market?.kind ?? detection.kind;

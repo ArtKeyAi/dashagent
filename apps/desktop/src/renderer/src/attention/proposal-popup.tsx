@@ -1,9 +1,9 @@
-import type { AttentionItem, PipelineDetail, Schedule } from '@dashagent/types';
+import type { AttentionItem, SuiteDetail, Schedule } from '@dashagent/types';
 import { X } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Button, cn, formatAgo, formatCount, LoadingButton, Notice, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { call, errorMessage, listen, useDataMode } from '@/lib/data';
-import { summarize, type Draft } from '@/pipelines/inputs';
+import { summarize, type Draft } from '@/suites/inputs';
 import { capitalize, formatFire, whenText, workflowTitle } from '@/schedules/describe';
 import { useRowLabel } from '@/schedules/use-schedules';
 import { setAside, useProposalState } from './proposals';
@@ -113,7 +113,7 @@ function useClearOfSuggestionBar(card: RefObject<HTMLElement | null>): number {
 function Proposal({ item, position, total }: { item: AttentionItem; position: number; total: number }) {
   const mode = useDataMode();
   const [schedule, setSchedule] = useState<Schedule | null>(null);
-  const [pipeline, setPipeline] = useState<PipelineDetail | null>(null);
+  const [suite, setSuite] = useState<SuiteDetail | null>(null);
   const [firstFire, setFirstFire] = useState<number | null | undefined>(undefined);
   const [busy, setBusy] = useState<'accept' | 'decline' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -122,7 +122,7 @@ function Proposal({ item, position, total }: { item: AttentionItem; position: nu
   useEffect(() => {
     let live = true;
     const load = () =>
-      call('schedules.list', { pipelineId: item.pipelineId }).then(
+      call('schedules.list', { suiteId: item.suiteId }).then(
         (list) => {
           if (!live) return;
           setSchedule(list.find((s) => s.id === scheduleId) ?? null);
@@ -131,15 +131,15 @@ function Proposal({ item, position, total }: { item: AttentionItem; position: nu
         (cause: unknown) => live && setError(errorMessage(cause)),
       );
     void load();
-    call('pipelines.get', { pipelineId: item.pipelineId }).then((detail) => live && setPipeline(detail), () => {});
+    call('suites.get', { suiteId: item.suiteId }).then((detail) => live && setSuite(detail), () => {});
     const stop = listen((event) => {
-      if (event.name === 'schedules.changed' && (event.payload.pipelineId === null || event.payload.pipelineId === item.pipelineId)) void load();
+      if (event.name === 'schedules.changed' && (event.payload.suiteId === null || event.payload.suiteId === item.suiteId)) void load();
     });
     return () => {
       live = false;
       stop();
     };
-  }, [item.pipelineId, scheduleId, mode]);
+  }, [item.suiteId, scheduleId, mode]);
 
   // A proposal is off until accepted, so it has no next fire yet: ask what its first would be.
   useEffect(() => {
@@ -168,11 +168,11 @@ function Proposal({ item, position, total }: { item: AttentionItem; position: nu
 
   const who = schedule?.createdBy === 'agent' ? 'An agent' : 'The dashboard';
   const when = schedule ? whenText(schedule.cron) : null;
-  // Only a pipeline with named workflows has one to name.
-  const workflow = schedule && (pipeline?.workflows?.length ?? 0) > 1 ? workflowTitle(schedule.target.workflow, pipeline?.workflows) : null;
-  const fields = schedule ? (pipeline?.workflows?.find((w) => w.id === schedule.target.workflow)?.inputs ?? pipeline?.inputs ?? []) : [];
+  // Only a suite with named workflows has one to name.
+  const workflow = schedule && (suite?.workflows?.length ?? 0) > 1 ? workflowTitle(schedule.target.workflow, suite?.workflows) : null;
+  const fields = schedule ? (suite?.workflows?.find((w) => w.id === schedule.target.workflow)?.inputs ?? suite?.inputs ?? []) : [];
   const values = schedule?.target.inputs ?? {};
-  const row = useRowLabel(item.pipelineId, schedule?.target.record ?? null, pipeline?.declares.collections);
+  const row = useRowLabel(item.suiteId, schedule?.target.record ?? null, suite?.declares.collections);
   const inputs =
     Object.keys(values).length === 0
       ? 'None'
@@ -217,9 +217,9 @@ function Proposal({ item, position, total }: { item: AttentionItem; position: nu
             )}
           </h2>
           <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-caption">
-            <dt className="text-fg-tertiary">Pipeline</dt>
-            <dd className="truncate text-fg" title={item.pipelineName}>
-              {item.pipelineName}
+            <dt className="text-fg-tertiary">Suite</dt>
+            <dd className="truncate text-fg" title={item.suiteName}>
+              {item.suiteName}
             </dd>
             {workflow && workflow !== schedule.title && (
               <>

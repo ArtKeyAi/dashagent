@@ -5,19 +5,19 @@ import {
   readAppFiles,
   subagentPrompt,
   type GateRecord,
-  type Pipeline,
+  type Suite,
   type RunRecord,
   type StepResult,
   type Workflow,
-} from '@dashagent/pipeline';
+} from '@dashagent/suite';
 import type { InputField, Tier } from '@dashagent/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { scrub } from '../dashboards/secrets';
-import { skippedNames } from '../pipelines/requirements';
-import { effectiveFor } from '../pipelines/safety';
-import { readSetup } from '../pipelines/setup';
-import type { PipelineEntry } from '../pipelines/store';
+import { skippedNames } from '../suites/requirements';
+import { effectiveFor } from '../suites/safety';
+import { readSetup } from '../suites/setup';
+import type { SuiteEntry } from '../suites/store';
 import { orchestratorWork, subagentWork } from '../routing/work';
 import { promptContextFor } from '../user-context';
 import { askApprovalTool, coordinatorStep, nextStepId } from './coordinator';
@@ -57,7 +57,7 @@ export function orchestratorSpec(record: RunRecord, workflow: Workflow | null): 
   if (record.kind === 'task' && task?.agents?.length) {
     return { title: task.title, instruction: task.prompt, agents: task.agents, tier: task.tier, floor: task.tier, maxTurns: task.maxTurns ?? DEFAULT_MAX_TURNS, fields: [] };
   }
-  if (record.kind === 'pipeline' && workflow?.kind === 'free' && workflow.instructions) {
+  if (record.kind === 'suite' && workflow?.kind === 'free' && workflow.instructions) {
     return {
       title: workflow.title,
       instruction: workflow.instructions,
@@ -124,21 +124,21 @@ export async function driveOrchestrator(
   kit: RunKit,
   record: RunRecord,
   state: Live,
-  pipeline: Pipeline,
-  item: PipelineEntry,
+  suite: Suite,
+  item: SuiteEntry,
   spec: OrchestratorSpec,
 ): Promise<RunOutcome> {
   const { registry, routing } = kit.context;
   const { signal } = state.abort;
   if (signal.aborted) return 'stopped';
   await detectionOf(registry, record.agentId);
-  const setup = readSetup(kit.dataDir, record.pipelineId);
+  const setup = readSetup(kit.dataDir, record.suiteId);
   const appFiles = readAppFiles(item.folder);
   const promptContext = promptContextFor(kit.dataDir, item.folder);
-  const row = record.record ? { ...record.record, fields: await kit.records.rowOf(record.pipelineId, record.record) } : null;
+  const row = record.record ? { ...record.record, fields: await kit.records.rowOf(record.suiteId, record.record) } : null;
   record.turns ??= { used: 0, limit: spec.maxTurns };
   const turns = record.turns;
-  const context = { record, state, pipeline, item };
+  const context = { record, state, suite, item };
   const history = kit.history;
 
   const threadOf = (agent: string) =>
@@ -150,12 +150,12 @@ export async function driveOrchestrator(
   async function subagentTurn(agent: string, sent: string): Promise<TurnReport> {
     // M6: a scheduled run holds before the turn counts or its gate asks; the orchestrator resends after the reset. M6b: on
     // the agent this subagent's turn routes to (each turn routes on its own).
-    const routed = guarded(record) ? await routing.pick(subagentWork({ pipeline, pipelineId: record.pipelineId, agentId: item.settings.agentId, mode: record.mode, agent })).catch(() => null) : null;
+    const routed = guarded(record) ? await routing.pick(subagentWork({ suite, suiteId: record.suiteId, agentId: item.settings.agentId, mode: record.mode, agent })).catch(() => null) : null;
     if (holdIfLimited(kit, record, state, routed?.agentId ?? record.agentId)) return { status: 'stopped', agent, message: 'The run is held until the plan limit resets.' };
     // What the orchestrator sends is saved and passed on without stored key values, like every agent's text.
-    const message = scrub(sent, await kit.secrets.forPipeline(record.pipelineId));
+    const message = scrub(sent, await kit.secrets.forSuite(record.suiteId));
     const target = `agent:${agent}`;
-    const effective = await effectiveFor(kit.dataDir, record.pipelineId, pipeline);
+    const effective = await effectiveFor(kit.dataDir, record.suiteId, suite);
     const refusal = ownerRefusal(effective, agent);
     if (refusal) return { status: 'refused', agent, message: refusal };
     const gate = effective.gate(target);
@@ -166,7 +166,7 @@ export async function driveOrchestrator(
         ? { status: 'rejected', agent, message: `The user rejected ${agent} for this run. Don't use it, and don't do its work another way.` }
         : { status: 'stopped', agent, message: 'The run was stopped.' };
     }
-    const file = pipeline.agents.find((candidate) => candidate.name === agent);
+    const file = suite.agents.find((candidate) => candidate.name === agent);
     if (!file) return { status: 'failed', agent, stepId: '', reply: '', error: `There is no agents/${agent}.md.` };
     // A turn counts when it starts, not while its call waits at a gate. No await from the check to the count, so turns
     // starting side by side can't go past the limit.
@@ -182,21 +182,21 @@ export async function driveOrchestrator(
     kit.changed(record);
 
     const prompt = subagentPrompt({
-      pipeline,
+      suite,
       agent: file,
       inputs: record.inputs,
       fields: spec.fields,
       row,
       thread,
       message,
-      tools: { scripts: true, records: pipeline.collections.length > 0 },
+      tools: { scripts: true, records: suite.collections.length > 0 },
       setup: setup.values,
-      skipped: skippedNames(pipeline.declares, setup),
+      skipped: skippedNames(suite.declares, setup),
       appFiles,
       context: promptContext,
-      otherRuns: otherRunsOf(kit, record, pipeline),
+      otherRuns: otherRunsOf(kit, record, suite),
     });
-    const run = runStep(kit, { record, state, pipeline, item, step: coordinatorStep(pipeline, agent, stepId), position: null, turn: { pass, prompt } });
+    const run = runStep(kit, { record, state, suite, item, step: coordinatorStep(suite, agent, stepId), position: null, turn: { pass, prompt } });
     state.steps.set(stepId, run);
     try {
       const outcome = await run;
@@ -232,13 +232,13 @@ export async function driveOrchestrator(
       },
       waitMs: kit.toolWaitMs,
     }),
-    ...(pipeline.collections.length > 0
-      ? kit.records.tools(record.pipelineId, { kind: 'orchestrator', runId: record.id, stepId: ORCHESTRATOR_ID }, { id: record.id, number: record.number })
+    ...(suite.collections.length > 0
+      ? kit.records.tools(record.suiteId, { kind: 'orchestrator', runId: record.id, stepId: ORCHESTRATOR_ID }, { id: record.id, number: record.number })
       : []),
     scheduleProposeTool(kit, record),
   ];
 
-  const effective = await effectiveFor(kit.dataDir, record.pipelineId, pipeline);
+  const effective = await effectiveFor(kit.dataDir, record.suiteId, suite);
   const gateText = (key: string) => {
     const gate = effective.gate(key);
     return gate ? `${gate.kind}${gate.label ? `, ${gate.label}` : ''}` : null;
@@ -246,11 +246,11 @@ export async function driveOrchestrator(
   const results = history.resultsOf(record);
   // The orchestrator keeps the run's agent; its subagents' turns route one by one.
   const work = orchestratorWork({
-    pipeline,
-    pipelineId: record.pipelineId,
+    suite,
+    suiteId: record.suiteId,
     agentId: item.settings.agentId,
     mode: record.mode,
-    workflow: record.kind === 'pipeline' ? (pipeline.workflows.find((candidate) => candidate.id === record.workflow) ?? null) : null,
+    workflow: record.kind === 'suite' ? (suite.workflows.find((candidate) => candidate.id === record.workflow) ?? null) : null,
     title: spec.title,
     instruction: spec.instruction,
     tier: spec.floor,
@@ -264,26 +264,26 @@ export async function driveOrchestrator(
     work,
     route,
     item,
-    pipeline,
+    suite,
     setup,
     holder: { kind: 'orchestrator' },
     cleared: false,
     tools,
     noSubagents: true,
     prompt: orchestratorPrompt({
-      pipeline,
+      suite,
       title: spec.title,
       instruction: spec.instruction,
       agents: spec.agents.map((name) => ({
         name,
-        description: pipeline.agents.find((candidate) => candidate.name === name)?.description ?? null,
+        description: suite.agents.find((candidate) => candidate.name === name)?.description ?? null,
         gate: gateText(`agent:${name}`),
       })),
       inputs: record.inputs,
       fields: spec.fields,
       row,
       turns,
-      scripts: pipeline.scripts.map((script) => ({ name: script.name, title: script.title, gate: gateText(`script:${script.name}`) })),
+      scripts: suite.scripts.map((script) => ({ name: script.name, title: script.title, gate: gateText(`script:${script.name}`) })),
       resume: {
         messages: history.messagesOf(record).map(({ from, to, text }) => ({ from, to, text })),
         done: record.plan.flatMap((planned) => {
@@ -292,12 +292,12 @@ export async function driveOrchestrator(
         }),
       },
       setup: setup.values,
-      skipped: skippedNames(pipeline.declares, setup),
+      skipped: skippedNames(suite.declares, setup),
       appFiles,
       context: promptContext,
-      otherRuns: otherRunsOf(kit, record, pipeline),
+      otherRuns: otherRunsOf(kit, record, suite),
     }),
-    label: `${pipeline.name} · ${spec.title}`,
+    label: `${suite.name} · ${spec.title}`,
     kind: 'coordinator',
   });
   // The orchestrator may have stopped waiting on a turn or a gate; the run ends when they do.
@@ -337,6 +337,6 @@ export function saveOrchestratorUsage(kit: RunKit, record: RunRecord, turn: Turn
     startedAt: previous?.startedAt ?? startedAt,
     endedAt,
   };
-  saveResult(kit.dataDir, record.pipelineId, record.id, result);
+  saveResult(kit.dataDir, record.suiteId, record.id, result);
   results.set(ORCHESTRATOR_ID, result);
 }

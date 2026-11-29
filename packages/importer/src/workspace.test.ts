@@ -13,7 +13,7 @@ import { projectMcpEntries, projectMcpValues } from './mcp-entries';
 import { importPrompt, listSource, readSourceFile } from './prompt';
 import { readSource } from './read';
 import { findOutside, findRepoRoot } from './read/outside';
-import { draftFromPipeline } from './read/pipeline';
+import { draftFromSuite } from './read/suite';
 import type { OutsideCandidate, SourceSummary } from './summary';
 import { cleanTemps, FIXTURES, tempDir } from './test-helpers';
 
@@ -238,7 +238,7 @@ describe('the workspace-repo fixture', () => {
     expect((await readSourceFile(copyDir, 'helpers/unrelated.py', 0, 20_000, outside)).ok).toBe(false);
 
     await finish('stage-update');
-    const previous = await draftFromPipeline(join(dir, 'stage-update'));
+    const previous = await draftFromSuite(join(dir, 'stage-update'));
     expect(previous.agents.map((agent) => agent.name)).toEqual(['draft', 'gather']);
     expect(previous.agents.every((agent) => agent.instructions && !agent.from)).toBe(true);
     expect(previous.requirements?.mcp?.map((need) => need.name).sort()).toEqual(ws.needs.map((need) => need.name));

@@ -2,15 +2,15 @@ import type { AttentionItem, RunInfo } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { readRuns } from '../runs/files';
-import { readSchedules, schedulePipelines, type StoredSchedule } from '../schedules/store';
+import { readSchedules, scheduleSuites, type StoredSchedule } from '../schedules/store';
 
 /**
- * What waits for you across pipelines (M6), for the tray, the top bar, notifications and the pipeline list. Built
+ * What waits for you across suites (M6), for the tray, the top bar, notifications and the suite list. Built
  * once on first use from what's on disk, then kept up to date from events:
  * - `runs.event`: a run's pending gates and open cards;
  * - `schedules.changed`: proposals and fires that couldn't start;
- * - `history.changed`: chat edits waiting for Keep or Discard (`pipelines.reviews`);
- * - `pipelines.changed` (and the others): "Safety settings changed" (`pipelines.safety`), read again shortly after.
+ * - `history.changed`: chat edits waiting for Keep or Discard (`suites.reviews`);
+ * - `suites.changed` (and the others): "Safety settings changed" (`suites.safety`), read again shortly after.
  *
  * Item ids are stable while an item waits (`gate:<run>:<gate>`, `proposal:<schedule>`…), so a notification fires once
  * per item. `attention.changed` carries the whole list, and is sent only when the set of ids changes.
@@ -21,7 +21,7 @@ const SAFETY_DELAY_MS = 1_000;
 /** A run as an event carries it (`RunInfo`), or as its record on disk has it. */
 interface RunLike {
   id: string;
-  pipelineId: string;
+  suiteId: string;
   number: number;
   status: RunInfo['status'];
   startedBy?: RunInfo['startedBy'];
@@ -35,7 +35,7 @@ const GATE_KINDS: Record<string, string> = { approval: 'Approval', money: 'Spend
 
 export function createAttention(context: ServiceContext, now: () => number = Date.now): HandlerGroup<'attention.list'> {
   const { dataDir } = context;
-  /** Items by source: a run, a schedule, a pipeline's reviews, a pipeline's safety. */
+  /** Items by source: a run, a schedule, a suite's reviews, a suite's safety. */
   const groups = new Map<string, AttentionItem[]>();
   const names = new Map<string, string>();
   /** When each id was first seen, so `since` stays put. */
@@ -46,17 +46,17 @@ export function createAttention(context: ServiceContext, now: () => number = Dat
   let lastIds = '';
   let safetyTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /** Oldest first, each with its pipeline's current name. */
+  /** Oldest first, each with its suite's current name. */
   const list = (): AttentionItem[] =>
     [...groups.values()]
       .flat()
-      .map((item) => ({ ...item, pipelineName: nameOf(item.pipelineId) }))
+      .map((item) => ({ ...item, suiteName: nameOf(item.suiteId) }))
       .sort((a, b) => a.since - b.since || a.id.localeCompare(b.id));
   const since = (id: string, at?: number) => {
     if (!seen.has(id)) seen.set(id, at ?? now());
     return seen.get(id)!;
   };
-  const nameOf = (pipelineId: string) => names.get(pipelineId) ?? 'A pipeline';
+  const nameOf = (suiteId: string) => names.get(suiteId) ?? 'A suite';
 
   function set(group: string, items: AttentionItem[]): void {
     if (items.length > 0) groups.set(group, items);
@@ -79,7 +79,7 @@ export function createAttention(context: ServiceContext, now: () => number = Dat
     const scheduled = run.startedBy === 'schedule';
     // A run the usage guard held waits for its plan's reset, not for you.
     const going = (run.status === 'running' || run.status === 'waiting') && !run.held;
-    const base = { pipelineId: run.pipelineId, pipelineName: '', runId: run.id, scheduleId: run.scheduleId ?? null, scheduled };
+    const base = { suiteId: run.suiteId, suiteName: '', runId: run.id, scheduleId: run.scheduleId ?? null, scheduled };
     const gates = going
       ? run.gates
           .filter((gate) => gate.state === 'pending')
@@ -98,9 +98,9 @@ export function createAttention(context: ServiceContext, now: () => number = Dat
     set(`run:${run.id}`, [...gates, ...requests]);
   }
 
-  function fromSchedules(pipelineId: string): void {
-    const items = readSchedules(dataDir, pipelineId).flatMap((schedule: StoredSchedule): AttentionItem[] => {
-      const base = { pipelineId, pipelineName: '', runId: null, scheduleId: schedule.id, scheduled: true };
+  function fromSchedules(suiteId: string): void {
+    const items = readSchedules(dataDir, suiteId).flatMap((schedule: StoredSchedule): AttentionItem[] => {
+      const base = { suiteId, suiteName: '', runId: null, scheduleId: schedule.id, scheduled: true };
       const out: AttentionItem[] = [];
       if (schedule.proposal === 'pending') {
         const id = `proposal:${schedule.id}`;
@@ -111,40 +111,40 @@ export function createAttention(context: ServiceContext, now: () => number = Dat
       if (schedule.problem) {
         const id = `fireFailed:${schedule.id}`;
         const failed = schedule.events.findLast((event) => event.kind === 'failed');
-        // The reason goes with it, so the toast and the waiting list say what to fix ("Connect what this pipeline needs first: …").
+        // The reason goes with it, so the toast and the waiting list say what to fix ("Connect what this suite needs first: …").
         const reason = schedule.problem.length > 180 ? `${schedule.problem.slice(0, 179)}…` : schedule.problem;
         out.push({ ...base, id, kind: 'fireFailed', title: `${schedule.title} · couldn't start. ${reason}`, since: since(id, failed?.at) });
       }
       return out;
     });
-    set(`schedules:${pipelineId}`, items);
+    set(`schedules:${suiteId}`, items);
   }
 
-  async function fromReviews(pipelineId: string): Promise<void> {
-    const reviews = await context.call('pipelines.reviews', { pipelineId }).catch(() => []);
+  async function fromReviews(suiteId: string): Promise<void> {
+    const reviews = await context.call('suites.reviews', { suiteId }).catch(() => []);
     set(
-      `reviews:${pipelineId}`,
+      `reviews:${suiteId}`,
       reviews
         .filter((review) => review.state === 'pending')
         .map((review): AttentionItem => {
           const id = `review:${review.id}`;
-          return { id, kind: 'review', pipelineId, pipelineName: '', title: review.summary, runId: null, scheduleId: null, scheduled: false, since: since(id, review.at) };
+          return { id, kind: 'review', suiteId, suiteName: '', title: review.summary, runId: null, scheduleId: null, scheduled: false, since: since(id, review.at) };
         }),
     );
   }
 
-  async function fromSafety(pipelineId: string): Promise<void> {
-    const safety = await context.call('pipelines.safety', { pipelineId }).catch(() => null);
-    const id = `safety:${pipelineId}:${safety?.pinnedAt ?? 0}`;
+  async function fromSafety(suiteId: string): Promise<void> {
+    const safety = await context.call('suites.safety', { suiteId }).catch(() => null);
+    const id = `safety:${suiteId}:${safety?.pinnedAt ?? 0}`;
     set(
-      `safety:${pipelineId}`,
+      `safety:${suiteId}`,
       safety && safety.changes.length > 0
-        ? [{ id, kind: 'safety', pipelineId, pipelineName: '', title: 'Safety settings changed', runId: null, scheduleId: null, scheduled: false, since: since(id) }]
+        ? [{ id, kind: 'safety', suiteId, suiteName: '', title: 'Safety settings changed', runId: null, scheduleId: null, scheduled: false, since: since(id) }]
         : [],
     );
   }
 
-  /** Every pipeline's safety, read again a moment after things settle (it hashes files). */
+  /** Every suite's safety, read again a moment after things settle (it hashes files). */
   function safetySoon(): void {
     if (!built || safetyTimer) return;
     safetyTimer = setTimeout(() => {
@@ -154,19 +154,19 @@ export function createAttention(context: ServiceContext, now: () => number = Dat
     safetyTimer.unref?.();
   }
 
-  /** The first build: the pipelines, their waiting runs (a gate waiting across a restart sends no event), schedules, reviews and safety. */
+  /** The first build: the suites, their waiting runs (a gate waiting across a restart sends no event), schedules, reviews and safety. */
   function seed(): Promise<void> {
     seeded ??= (async () => {
-      const pipelines = await context.call('pipelines.list', {}).catch(() => []);
-      for (const item of pipelines) names.set(item.id, item.name);
-      for (const pipelineId of names.keys()) {
-        for (const record of readRuns(dataDir, pipelineId)) {
+      const suites = await context.call('suites.list', {}).catch(() => []);
+      for (const item of suites) names.set(item.id, item.name);
+      for (const suiteId of names.keys()) {
+        for (const record of readRuns(dataDir, suiteId)) {
           // Cards live only while their run does; after a restart only gates still wait.
           if (record.status === 'waiting' && !groups.has(`run:${record.id}`)) fromRun({ ...record, requests: [] });
         }
       }
-      for (const pipelineId of schedulePipelines(dataDir)) if (names.has(pipelineId)) fromSchedules(pipelineId);
-      await Promise.all([...names.keys()].flatMap((pipelineId) => [fromReviews(pipelineId), fromSafety(pipelineId)]));
+      for (const suiteId of scheduleSuites(dataDir)) if (names.has(suiteId)) fromSchedules(suiteId);
+      await Promise.all([...names.keys()].flatMap((suiteId) => [fromReviews(suiteId), fromSafety(suiteId)]));
       built = true;
     })();
     return seeded;
@@ -179,19 +179,19 @@ export function createAttention(context: ServiceContext, now: () => number = Dat
         fromRun(event.payload.event.run);
         break;
       case 'schedules.changed':
-        for (const pipelineId of event.payload.pipelineId ? [event.payload.pipelineId] : schedulePipelines(dataDir)) if (names.has(pipelineId)) fromSchedules(pipelineId);
+        for (const suiteId of event.payload.suiteId ? [event.payload.suiteId] : scheduleSuites(dataDir)) if (names.has(suiteId)) fromSchedules(suiteId);
         break;
       case 'history.changed':
         if (!built) return;
-        void fromReviews(event.payload.pipelineId).then(publish, () => {});
+        void fromReviews(event.payload.suiteId).then(publish, () => {});
         safetySoon();
         return;
-      case 'pipelines.changed': {
+      case 'suites.changed': {
         const ids = new Set(event.payload.map((item) => item.id));
         for (const item of event.payload) names.set(item.id, item.name);
         for (const id of [...names.keys()]) if (!ids.has(id)) names.delete(id);
-        // A removed pipeline's items go with it.
-        for (const [group, items] of groups) if (items.some((item) => !ids.has(item.pipelineId))) set(group, items.filter((item) => ids.has(item.pipelineId)));
+        // A removed suite's items go with it.
+        for (const [group, items] of groups) if (items.some((item) => !ids.has(item.suiteId))) set(group, items.filter((item) => ids.has(item.suiteId)));
         safetySoon();
         break;
       }

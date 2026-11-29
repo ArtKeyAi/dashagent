@@ -1,4 +1,4 @@
-import type { EditOp, PipelineDetail } from '@dashagent/types';
+import type { EditOp, SuiteDetail } from '@dashagent/types';
 import { createContext, useContext, useEffect } from 'react';
 import type { SaveResult } from './save';
 
@@ -11,10 +11,10 @@ export interface Focus {
 }
 
 export interface Editor {
-  pipeline: PipelineDetail;
+  suite: SuiteDetail;
   save: (ops: EditOp[], summary?: string) => Promise<SaveResult>;
   saving: boolean;
-  /** Reads the pipeline again (after a save, the detail carries the new workflows and agents). */
+  /** Reads the suite again (after a save, the detail carries the new workflows and agents). */
   refresh: () => Promise<void>;
   setDirty: (key: string, dirty: boolean) => void;
   /** Runs `proceed` now, or after "Discard unsaved changes?" when something isn't saved. */

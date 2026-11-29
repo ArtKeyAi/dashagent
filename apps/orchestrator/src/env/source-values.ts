@@ -1,16 +1,16 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
-import type { SourceRecord } from '../pipelines/source';
+import type { SourceRecord } from '../suites/source';
 
 /**
- * Values from the project a pipeline was imported from (import gaps, decision 5): its `.env` lines and its project
+ * Values from the project a suite was imported from (import gaps, decision 5): its `.env` lines and its project
  * `.mcp.json` entries, read from the original folder on the user's click (`env.importFromSource`), or by name only
  * (`sourceHas`). Nothing here writes, logs or returns a value to anything but its caller, which sends it straight to the
  * keychain. Folders are the source folder and the ones above it, up to its repo root, at most 3 levels and never above
  * the home folder (the same bounds as the importer's outside files).
  */
 
-/** Where a pipeline's source sits on this computer, or null (GitHub, a zip, a single file, pasted config). */
+/** Where a suite's source sits on this computer, or null (GitHub, a zip, a single file, pasted config). */
 export interface SourcePlace {
   sourceDir: string;
   repoRoot: string | null;
@@ -100,7 +100,7 @@ export function envValue(place: SourcePlace, homeDir: string, name: string): str
   return null;
 }
 
-/** The nearest project `.mcp.json` above the source folder (never the folder's own, which the pipeline bundles). */
+/** The nearest project `.mcp.json` above the source folder (never the folder's own, which the suite bundles). */
 export function projectMcpPath(place: SourcePlace, homeDir: string): string | null {
   for (const folder of foldersAbove(place.sourceDir, place.repoRoot, homeDir)) {
     const path = join(folder, '.mcp.json');

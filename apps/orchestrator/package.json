@@ -14,7 +14,7 @@
     "@dashagent/agents": "workspace:*",
     "@dashagent/dashboard": "workspace:*",
     "@dashagent/importer": "workspace:*",
-    "@dashagent/pipeline": "workspace:*",
+    "@dashagent/suite": "workspace:*",
     "@dashagent/types": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@napi-rs/keyring": "2.1.2",

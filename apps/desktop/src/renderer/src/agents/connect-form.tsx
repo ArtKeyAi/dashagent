@@ -99,7 +99,7 @@ export function ConnectForm({ agent, onDone }: { agent: AgentInfo; onDone: () =>
       <h2 className="text-body font-medium text-fg">{isCodex ? 'Use an API key' : 'Connect a provider'}</h2>
       <p className="text-caption text-fg-secondary">
         {isCodex
-          ? 'Pipelines run Codex on an OpenAI API key. Your ChatGPT sign-in stays as it is.'
+          ? 'Suites run Codex on an OpenAI API key. Your ChatGPT sign-in stays as it is.'
           : `${agent.name} runs models from the providers you connect, with keys from your system keychain.`}
       </p>
 

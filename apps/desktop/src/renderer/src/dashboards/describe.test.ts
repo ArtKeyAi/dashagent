@@ -1,4 +1,4 @@
-import type { PipelineChange } from '@dashagent/types';
+import type { SuiteChange } from '@dashagent/types';
 import { describe, expect, it } from 'vitest';
 import { ruleNotice, runtimeFixRequest, undoQuestion } from './describe';
 
@@ -11,9 +11,9 @@ describe('ruleNotice', () => {
 });
 
 describe('undoQuestion', () => {
-  const change = (kind: PipelineChange['kind'], paths: string[]) => ({ kind, files: paths.map((path) => ({ path, change: 'modified' })) }) as unknown as PipelineChange;
+  const change = (kind: SuiteChange['kind'], paths: string[]) => ({ kind, files: paths.map((path) => ({ path, change: 'modified' })) }) as unknown as SuiteChange;
   it('says one file as one, and a learned rule as just that rule', () => {
-    expect(undoQuestion(change('edit', ['pipeline.yaml'])).body).toMatch(/^1 file goes back to how it was before it\. If something else changed it since/);
+    expect(undoQuestion(change('edit', ['suite.yaml'])).body).toMatch(/^1 file goes back to how it was before it\. If something else changed it since/);
     expect(undoQuestion(change('edit', ['a.md', 'b.md'])).body).toMatch(/^2 files go back to how they were before it\. If something else changed them since/);
     expect(undoQuestion(change('rule', ['rules.md']))).toEqual({ title: 'Undo this rule?', body: expect.stringMatching(/^The rule comes out of rules\.md/) });
   });

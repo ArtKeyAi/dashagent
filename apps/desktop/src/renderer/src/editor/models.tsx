@@ -1,4 +1,4 @@
-import type { AgentInfo, ModelPick, ModelPreviewItem, ModelTarget, PipelineDetail } from '@dashagent/types';
+import type { AgentInfo, ModelPick, ModelPreviewItem, ModelTarget, SuiteDetail } from '@dashagent/types';
 import { useCallback, useEffect, useState } from 'react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { ModelPicker } from '@/agents/model-picker';
@@ -8,7 +8,7 @@ import { call, errorMessage, listen } from '@/lib/data';
 
 /**
  * The editor's model picks (M6b). Where each step and subagent runs now comes from `models.preview`; a pick pins it
- * with `pipelines.setModelPin`. Pins are the app's data, not the pipeline's files, so they save at once: they never
+ * with `suites.setModelPin`. Pins are the app's data, not the suite's files, so they save at once: they never
  * join the draft, the Save bar or Changes. The file's `tier:` stays as written, a hint this page doesn't edit.
  */
 
@@ -24,8 +24,8 @@ export interface EditorModels {
   pin: (target: ModelTarget, pick: ModelPick | null) => void;
 }
 
-/** Reads the preview once per saved pipeline, and again when picks, moves or limits change. */
-export function useEditorModels(pipeline: PipelineDetail): EditorModels {
+/** Reads the preview once per saved suite, and again when picks, moves or limits change. */
+export function useEditorModels(suite: SuiteDetail): EditorModels {
   const agents = useAgentList();
   const [items, setItems] = useState<ModelPreviewItem[] | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -34,7 +34,7 @@ export function useEditorModels(pipeline: PipelineDetail): EditorModels {
   useEffect(() => {
     let live = true;
     const read = () =>
-      call('models.preview', { pipelineId: pipeline.id }).then(
+      call('models.preview', { suiteId: suite.id }).then(
         (next) => live && setItems(next),
         () => live && setItems((current) => current ?? []),
       );
@@ -46,7 +46,7 @@ export function useEditorModels(pipeline: PipelineDetail): EditorModels {
       live = false;
       stop();
     };
-  }, [pipeline]);
+  }, [suite]);
 
   const find = useCallback(
     (target: ModelTarget) => items?.find((item) => targetKey(item.target) === targetKey(target)) ?? null,
@@ -58,11 +58,11 @@ export function useEditorModels(pipeline: PipelineDetail): EditorModels {
       const key = targetKey(target);
       setPending(key);
       setError(null);
-      call('pipelines.setModelPin', { pipelineId: pipeline.id, target, pick })
+      call('suites.setModelPin', { suiteId: suite.id, target, pick })
         .then(setItems, (cause: unknown) => setError(errorMessage(cause)))
         .finally(() => setPending(null));
     },
-    [pipeline.id],
+    [suite.id],
   );
 
   return { items, agents, pending, error, find, pin };
@@ -106,10 +106,10 @@ export function TargetModel({
       value={item?.pick ?? null}
       onChange={(pick) => models.pin(target, pick)}
       agents={models.agents}
-      // Without a pick of its own it follows the pipeline's or your pick ("Pinned"), else Automatic's. With its own pick
+      // Without a pick of its own it follows the suite's or your pick ("Pinned"), else Automatic's. With its own pick
       // the route is the pick's, so what it would fall back to isn't known here: plain "Automatic".
       autoLabel={item?.pick || !route ? 'Automatic' : `${route.pinned ? 'Pinned' : 'Automatic'} (${variant === 'ghost' ? route.modelLabel : modelOn(route)})`}
-      autoHint={item?.pick ? 'Drop this pick: the pipeline’s and your picks, else Automatic, decide' : route ? `${modelOn(route)}: ${route.reason}` : null}
+      autoHint={item?.pick ? 'Drop this pick: the suite’s and your picks, else Automatic, decide' : route ? `${modelOn(route)}: ${route.reason}` : null}
       short={variant === 'ghost' && route ? route.modelLabel : undefined}
       busy={models.pending === targetKey(target)}
       disabled={models.items === null}

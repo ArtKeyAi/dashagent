@@ -6,7 +6,7 @@ import {
   editsLogPath,
   foldLogs,
   historyOf,
-  loadPipeline,
+  loadSuite,
   logLine,
   OUTCOMES_COLLECTION,
   queryRows,
@@ -16,7 +16,7 @@ import {
   type CollectionSpec,
   type LogFile,
   type RecordChange,
-} from '@dashagent/pipeline';
+} from '@dashagent/suite';
 import {
   CollectionName,
   InputValue,
@@ -31,12 +31,12 @@ import {
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import type { CallOrigin, ServiceContext } from '../context';
-import type { PipelineEntry } from '../pipelines/store';
+import type { SuiteEntry } from '../suites/store';
 import { appendLog, readCollectionFiles, runLogFiles } from './files';
 
 /**
  * The records service (M5b D7): `records.*` over the pure records module. A collection's rows are the fold of its logs
- * in the pipeline folder. Changes inside a run go to that run's log (so undoing the run removes them), and changes
+ * in the suite folder. Changes inside a run go to that run's log (so undoing the run removes them), and changes
  * outside runs go to the day's edits log. Every change sends `records.changed` and a `records` frame event.
  */
 
@@ -60,7 +60,7 @@ interface Fold {
 
 /**
  * The reserved `outcomes` collection (M6): one row per run (the row id is the run id), whose fields are the
- * pipeline's `outcomes:`, every one optional, plus the run's workflow and data row. Those two start with `_`, which
+ * suite's `outcomes:`, every one optional, plus the run's workflow and data row. Those two start with `_`, which
  * no declared field can, so they never clash. Only `runs.outcome` writes it (`writeOutcome`), so the rows always
  * match the outcomes kept on the runs.
  */
@@ -99,29 +99,29 @@ export function authorOf(origin: CallOrigin | undefined): RecordAuthor {
   return { kind, runId: null, stepId: null };
 }
 
-export function createRecords({ context, entry, now = Date.now }: { context: ServiceContext; entry: (pipelineId: string) => PipelineEntry; now?: () => number }) {
+export function createRecords({ context, entry, now = Date.now }: { context: ServiceContext; entry: (suiteId: string) => SuiteEntry; now?: () => number }) {
   const folds = new Map<string, Fold>();
   const queues = new Map<string, Promise<unknown>>();
 
-  /** One write at a time per pipeline: an upsert reads the rows to know whether it creates one. */
-  function serialized<T>(pipelineId: string, task: () => Promise<T>): Promise<T> {
-    const run = (queues.get(pipelineId) ?? Promise.resolve()).then(task);
-    queues.set(pipelineId, run.catch(() => undefined));
+  /** One write at a time per suite: an upsert reads the rows to know whether it creates one. */
+  function serialized<T>(suiteId: string, task: () => Promise<T>): Promise<T> {
+    const run = (queues.get(suiteId) ?? Promise.resolve()).then(task);
+    queues.set(suiteId, run.catch(() => undefined));
     return run;
   }
 
-  async function collectionsOf(pipelineId: string): Promise<{ folder: string; specs: CollectionSpec[] }> {
-    const { folder } = entry(pipelineId);
-    const loaded = await loadPipeline(folder);
-    if (!loaded.ok) throw new Error(`This pipeline doesn't load: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
-    const outcomes = loaded.pipeline.declares.outcomes ?? [];
-    return { folder, specs: outcomes.length > 0 ? [...loaded.pipeline.collections, outcomesSpec(outcomes)] : loaded.pipeline.collections };
+  async function collectionsOf(suiteId: string): Promise<{ folder: string; specs: CollectionSpec[] }> {
+    const { folder } = entry(suiteId);
+    const loaded = await loadSuite(folder);
+    if (!loaded.ok) throw new Error(`This suite doesn't load: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
+    const outcomes = loaded.suite.declares.outcomes ?? [];
+    return { folder, specs: outcomes.length > 0 ? [...loaded.suite.collections, outcomesSpec(outcomes)] : loaded.suite.collections };
   }
 
-  async function collectionOf(pipelineId: string, collection: string): Promise<{ folder: string; spec: CollectionSpec }> {
-    const { folder, specs } = await collectionsOf(pipelineId);
+  async function collectionOf(suiteId: string, collection: string): Promise<{ folder: string; spec: CollectionSpec }> {
+    const { folder, specs } = await collectionsOf(suiteId);
     const spec = specs.find((candidate) => candidate.name === collection);
-    if (!spec) throw new Error(`This pipeline has no collection "${collection}".`);
+    if (!spec) throw new Error(`This suite has no collection "${collection}".`);
     return { folder, spec };
   }
 
@@ -138,19 +138,19 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
     return value;
   }
 
-  function emitChanged(pipelineId: string, collection: string): void {
-    context.emit({ name: 'records.changed', payload: { pipelineId, collection } });
-    context.emit({ name: 'dashboards.frame', payload: { pipelineId, event: { type: 'records', collection } } });
+  function emitChanged(suiteId: string, collection: string): void {
+    context.emit({ name: 'records.changed', payload: { suiteId, collection } });
+    context.emit({ name: 'dashboards.frame', payload: { suiteId, event: { type: 'records', collection } } });
   }
 
   /**
    * One change, checked against the collection's fields. Returns the row after an upsert. `outcome` is set only by
    * `writeOutcome`: every other writer (the API, agents' tools, scripts) is refused the `outcomes` collection.
    */
-  function write(pipelineId: string, collection: string, change: RecordWrite, by: RecordAuthor, run: RunRef | null, outcome = false): Promise<RecordRow | null> {
+  function write(suiteId: string, collection: string, change: RecordWrite, by: RecordAuthor, run: RunRef | null, outcome = false): Promise<RecordRow | null> {
     if (collection === OUTCOMES_COLLECTION && !outcome) return Promise.reject(new Error(OUTCOMES_READ_ONLY));
-    return serialized(pipelineId, async () => {
-      const { folder, spec } = await collectionOf(pipelineId, collection);
+    return serialized(suiteId, async () => {
+      const { folder, spec } = await collectionOf(suiteId, collection);
       const rows = read(folder, spec).rows;
       const at = now();
       const path = run ? runLogPath(collection, run.number, run.id) : editsLogPath(collection, at);
@@ -173,18 +173,18 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
         line = logLine('upsert', id, checked.fields, by, at);
       }
       appendLog(folder, collection, path, line);
-      emitChanged(pipelineId, collection);
+      emitChanged(suiteId, collection);
       return change.op === 'delete' ? null : (read(folder, spec).rows.find((row) => row.id === id) ?? null);
     });
   }
 
   /** A script's changes (`DASHAGENT_RECORDS_OUT`), each checked again. Returns why any were skipped. */
-  async function applyChanges(pipelineId: string, changes: RecordChange[], by: RecordAuthor, run: RunRef | null): Promise<string[]> {
+  async function applyChanges(suiteId: string, changes: RecordChange[], by: RecordAuthor, run: RunRef | null): Promise<string[]> {
     const problems: string[] = [];
     for (const change of changes) {
       try {
-        if (change.op === 'delete') await write(pipelineId, change.collection, { op: 'delete', id: change.id as string }, by, run);
-        else await write(pipelineId, change.collection, { op: 'upsert', id: change.id, fields: change.fields ?? {} }, by, run);
+        if (change.op === 'delete') await write(suiteId, change.collection, { op: 'delete', id: change.id as string }, by, run);
+        else await write(suiteId, change.collection, { op: 'upsert', id: change.id, fields: change.fields ?? {} }, by, run);
       } catch (error) {
         problems.push(`${change.collection}${change.id ? ` ${change.id}` : ''}: ${(error as Error).message}`);
       }
@@ -192,8 +192,8 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
     return problems;
   }
 
-  async function collections(pipelineId: string): Promise<CollectionInfo[]> {
-    const { folder, specs } = await collectionsOf(pipelineId);
+  async function collections(suiteId: string): Promise<CollectionInfo[]> {
+    const { folder, specs } = await collectionsOf(suiteId);
     return specs.map((spec) => {
       const { rows } = read(folder, spec);
       return {
@@ -207,41 +207,41 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
     });
   }
 
-  async function list(params: { pipelineId: string; collection: string; where?: RecordFields; limit?: number; cursor?: string }) {
-    const { folder, spec } = await collectionOf(params.pipelineId, params.collection);
+  async function list(params: { suiteId: string; collection: string; where?: RecordFields; limit?: number; cursor?: string }) {
+    const { folder, spec } = await collectionOf(params.suiteId, params.collection);
     return queryRows(read(folder, spec).rows, { where: params.where, limit: params.limit, cursor: params.cursor });
   }
 
-  async function get({ pipelineId, collection, id }: { pipelineId: string; collection: string; id: string }): Promise<RecordRow> {
-    const { folder, spec } = await collectionOf(pipelineId, collection);
+  async function get({ suiteId, collection, id }: { suiteId: string; collection: string; id: string }): Promise<RecordRow> {
+    const { folder, spec } = await collectionOf(suiteId, collection);
     const row = read(folder, spec).rows.find((candidate) => candidate.id === id);
     if (!row) throw new Error(`There is no row "${id}" in ${collection}.`);
     return row;
   }
 
-  async function history(params: { pipelineId: string; collection: string; id?: string; field?: string; since?: number; limit?: number }) {
-    const { folder, spec } = await collectionOf(params.pipelineId, params.collection);
+  async function history(params: { suiteId: string; collection: string; id?: string; field?: string; since?: number; limit?: number }) {
+    const { folder, spec } = await collectionOf(params.suiteId, params.collection);
     return historyOf(spec, read(folder, spec).files, { id: params.id, field: params.field, since: params.since, limit: params.limit });
   }
 
   /** The row a run was started from, or null fields when it's gone. */
-  async function rowOf(pipelineId: string, link: { collection: string; id: string }): Promise<RecordFields | null> {
+  async function rowOf(suiteId: string, link: { collection: string; id: string }): Promise<RecordFields | null> {
     try {
-      return (await get({ pipelineId, collection: link.collection, id: link.id })).fields;
+      return (await get({ suiteId, collection: link.collection, id: link.id })).fields;
     } catch {
       return null;
     }
   }
 
-  /** `DASHAGENT_RECORDS_IN`: every collection's rows, or null when the pipeline has none. */
-  async function scriptInput(pipelineId: string): Promise<{ text: string; specs: CollectionSpec[] } | null> {
-    const { folder, specs } = await collectionsOf(pipelineId);
+  /** `DASHAGENT_RECORDS_IN`: every collection's rows, or null when the suite has none. */
+  async function scriptInput(suiteId: string): Promise<{ text: string; specs: CollectionSpec[] } | null> {
+    const { folder, specs } = await collectionsOf(suiteId);
     if (specs.length === 0) return null;
     return { text: recordsInText(specs.map((spec) => ({ name: spec.name, rows: read(folder, spec).rows }))), specs };
   }
 
   /** The `records_*` bridge tools for an agent session in a run: changes go to the run's log, by that author. */
-  function tools(pipelineId: string, by: RecordAuthor, run: RunRef): BridgeTool[] {
+  function tools(suiteId: string, by: RecordAuthor, run: RunRef): BridgeTool[] {
     const Collection = z.object({ collection: CollectionName.describe("The collection's name.") });
     const Fields = z.record(z.string(), InputValue.nullable());
     const ListArgs = Collection.extend({
@@ -266,14 +266,14 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
         inputSchema: inputSchema(ListArgs),
         run: async (args) => {
           const { collection, where, limit, cursor } = ListArgs.parse(args);
-          return list({ pipelineId, collection, where, limit: limit ?? TOOL_ROWS, cursor });
+          return list({ suiteId, collection, where, limit: limit ?? TOOL_ROWS, cursor });
         },
       },
       {
         name: 'records_get',
         description: 'Reads one row.',
         inputSchema: inputSchema(GetArgs),
-        run: async (args) => get({ pipelineId, ...GetArgs.parse(args) }),
+        run: async (args) => get({ suiteId, ...GetArgs.parse(args) }),
       },
       {
         name: 'records_upsert',
@@ -281,7 +281,7 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
         inputSchema: inputSchema(UpsertArgs),
         run: async (args) => {
           const { collection, id, fields } = UpsertArgs.parse(args);
-          return write(pipelineId, collection, { op: 'upsert', id, fields }, by, run);
+          return write(suiteId, collection, { op: 'upsert', id, fields }, by, run);
         },
       },
       {
@@ -290,7 +290,7 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
         inputSchema: inputSchema(HistoryArgs),
         run: async (args) => {
           const { collection, id, field, limit } = HistoryArgs.parse(args);
-          return history({ pipelineId, collection, id, field, limit: limit ?? TOOL_ROWS });
+          return history({ suiteId, collection, id, field, limit: limit ?? TOOL_ROWS });
         },
       },
     ];
@@ -300,9 +300,9 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
    * Removes one run's own logs, so its record changes fold away (D7: undo removes a run's log). Returns the removed
    * paths, for the caller's commit. Runs through the write queue, so no write lands halfway.
    */
-  function removeRunLogs(pipelineId: string, run: RunRef): Promise<string[]> {
-    return serialized(pipelineId, async () => {
-      const { folder } = entry(pipelineId);
+  function removeRunLogs(suiteId: string, run: RunRef): Promise<string[]> {
+    return serialized(suiteId, async () => {
+      const { folder } = entry(suiteId);
       const paths = runLogFiles(folder, run.number, run.id);
       for (const path of paths) rmSync(join(folder, ...path.split('/')), { force: true });
       return paths;
@@ -312,31 +312,31 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
   return {
     write,
     /** `runs.outcome`'s write (the outcomes service checks the values first): the run's row in the day's edits log. */
-    writeOutcome: (pipelineId: string, runId: string, fields: RecordFields, by: RecordAuthor) =>
-      write(pipelineId, OUTCOMES_COLLECTION, { op: 'upsert', id: runId, fields }, by, null, true),
+    writeOutcome: (suiteId: string, runId: string, fields: RecordFields, by: RecordAuthor) =>
+      write(suiteId, OUTCOMES_COLLECTION, { op: 'upsert', id: runId, fields }, by, null, true),
     applyChanges,
     removeRunLogs,
     rowOf,
     scriptInput,
     tools,
     /** Logs may have changed without a write (an undo): every collection is read again. */
-    async changedAll(pipelineId: string): Promise<void> {
-      const { specs } = await collectionsOf(pipelineId).catch(() => ({ specs: [] as CollectionSpec[] }));
-      for (const spec of specs) emitChanged(pipelineId, spec.name);
+    async changedAll(suiteId: string): Promise<void> {
+      const { specs } = await collectionsOf(suiteId).catch(() => ({ specs: [] as CollectionSpec[] }));
+      for (const spec of specs) emitChanged(suiteId, spec.name);
     },
     handlers: {
-      'records.collections': ({ pipelineId }: { pipelineId: string }) => collections(pipelineId),
+      'records.collections': ({ suiteId }: { suiteId: string }) => collections(suiteId),
       'records.list': list,
       'records.get': get,
-      'records.upsert': async (params: { pipelineId: string; collection: string; id?: string; fields: RecordFields }, origin?: CallOrigin) =>
-        (await write(params.pipelineId, params.collection, { op: 'upsert', id: params.id, fields: params.fields }, authorOf(origin), null)) as RecordRow,
-      'records.delete': async (params: { pipelineId: string; collection: string; id: string }, origin?: CallOrigin) => {
-        await write(params.pipelineId, params.collection, { op: 'delete', id: params.id }, authorOf(origin), null);
+      'records.upsert': async (params: { suiteId: string; collection: string; id?: string; fields: RecordFields }, origin?: CallOrigin) =>
+        (await write(params.suiteId, params.collection, { op: 'upsert', id: params.id, fields: params.fields }, authorOf(origin), null)) as RecordRow,
+      'records.delete': async (params: { suiteId: string; collection: string; id: string }, origin?: CallOrigin) => {
+        await write(params.suiteId, params.collection, { op: 'delete', id: params.id }, authorOf(origin), null);
         return {};
       },
       'records.history': history,
-      'records.problems': async ({ pipelineId, collection }: { pipelineId: string; collection: string }) => {
-        const { folder, spec } = await collectionOf(pipelineId, collection);
+      'records.problems': async ({ suiteId, collection }: { suiteId: string; collection: string }) => {
+        const { folder, spec } = await collectionOf(suiteId, collection);
         return read(folder, spec).problems;
       },
     },

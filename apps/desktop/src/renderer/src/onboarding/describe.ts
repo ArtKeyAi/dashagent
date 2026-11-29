@@ -1,7 +1,7 @@
 import { ConfigAgent, type RequirementFix, type RequirementItem, type RequirementKind } from '@dashagent/types';
 import { plural } from '@dashagent/ui';
 
-/** How Connect reads. Wording only: every state and fix comes from `pipelines.requirements`. */
+/** How Connect reads. Wording only: every state and fix comes from `suites.requirements`. */
 
 /** The checklist's groups, in the order the plan gives: servers first, files last. */
 export const groups: Array<{ label: string; kinds: RequirementKind[] }> = [

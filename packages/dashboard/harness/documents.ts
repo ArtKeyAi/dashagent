@@ -1,5 +1,5 @@
 /**
- * The harness's documents (M6b): synthetic contracts for `Documents` and `TextDiff`, as a contract-review pipeline would
+ * The harness's documents (M6b): synthetic contracts for `Documents` and `TextDiff`, as a contract-review suite would
  * keep them. Demo data, and the worst case for break-ui (a thousand files, long names, deep folders).
  */
 

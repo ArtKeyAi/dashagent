@@ -56,7 +56,7 @@ const slash = (path: string) => path.replaceAll('\\', '/');
 const DIAGNOSTIC = /^(.+)\((\d+),(\d+)\): error (TS\d+): (.*)$/;
 
 /**
- * `file(line,col): error TSnnnn: message` lines (`--pretty false`) as problems, relative to the pipeline folder.
+ * `file(line,col): error TSnnnn: message` lines (`--pretty false`) as problems, relative to the suite folder.
  * An indented line continues the problem before it. Only files under `dashboard/` count: anything else is the
  * checker's own trouble, not the agent's.
  */
@@ -113,8 +113,8 @@ function run(tsc: string, args: string[], cwd: string, timeoutMs: number): Promi
 }
 
 /**
- * Type-checks `<folder>/dashboard`. The tsconfig goes in `configDir`, outside the pipeline, so it's never copied back
- * into the user's folder, and it's rewritten for every check. `tsc` runs in the pipeline folder with no shell.
+ * Type-checks `<folder>/dashboard`. The tsconfig goes in `configDir`, outside the suite, so it's never copied back
+ * into the user's folder, and it's rewritten for every check. `tsc` runs in the suite folder with no shell.
  */
 export async function typeCheckDashboard(
   folder: string,

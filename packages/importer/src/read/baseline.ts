@@ -34,7 +34,7 @@ export function fromAgent(agent: SourceAgent): DraftAgent {
 
 /** One written agent that does the request with the source's skills, commands or MCP servers. */
 export function helperAgent(bag: Bag, meta: Meta): DraftAgent {
-  const lines = [`Do what the run's request asks, using what this pipeline brings.`];
+  const lines = [`Do what the run's request asks, using what this suite brings.`];
   if (bag.skills.length > 0) {
     lines.push('', 'Skills (read a skill\'s SKILL.md when the work needs it):');
     for (const skill of bag.skills) lines.push(`- ${skill.name}: skills/${skill.name}/SKILL.md${skill.description ? ` (${skill.description})` : ''}`);

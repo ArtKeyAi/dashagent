@@ -10,10 +10,10 @@ import type {
   GateSpec,
   InputField,
   InputValues,
-  PipelineChange,
-  PipelineDetail,
-  PipelineProblem,
-  PipelineSummary,
+  SuiteChange,
+  SuiteDetail,
+  SuiteProblem,
+  SuiteSummary,
   RulesInfo,
   RunInfo,
   SafetyChange,
@@ -27,18 +27,18 @@ import type {
 import type { DemoContext, Handler } from './backend';
 
 /**
- * Development only: the pipeline editor's service (M6 task 8b), in memory. Each pipeline gets a folder of text files
- * the first time the editor asks: `pipeline.yaml` printed from its workflows, `AGENTS.md`, its agent files, scripts,
+ * Development only: the suite editor's service (M6 task 8b), in memory. Each suite gets a folder of text files
+ * the first time the editor asks: `suite.yaml` printed from its workflows, `AGENTS.md`, its agent files, scripts,
  * and a few read-only ones (generated files, a record log, a binary). Typed ops change the workflows and reprint
- * `pipeline.yaml`; raw writes change the files. Every save is a change with before and after, and any change can be
+ * `suite.yaml`; raw writes change the files. Every save is a change with before and after, and any change can be
  * undone unless a later one touched the same file.
- * - Refused saves: a tab or an unknown key in `pipeline.yaml`, an unclosed `{`, a bad `tier:` in an agent file, a
+ * - Refused saves: a tab or an unknown key in `suite.yaml`, an unclosed `{`, a bad `tier:` in an agent file, a
  *   steps workflow with no steps, a step whose agent file is gone, removing an agent a workflow uses.
  * - Safety: adding, removing or changing a gate asks to confirm; turning a gated step off doesn't (it still gates).
  *   Pre-approved schedules (Skip approval on, not paused) whose workflow changes are listed too.
  * - Worst case: SEO studio for Fitzgerald-Montgomery gains a 40-step workflow, a 5,000-line file, a binary, a file
- *   over 1 MB, a whole rewrite in its history and 30 changes; "J" is an empty pipeline.
- * - Demo limits: a raw `pipeline.yaml` save keeps the workflows as they were (the editor doesn't parse YAML here), and
+ *   over 1 MB, a whole rewrite in its history and 30 changes; "J" is an empty suite.
+ * - Demo limits: a raw `suite.yaml` save keeps the workflows as they were (the editor doesn't parse YAML here), and
  *   runs don't follow edits.
  */
 
@@ -62,15 +62,15 @@ interface Folder {
 }
 
 interface Change {
-  pipelineId: string;
-  record: PipelineChange;
+  suiteId: string;
+  record: SuiteChange;
   files: Array<{ path: string; before: FileRec | null; after: FileRec | null }>;
 }
 
 class Refusal extends Error {
   constructor(
     message: string,
-    readonly file = 'pipeline.yaml',
+    readonly file = 'suite.yaml',
     readonly line: number | null = null,
   ) {
     super(message);
@@ -80,7 +80,7 @@ class Refusal extends Error {
 const minute = 60_000;
 const hour = 60 * minute;
 const day = 24 * hour;
-const MANIFEST = 'pipeline.yaml';
+const MANIFEST = 'suite.yaml';
 const LIMIT = 1024 * 1024;
 const TOP_KEYS = new Set(['name', 'description', 'author', 'license', 'minTier', 'inputs', 'steps', 'runner', 'coordinator', 'workflows', 'scripts', 'agents', 'keys', 'domains', 'requires', 'paidActions', 'setup', 'parameters', 'collections', 'outcomes']);
 const GENERATED = [/^CLAUDE\.md$/, /^\.claude\//, /^\.codex\//, /^\.opencode\//, /^opencode\.jsonc$/, /^\.agents\//];
@@ -91,7 +91,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
   const worst = fixture === 'worst';
   const now = Date.now();
   const folders = new Map<string, Folder>();
-  /** `pipeline.yaml` texts the demo printed, with the workflows they hold, so an undo brings the workflows back too. */
+  /** `suite.yaml` texts the demo printed, with the workflows they hold, so an undo brings the workflows back too. */
   const printed = new Map<string, Pick<Folder, 'name' | 'description' | 'workflows'>>();
   const changes: Change[] = [];
   let ids = 0;
@@ -99,21 +99,21 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
 
   const base = <T>(method: string, params: unknown) => (previous[method] as (params: unknown) => Promise<T>)(params);
 
-  async function folderOf(pipelineId: string): Promise<Folder> {
-    const found = folders.get(pipelineId);
+  async function folderOf(suiteId: string): Promise<Folder> {
+    const found = folders.get(suiteId);
     if (found) return found;
-    const detail = await base<PipelineDetail>('pipelines.get', { pipelineId });
-    const again = folders.get(pipelineId);
+    const detail = await base<SuiteDetail>('suites.get', { suiteId });
+    const again = folders.get(suiteId);
     if (again) return again;
     const folder = seedFolder(detail, worst, now);
-    folders.set(pipelineId, folder);
+    folders.set(suiteId, folder);
     reprint(folder);
-    for (const change of seedChanges(pipelineId, folder, worst, now)) changes.push(change);
+    for (const change of seedChanges(suiteId, folder, worst, now)) changes.push(change);
     return folder;
   }
 
   function reprint(folder: Folder) {
-    // No pipeline.yaml for a folder without one: an empty one, or one that runs with an orchestrator (a free default).
+    // No suite.yaml for a folder without one: an empty one, or one that runs with an orchestrator (a free default).
     if (!folder.files.has(MANIFEST) && folder.workflows.every((w) => w.id === 'default' && w.kind === 'free')) return;
     const text = printManifest(folder).text;
     const current = folder.files.get(MANIFEST);
@@ -121,7 +121,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
     printed.set(text, structuredClone({ name: folder.name, description: folder.description, workflows: folder.workflows }));
   }
 
-  /** The workflows a `pipeline.yaml` text holds, when the demo printed it. */
+  /** The workflows a `suite.yaml` text holds, when the demo printed it. */
   function readManifest(folder: Folder) {
     const text = folder.files.get(MANIFEST)?.text;
     const known = text === undefined ? null : printed.get(text);
@@ -135,7 +135,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
       .sort((a, b) => a.name.localeCompare(b.name));
 
   /** The detail as the other demo modules built it, with this folder's workflows and agents. */
-  function withFolder<T extends PipelineSummary>(summary: T, folder: Folder): T {
+  function withFolder<T extends SuiteSummary>(summary: T, folder: Folder): T {
     const next = { ...summary, name: folder.name, description: folder.description };
     if (!('steps' in summary)) return next;
     const agents = agentsOf(folder);
@@ -152,7 +152,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
 
   // ---- Ops ----
 
-  async function applyOp(pipelineId: string, folder: Folder, op: EditOp): Promise<string> {
+  async function applyOp(suiteId: string, folder: Folder, op: EditOp): Promise<string> {
     const workflowOf = (id: string) => {
       const found = folder.workflows.find((w) => w.id === id);
       if (!found) throw new Refusal(`There is no workflow "${id}".`);
@@ -203,7 +203,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
       }
       case 'workflow.fromTask': {
         const run = (await context.request('runs.get', { runId: op.runId }).catch(() => null)) as RunInfo | null;
-        if (!run || run.pipelineId !== pipelineId || run.kind !== 'task' || !run.task) throw new Refusal(`Run ${op.runId} isn't a task of this pipeline.`);
+        if (!run || run.suiteId !== suiteId || run.kind !== 'task' || !run.task) throw new Refusal(`Run ${op.runId} isn't a task of this suite.`);
         if (op.id === 'default' || folder.workflows.some((w) => w.id === op.id)) throw new Refusal(`There is already a workflow "${op.id}". Pick another name.`);
         return `${setWorkflow(folder, op.id, {
           kind: 'free',
@@ -242,7 +242,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
       case 'file.delete': {
         const path = checkedPath(folder, op.path);
         if (!folder.files.has(path)) throw new Refusal(`There is no ${path}.`, path);
-        if (path === MANIFEST) throw new Refusal('pipeline.yaml can’t be deleted here: the folder would stop being this pipeline.', path);
+        if (path === MANIFEST) throw new Refusal('suite.yaml can’t be deleted here: the folder would stop being this suite.', path);
         folder.files.delete(path);
         return `Deleted ${path}`;
       }
@@ -252,7 +252,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
         const file = folder.files.get(from);
         if (!file) throw new Refusal(`There is no ${from}.`, from);
         if (from !== to && folder.files.has(to)) throw new Refusal(`There is already a ${to}.`, to);
-        if (from === MANIFEST) throw new Refusal('pipeline.yaml keeps its name.', from);
+        if (from === MANIFEST) throw new Refusal('suite.yaml keeps its name.', from);
         folder.files.delete(from);
         folder.files.set(to, { ...file, modifiedAt: Date.now() });
         return `Renamed ${from} to ${to}`;
@@ -265,7 +265,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
   function checkedPath(folder: Folder, given: string): string {
     const path = given.replace(/\\/g, '/').replace(/^\.\//, '');
     if (!path || path.startsWith('/') || /^[a-z]:/i.test(path) || path.split('/').some((part) => part === '..' || part === '.' || part === '')) {
-      throw new Refusal('Use a path inside the pipeline folder, such as scripts/check.mjs.', given);
+      throw new Refusal('Use a path inside the suite folder, such as scripts/check.mjs.', given);
     }
     if (path === '.git' || path.startsWith('.git/')) throw new Refusal('.git belongs to the app’s version history.', path);
     if (GENERATED.some((pattern) => pattern.test(path))) throw new Refusal('The app generates this file for each agent: edit AGENTS.md or agents/ instead.', path);
@@ -276,8 +276,8 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
   }
 
   /** What the loader would say about the staged folder: file and line. */
-  function problemsOf(folder: Folder): PipelineProblem[] {
-    const problems: PipelineProblem[] = [];
+  function problemsOf(folder: Folder): SuiteProblem[] {
+    const problems: SuiteProblem[] = [];
     const manifest = folder.files.get(MANIFEST);
     if (manifest && !printed.has(manifest.text)) problems.push(...yamlProblems(manifest.text));
     const agentFiles = new Set(agentsOf(folder).map((a) => a.name));
@@ -304,14 +304,14 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
     return problems;
   }
 
-  async function edit({ pipelineId, ops, confirmSafety, summary }: { pipelineId: string; ops: EditOp[]; confirmSafety?: boolean; summary?: string }): Promise<EditResult> {
+  async function edit({ suiteId, ops, confirmSafety, summary }: { suiteId: string; ops: EditOp[]; confirmSafety?: boolean; summary?: string }): Promise<EditResult> {
     await sleep(worst ? 700 : 300);
-    const folder = await folderOf(pipelineId);
+    const folder = await folderOf(suiteId);
     if (ops.every((op) => op.op === 'rules.set')) {
       const rules = (ops.at(-1) as Extract<EditOp, { op: 'rules.set' }>).rules;
       const problem = rules.map((rule, i) => ({ rule, i })).find(({ rule }) => /[\r\n]/.test(rule) || rule.length > 300);
       if (problem) return { status: 'refused', problems: [{ file: 'rules.md', line: problem.i + 3, message: `Rule ${problem.i + 1} must be one line of at most 300 characters.` }] };
-      const change = (await context.request('demo.rules.set', { pipelineId, rules, summary })) as PipelineChange | null;
+      const change = (await context.request('demo.rules.set', { suiteId, rules, summary })) as SuiteChange | null;
       if (!change) return { status: 'refused', problems: [{ file: 'rules.md', line: null, message: 'This edit changes nothing.' }] };
       return { status: 'applied', change };
     }
@@ -320,7 +320,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
     for (const [i, op] of ops.entries()) {
       try {
         const before = JSON.stringify(staged.workflows) + staged.name + staged.description;
-        lines.push(await applyOp(pipelineId, staged, op));
+        lines.push(await applyOp(suiteId, staged, op));
         if (op.op !== 'file.write' && JSON.stringify(staged.workflows) + staged.name + staged.description !== before) reprint(staged);
       } catch (error) {
         if (!(error instanceof Refusal)) throw error;
@@ -333,10 +333,10 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
     if (touched.length === 0) return { status: 'refused', problems: [{ file: MANIFEST, line: null, message: 'This edit changes nothing.' }] };
 
     const safety = safetyChanges(folder, staged);
-    const schedules = await pausedSchedules(pipelineId, folder, staged);
+    const schedules = await pausedSchedules(suiteId, folder, staged);
     if ((safety.length > 0 || schedules.length > 0) && !confirmSafety) return { status: 'needsConfirm', safety, schedules };
 
-    const record: PipelineChange = {
+    const record: SuiteChange = {
       id: nextId(),
       kind: 'edit',
       by: 'you',
@@ -350,17 +350,17 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
       undone: false,
       canUndo: true,
     };
-    changes.unshift({ pipelineId, record, files: touched.map((path) => ({ path, before: folder.files.get(path) ?? null, after: staged.files.get(path) ?? null })) });
+    changes.unshift({ suiteId, record, files: touched.map((path) => ({ path, before: folder.files.get(path) ?? null, after: staged.files.get(path) ?? null })) });
     const renamed = staged.name !== folder.name || staged.description !== folder.description;
     Object.assign(folder, staged);
-    emit({ name: 'history.changed', payload: { pipelineId } });
-    if (renamed) void context.request('pipelines.list', {}).then((list) => emit({ name: 'pipelines.changed', payload: list as PipelineSummary[] }));
+    emit({ name: 'history.changed', payload: { suiteId } });
+    if (renamed) void context.request('suites.list', {}).then((list) => emit({ name: 'suites.changed', payload: list as SuiteSummary[] }));
     return { status: 'applied', change: structuredClone(record) };
   }
 
   /** Pre-approved schedules (Skip approval on, not paused) whose workflow this edit changes. */
-  async function pausedSchedules(pipelineId: string, before: Folder, after: Folder): Promise<string[]> {
-    const list = ((await context.request('schedules.list', { pipelineId }).catch(() => [])) as Schedule[]).filter((s) => s.preApproved && !s.preApprovalPaused);
+  async function pausedSchedules(suiteId: string, before: Folder, after: Folder): Promise<string[]> {
+    const list = ((await context.request('schedules.list', { suiteId }).catch(() => [])) as Schedule[]).filter((s) => s.preApproved && !s.preApprovalPaused);
     if (list.length === 0) return [];
     const changedAgents = new Set(
       [...new Set([...before.files.keys(), ...after.files.keys()])]
@@ -379,14 +379,14 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
     return list.filter((s) => changed(s.target.workflow)).map((s) => s.title);
   }
 
-  async function undo(pipelineId: string, changeId: string): Promise<PipelineChange> {
+  async function undo(suiteId: string, changeId: string): Promise<SuiteChange> {
     await sleep(worst ? 800 : 400);
-    const change = changes.find((c) => c.record.id === changeId && c.pipelineId === pipelineId)!;
+    const change = changes.find((c) => c.record.id === changeId && c.suiteId === suiteId)!;
     if (change.record.undone) throw new Error('That change was already undone.');
-    const folder = await folderOf(pipelineId);
+    const folder = await folderOf(suiteId);
     for (const file of change.files) {
       if (folder.files.get(file.path)?.text === file.after?.text) continue;
-      const later = changes.find((c) => c.pipelineId === pipelineId && c.record.at > change.record.at && !c.record.undone && c.files.some((f) => f.path === file.path));
+      const later = changes.find((c) => c.suiteId === suiteId && c.record.at > change.record.at && !c.record.undone && c.files.some((f) => f.path === file.path));
       throw new Error(
         `${file.path} changed after this edit${later ? ` (${later.record.summary.slice(0, 80)})` : ''}, so undoing it would clash. Undo the later change first, or edit the file by hand.`,
       );
@@ -397,8 +397,8 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
     }
     if (change.files.some((f) => f.path === MANIFEST)) readManifest(folder);
     change.record = { ...change.record, undone: true, canUndo: false };
-    emit({ name: 'history.changed', payload: { pipelineId } });
-    void context.request('pipelines.list', {}).then((list) => emit({ name: 'pipelines.changed', payload: list as PipelineSummary[] }));
+    emit({ name: 'history.changed', payload: { suiteId } });
+    void context.request('suites.list', {}).then((list) => emit({ name: 'suites.changed', payload: list as SuiteSummary[] }));
     return structuredClone(change.record);
   }
 
@@ -410,37 +410,37 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
     return null;
   };
 
-  const rulesText = async (pipelineId: string) => {
-    const info = (await context.request('rules.list', { pipelineId }).catch(() => null)) as RulesInfo | null;
+  const rulesText = async (suiteId: string) => {
+    const info = (await context.request('rules.list', { suiteId }).catch(() => null)) as RulesInfo | null;
     return info ? printRules(info.rules, info.notes) : null;
   };
 
   return {
-    'pipelines.get': async (params: { pipelineId: string }) => {
-      const detail = await base<PipelineDetail>('pipelines.get', params);
-      return withFolder(detail, await folderOf(params.pipelineId));
+    'suites.get': async (params: { suiteId: string }) => {
+      const detail = await base<SuiteDetail>('suites.get', params);
+      return withFolder(detail, await folderOf(params.suiteId));
     },
-    'pipelines.list': async (params: unknown) => {
-      const list = await base<PipelineSummary[]>('pipelines.list', params);
+    'suites.list': async (params: unknown) => {
+      const list = await base<SuiteSummary[]>('suites.list', params);
       return list.map((summary) => {
         const folder = folders.get(summary.id);
         return folder ? withFolder(summary, folder) : summary;
       });
     },
-    'pipelines.edit': edit,
-    'pipelines.files': async ({ pipelineId }: { pipelineId: string }) => {
+    'suites.edit': edit,
+    'suites.files': async ({ suiteId }: { suiteId: string }) => {
       await sleep(worst ? 500 : 200);
-      const folder = await folderOf(pipelineId);
+      const folder = await folderOf(suiteId);
       const list: EditableFile[] = [...folder.files].map(([path, file]) => ({ path, size: file.size ?? new Blob([file.text]).size, modifiedAt: file.modifiedAt, readOnly: readOnlyOf(folder, path, file) }));
-      const rules = await rulesText(pipelineId);
+      const rules = await rulesText(suiteId);
       if (rules !== null && rules.trim()) list.push({ path: 'rules.md', size: new Blob([rules]).size, modifiedAt: now - 2 * day, readOnly: 'Edit the rules in Rules: they’re saved as a list.' });
       return list.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     },
-    'pipelines.readFile': async ({ pipelineId, path }: { pipelineId: string; path: string }) => {
+    'suites.readFile': async ({ suiteId, path }: { suiteId: string; path: string }) => {
       await sleep(worst ? 450 : 150);
-      const folder = await folderOf(pipelineId);
+      const folder = await folderOf(suiteId);
       if (path === 'rules.md') {
-        const text = (await rulesText(pipelineId)) ?? '';
+        const text = (await rulesText(suiteId)) ?? '';
         return { path, text, size: new Blob([text]).size, readOnly: 'Edit the rules in Rules: they’re saved as a list.' };
       }
       const file = folder.files.get(path);
@@ -449,35 +449,35 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
       const unreadable = file.binary || (file.size ?? 0) > LIMIT;
       return { path, text: unreadable ? '' : file.text, size: file.size ?? new Blob([file.text]).size, readOnly };
     },
-    'pipelines.agent': async ({ pipelineId, name }: { pipelineId: string; name: string }): Promise<AgentDetail> => {
+    'suites.agent': async ({ suiteId, name }: { suiteId: string; name: string }): Promise<AgentDetail> => {
       await sleep(worst ? 400 : 120);
-      const folder = await folderOf(pipelineId);
+      const folder = await folderOf(suiteId);
       const file = `agents/${name}.md`;
       const found = folder.files.get(file);
       if (!found) throw new Error(`There is no ${file}.`);
       const parsed = parseAgent(found.text);
       return { name, file, description: parsed.description, tier: parsed.tier, instructions: parsed.body, usedBy: usesOf(folder, name).map((w) => w.id) };
     },
-    'pipelines.changes': async (params: { pipelineId: string }) => {
-      await folderOf(params.pipelineId);
-      const earlier = ((await base<PipelineChange[]>('pipelines.changes', params).catch(() => [])) ?? []) as PipelineChange[];
-      const mine = changes.filter((c) => c.pipelineId === params.pipelineId).map((c) => structuredClone(c.record));
+    'suites.changes': async (params: { suiteId: string }) => {
+      await folderOf(params.suiteId);
+      const earlier = ((await base<SuiteChange[]>('suites.changes', params).catch(() => [])) ?? []) as SuiteChange[];
+      const mine = changes.filter((c) => c.suiteId === params.suiteId).map((c) => structuredClone(c.record));
       return [...mine, ...earlier].sort((a, b) => b.at - a.at);
     },
-    'pipelines.undoChange': async (params: { pipelineId: string; changeId?: string }) => {
-      if (params.changeId && changes.some((c) => c.record.id === params.changeId)) return undo(params.pipelineId, params.changeId);
-      const listed = ((await base<PipelineChange[]>('pipelines.changes', { pipelineId: params.pipelineId }).catch(() => [])) ?? []) as PipelineChange[];
+    'suites.undoChange': async (params: { suiteId: string; changeId?: string }) => {
+      if (params.changeId && changes.some((c) => c.record.id === params.changeId)) return undo(params.suiteId, params.changeId);
+      const listed = ((await base<SuiteChange[]>('suites.changes', { suiteId: params.suiteId }).catch(() => [])) ?? []) as SuiteChange[];
       const target = listed.find((c) => c.id === params.changeId);
       // The M5 demo undoes only its latest change; an older one clashes with what came after it.
       if (target && target.kind !== 'rule' && target.kind !== 'consolidate' && target.kind !== 'rules' && target.kind !== 'chat' && !target.canUndo) {
         await sleep(400);
         throw new Error('A later change touched the same files, so undoing this one would clash. Undo the later change first.');
       }
-      return base('pipelines.undoChange', params);
+      return base('suites.undoChange', params);
     },
-    'pipelines.changeDiff': async ({ pipelineId, changeId }: { pipelineId: string; changeId: string }): Promise<FileDiff[]> => {
+    'suites.changeDiff': async ({ suiteId, changeId }: { suiteId: string; changeId: string }): Promise<FileDiff[]> => {
       const change = changes.find((c) => c.record.id === changeId);
-      if (!change) return previous['pipelines.changeDiff'] ? base<FileDiff[]>('pipelines.changeDiff', { pipelineId, changeId }) : [];
+      if (!change) return previous['suites.changeDiff'] ? base<FileDiff[]>('suites.changeDiff', { suiteId, changeId }) : [];
       await sleep(worst ? 900 : 300);
       return change.files.map(({ path, before, after }) => {
         const binary = Boolean(before?.binary || after?.binary);
@@ -535,7 +535,7 @@ function setWorkflow(folder: Folder, id: string, input: WorkflowInput): string {
     if (input.kind === 'free' || input.instructions !== undefined || input.agents != null || input.maxTurns != null || input.tier != null) {
       throw new Refusal('The default workflow is the top-level steps; its instructions are AGENTS.md. Only its title, description and inputs change here.');
     }
-    if (input.title === null || input.title === '') throw new Refusal('The pipeline needs a name.');
+    if (input.title === null || input.title === '') throw new Refusal('The suite needs a name.');
     let workflow = folder.workflows.find((w) => w.id === 'default');
     if (!workflow) {
       workflow = blankWorkflow('default', folder.name, 'steps');
@@ -636,7 +636,7 @@ function describeGate(gate: GateSpec): string {
 
 // ---- Text formats ----
 
-/** `pipeline.yaml` from the workflows, with the line each workflow (`id`) and step (`id/index`) starts on. */
+/** `suite.yaml` from the workflows, with the line each workflow (`id`) and step (`id/index`) starts on. */
 function printManifest(folder: Folder): { text: string; lines: Map<string, number> } {
   const out: string[] = [];
   const lines = new Map<string, number>();
@@ -719,9 +719,9 @@ function scalar(value: string): string {
   return /^[A-Za-z0-9][\w ./()'’-]*$/.test(value) && !/[:#]\s|\s$/.test(value) ? value : JSON.stringify(value);
 }
 
-/** The loader's problems for a hand-written `pipeline.yaml`, as far as the demo checks: tabs, unclosed maps, unknown keys. */
-function yamlProblems(text: string): PipelineProblem[] {
-  const problems: PipelineProblem[] = [];
+/** The loader's problems for a hand-written `suite.yaml`, as far as the demo checks: tabs, unclosed maps, unknown keys. */
+function yamlProblems(text: string): SuiteProblem[] {
+  const problems: SuiteProblem[] = [];
   text.split(/\r?\n/).forEach((line, i) => {
     if (problems.length >= 3) return;
     const at = i + 1;
@@ -796,7 +796,7 @@ const instructionsFor: Record<string, string> = {
   outreach: 'Write a pitch for the backlink in your input: under 120 words, naming the post in the first line and saying why it helps their readers.\n\nNever pitch a site twice in a month: check data/backlinks first.\n',
 };
 
-function seedFolder(detail: PipelineDetail, worst: boolean, now: number): Folder {
+function seedFolder(detail: SuiteDetail, worst: boolean, now: number): Folder {
   const at = now - 9 * day;
   const files = new Map<string, FileRec>();
   const put = (path: string, text: string, extra: Partial<FileRec> = {}) => files.set(path, { text, modifiedAt: at, ...extra });
@@ -858,7 +858,7 @@ function seedFolder(detail: PipelineDetail, worst: boolean, now: number): Folder
   if (!empty) {
     put(
       'AGENTS.md',
-      `# ${detail.name}\n\n${detail.description ?? 'What this pipeline does, for every agent that works in it.'}\n\n## House style\n\n- Plain sentences, no jargon.\n- British spelling.\n- Every claim with a number has its source.\n\n## Folders\n\n- \`posts/\`: drafts and published posts.\n- \`topics/\`: topic research.\n- \`data/\`: records, written by the app.\n`,
+      `# ${detail.name}\n\n${detail.description ?? 'What this suite does, for every agent that works in it.'}\n\n## House style\n\n- Plain sentences, no jargon.\n- British spelling.\n- Every claim with a number has its source.\n\n## Folders\n\n- \`posts/\`: drafts and published posts.\n- \`topics/\`: topic research.\n- \`data/\`: records, written by the app.\n`,
     );
     put('CLAUDE.md', '<!-- Generated by Dashagent from AGENTS.md. Edits here are overwritten. -->\n\n@AGENTS.md\n');
     put('.claude/settings.json', '{\n  "permissions": { "defaultMode": "acceptEdits" }\n}\n');
@@ -901,8 +901,8 @@ function seedFolder(detail: PipelineDetail, worst: boolean, now: number): Folder
   };
 }
 
-function seedChanges(pipelineId: string, folder: Folder, worst: boolean, now: number): Change[] {
-  const record = (id: string, at: number, extra: Partial<PipelineChange>): PipelineChange => ({
+function seedChanges(suiteId: string, folder: Folder, worst: boolean, now: number): Change[] {
+  const record = (id: string, at: number, extra: Partial<SuiteChange>): SuiteChange => ({
     id,
     kind: 'edit',
     by: 'you',
@@ -918,12 +918,12 @@ function seedChanges(pipelineId: string, folder: Folder, worst: boolean, now: nu
     ...extra,
   });
   const file = (text: string, at: number): FileRec => ({ text, modifiedAt: at });
-  const make = (rec: PipelineChange, list: Change['files']): Change => ({
-    pipelineId,
+  const make = (rec: SuiteChange, list: Change['files']): Change => ({
+    suiteId,
     record: { ...rec, files: list.map((f) => ({ path: f.path, change: f.before === null ? 'added' : f.after === null ? 'deleted' : 'modified' })) },
     files: list,
   });
-  if (pipelineId === 'seostdo1') {
+  if (suiteId === 'seostdo1') {
     const outreach = folder.files.get('agents/outreach.md')!;
     const editor = folder.files.get('agents/editor.md')!;
     const yaml = folder.files.get(MANIFEST)!;
@@ -945,7 +945,7 @@ function seedChanges(pipelineId: string, folder: Folder, worst: boolean, now: nu
       ]),
     ];
   }
-  if (worst && pipelineId === 'wrst0006') {
+  if (worst && suiteId === 'wrst0006') {
     const path = 'scripts/rank-tracker-for-all-markets-and-devices.mjs';
     const after = folder.files.get(path)!;
     const before = file(Array.from({ length: 400 }, (_, i) => `const line${i} = computeTheOldWay(${i}, 'market-${i % 41}');`).join('\n') + '\n', now - 30 * day);

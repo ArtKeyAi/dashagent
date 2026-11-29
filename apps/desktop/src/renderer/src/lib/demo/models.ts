@@ -8,7 +8,7 @@ import type {
   ModelTarget,
   ModelsState,
   PaidFallback,
-  PipelineDetail,
+  SuiteDetail,
   Role,
   RouteInfo,
   RouteMove,
@@ -24,7 +24,7 @@ import type { DemoContext, Handler } from './backend';
  * fallback, the 80% nudge and moves, pins per step, and model names on runs and jobs.
  *
  * The other demo areas don't know about models. This module wraps their results (runs, jobs, imports, activity,
- * changes, pipeline details, agents) and adds `route` and `modelLabel`. Their own events are sent once more with the
+ * changes, suite details, agents) and adds `route` and `modelLabel`. Their own events are sent once more with the
  * same additions (through `tap`), in the same tick, so a page never keeps an undecorated snapshot. The demo router
  * below stands in for the orchestrator's: the UI never works any of this out itself.
  */
@@ -33,7 +33,7 @@ const minute = 60_000;
 const hour = 60 * minute;
 const day = 24 * hour;
 
-type PipelinePicks = Partial<Record<Role | 'all', ModelPick>>;
+type SuitePicks = Partial<Record<Role | 'all', ModelPick>>;
 
 const STRENGTH: Record<Role, number> = { code: 2, writing: 3, extraction: 1, summary: 1, general: 2 };
 const ROLE_WORDS: Record<Role, string> = {
@@ -136,14 +136,14 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
     : empty
       ? {}
       : { summary: { agentId: 'opencode', model: 'opencode-go/hy4-flash-free' } };
-  const pipelinePicks = new Map<string, PipelinePicks>(
+  const suitePicks = new Map<string, SuitePicks>(
     worst
       ? [['wrst0006', { all: { agentId: 'claude', model: LONG_MODEL_ID }, writing: { agentId: 'codex', model: 'gpt-6-astra@high' } }]]
       : empty
         ? []
         : [['seostdo1', { writing: { agentId: 'claude', model: 'opus' } }]],
   );
-  /** Per pipeline: `step:<workflow>:<step>` or `agent:<name>` to a pick. */
+  /** Per suite: `step:<workflow>:<step>` or `agent:<name>` to a pick. */
   const pins = new Map<string, Map<string, ModelPick>>(
     worst
       ? [['wrst0006', new Map([['agent:writer', { agentId: 'claude', model: LONG_MODEL_ID }]])]]
@@ -260,24 +260,24 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
   const defaultWhy = (role: Role) =>
     role === 'writing' ? 'the most capable model on your default agent' : STRENGTH[role] === 1 ? 'the quickest model on your default agent' : 'your default agent';
 
-  /** The full precedence: the step's pin, the pipeline's role or all-work pick, your role pick, then the agent's best fit. */
-  const routeFor = (role: Role, pipeline: Pick<PipelineDetail, 'id' | 'settings'> | null, pinKey: string | null, agentId?: AgentId | null, at?: number): RouteInfo | null => {
-    const pin = pipeline && pinKey ? pins.get(pipeline.id)?.get(pinKey) : undefined;
+  /** The full precedence: the step's pin, the suite's role or all-work pick, your role pick, then the agent's best fit. */
+  const routeFor = (role: Role, suite: Pick<SuiteDetail, 'id' | 'settings'> | null, pinKey: string | null, agentId?: AgentId | null, at?: number): RouteInfo | null => {
+    const pin = suite && pinKey ? pins.get(suite.id)?.get(pinKey) : undefined;
     if (pin) return pinned(pin, role, pinKey!.startsWith('agent:') ? 'your pick for this subagent' : 'your pick for this step');
-    const ofPipeline = pipeline ? pipelinePicks.get(pipeline.id) : undefined;
-    if (ofPipeline?.[role]) return pinned(ofPipeline[role]!, role, `this pipeline’s pick for ${ROLE_WORDS[role]}`);
-    if (ofPipeline?.all) return pinned(ofPipeline.all, role, 'this pipeline’s pick for all work');
+    const ofSuite = suite ? suitePicks.get(suite.id) : undefined;
+    if (ofSuite?.[role]) return pinned(ofSuite[role]!, role, `this suite’s pick for ${ROLE_WORDS[role]}`);
+    if (ofSuite?.all) return pinned(ofSuite.all, role, 'this suite’s pick for all work');
     if (picks[role]) return pinned(picks[role]!, role, `your pick for ${ROLE_WORDS[role]}`);
-    const agent = agentId ?? pipeline?.settings.agentId ?? null;
+    const agent = agentId ?? suite?.settings.agentId ?? null;
     const own = agent && agent !== defaultAgent()?.id;
-    return autoRoute(role, agent, own ? 'this pipeline’s agent' : defaultWhy(role), at);
+    return autoRoute(role, agent, own ? 'this suite’s agent' : defaultWhy(role), at);
   };
 
-  // ---- Pipelines, read once and kept for the synchronous decorations ----
+  // ---- Suites, read once and kept for the synchronous decorations ----
 
-  const details = new Map<string, PipelineDetail>();
-  const stepInfo = (pipelineId: string, workflow: string | null, stepId: string): StepInfo | null => {
-    const detail = details.get(pipelineId);
+  const details = new Map<string, SuiteDetail>();
+  const stepInfo = (suiteId: string, workflow: string | null, stepId: string): StepInfo | null => {
+    const detail = details.get(suiteId);
     if (!detail) return null;
     const flows = detail.workflows ?? [];
     const own = flows.find((w) => w.id === (workflow ?? 'default'))?.steps.find((s) => s.id === stepId);
@@ -285,11 +285,11 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
   };
   const roleOfStep = (step: Pick<StepInfo, 'id' | 'agent' | 'title' | 'role'>): Role => step.role ?? inferRole(step.id, step.agent, step.title);
 
-  const decorateDetail = (detail: PipelineDetail): PipelineDetail => {
+  const decorateDetail = (detail: SuiteDetail): SuiteDetail => {
     const withRole = (step: StepInfo): StepInfo => ({ ...step, role: roleOfStep(step) });
-    const next: PipelineDetail = {
+    const next: SuiteDetail = {
       ...detail,
-      settings: { ...detail.settings, models: { ...(pipelinePicks.get(detail.id) ?? {}) } },
+      settings: { ...detail.settings, models: { ...(suitePicks.get(detail.id) ?? {}) } },
       steps: detail.steps.map(withRole),
       ...(detail.workflows ? { workflows: detail.workflows.map((w) => ({ ...w, steps: w.steps.map(withRole) })) } : {}),
     };
@@ -303,21 +303,21 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
   const has = (o: Plain, ...keys: string[]) => keys.every((key) => key in o);
 
   const decorateRun = (run: Plain): Plain => {
-    const pipelineId = run.pipelineId as string;
-    const detail = details.get(pipelineId) ?? null;
+    const suiteId = run.suiteId as string;
+    const detail = details.get(suiteId) ?? null;
     const workflow = (run.workflow as string | null | undefined) ?? null;
     const script = run.kind === 'script';
     const subagents = run.kind === 'task' || Boolean(run.turns);
     const steps = (run.steps as Plain[]).map((step) => {
       if (step.route !== undefined) return step;
-      const info = stepInfo(pipelineId, workflow, step.id as string);
+      const info = stepInfo(suiteId, workflow, step.id as string);
       if (script || info?.script) return { ...step, route: null };
       const role = info ? roleOfStep(info) : inferRole(step.id as string, step.agent as string, step.title as string);
       const pinKey = subagents ? `agent:${step.agent as string}` : `step:${workflow ?? 'default'}:${step.id as string}`;
       const active = run.status === 'running' || run.status === 'waiting';
       let route = routeFor(role, detail, pinKey, run.agentId as AgentId, active ? undefined : (run.startedAt as number));
       // The demo's moved step: support run 6 drafted its replies while Claude Code's 5-hour window was full.
-      const movedHere = (pipelineId === 'support1' && run.number === 6 && step.id === 'draft') || (worst && step.status === 'done' && Number(run.number) % 3 === 0);
+      const movedHere = (suiteId === 'support1' && run.number === 6 && step.id === 'draft') || (worst && step.status === 'done' && Number(run.number) % 3 === 0);
       if (route && movedHere && !route.pinned) {
         const model = modelFor('codex', role) ?? modelFor('claude', role);
         route = {
@@ -348,7 +348,7 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
     const o = value as Plain;
     if (has(o, 'installed', 'models', 'auth')) return enrich(o as unknown as AgentInfo);
     if (has(o, 'steps', 'number', 'gates', 'mode')) return decorateRun(o);
-    if (has(o, 'settings', 'folder', 'hasManifest')) return decorateDetail(o as unknown as PipelineDetail);
+    if (has(o, 'settings', 'folder', 'hasManifest')) return decorateDetail(o as unknown as SuiteDetail);
     if (has(o, 'progress', 'request', 'tier', 'kind', 'startedAt') && o.route === undefined) {
       return { ...o, route: jobRoute(o.id as string, o.agentId as AgentId, 'code') };
     }
@@ -357,7 +357,7 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
     }
     if (has(o, 'queuedAt', 'kind') && o.route === undefined) {
       const role = roleOfJob(o.kind as string);
-      return { ...o, route: routeFor(role, details.get(o.pipelineId as string) ?? null, null) };
+      return { ...o, route: routeFor(role, details.get(o.suiteId as string) ?? null, null) };
     }
     if (has(o, 'since', 'label', 'agentId', 'kind') && o.modelLabel === undefined) {
       const kind = o.kind as string;
@@ -380,13 +380,13 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
 
   // The other areas' events, sent once more with the model fields. Listeners see both in one tick; the last wins.
   const sent = new WeakSet<object>();
-  const follow = new Set<AppEvent['name']>(['runs.event', 'activity.changed', 'imports.changed', 'dashboards.changed', 'pipelines.changed']);
+  const follow = new Set<AppEvent['name']>(['runs.event', 'activity.changed', 'imports.changed', 'dashboards.changed', 'suites.changed']);
   context.tap((event) => {
     if (!follow.has(event.name) || sent.has(event.payload as object)) return;
     if (event.name === 'runs.event' && event.payload.event.type !== 'run') return;
-    if (event.name === 'pipelines.changed') {
+    if (event.name === 'suites.changed') {
       // A setting changed somewhere: read the details again, so later decorations see it.
-      for (const summary of event.payload) if (details.has(summary.id)) void base('pipelines.get', { pipelineId: summary.id }).then((d) => decorate(d));
+      for (const summary of event.payload) if (details.has(summary.id)) void base('suites.get', { suiteId: summary.id }).then((d) => decorate(d));
       return;
     }
     const payload = decorate(event.payload) as object;
@@ -395,11 +395,11 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
     context.emit({ ...event, payload } as AppEvent);
   });
 
-  // Read every pipeline once, so runs that arrive by event can be decorated at once.
+  // Read every suite once, so runs that arrive by event can be decorated at once.
   void (async () => {
     await loadAgents().catch(() => {});
-    const list = (await base('pipelines.list', {}).catch(() => [])) as Array<{ id: string }>;
-    for (const summary of list) await base('pipelines.get', { pipelineId: summary.id }).then((d) => decorate(d), () => {});
+    const list = (await base('suites.list', {}).catch(() => [])) as Array<{ id: string }>;
+    for (const summary of list) await base('suites.get', { suiteId: summary.id }).then((d) => decorate(d), () => {});
   })();
 
   // ---- Models API ----
@@ -413,10 +413,10 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
     return structuredClone({ roles, paidFallback: paid, nudges, moves, limited });
   };
 
-  const preview = async (pipelineId: string, workflow?: string): Promise<ModelPreviewItem[]> => {
-    const detail = decorate(await base('pipelines.get', { pipelineId })) as PipelineDetail;
+  const preview = async (suiteId: string, workflow?: string): Promise<ModelPreviewItem[]> => {
+    const detail = decorate(await base('suites.get', { suiteId })) as SuiteDetail;
     const flows = (detail.workflows ?? [{ id: 'default', kind: 'steps', steps: detail.steps }]).filter((w) => !workflow || w.id === workflow);
-    const pinOf = (key: string) => pins.get(pipelineId)?.get(key) ?? null;
+    const pinOf = (key: string) => pins.get(suiteId)?.get(key) ?? null;
     const items: ModelPreviewItem[] = [];
     for (const flow of flows) {
       for (const step of flow.steps) {
@@ -461,19 +461,19 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
 
   return {
     ...wrapped,
-    'pipelines.create': withModel('pipelines.create'),
+    'suites.create': withModel('suites.create'),
     'dashboards.change': withModel('dashboards.change'),
     'imports.start': withModel('imports.start'),
     'imports.update': withModel('imports.update'),
 
-    'pipelines.update': (async ({ pipelineId, models, ...change }: { pipelineId: string; models?: PipelinePicks }) => {
+    'suites.update': (async ({ suiteId, models, ...change }: { suiteId: string; models?: SuitePicks }) => {
       if (models !== undefined) {
         await sleep(200);
-        pipelinePicks.set(pipelineId, { ...models });
+        suitePicks.set(suiteId, { ...models });
         changed();
       }
       const others = Object.keys(change).length > 0;
-      const detail = others ? await base('pipelines.update', { pipelineId, ...change }) : await base('pipelines.get', { pipelineId });
+      const detail = others ? await base('suites.update', { suiteId, ...change }) : await base('suites.get', { suiteId });
       return decorate(detail);
     }) as Handler,
 
@@ -510,20 +510,20 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
       changed();
       return state();
     }) as Handler,
-    'models.preview': (async ({ pipelineId, workflow }: { pipelineId: string; workflow?: string }) => {
+    'models.preview': (async ({ suiteId, workflow }: { suiteId: string; workflow?: string }) => {
       await loadAgents();
       await sleep(worst ? 500 : 150);
-      return preview(pipelineId, workflow);
+      return preview(suiteId, workflow);
     }) as Handler,
-    'pipelines.setModelPin': (async ({ pipelineId, target, pick }: { pipelineId: string; target: ModelTarget; pick: ModelPick | null }) => {
+    'suites.setModelPin': (async ({ suiteId, target, pick }: { suiteId: string; target: ModelTarget; pick: ModelPick | null }) => {
       await sleep(250);
       const key = target.kind === 'step' ? `step:${target.workflow}:${target.step}` : `agent:${target.agent}`;
-      const map = pins.get(pipelineId) ?? new Map<string, ModelPick>();
+      const map = pins.get(suiteId) ?? new Map<string, ModelPick>();
       if (pick) map.set(key, pick);
       else map.delete(key);
-      pins.set(pipelineId, map);
+      pins.set(suiteId, map);
       changed();
-      return preview(pipelineId);
+      return preview(suiteId);
     }) as Handler,
   };
 }

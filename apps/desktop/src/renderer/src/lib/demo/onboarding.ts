@@ -11,7 +11,7 @@ import {
   type McpTransport,
   type MethodName,
   type Params,
-  type PipelineSetup,
+  type SuiteSetup,
   type RequirementFix,
   type RequirementItem,
   type Result,
@@ -23,9 +23,9 @@ import { toolsFixture } from './fixtures';
  * Development only: Connect (import gaps task 5, Connect round 2 task 4) in memory. Wraps the handlers registered
  * before it, so it registers last: `Object.assign(handlers, onboardingDemo(context, { ...handlers }))` in `backend.ts`.
  *
- * - Accepting an import whose review lists MCP needs (the blog review in `lib/demo/imports.ts`) gives that pipeline a
+ * - Accepting an import whose review lists MCP needs (the blog review in `lib/demo/imports.ts`) gives that suite a
  *   plan: its needs, files switched off at accept, its helpers' dependencies, and the tools it declares.
- * - `pipelines.requirements` reads the plan, the pipeline's setup and keys (the imports demo), the shared servers and the
+ * - `suites.requirements` reads the plan, the suite's setup and keys (the imports demo), the shared servers and the
  *   keychain, and lists each item with its fixes in the order Connect offers them.
  * - Demo (round 2): DataForSEO comes from the source project (`studio`), Exa from Claude Code's `~/.claude.json`,
  *   TinyFish is found by the agent search and signs in (done 2.5 s after Sign in), bhived is found with a key slot and
@@ -34,15 +34,15 @@ import { toolsFixture } from './fixtures';
  *   (The review in `imports.ts` still says DataForSEO and TinyFish are in Dashagent: that's round 1's story.)
  * - Worst case: 20 servers in four agents' config, searches that fail or propose a 200-character command, every fix
  *   failing with a long error, and sign-ins that never come back.
- * - A run (`runs.start`, `runs.task`) of a planned pipeline with something required missing is refused with
+ * - A run (`runs.start`, `runs.task`) of a planned suite with something required missing is refused with
  *   `requirements_missing`, as the orchestrator does.
  */
 
 type Method =
-  | 'pipelines.requirements'
-  | 'pipelines.setup'
-  | 'pipelines.setSetup'
-  | 'pipelines.installDeps'
+  | 'suites.requirements'
+  | 'suites.setup'
+  | 'suites.setSetup'
+  | 'suites.installDeps'
   | 'imports.accept'
   | 'imports.includeFromSource'
   | 'env.importFromDashagent'
@@ -73,7 +73,7 @@ interface Need {
   title: string;
   why: string | null;
   required: boolean;
-  /** Met by the pipeline's own server (unless it was left out at accept). */
+  /** Met by the suite's own server (unless it was left out at accept). */
   bundled: boolean;
   /** The project above the folder has an entry for it: what importing it adds, and the keys it reads from `.env`. */
   source: { transport: McpTransport; keys: string[] } | null;
@@ -87,7 +87,7 @@ interface Need {
 
 interface Plan {
   name: string;
-  /** The project the pipeline came from, as the source offer names it. */
+  /** The project the suite came from, as the source offer names it. */
   source: string;
   needs: Need[];
   links: Record<string, string | null>;
@@ -102,7 +102,7 @@ interface Plan {
 }
 
 const failure =
-  'Couldn’t finish: the orchestrator answered EACCES: permission denied, open \'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\pipelines\\wrst0009\\setup.json\'. Another program (often an antivirus scan or a synced folder) has the file open. Close it, then try again.';
+  'Couldn’t finish: the orchestrator answered EACCES: permission denied, open \'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\suites\\wrst0009\\setup.json\'. Another program (often an antivirus scan or a synced folder) has the file open. Close it, then try again.';
 
 const AGENT_LABEL: Record<ConfigAgent, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' };
 
@@ -127,9 +127,9 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
     return listed.map((server) => ({
       ...server,
       ...(server.auth === 'oauth' ? { signedIn: signedIn.has(server.id) } : {}),
-      usedBy: [...plans.entries()].flatMap(([pipelineId, plan]) => {
+      usedBy: [...plans.entries()].flatMap(([suiteId, plan]) => {
         const needs = Object.entries(plan.links).filter(([, id]) => id === server.id).map(([name]) => name);
-        return needs.length > 0 ? [{ pipelineId, name: plan.name, needs }] : [];
+        return needs.length > 0 ? [{ suiteId, name: plan.name, needs }] : [];
       }),
     }));
   }
@@ -150,11 +150,11 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
 
   const skipFix: RequirementFix = { action: 'skip', label: 'Run without it', target: null };
 
-  async function requirementsOf(pipelineId: string): Promise<RequirementItem[]> {
-    const plan = plans.get(pipelineId);
+  async function requirementsOf(suiteId: string): Promise<RequirementItem[]> {
+    const plan = plans.get(suiteId);
     const [setup, detail, stored, servers] = await Promise.all([
-      callBase('pipelines.setup', { pipelineId }),
-      callBase('pipelines.get', { pipelineId }),
+      callBase('suites.setup', { suiteId }),
+      callBase('suites.get', { suiteId }),
       keyNames(),
       serverList(),
     ]);
@@ -297,9 +297,9 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
     return items;
   }
 
-  async function setupOf(pipelineId: string): Promise<PipelineSetup> {
-    const setup = await callBase('pipelines.setup', { pipelineId });
-    const plan = plans.get(pipelineId);
+  async function setupOf(suiteId: string): Promise<SuiteSetup> {
+    const setup = await callBase('suites.setup', { suiteId });
+    const plan = plans.get(suiteId);
     if (!plan) return setup;
     return {
       ...setup,
@@ -371,27 +371,27 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
   }
 
   const handlers: Handlers = {
-    'pipelines.requirements': async ({ pipelineId }) => {
+    'suites.requirements': async ({ suiteId }) => {
       await sleep(worst ? 700 : 250);
-      return requirementsOf(pipelineId);
+      return requirementsOf(suiteId);
     },
-    'pipelines.setup': async ({ pipelineId }) => setupOf(pipelineId),
-    'pipelines.setSetup': async (params) => {
-      const plan = plans.get(params.pipelineId);
+    'suites.setup': async ({ suiteId }) => setupOf(suiteId),
+    'suites.setSetup': async (params) => {
+      const plan = plans.get(params.suiteId);
       if (plan?.failing) return fail();
       if (params.values !== undefined || params.keys !== undefined) {
-        await callBase('pipelines.setSetup', { pipelineId: params.pipelineId, values: params.values, keys: params.keys });
+        await callBase('suites.setSetup', { suiteId: params.suiteId, values: params.values, keys: params.keys });
       } else {
         await sleep(300);
       }
       if (plan && params.mcp) Object.assign(plan.links, params.mcp);
       if (plan && params.skip) plan.skip = [...params.skip];
       if (params.mcp) void changed();
-      return setupOf(params.pipelineId);
+      return setupOf(params.suiteId);
     },
-    'pipelines.installDeps': async ({ pipelineId, folder }) => {
+    'suites.installDeps': async ({ suiteId, folder }) => {
       await sleep(300);
-      const plan = plans.get(pipelineId);
+      const plan = plans.get(suiteId);
       if (plan?.failing) {
         return { started: false, command: 'npm install --ignore-scripts', error: "Couldn't open a terminal window: wt.exe was not found (The system cannot find the file specified, os error 2)." };
       }
@@ -408,15 +408,15 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
       if (info.review?.mcpNeeds) plans.set(detail.id, planOf(info.review, params.include, params.leaveOut ?? []));
       return detail;
     },
-    'imports.includeFromSource': async ({ pipelineId, paths }) => {
-      const plan = plans.get(pipelineId);
+    'imports.includeFromSource': async ({ suiteId, paths }) => {
+      const plan = plans.get(suiteId);
       if (plan?.failing) return fail();
       await sleep(600);
       for (const file of plan?.files ?? []) if (paths.includes(file.path)) file.present = true;
       return { included: paths, missing: [] };
     },
-    'env.importFromDashagent': async ({ pipelineId }) => {
-      const plan = plans.get(pipelineId);
+    'env.importFromDashagent': async ({ suiteId }) => {
+      const plan = plans.get(suiteId);
       if (plan?.failing) return fail();
       await sleep(700);
       const servers = await serverList();
@@ -424,15 +424,15 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
         const same = servers.find((server) => server.name === need.name);
         if (same && !need.bundled && !plan!.links[need.name]) plan!.links[need.name] = same.id;
       }
-      const setup = await callBase('pipelines.setup', { pipelineId });
+      const setup = await callBase('suites.setup', { suiteId });
       const stored = await keyNames();
       const keys = Object.fromEntries(setup.keys.filter((key) => !key.stored && stored.has(key.name)).map((key) => [key.name, key.name]));
-      if (Object.keys(keys).length > 0) await callBase('pipelines.setSetup', { pipelineId, keys });
+      if (Object.keys(keys).length > 0) await callBase('suites.setSetup', { suiteId, keys });
       void changed();
-      return setupOf(pipelineId);
+      return setupOf(suiteId);
     },
-    'env.importFromSource': async ({ pipelineId, items }) => {
-      const plan = plans.get(pipelineId);
+    'env.importFromSource': async ({ suiteId, items }) => {
+      const plan = plans.get(suiteId);
       if (plan?.failing) return fail();
       await sleep(900);
       const imported: string[] = [];
@@ -447,18 +447,18 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
           imported.push(name, ...need.source.keys);
         } else if (kind === 'key' && plan?.sourceKeys.has(name)) {
           await context.request('keys.set', { name, value: 'demo-value', label: `Imported from ${plan.source}` });
-          await callBase('pipelines.setSetup', { pipelineId, keys: { [name]: name } });
+          await callBase('suites.setSetup', { suiteId, keys: { [name]: name } });
           imported.push(name);
         } else {
           missing.push(name);
         }
       }
       void changed();
-      return { imported, missing, setup: await setupOf(pipelineId) };
+      return { imported, missing, setup: await setupOf(suiteId) };
     },
-    'env.agentServers': async ({ pipelineId, agent }) => {
+    'env.agentServers': async ({ suiteId, agent }) => {
       await sleep(worst ? 1200 : 600);
-      const plan = plans.get(pipelineId);
+      const plan = plans.get(suiteId);
       if (!plan) return [];
       // Names only, for the needs nothing meets yet.
       return plan.needs
@@ -466,8 +466,8 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
         .flatMap((need) => need.agents)
         .filter((match) => !agent || match.agent === agent);
     },
-    'env.importFromAgents': async ({ pipelineId, items }) => {
-      const plan = plans.get(pipelineId);
+    'env.importFromAgents': async ({ suiteId, items }) => {
+      const plan = plans.get(suiteId);
       if (plan?.failing) return fail();
       await sleep(900);
       const imported: string[] = [];
@@ -492,7 +492,7 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
         imported.push(item.name, ...match.slots);
       }
       void changed();
-      return { imported, missing, setup: await setupOf(pipelineId) };
+      return { imported, missing, setup: await setupOf(suiteId) };
     },
     'mcp.list': async () => {
       await sleep(300);
@@ -560,20 +560,20 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
       await sleep(worst ? 2500 : 600);
       return { signIn: !worst && /tinyfish|linear|githubcopilot|notion/.test(url) };
     },
-    'mcp.find': async ({ pipelineId, need: name }) => {
+    'mcp.find': async ({ suiteId, need: name }) => {
       await sleep(250);
-      const plan = plans.get(pipelineId);
+      const plan = plans.get(suiteId);
       const need = plan?.needs.find((each) => each.name === name);
-      if (!plan || !need) throw new Error(`This pipeline has no MCP need called ${name}.`);
+      if (!plan || !need) throw new Error(`This suite has no MCP need called ${name}.`);
       // One search per need: a new one replaces the last.
       for (const [id, entry] of finds) {
-        if (entry.find.pipelineId === pipelineId && entry.find.need === name && entry.find.status === 'searching') {
+        if (entry.find.suiteId === suiteId && entry.find.need === name && entry.find.status === 'searching') {
           entry.timers.forEach(clearTimeout);
           finds.delete(id);
         }
       }
       const id = `find_${++findCount}`;
-      const find: McpFind = { id, pipelineId, need: name, status: 'searching', progress: [], modelLabel: null, proposal: null, error: null, startedAt: Date.now() };
+      const find: McpFind = { id, suiteId, need: name, status: 'searching', progress: [], modelLabel: null, proposal: null, error: null, startedAt: Date.now() };
       const host = typeof need.found === 'string' ? `${name}.com` : (safeHost(need.found.source.url) ?? 'the vendor’s site');
       const steps: Array<[number, Partial<McpFind>]> = [
         [400, { modelLabel: worst ? 'GPT-5 mini (Codex, ChatGPT plan, low effort, a long label for the worst case)' : 'GPT-5 mini' }],
@@ -594,12 +594,12 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
     },
     'mcp.findAccept': async ({ findId }) => {
       const entry = findOf(findId);
-      const { proposal, pipelineId, need } = entry.find;
-      const plan = plans.get(pipelineId);
+      const { proposal, suiteId, need } = entry.find;
+      const plan = plans.get(suiteId);
       if (!proposal || entry.find.status !== 'proposed') throw new Error('There’s nothing to add: the search hasn’t proposed a server.');
       if (plan?.failing) return fail();
       await sleep(700);
-      if (!plan) throw new Error('That pipeline was removed.');
+      if (!plan) throw new Error('That suite was removed.');
       // A server that offers sign-in is added as `oauth`: its key headers stay out until the user picks a key instead.
       const transport: McpTransport = proposal.signIn && proposal.transport.type === 'http' ? { ...proposal.transport, headers: {} } : proposal.transport;
       const server = addServer(plan, need, {
@@ -612,7 +612,7 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
       });
       setFind(findId, { status: 'accepted' });
       void changed();
-      return { server: (await serverList()).find((each) => each.id === server.id) ?? server, setup: await setupOf(pipelineId) };
+      return { server: (await serverList()).find((each) => each.id === server.id) ?? server, setup: await setupOf(suiteId) };
     },
     'mcp.findDiscard': async ({ findId }) => {
       await sleep(200);
@@ -627,22 +627,22 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
       return launch;
     },
     'runs.start': async (params) => {
-      await refuseIfMissing(params.pipelineId);
+      await refuseIfMissing(params.suiteId);
       return callBase('runs.start', params);
     },
     'runs.task': async (params) => {
-      await refuseIfMissing(params.pipelineId);
+      await refuseIfMissing(params.suiteId);
       return callBase('runs.task', params);
     },
   };
 
-  async function refuseIfMissing(pipelineId: string) {
-    if (!plans.has(pipelineId)) return;
-    const missing = (await requirementsOf(pipelineId)).filter((item) => item.required && item.state === 'missing');
+  async function refuseIfMissing(suiteId: string) {
+    if (!plans.has(suiteId)) return;
+    const missing = (await requirementsOf(suiteId)).filter((item) => item.required && item.state === 'missing');
     if (missing.length === 0) return;
     throw new RpcError(
       'requirements_missing',
-      `${plans.get(pipelineId)!.name} can’t start until these are connected: ${missing.map((item) => item.title).join(', ')}.`,
+      `${plans.get(suiteId)!.name} can’t start until these are connected: ${missing.map((item) => item.title).join(', ')}.`,
     );
   }
 

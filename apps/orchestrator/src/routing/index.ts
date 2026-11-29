@@ -12,7 +12,7 @@ import {
   type RouteRequest,
   type UsageByAgent,
 } from '@dashagent/agents';
-import { loadPipeline, type Pipeline } from '@dashagent/pipeline';
+import { loadSuite, type Suite } from '@dashagent/suite';
 import {
   Role,
   type AgentId,
@@ -32,7 +32,7 @@ import type { Emit, HandlerGroup } from '../handlers';
 import { detectionOf, problemText } from '../runs/kit';
 import { DEFAULT_PAID, type RoutingSettings, type SettingsStore } from '../settings';
 import { movedReason } from './labels';
-import { pinOf, pipelineEntry, readPins, savePin } from './pins';
+import { pinOf, suiteEntry, readPins, savePin } from './pins';
 import { MOVABLE, RUN_KINDS, type Work } from './types';
 import { agentOf, declaredHint, roleOf, roleReason, stepOf, stepWork, subagentWork } from './work';
 
@@ -44,7 +44,7 @@ export { DEFAULT_ROLE, MOVABLE, type Work, type WorkKind } from './types';
  * limits, Moves, the user's picks, paid fallback and this month's spend) and asks the pure router (`route`).
  */
 
-export type ModelsMethods = 'models.get' | 'models.set' | 'models.setPaidFallback' | 'models.move' | 'models.preview' | 'pipelines.setModelPin';
+export type ModelsMethods = 'models.get' | 'models.set' | 'models.setPaidFallback' | 'models.move' | 'models.preview' | 'suites.setModelPin';
 
 export interface Routing {
   /** Where the work runs: the user's pin, else the preferred agent (the one asked for, else the default) unless it can't take it. */
@@ -111,34 +111,34 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
     return { agents, usage, limited, moves, paid };
   }
 
-  async function pipelineFor(work: Work): Promise<Pipeline | null> {
-    if (work.pipeline) return work.pipeline;
-    if (!work.target || !work.pipelineId) return null;
-    const entry = pipelineEntry(dataDir, work.pipelineId);
-    const loaded = entry ? await loadPipeline(entry.folder).catch(() => null) : null;
-    return loaded?.ok ? loaded.pipeline : null;
+  async function suiteFor(work: Work): Promise<Suite | null> {
+    if (work.suite) return work.suite;
+    if (!work.target || !work.suiteId) return null;
+    const entry = suiteEntry(dataDir, work.suiteId);
+    const loaded = entry ? await loadSuite(entry.folder).catch(() => null) : null;
+    return loaded?.ok ? loaded.suite : null;
   }
 
   /**
    * The user's pick that covers the work, most specific first: the model asked for with this job, the step's or the
-   * subagent's own (a subagent's applies wherever it runs), the pipeline's for the role or for all its work, then the
+   * subagent's own (a subagent's applies wherever it runs), the suite's for the role or for all its work, then the
    * global one for the role. `only` keeps the picks on one agent (work already fixed to it).
    */
-  function pinFor(work: Work, role: Role, pipeline: Pipeline | null, only?: AgentId): RouteRequest['pin'] {
+  function pinFor(work: Work, role: Role, suite: Suite | null, only?: AgentId): RouteRequest['pin'] {
     const found = ((): NonNullable<RouteRequest['pin']> | null => {
       if (work.model) {
         const agentId = only ?? work.wanted ?? registry.defaultAgent();
         return agentId ? { agentId, model: work.model, by: 'request' } : null;
       }
-      if (work.pipelineId) {
-        const pins = readPins(dataDir, work.pipelineId);
+      if (work.suiteId) {
+        const pins = readPins(dataDir, work.suiteId);
         const target = work.target;
-        const agent = target && pipeline ? agentOf(pipeline, target) : null;
+        const agent = target && suite ? agentOf(suite, target) : null;
         const targeted = target ? (pinOf(pins, target) ?? (agent ? pinOf(pins, { kind: 'agent', agent }) : null)) : null;
         if (targeted) return { ...targeted, by: 'step' };
-        const models = pipelineEntry(dataDir, work.pipelineId)?.settings.models;
+        const models = suiteEntry(dataDir, work.suiteId)?.settings.models;
         const chosen = models?.[role] ?? models?.all;
-        if (chosen) return { ...chosen, by: 'pipeline' };
+        if (chosen) return { ...chosen, by: 'suite' };
       }
       const global = own().picks?.[role];
       return global ? { ...global, by: 'global' } : null;
@@ -146,15 +146,15 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
     return found && (!only || found.agentId === only) ? found : null;
   }
 
-  function request(work: Work, pipeline: Pipeline | null, state: Live): RouteRequest {
-    const role = roleOf(work, pipeline);
-    const pin = pinFor(work, role, pipeline);
-    const hooks = RUN_KINDS.has(work.kind) && (pipeline?.declares.hooks.length ?? 0) > 0;
+  function request(work: Work, suite: Suite | null, state: Live): RouteRequest {
+    const role = roleOf(work, suite);
+    const pin = pinFor(work, role, suite);
+    const hooks = RUN_KINDS.has(work.kind) && (suite?.declares.hooks.length ?? 0) > 0;
     return {
       role,
       floor: work.tier ? FLOOR[work.tier] : 1,
       ...(work.kind === 'suggestion' ? { cap: 2 as const } : {}),
-      modelHint: work.modelHint ?? (pipeline && work.target ? declaredHint(pipeline, work.target) : null),
+      modelHint: work.modelHint ?? (suite && work.target ? declaredHint(suite, work.target) : null),
       pin,
       preferred: work.wanted ?? registry.defaultAgent(),
       preferredBy: work.wanted ? (work.wantedBy ?? 'request') : 'default',
@@ -197,7 +197,7 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
     }
     if (out.movedFrom) out = { ...out, reason: movedReason(nameOf(out.movedFrom), out.reason) };
     // Why this kind of work (M6b): a step's reason said only which agent, never why it counted as writing.
-    const why = out.pinned ? null : roleReason(work, work.pipeline ?? null);
+    const why = out.pinned ? null : roleReason(work, work.suite ?? null);
     if (why) out = { ...out, reason: `${out.reason}; ${why}` };
     return out;
   }
@@ -205,8 +205,8 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
   /** Today's answer on a fixed agent, for when the live state can't be read. */
   function fallback(agentId: AgentId, work: Work): RouteInfo {
     const model = work.model ?? tierModel(agentId, work.tier ?? 'standard');
-    const reason = !work.wanted ? 'your default agent' : work.wantedBy === 'pipeline' ? "this pipeline's agent" : 'the agent you chose';
-    const role = work.role ?? roleOf(work, work.pipeline ?? null);
+    const reason = !work.wanted ? 'your default agent' : work.wantedBy === 'suite' ? "this suite's agent" : 'the agent you chose';
+    const role = work.role ?? roleOf(work, work.suite ?? null);
     return { agentId, model, modelLabel: model ? labelOf(agentId, model) : `${nameOf(agentId)}'s default model`, role, reason, movedFrom: null, pinned: !!work.model };
   }
 
@@ -215,8 +215,8 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
       const state = live();
       const listed = state.agents.find((agent) => agent.id === agentId);
       const agent: RouteAgent = listed ? { ...listed, signedIn: true } : { id: agentId, name: nameOf(agentId), signedIn: true, models: [], tiers: null };
-      const base = request(work, work.pipeline ?? null, state);
-      const pin = pinFor(work, base.role, work.pipeline ?? null, agentId);
+      const base = request(work, work.suite ?? null, state);
+      const pin = pinFor(work, base.role, work.suite ?? null, agentId);
       const result = route({ ...base, pin, agents: [agent], preferred: agentId, movable: false });
       return 'error' in result ? fallback(agentId, work) : finish(result, work);
     } catch {
@@ -230,7 +230,7 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
     if (!preferred) throw new Error(`No agent is ready${work.kind === 'import' ? ' to import' : ''}. Install one and sign in on the Agents page.`);
     // An agent not found yet is looked for again, as before M6b.
     if (!registry.detection(preferred)) await registry.rescan(preferred).catch(() => null);
-    const result = route(request(work, await pipelineFor(work), live()));
+    const result = route(request(work, await suiteFor(work), live()));
     if ('error' in result) throw new Error(result.error);
     await detectionOf(registry, result.agentId);
     const agent = registry.info(result.agentId);
@@ -337,18 +337,18 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
 
   // ---- Preview -----------------------------------------------------------------------------------------------------
 
-  async function preview(pipelineId: string, workflow?: string): Promise<ModelPreviewItem[]> {
-    const entry = pipelineEntry(dataDir, pipelineId);
-    if (!entry) throw new Error('That pipeline is no longer in the app.');
-    const loaded = await loadPipeline(entry.folder);
-    if (!loaded.ok) throw new Error(`This pipeline can't load: ${problemText(loaded.problems)}`);
-    const pipeline = loaded.pipeline;
-    const workflows = workflow ? pipeline.workflows.filter((item) => item.id === workflow) : pipeline.workflows;
-    if (workflow && workflows.length === 0) throw new Error(`This pipeline has no workflow "${workflow}".`);
-    const pins = readPins(dataDir, pipelineId);
-    const options = { pipeline, pipelineId, agentId: entry.settings.agentId, mode: entry.settings.mode };
+  async function preview(suiteId: string, workflow?: string): Promise<ModelPreviewItem[]> {
+    const entry = suiteEntry(dataDir, suiteId);
+    if (!entry) throw new Error('That suite is no longer in the app.');
+    const loaded = await loadSuite(entry.folder);
+    if (!loaded.ok) throw new Error(`This suite can't load: ${problemText(loaded.problems)}`);
+    const suite = loaded.suite;
+    const workflows = workflow ? suite.workflows.filter((item) => item.id === workflow) : suite.workflows;
+    if (workflow && workflows.length === 0) throw new Error(`This suite has no workflow "${workflow}".`);
+    const pins = readPins(dataDir, suiteId);
+    const options = { suite, suiteId, agentId: entry.settings.agentId, mode: entry.settings.mode };
     const routeOf = (work: Work) => pick(work).catch(() => null);
-    const describe = (agent: string) => pipeline.agents.find((item) => item.name === agent)?.description ?? agent;
+    const describe = (agent: string) => suite.agents.find((item) => item.name === agent)?.description ?? agent;
 
     const items: ModelPreviewItem[] = [];
     const agents = new Set<string>();
@@ -356,7 +356,7 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
       for (const step of flow.allSteps) {
         const target: ModelTarget = { kind: 'step', workflow: flow.id, step: step.id };
         if (step.script) {
-          const title = pipeline.scripts.find((script) => script.name === step.script?.ref)?.title ?? step.script.ref;
+          const title = suite.scripts.find((script) => script.name === step.script?.ref)?.title ?? step.script.ref;
           items.push({ target, title, route: null, pick: null });
           continue;
         }
@@ -365,7 +365,7 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
       if (flow.kind === 'free') for (const agent of flow.agents) agents.add(agent);
     }
     // Every subagent, wherever it runs, when no workflow is named (the editor's picker); a free workflow's otherwise.
-    if (!workflow) for (const agent of pipeline.agents) agents.add(agent.name);
+    if (!workflow) for (const agent of suite.agents) agents.add(agent.name);
     for (const agent of agents) {
       const target: ModelTarget = { kind: 'agent', agent };
       items.push({ target, title: describe(agent), route: await routeOf(subagentWork({ ...options, agent })), pick: pinOf(pins, target) });
@@ -432,17 +432,17 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
         changed();
         return state();
       },
-      'models.preview': ({ pipelineId, workflow }) => preview(pipelineId, workflow),
-      async 'pipelines.setModelPin'({ pipelineId, target, pick: chosen }): Promise<ModelPreviewItem[]> {
-        const entry = pipelineEntry(dataDir, pipelineId);
-        if (!entry) throw new Error('That pipeline is no longer in the app.');
+      'models.preview': ({ suiteId, workflow }) => preview(suiteId, workflow),
+      async 'suites.setModelPin'({ suiteId, target, pick: chosen }): Promise<ModelPreviewItem[]> {
+        const entry = suiteEntry(dataDir, suiteId);
+        if (!entry) throw new Error('That suite is no longer in the app.');
         if (chosen) registry.adapter(chosen.agentId);
-        const loaded = await loadPipeline(entry.folder);
-        if (loaded.ok && target.kind === 'step' && !stepOf(loaded.pipeline, target)) throw new Error(`There is no step "${target.step}" in the workflow "${target.workflow}".`);
-        if (loaded.ok && target.kind === 'agent' && !loaded.pipeline.agents.some((agent) => agent.name === target.agent)) throw new Error(`There is no agents/${target.agent}.md.`);
-        savePin(dataDir, pipelineId, target, chosen);
+        const loaded = await loadSuite(entry.folder);
+        if (loaded.ok && target.kind === 'step' && !stepOf(loaded.suite, target)) throw new Error(`There is no step "${target.step}" in the workflow "${target.workflow}".`);
+        if (loaded.ok && target.kind === 'agent' && !loaded.suite.agents.some((agent) => agent.name === target.agent)) throw new Error(`There is no agents/${target.agent}.md.`);
+        savePin(dataDir, suiteId, target, chosen);
         changed();
-        return preview(pipelineId, target.kind === 'step' ? target.workflow : undefined);
+        return preview(suiteId, target.kind === 'step' ? target.workflow : undefined);
       },
     },
   };

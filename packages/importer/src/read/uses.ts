@@ -17,7 +17,7 @@ const TEXT_EXT = /\.(md|markdown|mdx|txt|ya?ml|toml|jsonc?)$/i;
 const PROSE_EXT = /\.(md|markdown|mdx|txt)$/i;
 const SCAN_LIMIT = 1024 * 1024;
 
-/** Every file under the outside copy that belongs to a candidate, as pipeline paths. */
+/** Every file under the outside copy that belongs to a candidate, as suite paths. */
 export async function outsideCopied(outside: OutsideFiles): Promise<string[]> {
   const files = await listFiles(outside.dir);
   return files.filter((path) => outside.files.some((file) => path === file.to || path.startsWith(`${file.to}/`)));

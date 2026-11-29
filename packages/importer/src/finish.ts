@@ -1,5 +1,5 @@
 import type { ImportReview } from '@dashagent/types';
-import { buildPipeline, included, type BuildResult } from './build';
+import { buildSuite, included, type BuildResult } from './build';
 import type { CopyReport } from './copy';
 import { checkDraft, type Draft, type DraftCheck } from './draft';
 import type { SourceMcpEntry } from './mcp-entries';
@@ -12,8 +12,8 @@ export type FinishResult =
   | { ok: false; stage: 'draft' | 'build'; problems: string[] };
 
 /**
- * Checks a draft, builds the pipeline into `stage` and makes the review: the last three steps of an import.
- * For a Dashagent pipeline source, pass `summary.baseline` as the draft (no import agent).
+ * Checks a draft, builds the suite into `stage` and makes the review: the last three steps of an import.
+ * For a Dashagent suite source, pass `summary.baseline` as the draft (no import agent).
  */
 export async function finishImport(input: {
   summary: SourceSummary;
@@ -21,7 +21,7 @@ export async function finishImport(input: {
   copy: CopyReport;
   /** The folder the summary was read from. */
   source: string;
-  /** An empty folder for the pipeline. */
+  /** An empty folder for the suite. */
   stage: string;
   /** Key names already in the keychain. */
   storedKeys?: string[];
@@ -32,9 +32,9 @@ export async function finishImport(input: {
   /** Entries from a project `.mcp.json` above the folder (`projectMcpEntries`). */
   sourceMcp?: SourceMcpEntry[];
 }): Promise<FinishResult> {
-  // A Dashagent pipeline already loads and is copied as it is: the draft schema's limits don't apply to it.
+  // A Dashagent suite already loads and is copied as it is: the draft schema's limits don't apply to it.
   const check: DraftCheck =
-    input.summary.kind === 'pipeline'
+    input.summary.kind === 'suite'
       ? {
           ok: true,
           draft: input.summary.baseline,
@@ -48,7 +48,7 @@ export async function finishImport(input: {
       : checkDraft(input.draft, input.summary);
   if (!check.ok) return { ok: false, stage: 'draft', problems: check.problems };
   const draft = withLeftOutFiles(check.draft, input.summary, input.include);
-  const build = await buildPipeline({ summary: input.summary, draft, source: input.source, stage: input.stage, include: input.include });
+  const build = await buildSuite({ summary: input.summary, draft, source: input.source, stage: input.stage, include: input.include });
   if (!build.ok) return { ok: false, stage: 'build', problems: build.problems };
   const review = buildReview({
     summary: input.summary,

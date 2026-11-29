@@ -317,10 +317,10 @@ function split(tokens: Token[], type: 'end' | 'pipe'): Token[][] {
 function checkScript(script: string, place: CommandPlace): void {
   const statements = split(tokenize(script), 'end').filter((statement) => statement.length);
   if (!statements.length) refuse('The script is empty.');
-  for (const statement of statements) checkPipeline(split(statement, 'pipe'), place);
+  for (const statement of statements) checkPiped(split(statement, 'pipe'), place);
 }
 
-function checkPipeline(elements: Token[][], place: CommandPlace): void {
+function checkPiped(elements: Token[][], place: CommandPlace): void {
   let touchesFiles = false;
   elements.forEach((element, index) => {
     // PowerShell reads a redirection at the start of a step as a command name.
@@ -339,10 +339,10 @@ function checkPipeline(elements: Token[][], place: CommandPlace): void {
       }
     }
     const [head, ...rest] = args;
-    if (head?.type !== 'word') refuse('The pipeline has an empty or unnamed step.');
+    if (head?.type !== 'word') refuse('A chain of piped commands has an empty or unnamed step.');
     if (head.quoted) {
-      // A string literal can only be the pipeline's input: `'text' | Set-Content a.txt`, `'text' > a.txt`.
-      if (index > 0 || rest.length) refuse('A string can only start a pipeline.');
+      // A string literal can only be the piped input: `'text' | Set-Content a.txt`, `'text' > a.txt`.
+      if (index > 0 || rest.length) refuse('A string can only start a chain of piped commands.');
       return;
     }
     const name = ALIASES[head.text.toLowerCase()] ?? head.text.toLowerCase();

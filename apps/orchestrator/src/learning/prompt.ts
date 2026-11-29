@@ -1,4 +1,4 @@
-import { MAX_RULE_CHARS } from '@dashagent/pipeline';
+import { MAX_RULE_CHARS } from '@dashagent/suite';
 import type { WordsContext } from './capture';
 
 /** The rule job's and the consolidation's prompts. The agent has one tool, `rules_submit`, and nothing else. */
@@ -9,15 +9,15 @@ const TOOL_ONLY =
 const listed = (rules: readonly string[]) => (rules.length > 0 ? rules.map((rule, index) => `${index + 1}. ${rule}`).join('\n') : '(none yet)');
 
 /** "Feedback on the task "Weekly post", step "draft" (agent "writer"): rejected the run, in the app." */
-function where(context: WordsContext, pipeline: string, workflowTitle: string | null): string {
-  const what = context.task ? `the task "${context.task}"` : workflowTitle ? `the workflow "${workflowTitle}"` : `the pipeline "${pipeline}"`;
+function where(context: WordsContext, suite: string, workflowTitle: string | null): string {
+  const what = context.task ? `the task "${context.task}"` : workflowTitle ? `the workflow "${workflowTitle}"` : `the suite "${suite}"`;
   const step = context.step ? `, step "${context.step}"${context.agent && context.agent !== context.step ? ` (agent "${context.agent}")` : ''}` : '';
   const verdict = context.verdict ? `the user ${context.verdict}` : 'the user said';
   return `About ${what}${step}: ${verdict}, in ${context.from}.`;
 }
 
 export interface RulePromptFacts {
-  pipeline: string;
+  suite: string;
   rules: readonly string[];
   text: string;
   context: WordsContext;
@@ -25,11 +25,11 @@ export interface RulePromptFacts {
   workflowTitle: string | null;
 }
 
-export function rulePrompt({ pipeline, rules, text, context, workflowTitle }: RulePromptFacts): string {
+export function rulePrompt({ suite, rules, text, context, workflowTitle }: RulePromptFacts): string {
   return [
-    `You keep the list of rules that every step of the pipeline "${pipeline}" follows. The rules come from the user's own words.`,
+    `You keep the list of rules that every step of the suite "${suite}" follows. The rules come from the user's own words.`,
     `## The current rules\n\n${listed(rules)}`,
-    `## The user's words\n\n${where(context, pipeline, workflowTitle)}\n\n\`\`\`text\n${text}\n\`\`\``,
+    `## The user's words\n\n${where(context, suite, workflowTitle)}\n\n\`\`\`text\n${text}\n\`\`\``,
     [
       '## What to do',
       '',
@@ -48,9 +48,9 @@ export function rulePrompt({ pipeline, rules, text, context, workflowTitle }: Ru
   ].join('\n\n');
 }
 
-export function consolidatePrompt({ pipeline, rules, words }: { pipeline: string; rules: readonly string[]; words: number }): string {
+export function consolidatePrompt({ suite, rules, words }: { suite: string; rules: readonly string[]; words: number }): string {
   return [
-    `You tidy the list of rules that every step of the pipeline "${pipeline}" follows. The rules come from the user's own words, oldest first. The list has grown to ${words} words.`,
+    `You tidy the list of rules that every step of the suite "${suite}" follows. The rules come from the user's own words, oldest first. The list has grown to ${words} words.`,
     `## The current rules\n\n${listed(rules)}`,
     [
       '## What to do',

@@ -2,7 +2,7 @@ import type { AgentEvent, CollectionInfo, InputField, InputValue, RecordAuthor, 
 
 /**
  * The harness's record collections, workflows and subagents (M5b), shaped like the SEO example
- * (`packages/pipeline/examples/seo`): demo data, the worst case for break-ui, and an empty set.
+ * (`packages/suite/examples/seo`): demo data, the worst case for break-ui, and an empty set.
  */
 
 export interface CollectionStore {
@@ -84,7 +84,7 @@ export const collectionInfos: CollectionStore['info'][] = [
   },
 ];
 
-/** The outcome fields the harness's pipeline declares (`outcomes:` in the SEO example). */
+/** The outcome fields the harness's suite declares (`outcomes:` in the SEO example). */
 export const demoOutcomeFields: InputField[] = [field('replied', 'toggle', 'Got a reply')];
 
 const valueOf = (fields: RecordFields, name: string): InputValue | null => (Object.hasOwn(fields, name) ? (fields[name] ?? null) : null);

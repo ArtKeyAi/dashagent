@@ -36,11 +36,11 @@ describe('routing (M6b): the facade over the router', () => {
       pinned: false,
     });
     expect(await routing.pick({ kind: 'consolidate', tier: 'strong' })).toMatchObject({ model: 'opus', role: 'writing' });
-    expect(await routing.pick({ kind: 'rule', tier: 'fast', wanted: 'codex', wantedBy: 'pipeline' })).toMatchObject({
+    expect(await routing.pick({ kind: 'rule', tier: 'fast', wanted: 'codex', wantedBy: 'suite' })).toMatchObject({
       agentId: 'codex',
       model: 'gpt-small',
       role: 'extraction',
-      reason: "this pipeline's agent",
+      reason: "this suite's agent",
     });
     // A task's instruction tells its role; a tier is a floor, never lower.
     expect(await routing.pick({ kind: 'task', tier: null, about: { name: 'Tag the pages', instruction: 'Classify each page.' } })).toMatchObject({ model: 'haiku', role: 'extraction' });

@@ -1,11 +1,11 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { RunRecord, StepResult, type UsageSample } from '@dashagent/pipeline';
+import { RunRecord, StepResult, type UsageSample } from '@dashagent/suite';
 import { RouteInfo, RunMessage } from '@dashagent/types';
 import type { z } from 'zod';
 
 /**
- * Runs on disk, in app data: `<data>/runs/<pipelineId>/<runId>/run.json`, and one
+ * Runs on disk, in app data: `<data>/runs/<suiteId>/<runId>/run.json`, and one
  * `steps/<stepId>.json` per finished step. Files are read back through their schemas; a damaged
  * one is reported in the log and skipped.
  */
@@ -14,9 +14,9 @@ import type { z } from 'zod';
 export const RoutedResult = StepResult.extend({ route: RouteInfo.nullable().optional() });
 export type RoutedResult = z.infer<typeof RoutedResult>;
 
-export const runDir = (dataDir: string, pipelineId: string, runId: string) => join(dataDir, 'runs', pipelineId, runId);
-const resultFile = (dataDir: string, pipelineId: string, runId: string, stepId: string) =>
-  join(runDir(dataDir, pipelineId, runId), 'steps', `${stepId}.json`);
+export const runDir = (dataDir: string, suiteId: string, runId: string) => join(dataDir, 'runs', suiteId, runId);
+const resultFile = (dataDir: string, suiteId: string, runId: string, stepId: string) =>
+  join(runDir(dataDir, suiteId, runId), 'steps', `${stepId}.json`);
 
 /** Through a temp file and a rename, so a crash never leaves half a file. */
 export function writeJsonAtomic(file: string, value: unknown): void {
@@ -44,21 +44,21 @@ function subfolders(dir: string): string[] {
     .map((entry) => entry.name);
 }
 
-export function readRuns(dataDir: string, pipelineId: string): RunRecord[] {
-  return subfolders(join(dataDir, 'runs', pipelineId)).flatMap((runId) => {
-    const file = join(runDir(dataDir, pipelineId, runId), 'run.json');
+export function readRuns(dataDir: string, suiteId: string): RunRecord[] {
+  return subfolders(join(dataDir, 'runs', suiteId)).flatMap((runId) => {
+    const file = join(runDir(dataDir, suiteId, runId), 'run.json');
     if (!existsSync(file)) return [];
     const record = readJson(file, RunRecord);
-    return record && record.id === runId && record.pipelineId === pipelineId ? [record] : [];
+    return record && record.id === runId && record.suiteId === suiteId ? [record] : [];
   });
 }
 
 export function saveRun(dataDir: string, record: RunRecord): void {
-  writeJsonAtomic(join(runDir(dataDir, record.pipelineId, record.id), 'run.json'), record);
+  writeJsonAtomic(join(runDir(dataDir, record.suiteId, record.id), 'run.json'), record);
 }
 
-export function readResults(dataDir: string, pipelineId: string, runId: string): Map<string, StepResult> {
-  const dir = join(runDir(dataDir, pipelineId, runId), 'steps');
+export function readResults(dataDir: string, suiteId: string, runId: string): Map<string, StepResult> {
+  const dir = join(runDir(dataDir, suiteId, runId), 'steps');
   const results = new Map<string, StepResult>();
   if (!existsSync(dir)) return results;
   for (const name of readdirSync(dir).filter((item) => item.endsWith('.json'))) {
@@ -68,22 +68,22 @@ export function readResults(dataDir: string, pipelineId: string, runId: string):
   return results;
 }
 
-export function saveResult(dataDir: string, pipelineId: string, runId: string, result: RoutedResult): void {
-  writeJsonAtomic(resultFile(dataDir, pipelineId, runId, result.stepId), result);
+export function saveResult(dataDir: string, suiteId: string, runId: string, result: RoutedResult): void {
+  writeJsonAtomic(resultFile(dataDir, suiteId, runId, result.stepId), result);
 }
 
-export function removeResult(dataDir: string, pipelineId: string, runId: string, stepId: string): void {
-  rmSync(resultFile(dataDir, pipelineId, runId, stepId), { force: true });
+export function removeResult(dataDir: string, suiteId: string, runId: string, stepId: string): void {
+  rmSync(resultFile(dataDir, suiteId, runId, stepId), { force: true });
 }
 
 /** The step version of a task's or a script's one step (M5), or the orchestrator's usage (M5b). Estimates don't learn from them. */
 export const oneStepVersion = (kind: 'task' | 'script' | 'orchestrator') => `one-step:${kind}`;
 
 /** A task's or free workflow's messages (M5b), one JSON line each, oldest first. */
-const messagesFile = (dataDir: string, pipelineId: string, runId: string) => join(runDir(dataDir, pipelineId, runId), 'messages.jsonl');
+const messagesFile = (dataDir: string, suiteId: string, runId: string) => join(runDir(dataDir, suiteId, runId), 'messages.jsonl');
 
-export function readMessages(dataDir: string, pipelineId: string, runId: string): RunMessage[] {
-  const file = messagesFile(dataDir, pipelineId, runId);
+export function readMessages(dataDir: string, suiteId: string, runId: string): RunMessage[] {
+  const file = messagesFile(dataDir, suiteId, runId);
   if (!existsSync(file)) return [];
   return readFileSync(file, 'utf8')
     .split('\n')
@@ -98,25 +98,25 @@ export function readMessages(dataDir: string, pipelineId: string, runId: string)
     });
 }
 
-export function appendMessage(dataDir: string, pipelineId: string, runId: string, message: RunMessage): void {
-  const file = messagesFile(dataDir, pipelineId, runId);
+export function appendMessage(dataDir: string, suiteId: string, runId: string, message: RunMessage): void {
+  const file = messagesFile(dataDir, suiteId, runId);
   mkdirSync(dirname(file), { recursive: true });
   appendFileSync(file, `${JSON.stringify(message)}\n`, 'utf8');
 }
 
-/** Every ok step in the history, removed pipelines included: what estimates learn from. */
+/** Every ok step in the history, removed suites included: what estimates learn from. */
 export function readSamples(dataDir: string): UsageSample[] {
   const root = join(dataDir, 'runs');
-  return subfolders(root).flatMap((pipelineId) =>
-    subfolders(join(root, pipelineId)).flatMap((runId) =>
-      [...readResults(dataDir, pipelineId, runId).values()]
+  return subfolders(root).flatMap((suiteId) =>
+    subfolders(join(root, suiteId)).flatMap((runId) =>
+      [...readResults(dataDir, suiteId, runId).values()]
         .filter((result) => result.ok && !result.stepVersion.startsWith('one-step:'))
-        .map((result) => sample(pipelineId, result)),
+        .map((result) => sample(suiteId, result)),
     ),
   );
 }
 
-export function sample(pipelineId: string, result: StepResult): UsageSample {
+export function sample(suiteId: string, result: StepResult): UsageSample {
   const { stepId, stepVersion, agentId, model, usage, endedAt } = result;
-  return { pipelineId, stepId, stepVersion, agentId, model, usage, endedAt };
+  return { suiteId, stepId, stepVersion, agentId, model, usage, endedAt };
 }

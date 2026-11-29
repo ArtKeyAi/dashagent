@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createClaudeAdapter } from '@dashagent/agents';
-import { parseRules, printRules, rulesWords } from '@dashagent/pipeline';
-import type { AgentInfo, LearningJob, PipelineChange, PipelineDetail, RulesInfo, RunInfo } from '@dashagent/types';
+import { parseRules, printRules, rulesWords } from '@dashagent/suite';
+import type { AgentInfo, LearningJob, SuiteChange, SuiteDetail, RulesInfo, RunInfo } from '@dashagent/types';
 import { describe, expect, it } from 'vitest';
 import { createService } from '../../service';
 import { defaultSettings, type SettingsStore } from '../../settings';
@@ -13,17 +13,17 @@ import { defaultSettings, type SettingsStore } from '../../settings';
  * The learning loop on the real Claude Code (M6 task 4). `rule`: a script run (no agent) gets a feedback comment, and a
  * rule job on the fast tier turns it into a rule (one prompt). `tidy`: a hand-written `rules.md` over 2,000 words,
  * full of repeats and one contradiction, is consolidated on the strong tier (one prompt). `preflight` only detects the
- * agent. Each check gets its own pipeline, so no size trigger spends a prompt the check didn't ask for.
+ * agent. Each check gets its own suite, so no size trigger spends a prompt the check didn't ask for.
  */
 
 const MODE = process.env['LEARNING_LIVE'] ?? 'preflight';
 const required = (name: string) => {
   const value = process.env[name];
-  if (!value) throw new Error('Set DASHAGENT_DATA_DIR and DASHAGENT_PIPELINES_DIR to scratch folders.');
+  if (!value) throw new Error('Set DASHAGENT_DATA_DIR and DASHAGENT_SUITES_DIR to scratch folders.');
   return value;
 };
 const DATA = required('DASHAGENT_DATA_DIR');
-const PIPELINES = required('DASHAGENT_PIPELINES_DIR');
+const SUITES = required('DASHAGENT_SUITES_DIR');
 const RESULTS = join(DATA, '..', `results-${MODE}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
 
 /** The global agent configs: hashed before and after, never changed. */
@@ -63,7 +63,7 @@ const TEMPLATES = [
   'Always {x}.',
   'Please {x} in every post.',
   'From now on, {x}, as the user asked.',
-  'Remember to {x} whenever you write anything for this pipeline.',
+  'Remember to {x} whenever you write anything for this suite.',
   'The user said it again: {x}.',
   'Make sure you {x}; this came up in feedback on several runs.',
   'It is important to {x} in drafts and in published posts alike.',
@@ -93,7 +93,7 @@ describe(`learning live (${MODE})`, () => {
       onShutdown: () => {},
       emit: () => {},
       dataDir: DATA,
-      pipelinesDir: PIPELINES,
+      suitesDir: SUITES,
       settings: memorySettings(),
       // Never the real keychain.
       keychain: { get: async () => null, set: async () => {}, delete: async () => {} },
@@ -106,16 +106,16 @@ describe(`learning live (${MODE})`, () => {
       if (!response?.ok) throw new Error(response ? response.error.message : 'no response');
       return response.result as T;
     }
-    async function settle(pipelineId: string, jobId: string): Promise<LearningJob> {
+    async function settle(suiteId: string, jobId: string): Promise<LearningJob> {
       for (let i = 0; i < 1200; i++) {
-        const job = (await call<RulesInfo>('rules.list', { pipelineId })).jobs.find((item) => item.id === jobId);
+        const job = (await call<RulesInfo>('rules.list', { suiteId })).jobs.find((item) => item.id === jobId);
         if (job && (job.status === 'done' || job.status === 'failed')) return job;
         await new Promise((resolve) => setTimeout(resolve, 500));
       }
       throw new Error('The job never ended.');
     }
     function addFolder(name: string, files: Record<string, string>): string {
-      const folder = join(PIPELINES, name);
+      const folder = join(SUITES, name);
       for (const [path, text] of Object.entries(files)) {
         mkdirSync(join(folder, path, '..'), { recursive: true });
         writeFileSync(join(folder, path), text);
@@ -130,25 +130,25 @@ describe(`learning live (${MODE})`, () => {
 
       if (MODE === 'rule') {
         const folder = addFolder(`rule-${Date.now()}`, {
-          'pipeline.yaml': YAML,
+          'suite.yaml': YAML,
           'agents/writer.md': WRITER,
           'scripts/noop.mjs': SCRIPT,
           'rules.md': printRules({ rules: ['Leave out emoji.'], notes: [] }),
         });
-        const pipeline = await call<PipelineDetail>('pipelines.add', { path: folder });
-        const run = await call<RunInfo>('runs.script', { pipelineId: pipeline.id, path: 'scripts/noop.mjs' });
+        const suite = await call<SuiteDetail>('suites.add', { path: folder });
+        const run = await call<RunInfo>('runs.script', { suiteId: suite.id, path: 'scripts/noop.mjs' });
         for (let i = 0; i < 120 && (await call<RunInfo>('runs.get', { runId: run.id })).status === 'running'; i++) await new Promise((resolve) => setTimeout(resolve, 250));
         const comment = 'The dates in the notes were written like 3/4/26 again, which is confusing. Use 2026-04-03 style dates.';
         const jobStart = Date.now();
         await call('runs.feedback', { runId: run.id, verdict: 'reject', comment });
         let job: LearningJob | undefined;
         for (let i = 0; i < 40 && !job; i++) {
-          job = (await call<RulesInfo>('rules.list', { pipelineId: pipeline.id })).jobs[0];
+          job = (await call<RulesInfo>('rules.list', { suiteId: suite.id })).jobs[0];
           if (!job) await new Promise((resolve) => setTimeout(resolve, 250));
         }
         expect(job).toBeDefined();
-        const ended = await settle(pipeline.id, job!.id);
-        const [change] = await call<PipelineChange[]>('pipelines.changes', { pipelineId: pipeline.id });
+        const ended = await settle(suite.id, job!.id);
+        const [change] = await call<SuiteChange[]>('suites.changes', { suiteId: suite.id });
         Object.assign(result, {
           job: ended,
           seconds: Math.round((Date.now() - jobStart) / 100) / 10,
@@ -159,15 +159,15 @@ describe(`learning live (${MODE})`, () => {
       }
 
       if (MODE === 'tidy') {
-        const folder = addFolder(`tidy-${Date.now()}`, { 'pipeline.yaml': YAML, 'agents/writer.md': WRITER, 'rules.md': printRules({ rules: FIXTURE, notes: [] }) });
-        const pipeline = await call<PipelineDetail>('pipelines.add', { path: folder });
-        const before = (await call<RulesInfo>('rules.list', { pipelineId: pipeline.id })).words;
+        const folder = addFolder(`tidy-${Date.now()}`, { 'suite.yaml': YAML, 'agents/writer.md': WRITER, 'rules.md': printRules({ rules: FIXTURE, notes: [] }) });
+        const suite = await call<SuiteDetail>('suites.add', { path: folder });
+        const before = (await call<RulesInfo>('rules.list', { suiteId: suite.id })).words;
         expect(before).toBeGreaterThan(2000);
         const jobStart = Date.now();
-        const job = await call<LearningJob>('rules.tidy', { pipelineId: pipeline.id });
-        const ended = await settle(pipeline.id, job.id);
+        const job = await call<LearningJob>('rules.tidy', { suiteId: suite.id });
+        const ended = await settle(suite.id, job.id);
         const after = parseRules(readFileSync(join(folder, 'rules.md'), 'utf8'));
-        const [change] = await call<PipelineChange[]>('pipelines.changes', { pipelineId: pipeline.id });
+        const [change] = await call<SuiteChange[]>('suites.changes', { suiteId: suite.id });
         Object.assign(result, {
           job: ended,
           seconds: Math.round((Date.now() - jobStart) / 100) / 10,

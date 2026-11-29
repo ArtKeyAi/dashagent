@@ -1,8 +1,8 @@
-import type { DashboardPipeline, GateState, RunId, RunInfo, RunStep } from '@dashagent/types';
+import type { DashboardSuite, GateState, RunId, RunInfo, RunStep } from '@dashagent/types';
 import { Button, cn, formatAgo, LoadingButton, Notice, Skeleton, Spinner } from '@dashagent/ui';
 import { useState } from 'react';
 import { resumeRun, stopRun } from '../../react/actions';
-import { useNow, usePipeline, useRun, useRuns } from '../../react/hooks';
+import { useNow, useSuite, useRun, useRuns } from '../../react/hooks';
 import { isActive } from '../../react/live';
 import {
   agentNames,
@@ -23,21 +23,21 @@ import { AlertIcon, BanIcon, CheckIcon, ClockIcon, PlayIcon, StopIcon } from '..
 import { StatusMark } from '../status-mark';
 import { errorMessage } from './util';
 
-/** The run Stages shows by default: the running one (pipeline runs first), then a held one, else the latest. */
+/** The run Stages shows by default: the running one (suite runs first), then a held one, else the latest. */
 export function currentRun(runs: readonly RunInfo[] | undefined): RunInfo | null {
   if (!runs || runs.length === 0) return null;
   const going = (run: RunInfo) => isActive(run) && !isHeld(run);
-  return runs.find((run) => run.kind === 'pipeline' && going(run)) ?? runs.find(going) ?? runs.find(isActive) ?? runs[0]!;
+  return runs.find((run) => run.kind === 'suite' && going(run)) ?? runs.find(going) ?? runs.find(isActive) ?? runs[0]!;
 }
 
 /**
  * A run's steps, live: each step's status, what its agent is doing right now, its time and cost, and decided gates.
  * Coordinator runs grow a step at a time, with the coordinator's own line on top; tasks and scripts have one step.
- * With no `runId` it follows the current run, and before the first run it shows the pipeline's steps.
+ * With no `runId` it follows the current run, and before the first run it shows the suite's steps.
  */
 export function Stages({ runId }: { runId?: RunId | null }) {
   const runs = useRuns();
-  const pipeline = usePipeline();
+  const suite = useSuite();
   const id = runId === undefined ? (currentRun(runs.data)?.id ?? null) : runId;
   const live = useRun(id);
 
@@ -50,7 +50,7 @@ export function Stages({ runId }: { runId?: RunId | null }) {
       </Notice>
     );
   }
-  if (id === null && runs.data && pipeline.data) return <Plan pipeline={pipeline.data} />;
+  if (id === null && runs.data && suite.data) return <Plan suite={suite.data} />;
   return <StagesSkeleton />;
 }
 
@@ -71,18 +71,18 @@ function StagesSkeleton() {
   );
 }
 
-/** Before the first run: the steps the pipeline will take (not the ones turned off), and which ones ask first. */
-function Plan({ pipeline }: { pipeline: DashboardPipeline }) {
-  const steps = pipeline.steps.filter((step) => step.enabled !== false);
+/** Before the first run: the steps the suite will take (not the ones turned off), and which ones ask first. */
+function Plan({ suite }: { suite: DashboardSuite }) {
+  const steps = suite.steps.filter((step) => step.enabled !== false);
   return (
     <div>
       <p className="text-body font-medium text-fg">Not run yet</p>
       <p className="text-caption text-fg-secondary">
-        {pipeline.steps.length === 0
+        {suite.steps.length === 0
           ? 'A coordinator picks the steps as it goes. They show here once it starts.'
           : steps.length === 0
-            ? 'Every step is turned off. Turn one on in the app to run the pipeline.'
-            : 'Each step shows here live once you run the pipeline.'}
+            ? 'Every step is turned off. Turn one on in the app to run the suite.'
+            : 'Each step shows here live once you run the suite.'}
       </p>
       {steps.length > 0 && (
         <ol aria-label="Steps" className="mt-3 flex flex-col gap-0.5">
@@ -151,7 +151,7 @@ function RunStages({ run, activity, lead }: { run: RunInfo; activity: Readonly<R
             )}
           </p>
           <p className="mt-0.5 truncate text-caption text-fg-tertiary">
-            {run.kind === 'pipeline' ? agentNames[run.agentId] : `${kindLabels[run.kind]}${run.kind === 'task' ? ` · ${agentNames[run.agentId]}` : ''}`} · Started{' '}
+            {run.kind === 'suite' ? agentNames[run.agentId] : `${kindLabels[run.kind]}${run.kind === 'task' ? ` · ${agentNames[run.agentId]}` : ''}`} · Started{' '}
             {formatAgo(run.startedAt, now)}
           </p>
         </div>

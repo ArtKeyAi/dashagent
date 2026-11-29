@@ -7,7 +7,7 @@ import { CODE_FILE } from '../build-check';
  * Create tailors (M5b, from M5's tier test): on the default tier, Create mostly kept the template. Its first submit is
  * answered once with a nudge when the dashboard has no page of its own or no parameters were proposed; the next submit
  * is accepted as it is, so the template still works.
- * M6b: the template lays its pages out at run time (a page per collection, Documents, Settings; or the pipeline's own
+ * M6b: the template lays its pages out at run time (a page per collection, Documents, Settings; or the suite's own
  * work), so its `App.tsx` lists only those fixed ids. A Create's own page has an id or a file the template doesn't.
  * M6c: the template's Home (`home`, `pages/Home.tsx`) is one of them, so keeping it isn't tailoring; the field's own
  * home (AUTHORING.md, "The home") comes with the field's pages.
@@ -49,7 +49,7 @@ export function isTailored(stage: string): boolean {
   return codeFiles(join(stage, 'dashboard')).some((path) => !Object.hasOwn(templateFiles, path));
 }
 
-const PAGE_NUDGE = "Add at least one page for this pipeline's own workflows, collections or outputs (see AUTHORING.md, Tailoring)";
+const PAGE_NUDGE = "Add at least one page for this suite's own workflows, collections or outputs (see AUTHORING.md, Tailoring)";
 
 /** The one nudge for Create's first submit, or null when it already tailors and proposes parameters. */
 export function tailoringNudge(stage: string, parameters: Record<string, unknown> | undefined, canHaveParameters: boolean): string | null {
@@ -57,6 +57,6 @@ export function tailoringNudge(stage: string, parameters: Record<string, unknown
   const params = canHaveParameters && Object.keys(parameters ?? {}).length === 0;
   if (page && params) return `${PAGE_NUDGE}, and propose its parameters; then submit again.`;
   if (page) return `${PAGE_NUDGE}; then submit again.`;
-  if (params) return "Propose this pipeline's parameters (see AUTHORING.md); then submit again.";
+  if (params) return "Propose this suite's parameters (see AUTHORING.md); then submit again.";
   return null;
 }

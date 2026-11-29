@@ -11,7 +11,7 @@ function chromeColors() {
     : { background: '#F7F7F7', symbol: '#171717' };
 }
 
-/** `hash` opens the window on a place in the app, for example `pipeline=<id>` from the tray or a notification. */
+/** `hash` opens the window on a place in the app, for example `suite=<id>` from the tray or a notification. */
 export function createMainWindow(hash?: string): BrowserWindow {
   const isMac = process.platform === 'darwin';
   const colors = chromeColors();

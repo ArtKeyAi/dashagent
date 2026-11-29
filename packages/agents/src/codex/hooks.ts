@@ -1,7 +1,7 @@
 import type { ListedHook } from './protocol';
 
 /**
- * A pipeline's hooks on Codex (M4 runtime spike): each event goes in as `-c hooks.<Event>=<inline TOML>`, and the
+ * A suite's hooks on Codex (M4 runtime spike): each event goes in as `-c hooks.<Event>=<inline TOML>`, and the
  * hooks are trusted for this session only by a `-c hooks.state={…}` table, so nothing is written to the user's
  * `config.toml`. Codex reports the hash each hook is trusted at; the formula isn't documented, so it's never computed here.
  */
@@ -71,7 +71,7 @@ export function hookFlags(hooks: Record<string, unknown>, platform: NodeJS.Platf
 
 /**
  * The `hooks.state` flag value: the session's own hooks trusted at the hash Codex reported, and every other hook it
- * listed (the user's, a project's, a plugin's) turned off, so only the pipeline's hooks run. Managed hooks are the
+ * listed (the user's, a project's, a plugin's) turned off, so only the suite's hooks run. Managed hooks are the
  * administrator's and stay as they are.
  */
 export function hookState(listed: ListedHook[]): string {
@@ -80,7 +80,7 @@ export function hookState(listed: ListedHook[]): string {
     if (hook.isManaged) continue;
     if (hook.source !== SESSION_SOURCE) state[hook.key] = { enabled: false };
     else if (hook.currentHash) state[hook.key] = { trusted_hash: hook.currentHash };
-    else throw new Error(`Codex gave no hash for the pipeline's hook ${hook.key}, so it can't be trusted.`);
+    else throw new Error(`Codex gave no hash for the suite's hook ${hook.key}, so it can't be trusted.`);
   }
   return `hooks.state=${tomlValue(state)}`;
 }

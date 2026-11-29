@@ -1,4 +1,4 @@
-import type { PipelineProblem } from '@dashagent/types';
+import type { SuiteProblem } from '@dashagent/types';
 import { ListChecks, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import {
@@ -20,7 +20,7 @@ import {
 } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
-import { useLearning } from '@/pipelines/learning';
+import { useLearning } from '@/suites/learning';
 import { modelOn, roleModelText } from '@/agents/models';
 import { useAgentList, useModels } from '@/agents/use-models';
 import { useDirty, useEditor } from './context';
@@ -42,12 +42,12 @@ const toItems = (rules: string[]): Rule[] => rules.map((text) => ({ key: `r${++k
  * while you edit doesn't overwrite your draft: a note says so, and Save replaces the list with yours.
  */
 export function RulesSection() {
-  const { pipeline, save, saving } = useEditor();
-  const learning = useLearning(pipeline.id);
+  const { suite, save, saving } = useEditor();
+  const learning = useLearning(suite.id);
   const info = learning.info;
   const [draft, setDraft] = useState<Rule[] | null>(null);
   const [base, setBase] = useState<string[] | null>(null);
-  const [problems, setProblems] = useState<PipelineProblem[] | null>(null);
+  const [problems, setProblems] = useState<SuiteProblem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [adding, setAdding] = useState('');
@@ -74,7 +74,7 @@ export function RulesSection() {
   const agents = useAgentList();
   // Named by the running job's route, else by your picks for writing (M6b: model names, never tier words).
   const tidyJob = learning.jobs.find((job) => job.kind === 'consolidate');
-  const writing = roleModelText('writing', models, agents, pipeline.settings);
+  const writing = roleModelText('writing', models, agents, suite.settings);
   const tidyModel = tidyJob?.route ? modelOn(tidyJob.route) : writing.phrase;
   const learningNow = learning.jobs.some((job) => job.kind === 'rule');
 
@@ -103,7 +103,7 @@ export function RulesSection() {
     setTidyBusy(true);
     setTidyError(null);
     try {
-      await call('rules.tidy', { pipelineId: pipeline.id });
+      await call('rules.tidy', { suiteId: suite.id });
     } catch (cause) {
       setTidyError(errorMessage(cause));
     } finally {

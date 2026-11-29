@@ -86,7 +86,7 @@ export function eventText(event: ScheduleEvent, runs?: RunInfo[] | null, now = D
   }
 }
 
-/** The workflow's title, or its id when the pipeline no longer has it. */
+/** The workflow's title, or its id when the suite no longer has it. */
 export function workflowTitle(id: string, workflows: WorkflowInfo[] | null | undefined): string {
   return workflows?.find((w) => w.id === id)?.title ?? (id === 'default' ? 'Default workflow' : id);
 }

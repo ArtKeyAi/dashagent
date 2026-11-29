@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path';
 import { listFiles, mergeSummary, planMerge, regenerateNativeFiles, type MergeStep } from '@dashagent/importer';
 import type { ReviewMerge } from '@dashagent/types';
-import { gitBlobId, mergeFileText, type Checkpoints } from '../pipelines/checkpoints';
+import { gitBlobId, mergeFileText, type Checkpoints } from '../suites/checkpoints';
 
 /**
- * Update from source (M4 "three-way merge"): base = the last import's snapshot, ours = the pipeline folder now,
+ * Update from source (M4 "three-way merge"): base = the last import's snapshot, ours = the suite folder now,
  * theirs = the new build. Where only the source changed, its version lands; where only the user did, theirs stays;
  * where both changed, `git merge-file` merges lines and a conflict keeps the user's version as a clash. Each agent's
  * native files are regenerated from the merged canonical files, never merged.
@@ -65,7 +65,7 @@ async function lineMerge(options: { dataDir: string; checkpoints: Checkpoints; f
   }
 }
 
-/** Applies a plan to the pipeline folder and regenerates the native files. Returns the clashes and the new generated files. */
+/** Applies a plan to the suite folder and regenerates the native files. Returns the clashes and the new generated files. */
 export async function applyUpdate(options: {
   dataDir: string;
   checkpoints: Checkpoints;

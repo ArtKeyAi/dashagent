@@ -6,7 +6,7 @@ import { CONFIRM_REPLY, type ChatToolHooks } from './tools';
 
 /**
  * The chat's tools for "Find it for me" (Connect round 2), the parity of Connect's button: start an agent search for a
- * pipeline's missing MCP server and wait for its proposal, add it behind a confirm card, or throw it away. A turn a
+ * suite's missing MCP server and wait for its proposal, add it behind a confirm card, or throw it away. A turn a
  * dashboard's message started does none of them.
  */
 
@@ -19,7 +19,7 @@ const FindIdParams = z.object({ findId: z.string().min(1).describe('The findId m
 /** A search as the chat's agent gets it: its last progress lines and the proposal. */
 const findForChat = (find: McpFind) => ({
   findId: find.id,
-  pipelineId: find.pipelineId,
+  suiteId: find.suiteId,
   need: find.need,
   status: find.status,
   model: find.modelLabel,
@@ -55,7 +55,7 @@ export function findTools(hooks: ChatToolHooks, waitMs = FIND_WAIT_MS): BridgeTo
     {
       name: 'mcp_find',
       description:
-        "Finds an MCP server for a pipeline's missing MCP need (\"Find it for me\"): a quick model searches the MCP Registry and the vendor's pages and proposes one server, which code checks. Waits up to 100 s for the proposal; call it again with the same pipelineId and need to keep waiting. Nothing is added until the user agrees (mcp_find_accept).",
+        "Finds an MCP server for a suite's missing MCP need (\"Find it for me\"): a quick model searches the MCP Registry and the vendor's pages and proposes one server, which code checks. Waits up to 100 s for the proposal; call it again with the same suiteId and need to keep waiting. Nothing is added until the user agrees (mcp_find_accept).",
       inputSchema: inputSchema(FindParams),
       async run(args) {
         const params = parse(FindParams, 'mcp_find', args);
@@ -67,7 +67,7 @@ export function findTools(hooks: ChatToolHooks, waitMs = FIND_WAIT_MS): BridgeTo
           find = (await hooks.call('mcp.findGet', { findId: find.id })) as McpFind;
         }
         const view = findForChat(find);
-        if (find.status === 'searching') return { ...view, message: 'Still searching. Call mcp_find again with the same pipelineId and need to keep waiting.' };
+        if (find.status === 'searching') return { ...view, message: 'Still searching. Call mcp_find again with the same suiteId and need to keep waiting.' };
         if (find.status === 'proposed') {
           return { ...view, message: 'Tell the user what it is, where it comes from and which keys it needs. To add it, call mcp_find_accept with this findId (the user confirms on a card); to drop it, mcp_find_discard.' };
         }
@@ -77,7 +77,7 @@ export function findTools(hooks: ChatToolHooks, waitMs = FIND_WAIT_MS): BridgeTo
     {
       name: 'mcp_find_accept',
       description:
-        "Adds a found server (mcp_find's proposal) to the app and links it to the pipeline's need, when the user asks. The user confirms it on a card first. A server that offers sign-in is added for the browser sign-in; its keys are stored with keys_set.",
+        "Adds a found server (mcp_find's proposal) to the app and links it to the suite's need, when the user asks. The user confirms it on a card first. A server that offers sign-in is added for the browser sign-in; its keys are stored with keys_set.",
       inputSchema: inputSchema(FindIdParams),
       async run(args) {
         const { findId } = parse(FindIdParams, 'mcp_find_accept', args);

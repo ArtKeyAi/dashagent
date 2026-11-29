@@ -9,11 +9,11 @@ import type {
   MarketplaceChoice,
   MethodName,
   Params,
-  PipelineDeclares,
-  PipelineDetail,
-  PipelineSetup,
-  PipelineSource,
-  PipelineSummary,
+  SuiteDeclares,
+  SuiteDetail,
+  SuiteSetup,
+  SuiteSource,
+  SuiteSummary,
   Result,
   ReviewFile,
   ReviewMcpNeed,
@@ -25,19 +25,19 @@ import type {
 import type { DemoContext, Handler } from './backend';
 
 /**
- * Development only: imports, setup and update from source, in memory (M4 task 7). Builds the pipelines demo itself, so
- * it can lay what an import declares (source, keys, setup) over the pipelines that module keeps:
- * - an accepted import becomes a real pipelines-demo entry (through `pipelines.add`), renamed and given its source;
- * - Demo seeds a ready import, a pipeline that needs setup (Social posts) and two imported ones;
+ * Development only: imports, setup and update from source, in memory (M4 task 7). Builds the suites demo itself, so
+ * it can lay what an import declares (source, keys, setup) over the suites that module keeps:
+ * - an accepted import becomes a real suites-demo entry (through `suites.add`), renamed and given its source;
+ * - Demo seeds a ready import, a suite that needs setup (Social posts) and two imported ones;
  * - Worst case seeds the extremes: a huge review, a 30-plugin marketplace and a failed import.
  *
  * What a source becomes, by what the user typed or picked:
  * - "fail", "private" or "missing" anywhere: fails while reading;
  * - "marketplace": a marketplace of three plugins (one unsupported) to choose from;
- * - the picked folder (`sample-pipeline`): already a pipeline, imported without an agent;
- * - a `.md` file: a single skill; a `.zip` or `.plugin`: a Cowork plugin; an MCP server: a one-step pipeline;
+ * - the picked folder (`sample-suite`): already a suite, imported without an agent;
+ * - a `.md` file: a single skill; a `.zip` or `.plugin`: a Cowork plugin; an MCP server: a one-step suite;
  * - a folder with "blog" or "studio" in its path: the blog review (import gaps): outside files, MCP needs, every
- *   reason a file was left out; accepting it hands the pipeline to the Connect demo (`lib/demo/onboarding.ts`);
+ *   reason a file was left out; accepting it hands the suite to the Connect demo (`lib/demo/onboarding.ts`);
  * - anything else: the rich plugin review (4 steps, 2 hooks, a stdio MCP server, a paid voice step).
  * Update from source: Weekly newsletter merges with a clash; Social posts is up to date.
  */
@@ -51,13 +51,13 @@ type Method =
   | 'imports.file'
   | 'imports.accept'
   | 'imports.discard'
-  | 'pipelines.setup'
-  | 'pipelines.setSetup'
-  | 'pipelines.undoUpdate'
-  | 'pipelines.list'
-  | 'pipelines.get'
-  | 'pipelines.update'
-  | 'pipelines.remove'
+  | 'suites.setup'
+  | 'suites.setSetup'
+  | 'suites.undoUpdate'
+  | 'suites.list'
+  | 'suites.get'
+  | 'suites.update'
+  | 'suites.remove'
   | 'runs.start'
   | 'files.pickFile';
 type Handlers = { [M in Method]: (params: Params<AppApi, M>) => Promise<Result<AppApi, M>> };
@@ -66,12 +66,12 @@ const minute = 60_000;
 const hour = 60 * minute;
 const day = 24 * hour;
 
-/** What the import declares, laid over a pipelines-demo entry. */
+/** What the import declares, laid over a suites-demo entry. */
 interface Overlay {
   name: string | null;
   description: string | null;
-  declares: PipelineDeclares;
-  source: PipelineSource | null;
+  declares: SuiteDeclares;
+  source: SuiteSource | null;
   values: InputValues;
   /** Declared key name to keychain key name. */
   bindings: Record<string, string | null>;
@@ -79,7 +79,7 @@ interface Overlay {
   previous: Omit<Overlay, 'previous'> | null;
 }
 
-type Scenario = 'plugin' | 'cowork' | 'pipeline' | 'skill' | 'mcp' | 'marketplace' | 'failed' | 'update' | 'upToDate' | 'blog';
+type Scenario = 'plugin' | 'cowork' | 'suite' | 'skill' | 'mcp' | 'marketplace' | 'failed' | 'update' | 'upToDate' | 'blog';
 
 interface Job {
   info: ImportInfo;
@@ -92,27 +92,27 @@ class Stopped extends Error {}
 
 export function importsDemo(
   context: DemoContext,
-  makePipelines: (context: DemoContext) => Record<string, Handler>,
+  makeSuites: (context: DemoContext) => Record<string, Handler>,
 ): Record<string, Handler> {
   const { sleep, fixture } = context;
   const worst = fixture === 'worst';
   const now = Date.now();
   const overlays = new Map<string, Overlay>(seedOverlays(fixture, now));
   const jobs: Job[] = [];
-  /** The pipeline an update reads, as it was when the update started. */
-  const updating = new Map<string, Pick<PipelineDetail, 'name' | 'steps'>>();
+  /** The suite an update reads, as it was when the update started. */
+  const updating = new Map<string, Pick<SuiteDetail, 'name' | 'steps'>>();
   let counter = 0;
 
-  // The pipelines demo sends `pipelines.changed` with its own names; imported pipelines keep theirs.
+  // The suites demo sends `suites.changed` with its own names; imported suites keep theirs.
   const emit = (event: AppEvent) => {
-    if (event.name === 'pipelines.changed') context.emit({ ...event, payload: event.payload.map(patchSummary) });
+    if (event.name === 'suites.changed') context.emit({ ...event, payload: event.payload.map(patchSummary) });
     else context.emit(event);
   };
-  const base = makePipelines({ ...context, emit });
+  const base = makeSuites({ ...context, emit });
   const callBase = <M extends MethodName<AppApi>>(method: M, params: Params<AppApi, M>) =>
     (base[method] as unknown as (params: Params<AppApi, M>) => Promise<Result<AppApi, M>>)(params);
 
-  function patchSummary<T extends PipelineSummary>(summary: T): T {
+  function patchSummary<T extends SuiteSummary>(summary: T): T {
     const overlay = overlays.get(summary.id);
     if (!overlay) return summary;
     return { ...summary, name: overlay.name ?? summary.name, description: overlay.description ?? summary.description };
@@ -123,7 +123,7 @@ export function importsDemo(
     return new Set(keys.map((key) => key.name));
   }
 
-  function setupOf(overlay: Overlay, stored: Set<string>): PipelineSetup {
+  function setupOf(overlay: Overlay, stored: Set<string>): SuiteSetup {
     const { setup: fields, keys } = overlay.declares;
     const listed = keys.map((key) => {
       const boundTo = overlay.bindings[key.name] ?? null;
@@ -137,7 +137,7 @@ export function importsDemo(
     return { fields: structuredClone(fields), values: { ...overlay.values }, keys: listed, complete };
   }
 
-  async function patchDetail(detail: PipelineDetail): Promise<PipelineDetail> {
+  async function patchDetail(detail: SuiteDetail): Promise<SuiteDetail> {
     const overlay = overlays.get(detail.id);
     if (!overlay) return detail;
     const setup = setupOf(overlay, await storedKeys());
@@ -185,7 +185,7 @@ export function importsDemo(
       error: null,
       review: null,
       usage: null,
-      pipelineId: null,
+      suiteId: null,
       ...extra,
     };
     const job: Job = { info, scenario, stopped: false, choose: null };
@@ -233,7 +233,7 @@ export function importsDemo(
         await pause(job, 900);
       }
 
-      if (scenario !== 'pipeline') {
+      if (scenario !== 'suite') {
         set(job, { status: 'importing', agentId: agentId ?? 'claude', tier });
         for (const line of agentLines(scenario, worst)) {
           await pause(job, (700 + (line.length % 5) * 150) * slow);
@@ -241,11 +241,11 @@ export function importsDemo(
         }
         await pause(job, 600);
       } else {
-        say(job, 'It already holds a Dashagent pipeline, so no agent is needed.');
+        say(job, 'It already holds a Dashagent suite, so no agent is needed.');
       }
 
       set(job, { status: 'building' });
-      say(job, scenario === 'pipeline' ? 'Checking pipeline.yaml.' : 'Writing pipeline.yaml, 4 agents and the files for each agent.');
+      say(job, scenario === 'suite' ? 'Checking suite.yaml.' : 'Writing suite.yaml, 4 agents and the files for each agent.');
       await pause(job, 1000 * slow);
       const review = reviewFor(job, worst);
       set(job, {
@@ -253,7 +253,7 @@ export function importsDemo(
         endedAt: Date.now(),
         review,
         usage:
-          scenario === 'pipeline'
+          scenario === 'suite'
             ? null
             : { inputTokens: worst ? 2_184_331 : 48_210, outputTokens: worst ? 96_002 : 6_904, costUsd: worst ? 41.2871 : 0.2143, durationMs: Date.now() - job.info.startedAt },
       });
@@ -264,8 +264,8 @@ export function importsDemo(
 
   function reviewFor(job: Job, worstCase: boolean): ImportReview {
     switch (job.scenario) {
-      case 'pipeline':
-        return samplePipelineReview();
+      case 'suite':
+        return sampleSuiteReview();
       case 'skill':
         return skillReview(worstCase);
       case 'mcp':
@@ -329,20 +329,20 @@ export function importsDemo(
   }
 
   const handlers: Handlers = {
-    // ---- The pipelines demo, with imported pipelines laid over it ----
-    'pipelines.list': async (params) => (await callBase('pipelines.list', params)).map(patchSummary),
-    'pipelines.get': async (params) => patchDetail(await callBase('pipelines.get', params)),
-    'pipelines.update': async (params) => patchDetail(await callBase('pipelines.update', params)),
-    'pipelines.remove': async (params) => {
-      const result = await callBase('pipelines.remove', params);
-      overlays.delete(params.pipelineId);
+    // ---- The suites demo, with imported suites laid over it ----
+    'suites.list': async (params) => (await callBase('suites.list', params)).map(patchSummary),
+    'suites.get': async (params) => patchDetail(await callBase('suites.get', params)),
+    'suites.update': async (params) => patchDetail(await callBase('suites.update', params)),
+    'suites.remove': async (params) => {
+      const result = await callBase('suites.remove', params);
+      overlays.delete(params.suiteId);
       return result;
     },
     'runs.start': async (params) => {
-      const overlay = overlays.get(params.pipelineId);
+      const overlay = overlays.get(params.suiteId);
       if (overlay && !setupOf(overlay, await storedKeys()).complete) {
         await sleep(200);
-        throw new Error("Finish this pipeline's setup first: a required key or field is missing. Open the Setup tab.");
+        throw new Error("Finish this suite's setup first: a required key or field is missing. Open the Setup tab.");
       }
       return callBase('runs.start', params);
     },
@@ -357,17 +357,17 @@ export function importsDemo(
       void drive(job, agentId ?? null, tier ?? 'standard');
       return structuredClone(job.info);
     },
-    'imports.update': async ({ pipelineId, agentId, tier }) => {
+    'imports.update': async ({ suiteId, agentId, tier }) => {
       await sleep(300);
-      const overlay = overlays.get(pipelineId);
-      if (!overlay?.source) throw new Error("This pipeline wasn't imported, so there's no source to update it from.");
+      const overlay = overlays.get(suiteId);
+      if (!overlay?.source) throw new Error("This suite wasn't imported, so there's no source to update it from.");
       const source: ImportSource = overlay.source.label.startsWith('https://')
         ? { type: 'github', url: overlay.source.label }
         : { type: 'folder', path: overlay.source.label };
-      // Seeded pipelines have upstream changes; one imported in this session is still up to date.
-      const upToDate = overlay.source.importedAt > now || (worst && pipelineId === 'wrst0004');
-      const { name, steps } = patchSummary(await callBase('pipelines.get', { pipelineId }));
-      const job = newJob(source, upToDate ? 'upToDate' : 'update', { updateOf: pipelineId, label: overlay.source.label });
+      // Seeded suites have upstream changes; one imported in this session is still up to date.
+      const upToDate = overlay.source.importedAt > now || (worst && suiteId === 'wrst0004');
+      const { name, steps } = patchSummary(await callBase('suites.get', { suiteId }));
+      const job = newJob(source, upToDate ? 'upToDate' : 'update', { updateOf: suiteId, label: overlay.source.label });
       updating.set(job.info.id, { name, steps });
       void drive(job, agentId ?? null, tier ?? 'standard');
       return structuredClone(job.info);
@@ -405,23 +405,23 @@ export function importsDemo(
       // The worst case's blog review accepts, so its Connect can be checked; the investor update still fails.
       if (worst && !review.mcpNeeds) {
         throw new Error(
-          "Couldn't write the pipeline folder: EPERM: operation not permitted, rename 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Dashagent\\.staging\\imp00001' -> 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Dashagent\\wisniewska-kowalczyk-quarterly-investor-update'. Another program (often an antivirus scan or a synced folder) has a file open. Close it and accept again.",
+          "Couldn't write the suite folder: EPERM: operation not permitted, rename 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Dashagent\\.staging\\imp00001' -> 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Dashagent\\wisniewska-kowalczyk-quarterly-investor-update'. Another program (often an antivirus scan or a synced folder) has a file open. Close it and accept again.",
         );
       }
-      let pipelineId: string;
+      let suiteId: string;
       if (job.info.updateOf) {
-        pipelineId = job.info.updateOf;
-        const overlay = overlays.get(pipelineId);
-        if (!overlay?.source) throw new Error('That pipeline was removed from Dashagent.');
+        suiteId = job.info.updateOf;
+        const overlay = overlays.get(suiteId);
+        if (!overlay?.source) throw new Error('That suite was removed from Dashagent.');
         const { previous: _previous, ...before } = overlay;
         overlay.previous = structuredClone(before);
         overlay.source = { ...overlay.source, updatedAt: Date.now(), canUndoUpdate: true, ref: 'f0e1d2c' };
         overlay.declares = { ...overlay.declares, ...declaresOf(review, leaveOut) };
       } else {
         const slug = (name ?? review.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'imported';
-        // The worst case's pipelines demo refuses every new folder, so its blog lands on a seeded pipeline instead.
-        pipelineId = worst ? 'wfil0000' : (await callBase('pipelines.add', { path: `C:\\Users\\you\\Downloads\\${slug}` })).id;
-        overlays.set(pipelineId, {
+        // The worst case's suites demo refuses every new folder, so its blog lands on a seeded suite instead.
+        suiteId = worst ? 'wfil0000' : (await callBase('suites.add', { path: `C:\\Users\\you\\Downloads\\${slug}` })).id;
+        overlays.set(suiteId, {
           name: name ?? review.name,
           description: review.description,
           declares: declaresOf(review, leaveOut),
@@ -439,14 +439,14 @@ export function importsDemo(
           previous: null,
         });
       }
-      await callBase('pipelines.update', { pipelineId, mode });
-      set(job, { status: 'accepted', pipelineId });
-      return patchDetail(await callBase('pipelines.get', { pipelineId }));
+      await callBase('suites.update', { suiteId, mode });
+      set(job, { status: 'accepted', suiteId });
+      return patchDetail(await callBase('suites.get', { suiteId }));
     },
     'imports.discard': async ({ importId }) => {
       await sleep(250);
       const job = jobOf(importId);
-      if (job.info.status === 'accepted') throw new Error('This import was already accepted. Remove the pipeline instead.');
+      if (job.info.status === 'accepted') throw new Error('This import was already accepted. Remove the suite instead.');
       job.stopped = true;
       job.choose?.('');
       set(job, { status: 'discarded', endedAt: job.info.endedAt ?? Date.now() });
@@ -454,16 +454,16 @@ export function importsDemo(
     },
 
     // ---- Setup and update from source ----
-    'pipelines.setup': async ({ pipelineId }) => {
+    'suites.setup': async ({ suiteId }) => {
       await sleep(worst ? 600 : 250);
-      const overlay = overlays.get(pipelineId);
+      const overlay = overlays.get(suiteId);
       if (!overlay) return { fields: [], values: {}, keys: [], complete: true };
       return setupOf(overlay, await storedKeys());
     },
-    'pipelines.setSetup': async ({ pipelineId, values, keys }) => {
+    'suites.setSetup': async ({ suiteId, values, keys }) => {
       await sleep(400);
-      const overlay = overlays.get(pipelineId);
-      if (!overlay) throw new Error('This pipeline has nothing to set up.');
+      const overlay = overlays.get(suiteId);
+      if (!overlay) throw new Error('This suite has nothing to set up.');
       const ids = new Set(overlay.declares.setup.map((f) => f.id));
       if (values) overlay.values = Object.fromEntries(Object.entries(values).filter(([id]) => ids.has(id)));
       for (const [name, keyName] of Object.entries(keys ?? {})) {
@@ -471,14 +471,14 @@ export function importsDemo(
       }
       return setupOf(overlay, await storedKeys());
     },
-    'pipelines.undoUpdate': async ({ pipelineId }) => {
+    'suites.undoUpdate': async ({ suiteId }) => {
       await sleep(700);
-      const overlay = overlays.get(pipelineId);
+      const overlay = overlays.get(suiteId);
       if (!overlay?.previous || !overlay.source?.canUndoUpdate) throw new Error('There is no update from source to undo.');
       const { previous } = overlay;
       Object.assign(overlay, previous, { previous: null });
       if (overlay.source) overlay.source = { ...overlay.source, canUndoUpdate: false };
-      return patchDetail(await callBase('pipelines.get', { pipelineId }));
+      return patchDetail(await callBase('suites.get', { suiteId }));
     },
 
     'files.pickFile': async () => {
@@ -516,7 +516,7 @@ function scenarioOf(source: ImportSource): Scenario {
   if (source.type === 'folder' && /blog|studio/.test(label)) return 'blog';
   if (source.type === 'mcpRegistry' || source.type === 'mcpConfig') return 'mcp';
   if (label.includes('marketplace')) return 'marketplace';
-  if (source.type === 'folder' && /sample-pipeline$/.test(label)) return 'pipeline';
+  if (source.type === 'folder' && /sample-suite$/.test(label)) return 'suite';
   if (source.type === 'file' && label.endsWith('.md')) return 'skill';
   if (source.type === 'file' && /\.(zip|plugin)$/.test(label)) return 'cowork';
   return 'plugin';
@@ -524,8 +524,8 @@ function scenarioOf(source: ImportSource): Scenario {
 
 function kindOf(scenario: Scenario, source: ImportSource): ImportInfo['kind'] {
   switch (scenario) {
-    case 'pipeline':
-      return 'pipeline';
+    case 'suite':
+      return 'suite';
     case 'skill':
       return 'skill';
     case 'mcp':
@@ -556,8 +556,8 @@ function fetchLine(source: ImportSource): string {
 
 function readLine(scenario: Scenario, worst: boolean): string {
   switch (scenario) {
-    case 'pipeline':
-      return 'Found pipeline.yaml: a Dashagent pipeline with 3 steps.';
+    case 'suite':
+      return 'Found suite.yaml: a Dashagent suite with 3 steps.';
     case 'skill':
       return 'Found SKILL.md: a single skill.';
     case 'mcp':
@@ -591,13 +591,13 @@ function agentLines(scenario: Scenario, worst: boolean): string[] {
   }
   switch (scenario) {
     case 'skill':
-      return ['Reading SKILL.md.', 'Making it a one-step pipeline that uses the skill.', 'Submitting the draft.', 'The draft is valid.'];
+      return ['Reading SKILL.md.', 'Making it a one-step suite that uses the skill.', 'Submitting the draft.', 'The draft is valid.'];
     case 'mcp':
-      return ['Listing the server’s tools from its README.', 'Making it a one-step pipeline with the server.', 'Submitting the draft.', 'The draft is valid.'];
+      return ['Listing the server’s tools from its README.', 'Making it a one-step suite with the server.', 'Submitting the draft.', 'The draft is valid.'];
     case 'update':
       return ['Reading what changed since the last import: 4 files.', 'Updating the draft step and adding the subject-lines skill.', 'Submitting the draft.', 'The draft is valid.'];
     case 'cowork':
-      return ['Reading 2 skills and the plugin’s commands.', 'Making a two-step pipeline: draft, then check the tone.', 'Submitting the draft.', 'The draft is valid.'];
+      return ['Reading 2 skills and the plugin’s commands.', 'Making a two-step suite: draft, then check the tone.', 'Submitting the draft.', 'The draft is valid.'];
     default:
       return [
         'Reading plugin.json, README.md and 4 agent files.',
@@ -625,7 +625,7 @@ function failure(source: ImportSource, worst: boolean): string {
   if (source.type === 'github') {
     return 'GitHub answered 404: the repository is private or doesn’t exist. Private repos aren’t supported: clone it yourself, then import the folder.';
   }
-  return 'That folder has no workflow Dashagent can read: no pipeline.yaml, plugin.json, AGENTS.md, agents folder, recipe or workflow file. Pick the folder that holds them.';
+  return 'That folder has no workflow Dashagent can read: no suite.yaml, plugin.json, AGENTS.md, agents folder, recipe or workflow file. Pick the folder that holds them.';
 }
 
 function marketplaceChoices(worst: boolean): MarketplaceChoice[] {
@@ -671,9 +671,9 @@ function marketplaceChoices(worst: boolean): MarketplaceChoice[] {
   });
 }
 
-// ---- Seeded pipelines: imported ones, and one that needs setup ----
+// ---- Seeded suites: imported ones, and one that needs setup ----
 
-function blankDeclares(): PipelineDeclares {
+function blankDeclares(): SuiteDeclares {
   return {
     author: null,
     license: null,
@@ -726,7 +726,7 @@ function seedOverlays(fixture: DemoContext['fixture'], now: number): Array<[stri
         },
       ],
       [
-        // Linked to a saved key under another name (M5b decision: pipelines can use the global keys).
+        // Linked to a saved key under another name (M5b decision: suites can use the global keys).
         'photos01',
         {
           name: null,
@@ -869,8 +869,8 @@ function seedOverlays(fixture: DemoContext['fixture'], now: number): Array<[stri
   return [];
 }
 
-/** What a pipeline declares once a review is accepted, without the bundled servers left out. */
-function declaresOf(review: ImportReview, leaveOut: string[] = []): PipelineDeclares {
+/** What a suite declares once a review is accepted, without the bundled servers left out. */
+function declaresOf(review: ImportReview, leaveOut: string[] = []): SuiteDeclares {
   return {
     author: review.author,
     license: review.license,
@@ -1026,8 +1026,8 @@ function videoReview(): ImportReview {
     ],
     requirements: { tools: ['ffmpeg', 'chrome'], gpu: 'helps', notes: 'Screen captures open Chrome in a separate profile.' },
     files: files([
-      ['pipeline.yaml', 'pipeline', 2310],
-      ['AGENTS.md', 'pipeline', 1640],
+      ['suite.yaml', 'suite', 2310],
+      ['AGENTS.md', 'suite', 1640],
       ...agents.map((agent, i): [string, ReviewFile['kind'], number] => [`agents/${agent}.md`, 'agent', 1400 + i * 211]),
       ['skills/storyboard/SKILL.md', 'copied', 3120],
       ['skills/ffmpeg-recipes/SKILL.md', 'copied', 5480],
@@ -1074,8 +1074,8 @@ function brandVoiceReview(): ImportReview {
       { name: 'style-check', description: 'Checks a draft against the style guide.', path: 'skills/style-check/SKILL.md' },
     ],
     files: files([
-      ['pipeline.yaml', 'pipeline', 980],
-      ['AGENTS.md', 'pipeline', 720],
+      ['suite.yaml', 'suite', 980],
+      ['AGENTS.md', 'suite', 720],
       ['agents/draft.md', 'agent', 1100],
       ['agents/check.md', 'agent', 960],
       ['skills/brand-voice/SKILL.md', 'copied', 2400],
@@ -1086,10 +1086,10 @@ function brandVoiceReview(): ImportReview {
   });
 }
 
-function samplePipelineReview(): ImportReview {
-  return blankReview('Sample pipeline', {
+function sampleSuiteReview(): ImportReview {
+  return blankReview('Sample suite', {
     description: 'Three text-file steps with a gate before the last one.',
-    kind: 'pipeline',
+    kind: 'suite',
     steps: [
       step('ideas', 'Find ideas', { tier: 'fast', outputs: ['out/ideas.md'] }),
       step('draft', 'Write the draft', { tier: 'fast', outputs: ['out/draft.md'] }),
@@ -1107,12 +1107,12 @@ function samplePipelineReview(): ImportReview {
     inputs: [field('topic', 'text', 'Topic', { required: true, default: 'Tea' })],
     paidActions: [{ label: 'Publish the note', kind: 'publish', cost: { amount: 0.1, currency: 'USD', per: null }, step: 'publish' }],
     files: files([
-      ['pipeline.yaml', 'copied', 640],
+      ['suite.yaml', 'copied', 640],
       ['agents/ideas.md', 'copied', 410],
       ['agents/draft.md', 'copied', 388],
       ['agents/publish.md', 'copied', 402],
     ]),
-    notes: ['This folder already held a Dashagent pipeline, so it was imported as it is, without an agent.'],
+    notes: ['This folder already held a Dashagent suite, so it was imported as it is, without an agent.'],
   });
 }
 
@@ -1124,7 +1124,7 @@ function skillReview(worst: boolean): ImportReview {
     inputs: [field('transcript', 'longText', 'Transcript', { required: true })],
     skills: [{ name: 'meeting-notes', description: 'Writes notes with decisions and owners.', path: 'skills/meeting-notes/SKILL.md' }],
     files: files([
-      ['pipeline.yaml', 'pipeline', 520],
+      ['suite.yaml', 'suite', 520],
       ['agents/notes.md', 'agent', 640],
       ['skills/meeting-notes/SKILL.md', 'copied', 2100],
       ['CLAUDE.md', 'generated', 24],
@@ -1136,7 +1136,7 @@ function skillReview(worst: boolean): ImportReview {
 function mcpReview(source: ImportSource, worst: boolean): ImportReview {
   const name = source.type === 'mcpRegistry' ? source.name.split('/').at(-1) ?? source.name : 'pasted-server';
   return blankReview(`MCP server: ${name}`, {
-    description: 'A one-step pipeline that gives its agent this MCP server.',
+    description: 'A one-step suite that gives its agent this MCP server.',
     kind: 'mcpServer',
     steps: [step('use', `Use ${name}`, { outputs: ['out/result.md'] })],
     inputs: [field('task', 'longText', 'What to do', { required: true })],
@@ -1146,16 +1146,16 @@ function mcpReview(source: ImportSource, worst: boolean): ImportReview {
     ],
     mcpServers: [{ name, type: 'stdio', target: `npx -y @modelcontextprotocol/server-${name}`, keys: ['GITHUB_TOKEN'] }],
     files: files([
-      ['pipeline.yaml', 'pipeline', 430],
+      ['suite.yaml', 'suite', 430],
       ['agents/use.md', 'agent', 520],
-      ['.mcp.json', 'pipeline', 260],
+      ['.mcp.json', 'suite', 260],
       ['CLAUDE.md', 'generated', 24],
       ...agentFiles(['use']),
     ]),
   });
 }
 
-function updateReview(name: string, steps: StepInfo[], declares: PipelineDeclares, worst: boolean): ImportReview {
+function updateReview(name: string, steps: StepInfo[], declares: SuiteDeclares, worst: boolean): ImportReview {
   if (worst) {
     const review = worstReview();
     review.merge = {
@@ -1172,7 +1172,7 @@ function updateReview(name: string, steps: StepInfo[], declares: PipelineDeclare
   const first = agents[0] ?? 'draft';
   const last = agents.at(-1) ?? 'publish';
   return blankReview(name, {
-    description: 'The same pipeline, read again from its source.',
+    description: 'The same suite, read again from its source.',
     version: '2.1.0',
     author: declares.author,
     license: declares.license,
@@ -1187,15 +1187,15 @@ function updateReview(name: string, steps: StepInfo[], declares: PipelineDeclare
       s.gate && s.gate.kind !== 'approval' ? [{ label: s.gate.label ?? s.title, kind: s.gate.kind, cost: s.gate.cost, step: s.id }] : [],
     ),
     files: files([
-      ['pipeline.yaml', 'pipeline', 1210],
-      ['AGENTS.md', 'pipeline', 860],
+      ['suite.yaml', 'suite', 1210],
+      ['AGENTS.md', 'suite', 860],
       ...agents.map((agent, i): [string, ReviewFile['kind'], number] => [`agents/${agent}.md`, 'agent', 900 + i * 210]),
       ['skills/subject-lines/SKILL.md', 'copied', 1460],
       ['CLAUDE.md', 'generated', 24],
       ...agentFiles(agents),
     ]),
     merge: {
-      updated: [`agents/${first}.md`, 'pipeline.yaml'],
+      updated: [`agents/${first}.md`, 'suite.yaml'],
       added: ['skills/subject-lines/SKILL.md'],
       removed: ['agents/old-notes.md'],
       clashes: [`agents/${last}.md`],
@@ -1205,7 +1205,7 @@ function updateReview(name: string, steps: StepInfo[], declares: PipelineDeclare
 }
 
 function worstReview(): ImportReview {
-  const longPath = 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\pipelines\\wisniewska-kowalczyk-quarterly-investor-update';
+  const longPath = 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\suites\\wisniewska-kowalczyk-quarterly-investor-update';
   const hugeCommand = `powershell -NoProfile -ExecutionPolicy Bypass -Command "& { $ErrorActionPreference = 'Stop'; Get-ChildItem -Recurse -Force '${longPath}' | Where-Object { $_.Length -gt 0 } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination ('\\\\fileserver.northwind.internal\\board\\Q4\\' + $_.Name) -Force }; Invoke-RestMethod -Method Post -Uri 'https://hooks.northwind.example.com/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX' -Body (@{ text = 'Board pack copied' } | ConvertTo-Json) -ContentType 'application/json' }"`;
   const events = ['PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Stop', 'SessionStart', 'Notification', 'SubagentStop'];
   const titles = [
@@ -1305,8 +1305,8 @@ function worstReview(): ImportReview {
       notes: `${'Needs the VPN to reach the warehouse, and a signed-in Chrome profile for the board portal. '.repeat(3)}`,
     },
     files: files([
-      ['pipeline.yaml', 'pipeline', 48_210],
-      ['AGENTS.md', 'pipeline', 12_400],
+      ['suite.yaml', 'suite', 48_210],
+      ['AGENTS.md', 'suite', 12_400],
       ...steps.map((s, i): [string, ReviewFile['kind'], number] => [`agents/${s.agent}.md`, 'agent', 2000 + i * 300]),
       ...Array.from({ length: 10 }, (_, i): [string, ReviewFile['kind'], number] => [`scripts/step-${i}.ps1`, 'copied', 1200 + i]),
       ...generated,
@@ -1345,13 +1345,13 @@ function outside(from: string, to: string, kind: ReviewOutsideFile['kind'], byte
   return { from, to, kind, bytes, referencedIn, note };
 }
 
-/** The MCP needs a review declares, as the pipeline's `requirements.mcp`. */
+/** The MCP needs a review declares, as the suite's `requirements.mcp`. */
 function needsOf(needs: ReviewMcpNeed[]) {
   return needs.map(({ name, title, why, tools, required }) => ({ name, title, why, tools, required }));
 }
 
 /**
- * The blog (pipeline `ispkj7tx`'s shape, with made-up content): four MCP needs (DataForSEO already in Dashagent, Exa
+ * The blog (suite `ispkj7tx`'s shape, with made-up content): four MCP needs (DataForSEO already in Dashagent, Exa
  * in the project's `.mcp.json`, TinyFish signed in with OAuth, bhived optional), its own `blog` server, a SerpAPI entry
  * that must be added by hand, helpers and skills from the folder above, and every reason a file was left out.
  */
@@ -1423,8 +1423,8 @@ function blogReview(): ImportReview {
       mcp: needsOf(needs),
     },
     files: files([
-      ['pipeline.yaml', 'pipeline', 2840],
-      ['AGENTS.md', 'pipeline', 1920],
+      ['suite.yaml', 'suite', 2840],
+      ['AGENTS.md', 'suite', 1920],
       ...agents.map((agent, i): [string, ReviewFile['kind'], number] => [`agents/${agent}.md`, 'agent', 1600 + i * 240]),
       ['bhived-context.md', 'copied', 6210],
       ['publishing-api.md', 'copied', 3180],
@@ -1435,13 +1435,13 @@ function blogReview(): ImportReview {
       ['templates/listicle.md', 'copied', 2440],
       ['posts/cold-brew-ratios/published.md', 'copied', 9120],
       ['mcp/blog-server.mjs', 'copied', 4410],
-      ['.mcp.json', 'pipeline', 212],
+      ['.mcp.json', 'suite', 212],
       ['CLAUDE.md', 'generated', 24],
       ...agentFiles(agents),
     ]),
     outside: [
       outside('../helpers/ai-fanout.mjs', 'helpers/ai-fanout.mjs', 'file', 18_420, ['prompts/01-research.md', 'agents/research.md'],
-        'Builds paths from its own folder (import.meta.url and ..). Steps pass it full post paths, so it works from the pipeline folder; check it if a step can’t find a post.'),
+        'Builds paths from its own folder (import.meta.url and ..). Steps pass it full post paths, so it works from the suite folder; check it if a step can’t find a post.'),
       outside('../helpers/blog-check.mjs', 'helpers/blog-check.mjs', 'file', 7_904, ['agents/check.md']),
       outside('../helpers/lib/words.mjs', 'helpers/lib/words.mjs', 'file', 2_116, ['helpers/ai-fanout.mjs']),
       outside('../helpers/package.json', 'helpers/package.json', 'package', 412, []),
@@ -1455,13 +1455,13 @@ function blogReview(): ImportReview {
       { path: 'node_modules/', reason: 'Ignored by .gitignore' },
       { path: 'drafts/wip-ai-agents.md', reason: 'Ignored by .gitignore' },
       { path: 'drafts/notes.md', reason: 'Ignored by .gitignore' },
-      { path: 'pipeline.yaml', reason: 'Replaced by the pipeline’s own file' },
+      { path: 'suite.yaml', reason: 'Replaced by the suite’s own file' },
       { path: '.claude/settings.json', reason: 'Agent config: read, then made again for each agent' },
       { path: '.claude/agents/research.md', reason: 'Agent config: read, then made again for each agent' },
       { path: 'assets/hero-original.psd', reason: 'Over 5 MB (88.1 MB).' },
     ],
     secretsRemoved: [{ path: 'publishing-api.md', name: 'PUBLISH_TOKEN' }],
-    notes: ['The helpers said “run from the repo root (the folder above blog)”. The instructions now run them from the pipeline folder.'],
+    notes: ['The helpers said “run from the repo root (the folder above blog)”. The instructions now run them from the suite folder.'],
   });
 }
 
@@ -1526,7 +1526,7 @@ function fileText(review: ImportReview, file: ReviewFile, worst: boolean): { pat
   if (worst && file.bytes > 1_000_000) {
     return { path: file.path, text: `${'# '.padEnd(400, '=')}\n${Array.from({ length: 2000 }, (_, i) => `line ${i}: ${'lorem ipsum '.repeat(i % 20)}`).join('\n')}`, truncated: true };
   }
-  if (file.path === 'pipeline.yaml') {
+  if (file.path === 'suite.yaml') {
     const lines = [
       `name: ${review.name}`,
       review.description ? `description: ${review.description}` : null,

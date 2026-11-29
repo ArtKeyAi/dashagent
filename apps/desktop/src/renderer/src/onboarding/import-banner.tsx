@@ -8,7 +8,7 @@ export type OfferKind = 'dashagent' | 'source';
 
 /**
  * The suggestion first (decision 4): what Dashagent already has links in one click; what's only in the project the
- * pipeline came from is read after a confirm that names each value (never the value itself); and (round 2) the agents'
+ * suite came from is read after a confirm that names each value (never the value itself); and (round 2) the agents'
  * own MCP config is read for names on the click, with Import N after.
  */
 export function ImportBanner({
@@ -80,7 +80,7 @@ export function ImportBanner({
             <div className="appear -mt-1 px-4 pb-3 @min-[440px]/banner:pl-12">
               <p className="text-caption text-fg-secondary">
                 Dashagent reads these once from the project’s <span className="font-mono text-fg">.env</span> and{' '}
-                <span className="font-mono text-fg">.mcp.json</span>, and keeps them in your keychain. Values are never shown or copied into the pipeline.
+                <span className="font-mono text-fg">.mcp.json</span>, and keeps them in your keychain. Values are never shown or copied into the suite.
               </p>
               <ul aria-label="What it reads" className="mt-2 flex flex-col gap-1 rounded-sm border border-border bg-bg px-3 py-2">
                 {source.map((item) => (

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { RouteInfo } from './agents';
 import { ChangedPath } from './dashboards';
 import { FileDiff } from './editing';
-import { PipelineId, ShortId } from './pipelines';
+import { SuiteId, ShortId } from './suites';
 import type { Contract } from './rpc';
 
 /**
@@ -45,7 +45,7 @@ export type SuggestionState = z.infer<typeof SuggestionState>;
 
 export const Suggestion = z.object({
   id: ShortId,
-  pipelineId: PipelineId,
+  suiteId: SuiteId,
   /** Short: the drafting agent's submit is held to 120 characters. */
   title: z.string().max(120),
   /** Why it helps, in one or two sentences (at most 600 characters). */
@@ -73,8 +73,8 @@ export type Suggestion = z.infer<typeof Suggestion>;
 const suggestion = z.object({ suggestionId: ShortId });
 
 export const suggestionsApi = {
-  /** The pipeline's suggestions: pending first (oldest first), then the latest decided ones. */
-  'suggestions.list': { params: z.object({ pipelineId: PipelineId }), result: z.array(Suggestion) },
+  /** The suite's suggestions: pending first (oldest first), then the latest decided ones. */
+  'suggestions.list': { params: z.object({ suiteId: SuiteId }), result: z.array(Suggestion) },
   'suggestions.diff': { params: suggestion, result: z.array(FileDiff) },
   /** Keeps the draft as one change you can undo. From the app, or the chat behind a confirm card; never a dashboard. */
   'suggestions.accept': { params: suggestion, result: Suggestion },
@@ -86,5 +86,5 @@ export const suggestionsApi = {
 } satisfies Contract;
 export type SuggestionsApi = typeof suggestionsApi;
 
-export const SuggestionsChanged = z.object({ pipelineId: PipelineId });
+export const SuggestionsChanged = z.object({ suiteId: SuiteId });
 export type SuggestionsChanged = z.infer<typeof SuggestionsChanged>;

@@ -2,7 +2,7 @@
   "name": "@dashagent/desktop",
   "productName": "Dashagent",
   "version": "0.1.0",
-  "description": "Import agent workflows as pipelines and run them on your own agents.",
+  "description": "Import agent workflows as AI Suites and run them on your own agents.",
   "author": "ArtKey AI",
   "license": "Apache-2.0",
   "private": true,

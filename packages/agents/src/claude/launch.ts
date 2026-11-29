@@ -57,7 +57,7 @@ export const FILE_TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'NotebookEdi
  * `--setting-sources ""` plus `--strict-mcp-config` keep the user's CLAUDE.md, rules, plugins, skills,
  * MCP servers and claude.ai connectors out; either flag alone leaks. `--permission-prompt-tool stdio`
  * (undocumented) routes permission requests to us as `can_use_tool` control requests.
- * A pipeline's hooks go in through `--settings`, which still applies under `--setting-sources ""` (M4 runtime spike).
+ * A suite's hooks go in through `--settings`, which still applies under `--setting-sources ""` (M4 runtime spike).
  */
 export function launch({ mode, model, resumeId, mcpServers, hooks, persist = true, shell = true, noSubagents = false }: LaunchOptions): { args: string[]; env: Record<string, string> } {
   const mcp = mcpConfig(mcpServers);

@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { InputField, InputValue, PipelineId, RunId } from './pipelines';
+import { InputField, InputValue, SuiteId, RunId } from './suites';
 
 /**
  * Record collections (M5b): rows that steps, scripts, the orchestrator, dashboards and the chat share, each with
- * its history. A collection is declared in `pipeline.yaml` under `collections:` and stored in the pipeline folder as
+ * its history. A collection is declared in `suite.yaml` under `collections:` and stored in the suite folder as
  * append-only JSONL logs under `data/<collection>/`: one log per run, plus one per day for edits made outside runs.
  * The current rows are the fold of every log; the history is the logs.
  */
@@ -76,7 +76,7 @@ export type RecordHistoryEntry = z.infer<typeof RecordHistoryEntry>;
 
 /** A line the app couldn't trust: skipped, never folded in. */
 export const RecordProblem = z.object({
-  /** Relative to the pipeline folder. */
+  /** Relative to the suite folder. */
   file: z.string(),
   line: z.number().int().nullable(),
   message: z.string(),
@@ -87,11 +87,11 @@ export type RecordProblem = z.infer<typeof RecordProblem>;
 export const RecordWhere = z.record(z.string(), InputValue.nullable());
 export type RecordWhere = z.infer<typeof RecordWhere>;
 
-const collection = z.object({ pipelineId: PipelineId, collection: CollectionName });
+const collection = z.object({ suiteId: SuiteId, collection: CollectionName });
 
 /** The records methods. Shared by the app API, the chat's tools, the bridge's `records_*` tools and the dashboard SDK. */
 export const recordsApi = {
-  'records.collections': { params: z.object({ pipelineId: PipelineId }), result: z.array(CollectionInfo) },
+  'records.collections': { params: z.object({ suiteId: SuiteId }), result: z.array(CollectionInfo) },
   /** Newest change first. `cursor` is the last row's id of the previous page. */
   'records.list': {
     params: collection.extend({
@@ -122,5 +122,5 @@ export const recordsApi = {
   'records.problems': { params: collection, result: z.array(RecordProblem) },
 } as const;
 
-export const RecordsChanged = z.object({ pipelineId: PipelineId, collection: CollectionName });
+export const RecordsChanged = z.object({ suiteId: SuiteId, collection: CollectionName });
 export type RecordsChanged = z.infer<typeof RecordsChanged>;

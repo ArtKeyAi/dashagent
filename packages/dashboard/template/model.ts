@@ -17,12 +17,12 @@ import {
   UsersIcon,
   type CollectionInfo,
   type InputField,
-  type PipelineInfo,
+  type SuiteInfo,
   type WorkflowInfo,
 } from '@dashagent/dashboard';
 
 /**
- * How the template lays a pipeline out, worked out at run time from `usePipeline()` (nothing here names a step,
+ * How the template lays a suite out, worked out at run time from `useSuite()` (nothing here names a step,
  * workflow or collection): a page per collection, its row and page actions, the workflows left for the first page,
  * and the folders the steps write documents to. Plain functions, so a dashboard built from this template can keep
  * using them as its pages change.
@@ -78,10 +78,10 @@ function outputGlob(path: string): string {
 }
 
 /** The folders every workflow's steps declare outputs in, nested ones folded into their parent. */
-export function documentGlobs(pipeline: PipelineInfo): string[] {
+export function documentGlobs(suite: SuiteInfo): string[] {
   const paths = [
-    ...pipeline.steps.flatMap((step) => step.outputs),
-    ...pipeline.workflows.flatMap((workflow) => [...workflow.outputs, ...workflow.steps.flatMap((step) => step.outputs)]),
+    ...suite.steps.flatMap((step) => step.outputs),
+    ...suite.workflows.flatMap((workflow) => [...workflow.outputs, ...workflow.steps.flatMap((step) => step.outputs)]),
   ];
   const globs = [...new Set(paths.map(outputGlob))].sort((a, b) => a.length - b.length);
   return globs.filter((glob, index) => !globs.slice(0, index).some((outer) => outer.endsWith('/**') && glob.startsWith(outer.slice(0, -2))));
@@ -125,15 +125,15 @@ function rowCollections(workflow: WorkflowInfo, collections: CollectionInfo[]): 
   return keyed.length > 0 ? keyed : starting;
 }
 
-export function plan(pipeline: PipelineInfo): Plan {
-  const collections = pipeline.collections.filter((collection) => collection.name !== OUTCOMES);
+export function plan(suite: SuiteInfo): Plan {
+  const collections = suite.collections.filter((collection) => collection.name !== OUTCOMES);
   const plans: CollectionPlan[] = collections.map((collection) => ({ collection, rowActions: [], actions: [] }));
-  for (const workflow of pipeline.workflows) {
+  for (const workflow of suite.workflows) {
     const starting = rowCollections(workflow, collections);
     for (const item of plans) if (starting.includes(item.collection)) item.rowActions.push(workflow);
   }
   const general: WorkflowInfo[] = [];
-  for (const workflow of pipeline.workflows) {
+  for (const workflow of suite.workflows) {
     if (plans.some((item) => item.rowActions.includes(workflow))) continue;
     let best: CollectionPlan | null = null;
     let score = 0;
@@ -146,12 +146,12 @@ export function plan(pipeline: PipelineInfo): Plan {
   }
   // Where there are collections, a named workflow leads the first page and the catch-all default comes last.
   if (plans.length > 0) general.sort((a, b) => Number(a.id === 'default') - Number(b.id === 'default'));
-  return { collections: plans, general, documents: documentGlobs(pipeline) };
+  return { collections: plans, general, documents: documentGlobs(suite) };
 }
 
 /**
  * A workflow's button label: its title, which names what it does ("Pitch a backlink"). The default workflow is
- * titled after the pipeline, so it gets a verb instead: "New request" when it takes a request, otherwise "Start".
+ * titled after the suite, so it gets a verb instead: "New request" when it takes a request, otherwise "Start".
  */
 export function actionLabel(workflow: WorkflowInfo): string {
   if (workflow.id !== 'default') return workflow.title;

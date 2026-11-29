@@ -1,13 +1,13 @@
 import { AGENT_NAMES } from '@dashagent/agents';
-import { AgentId, ModelPick, ModelTarget, PipelineId, Role, type ModelPreviewItem, type ModelsState, type PipelineDetail } from '@dashagent/types';
+import { AgentId, ModelPick, ModelTarget, SuiteId, Role, type ModelPreviewItem, type ModelsState, type SuiteDetail } from '@dashagent/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { timeText } from '../usage/text';
 import { CONFIRM_REPLY, type ChatToolHooks } from './tools';
 
 /**
- * The chat's tools for smart model choosing (M6b), the parity of Settings → Models, a pipeline's Models and the editor's
- * picker: read the picks, set a global, pipeline or step pick, preview where each step runs, and answer an 80%
+ * The chat's tools for smart model choosing (M6b), the parity of Settings → Models, a suite's Models and the editor's
+ * picker: read the picks, set a global, suite or step pick, preview where each step runs, and answer an 80%
  * suggestion (Move behind a confirm card). A turn a dashboard's message started changes none of them.
  */
 
@@ -15,17 +15,17 @@ export const ONLY_YOU_MODELS = "Only you choose models and move work between age
 
 const Pick = ModelPick.nullable().describe('An agent and one of its model ids (from agents_list), or null for Automatic.');
 const SetParams = z.object({ role: Role.describe('The kind of work: code (UI code), writing, extraction, summary or general.'), pick: Pick });
-const PipelineSetParams = z.object({
-  pipelineId: PipelineId,
-  role: z.enum([...Role.options, 'all']).describe('A kind of work, or all of the pipeline\'s work.'),
+const SuiteSetParams = z.object({
+  suiteId: SuiteId,
+  role: z.enum([...Role.options, 'all']).describe('A kind of work, or all of the suite\'s work.'),
   pick: Pick,
 });
 const PinParams = z.object({
-  pipelineId: PipelineId,
+  suiteId: SuiteId,
   target: ModelTarget.describe('A step ({ kind: "step", workflow, step }) or a subagent wherever it runs ({ kind: "agent", agent }).'),
   pick: Pick,
 });
-const PreviewParams = z.object({ pipelineId: PipelineId, workflow: z.string().min(1).max(40).optional() });
+const PreviewParams = z.object({ suiteId: SuiteId, workflow: z.string().min(1).max(40).optional() });
 const MoveParams = z.object({
   agentId: AgentId.describe('The agent near its limit, from models_get\'s nudges.'),
   accept: z.boolean().describe('true moves movable work until the window resets; false is "Not now" for that window.'),
@@ -92,36 +92,36 @@ export function modelTools(hooks: ChatToolHooks): BridgeTool[] {
       },
     },
     {
-      name: 'models_pipeline_set',
+      name: 'models_suite_set',
       description:
-        "Sets a pipeline's own model for a kind of work, or for all its work (role \"all\"), or clears it with pick null. It wins over the global pick for that pipeline; a step's own pick wins over it.",
-      inputSchema: inputSchema(PipelineSetParams),
+        "Sets a suite's own model for a kind of work, or for all its work (role \"all\"), or clears it with pick null. It wins over the global pick for that suite; a step's own pick wins over it.",
+      inputSchema: inputSchema(SuiteSetParams),
       async run(args) {
-        const { pipelineId, role, pick } = parse(PipelineSetParams, 'models_pipeline_set', args);
+        const { suiteId, role, pick } = parse(SuiteSetParams, 'models_suite_set', args);
         yours();
-        const detail = (await hooks.call('pipelines.get', { pipelineId })) as PipelineDetail;
+        const detail = (await hooks.call('suites.get', { suiteId })) as SuiteDetail;
         const models = { ...detail.settings.models };
         if (pick) models[role] = pick;
         else delete models[role];
-        const updated = (await hooks.call('pipelines.update', { pipelineId, models })) as PipelineDetail;
-        return { pipelineId, models: updated.settings.models ?? {} };
+        const updated = (await hooks.call('suites.update', { suiteId, models })) as SuiteDetail;
+        return { suiteId, models: updated.settings.models ?? {} };
       },
     },
     {
       name: 'models_pin',
       description:
-        "Pins one step of a workflow, or one subagent wherever it runs, to a model (or unpins it with pick null). The most specific pick: it wins over the pipeline's and the global ones. Answers with where each step now runs.",
+        "Pins one step of a workflow, or one subagent wherever it runs, to a model (or unpins it with pick null). The most specific pick: it wins over the suite's and the global ones. Answers with where each step now runs.",
       inputSchema: inputSchema(PinParams),
       async run(args) {
         const params = parse(PinParams, 'models_pin', args);
         yours();
-        return previewForChat((await hooks.call('pipelines.setModelPin', params)) as ModelPreviewItem[]);
+        return previewForChat((await hooks.call('suites.setModelPin', params)) as ModelPreviewItem[]);
       },
     },
     {
       name: 'models_preview',
       description:
-        "Shows where each step (and subagent) of a pipeline's workflows would run now: the model, the agent, the kind of work and why, and the user's own pick if any. Script steps run no model.",
+        "Shows where each step (and subagent) of a suite's workflows would run now: the model, the agent, the kind of work and why, and the user's own pick if any. Script steps run no model.",
       inputSchema: inputSchema(PreviewParams),
       async run(args) {
         const params = parse(PreviewParams, 'models_preview', args);

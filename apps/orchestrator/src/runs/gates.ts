@@ -1,9 +1,9 @@
 import { ALLOWED_ACTION_PREFIX } from '@dashagent/types';
 import { randomUUID } from 'node:crypto';
-import { gateHolds, type GateRecord, type RunRecord } from '@dashagent/pipeline';
+import { gateHolds, type GateRecord, type RunRecord } from '@dashagent/suite';
 import type { GateSpec, RequestAnswer, RunRequest } from '@dashagent/types';
 import { scrub, type Secrets } from '../dashboards/secrets';
-import { missingText, requirementsFor } from '../pipelines/requirements';
+import { missingText, requirementsFor } from '../suites/requirements';
 import type { GateDecision } from './coordinator';
 import { dashboardStarted, type Live, type RunKit } from './kit';
 
@@ -42,14 +42,14 @@ function syncWaiting(kit: RunKit, record: RunRecord, state: Live): void {
   kit.changed(record, true);
 }
 
-/** `none`: no gate holds (none declared, or the pipeline turned always-ask off). */
+/** `none`: no gate holds (none declared, or the suite turned always-ask off). */
 export type GatePass = 'none' | 'approved' | 'rejected' | 'stopped';
 
 /** Why the run must stop before a gate: something it needs went missing since it started. Null when nothing did. */
 async function missingBeforeGate(kit: RunKit, record: RunRecord, label: string): Promise<string | null> {
-  const checked = await requirementsFor(kit.context, kit.entry(record.pipelineId), kit.connect);
+  const checked = await requirementsFor(kit.context, kit.entry(record.suiteId), kit.connect);
   const missing = checked?.items.filter((item) => item.state === 'missing') ?? [];
-  return missing.length > 0 ? `Stopped before "${label}": the pipeline needs ${missingText(missing)}. Connect it, then resume the run.` : null;
+  return missing.length > 0 ? `Stopped before "${label}": the suite needs ${missingText(missing)}. Connect it, then resume the run.` : null;
 }
 
 /**

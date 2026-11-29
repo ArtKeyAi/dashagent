@@ -1,4 +1,4 @@
-import type { PipelineId } from '@dashagent/types';
+import type { SuiteId } from '@dashagent/types';
 import { app, BrowserWindow, nativeTheme, type Input, type WebContents } from 'electron';
 import { createSettingsStore } from './app-settings';
 import { createBackground, type Background } from './background';
@@ -32,7 +32,7 @@ if (!app.isPackaged && (devTheme === 'light' || devTheme === 'dark')) {
 const userData = process.env['DASHAGENT_USER_DATA'];
 if (userData) app.setPath('userData', userData);
 
-// Pipeline dashboards load from the dashboard: scheme (M5). Schemes must be registered before the app is ready.
+// Suite dashboards load from the dashboard: scheme (M5). Schemes must be registered before the app is ready.
 registerDashboardScheme();
 
 // Main's own listeners (the tray, notifications) hear every event; the window gets them only while it exists.
@@ -48,9 +48,9 @@ const orchestrator = createOrchestrator(
   },
 );
 
-/** Opens the window, or brings it to the front. With a pipeline, the window opens on it (`#pipeline=<id>`). */
-function showMainWindow(pipelineId?: PipelineId): void {
-  const hash = pipelineId ? `pipeline=${pipelineId}` : undefined;
+/** Opens the window, or brings it to the front. With a suite, the window opens on it (`#suite=<id>`). */
+function showMainWindow(suiteId?: SuiteId): void {
+  const hash = suiteId ? `suite=${suiteId}` : undefined;
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();

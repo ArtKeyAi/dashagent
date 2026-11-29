@@ -1,12 +1,12 @@
 import type { AgentSession, Detection } from '@dashagent/agents';
-import type { RunRecord } from '@dashagent/pipeline';
-import type { AgentId, PipelineProblem, RequestAnswer, RouteInfo, RunRequest } from '@dashagent/types';
+import type { RunRecord } from '@dashagent/suite';
+import type { AgentId, SuiteProblem, RequestAnswer, RouteInfo, RunRequest } from '@dashagent/types';
 import type { Registry } from '../agents/registry';
 import type { ServiceContext } from '../context';
 import type { SecretsCache } from '../dashboards/secrets';
-import { openCheckpoints, type Checkpoints } from '../pipelines/checkpoints';
-import type { ConnectDeps } from '../pipelines/requirements';
-import type { PipelineEntry } from '../pipelines/store';
+import { openCheckpoints, type Checkpoints } from '../suites/checkpoints';
+import type { ConnectDeps } from '../suites/requirements';
+import type { SuiteEntry } from '../suites/store';
 import type { Records } from '../records';
 import type { GateDecision, StepOutcome } from './coordinator';
 import type { History } from './history';
@@ -94,7 +94,7 @@ export interface RunKit {
   context: ServiceContext;
   dataDir: string;
   now: () => number;
-  entry(pipelineId: string): PipelineEntry;
+  entry(suiteId: string): SuiteEntry;
   history: History;
   live: Map<string, Live>;
   locks: Locks;
@@ -107,7 +107,7 @@ export interface RunKit {
   connect: ConnectDeps;
   /** Sends the run's state to the app, in order. */
   emitRun(record: RunRecord): void;
-  /** Saves the record and sends it; a state change also refreshes the pipelines list. */
+  /** Saves the record and sends it; a state change also refreshes the suites list. */
   changed(record: RunRecord, stateChange?: boolean): void;
   finish(record: RunRecord, status: 'completed' | 'failed' | 'stopped', error: string | null): void;
 }
@@ -120,12 +120,12 @@ export function dashboardStarted(record: RunRecord): boolean {
   return record.startedBy === 'dashboard' || record.fromDashboard === true;
 }
 
-export function problemText(problems: PipelineProblem[]): string {
+export function problemText(problems: SuiteProblem[]): string {
   return problems.map((problem) => `${problem.file}${problem.line ? `:${problem.line}` : ''}: ${problem.message}`).join(' ');
 }
 
-export function checkpointsOf(dataDir: string, item: PipelineEntry): Checkpoints {
-  return openCheckpoints({ dataDir, pipelineId: item.id, folder: item.folder });
+export function checkpointsOf(dataDir: string, item: SuiteEntry): Checkpoints {
+  return openCheckpoints({ dataDir, suiteId: item.id, folder: item.folder });
 }
 
 export async function detectionOf(registry: Registry, agentId: AgentId): Promise<Detection> {

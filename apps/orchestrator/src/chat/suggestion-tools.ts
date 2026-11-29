@@ -1,4 +1,4 @@
-import { PipelineId, ShortId, type FileDiff, type Suggestion } from '@dashagent/types';
+import { SuiteId, ShortId, type FileDiff, type Suggestion } from '@dashagent/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { ONLY_YOU_SUGGESTION } from '../suggestions';
@@ -10,8 +10,8 @@ import { CONFIRM_REPLY, EDIT_WAIT_MS, type ChatToolHooks } from './tools';
  * can do none of the three decisions: they are refused before any card, since the card's click runs as the chat.
  */
 
-const Chosen = z.object({ pipelineId: PipelineId, suggestionId: ShortId.describe('The suggestion, from suggestions_list.') });
-const ListParams = z.object({ pipelineId: PipelineId });
+const Chosen = z.object({ suiteId: SuiteId, suggestionId: ShortId.describe('The suggestion, from suggestions_list.') });
+const ListParams = z.object({ suiteId: SuiteId });
 const ReviseParams = Chosen.extend({ request: z.string().min(1).max(4000).describe("What the user wants changed in the draft, in their words.") });
 
 /** A suggestion as the chat's agent gets it: what it is and where it stands, without its files' bytes. */
@@ -30,22 +30,22 @@ export function suggestionForChat(suggestion: Suggestion) {
   };
 }
 
-async function suggestionOf(hooks: ChatToolHooks, pipelineId: string, suggestionId: string): Promise<Suggestion> {
-  const found = ((await hooks.call('suggestions.list', { pipelineId })) as Suggestion[]).find((item) => item.id === suggestionId);
-  if (!found) throw new Error(`There is no suggestion ${suggestionId} in this pipeline. Call suggestions_list.`);
+async function suggestionOf(hooks: ChatToolHooks, suiteId: string, suggestionId: string): Promise<Suggestion> {
+  const found = ((await hooks.call('suggestions.list', { suiteId })) as Suggestion[]).find((item) => item.id === suggestionId);
+  if (!found) throw new Error(`There is no suggestion ${suggestionId} in this suite. Call suggestions_list.`);
   return found;
 }
 
 /** Waits for an adjustment to end, up to `waitMs`, and answers with the suggestion. */
-async function waitForRevision(hooks: ChatToolHooks, pipelineId: string, suggestion: Suggestion, waitMs: number) {
+async function waitForRevision(hooks: ChatToolHooks, suiteId: string, suggestion: Suggestion, waitMs: number) {
   const deadline = Date.now() + waitMs;
   let current = suggestion;
   while (current.revising && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, Math.min(1000, Math.max(0, deadline - Date.now()))));
-    current = await suggestionOf(hooks, pipelineId, suggestion.id);
+    current = await suggestionOf(hooks, suiteId, suggestion.id);
   }
   const view = suggestionForChat(current);
-  if (current.revising) return { ...view, message: 'Still adjusting. Call suggestions_list with this pipelineId to follow it.' };
+  if (current.revising) return { ...view, message: 'Still adjusting. Call suggestions_list with this suiteId to follow it.' };
   if (current.error) return { ...view, message: current.error };
   return { ...view, message: `Revision ${current.revision} is ready: the dashboard shows it, and the user decides on the bar or the card.` };
 }
@@ -61,11 +61,11 @@ export function suggestionTools(hooks: ChatToolHooks): BridgeTool[] {
     {
       name: 'suggestions_list',
       description:
-        "Lists a pipeline's suggested dashboard updates: those waiting for the user first (the dashboard runs their drafts, marked), then the latest decided. Each has a title, why it helps, what it saves, its files and the signals behind it.",
+        "Lists a suite's suggested dashboard updates: those waiting for the user first (the dashboard runs their drafts, marked), then the latest decided. Each has a title, why it helps, what it saves, its files and the signals behind it.",
       inputSchema: inputSchema(ListParams),
       async run(args) {
-        const { pipelineId } = parse(ListParams, 'suggestions_list', args);
-        return ((await hooks.call('suggestions.list', { pipelineId })) as Suggestion[]).map(suggestionForChat);
+        const { suiteId } = parse(ListParams, 'suggestions_list', args);
+        return ((await hooks.call('suggestions.list', { suiteId })) as Suggestion[]).map(suggestionForChat);
       },
     },
     {
@@ -74,9 +74,9 @@ export function suggestionTools(hooks: ChatToolHooks): BridgeTool[] {
         'Keeps a waiting suggested update when the user asks: its draft becomes one change to the dashboard, with undo in History. The user confirms it on a card first; they can also click Accept on the dashboard\'s bar.',
       inputSchema: inputSchema(Chosen),
       async run(args) {
-        const { pipelineId, suggestionId } = parse(Chosen, 'suggestions_accept', args);
+        const { suiteId, suggestionId } = parse(Chosen, 'suggestions_accept', args);
         if (fromDashboard()) throw new Error(ONLY_YOU_SUGGESTION);
-        const suggestion = await suggestionOf(hooks, pipelineId, suggestionId);
+        const suggestion = await suggestionOf(hooks, suiteId, suggestionId);
         if (suggestion.state !== 'pending') throw new Error(`This suggestion is ${suggestion.state} already.`);
         const files = (await hooks.call('suggestions.diff', { suggestionId }).catch(() => [])) as FileDiff[];
         const lines = files.slice(0, 10).map((file) => `${file.path} (${file.change})`);
@@ -104,10 +104,10 @@ export function suggestionTools(hooks: ChatToolHooks): BridgeTool[] {
         'Adjusts a waiting suggested update as the user asks ("About the suggestion …: make it a chart instead"). An agent changes the draft; the new revision replaces it on the dashboard and its card. Use it for any request about a suggestion, never dashboards_change. Answers when the revision is ready, or after about 100 s with "still adjusting".',
       inputSchema: inputSchema(ReviseParams),
       async run(args) {
-        const { pipelineId, suggestionId, request } = parse(ReviseParams, 'suggestions_revise', args);
+        const { suiteId, suggestionId, request } = parse(ReviseParams, 'suggestions_revise', args);
         if (fromDashboard()) throw new Error(ONLY_YOU_SUGGESTION);
         const started = (await hooks.call('suggestions.revise', { suggestionId, request })) as Suggestion;
-        return waitForRevision(hooks, pipelineId, started, hooks.editWaitMs ?? EDIT_WAIT_MS);
+        return waitForRevision(hooks, suiteId, started, hooks.editWaitMs ?? EDIT_WAIT_MS);
       },
     },
   ];

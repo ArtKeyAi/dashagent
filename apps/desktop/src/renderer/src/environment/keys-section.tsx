@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, EmptyState, Field, formatAgo, formatCount, Input, Kbd, LoadingButton, Notice, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
-import { allNames, pipelineNames } from './key-uses';
+import { allNames, suiteNames } from './key-uses';
 import { SectionHeader, ShortcutHint } from './section-header';
 
 /** Keys: names and labels only. Values go to the system keychain and never come back. */
@@ -41,7 +41,7 @@ export function KeysSection({ draft, onDraftUsed }: { draft: string | null; onDr
 
   const saved = (info: KeyInfo) => {
     setKeys((current) => {
-      // `keys.set` doesn't say which pipelines use the key; a new value doesn't change that.
+      // `keys.set` doesn't say which suites use the key; a new value doesn't change that.
       const usedBy = info.usedBy ?? current?.find((k) => k.name === info.name)?.usedBy;
       return [...(current ?? []).filter((k) => k.name !== info.name), { ...info, usedBy }].sort((a, b) => a.name.localeCompare(b.name));
     });
@@ -124,7 +124,7 @@ export function KeysSection({ draft, onDraftUsed }: { draft: string | null; onDr
             </Button>
           }
         >
-          Add a key for OpenRouter, OpenAI or any service an MCP server needs. Pipelines receive it by name, as an
+          Add a key for OpenRouter, OpenAI or any service an MCP server needs. Suites receive it by name, as an
           environment variable.
         </EmptyState>
       ) : (
@@ -185,7 +185,7 @@ function KeyRow({
         )}
         {uses.length > 0 && (
           <span className="truncate text-caption text-fg-tertiary" title={allNames(uses)}>
-            Used by {pipelineNames(uses)}
+            Used by {suiteNames(uses)}
           </span>
         )}
       </span>
@@ -255,12 +255,12 @@ function DeleteKey({ info, onRemoved }: { info: KeyInfo; onRemoved: () => void }
         <AlertDialogTitle>Delete {info.name}?</AlertDialogTitle>
         <AlertDialogDescription>
           It's removed from your system keychain. Agents and MCP servers that use it stop working until you add it again.
-          {uses.length > 0 && ` ${uses.length === 1 ? 'This pipeline links it' : `These ${uses.length} pipelines link it`} and lose it until you link another key in their Setup:`}
+          {uses.length > 0 && ` ${uses.length === 1 ? 'This suite links it' : `These ${uses.length} suites link it`} and lose it until you link another key in their Setup:`}
         </AlertDialogDescription>
         {uses.length > 0 && (
-          <ul aria-label={`Pipelines that use ${info.name}`} className="mt-3 flex max-h-40 flex-col gap-1 overflow-y-auto text-body text-fg">
+          <ul aria-label={`Suites that use ${info.name}`} className="mt-3 flex max-h-40 flex-col gap-1 overflow-y-auto text-body text-fg">
             {uses.map((use) => (
-              <li key={use.pipelineId} className="flex min-w-0 items-baseline gap-2">
+              <li key={use.suiteId} className="flex min-w-0 items-baseline gap-2">
                 <span className="min-w-0 truncate" title={use.name}>
                   {use.name}
                 </span>
@@ -315,7 +315,7 @@ function KeyForm({
   mode: 'add' | 'replace';
   initialName: string;
   initialLabel?: string;
-  /** Replace: the pipelines that get the new value. */
+  /** Replace: the suites that get the new value. */
   usedBy?: KeyInfo['usedBy'];
   existing: KeyInfo[];
   onSaved: (info: KeyInfo) => void;
@@ -417,7 +417,7 @@ function KeyForm({
         <p className="mr-auto min-w-0 text-caption text-fg-tertiary [overflow-wrap:anywhere]" title={usedBy.length > 0 ? allNames(usedBy) : undefined}>
           Stored in your system keychain. It won't be shown again.
           {usedBy.length === 1 && ` ${usedBy[0]!.name} gets the new value too.`}
-          {usedBy.length > 1 && ` The ${formatCount(usedBy.length)} pipelines that use it get the new value too.`}
+          {usedBy.length > 1 && ` The ${formatCount(usedBy.length)} suites that use it get the new value too.`}
         </p>
         <Button variant="ghost" onClick={onCancel}>
           Cancel

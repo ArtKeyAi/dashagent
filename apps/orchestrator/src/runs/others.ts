@@ -1,31 +1,31 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { collectionOfPath, isLogPath, ONE_STEP_ID, type OtherRun, type Pipeline, type RunRecord } from '@dashagent/pipeline';
+import { collectionOfPath, isLogPath, ONE_STEP_ID, type OtherRun, type Suite, type RunRecord } from '@dashagent/suite';
 import { DEFAULT_WORKFLOW, type AgentEvent } from '@dashagent/types';
-import { noteAppWrite } from '../pipelines/edit/app-writes';
+import { noteAppWrite } from '../suites/edit/app-writes';
 import { runLogFiles } from '../records/files';
 import { runIsActive, type Live, type RunKit } from './kit';
 
 /**
- * What a run's agents hear about the pipeline's other active runs (decision 2 after M5b): runs may overlap, so each
+ * What a run's agents hear about the suite's other active runs (decision 2 after M5b): runs may overlap, so each
  * prompt carries a note built from these facts, read at the moment the prompt is built. Best-effort: files are the
  * finished steps' outputs plus the edits agents reported; collections are the run's own record logs.
  */
 
-/** The other active runs of the record's pipeline, right now. */
-export function otherRunsOf(kit: RunKit, record: RunRecord, pipeline: Pipeline | null): OtherRun[] {
-  const others = [...kit.history.runsOf(record.pipelineId).values()].filter((other) => other.id !== record.id && runIsActive(kit.live, other));
+/** The other active runs of the record's suite, right now. */
+export function otherRunsOf(kit: RunKit, record: RunRecord, suite: Suite | null): OtherRun[] {
+  const others = [...kit.history.runsOf(record.suiteId).values()].filter((other) => other.id !== record.id && runIsActive(kit.live, other));
   if (others.length === 0) return [];
   let folder: string | null = null;
   try {
-    folder = kit.entry(record.pipelineId).folder;
+    folder = kit.entry(record.suiteId).folder;
   } catch {
     folder = null;
   }
-  return others.sort((a, b) => a.number - b.number).map((other) => factsOf(kit, other, pipeline, folder));
+  return others.sort((a, b) => a.number - b.number).map((other) => factsOf(kit, other, suite, folder));
 }
 
-function factsOf(kit: RunKit, other: RunRecord, pipeline: Pipeline | null, folder: string | null): OtherRun {
+function factsOf(kit: RunKit, other: RunRecord, suite: Suite | null, folder: string | null): OtherRun {
   const state = kit.live.get(other.id);
   const agentOf = (stepId: string) => other.plan.find((step) => step.id === stepId)?.agent ?? stepId;
   const working = [...(state?.active.keys() ?? [])].map((stepId) => {
@@ -41,7 +41,7 @@ function factsOf(kit: RunKit, other: RunRecord, pipeline: Pipeline | null, folde
   const collections = folder ? runLogFiles(folder, other.number, other.id).flatMap((path) => collectionOfPath(path) ?? []) : [];
   return {
     number: other.number,
-    what: whatOf(other, pipeline),
+    what: whatOf(other, suite),
     working: [...new Set(working)],
     waiting: other.status === 'waiting' || other.gates.some((gate) => gate.state === 'pending'),
     files: [...files].filter((path) => !isLogPath(path)),
@@ -49,13 +49,13 @@ function factsOf(kit: RunKit, other: RunRecord, pipeline: Pipeline | null, folde
   };
 }
 
-function whatOf(run: RunRecord, pipeline: Pipeline | null): string {
+function whatOf(run: RunRecord, suite: Suite | null): string {
   if (run.kind === 'task' && run.task) return `the task "${run.task.title}"`;
   if (run.kind === 'script' && run.script) return `the script ${run.script.path}`;
   if (run.workflow && run.workflow !== DEFAULT_WORKFLOW) {
-    return `the workflow "${pipeline?.workflows.find((workflow) => workflow.id === run.workflow)?.title ?? run.workflow}"`;
+    return `the workflow "${suite?.workflows.find((workflow) => workflow.id === run.workflow)?.title ?? run.workflow}"`;
   }
-  return "the pipeline's default workflow";
+  return "the suite's default workflow";
 }
 
 /**
@@ -83,8 +83,8 @@ export function editedPaths(event: AgentEvent, folder: string): string[] {
  * Keeps what a session's agent edits on the run, for the other runs' notes. A finished edit is also the app's own
  * write (M6), so the chat's after-turn sweep leaves it alone.
  */
-export function noteEdits(state: Live, event: AgentEvent, folder: string, pipelineId: string): void {
+export function noteEdits(state: Live, event: AgentEvent, folder: string, suiteId: string): void {
   const paths = editedPaths(event, folder);
   for (const path of paths) state.touched.add(path);
-  if (event.type === 'tool' && paths.length > 0) noteAppWrite(pipelineId, paths);
+  if (event.type === 'tool' && paths.length > 0) noteAppWrite(suiteId, paths);
 }

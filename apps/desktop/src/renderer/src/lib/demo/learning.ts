@@ -6,7 +6,7 @@ import {
   type LearningJob,
   type LearningSource,
   type PendingReview,
-  type PipelineChange,
+  type SuiteChange,
   type RuleChange,
   type RulesInfo,
   type RunInfo,
@@ -35,8 +35,8 @@ interface Rules {
 }
 
 interface Change {
-  pipelineId: string;
-  record: PipelineChange;
+  suiteId: string;
+  record: SuiteChange;
   before: string[];
   after: string[];
 }
@@ -65,20 +65,20 @@ export function learningDemo(context: DemoContext, previous: Record<string, Hand
   const nextId = (prefix: string) => `${prefix}${String(++ids).padStart(8 - prefix.length, '0')}`;
 
   const base = (method: string, params: unknown) => (previous[method] as (params: unknown) => Promise<unknown>)(params);
-  const rulesOf = (pipelineId: string): Rules => {
-    let rules = store.get(pipelineId);
+  const rulesOf = (suiteId: string): Rules => {
+    let rules = store.get(suiteId);
     if (!rules) {
       rules = { rules: [], notes: [], jobs: [] };
-      store.set(pipelineId, rules);
+      store.set(suiteId, rules);
     }
     return rules;
   };
-  const info = (pipelineId: string): RulesInfo => {
-    const rules = rulesOf(pipelineId);
+  const info = (suiteId: string): RulesInfo => {
+    const rules = rulesOf(suiteId);
     const active = rules.jobs.filter((job) => job.status === 'queued' || job.status === 'working');
     const ended = rules.jobs.filter((job) => job.status === 'done' || job.status === 'failed').slice(0, 5);
     return structuredClone({
-      pipelineId,
+      suiteId,
       rules: rules.rules,
       notes: rules.notes,
       words: words([...rules.rules, ...rules.notes]),
@@ -88,12 +88,12 @@ export function learningDemo(context: DemoContext, previous: Record<string, Hand
   };
   const send = (job: LearningJob) => emit({ name: 'learning.changed', payload: structuredClone(job) });
 
-  /** A rule job or a consolidation, as the orchestrator queues it: one at a time per pipeline. */
-  const start = (pipelineId: string, kind: LearningJob['kind'], source: LearningSource, text: string | null, runId: string | null): LearningJob => {
-    const rules = rulesOf(pipelineId);
+  /** A rule job or a consolidation, as the orchestrator queues it: one at a time per suite. */
+  const start = (suiteId: string, kind: LearningJob['kind'], source: LearningSource, text: string | null, runId: string | null): LearningJob => {
+    const rules = rulesOf(suiteId);
     const job: LearningJob = {
       id: nextId('lrn'),
-      pipelineId,
+      suiteId,
       kind,
       status: 'queued',
       source,
@@ -127,7 +127,7 @@ export function learningDemo(context: DemoContext, previous: Record<string, Hand
         job.change = outcome.change;
         job.summary = outcome.summary;
         if (outcome.change !== 'none') {
-          const record: PipelineChange = {
+          const record: SuiteChange = {
             id: nextId('rch'),
             kind: kind === 'consolidate' ? 'consolidate' : 'rule',
             by: 'learned',
@@ -141,10 +141,10 @@ export function learningDemo(context: DemoContext, previous: Record<string, Hand
             undone: false,
             canUndo: true,
           };
-          changes.unshift({ pipelineId, record, before: [...rules.rules], after: outcome.rules });
+          changes.unshift({ suiteId, record, before: [...rules.rules], after: outcome.rules });
           rules.rules = outcome.rules;
           job.changeId = record.id;
-          emit({ name: 'history.changed', payload: { pipelineId } });
+          emit({ name: 'history.changed', payload: { suiteId } });
         }
       }
       send(job);
@@ -159,62 +159,62 @@ export function learningDemo(context: DemoContext, previous: Record<string, Hand
   };
 
   return {
-    'rules.list': async ({ pipelineId }: { pipelineId: string }) => {
+    'rules.list': async ({ suiteId }: { suiteId: string }) => {
       await sleep(worst ? 400 : 150);
-      return info(pipelineId);
+      return info(suiteId);
     },
-    'rules.learn': async ({ pipelineId, text }: { pipelineId: string; text: string }) => {
+    'rules.learn': async ({ suiteId, text }: { suiteId: string; text: string }) => {
       await sleep(150);
-      return start(pipelineId, 'rule', 'chat', text, null);
+      return start(suiteId, 'rule', 'chat', text, null);
     },
-    'rules.tidy': async ({ pipelineId }: { pipelineId: string }) => {
+    'rules.tidy': async ({ suiteId }: { suiteId: string }) => {
       await sleep(200);
-      const rules = rulesOf(pipelineId);
+      const rules = rulesOf(suiteId);
       if (rules.jobs.some((job) => job.kind === 'consolidate' && (job.status === 'queued' || job.status === 'working'))) {
         throw new Error('The rules are already being tidied.');
       }
       if (rules.rules.length === 0) throw new Error('There are no rules to tidy yet.');
-      return start(pipelineId, 'consolidate', 'tidy', null, null);
+      return start(suiteId, 'consolidate', 'tidy', null, null);
     },
 
     // Your words in feedback, and a gate rejected with a reason, start a rule job (decision 6).
     'runs.feedback': async (params: { runId: string; verdict: string; comment: string | null }) => {
       const run = (await base('runs.feedback', params)) as RunInfo;
-      if (params.comment?.trim()) start(run.pipelineId, 'rule', 'feedback', params.comment.trim(), run.id);
+      if (params.comment?.trim()) start(run.suiteId, 'rule', 'feedback', params.comment.trim(), run.id);
       return run;
     },
     'runs.decide': async (params: { runId: string; stepId: string; decision: 'approve' | 'reject'; comment?: string }) => {
       const run = (await base('runs.decide', params)) as RunInfo;
-      if (params.decision === 'reject' && params.comment?.trim()) start(run.pipelineId, 'rule', 'gate', params.comment.trim(), run.id);
+      if (params.decision === 'reject' && params.comment?.trim()) start(run.suiteId, 'rule', 'gate', params.comment.trim(), run.id);
       return run;
     },
 
-    'pipelines.changes': async (params: { pipelineId: string }) => {
-      const earlier = ((await base('pipelines.changes', params).catch(() => [])) as PipelineChange[]) ?? [];
-      const mine = changes.filter((c) => c.pipelineId === params.pipelineId).map((c) => structuredClone(c.record));
+    'suites.changes': async (params: { suiteId: string }) => {
+      const earlier = ((await base('suites.changes', params).catch(() => [])) as SuiteChange[]) ?? [];
+      const mine = changes.filter((c) => c.suiteId === params.suiteId).map((c) => structuredClone(c.record));
       return [...mine, ...earlier].sort((a, b) => b.at - a.at);
     },
-    'pipelines.undoChange': async (params: { pipelineId: string; changeId?: string }) => {
+    'suites.undoChange': async (params: { suiteId: string; changeId?: string }) => {
       const change = changes.find((c) => c.record.id === params.changeId);
-      if (!change) return base('pipelines.undoChange', params);
+      if (!change) return base('suites.undoChange', params);
       await sleep(400);
       if (change.record.undone) throw new Error('That change was already undone.');
-      const rules = rulesOf(change.pipelineId);
+      const rules = rulesOf(change.suiteId);
       if (JSON.stringify(rules.rules) !== JSON.stringify(change.after) && change.record.kind !== 'chat') {
         throw new Error('rules.md changed after this rule was learned, so undoing it would clash. Edit the rules list instead.');
       }
       if (change.record.kind !== 'chat') rules.rules = [...change.before];
       change.record = { ...change.record, undone: true, canUndo: false };
-      emit({ name: 'history.changed', payload: { pipelineId: change.pipelineId } });
+      emit({ name: 'history.changed', payload: { suiteId: change.suiteId } });
       return structuredClone(change.record);
     },
 
-    // Added by the editor demo (8b): your own edit of the list (`pipelines.edit` with `rules.set`), and each change's
+    // Added by the editor demo (8b): your own edit of the list (`suites.edit` with `rules.set`), and each change's
     // rules.md before and after. Null when the list is the same.
-    'demo.rules.set': async ({ pipelineId, rules: next, summary }: { pipelineId: string; rules: string[]; summary?: string }) => {
-      const rules = rulesOf(pipelineId);
+    'demo.rules.set': async ({ suiteId, rules: next, summary }: { suiteId: string; rules: string[]; summary?: string }) => {
+      const rules = rulesOf(suiteId);
       if (JSON.stringify(rules.rules) === JSON.stringify(next)) return null;
-      const record: PipelineChange = {
+      const record: SuiteChange = {
         id: nextId('rch'),
         kind: 'rules',
         by: 'you',
@@ -228,12 +228,12 @@ export function learningDemo(context: DemoContext, previous: Record<string, Hand
         undone: false,
         canUndo: true,
       };
-      changes.unshift({ pipelineId, record, before: [...rules.rules], after: [...next] });
+      changes.unshift({ suiteId, record, before: [...rules.rules], after: [...next] });
       rules.rules = [...next];
-      emit({ name: 'history.changed', payload: { pipelineId } });
+      emit({ name: 'history.changed', payload: { suiteId } });
       return structuredClone(record);
     },
-    'pipelines.changeDiff': async ({ changeId }: { pipelineId: string; changeId: string }) => {
+    'suites.changeDiff': async ({ changeId }: { suiteId: string; changeId: string }) => {
       await sleep(250);
       const change = changes.find((c) => c.record.id === changeId);
       if (!change) return [];
@@ -241,35 +241,35 @@ export function learningDemo(context: DemoContext, previous: Record<string, Hand
         const kept = [...reviews.values()].find((r) => r.review.changeId === changeId);
         return structuredClone(kept?.diff ?? []);
       }
-      const notes = rulesOf(change.pipelineId).notes;
+      const notes = rulesOf(change.suiteId).notes;
       const diff: FileDiff = { path: 'rules.md', change: 'modified', before: rulesText(change.before, notes), after: rulesText(change.after, notes), binary: false, truncated: false };
       return [diff];
     },
 
-    'pipelines.reviews': async ({ pipelineId }: { pipelineId: string }) => {
+    'suites.reviews': async ({ suiteId }: { suiteId: string }) => {
       await sleep(worst ? 350 : 150);
-      const list = [...reviews.values()].map((r) => r.review).filter((r) => r.pipelineId === pipelineId);
+      const list = [...reviews.values()].map((r) => r.review).filter((r) => r.suiteId === suiteId);
       const pending = list.filter((r) => r.state === 'pending').sort((a, b) => b.at - a.at);
       const decided = list.filter((r) => r.state !== 'pending').sort((a, b) => b.at - a.at);
       return structuredClone([...pending, ...decided]);
     },
-    'pipelines.reviewDiff': async ({ reviewId }: { reviewId: string }) => {
+    'suites.reviewDiff': async ({ reviewId }: { reviewId: string }) => {
       await sleep(worst ? 900 : 350);
       return structuredClone(reviewOf(reviewId).diff);
     },
-    'pipelines.review': async ({ reviewId, keep }: { reviewId: string; keep: boolean }) => {
+    'suites.review': async ({ reviewId, keep }: { reviewId: string; keep: boolean }) => {
       await sleep(keep ? 600 : 300);
       const found = reviewOf(reviewId);
       if (found.review.state !== 'pending') throw new Error(`That edit was already ${found.review.state === 'kept' ? 'kept' : 'discarded'}.`);
       if (keep && worst && !refusedKeep) {
         refusedKeep = true;
         throw new Error(
-          'pipeline.yaml changed since the chat made this edit (an editor save at 14:02), so Keep would overwrite the newer change. Discard this review and ask the chat again, or keep it once more to apply it on top.',
+          'suite.yaml changed since the chat made this edit (an editor save at 14:02), so Keep would overwrite the newer change. Discard this review and ask the chat again, or keep it once more to apply it on top.',
         );
       }
       const { review } = found;
       if (keep) {
-        const record: PipelineChange = {
+        const record: SuiteChange = {
           id: nextId('rch'),
           kind: 'chat',
           by: 'chat',
@@ -283,12 +283,12 @@ export function learningDemo(context: DemoContext, previous: Record<string, Hand
           undone: false,
           canUndo: true,
         };
-        changes.unshift({ pipelineId: review.pipelineId, record, before: [], after: [] });
+        changes.unshift({ suiteId: review.suiteId, record, before: [], after: [] });
         found.review = { ...review, state: 'kept', changeId: record.id };
       } else {
         found.review = { ...review, state: 'discarded' };
       }
-      emit({ name: 'history.changed', payload: { pipelineId: review.pipelineId } });
+      emit({ name: 'history.changed', payload: { suiteId: review.suiteId } });
       return structuredClone(found.review);
     },
   };
@@ -346,9 +346,9 @@ function consolidate(current: string[]): Learned {
 
 // ---- Seeds ----
 
-const job = (id: string, pipelineId: string, at: number, extra: Partial<LearningJob>): LearningJob => ({
+const job = (id: string, suiteId: string, at: number, extra: Partial<LearningJob>): LearningJob => ({
   id,
-  pipelineId,
+  suiteId,
   kind: 'rule',
   status: 'done',
   source: 'feedback',
@@ -512,11 +512,11 @@ function seedReviews(fixture: DemoContext['fixture'], now: number): Review[] {
       {
         review: {
           id: 'rvw00001',
-          pipelineId: 'seostdo1',
+          suiteId: 'seostdo1',
           source: 'edit',
           summary: 'Add a link check before the post is published',
           files: [
-            { path: 'pipeline.yaml', change: 'modified' },
+            { path: 'suite.yaml', change: 'modified' },
             { path: 'agents/link-checker.md', change: 'added' },
           ],
           at: now - 20 * minute,
@@ -525,7 +525,7 @@ function seedReviews(fixture: DemoContext['fixture'], now: number): Review[] {
           safety: [],
         },
         diff: [
-          { path: 'pipeline.yaml', change: 'modified', before: yamlBefore, after: yamlAfter, binary: false, truncated: false },
+          { path: 'suite.yaml', change: 'modified', before: yamlBefore, after: yamlAfter, binary: false, truncated: false },
           { path: 'agents/link-checker.md', change: 'added', before: null, after: linkChecker, binary: false, truncated: false },
         ],
         asked: 'Add a step that checks every link in the post before it’s published.',
@@ -534,7 +534,7 @@ function seedReviews(fixture: DemoContext['fixture'], now: number): Review[] {
       {
         review: {
           id: 'rvw00002',
-          pipelineId: 'seostdo1',
+          suiteId: 'seostdo1',
           source: 'sweep',
           summary: 'The chat rewrote the editor’s instructions',
           files: [{ path: 'agents/editor.md', change: 'modified' }],
@@ -550,12 +550,12 @@ function seedReviews(fixture: DemoContext['fixture'], now: number): Review[] {
       {
         review: {
           id: 'rvw00011',
-          pipelineId: 'nwslttr1',
+          suiteId: 'nwslttr1',
           source: 'job',
           summary: 'Shorter subject lines, and each issue goes to the web archive too',
           files: [
             { path: 'agents/publish.md', change: 'modified' },
-            { path: 'pipeline.yaml', change: 'modified' },
+            { path: 'suite.yaml', change: 'modified' },
           ],
           at: now - 35 * minute,
           state: 'pending',
@@ -571,7 +571,7 @@ function seedReviews(fixture: DemoContext['fixture'], now: number): Review[] {
         diff: [
           { path: 'agents/publish.md', change: 'modified', before: publishBefore, after: publishAfter, binary: false, truncated: false },
           {
-            path: 'pipeline.yaml',
+            path: 'suite.yaml',
             change: 'modified',
             before: 'steps:\n  - agent: publish\n    gate: { kind: publish, label: Publish the issue to 1,240 subscribers, cost: { amount: 0.1, currency: USD } }\n',
             after: 'steps:\n  - agent: publish\n    gate: { kind: publish, label: Publish the issue to 1,240 subscribers and the web archive, cost: { amount: 0.1, currency: USD } }\n',
@@ -605,7 +605,7 @@ function seedReviews(fixture: DemoContext['fixture'], now: number): Review[] {
     {
       review: {
         id: 'rvwwrst1',
-        pipelineId: 'wrst0006',
+        suiteId: 'wrst0006',
         source: 'sweep',
         summary:
           'The chat agent rewrote the rank tracker for every market and device, replaced the logo, deleted the German glossary agent and wrote ten research notes, all in one turn, while you were asking it about something else',
@@ -626,10 +626,10 @@ function seedReviews(fixture: DemoContext['fixture'], now: number): Review[] {
   ];
 }
 
-/** The chat transcript around the seeded reviews, so each pipeline chat opens on its review cards. */
+/** The chat transcript around the seeded reviews, so each suite chat opens on its review cards. */
 export function reviewChat(chatId: ChatId, fixture: DemoContext['fixture']): ChatItem[] {
   return seedReviews(fixture, Date.now())
-    .filter((r) => r.review.pipelineId === chatId)
+    .filter((r) => r.review.suiteId === chatId)
     .sort((a, b) => a.review.at - b.review.at)
     .flatMap(({ review, asked, reply }): ChatItem[] => [
       { type: 'user', id: `u-${review.id}`, text: asked, at: review.at - 40_000 },

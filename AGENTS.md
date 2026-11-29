@@ -1,6 +1,6 @@
 # AGENTS.md
 
-[Name] (working name) is an open-source desktop app that imports agent workflows as pipelines and runs them on the user's own agents.
+[Name] (working name) is an open-source desktop app that imports agent workflows as AI Suites and runs them on the user's own agents.
 - What it is: `docs/product.md`
 - What to build next (milestones M0 to M8): `docs/build-plan.md`
 - Which libraries to use: `docs/stack-decisions.md`
@@ -10,7 +10,7 @@ Read only the parts your task needs.
 ## Hard rules
 - **Agents:**
   - Run the user's own installed agent CLIs. Never ship a copy of Claude Code, Codex or Gemini, never sign in for the user, and never read their sign-in or token files (such as `~/.claude/.credentials.json`, `~/.codex/auth.json` or an agent's OAuth tokens).
-  - An agent's MCP config (`~/.claude.json` and plugin MCP files, Codex `config.toml`, OpenCode and Antigravity config) is read only when the user clicks an import in Connect, only for the servers a pipeline needs, and its values go straight to the keychain.
+  - An agent's MCP config (`~/.claude.json` and plugin MCP files, Codex `config.toml`, OpenCode and Antigravity config) is read only when the user clicks an import in Connect, only for the servers a suite needs, and its values go straight to the keychain.
   - No proprietary SDKs. In particular, don't use `@anthropic-ai/claude-agent-sdk`.
 - **Licences:**
   - Dependencies must be permissive (MIT, Apache-2.0, BSD).

@@ -31,7 +31,7 @@ import {
 } from '@dashagent/ui';
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { pauseSchedule, proposeSchedule, removeSchedule } from '../../react/actions';
-import { usePipeline, useRuns, useSchedules } from '../../react/hooks';
+import { useSuite, useRuns, useSchedules } from '../../react/hooks';
 import { ClockIcon, XIcon } from '../icons';
 import { cronOf, dayName, lastText, presets, scheduleState, whenError, whenOf, whenText, type Preset, type When } from '../schedule';
 import { draftOf, FieldsForm, toValues, validate, type Draft } from './fields';
@@ -39,13 +39,13 @@ import { errorMessage, modKey } from './util';
 
 /**
  * Schedules (M6 decision 2): a dashboard proposes one, and only you turn it on, in the app, which asks you at once.
- * It can pause any of the pipeline's schedules and remove the ones it proposed; it never switches one on or skips
+ * It can pause any of the suite's schedules and remove the ones it proposed; it never switches one on or skips
  * its approvals.
  */
 
 const rank = (schedule: Schedule) => (schedule.proposal === 'pending' ? 0 : schedule.on && schedule.problem ? 1 : schedule.proposal === 'declined' ? 3 : 2);
 
-/** A workflow's title. One the pipeline no longer has gets plain words, not its old id. */
+/** A workflow's title. One the suite no longer has gets plain words, not its old id. */
 const workflowTitle = (id: string, workflows: readonly WorkflowInfo[] | undefined) => {
   const found = workflows?.find((item) => item.id === id);
   if (found) return found.title;
@@ -54,13 +54,13 @@ const workflowTitle = (id: string, workflows: readonly WorkflowInfo[] | undefine
 };
 
 /**
- * The pipeline's schedules (or one workflow's, with `workflow`): when each runs, its next fire or why it doesn't, and
+ * The suite's schedules (or one workflow's, with `workflow`): when each runs, its next fire or why it doesn't, and
  * what happened last. Pause switches one off; Remove takes away one this dashboard proposed. Propose opens a small
  * form (the workflow, when, and the workflow's inputs).
  */
 export function Schedules({ workflow, propose = true }: { workflow?: string; /** Show Propose. Default on. */ propose?: boolean }) {
   const schedules = useSchedules();
-  const pipeline = usePipeline().data;
+  const suite = useSuite().data;
   const runs = useRuns().data;
   // Rows already there on the first load don't animate in; one proposed later does.
   const seen = useRef<Set<string> | null>(null);
@@ -90,7 +90,7 @@ export function Schedules({ workflow, propose = true }: { workflow?: string; /**
     return (
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <p className="min-w-0 flex-1 basis-60 text-body text-fg-secondary text-pretty">
-          {workflow ? `${workflowTitle(workflow, pipeline?.workflows)} doesn't run on a schedule yet.` : 'Nothing runs on a schedule yet.'}
+          {workflow ? `${workflowTitle(workflow, suite?.workflows)} doesn't run on a schedule yet.` : 'Nothing runs on a schedule yet.'}
           {proposeButton && ' Propose one, and the app asks you to turn it on.'}
         </p>
         {proposeButton}
@@ -105,7 +105,7 @@ export function Schedules({ workflow, propose = true }: { workflow?: string; /**
           <ScheduleRow
             key={schedule.id}
             schedule={schedule}
-            workflows={pipeline?.workflows}
+            workflows={suite?.workflows}
             runs={runs}
             isNew={seen.current !== null && !seen.current.has(schedule.id)}
           />
@@ -265,12 +265,12 @@ export function ProposeScheduleButton({
   size?: ButtonProps['size'];
   onProposed?: (schedule: Schedule) => void;
 }) {
-  const pipeline = usePipeline().data;
+  const suite = useSuite().data;
   const instant = useInstant();
   const [open, setOpen] = useState(false);
-  const workflows = pipeline?.workflows ?? [];
-  const missing = workflow !== undefined && pipeline !== undefined && !workflows.some((item) => item.id === workflow);
-  const why = !pipeline ? 'Loading the pipeline' : missing ? `This pipeline has no workflow “${workflow}”.` : workflows.length === 0 ? 'This pipeline has no workflows.' : null;
+  const workflows = suite?.workflows ?? [];
+  const missing = workflow !== undefined && suite !== undefined && !workflows.some((item) => item.id === workflow);
+  const why = !suite ? 'Loading the suite' : missing ? `This suite has no workflow “${workflow}”.` : workflows.length === 0 ? 'This suite has no workflows.' : null;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -295,7 +295,7 @@ export function ProposeScheduleButton({
         instant={instant.instant}
         {...instant.content}
       >
-        {pipeline && !why && (
+        {suite && !why && (
           <ProposeForm
             workflows={workflows}
             fixed={workflow}

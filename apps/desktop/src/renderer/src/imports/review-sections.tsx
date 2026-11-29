@@ -2,9 +2,9 @@ import type { ImportReview, InputField, KeyInfo, KeyUse, ReviewFile, ReviewMcpNe
 import { ArrowRight, Check, ChevronRight, FileText, Link2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Badge, cn, formatBytes, formatCount, StatusDot, Switch } from '@dashagent/ui';
-import { allNames, pipelineNames, usesOf } from '@/environment/key-uses';
+import { allNames, suiteNames, usesOf } from '@/environment/key-uses';
 import { call } from '@/lib/data';
-import { formatPrice, gateKindLabel } from '@/pipelines/describe';
+import { formatPrice, gateKindLabel } from '@/suites/describe';
 import { addByHand, fieldTypeLabel, scriptKindLabel } from './describe';
 
 /**
@@ -250,7 +250,7 @@ export function ScriptsSection({ scripts }: { scripts: ReviewScript[] }) {
                 </span>
               )}
             </div>
-            {script.kept ? scriptLine(script) : <p className="mt-1 text-caption text-fg-secondary">Not copied into the pipeline, so it can’t run.</p>}
+            {script.kept ? scriptLine(script) : <p className="mt-1 text-caption text-fg-secondary">Not copied into the suite, so it can’t run.</p>}
             <Command text={script.runs} muted={!script.kept} />
           </Row>
         ))}
@@ -259,9 +259,9 @@ export function ScriptsSection({ scripts }: { scripts: ReviewScript[] }) {
   );
 }
 
-/** `updateOf`: the pipeline an update changes, which doesn't count as another user of its own keys. */
+/** `updateOf`: the suite an update changes, which doesn't count as another user of its own keys. */
 export function KeysSection({ keys, updateOf }: { keys: ImportReview['keys']; updateOf: string | null }) {
-  // The keychain as it is now, for which pipelines already use each key. Without it the rows just say less.
+  // The keychain as it is now, for which suites already use each key. Without it the rows just say less.
   const [saved, setSaved] = useState<KeyInfo[]>([]);
   useEffect(() => {
     let live = true;
@@ -275,7 +275,7 @@ export function KeysSection({ keys, updateOf }: { keys: ImportReview['keys']; up
   }, []);
 
   return (
-    <Section id="keys" title="Keys" count={keys.length} hint="Each step gets these as environment variables, from your keychain. Values are never written to the pipeline.">
+    <Section id="keys" title="Keys" count={keys.length} hint="Each step gets these as environment variables, from your keychain. Values are never written to the suite.">
       <Rows label="Keys">
         {keys.map((key) => (
           <Row key={key.name}>
@@ -313,7 +313,7 @@ function KeyState({ stored, uses, anySaved }: { stored: boolean; uses: KeyUse[];
     <p className="mt-1 flex items-start gap-1.5 text-caption text-fg-secondary">
       <Check className="mt-px size-3.5 shrink-0 text-status-running" strokeWidth={2} aria-hidden />
       <span className="min-w-0 [overflow-wrap:anywhere]" title={uses.length > 0 ? allNames(uses) : undefined}>
-        In your keychain{uses.length > 0 && `, also used by ${pipelineNames(uses)}`}. You’ll confirm it in Setup.
+        In your keychain{uses.length > 0 && `, also used by ${suiteNames(uses)}`}. You’ll confirm it in Setup.
       </span>
     </p>
   );
@@ -365,7 +365,7 @@ export function PaidSection({ review }: { review: ImportReview }) {
 }
 
 /**
- * The pipeline's own servers (its `.mcp.json`). One that no MCP need covers has its keep switch here; one a need covers
+ * The suite's own servers (its `.mcp.json`). One that no MCP need covers has its keep switch here; one a need covers
  * is kept or left out from that need's row, so each server has one switch on the page.
  */
 export function McpSection({
@@ -381,7 +381,7 @@ export function McpSection({
 }) {
   const covered = new Set(needs.filter((need) => need.metBy === 'bundled').map((need) => need.name));
   return (
-    <Section id="mcp" title="Its own MCP servers" count={servers.length} hint="Servers in the pipeline’s own .mcp.json. A server that runs on this computer starts when a step uses it.">
+    <Section id="mcp" title="Its own MCP servers" count={servers.length} hint="Servers in the suite’s own .mcp.json. A server that runs on this computer starts when a step uses it.">
       <Rows label="Its own MCP servers">
         {servers.map((server) => (
           <Row key={server.name}>
@@ -514,7 +514,7 @@ export function InputsSection({ inputs }: { inputs: InputField[] }) {
 }
 
 const fileGroups: Array<{ kind: ReviewFile['kind']; label: string }> = [
-  { kind: 'pipeline', label: 'Pipeline' },
+  { kind: 'suite', label: 'Suite' },
   { kind: 'agent', label: 'Agents' },
   { kind: 'copied', label: 'Copied from the source' },
   { kind: 'generated', label: 'Made for each agent' },
@@ -522,7 +522,7 @@ const fileGroups: Array<{ kind: ReviewFile['kind']; label: string }> = [
 
 export function FilesSection({ files, onOpen }: { files: ReviewFile[]; onOpen: (path: string, instant: boolean) => void }) {
   return (
-    <Section id="files" title="Files" count={files.length} hint="What the pipeline folder will hold. Open any of them to read it.">
+    <Section id="files" title="Files" count={files.length} hint="What the suite folder will hold. Open any of them to read it.">
       <div className="flex flex-col gap-5">
         {fileGroups.map(({ kind, label }) => {
           const group = files.filter((file) => file.kind === kind);
@@ -569,8 +569,8 @@ function FileGroup({ label, files, onOpen }: { label: string; files: ReviewFile[
 }
 
 /**
- * Everything that didn't come into the pipeline, grouped by why: secrets replaced by a reference, then each reason the
- * importer gave (ignored by .gitignore, the safety filter, replaced by the pipeline's own file, agent config that's
+ * Everything that didn't come into the suite, grouped by why: secrets replaced by a reference, then each reason the
+ * importer gave (ignored by .gitignore, the safety filter, replaced by the suite's own file, agent config that's
  * regenerated), and outside files switched off above.
  */
 export function LeftOutSection({ review, switchedOff = [] }: { review: ImportReview; switchedOff?: ReviewOutsideFile[] }) {
@@ -579,14 +579,14 @@ export function LeftOutSection({ review, switchedOff = [] }: { review: ImportRev
   if (switchedOff.length > 0) byReason.set('From outside the folder, switched off above', switchedOff.map((file) => file.from));
   const count = review.secretsRemoved.length + review.skipped.length + switchedOff.length;
   return (
-    <Section id="left-out" title="Left out" count={count} hint="What didn’t come into the pipeline, and why. Secrets are never copied.">
+    <Section id="left-out" title="Left out" count={count} hint="What didn’t come into the suite, and why. Secrets are never copied.">
       <Rows label="Left out">
         {review.secretsRemoved.length > 0 && (
           <Row>
             <p className="text-body text-fg">
               A secret replaced by a reference <span className="text-caption text-fg-tertiary tabular-nums">{formatCount(review.secretsRemoved.length)}</span>
             </p>
-            <p className="mt-0.5 text-caption text-fg-secondary">The file is in the pipeline; the value isn’t. Steps get the key from your keychain instead.</p>
+            <p className="mt-0.5 text-caption text-fg-secondary">The file is in the suite; the value isn’t. Steps get the key from your keychain instead.</p>
             <SecretList secrets={review.secretsRemoved} />
           </Row>
         )}
@@ -711,9 +711,9 @@ export function OutsideSection({
 }
 
 /**
- * The MCP servers the steps use, and how each will be met: the pipeline's own server, one already in Dashagent, an
+ * The MCP servers the steps use, and how each will be met: the suite's own server, one already in Dashagent, an
  * entry in the project above the folder (added to Dashagent on accept, names and slots only), or connected after it's
- * added. Never a value. A need met by the pipeline's own server has its keep switch here.
+ * added. Never a value. A need met by the suite's own server has its keep switch here.
  */
 export function McpNeedsSection({
   needs,
@@ -847,11 +847,11 @@ function MetBy({
 
 /** What a source's own dashboard can do, stated whole (M5). It's a risky row: the waiting dot. */
 export const DASHBOARD_RISK =
-  'Has a dashboard: code that runs in a sandbox, can use the network, can change any file in this pipeline (including hooks and scripts that run without asking), and can start runs and approve gates.';
+  'Has a dashboard: code that runs in a sandbox, can use the network, can change any file in this suite (including hooks and scripts that run without asking), and can start runs and approve gates.';
 
 export function DashboardSection() {
   return (
-    <Section id="dashboard" title="Dashboard" hint="Once it’s added, the pipeline opens on this dashboard instead of its chat. The code is in dashboard/, listed under Files.">
+    <Section id="dashboard" title="Dashboard" hint="Once it’s added, the suite opens on this dashboard instead of its chat. The code is in dashboard/, listed under Files.">
       <Rows label="Dashboard">
         <Row>
           <Mono>dashboard/</Mono>

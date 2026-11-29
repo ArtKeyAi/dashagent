@@ -1,8 +1,8 @@
 import { existsSync, statSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { loadPipeline, parseManifest, MANIFEST_FILE } from '@dashagent/pipeline';
-import type { PipelineProblem, SourceKind } from '@dashagent/types';
+import { loadSuite, parseManifest, MANIFEST_FILE } from '@dashagent/suite';
+import type { SuiteProblem, SourceKind } from '@dashagent/types';
 import { isRecord, parseJson, readText } from './files';
 import { parseMarkdown, parseYaml } from './frontmatter';
 
@@ -21,7 +21,7 @@ export interface Detection {
 
 export type DetectResult =
   | { ok: true; detection: Detection }
-  | { ok: false; message: string; problems: PipelineProblem[] };
+  | { ok: false; message: string; problems: SuiteProblem[] };
 
 const PROJECT_MARKERS = [
   '.claude/agents', '.claude/commands', '.claude/skills', '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md', '.mcp.json',
@@ -44,21 +44,21 @@ export async function detectSource(root: string, entry: string | null = null): P
   const notes: string[] = [];
   const has = (path: string) => existsSync(join(root, path));
 
-  // 1. A Dashagent pipeline.
+  // 1. A Dashagent suite.
   if (has(MANIFEST_FILE)) {
     const text = (await readText(root, MANIFEST_FILE)) ?? '';
-    const shaped = isRecord(parseYaml(text)) && hasPipelineShape(parseYaml(text) as Record<string, unknown>);
+    const shaped = isRecord(parseYaml(text)) && hasSuiteShape(parseYaml(text) as Record<string, unknown>);
     if (shaped) {
-      const result = await loadPipeline(root);
-      if (result.ok) return found('pipeline', `${MANIFEST_FILE} that loads`);
+      const result = await loadSuite(root);
+      if (result.ok) return found('suite', `${MANIFEST_FILE} that loads`);
       const parsed = parseManifest(text);
       return {
         ok: false,
-        message: "This folder holds a Dashagent pipeline that doesn't load. Fix these problems and import it again.",
+        message: "This folder holds a Dashagent suite that doesn't load. Fix these problems and import it again.",
         problems: parsed.ok ? result.problems : parsed.problems,
       };
     }
-    notes.push(`${MANIFEST_FILE} isn't a Dashagent pipeline; it was read as an ordinary file.`);
+    notes.push(`${MANIFEST_FILE} isn't a Dashagent suite; it was read as an ordinary file.`);
   }
 
   // 2. Marketplaces, unless every entry points at the root plugin (a self-marketplace).
@@ -114,14 +114,14 @@ export async function detectSource(root: string, entry: string | null = null): P
   return {
     ok: false,
     message:
-      'No agent workflow found. Looked for pipeline.yaml, a plugin or marketplace manifest, .archon/workflows, a Goose recipe, SKILL.md, an MCP server config, and agent folders (.claude, .codex, .opencode, .agents, AGENTS.md).',
+      'No agent workflow found. Looked for suite.yaml, a plugin or marketplace manifest, .archon/workflows, a Goose recipe, SKILL.md, an MCP server config, and agent folders (.claude, .codex, .opencode, .agents, AGENTS.md).',
     problems: [],
   };
 }
 
-function hasPipelineShape(value: Record<string, unknown>): boolean {
+function hasSuiteShape(value: Record<string, unknown>): boolean {
   if (typeof value.name !== 'string') return false;
-  // M5b: a pipeline may have no top-level steps, only named workflows, scripts or collections.
+  // M5b: a suite may have no top-level steps, only named workflows, scripts or collections.
   return Array.isArray(value.steps) || typeof value.runner === 'string' || ['workflows', 'scripts', 'collections'].some((key) => isRecord(value[key]));
 }
 

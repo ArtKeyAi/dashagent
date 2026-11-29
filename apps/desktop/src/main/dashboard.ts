@@ -1,18 +1,18 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { AppApi, Handlers, OrchestratorApi, Params, PipelineId, Result } from '@dashagent/types';
+import type { AppApi, Handlers, OrchestratorApi, Params, SuiteId, Result } from '@dashagent/types';
 import { app, protocol, session, shell, type BrowserWindow, type WebFrameMain } from 'electron';
 import { fileResponse } from './dashboard-files';
 
 /**
- * The `dashboard:` protocol (M5). The UI mounts a pipeline's dashboard and gets `dashboard://<token>/index.html`, where
- * the token is a random capability for that pipeline only. Per token, main serves:
- * - `/index.html`: a shell page that loads the runtime, its CSS, then the pipeline's compiled dashboard;
+ * The `dashboard:` protocol (M5). The UI mounts a suite's dashboard and gets `dashboard://<token>/index.html`, where
+ * the token is a random capability for that suite only. Per token, main serves:
+ * - `/index.html`: a shell page that loads the runtime, its CSS, then the suite's compiled dashboard;
  * - `/_app/runtime.js` and `/_app/kit.css`: the runtime we ship (React, the SDK, the kit);
  * - `/_app/app.js`: the current build, from the orchestrator, cached by build id. A token mounted with a suggestion
  *   (M6b) serves that suggestion's draft build instead (`dashboards.bundle { suggestionId }`);
- * - `/files/<path>`: a file inside the pipeline folder, once the orchestrator approves the path, as data only, with Range.
+ * - `/files/<path>`: a file inside the suite folder, once the orchestrator approves the path, as data only, with Range.
  * Every response carries a strict CSP for its token: scripts only from that token's `_app/`, data from anywhere on the
  * network (the user's decision), no frames, workers or forms. The guards stop a dashboard frame from navigating,
  * reaching `file:` or another token, or being granted a permission.
@@ -27,11 +27,11 @@ type DashboardRequest = <M extends 'dashboards.bundle' | 'dashboards.filePath'>(
 ) => Promise<Result<OrchestratorApi, M>>;
 
 /**
- * What a token's frame shows: a pipeline's dashboard, or (M6b) a suggested update's draft of it. A draft is served
+ * What a token's frame shows: a suite's dashboard, or (M6b) a suggested update's draft of it. A draft is served
  * under its own token, so its build never reaches the dashboard's frame or the other way round.
  */
 interface Mount {
-  pipelineId: PipelineId;
+  suiteId: SuiteId;
   suggestionId: string | null;
 }
 
@@ -41,8 +41,8 @@ const mounts = new Map<string, Mount>();
 const builds = new Map<string, { buildId: string; script: string }>();
 let orchestrator: DashboardRequest | null = null;
 
-const buildKey = (mount: Mount) => `${mount.pipelineId}:${mount.suggestionId ?? ''}`;
-const bundleParams = (mount: Mount) => ({ pipelineId: mount.pipelineId, ...(mount.suggestionId ? { suggestionId: mount.suggestionId } : {}) });
+const buildKey = (mount: Mount) => `${mount.suiteId}:${mount.suggestionId ?? ''}`;
+const bundleParams = (mount: Mount) => ({ suiteId: mount.suiteId, ...(mount.suggestionId ? { suggestionId: mount.suggestionId } : {}) });
 
 /** Must run before `app` is ready: Electron fixes scheme privileges at start-up. */
 export function registerDashboardScheme(): void {
@@ -64,10 +64,10 @@ export function startDashboards(request: DashboardRequest): void {
 
 export function dashboardHandlers(): Pick<Handlers<AppApi>, 'dashboards.mount' | 'dashboards.unmount'> {
   return {
-    'dashboards.mount': ({ pipelineId, suggestionId }) => {
+    'dashboards.mount': ({ suiteId, suggestionId }) => {
       if (!orchestrator) throw new Error('Dashboards are not started yet.');
       const token = randomBytes(16).toString('hex');
-      mounts.set(token, { pipelineId, suggestionId: suggestionId ?? null });
+      mounts.set(token, { suiteId, suggestionId: suggestionId ?? null });
       return { url: `${DASHBOARD_SCHEME}://${token}/index.html` };
     },
     'dashboards.unmount': ({ url }) => {
@@ -88,7 +88,7 @@ async function serve(request: Request): Promise<Response> {
   const headers = securityHeaders(token);
   const mount = mounts.get(token);
   if (!mount || !orchestrator) return plain('Not found', 404, headers);
-  const { pipelineId } = mount;
+  const { suiteId } = mount;
 
   // Encoded separators and dots got agent-written code past the path-exact script-src in the spike
   // (`_app/..%2ffiles/x.js`): refuse them before decoding anything, then refuse `\` and `..` after.
@@ -107,8 +107,8 @@ async function serve(request: Request): Promise<Response> {
     if (path === '/_app/runtime.js') return shipped('runtime.js', 'text/javascript; charset=utf-8', headers);
     if (path === '/_app/kit.css') return shipped('kit.css', 'text/css; charset=utf-8', headers);
     if (path.startsWith('/files/')) {
-      // The orchestrator resolves the path inside the pipeline folder (lexically and through junctions) or refuses it.
-      const resolved = await orchestrator('dashboards.filePath', { pipelineId, path: path.slice('/files/'.length) });
+      // The orchestrator resolves the path inside the suite folder (lexically and through junctions) or refuses it.
+      const resolved = await orchestrator('dashboards.filePath', { suiteId, path: path.slice('/files/'.length) });
       return fileResponse(resolved.path, request.headers.get('Range'), headers);
     }
     return plain('Not found', 404, headers);
@@ -156,7 +156,7 @@ function shipped(name: 'runtime.js' | 'kit.css', type: string, headers: Record<s
 
 /**
  * The frame's scripts may be read cross-origin, so its own error events carry the real message and stack. Only the
- * scripts: they're our runtime and the pipeline's own compiled dashboard, and another token's frame is refused anyway.
+ * scripts: they're our runtime and the suite's own compiled dashboard, and another token's frame is refused anyway.
  */
 const SCRIPT_CORS = { 'Access-Control-Allow-Origin': '*' };
 

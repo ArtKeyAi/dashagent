@@ -45,7 +45,7 @@ export type ChatPart = { key: string; at: number } & (
   /** M6: a chat edit waiting for Keep or Discard; the card loads and follows the review itself. */
   | { type: 'review'; reviewId: string }
   /** M6b: a suggested dashboard update's record card; it loads and follows the suggestion itself. */
-  | { type: 'suggestion'; suggestionId: string; pipelineId: string }
+  | { type: 'suggestion'; suggestionId: string; suiteId: string }
   | { type: 'confirm'; requestId: string; title: string; detail: string | null; state: 'pending' | 'confirmed' | 'cancelled' }
   | { type: 'keyInput'; requestId: string; name: string; label: string | null; state: 'pending' | 'saved' | 'cancelled' }
   | { type: 'notice'; level: 'info' | 'error'; text: string }
@@ -99,7 +99,7 @@ export function applyItem(log: ChatMessage[], item: ChatItem): ChatMessage[] {
     case 'suggestion': {
       // One card per suggestion: it follows the suggestion's own state, so a repeat adds nothing.
       const known = log.some((message) => message.role === 'assistant' && message.parts.some((part) => part.type === 'suggestion' && part.suggestionId === item.suggestionId));
-      return known ? log : addPart(log, item.at, { type: 'suggestion', suggestionId: item.suggestionId, pipelineId: item.pipelineId });
+      return known ? log : addPart(log, item.at, { type: 'suggestion', suggestionId: item.suggestionId, suiteId: item.suiteId });
     }
     case 'confirm': {
       const card = { type: 'confirm' as const, requestId: item.requestId, title: item.title, detail: item.detail, state: item.state };
@@ -282,12 +282,12 @@ const appTitles: Record<string, string> = {
   'mcp.test': 'Test an MCP server',
   'tools.check': 'Check shared tools',
   'tools.install': 'Install a tool',
-  'pipelines.list': 'List pipelines',
-  'pipelines.get': 'Read a pipeline',
-  'pipelines.add': 'Add a pipeline',
-  'pipelines.remove': 'Remove a pipeline',
-  'pipelines.update': 'Change pipeline settings',
-  'pipelines.optimize': 'Optimize into steps',
+  'suites.list': 'List suites',
+  'suites.get': 'Read a suite',
+  'suites.add': 'Add a suite',
+  'suites.remove': 'Remove a suite',
+  'suites.update': 'Change suite settings',
+  'suites.optimize': 'Optimize into steps',
   'runs.start': 'Start a run',
   'runs.stop': 'Stop a run',
   'runs.resume': 'Resume a run',

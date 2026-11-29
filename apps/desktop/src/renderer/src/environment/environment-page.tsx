@@ -14,7 +14,7 @@ type Section = 'keys' | 'company' | 'mcp' | 'tools';
 // Kept for the session, so coming back to Environment opens the section the user left.
 let lastSection: Section = 'keys';
 
-/** The Environment page (M2 task 13): what every pipeline shares. Keys, company basics, MCP servers and tools. */
+/** The Environment page (M2 task 13): what every suite shares. Keys, company basics, MCP servers and tools. */
 export function EnvironmentPage() {
   return (
     <DataScope>

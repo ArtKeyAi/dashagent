@@ -1,0 +1,147 @@
+# A synthetic test suite (M5b D13): a library of subagents, scripts and collections, with saved workflows over it.
+# Everything that would publish, send or pitch goes to a fake sink on 127.0.0.1 (`test-sink/sink.mjs`). Nothing here
+# reaches a real blog, mailbox or API. Never bind real tokens to these keys.
+#
+# There are no top-level steps: the workflow `default` is the free one from AGENTS.md, over every subagent.
+name: SEO studio
+description: Finds topics, writes and publishes posts, pitches backlinks and tracks rankings. Synthetic; it only talks to a fake sink.
+
+keys:
+  SINK_URL:
+    title: Sink address
+    description: Where the fake sink listens, such as http://127.0.0.1:47800. Not secret.
+    required: false
+    secret: false
+  PUBLISH_TOKEN:
+    title: Publish token
+    description: The fake sink's token for the publish script. Only that script gets it, after its gate.
+    required: false
+  SEND_TOKEN:
+    title: Send token
+    description: The fake sink's token for the send script. Only that script gets it, after its gate.
+    required: false
+  BLOG_TOKEN:
+    title: Blog token
+    description: The fake sink's token for the blog MCP server. Only the publisher gets it, after its gate.
+    required: false
+
+agents:
+  publisher:
+    gate: { kind: publish, label: Publish a post with the blog server }
+    tier: fast
+    keys: [BLOG_TOKEN]
+    mcp: [blog]
+  # M6b: the kind of work, for model choosing. Pulling pages out of a list is extraction, wherever it runs.
+  prospector:
+    role: extraction
+
+scripts:
+  rank-check:
+    run: scripts/rank-check.mjs
+    title: Check rankings
+    timeout: 120
+  publish:
+    run: scripts/publish.mjs
+    title: Publish a post
+    gate: { kind: publish, label: Publish the post to the blog }
+    keys: [PUBLISH_TOKEN]
+    timeout: 60
+  send:
+    run: scripts/send.mjs
+    title: Send a pitch
+    gate: { kind: send, label: Send the pitch }
+    keys: [SEND_TOKEN]
+    timeout: 60
+  check-views:
+    run: scripts/check-views.mjs
+    title: Check views
+    timeout: 60
+
+collections:
+  topics:
+    title: Topics
+    key: slug
+    fields:
+      slug: { type: text, title: Slug, required: true }
+      title: { type: text, title: Title }
+      keyword: { type: text, title: Keyword }
+      volume: { type: number, title: Searches a month }
+      status: { type: choice, title: Status, options: [idea, writing, published], default: idea }
+  posts:
+    title: Posts
+    key: slug
+    fields:
+      slug: { type: text, title: Slug, required: true }
+      title: { type: text, title: Title }
+      path: { type: text, title: File }
+      status: { type: choice, title: Status, options: [draft, edited, published], default: draft }
+      url: { type: text, title: Address }
+      # M6: measured, not recorded: the check-views workflow keeps it current from the blog's stats.
+      views: { type: number, title: Views }
+  backlinks:
+    title: Backlinks
+    key: url
+    fields:
+      url: { type: text, title: Page, required: true }
+      site: { type: text, title: Site }
+      status: { type: choice, title: Status, options: [found, pitched, replied, live, lost], default: found }
+      rating: { type: number, title: Rating }
+  rankings:
+    title: Rankings
+    key: keyword
+    fields:
+      keyword: { type: text, title: Keyword, required: true }
+      rank: { type: number, title: Rank }
+      day: { type: number, title: Day }
+
+workflows:
+  write-post:
+    title: Write a post
+    description: The writer drafts a post for a topic, the editor tightens it, then the publish script posts it.
+    inputs:
+      slug: { type: text, title: Topic slug, description: The topic's slug; the post goes to posts/<slug>.md., required: true }
+      title: { type: text, title: Title }
+    steps:
+      - agent: writer
+      - agent: editor
+      - script: publish
+        args: ['posts/{{inputs.slug}}.md']
+  outreach:
+    title: Pitch a backlink
+    description: The outreach agent writes a pitch for the page, then the send script sends it.
+    inputs:
+      url: { type: text, title: Page, description: The backlink page to pitch., required: true }
+    steps:
+      - agent: outreach
+      - script: send
+        args: ['{{inputs.url}}']
+  track-rankings:
+    title: Check rankings
+    description: Reads the day's search results and records each keyword's rank.
+    inputs:
+      day: { type: number, title: Day, default: 1 }
+    steps:
+      - script: rank-check
+        args: ['--day', '{{inputs.day}}']
+  find-pages:
+    title: Find backlink pages
+    description: The prospector adds up to two new backlink pages from the prospects list.
+    steps:
+      - agent: prospector
+  check-views:
+    title: Check views
+    description: Reads each published post's views from the blog's stats and records them on the post.
+    steps:
+      - script: check-views
+  grow:
+    title: Grow traffic
+    description: Finds a topic, writes and publishes a post, then pitches it to two backlinks.
+    instructions: >-
+      Find one new topic, have it written and edited, have the publisher publish it, then find two backlink pages and
+      pitch the post to them. Keep the topics, posts and backlinks collections up to date as you go.
+    agents: [topic-finder, writer, editor, publisher, prospector, outreach]
+    maxTurns: 30
+
+# M6: what you record on a run yourself (a pitch's reply). Measured numbers, like a post's views, are collection fields.
+outcomes:
+  replied: { type: toggle, title: Got a reply }

@@ -9,20 +9,20 @@ import {
   Tier,
   Usage,
   type FileDiff,
-  type PipelineChange,
+  type SuiteChange,
 } from '@dashagent/types';
-import { LEARNED_RULES_FILE, parseRules, printRules, ruleKey } from '@dashagent/pipeline';
+import { LEARNED_RULES_FILE, parseRules, printRules, ruleKey } from '@dashagent/suite';
 import { z } from 'zod';
 import type { Emit } from '../handlers';
-import { UndoConflictError, type Checkpoints } from '../pipelines/checkpoints';
-import { shortId } from '../pipelines/store';
+import { UndoConflictError, type Checkpoints } from '../suites/checkpoints';
+import { shortId } from '../suites/store';
 import { writeJsonAtomic } from '../runs/files';
 import { contextScopesOf, undoContext } from '../user-context/undo';
 
 /**
- * A pipeline's version history (M5 "Change records", M6 "Change records and version history"): every edit the app
+ * A suite's version history (M5 "Change records", M6 "Change records and version history"): every edit the app
  * makes to the folder, each one commit of just its files (`Checkpoints.commitPaths`), whoever made it. Kept in
- * `<data>/pipelines/<id>/changes.json`, oldest first. Any change not undone can be undone: its commit is reverted,
+ * `<data>/suites/<id>/changes.json`, oldest first. Any change not undone can be undone: its commit is reverted,
  * and a clash with later edits is refused with the folder unchanged.
  */
 
@@ -88,10 +88,10 @@ export interface ChangeDeps {
   now?: () => number;
 }
 
-export const changesFile = (dataDir: string, pipelineId: string) => join(dataDir, 'pipelines', pipelineId, 'changes.json');
+export const changesFile = (dataDir: string, suiteId: string) => join(dataDir, 'suites', suiteId, 'changes.json');
 
-export function readChanges(dataDir: string, pipelineId: string): ChangeRecord[] {
-  const file = changesFile(dataDir, pipelineId);
+export function readChanges(dataDir: string, suiteId: string): ChangeRecord[] {
+  const file = changesFile(dataDir, suiteId);
   if (!existsSync(file)) return [];
   try {
     return ChangesFile.parse(JSON.parse(readFileSync(file, 'utf8'))).changes;
@@ -104,8 +104,8 @@ export function readChanges(dataDir: string, pipelineId: string): ChangeRecord[]
   }
 }
 
-function saveChanges(dataDir: string, pipelineId: string, changes: ChangeRecord[]): void {
-  writeJsonAtomic(changesFile(dataDir, pipelineId), { version: 1, changes } satisfies z.infer<typeof ChangesFile>);
+function saveChanges(dataDir: string, suiteId: string, changes: ChangeRecord[]): void {
+  writeJsonAtomic(changesFile(dataDir, suiteId), { version: 1, changes } satisfies z.infer<typeof ChangesFile>);
 }
 
 // One write at a time per history file, whichever service writes it, so a record and an undo never race for it.
@@ -116,25 +116,25 @@ function serialized<T>(file: string, task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-function view({ commit: _commit, undoCommit: _undoCommit, ...change }: ChangeRecord): PipelineChange {
+function view({ commit: _commit, undoCommit: _undoCommit, ...change }: ChangeRecord): SuiteChange {
   return { ...change, canUndo: !change.undone };
 }
 
 /** Newest first, as the API shows them. Every change not undone can be undone. */
-export function changeViews(changes: ChangeRecord[]): PipelineChange[] {
+export function changeViews(changes: ChangeRecord[]): SuiteChange[] {
   return changes.map(view).reverse();
 }
 
-export function listChanges(dataDir: string, pipelineId: string): PipelineChange[] {
-  return changeViews(readChanges(dataDir, pipelineId));
+export function listChanges(dataDir: string, suiteId: string): SuiteChange[] {
+  return changeViews(readChanges(dataDir, suiteId));
 }
 
 /** Records a change the caller has committed, and tells the app (`history.changed`). */
-export function recordChange(deps: ChangeDeps, pipelineId: string, change: NewChange, checkpoints: Checkpoints): Promise<PipelineChange> {
+export function recordChange(deps: ChangeDeps, suiteId: string, change: NewChange, checkpoints: Checkpoints): Promise<SuiteChange> {
   const { dataDir, emit, now = Date.now } = deps;
-  return serialized(changesFile(dataDir, pipelineId), async () => {
+  return serialized(changesFile(dataDir, suiteId), async () => {
     const files = change.files ?? (await checkpoints.changedFiles(`${change.commit}~1`, change.commit));
-    const changes = readChanges(dataDir, pipelineId);
+    const changes = readChanges(dataDir, suiteId);
     const record = ChangeRecord.parse({
       id: shortId((id) => changes.some((item) => item.id === id)),
       kind: change.kind,
@@ -151,8 +151,8 @@ export function recordChange(deps: ChangeDeps, pipelineId: string, change: NewCh
       undone: false,
       undoCommit: null,
     });
-    saveChanges(dataDir, pipelineId, [...changes, record]);
-    emit?.({ name: 'history.changed', payload: { pipelineId } });
+    saveChanges(dataDir, suiteId, [...changes, record]);
+    emit?.({ name: 'history.changed', payload: { suiteId } });
     return view(record);
   });
 }
@@ -163,16 +163,16 @@ export function recordChange(deps: ChangeDeps, pipelineId: string, change: NewCh
  */
 export function undoChange(
   deps: ChangeDeps,
-  pipelineId: string,
+  suiteId: string,
   checkpoints: Checkpoints,
   changeId?: string,
   folder?: string,
-): Promise<PipelineChange> {
+): Promise<SuiteChange> {
   const { dataDir, emit } = deps;
-  return serialized(changesFile(dataDir, pipelineId), async () => {
-    const changes = readChanges(dataDir, pipelineId);
+  return serialized(changesFile(dataDir, suiteId), async () => {
+    const changes = readChanges(dataDir, suiteId);
     const change = changeId ? changes.find((item) => item.id === changeId) : changes.findLast((item) => !item.undone);
-    if (!change) throw new Error(changeId ? `There is no change ${changeId} in this pipeline's history.` : 'There is no change to undo.');
+    if (!change) throw new Error(changeId ? `There is no change ${changeId} in this suite's history.` : 'There is no change to undo.');
     if (change.undone) throw new Error(`"${change.summary}" is undone already.`);
     let undoCommit: string | null;
     try {
@@ -195,9 +195,9 @@ export function undoChange(
       throw error;
     }
     Object.assign(change, { undone: true, undoCommit });
-    saveChanges(dataDir, pipelineId, changes);
-    emit?.({ name: 'history.changed', payload: { pipelineId } });
-    for (const scope of contextScopesOf(pipelineId, change.files.map((file) => file.path))) emit?.({ name: 'context.changed', payload: { scope } });
+    saveChanges(dataDir, suiteId, changes);
+    emit?.({ name: 'history.changed', payload: { suiteId } });
+    for (const scope of contextScopesOf(suiteId, change.files.map((file) => file.path))) emit?.({ name: 'context.changed', payload: { scope } });
     return view(change);
   });
 }
@@ -239,9 +239,9 @@ export function fileDiff(path: string, change: FileDiff['change'], before: Buffe
 }
 
 /** Each file a change touched, before and after, read from its commit and the one before. */
-export async function changeDiff(dataDir: string, pipelineId: string, changeId: string, checkpoints: Checkpoints): Promise<FileDiff[]> {
-  const change = readChanges(dataDir, pipelineId).find((item) => item.id === changeId);
-  if (!change) throw new Error(`There is no change ${changeId} in this pipeline's history.`);
+export async function changeDiff(dataDir: string, suiteId: string, changeId: string, checkpoints: Checkpoints): Promise<FileDiff[]> {
+  const change = readChanges(dataDir, suiteId).find((item) => item.id === changeId);
+  if (!change) throw new Error(`There is no change ${changeId} in this suite's history.`);
   const parent = `${change.commit}~1`;
   // From the commit itself: what a record lists can include paths the commit left out (links, unchanged files).
   const files = await checkpoints.changedFiles(parent, change.commit);

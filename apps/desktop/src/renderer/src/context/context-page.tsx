@@ -4,9 +4,9 @@ import { DataScope } from '@/lib/data-scope';
 import { ContextEditor } from './context-editor';
 
 /**
- * The Context page (M6c): the app-wide context, what every agent should know about you and your work. Every pipeline's
- * steps, tasks and coordinators, both chats and the dashboard builder get it. A pipeline's own context, and each of its
- * steps', live in the pipeline's More → Context.
+ * The Context page (M6c): the app-wide context, what every agent should know about you and your work. Every suite's
+ * steps, tasks and coordinators, both chats and the dashboard builder get it. A suite's own context, and each of its
+ * steps', live in the suite's More → Context.
  */
 export function ContextPage() {
   return (
@@ -27,7 +27,7 @@ function AppContext() {
         <header>
           <h2 className="text-title-sm text-fg">App-wide context</h2>
           <p className="mt-0.5 text-body text-fg-secondary">
-            What every agent should know about you and your work. Shared by every pipeline, both chats and the dashboard builder. A pipeline’s own
+            What every agent should know about you and your work. Shared by every suite, both chats and the dashboard builder. A suite’s own
             context is under More → Context on its dashboard.
           </p>
         </header>

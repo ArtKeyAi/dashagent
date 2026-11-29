@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 function stage(files: Record<string, string>): string {
-  const folder = join(base, 'pipeline');
+  const folder = join(base, 'suite');
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(folder, 'dashboard', path)), { recursive: true });
     writeFileSync(join(folder, 'dashboard', path), text);
@@ -38,7 +38,7 @@ function stage(files: Record<string, string>): string {
 }
 
 it('reads tsc diagnostics as problems under dashboard/, continuing indented lines', () => {
-  const folder = join(base, 'pipeline');
+  const folder = join(base, 'suite');
   const output = [
     "dashboard/pages/Notes.tsx(5,27): error TS2339: Property 'text' does not exist on type 'string'.",
     "dashboard/App.tsx(3,1): error TS2322: Type '{ tone: \"purple\"; }' is not assignable to type 'Props'.",
@@ -86,7 +86,7 @@ describe.skipIf(!checker)('the native type check (skipped: run packages/dashboar
         expect.stringMatching(/^dashboard\/pages\/Notes\.tsx:9: Property 'message' does not exist on type 'string'\. \(TS2339/),
       ]),
     );
-    // The tsconfig stays outside the pipeline, so it's never copied back.
+    // The tsconfig stays outside the suite, so it's never copied back.
     expect(existsSync(join(folder, 'tsconfig.json')) || existsSync(join(folder, 'dashboard', 'tsconfig.json'))).toBe(false);
   }, 30_000);
 });

@@ -22,7 +22,7 @@ export interface AgentImport {
  * One server per need: ticking another for the same need unticks the first.
  */
 export function AgentServers({
-  pipelineId,
+  suiteId,
   agent,
   needs,
   primary,
@@ -31,7 +31,7 @@ export function AgentServers({
   onImported,
   onCancel,
 }: {
-  pipelineId: string;
+  suiteId: string;
   /** The agent to read, or null for all four. */
   agent: ConfigAgent | null;
   /** The open MCP rows it looks for. */
@@ -55,7 +55,7 @@ export function AgentServers({
   const load = () => {
     setError(null);
     setMatches(null);
-    call('env.agentServers', { pipelineId, agent: agent ?? undefined }).then(
+    call('env.agentServers', { suiteId, agent: agent ?? undefined }).then(
       (found) => {
         const relevant = found.filter((match) => wanted.has(match.need));
         setMatches(relevant);
@@ -68,7 +68,7 @@ export function AgentServers({
       (cause: unknown) => setError(errorMessage(cause)),
     );
   };
-  useEffect(load, [pipelineId, agent]);
+  useEffect(load, [suiteId, agent]);
 
   const toggle = (match: AgentServerMatch, on: boolean) =>
     setChosen((current) => {
@@ -88,7 +88,7 @@ export function AgentServers({
     setImporting(true);
     setImportError(null);
     try {
-      const result = await call('env.importFromAgents', { pipelineId, items: picked.map(({ agent: from, name, need }) => ({ agent: from, name, need })) });
+      const result = await call('env.importFromAgents', { suiteId, items: picked.map(({ agent: from, name, need }) => ({ agent: from, name, need })) });
       await onImported({ imported: result.imported, missing: result.missing, chosen: picked });
     } catch (cause) {
       setImportError(`Couldn’t import: ${errorMessage(cause)}`);

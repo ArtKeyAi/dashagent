@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { AgentAdapter } from '@dashagent/agents';
-import type { EventOf, ModelPreviewItem, ModelsState, OrchestratorEvents, PipelineDetail, RouteInfo, RunInfo } from '@dashagent/types';
+import type { EventOf, ModelPreviewItem, ModelsState, OrchestratorEvents, SuiteDetail, RouteInfo, RunInfo } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CallOrigin } from '../context';
 import type { Keychain } from '../keychain';
@@ -27,14 +27,14 @@ afterEach(() => {
 const STEPS = ['  - agent: ui-builder', '    outputs: [out/ui.md]', '  - agent: writer', '    outputs: [out/post.md]', '  - agent: tagger', '    outputs: [out/tags.md]'];
 
 /** Three steps with three kinds of work: UI code, writing, and tagging (extraction), none with a tier (unless `steps` says). */
-function pipelineFolder(steps = STEPS): string {
+function suiteFolder(steps = STEPS): string {
   const folder = join(base, 'source');
   const files: Record<string, string> = {
-    'pipeline.yaml': ['name: Routed pipeline', 'description: Three kinds of work.', 'steps:', ...steps, ''].join('\n'),
+    'suite.yaml': ['name: Routed suite', 'description: Three kinds of work.', 'steps:', ...steps, ''].join('\n'),
     'agents/ui-builder.md': '---\nname: ui-builder\ndescription: Builds the dashboard components.\n---\nBuild it.\n',
     'agents/writer.md': '---\nname: writer\ndescription: Drafts a short post.\n---\nWrite it.\n',
     'agents/tagger.md': '---\nname: tagger\ndescription: Tags each page with its topic.\n---\nTag them.\n',
-    // A blog's setup step as the user's pipeline has it: bookkeeping that once ran on the strongest model as "writing".
+    // A blog's setup step as the user's suite has it: bookkeeping that once ran on the strongest model as "writing".
     'agents/setup.md': '---\nname: setup\ndescription: Makes the slug and post folder and writes request.json.\ntier: fast\n---\nMake the folder and request.json, then add the posts row.\n',
   };
   for (const [path, text] of Object.entries(files)) {
@@ -56,7 +56,7 @@ function open(agents: FakeAgent[]) {
     onShutdown: () => {},
     emit: (event) => events.push(event),
     dataDir: join(base, 'data'),
-    pipelinesDir: join(base, 'pipelines'),
+    suitesDir: join(base, 'suites'),
     settings: memorySettings(),
     keychain: noKeys,
     launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
@@ -71,11 +71,11 @@ function open(agents: FakeAgent[]) {
     }
     throw new Error(`Run ${runId} never got there.`);
   }
-  async function add(steps?: string[]): Promise<PipelineDetail> {
+  async function add(steps?: string[]): Promise<SuiteDetail> {
     await call('agents.list', {});
-    const pipeline = await call<PipelineDetail>('pipelines.add', { path: pipelineFolder(steps) });
-    await call('pipelines.update', { pipelineId: pipeline.id, alwaysAsk: false });
-    return pipeline;
+    const suite = await call<SuiteDetail>('suites.add', { path: suiteFolder(steps) });
+    await call('suites.update', { suiteId: suite.id, alwaysAsk: false });
+    return suite;
   }
   return { service, call, until, add, events };
 }
@@ -93,9 +93,9 @@ describe('routing in runs (M6b)', () => {
     const seen: FakeTurn[] = [];
     const { claude, codex } = twoAgents(seen);
     const { service, call, until, add } = open([claude, codex]);
-    const pipeline = await add();
-    const preview = await call<ModelPreviewItem[]>('models.preview', { pipelineId: pipeline.id, workflow: 'default' });
-    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    const suite = await add();
+    const preview = await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'default' });
+    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
     const done = await until(started.id, (run) => run.status === 'completed');
 
     expect(routeOf(done)).toEqual({
@@ -106,7 +106,7 @@ describe('routing in runs (M6b)', () => {
     expect(seen.map(({ stepId, model: used }) => `${stepId}:${used}`)).toEqual(['ui-builder:sonnet', 'writer:opus', 'tagger:haiku']);
     expect(preview.map((item) => item.route)).toEqual(done.steps.map((step) => step.route));
     // The editor shows each step's role.
-    const detail = await call<PipelineDetail>('pipelines.get', { pipelineId: pipeline.id });
+    const detail = await call<SuiteDetail>('suites.get', { suiteId: suite.id });
     expect(detail.workflows?.[0]?.steps.map((step) => step.role)).toEqual(['code', 'writing', 'extraction']);
     await service.closeAll();
   }, 60_000);
@@ -115,8 +115,8 @@ describe('routing in runs (M6b)', () => {
     const seen: FakeTurn[] = [];
     const { claude, codex } = twoAgents(seen);
     const { service, call, until, add } = open([claude, codex]);
-    const pipeline = await add(['  - agent: setup', ...STEPS.slice(2, 4)]);
-    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    const suite = await add(['  - agent: setup', ...STEPS.slice(2, 4)]);
+    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
     const done = await until(started.id, (run) => run.status === 'completed');
     expect(routeOf(done)['setup']).toMatchObject({ model: 'haiku', role: 'extraction', reason: 'your default agent; setup and bookkeeping, from its name "setup"' });
     expect(routeOf(done)['writer']).toMatchObject({ model: 'opus', role: 'writing' });
@@ -127,15 +127,15 @@ describe('routing in runs (M6b)', () => {
     const { claude, codex } = twoAgents([]);
     const { service, call, add } = open([claude, codex]);
     const steps = [...STEPS.slice(0, 4), '  - agent: writer', '    id: short-post', '    model: haiku', '  - agent: tagger', '    role: summary', '    tier: standard'];
-    const pipeline = await add(steps);
-    const detail = await call<PipelineDetail>('pipelines.get', { pipelineId: pipeline.id });
+    const suite = await add(steps);
+    const detail = await call<SuiteDetail>('suites.get', { suiteId: suite.id });
     expect(detail.workflows?.[0]?.steps.map((step) => [step.id, step.role, step.model ?? null])).toEqual([
       ['ui-builder', 'code', null],
       ['writer', 'writing', null],
       ['short-post', 'writing', 'haiku'],
       ['tagger', 'summary', null],
     ]);
-    const preview = await call<ModelPreviewItem[]>('models.preview', { pipelineId: pipeline.id, workflow: 'default' });
+    const preview = await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'default' });
     // The hint is used when the agent offers it; a summary aims at the fastest model, but `tier: standard` is its floor.
     expect(preview.map((item) => [item.route?.model, item.route?.role])).toEqual([
       ['sonnet', 'code'],
@@ -146,35 +146,35 @@ describe('routing in runs (M6b)', () => {
     await service.closeAll();
   }, 60_000);
 
-  it('lets a step pick win over the pipeline, the pipeline over the global one, and runs what the preview shows', async () => {
+  it('lets a step pick win over the suite, the suite over the global one, and runs what the preview shows', async () => {
     const seen: FakeTurn[] = [];
     const { claude, codex } = twoAgents(seen);
     const { service, call, until, add } = open([claude, codex]);
-    const pipeline = await add();
+    const suite = await add();
     await call('models.set', { role: 'writing', pick: { agentId: 'codex', model: 'gpt-mid' } });
     await call('models.set', { role: 'code', pick: { agentId: 'claude', model: 'opus' } });
-    await call('pipelines.update', { pipelineId: pipeline.id, models: { code: { agentId: 'codex', model: 'gpt-small' }, all: { agentId: 'claude', model: 'haiku' } } });
-    const preview = await call<ModelPreviewItem[]>('pipelines.setModelPin', {
-      pipelineId: pipeline.id,
+    await call('suites.update', { suiteId: suite.id, models: { code: { agentId: 'codex', model: 'gpt-small' }, all: { agentId: 'claude', model: 'haiku' } } });
+    const preview = await call<ModelPreviewItem[]>('suites.setModelPin', {
+      suiteId: suite.id,
       target: { kind: 'step', workflow: 'default', step: 'tagger' },
       pick: { agentId: 'codex', model: 'gpt-big' },
     });
-    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
     const done = await until(started.id, (run) => run.status === 'completed');
 
     expect(Object.values(routeOf(done)).map(where)).toEqual([
-      { agentId: 'codex', model: 'gpt-small', reason: 'your pick for this pipeline' },
-      // The pipeline's pick for all its work wins over the global pick for writing.
-      { agentId: 'claude', model: 'haiku', reason: 'your pick for this pipeline' },
+      { agentId: 'codex', model: 'gpt-small', reason: 'your pick for this suite' },
+      // The suite's pick for all its work wins over the global pick for writing.
+      { agentId: 'claude', model: 'haiku', reason: 'your pick for this suite' },
       { agentId: 'codex', model: 'gpt-big', reason: 'your pick for this step' },
     ]);
     expect(done.steps.every((step) => step.route?.pinned)).toBe(true);
     expect(preview.filter((item) => item.target.kind === 'step').map((item) => where(item.route))).toEqual(Object.values(routeOf(done)).map(where));
     expect(preview.find((item) => item.target.kind === 'step' && item.target.step === 'tagger')?.pick).toEqual({ agentId: 'codex', model: 'gpt-big' });
 
-    // Without the pipeline's picks, the global one covers writing.
-    await call('pipelines.update', { pipelineId: pipeline.id, models: {} });
-    const writer = (await call<ModelPreviewItem[]>('models.preview', { pipelineId: pipeline.id, workflow: 'default' }))[1];
+    // Without the suite's picks, the global one covers writing.
+    await call('suites.update', { suiteId: suite.id, models: {} });
+    const writer = (await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'default' }))[1];
     expect(where(writer?.route)).toEqual({ agentId: 'codex', model: 'gpt-mid', reason: 'your pick for writing' });
     await service.closeAll();
   }, 60_000);
@@ -185,7 +185,7 @@ describe('routing in runs (M6b)', () => {
     const resetsAt = Date.now() + 48 * HOUR;
     claude.usage = weekly(85, resetsAt);
     const { service, call, until, add, events } = open([claude, codex]);
-    const pipeline = await add();
+    const suite = await add();
 
     const nudges = (await call<ModelsState>('models.get', {})).nudges;
     expect(nudges).toEqual([expect.objectContaining({ id: `claude:weekly:${resetsAt}`, agentId: 'claude', usedPercent: 85, to: 'codex', windowLabel: 'weekly window' })]);
@@ -209,8 +209,8 @@ describe('routing in runs (M6b)', () => {
     const moved = await call<ModelsState>('models.move', { agentId: 'claude', accept: true });
     expect(moved.moves).toEqual([expect.objectContaining({ from: 'claude', to: 'codex', until: next })]);
     expect(moved.nudges).toEqual([]);
-    await call('pipelines.setModelPin', { pipelineId: pipeline.id, target: { kind: 'agent', agent: 'tagger' }, pick: { agentId: 'claude', model: 'haiku' } });
-    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} }, SCHEDULE);
+    await call('suites.setModelPin', { suiteId: suite.id, target: { kind: 'agent', agent: 'tagger' }, pick: { agentId: 'claude', model: 'haiku' } });
+    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} }, SCHEDULE);
     const done = await until(started.id, (run) => run.status === 'completed');
     expect(Object.values(routeOf(done)).map(where)).toEqual([
       { agentId: 'codex', model: 'gpt-mid', reason: 'moved from Claude Code (weekly 81%)' },
@@ -235,13 +235,13 @@ describe('routing in runs (M6b)', () => {
     process.env['DASHAGENT_TEST_USAGE'] = JSON.stringify({ claude: weekly(100, resetsAt).windows });
     try {
       const { service, call, until, add } = open([claude, codex]);
-      const pipeline = await add();
+      const suite = await add();
       const state = await call<ModelsState>('models.get', {});
       expect(state.limited).toEqual([{ agentId: 'claude', until: resetsAt, reason: "Claude Code's weekly window is used up" }]);
       expect(state.nudges).toEqual([]);
 
-      await call('pipelines.setModelPin', { pipelineId: pipeline.id, target: { kind: 'step', workflow: 'default', step: 'tagger' }, pick: { agentId: 'claude', model: 'haiku' } });
-      const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} }, SCHEDULE);
+      await call('suites.setModelPin', { suiteId: suite.id, target: { kind: 'step', workflow: 'default', step: 'tagger' }, pick: { agentId: 'claude', model: 'haiku' } });
+      const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} }, SCHEDULE);
       const held = await until(started.id, (run) => !!run.held);
       expect(held.status).toBe('running');
       expect(held.held).toMatchObject({ agentId: 'claude', until: resetsAt, reason: "Claude Code's weekly limit is used up." });
@@ -267,9 +267,9 @@ describe('routing in runs (M6b)', () => {
     const resetsAt = Date.now() + 8_000;
     claude.usage = weekly(100, resetsAt);
     const { service, call, until, add } = open([claude, codex]);
-    const pipeline = await add();
-    await call('pipelines.setModelPin', { pipelineId: pipeline.id, target: { kind: 'step', workflow: 'default', step: 'tagger' }, pick: { agentId: 'claude', model: 'haiku' } });
-    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} }, SCHEDULE);
+    const suite = await add();
+    await call('suites.setModelPin', { suiteId: suite.id, target: { kind: 'step', workflow: 'default', step: 'tagger' }, pick: { agentId: 'claude', model: 'haiku' } });
+    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} }, SCHEDULE);
     const held = await until(started.id, (run) => !!run.held);
     expect(held).toMatchObject({ agentId: 'codex', status: 'running', held: { agentId: 'claude', until: resetsAt } });
 
@@ -286,8 +286,8 @@ describe('routing in runs (M6b)', () => {
     const { claude, codex } = twoAgents(seen);
     claude.limitOn = new Set(['writer']);
     const { service, call, until, add } = open([claude, codex]);
-    const pipeline = await add();
-    const started = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    const suite = await add();
+    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
     const done = await until(started.id, (run) => run.status === 'completed');
 
     expect(seen.map(({ agentId, stepId }) => `${stepId}:${agentId}`)).toEqual(['ui-builder:claude', 'writer:claude', 'writer:codex', 'tagger:codex']);
@@ -311,8 +311,8 @@ describe('routing in runs (M6b)', () => {
       seen,
     };
     const { service, call, add } = open([claude, paid]);
-    const pipeline = await add();
-    const agentsOf = async () => (await call<ModelPreviewItem[]>('models.preview', { pipelineId: pipeline.id, workflow: 'default' })).map((item) => item.route?.agentId);
+    const suite = await add();
+    const agentsOf = async () => (await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'default' })).map((item) => item.route?.agentId);
 
     // Off: work stays on the used-up agent (a run you start fails there; a scheduled one waits) rather than spend.
     expect(await agentsOf()).toEqual(['claude', 'claude', 'claude']);

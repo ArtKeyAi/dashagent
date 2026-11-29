@@ -6,8 +6,8 @@ import {
   InputField,
   OutcomeValues,
   InputValues,
-  PipelineId,
-  PipelineState,
+  SuiteId,
+  SuiteState,
   RunId,
   RunInfo,
   RecordLink,
@@ -17,13 +17,13 @@ import {
   StepInfo,
   Usage,
   WorkflowInfo,
-} from './pipelines';
+} from './suites';
 import { CollectionInfo, CollectionName, RecordFields, RecordId, recordsApi, RecordWhere } from './records';
 import { Schedule, ScheduleId, ScheduleTarget } from './schedules';
 import type { Contract } from './rpc';
 
 /**
- * Dashboards and the app's own edits to a pipeline (M5). "Create pipeline", a dashboard change and a parameter save
+ * Dashboards and the app's own edits to a suite (M5). "Create dashboard", a dashboard change and a parameter save
  * are edit jobs: an agent works on a staged copy, code checks the result and commits it as one change you can undo.
  */
 
@@ -37,7 +37,7 @@ export type EditJobStatus = z.infer<typeof EditJobStatus>;
 
 export const EditJob = z.object({
   id: ShortId,
-  pipelineId: PipelineId,
+  suiteId: SuiteId,
   kind: EditKind,
   status: EditJobStatus,
   /** What the user asked for (a dashboard change), or a short description of the parameter change. */
@@ -58,14 +58,14 @@ export const EditJob = z.object({
   reviewId: ShortId.nullable().optional(),
   /** Create only: the agent's dashboard didn't build, so the template stayed. */
   fellBack: z.boolean(),
-  /** Create only (M5b): the dashboard has at least one page made for this pipeline, beyond the template's. */
+  /** Create only (M5b): the dashboard has at least one page made for this suite, beyond the template's. */
   tailored: z.boolean().optional(),
   usage: Usage.nullable(),
 });
 export type EditJob = z.infer<typeof EditJob>;
 
 /**
- * Every kind of change in a pipeline's history (M6 adds all but M5's three):
+ * Every kind of change in a suite's history (M6 adds all but M5's three):
  * - `rule`, `consolidate`: the learning loop;
  * - `rules`: your own edit of the rules list;
  * - `edit`: the editor;
@@ -75,7 +75,7 @@ export type EditJob = z.infer<typeof EditJob>;
  * - `suggestion`: a suggested dashboard update you accepted;
  * - `retire`: the app removed a dashboard made from the old generic template (decision 2).
  * M6c adds:
- * - `context`: a change to the pipeline's or a step's context (notes, files, pages).
+ * - `context`: a change to the suite's or a step's context (notes, files, pages).
  */
 export const ChangeKind = z.enum([
   'create',
@@ -100,8 +100,8 @@ export type ChangeAuthor = z.infer<typeof ChangeAuthor>;
 export const ChangedPath = z.object({ path: z.string(), change: z.enum(['added', 'modified', 'deleted']) });
 export type ChangedPath = z.infer<typeof ChangedPath>;
 
-/** One versioned edit the app made to a pipeline's folder. Newest first in lists. */
-export const PipelineChange = z.object({
+/** One versioned edit the app made to a suite's folder. Newest first in lists. */
+export const SuiteChange = z.object({
   id: ShortId,
   kind: ChangeKind,
   /** M6. Absent in older records. */
@@ -120,27 +120,27 @@ export const PipelineChange = z.object({
   /** True while it can be undone (M6: any change not undone yet; a clash with later edits is refused then). */
   canUndo: z.boolean(),
 });
-export type PipelineChange = z.infer<typeof PipelineChange>;
+export type SuiteChange = z.infer<typeof SuiteChange>;
 
-export const PipelineParameters = z.object({ fields: z.array(InputField), values: InputValues });
-export type PipelineParameters = z.infer<typeof PipelineParameters>;
+export const SuiteParameters = z.object({ fields: z.array(InputField), values: InputValues });
+export type SuiteParameters = z.infer<typeof SuiteParameters>;
 
 // ---- The dashboard's build --------------------------------------------------------------------
 
 export const BuildProblem = z.object({
-  /** Relative to the pipeline folder. */
+  /** Relative to the suite folder. */
   file: z.string(),
   line: z.number().int().nullable(),
   message: z.string(),
 });
 export type BuildProblem = z.infer<typeof BuildProblem>;
 
-/** `none`: no `dashboard/` folder (the pipeline is Imported, not Created). `failed` may still show an older good build. */
+/** `none`: no `dashboard/` folder (the suite is Imported, not Created). `failed` may still show an older good build. */
 export const DashboardStatus = z.enum(['none', 'building', 'ready', 'failed']);
 export type DashboardStatus = z.infer<typeof DashboardStatus>;
 
 export const DashboardInfo = z.object({
-  pipelineId: PipelineId,
+  suiteId: SuiteId,
   status: DashboardStatus,
   /** The build the frame shows: the last one that compiled. */
   buildId: z.string().nullable(),
@@ -149,26 +149,26 @@ export const DashboardInfo = z.object({
   problems: z.array(BuildProblem),
   /** Things the latest build allowed but the agent should fix, such as unknown style classes. */
   warnings: z.array(BuildProblem),
-  /** The edit job running on this pipeline, or the last one while it's fresh. */
+  /** The edit job running on this suite, or the last one while it's fresh. */
   job: EditJob.nullable(),
 });
 export type DashboardInfo = z.infer<typeof DashboardInfo>;
 
 // ---- What a dashboard may ask (the SDK's calls) -----------------------------------------------
 
-/** The pipeline as a dashboard sees it: no folder path, no keys, no setup values. */
-export const DashboardPipeline = z.object({
-  id: PipelineId,
+/** The suite as a dashboard sees it: no folder path, no keys, no setup values. */
+export const DashboardSuite = z.object({
+  id: SuiteId,
   name: z.string(),
   description: z.string().nullable(),
-  state: PipelineState,
+  state: SuiteState,
   runner: RunnerKind,
   mode: PermissionMode,
   needsSetup: z.boolean(),
   steps: z.array(StepInfo),
   inputs: z.array(InputField),
   parameters: z.array(InputField),
-  /** The keys the pipeline declares, by name only. `net.fetch` can put their values into a request's headers. */
+  /** The keys the suite declares, by name only. `net.fetch` can put their values into a request's headers. */
   keys: z.array(z.string()),
   /** Scripts the dashboard can run with `runs.script`: files under `scripts/` and `bin/`. */
   scripts: z.array(z.string()),
@@ -179,7 +179,7 @@ export const DashboardPipeline = z.object({
   /** M5b: the record collections, with their row counts. */
   collections: z.array(CollectionInfo).optional(),
 });
-export type DashboardPipeline = z.infer<typeof DashboardPipeline>;
+export type DashboardSuite = z.infer<typeof DashboardSuite>;
 
 export const DashboardFile = z.object({ path: z.string(), size: z.number().int().nonnegative(), modifiedAt: z.number() });
 export type DashboardFile = z.infer<typeof DashboardFile>;
@@ -189,10 +189,10 @@ export const DASHBOARD_FILE_LIMIT = 5_000_000;
 
 const none = z.object({});
 const run = z.object({ runId: RunId });
-/** A path inside the pipeline folder, with forward slashes. Dashboards reach no file outside it. */
+/** A path inside the suite folder, with forward slashes. Dashboards reach no file outside it. */
 const path = z.object({ path: z.string().min(1).max(500) });
 
-/** A header whose value comes from one of the pipeline's keys, so the key never enters the frame. */
+/** A header whose value comes from one of the suite's keys, so the key never enters the frame. */
 const KeyHeader = z.object({
   header: z.string().min(1).max(100),
   key: z.string().min(1).max(64),
@@ -201,11 +201,11 @@ const KeyHeader = z.object({
 });
 
 /**
- * Every call a dashboard can make, over its port. The host adds the pipeline id (the frame never names one), and the
- * orchestrator checks each call against the pipeline's manifest (`checkCall` in `@dashagent/dashboard/protocol`).
+ * Every call a dashboard can make, over its port. The host adds the suite id (the frame never names one), and the
+ * orchestrator checks each call against the suite's manifest (`checkCall` in `@dashagent/dashboard/protocol`).
  */
 export const dashboardSdk = {
-  'pipeline.get': { params: none, result: DashboardPipeline },
+  'suite.get': { params: none, result: DashboardSuite },
   /** Newest first. */
   'runs.list': { params: z.object({ limit: z.number().int().min(1).max(200).optional() }), result: z.array(RunInfo) },
   'runs.get': { params: run, result: RunInfo },
@@ -215,7 +215,7 @@ export const dashboardSdk = {
     result: RunInfo,
   },
   /**
-   * A one-off agent task in the pipeline's folder, with its rules, preferences, skills, setup, keys and MCP servers:
+   * A one-off agent task in the suite's folder, with its rules, preferences, skills, setup, keys and MCP servers:
    * a run with one step, kept in history and undoable like any run.
    */
   'runs.task': {
@@ -231,7 +231,7 @@ export const dashboardSdk = {
     }),
     result: RunInfo,
   },
-  /** Runs a script from the pipeline folder (`scripts/`, `bin/`) with the pipeline's keys: a run with one step. */
+  /** Runs a script from the suite folder (`scripts/`, `bin/`) with the suite's keys: a run with one step. */
   'runs.script': {
     params: z.object({ path: z.string().min(1).max(500), args: z.array(z.string().max(2000)).max(50).optional() }),
     result: RunInfo,
@@ -252,7 +252,7 @@ export const dashboardSdk = {
     params: z.object({ runId: RunId, verdict: FeedbackVerdict, comment: z.string().max(4000).nullable() }),
     result: RunInfo,
   },
-  /** Undoes the pipeline's last run. */
+  /** Undoes the suite's last run. */
   'runs.undo': { params: none, result: RunInfo },
   'runs.estimate': { params: z.object({ workflow: z.string().min(1).max(40).optional() }), result: z.array(StepEstimate) },
   /** Files the dashboard may read, optionally narrowed by a glob. */
@@ -285,12 +285,12 @@ export const dashboardSdk = {
   /** Opens a file in the system's app. Handled by the host after the orchestrator checks the path. */
   'files.open': { params: path, result: none },
   'files.reveal': { params: path, result: none },
-  'parameters.get': { params: none, result: PipelineParameters },
+  'parameters.get': { params: none, result: SuiteParameters },
   /** Saves the values; an agent then updates the instruction files that need it (an edit job). */
   'parameters.save': { params: z.object({ values: InputValues }), result: EditJob },
-  'changes.list': { params: none, result: z.array(PipelineChange) },
+  'changes.list': { params: none, result: z.array(SuiteChange) },
   /** Undoes a change (M6: any one, by id), or the latest not undone. */
-  'changes.undo': { params: z.object({ changeId: ShortId.optional() }), result: PipelineChange },
+  'changes.undo': { params: z.object({ changeId: ShortId.optional() }), result: SuiteChange },
   // Schedules (M6). A dashboard proposes; only you switch a proposal on, in the app. It never pre-approves.
   'schedules.list': { params: none, result: z.array(Schedule) },
   /** A proposal: it stays off until you accept it in the app's popup. Its runs count as dashboard-started. */
@@ -304,18 +304,18 @@ export const dashboardSdk = {
     result: Schedule,
   },
   'schedules.pause': { params: z.object({ scheduleId: ScheduleId }), result: Schedule },
-  /** Only a schedule this pipeline's dashboard proposed. */
+  /** Only a schedule this suite's dashboard proposed. */
   'schedules.remove': { params: z.object({ scheduleId: ScheduleId }), result: none },
   // Outcomes (M6): the `outcomes:` fields you record on a run.
   'outcomes.get': { params: run, result: z.object({ fields: z.array(InputField), values: OutcomeValues }) },
   'outcomes.set': { params: z.object({ runId: RunId, values: OutcomeValues }), result: RunInfo },
   /** The learned rules, one line each (M6). Read only. */
   'rules.list': { params: none, result: z.object({ rules: z.array(z.string()) }) },
-  /** The pipeline's chat: its latest items and whether the agent is working. */
+  /** The suite's chat: its latest items and whether the agent is working. */
   'chat.get': { params: none, result: z.object({ busy: z.boolean(), items: z.array(ChatItem) }) },
-  /** Sends a message to the pipeline's chat agent, marked as coming from the dashboard. */
+  /** Sends a message to the suite's chat agent, marked as coming from the dashboard. */
   'chat.send': { params: z.object({ text: z.string().min(1).max(20000) }), result: none },
-  // Record collections (M5b): the same calls as the app's `records.*`, for this pipeline.
+  // Record collections (M5b): the same calls as the app's `records.*`, for this suite.
   'records.collections': { params: none, result: recordsApi['records.collections'].result },
   'records.list': {
     params: z.object({
@@ -347,12 +347,12 @@ export type DashboardSdk = typeof dashboardSdk;
 
 /** What the host forwards into a dashboard frame. */
 export const DashboardFrameEvent = z.discriminatedUnion('type', [
-  /** A run of this pipeline changed. Carries the whole run. */
+  /** A run of this suite changed. Carries the whole run. */
   z.object({ type: z.literal('run'), run: RunInfo }),
   /** A step's agent streamed something (for live stages). */
   z.object({ type: z.literal('step'), runId: RunId, stepId: z.string(), event: AgentEvent }),
   /** Something the dashboard reads changed: fetch it again. */
-  z.object({ type: z.literal('changed'), what: z.enum(['pipeline', 'parameters', 'changes', 'files', 'schedules', 'rules']) }),
+  z.object({ type: z.literal('changed'), what: z.enum(['suite', 'parameters', 'changes', 'files', 'schedules', 'rules']) }),
   z.object({ type: z.literal('chat'), item: ChatItem }),
   z.object({ type: z.literal('chatBusy'), busy: z.boolean() }),
   z.object({ type: z.literal('job'), job: EditJob.nullable() }),

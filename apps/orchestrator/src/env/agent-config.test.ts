@@ -1,13 +1,13 @@
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
-import type { AgentServerMatch, ConfigAgent, McpServer, PipelineDetail, PipelineSetup, RequirementItem } from '@dashagent/types';
+import type { AgentServerMatch, ConfigAgent, McpServer, SuiteDetail, SuiteSetup, RequirementItem } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallOrigin } from '../context';
 import { createAgentImport } from '../imports/connect';
 import type { Keychain } from '../keychain';
-import { requirementChecks } from '../pipelines/requirements';
-import { openPipelineStore } from '../pipelines/store';
+import { requirementChecks } from '../suites/requirements';
+import { openSuiteStore } from '../suites/store';
 import { createService } from '../service';
 import { defaultSettings, type Settings, type SettingsStore } from '../settings';
 import { agentHome, meetsNeed, readAgentServers, type AgentFs } from './agent-config';
@@ -250,8 +250,8 @@ describe('meetsNeed', () => {
 
 // ---- The handlers, on a real service --------------------------------------------------------------------
 
-const PIPELINE: Record<string, string> = {
-  'pipeline.yaml': [
+const SUITE: Record<string, string> = {
+  'suite.yaml': [
     'name: Research',
     'keys:',
     '  DATAFORSEO_LOGIN: { title: DataForSEO login }',
@@ -301,7 +301,7 @@ describe("importing from the agents' config", () => {
 
   it('lists the matches by name, imports exactly the canaries into the keychain, links them, and leaks none', async () => {
     const source = join(base, 'source');
-    for (const [path, text] of Object.entries(PIPELINE)) {
+    for (const [path, text] of Object.entries(SUITE)) {
       mkdirSync(dirname(join(source, path)), { recursive: true });
       writeFileSync(join(source, path), text);
     }
@@ -316,7 +316,7 @@ describe("importing from the agents' config", () => {
       onShutdown: () => {},
       emit: (event) => events.push(JSON.stringify(event)),
       dataDir,
-      pipelinesDir: join(base, 'pipelines'),
+      suitesDir: join(base, 'suites'),
       settings,
       keychain,
       launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
@@ -326,7 +326,7 @@ describe("importing from the agents' config", () => {
       const probed: string[] = [];
       const { handlers } = createAgentImport({
         context: { dataDir, settings, keychain, call: service.call },
-        pipelines: { entry: (id) => openPipelineStore(dataDir).get(id) },
+        suites: { entry: (id) => openSuiteStore(dataDir).get(id) },
         homeDir: home,
         env: ENV,
         fs,
@@ -335,17 +335,17 @@ describe("importing from the agents' config", () => {
           return url === 'https://mcp.tinyfish.test/mcp';
         },
       });
-      const agentServers = handlers['env.agentServers'] as (params: { pipelineId: string; agent?: ConfigAgent }, origin?: CallOrigin) => Promise<AgentServerMatch[]>;
-      type Imported = { imported: string[]; missing: string[]; setup: PipelineSetup };
-      const importFromAgents = handlers['env.importFromAgents'] as (params: { pipelineId: string; items: Array<{ agent: ConfigAgent; name: string; need: string }> }, origin?: CallOrigin) => Promise<Imported>;
-      const pipeline = await service.call('pipelines.add', { path: source }) as PipelineDetail;
+      const agentServers = handlers['env.agentServers'] as (params: { suiteId: string; agent?: ConfigAgent }, origin?: CallOrigin) => Promise<AgentServerMatch[]>;
+      type Imported = { imported: string[]; missing: string[]; setup: SuiteSetup };
+      const importFromAgents = handlers['env.importFromAgents'] as (params: { suiteId: string; items: Array<{ agent: ConfigAgent; name: string; need: string }> }, origin?: CallOrigin) => Promise<Imported>;
+      const suite = await service.call('suites.add', { path: source }) as SuiteDetail;
       // A stored key with another value under a slot's name: the import never overwrites it.
       await service.call('keys.set', { name: 'EXA_API_KEY', value: 'someone-elses-value-01', label: null });
 
-      await expect(agentServers({ pipelineId: pipeline.id }, { by: 'dashboard' })).rejects.toThrow(/Only you/);
-      await expect(importFromAgents({ pipelineId: pipeline.id, items: [{ agent: 'claude', name: 'exa', need: 'exa' }] }, { by: 'chat', fromDashboard: true })).rejects.toThrow(/Only you/);
+      await expect(agentServers({ suiteId: suite.id }, { by: 'dashboard' })).rejects.toThrow(/Only you/);
+      await expect(importFromAgents({ suiteId: suite.id, items: [{ agent: 'claude', name: 'exa', need: 'exa' }] }, { by: 'chat', fromDashboard: true })).rejects.toThrow(/Only you/);
 
-      const matches = await agentServers({ pipelineId: pipeline.id });
+      const matches = await agentServers({ suiteId: suite.id });
       expect(matches.map(({ agent, name, need, signIn }) => `${need} <- ${agent}:${name}${signIn ? ' (sign in)' : ''}`).sort()).toEqual([
         'brave-search <- codex:search',
         'brave-search <- opencode:brave',
@@ -356,10 +356,10 @@ describe("importing from the agents' config", () => {
       expect(matches.find((match) => match.name === 'exa')).toMatchObject({ file: '~/.claude.json', type: 'http', target: 'https://mcp.exa.ai/mcp', slots: ['EXA_API_KEY'] });
       // Only an HTTP server with no credential is probed for sign-in.
       expect(probed).toEqual(['https://mcp.tinyfish.test/mcp']);
-      expect((await agentServers({ pipelineId: pipeline.id, agent: 'codex' })).map((match) => match.name)).toEqual(['search']);
+      expect((await agentServers({ suiteId: suite.id, agent: 'codex' })).map((match) => match.name)).toEqual(['search']);
 
       const result = await importFromAgents({
-        pipelineId: pipeline.id,
+        suiteId: suite.id,
         items: [
           { agent: 'claude', name: 'exa', need: 'exa' },
           { agent: 'claude', name: 'dataforseo', need: 'dataforseo' },
@@ -393,7 +393,7 @@ describe("importing from the agents' config", () => {
       });
       expect(result.setup.keys.map((key) => [key.name, key.boundTo, key.stored])).toEqual([['DATAFORSEO_LOGIN', 'DATAFORSEO_LOGIN', true]]);
       // The check reads a placeholder like a slot: exa is met now its key is stored; tinyfish waits for its sign-in.
-      const items = (await service.call('pipelines.requirements', { pipelineId: pipeline.id })) as RequirementItem[];
+      const items = (await service.call('suites.requirements', { suiteId: suite.id })) as RequirementItem[];
       expect(Object.fromEntries(items.filter((item) => item.kind === 'mcp').map((item) => [item.name, item.state]))).toEqual({
         exa: 'met',
         dataforseo: 'met',
@@ -401,11 +401,11 @@ describe("importing from the agents' config", () => {
         'brave-search': 'met',
       });
       // Nothing left to find once everything is linked and stored (tinyfish's sign-in is a different fix).
-      expect((await agentServers({ pipelineId: pipeline.id })).map((match) => match.need)).toEqual([]);
+      expect((await agentServers({ suiteId: suite.id })).map((match) => match.need)).toEqual([]);
 
       await service.closeAll();
-      // Values reached the keychain and nothing else: settings, app data, the pipeline folder, events, results and logs.
-      expect([...canariesIn(dataDir), ...canariesIn(join(base, 'pipelines'))]).toEqual([]);
+      // Values reached the keychain and nothing else: settings, app data, the suite folder, events, results and logs.
+      expect([...canariesIn(dataDir), ...canariesIn(join(base, 'suites'))]).toEqual([]);
       const seen = [JSON.stringify(settings.get()), JSON.stringify(matches), JSON.stringify(result), JSON.stringify(items), ...events, ...logged].join('\n');
       for (const canary of [...Object.values(CANARY), ...NEVER]) expect(seen.includes(canary), canary).toBe(false);
       expectNoSignInFileOpened();

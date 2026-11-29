@@ -68,29 +68,29 @@ describe('MCP servers follow the run-time rules', () => {
   });
 });
 
-it('imports a coordinator pipeline with no agents and no steps as it is', async () => {
+it('imports a coordinator suite with no agents and no steps as it is', async () => {
   const { summary, result } = await importFiles({
-    'pipeline.yaml': 'name: Solo\nrunner: coordinator\n',
+    'suite.yaml': 'name: Solo\nrunner: coordinator\n',
     'AGENTS.md': '# Solo\n\nDo the request yourself.\n',
   });
-  expect(summary.kind).toBe('pipeline');
+  expect(summary.kind).toBe('suite');
   if (!result.ok) throw new Error(result.problems.join('\n'));
   expect(result.review.runner).toBe('coordinator');
   expect(result.review.steps).toEqual([]);
 });
 
-it('imports a pipeline with only named workflows (no top-level steps) as it is, with no agent', async () => {
+it('imports a suite with only named workflows (no top-level steps) as it is, with no agent', async () => {
   const { summary, result } = await importFiles({
-    'pipeline.yaml': 'name: Ranks\nscripts:\n  check: { run: scripts/check.mjs }\nworkflows:\n  check:\n    steps:\n      - script: check\n',
+    'suite.yaml': 'name: Ranks\nscripts:\n  check: { run: scripts/check.mjs }\nworkflows:\n  check:\n    steps:\n      - script: check\n',
     'scripts/check.mjs': "console.log('ok');\n",
     'AGENTS.md': '# Ranks\n',
   });
-  expect(summary.kind).toBe('pipeline');
+  expect(summary.kind).toBe('suite');
   if (!result.ok) throw new Error(result.problems.join('\n'));
 });
 
 describe('the keep rule for a folder', () => {
-  it('keeps every file, leaves out what the pipeline owns, and keeps a hook written with a quoted project dir', async () => {
+  it('keeps every file, leaves out what the suite owns, and keeps a hook written with a quoted project dir', async () => {
     const { summary, result, dir } = await importFiles({
       'AGENTS.md': '# Docs\n\nThe writer reads docs/style.md.\n',
       'docs/style.md': '# Style\n',

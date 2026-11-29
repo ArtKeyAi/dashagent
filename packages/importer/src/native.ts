@@ -8,7 +8,7 @@ import { parseMarkdown } from './frontmatter';
 import { CLAUDE_MODELS, CODEX_EFFORT } from './names';
 
 /**
- * Each agent's native files, from the pipeline's canonical files, with rulesync (`docs/milestones/m4/runtime.md` A).
+ * Each agent's native files, from the suite's canonical files, with rulesync (`docs/milestones/m4/runtime.md` A).
  * The importer writes the `.rulesync/` source tree itself into a folder it owns (never the stage, which holds source
  * files and could carry a `rulesync.jsonc`), then calls `generate` once per target with absolute paths.
  * No rules (we write `CLAUDE.md` ourselves), no hooks for any target (the runner passes hooks), no MCP for Claude Code
@@ -132,7 +132,7 @@ async function writeCommand(stage: string, source: string, path: string): Promis
   await writeMarkdown(join(source, 'commands', path.slice('commands/'.length)), frontmatter, body);
 }
 
-/** The pipeline's MCP servers for the other agents. Their CLIs don't know `${CLAUDE_PLUGIN_ROOT}`; the folder is their cwd. */
+/** The suite's MCP servers for the other agents. Their CLIs don't know `${CLAUDE_PLUGIN_ROOT}`; the folder is their cwd. */
 async function writeMcp(stage: string, source: string): Promise<boolean> {
   const value = parseJson(await readFile(join(stage, '.mcp.json'), 'utf8'));
   if (!isRecord(value) || !isRecord(value.mcpServers) || Object.keys(value.mcpServers).length === 0) return false;

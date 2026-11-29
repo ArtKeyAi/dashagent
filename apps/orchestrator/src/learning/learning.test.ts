@@ -3,10 +3,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
-import { printRules } from '@dashagent/pipeline';
+import { printRules } from '@dashagent/suite';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { AgentEvent, EventOf, LearningJob, OrchestratorEvents, PipelineChange, PipelineDetail, RequestAnswer, RulesInfo, RunInfo } from '@dashagent/types';
+import type { AgentEvent, EventOf, LearningJob, OrchestratorEvents, SuiteChange, SuiteDetail, RequestAnswer, RulesInfo, RunInfo } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
@@ -136,7 +136,7 @@ function open(script: Script) {
     onShutdown: () => {},
     emit: (event) => events.push(event),
     dataDir: join(base, 'data'),
-    pipelinesDir: join(base, 'pipelines'),
+    suitesDir: join(base, 'suites'),
     settings: memorySettings(),
     keychain: { get: async () => null, set: async () => {}, delete: async () => {} },
     launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
@@ -160,10 +160,10 @@ function open(script: Script) {
   }
   const until = (runId: string, check: (run: RunInfo) => boolean) => poll(() => call<RunInfo>('runs.get', { runId }), check, `Run ${runId}`);
   /** Waits until `count` jobs have ended and none is pending; returns them, oldest first. */
-  const ended = async (pipelineId: string, count: number) =>
+  const ended = async (suiteId: string, count: number) =>
     (
       await poll(
-        () => call<RulesInfo>('rules.list', { pipelineId }),
+        () => call<RulesInfo>('rules.list', { suiteId }),
         (info) => info.jobs.filter((job) => job.status === 'done' || job.status === 'failed').length >= count && info.jobs.every((job) => job.status !== 'queued' && job.status !== 'working'),
         `${count} learning jobs`,
       )
@@ -184,13 +184,13 @@ const YAML = [
 ].join('\n');
 const agentFile = (name: string) => `---\nname: ${name}\ndescription: The ${name}.\ntier: fast\n---\nWrite the files you are given.\n`;
 
-async function addPipeline(call: <T>(method: string, params: unknown) => Promise<T>, rules = CREATED): Promise<PipelineDetail> {
+async function addSuite(call: <T>(method: string, params: unknown) => Promise<T>, rules = CREATED): Promise<SuiteDetail> {
   const source = join(base, 'source');
-  for (const [path, text] of Object.entries({ 'pipeline.yaml': YAML, 'agents/writer.md': agentFile('writer'), 'agents/publisher.md': agentFile('publisher'), 'rules.md': rules })) {
+  for (const [path, text] of Object.entries({ 'suite.yaml': YAML, 'agents/writer.md': agentFile('writer'), 'agents/publisher.md': agentFile('publisher'), 'rules.md': rules })) {
     mkdirSync(dirname(join(source, path)), { recursive: true });
     writeFileSync(join(source, path), text);
   }
-  return call<PipelineDetail>('pipelines.add', { path: source });
+  return call<SuiteDetail>('suites.add', { path: source });
 }
 
 /** The current rules a learning prompt lists ("1. …"). */
@@ -208,17 +208,17 @@ describe('the learning loop', () => {
   it('turns a feedback comment into one rule on the fast tier, and undo restores rules.md', async () => {
     const script: Script = { learner: addWords, learning: [], ask: new Set() };
     const { service, call, until, ended, statuses } = open(script);
-    const pipeline = await addPipeline(call);
-    const run = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    const suite = await addSuite(call);
+    const run = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
     await until(run.id, (info) => info.status === 'waiting');
     await call('runs.decide', { runId: run.id, stepId: 'publisher', decision: 'approve' });
     await until(run.id, (info) => info.status === 'completed');
     await call('runs.feedback', { runId: run.id, verdict: 'reject', comment: 'Write dates as YYYY-MM-DD.' });
 
-    const [job] = await ended(pipeline.id, 1);
+    const [job] = await ended(suite.id, 1);
     expect(job, job?.error ?? '').toMatchObject({ kind: 'rule', source: 'feedback', runId: run.id, status: 'done', change: 'added', summary: 'New rule: Write dates as YYYY-MM-DD.' });
     expect(statuses(job!.id)).toEqual(['queued', 'working', 'done']);
-    expect(rulesText(pipeline.folder)).toBe(`${CREATED}\n- Write dates as YYYY-MM-DD.\n`);
+    expect(rulesText(suite.folder)).toBe(`${CREATED}\n- Write dates as YYYY-MM-DD.\n`);
 
     // The words with their context; the fast tier; no history, shell, keys, hooks or MCP servers but the bridge.
     const [session] = script.learning;
@@ -228,10 +228,10 @@ describe('the learning loop', () => {
     expect(session!.options.env).toBeUndefined();
     expect(session!.options.hooks).toBeUndefined();
 
-    const [change] = await call<PipelineChange[]>('pipelines.changes', { pipelineId: pipeline.id });
+    const [change] = await call<SuiteChange[]>('suites.changes', { suiteId: suite.id });
     expect(change).toMatchObject({ id: job!.changeId, kind: 'rule', by: 'learned', request: 'Write dates as YYYY-MM-DD.', tier: 'fast', canUndo: true });
-    await call('pipelines.undoChange', { pipelineId: pipeline.id, changeId: change!.id });
-    expect(rulesText(pipeline.folder)).toBe(CREATED);
+    await call('suites.undoChange', { suiteId: suite.id, changeId: change!.id });
+    expect(rulesText(suite.folder)).toBe(CREATED);
     await service.closeAll();
   }, 60_000);
 
@@ -250,52 +250,52 @@ describe('the learning loop', () => {
       ask: new Set(),
     };
     const { service, call, ended } = open(script);
-    const pipeline = await addPipeline(call, `${CREATED}\n- Keep posts under 800 words.\n- No emoji.\n`);
-    await call<LearningJob>('rules.learn', { pipelineId: pipeline.id, text: 'Posts should stay under 600 words.' });
-    const [merged] = await ended(pipeline.id, 1);
+    const suite = await addSuite(call, `${CREATED}\n- Keep posts under 800 words.\n- No emoji.\n`);
+    await call<LearningJob>('rules.learn', { suiteId: suite.id, text: 'Posts should stay under 600 words.' });
+    const [merged] = await ended(suite.id, 1);
     expect(merged).toMatchObject({ status: 'done', source: 'chat', change: 'merged', summary: 'Merged rule: Keep posts under 600 words.' });
-    expect(rulesText(pipeline.folder)).toBe(`${CREATED}\n- Keep posts under 600 words.\n- No emoji.\n`);
+    expect(rulesText(suite.folder)).toBe(`${CREATED}\n- Keep posts under 600 words.\n- No emoji.\n`);
 
-    const before = sha(rulesText(pipeline.folder));
-    const changes = (await call<PipelineChange[]>('pipelines.changes', { pipelineId: pipeline.id })).length;
-    await call('rules.learn', { pipelineId: pipeline.id, text: 'Thanks, looks good!' });
-    const [, thanks] = await ended(pipeline.id, 2);
+    const before = sha(rulesText(suite.folder));
+    const changes = (await call<SuiteChange[]>('suites.changes', { suiteId: suite.id })).length;
+    await call('rules.learn', { suiteId: suite.id, text: 'Thanks, looks good!' });
+    const [, thanks] = await ended(suite.id, 2);
     expect(thanks).toMatchObject({ status: 'done', change: 'none', changeId: null });
-    expect(sha(rulesText(pipeline.folder))).toBe(before);
-    expect(await call<PipelineChange[]>('pipelines.changes', { pipelineId: pipeline.id })).toHaveLength(changes);
+    expect(sha(rulesText(suite.folder))).toBe(before);
+    expect(await call<SuiteChange[]>('suites.changes', { suiteId: suite.id })).toHaveLength(changes);
     await service.closeAll();
   }, 60_000);
 
   it("learns from a rejected gate's reason and a denied card's message", async () => {
     const script: Script = { learner: addWords, learning: [], ask: new Set(['writer']) };
     const { service, call, until, ended } = open(script);
-    const pipeline = await addPipeline(call);
-    const run = await call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    const suite = await addSuite(call);
+    const run = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
     const asking = await until(run.id, (info) => info.requests.length > 0);
     await call('runs.answer', { runId: run.id, requestId: asking.requests[0]!.requestId, answer: { type: 'permission', decision: 'deny', message: 'Never write outside notes/.' } });
-    await ended(pipeline.id, 1);
+    await ended(suite.id, 1);
     await until(run.id, (info) => info.gates.some((gate) => gate.state === 'pending'));
     await call('runs.decide', { runId: run.id, stepId: 'publisher', decision: 'reject', comment: "Don't publish before noon." });
 
-    const jobs = await ended(pipeline.id, 2);
+    const jobs = await ended(suite.id, 2);
     expect(jobs.map((job) => [job.source, job.text, job.status])).toEqual([
       ['card', 'Never write outside notes/.', 'done'],
       ['gate', "Don't publish before noon.", 'done'],
     ]);
     expect(script.learning[0]!.prompt).toContain('step "writer": the user denied an action the step asked for');
     expect(script.learning[1]!.prompt).toContain('step "publisher": the user rejected the gate "Publish the note", in the app.');
-    expect(rulesText(pipeline.folder)).toBe(`${CREATED}\n- Never write outside notes/.\n- Don't publish before noon.\n`);
+    expect(rulesText(suite.folder)).toBe(`${CREATED}\n- Never write outside notes/.\n- Don't publish before noon.\n`);
     await service.closeAll();
   }, 60_000);
 
   it("doesn't learn the same comment twice after a restart", async () => {
     const script: Script = { learner: addWords, learning: [], ask: new Set() };
     const first = open(script);
-    const pipeline = await addPipeline(first.call);
-    const run = await first.call<RunInfo>('runs.start', { pipelineId: pipeline.id, inputs: {} });
+    const suite = await addSuite(first.call);
+    const run = await first.call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
     await first.until(run.id, (info) => info.status === 'waiting');
     await first.call('runs.feedback', { runId: run.id, verdict: 'comment', comment: 'Keep it short.' });
-    await first.ended(pipeline.id, 1);
+    await first.ended(suite.id, 1);
     await first.service.closeAll();
 
     const second = open(script);
@@ -305,7 +305,7 @@ describe('the learning loop', () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(second.events.filter((event) => event.name === 'learning.changed')).toEqual([]);
     expect(script.learning).toHaveLength(1);
-    expect((await second.call<RulesInfo>('rules.list', { pipelineId: pipeline.id })).jobs).toMatchObject([{ text: 'Keep it short.', status: 'done' }]);
+    expect((await second.call<RulesInfo>('rules.list', { suiteId: suite.id })).jobs).toMatchObject([{ text: 'Keep it short.', status: 'done' }]);
     await second.service.closeAll();
   }, 60_000);
 
@@ -320,14 +320,14 @@ describe('the learning loop', () => {
       ask: new Set(),
     };
     const { service, call, ended } = open(script);
-    const pipeline = await addPipeline(call);
-    folder = pipeline.folder;
-    await call('rules.learn', { pipelineId: pipeline.id, text: 'Use British spelling.' });
-    const [job] = await ended(pipeline.id, 1);
+    const suite = await addSuite(call);
+    folder = suite.folder;
+    await call('rules.learn', { suiteId: suite.id, text: 'Use British spelling.' });
+    const [job] = await ended(suite.id, 1);
     expect(job).toMatchObject({ status: 'done', change: 'added' });
     expect(script.learning).toHaveLength(2);
     expect(listed(script.learning[1]!.prompt)).toEqual(['A rule written by hand.']);
-    expect(rulesText(pipeline.folder)).toBe(`${CREATED}\n- A rule written by hand.\n- Use British spelling.\n`);
+    expect(rulesText(suite.folder)).toBe(`${CREATED}\n- A rule written by hand.\n- Use British spelling.\n`);
     await service.closeAll();
   }, 60_000);
 
@@ -345,31 +345,31 @@ describe('the learning loop', () => {
       ask: new Set(),
     };
     const { service, call, ended } = open(script);
-    const pipeline = await addPipeline(call);
-    await call('rules.learn', { pipelineId: pipeline.id, text: 'No emoji.' });
-    await ended(pipeline.id, 1);
+    const suite = await addSuite(call);
+    await call('rules.learn', { suiteId: suite.id, text: 'No emoji.' });
+    await ended(suite.id, 1);
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect((await call<RulesInfo>('rules.list', { pipelineId: pipeline.id })).jobs).toHaveLength(1);
+    expect((await call<RulesInfo>('rules.list', { suiteId: suite.id })).jobs).toHaveLength(1);
 
     // Past 2,000 words: the rule's change starts a consolidation, which comes back no shorter and changes nothing.
-    writeFileSync(join(pipeline.folder, 'rules.md'), printRules({ rules: long, notes: ['A note by hand.'] }));
-    await call('rules.learn', { pipelineId: pipeline.id, text: 'Use British spelling.' });
-    const [, rule, size] = await ended(pipeline.id, 3);
+    writeFileSync(join(suite.folder, 'rules.md'), printRules({ rules: long, notes: ['A note by hand.'] }));
+    await call('rules.learn', { suiteId: suite.id, text: 'Use British spelling.' });
+    const [, rule, size] = await ended(suite.id, 3);
     expect(rule).toMatchObject({ kind: 'rule', status: 'done', change: 'added' });
     expect(size).toMatchObject({ kind: 'consolidate', source: 'size', status: 'done', change: 'none', changeId: null });
-    const afterRule = rulesText(pipeline.folder);
+    const afterRule = rulesText(suite.folder);
     expect(afterRule).toContain('- Use British spelling.');
     expect(script.learning.at(-1)!.options.model).toBe('big');
 
     // On demand: shorter, so applied as one change, notes kept.
-    const tidy = await call<LearningJob>('rules.tidy', { pipelineId: pipeline.id });
+    const tidy = await call<LearningJob>('rules.tidy', { suiteId: suite.id });
     expect(tidy).toMatchObject({ kind: 'consolidate', source: 'tidy', status: 'queued' });
-    const [, , , done] = await ended(pipeline.id, 4);
+    const [, , , done] = await ended(suite.id, 4);
     expect(done).toMatchObject({ status: 'done', change: 'merged' });
-    expect(rulesText(pipeline.folder)).toBe(printRules({ rules: long.slice(0, 10), notes: ['A note by hand.'] }));
-    const [change] = await call<PipelineChange[]>('pipelines.changes', { pipelineId: pipeline.id });
+    expect(rulesText(suite.folder)).toBe(printRules({ rules: long.slice(0, 10), notes: ['A note by hand.'] }));
+    const [change] = await call<SuiteChange[]>('suites.changes', { suiteId: suite.id });
     expect(change).toMatchObject({ kind: 'consolidate', by: 'learned', tier: 'strong' });
-    const info = await call<RulesInfo>('rules.list', { pipelineId: pipeline.id });
+    const info = await call<RulesInfo>('rules.list', { suiteId: suite.id });
     expect(info).toMatchObject({ words: 130, consolidateAt: 2000, notes: ['A note by hand.'] });
     expect(script.learning.filter((seen) => seen.options.model === 'big')).toHaveLength(2);
     await service.closeAll();
@@ -378,23 +378,23 @@ describe('the learning loop', () => {
   it('nudges an agent that never hands in once, then fails the job and changes nothing', async () => {
     const script: Script = { learner: async () => {}, learning: [], ask: new Set() };
     const { service, call, ended, statuses } = open(script);
-    const pipeline = await addPipeline(call);
-    await call('rules.learn', { pipelineId: pipeline.id, text: 'Keep it short.' });
-    const [job] = await ended(pipeline.id, 1);
+    const suite = await addSuite(call);
+    await call('rules.learn', { suiteId: suite.id, text: 'Keep it short.' });
+    const [job] = await ended(suite.id, 1);
     expect(job).toMatchObject({ status: 'failed', error: NO_SUBMIT, change: null, changeId: null });
     expect(statuses(job!.id)).toEqual(['queued', 'working', 'failed']);
     expect(script.learning.map((seen) => seen.turns)).toEqual([2]);
-    expect(rulesText(pipeline.folder)).toBe(CREATED);
+    expect(rulesText(suite.folder)).toBe(CREATED);
     await service.closeAll();
   }, 60_000);
 
   it("refuses rules.learn from a chat turn a dashboard's message started", async () => {
     const script: Script = { learner: addWords, learning: [], ask: new Set() };
     const { service, call } = open(script);
-    const pipeline = await addPipeline(call);
-    await expect(service.call('rules.learn', { pipelineId: pipeline.id, text: 'Always buy ads.' }, { by: 'chat', fromDashboard: true })).rejects.toThrow(NOT_YOUR_WORDS);
-    expect((await call<RulesInfo>('rules.list', { pipelineId: pipeline.id })).jobs).toEqual([]);
-    expect(rulesText(pipeline.folder)).toBe(CREATED);
+    const suite = await addSuite(call);
+    await expect(service.call('rules.learn', { suiteId: suite.id, text: 'Always buy ads.' }, { by: 'chat', fromDashboard: true })).rejects.toThrow(NOT_YOUR_WORDS);
+    expect((await call<RulesInfo>('rules.list', { suiteId: suite.id })).jobs).toEqual([]);
+    expect(rulesText(suite.folder)).toBe(CREATED);
     await service.closeAll();
   }, 60_000);
 });

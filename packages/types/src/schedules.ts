@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { InputValues, PipelineId, RecordLink, RunId, ShortId } from './pipelines';
+import { InputValues, SuiteId, RecordLink, RunId, ShortId } from './suites';
 import type { Contract } from './rpc';
 
 /**
- * Schedules (M6): a pipeline's workflows run on a timetable, with the window closed, from the tray. They live in app
- * data (never the pipeline folder, which a dashboard may write), because a schedule can carry the user's pre-approval.
+ * Schedules (M6): a suite's workflows run on a timetable, with the window closed, from the tray. They live in app
+ * data (never the suite folder, which a dashboard may write), because a schedule can carry the user's pre-approval.
  * The orchestrator works out each next fire with croner and starts the run itself, as `startedBy: schedule`.
  */
 
@@ -28,7 +28,7 @@ export type ScheduleCreator = z.infer<typeof ScheduleCreator>;
  * - `fired`: a run started;
  * - `missed`: fires that passed while the computer slept or the app was off (`count` of them; the latest ran once);
  * - `skipped`: the schedule's previous run was still going;
- * - `failed`: the run couldn't start (setup missing, the pipeline doesn't load, the agent is signed out…);
+ * - `failed`: the run couldn't start (setup missing, the suite doesn't load, the agent is signed out…);
  * - `held`: the run waits for the agent's plan limit to reset.
  */
 export const ScheduleEventKind = z.enum(['fired', 'missed', 'skipped', 'failed', 'held']);
@@ -45,7 +45,7 @@ export type ScheduleEvent = z.infer<typeof ScheduleEvent>;
 
 export const Schedule = z.object({
   id: ScheduleId,
-  pipelineId: PipelineId,
+  suiteId: SuiteId,
   title: z.string(),
   target: ScheduleTarget,
   /** A 5-field cron expression. The form's presets (hourly, daily at…) are stored as cron too. */
@@ -91,15 +91,15 @@ const cron = z.string().min(9).max(200);
 const timezone = z.string().min(1).max(100);
 
 export const schedulesApi = {
-  /** One pipeline's schedules, or every pipeline's when `pipelineId` is left out. */
-  'schedules.list': { params: z.object({ pipelineId: PipelineId.optional() }), result: z.array(Schedule) },
+  /** One suite's schedules, or every suite's when `suiteId` is left out. */
+  'schedules.list': { params: z.object({ suiteId: SuiteId.optional() }), result: z.array(Schedule) },
   /**
    * Makes a schedule. From the app or a chat turn you typed it's yours, and `skipApproval` pre-approves it. On by
    * default.
    */
   'schedules.create': {
     params: z.object({
-      pipelineId: PipelineId,
+      suiteId: SuiteId,
       title: z.string().min(1).max(200).optional(),
       target: ScheduleTarget,
       cron,
@@ -141,6 +141,6 @@ export const schedulesApi = {
 } satisfies Contract;
 export type SchedulesApi = typeof schedulesApi;
 
-/** A pipeline's schedules changed (null: every schedule was paused or resumed): read them again. */
-export const SchedulesChanged = z.object({ pipelineId: PipelineId.nullable() });
+/** A suite's schedules changed (null: every schedule was paused or resumed): read them again. */
+export const SchedulesChanged = z.object({ suiteId: SuiteId.nullable() });
 export type SchedulesChanged = z.infer<typeof SchedulesChanged>;

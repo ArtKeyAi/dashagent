@@ -20,7 +20,7 @@ import {
 } from '@dashagent/ui';
 import { useState, type ReactNode } from 'react';
 import { undoLastRun } from '../../react/actions';
-import { useNow, usePipeline, useRuns } from '../../react/hooks';
+import { useNow, useSuite, useRuns } from '../../react/hooks';
 import { isActive } from '../../react/live';
 import { formatDuration, kindLabels, runFullTitle, runMark, runTitle, startedByLabels, usageParts } from '../format';
 import { ClockIcon, UndoIcon } from '../icons';
@@ -29,7 +29,7 @@ import { errorMessage } from './util';
 
 type Filter = 'all' | RunKind;
 
-const filterLabels: Record<Filter, string> = { all: 'All', pipeline: 'Runs', task: 'Tasks', script: 'Scripts' };
+const filterLabels: Record<Filter, string> = { all: 'All', suite: 'Runs', task: 'Tasks', script: 'Scripts' };
 
 function feedbackNote(run: RunInfo): string | null {
   const last = run.feedback.at(-1);
@@ -38,7 +38,7 @@ function feedbackNote(run: RunInfo): string | null {
 }
 
 /**
- * Every run of the pipeline, newest first: pipeline runs, agent tasks and scripts, each with its status, when, how
+ * Every run of the suite, newest first: suite runs, agent tasks and scripts, each with its status, when, how
  * long, its cost and your feedback. A filter appears once there's more than one kind. Undo sits on the last run.
  */
 export function History({
@@ -55,7 +55,7 @@ export function History({
   empty?: ReactNode;
 }) {
   const runs = useRuns({ limit });
-  const workflows = usePipeline().data?.workflows ?? [];
+  const workflows = useSuite().data?.workflows ?? [];
   const [filter, setFilter] = useState<Filter>('all');
   const now = useNow((runs.data ?? []).some(isActive));
 
@@ -93,7 +93,7 @@ export function History({
 
   const kinds = new Set(runs.data.map((run) => run.kind));
   const shown = filter === 'all' ? runs.data : runs.data.filter((run) => run.kind === filter);
-  const filters = (['all', 'pipeline', 'task', 'script'] as const).filter((kind) => kind === 'all' || kinds.has(kind));
+  const filters = (['all', 'suite', 'task', 'script'] as const).filter((kind) => kind === 'all' || kinds.has(kind));
   const last = runs.data.find((run) => run.canUndo) ?? null;
 
   return (
@@ -162,7 +162,7 @@ function HistoryRow({
         </span>
         <span className="block truncate text-caption text-fg-tertiary">
           <span className="text-fg-secondary">{mark.label}</span>
-          {run.kind !== 'pipeline' && ` · ${kindLabels[run.kind]}`}
+          {run.kind !== 'suite' && ` · ${kindLabels[run.kind]}`}
           {workflow && ` · ${workflow}`}
           {run.startedBy && ` · ${startedByLabels[run.startedBy]}`}
           {` · ${formatAgo(run.startedAt, now).replace(/^on /, '')}`}
@@ -186,7 +186,7 @@ function HistoryRow({
 }
 
 /**
- * Undoes the pipeline's last run after a confirm that says what it reverts and what it can't. Shows only while the
+ * Undoes the suite's last run after a confirm that says what it reverts and what it can't. Shows only while the
  * last run can be undone.
  */
 export function UndoLastRun({ run }: { run: RunInfo }) {
@@ -226,7 +226,7 @@ export function UndoLastRun({ run }: { run: RunInfo }) {
       <AlertDialogContent instant={instant.instant} onEscapeKeyDown={() => instant.setInstant(true)}>
         <AlertDialogTitle>Undo “{title}”?</AlertDialogTitle>
         <AlertDialogDescription>
-          This puts back the files it changed in the pipeline's folder, as they were before it ran. Anything it sent or published,
+          This puts back the files it changed in the suite's folder, as they were before it ran. Anything it sent or published,
           such as emails or posts, can't be undone. It stays in history, marked undone.
         </AlertDialogDescription>
         {error && (

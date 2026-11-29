@@ -1,12 +1,12 @@
 import type {
   ChatItem,
   DashboardFile,
-  DashboardPipeline,
+  DashboardSuite,
   GateState,
   InputField,
   InputValues,
   OutputFile,
-  PipelineChange,
+  SuiteChange,
   RunInfo,
   RunStep,
   Schedule,
@@ -30,18 +30,18 @@ import {
 } from './records';
 
 /**
- * Demo data for the harness: "demo" is a believable SEO pipeline mid-week, "worst" pushes every field to its extreme
- * (break-ui), "empty" is a pipeline that never ran, and "one" has one of everything (singular wording).
+ * Demo data for the harness: "demo" is a believable SEO suite mid-week, "worst" pushes every field to its extreme
+ * (break-ui), "empty" is a suite that never ran, and "one" has one of everything (singular wording).
  */
 
 export type ScenarioName = 'demo' | 'worst' | 'empty' | 'one';
 
 export interface Scenario {
-  pipeline: DashboardPipeline;
+  suite: DashboardSuite;
   runs: RunInfo[];
   files: Map<string, string>;
   parameterValues: InputValues;
-  changes: PipelineChange[];
+  changes: SuiteChange[];
   chat: { busy: boolean; items: ChatItem[] };
   /** M5b: the record collections, rows and history. */
   collections: CollectionStore[];
@@ -73,8 +73,8 @@ export const runId = () => `run${String(next++).padStart(5, '0')}`;
 export function run(partial: Partial<RunInfo> & Pick<RunInfo, 'number' | 'status' | 'startedAt'>): RunInfo {
   return {
     id: runId(),
-    pipelineId: 'pipe0001',
-    kind: 'pipeline',
+    suiteId: 'pipe0001',
+    kind: 'suite',
     runner: 'steps',
     agentId: 'claude',
     mode: 'acceptEdits',
@@ -356,7 +356,7 @@ function demo(): Scenario {
       'Use “café”, not “coffee shop”, in titles.',
       'Link two older posts from every new one.',
     ],
-    pipeline: {
+    suite: {
       id: 'pipe0001',
       name: 'SEO content engine',
       description: 'Finds topics, writes posts in your voice, publishes them and tracks the backlinks they earn.',
@@ -375,7 +375,7 @@ function demo(): Scenario {
     },
     runs,
     files: new Map([
-      ['pipeline.yaml', 'name: SEO content engine\n'],
+      ['suite.yaml', 'name: SEO content engine\n'],
       ['AGENTS.md', '# SEO content engine\n'],
       ['preferences.md', '---\nvoice: Warm and practical\n---\n'],
       ['out/brief.md', '# Brief\n\nSearch intent: cafés want more walk-ins from maps.\n'],
@@ -467,7 +467,7 @@ function worst(): Scenario {
     const status = (['completed', 'failed', 'stopped', 'completed', 'undone', 'completed'] as const)[index % 6]!;
     return run({
       number,
-      kind: index % 7 === 1 ? 'task' : index % 7 === 2 ? 'script' : 'pipeline',
+      kind: index % 7 === 1 ? 'task' : index % 7 === 2 ? 'script' : 'suite',
       status: index === 0 ? 'running' : status,
       startedAt: started,
       endedAt: index === 0 ? null : started + (index === 3 ? 41 * day : 4 * hour + index * 1000),
@@ -495,7 +495,7 @@ function worst(): Scenario {
       canUndo: index === 1,
     });
   });
-  runs[0] = { ...runs[0]!, kind: 'pipeline', runner: 'coordinator', steps: runs[0]!.steps.slice(0, 2) };
+  runs[0] = { ...runs[0]!, kind: 'suite', runner: 'coordinator', steps: runs[0]!.steps.slice(0, 2) };
   // M6: held with no reset time, caught while its second step still reads `running` (it must not look like it works).
   runs[4] = {
     ...runs[4]!,
@@ -520,14 +520,14 @@ function worst(): Scenario {
     collections: [...worstCollections(), outcomesStore([])],
     schedules: worstSchedules(),
     rules: Array.from({ length: 50 }, (_, i) => (i === 0 ? `${'Always write in a calm, practical voice and never promise results you cannot show. '.repeat(6)}` : i % 7 === 3 ? 'コーヒーではなくカフェと書く。' : `Rule ${i + 1}: keep it short.`)),
-    pipeline: {
-      ...base.pipeline,
+    suite: {
+      ...base.suite,
       agents: worstAgents,
       workflows: [
-        ...base.pipeline.workflows!,
-        { ...base.pipeline.workflows!.at(-1)!, id: 'a-workflow-with-a-long-id', title: 'Un flux de travail au nom extrêmement long qui ne tient pas sur une seule ligne', description: 'Hint '.repeat(60), agents: worstAgents.map((agent) => agent.name) },
+        ...base.suite.workflows!,
+        { ...base.suite.workflows!.at(-1)!, id: 'a-workflow-with-a-long-id', title: 'Un flux de travail au nom extrêmement long qui ne tient pas sur une seule ligne', description: 'Hint '.repeat(60), agents: worstAgents.map((agent) => agent.name) },
       ],
-      name: 'Pipeline de contenu SEO multilingue avec un nom extrêmement long qui ne tient sur aucune ligne 🚀 — édition 2026',
+      name: 'Suite de contenu SEO multilingue avec un nom extrêmement long qui ne tient sur aucune ligne 🚀 — édition 2026',
       description: `${'A description that keeps going and going, '.repeat(8)}end.`,
       steps,
       inputs: [
@@ -566,13 +566,13 @@ function worst(): Scenario {
 function empty(): Scenario {
   const base = demo();
   return {
-    pipeline: { ...base.pipeline, name: 'New pipeline', description: null, state: 'idle', parameters: [], scripts: [], keys: [], workflows: base.pipeline.workflows!.slice(0, 1), agents: [] },
+    suite: { ...base.suite, name: 'New suite', description: null, state: 'idle', parameters: [], scripts: [], keys: [], workflows: base.suite.workflows!.slice(0, 1), agents: [] },
     collections: emptyCollections(),
     outcomes: demoOutcomeFields,
     schedules: [],
     rules: [],
     runs: [],
-    files: new Map([['pipeline.yaml', 'name: New pipeline\n']]),
+    files: new Map([['suite.yaml', 'name: New suite\n']]),
     parameterValues: {},
     changes: [],
     chat: { busy: false, items: [] },
@@ -584,7 +584,7 @@ function one(): Scenario {
   const only = base.runs.find((r) => r.number === 11)!;
   return {
     ...base,
-    pipeline: { ...base.pipeline, state: 'idle', parameters: base.pipeline.parameters.slice(0, 1) },
+    suite: { ...base.suite, state: 'idle', parameters: base.suite.parameters.slice(0, 1) },
     runs: [{ ...only, outputs: only.outputs.slice(0, 1), feedback: only.feedback.slice(0, 1) }],
     schedules: base.schedules.slice(0, 1),
     rules: base.rules.slice(0, 1),
@@ -596,7 +596,7 @@ function one(): Scenario {
 
 function schedule(partial: Partial<Schedule> & Pick<Schedule, 'id' | 'title' | 'cron' | 'target'>): Schedule {
   return {
-    pipelineId: 'pipe0001',
+    suiteId: 'pipe0001',
     timezone: 'Europe/Berlin',
     on: true,
     preApproved: false,
@@ -674,7 +674,7 @@ function worstSchedules(): Schedule[] {
       createdBy: i % 2 || i === 6 || i === 8 ? 'dashboard' : 'you',
       proposal: i === 6 ? 'pending' : i === 8 ? 'declined' : null,
       nextFireAt: i === 2 ? null : NOW + (i + 1) * 3 * hour,
-      problem: i === 3 ? `${'The workflow “track-rankings” no longer loads: pipeline.yaml line 42. '.repeat(3)}` : null,
+      problem: i === 3 ? `${'The workflow “track-rankings” no longer loads: suite.yaml line 42. '.repeat(3)}` : null,
       events: [{ at: NOW - i * hour, kind: kinds[i % 5]!, runId: null, count: i % 5 === 1 ? 1234 : null, reason: i % 5 === 3 ? 'x'.repeat(400) : i % 5 === 2 ? 'Run 9999 is still waiting for you.' : null }],
     }),
   );

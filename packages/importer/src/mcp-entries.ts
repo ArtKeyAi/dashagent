@@ -5,7 +5,7 @@ import { scrubSecrets } from './secrets';
 
 /**
  * MCP entries from a `.mcp.json`-shaped config (a project's, above the imported folder, or an agent's own, which the
- * orchestrator turns into this shape), for the needs the pipeline uses: each can become a shared server in the app.
+ * orchestrator turns into this shape), for the needs the suite uses: each can become a shared server in the app.
  * Only the named entries are read, and no value survives in the entry: every env and header value becomes a key slot,
  * and every value in a URL's query, a key in its path and a key in the arguments become `{{key:SLOT}}` placeholders
  * that the app fills in at launch. Only `mcpEntry` and `projectMcpValues` return values, for the user's click that

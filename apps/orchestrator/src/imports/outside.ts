@@ -1,7 +1,7 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { join, posix, relative } from 'node:path';
 import { copySource, fileHashes, findOutside, listFiles, treeHash, type OutsideCandidate, type SourceSummary } from '@dashagent/importer';
-import type { OutsideRecord } from '../pipelines/source';
+import type { OutsideRecord } from '../suites/source';
 import { checkoutMore, repoPaths } from './github';
 
 /**
@@ -37,7 +37,7 @@ export async function gatherOutside(options: {
   signal?: AbortSignal;
 }): Promise<Outside> {
   const { summary, origin } = options;
-  if (summary.kind === 'pipeline') return { files: [], records: [] };
+  if (summary.kind === 'suite') return { files: [], records: [] };
   if (origin.sparse && origin.repoRoot) {
     try {
       await checkoutMentioned(options.dataDir, origin.repoRoot, origin.dir, options.root, options.signal);

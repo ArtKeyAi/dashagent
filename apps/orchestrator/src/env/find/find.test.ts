@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { AgentEvent, McpFind, PipelineSetup, RequestAnswer } from '@dashagent/types';
+import type { AgentEvent, McpFind, SuiteSetup, RequestAnswer } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createActivity } from '../../activity';
 import { createRegistry } from '../../agents/registry';
@@ -166,8 +166,8 @@ function fakeAdapter(script: Script): AgentAdapter {
   };
 }
 
-const PIPELINE: Record<string, string> = {
-  'pipeline.yaml': ['name: Research', 'requirements:', '  mcp:', '    quill: { title: Quill search, why: Searches the web, tools: [search] }', 'steps:', '  - agent: writer', ''].join('\n'),
+const SUITE: Record<string, string> = {
+  'suite.yaml': ['name: Research', 'requirements:', '  mcp:', '    quill: { title: Quill search, why: Searches the web, tools: [search] }', 'steps:', '  - agent: writer', ''].join('\n'),
   'agents/writer.md': '---\ndescription: Writes a post.\n---\nWrite.\n',
 };
 
@@ -200,19 +200,19 @@ async function open(script: Script, signIn = false) {
     onShutdown: () => {},
     emit: () => {},
     dataDir,
-    pipelinesDir: join(base, 'pipelines'),
+    suitesDir: join(base, 'suites'),
     settings,
     keychain,
     launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
     adapters: () => [fakeAdapter(script)],
   });
   const source = join(base, 'source');
-  for (const [path, text] of Object.entries(PIPELINE)) {
+  for (const [path, text] of Object.entries(SUITE)) {
     mkdirSync(dirname(join(source, path)), { recursive: true });
     writeFileSync(join(source, path), text);
   }
-  const pipeline = await service.call('pipelines.add', { path: source });
-  await service.call('pipelines.setSetup', { pipelineId: pipeline.id, skip: ['mcp:quill'] });
+  const suite = await service.call('suites.add', { path: source });
+  await service.call('suites.setSetup', { suiteId: suite.id, skip: ['mcp:quill'] });
 
   // The context the service would hand over (it isn't wired in this build): its own agents, routing and bridge.
   const events: McpFind[] = [];
@@ -243,7 +243,7 @@ async function open(script: Script, signIn = false) {
     }
     throw new Error('The search never ended.');
   }
-  return { service, find, settled, pipeline, events, probed, settings, dataDir };
+  return { service, find, settled, suite, events, probed, settings, dataDir };
 }
 
 const newScript = (proposals: Array<Record<string, unknown>>, extra: Partial<Script> = {}): Script => ({ proposals, answers: [], replies: [], options: [], ...extra });
@@ -251,12 +251,12 @@ const newScript = (proposals: Array<Record<string, unknown>>, extra: Partial<Scr
 describe('the agent search', () => {
   it('proposes a checked server, then adds it and links it to the need', async () => {
     const script = newScript([GOOD], { asks: ['Bash'] });
-    const { find, settled, pipeline, events, probed, settings, service, dataDir } = await open(script);
-    await expect(find['mcp.find']({ pipelineId: pipeline.id, need: 'quill' }, { by: 'dashboard' })).rejects.toThrow(/Only you/);
+    const { find, settled, suite, events, probed, settings, service, dataDir } = await open(script);
+    await expect(find['mcp.find']({ suiteId: suite.id, need: 'quill' }, { by: 'dashboard' })).rejects.toThrow(/Only you/);
 
-    const started = await find['mcp.find']({ pipelineId: pipeline.id, need: 'quill' });
+    const started = await find['mcp.find']({ suiteId: suite.id, need: 'quill' });
     // One live search per need: asking again returns it.
-    expect((await find['mcp.find']({ pipelineId: pipeline.id, need: 'quill' })).id).toBe(started.id);
+    expect((await find['mcp.find']({ suiteId: suite.id, need: 'quill' })).id).toBe(started.id);
     const done = await settled(started.id);
     expect(done.error).toBeNull();
     expect(done.status).toBe('proposed');
@@ -282,7 +282,7 @@ describe('the agent search', () => {
     expect(settings.get().mcpServers.map((item) => item.name)).toEqual(['quill']);
     expect(setup.mcp?.find((need) => need.name === 'quill')?.linkedTo).toBe(server.id);
     expect(setup.skip ?? []).not.toContain('mcp:quill');
-    expect((await service.call('pipelines.setup', { pipelineId: pipeline.id })) as PipelineSetup).toMatchObject({ mcp: [expect.objectContaining({ linkedTo: server.id })] });
+    expect((await service.call('suites.setup', { suiteId: suite.id })) as SuiteSetup).toMatchObject({ mcp: [expect.objectContaining({ linkedTo: server.id })] });
     expect((await find['mcp.findGet']({ findId: started.id })).status).toBe('accepted');
     await expect(find['mcp.findAccept']({ findId: started.id })).rejects.toThrow(/already added/);
     await find.closeAll();
@@ -294,8 +294,8 @@ describe('the agent search', () => {
     ['a registry name that does not exist', { ...GOOD, source: { ...GOOD.source, registryName: 'com.quill/does-not-exist' } }, /no MCP Registry entry named "com\.quill\/does-not-exist"/],
   ])('refuses %s back to the agent, then takes the corrected proposal', async (_what, bad, problem) => {
     const script = newScript([bad, GOOD]);
-    const { find, settled, pipeline } = await open(script);
-    const done = await settled((await find['mcp.find']({ pipelineId: pipeline.id, need: 'quill' })).id);
+    const { find, settled, suite } = await open(script);
+    const done = await settled((await find['mcp.find']({ suiteId: suite.id, need: 'quill' })).id);
     expect(script.replies[1]).toMatch(/^The proposal has problems/);
     expect(script.replies[1]).toMatch(problem);
     expect(script.replies[1]).not.toContain('qk8f3a9c2b7d1e4f6a0b5c9d8e');
@@ -312,13 +312,13 @@ describe('the agent search', () => {
       transport: { type: 'stdio', command: 'npx', args: ['-y', 'quill-mcp-unofficial@0.1.0'], env: { QUILL_KEY: { key: 'QUILL_API_KEY' } } },
     };
     const local = await open(newScript([thirdParty]));
-    const proposed = await local.settled((await local.find['mcp.find']({ pipelineId: local.pipeline.id, need: 'quill' })).id);
+    const proposed = await local.settled((await local.find['mcp.find']({ suiteId: local.suite.id, need: 'quill' })).id);
     expect(proposed.proposal).toMatchObject({ official: false, runsLocally: true, signIn: false });
     expect(local.probed).toEqual([]);
     await local.find.closeAll();
 
-    const { find, settled, pipeline } = await open(newScript([GOOD]), true);
-    const done = await settled((await find['mcp.find']({ pipelineId: pipeline.id, need: 'quill' })).id);
+    const { find, settled, suite } = await open(newScript([GOOD]), true);
+    const done = await settled((await find['mcp.find']({ suiteId: suite.id, need: 'quill' })).id);
     expect(done.proposal?.signIn).toBe(true);
     const { server } = await find['mcp.findAccept']({ findId: done.id });
     expect(server).toMatchObject({ auth: 'oauth', transport: { type: 'http', url: 'https://mcp.quill.example/mcp', headers: {} } });
@@ -326,15 +326,15 @@ describe('the agent search', () => {
   });
 
   it('fails a search the agent ends without a proposal, and a discard removes its file', async () => {
-    const { find, settled, pipeline, dataDir } = await open(newScript([]));
-    const done = await settled((await find['mcp.find']({ pipelineId: pipeline.id, need: 'quill' })).id);
+    const { find, settled, suite, dataDir } = await open(newScript([]));
+    const done = await settled((await find['mcp.find']({ suiteId: suite.id, need: 'quill' })).id);
     expect(done.status).toBe('failed');
     expect(done.error).toMatch(/found no server/);
     await find['mcp.findDiscard']({ findId: done.id });
     expect((await find['mcp.findGet']({ findId: done.id })).status).toBe('discarded');
     expect(existsSync(join(dataDir, 'finds', `${done.id}.json`))).toBe(false);
-    await expect(find['mcp.find']({ pipelineId: pipeline.id, need: 'nope' })).rejects.toThrow(/doesn't need an MCP server named nope/);
-    const again = await find['mcp.find']({ pipelineId: pipeline.id, need: 'quill' });
+    await expect(find['mcp.find']({ suiteId: suite.id, need: 'nope' })).rejects.toThrow(/doesn't need an MCP server named nope/);
+    const again = await find['mcp.find']({ suiteId: suite.id, need: 'quill' });
     expect(again.id).not.toBe(done.id);
     await settled(again.id);
     await find.closeAll();

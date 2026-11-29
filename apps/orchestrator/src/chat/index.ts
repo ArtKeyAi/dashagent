@@ -2,15 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseUsageLimit, type AgentSession } from '@dashagent/agents';
-import { loadPipeline } from '@dashagent/pipeline';
-import type { AgentEvent, AgentId, ChatId, ChatInfo, ChatItem, PermissionMode, PipelineDetail, Suggestion } from '@dashagent/types';
+import { loadSuite } from '@dashagent/suite';
+import type { AgentEvent, AgentId, ChatId, ChatInfo, ChatItem, PermissionMode, SuiteDetail, Suggestion } from '@dashagent/types';
 import { allowBridgeTools, isBridgeTool, type BridgeAccess, type BridgeTool } from '../bridge';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
-import { snapshotTurn, sweepTurn, type TurnSnapshot } from '../pipelines/edit/sweep';
-import { pipelineLaunch, type Withhold } from '../pipelines/launch';
-import { withholdFor } from '../pipelines/safety';
-import { readSetup } from '../pipelines/setup';
+import { snapshotTurn, sweepTurn, type TurnSnapshot } from '../suites/edit/sweep';
+import { suiteLaunch, type Withhold } from '../suites/launch';
+import { withholdFor } from '../suites/safety';
+import { readSetup } from '../suites/setup';
 import { limitMessage } from '../usage/text';
 import { OPTIMIZE_INSTRUCTION, OPTIMIZE_LABEL, preamble, promptText } from './prompts';
 import { chatFolder, openChatStore, type ChatMeta, type ChatStore } from './store';
@@ -18,9 +18,9 @@ import { findSuggestion } from '../suggestions/store';
 import { promptContextFor } from '../user-context';
 import { chatTools, type Call, type Method } from './tools';
 
-/** The chats: one per pipeline, plus the app chat (M3 task 5). */
+/** The chats: one per suite, plus the app chat (M3 task 5). */
 
-export type ChatMethods = 'chat.open' | 'chat.send' | 'chat.stop' | 'chat.answer' | 'chat.reset' | 'pipelines.optimize';
+export type ChatMethods = 'chat.open' | 'chat.send' | 'chat.stop' | 'chat.answer' | 'chat.reset' | 'suites.optimize';
 
 /** The agent's process closes after this long without a turn; the next message resumes its session. */
 export const IDLE_CLOSE_MS = 10 * 60_000;
@@ -51,7 +51,7 @@ interface Live {
 
 interface Chat {
   id: ChatId;
-  pipelineId: string | null;
+  suiteId: string | null;
   store: ChatStore;
   items: ChatItem[];
   meta: ChatMeta;
@@ -78,7 +78,7 @@ type Card = Extract<ChatItem, { type: 'confirm' | 'keyInput' }>;
 interface Target {
   agentId: AgentId | null;
   mode: PermissionMode;
-  pipeline: PipelineDetail | null;
+  suite: SuiteDetail | null;
 }
 
 export interface ChatServiceOptions {
@@ -96,7 +96,7 @@ export function createChatService(
   const jobChats = new Map<string, ChatId>();
   const callAs = (origin: CallOrigin): Call => (method, params) =>
     (context.call as (method: Method, params: unknown, origin: CallOrigin) => Promise<unknown>)(method, params, origin);
-  /** The chat service's own reads (the pipeline, the run list). */
+  /** The chat service's own reads (the suite, the run list). */
   const call = callAs(HOST_ORIGIN);
 
   function load(id: ChatId): Promise<Chat> {
@@ -109,7 +109,7 @@ export function createChatService(
         const reviews = new Set(items.flatMap((item) => (item.type === 'review' ? [item.reviewId] : [])));
         const suggestions = new Set(items.flatMap((item) => (item.type === 'suggestion' ? [item.suggestionId] : [])));
         const meta = await store.meta();
-        return { id, pipelineId: id === 'app' ? null : id, store, items, meta, runs, reviews, suggestions, live: null, busy: false, turn: null, origin: CHAT_ORIGIN };
+        return { id, suiteId: id === 'app' ? null : id, store, items, meta, runs, reviews, suggestions, live: null, busy: false, turn: null, origin: CHAT_ORIGIN };
       })();
       chats.set(id, chat);
       chat.catch(() => chats.delete(id));
@@ -135,17 +135,17 @@ export function createChatService(
     if (!chat.runs.has(runId)) add(chat, { type: 'run', runId, at: now() });
   }
 
-  /** The card for a change waiting for Keep or Discard; the UI draws it live from the review, in its pipeline. */
-  function reviewCard(chat: Chat, reviewId: string, pipelineId: string): void {
-    if (!chat.reviews.has(reviewId)) add(chat, { type: 'review', reviewId, pipelineId, at: now() });
+  /** The card for a change waiting for Keep or Discard; the UI draws it live from the review, in its suite. */
+  function reviewCard(chat: Chat, reviewId: string, suiteId: string): void {
+    if (!chat.reviews.has(reviewId)) add(chat, { type: 'review', reviewId, suiteId, at: now() });
   }
 
-  /** M6b: a card for each new suggested update of the chat's pipeline; the UI draws it live, with its buttons. */
-  async function suggestionCards(pipelineId: string): Promise<void> {
-    const chat = await load(pipelineId);
-    const suggestions = (await call('suggestions.list', { pipelineId })) as Suggestion[];
+  /** M6b: a card for each new suggested update of the chat's suite; the UI draws it live, with its buttons. */
+  async function suggestionCards(suiteId: string): Promise<void> {
+    const chat = await load(suiteId);
+    const suggestions = (await call('suggestions.list', { suiteId })) as Suggestion[];
     for (const suggestion of suggestions) {
-      if (suggestion.state === 'pending' && !chat.suggestions.has(suggestion.id)) add(chat, { type: 'suggestion', suggestionId: suggestion.id, pipelineId, at: now() });
+      if (suggestion.state === 'pending' && !chat.suggestions.has(suggestion.id)) add(chat, { type: 'suggestion', suggestionId: suggestion.id, suiteId, at: now() });
     }
   }
 
@@ -153,7 +153,7 @@ export function createChatService(
   function aboutSuggestion(suggestionId: string): string {
     const suggestion = findSuggestion(context.dataDir, suggestionId);
     if (!suggestion) return `The user's message is about a suggested update (suggestionId ${suggestionId}) that no longer exists; say so.`;
-    return `The user's message is about the suggested update "${suggestion.title}" (suggestionId ${suggestion.id}, revision ${suggestion.revision}, ${suggestion.state}, pipeline ${suggestion.pipelineId}). To change it, call suggestions_revise with this suggestionId and their request; never dashboards_change.`;
+    return `The user's message is about the suggested update "${suggestion.title}" (suggestionId ${suggestion.id}, revision ${suggestion.revision}, ${suggestion.state}, suite ${suggestion.suiteId}). To change it, call suggestions_revise with this suggestionId and their request; never dashboards_change.`;
   }
 
   /** An error the chat shows: a usage-limit failure in words, with its reset time, instead of the adapter's marker. */
@@ -163,18 +163,18 @@ export function createChatService(
   }
 
   async function target(chat: Chat): Promise<Target> {
-    if (!chat.pipelineId) {
+    if (!chat.suiteId) {
       await registry.list();
-      return { agentId: registry.defaultAgent(), mode: 'manual', pipeline: null };
+      return { agentId: registry.defaultAgent(), mode: 'manual', suite: null };
     }
-    const pipeline = (await call('pipelines.get', { pipelineId: chat.pipelineId })) as PipelineDetail;
-    if (!pipeline.settings.agentId) await registry.list();
-    return { agentId: pipeline.settings.agentId ?? registry.defaultAgent(), mode: pipeline.settings.mode, pipeline };
+    const suite = (await call('suites.get', { suiteId: chat.suiteId })) as SuiteDetail;
+    if (!suite.settings.agentId) await registry.list();
+    return { agentId: suite.settings.agentId ?? registry.defaultAgent(), mode: suite.settings.mode, suite };
   }
 
   async function info(chat: Chat): Promise<ChatInfo> {
     const { agentId, mode } = await target(chat);
-    return { id: chat.id, pipelineId: chat.pipelineId, agentId: chat.live?.agentId ?? agentId, mode, busy: chat.busy, items: chat.items };
+    return { id: chat.id, suiteId: chat.suiteId, agentId: chat.live?.agentId ?? agentId, mode, busy: chat.busy, items: chat.items };
   }
 
   function setBusy(chat: Chat, busy: boolean): void {
@@ -229,7 +229,7 @@ export function createChatService(
       // Read at call time: the tools outlive a turn, and each message sets the origin.
       call: (method: Method, params: unknown) => callAs(chat.origin)(method, params),
       fromDashboard: () => chat.origin.fromDashboard === true,
-      pipelineId: chat.pipelineId,
+      suiteId: chat.suiteId,
       async confirm(method: Method, params: unknown, ask: { title: string; detail: string | null }) {
         const requestId = randomUUID();
         chat.meta.pending[requestId] = { method, params, title: ask.title };
@@ -240,46 +240,46 @@ export function createChatService(
         add(chat, { type: 'keyInput', requestId: randomUUID(), name, label, state: 'pending', at: now() });
       },
       runStarted: (runId: string) => runCard(chat, runId),
-      reviewed: (reviewId: string, pipelineId: string) => reviewCard(chat, reviewId, pipelineId),
+      reviewed: (reviewId: string, suiteId: string) => reviewCard(chat, reviewId, suiteId),
       jobStarted: (jobId: string) => void jobChats.set(jobId, chat.id),
     };
   }
 
   /**
-   * A pipeline's chat gets what its steps get: the keys, MCP servers and `bin/` (read at each session start). What
+   * A suite's chat gets what its steps get: the keys, MCP servers and `bin/` (read at each session start). What
    * isn't set up yet is left out with a notice, so the chat still helps finish the setup.
    */
-  async function pipelineParts(chat: Chat, pipeline: PipelineDetail | null, cwd: string) {
-    if (!pipeline?.declares) return { launch: null, setup: {} };
-    const setup = readSetup(context.dataDir, pipeline.id);
-    // Never a reserved key or server, pinned or current (D8, D10): a reservation removed from pipeline.yaml stays
-    // withheld until the user confirms. Without a pin to read, pipelineLaunch withholds the current ones.
+  async function suiteParts(chat: Chat, suite: SuiteDetail | null, cwd: string) {
+    if (!suite?.declares) return { launch: null, setup: {} };
+    const setup = readSetup(context.dataDir, suite.id);
+    // Never a reserved key or server, pinned or current (D8, D10): a reservation removed from suite.yaml stays
+    // withheld until the user confirms. Without a pin to read, suiteLaunch withholds the current ones.
     let withhold: Withhold | undefined;
     try {
-      const loaded = await loadPipeline(cwd);
-      if (loaded.ok) withhold = await withholdFor(context.dataDir, pipeline.id, loaded.pipeline, { kind: 'chat' }, false);
+      const loaded = await loadSuite(cwd);
+      if (loaded.ok) withhold = await withholdFor(context.dataDir, suite.id, loaded.suite, { kind: 'chat' }, false);
     } catch {
       withhold = undefined;
     }
-    const { launch, problems } = await pipelineLaunch({
+    const { launch, problems } = await suiteLaunch({
       folder: cwd,
-      declares: pipeline.declares,
+      declares: suite.declares,
       setup,
       keychain: context.keychain,
       sharedServers: context.settings.get().mcpServers,
       ...(context.mcpAuthHeader ? { authHeader: context.mcpAuthHeader } : {}),
       ...(withhold ? { withhold } : {}),
     });
-    if (problems.length > 0) notice(chat, 'info', `Until the pipeline's setup is finished, this chat runs without part of it. ${problems.join(' ')}`);
+    if (problems.length > 0) notice(chat, 'info', `Until the suite's setup is finished, this chat runs without part of it. ${problems.join(' ')}`);
     return { launch, setup: setup.values };
   }
 
-  async function start(chat: Chat, { agentId, mode, pipeline }: Target & { agentId: AgentId }): Promise<Live> {
+  async function start(chat: Chat, { agentId, mode, suite }: Target & { agentId: AgentId }): Promise<Live> {
     const detection = registry.detection(agentId) ?? (await registry.rescan(agentId), registry.detection(agentId));
     if (!detection?.installed) throw new Error(`${registry.info(agentId).name} isn't installed.`);
-    const cwd = pipeline ? await realpath(pipeline.folder) : join(context.dataDir, 'chat');
+    const cwd = suite ? await realpath(suite.folder) : join(context.dataDir, 'chat');
     await mkdir(cwd, { recursive: true });
-    const { launch, setup } = await pipelineParts(chat, pipeline, cwd);
+    const { launch, setup } = await suiteParts(chat, suite, cwd);
 
     const tools = chatTools(hooks(chat));
     const access = (await context.bridge()).open({ label: `chat:${chat.id}`, tools });
@@ -287,7 +287,7 @@ export function createChatService(
     const options = {
       cwd,
       mode,
-      model: context.routing.on(agentId, { kind: 'chat', tier: 'standard', pipelineId: pipeline?.id ?? null, wanted: pipeline?.settings.agentId, wantedBy: 'pipeline' }).model,
+      model: context.routing.on(agentId, { kind: 'chat', tier: 'standard', suiteId: suite?.id ?? null, wanted: suite?.settings.agentId, wantedBy: 'suite' }).model,
       persist: true,
       mcpServers: [access.launch, ...(launch?.mcpServers ?? [])],
       ...(Object.keys(env).length > 0 ? { env } : {}),
@@ -313,7 +313,7 @@ export function createChatService(
         chat.meta.sessionId = null;
         void saveMeta(chat);
       }
-      return attach(chat, { agentId, session, access, tools, mode, intro: resumed ? null : preamble(pipeline, setup, promptContextFor(context.dataDir, pipeline ? cwd : null)) });
+      return attach(chat, { agentId, session, access, tools, mode, intro: resumed ? null : preamble(suite, setup, promptContextFor(context.dataDir, suite ? cwd : null)) });
     } catch (error) {
       access.close();
       throw error;
@@ -353,13 +353,13 @@ export function createChatService(
     const live = await ready(chat, wanted);
     if (live.idle) clearTimeout(live.idle);
     live.idle = null;
-    // M6: the pipeline's definition files as the turn starts. The real clock: app writes are noted with it.
-    const snapshot = wanted.pipeline ? snapshotTurn(wanted.pipeline.id, wanted.pipeline.folder) : null;
+    // M6: the suite's definition files as the turn starts. The real clock: app writes are noted with it.
+    const snapshot = wanted.suite ? snapshotTurn(wanted.suite.id, wanted.suite.folder) : null;
     const stopActivity = context.activity.start({
       kind: 'chat',
       agentId: live.agentId,
-      pipelineId: chat.pipelineId,
-      label: wanted.pipeline ? `${wanted.pipeline.name} · chat` : 'App chat',
+      suiteId: chat.suiteId,
+      label: wanted.suite ? `${wanted.suite.name} · chat` : 'App chat',
     });
     const notes = chat.meta.notes;
     const prompt = promptText(text, { intro: live.intro, notes });
@@ -379,24 +379,24 @@ export function createChatService(
       // A failed or stopped turn is swept too.
       if (snapshot) await sweep(chat, snapshot);
     }
-    // A pipeline's chat may have changed its files.
-    if (chat.pipelineId) {
+    // A suite's chat may have changed its files.
+    if (chat.suiteId) {
       await context
-        .call('pipelines.list', {})
-        .then((pipelines) => context.emit({ name: 'pipelines.changed', payload: pipelines }))
-        .catch((error: unknown) => console.error(`[orchestrator] Couldn't list the pipelines: ${(error as Error).message}`));
+        .call('suites.list', {})
+        .then((suites) => context.emit({ name: 'suites.changed', payload: suites }))
+        .catch((error: unknown) => console.error(`[orchestrator] Couldn't list the suites: ${(error as Error).message}`));
     }
   }
 
   /**
-   * After a pipeline-chat turn (M6): the definition files the agent wrote itself go back as they were, and its versions
+   * After a suite-chat turn (M6): the definition files the agent wrote itself go back as they were, and its versions
    * wait in a review card for Keep or Discard. The app's own writes meanwhile (rules, runs, kept edits) stay.
    */
   async function sweep(chat: Chat, snapshot: TurnSnapshot): Promise<void> {
     try {
       const review = await sweepTurn(context, snapshot);
       if (!review) return;
-      reviewCard(chat, review.id, review.pipelineId);
+      reviewCard(chat, review.id, review.suiteId);
       const files = review.files.map((file) => file.path).join(', ');
       chat.meta.notes.push(`Your own edits to ${files} were put back; they wait for the user's Keep or Discard on a review card.`);
       await saveMeta(chat);
@@ -465,23 +465,23 @@ export function createChatService(
   }
 
   const off = context.on((event) => {
-    // Run cards: a pipeline's chat shows every run of its pipeline; the app chat shows the runs it started.
+    // Run cards: a suite's chat shows every run of its suite; the app chat shows the runs it started.
     if (event.name === 'runs.event' && event.payload.event.type === 'run') {
-      const { runId, pipelineId } = event.payload;
-      void load(pipelineId)
+      const { runId, suiteId } = event.payload;
+      void load(suiteId)
         .then((chat) => runCard(chat, runId))
         .catch(() => {});
     }
-    if (event.name === 'suggestions.changed') void suggestionCards(event.payload.pipelineId).catch(() => {});
+    if (event.name === 'suggestions.changed') void suggestionCards(event.payload.suiteId).catch(() => {});
     // A chat's change job that parked a review, even after its tool stopped waiting.
     const job = event.name === 'dashboards.changed' ? event.payload.job : null;
     const chatId = job ? jobChats.get(job.id) : undefined;
     if (job && chatId) {
       if (job.status !== 'working') jobChats.delete(job.id);
-      const { reviewId, pipelineId } = job;
+      const { reviewId, suiteId } = job;
       if (reviewId) {
         void load(chatId)
-          .then((chat) => reviewCard(chat, reviewId, pipelineId))
+          .then((chat) => reviewCard(chat, reviewId, suiteId))
           .catch(() => {});
       }
     }
@@ -523,9 +523,9 @@ export function createChatService(
       chat.meta = await chat.store.meta();
       return info(chat);
     },
-    async 'pipelines.optimize'({ pipelineId }) {
-      await call('pipelines.get', { pipelineId });
-      await send(pipelineId, OPTIMIZE_LABEL, OPTIMIZE_INSTRUCTION);
+    async 'suites.optimize'({ suiteId }) {
+      await call('suites.get', { suiteId });
+      await send(suiteId, OPTIMIZE_LABEL, OPTIMIZE_INSTRUCTION);
       return {};
     },
     async closeAll() {

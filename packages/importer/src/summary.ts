@@ -1,4 +1,4 @@
-import type { InputField, PipelineMcpServer, ReviewScript, SourceKind, Tier } from '@dashagent/types';
+import type { InputField, SuiteMcpServer, ReviewScript, SourceKind, Tier } from '@dashagent/types';
 import type { Draft } from './draft';
 
 /**
@@ -40,7 +40,7 @@ export interface SourceCommand {
 }
 
 export interface SourceMcp {
-  server: PipelineMcpServer;
+  server: SuiteMcpServer;
   file: string;
   /** `${NAME}` references in its env and headers. */
   refs: string[];
@@ -81,13 +81,13 @@ export interface SourceDomain {
   foundIn: string[];
 }
 
-/** A file or folder the pipeline keeps: `from` in the source, `to` in the pipeline folder. */
+/** A file or folder the suite keeps: `from` in the source, `to` in the suite folder. */
 export interface KeptPath {
   from: string;
   to: string;
 }
 
-/** A source file the pipeline doesn't keep, and why ("agent config: regenerated"). */
+/** A source file the suite doesn't keep, and why ("agent config: regenerated"). */
 export interface LeftOut {
   path: string;
   reason: string;
@@ -99,7 +99,7 @@ export interface OutsideCandidate {
   from: string;
   /** Where it is on disk. */
   abs: string;
-  /** Where it lands in the pipeline folder: its path under the ancestor folder it was found in. */
+  /** Where it lands in the suite folder: its path under the ancestor folder it was found in. */
   to: string;
   /** `skill`: a whole skill folder (`to` is `skills/<name>`); `package`: a script's `package.json` or lockfile. */
   kind: 'file' | 'skill' | 'package';
@@ -152,7 +152,7 @@ export interface SourceSummary {
   keep: KeptPath[];
   /** Source files not kept, with the reason (the copy's own skips are in the copy report). */
   leftOut: LeftOut[];
-  /** Outside files passed to `readSource`, and every file found under their copy (pipeline paths). */
+  /** Outside files passed to `readSource`, and every file found under their copy (suite paths). */
   outside: (OutsideFiles & { copied: string[] }) | null;
   /** MCP servers the kept texts, outside texts and agent tool lists use. */
   mcpUses: McpUse[];

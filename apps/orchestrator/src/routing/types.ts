@@ -1,4 +1,4 @@
-import type { Pipeline } from '@dashagent/pipeline';
+import type { Suite } from '@dashagent/suite';
 import type { AgentId, ModelTarget, PermissionMode, Role, Tier } from '@dashagent/types';
 
 export type WorkKind =
@@ -24,21 +24,21 @@ export interface Work {
   tier: Tier | null;
   /** Declared or inferred; `DEFAULT_ROLE` by kind otherwise. */
   role?: Role | null;
-  /** The pipeline's `model:` hint. */
+  /** The suite's `model:` hint. */
   modelHint?: string | null;
-  pipelineId?: string | null;
-  /** The agent asked for: the request's, or the pipeline's agent setting. */
+  suiteId?: string | null;
+  /** The agent asked for: the request's, or the suite's agent setting. */
   wanted?: AgentId | null;
   /** Who asked for `wanted`; the request when unset. */
-  wantedBy?: 'request' | 'pipeline';
+  wantedBy?: 'request' | 'suite';
   /** A model the user picked for this job: used as is. */
   model?: string | null;
   /** The step or subagent, for its own pin. */
   target?: ModelTarget;
   /** M6b: what role inference reads when nothing declares a role (a task's title and instruction, a free workflow's). */
   about?: { name?: string | null; description?: string | null; instruction?: string | null };
-  /** M6b: the pipeline, when the caller has it loaded (runs): the target's declared role and hint, and its hooks. */
-  pipeline?: Pipeline;
+  /** M6b: the suite, when the caller has it loaded (runs): the target's declared role and hint, and its hooks. */
+  suite?: Suite;
   /** M6b: the session's permission mode. Claude Code's Auto runs only on the models that support it. */
   mode?: PermissionMode;
 }
@@ -78,5 +78,5 @@ export const MOVABLE: Record<WorkKind, boolean> = {
   test: false,
 };
 
-/** Kinds whose sessions run the pipeline's hooks (steps and the agents of a run). */
+/** Kinds whose sessions run the suite's hooks (steps and the agents of a run). */
 export const RUN_KINDS = new Set<WorkKind>(['step', 'subagent', 'orchestrator', 'coordinator', 'task']);

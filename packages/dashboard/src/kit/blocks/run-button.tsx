@@ -1,4 +1,4 @@
-import type { DashboardPipeline, RunInfo, StepEstimate } from '@dashagent/types';
+import type { DashboardSuite, RunInfo, StepEstimate } from '@dashagent/types';
 import {
   Kbd,
   LoadingButton,
@@ -13,7 +13,7 @@ import {
 } from '@dashagent/ui';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { startRun } from '../../react/actions';
-import { useEstimate, usePipeline, useRuns } from '../../react/hooks';
+import { useEstimate, useSuite, useRuns } from '../../react/hooks';
 import { isActive } from '../../react/live';
 import { describeRunEstimate, formatPrice, heldUntil, isHeld, runTitle } from '../format';
 import { PlayIcon } from '../icons';
@@ -23,24 +23,24 @@ import { errorMessage, modKey, useHotkey } from './util';
 const PRICES_SHOWN = 3;
 
 /** The steps a run takes: a step turned off (M6, `enabled: false`) is skipped. */
-const stepsOn = (pipeline: DashboardPipeline | undefined) => pipeline?.steps.filter((step) => step.enabled !== false) ?? [];
+const stepsOn = (suite: DashboardSuite | undefined) => suite?.steps.filter((step) => step.enabled !== false) ?? [];
 
-function estimateOf(pipeline: DashboardPipeline | undefined, estimates: StepEstimate[] | undefined) {
-  if (pipeline && pipeline.steps.length === 0) return { figure: null, basis: 'No estimate yet: the coordinator picks the steps as it goes.' };
-  if (pipeline && stepsOn(pipeline).length === 0) return { figure: null, basis: 'Every step is turned off, so a run has nothing to do.' };
+function estimateOf(suite: DashboardSuite | undefined, estimates: StepEstimate[] | undefined) {
+  if (suite && suite.steps.length === 0) return { figure: null, basis: 'No estimate yet: the coordinator picks the steps as it goes.' };
+  if (suite && stepsOn(suite).length === 0) return { figure: null, basis: 'Every step is turned off, so a run has nothing to do.' };
   if (!estimates) return { figure: null, basis: 'Estimating the cost' };
   return describeRunEstimate(estimates);
 }
 
-function pricesOf(pipeline: DashboardPipeline | undefined, estimates: StepEstimate[] | undefined) {
+function pricesOf(suite: DashboardSuite | undefined, estimates: StepEstimate[] | undefined) {
   return (estimates ?? []).flatMap((item) => {
-    const step = stepsOn(pipeline).find((s) => s.id === item.stepId);
+    const step = stepsOn(suite).find((s) => s.id === item.stepId);
     return item.price && step ? [{ id: item.stepId, label: step.gate?.label ?? step.title, price: formatPrice(item.price) }] : [];
   });
 }
 
 /**
- * The pipeline's Run (R): with inputs, it opens the inputs form with what the run should cost; without, it starts at
+ * The suite's Run (R): with inputs, it opens the inputs form with what the run should cost; without, it starts at
  * once. It runs the default workflow (`WorkflowButton` runs the others). Runs may overlap: one that's going doesn't
  * block another, and the tooltip says so.
  */
@@ -55,7 +55,7 @@ export function RunButton({
   /** R starts the run. Turn it off when a page has two Run buttons. */
   shortcut?: boolean;
 }) {
-  const pipeline = usePipeline().data;
+  const suite = useSuite().data;
   const runs = useRuns().data;
   const estimates = useEstimate().data;
   const instant = useInstant();
@@ -66,14 +66,14 @@ export function RunButton({
   const [showErrors, setShowErrors] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fields = pipeline?.inputs ?? [];
+  const fields = suite?.inputs ?? [];
   const current = draft ?? draftOf(fields);
   const errors = validate(fields, current);
-  const active = runs?.find((run) => run.kind === 'pipeline' && isActive(run)) ?? null;
+  const active = runs?.find((run) => run.kind === 'suite' && isActive(run)) ?? null;
   // Runs may overlap (M5b D12): a run that's going doesn't block another.
-  const blocked = !pipeline || !runs || pipeline.needsSetup;
-  const estimate = estimateOf(pipeline, estimates);
-  const prices = pricesOf(pipeline, estimates);
+  const blocked = !suite || !runs || suite.needsSetup;
+  const estimate = estimateOf(suite, estimates);
+  const prices = pricesOf(suite, estimates);
 
   const start = async () => {
     if (starting || blocked) return;
@@ -125,7 +125,7 @@ export function RunButton({
     }
   };
 
-  const why = !pipeline || !runs ? 'Loading the pipeline' : pipeline.needsSetup ? 'Finish the pipeline’s setup to run it.' : null;
+  const why = !suite || !runs ? 'Loading the suite' : suite.needsSetup ? 'Finish the suite’s setup to run it.' : null;
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -145,7 +145,7 @@ export function RunButton({
           {why ?? (
             <span className="flex flex-col gap-0.5">
               <span className="flex items-center gap-2">
-                Run the pipeline {shortcut && <Kbd variant="inverse">R</Kbd>}
+                Run the suite {shortcut && <Kbd variant="inverse">R</Kbd>}
               </span>
               {estimate.figure && <span className="opacity-80 tabular-nums">{estimate.figure}</span>}
               {active && (
@@ -164,7 +164,7 @@ export function RunButton({
         {...instant.content}
         onKeyDown={onFormKey}
       >
-        <h2 className="text-title-sm text-fg [overflow-wrap:anywhere]">{pipeline ? `Run ${pipeline.name}` : 'New run'}</h2>
+        <h2 className="text-title-sm text-fg [overflow-wrap:anywhere]">{suite ? `Run ${suite.name}` : 'New run'}</h2>
         {fields.length > 0 && (
           <div ref={form} className="mt-3">
             <FieldsForm

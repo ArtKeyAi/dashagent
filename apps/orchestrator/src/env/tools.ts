@@ -6,7 +6,7 @@ import { ToolId, type ToolCheck } from '@dashagent/types';
 import type { HandlerGroup } from '../handlers';
 import type { LaunchTerminal } from '../terminal';
 
-/** Shared tools that pipelines use: where they are, their versions, and how to install them. */
+/** Shared tools that suites use: where they are, their versions, and how to install them. */
 
 interface Found {
   path: string;

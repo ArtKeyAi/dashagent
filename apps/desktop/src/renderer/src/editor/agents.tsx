@@ -1,4 +1,4 @@
-import type { AgentDetail, GateSpec, PipelineDetail, PipelineProblem } from '@dashagent/types';
+import type { AgentDetail, GateSpec, SuiteDetail, SuiteProblem } from '@dashagent/types';
 import { Bot, ShieldCheck, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -33,11 +33,11 @@ import { TargetModel, useEditorModels, type EditorModels } from './models';
 import { GateBadge } from './steps';
 
 /** The gates an agent runs behind: its own policy in `agents:`, and any step's gate that runs it. */
-function gatesOf(pipeline: PipelineDetail, name: string): GateSpec[] {
+function gatesOf(suite: SuiteDetail, name: string): GateSpec[] {
   const gates: GateSpec[] = [];
-  const policy = pipeline.declares.agentPolicies?.find((p) => p.agent === name)?.gate;
+  const policy = suite.declares.agentPolicies?.find((p) => p.agent === name)?.gate;
   if (policy) gates.push(policy);
-  for (const workflow of pipeline.workflows ?? []) {
+  for (const workflow of suite.workflows ?? []) {
     for (const step of workflow.steps) if (!step.script && step.agent === name && step.gate) gates.push(step.gate);
   }
   const seen = new Set<string>();
@@ -50,8 +50,8 @@ function gatesOf(pipeline: PipelineDetail, name: string): GateSpec[] {
 }
 
 /** "Used by 2", "Not used", for the list: the workflows whose steps or subagent list name it. */
-function usesOf(pipeline: PipelineDetail, name: string): string {
-  const count = (pipeline.workflows ?? []).filter((w) => (w.kind === 'free' ? w.agents.includes(name) : w.steps.some((s) => !s.script && s.agent === name))).length;
+function usesOf(suite: SuiteDetail, name: string): string {
+  const count = (suite.workflows ?? []).filter((w) => (w.kind === 'free' ? w.agents.includes(name) : w.steps.some((s) => !s.script && s.agent === name))).length;
   return count === 0 ? 'Not used' : `Used by ${count}`;
 }
 
@@ -61,11 +61,11 @@ function usesOf(pipeline: PipelineDetail, name: string): string {
  * stays as written. Delete is refused while a workflow uses the agent; the reason shows in the confirm.
  */
 export function AgentsSection() {
-  const { pipeline, focus, confirmLeave } = useEditor();
-  const agents = pipeline.agents;
+  const { suite, focus, confirmLeave } = useEditor();
+  const agents = suite.agents;
   const [selected, setSelected] = useState<string | null>(focus.target ?? agents[0]?.name ?? null);
   const [creating, setCreating] = useState<{ instant: boolean } | null>(null);
-  const models = useEditorModels(pipeline);
+  const models = useEditorModels(suite);
   const modelOf = (name: string) => {
     const item = models.find({ kind: 'agent', agent: name });
     if (item?.pick) return pickName(item.pick, models.agents).model;
@@ -118,8 +118,8 @@ export function AgentsSection() {
                   selected={agent.name === selected}
                   onClick={() => agent.name !== selected && confirmLeave(() => setSelected(agent.name))}
                   title={agent.name}
-                  caption={[usesOf(pipeline, agent.name), modelOf(agent.name), agent.description].filter(Boolean).join(' · ')}
-                  aside={gatesOf(pipeline, agent.name).length > 0 ? <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-label="Gated" /> : null}
+                  caption={[usesOf(suite, agent.name), modelOf(agent.name), agent.description].filter(Boolean).join(' · ')}
+                  aside={gatesOf(suite, agent.name).length > 0 ? <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-label="Gated" /> : null}
                 />
               ))}
             </div>
@@ -139,27 +139,27 @@ interface Draft {
 }
 
 function AgentEditor({ name, models }: { name: string; models: EditorModels }) {
-  const { pipeline, save, saving, go } = useEditor();
+  const { suite, save, saving, go } = useEditor();
   const [detail, setDetail] = useState<AgentDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [base, setBase] = useState<AgentDetail | null>(null);
-  const [problems, setProblems] = useState<PipelineProblem[] | null>(null);
+  const [problems, setProblems] = useState<SuiteProblem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Read again after every save (the pipeline object changes then).
+  // Read again after every save (the suite object changes then).
   useEffect(() => {
     let live = true;
     setLoadError(null);
-    call('pipelines.agent', { pipelineId: pipeline.id, name }).then(
+    call('suites.agent', { suiteId: suite.id, name }).then(
       (next) => live && setDetail(next),
       (cause: unknown) => live && setLoadError(errorMessage(cause)),
     );
     return () => {
       live = false;
     };
-  }, [pipeline, name, attempt]);
+  }, [suite, name, attempt]);
 
   if (detail !== base) {
     setBase(detail);
@@ -194,9 +194,9 @@ function AgentEditor({ name, models }: { name: string; models: EditorModels }) {
     );
   }
 
-  const workflows = pipeline.workflows ?? [];
+  const workflows = suite.workflows ?? [];
   const usedBy = detail.usedBy.map((id) => workflows.find((w) => w.id === id)?.title ?? id);
-  const gates = gatesOf(pipeline, name);
+  const gates = gatesOf(suite, name);
   const submit = async () => {
     if (!changes) return;
     setProblems(null);
@@ -340,7 +340,7 @@ function DeleteAgent({ name, usedBy }: { name: string; usedBy: string[] }) {
         <AlertDialogTitle>Delete {name}?</AlertDialogTitle>
         <AlertDialogDescription>
           {usedBy.length > 0
-            ? `${usedBy.join(', ')} ${usedBy.length === 1 ? 'uses' : 'use'} it, so the pipeline refuses this until it’s out of their steps and subagents.`
+            ? `${usedBy.join(', ')} ${usedBy.length === 1 ? 'uses' : 'use'} it, so the suite refuses this until it’s out of their steps and subagents.`
             : `agents/${name}.md is deleted. You can undo this from Changes.`}
         </AlertDialogDescription>
         {refusal && (
@@ -367,7 +367,7 @@ function NewAgent({ state, taken, onClose, onCreated }: { state: { instant: bool
   const [description, setDescription] = useState('');
   const [instructions, setInstructions] = useState('');
   const [tried, setTried] = useState(false);
-  const [problems, setProblems] = useState<PipelineProblem[] | null>(null);
+  const [problems, setProblems] = useState<SuiteProblem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const nameProblem = !AGENT_NAME.test(name)
     ? 'Use letters, digits, - and _, starting with a letter or digit.'

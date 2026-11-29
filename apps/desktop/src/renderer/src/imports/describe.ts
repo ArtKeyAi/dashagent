@@ -1,11 +1,11 @@
 import type { ImportInfo, ImportReview, ImportSource, ImportStatus, InputField, ReviewMcpNeed, ReviewScript, SourceKind } from '@dashagent/types';
 import { plural } from '@dashagent/ui';
-import type { Mark } from '@/pipelines/describe';
+import type { Mark } from '@/suites/describe';
 
 /** How imports read in the UI. Wording only: every fact comes from the API. */
 
 const kinds: Record<SourceKind, string> = {
-  pipeline: 'Dashagent pipeline',
+  suite: 'Dashagent suite',
   agentProject: 'Agent project',
   claudePlugin: 'Claude Code plugin',
   claudeMarketplace: 'Claude Code marketplace',
@@ -24,7 +24,7 @@ export const sourceKindLabel = (kind: SourceKind) => kinds[kind];
 export const isWorking = (status: ImportStatus) =>
   status === 'fetching' || status === 'reading' || status === 'importing' || status === 'building';
 
-/** Imports the Pipelines page lists: working, waiting for a choice, ready to review, or failed. */
+/** Imports the Suites page lists: working, waiting for a choice, ready to review, or failed. */
 export const isOpen = (status: ImportStatus) => isWorking(status) || status === 'choosing' || status === 'ready' || status === 'failed';
 
 const statusMarks: Record<ImportStatus, Mark> = {
@@ -32,7 +32,7 @@ const statusMarks: Record<ImportStatus, Mark> = {
   reading: { tone: 'running', pulse: true, label: 'Reading the files' },
   choosing: { tone: 'waiting', label: 'Choose a plugin' },
   importing: { tone: 'running', pulse: true, label: 'Importing' },
-  building: { tone: 'running', pulse: true, label: 'Writing the pipeline' },
+  building: { tone: 'running', pulse: true, label: 'Writing the suite' },
   ready: { tone: 'waiting', label: 'Ready to review' },
   upToDate: { tone: 'running', done: true, label: 'Up to date' },
   failed: { tone: 'failed', label: 'Failed' },

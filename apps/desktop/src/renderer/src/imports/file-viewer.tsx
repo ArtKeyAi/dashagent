@@ -54,7 +54,7 @@ function FileBody({ importId, path }: { importId: ImportId; path: string }) {
           <DialogTitle className="truncate font-mono text-mono font-medium" title={path}>
             {path}
           </DialogTitle>
-          <DialogDescription className="mt-0.5 text-caption text-fg-tertiary">Read-only. This is what the pipeline folder will hold.</DialogDescription>
+          <DialogDescription className="mt-0.5 text-caption text-fg-tertiary">Read-only. This is what the suite folder will hold.</DialogDescription>
         </div>
         <DialogClose asChild>
           <Button variant="ghost" size="sm" className="-mr-2 w-7 shrink-0 px-0" aria-label="Close">

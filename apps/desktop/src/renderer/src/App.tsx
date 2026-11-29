@@ -1,4 +1,4 @@
-import type { PipelineId } from '@dashagent/types';
+import type { SuiteId } from '@dashagent/types';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AgentsPage } from '@/agents/agents-page';
@@ -11,10 +11,10 @@ import { Button, Kbd, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger }
 import { EnvironmentPage } from '@/environment/environment-page';
 import { request } from '@/lib/api';
 import { whenLeaving } from '@/lib/leave-guard';
-import { followPipelineHash, onAppPage, usePipelineRequest } from '@/lib/navigate';
+import { followSuiteHash, onAppPage, useSuiteRequest } from '@/lib/navigate';
 import { requestImport, useOpenDashboard } from '@/lib/rail';
 import { TopBarTitleProvider, useTopBarSlot } from '@/lib/top-bar';
-import { PipelinesPage } from '@/pipelines/pipelines-page';
+import { SuitesPage } from '@/suites/suites-page';
 import { SchedulesPage } from '@/schedules/schedules-page';
 import { SettingsPage } from '@/settings/settings-page';
 
@@ -39,7 +39,7 @@ function rememberSeenAgents(): void {
 export function App() {
   // The first run opens on Agents, chosen before the first render so nothing flashes.
   const [firstRun] = useState(() => !seenAgents());
-  const [page, setPage] = useState<Page>(firstRun ? 'agents' : 'pipelines');
+  const [page, setPage] = useState<Page>(firstRun ? 'agents' : 'suites');
   const navigated = useRef(false);
   const current = useRef(page);
   current.current = page;
@@ -58,16 +58,16 @@ export function App() {
   // M6b: another part of the app can ask for a page (a failed run's notice opens Environment).
   useEffect(() => onAppPage((next) => navigateRef.current(next)), []);
 
-  // While a pipeline's dashboard is open, the sidebar narrows to its rail (DESIGN.md, "The rail"). Expanding it holds for
+  // While a suite's dashboard is open, the sidebar narrows to its rail (DESIGN.md, "The rail"). Expanding it holds for
   // that dashboard only: opening one again, or another one, starts narrow, and other pages always have the full sidebar.
   const dashboard = useOpenDashboard();
-  const [expandedFor, setExpandedFor] = useState<PipelineId | null>(null);
+  const [expandedFor, setExpandedFor] = useState<SuiteId | null>(null);
   const [railInstant, setRailInstant] = useState(false);
   useEffect(() => {
     setRailInstant(false);
     if (expandedFor !== null && expandedFor !== dashboard) setExpandedFor(null);
   }, [dashboard]);
-  const onDashboard = page === 'pipelines' && dashboard !== null;
+  const onDashboard = page === 'suites' && dashboard !== null;
   const rail = onDashboard && expandedFor !== dashboard;
 
   // The column's width changes once, so the dashboard's frame is laid out once. A click then slides the top bar and the
@@ -134,13 +134,13 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Opening a pipeline from elsewhere (the waiting list, the Schedules page, or main's `#pipeline=<id>` from the tray or
-  // a notification) switches to Pipelines first; the Pipelines page then opens it.
-  useEffect(() => followPipelineHash(), []);
-  const pipelineRequest = usePipelineRequest();
+  // Opening a suite from elsewhere (the waiting list, the Schedules page, or main's `#suite=<id>` from the tray or
+  // a notification) switches to Suites first; the Suites page then opens it.
+  useEffect(() => followSuiteHash(), []);
+  const suiteRequest = useSuiteRequest();
   useEffect(() => {
-    if (pipelineRequest) navigate('pipelines');
-  }, [pipelineRequest?.seq]);
+    if (suiteRequest) navigate('suites');
+  }, [suiteRequest?.seq]);
 
   const [pageTitle, setPageTitle] = useTopBarSlot();
   const title = pageTitle ?? [...pages, settingsPage].find((item) => item.id === page)?.label ?? '';
@@ -158,7 +158,7 @@ export function App() {
         </div>
         <main ref={mainRef} className="relative z-10 overflow-auto rounded-tl-md select-text border-t border-l border-border bg-bg">
           <TopBarTitleProvider value={setPageTitle}>
-            {page === 'pipelines' && <PipelinesPage />}
+            {page === 'suites' && <SuitesPage />}
             {page === 'schedules' && <SchedulesPage />}
             {page === 'chat' && <ChatPage />}
             {page === 'agents' && <AgentsPage />}

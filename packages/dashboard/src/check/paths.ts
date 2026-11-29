@@ -1,5 +1,5 @@
 /**
- * Which paths a dashboard may name (M5): relative to its pipeline folder, with forward slashes, nothing that can step
+ * Which paths a dashboard may name (M5): relative to its suite folder, with forward slashes, nothing that can step
  * out of it or reach the app's own files. Pure and lexical; the orchestrator also resolves each path with `realpath`,
  * so a junction or a symlink can't lead out.
  */
@@ -8,7 +8,7 @@
 export const GENERATED_PATHS = ['CLAUDE.md', 'opencode.jsonc', '.claude/', '.codex/', '.opencode/', '.agents/'] as const;
 
 /**
- * The app's own folder (M6c: the pipeline's and its steps' context). Only you change it, in the app or the chat behind a
+ * The app's own folder (M6c: the suite's and its steps' context). Only you change it, in the app or the chat behind a
  * confirm card, so dashboards may read it but never write it, and edit jobs (Create, Describe a change, suggestions)
  * neither copy nor change it: they get the context in their prompt.
  */
@@ -25,7 +25,7 @@ export type PathUse = 'read' | 'write';
 export function pathProblem(path: string, use: PathUse): string | null {
   const shown = JSON.stringify(path.length > 80 ? `${path.slice(0, 80)}…` : path);
   if (path.includes('\\')) return `${shown}: use forward slashes.`;
-  if (path.startsWith('/') || /^[a-z]:/i.test(path)) return `${shown}: paths are relative to the pipeline folder.`;
+  if (path.startsWith('/') || /^[a-z]:/i.test(path)) return `${shown}: paths are relative to the suite folder.`;
   if (BAD_CHARS.test(path)) return `${shown}: a path can't contain control characters or any of < > : " | ? *.`;
   const parts = path.split('/');
   for (const part of parts) {

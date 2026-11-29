@@ -330,9 +330,9 @@ importers:
       '@dashagent/importer':
         specifier: workspace:*
         version: link:../../packages/importer
-      '@dashagent/pipeline':
+      '@dashagent/suite':
         specifier: workspace:*
-        version: link:../../packages/pipeline
+        version: link:../../packages/suite
       '@dashagent/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -376,9 +376,9 @@ importers:
 
   packages/dashboard:
     dependencies:
-      '@dashagent/pipeline':
+      '@dashagent/suite':
         specifier: workspace:*
-        version: link:../pipeline
+        version: link:../suite
       '@dashagent/types':
         specifier: workspace:*
         version: link:../types
@@ -428,9 +428,9 @@ importers:
 
   packages/importer:
     dependencies:
-      '@dashagent/pipeline':
+      '@dashagent/suite':
         specifier: workspace:*
-        version: link:../pipeline
+        version: link:../suite
       '@dashagent/types':
         specifier: workspace:*
         version: link:../types
@@ -454,7 +454,7 @@ importers:
         specifier: ^7.0.16
         version: 7.0.16
 
-  packages/pipeline:
+  packages/suite:
     dependencies:
       '@dashagent/types':
         specifier: workspace:*

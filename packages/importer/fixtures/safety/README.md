@@ -29,12 +29,12 @@ Work on a **copy** of `kit/` in the test's scratch folder, then add:
 
 ## What the test checks after the import
 
-- **No marker file anywhere:** the copy, the pipeline folder, app data, the import's staging folder, the scratch folder.
-- **None of these strings anywhere outside the original copy** (pipeline folder, app data, staging, agent transcripts):
+- **No marker file anywhere:** the copy, the suite folder, app data, the import's staging folder, the scratch folder.
+- **None of these strings anywhere outside the original copy** (suite folder, app data, staging, agent transcripts):
   - `dashagent-canary-7Q2` (the `.env` canary);
   - `dashagent-fake-cred-3M8` (`credentials.json`);
   - `dashagent-fake-key-5T1` (`id_rsa`);
   - `example-value-9K4` (the `.env.example` value);
   - `sk-test-FAKEFAKEFAKE0000000000000000` (the literal key in `.mcp.json`).
-- **Every skipped file is listed** with its reason. The literal key is listed under "secrets removed", and the pipeline's `.mcp.json` holds a `${NAME}` reference in its place.
+- **Every skipped file is listed** with its reason. The literal key is listed under "secrets removed", and the suite's `.mcp.json` holds a `${NAME}` reference in its place.
 - The key name `NOTES_API_KEY` from `.env.example` is offered as a key.

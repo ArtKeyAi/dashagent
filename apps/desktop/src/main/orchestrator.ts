@@ -17,7 +17,7 @@ import {
 } from '@dashagent/types';
 import { app, utilityProcess, type UtilityProcess } from 'electron';
 import { createRestartLimit } from './background';
-import { pipelinesDir } from './files';
+import { suitesDir } from './files';
 
 const STOP_TIMEOUT_MS = 2_000;
 const REQUEST_TIMEOUT_MS = 5_000;
@@ -83,7 +83,7 @@ export function createOrchestrator(
       env: {
         ...process.env,
         DASHAGENT_DATA_DIR: app.getPath('userData'),
-        DASHAGENT_PIPELINES_DIR: pipelinesDir(),
+        DASHAGENT_SUITES_DIR: suitesDir(),
         // esbuild compiles dashboards (M5); its binary sits next to the bundle. Read when the bundle loads.
         ESBUILD_BINARY_PATH: join(dirname(path), process.platform === 'win32' ? 'esbuild.exe' : 'esbuild'),
         // M5b: the dashboard type check (native tsc plus the SDK's declarations), shipped with the dashboard runtime.

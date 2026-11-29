@@ -48,10 +48,10 @@ export function latestExchange(items: readonly ChatItem[]): Exchange {
 }
 
 /**
- * Ask the pipeline's agent from the dashboard: a message box (Ctrl+Enter sends) and the latest answer, compact. The
- * message goes to the pipeline's chat, marked as coming from the dashboard, where the whole conversation stays.
+ * Ask the suite's agent from the dashboard: a message box (Ctrl+Enter sends) and the latest answer, compact. The
+ * message goes to the suite's chat, marked as coming from the dashboard, where the whole conversation stays.
  */
-export function AgentBox({ placeholder = 'Ask the pipeline’s agent to do something' }: { placeholder?: string }) {
+export function AgentBox({ placeholder = 'Ask the suite’s agent to do something' }: { placeholder?: string }) {
   const fieldId = useId();
   const chat = useChat();
   const [text, setText] = useState('');
@@ -111,13 +111,13 @@ export function AgentBox({ placeholder = 'Ask the pipeline’s agent to do somet
         </div>
       ) : (
         <p className="text-caption text-fg-secondary">
-          The agent works in the pipeline’s folder with its rules, skills and keys. The whole conversation stays in the chat.
+          The agent works in the suite’s folder with its rules, skills and keys. The whole conversation stays in the chat.
         </p>
       )}
 
       <div>
         <label htmlFor={fieldId} className="sr-only">
-          Message to the pipeline’s agent
+          Message to the suite’s agent
         </label>
         <Textarea
           id={fieldId}

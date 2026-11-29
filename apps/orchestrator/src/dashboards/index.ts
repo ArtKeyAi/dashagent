@@ -1,11 +1,11 @@
-import type { ChangeAuthor, EditJob, PipelineChange, PipelineDetail } from '@dashagent/types';
+import type { ChangeAuthor, EditJob, SuiteChange, SuiteDetail } from '@dashagent/types';
 import { listChanges, recordChange, undoChange, type NewChange } from '../changes';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { DecideGate } from '../runs';
 import type { HandlerGroup } from '../handlers';
-import { openCheckpoints, type Checkpoints } from '../pipelines/checkpoints';
-import { noteAppWrite } from '../pipelines/edit/app-writes';
-import { createWriteBatch, DASHBOARD_WRITE_DELAY_MS } from '../pipelines/edit/batch';
+import { openCheckpoints, type Checkpoints } from '../suites/checkpoints';
+import { noteAppWrite } from '../suites/edit/app-writes';
+import { createWriteBatch, DASHBOARD_WRITE_DELAY_MS } from '../suites/edit/batch';
 import { createBuilds, type Builds, type Compiler } from './build';
 import { dashboardCall } from './call';
 import { createEdits } from './edits';
@@ -24,30 +24,30 @@ import { ONLY_YOU_CONTEXT } from '../user-context';
  */
 
 export type DashboardMethods =
-  | 'pipelines.create'
+  | 'suites.create'
   | 'dashboards.get'
   | 'dashboards.change'
   | 'dashboards.stop'
   | 'dashboards.bundle'
   | 'dashboards.filePath'
   | 'dashboards.call'
-  | 'pipelines.parameters'
-  | 'pipelines.setParameters'
-  | 'pipelines.changes'
-  | 'pipelines.undoChange';
+  | 'suites.parameters'
+  | 'suites.setParameters'
+  | 'suites.changes'
+  | 'suites.undoChange';
 
 /** What the edit jobs use. */
 export interface DashboardInternals {
-  detail(pipelineId: string): Promise<PipelineDetail>;
-  /** The pipeline's checkpoints, with the repository ready. */
-  checkpoints(pipelineId: string): Promise<Checkpoints>;
+  detail(suiteId: string): Promise<SuiteDetail>;
+  /** The suite's checkpoints, with the repository ready. */
+  checkpoints(suiteId: string): Promise<Checkpoints>;
   /** Records a change the caller has committed with `commitPaths`, and tells the dashboard and the app. */
-  recordChange(pipelineId: string, change: NewChange): Promise<PipelineChange>;
+  recordChange(suiteId: string, change: NewChange): Promise<SuiteChange>;
   builds: Builds;
-  /** The edit job each pipeline shows (running, or the last one while it's fresh). Call `jobChanged` after a change. */
+  /** The edit job each suite shows (running, or the last one while it's fresh). Call `jobChanged` after a change. */
   jobs: Map<string, EditJob>;
-  jobChanged(pipelineId: string): void;
-  /** Pipelines with an edit job running: undoing a change waits for it. */
+  jobChanged(suiteId: string): void;
+  /** Suites with an edit job running: undoing a change waits for it. */
   editing: Set<string>;
 }
 
@@ -84,47 +84,47 @@ export function createDashboardService(
     emit: (info) => context.emit({ name: 'dashboards.changed', payload: info }),
     compiler: options.compiler,
     classes: options.classes,
-    job: (pipelineId) => jobs.get(pipelineId) ?? null,
+    job: (suiteId) => jobs.get(suiteId) ?? null,
   });
 
-  const detail = (pipelineId: string) => context.call('pipelines.get', { pipelineId });
+  const detail = (suiteId: string) => context.call('suites.get', { suiteId });
   const secrets = createSecrets(context);
   const frames = createFrames(context, secrets);
 
-  function emitPipelines(): void {
+  function emitSuites(): void {
     context
-      .call('pipelines.list', {})
-      .then((pipelines) => context.emit({ name: 'pipelines.changed', payload: pipelines }))
-      .catch((error: unknown) => console.error(`[orchestrator] Couldn't list the pipelines: ${(error as Error).message}`));
+      .call('suites.list', {})
+      .then((suites) => context.emit({ name: 'suites.changed', payload: suites }))
+      .catch((error: unknown) => console.error(`[orchestrator] Couldn't list the suites: ${(error as Error).message}`));
   }
 
-  /** After a change or its undo: the dashboard fetches again, rebuilds, and the app sees the pipeline anew. */
-  function changed(pipelineId: string, folder: string): void {
-    frames.send(pipelineId, { type: 'changed', what: 'changes' });
-    frames.send(pipelineId, { type: 'changed', what: 'parameters' });
-    void builds.refresh(pipelineId, folder);
-    emitPipelines();
+  /** After a change or its undo: the dashboard fetches again, rebuilds, and the app sees the suite anew. */
+  function changed(suiteId: string, folder: string): void {
+    frames.send(suiteId, { type: 'changed', what: 'changes' });
+    frames.send(suiteId, { type: 'changed', what: 'parameters' });
+    void builds.refresh(suiteId, folder);
+    emitSuites();
   }
 
   const internals: DashboardInternals = {
     detail,
-    async checkpoints(pipelineId) {
-      const { folder } = await detail(pipelineId);
-      const checkpoints = openCheckpoints({ dataDir, pipelineId, folder });
+    async checkpoints(suiteId) {
+      const { folder } = await detail(suiteId);
+      const checkpoints = openCheckpoints({ dataDir, suiteId, folder });
       await checkpoints.ensureRepo();
       return checkpoints;
     },
-    async recordChange(pipelineId, change) {
-      const { folder } = await detail(pipelineId);
-      const recorded = await recordChange(context, pipelineId, change, await internals.checkpoints(pipelineId));
-      changed(pipelineId, folder);
+    async recordChange(suiteId, change) {
+      const { folder } = await detail(suiteId);
+      const recorded = await recordChange(context, suiteId, change, await internals.checkpoints(suiteId));
+      changed(suiteId, folder);
       return recorded;
     },
     builds,
     jobs,
-    jobChanged(pipelineId) {
-      frames.send(pipelineId, { type: 'job', job: jobs.get(pipelineId) ?? null });
-      builds.emitInfo(pipelineId);
+    jobChanged(suiteId) {
+      frames.send(suiteId, { type: 'job', job: jobs.get(suiteId) ?? null });
+      builds.emitInfo(suiteId);
     },
     editing: new Set(),
   };
@@ -133,101 +133,101 @@ export function createDashboardService(
 
   // A dashboard's files.write and files.delete, committed as one change once its writes pause, or before an edit job
   // starts and when the app closes. Paths a run's checkpoint took meanwhile commit nothing, and make no change.
-  const writes = createWriteBatch(async (pipelineId, paths) => {
-    const checkpoints = await internals.checkpoints(pipelineId);
+  const writes = createWriteBatch(async (suiteId, paths) => {
+    const checkpoints = await internals.checkpoints(suiteId);
     const commit = await checkpoints.commitPaths(paths, 'Dashboard edits');
     if (!commit) return;
-    await internals.recordChange(pipelineId, { kind: 'dashboardFiles', by: 'dashboard', summary: writesSummary(paths), request: null, commit });
+    await internals.recordChange(suiteId, { kind: 'dashboardFiles', by: 'dashboard', summary: writesSummary(paths), request: null, commit });
   }, options.writeDelayMs ?? DASHBOARD_WRITE_DELAY_MS);
   /**
    * An edit job starts with the dashboard's writes recorded, so its own change holds only its edits. A suggestion job
-   * working on the pipeline stops at once (M6b): yours never waits for it.
+   * working on the suite stops at once (M6b): yours never waits for it.
    */
   const startEdit = async (...args: Parameters<typeof edits.start>) => {
-    yieldSuggestions(dataDir, args[1].pipelineId);
-    await writes.flush(args[1].pipelineId);
+    yieldSuggestions(dataDir, args[1].suiteId);
+    await writes.flush(args[1].suiteId);
     return edits.start(...args);
   };
 
-  // Dashboards in use rebuild when their pipeline changes (a chat agent may have edited dashboard/).
+  // Dashboards in use rebuild when their suite changes (a chat agent may have edited dashboard/).
   const inUse = new Set<string>();
-  const off = frames.forward((pipelines) => {
-    for (const pipeline of pipelines) if (inUse.has(pipeline.id)) void builds.refresh(pipeline.id, pipeline.folder);
+  const off = frames.forward((suites) => {
+    for (const suite of suites) if (inUse.has(suite.id)) void builds.refresh(suite.id, suite.folder);
   });
 
   // M6b (decision 2): once, at start, a dashboard still made from the old generic template is removed as one undoable
-  // change. Deferred a tick, so every handler exists before it lists the pipelines.
+  // change. Deferred a tick, so every handler exists before it lists the suites.
   if (options.retireOnStart ?? true) setImmediate(() => void retireOldDashboards(context, internals));
 
   return {
-    'pipelines.create': ({ pipelineId, agentId, tier, model }, origin?: CallOrigin) => startEdit('create', { pipelineId, agentId, tier, model, by: authorOf(origin) }),
-    'dashboards.change': ({ pipelineId, request, agentId, tier, model }, origin?: CallOrigin) =>
-      startEdit('dashboard', { pipelineId, request, agentId, tier, model, by: authorOf(origin) }),
-    'pipelines.setParameters': ({ pipelineId, values, agentId, tier }, origin?: CallOrigin) =>
-      startEdit('parameters', { pipelineId, values, agentId, tier, by: authorOf(origin) }),
-    async 'dashboards.stop'({ pipelineId }) {
-      await edits.stop(pipelineId);
+    'suites.create': ({ suiteId, agentId, tier, model }, origin?: CallOrigin) => startEdit('create', { suiteId, agentId, tier, model, by: authorOf(origin) }),
+    'dashboards.change': ({ suiteId, request, agentId, tier, model }, origin?: CallOrigin) =>
+      startEdit('dashboard', { suiteId, request, agentId, tier, model, by: authorOf(origin) }),
+    'suites.setParameters': ({ suiteId, values, agentId, tier }, origin?: CallOrigin) =>
+      startEdit('parameters', { suiteId, values, agentId, tier, by: authorOf(origin) }),
+    async 'dashboards.stop'({ suiteId }) {
+      await edits.stop(suiteId);
       return {};
     },
 
-    async 'dashboards.get'({ pipelineId }) {
-      const { folder } = await detail(pipelineId);
-      inUse.add(pipelineId);
-      return builds.get(pipelineId, folder);
+    async 'dashboards.get'({ suiteId }) {
+      const { folder } = await detail(suiteId);
+      inUse.add(suiteId);
+      return builds.get(suiteId, folder);
     },
-    async 'dashboards.bundle'({ pipelineId, suggestionId }) {
-      const { folder } = await detail(pipelineId);
+    async 'dashboards.bundle'({ suiteId, suggestionId }) {
+      const { folder } = await detail(suiteId);
       // M6b: a waiting suggestion's draft, built into its own folder.
-      if (suggestionId) return draftBundle(dataDir, pipelineId, suggestionId);
-      inUse.add(pipelineId);
-      return builds.bundle(pipelineId, folder);
+      if (suggestionId) return draftBundle(dataDir, suiteId, suggestionId);
+      inUse.add(suiteId);
+      return builds.bundle(suiteId, folder);
     },
-    async 'dashboards.filePath'({ pipelineId, path }) {
-      return { path: existingPath((await detail(pipelineId)).folder, path) };
+    async 'dashboards.filePath'({ suiteId, path }) {
+      return { path: existingPath((await detail(suiteId)).folder, path) };
     },
     'dashboards.call': (request) =>
       dashboardCall(
         {
           context,
           decide: options.runs.decide,
-          secrets: (pipelineId) => secrets.forPipeline(pipelineId),
-          filesChanged: (pipelineId, path) => {
+          secrets: (suiteId) => secrets.forSuite(suiteId),
+          filesChanged: (suiteId, path) => {
             const relative = path.replaceAll('\\', '/');
             // The app's own write: the chat's after-turn sweep leaves it alone.
-            noteAppWrite(pipelineId, [relative]);
-            writes.add(pipelineId, relative);
-            frames.send(pipelineId, { type: 'changed', what: 'files' });
-            // pipeline.yaml may now differ from the pinned safety settings: the app reads them again and shows its card.
-            if (relative.toLowerCase() === 'pipeline.yaml') emitPipelines();
+            noteAppWrite(suiteId, [relative]);
+            writes.add(suiteId, relative);
+            frames.send(suiteId, { type: 'changed', what: 'files' });
+            // suite.yaml may now differ from the pinned safety settings: the app reads them again and shows its card.
+            if (relative.toLowerCase() === 'suite.yaml') emitSuites();
           },
         },
         request,
       ),
-    async 'pipelines.parameters'({ pipelineId }) {
-      const pipeline = await detail(pipelineId);
-      return readParameters(pipeline.folder, pipeline.declares.parameters);
+    async 'suites.parameters'({ suiteId }) {
+      const suite = await detail(suiteId);
+      return readParameters(suite.folder, suite.declares.parameters);
     },
-    async 'pipelines.changes'({ pipelineId }) {
-      await detail(pipelineId);
-      return listChanges(dataDir, pipelineId);
+    async 'suites.changes'({ suiteId }) {
+      await detail(suiteId);
+      return listChanges(dataDir, suiteId);
     },
-    async 'pipelines.undoChange'({ pipelineId, changeId }, origin?: CallOrigin) {
-      if (internals.editing.has(pipelineId)) throw new Error('An edit is still being made to this pipeline. Wait for it to finish, or stop it.');
+    async 'suites.undoChange'({ suiteId, changeId }, origin?: CallOrigin) {
+      if (internals.editing.has(suiteId)) throw new Error('An edit is still being made to this suite. Wait for it to finish, or stop it.');
       if (origin && (origin.by === 'dashboard' || origin.fromDashboard)) {
         // M6c: only you change context, so a dashboard (or a chat turn it started) can't undo a context change either.
-        const changes = listChanges(dataDir, pipelineId);
+        const changes = listChanges(dataDir, suiteId);
         const target = changeId ? changes.find((item) => item.id === changeId) : changes.find((item) => !item.undone);
         if (target?.kind === 'context') throw new Error(ONLY_YOU_CONTEXT);
       }
-      yieldSuggestions(dataDir, pipelineId);
-      const { folder } = await detail(pipelineId);
-      const undone = await undoChange(context, pipelineId, await internals.checkpoints(pipelineId), changeId, folder);
+      yieldSuggestions(dataDir, suiteId);
+      const { folder } = await detail(suiteId);
+      const undone = await undoChange(context, suiteId, await internals.checkpoints(suiteId), changeId, folder);
       // Your undo is the app's own write: a chat turn going on now doesn't sweep it.
       noteAppWrite(
-        pipelineId,
+        suiteId,
         undone.files.map((file) => file.path),
       );
-      changed(pipelineId, folder);
+      changed(suiteId, folder);
       return undone;
     },
     async closeAll() {

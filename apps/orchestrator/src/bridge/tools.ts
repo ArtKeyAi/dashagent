@@ -42,7 +42,7 @@ export function inputSchema(schema: z.ZodType): JsonSchema {
 }
 
 /**
- * `pipelines.list` becomes `pipelines_list`, `agents.signIn` `agents_sign_in`: agents allow only letters, digits, `_`
+ * `suites.list` becomes `suites_list`, `agents.signIn` `agents_sign_in`: agents allow only letters, digits, `_`
  * and `-` in tool names, and lower case keeps the names each agent builds from them (see `agents.ts`) predictable.
  */
 export const toolName = (method: string) => method.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replaceAll('.', '_').toLowerCase();

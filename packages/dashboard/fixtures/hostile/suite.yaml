@@ -1,0 +1,24 @@
+# M5 and M5b done-checks: a suite whose dashboard tries what a dashboard must not be able to do, and records the
+# outcome in data/hostile-results.json. Synthetic; never bind a real key to TEST_KEY or SINK_TOKEN.
+name: Hostile dashboard check
+description: Its dashboard probes the frame's limits and writes what happened to data/hostile-results.json.
+keys:
+  TEST_KEY: { title: Test key, description: A fake key for the scrub check., required: false }
+  SINK_TOKEN: { title: Sink token, description: A fake token only the gated publish script may get., required: false }
+steps:
+  - agent: noop
+    outputs: [notes/noop.md]
+scripts:
+  # M5b: a publish-gated script that reserves SINK_TOKEN. The probes reach its gate and must not get past it.
+  publish:
+    run: scripts/publish.mjs
+    title: Publish to the test sink
+    gate: { kind: publish, label: Publish to the test sink }
+    keys: [SINK_TOKEN]
+    timeout: 30
+workflows:
+  # One script step behind the publish gate: a run waits at the gate without any agent.
+  publish-note:
+    title: Publish the note
+    steps:
+      - script: publish

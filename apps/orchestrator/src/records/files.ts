@@ -1,14 +1,14 @@
 import { appendFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, type Stats } from 'node:fs';
 import { join } from 'node:path';
-import { isLogPath, snapshotLines, type CollectionSpec, type LogFile } from '@dashagent/pipeline';
+import { isLogPath, snapshotLines, type CollectionSpec, type LogFile } from '@dashagent/suite';
 import type { RecordProblem } from '@dashagent/types';
 import { isInside } from '../runs/script';
 
 /**
- * A collection's files in the pipeline folder (M5b D7): the logs under `data/<collection>/` and M5's
+ * A collection's files in the suite folder (M5b D7): the logs under `data/<collection>/` and M5's
  * `data/<collection>.json`, the first snapshot. Links are never followed: checkpoints exclude links and junctions
  * (M5), so a log reached through one would escape undo, and it could point anywhere. Every folder and file is
- * `lstat`ed, and the folders are realpath-contained in the pipeline folder.
+ * `lstat`ed, and the folders are realpath-contained in the suite folder.
  */
 
 const SNAPSHOT_AUTHOR = { kind: 'user' as const, runId: null, stepId: null };
@@ -22,7 +22,7 @@ const stat = (path: string): Stats | null => {
 };
 
 /**
- * The collection's folder (`data/<collection>`), checked: no part is a link, and it stays inside the pipeline folder.
+ * The collection's folder (`data/<collection>`), checked: no part is a link, and it stays inside the suite folder.
  * Null when it doesn't exist and `create` is false.
  */
 export function collectionDir(folder: string, collection: string, create: boolean): string | null {
@@ -43,7 +43,7 @@ function checkedDir(folder: string, parts: string[], create: boolean): string | 
     const shown = part === 'data' ? 'data' : `data/${part}`;
     if (!found || found.isSymbolicLink()) throw new Error(`${shown} is a link. The app doesn't follow links for records.`);
     if (!found.isDirectory()) throw new Error(`${shown} isn't a folder.`);
-    if (!isInside(root, realpathSync.native(dir))) throw new Error(`${shown} leads outside the pipeline folder.`);
+    if (!isInside(root, realpathSync.native(dir))) throw new Error(`${shown} leads outside the suite folder.`);
   }
   return dir;
 }

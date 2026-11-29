@@ -3,9 +3,9 @@ import {
   type DeclaredCollection,
   type InputField,
   type InputValues,
-  type PipelineDetail,
-  type PipelineId,
-  type PipelineSummary,
+  type SuiteDetail,
+  type SuiteId,
+  type SuiteSummary,
   type RecordLink,
   type RecordRow,
   type Schedule,
@@ -45,9 +45,9 @@ import {
 } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
-import { leadField, recordValue } from '@/pipelines/describe';
-import { fillFromRow, initialDraft, summarize, toValues, validate, type Draft } from '@/pipelines/inputs';
-import { InputsForm } from '@/pipelines/inputs-form';
+import { leadField, recordValue } from '@/suites/describe';
+import { fillFromRow, initialDraft, summarize, toValues, validate, type Draft } from '@/suites/inputs';
+import { InputsForm } from '@/suites/inputs-form';
 import { dayName, defaultWhen, fromCron, presets, toCron, whenError, type Preset, type When } from './cron';
 import { formatFire } from './describe';
 
@@ -55,8 +55,8 @@ import { formatFire } from './describe';
 export type ScheduleDraft =
   | {
       kind: 'new';
-      /** Fixed when opened from a pipeline; picked in the form otherwise. */
-      pipelineId?: PipelineId;
+      /** Fixed when opened from a suite; picked in the form otherwise. */
+      suiteId?: SuiteId;
       workflow?: string;
       /** The Run tab's current inputs. */
       inputs?: InputValues;
@@ -73,7 +73,7 @@ const modKey = platform === 'darwin' ? '⌘' : 'Ctrl';
 const week = [1, 2, 3, 4, 5, 6, 0];
 
 /**
- * The schedule form, in a dialog: what runs (the pipeline, the workflow and its inputs, typed or filled from a data row
+ * The schedule form, in a dialog: what runs (the suite, the workflow and its inputs, typed or filled from a data row
  * its runs are linked to), when (presets, each composed
  * into a 5-field cron, or a cron of your own), the next three fire times live from `schedules.preview`, Skip approval
  * (only on schedules you make) and On. Save is the dialog's primary action (Ctrl+Enter).
@@ -113,10 +113,10 @@ export function ScheduleForm({
 function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: () => void; onSaved?: (schedule: Schedule) => void }) {
   const id = useId();
   const editing = draft.kind === 'edit' ? draft.schedule : null;
-  const fixedPipeline = editing?.pipelineId ?? (draft.kind === 'new' ? draft.pipelineId : undefined);
-  const [pipelineId, setPipelineId] = useState<PipelineId | null>(fixedPipeline ?? null);
-  const [pipelines, setPipelines] = useState<PipelineSummary[] | null>(null);
-  const [pipeline, setPipeline] = useState<PipelineDetail | null>(null);
+  const fixedSuite = editing?.suiteId ?? (draft.kind === 'new' ? draft.suiteId : undefined);
+  const [suiteId, setSuiteId] = useState<SuiteId | null>(fixedSuite ?? null);
+  const [suites, setSuites] = useState<SuiteSummary[] | null>(null);
+  const [suite, setSuite] = useState<SuiteDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [workflowId, setWorkflowId] = useState<string | null>(editing?.target.workflow ?? (draft.kind === 'new' ? (draft.workflow ?? null) : null));
   const startInputs = editing?.target.inputs ?? (draft.kind === 'new' ? draft.inputs : undefined);
@@ -140,24 +140,24 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
   const [saveError, setSaveError] = useState<string | null>(null);
   const yours = !editing || editing.createdBy === 'you';
 
-  // The pipelines to pick from, when the form wasn't opened from one.
+  // The suites to pick from, when the form wasn't opened from one.
   useEffect(() => {
-    if (fixedPipeline) return;
-    call('pipelines.list', {}).then(
-      (list) => setPipelines(list.filter((p) => p.problems.length === 0)),
+    if (fixedSuite) return;
+    call('suites.list', {}).then(
+      (list) => setSuites(list.filter((p) => p.problems.length === 0)),
       (cause: unknown) => setLoadError(errorMessage(cause)),
     );
-  }, [fixedPipeline]);
+  }, [fixedSuite]);
 
-  // The chosen pipeline's workflows and inputs.
+  // The chosen suite's workflows and inputs.
   useEffect(() => {
-    if (!pipelineId) return;
+    if (!suiteId) return;
     let live = true;
-    setPipeline(null);
-    call('pipelines.get', { pipelineId }).then(
+    setSuite(null);
+    call('suites.get', { suiteId }).then(
       (detail) => {
         if (!live) return;
-        setPipeline(detail);
+        setSuite(detail);
         setLoadError(null);
         setWorkflowId((current) => current ?? detail.workflows?.[0]?.id ?? DEFAULT_WORKFLOW);
       },
@@ -166,13 +166,13 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
     return () => {
       live = false;
     };
-  }, [pipelineId]);
+  }, [suiteId]);
 
-  const workflows = pipeline?.workflows ?? [];
+  const workflows = suite?.workflows ?? [];
   const workflow = workflows.find((w) => w.id === workflowId) ?? null;
-  const fieldsOf = (id: string | null): InputField[] => workflows.find((w) => w.id === id)?.inputs ?? pipeline?.inputs ?? [];
+  const fieldsOf = (id: string | null): InputField[] => workflows.find((w) => w.id === id)?.inputs ?? suite?.inputs ?? [];
   const fields = fieldsOf(workflowId);
-  const workflowName = workflow?.title ?? pipeline?.name ?? '';
+  const workflowName = workflow?.title ?? suite?.name ?? '';
   const draftKey = workflowId ?? '';
   const carriedWorkflow = editing?.target.workflow ?? (draft.kind === 'new' ? draft.workflow : undefined);
   // A workflow's inputs: its defaults, then what was carried in for it, then what was typed or filled here.
@@ -184,13 +184,13 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
   const inputs = draftOf(workflowId);
   const inputErrors = validate(fields, inputs);
 
-  const collections = pipeline?.declares.collections ?? [];
+  const collections = suite?.declares.collections ?? [];
   const named = collections.find((c) => c.name === collectionName);
   const collection = named ?? collections[0] ?? null;
   const fromRow = source === 'row' && collection !== null;
   // A saved row whose collection is gone isn't carried over to another collection: it asks for a row again.
   const chosenRow = collectionName === null || named ? rowId : null;
-  const rows = useRowList(pipelineId, fromRow ? collection.name : null);
+  const rows = useRowList(suiteId, fromRow ? collection.name : null);
   const record: RecordLink | null = fromRow && chosenRow ? { collection: collection.name, id: chosenRow } : null;
   // Only picking a row (or a workflow while a row is chosen) fills the inputs, never opening the form, so a save that
   // changes something else keeps the inputs as they were.
@@ -212,20 +212,20 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
   const preview = usePreview(preset ? '' : cron, editing?.timezone ?? zone);
 
   const problems = {
-    pipeline: !pipelineId ? 'Pick the pipeline to run.' : null,
+    suite: !suiteId ? 'Pick the suite to run.' : null,
     name: name.trim() ? null : 'Give the schedule a name.',
     when: preset ?? (preview.result && !preview.result.valid ? (preview.result.error ?? 'That cron doesn’t parse.') : null),
     inputs: Object.keys(inputErrors).length > 0,
     row: fromRow && !chosenRow ? 'Pick the row it runs with.' : null,
   };
-  const blocked = problems.pipeline || problems.name || problems.when || problems.inputs || problems.row || !pipeline;
+  const blocked = problems.suite || problems.name || problems.when || problems.inputs || problems.row || !suite;
 
   const save = async () => {
     if (saving) return;
     setShowErrors(true);
     if (problems.inputs) setInputsOpen(true);
     // A preview still on its way doesn't hold the save back: the orchestrator checks the cron itself.
-    if (blocked || !pipelineId) return;
+    if (blocked || !suiteId) return;
     setSaving(true);
     setSaveError(null);
     const target = { workflow: workflowId ?? DEFAULT_WORKFLOW, inputs: toValues(fields, inputs), record };
@@ -242,7 +242,7 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
         });
         if (on !== wasOn) saved = await call('schedules.setOn', { scheduleId: editing.id, on });
       } else {
-        saved = await call('schedules.create', { pipelineId, title: name.trim(), target, cron, timezone: zone, on, skipApproval: skip, ...(all ? { approveAll: true } : {}) });
+        saved = await call('schedules.create', { suiteId, title: name.trim(), target, cron, timezone: zone, on, skipApproval: skip, ...(all ? { approveAll: true } : {}) });
       }
       onSaved?.(saved);
       onClose();
@@ -260,7 +260,7 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
     }
   };
 
-  const heading = editing ? 'Edit schedule' : fixedPipeline && workflowName ? `Schedule “${workflowName}”` : 'New schedule';
+  const heading = editing ? 'Edit schedule' : fixedSuite && workflowName ? `Schedule “${workflowName}”` : 'New schedule';
 
   return (
     <form
@@ -279,11 +279,11 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
       </header>
 
       <div className="flex min-h-0 flex-col gap-5 overflow-y-auto border-t border-border px-6 pt-5 pb-6">
-        {loadError && <Notice tone="failed">Couldn’t load the pipeline: {loadError}</Notice>}
+        {loadError && <Notice tone="failed">Couldn’t load the suite: {loadError}</Notice>}
 
-        {!fixedPipeline && (
-          <PipelinePicker id={`${id}-pipeline`} pipelines={pipelines} value={pipelineId} error={showErrors ? problems.pipeline : null} onChange={(next) => {
-            setPipelineId(next);
+        {!fixedSuite && (
+          <SuitePicker id={`${id}-suite`} suites={suites} value={suiteId} error={showErrors ? problems.suite : null} onChange={(next) => {
+            setSuiteId(next);
             setWorkflowId(null);
             setEdits({});
             setSource('inputs');
@@ -292,7 +292,7 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
           }} />
         )}
 
-        {pipeline && workflows.length > 1 && (
+        {suite && workflows.length > 1 && (
           <WorkflowSelect id={`${id}-workflow`} value={workflowId ?? workflows[0]!.id} workflows={workflows} onChange={pickWorkflow} />
         )}
 
@@ -300,7 +300,7 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
           <Input id={`${id}-name`} value={name} maxLength={200} invalid={showErrors && Boolean(problems.name)} onChange={(event) => setTitle(event.target.value)} />
         </Field>
 
-        {pipeline && collections.length > 0 && (
+        {suite && collections.length > 0 && (
           <RowSource
             id={`${id}-source`}
             source={source}
@@ -318,7 +318,7 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
           />
         )}
 
-        {pipeline && fields.length > 0 && (
+        {suite && fields.length > 0 && (
           <div className="min-w-0">
             <button
               type="button"
@@ -422,24 +422,24 @@ interface RowList {
 }
 
 /** A collection's rows for the picker, newest change first. A null `collection` loads nothing. */
-function useRowList(pipelineId: PipelineId | null, collection: string | null): RowList {
+function useRowList(suiteId: SuiteId | null, collection: string | null): RowList {
   const [rows, setRows] = useState<RowList>({ list: null, total: 0, error: null });
   useEffect(() => {
     setRows({ list: null, total: 0, error: null });
-    if (!pipelineId || !collection) return;
+    if (!suiteId || !collection) return;
     let live = true;
-    call('records.list', { pipelineId, collection, limit: ROWS }).then(
+    call('records.list', { suiteId, collection, limit: ROWS }).then(
       (page) => live && setRows({ list: page.rows, total: page.total, error: null }),
       (cause: unknown) => live && setRows({ list: null, total: 0, error: errorMessage(cause) }),
     );
     return () => {
       live = false;
     };
-  }, [pipelineId, collection]);
+  }, [suiteId, collection]);
   return rows;
 }
 
-/** Runs with: inputs set here, or a row of one of the pipeline's collections, picked from a searchable list. */
+/** Runs with: inputs set here, or a row of one of the suite's collections, picked from a searchable list. */
 function RowSource({
   id,
   source,
@@ -596,31 +596,31 @@ function toDraft(values: InputValues): Draft {
   return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, typeof value === 'boolean' ? value : String(value)]));
 }
 
-function PipelinePicker({
+function SuitePicker({
   id,
-  pipelines,
+  suites,
   value,
   error,
   onChange,
 }: {
   id: string;
-  pipelines: PipelineSummary[] | null;
-  value: PipelineId | null;
+  suites: SuiteSummary[] | null;
+  value: SuiteId | null;
   error: string | null;
-  onChange: (pipelineId: PipelineId) => void;
+  onChange: (suiteId: SuiteId) => void;
 }) {
   const instant = useInstant();
   return (
-    <Field id={id} label="Pipeline" error={error}>
-      {pipelines === null ? (
+    <Field id={id} label="Suite" error={error}>
+      {suites === null ? (
         <Skeleton className="h-8 w-full" />
       ) : (
         <Select value={value ?? ''} onValueChange={onChange}>
           <SelectTrigger id={id} invalid={Boolean(error)} {...instant.trigger}>
-            <SelectValue placeholder={pipelines.length ? 'Choose a pipeline' : 'No pipelines can run yet'} />
+            <SelectValue placeholder={suites.length ? 'Choose a suite' : 'No suites can run yet'} />
           </SelectTrigger>
           <SelectContent instant={instant.instant} {...instant.content}>
-            {pipelines.map((p) => (
+            {suites.map((p) => (
               <SelectItem key={p.id} value={p.id}>
                 {p.name}
               </SelectItem>
@@ -640,7 +640,7 @@ function WorkflowSelect({
 }: {
   id: string;
   value: string;
-  workflows: NonNullable<PipelineDetail['workflows']>;
+  workflows: NonNullable<SuiteDetail['workflows']>;
   onChange: (id: string) => void;
 }) {
   const instant = useInstant();

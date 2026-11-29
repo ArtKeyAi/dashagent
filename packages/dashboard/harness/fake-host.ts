@@ -1,4 +1,4 @@
-import type { AgentEvent, DashboardFrameEvent, EditJob, GateState, PipelineChange, RecordAuthor, RunInfo, RunStep, Schedule, StepEstimate, StepInfo } from '@dashagent/types';
+import type { AgentEvent, DashboardFrameEvent, EditJob, GateState, SuiteChange, RecordAuthor, RunInfo, RunStep, Schedule, StepEstimate, StepInfo } from '@dashagent/types';
 import type { SdkMethod, SdkParams, SdkResult } from '../src/protocol';
 import { applyChange, collectionInfo, serp, viewsOn, type CollectionStore } from './records';
 import { fileList, run, scenario, step, usage, type ScenarioName } from './scenarios';
@@ -38,7 +38,7 @@ export function createFakeHost(
 
   const find = (runId: string) => {
     const found = data.runs.find((r) => r.id === runId);
-    if (!found) throw new Error(`No run ${runId} in this pipeline.`);
+    if (!found) throw new Error(`No run ${runId} in this suite.`);
     return found;
   };
 
@@ -63,7 +63,7 @@ export function createFakeHost(
 
   const collection = (name: string): CollectionStore => {
     const found = data.collections.find((item) => item.info.name === name);
-    if (!found) throw new Error(`This pipeline has no collection "${name}".`);
+    if (!found) throw new Error(`This suite has no collection "${name}".`);
     return found;
   };
 
@@ -76,7 +76,7 @@ export function createFakeHost(
 
   /** The steps a run of the workflow takes: one turned off (M6) is skipped, as the runner does. */
   const stepsOf = (workflow: string | null | undefined): StepInfo[] =>
-    (data.pipeline.workflows?.find((w) => w.id === (workflow ?? 'default'))?.steps ?? data.pipeline.steps).filter((info) => info.enabled !== false);
+    (data.suite.workflows?.find((w) => w.id === (workflow ?? 'default'))?.steps ?? data.suite.steps).filter((info) => info.enabled !== false);
 
   /** What a workflow's script step does to the records when it ends. */
   const effects = (r: RunInfo, stepId: string) => {
@@ -105,11 +105,11 @@ export function createFakeHost(
   };
   const findSchedule = (scheduleId: string) => {
     const found = data.schedules.find((item) => item.id === scheduleId);
-    if (!found) throw new Error("that schedule isn't one of this pipeline's.");
+    if (!found) throw new Error("that schedule isn't one of this suite's.");
     return found;
   };
 
-  /** Plays a pipeline run: each step works with a few tool lines, then the gated step waits for you. */
+  /** Plays a suite run: each step works with a few tool lines, then the gated step waits for you. */
   const play = (r: RunInfo, index: number) => {
     const info = stepsOf(r.workflow)[index];
     if (!info) {
@@ -186,7 +186,7 @@ export function createFakeHost(
   };
 
   const handlers: Handlers = {
-    'pipeline.get': () => ({ ...data.pipeline, collections: data.collections.map(collectionInfo) }),
+    'suite.get': () => ({ ...data.suite, collections: data.collections.map(collectionInfo) }),
     'runs.list': ({ limit }) => data.runs.slice(0, limit ?? 50),
     'runs.get': ({ runId }) => find(runId),
     // Runs may overlap (M5b D12).
@@ -224,7 +224,7 @@ export function createFakeHost(
       return withTask;
     },
     'runs.script': ({ path }) => {
-      if (!data.pipeline.scripts.includes(path)) throw new Error(`${path} isn't a script of this pipeline.`);
+      if (!data.suite.scripts.includes(path)) throw new Error(`${path} isn't a script of this suite.`);
       return oneStep('script', path, 'Checked 221 backlinks: 219 live, 2 lost.', () => {
         const rows = JSON.parse(data.files.get('data/backlinks.json') ?? '[]') as Array<{ backlinks: number }>;
         const today = new Date().toISOString().slice(0, 10);
@@ -274,7 +274,7 @@ export function createFakeHost(
       return put({ ...last, status: 'undone', canUndo: false });
     },
     'runs.estimate': () =>
-      data.pipeline.steps.filter((info) => info.enabled !== false).map(
+      data.suite.steps.filter((info) => info.enabled !== false).map(
         (info, index): StepEstimate => ({
           stepId: info.id,
           estimate: { basis: data.runs.length > 0 ? 'sameVersion' : 'none', runs: 6, costUsd: [0.0218, 0.0467, 0.0081][index] ?? 0.01, tokens: null, durationMs: [50_000, 99_000, 20_000][index] ?? 30_000 },
@@ -311,21 +311,21 @@ export function createFakeHost(
       return {};
     },
     'net.fetch': ({ url }) => ({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, ok: true }), truncated: false }),
-    'parameters.get': () => ({ fields: data.pipeline.parameters, values: data.parameterValues }),
+    'parameters.get': () => ({ fields: data.suite.parameters, values: data.parameterValues }),
     'parameters.save': ({ values }) => {
-      if (job?.status === 'working') throw new Error('Another change to this pipeline is being made.');
-      const started: EditJob = { id: 'job00001', pipelineId: data.pipeline.id, kind: 'parameters', status: 'working', request: 'Parameters', agentId: 'claude', tier: 'fast', progress: ['Reading preferences.md'], startedAt: Date.now(), endedAt: null, error: null, changeId: null, fellBack: false, usage: null };
+      if (job?.status === 'working') throw new Error('Another change to this suite is being made.');
+      const started: EditJob = { id: 'job00001', suiteId: data.suite.id, kind: 'parameters', status: 'working', request: 'Parameters', agentId: 'claude', tier: 'fast', progress: ['Reading preferences.md'], startedAt: Date.now(), endedAt: null, error: null, changeId: null, fellBack: false, usage: null };
       job = started;
       data.parameterValues = values;
       emit({ type: 'changed', what: 'parameters' });
-      ['Reading agents/writer.md', 'Updating the voice in agents/writer.md', 'Checking the pipeline still loads'].forEach((line, i) =>
+      ['Reading agents/writer.md', 'Updating the voice in agents/writer.md', 'Checking the suite still loads'].forEach((line, i) =>
         later(900 * (i + 1), () => {
           job = { ...job!, progress: [...job!.progress, line] };
           emit({ type: 'job', job });
         }),
       );
       later(3600, () => {
-        const change: PipelineChange = { id: `chg${Date.now().toString().slice(-5)}`, kind: 'parameters', summary: 'The writer now follows the new voice and posting rhythm.', request: 'Parameters', files: [{ path: 'preferences.md', change: 'modified' }, { path: 'agents/writer.md', change: 'modified' }], at: Date.now(), agentId: 'claude', tier: 'fast', usage: usage(3600, 0.0092), undone: false, canUndo: true };
+        const change: SuiteChange = { id: `chg${Date.now().toString().slice(-5)}`, kind: 'parameters', summary: 'The writer now follows the new voice and posting rhythm.', request: 'Parameters', files: [{ path: 'preferences.md', change: 'modified' }, { path: 'agents/writer.md', change: 'modified' }], at: Date.now(), agentId: 'claude', tier: 'fast', usage: usage(3600, 0.0092), undone: false, canUndo: true };
         data.changes = [change, ...data.changes.map((c) => ({ ...c, canUndo: false }))];
         job = { ...job!, status: 'done', endedAt: Date.now(), changeId: change.id };
         emit({ type: 'job', job });
@@ -401,13 +401,13 @@ export function createFakeHost(
     // M6: a dashboard proposes (off, waiting for you in the app), pauses any schedule and removes only its own.
     'schedules.list': () => data.schedules,
     'schedules.propose': ({ title, target, cron, timezone }) => {
-      const workflow = data.pipeline.workflows?.find((item) => item.id === target.workflow);
-      if (!workflow) throw new Error(`schedules.propose: this pipeline has no workflow "${target.workflow}".`);
+      const workflow = data.suite.workflows?.find((item) => item.id === target.workflow);
+      if (!workflow) throw new Error(`schedules.propose: this suite has no workflow "${target.workflow}".`);
       if (cron.trim().split(/\s+/).length !== 5) throw new Error(`The cron "${cron}" needs five fields.`);
       log(`The app asks you to turn on “${title ?? workflow.title}”`);
       return putSchedule({
         id: `sch${Date.now().toString(36).slice(-5)}`,
-        pipelineId: data.pipeline.id,
+        suiteId: data.suite.id,
         title: title ?? workflow.title,
         target: { workflow: target.workflow, inputs: target.inputs, record: target.record ?? null },
         cron,

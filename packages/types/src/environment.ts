@@ -1,14 +1,14 @@
 import { z } from 'zod';
-import { PipelineId } from './pipelines';
+import { SuiteId } from './suites';
 
 /** The shared environment: keys, company basics, MCP servers and shared tools. */
 
-/** Key names are environment-variable names, because that's how pipelines receive them. */
+/** Key names are environment-variable names, because that's how suites receive them. */
 export const KeyName = z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/, 'Use capitals, digits and underscores, starting with a letter.');
 
-/** A pipeline whose setup links a stored key, and the declared names it receives the key under. */
+/** A suite whose setup links a stored key, and the declared names it receives the key under. */
 export const KeyUse = z.object({
-  pipelineId: PipelineId,
+  suiteId: SuiteId,
   name: z.string(),
   keyNames: z.array(z.string()),
 });
@@ -19,7 +19,7 @@ export const KeyInfo = z.object({
   label: z.string().nullable(),
   updatedAt: z.number(),
   /**
-   * The pipelines whose setup links this key (a link, not a copy: a new value reaches all of them). Only `keys.list`
+   * The suites whose setup links this key (a link, not a copy: a new value reaches all of them). Only `keys.list`
    * fills it; agents and MCP servers that use the key aren't counted.
    */
   usedBy: z.array(KeyUse).optional(),
@@ -81,8 +81,8 @@ export const McpServer = z.object({
   auth: z.enum(['none', 'oauth']).optional(),
   /** For an `oauth` server: whether a sign-in is stored. Only `mcp.list` fills it. */
   signedIn: z.boolean().optional(),
-  /** The pipelines that link this server, and the needs it meets there. Only `mcp.list` fills it. */
-  usedBy: z.array(z.object({ pipelineId: PipelineId, name: z.string(), needs: z.array(z.string()) })).optional(),
+  /** The suites that link this server, and the needs it meets there. Only `mcp.list` fills it. */
+  usedBy: z.array(z.object({ suiteId: SuiteId, name: z.string(), needs: z.array(z.string()) })).optional(),
 });
 export type McpServer = z.infer<typeof McpServer>;
 
@@ -158,7 +158,7 @@ export const ConfigAgent = z.enum(['claude', 'codex', 'opencode', 'antigravity']
 export type ConfigAgent = z.infer<typeof ConfigAgent>;
 
 /**
- * An MCP server found in an agent's own config that meets a pipeline's need. Names only: the target hides secrets, and
+ * An MCP server found in an agent's own config that meets a suite's need. Names only: the target hides secrets, and
  * `slots` are the key names its values would be stored under.
  */
 export const AgentServerMatch = z.object({
@@ -167,7 +167,7 @@ export const AgentServerMatch = z.object({
   file: z.string(),
   /** The server's name in that config. */
   name: z.string(),
-  /** The pipeline need it meets. */
+  /** The suite need it meets. */
   need: z.string(),
   type: z.enum(['stdio', 'http']),
   target: z.string(),
@@ -207,10 +207,10 @@ export const McpProposal = z.object({
 });
 export type McpProposal = z.infer<typeof McpProposal>;
 
-/** One agent search for a pipeline's MCP need ("Find it for me"). */
+/** One agent search for a suite's MCP need ("Find it for me"). */
 export const McpFind = z.object({
   id: z.string(),
-  pipelineId: PipelineId,
+  suiteId: SuiteId,
   need: z.string(),
   status: z.enum(['searching', 'proposed', 'failed', 'accepted', 'discarded']),
   progress: z.array(z.string()),

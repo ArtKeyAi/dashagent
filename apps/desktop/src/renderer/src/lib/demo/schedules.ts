@@ -2,8 +2,8 @@ import type {
   AppEvent,
   AttentionItem,
   PendingReview,
-  PipelineDetail,
-  PipelineSummary,
+  SuiteDetail,
+  SuiteSummary,
   RunInfo,
   SafetyState,
   Schedule,
@@ -20,7 +20,7 @@ import type { DemoContext, Handler } from './backend';
  *   Skip approval paused because the workflow changed, a schedule that's off, and an agent's proposal. The Weekly
  *   newsletter has its weekly issue (its run waits at the publish gate) and a dashboard's proposal. Support inbox
  *   triage has a fire that couldn't start.
- * - Worst case: 200 schedules across the worst pipelines, with long titles, a cron that never fires (`0 0 31 2 *`),
+ * - Worst case: 200 schedules across the worst suites, with long titles, a cron that never fires (`0 0 31 2 *`),
  *   failed fires with long reasons and a proposal with a very long title.
  * - Attention is worked out from the runs, the safety settings, the schedules and the chat reviews, and sent again
  *   whenever one of them changes, as the orchestrator does.
@@ -52,19 +52,19 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
     if (!found) throw new Error('That schedule was removed.');
     return found;
   };
-  const changed = (pipelineId: string | null) => emit({ name: 'schedules.changed', payload: { pipelineId } });
+  const changed = (suiteId: string | null) => emit({ name: 'schedules.changed', payload: { suiteId } });
   const update = (scheduleId: string, change: Partial<Schedule>): Schedule => {
     const next = { ...find(scheduleId), ...change };
     schedules = schedules.map((s) => (s.id === scheduleId ? next : s));
-    changed(next.pipelineId);
+    changed(next.suiteId);
     return withNext(next);
   };
   const checkCron = (cron: string) => {
     const spec = parseCron(cron);
     if (typeof spec === 'string') throw new Error(spec);
   };
-  const checkTarget = async (pipelineId: string, target: ScheduleTarget): Promise<PipelineDetail> => {
-    const detail = (await request('pipelines.get', { pipelineId })) as PipelineDetail;
+  const checkTarget = async (suiteId: string, target: ScheduleTarget): Promise<SuiteDetail> => {
+    const detail = (await request('suites.get', { suiteId })) as SuiteDetail;
     const workflows = detail.workflows ?? [];
     if (target.workflow !== 'default' && !workflows.some((w) => w.id === target.workflow)) {
       throw new Error(`${detail.name} has no workflow named “${target.workflow}”. Pick one of its workflows.`);
@@ -72,7 +72,7 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
     return detail;
   };
 
-  // ---- Attention: what waits for you, across pipelines ----
+  // ---- Attention: what waits for you, across suites ----
 
   let attention: AttentionItem[] = [];
   let sent = '';
@@ -81,14 +81,14 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
 
   const gather = async (): Promise<AttentionItem[]> => {
     const items: AttentionItem[] = [];
-    const pipelines = ((await request('pipelines.list', {}).catch(() => [])) as PipelineSummary[]) ?? [];
+    const suites = ((await request('suites.list', {}).catch(() => [])) as SuiteSummary[]) ?? [];
     await Promise.all(
-      pipelines.map(async (pipeline) => {
-        const base = { pipelineId: pipeline.id, pipelineName: pipeline.name };
+      suites.map(async (suite) => {
+        const base = { suiteId: suite.id, suiteName: suite.name };
         const [runs, safety, reviews] = await Promise.all([
-          request('runs.list', { pipelineId: pipeline.id }).catch(() => []) as Promise<RunInfo[]>,
-          request('pipelines.safety', { pipelineId: pipeline.id }).catch(() => null) as Promise<SafetyState | null>,
-          request('pipelines.reviews', { pipelineId: pipeline.id }).catch(() => []) as Promise<PendingReview[]>,
+          request('runs.list', { suiteId: suite.id }).catch(() => []) as Promise<RunInfo[]>,
+          request('suites.safety', { suiteId: suite.id }).catch(() => null) as Promise<SafetyState | null>,
+          request('suites.reviews', { suiteId: suite.id }).catch(() => []) as Promise<PendingReview[]>,
         ]);
         for (const run of runs) {
           if (run.status !== 'waiting') continue;
@@ -120,16 +120,16 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
           }
         }
         if (safety && safety.changes.length > 0) {
-          items.push({ ...base, id: `safety:${pipeline.id}`, kind: 'safety', title: 'Safety settings changed', runId: null, scheduleId: null, scheduled: false, since: safety.pinnedAt ?? now - hour });
+          items.push({ ...base, id: `safety:${suite.id}`, kind: 'safety', title: 'Safety settings changed', runId: null, scheduleId: null, scheduled: false, since: safety.pinnedAt ?? now - hour });
         }
         for (const review of reviews.filter((r) => r.state === 'pending')) {
           items.push({ ...base, id: `review:${review.id}`, kind: 'review', title: review.summary, runId: null, scheduleId: null, scheduled: false, since: review.at });
         }
       }),
     );
-    const names = new Map(pipelines.map((p) => [p.id, p.name]));
+    const names = new Map(suites.map((p) => [p.id, p.name]));
     for (const schedule of schedules) {
-      const base = { pipelineId: schedule.pipelineId, pipelineName: names.get(schedule.pipelineId) ?? schedule.pipelineId, scheduleId: schedule.id, scheduled: true, runId: null };
+      const base = { suiteId: schedule.suiteId, suiteName: names.get(schedule.suiteId) ?? schedule.suiteId, scheduleId: schedule.id, scheduled: true, runId: null };
       if (schedule.proposal === 'pending') {
         items.push({ ...base, id: `proposal:${schedule.id}`, kind: 'proposal', title: `Turn on “${schedule.title}”?`, since: schedule.createdAt });
       }
@@ -164,7 +164,7 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
 
   // Attention follows every change that can add or answer something waiting.
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const follows = new Set<AppEvent['name']>(['runs.event', 'pipelines.changed', 'schedules.changed', 'history.changed']);
+  const follows = new Set<AppEvent['name']>(['runs.event', 'suites.changed', 'schedules.changed', 'history.changed']);
   context.tap((event) => {
     if (!follows.has(event.name)) return;
     if (event.name === 'runs.event' && event.payload.event.type !== 'run') return;
@@ -173,12 +173,12 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
   });
 
   return {
-    'schedules.list': async ({ pipelineId }: { pipelineId?: string }) => {
+    'schedules.list': async ({ suiteId }: { suiteId?: string }) => {
       await sleep(fixture === 'worst' ? 500 : 180);
-      return schedules.filter((s) => !pipelineId || s.pipelineId === pipelineId).map(withNext);
+      return schedules.filter((s) => !suiteId || s.suiteId === suiteId).map(withNext);
     },
     'schedules.create': async (params: {
-      pipelineId: string;
+      suiteId: string;
       title?: string;
       target: ScheduleTarget;
       cron: string;
@@ -189,11 +189,11 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
     }) => {
       await sleep(400);
       checkCron(params.cron);
-      const detail = await checkTarget(params.pipelineId, params.target);
+      const detail = await checkTarget(params.suiteId, params.target);
       const workflow = detail.workflows?.find((w) => w.id === params.target.workflow);
       const schedule: Schedule = {
         id: `new${String(++made).padStart(5, '0')}`,
-        pipelineId: params.pipelineId,
+        suiteId: params.suiteId,
         title: params.title?.trim() || workflow?.title || detail.name,
         target: structuredClone(params.target),
         cron: params.cron.trim(),
@@ -212,7 +212,7 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
         events: [],
       };
       schedules = [...schedules, schedule];
-      changed(schedule.pipelineId);
+      changed(schedule.suiteId);
       return withNext(schedule);
     },
     'schedules.update': async (params: {
@@ -227,7 +227,7 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
       await sleep(350);
       const current = find(params.scheduleId);
       if (params.cron !== undefined) checkCron(params.cron);
-      if (params.target) await checkTarget(current.pipelineId, params.target);
+      if (params.target) await checkTarget(current.suiteId, params.target);
       if ((params.skipApproval || params.approveAll) && current.createdBy !== 'you') {
         throw new Error('Only schedules you made can skip approval. A proposed schedule’s gates always wait for you.');
       }
@@ -252,7 +252,7 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
       await sleep(250);
       const current = find(scheduleId);
       schedules = schedules.filter((s) => s.id !== scheduleId);
-      changed(current.pipelineId);
+      changed(current.suiteId);
       return {};
     },
     'schedules.accept': async ({ scheduleId }: { scheduleId: string }) => {
@@ -394,7 +394,7 @@ const event = (at: number, kind: ScheduleEvent['kind'], extra: Partial<ScheduleE
 
 function schedule(
   id: string,
-  pipelineId: string,
+  suiteId: string,
   title: string,
   cron: string,
   target: Partial<ScheduleTarget> & { workflow: string },
@@ -402,7 +402,7 @@ function schedule(
 ): Schedule {
   return {
     id,
-    pipelineId,
+    suiteId,
     title,
     target: { inputs: {}, record: null, ...target },
     cron,
@@ -512,7 +512,7 @@ function demoSchedules(now: number): Schedule[] {
 }
 
 function worstSchedules(now: number): Schedule[] {
-  const pipelines = ['wrst0001', 'wrst0004', 'wrst0005', 'wrst0006', 'wrst0003'];
+  const suites = ['wrst0001', 'wrst0004', 'wrst0005', 'wrst0006', 'wrst0003'];
   const crons = ['*/5 * * * *', '0 * * * *', '30 9 * * *', '0 8 * * 1-5', '0 7 * * 1,3,5', '0 9 1 * *', '17 3 * * 0', '* * * * *', '0 0 31 2 *', '0 9 1 1,4,7,10 *'];
   const titles = [
     'Reconcile every finance export against the board pack and list each difference cell by cell for the auditors',
@@ -526,11 +526,11 @@ function worstSchedules(now: number): Schedule[] {
     wrst0006: ['default', 'outreach-dach-nordics', 'a', 'everything', 'flow-0'],
   };
   const reason =
-    'The pipeline doesn’t load: pipeline.yaml line 214: steps[13].gate.cost.currency must be a three-letter code such as USD, and the agent file agents/übersetzer-für-fachbegriffe.md is missing. Fix the folder, then the next fire runs.';
+    'The suite doesn’t load: suite.yaml line 214: steps[13].gate.cost.currency must be a three-letter code such as USD, and the agent file agents/übersetzer-für-fachbegriffe.md is missing. Fix the folder, then the next fire runs.';
   const list: Schedule[] = [];
   for (let i = 0; i < 200; i++) {
-    const pipelineId = pipelines[i % pipelines.length]!;
-    const flows = workflows[pipelineId] ?? ['default'];
+    const suiteId = suites[i % suites.length]!;
+    const flows = workflows[suiteId] ?? ['default'];
     const cron = crons[i % crons.length]!;
     const failed = i % 23 === 4;
     const events: ScheduleEvent[] =
@@ -542,7 +542,7 @@ function worstSchedules(now: number): Schedule[] {
             ? []
             : [event(now - (i + 1) * 13 * minute, 'fired', { runId: 'wseo0061' })];
     list.push(
-      schedule(`ws${String(i).padStart(6, '0')}`, pipelineId, i === 3 ? 'J' : `${titles[i % titles.length]} ${i + 1}`, cron, { workflow: flows[i % flows.length]!, inputs: i % 2 ? { f0: 'https://www.fitzgerald-montgomery-logistics-und-praezisionstechnik.example/de-at/ratgeber', f1: 1_284_331 } : {} }, {
+      schedule(`ws${String(i).padStart(6, '0')}`, suiteId, i === 3 ? 'J' : `${titles[i % titles.length]} ${i + 1}`, cron, { workflow: flows[i % flows.length]!, inputs: i % 2 ? { f0: 'https://www.fitzgerald-montgomery-logistics-und-praezisionstechnik.example/de-at/ratgeber', f1: 1_284_331 } : {} }, {
         on: i % 6 !== 5,
         preApproved: i % 9 === 1,
         preApprovalPaused: i % 18 === 1,

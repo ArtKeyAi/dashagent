@@ -1,4 +1,4 @@
-import type { PipelineId, Suggestion } from '@dashagent/types';
+import type { SuiteId, Suggestion } from '@dashagent/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { call, errorMessage, listen } from '@/lib/data';
 
@@ -24,8 +24,8 @@ export interface SuggestionNotice {
 /** How long the accepted draft stays on screen at most while the dashboard's own new build is on its way. */
 const HOLD_MS = 10_000;
 
-/** A pipeline's suggestions (`suggestions.list`: waiting first, oldest first), kept current by `suggestions.changed`. */
-export function useSuggestions(pipelineId: PipelineId) {
+/** A suite's suggestions (`suggestions.list`: waiting first, oldest first), kept current by `suggestions.changed`. */
+export function useSuggestions(suiteId: SuiteId) {
   const [list, setList] = useState<Suggestion[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Only the newest answer counts: a slow one mustn't overwrite a newer list.
@@ -34,7 +34,7 @@ export function useSuggestions(pipelineId: PipelineId) {
   const reload = useCallback(async (): Promise<Suggestion[] | null> => {
     const ask = ++asked.current;
     try {
-      const next = await call('suggestions.list', { pipelineId });
+      const next = await call('suggestions.list', { suiteId });
       if (ask === asked.current) {
         setList(next);
         setError(null);
@@ -44,19 +44,19 @@ export function useSuggestions(pipelineId: PipelineId) {
       if (ask === asked.current) setError(errorMessage(cause));
       return null;
     }
-  }, [pipelineId]);
+  }, [suiteId]);
 
   useEffect(() => {
     setList(null);
     const stop = listen((event) => {
-      if (event.name === 'suggestions.changed' && event.payload.pipelineId === pipelineId) void reload();
+      if (event.name === 'suggestions.changed' && event.payload.suiteId === suiteId) void reload();
     });
     void reload();
     return () => {
       asked.current += 1;
       stop();
     };
-  }, [pipelineId, reload]);
+  }, [suiteId, reload]);
 
   /** An action's answer, shown at once; the event that follows reloads the list anyway. */
   const put = useCallback(
@@ -82,8 +82,8 @@ export function draftOf(suggestion: Suggestion): ShownDraft | null {
  *   the dashboard's new build arrives, so the user never sees the old build in between.
  * - A draft that reports an error in the frame is marked failed (`suggestions.fail`), with a notice.
  */
-export function useSuggestionFlow(pipelineId: PipelineId, buildId: string | null) {
-  const { list, reload, put } = useSuggestions(pipelineId);
+export function useSuggestionFlow(suiteId: SuiteId, buildId: string | null) {
+  const { list, reload, put } = useSuggestions(suiteId);
   const [aside, setAside] = useState<ReadonlySet<string>>(() => new Set());
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [busy, setBusy] = useState<{ id: string; action: 'accept' | 'discard' } | null>(null);

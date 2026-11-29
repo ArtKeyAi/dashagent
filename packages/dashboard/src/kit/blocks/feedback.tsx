@@ -17,7 +17,7 @@ const verdicts: Record<FeedbackVerdict, { label: string; icon: typeof CheckIcon 
 
 /**
  * What you thought of a run: approve, reject or comment, and what you already said. It's kept with the run. Under
- * it, the run's Outcome (M6) when the pipeline declares `outcomes:`.
+ * it, the run's Outcome (M6) when the suite declares `outcomes:`.
  */
 export function Feedback({ runId }: { runId: RunId }) {
   const fieldId = useId();
@@ -72,7 +72,7 @@ export function Feedback({ runId }: { runId: RunId }) {
           })}
         </ul>
       ) : (
-        <p className="mt-0.5 text-caption text-fg-tertiary">Tell the pipeline how this run went. It's kept with the run.</p>
+        <p className="mt-0.5 text-caption text-fg-tertiary">Tell the suite how this run went. It's kept with the run.</p>
       )}
 
       <label htmlFor={fieldId} className="sr-only">

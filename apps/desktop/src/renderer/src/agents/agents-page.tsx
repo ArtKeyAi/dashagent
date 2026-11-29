@@ -97,8 +97,8 @@ function Agents() {
       <header className="flex min-h-8 flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <p className="max-w-[640px] text-body text-fg-secondary">
           {noneInstalled
-            ? 'No agents found on this computer yet. Install one, then sign in to run pipelines on it.'
-            : 'The agent CLIs on this computer. Pipelines run on your default agent.'}
+            ? 'No agents found on this computer yet. Install one, then sign in to run suites on it.'
+            : 'The agent CLIs on this computer. Suites run on your default agent.'}
         </p>
         <div className="ml-auto flex items-center gap-3">
           {checkedAt > 0 && (

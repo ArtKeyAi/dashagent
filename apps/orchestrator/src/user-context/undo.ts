@@ -4,35 +4,35 @@ import {
   CONTEXT_ITEMS_FILE,
   CONTEXT_NOTES_FILE,
   parseContextItems,
-  PIPELINE_CONTEXT_DIR,
+  SUITE_CONTEXT_DIR,
   readContextItems,
   STEP_CONTEXT_DIR,
   type StoredContextItem,
-} from '@dashagent/pipeline';
+} from '@dashagent/suite';
 import type { ChangedPath, ContextScope } from '@dashagent/types';
-import { UndoConflictError, type Checkpoints } from '../pipelines/checkpoints';
+import { UndoConflictError, type Checkpoints } from '../suites/checkpoints';
 import { freeFile, saveItems } from './store';
 
 /**
- * Undoing a pipeline's or a step's context change (M6c). Every change rewrites the scope's `items.json`, so reverting
+ * Undoing a suite's or a step's context change (M6c). Every change rewrites the scope's `items.json`, so reverting
  * an older change's commit would clash with every later one. Like a learned rule, it's undone item by item instead:
  * what it added comes back out, what it removed comes back (under a free name), and what it refreshed goes back to how
  * it was, unless something changed it since (a clash). Notes go back only when they're still as the change left them.
  */
 
-/** The scope folder (relative to the pipeline folder) a path is in, or null when it isn't in a pipeline's context. */
+/** The scope folder (relative to the suite folder) a path is in, or null when it isn't in a suite's context. */
 export function contextScopeDir(path: string): string | null {
-  if (!path.startsWith(`${PIPELINE_CONTEXT_DIR}/`)) return null;
-  const rest = path.slice(PIPELINE_CONTEXT_DIR.length + 1).split('/');
-  if (rest[0] !== STEP_CONTEXT_DIR) return PIPELINE_CONTEXT_DIR;
-  return rest.length > 2 ? `${PIPELINE_CONTEXT_DIR}/${STEP_CONTEXT_DIR}/${rest[1]}` : null;
+  if (!path.startsWith(`${SUITE_CONTEXT_DIR}/`)) return null;
+  const rest = path.slice(SUITE_CONTEXT_DIR.length + 1).split('/');
+  if (rest[0] !== STEP_CONTEXT_DIR) return SUITE_CONTEXT_DIR;
+  return rest.length > 2 ? `${SUITE_CONTEXT_DIR}/${STEP_CONTEXT_DIR}/${rest[1]}` : null;
 }
 
 /** The context scopes a change's files are in, for `context.changed`. */
-export function contextScopesOf(pipelineId: string, paths: string[]): ContextScope[] {
+export function contextScopesOf(suiteId: string, paths: string[]): ContextScope[] {
   const dirs = new Set(paths.map(contextScopeDir).filter((dir): dir is string => dir !== null));
   return [...dirs].map((dir) =>
-    dir === PIPELINE_CONTEXT_DIR ? { kind: 'pipeline', pipelineId } : { kind: 'step', pipelineId, agent: dir.split('/').at(-1)! },
+    dir === SUITE_CONTEXT_DIR ? { kind: 'suite', suiteId } : { kind: 'step', suiteId, agent: dir.split('/').at(-1)! },
   );
 }
 

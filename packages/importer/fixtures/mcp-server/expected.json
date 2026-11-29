@@ -1,6 +1,6 @@
 {
   "fixture": "mcp-server",
-  "about": "An MCP server as a source: a registry server.json with a remote and a package, and a plain .mcp.json snippet. Each becomes a one-step pipeline.",
+  "about": "An MCP server as a source: a registry server.json with a remote and a package, and a plain .mcp.json snippet. Each becomes a one-step suite.",
   "cases": [
     {
       "source": "registry/server.json",

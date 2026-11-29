@@ -12,8 +12,8 @@ import { SectionHeader, ShortcutHint } from './section-header';
 type TestState = { state: 'testing' } | { state: 'done'; result: McpTestResult } | { state: 'error'; message: string };
 
 /**
- * MCP servers every pipeline can use: the list, Test (start once, list tools) and Remove; add from the registry or by
- * hand. A server you sign in to shows its sign-in with Sign in or Sign out, and each server says which pipelines use it.
+ * MCP servers every suite can use: the list, Test (start once, list tools) and Remove; add from the registry or by
+ * hand. A server you sign in to shows its sign-in with Sign in or Sign out, and each server says which suites use it.
  */
 export function McpSection({ onAddKey }: { onAddKey: (name: string) => void }) {
   const [servers, setServers] = useState<McpServer[] | null>(null);
@@ -99,7 +99,7 @@ export function McpSection({ onAddKey }: { onAddKey: (name: string) => void }) {
           )
         }
       >
-        Tools your agents can call, like GitHub or a browser. Every pipeline can use them.
+        Tools your agents can call, like GitHub or a browser. Every suite can use them.
       </SectionHeader>
       <span id="mcp-title" className="sr-only">
         MCP servers
@@ -442,7 +442,7 @@ function RemoveServer({ server, onRemoved }: { server: McpServer; onRemoved: () 
         <AlertDialogDescription className="[overflow-wrap:anywhere]">
           {(server.usedBy ?? []).length > 0
             ? `${usedByNames(server.usedBy ?? [], 3)} ${(server.usedBy ?? []).length === 1 ? 'uses' : 'use'} it, and won’t run until another server is connected in its place. Keys it used stay under Keys${server.auth === 'oauth' ? ', and its sign-in is forgotten' : ''}.`
-            : `Pipelines stop getting its tools. Keys it used stay under Keys${server.auth === 'oauth' ? ', and its sign-in is forgotten' : ''}. You can add it again at any time.`}
+            : `Suites stop getting its tools. Keys it used stay under Keys${server.auth === 'oauth' ? ', and its sign-in is forgotten' : ''}. You can add it again at any time.`}
         </AlertDialogDescription>
         {error && (
           <Notice tone="failed" className="mt-3">

@@ -1,4 +1,4 @@
-import type { EditOp, PipelineProblem, WorkflowInfo } from '@dashagent/types';
+import type { EditOp, SuiteProblem, WorkflowInfo } from '@dashagent/types';
 import { Check, FileCode2, Plus, Trash2, Workflow as WorkflowIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -67,8 +67,8 @@ const shapeOf = (workflow: WorkflowInfo) => {
  * stays a draft until its first save, because a steps workflow needs a step and a free one needs instructions.
  */
 export function WorkflowsSection() {
-  const { pipeline, focus, confirmLeave } = useEditor();
-  const workflows = pipeline.workflows ?? [];
+  const { suite, focus, confirmLeave } = useEditor();
+  const workflows = suite.workflows ?? [];
   const [created, setCreated] = useState<Draft | null>(null);
   const [selected, setSelected] = useState<string | null>(focus.target ?? workflows[0]?.id ?? null);
   const [naming, setNaming] = useState<{ instant: boolean } | null>(null);
@@ -156,18 +156,18 @@ export function WorkflowsSection() {
 }
 
 function WorkflowEditor({ original, initial, onDiscardNew }: { original: WorkflowInfo | null; initial: Draft | null; onDiscardNew?: () => void }) {
-  const { pipeline, save, saving, go } = useEditor();
-  const models = useEditorModels(pipeline);
+  const { suite, save, saving, go } = useEditor();
+  const models = useEditorModels(suite);
   const fresh = useMemo(() => (original ? draftOf(original) : initial!), [original, initial]);
   const [draft, setDraft] = useState<Draft>(fresh);
   const [base, setBase] = useState(fresh);
-  // A save reads the pipeline again: the draft starts over from what was saved.
+  // A save reads the suite again: the draft starts over from what was saved.
   if (base !== fresh) {
     setBase(fresh);
     setDraft(fresh);
   }
   const [adding, setAdding] = useState(false);
-  const [problems, setProblems] = useState<PipelineProblem[] | null>(null);
+  const [problems, setProblems] = useState<SuiteProblem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const ops = useMemo(() => opsOf(original, draft), [original, draft]);
@@ -179,7 +179,7 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
   const fields = draft.fields;
   const setFields = (change: Partial<WorkflowFields>) => setDraft((current) => ({ ...current, fields: { ...current.fields, ...change } }));
 
-  const titleProblem = !fields.title.trim() ? (isDefault ? 'The pipeline needs a name.' : 'Give the workflow a title.') : null;
+  const titleProblem = !fields.title.trim() ? (isDefault ? 'The suite needs a name.' : 'Give the workflow a title.') : null;
   const instructionsProblem = free && !isDefault && !fields.instructions.trim() ? 'Say what the orchestrator should do.' : null;
   const stepsProblem = !free && !isDefault && draft.steps.length === 0 ? 'Add at least one step, or delete the workflow.' : null;
   const inputsBroken = fields.inputs.some((field) => inputProblem(field, fields.inputs) !== null);
@@ -213,7 +213,7 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-fg-tertiary">
               <Badge>{free ? 'Free' : 'Steps'}</Badge>
               <span className="font-mono">{draft.id}</span>
-              {isDefault && <span>The pipeline’s own workflow: its title is the pipeline’s name.</span>}
+              {isDefault && <span>The suite’s own workflow: its title is the suite’s name.</span>}
               {isNew && <span>Not saved yet</span>}
             </p>
           </div>
@@ -251,7 +251,7 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
             )}
             {adding ? (
               <AddStep
-                pipeline={pipeline}
+                suite={suite}
                 onCancel={() => setAdding(false)}
                 onAdd={(step) => {
                   setDraft((current) => ({ ...current, steps: [...current.steps, step] }));
@@ -269,14 +269,14 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
 
         {free && isDefault && (
           <Notice icon={FileCode2} className="mt-6" action={<Button size="sm" onClick={() => go({ section: 'instructions' })}>Open Instructions</Button>}>
-            This pipeline runs with an orchestrator over its agents, so it has no steps to edit here. What it does is in AGENTS.md; its agents are under Agents.
+            This suite runs with an orchestrator over its agents, so it has no steps to edit here. What it does is in AGENTS.md; its agents are under Agents.
           </Notice>
         )}
         {free && !isDefault && <FreeFields draft={draft} setFields={setFields} tried={tried} instructionsProblem={instructionsProblem} />}
 
         <Group title="Details">
           <div className="flex flex-col gap-4">
-            <Field id="workflow-title" label={isDefault ? 'Pipeline name' : 'Title'} error={tried ? titleProblem : null}>
+            <Field id="workflow-title" label={isDefault ? 'Suite name' : 'Title'} error={tried ? titleProblem : null}>
               <Input id="workflow-title" value={fields.title} invalid={tried && titleProblem !== null} onChange={(event) => setFields({ title: event.target.value })} />
             </Field>
             <Field id="workflow-description" label="Description" aside="Optional">
@@ -305,7 +305,7 @@ function FreeFields({
   tried: boolean;
   instructionsProblem: string | null;
 }) {
-  const { pipeline } = useEditor();
+  const { suite } = useEditor();
   const fields = draft.fields;
   const every = fields.agents === null || fields.agents.length === 0;
   const chosen = new Set(fields.agents ?? []);
@@ -330,7 +330,7 @@ function FreeFields({
           aria-label="Subagents"
           className="self-start"
           value={every ? 'every' : 'some'}
-          onValueChange={(value) => setFields({ agents: value === 'every' ? null : pipeline.agents.map((a) => a.name) })}
+          onValueChange={(value) => setFields({ agents: value === 'every' ? null : suite.agents.map((a) => a.name) })}
           options={[
             { value: 'every', label: 'Every subagent' },
             { value: 'some', label: 'Only these' },
@@ -338,7 +338,7 @@ function FreeFields({
         />
         {!every && (
           <ul aria-label="Subagents it may use" className="mt-3 flex flex-col rounded-md border border-border">
-            {pipeline.agents.map((agent) => {
+            {suite.agents.map((agent) => {
               const on = chosen.has(agent.name);
               return (
                 <li key={agent.name} className="border-b border-border last:border-b-0">
@@ -385,21 +385,21 @@ function FreeFields({
 }
 
 /**
- * The orchestrator does general work, so it runs on this pipeline's pick for general (or all) work, else yours in
+ * The orchestrator does general work, so it runs on this suite's pick for general (or all) work, else yours in
  * Settings → Models, else Automatic. There's no pick per free workflow (M6b's targets are steps and subagents).
  */
 function OrchestratorModel() {
-  const { pipeline } = useEditor();
+  const { suite } = useEditor();
   const { models } = useModels();
   const agents = useAgentList();
-  const { text, pinned } = roleModelText('general', models, agents, pipeline.settings);
+  const { text, pinned } = roleModelText('general', models, agents, suite.settings);
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <span className="text-label text-fg">Orchestrator’s model</span>
       <p className="flex h-8 min-w-0 items-center truncate text-body text-fg" title={text}>
         {pinned || text.startsWith('Automatic') ? text : `Automatic (${text})`}
       </p>
-      <p className="text-caption text-fg-tertiary">{roleInfo.general.label}. Pick it in this pipeline’s Settings → Models.</p>
+      <p className="text-caption text-fg-tertiary">{roleInfo.general.label}. Pick it in this suite’s Settings → Models.</p>
     </div>
   );
 }
@@ -421,7 +421,7 @@ function DeleteWorkflow({ workflow }: { workflow: WorkflowInfo }) {
           </span>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end" className="max-w-64">
-          The default workflow is the pipeline’s own steps. Remove its steps instead.
+          The default workflow is the suite’s own steps. Remove its steps instead.
         </TooltipContent>
       </Tooltip>
     );
@@ -450,7 +450,7 @@ function DeleteWorkflow({ workflow }: { workflow: WorkflowInfo }) {
       <AlertDialogContent>
         <AlertDialogTitle>Delete “{workflow.title}”?</AlertDialogTitle>
         <AlertDialogDescription>
-          It goes from pipeline.yaml. Schedules that run it stop until you point them at another workflow. You can undo this from Changes.
+          It goes from suite.yaml. Schedules that run it stop until you point them at another workflow. You can undo this from Changes.
         </AlertDialogDescription>
         {error && (
           <Notice tone="failed" className="mt-3">

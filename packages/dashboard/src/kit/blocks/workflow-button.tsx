@@ -14,7 +14,7 @@ import {
 } from '@dashagent/ui';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { startRun } from '../../react/actions';
-import { usePipeline } from '../../react/hooks';
+import { useSuite } from '../../react/hooks';
 import { PlayIcon } from '../icons';
 import { inputsFromRecord } from '../records';
 import { draftOf, FieldsForm, toValues, validate, type Draft } from './fields';
@@ -28,7 +28,7 @@ const present = (inputs: Readonly<Record<string, InputValue | null | undefined>>
   Object.fromEntries(Object.entries(inputs).filter((entry): entry is [string, InputValue] => entry[1] !== null && entry[1] !== undefined));
 
 /**
- * Runs one of the pipeline's workflows (`usePipeline().data.workflows`). With a data row (`collection` and `record`),
+ * Runs one of the suite's workflows (`useSuite().data.workflows`). With a data row (`collection` and `record`),
  * the row's fields fill the inputs whose ids match, and the run is linked to the row, so its history shows the run.
  * When every required input has a value it starts at once; otherwise it asks for the rest in a small form. Runs may
  * overlap, so it never waits for another run. Its run's status shows beside it.
@@ -59,7 +59,7 @@ export function WorkflowButton({
   disabled?: boolean;
   onStarted?: (run: RunInfo) => void;
 } & RowProps) {
-  const pipeline = usePipeline().data;
+  const suite = useSuite().data;
   const instant = useInstant();
   const form = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -69,13 +69,13 @@ export function WorkflowButton({
   const [runId, setRunId] = useState<RunId | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const info = pipeline?.workflows.find((item) => item.id === workflow);
+  const info = suite?.workflows.find((item) => item.id === workflow);
   const fields = info?.inputs ?? [];
   const given: InputValues = { ...(record ? inputsFromRecord(fields, record.fields) : {}), ...present(inputs) };
   const current = draft ?? draftOf(fields, given);
   const errors = validate(fields, current);
   const missing = Object.keys(errors).length > 0;
-  const blocked = !pipeline || !info || pipeline.needsSetup || disabled;
+  const blocked = !suite || !info || suite.needsSetup || disabled;
 
   const start = async () => {
     if (starting || blocked) return;
@@ -109,12 +109,12 @@ export function WorkflowButton({
     }
   };
 
-  const why = !pipeline
-    ? 'Loading the pipeline'
+  const why = !suite
+    ? 'Loading the suite'
     : !info
-      ? `This pipeline has no workflow “${workflow}”.`
-      : pipeline.needsSetup
-        ? 'Finish the pipeline’s setup to run it.'
+      ? `This suite has no workflow “${workflow}”.`
+      : suite.needsSetup
+        ? 'Finish the suite’s setup to run it.'
         : null;
   const label = children ?? info?.title ?? workflow;
 

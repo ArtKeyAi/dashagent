@@ -98,7 +98,7 @@ export function catchErrors() {
 }
 
 /**
- * The URL that previews a file of the pipeline folder in the frame (`<img>`, `<video>`, `<audio>`), for example
+ * The URL that previews a file of the suite folder in the frame (`<img>`, `<video>`, `<audio>`), for example
  * `fileUrl('out/cover.png')`. Main serves it after checking the path is inside the folder.
  */
 export function fileUrl(path: string): string {

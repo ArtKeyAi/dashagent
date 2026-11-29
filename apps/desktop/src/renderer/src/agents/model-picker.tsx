@@ -3,7 +3,7 @@ import { Check, ChevronDown, Pin, Search } from 'lucide-react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { cn, formatCount, plural, Spinner, useInstant } from '@dashagent/ui';
-import { agentNames } from '@/pipelines/describe';
+import { agentNames } from '@/suites/describe';
 import { canPickOn, encodePick, modelFacts, pickName } from './models';
 
 const AUTO = 'auto';

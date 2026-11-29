@@ -12,7 +12,7 @@ const mod = platform === 'darwin' ? '⌘' : 'Ctrl';
 
 type FieldName = keyof CompanyBasics;
 
-/** Company basics every pipeline can read: name, website, what it does, country, currency and main language. */
+/** Company basics every suite can read: name, website, what it does, country, currency and main language. */
 export function CompanySection() {
   const [saved, setSaved] = useState<CompanyBasics | null>(null);
   const [draft, setDraft] = useState<CompanyBasics | null>(null);
@@ -75,7 +75,7 @@ export function CompanySection() {
   return (
     <section aria-labelledby="company-title">
       <SectionHeader title="Company">
-        Basics your pipelines can use, so agents write and decide in your company's context.
+        Basics your suites can use, so agents write and decide in your company's context.
       </SectionHeader>
       <span id="company-title" className="sr-only">
         Company

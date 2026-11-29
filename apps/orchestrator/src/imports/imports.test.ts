@@ -5,14 +5,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { AgentAdapter, AgentSession, McpLaunch } from '@dashagent/agents';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { AgentEvent, ImportInfo, McpServer, PipelineDetail, PipelineSetup, RequestAnswer } from '@dashagent/types';
+import type { AgentEvent, ImportInfo, McpServer, SuiteDetail, SuiteSetup, RequestAnswer } from '@dashagent/types';
 import { exec } from 'dugite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallOrigin } from '../context';
 import { resolveServer } from '../env/mcp-test';
 import type { Keychain } from '../keychain';
-import { ensureGitEnvironment, gitEnvironment } from '../pipelines/checkpoints';
-import { openPipelineStore } from '../pipelines/store';
+import { ensureGitEnvironment, gitEnvironment } from '../suites/checkpoints';
+import { openSuiteStore } from '../suites/store';
 import { createService } from '../service';
 import { defaultSettings, type Settings, type SettingsStore } from '../settings';
 import { createConnect } from './connect';
@@ -137,7 +137,7 @@ function open(script: Script, keys: string[] = [], fetchImpl?: typeof fetch, ext
     onShutdown: () => {},
     emit: (event) => events.push(JSON.stringify(event)),
     dataDir: join(base, 'data'),
-    pipelinesDir: join(base, 'pipelines'),
+    suitesDir: join(base, 'suites'),
     settings,
     keychain: extra.keychain ?? noKeys,
     launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
@@ -191,7 +191,7 @@ describe('imports', () => {
     expect(ready.kind).toBe('claudePlugin');
     expect(ready.agentId).toBe('claude');
     expect(ready.usage?.costUsd).toBe(0.02);
-    expect(ready.progress).toEqual(expect.arrayContaining(['Listed the source files.', 'Denied: Use Bash.', 'The draft was accepted, and the pipeline is built.']));
+    expect(ready.progress).toEqual(expect.arrayContaining(['Listed the source files.', 'Denied: Use Bash.', 'The draft was accepted, and the suite is built.']));
     expect(ready.progress.some((line) => /^The draft had \d+ problems? to fix\.$/.test(line))).toBe(true);
     expect(script.answers).toEqual([
       { toolName: 'Bash', answer: expect.objectContaining({ type: 'permission', decision: 'deny' }) },
@@ -204,26 +204,26 @@ describe('imports', () => {
     expect(ready.review?.scripts.some((item) => item.kind === 'hook')).toBe(true);
     expect(ready.review?.keys.find((key) => key.name === 'TRACKER_TOKEN')?.stored).toBe(true);
 
-    const file = await call<{ text: string }>('imports.file', { importId: ready.id, path: 'pipeline.yaml' });
+    const file = await call<{ text: string }>('imports.file', { importId: ready.id, path: 'suite.yaml' });
     expect(file.text).toContain('name: Changelog kit');
 
-    const pipeline = await call<PipelineDetail>('imports.accept', { importId: ready.id, mode: 'manual', name: 'My changelog' });
-    expect(pipeline.name).toBe('My changelog');
-    expect(pipeline.source).toMatchObject({ kind: 'claudePlugin', ref: null, plugin: null, updatedAt: null, canUndoUpdate: false });
-    expect(pipeline.declares.keys.map((key) => key.name)).toEqual(['TRACKER_TOKEN']);
-    expect(pipeline.declares.hooks).toHaveLength(1);
-    expect(pipeline.folder.startsWith(join(base, 'pipelines'))).toBe(true);
+    const suite = await call<SuiteDetail>('imports.accept', { importId: ready.id, mode: 'manual', name: 'My changelog' });
+    expect(suite.name).toBe('My changelog');
+    expect(suite.source).toMatchObject({ kind: 'claudePlugin', ref: null, plugin: null, updatedAt: null, canUndoUpdate: false });
+    expect(suite.declares.keys.map((key) => key.name)).toEqual(['TRACKER_TOKEN']);
+    expect(suite.declares.hooks).toHaveLength(1);
+    expect(suite.folder.startsWith(join(base, 'suites'))).toBe(true);
     expect(existsSync(join(base, 'data', 'imports', ready.id, 'src'))).toBe(false);
     expect((await call<ImportInfo>('imports.get', { importId: ready.id })).status).toBe('accepted');
 
     // The same-named stored key was bound at accept; the setup field keeps its default.
-    const setup = await call<PipelineSetup>('pipelines.setup', { pipelineId: pipeline.id });
+    const setup = await call<SuiteSetup>('suites.setup', { suiteId: suite.id });
     expect(setup.keys).toEqual([expect.objectContaining({ name: 'TRACKER_TOKEN', boundTo: 'TRACKER_TOKEN', stored: true })]);
     expect(setup.complete).toBe(true);
-    const saved = await call<PipelineSetup>('pipelines.setSetup', { pipelineId: pipeline.id, values: { style: 'plain' }, keys: { TRACKER_TOKEN: null } });
+    const saved = await call<SuiteSetup>('suites.setSetup', { suiteId: suite.id, values: { style: 'plain' }, keys: { TRACKER_TOKEN: null } });
     expect(saved).toMatchObject({ values: { style: 'plain' }, complete: false });
-    await expect(call('pipelines.setSetup', { pipelineId: pipeline.id, values: { style: 'loud' }, keys: {} })).rejects.toThrow(/Style/);
-    await expect(call('pipelines.setSetup', { pipelineId: pipeline.id, values: {}, keys: { TRACKER_TOKEN: 'NOPE' } })).rejects.toThrow(/NOPE/);
+    await expect(call('suites.setSetup', { suiteId: suite.id, values: { style: 'loud' }, keys: {} })).rejects.toThrow(/Style/);
+    await expect(call('suites.setSetup', { suiteId: suite.id, values: {}, keys: { TRACKER_TOKEN: 'NOPE' } })).rejects.toThrow(/NOPE/);
     await service.closeAll();
   });
 
@@ -236,10 +236,10 @@ describe('imports', () => {
     const ready = await settled(started.id);
     expect(ready.status).toBe('ready');
     expect(ready.review?.skipped.map((item) => item.path)).toEqual(expect.arrayContaining(['.env', 'credentials.json', 'id_rsa']));
-    await call<PipelineDetail>('imports.accept', { importId: ready.id, mode: 'manual' });
+    await call<SuiteDetail>('imports.accept', { importId: ready.id, mode: 'manual' });
     await service.closeAll();
 
-    const written = [...allFiles(join(base, 'data')), ...allFiles(join(base, 'pipelines'))];
+    const written = [...allFiles(join(base, 'data')), ...allFiles(join(base, 'suites'))];
     for (const path of written) {
       const text = readFileSync(path).toString('latin1');
       for (const secret of [CANARY, 'dashagent-fake-cred-3M8', 'dashagent-fake-key-5T1', 'example-value-9K4', 'sk-test-FAKEFAKEFAKE0000000000000000']) {
@@ -258,7 +258,7 @@ describe('imports', () => {
       onShutdown: () => {},
       emit: (event) => events.push(JSON.stringify(event)),
       dataDir: join(base, 'data'),
-      pipelinesDir: join(base, 'pipelines'),
+      suitesDir: join(base, 'suites'),
       settings: memorySettings(),
       keychain: noKeys,
       launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
@@ -283,36 +283,36 @@ describe('imports', () => {
   });
 
   it('answers "up to date" for an unchanged source, merges a changed one with a local edit and a clash, and undoes it', { timeout: 60_000 }, async () => {
-    const source = sourceCopy('dashagent-pipeline', 'tea-notes');
+    const source = sourceCopy('dashagent-suite', 'tea-notes');
     const script = newScript();
     const { call, settled, service } = open(script);
     const first = await settled((await call<ImportInfo>('imports.start', { source: { type: 'folder', path: source } })).id);
     expect(first.status).toBe('ready');
     expect(first.agentId).toBeNull();
-    const pipeline = await call<PipelineDetail>('imports.accept', { importId: first.id, mode: 'manual', name: 'My tea notes' });
-    expect(pipeline.name).toBe('My tea notes');
+    const suite = await call<SuiteDetail>('imports.accept', { importId: first.id, mode: 'manual', name: 'My tea notes' });
+    expect(suite.name).toBe('My tea notes');
 
-    const same = await settled((await call<ImportInfo>('imports.update', { pipelineId: pipeline.id })).id);
+    const same = await settled((await call<ImportInfo>('imports.update', { suiteId: suite.id })).id);
     expect(same.status).toBe('upToDate');
 
     // The source changes one file, adds one and changes AGENTS.md; locally, draft.md and the same AGENTS.md line change.
-    const original = readFileSync(join(pipeline.folder, 'agents', 'research.md'), 'utf8');
+    const original = readFileSync(join(suite.folder, 'agents', 'research.md'), 'utf8');
     writeFileSync(join(source, 'agents', 'research.md'), original.replace('five facts', 'seven facts'));
     mkdirSync(join(source, 'skills', 'sources'), { recursive: true });
     writeFileSync(join(source, 'skills', 'sources', 'SKILL.md'), '---\nname: sources\ndescription: Cite well.\n---\nCite every source.\n');
     writeFileSync(join(source, 'AGENTS.md'), readFileSync(join(source, 'AGENTS.md'), 'utf8').replace('Follow the house-style skill.', 'Follow the style guide.'));
-    writeFileSync(join(pipeline.folder, 'AGENTS.md'), readFileSync(join(pipeline.folder, 'AGENTS.md'), 'utf8').replace('Follow the house-style skill.', 'Follow our own style.'));
-    const draft = readFileSync(join(pipeline.folder, 'agents', 'draft.md'), 'utf8');
-    writeFileSync(join(pipeline.folder, 'agents', 'draft.md'), `${draft}\nKeep it warm.\n`);
+    writeFileSync(join(suite.folder, 'AGENTS.md'), readFileSync(join(suite.folder, 'AGENTS.md'), 'utf8').replace('Follow the house-style skill.', 'Follow our own style.'));
+    const draft = readFileSync(join(suite.folder, 'agents', 'draft.md'), 'utf8');
+    writeFileSync(join(suite.folder, 'agents', 'draft.md'), `${draft}\nKeep it warm.\n`);
 
-    const update = await settled((await call<ImportInfo>('imports.update', { pipelineId: pipeline.id })).id);
+    const update = await settled((await call<ImportInfo>('imports.update', { suiteId: suite.id })).id);
     expect(update.status).toBe('ready');
     expect(update.review?.merge).toEqual({ updated: ['agents/research.md'], added: ['skills/sources/SKILL.md'], removed: [], clashes: ['AGENTS.md'] });
-    const updated = await call<PipelineDetail>('imports.accept', { importId: update.id, mode: 'manual' });
-    expect(readFileSync(join(pipeline.folder, 'agents', 'research.md'), 'utf8')).toContain('seven facts');
-    expect(readFileSync(join(pipeline.folder, 'agents', 'draft.md'), 'utf8')).toContain('Keep it warm.');
-    expect(readFileSync(join(pipeline.folder, 'AGENTS.md'), 'utf8')).toContain('Follow our own style.');
-    expect(existsSync(join(pipeline.folder, '.claude', 'skills', 'sources', 'SKILL.md'))).toBe(true);
+    const updated = await call<SuiteDetail>('imports.accept', { importId: update.id, mode: 'manual' });
+    expect(readFileSync(join(suite.folder, 'agents', 'research.md'), 'utf8')).toContain('seven facts');
+    expect(readFileSync(join(suite.folder, 'agents', 'draft.md'), 'utf8')).toContain('Keep it warm.');
+    expect(readFileSync(join(suite.folder, 'AGENTS.md'), 'utf8')).toContain('Follow our own style.');
+    expect(existsSync(join(suite.folder, '.claude', 'skills', 'sources', 'SKILL.md'))).toBe(true);
     expect(updated.source).toMatchObject({ canUndoUpdate: true });
     // The rename at accept is the user's edit: the update keeps it.
     expect(updated.name).toBe('My tea notes');
@@ -320,14 +320,14 @@ describe('imports', () => {
     expect(updated.declares.skills.map((skill) => skill.name)).toEqual(['house-style', 'sources']);
 
     // Unchanged since the update: up to date again.
-    expect((await settled((await call<ImportInfo>('imports.update', { pipelineId: pipeline.id })).id)).status).toBe('upToDate');
+    expect((await settled((await call<ImportInfo>('imports.update', { suiteId: suite.id })).id)).status).toBe('upToDate');
 
-    const undone = await call<PipelineDetail>('pipelines.undoUpdate', { pipelineId: pipeline.id });
+    const undone = await call<SuiteDetail>('suites.undoUpdate', { suiteId: suite.id });
     expect(undone.source).toMatchObject({ canUndoUpdate: false, updatedAt: null });
-    expect(readFileSync(join(pipeline.folder, 'agents', 'research.md'), 'utf8')).toBe(original);
-    expect(existsSync(join(pipeline.folder, 'skills', 'sources', 'SKILL.md'))).toBe(false);
-    expect(readFileSync(join(pipeline.folder, 'agents', 'draft.md'), 'utf8')).toContain('Keep it warm.');
-    await expect(call('pipelines.undoUpdate', { pipelineId: pipeline.id })).rejects.toThrow(/no update/);
+    expect(readFileSync(join(suite.folder, 'agents', 'research.md'), 'utf8')).toBe(original);
+    expect(existsSync(join(suite.folder, 'skills', 'sources', 'SKILL.md'))).toBe(false);
+    expect(readFileSync(join(suite.folder, 'agents', 'draft.md'), 'utf8')).toContain('Keep it warm.');
+    await expect(call('suites.undoUpdate', { suiteId: suite.id })).rejects.toThrow(/no update/);
     await service.closeAll();
   });
 
@@ -355,8 +355,8 @@ describe('imports', () => {
     expect(ready.kind).toBe('skill');
     expect(ready.progress).toEqual(expect.arrayContaining([`Read commit ${sha.slice(0, 12)}.`]));
     expect(existsSync(join(dataDir, 'imports', ready.id, 'c'))).toBe(false);
-    const pipeline = await call<PipelineDetail>('imports.accept', { importId: ready.id, mode: 'manual' });
-    expect(pipeline.source).toMatchObject({ kind: 'skill', ref: sha, label: 'https://github.com/acme/kit/tree/main/skills/word-count' });
+    const suite = await call<SuiteDetail>('imports.accept', { importId: ready.id, mode: 'manual' });
+    expect(suite.source).toMatchObject({ kind: 'skill', ref: sha, label: 'https://github.com/acme/kit/tree/main/skills/word-count' });
 
     const missing = await settled((await call<ImportInfo>('imports.start', { source: { type: 'github', url: 'https://github.com/acme/nope' } })).id);
     expect(missing.status).toBe('failed');
@@ -384,11 +384,11 @@ describe('imports', () => {
     const ready = await settled(started.id);
     expect(ready).toMatchObject({ status: 'ready', kind: 'claudeMarketplace' });
     expect(ready.label.endsWith(' · daily-notes')).toBe(true);
-    const pipeline = await call<PipelineDetail>('imports.accept', { importId: started.id, mode: 'manual' });
-    expect(pipeline.source).toMatchObject({ kind: 'claudeMarketplace', plugin: 'daily-notes' });
-    expect(pipeline.declares.skills.map((skill) => skill.name)).toEqual(['daily-note']);
+    const suite = await call<SuiteDetail>('imports.accept', { importId: started.id, mode: 'manual' });
+    expect(suite.source).toMatchObject({ kind: 'claudeMarketplace', plugin: 'daily-notes' });
+    expect(suite.declares.skills.map((skill) => skill.name)).toEqual(['daily-note']);
     // An update reuses the recorded plugin: no second choice.
-    expect((await settled((await call<ImportInfo>('imports.update', { pipelineId: pipeline.id })).id)).status).toBe('upToDate');
+    expect((await settled((await call<ImportInfo>('imports.update', { suiteId: suite.id })).id)).status).toBe('upToDate');
     await service.closeAll();
   });
 
@@ -475,9 +475,9 @@ function connectFor(service: ReturnType<typeof createService>, settings: Setting
   const dataDir = join(base, 'data');
   return createConnect({
     context: { dataDir, settings, keychain, call: service.call },
-    pipelines: {
-      entry: (id) => openPipelineStore(dataDir).get(id),
-      setSource: (id, source) => void openPipelineStore(dataDir).setSource(id, source),
+    suites: {
+      entry: (id) => openSuiteStore(dataDir).get(id),
+      setSource: (id, source) => void openSuiteStore(dataDir).setSource(id, source),
     },
   });
 }
@@ -515,7 +515,7 @@ describe('import gaps', () => {
     // The key in its URL is a placeholder slot now, so the entry can be added (its value is read on Import).
     expect(review.mcpNeeds?.find((need) => need.name === 'search')?.sourceEntry).toMatchObject({ target: 'https://search.example.com/mcp', slots: ['SEARCH_KEY'], reason: null });
     expect(review.skipped).toContainEqual({ path: 'drafts/', reason: 'ignored by .gitignore' });
-    // The agent sees the outside files in its prompt and through source_list, under their pipeline paths.
+    // The agent sees the outside files in its prompt and through source_list, under their suite paths.
     expect(script.prompts[0]).toContain('## From outside the folder');
     expect(script.replies[0]).toContain('helpers/draft-check.mjs');
     await service.closeAll();
@@ -529,13 +529,13 @@ describe('import gaps', () => {
   it('accepts with an outside file switched off and a bundled server left out, adds the project server linked, and includes the file back', async () => {
     const { ready, call, service, settings } = await importWorkspace();
     const include = OUTSIDE.filter((to) => to !== 'skills/chart-maker');
-    const pipeline = await call<PipelineDetail>('imports.accept', { importId: ready.id, mode: 'manual', include, leaveOut: ['archive'] });
-    expect(existsSync(join(pipeline.folder, 'helpers', 'draft-check.mjs'))).toBe(true);
-    expect(existsSync(join(pipeline.folder, 'skills', 'chart-maker'))).toBe(false);
+    const suite = await call<SuiteDetail>('imports.accept', { importId: ready.id, mode: 'manual', include, leaveOut: ['archive'] });
+    expect(existsSync(join(suite.folder, 'helpers', 'draft-check.mjs'))).toBe(true);
+    expect(existsSync(join(suite.folder, 'skills', 'chart-maker'))).toBe(false);
     // A step still needs it, so a run waits for it ("Include from source").
-    expect(pipeline.declares.requirements.files).toContain('skills/chart-maker/SKILL.md');
-    expect(pipeline.declares.mcpServers.map((server) => server.name)).not.toContain('archive');
-    expect(pipeline.problems).toEqual([]);
+    expect(suite.declares.requirements.files).toContain('skills/chart-maker/SKILL.md');
+    expect(suite.declares.mcpServers.map((server) => server.name)).not.toContain('archive');
+    expect(suite.problems).toEqual([]);
 
     // The project's `notes` entry joined the app with key slots (no value), linked; the shared `fetcher` waits for onboarding.
     const added = settings.get().mcpServers.find((server) => server.name === 'notes');
@@ -551,14 +551,14 @@ describe('import gaps', () => {
       url: 'https://search.example.com/mcp?key={{key:SEARCH_KEY}}',
       headers: {},
     });
-    const setup = await call<PipelineSetup>('pipelines.setup', { pipelineId: pipeline.id });
+    const setup = await call<SuiteSetup>('suites.setup', { suiteId: suite.id });
     expect(setup.mcp?.find((need) => need.name === 'notes')?.linkedTo).toBe(added?.id);
     expect(setup.mcp?.find((need) => need.name === 'fetcher')?.linkedTo).toBeNull();
 
     const connect = connectFor(service, settings, noKeys);
-    const result = await connect.handlers['imports.includeFromSource']({ pipelineId: pipeline.id, paths: ['skills/chart-maker/SKILL.md', 'nowhere/missing.md'] });
+    const result = await connect.handlers['imports.includeFromSource']({ suiteId: suite.id, paths: ['skills/chart-maker/SKILL.md', 'nowhere/missing.md'] });
     expect(result).toEqual({ included: ['skills/chart-maker/SKILL.md'], missing: ['nowhere/missing.md'] });
-    expect(existsSync(join(pipeline.folder, 'skills', 'chart-maker', 'assets', 'logo.svg'))).toBe(true);
+    expect(existsSync(join(suite.folder, 'skills', 'chart-maker', 'assets', 'logo.svg'))).toBe(true);
     await service.closeAll();
   });
 
@@ -569,24 +569,24 @@ describe('import gaps', () => {
     const spies = (['log', 'warn', 'error', 'info'] as const).map((level) => vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void logged.push(args.map(String).join(' '))));
     try {
       const { ready, call, service, settings, events, script } = await importWorkspace({ draft, keychain });
-      const pipeline = await call<PipelineDetail>('imports.accept', { importId: ready.id, mode: 'manual' });
+      const suite = await call<SuiteDetail>('imports.accept', { importId: ready.id, mode: 'manual' });
       const connect = connectFor(service, settings, keychain);
 
       // From Dashagent: the same-named shared server.
-      const linked = await connect.handlers['env.importFromDashagent']({ pipelineId: pipeline.id });
+      const linked = await connect.handlers['env.importFromDashagent']({ suiteId: suite.id });
       expect(linked.mcp?.find((need) => need.name === 'fetcher')?.linkedTo).toBe('srv-fetcher');
 
-      expect(['key:NOTES_LOGIN', 'key:SEARCH_TOKEN', 'mcp:notes', 'mcp:search', 'key:NOPE'].map((id) => connect.sourceHas(pipeline.id, id))).toEqual([true, true, true, true, false]);
-      const fromSource = connect.handlers['env.importFromSource'] as WithOrigin<{ pipelineId: string; items: string[] }, { imported: string[]; missing: string[]; setup: PipelineSetup }>;
-      await expect(fromSource({ pipelineId: pipeline.id, items: ['key:SEARCH_TOKEN'] }, { by: 'dashboard' })).rejects.toThrow(/Only you/);
+      expect(['key:NOTES_LOGIN', 'key:SEARCH_TOKEN', 'mcp:notes', 'mcp:search', 'key:NOPE'].map((id) => connect.sourceHas(suite.id, id))).toEqual([true, true, true, true, false]);
+      const fromSource = connect.handlers['env.importFromSource'] as WithOrigin<{ suiteId: string; items: string[] }, { imported: string[]; missing: string[]; setup: SuiteSetup }>;
+      await expect(fromSource({ suiteId: suite.id, items: ['key:SEARCH_TOKEN'] }, { by: 'dashboard' })).rejects.toThrow(/Only you/);
       expect(keychain.values.size).toBe(0);
 
-      const first = await fromSource({ pipelineId: pipeline.id, items: ['key:NOTES_LOGIN', 'key:SEARCH_TOKEN', 'mcp:search'] });
+      const first = await fromSource({ suiteId: suite.id, items: ['key:NOTES_LOGIN', 'key:SEARCH_TOKEN', 'mcp:search'] });
       // search's key sits in its URL (`?key=`), added at accept as a placeholder: Import reads it from the entry.
       expect(first.imported.sort()).toEqual(['NOTES_LOGIN', 'SEARCH_KEY', 'SEARCH_TOKEN', 'search']);
       expect(first.missing).toEqual([]);
       // files' key sits after --token in its arguments.
-      const second = await fromSource({ pipelineId: pipeline.id, items: ['mcp:notes', 'mcp:files'] });
+      const second = await fromSource({ suiteId: suite.id, items: ['mcp:notes', 'mcp:files'] });
       expect(second.imported.sort()).toEqual(['FILES_TOKEN', 'NOTES_TOKEN', 'files', 'notes']);
       // NOTES_LOGIN is also the notes server's slot: one stored key, the server's value, so it's imported once.
       expect(Object.fromEntries(keychain.values)).toEqual({
@@ -608,8 +608,8 @@ describe('import gaps', () => {
       ]);
       await service.closeAll();
 
-      // Values reached the keychain and nothing else: app data, the pipeline folder, settings, events, the agent, results, logs.
-      expect([...canariesIn(join(base, 'data')), ...canariesIn(join(base, 'pipelines'))]).toEqual([]);
+      // Values reached the keychain and nothing else: app data, the suite folder, settings, events, the agent, results, logs.
+      expect([...canariesIn(join(base, 'data')), ...canariesIn(join(base, 'suites'))]).toEqual([]);
       const seen = [JSON.stringify(settings.get()), ...events, ...script.prompts, ...script.replies, JSON.stringify([linked, first, second]), ...logged].join('\n');
       for (const canary of workspaceCase.canaries) expect(seen.includes(canary), canary).toBe(false);
     } finally {
@@ -617,38 +617,38 @@ describe('import gaps', () => {
     }
   });
 
-  it('re-imports a pipeline imported before this fix though its source is unchanged, keeping step ids and a local edit', { timeout: 60_000 }, async () => {
+  it('re-imports a suite imported before this fix though its source is unchanged, keeping step ids and a local edit', { timeout: 60_000 }, async () => {
     const first = await importWorkspace();
-    const pipeline = await first.call<PipelineDetail>('imports.accept', { importId: first.ready.id, mode: 'manual' });
+    const suite = await first.call<SuiteDetail>('imports.accept', { importId: first.ready.id, mode: 'manual' });
     await first.service.closeAll();
 
     // An import from before outside files and MCP needs: no importer version, draft or outside files in its record.
-    const registry = join(base, 'data', 'pipelines.json');
-    const file = JSON.parse(readFileSync(registry, 'utf8')) as { pipelines: Array<{ id: string; source: Record<string, unknown> }> };
-    for (const field of ['importer', 'draft', 'outside']) delete file.pipelines.find((item) => item.id === pipeline.id)!.source[field];
+    const registry = join(base, 'data', 'suites.json');
+    const file = JSON.parse(readFileSync(registry, 'utf8')) as { suites: Array<{ id: string; source: Record<string, unknown> }> };
+    for (const field of ['importer', 'draft', 'outside']) delete file.suites.find((item) => item.id === suite.id)!.source[field];
     writeFileSync(registry, JSON.stringify(file));
-    const agentFile = join(pipeline.folder, 'agents', 'draft.md');
+    const agentFile = join(suite.folder, 'agents', 'draft.md');
     writeFileSync(agentFile, `${readFileSync(agentFile, 'utf8')}\nKeep every issue under 600 words.\n`);
 
     const script = newScript({ submits: () => [workspaceCase.draft] });
     const { call, settled, service } = open(script, [], undefined, { settings: memorySettings([], [FETCHER]) });
-    const update = await settled((await call<ImportInfo>('imports.update', { pipelineId: pipeline.id })).id);
+    const update = await settled((await call<ImportInfo>('imports.update', { suiteId: suite.id })).id);
     expect(update.error).toBeNull();
     expect(update.status).toBe('ready');
-    // The baseline is the pipeline folder's draft, and the agent is told to keep its ids.
+    // The baseline is the suite folder's draft, and the agent is told to keep its ids.
     expect(script.prompts[0]).toContain('## Previous draft');
-    expect(update.review?.steps.map((step) => step.id)).toEqual(pipeline.steps.map((step) => step.id));
+    expect(update.review?.steps.map((step) => step.id)).toEqual(suite.steps.map((step) => step.id));
     expect(update.review?.notes.some((note) => note.includes('renamed or removed'))).toBe(false);
 
-    const updated = await call<PipelineDetail>('imports.accept', { importId: update.id, mode: 'manual' });
-    expect(updated.steps.map((step) => step.id)).toEqual(pipeline.steps.map((step) => step.id));
+    const updated = await call<SuiteDetail>('imports.accept', { importId: update.id, mode: 'manual' });
+    expect(updated.steps.map((step) => step.id)).toEqual(suite.steps.map((step) => step.id));
     expect(readFileSync(agentFile, 'utf8')).toContain('Keep every issue under 600 words.');
-    const record = openPipelineStore(join(base, 'data')).get(pipeline.id).source!;
+    const record = openSuiteStore(join(base, 'data')).get(suite.id).source!;
     expect(record).toMatchObject({ importer: 2, outside: expect.arrayContaining([expect.objectContaining({ to: 'skills/chart-maker' })]) });
     expect(record.draft).toBeDefined();
 
     // Now everything it reads is recorded: unchanged means up to date.
-    expect((await settled((await call<ImportInfo>('imports.update', { pipelineId: pipeline.id })).id)).status).toBe('upToDate');
+    expect((await settled((await call<ImportInfo>('imports.update', { suiteId: suite.id })).id)).status).toBe('upToDate');
     await service.closeAll();
   });
 });

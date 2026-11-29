@@ -74,10 +74,10 @@ export function PermissionCard({ request, agentName, state, note, error, onAllow
   const busy = state !== 'pending';
   const paths = showAllPaths ? request.paths : request.paths.slice(0, PATHS_SHOWN);
   const hidden = request.paths.length - paths.length;
-  // A script card (M5b) comes from the app, not from an agent: the pipeline asks before running one of its own scripts.
+  // A script card (M5b) comes from the app, not from an agent: the suite asks before running one of its own scripts.
   const script = request.toolName === 'script';
   const sentence = script
-    ? 'The pipeline wants to run one of its scripts.'
+    ? 'The suite wants to run one of its scripts.'
     : `${agentName ?? 'The agent'} ${asks[request.kind]}${request.kind === 'other' ? `: ${request.toolName}` : ''}.`;
 
   return (

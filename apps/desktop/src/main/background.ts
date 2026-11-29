@@ -1,4 +1,4 @@
-import type { EventOf, OrchestratorEvents, OrchestratorStatus, PipelineId } from '@dashagent/types';
+import type { EventOf, OrchestratorEvents, OrchestratorStatus, SuiteId } from '@dashagent/types';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, powerMonitor, powerSaveBlocker } from 'electron';
@@ -33,7 +33,7 @@ const warn =
 export function createBackground(deps: {
   request: Orchestrator['request'];
   isWindowActive: () => boolean;
-  showWindow: (pipelineId?: PipelineId) => void;
+  showWindow: (suiteId?: SuiteId) => void;
   quit: () => void;
 }) {
   const { request, showWindow } = deps;
@@ -88,7 +88,7 @@ export function createBackground(deps: {
 
   void createAppTray({
     open: () => showWindow(),
-    openItem: (item) => showWindow(item.pipelineId),
+    openItem: (item) => showWindow(item.suiteId),
     setSchedulesPaused: (paused) => {
       void request('schedules.pauseAll', { paused }).then(
         (result) => setTray({ schedulesPaused: result.paused }),
@@ -120,7 +120,7 @@ export function createBackground(deps: {
         attentionVersion++;
         setTray({ waiting: event.payload });
         notifier.update(event.payload, true);
-      } else if (event.name === 'schedules.changed' && event.payload.pipelineId === null) {
+      } else if (event.name === 'schedules.changed' && event.payload.suiteId === null) {
         void readPaused();
       } else if (event.name === 'activity.changed') {
         keepAwake(event.payload.length > 0);

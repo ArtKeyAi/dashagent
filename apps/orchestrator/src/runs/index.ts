@@ -4,22 +4,22 @@ import {
   defaultRunner,
   gateFor,
   isAlwaysAsk,
-  loadPipeline,
+  loadSuite,
   ONE_STEP_ID,
   runFlags,
   scriptOf,
-  type Pipeline,
-  type PipelineStep,
+  type Suite,
+  type SuiteStep,
   type RunRecord,
   type Workflow,
-} from '@dashagent/pipeline';
+} from '@dashagent/suite';
 import { DEFAULT_WORKFLOW, RpcError, type AgentId, type FeedbackVerdict, type InputValues, type RecordLink, type RequestAnswer, type RunInfo, type StepEstimate, type Tier } from '@dashagent/types';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import { createSecrets } from '../dashboards/secrets';
-import { UndoConflictError } from '../pipelines/checkpoints';
-import { noteAppWrite } from '../pipelines/edit/app-writes';
-import { checkRequirements, missingRefusal, refuseMissing, requirementsFor, requirementsInput, type ConnectDeps } from '../pipelines/requirements';
-import { shortId, type PipelineEntry } from '../pipelines/store';
+import { UndoConflictError } from '../suites/checkpoints';
+import { noteAppWrite } from '../suites/edit/app-writes';
+import { checkRequirements, missingRefusal, refuseMissing, requirementsFor, requirementsInput, type ConnectDeps } from '../suites/requirements';
+import { shortId, type SuiteEntry } from '../suites/store';
 import type { Records } from '../records';
 import type { Work } from '../routing';
 import { coordinatorWork, orchestratorWork, stepWork, taskWork } from '../routing/work';
@@ -29,7 +29,7 @@ import { checkpointsOf, problemText, runIsActive, type Live, type RunKit } from 
 import { createLocks } from './locks';
 import { launch } from './loop';
 import { scriptCommand, scriptEnv, scriptFile } from './script';
-import { flushPendingWrites } from '../pipelines/edit/batch';
+import { flushPendingWrites } from '../suites/edit/batch';
 import { learningWaits } from './learning-wait';
 import { createRunView } from './view';
 
@@ -39,7 +39,7 @@ export { problemText } from './kit';
  * Runs (M3 "Runs", M5b "Runs"): the `runs.*` methods over the run loop. A run follows a workflow (steps, or free with
  * an orchestrator), or is a task (alone, or an orchestrator with subagents) or a script. The record on disk is the
  * truth between restarts; while a run is live, its in-memory record is, saved after each change. Runs of one
- * pipeline may overlap (D12); a run that overlapped another can't be undone.
+ * suite may overlap (D12); a run that overlapped another can't be undone.
  */
 
 /** Bridge tools answer within this, then say "still waiting, call again" (agents cut calls off at 3 to 5 minutes). */
@@ -47,10 +47,10 @@ const TOOL_WAIT_MS = 120_000;
 
 export interface RunsDeps {
   context: ServiceContext;
-  entry(pipelineId: string): PipelineEntry;
-  pipelineIds(): string[];
+  entry(suiteId: string): SuiteEntry;
+  suiteIds(): string[];
   records: Records;
-  /** A run started, waits, ended or was undone: the pipelines list shows that. */
+  /** A run started, waits, ended or was undone: the suites list shows that. */
   onStateChange(): void;
   now?: () => number;
   toolWaitMs?: number;
@@ -91,9 +91,9 @@ const usersOwn = (origin: CallOrigin) => (origin.by === 'host' || origin.by === 
 const schedulersOwn = (origin: CallOrigin, record: RunRecord) =>
   origin.by === 'schedule' && !origin.fromDashboard && !!origin.scheduleId && origin.scheduleId === record.scheduleId;
 
-export function createRuns({ context, entry, pipelineIds, records, onStateChange, now = Date.now, toolWaitMs = TOOL_WAIT_MS, connect = {} }: RunsDeps) {
+export function createRuns({ context, entry, suiteIds, records, onStateChange, now = Date.now, toolWaitMs = TOOL_WAIT_MS, connect = {} }: RunsDeps) {
   const { dataDir, registry } = context;
-  const history = createHistory({ dataDir, pipelineIds, now });
+  const history = createHistory({ dataDir, suiteIds, now });
   const live = new Map<string, Live>();
   const undoing = new Set<string>();
   /** Shutdown has begun: no run starts or continues after `closeAll` took its list of live runs. */
@@ -141,16 +141,16 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
   }
 
   /** A steps run's first agent step, as routing sees it; a run of scripts only still names an agent (it needs none signed in). */
-  function firstStepWork(item: PipelineEntry, pipeline: Pipeline, steps: PipelineStep[], workflow: string): Work {
+  function firstStepWork(item: SuiteEntry, suite: Suite, steps: SuiteStep[], workflow: string): Work {
     const first = steps.find((step) => !step.script);
-    const base = { pipeline, pipelineId: item.id, agentId: item.settings.agentId, mode: item.settings.mode };
-    return first ? stepWork({ ...base, step: first, workflow }) : { kind: 'step', tier: null, pipelineId: item.id, wanted: item.settings.agentId, wantedBy: 'pipeline' };
+    const base = { suite, suiteId: item.id, agentId: item.settings.agentId, mode: item.settings.mode };
+    return first ? stepWork({ ...base, step: first, workflow }) : { kind: 'step', tier: null, suiteId: item.id, wanted: item.settings.agentId, wantedBy: 'suite' };
   }
 
-  const freeWork = (item: PipelineEntry, pipeline: Pipeline, workflow: Workflow) =>
+  const freeWork = (item: SuiteEntry, suite: Suite, workflow: Workflow) =>
     orchestratorWork({
-      pipeline,
-      pipelineId: item.id,
+      suite,
+      suiteId: item.id,
       agentId: item.settings.agentId,
       mode: item.settings.mode,
       workflow,
@@ -166,18 +166,18 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
 
   const isActive = (record: RunRecord) => runIsActive(live, record);
 
-  /** The pipeline, once it loads and has what it needs: setup, keys, MCP servers, tools, files and dependencies. */
-  async function loadRunnable(item: PipelineEntry): Promise<Pipeline> {
-    const loaded = await loadPipeline(item.folder);
-    if (!loaded.ok) throw new Error(`This pipeline can't run: ${problemText(loaded.problems)}`);
-    refuseMissing(checkRequirements(await requirementsInput(context, item.id, loaded.pipeline, connect)));
-    return loaded.pipeline;
+  /** The suite, once it loads and has what it needs: setup, keys, MCP servers, tools, files and dependencies. */
+  async function loadRunnable(item: SuiteEntry): Promise<Suite> {
+    const loaded = await loadSuite(item.folder);
+    if (!loaded.ok) throw new Error(`This suite can't run: ${problemText(loaded.problems)}`);
+    refuseMissing(checkRequirements(await requirementsInput(context, item.id, loaded.suite, connect)));
+    return loaded.suite;
   }
 
-  /** A run started from a data row names a collection the pipeline has. */
-  function checkLink(pipeline: Pipeline, link: RecordLink | undefined): RecordLink | null {
+  /** A run started from a data row names a collection the suite has. */
+  function checkLink(suite: Suite, link: RecordLink | undefined): RecordLink | null {
     if (!link) return null;
-    if (!pipeline.collections.some((collection) => collection.name === link.collection)) throw new Error(`This pipeline has no collection "${link.collection}".`);
+    if (!suite.collections.some((collection) => collection.name === link.collection)) throw new Error(`This suite has no collection "${link.collection}".`);
     return link;
   }
 
@@ -185,20 +185,20 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     Partial<Pick<RunRecord, 'task' | 'script' | 'workflow' | 'record' | 'turns' | 'preApproved'>>;
 
   /**
-   * Creates the run's record and starts its loop. Runs of a pipeline may overlap (D12): both are marked, and neither
+   * Creates the run's record and starts its loop. Runs of a suite may overlap (D12): both are marked, and neither
    * can be undone, because each run's checkpoint commit takes in whatever else changed meanwhile.
    */
-  function begin(item: PipelineEntry, fields: BeginFields, origin: CallOrigin = HOST_ORIGIN): RunRecord {
-    const pipelineId = item.id;
+  function begin(item: SuiteEntry, fields: BeginFields, origin: CallOrigin = HOST_ORIGIN): RunRecord {
+    const suiteId = item.id;
     notClosing();
-    if (undoing.has(pipelineId)) throw new Error('The last run is being undone.');
-    const runs = history.runsOf(pipelineId);
+    if (undoing.has(suiteId)) throw new Error('The last run is being undone.');
+    const runs = history.runsOf(suiteId);
     const active = [...runs.values()].filter(isActive);
-    const previous = history.latest(pipelineId);
+    const previous = history.latest(suiteId);
     const record: RunRecord = {
       version: 1,
       id: shortId((id) => runs.has(id)),
-      pipelineId,
+      suiteId,
       number: (previous?.number ?? 0) + 1,
       status: 'running',
       mode: item.settings.mode,
@@ -230,7 +230,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
         saveRun(dataDir, previous);
       }
       // A dashboard's pending file writes become their own change first, with their own undo (M6).
-      await flushPendingWrites(record.pipelineId);
+      await flushPendingWrites(record.suiteId);
       await checkpoints.checkpoint(`Changes before run ${record.number}`);
       record.checkpoints.before = await checkpoints.head();
       changed(record);
@@ -241,42 +241,42 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
 
   /** Runs a workflow; `default` (the top-level steps or coordinator) when none is named, exactly as before M5b. */
   async function start(
-    params: { pipelineId: string; inputs: InputValues; workflow?: string; record?: RecordLink; skipApproval?: boolean; approveAll?: boolean },
+    params: { suiteId: string; inputs: InputValues; workflow?: string; record?: RecordLink; skipApproval?: boolean; approveAll?: boolean },
     origin?: CallOrigin,
   ): Promise<RunInfo> {
     const preApproved = preApprovalOf(params.skipApproval, origin, params.approveAll);
-    const item = entry(params.pipelineId);
-    const pipeline = await loadRunnable(item);
+    const item = entry(params.suiteId);
+    const suite = await loadRunnable(item);
     const workflowId = params.workflow ?? DEFAULT_WORKFLOW;
-    const workflow = pipeline.workflows.find((candidate) => candidate.id === workflowId);
-    if (!workflow) throw new Error(`This pipeline has no workflow "${workflowId}".`);
-    const link = checkLink(pipeline, params.record);
+    const workflow = suite.workflows.find((candidate) => candidate.id === workflowId);
+    if (!workflow) throw new Error(`This suite has no workflow "${workflowId}".`);
+    const link = checkLink(suite, params.record);
     if (workflowId === DEFAULT_WORKFLOW) {
-      const runner = item.settings.runner ?? defaultRunner(pipeline);
-      if (runner === 'steps' && pipeline.steps.length === 0) {
-        throw new Error(pipeline.allSteps.length > 0 ? 'Every step is turned off. Turn one on to run it.' : 'This pipeline has no steps. Run it with a coordinator.');
+      const runner = item.settings.runner ?? defaultRunner(suite);
+      if (runner === 'steps' && suite.steps.length === 0) {
+        throw new Error(suite.allSteps.length > 0 ? 'Every step is turned off. Turn one on to run it.' : 'This suite has no steps. Run it with a coordinator.');
       }
       await waitForLearning(item.id);
-      const checked = checkInputs(pipeline.inputs, params.inputs);
+      const checked = checkInputs(suite.inputs, params.inputs);
       if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
-      const base = { pipeline, pipelineId: item.id, agentId: item.settings.agentId, mode: item.settings.mode };
-      const agentId = await runAgent(runner === 'steps' ? firstStepWork(item, pipeline, pipeline.steps, DEFAULT_WORKFLOW) : coordinatorWork(base));
+      const base = { suite, suiteId: item.id, agentId: item.settings.agentId, mode: item.settings.mode };
+      const agentId = await runAgent(runner === 'steps' ? firstStepWork(item, suite, suite.steps, DEFAULT_WORKFLOW) : coordinatorWork(base));
       await freshForSchedule(agentId, origin);
-      const plan = runner === 'steps' ? pipeline.steps.map((step) => ({ id: step.id, agent: step.agent })) : [];
-      const record = begin(item, { kind: 'pipeline', runner, agentId, inputs: checked.values, plan, workflow: DEFAULT_WORKFLOW, record: link, preApproved }, origin);
-      return info(record, pipeline);
+      const plan = runner === 'steps' ? suite.steps.map((step) => ({ id: step.id, agent: step.agent })) : [];
+      const record = begin(item, { kind: 'suite', runner, agentId, inputs: checked.values, plan, workflow: DEFAULT_WORKFLOW, record: link, preApproved }, origin);
+      return info(record, suite);
     }
     const checked = checkInputs(workflow.inputs, params.inputs);
     if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
     if (workflow.kind === 'steps' && workflow.steps.length === 0) throw new Error(`Every step of ${workflow.title} is turned off. Turn one on to run it.`);
     await waitForLearning(item.id);
     const free = workflow.kind === 'free';
-    const agentId = await runAgent(free ? freeWork(item, pipeline, workflow) : firstStepWork(item, pipeline, workflow.steps, workflow.id));
+    const agentId = await runAgent(free ? freeWork(item, suite, workflow) : firstStepWork(item, suite, workflow.steps, workflow.id));
     await freshForSchedule(agentId, origin);
     const record = begin(
       item,
       {
-        kind: 'pipeline',
+        kind: 'suite',
         runner: free ? 'coordinator' : 'steps',
         agentId,
         inputs: checked.values,
@@ -288,16 +288,16 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       },
       origin,
     );
-    return info(record, pipeline);
+    return info(record, suite);
   }
 
   /**
-   * A task (D2). With `agents`, an orchestrator runs it with those subagents, on the pipeline's agent and mode. Without,
-   * it's M5's one-off task: one agent with the pipeline's whole context.
+   * A task (D2). With `agents`, an orchestrator runs it with those subagents, on the suite's agent and mode. Without,
+   * it's M5's one-off task: one agent with the suite's whole context.
    */
   async function task(
     params: {
-      pipelineId: string;
+      suiteId: string;
       title: string;
       prompt: string;
       tier?: Tier;
@@ -311,15 +311,15 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     origin?: CallOrigin,
   ): Promise<RunInfo> {
     const preApproved = preApprovalOf(params.skipApproval, origin, params.approveAll);
-    const item = entry(params.pipelineId);
-    const pipeline = await loadRunnable(item);
-    const link = checkLink(pipeline, params.record);
+    const item = entry(params.suiteId);
+    const suite = await loadRunnable(item);
+    const link = checkLink(suite, params.record);
     const agents = params.agents?.length ? [...new Set(params.agents)] : null;
     for (const agent of agents ?? []) {
-      if (!pipeline.agents.some((file) => file.name === agent)) throw new Error(`There is no agents/${agent}.md.`);
+      if (!suite.agents.some((file) => file.name === agent)) throw new Error(`There is no agents/${agent}.md.`);
     }
     await waitForLearning(item.id);
-    const base = { pipeline, pipelineId: item.id, agentId: item.settings.agentId, mode: item.settings.mode, title: params.title.trim(), instruction: params.prompt, tier: params.tier ?? null };
+    const base = { suite, suiteId: item.id, agentId: item.settings.agentId, mode: item.settings.mode, title: params.title.trim(), instruction: params.prompt, tier: params.tier ?? null };
     const agentId = await runAgent(agents ? orchestratorWork({ ...base, workflow: null }) : taskWork(base));
     const maxTurns = params.maxTurns ?? DEFAULT_MAX_TURNS;
     const record = begin(
@@ -338,19 +338,19 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       },
       origin,
     );
-    return info(record, pipeline);
+    return info(record, suite);
   }
 
   /** Runs a script (a name under `scripts:`, or a file under `scripts/` or `bin/`) with no agent: a run with one step (M5). */
-  async function script(params: { pipelineId: string; path: string; args?: string[] }, origin?: CallOrigin): Promise<RunInfo> {
-    const item = entry(params.pipelineId);
-    const pipeline = await loadRunnable(item);
-    const path = scriptOf(pipeline, params.path)?.path ?? params.path;
+  async function script(params: { suiteId: string; path: string; args?: string[] }, origin?: CallOrigin): Promise<RunInfo> {
+    const item = entry(params.suiteId);
+    const suite = await loadRunnable(item);
+    const path = scriptOf(suite, params.path)?.path ?? params.path;
     const file = scriptFile(item.folder, path);
     const args = params.args ?? [];
     // Refuses what the interpreter can't take (a batch file's unsafe arguments, a missing Python) before the run exists.
-    scriptCommand(file, args, scriptEnv({ folder: item.folder, keys: {}, hasBin: pipeline.declares.hasBin }));
-    // No agent runs, so none has to be signed in. The record still names one: the pipeline's, else the default.
+    scriptCommand(file, args, scriptEnv({ folder: item.folder, keys: {}, hasBin: suite.declares.hasBin }));
+    // No agent runs, so none has to be signed in. The record still names one: the suite's, else the default.
     const agentId = item.settings.agentId ?? registry.defaultAgent() ?? 'claude';
     const stepId = ONE_STEP_ID.script;
     const record = begin(
@@ -358,7 +358,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       { kind: 'script', runner: 'steps', agentId, inputs: {}, plan: [{ id: stepId, agent: stepId }], task: undefined, script: { path, args } },
       origin,
     );
-    return info(record, pipeline);
+    return info(record, suite);
   }
 
   async function stop({ runId }: { runId: string }): Promise<RunInfo> {
@@ -388,11 +388,11 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     if (held) {
       if (origin.by !== 'schedule') throw new Error(`Run ${record.number} is held until the plan limit resets; it continues on its own.`);
     } else {
-      const { canResume } = runFlags(record, history.latest(record.pipelineId)?.id === record.id, live.has(runId));
+      const { canResume } = runFlags(record, history.latest(record.suiteId)?.id === record.id, live.has(runId));
       if (!canResume) throw new Error(`Run ${record.number} can't be resumed.`);
     }
     // Nothing continues while something it needs is missing. A held run that can't go on ends here, rather than waiting.
-    const checked = await requirementsFor(context, entry(record.pipelineId), connect);
+    const checked = await requirementsFor(context, entry(record.suiteId), connect);
     const refusal = checked ? missingRefusal(checked.items) : null;
     if (refusal) {
       if (held) finish(record, 'failed', refusal);
@@ -472,30 +472,30 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
   }
 
   /**
-   * Undoes the pipeline's last run: its commit is reverted. A run that overlapped another keeps its file changes (they
+   * Undoes the suite's last run: its commit is reverted. A run that overlapped another keeps its file changes (they
    * can't be told apart) and loses only its record changes; the returned run's `error` says so.
    */
-  async function undo({ pipelineId }: { pipelineId: string }): Promise<RunInfo> {
-    const item = entry(pipelineId);
-    const record = history.latest(pipelineId);
-    if (!record) throw new Error('This pipeline has no runs to undo.');
+  async function undo({ suiteId }: { suiteId: string }): Promise<RunInfo> {
+    const item = entry(suiteId);
+    const record = history.latest(suiteId);
+    if (!record) throw new Error('This suite has no runs to undo.');
     if (record.status === 'undone') throw new Error(`Run ${record.number} is already undone.`);
     if (isActive(record)) throw new Error(`Run ${record.number} is still going. Stop it first.`);
-    if (undoing.has(pipelineId)) throw new Error('The last run is already being undone.');
-    undoing.add(pipelineId);
+    if (undoing.has(suiteId)) throw new Error('The last run is already being undone.');
+    undoing.add(suiteId);
     try {
       const checkpoints = checkpointsOf(dataDir, item);
       await checkpoints.ensureRepo();
       if (record.overlappedWith?.length) {
         // Its file changes can't be told apart from the other runs', so they stay; its own record logs are its alone (D7, D12).
-        const removed = await records.removeRunLogs(pipelineId, record);
-        noteAppWrite(pipelineId, removed);
+        const removed = await records.removeRunLogs(suiteId, record);
+        noteAppWrite(suiteId, removed);
         record.checkpoints.undo = removed.length > 0 ? await checkpoints.commitPaths(removed, `Undo the records of run ${record.number}`) : null;
         const others = record.overlappedWith.map((number) => `run ${number}`).join(', ');
         record.status = 'undone';
         record.error = `Run ${record.number} ran alongside ${others}, so its file changes can't be told apart and stay as they are. Its record changes were undone.`;
         changed(record, true);
-        await records.changedAll(pipelineId);
+        await records.changedAll(suiteId);
         return await info(record);
       }
       if (!record.checkpoints.run && record.status !== 'completed') {
@@ -505,7 +505,7 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
         // The app's own write (M6): the chat's after-turn sweep leaves the files the revert puts back alone.
         const reverted = await checkpoints.changedFiles(`${record.checkpoints.run}~1`, record.checkpoints.run).catch(() => []);
         noteAppWrite(
-          pipelineId,
+          suiteId,
           reverted.map((file) => file.path),
         );
         try {
@@ -519,32 +519,32 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
       record.status = 'undone';
       changed(record, true);
       // The run's record logs went with its commit, so every collection is read again.
-      await records.changedAll(pipelineId);
+      await records.changedAll(suiteId);
       return await info(record);
     } finally {
-      undoing.delete(pipelineId);
+      undoing.delete(suiteId);
     }
   }
 
-  async function list({ pipelineId }: { pipelineId: string }): Promise<RunInfo[]> {
-    const pipeline = await view.pipelineOf(pipelineId);
-    const runs = [...history.runsOf(pipelineId).values()].sort((a, b) => b.number - a.number);
-    return Promise.all(runs.map((record) => info(record, pipeline)));
+  async function list({ suiteId }: { suiteId: string }): Promise<RunInfo[]> {
+    const suite = await view.suiteOf(suiteId);
+    const runs = [...history.runsOf(suiteId).values()].sort((a, b) => b.number - a.number);
+    return Promise.all(runs.map((record) => info(record, suite)));
   }
 
   /**
    * The expected cost of each step of a workflow's next run (the top-level steps when none is named). Script steps have
    * no agent usage, only their declared price; a free workflow has no steps to estimate.
    */
-  async function estimate({ pipelineId, workflow }: { pipelineId: string; workflow?: string }): Promise<StepEstimate[]> {
-    const item = entry(pipelineId);
-    const loaded = await loadPipeline(item.folder);
-    if (!loaded.ok) throw new Error(`This pipeline can't run: ${problemText(loaded.problems)}`);
-    const pipeline = loaded.pipeline;
-    let steps = pipeline.steps;
+  async function estimate({ suiteId, workflow }: { suiteId: string; workflow?: string }): Promise<StepEstimate[]> {
+    const item = entry(suiteId);
+    const loaded = await loadSuite(item.folder);
+    if (!loaded.ok) throw new Error(`This suite can't run: ${problemText(loaded.problems)}`);
+    const suite = loaded.suite;
+    let steps = suite.steps;
     if (workflow && workflow !== DEFAULT_WORKFLOW) {
-      const found = pipeline.workflows.find((candidate) => candidate.id === workflow);
-      if (!found) throw new Error(`This pipeline has no workflow "${workflow}".`);
+      const found = suite.workflows.find((candidate) => candidate.id === workflow);
+      if (!found) throw new Error(`This suite has no workflow "${workflow}".`);
       if (found.kind === 'free') return [];
       steps = found.steps;
     }
@@ -553,8 +553,8 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     return Promise.all(
       steps.map(async (step) =>
         step.script
-          ? { stepId: step.id, estimate: await view.estimateFor(null, pipelineId, step.id, flow), price: gateFor(pipeline, { kind: 'script', ref: step.script.ref })?.cost ?? null }
-          : { stepId: step.id, estimate: await view.estimateFor(pipeline, pipelineId, step.id, flow, steps), price: step.gate?.cost ?? null },
+          ? { stepId: step.id, estimate: await view.estimateFor(null, suiteId, step.id, flow), price: gateFor(suite, { kind: 'script', ref: step.script.ref })?.cost ?? null }
+          : { stepId: step.id, estimate: await view.estimateFor(suite, suiteId, step.id, flow, steps), price: step.gate?.cost ?? null },
       ),
     );
   }
@@ -563,10 +563,10 @@ export function createRuns({ context, entry, pipelineIds, records, onStateChange
     latest: history.latest,
     /** For the dashboard service, through `service.ts`: `byDashboard` is a dashboard origin. */
     decide: ((params, { byDashboard }) => decide(params, byDashboard ? { by: 'dashboard' } : HOST_ORIGIN)) satisfies DecideGate,
-    isActive: (pipelineId: string) => [...history.runsOf(pipelineId).values()].some(isActive),
-    /** M6: true while any run of the pipeline waits for you (a gate, or a step's card), not only the latest. */
-    waiting: (pipelineId: string) =>
-      [...history.runsOf(pipelineId).values()].some((record) => record.status === 'waiting' || (live.get(record.id)?.requests.length ?? 0) > 0),
+    isActive: (suiteId: string) => [...history.runsOf(suiteId).values()].some(isActive),
+    /** M6: true while any run of the suite waits for you (a gate, or a step's card), not only the latest. */
+    waiting: (suiteId: string) =>
+      [...history.runsOf(suiteId).values()].some((record) => record.status === 'waiting' || (live.get(record.id)?.requests.length ?? 0) > 0),
     /** M6: keeps the outcome you recorded on the run (the outcomes service checks the fields first). Null clears a field. */
     async setOutcome(runId: string, values: Record<string, string | number | boolean | null>): Promise<RunInfo> {
       const record = history.findRun(runId);

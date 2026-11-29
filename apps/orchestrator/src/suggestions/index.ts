@@ -1,17 +1,17 @@
 import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fireable, MERGES_KEPT, outdateSignals, recordKeys, retryable, setStatus, shapeOf, strippable, stripSuggested, type Detected, type KeyStatus, type SuggestState } from '@dashagent/pipeline';
-import type { EventOf, OrchestratorEvents, PipelineDetail, RunStatus, Suggestion } from '@dashagent/types';
+import { fireable, MERGES_KEPT, outdateSignals, recordKeys, retryable, setStatus, shapeOf, strippable, stripSuggested, type Detected, type KeyStatus, type SuggestState } from '@dashagent/suite';
+import type { EventOf, OrchestratorEvents, SuiteDetail, RunStatus, Suggestion } from '@dashagent/types';
 import { fileDiff, readChanges } from '../changes';
 import type { CallOrigin, ServiceContext } from '../context';
 import { EditStopped } from '../dashboards/edits/session';
 import { fileBytes } from '../dashboards/edits/staging';
 import type { HandlerGroup } from '../handlers';
 import { onRuleMerged } from '../learning';
-import { applyWrites, EDIT_JOB_BUSY, editJobRunning, oneAtATime } from '../pipelines/edit/apply';
-import { changedFiles } from '../pipelines/edit/reviews';
-import { shortId } from '../pipelines/store';
+import { applyWrites, EDIT_JOB_BUSY, editJobRunning, oneAtATime } from '../suites/edit/apply';
+import { changedFiles } from '../suites/edit/reviews';
+import { shortId } from '../suites/store';
 import { checkDraft, dashboardHash, rebaseFiles } from './draft';
 import { gatherSignals } from './gather';
 import { jobsDir, runSuggestionJob, type JobResult } from './job';
@@ -39,7 +39,7 @@ import {
 /**
  * Suggested dashboard updates (M6b). Code notices signals at fixed points (a change in the history, an update from
  * source, a run's end, a merged rule, the app's start), gathers for a while after the last one, and only then runs
- * one suggestion job per pipeline, when no edit job of yours is working. The job drafts a change to `dashboard/**` on
+ * one suggestion job per suite, when no edit job of yours is working. The job drafts a change to `dashboard/**` on
  * a copy, or judges none worth it. A draft waits as a pending suggestion: the dashboard runs it with the new parts
  * marked, and you Accept (one change with undo), Discard or Adjust it in the chat. Drafts follow the dashboard: when
  * `dashboard/**` changes, each pending one is merged onto it again, or turns outdated.
@@ -55,7 +55,7 @@ export type SuggestionMethods = 'suggestions.list' | 'suggestions.diff' | 'sugge
 export const suggestionTiming = {
   gatherMs: 2 * 60_000,
   startMs: 15_000,
-  /** After a job fails (not a stop), the pipeline gets no new job for this long, so a broken agent burns no prompts. */
+  /** After a job fails (not a stop), the suite gets no new job for this long, so a broken agent burns no prompts. */
   failureCooldownMs: 30 * 60_000,
 };
 /** The most signals one job gets. */
@@ -69,11 +69,11 @@ export const ONLY_YOU_SUGGESTION =
 const refused = (origin?: CallOrigin) => origin?.by === 'dashboard' || origin?.by === 'schedule' || origin?.fromDashboard === true;
 
 /** The running services' "yield now", by data folder: the edit engine calls it as your edit or undo starts. */
-const yielders = new Map<string, (pipelineId: string) => void>();
+const yielders = new Map<string, (suiteId: string) => void>();
 
-/** Stops the pipeline's suggestion job at once, without waiting for it: your edit job or undo is starting. */
-export function yieldSuggestions(dataDir: string, pipelineId: string): void {
-  yielders.get(dataDir)?.(pipelineId);
+/** Stops the suite's suggestion job at once, without waiting for it: your edit job or undo is starting. */
+export function yieldSuggestions(dataDir: string, suiteId: string): void {
+  yielders.get(dataDir)?.(suiteId);
 }
 
 interface Running {
@@ -103,120 +103,120 @@ export function createSuggestionService(
   // Copies a closed app left mid-job. No job runs yet, so all of them are stale.
   const cleared = rm(jobsDir(dataDir), { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
 
-  /** One change at a time to a pipeline's suggestions (a new draft, a rebase, Accept, Discard). */
-  function serial<T>(pipelineId: string, task: () => Promise<T>): Promise<T> {
-    const run = (queues.get(pipelineId) ?? Promise.resolve()).then(task);
-    queues.set(pipelineId, run.catch(() => undefined));
+  /** One change at a time to a suite's suggestions (a new draft, a rebase, Accept, Discard). */
+  function serial<T>(suiteId: string, task: () => Promise<T>): Promise<T> {
+    const run = (queues.get(suiteId) ?? Promise.resolve()).then(task);
+    queues.set(suiteId, run.catch(() => undefined));
     return run;
   }
 
-  const changed = (pipelineId: string) => context.emit({ name: 'suggestions.changed', payload: { pipelineId } });
-  const detail = (pipelineId: string) => context.call('pipelines.get', { pipelineId });
+  const changed = (suiteId: string) => context.emit({ name: 'suggestions.changed', payload: { suiteId } });
+  const detail = (suiteId: string) => context.call('suites.get', { suiteId });
 
-  function updateState(pipelineId: string, change: (state: SuggestState) => SuggestState): void {
+  function updateState(suiteId: string, change: (state: SuggestState) => SuggestState): void {
     try {
-      saveState(dataDir, pipelineId, change(readState(dataDir, pipelineId)));
+      saveState(dataDir, suiteId, change(readState(dataDir, suiteId)));
     } catch (error) {
-      console.error(`[orchestrator] Couldn't save the suggestions of ${pipelineId}: ${(error as Error).message}`);
+      console.error(`[orchestrator] Couldn't save the suggestions of ${suiteId}: ${(error as Error).message}`);
     }
   }
-  const setKeys = (pipelineId: string, suggestion: Pick<Suggestion, 'signals'>, status: KeyStatus) =>
-    updateState(pipelineId, (state) => ({ ...state, keys: setStatus(state.keys, suggestion.signals.map((signal) => signal.key), status, now()) }));
+  const setKeys = (suiteId: string, suggestion: Pick<Suggestion, 'signals'>, status: KeyStatus) =>
+    updateState(suiteId, (state) => ({ ...state, keys: setStatus(state.keys, suggestion.signals.map((signal) => signal.key), status, now()) }));
 
-  function emitPipelines(): void {
+  function emitSuites(): void {
     context
-      .call('pipelines.list', {})
-      .then((pipelines) => context.emit({ name: 'pipelines.changed', payload: pipelines }))
-      .catch((error: unknown) => console.error(`[orchestrator] Couldn't list the pipelines: ${(error as Error).message}`));
+      .call('suites.list', {})
+      .then((suites) => context.emit({ name: 'suites.changed', payload: suites }))
+      .catch((error: unknown) => console.error(`[orchestrator] Couldn't list the suites: ${(error as Error).message}`));
   }
 
   // ---- When to look, and the job ----------------------------------------------------------------
 
   /** Gathers: the look happens `gatherMs` after the last event. */
-  function arm(pipelineId: string): void {
+  function arm(suiteId: string): void {
     if (closing) return;
-    clearTimeout(timers.get(pipelineId));
+    clearTimeout(timers.get(suiteId));
     const timer = setTimeout(() => {
-      timers.delete(pipelineId);
-      void look(pipelineId).catch((error: unknown) => console.error(`[orchestrator] Couldn't look for suggestions in ${pipelineId}: ${(error as Error).message}`));
+      timers.delete(suiteId);
+      void look(suiteId).catch((error: unknown) => console.error(`[orchestrator] Couldn't look for suggestions in ${suiteId}: ${(error as Error).message}`));
     }, suggestionTiming.gatherMs);
     timer.unref?.();
-    timers.set(pipelineId, timer);
+    timers.set(suiteId, timer);
   }
 
-  /** Stops the pipeline's signal job, if one is working. Never waits; a revision you asked for goes on. */
-  function yieldJob(pipelineId: string): void {
-    const job = running.get(pipelineId);
+  /** Stops the suite's signal job, if one is working. Never waits; a revision you asked for goes on. */
+  function yieldJob(suiteId: string): void {
+    const job = running.get(suiteId);
     if (job?.kind === 'suggest') job.abort.abort();
   }
 
-  const busy = (pipelineId: string) => closing || running.has(pipelineId) || editJobRunning(dataDir, pipelineId);
+  const busy = (suiteId: string) => closing || running.has(suiteId) || editJobRunning(dataDir, suiteId);
 
   /** Runs the detectors, and a job for the signals that may fire, unless something else is working. */
-  async function look(pipelineId: string): Promise<void> {
-    if (busy(pipelineId)) {
+  async function look(suiteId: string): Promise<void> {
+    if (busy(suiteId)) {
       // Your edit job's end is an event of its own; a suggestion job's end needs nothing new looked at.
-      if (!closing && editJobRunning(dataDir, pipelineId)) arm(pipelineId);
+      if (!closing && editJobRunning(dataDir, suiteId)) arm(suiteId);
       return;
     }
-    if ((cooldown.get(pipelineId) ?? 0) > now()) return;
-    const pipeline = await detail(pipelineId).catch(() => null);
-    if (!pipeline) return;
-    const state = readState(dataDir, pipelineId);
+    if ((cooldown.get(suiteId) ?? 0) > now()) return;
+    const suite = await detail(suiteId).catch(() => null);
+    if (!suite) return;
+    const state = readState(dataDir, suiteId);
     // What code finds now, then an outdated suggestion's signals waiting for their one retry.
-    const found = [...(await gatherSignals(context, pipeline, state, now())), ...retryable(state)];
+    const found = [...(await gatherSignals(context, suite, state, now())), ...retryable(state)];
     // A key a waiting suggestion holds waits for that suggestion's end.
-    const held = new Set(listStored(dataDir, pipelineId).flatMap((item) => (item.state === 'pending' ? item.signals.map((signal) => signal.key) : [])));
+    const held = new Set(listStored(dataDir, suiteId).flatMap((item) => (item.state === 'pending' ? item.signals.map((signal) => signal.key) : [])));
     const fresh = fireable(found, state.keys)
       .filter((item) => !held.has(item.signal.key))
       .slice(0, MAX_SIGNALS);
-    if (fresh.length === 0 || busy(pipelineId)) return;
-    start(pipeline, { kind: 'suggest', found: fresh });
+    if (fresh.length === 0 || busy(suiteId)) return;
+    start(suite, { kind: 'suggest', found: fresh });
   }
 
-  function start(pipeline: PipelineDetail, job: JobKind): Running {
-    const pipelineId = pipeline.id;
+  function start(suite: SuiteDetail, job: JobKind): Running {
+    const suiteId = suite.id;
     const abort = new AbortController();
     const prompt =
       job.kind === 'suggest'
-        ? suggestionPrompt({ detail: pipeline, signals: job.found.map((item) => item.signal) })
-        : revisionPrompt({ detail: pipeline, suggestion: job.suggestion, request: job.request });
+        ? suggestionPrompt({ detail: suite, signals: job.found.map((item) => item.signal) })
+        : revisionPrompt({ detail: suite, suggestion: job.suggestion, request: job.request });
     const entry: Running = { kind: job.kind, abort, done: Promise.resolve() };
-    running.set(pipelineId, entry);
+    running.set(suiteId, entry);
     entry.done = (async () => {
       try {
         await cleared;
-        const result = await runSuggestionJob({ context, detail: pipeline, jobId: shortId(), prompt, signal: abort.signal, ...(job.kind === 'revise' ? { draft: job.draft } : {}) });
+        const result = await runSuggestionJob({ context, detail: suite, jobId: shortId(), prompt, signal: abort.signal, ...(job.kind === 'revise' ? { draft: job.draft } : {}) });
         if (abort.signal.aborted) throw new EditStopped('The suggestion job was stopped.');
         if (job.kind === 'suggest') {
-          await serial(pipelineId, () => finishSuggestion(pipeline, job.found, result));
+          await serial(suiteId, () => finishSuggestion(suite, job.found, result));
           // Looks skipped while it worked, and signals past the cap, get their turn.
-          arm(pipelineId);
-        } else await serial(pipelineId, () => finishRevision(pipeline, job.suggestion.id, result));
+          arm(suiteId);
+        } else await serial(suiteId, () => finishRevision(suite, job.suggestion.id, result));
       } catch (error) {
         const stopped = error instanceof EditStopped || abort.signal.aborted;
         if (job.kind === 'revise') {
-          await serial(pipelineId, async () => endRevision(pipelineId, job.suggestion.id, stopped ? 'The adjustment was stopped.' : (error as Error).message));
+          await serial(suiteId, async () => endRevision(suiteId, job.suggestion.id, stopped ? 'The adjustment was stopped.' : (error as Error).message));
         } else if (!stopped) {
           // Its signals stay unrecorded, so they fire again after the cooldown.
-          cooldown.set(pipelineId, now() + suggestionTiming.failureCooldownMs);
-          console.error(`[orchestrator] A suggestion job for ${pipelineId} failed: ${(error as Error).message}`);
+          cooldown.set(suiteId, now() + suggestionTiming.failureCooldownMs);
+          console.error(`[orchestrator] A suggestion job for ${suiteId} failed: ${(error as Error).message}`);
         } else {
           // Yielded: dropped silently. Its signals weren't recorded, so they queue again.
-          arm(pipelineId);
+          arm(suiteId);
         }
       } finally {
-        if (running.get(pipelineId) === entry) running.delete(pipelineId);
+        if (running.get(suiteId) === entry) running.delete(suiteId);
       }
-    })().catch((error: unknown) => console.error(`[orchestrator] A suggestion job for ${pipelineId} couldn't end cleanly: ${(error as Error).message}`));
+    })().catch((error: unknown) => console.error(`[orchestrator] A suggestion job for ${suiteId} couldn't end cleanly: ${(error as Error).message}`));
     return entry;
   }
 
-  async function finishSuggestion(pipeline: PipelineDetail, found: Detected[], result: JobResult): Promise<void> {
-    const pipelineId = pipeline.id;
+  async function finishSuggestion(suite: SuiteDetail, found: Detected[], result: JobResult): Promise<void> {
+    const suiteId = suite.id;
     // The signals are recorded, so none of them waits for a retry any more.
     const record = (status: KeyStatus) =>
-      updateState(pipelineId, (state) => ({
+      updateState(suiteId, (state) => ({
         ...state,
         keys: recordKeys(state.keys, found, status, now()),
         retry: state.retry.filter((item) => !found.some((other) => other.signal.key === item.signal.key)),
@@ -227,8 +227,8 @@ export function createSuggestionService(
     }
     const at = now();
     const suggestion: StoredSuggestion = {
-      id: shortId((id) => existsSync(suggestionDir(dataDir, pipelineId, id))),
-      pipelineId,
+      id: shortId((id) => existsSync(suggestionDir(dataDir, suiteId, id))),
+      suiteId,
       title: result.title,
       why: result.why,
       saves: result.saves,
@@ -249,17 +249,17 @@ export function createSuggestionService(
     saveBuild(dataDir, suggestion, result.script);
     saveSuggestion(dataDir, suggestion);
     record('suggested');
-    changed(pipelineId);
+    changed(suiteId);
     // The dashboard may have changed while the agent worked: the draft follows it now.
-    await follow(pipeline.folder, suggestion);
+    await follow(suite.folder, suggestion);
   }
 
-  async function finishRevision(pipeline: PipelineDetail, suggestionId: string, result: JobResult): Promise<void> {
-    const current = readSuggestion(dataDir, pipeline.id, suggestionId);
+  async function finishRevision(suite: SuiteDetail, suggestionId: string, result: JobResult): Promise<void> {
+    const current = readSuggestion(dataDir, suite.id, suggestionId);
     if (!current || current.state !== 'pending') return;
     if ('none' in result) {
       saveSuggestion(dataDir, { ...current, revising: false, error: `Not adjusted: ${result.none}`, updatedAt: now() });
-      changed(pipeline.id);
+      changed(suite.id);
       return;
     }
     const revised: StoredSuggestion = {
@@ -279,15 +279,15 @@ export function createSuggestionService(
     saveDraft(dataDir, revised, result.files);
     saveBuild(dataDir, revised, result.script);
     saveSuggestion(dataDir, revised);
-    changed(pipeline.id);
-    await follow(pipeline.folder, revised);
+    changed(suite.id);
+    await follow(suite.folder, revised);
   }
 
-  function endRevision(pipelineId: string, suggestionId: string, error: string): void {
-    const current = readSuggestion(dataDir, pipelineId, suggestionId);
+  function endRevision(suiteId: string, suggestionId: string, error: string): void {
+    const current = readSuggestion(dataDir, suiteId, suggestionId);
     if (!current || !current.revising) return;
     saveSuggestion(dataDir, { ...current, revising: false, error, updatedAt: now() });
-    changed(pipelineId);
+    changed(suiteId);
   }
 
   // ---- Drafts follow the dashboard --------------------------------------------------------------
@@ -297,9 +297,9 @@ export function createSuggestionService(
     const outdated: StoredSuggestion = { ...suggestion, state: 'outdated', error, updatedAt: now() };
     removeBuild(dataDir, outdated);
     saveSuggestion(dataDir, outdated);
-    updateState(outdated.pipelineId, (state) => outdateSignals(state, outdated.signals, now()));
-    changed(outdated.pipelineId);
-    arm(outdated.pipelineId);
+    updateState(outdated.suiteId, (state) => outdateSignals(state, outdated.signals, now()));
+    changed(outdated.suiteId);
+    arm(outdated.suiteId);
     return outdated;
   }
 
@@ -330,7 +330,7 @@ export function createSuggestionService(
       saveDraft(dataDir, next, rebased.files);
       saveBuild(dataDir, next, checked.script);
       saveSuggestion(dataDir, next);
-      changed(next.pipelineId);
+      changed(next.suiteId);
       return next;
     } finally {
       await rm(scratch, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
@@ -338,40 +338,40 @@ export function createSuggestionService(
   }
 
   /**
-   * After a change to the pipeline: a Create or a dashboard change snapshots the shape it was made for, and every
-   * pending draft follows the dashboard. Queued once per pipeline.
+   * After a change to the suite: a Create or a dashboard change snapshots the shape it was made for, and every
+   * pending draft follows the dashboard. Queued once per suite.
    */
-  function followDashboard(pipelineId: string): void {
-    if (closing || following.has(pipelineId)) return;
-    following.add(pipelineId);
-    void serial(pipelineId, async () => {
-      following.delete(pipelineId);
-      const pipeline = await detail(pipelineId).catch(() => null);
-      if (!pipeline) return;
-      const latest = readChanges(dataDir, pipelineId).findLast((change) => !change.undone);
-      if (latest && (latest.kind === 'create' || latest.kind === 'dashboard') && latest.at > (readShape(dataDir, pipelineId)?.at ?? 0)) {
-        saveShape(dataDir, pipelineId, shapeOf(pipeline), latest.at);
+  function followDashboard(suiteId: string): void {
+    if (closing || following.has(suiteId)) return;
+    following.add(suiteId);
+    void serial(suiteId, async () => {
+      following.delete(suiteId);
+      const suite = await detail(suiteId).catch(() => null);
+      if (!suite) return;
+      const latest = readChanges(dataDir, suiteId).findLast((change) => !change.undone);
+      if (latest && (latest.kind === 'create' || latest.kind === 'dashboard') && latest.at > (readShape(dataDir, suiteId)?.at ?? 0)) {
+        saveShape(dataDir, suiteId, shapeOf(suite), latest.at);
       }
-      for (const suggestion of listStored(dataDir, pipelineId).filter((item) => item.state === 'pending' && !item.revising)) {
-        await follow(pipeline.folder, suggestion);
+      for (const suggestion of listStored(dataDir, suiteId).filter((item) => item.state === 'pending' && !item.revising)) {
+        await follow(suite.folder, suggestion);
       }
-    }).catch((error: unknown) => console.error(`[orchestrator] Couldn't move the suggestions of ${pipelineId} onto the dashboard: ${(error as Error).message}`));
+    }).catch((error: unknown) => console.error(`[orchestrator] Couldn't move the suggestions of ${suiteId} onto the dashboard: ${(error as Error).message}`));
   }
 
   // ---- Events -----------------------------------------------------------------------------------
 
-  const offMerges = onRuleMerged(context, ({ pipelineId, rule, merged, at }) => {
-    updateState(pipelineId, (state) => ({ ...state, merges: [...state.merges, { rule, merged, at }].slice(-MERGES_KEPT) }));
-    arm(pipelineId);
+  const offMerges = onRuleMerged(context, ({ suiteId, rule, merged, at }) => {
+    updateState(suiteId, (state) => ({ ...state, merges: [...state.merges, { rule, merged, at }].slice(-MERGES_KEPT) }));
+    arm(suiteId);
   });
 
-  /** Whether the pipeline's history got a change or an undo since last seen (a chat review parked or decided doesn't count). */
+  /** Whether the suite's history got a change or an undo since last seen (a chat review parked or decided doesn't count). */
   const histories = new Map<string, string>();
-  function historyMoved(pipelineId: string): boolean {
-    const changes = readChanges(dataDir, pipelineId);
+  function historyMoved(suiteId: string): boolean {
+    const changes = readChanges(dataDir, suiteId);
     const mark = `${changes.length}:${changes.at(-1)?.id ?? ''}:${changes.filter((change) => change.undone).length}`;
-    const moved = histories.get(pipelineId) !== mark;
-    histories.set(pipelineId, mark);
+    const moved = histories.get(suiteId) !== mark;
+    histories.set(suiteId, mark);
     return moved;
   }
 
@@ -388,12 +388,12 @@ export function createSuggestionService(
     switch (event.name) {
       // Your edit, Keep, an editor save, an undo, a rule, a dashboard's own writes: the job yields, drafts follow.
       case 'history.changed': {
-        const { pipelineId } = event.payload;
-        if (historyMoved(pipelineId)) {
-          yieldJob(pipelineId);
-          followDashboard(pipelineId);
+        const { suiteId } = event.payload;
+        if (historyMoved(suiteId)) {
+          yieldJob(suiteId);
+          followDashboard(suiteId);
         }
-        arm(pipelineId);
+        arm(suiteId);
         return;
       }
       case 'runs.event': {
@@ -404,14 +404,14 @@ export function createSuggestionService(
         if (ended) runs.delete(run.id);
         else runs.set(run.id, run.status);
         // A run checkpoints as it starts and as it ends: the job yields to both. Its end is a look point, since a
-        // run's agent may have changed pipeline.yaml or dashboard/. A later event of an ended run (an outcome
+        // run's agent may have changed suite.yaml or dashboard/. A later event of an ended run (an outcome
         // recorded) is a look point only.
-        if (before === undefined && !ended) yieldJob(run.pipelineId);
+        if (before === undefined && !ended) yieldJob(run.suiteId);
         if (ended && before !== undefined) {
-          yieldJob(run.pipelineId);
-          followDashboard(run.pipelineId);
+          yieldJob(run.suiteId);
+          followDashboard(run.suiteId);
         }
-        if (ended) arm(run.pipelineId);
+        if (ended) arm(run.suiteId);
         return;
       }
       case 'imports.changed': {
@@ -433,14 +433,14 @@ export function createSuggestionService(
   // app was closed are caught, drafts follow the dashboard, and an adjustment the app closed on is dropped.
   const startTimer = setTimeout(() => {
     void context
-      .call('pipelines.list', {})
-      .then((pipelines) => {
-        for (const pipeline of pipelines) {
-          for (const suggestion of listStored(dataDir, pipeline.id).filter((item) => item.revising)) {
+      .call('suites.list', {})
+      .then((suites) => {
+        for (const suite of suites) {
+          for (const suggestion of listStored(dataDir, suite.id).filter((item) => item.revising)) {
             saveSuggestion(dataDir, { ...suggestion, revising: false, updatedAt: now() });
           }
-          followDashboard(pipeline.id);
-          arm(pipeline.id);
+          followDashboard(suite.id);
+          arm(suite.id);
         }
       })
       .catch((error: unknown) => console.error(`[orchestrator] Couldn't look for suggestions at start: ${(error as Error).message}`));
@@ -456,15 +456,15 @@ export function createSuggestionService(
   }
 
   async function accept(suggestionId: string): Promise<Suggestion> {
-    const { pipelineId } = storedOf(suggestionId);
-    return serial(pipelineId, () =>
-      oneAtATime(pipelineId, async () => {
-        let suggestion = readSuggestion(dataDir, pipelineId, suggestionId)!;
+    const { suiteId } = storedOf(suggestionId);
+    return serial(suiteId, () =>
+      oneAtATime(suiteId, async () => {
+        let suggestion = readSuggestion(dataDir, suiteId, suggestionId)!;
         if (suggestion.state !== 'pending') throw new Error(`This suggestion is ${suggestion.state} already.`);
         if (suggestion.revising) throw new Error('This suggestion is being adjusted. Accept it once the new draft is ready.');
-        if (editJobRunning(dataDir, pipelineId)) throw new Error(EDIT_JOB_BUSY);
-        const pipeline = await detail(pipelineId);
-        const { folder } = pipeline;
+        if (editJobRunning(dataDir, suiteId)) throw new Error(EDIT_JOB_BUSY);
+        const suite = await detail(suiteId);
+        const { folder } = suite;
         // 1. The base check: a draft made over another dashboard follows it first, or turns outdated.
         suggestion = await follow(folder, suggestion);
         if (suggestion.state !== 'pending') throw new Error(`Your dashboard changed under this suggestion, so it is outdated now: ${suggestion.error ?? ''}`.trim());
@@ -482,10 +482,10 @@ export function createSuggestionService(
           kept = draft;
         }
         // Recorded first: this change's own history event must not fire these signals again.
-        setKeys(pipelineId, suggestion, 'accepted');
+        setKeys(suiteId, suggestion, 'accepted');
         // 4–5. Committed alone after your own pending edits, as one change by you, with undo. Only dashboard/** changes.
         const files = changedFiles(kept.map((file) => ({ path: file.path, change: file.change, before: fileBytes(folder, file.path), after: file.after })));
-        const change = await applyWrites({ dataDir, emit: context.emit, now }, pipelineId, folder, files, {
+        const change = await applyWrites({ dataDir, emit: context.emit, now }, suiteId, folder, files, {
           kind: 'suggestion',
           by: 'you',
           summary: suggestion.title,
@@ -497,10 +497,10 @@ export function createSuggestionService(
         removeBuild(dataDir, accepted);
         saveSuggestion(dataDir, accepted);
         // 6. The dashboard is made for this shape now.
-        saveShape(dataDir, pipelineId, shapeOf(pipeline), now());
-        pruneDecided(dataDir, pipelineId);
-        changed(pipelineId);
-        emitPipelines();
+        saveShape(dataDir, suiteId, shapeOf(suite), now());
+        pruneDecided(dataDir, suiteId);
+        changed(suiteId);
+        emitSuites();
         return view(accepted);
       }),
     );
@@ -508,51 +508,51 @@ export function createSuggestionService(
 
   /** Discard, or a draft that threw in the frame (`failed`): the files never change, and its signals stay quiet. */
   async function drop(suggestionId: string, state: 'discarded' | 'failed', error: string | null): Promise<Suggestion> {
-    const { pipelineId } = storedOf(suggestionId);
-    const job = running.get(pipelineId);
-    if (job?.kind === 'revise' && readSuggestion(dataDir, pipelineId, suggestionId)?.revising) job.abort.abort();
-    return serial(pipelineId, async () => {
-      const suggestion = readSuggestion(dataDir, pipelineId, suggestionId)!;
+    const { suiteId } = storedOf(suggestionId);
+    const job = running.get(suiteId);
+    if (job?.kind === 'revise' && readSuggestion(dataDir, suiteId, suggestionId)?.revising) job.abort.abort();
+    return serial(suiteId, async () => {
+      const suggestion = readSuggestion(dataDir, suiteId, suggestionId)!;
       if (suggestion.state !== 'pending') throw new Error(`This suggestion is ${suggestion.state} already.`);
       const dropped: StoredSuggestion = { ...suggestion, state, revising: false, ...(error ? { error } : {}), updatedAt: now() };
       removeBuild(dataDir, dropped);
       saveSuggestion(dataDir, dropped);
-      setKeys(pipelineId, dropped, state);
-      pruneDecided(dataDir, pipelineId);
-      changed(pipelineId);
+      setKeys(suiteId, dropped, state);
+      pruneDecided(dataDir, suiteId);
+      changed(suiteId);
       return view(dropped);
     });
   }
 
   async function revise(suggestionId: string, request: string): Promise<Suggestion> {
-    const { pipelineId } = storedOf(suggestionId);
-    const first = readSuggestion(dataDir, pipelineId, suggestionId)!;
+    const { suiteId } = storedOf(suggestionId);
+    const first = readSuggestion(dataDir, suiteId, suggestionId)!;
     if (first.state !== 'pending') throw new Error(`This suggestion is ${first.state}: there is no draft to adjust.`);
-    if (first.revising || running.get(pipelineId)?.kind === 'revise') throw new Error('A suggestion of this pipeline is being adjusted already. Wait for it to finish.');
-    if (editJobRunning(dataDir, pipelineId)) throw new Error(EDIT_JOB_BUSY);
-    // One suggestion job per pipeline: a signal job gives way to your request.
-    const job = running.get(pipelineId);
+    if (first.revising || running.get(suiteId)?.kind === 'revise') throw new Error('A suggestion of this suite is being adjusted already. Wait for it to finish.');
+    if (editJobRunning(dataDir, suiteId)) throw new Error(EDIT_JOB_BUSY);
+    // One suggestion job per suite: a signal job gives way to your request.
+    const job = running.get(suiteId);
     if (job) {
       job.abort.abort();
       await job.done;
     }
-    const pipeline = await detail(pipelineId);
-    return serial(pipelineId, async () => {
-      const suggestion = await follow(pipeline.folder, readSuggestion(dataDir, pipelineId, suggestionId)!);
+    const suite = await detail(suiteId);
+    return serial(suiteId, async () => {
+      const suggestion = await follow(suite.folder, readSuggestion(dataDir, suiteId, suggestionId)!);
       if (suggestion.state !== 'pending') throw new Error(`Your dashboard changed under this suggestion, so it is outdated now: ${suggestion.error ?? ''}`.trim());
-      if (running.has(pipelineId)) throw new Error('A suggestion of this pipeline is being drafted. Try again in a moment.');
+      if (running.has(suiteId)) throw new Error('A suggestion of this suite is being drafted. Try again in a moment.');
       const revising: StoredSuggestion = { ...suggestion, revising: true, error: null, updatedAt: now() };
       saveSuggestion(dataDir, revising);
-      changed(pipelineId);
-      start(pipeline, { kind: 'revise', suggestion: revising, request, draft: readDraft(dataDir, revising) });
+      changed(suiteId);
+      start(suite, { kind: 'revise', suggestion: revising, request, draft: readDraft(dataDir, revising) });
       return view(revising);
     });
   }
 
   return {
-    async 'suggestions.list'({ pipelineId }) {
-      await detail(pipelineId);
-      const stored = listStored(dataDir, pipelineId);
+    async 'suggestions.list'({ suiteId }) {
+      await detail(suiteId);
+      const stored = listStored(dataDir, suiteId);
       const pending = stored.filter((item) => item.state === 'pending');
       const decided = stored.filter((item) => item.state !== 'pending').sort((a, b) => b.updatedAt - a.updatedAt);
       return [...pending, ...decided.slice(0, DECIDED_LISTED)].map(view);

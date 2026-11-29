@@ -4,13 +4,13 @@ import { dirname, extname, join, sep } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { childEnv, findOnPath, killTree } from '@dashagent/agents';
 import { pathProblem } from '@dashagent/dashboard/check';
-import { BIN_DIR, parseResultLine } from '@dashagent/pipeline';
-import { binPath } from '../pipelines/launch';
+import { BIN_DIR, parseResultLine } from '@dashagent/suite';
+import { binPath } from '../suites/launch';
 
 /**
- * The script executor (M5 `runs.script`; M5b's script steps reuse it): runs one file from the pipeline folder with no
+ * The script executor (M5 `runs.script`; M5b's script steps reuse it): runs one file from the suite folder with no
  * agent and no shell. The interpreter comes from the extension, the cwd is the folder, the environment carries the
- * pipeline's keys and `bin/` on PATH, output goes to a capped log, and the last stdout line is the summary.
+ * suite's keys and `bin/` on PATH, output goes to a capped log, and the last stdout line is the summary.
  */
 
 /** Folders whose files a dashboard or the chat may run. */
@@ -60,7 +60,7 @@ export function scriptFile(folder: string, path: string): string {
   const full = join(root, ...path.split('/'));
   if (!existsSync(full) || !statSync(full).isFile()) throw new Error(`There is no script ${path}.`);
   const real = realpathSync.native(full);
-  if (!isInside(root, real)) throw new Error(`${path} leads outside the pipeline folder.`);
+  if (!isInside(root, real)) throw new Error(`${path} leads outside the suite folder.`);
   return real;
 }
 
@@ -134,7 +134,7 @@ export function scriptCommand(file: string, args: string[], env: Record<string, 
   }
 }
 
-/** A script's environment: the allowed system variables, the pipeline's keys, UTF-8 for Python, and `bin/` first on PATH. */
+/** A script's environment: the allowed system variables, the suite's keys, UTF-8 for Python, and `bin/` first on PATH. */
 export function scriptEnv({ folder, keys, hasBin }: { folder: string; keys: Record<string, string>; hasBin: boolean }): Record<string, string> {
   return childEnv({
     set: { PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', ...keys, ...(hasBin ? { PATH: binPath(folder) } : {}) },
@@ -142,7 +142,7 @@ export function scriptEnv({ folder, keys, hasBin }: { folder: string; keys: Reco
 }
 
 export interface ScriptRun {
-  /** The pipeline folder (a real path): the script's cwd. */
+  /** The suite folder (a real path): the script's cwd. */
   folder: string;
   /** The script's real path, from `scriptFile`. */
   file: string;

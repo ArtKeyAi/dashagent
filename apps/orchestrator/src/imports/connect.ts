@@ -4,8 +4,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { AGENT_NAMES } from '@dashagent/agents';
 import { copySource, listFiles, projectMcpEntries, projectMcpValues, regenerateNativeFiles } from '@dashagent/importer';
-import { loadPipeline } from '@dashagent/pipeline';
-import type { AgentServerMatch, ConfigAgent, McpServer, McpTransport, PipelineDeclares, PipelineSetup } from '@dashagent/types';
+import { loadSuite } from '@dashagent/suite';
+import type { AgentServerMatch, ConfigAgent, McpServer, McpTransport, SuiteDeclares, SuiteSetup } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import { meetsNeed, readAgentServers, signInCandidate, type AgentFs, type AgentServer } from '../env/agent-config';
 import { offersSignIn } from '../env/mcp';
@@ -23,26 +23,26 @@ import {
   type SourcePlace,
 } from '../env/source-values';
 import type { HandlerGroup } from '../handlers';
-import type { PipelineInternals } from '../pipelines';
-import { findPackages } from '../pipelines/deps';
-import { noteAppWrite } from '../pipelines/edit/app-writes';
-import { requirementIds } from '../pipelines/requirements';
-import { boundKey, linkedServer, linkSetup, readSetup, saveSetup } from '../pipelines/setup';
+import type { SuiteInternals } from '../suites';
+import { findPackages } from '../suites/deps';
+import { noteAppWrite } from '../suites/edit/app-writes';
+import { requirementIds } from '../suites/requirements';
+import { boundKey, linkedServer, linkSetup, readSetup, saveSetup } from '../suites/setup';
 import { removeTree } from '../remove-tree';
 
 /**
- * Connecting what an imported pipeline needs (import gaps, "Onboarding: Connect"): link same-named shared servers and
+ * Connecting what an imported suite needs (import gaps, "Onboarding: Connect"): link same-named shared servers and
  * stored keys ("Import from Dashagent"), import values from the source project on the user's click ("Import from
  * <project>"), copy back files switched off at accept ("Include from source"), and say which items the source project
  * could meet (`sourceHas`, names only). Values go from the project's files to the keychain and nowhere else: never into
- * a result, an error, a log, app data or the pipeline folder.
+ * a result, an error, a log, app data or the suite folder.
  */
 
 export type ConnectMethods = 'env.importFromDashagent' | 'env.importFromSource' | 'imports.includeFromSource';
 
 export interface ConnectOptions {
   context: Pick<ServiceContext, 'dataDir' | 'settings' | 'keychain' | 'call'>;
-  pipelines: Pick<PipelineInternals, 'entry' | 'setSource'>;
+  suites: Pick<SuiteInternals, 'entry' | 'setSource'>;
   homeDir?: string;
   now?: () => number;
 }
@@ -72,10 +72,10 @@ async function isStored(context: ConnectContext, name: string): Promise<boolean>
   return context.settings.get().keys.some((key) => key.name === name) && (await context.keychain.get(name)) !== null;
 }
 
-async function declaresOf(folder: string): Promise<PipelineDeclares> {
-  const loaded = await loadPipeline(folder);
-  if (!loaded.ok) throw new Error(`This pipeline doesn't load: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
-  return loaded.pipeline.declares;
+async function declaresOf(folder: string): Promise<SuiteDeclares> {
+  const loaded = await loadSuite(folder);
+  if (!loaded.ok) throw new Error(`This suite doesn't load: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
+  return loaded.suite.declares;
 }
 
 /**
@@ -102,39 +102,39 @@ async function storeKey(context: ConnectContext, name: string, value: string, la
 }
 
 /**
- * Saves links through `pipelines.setSetup` (which checks them against reservations) and takes them off "Run without
+ * Saves links through `suites.setSetup` (which checks them against reservations) and takes them off "Run without
  * it". Returns the setup; with nothing to link, the setup as it is.
  */
 async function saveLinks(
   context: ConnectContext,
-  pipelineId: string,
+  suiteId: string,
   folder: string,
-  declares: PipelineDeclares,
+  declares: SuiteDeclares,
   keys: Record<string, string>,
   mcp: Record<string, string>,
-): Promise<PipelineSetup> {
-  if (Object.keys(keys).length + Object.keys(mcp).length === 0) return context.call('pipelines.setup', { pipelineId });
-  const saved = readSetup(context.dataDir, pipelineId).skip ?? [];
+): Promise<SuiteSetup> {
+  if (Object.keys(keys).length + Object.keys(mcp).length === 0) return context.call('suites.setup', { suiteId });
+  const saved = readSetup(context.dataDir, suiteId).skip ?? [];
   const cleared = new Set([...Object.keys(keys).map((name) => `key:${name}`), ...Object.keys(mcp).map((name) => `mcp:${name}`)]);
   const known = requirementIds(declares, findPackages(folder));
   const skip = saved.some((id) => cleared.has(id)) ? { skip: saved.filter((id) => !cleared.has(id) && known.has(id)) } : {};
-  return context.call('pipelines.setSetup', { pipelineId, keys, mcp, ...skip });
+  return context.call('suites.setSetup', { suiteId, keys, mcp, ...skip });
 }
 
 /**
- * Adds links to a pipeline's setup and takes what it links off "Run without it" (a linked item is meant to be used).
+ * Adds links to a suite's setup and takes what it links off "Run without it" (a linked item is meant to be used).
  * Accept and the connect handlers' callers check the links are allowed.
  */
-export function linkAndClear(dataDir: string, pipelineId: string, links: { keys?: Record<string, string>; mcp?: Record<string, string> }): void {
+export function linkAndClear(dataDir: string, suiteId: string, links: { keys?: Record<string, string>; mcp?: Record<string, string> }): void {
   const keys = links.keys ?? {};
   const mcp = links.mcp ?? {};
   if (Object.keys(keys).length + Object.keys(mcp).length === 0) return;
-  const setup = linkSetup(dataDir, pipelineId, { keys, mcp });
+  const setup = linkSetup(dataDir, suiteId, { keys, mcp });
   const cleared = new Set([...Object.keys(keys).map((name) => `key:${name}`), ...Object.keys(mcp).map((name) => `mcp:${name}`)]);
-  if (setup.skip?.some((id) => cleared.has(id))) saveSetup(dataDir, pipelineId, { ...setup, skip: setup.skip.filter((id) => !cleared.has(id)) });
+  if (setup.skip?.some((id) => cleared.has(id))) saveSetup(dataDir, suiteId, { ...setup, skip: setup.skip.filter((id) => !cleared.has(id)) });
 }
 
-export function createConnect({ context, pipelines, homeDir = homedir(), now = Date.now }: ConnectOptions) {
+export function createConnect({ context, suites, homeDir = homedir(), now = Date.now }: ConnectOptions) {
   const { dataDir } = context;
   const listedKeys = () => context.settings.get().keys.map((key) => key.name);
   const servers = () => context.settings.get().mcpServers;
@@ -143,9 +143,9 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
   // ---- Import from Dashagent ----------------------------------------------------------------------
 
   /** Links every missing MCP need to a shared server of its name, and every missing key to a stored key of its name. */
-  async function importFromDashagent({ pipelineId }: { pipelineId: string }, origin?: CallOrigin): Promise<PipelineSetup> {
+  async function importFromDashagent({ suiteId }: { suiteId: string }, origin?: CallOrigin): Promise<SuiteSetup> {
     if (fromDashboard(origin)) throw new Error('Only you can link servers and keys, from the app or in your own words in the chat.');
-    const item = pipelines.entry(pipelineId);
+    const item = suites.entry(suiteId);
     const declares = await declaresOf(item.folder);
     const setup = readSetup(dataDir, item.id);
     const stored = listedKeys();
@@ -176,13 +176,13 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
    * links to that slot's stored key, so the value is imported once.
    */
   async function importFromSource(
-    { pipelineId, items }: { pipelineId: string; items: string[] },
+    { suiteId, items }: { suiteId: string; items: string[] },
     origin?: CallOrigin,
-  ): Promise<{ imported: string[]; missing: string[]; setup: PipelineSetup }> {
+  ): Promise<{ imported: string[]; missing: string[]; setup: SuiteSetup }> {
     if (fromDashboard(origin)) throw new Error('Only you can import values from the source project, from the app or in your own words in the chat.');
-    const item = pipelines.entry(pipelineId);
+    const item = suites.entry(suiteId);
     const place = sourcePlace(item.source);
-    if (!place) throw new Error("This pipeline wasn't imported from a folder on this computer, so there's no project to import values from.");
+    if (!place) throw new Error("This suite wasn't imported from a folder on this computer, so there's no project to import values from.");
     const declares = await declaresOf(item.folder);
     const setup = readSetup(dataDir, item.id);
     const mcpPath = projectMcpPath(place, homeDir);
@@ -296,7 +296,7 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
       if (bound && (await keyStored(bound))) continue;
       let storedAs = await slotKey(name, true);
       if (!storedAs) {
-        // The `.env` line, else the variable in the project entry of a server the pipeline needs.
+        // The `.env` line, else the variable in the project entry of a server the suite needs.
         const fromEnv = envValue(place, homeDir, name);
         const fromEntry = () => {
           for (const need of declares.requirements.mcp ?? []) {
@@ -336,16 +336,16 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
   // ---- Include from source ------------------------------------------------------------------------
 
   /**
-   * Copies pipeline paths from where the pipeline was imported from, through the safe copy's filter: an outside file or
+   * Copies suite paths from where the suite was imported from, through the safe copy's filter: an outside file or
    * skill by the source record's mapping (the whole skill folder), anything else from the source folder (a gitignored
-   * file a step needs, say). A file already in the pipeline folder stays as it is.
+   * file a step needs, say). A file already in the suite folder stays as it is.
    */
-  async function includeFromSource({ pipelineId, paths }: { pipelineId: string; paths: string[] }, origin?: CallOrigin): Promise<{ included: string[]; missing: string[] }> {
+  async function includeFromSource({ suiteId, paths }: { suiteId: string; paths: string[] }, origin?: CallOrigin): Promise<{ included: string[]; missing: string[] }> {
     if (fromDashboard(origin)) throw new Error('Only you can copy files from the source project, from the app or in your own words in the chat.');
-    const item = pipelines.entry(pipelineId);
+    const item = suites.entry(suiteId);
     const record = item.source;
     const place = sourcePlace(record);
-    if (!record || !place) throw new Error("This pipeline wasn't imported from a folder on this computer, so there's nothing to include from it. Update it from source instead.");
+    if (!record || !place) throw new Error("This suite wasn't imported from a folder on this computer, so there's nothing to include from it. Update it from source instead.");
     const asked: Array<{ path: string; from: string; to: string; outside: boolean }> = [];
     const missing: string[] = [];
     let skill = false;
@@ -390,7 +390,7 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
       const work = join(dataDir, 'imports', `include-${randomUUID().slice(0, 8)}-rs`);
       const generated = await regenerateNativeFiles(item.folder, work, record.generated.filter((path) => existsSync(join(item.folder, ...path.split('/')))));
       removeTree(work);
-      pipelines.setSource(item.id, { ...pipelines.entry(item.id).source!, generated });
+      suites.setSource(item.id, { ...suites.entry(item.id).source!, generated });
       written.push(...generated);
     }
     // The app's own write: a chat turn going on now doesn't sweep it into a review (M6).
@@ -424,12 +424,12 @@ export function createConnect({ context, pipelines, homeDir = homedir(), now = D
    * `key:NAME`, a project `.mcp.json` entry the app can add for `mcp:<need>`. Reads names only, reused for a few seconds,
    * and never throws: the requirements check calls it for every item.
    */
-  function sourceHas(pipelineId: string, id: string): boolean {
+  function sourceHas(suiteId: string, id: string): boolean {
     try {
-      let known = cache.get(pipelineId);
+      let known = cache.get(suiteId);
       if (!known || now() - known.at > SOURCE_CACHE_MS) {
-        known = { at: now(), ...readNames(sourcePlace(pipelines.entry(pipelineId).source)) };
-        cache.set(pipelineId, known);
+        known = { at: now(), ...readNames(sourcePlace(suites.entry(suiteId).source)) };
+        cache.set(suiteId, known);
       }
       const name = id.slice(id.indexOf(':') + 1);
       if (id.startsWith('key:')) return known.env.has(name) || known.slots.has(name);
@@ -454,7 +454,7 @@ export type AgentImportMethods = 'env.agentServers' | 'env.importFromAgents';
 
 export interface AgentImportOptions {
   context: ConnectContext;
-  pipelines: Pick<PipelineInternals, 'entry'>;
+  suites: Pick<SuiteInternals, 'entry'>;
   /** The home folder whose agent config is read (`agentHome()`); null reads nothing. */
   homeDir: string | null;
   /** Where `${NAME}` references in the agents' config are read from. */
@@ -467,18 +467,18 @@ export interface AgentImportOptions {
 
 /**
  * "Look in Claude Code" (and Codex, OpenCode, Antigravity): the servers in the agents' own MCP config that meet a
- * pipeline's unmet needs, names only (`env.agentServers`), and adding the chosen ones to Dashagent with their values
+ * suite's unmet needs, names only (`env.agentServers`), and adding the chosen ones to Dashagent with their values
  * straight to the keychain (`env.importFromAgents`). Both read the config on this call only, and both refuse a
  * dashboard. An HTTP server with no credential that offers sign-in is added with Dashagent's own sign-in instead.
  */
-export function createAgentImport({ context, pipelines, homeDir, env = process.env, detectSignIn, fs }: AgentImportOptions) {
+export function createAgentImport({ context, suites, homeDir, env = process.env, detectSignIn, fs }: AgentImportOptions) {
   const servers = () => context.settings.get().mcpServers;
   const keyStored = (name: string) => isStored(context, name);
   const read = (agent?: ConfigAgent): AgentServer[] => (homeDir ? readAgentServers(homeDir, agent, { env, ...(fs ? { fs } : {}) }) : []);
 
   /** The needs not met yet: not bundled, and not linked to a server whose keys are all stored (sign-in aside). */
-  async function unmetNeeds(declares: PipelineDeclares, pipelineId: string): Promise<string[]> {
-    const setup = readSetup(context.dataDir, pipelineId);
+  async function unmetNeeds(declares: SuiteDeclares, suiteId: string): Promise<string[]> {
+    const setup = readSetup(context.dataDir, suiteId);
     const unmet: string[] = [];
     for (const need of declares.requirements.mcp ?? []) {
       if (declares.mcpServers.some((server) => server.name === need.name)) continue;
@@ -489,9 +489,9 @@ export function createAgentImport({ context, pipelines, homeDir, env = process.e
     return unmet;
   }
 
-  async function agentServers({ pipelineId, agent }: { pipelineId: string; agent?: ConfigAgent }, origin?: CallOrigin): Promise<AgentServerMatch[]> {
+  async function agentServers({ suiteId, agent }: { suiteId: string; agent?: ConfigAgent }, origin?: CallOrigin): Promise<AgentServerMatch[]> {
     if (fromDashboard(origin)) throw new Error("Only you can look in your agents' MCP config, from the app or in your own words in the chat.");
-    const item = pipelines.entry(pipelineId);
+    const item = suites.entry(suiteId);
     const needs = await unmetNeeds(await declaresOf(item.folder), item.id);
     if (needs.length === 0) return [];
     const found = read(agent);
@@ -529,11 +529,11 @@ export function createAgentImport({ context, pipelines, homeDir, env = process.e
   }
 
   async function importFromAgents(
-    { pipelineId, items }: { pipelineId: string; items: Array<{ agent: ConfigAgent; name: string; need: string }> },
+    { suiteId, items }: { suiteId: string; items: Array<{ agent: ConfigAgent; name: string; need: string }> },
     origin?: CallOrigin,
-  ): Promise<{ imported: string[]; missing: string[]; setup: PipelineSetup }> {
+  ): Promise<{ imported: string[]; missing: string[]; setup: SuiteSetup }> {
     if (fromDashboard(origin)) throw new Error("Only you can import servers from your agents' MCP config, from the app or in your own words in the chat.");
-    const item = pipelines.entry(pipelineId);
+    const item = suites.entry(suiteId);
     const declares = await declaresOf(item.folder);
     const setup = readSetup(context.dataDir, item.id);
     // Only the chosen agents' config is read again.

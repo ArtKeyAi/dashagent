@@ -3,11 +3,11 @@ import type { ReactElement } from 'react';
 import { platform } from '@/lib/api';
 import { cn, Kbd, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 
-export type Page = 'pipelines' | 'schedules' | 'chat' | 'agents' | 'environment' | 'context' | 'settings';
+export type Page = 'suites' | 'schedules' | 'chat' | 'agents' | 'environment' | 'context' | 'settings';
 
 /** The main pages, in order: Ctrl+1 to Ctrl+6 (⌘ on macOS). Context (M6c) comes last, so the earlier shortcuts keep their keys. */
 export const pages: Array<{ id: Page; label: string; icon: LucideIcon }> = [
-  { id: 'pipelines', label: 'Pipelines', icon: Workflow },
+  { id: 'suites', label: 'AI Suites', icon: Workflow },
   { id: 'schedules', label: 'Schedules', icon: CalendarClock },
   { id: 'chat', label: 'Chat', icon: MessageSquare },
   { id: 'agents', label: 'Agents', icon: SquareTerminal },
@@ -20,7 +20,7 @@ export const settingsPage = { id: 'settings' as const, label: 'Settings', icon: 
 
 export const shortcutKey = platform === 'darwin' ? '⌘' : 'Ctrl+';
 
-/** The sidebar's two widths: the full list, and the rail it narrows to while a pipeline's dashboard is open. */
+/** The sidebar's two widths: the full list, and the rail it narrows to while a suite's dashboard is open. */
 export const SIDEBAR_WIDTH = 240;
 export const RAIL_WIDTH = 88;
 
@@ -75,10 +75,10 @@ export function Sidebar({
         {/* The window's drag row; on macOS the traffic lights sit in it. */}
         <div className="drag h-11 shrink-0" />
         <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col items-stretch gap-0.5 px-1 pt-1 pb-2">
-          <RailTip label="Import a pipeline">
+          <RailTip label="Import an AI Suite">
             <button
               type="button"
-              aria-label="Import a pipeline"
+              aria-label="Import an AI Suite"
               onClick={(event) => onImport(event.detail === 0)}
               className="mx-auto mb-2 flex size-9 items-center justify-center rounded-md border border-border-strong bg-bg text-fg transition-colors duration-150 ease-out hover:bg-bg-muted"
             >

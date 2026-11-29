@@ -27,8 +27,8 @@ const { createNotifier } = await import('./notify');
 const item = (id: string, kind: AttentionItem['kind'] = 'gate'): AttentionItem => ({
   id,
   kind,
-  pipelineId: 'blog0001',
-  pipelineName: 'Blog',
+  suiteId: 'blog0001',
+  suiteName: 'Blog',
   title: `Publish a post · Run ${id}`,
   runId: null,
   scheduleId: null,
@@ -37,7 +37,7 @@ const item = (id: string, kind: AttentionItem['kind'] = 'gate'): AttentionItem =
 });
 
 describe('notifications', () => {
-  it('notifies each new item once, only while the window is not active, and a click opens its pipeline', () => {
+  it('notifies each new item once, only while the window is not active, and a click opens its suite', () => {
     toasts.shown.length = 0;
     let active = false;
     const open = vi.fn();

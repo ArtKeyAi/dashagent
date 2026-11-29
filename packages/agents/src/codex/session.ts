@@ -38,7 +38,7 @@ const listHooks = async (server: CodexServer, cwd: string) =>
   HooksListReply.parse(await server.rpc.request('hooks/list', { cwds: [cwd] })).data;
 
 /**
- * The launch arguments for a session with a pipeline's hooks. Codex runs a hook only once it's trusted, and trust
+ * The launch arguments for a session with a suite's hooks. Codex runs a hook only once it's trusted, and trust
  * normally lives in the user's `config.toml`. So a first process (no thread) lists the hooks with the hash Codex gives
  * each, and the session's own process gets them trusted for this session only, with every other hook off.
  */
@@ -55,7 +55,7 @@ async function hookLaunchArgs(
     const ours = all.filter((hook) => hook.source === SESSION_SOURCE).length;
     if (ours < flags.count) {
       const errors = listed.flatMap((entry) => entry.errors.map((error) => error.message));
-      throw new Error(`Codex loaded ${ours} of the pipeline's ${flags.count} hooks${errors.length > 0 ? `: ${errors.join(' ')}` : '.'}`);
+      throw new Error(`Codex loaded ${ours} of the suite's ${flags.count} hooks${errors.length > 0 ? `: ${errors.join(' ')}` : '.'}`);
     }
     return launchArgs(profile, platform, [...flags.args, '-c', hookState(all)]);
   } finally {
@@ -131,7 +131,7 @@ export async function startCodexSession(
       const untrusted = (await listHooks(server, options.cwd))
         .flatMap((entry) => entry.hooks)
         .filter((hook) => hook.source === SESSION_SOURCE && (hook.trustStatus !== 'trusted' || hook.enabled === false));
-      if (untrusted.length > 0) throw new Error(`Codex didn't trust ${untrusted.length} of the pipeline's hooks for this session.`);
+      if (untrusted.length > 0) throw new Error(`Codex didn't trust ${untrusted.length} of the suite's hooks for this session.`);
     }
     ready = await sandboxReady(server, platform);
     const config = ConfigReadReply.parse(await server.rpc.request('config/read', { cwd: options.cwd, includeLayers: true }));

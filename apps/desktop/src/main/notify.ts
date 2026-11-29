@@ -1,4 +1,4 @@
-import type { AttentionItem, AttentionKind, PipelineId } from '@dashagent/types';
+import type { AttentionItem, AttentionKind, SuiteId } from '@dashagent/types';
 import { Notification } from 'electron';
 import { notificationTitle } from './identity';
 
@@ -34,7 +34,7 @@ const titles: Record<AttentionKind, string> = {
  */
 export function createNotifier(options: {
   isWindowActive: () => boolean;
-  open: (pipelineId?: PipelineId) => void;
+  open: (suiteId?: SuiteId) => void;
   /** A done-check instance: record each toast instead of showing it (see `recordedToast`). */
   record?: (toast: { title: string; body: string }) => void;
 }) {
@@ -49,10 +49,10 @@ export function createNotifier(options: {
   const shown = new Map<string, Toast>();
 
   function show(item: AttentionItem): void {
-    const notification = toastOf({ title: notificationTitle(titles[item.kind]), body: `${item.pipelineName} · ${item.title}` });
+    const notification = toastOf({ title: notificationTitle(titles[item.kind]), body: `${item.suiteName} · ${item.title}` });
     notification.on('click', () => {
       shown.delete(item.id);
-      options.open(item.pipelineId);
+      options.open(item.suiteId);
     });
     shown.set(item.id, notification);
     notification.show();

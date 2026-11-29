@@ -1,10 +1,10 @@
-import type { GateState, PipelineDetail, RunId, RunInfo, SafetyChange, SafetyState } from '@dashagent/types';
+import type { GateState, SuiteDetail, RunId, RunInfo, SafetyChange, SafetyState } from '@dashagent/types';
 import { Stamp } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { cn, EmptyState, formatAgo, Notice } from '@dashagent/ui';
-import { runTitle, startedByLabel } from '@/pipelines/describe';
-import { DecidedGate, GateCard } from '@/pipelines/gate-card';
-import { SafetyCard } from '@/pipelines/safety-card';
+import { runTitle, startedByLabel } from '@/suites/describe';
+import { DecidedGate, GateCard } from '@/suites/gate-card';
+import { SafetyCard } from '@/suites/safety-card';
 
 /** A gate the sheet should open on: the frame asked (`approvals.show`), or its decide was turned away. */
 export interface ApprovalFocus {
@@ -17,28 +17,28 @@ export interface ApprovalFocus {
 type Item = { run: RunInfo; gate: GateState };
 const keyOf = (runId: string, stepId: string) => `${runId}:${stepId}`;
 
-/** Every gate waiting across the pipeline's runs (D12: runs may overlap), newest run first. */
+/** Every gate waiting across the suite's runs (D12: runs may overlap), newest run first. */
 export function pendingGates(runs: RunInfo[] | null): Item[] {
   return (runs ?? []).filter((run) => run.status === 'waiting').flatMap((run) => run.gates.filter((gate) => gate.state === 'pending').map((gate) => ({ run, gate })));
 }
 
 /**
- * The approval sheet of a Created pipeline (M5b D11): the "Safety settings changed" card when there is one, then every
- * pending gate across the pipeline's runs, each the run card's own gate card. A click here is the user's decision; a
+ * The approval sheet of a Created suite (M5b D11): the "Safety settings changed" card when there is one, then every
+ * pending gate across the suite's runs, each the run card's own gate card. A click here is the user's decision; a
  * dashboard can't decide money, publish, send or delete gates, so its Approve opens this sheet on the gate instead.
  * The gate it opens on comes first and is marked, but never gets keyboard focus on its buttons: the dashboard chooses
  * when the sheet opens, and a key the user meant for the dashboard mustn't approve anything. A gate decided here folds
  * to one line in its place, so the list doesn't jump under the pointer.
  */
 export function ApprovalsSheet({
-  pipeline,
+  suite,
   runs,
   onRun,
   focus,
   safetyChanges,
   onSafety,
 }: {
-  pipeline: PipelineDetail;
+  suite: SuiteDetail;
   runs: RunInfo[] | null;
   onRun: (run: RunInfo) => void;
   focus: ApprovalFocus | null;
@@ -95,7 +95,7 @@ export function ApprovalsSheet({
   // stays there while the sheet is open (not tied to the mark), so nothing moves under the pointer.
   const leading = focusKey !== null && order[0] === focusKey;
   const safetyCard = safetyChanges.length > 0 && (
-    <SafetyCard pipelineId={pipeline.id} changes={safetyChanges} folder={pipeline.folder} onState={onSafety} />
+    <SafetyCard suiteId={suite.id} changes={safetyChanges} folder={suite.folder} onState={onSafety} />
   );
 
   return (
@@ -106,13 +106,13 @@ export function ApprovalsSheet({
         <EmptyState icon={Stamp} title={openRequests > 0 ? 'No gates wait for you' : 'Nothing waits for you'} className="px-2">
           {openRequests > 0
             ? `${openRequests === 1 ? 'One step asks' : `${openRequests} steps ask`} a question or before running something; answer on the dashboard.`
-            : 'Gates that need your click show here, from every run of this pipeline. The dashboard’s approve buttons open this sheet.'}
+            : 'Gates that need your click show here, from every run of this suite. The dashboard’s approve buttons open this sheet.'}
         </EmptyState>
       ) : (
         order.map((key, index) => {
           const item = byKey.get(key)!;
           const live = pending.find((p) => keyOf(p.run.id, p.gate.stepId) === key);
-          const title = runTitle(item.run, pipeline.workflows);
+          const title = runTitle(item.run, suite.workflows);
           const starter = startedByLabel(item.run.startedBy);
           const step = item.run.steps.find((s) => s.id === item.gate.stepId);
           return (

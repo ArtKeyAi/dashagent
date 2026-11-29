@@ -22,8 +22,8 @@ const SUPPORTED = [
 ];
 
 /**
- * Import (I on the Pipelines page): the source picker, then the import's progress in the same dialog. Closing it
- * while an import works leaves the import going; it stays listed on the Pipelines page. Cancel throws it away.
+ * Import (I on the Suites page): the source picker, then the import's progress in the same dialog. Closing it
+ * while an import works leaves the import going; it stays listed on the Suites page. Cancel throws it away.
  */
 export function ImportDialog({
   state,

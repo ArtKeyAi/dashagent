@@ -1,4 +1,4 @@
-import type { AgentId, AgentInfo, ImportId, ImportInfo, ImportReview, PermissionMode, PipelineDetail } from '@dashagent/types';
+import type { AgentId, AgentInfo, ImportId, ImportInfo, ImportReview, PermissionMode, SuiteDetail } from '@dashagent/types';
 import { Check, ChevronLeft, RotateCcw, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -8,7 +8,7 @@ import { call, errorMessage, listen } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
 import { useTopBarTitle } from '@/lib/top-bar';
 import { useHotkey } from '@/lib/use-hotkey';
-import { agentNames, modeLabel } from '@/pipelines/describe';
+import { agentNames, modeLabel } from '@/suites/describe';
 import { importMark, risksOf, shortLabel, sourceKindLabel } from './describe';
 import { ModelPicker } from '@/agents/model-picker';
 import { modelOn } from '@/agents/models';
@@ -60,13 +60,13 @@ export function ReviewPage({
 }: {
   importId: ImportId;
   onBack: (instant: boolean) => void;
-  onAccepted: (detail: PipelineDetail) => void;
+  onAccepted: (detail: SuiteDetail) => void;
 }) {
   const [info, setInfo] = useState<ImportInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  // Accepted with something missing: Connect takes the page before the pipeline opens.
-  const [connecting, setConnecting] = useState<{ detail: PipelineDetail; instant: boolean } | null>(null);
+  // Accepted with something missing: Connect takes the page before the suite opens.
+  const [connecting, setConnecting] = useState<{ detail: SuiteDetail; instant: boolean } | null>(null);
   const review = info?.status === 'ready' ? info.review : null;
 
   useEffect(() => {
@@ -80,7 +80,7 @@ export function ReviewPage({
       live = false;
     };
   }, [importId, attempt]);
-  // While this page accepts the import, its own "accepted" event mustn't swap the review out before the pipeline opens.
+  // While this page accepts the import, its own "accepted" event mustn't swap the review out before the suite opens.
   const accepting = useRef(false);
   const follow = useCallback((next: ImportInfo) => {
     if (!(accepting.current && next.status === 'accepted')) setInfo(next);
@@ -88,11 +88,11 @@ export function ReviewPage({
   useFollow(importId, follow);
 
   const name = info?.review?.name ?? (info ? shortLabel(info) : '');
-  // Connect's way back opens the pipeline, and remembers whether Connect should open in its Setup tab.
+  // Connect's way back opens the suite, and remembers whether Connect should open in its Setup tab.
   const leaveConnect = useRef<() => void>(() => {});
   const accepted = useCallback(
-    async (detail: PipelineDetail, instant: boolean) => {
-      const items = await call('pipelines.requirements', { pipelineId: detail.id }).catch(() => null);
+    async (detail: SuiteDetail, instant: boolean) => {
+      const items = await call('suites.requirements', { suiteId: detail.id }).catch(() => null);
       if (items?.some(isMissing)) setConnecting({ detail, instant });
       else onAccepted(detail);
     },
@@ -104,12 +104,12 @@ export function ReviewPage({
         <div className="flex min-w-0 items-center gap-2">
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="sm" aria-label="Open the pipeline" className="-ml-2 w-7 shrink-0 px-0" onClick={() => leaveConnect.current()}>
+              <Button variant="ghost" size="sm" aria-label="Open the suite" className="-ml-2 w-7 shrink-0 px-0" onClick={() => leaveConnect.current()}>
                 <ChevronLeft strokeWidth={1.75} />
               </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom" align="start" className="flex items-center gap-2">
-              Open the pipeline, and finish this later <Kbd variant="inverse">Esc</Kbd>
+              Open the suite, and finish this later <Kbd variant="inverse">Esc</Kbd>
             </TooltipContent>
           </Tooltip>
           <h1 className="min-w-0 truncate text-body font-medium text-fg" title={connecting.detail.name}>
@@ -150,7 +150,7 @@ export function ReviewPage({
   if (connecting) {
     return (
       <ConnectScreen
-        pipeline={connecting.detail}
+        suite={connecting.detail}
         instant={connecting.instant}
         update={info?.updateOf != null}
         leaveRef={leaveConnect}
@@ -183,7 +183,7 @@ export function ReviewPage({
           action={<Button onClick={() => onBack(false)}>Back</Button>}
         >
           {info.status === 'accepted'
-            ? 'This import was accepted, so it’s on your Pipelines list.'
+            ? 'This import was accepted, so it’s on your AI Suites list.'
             : info.status === 'discarded'
               ? 'This import was thrown away.'
               : `This import is ${mark.label.toLowerCase()}.`}
@@ -245,7 +245,7 @@ function Review({
   review: ImportReview;
   onBack: (instant: boolean) => void;
   onAccepting: (accepting: boolean) => void;
-  onAccepted: (detail: PipelineDetail, instant: boolean) => void;
+  onAccepted: (detail: SuiteDetail, instant: boolean) => void;
 }) {
   const [viewing, setViewing] = useState<{
     path: string;
@@ -315,7 +315,7 @@ function Header({ info, review, onBack }: { info: ImportInfo; review: ImportRevi
   const usage = info.usage;
   const readBy = info.agentId
     ? `Read by ${info.route ? modelOn(info.route) : agentNames[info.agentId]}${usage ? ` in ${formatDuration(usage.durationMs)}` : ''}${usage?.costUsd != null ? `, ${formatUsd(usage.costUsd)}` : ''}.`
-    : 'It already held a Dashagent pipeline, so no agent read it.';
+    : 'It already held a Dashagent suite, so no agent read it.';
 
   return (
     <header className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-3">
@@ -353,7 +353,7 @@ function toggled(set: Set<string>, value: string, on: boolean): Set<string> {
 }
 
 function Risks({ review, update, included, leftOut }: { review: ImportReview; update: boolean; included: Set<string>; leftOut: Set<string> }) {
-  // A source's own dashboard can change anything in the pipeline, hooks included, so it leads the list (M5).
+  // A source's own dashboard can change anything in the suite, hooks included, so it leads the list (M5).
   const risks = [
     ...(review.hasDashboard ? [{ section: 'dashboard', text: 'A dashboard that can change any file in it, use the network, start runs and approve gates' }] : []),
     ...risksOf(review, { included, leftOut }),
@@ -409,12 +409,12 @@ function AcceptBar({
   onDiscarded,
 }: {
   info: ImportInfo;
-  /** Outside files to bring in, by their pipeline path; undefined for a review without outside files. */
+  /** Outside files to bring in, by their suite path; undefined for a review without outside files. */
   include: string[] | undefined;
   /** Bundled servers to leave out, by name. */
   leaveOut: string[];
   onAccepting: (accepting: boolean) => void;
-  onAccepted: (detail: PipelineDetail, instant: boolean) => void;
+  onAccepted: (detail: SuiteDetail, instant: boolean) => void;
   onDiscarded: () => void;
 }) {
   const [mode, setMode] = useState<PermissionMode>('manual');
@@ -423,12 +423,12 @@ function AcceptBar({
   const update = info.updateOf !== null;
   const picked = useRef(false);
 
-  // A new import starts in Manual (build plan 2.5). An update keeps the pipeline's own mode unless the user picks
-  // another, so applying it never changes how the pipeline runs behind their back.
+  // A new import starts in Manual (build plan 2.5). An update keeps the suite's own mode unless the user picks
+  // another, so applying it never changes how the suite runs behind their back.
   useEffect(() => {
     if (!info.updateOf) return;
     let live = true;
-    call('pipelines.get', { pipelineId: info.updateOf }).then(
+    call('suites.get', { suiteId: info.updateOf }).then(
       (detail) => live && !picked.current && setMode(detail.settings.mode),
       () => {},
     );
@@ -508,11 +508,11 @@ function AcceptBar({
           <Tooltip>
             <TooltipTrigger asChild>
               <LoadingButton variant="primary" loading={accepting} onClick={(event) => void accept(event.detail === 0)}>
-                {update ? 'Apply update' : 'Add pipeline'}
+                {update ? 'Apply update' : 'Add suite'}
               </LoadingButton>
             </TooltipTrigger>
             <TooltipContent side="top" align="end" className="flex items-center gap-2">
-              {update ? 'Apply the update' : 'Add it to your pipelines'} in {modeLabel(mode)} <Kbd variant="inverse">{ACCEPT_KEY}</Kbd>
+              {update ? 'Apply the update' : 'Add it to your suites'} in {modeLabel(mode)} <Kbd variant="inverse">{ACCEPT_KEY}</Kbd>
             </TooltipContent>
           </Tooltip>
         </div>
@@ -562,7 +562,7 @@ function Discard({ info, onDiscarded }: { info: ImportInfo; onDiscarded: () => v
         <AlertDialogTitle>{update ? 'Discard this update?' : 'Discard this import?'}</AlertDialogTitle>
         <AlertDialogDescription>
           {update
-            ? 'The pipeline stays as it is. You can update from source again later.'
+            ? 'The suite stays as it is. You can update from source again later.'
             : 'Nothing is added, and the safe copy is deleted. You can import it again later.'}
         </AlertDialogDescription>
         {error && (
@@ -618,7 +618,7 @@ function ImportAgain({ info, onLeave }: { info: ImportInfo; onLeave: () => void 
     try {
       const next = info.updateOf
         ? await call('imports.update', {
-            pipelineId: info.updateOf,
+            suiteId: info.updateOf,
             agentId,
             ...(model ? { model } : {}),
           })

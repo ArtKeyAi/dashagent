@@ -1,4 +1,4 @@
-import { AgentName, Manifest, WINDOWS_RESERVED } from '@dashagent/pipeline';
+import { AgentName, Manifest, WINDOWS_RESERVED } from '@dashagent/suite';
 import { GateKind, GpuNeed, InputType, InputValue, RunnerKind, Tier } from '@dashagent/types';
 import { z } from 'zod';
 import { isRecord, toPosix } from './files';
@@ -8,7 +8,7 @@ import type { SourceSummary } from './summary';
 
 /**
  * The draft: what the import agent submits through `import_submit` (and what the code derives on its own as the
- * baseline). Code turns it into the pipeline's files; scripts, hooks, MCP servers and keys found in config always come
+ * baseline). Code turns it into the suite's files; scripts, hooks, MCP servers and keys found in config always come
  * from the code's walk of the source, never from here.
  */
 
@@ -108,7 +108,7 @@ export const Draft = z.strictObject({
       tools: z.array(z.string().min(1).max(60)).max(30).optional(),
       gpu: GpuNeed.optional(),
       notes: z.string().max(1000).optional(),
-      /** Files the steps read that must exist in the pipeline folder before a run (pipeline paths). */
+      /** Files the steps read that must exist in the suite folder before a run (suite paths). */
       files: z.array(z.string().min(1).max(200)).max(200).optional(),
       /** MCP servers the steps use, including ones the source names only in prose. */
       mcp: z.array(DraftMcpNeed).max(30).optional(),
@@ -136,7 +136,7 @@ export type DraftCheck =
     }
   | { ok: false; problems: string[] };
 
-/** Validates a submitted draft against the schema, the pipeline format and the source. Problems are for the agent to fix. */
+/** Validates a submitted draft against the schema, the suite format and the source. Problems are for the agent to fix. */
 export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
   const parsed = Draft.safeParse(dropNulls(input));
   if (!parsed.success) return { ok: false, problems: parsed.error.issues.map((issue) => `${issue.path.join('.') || 'draft'}: ${issue.message}`) };
@@ -205,7 +205,7 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
     draft.requirements.tools = tools;
   }
 
-  // Code-found keys and domains the draft didn't declare are added, so the pipeline loads and runs.
+  // Code-found keys and domains the draft didn't declare are added, so the suite loads and runs.
   const declaredKeys = new Set((draft.keys ?? []).map((key) => key.name));
   const missingKeys = summary.keys.filter((key) => !declaredKeys.has(key.name));
   if (missingKeys.length > 0) {
@@ -228,9 +228,9 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
     ...draft.agents.flatMap((agent, index) => (agent.instructions ? [{ where: `agents.${index} (${agent.name})`, text: agent.instructions }] : [])),
   ];
   for (const { where, text } of texts) {
-    for (const hit of oldPaths(text, map)) problems.push(`${where}: ${hit.old} moves to ${hit.now} in the pipeline folder; write ${hit.now}.`);
+    for (const hit of oldPaths(text, map)) problems.push(`${where}: ${hit.old} moves to ${hit.now} in the suite folder; write ${hit.now}.`);
     const outside = outsideWording(text);
-    if (outside) warnings.push(`${where} points outside the pipeline folder ("${outside}"); steps run from the pipeline folder.`);
+    if (outside) warnings.push(`${where} points outside the suite folder ("${outside}"); steps run from the suite folder.`);
   }
   const present = new Set([
     ...summary.files.map((path) => keptTarget(summary.keep, path)).filter((path): path is string => path !== null),
@@ -238,7 +238,7 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
     ...draft.agents.map((agent) => `agents/${agent.name}.md`),
   ]);
   for (const file of draft.requirements?.files ?? []) {
-    if (!present.has(toPosix(file))) warnings.push(`requirements.files: ${file} isn't in the pipeline folder; a run waits until it is there.`);
+    if (!present.has(toPosix(file))) warnings.push(`requirements.files: ${file} isn't in the suite folder; a run waits until it is there.`);
   }
 
   const manifest = Manifest.safeParse(toManifest(draft, summary));
@@ -283,7 +283,7 @@ function addMcpUses(draft: Draft, summary: SourceSummary, problems: string[]): s
   return missing.map((use) => use.name);
 }
 
-/** The draft as `pipeline.yaml`'s value. Fields the draft leaves unset stay out of the file. */
+/** The draft as `suite.yaml`'s value. Fields the draft leaves unset stay out of the file. */
 export function toManifest(draft: Draft, summary: Pick<SourceSummary, 'version' | 'author' | 'license'>): Record<string, unknown> {
   const fields = (list: Draft['inputs']) =>
     list && list.length > 0 ? Object.fromEntries(list.map(({ id, ...field }) => [id, field])) : undefined;
@@ -308,7 +308,7 @@ export function toManifest(draft: Draft, summary: Pick<SourceSummary, 'version' 
   return JSON.parse(JSON.stringify(manifest)) as Record<string, unknown>;
 }
 
-/** `requirements.mcp` is a list in the draft and a record keyed by need name in `pipeline.yaml`. */
+/** `requirements.mcp` is a list in the draft and a record keyed by need name in `suite.yaml`. */
 function requirementsOf(requirements: Draft['requirements']): Record<string, unknown> | undefined {
   if (!requirements) return undefined;
   const { mcp, files, ...rest } = requirements;
@@ -320,7 +320,7 @@ function requirementsOf(requirements: Draft['requirements']): Record<string, unk
 }
 
 function manifestPath(path: PropertyKey[]): string {
-  return path.map(String).join('.') || 'pipeline';
+  return path.map(String).join('.') || 'suite';
 }
 
 /** Agents often send `null` for "not set". */

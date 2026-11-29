@@ -4,7 +4,7 @@ import type { SourceSummary } from './summary';
 
 /**
  * Paths in text. A token is path-like when it has a folder part (`helpers/x.mjs`, `.claude/skills/x/`) or starts
- * with `../`. URLs, `${VAR}/…` and `$VAR/…` aren't tokens. The path map says where files moved in the pipeline
+ * with `../`. URLs, `${VAR}/…` and `$VAR/…` aren't tokens. The path map says where files moved in the suite
  * folder (old → new); the build applies it to kept text files, agent bodies and rules.
  */
 
@@ -33,7 +33,7 @@ function trimToken(token: string): string {
 /** Old path → new path, longest first. Each entry is a file or a folder (no trailing slash). */
 export type PathMap = Array<{ from: string; to: string }>;
 
-/** Where a token points in the pipeline, or null when the map doesn't move it. `file` is the text's source path. */
+/** Where a token points in the suite, or null when the map doesn't move it. `file` is the text's source path. */
 export function mapToken(token: string, map: PathMap, file?: string): string | null {
   if (map.length === 0) return null;
   const slash = token.endsWith('/') && token.length > 1;
@@ -65,7 +65,7 @@ export function rewritePaths(text: string, map: PathMap, file?: string, root = '
   });
 }
 
-/** A hook or MCP command line, its moved files under the pipeline folder's variable (it may run from elsewhere). */
+/** A hook or MCP command line, its moved files under the suite folder's variable (it may run from elsewhere). */
 export function rewriteCommand(command: string, map: PathMap): string {
   return rewritePaths(command, map, undefined, '${CLAUDE_PLUGIN_ROOT}/');
 }
@@ -82,7 +82,7 @@ export function oldPaths(text: string, map: PathMap): Array<{ old: string; now: 
 
 const OUTSIDE_PROSE = /\b(?:the\s+)?(?:folder|directory)\s+above\b|\brepo(?:sitory)?\s+root\b|\bparent\s+(?:folder|directory)\b/i;
 
-/** Words or paths that point outside the pipeline folder (for a warning), or null. */
+/** Words or paths that point outside the suite folder (for a warning), or null. */
 export function outsideWording(text: string): string | null {
   const phrase = OUTSIDE_PROSE.exec(text)?.[0];
   if (phrase) return phrase;
@@ -94,10 +94,10 @@ const SKILL_TAIL = /(?:^|\/)((?:\.agents\/|\.claude\/)?skills\/[^/]+)$/;
 /**
  * The path map of an import: folders and files the readers moved (skills, commands), source agent files the draft
  * writes as `agents/<name>.md`, and outside files (`../helpers/x.mjs` → `helpers/x.mjs`; an outside skill folder
- * also by its repo path, `.agents/skills/x` → `skills/x`). A Dashagent pipeline moves nothing.
+ * also by its repo path, `.agents/skills/x` → `skills/x`). A Dashagent suite moves nothing.
  */
 export function pathMap(summary: Pick<SourceSummary, 'kind' | 'keep' | 'agents' | 'outside'>, draft?: Pick<Draft, 'agents'>): PathMap {
-  if (summary.kind === 'pipeline') return [];
+  if (summary.kind === 'suite') return [];
   const map = new Map<string, string>();
   const add = (from: string, to: string) => {
     if (from && from !== to && !map.has(from)) map.set(from, to);

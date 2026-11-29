@@ -1,14 +1,14 @@
-import type { PipelineDeclares } from '@dashagent/types';
+import type { SuiteDeclares } from '@dashagent/types';
 import type { Keychain } from '../keychain';
-import { boundKey, type SetupFile } from '../pipelines/setup';
+import { boundKey, type SetupFile } from '../suites/setup';
 
 /**
- * The values of a pipeline's declared keys, each read from the keychain key it's bound to, by declared name. For
- * scripts and `net.fetch` (M5), which get every declared key; agents get theirs through `pipelineLaunch`. `problems`
+ * The values of a suite's declared keys, each read from the keychain key it's bound to, by declared name. For
+ * scripts and `net.fetch` (M5), which get every declared key; agents get theirs through `suiteLaunch`. `problems`
  * names the required keys that aren't set up, never a value.
  */
 export async function declaredKeyValues(
-  declares: Pick<PipelineDeclares, 'keys'>,
+  declares: Pick<SuiteDeclares, 'keys'>,
   setup: SetupFile,
   keychain: Keychain,
   /** M5b: reserved keys this caller may not have. They aren't read, and a missing one isn't a problem. */

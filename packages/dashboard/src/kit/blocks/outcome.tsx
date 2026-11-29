@@ -9,9 +9,9 @@ import { formatValue } from './records';
 import { errorMessage } from './util';
 
 /**
- * How a run turned out (M6, the pipeline's `outcomes:` fields), recorded by you: a reply, a signature. The values
+ * How a run turned out (M6, the suite's `outcomes:` fields), recorded by you: a reply, a signature. The values
  * show as a short grid once set; Record outcome or Edit opens the form in place. Every field is optional, since an
- * outcome is often only partly known, and a cleared field is sent as null. Renders nothing when the pipeline declares
+ * outcome is often only partly known, and a cleared field is sent as null. Renders nothing when the suite declares
  * no outcomes. `Feedback` includes it.
  */
 export function Outcome({ runId }: { runId: RunId }) {

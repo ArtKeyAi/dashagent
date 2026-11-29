@@ -5,7 +5,7 @@ import {
   archonChoices,
   detectSource,
   Draft,
-  draftFromPipeline,
+  draftFromSuite,
   fileHashes,
   finishImport,
   IMPORTER_VERSION,
@@ -13,7 +13,7 @@ import {
   readSource,
   regenerateNativeFiles,
   resolveChoice,
-  setPipelineName,
+  setSuiteName,
   treeHash,
   type CopyReport,
   type Detection,
@@ -28,21 +28,21 @@ import {
   type AgentId,
   type ImportReview,
   type PermissionMode,
-  type PipelineDetail,
+  type SuiteDetail,
   type Tier,
 } from '@dashagent/types';
-import { loadPipeline } from '@dashagent/pipeline';
+import { loadSuite } from '@dashagent/suite';
 import { z } from 'zod';
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
-import { UPSTREAM_REF, UndoConflictError, openCheckpoints } from '../pipelines/checkpoints';
-import type { PipelineInternals } from '../pipelines';
-import { noteAppWrite } from '../pipelines/edit/app-writes';
-import { pinSafety } from '../pipelines/safety';
-import { boundKey, linkedServer, readSetup } from '../pipelines/setup';
-import { OutsideRecord, type SourceRecord } from '../pipelines/source';
+import { UPSTREAM_REF, UndoConflictError, openCheckpoints } from '../suites/checkpoints';
+import type { SuiteInternals } from '../suites';
+import { noteAppWrite } from '../suites/edit/app-writes';
+import { pinSafety } from '../suites/safety';
+import { boundKey, linkedServer, readSetup } from '../suites/setup';
+import { OutsideRecord, type SourceRecord } from '../suites/source';
 import { isInside, projectMcpPath, readProjectMcp } from '../env/source-values';
-import { folderSlug, shortId } from '../pipelines/store';
+import { folderSlug, shortId } from '../suites/store';
 import { writeJsonAtomic } from '../runs/files';
 import { detectionOf } from '../runs/kit';
 import type { Work } from '../routing';
@@ -55,7 +55,7 @@ import { removeTree } from '../remove-tree';
 
 /**
  * Imports (M4 task 8): fetch a source into a safe copy, read it, find the outside files its texts use, run the import
- * agent (unless it already is a Dashagent pipeline), build and review; then accept it as a pipeline, or apply it as an
+ * agent (unless it already is a Dashagent suite), build and review; then accept it as a suite, or apply it as an
  * update from source. Each import lives in `<data>/imports/<id>/` (`info.json`, the safe copy `src`, the outside files
  * `outside`, the agent's empty folder `w`, the build `stage`, and `built.json`, what a rebuild at accept needs); a clone
  * lives in `c` only until its outside files are copied.
@@ -70,12 +70,12 @@ export type ImportMethods =
   | 'imports.file'
   | 'imports.accept'
   | 'imports.discard'
-  | 'pipelines.undoUpdate';
+  | 'suites.undoUpdate';
 
 /**
  * The tier imports run on unless the user picks one. Picked by the M4 comparison (three public samples on each tier,
  * Claude Code): only the strong tier found every sample's keys, gates and paid actions, each on its first submit. An
- * import runs once per pipeline and decides its gates, so accuracy beats cost here ($0.18–0.59 on Opus).
+ * import runs once per suite and decides its gates, so accuracy beats cost here ($0.18–0.59 on Opus).
  */
 export const DEFAULT_IMPORT_TIER: Tier = 'strong';
 const IMPORT_TIMEOUT_MS = 10 * 60_000;
@@ -136,7 +136,7 @@ interface Prepared {
 const JobFile = z.object({ version: z.literal(1), info: ImportInfo, data: JobData });
 
 /** The agent and model an import was asked to use, if any. */
-type Want = Pick<Work, 'wanted' | 'wantedBy' | 'model' | 'pipelineId'>;
+type Want = Pick<Work, 'wanted' | 'wantedBy' | 'model' | 'suiteId'>;
 
 interface Job {
   info: ImportInfo;
@@ -149,15 +149,15 @@ interface Job {
 
 export interface ImportServiceOptions {
   context: ServiceContext;
-  pipelines: PipelineInternals;
+  suites: SuiteInternals;
   now?: () => number;
   /** Tests: local repos instead of github.com, a fake registry. */
   fetch?: Omit<FetchDeps, 'dataDir'>;
   timeoutMs?: number;
 }
 
-export function createImportService({ context, pipelines, now = Date.now, fetch: fetchDeps = {}, timeoutMs = IMPORT_TIMEOUT_MS }: ImportServiceOptions) {
-  const { dataDir, pipelinesDir, registry } = context;
+export function createImportService({ context, suites, now = Date.now, fetch: fetchDeps = {}, timeoutMs = IMPORT_TIMEOUT_MS }: ImportServiceOptions) {
+  const { dataDir, suitesDir, registry } = context;
   const importsDir = join(dataDir, 'imports');
   const jobs = new Map<string, Job>();
   const dirOf = (id: string) => join(importsDir, id);
@@ -235,7 +235,7 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
       error: null,
       review: null,
       usage: null,
-      pipelineId: null,
+      suiteId: null,
     };
     const job: Job = {
       info,
@@ -346,7 +346,7 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     set(job, { kind: summary.kind });
     say(job, `Read it as ${kindWords(summary.kind)}${summary.detectedBy ? ` (${summary.detectedBy})` : ''}.`);
 
-    const update = job.info.updateOf ? pipelines.entry(job.info.updateOf) : null;
+    const update = job.info.updateOf ? suites.entry(job.info.updateOf) : null;
     const record = update?.source;
     // Up to date only when nothing the import reads changed: the folder, the outside files and the importer itself.
     if (record && record.hash === job.data.hash && record.importer === IMPORTER_VERSION && sameOutside(record.outside ?? [], outside.records)) {
@@ -358,8 +358,8 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     let result: Extract<FinishResult, { ok: true }>;
     let submitted: unknown;
     let previous: Draft | undefined;
-    if (summary.kind === 'pipeline') {
-      say(job, 'It already holds a Dashagent pipeline, so no agent is needed.');
+    if (summary.kind === 'suite') {
+      say(job, 'It already holds a Dashagent suite, so no agent is needed.');
       set(job, { status: 'building' });
       submitted = summary.baseline;
       const built = await finishImport({
@@ -372,7 +372,7 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
         sharedServers: sharedServers(),
         sourceMcp: projectEntries(projectMcp, summary, summary.baseline),
       });
-      if (!built.ok) throw new Error(`The pipeline couldn't be built: ${built.problems.join(' ')}`);
+      if (!built.ok) throw new Error(`The suite couldn't be built: ${built.problems.join(' ')}`);
       result = built;
     } else {
       previous = record && update ? await previousDraft(record, update.folder) : undefined;
@@ -423,7 +423,7 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     if (update?.source) {
       const plan = await planUpdate({
         dataDir,
-        checkpoints: openCheckpoints({ dataDir, pipelineId: update.id, folder: update.folder }),
+        checkpoints: openCheckpoints({ dataDir, suiteId: update.id, folder: update.folder }),
         folder: update.folder,
         stage: dirs.stage,
         upstream: update.source.upstream,
@@ -454,17 +454,17 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     return job.info;
   }
 
-  async function update(params: { pipelineId: string; agentId?: AgentId | null; tier?: Tier; model?: string }): Promise<ImportInfo> {
-    const item = pipelines.entry(params.pipelineId);
-    if (!item.source) throw new Error("This pipeline wasn't imported, so there's no source to update it from.");
+  async function update(params: { suiteId: string; agentId?: AgentId | null; tier?: Tier; model?: string }): Promise<ImportInfo> {
+    const item = suites.entry(params.suiteId);
+    if (!item.source) throw new Error("This suite wasn't imported, so there's no source to update it from.");
     const busy = [...jobs.values()].find((job) => job.info.updateOf === item.id && (UNFINISHED.has(job.info.status) || job.info.status === 'ready'));
-    if (busy) throw new Error('An update of this pipeline is already open. Accept or discard it first.');
+    if (busy) throw new Error('An update of this suite is already open. Accept or discard it first.');
     const job = newJob(item.source.location, { updateOf: item.id, label: sourceLabel(item.source.location), tier: params.tier ?? DEFAULT_IMPORT_TIER, plugin: item.source.plugin });
     launch(job, {
       wanted: params.agentId ?? item.settings.agentId,
-      wantedBy: params.agentId ? 'request' : 'pipeline',
+      wantedBy: params.agentId ? 'request' : 'suite',
       model: params.model,
-      pipelineId: item.id,
+      suiteId: item.id,
     });
     return job.info;
   }
@@ -490,17 +490,17 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     return { path, text: text.slice(0, FILE_LIMIT), truncated: text.length > FILE_LIMIT };
   }
 
-  async function accept(params: { importId: string; mode: PermissionMode; name?: string; include?: string[]; leaveOut?: string[] }): Promise<PipelineDetail> {
+  async function accept(params: { importId: string; mode: PermissionMode; name?: string; include?: string[]; leaveOut?: string[] }): Promise<SuiteDetail> {
     const job = jobOf(params.importId);
     if (job.info.status !== 'ready' || !job.info.review) throw new Error('Only a ready import can be accepted.');
     if (job.accepting) throw new Error('This import is already being accepted.');
     job.accepting = true;
     try {
-      const pipelineId = job.info.updateOf ? await acceptUpdate(job, params) : await acceptNew(job, params);
-      set(job, { status: 'accepted', pipelineId, endedAt: now() });
+      const suiteId = job.info.updateOf ? await acceptUpdate(job, params) : await acceptNew(job, params);
+      set(job, { status: 'accepted', suiteId, endedAt: now() });
       for (const dir of ['src', 'p', 'w', 'stage', 'm', 'outside', 'r']) removeTree(join(dirOf(job.info.id), dir));
       rmSync(builtFile(job.info.id), { force: true });
-      return pipelines.detail(pipelineId);
+      return suites.detail(suiteId);
     } finally {
       job.accepting = false;
     }
@@ -549,7 +549,7 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
       });
       if (!rebuilt.ok) {
         removeTree(dirs.rebuild);
-        throw new Error(`The pipeline couldn't be built without those files: ${rebuilt.problems.join(' ')}`);
+        throw new Error(`The suite couldn't be built without those files: ${rebuilt.problems.join(' ')}`);
       }
       review = { ...rebuilt.review, notes: [...new Set([...rebuilt.review.notes, ...shown.notes])], merge: shown.merge };
       draft = rebuilt.draft;
@@ -581,8 +581,8 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
    * by a project `.mcp.json` entry to that entry, added to the app as a shared server (with key slots, never values).
    * Same-named shared servers aren't linked here: onboarding offers them. Runs before the safety pin, which reads links.
    */
-  async function linkAccepted(job: Job, pipelineId: string, review: ImportReview, leaveOut: readonly string[]): Promise<void> {
-    const setup = readSetup(dataDir, pipelineId);
+  async function linkAccepted(job: Job, suiteId: string, review: ImportReview, leaveOut: readonly string[]): Promise<void> {
+    const setup = readSetup(dataDir, suiteId);
     const stored = storedKeys();
     const keys = Object.fromEntries(review.keys.filter((key) => stored.includes(key.name) && boundKey(setup, key.name) === null).map((key) => [key.name, key.name]));
     const mcp: Record<string, string> = {};
@@ -602,20 +602,20 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
         say(job, `Couldn't add the MCP server ${need.name}: ${(error as Error).message}`);
       }
     }
-    linkAndClear(dataDir, pipelineId, { keys, mcp });
+    linkAndClear(dataDir, suiteId, { keys, mcp });
   }
 
   async function acceptNew(job: Job, params: { mode: PermissionMode; name?: string; include?: string[]; leaveOut?: string[] }): Promise<string> {
     const prepared = await prepareStage(job, params);
     const { review } = prepared;
     const stage = folders(job.info.id).stage;
-    mkdirSync(pipelinesDir, { recursive: true });
-    const parent = realpathSync.native(pipelinesDir);
+    mkdirSync(suitesDir, { recursive: true });
+    const parent = realpathSync.native(suitesDir);
     const folder = join(parent, folderSlug(params.name ?? review.name, (slug) => existsSync(join(parent, slug))));
     move(stage, folder);
     let registered: string | null = null;
     try {
-      const item = await pipelines.register({
+      const item = await suites.register({
         folder,
         mode: params.mode,
         source: async (_id, checkpoints) => {
@@ -627,30 +627,30 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
       });
       registered = item.id;
       if (params.name && params.name !== review.name) {
-        await setPipelineName(folder, params.name);
-        await openCheckpoints({ dataDir, pipelineId: item.id, folder }).checkpoint('Rename');
+        await setSuiteName(folder, params.name);
+        await openCheckpoints({ dataDir, suiteId: item.id, folder }).checkpoint('Rename');
       }
       // Links first: the pin records which shared server each need is linked to.
       await linkAccepted(job, item.id, review, params.leaveOut ?? []);
       // The accepted review is what the user saw: its gates and reservations are pinned (M5b D10).
-      const accepted = await loadPipeline(folder);
-      if (accepted.ok) await pinSafety(dataDir, item.id, accepted.pipeline, now());
+      const accepted = await loadSuite(folder);
+      if (accepted.ok) await pinSafety(dataDir, item.id, accepted.suite, now());
       return item.id;
     } catch (error) {
-      // Before the pipeline joined the app, the build goes back to the stage, so the import can be accepted again.
+      // Before the suite joined the app, the build goes back to the stage, so the import can be accepted again.
       if (!registered) move(folder, stage);
       throw error;
     }
   }
 
   async function acceptUpdate(job: Job, params: { mode: PermissionMode; include?: string[]; leaveOut?: string[] }): Promise<string> {
-    const item = pipelines.entry(job.info.updateOf!);
+    const item = suites.entry(job.info.updateOf!);
     const record = item.source;
-    if (!record) throw new Error("This pipeline wasn't imported, so it can't be updated.");
-    if (pipelines.isActive(item.id)) throw new Error('A run of this pipeline is still going. Stop it first.');
+    if (!record) throw new Error("This suite wasn't imported, so it can't be updated.");
+    if (suites.isActive(item.id)) throw new Error('A run of this suite is still going. Stop it first.');
     const prepared = await prepareStage(job, params);
     const dirs = folders(job.info.id);
-    const checkpoints = openCheckpoints({ dataDir, pipelineId: item.id, folder: item.folder });
+    const checkpoints = openCheckpoints({ dataDir, suiteId: item.id, folder: item.folder });
     await checkpoints.ensureRepo();
     // Local edits get their own commit, so the update is exactly one commit that undo can revert.
     await checkpoints.checkpoint('Changes before update from source');
@@ -662,17 +662,17 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     // The update is the app's own write: a chat turn going on now doesn't sweep it into a review (M6).
     if (commit) noteAppWrite(item.id, (await checkpoints.changedFiles(`${commit}~1`, commit)).map((file) => file.path));
     // The merged folder must still load; if it doesn't, the update is taken back at once.
-    const merged = await loadPipeline(item.folder);
+    const merged = await loadSuite(item.folder);
     if (!merged.ok) {
       if (commit) await checkpoints.undo(commit, 'Undo update from source (the merge did not load)');
-      throw new Error(`The merged pipeline doesn't load, so the update was undone: ${merged.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
+      throw new Error(`The merged suite doesn't load, so the update was undone: ${merged.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
     }
     await linkAccepted(job, item.id, prepared.review, params.leaveOut ?? []);
     // The accepted update review is what the user saw: its gates and reservations are pinned (M5b D10).
-    await pinSafety(dataDir, item.id, merged.pipeline, now());
+    await pinSafety(dataDir, item.id, merged.suite, now());
     const upstream = await checkpoints.snapshot(dirs.stage, record.upstream, 'Import snapshot');
     await checkpoints.setRef(UPSTREAM_REF, upstream);
-    pipelines.setSource(item.id, {
+    suites.setSource(item.id, {
       ...sourceRecord(job, upstream, applied.generated, prepared.draft),
       importedAt: record.importedAt,
       updatedAt: now(),
@@ -688,7 +688,7 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
         previousDraft: record.draft,
       },
     });
-    if (params.mode !== item.settings.mode) pipelines.setMode(item.id, params.mode);
+    if (params.mode !== item.settings.mode) suites.setMode(item.id, params.mode);
     if (applied.clashes.length > 0) say(job, `Kept your version of ${applied.clashes.join(', ')}.`);
     return item.id;
   }
@@ -714,17 +714,17 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     };
   }
 
-  async function undoUpdate({ pipelineId }: { pipelineId: string }): Promise<PipelineDetail> {
-    const item = pipelines.entry(pipelineId);
+  async function undoUpdate({ suiteId }: { suiteId: string }): Promise<SuiteDetail> {
+    const item = suites.entry(suiteId);
     const record = item.source;
     if (!record?.update) throw new Error('There is no update from source to undo.');
-    if (pipelines.isActive(pipelineId)) throw new Error('A run of this pipeline is still going. Stop it first.');
-    const checkpoints = openCheckpoints({ dataDir, pipelineId, folder: item.folder });
+    if (suites.isActive(suiteId)) throw new Error('A run of this suite is still going. Stop it first.');
+    const checkpoints = openCheckpoints({ dataDir, suiteId, folder: item.folder });
     const { update: last } = record;
     if (last.commit) {
       try {
         await checkpoints.undo(last.commit, 'Undo update from source');
-        noteAppWrite(pipelineId, (await checkpoints.changedFiles(`${last.commit}~1`, last.commit)).map((file) => file.path));
+        noteAppWrite(suiteId, (await checkpoints.changedFiles(`${last.commit}~1`, last.commit)).map((file) => file.path));
       } catch (error) {
         if (error instanceof UndoConflictError) throw new Error(`Can't undo the update: ${error.files.join(', ') || 'some files'} changed since.`);
         throw error;
@@ -732,7 +732,7 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     }
     await checkpoints.setRef(UPSTREAM_REF, last.previousUpstream);
     // What the folder holds again is the previous import, so "up to date" compares with that one.
-    pipelines.setSource(pipelineId, {
+    suites.setSource(suiteId, {
       ...record,
       upstream: last.previousUpstream,
       hash: last.previousHash,
@@ -744,12 +744,12 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
       draft: last.previousDraft,
       update: null,
     });
-    return pipelines.detail(pipelineId);
+    return suites.detail(suiteId);
   }
 
   async function discard({ importId }: { importId: string }): Promise<Record<string, never>> {
     const job = jobOf(importId);
-    if (job.info.status === 'accepted') throw new Error('This import was already accepted. Remove the pipeline instead.');
+    if (job.info.status === 'accepted') throw new Error('This import was already accepted. Remove the suite instead.');
     if (job.accepting) throw new Error('This import is being accepted.');
     job.abort.abort();
     // The session closes (its process tree ends) before its folder goes, or Windows keeps it busy.
@@ -774,7 +774,7 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
     'imports.file': file,
     'imports.accept': accept,
     'imports.discard': discard,
-    'pipelines.undoUpdate': undoUpdate,
+    'suites.undoUpdate': undoUpdate,
   };
 
   return {
@@ -786,16 +786,16 @@ export function createImportService({ context, pipelines, now = Date.now, fetch:
   };
 }
 
-/** Moves the stage into the pipelines folder; across volumes, a copy then a delete. */
+/** Moves the stage into the suites folder; across volumes, a copy then a delete. */
 function move(from: string, to: string): void {
   try {
     renameSync(from, to);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw new Error(`Couldn't write the pipeline folder: ${(error as Error).message}`);
+    if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw new Error(`Couldn't write the suite folder: ${(error as Error).message}`);
     cpSync(from, to, { recursive: true, errorOnExist: true, force: false });
     removeTree(from);
   }
-  if (!statSync(to).isDirectory()) throw new Error("Couldn't write the pipeline folder.");
+  if (!statSync(to).isDirectory()) throw new Error("Couldn't write the suite folder.");
 }
 
 const generatedOf = (review: ImportReview) => review.files.filter((file) => file.kind === 'generated').map((file) => file.path);
@@ -808,7 +808,7 @@ function generatedCheck(previous: readonly string[], review: ImportReview): (pat
 
 function kindWords(kind: ImportReview['kind']): string {
   const words: Record<ImportReview['kind'], string> = {
-    pipeline: 'a Dashagent pipeline',
+    suite: 'a Dashagent suite',
     agentProject: 'an agent project',
     claudePlugin: 'a Claude plugin',
     claudeMarketplace: 'a plugin from a Claude marketplace',
@@ -839,7 +839,7 @@ function projectMcpOf(origin: Origin, temporary: boolean): ProjectMcp | null {
 async function previousDraft(record: SourceRecord, folder: string): Promise<Draft | undefined> {
   const stored = Draft.safeParse(record.draft);
   if (stored.success) return stored.data;
-  return draftFromPipeline(folder).catch(() => undefined);
+  return draftFromSuite(folder).catch(() => undefined);
 }
 
 /** A step id or agent name the last import had and this one doesn't: the review's risk notes. */
@@ -867,9 +867,9 @@ async function leaveOutServers(folder: string, names: string[], previous: string
     else writeFileSync(file, `${JSON.stringify({ ...config, mcpServers: servers }, null, 2)}\n`);
   }
   const generated = await regenerateNativeFiles(folder, work, previous.filter((path) => existsSync(join(folder, ...path.split('/')))));
-  const loaded = await loadPipeline(folder);
+  const loaded = await loadSuite(folder);
   if (!loaded.ok) {
-    throw new Error(`The pipeline doesn't load without ${names.join(', ')}: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
+    throw new Error(`The suite doesn't load without ${names.join(', ')}: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
   }
   return generated;
 }

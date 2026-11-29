@@ -81,7 +81,7 @@ export function ActionButton({
 }
 
 /**
- * Hands a fixed task to the pipeline's agent: `prompt` is what it should do. With `agents`, an orchestrator runs it
+ * Hands a fixed task to the suite's agent: `prompt` is what it should do. With `agents`, an orchestrator runs it
  * with those subagents (from any workflow), up to `maxTurns` subagent turns. The task runs as its own run (kept in
  * History, with its messages, cost and Undo), and its status shows beside the button. With `record` (and its
  * `collection`), the run is linked to that data row.
@@ -105,7 +105,7 @@ export function TaskButton({
   title: string;
   prompt: string;
   tier?: Tier;
-  /** Subagent names (`usePipeline().data.agents`). Without them, the agent works alone. */
+  /** Subagent names (`useSuite().data.agents`). Without them, the agent works alone. */
   agents?: string[];
   inputs?: InputValues;
   /** The most subagent turns, 1 to 100 (20 by default). */
@@ -144,7 +144,7 @@ export function TaskButton({
   );
 }
 
-/** Runs a script from `scripts/` or `bin/` with the pipeline's keys, as its own run; its last output line shows beside it. */
+/** Runs a script from `scripts/` or `bin/` with the suite's keys, as its own run; its last output line shows beside it. */
 export function ScriptButton({
   path,
   args,

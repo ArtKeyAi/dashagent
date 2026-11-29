@@ -1,4 +1,4 @@
-import { McpNeedName } from '@dashagent/pipeline';
+import { McpNeedName } from '@dashagent/suite';
 import type { McpUse } from '../summary';
 
 /**

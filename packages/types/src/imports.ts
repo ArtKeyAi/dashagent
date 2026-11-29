@@ -6,7 +6,7 @@ import {
   InputField,
   InputValues,
   PaidAction,
-  PipelineId,
+  SuiteId,
   Requirements,
   RunnerKind,
   ShortId,
@@ -14,9 +14,9 @@ import {
   SourceKind,
   StepInfo,
   Usage,
-} from './pipelines';
+} from './suites';
 
-/** Imports (M4): a source becomes a pipeline in the M3 format, reviewed before it's accepted. */
+/** Imports (M4): a source becomes a suite in the M3 format, reviewed before it's accepted. */
 
 export const ImportId = ShortId;
 export type ImportId = z.infer<typeof ImportId>;
@@ -66,7 +66,7 @@ export type MarketplaceChoice = z.infer<typeof MarketplaceChoice>;
 
 /** Something in the source that runs a program. Always found by code, never taken from the agent's word. */
 export const ReviewScript = z.object({
-  /** Relative to the pipeline folder (or the source, when dropped). */
+  /** Relative to the suite folder (or the source, when dropped). */
   path: z.string(),
   /**
    * `script`: a file that runs (skills' scripts/, scripts/). `hook`: runs on an agent event. `bin`: on the steps' PATH.
@@ -112,7 +112,7 @@ export type ReviewMcpServer = z.infer<typeof ReviewMcpServer>;
 export const ReviewOutsideFile = z.object({
   /** Where it is, relative to the imported folder (`../helpers/x.mjs`). */
   from: z.string(),
-  /** Where it lands in the pipeline folder (`helpers/x.mjs`, `skills/<name>`). */
+  /** Where it lands in the suite folder (`helpers/x.mjs`, `skills/<name>`). */
   to: z.string(),
   /** `file`: one file; `skill`: a whole skill folder; `package`: a script's `package.json` or lockfile. */
   kind: z.enum(['file', 'skill', 'package']),
@@ -134,7 +134,7 @@ export const ReviewMcpNeed = z.object({
   /** True when the import agent declared it; false when only code found it. */
   declared: z.boolean(),
   /**
-   * `bundled`: the pipeline's own `.mcp.json` has it. `shared`: a server with this name is already in Dashagent.
+   * `bundled`: the suite's own `.mcp.json` has it. `shared`: a server with this name is already in Dashagent.
    * `source`: an entry in a project `.mcp.json` above the folder can be added to Dashagent. `none`: connect it in setup.
    */
   metBy: z.enum(['bundled', 'shared', 'source', 'none']),
@@ -155,8 +155,8 @@ export type ReviewMcpNeed = z.infer<typeof ReviewMcpNeed>;
 
 export const ReviewFile = z.object({
   path: z.string(),
-  /** `pipeline` and `agent` are written from the draft; `copied` came from the source; `generated` are per-agent files. */
-  kind: z.enum(['pipeline', 'agent', 'copied', 'generated']),
+  /** `suite` and `agent` are written from the draft; `copied` came from the source; `generated` are per-agent files. */
+  kind: z.enum(['suite', 'agent', 'copied', 'generated']),
   bytes: z.number().int().nonnegative(),
 });
 export type ReviewFile = z.infer<typeof ReviewFile>;
@@ -204,7 +204,7 @@ export const ImportReview = z.object({
   outside: z.array(ReviewOutsideFile).optional(),
   /** MCP servers the steps use. Absent in older reviews. */
   mcpNeeds: z.array(ReviewMcpNeed).optional(),
-  /** The source carries a `dashboard/` (M5): code that runs in a sandboxed frame, can use the network, read and write the pipeline folder, start runs and approve gates. */
+  /** The source carries a `dashboard/` (M5): code that runs in a sandboxed frame, can use the network, read and write the suite folder, start runs and approve gates. */
   hasDashboard: z.boolean(),
 });
 export type ImportReview = z.infer<typeof ImportReview>;
@@ -217,7 +217,7 @@ export const ImportInfo = z.object({
   kind: SourceKind.nullable(),
   status: ImportStatus,
   /** Set for an update from source. */
-  updateOf: PipelineId.nullable(),
+  updateOf: SuiteId.nullable(),
   /** The agent and tier that ran (or run) the import; null for imports that need no agent. */
   agentId: AgentId.nullable(),
   tier: Tier,
@@ -231,13 +231,13 @@ export const ImportInfo = z.object({
   error: z.string().nullable(),
   review: ImportReview.nullable(),
   usage: Usage.nullable(),
-  /** The pipeline, once accepted. */
-  pipelineId: PipelineId.nullable(),
+  /** The suite, once accepted. */
+  suiteId: SuiteId.nullable(),
 });
 export type ImportInfo = z.infer<typeof ImportInfo>;
 
-/** A pipeline's onboarding: the setup fields and the keys it declares, with what's filled in. */
-export const PipelineSetup = z.object({
+/** A suite's onboarding: the setup fields and the keys it declares, with what's filled in. */
+export const SuiteSetup = z.object({
   fields: z.array(InputField),
   values: InputValues,
   keys: z.array(
@@ -246,7 +246,7 @@ export const PipelineSetup = z.object({
       title: z.string(),
       description: z.string().nullable(),
       required: z.boolean(),
-      /** The keychain key this pipeline uses for it; null when none is picked yet. */
+      /** The keychain key this suite uses for it; null when none is picked yet. */
       boundTo: KeyName.nullable(),
       /** True when the bound key is in the keychain. */
       stored: z.boolean(),
@@ -262,7 +262,7 @@ export const PipelineSetup = z.object({
         required: z.boolean(),
         /** The shared server (Environment page) it's linked to; null when none is picked yet. */
         linkedTo: z.string().nullable(),
-        /** True when the pipeline's own `.mcp.json` has a server of this name, which meets it without a link. */
+        /** True when the suite's own `.mcp.json` has a server of this name, which meets it without a link. */
         bundled: z.boolean(),
       }),
     )
@@ -272,5 +272,5 @@ export const PipelineSetup = z.object({
   /** True when every required field and key is filled in. */
   complete: z.boolean(),
 });
-export type PipelineSetup = z.infer<typeof PipelineSetup>;
+export type SuiteSetup = z.infer<typeof SuiteSetup>;
 

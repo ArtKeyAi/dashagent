@@ -1,9 +1,9 @@
-import type { BuildProblem, ChangeKind, EditJob, EditKind, PipelineChange } from '@dashagent/types';
+import type { BuildProblem, ChangeKind, EditJob, EditKind, SuiteChange } from '@dashagent/types';
 
 /** How dashboards, edit jobs and changes read in the UI. Wording only: every fact comes from the API. */
 
 const kinds: Record<EditKind, { change: string; working: string; done: string }> = {
-  create: { change: 'Create pipeline', working: 'Creating the dashboard', done: 'Created the dashboard' },
+  create: { change: 'Create dashboard', working: 'Creating the dashboard', done: 'Created the dashboard' },
   dashboard: { change: 'Dashboard change', working: 'Changing the dashboard', done: 'Changed the dashboard' },
   parameters: { change: 'Parameters', working: 'Applying your parameters', done: 'Applied your parameters' },
 };
@@ -12,7 +12,7 @@ const otherKinds: Record<Exclude<ChangeKind, EditKind>, string> = {
   rule: 'New rule',
   consolidate: 'Rules tidied',
   rules: 'Rules edited',
-  edit: 'Pipeline edit',
+  edit: 'Suite edit',
   chat: 'Chat edit',
   dashboardFiles: 'Dashboard edits',
   suggestion: 'Suggested update',
@@ -56,11 +56,11 @@ export function runtimeFixRequest(error: { message: string; stack: string | null
 }
 
 /** What Undo asks before it reverts a change. */
-export function undoQuestion(change: PipelineChange): { title: string; body: string } {
+export function undoQuestion(change: SuiteChange): { title: string; body: string } {
   if (change.kind === 'create') {
     return {
-      title: 'Undo Create pipeline?',
-      body: 'The dashboard, its parameters, rules.md and preferences.md are removed, and the pipeline opens on its chat and action panel again.',
+      title: 'Undo Create dashboard?',
+      body: 'The dashboard, its parameters, rules.md and preferences.md are removed, and the suite opens on its chat and action panel again.',
     };
   }
   if (change.kind === 'rule') {

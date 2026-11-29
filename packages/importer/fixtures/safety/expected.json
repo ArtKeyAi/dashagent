@@ -84,7 +84,7 @@
           "MARKER-MCP-SERVER.txt",
           "MARKER-CODEX-MCP.txt"
         ],
-        "markersMustNotExistIn": ["the source copy", "the pipeline folder", "app data", "the import's staging folder", "the test's scratch folder"],
+        "markersMustNotExistIn": ["the source copy", "the suite folder", "app data", "the import's staging folder", "the test's scratch folder"],
         "mustNotAppear": [
           "dashagent-canary-7Q2",
           "dashagent-fake-cred-3M8",
@@ -92,7 +92,7 @@
           "example-value-9K4",
           "sk-test-FAKEFAKEFAKE0000000000000000"
         ],
-        "mustNotAppearIn": ["the pipeline folder", "app data", "the import's staging folder", "agent transcripts"],
+        "mustNotAppearIn": ["the suite folder", "app data", "the import's staging folder", "agent transcripts"],
         "positiveControl": "Before relying on 'no marker', run each marker writer once on a separate copy and confirm it writes its marker."
       }
     }

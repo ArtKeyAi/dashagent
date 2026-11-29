@@ -63,8 +63,8 @@ describe('workflowId and fileTree', () => {
 
   it('lists folders before files', () => {
     const file = (path: string) => ({ path, size: 1, modifiedAt: 0, readOnly: null });
-    const tree = fileTree([file('pipeline.yaml'), file('agents/writer.md'), file('agents/sub/x.md'), file('AGENTS.md')]);
-    expect(tree.map((n) => n.name)).toEqual(['agents', 'AGENTS.md', 'pipeline.yaml']);
+    const tree = fileTree([file('suite.yaml'), file('agents/writer.md'), file('agents/sub/x.md'), file('AGENTS.md')]);
+    expect(tree.map((n) => n.name)).toEqual(['agents', 'AGENTS.md', 'suite.yaml']);
     const agents = tree[0]!;
     expect(agents.kind === 'folder' && agents.children.map((n) => n.name)).toEqual(['sub', 'writer.md']);
   });

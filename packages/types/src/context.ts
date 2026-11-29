@@ -1,22 +1,22 @@
 import { z } from 'zod';
-import { PipelineId, ShortId } from './pipelines';
+import { SuiteId, ShortId } from './suites';
 import type { Contract } from './rpc';
 
 /**
  * Context (M6c): what you tell Dashagent about your work, given to the agents as reference. Three scopes:
- * - `app`: shared by every pipeline's steps, tasks and coordinators, both chats and the dashboard builder;
- * - `pipeline`: every step, task, coordinator and chat of one pipeline;
- * - `step`: one subagent of a pipeline, in whatever workflow or task runs it.
+ * - `app`: shared by every suite's steps, tasks and coordinators, both chats and the dashboard builder;
+ * - `suite`: every step, task, coordinator and chat of one suite;
+ * - `step`: one subagent of a suite, in whatever workflow or task runs it.
  *
  * Each scope holds notes (Markdown you write), files copied in, and web pages the app fetched as text. You change it in
- * the app, or the chat behind a confirm card; never from a dashboard. A pipeline's and a step's changes are versioned
+ * the app, or the chat behind a confirm card; never from a dashboard. A suite's and a step's changes are versioned
  * and can be undone (`ChangeKind` `context`).
  */
 export const ContextScope = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('app') }),
-  z.object({ kind: z.literal('pipeline'), pipelineId: PipelineId }),
-  /** `agent` is the subagent's name, as in `pipeline.yaml` and `agents/<name>.md`. */
-  z.object({ kind: z.literal('step'), pipelineId: PipelineId, agent: z.string().min(1).max(200) }),
+  z.object({ kind: z.literal('suite'), suiteId: SuiteId }),
+  /** `agent` is the subagent's name, as in `suite.yaml` and `agents/<name>.md`. */
+  z.object({ kind: z.literal('step'), suiteId: SuiteId, agent: z.string().min(1).max(200) }),
 ]);
 export type ContextScope = z.infer<typeof ContextScope>;
 
@@ -52,9 +52,9 @@ export const ContextInfo = z.object({
   /** Oldest first. */
   items: z.array(ContextItem),
   /**
-   * What a step in this scope gets, across the scopes it inherits (a step: app, pipeline and its own; a pipeline: app
-   * and pipeline; the app: its own): `bytes` of file and page text against `budget`. `over` lists the names of the
-   * items left out of the prompt's text (a pipeline's or step's file is then listed by path; an app-wide one isn't sent).
+   * What a step in this scope gets, across the scopes it inherits (a step: app, suite and its own; a suite: app
+   * and suite; the app: its own): `bytes` of file and page text against `budget`. `over` lists the names of the
+   * items left out of the prompt's text (a suite's or step's file is then listed by path; an app-wide one isn't sent).
    */
   sent: z.object({ bytes: z.number().int().nonnegative(), budget: z.number().int().positive(), over: z.array(z.string()) }),
 });
@@ -69,8 +69,8 @@ const item = scoped.extend({ itemId: ShortId });
 
 export const contextApi = {
   'context.get': { params: scoped, result: ContextInfo },
-  /** The pipeline's subagents that have step context. */
-  'context.steps': { params: z.object({ pipelineId: PipelineId }), result: z.array(StepContextSummary) },
+  /** The suite's subagents that have step context. */
+  'context.steps': { params: z.object({ suiteId: SuiteId }), result: z.array(StepContextSummary) },
   'context.setNotes': { params: scoped.extend({ notes: z.string().max(CONTEXT_NOTES_LIMIT) }), result: ContextInfo },
   /**
    * Copies a file in. `path` is on this computer (the app's file picker, or one you named in the chat). The app-wide
