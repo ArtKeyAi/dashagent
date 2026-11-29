@@ -215,8 +215,8 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
         )}
 
         {isDefault && (
-          <Notice icon={FileCode2} className="mt-6" action={<Button size="sm" onClick={() => go({ section: 'instructions' })}>Open Instructions</Button>}>
-            This is the suite’s SOP: its instructions are AGENTS.md, and its subagents are under Agents.
+          <Notice icon={FileCode2} className="mt-6" action={<Button size="sm" onClick={() => go({ section: 'sop' })}>Open the SOP</Button>}>
+            This is the suite’s SOP: its instructions are AGENTS.md, and its subagents are under Subagents.
           </Notice>
         )}
         {!isDefault && <TaskFields draft={draft} setFields={setFields} tried={tried} instructionsProblem={instructionsProblem} />}

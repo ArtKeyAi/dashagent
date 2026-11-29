@@ -2,13 +2,19 @@ import type { EditOp, SuiteDetail } from '@dashagent/types';
 import { createContext, useContext, useEffect } from 'react';
 import type { SaveResult } from './save';
 
-export type Section = 'workflows' | 'agents' | 'instructions' | 'rules' | 'files' | 'changes';
+export type Section = 'sop' | 'agents' | 'workflows' | 'actions' | 'bundles' | 'capabilities' | 'rules' | 'files' | 'changes';
 
-/** Where to land in a section: a workflow, an agent or a file. */
+/**
+ * Where to land in a section: a workflow, an agent, an action, a bundle or a file. `instructions` is the SOP section's
+ * name before M6d (`target: 'preferences.md'` opens your preferences there).
+ */
 export interface Focus {
-  section: Section;
+  section: Section | 'instructions';
   target?: string;
 }
+
+/** The section a focus lands on. */
+export const sectionOf = (focus: Focus): Section => (focus.section === 'instructions' ? 'sop' : focus.section);
 
 export interface Editor {
   suite: SuiteDetail;

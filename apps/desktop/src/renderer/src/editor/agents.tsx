@@ -76,16 +76,16 @@ export function AgentsSection() {
       <>
         <EmptyState
           icon={Bot}
-          title="No agents yet"
+          title="No subagents yet"
           className="h-full items-center"
           action={
             <Button variant="primary" onClick={() => startNew(false)}>
-              New agent
+              New subagent
               <Kbd variant="inherit">N</Kbd>
             </Button>
           }
         >
-          An agent is a file in agents/ with its instructions. The orchestrator hands work to the ones a workflow may use.
+          A subagent is a file in agents/ with its instructions. The orchestrator hands work to the ones a workflow may use.
         </EmptyState>
         <NewAgent state={creating} taken={[]} onClose={() => setCreating(null)} onCreated={created} />
       </>
@@ -95,10 +95,10 @@ export function AgentsSection() {
   return (
     <>
       <TwoPane
-        label="Agents"
+        label="Subagents"
         list={
           <>
-            <ListHeader label="Agents" count={agents.length} action="New agent" onAdd={() => startNew(false)} />
+            <ListHeader label="Subagents" count={agents.length} action="New subagent" onAdd={() => startNew(false)} />
             <div className="flex flex-col gap-0.5">
               {agents.map((agent) => (
                 <ListRow
@@ -341,7 +341,7 @@ function DeleteAgent({ name, usedBy }: { name: string; usedBy: string[] }) {
             <Button>Keep it</Button>
           </AlertDialogCancel>
           <LoadingButton loading={busy} className={destructive} onClick={() => void remove()}>
-            Delete agent
+            Delete subagent
           </LoadingButton>
         </div>
       </AlertDialogContent>
@@ -397,7 +397,7 @@ function NewAgent({ state, taken, onClose, onCreated }: { state: { instant: bool
       }}
     >
       <DialogContent instant={state?.instant} className="max-w-[560px] p-6">
-        <DialogTitle>New agent</DialogTitle>
+        <DialogTitle>New subagent</DialogTitle>
         <DialogDescription className="mt-1">Saved as agents/{name || '<name>'}.md, as one change you can undo.</DialogDescription>
         <form
           className="mt-5 flex min-h-0 flex-col gap-4 overflow-y-auto"

@@ -1,14 +1,21 @@
 import type {
+  ActionSpec,
   AgentDetail,
   AgentInput,
+  BundleSpecInfo,
+  CapabilityInfo,
   EditOp,
   EditResult,
   EditableFile,
   FileDiff,
+  GateKind,
   GateSpec,
   InputField,
   InputValues,
+  McpServerSpec,
+  McpToolOverride,
   SuiteChange,
+  SuiteDefinition,
   SuiteDetail,
   SuiteProblem,
   SuiteSummary,
@@ -36,9 +43,20 @@ import type { DemoContext, Handler } from './backend';
  *   over 1 MB, a whole rewrite in its history and 30 changes; "J" is an empty suite.
  * - Demo limits: a raw `suite.yaml` save keeps the workflows as they were (the editor doesn't parse YAML here), and
  *   runs don't follow edits.
+ * - M6d: each folder also holds its definition (actions, bundles, outputs, MCP servers with tool overrides) and the
+ *   tools its servers listed, for `suites.definition` and `suites.capabilities`. AGENTS.md carries a generated section
+ *   the demo rewrites after every save. Every action change and every tool class is a safety change.
  */
 
 type Workflow = WorkflowInfo;
+type Definition = Pick<SuiteDefinition, 'actions' | 'bundles' | 'outputs' | 'mcp'>;
+
+/** An MCP tool with the server's own hints (none: the spec treats it as possibly destructive). */
+interface DemoTool {
+  name: string;
+  readOnly?: boolean;
+  destructive?: boolean;
+}
 
 interface FileRec {
   text: string;
@@ -56,6 +74,12 @@ interface Folder {
   /** The gated subagents (`agents:` policies), by name. */
   gates: Record<string, GateSpec>;
   collections: string[];
+  /** M6d: what `suites.definition` reads besides AGENTS.md. */
+  definition: Definition;
+  /** M6d: each server's tools as its last tools/list gave them; a server missing here hasn't been used yet. */
+  listed: Record<string, DemoTool[]>;
+  /** Keys only a gated subagent gets, by subagent. */
+  agentKeys: Record<string, string[]>;
 }
 
 interface Change {
@@ -79,7 +103,7 @@ const hour = 60 * minute;
 const day = 24 * hour;
 const MANIFEST = 'suite.yaml';
 const LIMIT = 1024 * 1024;
-const TOP_KEYS = new Set(['name', 'description', 'author', 'license', 'minTier', 'inputs', 'workflows', 'actions', 'agents', 'keys', 'domains', 'requires', 'mcp', 'setup', 'parameters', 'collections', 'outcomes']);
+const TOP_KEYS = new Set(['name', 'description', 'author', 'license', 'minTier', 'inputs', 'workflows', 'actions', 'agents', 'keys', 'domains', 'requires', 'mcp', 'setup', 'parameters', 'collections', 'outcomes', 'bundles', 'outputs']);
 const GENERATED = [/^CLAUDE\.md$/, /^\.claude\//, /^\.codex\//, /^\.opencode\//, /^opencode\.jsonc$/, /^\.agents\//];
 const gateKinds: Record<GateSpec['kind'], string> = { approval: 'Needs your approval', money: 'Spends money', publish: 'Publishes', send: 'Sends a message', delete: 'Deletes' };
 
@@ -89,7 +113,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
   const now = Date.now();
   const folders = new Map<string, Folder>();
   /** `suite.yaml` texts the demo printed, with the workflows they hold, so an undo brings the workflows back too. */
-  const printed = new Map<string, Pick<Folder, 'name' | 'description' | 'workflows'>>();
+  const printed = new Map<string, Pick<Folder, 'name' | 'description' | 'workflows' | 'definition'>>();
   const changes: Change[] = [];
   let ids = 0;
   const nextId = () => `edt${String(++ids).padStart(5, '0')}`;
@@ -115,7 +139,7 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
     const text = printManifest(folder).text;
     const current = folder.files.get(MANIFEST);
     if (current?.text !== text) folder.files.set(MANIFEST, { text, modifiedAt: Date.now() });
-    printed.set(text, structuredClone({ name: folder.name, description: folder.description, workflows: folder.workflows }));
+    printed.set(text, structuredClone({ name: folder.name, description: folder.description, workflows: folder.workflows, definition: folder.definition }));
   }
 
   /** The workflows a `suite.yaml` text holds, when the demo printed it. */
@@ -269,9 +293,10 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
     const lines: string[] = [];
     for (const [i, op] of ops.entries()) {
       try {
-        const before = JSON.stringify(staged.workflows) + staged.name + staged.description;
+        const shape = () => JSON.stringify([staged.workflows, staged.definition]) + staged.name + staged.description;
+        const before = shape();
         lines.push(await applyOp(suiteId, staged, op));
-        if (op.op !== 'file.write' && JSON.stringify(staged.workflows) + staged.name + staged.description !== before) reprint(staged);
+        if (op.op !== 'file.write' && shape() !== before) reprint(staged);
       } catch (error) {
         if (!(error instanceof Refusal)) throw error;
         return { status: 'refused', problems: [{ file: error.file, line: error.line, message: `${ops.length > 1 ? `Edit ${i + 1} (${op.op}): ` : ''}${error.message}` }] };
@@ -279,10 +304,12 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
     }
     const problems = problemsOf(staged);
     if (problems.length > 0) return { status: 'refused', problems };
+    // M6d: every edit rewrites AGENTS.md's generated section.
+    regenerate(staged);
     const touched = [...new Set([...folder.files.keys(), ...staged.files.keys()])].filter((path) => folder.files.get(path)?.text !== staged.files.get(path)?.text).sort();
     if (touched.length === 0) return { status: 'refused', problems: [{ file: MANIFEST, line: null, message: 'This edit changes nothing.' }] };
 
-    const safety = safetyChanges(folder, staged);
+    const safety = [...safetyChanges(folder, staged), ...definitionSafety(folder, staged)];
     const schedules = await pausedSchedules(suiteId, folder, staged);
     if ((safety.length > 0 || schedules.length > 0) && !confirmSafety) return { status: 'needsConfirm', safety, schedules };
 
@@ -378,6 +405,19 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
       });
     },
     'suites.edit': edit,
+    'suites.definition': async ({ suiteId }: { suiteId: string }): Promise<SuiteDefinition> => {
+      await sleep(worst ? 450 : 150);
+      const folder = await folderOf(suiteId);
+      const agents = folder.files.get(AGENTS);
+      const split = agents ? splitSop(agents.text) : null;
+      return structuredClone({ sop: split?.prose ?? null, generated: split?.generated ?? null, ...folder.definition });
+    },
+    'suites.capabilities': async ({ suiteId }: { suiteId: string }): Promise<CapabilityInfo[]> => {
+      await sleep(worst ? 500 : 180);
+      const folder = await folderOf(suiteId);
+      const detail = await base<SuiteDetail>('suites.get', { suiteId });
+      return structuredClone(capabilitiesOf(folder, detail.settings.mode === 'manual'));
+    },
     'suites.files': async ({ suiteId }: { suiteId: string }) => {
       await sleep(worst ? 500 : 200);
       const folder = await folderOf(suiteId);
@@ -486,9 +526,323 @@ function setWorkflow(folder: Folder, id: string, input: WorkflowInput): string {
   return `${existing ? 'Changed' : 'Added'} the workflow ${id}`;
 }
 
-/** M6d's ops (the SOP, actions, bundles, outputs and tool overrides): the demo's definition model comes next. */
-function applyDefinitionOp(_folder: Folder, op: EditOp): string {
-  throw new Refusal(`The demo doesn't apply ${op.op} yet.`);
+// ---- M6d: the SOP, actions, bundles, outputs and tool overrides ----
+
+const GEN_START = '<!-- dashagent:generated -->';
+const GEN_END = '<!-- /dashagent:generated -->';
+const AGENTS = 'AGENTS.md';
+
+/** AGENTS.md split around its generated section (the last start marker counts, as in the app). */
+function splitSop(text: string): { prose: string; block: string | null; generated: string | null } {
+  const start = text.lastIndexOf(GEN_START);
+  const close = start < 0 ? -1 : text.indexOf(GEN_END, start);
+  if (close < 0) return { prose: text, block: null, generated: null };
+  const end = close + GEN_END.length;
+  const head = text.slice(0, start).replace(/\n\n$/, '\n');
+  const tail = text.slice(end).replace(/^\n/, '');
+  return { prose: head + tail, block: text.slice(start, end), generated: text.slice(start + GEN_START.length, close).replace(/^\n/, '').replace(/\n$/, '') };
+}
+
+const inline = (text: string) => `\`${text}\``;
+
+/** The generated section from the folder, as the app writes it (deterministic, the manifest's order). */
+function generatedSection(folder: Folder): string {
+  const { bundles, outputs, actions } = folder.definition;
+  const lines = ['## This suite, from suite.yaml', 'Dashagent writes this section from `suite.yaml` and rewrites it when the suite changes: change `suite.yaml`, not this section.'];
+  if (bundles.length > 0 || outputs.length > 0) {
+    lines.push('', '### Where files go');
+    for (const bundle of bundles) {
+      lines.push(`- **${bundle.title}**: one folder per item at ${inline(`${bundle.path}/`)}${bundle.primary ? `; shown first: ${inline(bundle.primary)}` : ''}.`);
+      bundle.parts.forEach((part, index) => lines.push(`  ${index + 1}. ${inline(part.file)}${part.optional ? ': optional' : ''}`));
+    }
+    if (outputs.length > 0) lines.push(`- **Other outputs**: ${outputs.map(inline).join(', ')}.`);
+  }
+  if (folder.collections.length > 0) lines.push('', '### Collections', ...folder.collections.map((name) => `- ${inline(name)}`));
+  if (actions.length > 0) {
+    lines.push('', '### Actions', ...actions.map((action) => `- ${inline(action.name)} (${action.title}): ${action.quick ? 'quick' : 'tracked'}${action.gate ? `; asks you first: ${gateKinds[action.gate.kind].toLowerCase()}` : ''}.`));
+  }
+  const saved = folder.workflows.filter((workflow) => workflow.id !== 'default');
+  if (saved.length > 0) lines.push('', '### Workflows', ...saved.map((workflow) => `- ${inline(workflow.id)} (${workflow.title}): ${workflow.description ?? 'A saved task.'}`));
+  return lines.join('\n');
+}
+
+/** Rewrites AGENTS.md's generated section when the folder has an AGENTS.md (the app does it after every edit). */
+function regenerate(folder: Folder): void {
+  const file = folder.files.get(AGENTS);
+  if (!file) return;
+  const block = `${GEN_START}\n${generatedSection(folder)}\n${GEN_END}`;
+  const { prose, block: current } = splitSop(file.text);
+  const text = current ? file.text.replace(current, block) : `${prose}${prose.endsWith('\n') ? '\n' : '\n\n'}${block}\n`;
+  if (text !== file.text) folder.files.set(AGENTS, { text, modifiedAt: Date.now() });
+}
+
+const gatePer = (kind: GateKind): 'run' | 'call' => (kind === 'send' || kind === 'publish' || kind === 'delete' ? 'call' : 'run');
+
+/** A tool's class, as the proxy classes it: the override, else the server's hints, else an approval gate. */
+function classOf(tool: DemoTool, override: McpToolOverride | undefined): Pick<CapabilityInfo, 'gate' | 'per' | 'source'> {
+  if (override === 'read') return { gate: null, per: null, source: 'manifest' };
+  if (override) return { gate: override.gate, per: gatePer(override.gate.kind), source: 'manifest' };
+  const hinted = tool.readOnly !== undefined || tool.destructive !== undefined;
+  if (tool.readOnly) return { gate: null, per: null, source: 'hint' };
+  const kind: GateKind = tool.destructive ? 'delete' : 'approval';
+  return { gate: { kind, label: null, cost: null }, per: gatePer(kind), source: hinted ? 'hint' : 'default' };
+}
+
+function capabilitiesOf(folder: Folder, manual: boolean): CapabilityInfo[] {
+  const list: CapabilityInfo[] = [];
+  for (const path of [...folder.files.keys()].filter((p) => /^agents\/[^/]+\.md$/.test(p)).sort()) {
+    const name = path.slice(7, -3);
+    const gate = folder.gates[name] ?? null;
+    list.push({ id: `agent:${name}`, kind: 'agent', title: name, gate, per: gate ? 'run' : null, source: 'manifest', reservedKeys: folder.agentKeys[name] ?? [] });
+  }
+  for (const action of folder.definition.actions) {
+    list.push({ id: `action:${action.name}`, kind: 'action', title: action.title, gate: action.gate, per: action.gate ? 'call' : null, source: 'manifest', reservedKeys: action.gate ? action.keys : [], quick: action.quick });
+  }
+  for (const server of folder.definition.mcp) {
+    const listed = folder.listed[server.name] ?? [];
+    const named = [...listed, ...Object.keys(server.tools).filter((name) => !listed.some((tool) => tool.name === name)).map((name) => ({ name }))];
+    for (const tool of named) {
+      const cls = classOf(tool, server.tools[tool.name]);
+      list.push({ id: `mcp:${server.name}/${tool.name}`, kind: 'tool', title: `${server.name}: ${tool.name}`, ...cls, per: manual && cls.gate ? 'call' : cls.per, reservedKeys: [] });
+    }
+  }
+  return list;
+}
+
+const ACTION_NAME = /^[a-z][a-z0-9-]{0,39}$/;
+const KEY_SEGMENT = /^\{[A-Za-z][A-Za-z0-9_]{0,39}\}$/;
+
+/** M6d's ops on the folder, with the refusals the loader would give. */
+function applyDefinitionOp(folder: Folder, op: EditOp): string {
+  const definition = folder.definition;
+  if (op.op !== 'sop.set' && !folder.files.has(MANIFEST)) throw new Refusal('This suite has no suite.yaml. Add one in the file editor first.');
+  switch (op.op) {
+    case 'sop.set': {
+      if (op.text.includes(GEN_START) || op.text.includes(GEN_END)) throw new Refusal("The SOP can't hold the generated section's markers: the app writes that section itself.", AGENTS);
+      const current = folder.files.get(AGENTS);
+      const { block } = current ? splitSop(current.text) : { block: null };
+      folder.files.set(AGENTS, { text: block ? `${op.text}${op.text.endsWith('\n') ? '\n' : '\n\n'}${block}\n` : op.text, modifiedAt: Date.now() });
+      return current ? 'Changed the SOP (AGENTS.md)' : 'Wrote the SOP (AGENTS.md)';
+    }
+    case 'action.set': {
+      if (!ACTION_NAME.test(op.name)) throw new Refusal(`"${op.name}" can't name an action: use lowercase letters, digits and -, starting with a letter.`);
+      const input = op.action;
+      if (input.run && input.mcp) throw new Refusal('An action runs either a file (run) or an MCP tool (mcp), not both.');
+      const existing = definition.actions.find((action) => action.name === op.name);
+      const action: ActionSpec = existing
+        ? structuredClone(existing)
+        : { name: op.name, title: op.name, description: null, kind: 'script', run: null, args: [], mcp: null, inputs: [], quick: false, gate: null, keys: [], timeoutSeconds: 600 };
+      if (input.title !== undefined) action.title = input.title || op.name;
+      if (input.description !== undefined) action.description = input.description || null;
+      if (input.run !== undefined) {
+        action.run = input.run || null;
+        if (input.run) Object.assign(action, { kind: 'script', mcp: null });
+      }
+      if (input.args !== undefined) action.args = input.args ?? [];
+      if (input.mcp !== undefined) {
+        action.mcp = input.mcp ? { server: input.mcp.server, tool: input.mcp.tool, args: input.mcp.args ?? {} } : null;
+        if (input.mcp) Object.assign(action, { kind: 'mcp', run: null, args: [] });
+      }
+      if (input.inputs !== undefined) action.inputs = input.inputs;
+      if (input.quick !== undefined) action.quick = Boolean(input.quick);
+      if (input.gate !== undefined) action.gate = input.gate ? { kind: input.gate.kind, label: input.gate.label ?? null, cost: input.gate.cost ?? null } : null;
+      if (input.keys !== undefined) action.keys = input.keys ?? [];
+      if (input.timeout !== undefined) action.timeoutSeconds = input.timeout ?? 600;
+      if (!action.run && !action.mcp) throw new Refusal(existing ? 'An action needs a file to run (run) or an MCP tool (mcp).' : 'A new action needs a file to run (run) or an MCP tool (mcp).');
+      if (action.quick && action.gate) throw new Refusal("A quick action can't be gated.", MANIFEST, lineOf(folder, 'actions'));
+      if (action.run && !folder.files.has(action.run)) throw new Refusal(`There is no ${action.run} in the suite folder.`, MANIFEST, lineOf(folder, 'actions'));
+      if (action.mcp && !definition.mcp.some((server) => server.name === action.mcp!.server)) throw new Refusal(`"${action.mcp.server}" isn't an MCP server of this suite.`, MANIFEST, lineOf(folder, 'actions'));
+      definition.actions = existing ? definition.actions.map((each) => (each.name === op.name ? action : each)) : [...definition.actions, action];
+      return `${existing ? 'Changed' : 'Added'} the action ${op.name}`;
+    }
+    case 'action.remove':
+    case 'bundle.remove': {
+      const list: Array<{ name: string }> = op.op === 'action.remove' ? definition.actions : definition.bundles;
+      const what = op.op === 'action.remove' ? 'action' : 'bundle';
+      if (!list.some((item) => item.name === op.name)) throw new Refusal(`There is no ${what} "${op.name}".`);
+      if (op.op === 'action.remove') definition.actions = definition.actions.filter((item) => item.name !== op.name);
+      else definition.bundles = definition.bundles.filter((item) => item.name !== op.name);
+      return `Removed the ${what} ${op.name}`;
+    }
+    case 'bundle.set': {
+      const input = op.bundle;
+      const existing = definition.bundles.find((bundle) => bundle.name === op.name);
+      const bundle: BundleSpecInfo = existing
+        ? structuredClone(existing)
+        : { name: op.name, title: op.name, description: null, path: '', key: '', primary: null, meta: null, collection: null, parts: [] };
+      if (input.title !== undefined) bundle.title = input.title || op.name;
+      if (input.description !== undefined) bundle.description = input.description || null;
+      if (input.path !== undefined) bundle.path = input.path.replace(/\/+$/, '');
+      if (input.primary !== undefined) bundle.primary = input.primary || null;
+      if (input.meta !== undefined) bundle.meta = input.meta || null;
+      if (input.collection !== undefined) bundle.collection = input.collection || null;
+      if (input.parts !== undefined) bundle.parts = input.parts.map((part) => ({ file: part.file, title: part.title || part.file, optional: Boolean(part.optional), by: part.by ?? null }));
+      if (!bundle.path) throw new Refusal('A new bundle needs its folder pattern (path), such as posts/{slug}.');
+      const segments = bundle.path.split('/');
+      const keys = segments.filter((segment) => KEY_SEGMENT.test(segment));
+      if (keys.length !== 1 || segments.some((segment) => !KEY_SEGMENT.test(segment) && /[{}*]/.test(segment))) {
+        throw new Refusal('Use a folder pattern with exactly one {key} segment, such as posts/{slug}.', MANIFEST, lineOf(folder, 'bundles'));
+      }
+      bundle.key = keys[0]!.slice(1, -1);
+      if (bundle.collection && !folder.collections.includes(bundle.collection)) throw new Refusal(`There is no collection "${bundle.collection}".`, MANIFEST, lineOf(folder, 'bundles'));
+      definition.bundles = existing ? definition.bundles.map((each) => (each.name === op.name ? bundle : each)) : [...definition.bundles, bundle];
+      return `${existing ? 'Changed' : 'Added'} the bundle ${op.name}`;
+    }
+    case 'outputs.set': {
+      definition.outputs = [...new Set(op.outputs.map((output) => output.trim()).filter(Boolean))];
+      return definition.outputs.length > 0 ? `Set the outputs (${definition.outputs.join(', ')})` : 'Removed the outputs';
+    }
+    case 'tool.set': {
+      const server = definition.mcp.find((each) => each.name === op.server);
+      if (!server) throw new Refusal(`"${op.server}" isn't an MCP server of this suite: declare it under mcp: or in .mcp.json first.`);
+      if (op.override === null) {
+        if (!(op.tool in server.tools)) throw new Refusal(`${op.tool} on ${op.server} has no override: it already follows the server's hints.`);
+        delete server.tools[op.tool];
+        return `${op.tool} on ${op.server} follows the server's hints again`;
+      }
+      server.tools[op.tool] = op.override === 'read' ? 'read' : { gate: { kind: op.override.gate.kind, label: op.override.gate.label ?? null, cost: op.override.gate.cost ?? null } };
+      server.declared = true;
+      return op.override === 'read' ? `${op.tool} on ${op.server} only reads` : `${op.tool} on ${op.server} asks first (${op.override.gate.kind})`;
+    }
+    default:
+      throw new Refusal(`The demo can't apply ${op.op}.`);
+  }
+}
+
+/** Every action and every tool class is pinned (M6d): a change waits for the save confirm. */
+function definitionSafety(before: Folder, after: Folder): SafetyChange[] {
+  const out: SafetyChange[] = [];
+  const describeAction = (action: ActionSpec | undefined) =>
+    action ? [action.kind === 'mcp' && action.mcp ? `${action.mcp.server} · ${action.mcp.tool}` : action.run, action.quick ? 'quick' : null, action.gate ? describeGate(action.gate) : null].filter(Boolean).join(', ') : null;
+  for (const name of new Set([...before.definition.actions, ...after.definition.actions].map((action) => action.name))) {
+    const a = before.definition.actions.find((action) => action.name === name);
+    const b = after.definition.actions.find((action) => action.name === name);
+    if (JSON.stringify(a) !== JSON.stringify(b)) out.push({ what: `The action ${name}`, before: describeAction(a), after: describeAction(b) });
+  }
+  const overrides = (folder: Folder) => new Map(folder.definition.mcp.flatMap((server) => Object.entries(server.tools).map(([tool, value]) => [`${tool} on ${server.name}`, value === 'read' ? 'Only reads' : describeGate(value.gate)] as const)));
+  const a = overrides(before);
+  const b = overrides(after);
+  for (const key of new Set([...a.keys(), ...b.keys()])) {
+    if (a.get(key) !== b.get(key)) out.push({ what: `The MCP tool ${key}`, before: a.get(key) ?? 'The server’s hints', after: b.get(key) ?? 'The server’s hints' });
+  }
+  return out;
+}
+
+// ---- M6d seeds ----
+
+const field = (id: string, type: InputField['type'], title: string, extra: Partial<InputField> = {}): InputField => ({ id, type, title, description: null, required: false, default: null, options: [], ...extra });
+
+/** The demo's definition for a suite: the SEO studio's in full, the worst case's at its limits, the rest from their declared actions. */
+function seedDefinition(detail: SuiteDetail, worst: boolean, put: (path: string, text: string) => void): Pick<Folder, 'definition' | 'listed' | 'agentKeys'> {
+  const script = (path: string) => put(path, `// ${path}\nconst input = JSON.parse(process.env.DASHAGENT_INPUTS ?? '{}');\nconsole.log(JSON.stringify({ ok: true, input }));\n`);
+  const keyNames = detail.declares.keys.map((key) => key.name);
+  const actions: ActionSpec[] = (detail.declares.actions ?? []).map((action) => {
+    script(`scripts/${action.name}.mjs`);
+    return { name: action.name, title: action.title, description: null, kind: 'script', run: `scripts/${action.name}.mjs`, args: [], mcp: null, inputs: [], quick: action.quick, gate: action.gate, keys: action.keys, timeoutSeconds: 600 };
+  });
+  const agentKeys = Object.fromEntries((detail.declares.agentPolicies ?? []).filter((policy) => policy.keys.length > 0).map((policy) => [policy.agent, policy.keys]));
+  if (detail.id === 'seostdo1') {
+    script('scripts/check-post.mjs');
+    for (const action of actions) {
+      if (action.name === 'publish') Object.assign(action, { description: 'Pushes one post to the blog, as a draft or live.', args: ['push', '{{inputs.slug}}'], inputs: [field('slug', 'text', 'Post', { required: true })] });
+      if (action.name === 'send') Object.assign(action, { description: 'Sends the pitch for one backlink row.', args: ['{{record.url}}'] });
+      if (action.name === 'rank-check') Object.assign(action, { description: 'Checks where each keyword ranks today.', inputs: [field('day', 'number', 'Day', { default: 1 })] });
+    }
+    actions.unshift({ name: 'check-post', title: 'Check post', description: 'Runs the sanity check on one post: headings, links and the meta description.', kind: 'script', run: 'scripts/check-post.mjs', args: ['posts/{{inputs.slug}}'], mcp: null, inputs: [field('slug', 'text', 'Post', { required: true })], quick: true, gate: null, keys: [], timeoutSeconds: 60 });
+    actions.push({ name: 'keyword-volume', title: 'Look up keyword volume', description: 'Monthly searches for one keyword, from DataForSEO.', kind: 'mcp', run: null, args: [], mcp: { server: 'dataforseo', tool: 'api_request', args: { path: '/v3/keywords', keyword: '{{inputs.keyword}}' } }, inputs: [field('keyword', 'text', 'Keyword', { required: true })], quick: true, gate: null, keys: [], timeoutSeconds: 600 });
+    return {
+      agentKeys,
+      definition: {
+        actions,
+        bundles: [
+          {
+            name: 'posts',
+            title: 'Posts',
+            description: 'One folder per post: the request, the research, the draft and its images.',
+            path: 'posts/{slug}',
+            key: 'slug',
+            primary: 'post.md',
+            meta: 'meta.json',
+            collection: null,
+            parts: [
+              { file: 'request.json', title: 'request.json', optional: false, by: null },
+              { file: 'research.md', title: 'Research', optional: false, by: 'topic-finder' },
+              { file: 'post.md', title: 'Draft', optional: false, by: 'writer' },
+              { file: 'images/*', title: 'Images', optional: true, by: 'writer' },
+              { file: 'published.md', title: 'Published', optional: false, by: 'publisher' },
+            ],
+          },
+        ],
+        outputs: ['reports/**', 'tracking.md'],
+        mcp: [
+          { name: 'blog', title: null, declared: false, inSuite: true, tools: {} },
+          { name: 'dataforseo', title: 'DataForSEO', declared: true, inSuite: false, tools: { api_request: 'read' } },
+          { name: 'tinyfish', title: 'TinyFish', declared: true, inSuite: false, tools: {} },
+        ],
+      },
+      listed: {
+        blog: [{ name: 'list_posts', readOnly: true }, { name: 'get_post', readOnly: true }, { name: 'create_draft', readOnly: false }, { name: 'update_post', readOnly: false }, { name: 'publish_post' }, { name: 'delete_post', readOnly: false, destructive: true }],
+        dataforseo: [{ name: 'api_request' }, { name: 'serp_live', readOnly: true }, { name: 'keyword_ideas', readOnly: true }],
+      },
+    };
+  }
+  if (worst && detail.id === 'wrst0006') {
+    const long = 'fitzgerald-montgomery-logistics-und-praezisionstechnik-crm';
+    script('scripts/localize-and-check-every-market-before-the-publish-gate.mjs');
+    actions.push({
+      name: 'localize-every-market',
+      title: 'Localize the post for every one of the forty-one markets, check the hreflang tags, the currency formats and the legal footer, then hand each version to the publish gate with a summary of what changed and why',
+      description: 'Localizes the approved post for every market in turn, checks the hreflang tags, currency formats and legal footer, and stops at the publish gate before any market goes live.',
+      kind: 'script',
+      run: 'scripts/localize-and-check-every-market-before-the-publish-gate.mjs',
+      args: Array.from({ length: 12 }, (_, i) => `--market={{inputs.market_${i}}}`),
+      mcp: null,
+      inputs: [field('market_0', 'text', 'Market')],
+      quick: false,
+      gate: { kind: 'publish', label: 'Publish the localized post in every market, after the legal footer check', cost: { amount: 0.4, currency: 'EUR', per: 'market' } },
+      keys: keyNames.slice(0, 3),
+      timeoutSeconds: 86_400,
+    });
+    actions.push({ name: 'n', title: 'N', description: null, kind: 'mcp', run: null, args: [], mcp: { server: long, tool: 'merge_duplicate_contacts_across_all_markets_and_languages', args: {} }, inputs: [], quick: false, gate: null, keys: [], timeoutSeconds: 600 });
+    const verbs = ['list', 'get', 'search', 'create', 'update', 'merge', 'archive', 'delete', 'send', 'export', 'sync'];
+    const tools = (prefix: string, count: number): DemoTool[] =>
+      Array.from({ length: count }, (_, i) => {
+        const verb = verbs[i % verbs.length]!;
+        return { name: `${verb}_${prefix}_${i}_with_a_very_long_tool_name_for_every_market`, ...(i % 3 === 0 ? {} : { readOnly: ['list', 'get', 'search', 'export'].includes(verb), destructive: ['delete', 'archive'].includes(verb) }) };
+      });
+    return {
+      agentKeys,
+      definition: {
+        actions,
+        bundles: [
+          {
+            name: 'localized-posts-for-every-market',
+            title: 'Localized posts for every one of the forty-one markets, with research, drafts, legal checks and images',
+            description: null,
+            path: 'markets/{market}/posts',
+            key: 'market',
+            primary: 'localized-post-with-the-legal-footer-and-hreflang-tags.md',
+            meta: null,
+            collection: null,
+            parts: Array.from({ length: 20 }, (_, i) => ({ file: i % 4 === 3 ? `images-${i}/**` : `stage-${i}-of-the-localization-pipeline.md`, title: i % 2 ? `Stage ${i}` : `stage-${i}-of-the-localization-pipeline.md`, optional: i % 4 === 3, by: null })),
+          },
+        ],
+        outputs: Array.from({ length: 10 }, (_, i) => `reports/market-${i}/rankings-export-for-every-device-class-and-search-engine/**`),
+        mcp: [
+          { name: 'blog', title: null, declared: false, inSuite: true, tools: { publish_post: { gate: { kind: 'publish', label: 'Publish the post on the Fitzgerald-Montgomery blog in every market', cost: null } } } },
+          { name: 'dataforseo-labs-keyword-research-and-serp-tracking', title: 'DataForSEO Labs: keyword research, SERP tracking and backlink gap analysis for 41 markets', declared: true, inSuite: false, tools: { api_request: 'read' } },
+          { name: long, title: 'The CRM', declared: true, inSuite: false, tools: {} },
+          { name: 'tinyfish', title: null, declared: true, inSuite: false, tools: {} },
+        ],
+      },
+      listed: {
+        blog: [{ name: 'list_posts', readOnly: true }, { name: 'publish_post' }, { name: 'delete_post', destructive: true }],
+        'dataforseo-labs-keyword-research-and-serp-tracking': [{ name: 'api_request' }, ...tools('serp', 14)],
+        [long]: tools('contacts', 16),
+      },
+    };
+  }
+  return { agentKeys, definition: { actions, bundles: [], outputs: [], mcp: [] }, listed: {} };
 }
 
 function blankWorkflow(id: string, title: string): Workflow {
@@ -598,6 +952,62 @@ function printManifest(folder: Folder): { text: string; lines: Map<string, numbe
     put('');
     put('collections:');
     for (const name of folder.collections) put(`  ${name}: { title: ${scalar(name.charAt(0).toUpperCase() + name.slice(1))} }`);
+  }
+  // M6d: the definition, compact.
+  const { actions, bundles, outputs, mcp } = folder.definition;
+  const flow = (values: string[]) => `[${values.map(scalar).join(', ')}]`;
+  if (actions.length > 0) {
+    put('');
+    lines.set('actions', out.length + 1);
+    put('actions:');
+    for (const action of actions) {
+      put(`  ${action.name}:`);
+      put(`    title: ${scalar(action.title)}`);
+      if (action.description) put(`    description: ${scalar(action.description)}`);
+      if (action.run) put(`    run: ${scalar(action.run)}`);
+      if (action.args.length > 0) put(`    args: ${flow(action.args)}`);
+      if (action.mcp) put(`    mcp: ${JSON.stringify(action.mcp)}`);
+      if (action.inputs.length > 0) put(`    inputs: { ${action.inputs.map((input) => `${input.id}: { type: ${input.type}${input.required ? ', required: true' : ''} }`).join(', ')} }`);
+      if (action.quick) put('    quick: true');
+      if (action.gate) put(`    gate: { kind: ${action.gate.kind}${action.gate.label ? `, label: ${JSON.stringify(action.gate.label)}` : ''} }`);
+      if (action.keys.length > 0) put(`    keys: ${flow(action.keys)}`);
+      if (action.timeoutSeconds !== 600) put(`    timeout: ${action.timeoutSeconds}`);
+    }
+  }
+  if (bundles.length > 0) {
+    put('');
+    lines.set('bundles', out.length + 1);
+    put('bundles:');
+    for (const bundle of bundles) {
+      put(`  ${bundle.name}:`);
+      put(`    title: ${scalar(bundle.title)}`);
+      put(`    path: ${scalar(bundle.path)}`);
+      if (bundle.primary) put(`    primary: ${scalar(bundle.primary)}`);
+      if (bundle.meta) put(`    meta: ${scalar(bundle.meta)}`);
+      if (bundle.collection) put(`    collection: ${bundle.collection}`);
+      if (bundle.parts.length > 0) {
+        put('    parts:');
+        for (const part of bundle.parts) {
+          const extra = [part.title !== part.file ? `title: ${scalar(part.title)}` : null, part.optional ? 'optional: true' : null, part.by ? `by: ${part.by}` : null].filter(Boolean);
+          put(extra.length > 0 ? `      - { file: ${scalar(part.file)}, ${extra.join(', ')} }` : `      - ${scalar(part.file)}`);
+        }
+      }
+    }
+  }
+  if (outputs.length > 0) {
+    put('');
+    put(`outputs: ${flow(outputs)}`);
+  }
+  const declared = mcp.filter((server) => server.declared);
+  if (declared.length > 0) {
+    put('');
+    lines.set('mcp', out.length + 1);
+    put('mcp:');
+    for (const server of declared) {
+      const tools = Object.entries(server.tools).map(([tool, value]) => `${tool}: ${value === 'read' ? 'read' : `{ gate: { kind: ${value.gate.kind} } }`}`);
+      const parts = [server.title ? `title: ${scalar(server.title)}` : null, tools.length > 0 ? `tools: { ${tools.join(', ')} }` : null].filter(Boolean);
+      put(`  ${server.name}: { ${parts.join(', ')} }`);
+    }
   }
   return { text: `${out.join('\n')}\n`, lines };
 }
@@ -754,14 +1164,20 @@ function seedFolder(detail: SuiteDetail, worst: boolean, now: number): Folder {
   // A folder with a suite.yaml gets it printed from its workflows.
   if (detail.hasManifest) put(MANIFEST, '');
   if (empty) put(MANIFEST, 'name: J\n');
-  return {
+  const folder: Folder = {
     name: detail.name,
     description: detail.description,
     workflows,
     files,
     gates: Object.fromEntries((detail.declares.agentPolicies ?? []).flatMap((policy) => (policy.gate ? [[policy.agent, policy.gate]] : []))),
     collections,
+    ...seedDefinition(detail, worst, (path, text) => put(path, text)),
   };
+  // AGENTS.md carries its generated section, as Create and the importer leave it.
+  regenerate(folder);
+  const sop = files.get(AGENTS);
+  if (sop) sop.modifiedAt = at;
+  return folder;
 }
 
 function seedChanges(suiteId: string, folder: Folder, worst: boolean, now: number): Change[] {

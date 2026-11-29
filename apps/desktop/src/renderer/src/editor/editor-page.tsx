@@ -23,28 +23,34 @@ import { ChangesView } from '@/dashboards/changes-view';
 import { call, listen } from '@/lib/data';
 import { setLeaveGuard } from '@/lib/leave-guard';
 import { PendingReviews } from '@/suites/review-card';
+import { ActionsSection } from './actions';
 import { AgentsSection } from './agents';
-import { EditorContext, type Editor, type Focus, type Section } from './context';
+import { BundlesSection } from './bundles';
+import { CapabilitiesSection } from './capabilities';
+import { EditorContext, sectionOf, type Editor, type Focus, type Section } from './context';
 import { FilesSection } from './files';
-import { InstructionsSection } from './instructions';
 import { RulesSection } from './rules';
 import { useEdit } from './save';
+import { SopSection } from './sop';
 import { WorkflowsSection } from './workflows';
 
-const sections: Array<{ id: Section; label: string }> = [
-  { id: 'workflows', label: 'Workflows' },
-  { id: 'agents', label: 'Agents' },
-  { id: 'instructions', label: 'Instructions' },
-  { id: 'rules', label: 'Rules' },
-  { id: 'files', label: 'Files' },
-  { id: 'changes', label: 'Changes' },
+const sections: Array<{ id: Section; label: string; about: string }> = [
+  { id: 'sop', label: 'SOP', about: 'AGENTS.md, which the orchestrator follows, and your preferences' },
+  { id: 'agents', label: 'Subagents', about: 'The agents the orchestrator hands work to' },
+  { id: 'workflows', label: 'Workflows', about: 'Saved tasks over the subagents' },
+  { id: 'actions', label: 'Actions', about: 'Scripts and MCP tools with typed inputs' },
+  { id: 'bundles', label: 'Bundles', about: 'Where files go: one folder per item, and other outputs' },
+  { id: 'capabilities', label: 'Capabilities', about: 'What can act, and when it asks you' },
+  { id: 'rules', label: 'Rules', about: 'Rules learned from your feedback' },
+  { id: 'files', label: 'Files', about: 'Every file of the suite' },
+  { id: 'changes', label: 'Changes', about: 'Every change, with undo' },
 ];
 
 /**
- * The suite editor (M6): Workflows, Agents, Instructions, Rules, Files and Changes, for Imported and Created
- * suites alike. Each section edits a draft and saves it as one change you can undo; leaving a section, the page or
- * a picked item with unsaved edits asks first. 1–6 switch sections, N adds in the current one, Ctrl+S saves and
- * Escape goes back to the suite. Loaded lazily, with `motion`; CodeMirror is a further chunk.
+ * The suite editor (M6, M6d): SOP, Subagents, Workflows, Actions, Bundles, Capabilities, Rules, Files and Changes, for
+ * Imported and Created suites alike. Each section edits a draft and saves it as one change you can undo; leaving a
+ * section, the page or a picked item with unsaved edits asks first. 1–9 switch sections, N adds in the current one,
+ * Ctrl+S saves and Escape goes back to the suite. Loaded lazily, with `motion`; CodeMirror is a further chunk.
  */
 export default function EditorPage({
   suite,
@@ -57,7 +63,10 @@ export default function EditorPage({
   onClose: () => void;
   initial?: Focus;
 }) {
-  const [focus, setFocus] = useState<Focus>(initial ?? { section: 'workflows' });
+  const [focus, setFocus] = useState<Focus>(() => {
+    const start = initial ?? { section: 'workflows' };
+    return { ...start, section: sectionOf(start) };
+  });
   const dirty = useRef(new Map<string, boolean>());
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const reviews = usePendingReviews(suite.id);
@@ -95,11 +104,11 @@ export default function EditorPage({
     [suite.id, isDirty, refresh],
   );
 
-  const go = useCallback((next: Focus) => confirmLeave(() => setFocus(next)), [confirmLeave]);
+  const go = useCallback((next: Focus) => confirmLeave(() => setFocus({ ...next, section: sectionOf(next) })), [confirmLeave]);
 
-  // 1–6 switch sections. Escape: the first one leaves a text field or the code editor; the next goes back to the
+  // 1–9 switch sections. Escape: the first one leaves a text field or the code editor; the next goes back to the
   // suite. Both stand down while a dialog or menu is open.
-  const section = focus.section;
+  const section = sectionOf(focus);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -130,39 +139,56 @@ export default function EditorPage({
     <EditorContext.Provider value={editor}>
       <MotionConfig reducedMotion="user">
         <div className="flex h-full min-h-0 flex-col">
-          <header className="flex h-11 shrink-0 items-center gap-3 border-b border-border pr-3 pl-6">
-            <Tabs value={focus.section} onValueChange={(next) => go({ section: next as Section })}>
-              <TabsList aria-label="Editor sections" className="gap-0.5">
-                {sections.map(({ id, label }, index) => (
+          {/* Nine sections fit the 720px a 960px window leaves: under 880px the tabs tighten and Open folder is its icon. */}
+          <header className="@container flex h-11 shrink-0 items-center gap-2 border-b border-border pr-3 pl-6">
+            <Tabs value={section} onValueChange={(next) => go({ section: next as Section })} className="min-w-0">
+              <TabsList aria-label="Editor sections" className="gap-0.5 overflow-x-auto [scrollbar-width:none]">
+                {sections.map(({ id, label, about }, index) => (
                   <Tooltip key={id}>
                     <TooltipTrigger asChild>
-                      <TabsTrigger value={id} className="h-7 px-2">
+                      <TabsTrigger value={id} className="h-7 shrink-0 px-2 @max-[880px]:px-1.5">
                         {label}
                         {id === 'changes' && reviews > 0 && <StatusDot tone="waiting" />}
                       </TabsTrigger>
                     </TooltipTrigger>
                     <TooltipContent side="bottom" className="flex items-center gap-2">
-                      {id === 'changes' && reviews > 0 ? `${reviews} chat ${reviews === 1 ? 'edit waits' : 'edits wait'} for you` : label}
+                      {id === 'changes' && reviews > 0 ? `${reviews} chat ${reviews === 1 ? 'edit waits' : 'edits wait'} for you` : about}
                       <Kbd variant="inverse">{index + 1}</Kbd>
                     </TooltipContent>
                   </Tooltip>
                 ))}
               </TabsList>
             </Tabs>
-            <div className="ml-auto flex items-center">
-              <Button variant="ghost" size="sm" onClick={() => void call('files.open', { path: suite.folder }).catch(() => {})}>
-                <FolderOpen strokeWidth={1.75} aria-hidden />
-                Open folder
-              </Button>
+            <div className="ml-auto flex shrink-0 items-center">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Open folder"
+                    className="@max-[880px]:w-7 @max-[880px]:px-0"
+                    onClick={() => void call('files.open', { path: suite.folder }).catch(() => {})}
+                  >
+                    <FolderOpen strokeWidth={1.75} aria-hidden />
+                    <span className="@max-[880px]:hidden">Open folder</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" align="end">
+                  Open the suite’s folder
+                </TooltipContent>
+              </Tooltip>
             </div>
           </header>
           <div className="min-h-0 flex-1">
-            {focus.section === 'workflows' && <WorkflowsSection />}
-            {focus.section === 'agents' && <AgentsSection />}
-            {focus.section === 'instructions' && <InstructionsSection />}
-            {focus.section === 'rules' && <RulesSection />}
-            {focus.section === 'files' && <FilesSection />}
-            {focus.section === 'changes' && (
+            {section === 'sop' && <SopSection />}
+            {section === 'agents' && <AgentsSection />}
+            {section === 'workflows' && <WorkflowsSection />}
+            {section === 'actions' && <ActionsSection />}
+            {section === 'bundles' && <BundlesSection />}
+            {section === 'capabilities' && <CapabilitiesSection />}
+            {section === 'rules' && <RulesSection />}
+            {section === 'files' && <FilesSection />}
+            {section === 'changes' && (
               <div className="h-full min-h-0 overflow-y-auto">
                 <div className={cn('max-w-[760px] px-2 pt-2 pb-12')}>
                   <PendingReviews suiteId={suite.id} className="mx-4 mt-3 mb-2 border-b border-border pb-5" />
