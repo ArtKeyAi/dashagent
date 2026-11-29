@@ -3,7 +3,7 @@ import { InputValues, SuiteId, RecordLink, RunId, ShortId } from './suites';
 import type { Contract } from './rpc';
 
 /**
- * Schedules (M6): a suite's workflows run on a timetable, with the window closed, from the tray. They live in app
+ * Schedules (M6): a suite's workflows (M6d: or actions) run on a timetable, with the window closed, from the tray. They live in app
  * data (never the suite folder, which a dashboard may write), because a schedule can carry the user's pre-approval.
  * The orchestrator works out each next fire with croner and starts the run itself, as `startedBy: schedule`.
  */
@@ -11,12 +11,26 @@ import type { Contract } from './rpc';
 export const ScheduleId = ShortId;
 export type ScheduleId = z.infer<typeof ScheduleId>;
 
-/** What a schedule runs: a workflow (a free workflow is a saved task), with fixed inputs or a data row. */
-export const ScheduleTarget = z.object({
+/** A workflow on a schedule (`default` is the SOP), with fixed inputs or a data row. `kind` is optional, as in M6. */
+export const WorkflowScheduleTarget = z.object({
+  kind: z.literal('workflow').optional(),
   workflow: z.string().min(1).max(40),
   inputs: InputValues,
   record: RecordLink.nullable(),
 });
+export type WorkflowScheduleTarget = z.infer<typeof WorkflowScheduleTarget>;
+
+/** M6d: an action on a schedule, by name, with its inputs (and the data row its templates read, if any). */
+export const ActionScheduleTarget = z.object({
+  kind: z.literal('action'),
+  name: z.string().min(1).max(64),
+  inputs: InputValues,
+  record: RecordLink.nullable(),
+});
+export type ActionScheduleTarget = z.infer<typeof ActionScheduleTarget>;
+
+/** What a schedule runs: a workflow or an action. */
+export const ScheduleTarget = z.union([ActionScheduleTarget, WorkflowScheduleTarget]);
 export type ScheduleTarget = z.infer<typeof ScheduleTarget>;
 
 /** Who made a schedule. Only `you` (the app, or a chat turn you typed) can switch one on directly or pre-approve it. */
@@ -59,7 +73,7 @@ export const Schedule = z.object({
   /** Its runs answer every card, not just gates ("Approve everything"). Absent: gates only. */
   approveAll: z.boolean().optional(),
   /**
-   * The workflow, its agents or scripts, the safety settings or the inputs changed since you pre-approved it, so its
+   * The workflow, AGENTS.md, its subagents or actions, the safety settings or the inputs changed since you pre-approved it, so its
    * runs wait at their gates until you switch Skip approval on again.
    */
   preApprovalPaused: z.boolean(),
@@ -71,7 +85,7 @@ export const Schedule = z.object({
   nextFireAt: z.number().nullable(),
   lastFireAt: z.number().nullable(),
   lastRunId: RunId.nullable(),
-  /** Why it can't fire right now (the workflow is gone, setup is missing…), or null. */
+  /** Why it can't fire right now (the workflow or action is gone, setup is missing…), or null. */
   problem: z.string().nullable(),
   events: z.array(ScheduleEvent),
 });

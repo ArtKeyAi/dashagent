@@ -61,4 +61,20 @@ describe('scheduleTargetHash', () => {
     if (!loaded.ok) throw new Error('load');
     expect(scheduleTargetHash(loaded.suite, { ...target, workflow: 'nope' }, safetySettings(loaded.suite))).toBeNull();
   });
+
+  it("on an action (M6d), changes with the action's file and its inputs, and is null when it's gone", async () => {
+    const action = { kind: 'action' as const, name: 'rank-check', inputs: { day: 2 }, record: null };
+    const of = async (on = action) => {
+      const loaded = await loadSuite(folder);
+      if (!loaded.ok) throw new Error(JSON.stringify(loaded.problems));
+      return scheduleTargetHash(loaded.suite, on, safetySettings(loaded.suite));
+    };
+    const before = await of();
+    expect(before).toMatch(/^[0-9a-f]{64}$/);
+    expect(await of()).toBe(before);
+    expect(await of({ ...action, inputs: { day: 3 } })).not.toBe(before);
+    edit('scripts/rank-check.mjs', (text) => `${text}\n// changed\n`);
+    expect(await of()).not.toBe(before);
+    expect(await of({ ...action, name: 'nope' })).toBeNull();
+  });
 });

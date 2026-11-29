@@ -1,7 +1,8 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { CATCH_UP_MS, dueFires, fireAction, LATE_MS, MISSED_CAP, skipReason } from '@dashagent/suite';
-import { RpcError, Schedule, type RunInfo, type ScheduleEvent } from '@dashagent/types';
+import { RpcError, Schedule, type ActionScheduleTarget, type RunInfo, type ScheduleEvent } from '@dashagent/types';
+import { callAction } from '../actions';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { readRuns } from '../runs/files';
@@ -236,13 +237,18 @@ export function createScheduleService(context: ServiceContext, now: () => number
         return;
       }
       try {
+        const target = current.target;
+        if (target.kind === 'action') {
+          await runScheduledAction(current, target, skipApproval);
+          return;
+        }
         const run = await context.call(
           'runs.start',
           {
             suiteId: current.suiteId,
-            workflow: current.target.workflow,
-            inputs: current.target.inputs,
-            ...(current.target.record ? { record: current.target.record } : {}),
+            workflow: target.workflow,
+            inputs: target.inputs,
+            ...(target.record ? { record: target.record } : {}),
             // "Approve everything" rides only on a pre-approval the schedule still vouches for (its target unchanged).
             ...(skipApproval ? { skipApproval, ...(current.approveAll ? { approveAll: true } : {}) } : {}),
           },
@@ -271,6 +277,22 @@ export function createScheduleService(context: ServiceContext, now: () => number
         plan();
       }
     }
+  }
+
+  /**
+   * An action's fire (M6d), through `callAction` like every caller's: a tracked action is a run, logged as fired with
+   * it; a quick one answers at once, fired with its summary, or failed with its error. Its gate waits for you even on a
+   * pre-approved schedule until `callAction` takes the schedule's pre-approval (`skipApproval` is that vouch).
+   */
+  async function runScheduledAction(schedule: StoredSchedule, target: ActionScheduleTarget, skipApproval: boolean): Promise<void> {
+    void skipApproval;
+    const result = await callAction(context, { suiteId: schedule.suiteId, name: target.name, inputs: target.inputs, record: target.record, origin: 'schedule' });
+    updateSchedule(dataDir, schedule, (item) => {
+      if (result.kind === 'run') return withEvent({ ...item, lastRunId: result.run.id, problem: null }, event('fired', { runId: result.run.id }));
+      return result.ok
+        ? withEvent({ ...item, problem: null }, event('fired', { reason: result.summary }))
+        : withEvent({ ...item, problem: result.error }, event('failed', { reason: result.error }));
+    });
   }
 
   // ---- Held runs ----------------------------------------------------------------------------------

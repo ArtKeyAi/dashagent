@@ -16,16 +16,28 @@ export async function loadTargetSuite(context: Pick<ServiceContext, 'call'>, sui
   return loaded.suite;
 }
 
-/** Checks a target against the suite as it is: a real workflow, valid inputs, a collection it has. Returns it with the inputs as a run would take them. */
+/**
+ * Checks a target against the suite as it is: a real workflow or action, valid inputs, a collection it has. Returns it
+ * with the inputs as a run would take them.
+ */
 export function checkTarget(suite: Suite, target: ScheduleTarget): { target: ScheduleTarget; title: string } {
+  const record = target.record ?? null;
+  if (record && !suite.collections.some((collection) => collection.name === record.collection)) {
+    throw new Error(`This suite has no collection "${record.collection}".`);
+  }
+  const inputsOf = (fields: Suite['inputs']) => {
+    const checked = checkInputs(fields, target.inputs);
+    if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
+    return checked.values;
+  };
+  if (target.kind === 'action') {
+    const action = suite.actions.find((candidate) => candidate.name === target.name);
+    if (!action) throw new Error(`This suite has no action "${target.name}".`);
+    return { target: { kind: 'action', name: action.name, inputs: inputsOf(action.inputs), record }, title: action.title };
+  }
   const workflow = suite.workflows.find((candidate) => candidate.id === target.workflow);
   if (!workflow) throw new Error(`This suite has no workflow "${target.workflow}".`);
-  const checked = checkInputs(workflow.inputs, target.inputs);
-  if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
-  if (target.record && !suite.collections.some((collection) => collection.name === target.record?.collection)) {
-    throw new Error(`This suite has no collection "${target.record.collection}".`);
-  }
-  return { target: { workflow: workflow.id, inputs: checked.values, record: target.record ?? null }, title: workflow.title };
+  return { target: { workflow: workflow.id, inputs: inputsOf(workflow.inputs), record }, title: workflow.title };
 }
 
 export function checkCron(cron: string, timezone: string): void {
@@ -33,7 +45,7 @@ export function checkCron(cron: string, timezone: string): void {
   if (problem) throw new Error(`That schedule doesn't work: ${problem}`);
 }
 
-/** What you pre-approve: the target's hash as the suite is now (null when its workflow is gone). */
+/** What you pre-approve: the target's hash as the suite is now (null when its workflow or action is gone). */
 export async function targetHash(suite: Suite, target: ScheduleTarget): Promise<string | null> {
   return scheduleTargetHash(suite, target, await currentSafety(suite));
 }
