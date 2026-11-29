@@ -21,13 +21,14 @@ export function Page({
   className?: string;
 }) {
   return (
-    <div className={cn('mx-auto w-full max-w-[1400px] px-6 pt-5 pb-12', className)}>
+    // M6d: the bottom keeps room for the RunPanel (it sets `--run-panel-space`), so it never covers the last row.
+    <div className={cn('mx-auto w-full max-w-[1400px] px-6 pt-5 pb-[max(48px,var(--run-panel-space,0px))]', className)}>
       {(title || actions) && (
         <header className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="min-w-0 flex-1 basis-80">
-            {title && <h1 className="text-title text-balance text-fg [overflow-wrap:anywhere]">{title}</h1>}
+            {title && <h1 className="text-title text-balance text-fg [overflow-wrap:break-word]">{title}</h1>}
             {description && (
-              <p className="mt-1 max-w-[640px] text-body text-pretty text-fg-secondary [overflow-wrap:anywhere]">{description}</p>
+              <p className="mt-1 max-w-[640px] text-body text-pretty text-fg-secondary [overflow-wrap:break-word]">{description}</p>
             )}
           </div>
           {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}

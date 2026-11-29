@@ -117,9 +117,17 @@ export default function App() {
 `<RunPanel />` goes in `App.tsx`, beside `<Pages>`, once. It's a floating panel at the bottom right of the frame: one
 quiet line when nothing runs, and while runs go, each with its title (the workflow or action, and the row it came
 from), its stages (the subagents' turns), a waiting approval with Review, and at the end a link to its output. It keeps
-its runs across page switches and reloads, and the page keeps room under it, so it never covers the last table row.
-Nothing to wire: `labels={{ <subagent>: 'Writing the draft' }}` names stages in the field's words when the subagents'
-descriptions don't.
+its runs across page switches and reloads, and every `Page` keeps room under it, so it never covers the last table
+row. `<RunPanel />` with no props works; its props only put things in the field's words:
+
+- `labels`: stage names by subagent or action, `{ writer: 'Writing the draft', 'check-post': 'Checking the post' }`,
+  when their descriptions don't say it well;
+- `outputs`: by bundle name, the word for one item, `{ posts: 'post' }`, so the end link reads "Open post";
+- `onOpen(item, run)`: what that link does. By default the bundle item opens in a sheet with `BundleView`; pass it to
+  show the item on your own page instead (`usePages().go('posts')` and select the row).
+
+`useActiveRuns()` gives the same runs (`Resource<RunInfo[]>`: the ones going and those that ended in the last
+minute), for a page that shows its own progress.
 
 ## The home: KPIs and quick actions
 
@@ -306,7 +314,8 @@ loading, a `Notice tone="failed"` on error, and a useful empty state.
 | `useFile(path)` | `data` **is the text itself, a string** (up to 5 MB), with `truncated` beside it. Prefer `useDocument` for documents |
 | `useJsonFile<T>(path)` | A plain data file parsed as JSON (prefer collections) |
 | `useRuns({ limit? })` | `RunInfo[]`, newest first, live: `run.kind` is `suite` (a workflow, `run.workflow`), `task` or `action`; `run.usage.costUsd`, `run.status`, `run.record` (the row it came from) |
-| `useRun(runId)`, `useActiveRuns()` | One run, live (its stages are its subagents' turns and actions); the runs going now |
+| `useRun(runId)` | One run, live: its stages are its subagents' turns and actions |
+| `useActiveRuns()` | `RunInfo[]`: the runs going now and those that ended in the last minute, kept across page switches and reloads (what the `RunPanel` shows) |
 | `useApprovals()` | `Approval[]`: pending gates (`type: 'gate'`, with `gate.spec.kind` and `gate.spec.label`) and the agents' permission and question requests |
 | `useParameters()` | `{ fields, values }` |
 | `useSchedules()` | `Schedule[]`: `title`, `target` (a workflow, or `{ kind: 'action', name }`), `cron`, `on`, `nextFireAt`, `createdBy`, `proposal`, `problem`, `events`. Live |
@@ -353,7 +362,7 @@ with `Notice tone="failed"`). Runs they start appear in `useRuns` and the `RunPa
 - `DocumentView path`, `BundleView bundle item`, `Documents glob title? empty? render?` (Documents and bundles, above).
 - `WorkflowButton workflow collection? record? inputs? variant? size?`: starts one workflow, labelled with your verb;
   with a row, its fields fill the inputs with the same ids. `ActionButton`, `ActionForm` (Actions, above).
-- `RunPanel labels?` (Runs in progress, above).
+- `RunPanel labels? outputs? onOpen?` (Runs in progress, above).
 - `TextDiff before after mode? label?`: before and after text, word by word, for redlines and edited copy. Grey, never
   red and green.
 - `GateCard run gate stepTitle`: one waiting gate as a decision card; a money, publish, send or delete gate's button

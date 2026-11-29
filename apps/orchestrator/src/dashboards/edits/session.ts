@@ -284,8 +284,9 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
     // A turn ends early when a stop or the timeout rejects `outcome`.
     await turn(options.prompt);
     // M6d: an agent may end a turn before the job is done (on a plan, or right after the tailoring nudge): it's sent
-    // back with what is missing, a few times at most.
-    for (let follow = 0; follow < (suggesting ? 1 : FOLLOW_UPS) && !settled(); follow++) {
+    // back with what is missing, a few times at most. The nudge's reminder is a turn of its own, whenever it comes.
+    let followUps = 0;
+    while (!settled()) {
       await submitting;
       if (settled()) break;
       if (reminder) {
@@ -293,7 +294,11 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
         const text = `${reminder} Call edit_submit again when it's done; when it is accepted, reply DONE.`;
         reminder = null;
         await turn(text);
-      } else if (kind === 'create' && submissions === 0 && follow === 0) {
+        continue;
+      }
+      if (followUps >= (suggesting ? 1 : FOLLOW_UPS)) break;
+      followUps += 1;
+      if (kind === 'create' && submissions === 0 && followUps === 1) {
         say('Asked the agent to finish the dashboard.');
         await turn(CREATE_NUDGE);
       } else {

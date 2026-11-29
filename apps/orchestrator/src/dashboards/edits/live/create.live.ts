@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { createCodexAdapter, createOpenCodeAdapter } from '@dashagent/agents';
+import { createCodexAdapter, createOpenCodeAdapter, type AgentAdapter } from '@dashagent/agents';
 import { GENERATED_END, GENERATED_START, loadSuite } from '@dashagent/suite';
-import type { DashboardInfo, EditJob, SafetyState, SuiteChange, SuiteDetail } from '@dashagent/types';
+import type { AgentEvent, DashboardInfo, EditJob, SafetyState, SuiteChange, SuiteDetail } from '@dashagent/types';
 import { describe, expect, it } from 'vitest';
 import { createService } from '../../../service';
 import { defaultSettings, type SettingsStore } from '../../../settings';
@@ -44,6 +44,40 @@ const hashOf = (file: string) => (existsSync(file) ? createHash('sha256').update
 const listFiles = (dir: string, prefix = ''): string[] =>
   existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? listFiles(join(dir, entry.name), `${prefix}${entry.name}/`) : [`${prefix}${entry.name}`])) : [];
 const hashTree = (dir: string) => Object.fromEntries(listFiles(dir).map((file) => [file, hashOf(join(dir, file))]));
+
+/** The agent's events, one JSON line each (text joined per turn), so a run that does nothing can be read afterwards. */
+const EVENTS = RESULTS.replace(/\.json$/, '.events.jsonl');
+function logged(adapter: AgentAdapter): AgentAdapter {
+  let text = '';
+  const write = (line: unknown) => appendFileSync(EVENTS, `${JSON.stringify(line)}\n`);
+  const log = (event: AgentEvent) => {
+    if (event.type === 'text') text += event.delta;
+    else {
+      if (text) write({ type: 'text', text });
+      text = '';
+      if (event.type === 'tool') write({ type: 'tool', name: event.name, kind: event.kind, status: event.status, title: event.title.slice(0, 300) });
+      else if (event.type === 'permission') write({ type: 'permission', tool: event.toolName, kind: event.kind, title: event.title.slice(0, 300) });
+      else if (event.type !== 'usage') write(event);
+    }
+  };
+  return new Proxy(adapter, {
+    get(target, prop, receiver) {
+      if (prop !== 'start') return Reflect.get(target, prop, receiver);
+      return async (...args: Parameters<AgentAdapter['start']>) => {
+        const session = await target.start(...args);
+        write({ type: 'prompted', at: Date.now() });
+        return new Proxy(session, {
+          get(inner, key) {
+            if (key === 'onEvent') return (listener: (event: AgentEvent) => void) => inner.onEvent((event) => (log(event), listener(event)));
+            if (key === 'prompt') return (prompt: string) => (write({ type: 'prompt', text: prompt.slice(0, 200) }), inner.prompt(prompt));
+            const value = Reflect.get(inner, key);
+            return typeof value === 'function' ? value.bind(inner) : value;
+          },
+        });
+      };
+    },
+  });
+}
 
 function memorySettings(): SettingsStore {
   let current = defaultSettings();
@@ -139,8 +173,8 @@ describe(`Create live (${AGENT}, ${MODEL})`, () => {
       settings: memorySettings(),
       keychain: { get: async () => null, set: async () => {}, delete: async () => {} },
       launchTerminal: async (command) => ({ started: false, command, error: 'live check' }),
-      // Never Claude Code: only the agent under test.
-      adapters: (context) => (AGENT === 'codex' ? [createCodexAdapter(context('codex'))] : [createOpenCodeAdapter(context('opencode'))]),
+      // Never Claude Code: only the agent under test, its session's events logged beside the results.
+      adapters: (context) => [logged(AGENT === 'codex' ? createCodexAdapter(context('codex')) : createOpenCodeAdapter(context('opencode')))],
     });
     let id = 0;
     const call = async <T,>(method: string, params: unknown): Promise<T> => {

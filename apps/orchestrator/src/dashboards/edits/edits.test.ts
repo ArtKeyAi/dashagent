@@ -45,7 +45,7 @@ async function bridgeClient(launch: McpLaunch) {
   };
 }
 
-function fakeAdapter(behaviour: Behaviour, seen: Seen): AgentAdapter {
+function fakeAdapter(behaviour: Behaviour, seen: Seen, later: Behaviour[] = []): AgentAdapter {
   return {
     id: 'claude',
     name: 'Fake Claude',
@@ -70,10 +70,12 @@ function fakeAdapter(behaviour: Behaviour, seen: Seen): AgentAdapter {
         },
         async prompt(text) {
           seen.prompts.push(text);
-          if (seen.prompts.length > 1) return emit({ type: 'turnEnd', status: 'completed', error: null });
+          // The first prompt plays `behaviour`; later ones play `later` in turn, or end at once.
+          const act = seen.prompts.length === 1 ? behaviour : later[seen.prompts.length - 2];
+          if (!act) return emit({ type: 'turnEnd', status: 'completed', error: null });
           const client = await bridgeClient(options.mcpServers![0]!);
           try {
-            await behaviour({ cwd: options.cwd, text, tool: client.tool, closed });
+            await act({ cwd: options.cwd, text, tool: client.tool, closed });
           } finally {
             await client.close().catch(() => {});
           }
@@ -108,7 +110,7 @@ afterEach(() => {
   rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-function open(behaviour: Behaviour) {
+function open(behaviour: Behaviour, later: Behaviour[] = []) {
   const seen: Seen = { options: [], prompts: [], answers: [] };
   const service = createService({
     onShutdown: () => {},
@@ -118,7 +120,7 @@ function open(behaviour: Behaviour) {
     settings: memorySettings(),
     keychain: { get: async () => null, set: async () => {}, delete: async () => {} },
     launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
-    adapters: () => [fakeAdapter(behaviour, seen)],
+    adapters: () => [fakeAdapter(behaviour, seen, later)],
   });
   let id = 0;
   async function call<T>(method: string, params: unknown): Promise<T> {
@@ -296,6 +298,31 @@ describe('Create', () => {
     expect(seen.prompts[1]).toMatch(/^Before this is accepted: propose this suite's parameters/);
     expect(done, done.error ?? '').toMatchObject({ status: 'done', fellBack: false, tailored: true });
     expect(existsSync(join(suite.folder, 'dashboard', 'pages', 'Topics.tsx'))).toBe(true);
+    await service.closeAll();
+  }, 60_000);
+
+  it('sends an agent that stops early back to the job, and gives the nudge a turn of its own (M6d, the live Codex run)', async () => {
+    const answers: string[] = [];
+    const nothing: Behaviour = async () => {};
+    const { service, call, settled, seen } = open(nothing, [
+      nothing,
+      // Told to hand in, it hands in the template and stops at the nudge.
+      async ({ tool }) => void answers.push(await tool('edit_submit', { summary: 'Kept the template' })),
+      async ({ cwd, tool }) => {
+        write(cwd, 'suite/dashboard/pages/Topics.tsx', TOPICS_PAGE);
+        write(cwd, 'suite/dashboard/App.tsx', appWith('Topics'));
+        answers.push(await tool('edit_submit', { summary: 'Added a Topics page', parameters: PARAMETERS }));
+      },
+    ]);
+    const suite = await addSuite(call);
+    const job = await call<EditJob>('suites.create', { suiteId: suite.id });
+    const done = await settled(suite.id, job.id);
+    expect(seen.prompts[1]).toMatch(/^The dashboard isn't built yet/);
+    expect(seen.prompts[2]).toMatch(/^You haven't handed in an edit/);
+    expect(answers[0]).toMatch(/^Before this is accepted: add at least one page/);
+    expect(seen.prompts[3]).toMatch(/^Before this is accepted: add at least one page/);
+    expect(answers[1]).toContain('Accepted');
+    expect(done, done.error ?? '').toMatchObject({ status: 'done', fellBack: false, tailored: true });
     await service.closeAll();
   }, 60_000);
 
