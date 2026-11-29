@@ -16,7 +16,7 @@ import { snapshotTurn, sweepTurn } from './sweep';
 
 const SAMPLE = fileURLToPath(new URL('../../../../../packages/suite/examples/sample', import.meta.url));
 
-/** No test here runs an agent. */
+/** No test here runs an agent: a run started here fails at once. */
 const idleAdapter: AgentAdapter = {
   id: 'claude',
   name: 'Fake Claude',
@@ -94,14 +94,16 @@ async function waitFor<T>(next: () => Promise<T>, done: (value: T) => boolean): 
 }
 
 const NEW_DRAFT = { op: 'agent.set', name: 'draft', agent: { instructions: 'Write a shorter draft.' } };
+/** A raw suite.yaml save that drops the publish subagent's policy, and with it its gate. */
+const noGate = (folder: string) => ({ op: 'file.write', path: 'suite.yaml', text: read(folder, 'suite.yaml').replace(/^agents:[\s\S]*?(?=^outputs:)/m, '') });
 
 describe('suites.edit from the app', () => {
   it('refuses a raw suite.yaml that does not load, with file and line, and writes nothing', async () => {
     const { service, folder, edit, changes } = await open();
     const before = hashes(folder);
-    const broken = read(folder, 'suite.yaml').replace('  - agent: draft', '  - agent: drafter');
+    const broken = read(folder, 'suite.yaml').replace('  publish:', '  publisher:');
     const result = await edit([{ op: 'file.write', path: 'suite.yaml', text: broken }]);
-    expect(result).toEqual({ status: 'refused', problems: [{ file: 'suite.yaml', line: 15, message: 'There is no agents/drafter.md for this step.' }] });
+    expect(result).toEqual({ status: 'refused', problems: [{ file: 'suite.yaml', line: 14, message: 'There is no agents/publisher.md.' }] });
     expect(await edit([{ op: 'file.write', path: 'suite.yaml', text: 'name: [unclosed\n' }])).toMatchObject({ status: 'refused', problems: [{ file: 'suite.yaml', line: expect.any(Number) }] });
     expect(await edit([{ op: 'file.write', path: 'CLAUDE.md', text: 'x' }])).toMatchObject({ status: 'refused', problems: [{ file: 'CLAUDE.md' }] });
     expect(hashes(folder)).toEqual(before);
@@ -112,10 +114,10 @@ describe('suites.edit from the app', () => {
   it('saves an edit as one change you can undo, and refuses a dashboard and a save during an edit job', async () => {
     const { service, call, suite, folder, edit, changes } = await open();
     const before = hashes(folder);
-    const result = await edit([NEW_DRAFT, { op: 'step.toggle', workflow: 'default', index: 0, enabled: false }]);
-    expect(result).toMatchObject({ status: 'applied', change: { kind: 'edit', by: 'you', summary: 'Changed the agent draft; Turned off ideas in default' } });
+    const result = await edit([NEW_DRAFT, { op: 'workflow.set', id: 'short', workflow: { title: 'Short note', instructions: 'Have draft write a short note.' } }]);
+    expect(result).toMatchObject({ status: 'applied', change: { kind: 'edit', by: 'you', summary: 'Changed the agent draft; Added the workflow short' } });
     expect(read(folder, 'agents/draft.md')).toContain('Write a shorter draft.');
-    expect(read(folder, 'suite.yaml')).toContain('enabled: false');
+    expect(read(folder, 'suite.yaml')).toContain('Have draft write a short note.');
     const [change] = await changes();
     expect(change?.files.map((file) => file.path).sort()).toEqual(['agents/draft.md', 'suite.yaml']);
     const diff = await call<FileDiff[]>('suites.changeDiff', { suiteId: suite.id, changeId: change!.id });
@@ -134,12 +136,12 @@ describe('suites.edit from the app', () => {
   it('asks to confirm a removed gate, and the confirmed save re-pins the safety settings', async () => {
     const { service, call, suite, folder, edit } = await open();
     const before = hashes(folder);
-    const asked = await edit([{ op: 'step.remove', workflow: 'default', index: 2 }]);
+    const asked = await edit([noGate(folder)]);
     expect(asked).toMatchObject({ status: 'needsConfirm', schedules: [] });
     expect(asked.status === 'needsConfirm' && asked.safety.length).toBeGreaterThan(0);
     expect(hashes(folder)).toEqual(before);
 
-    expect(await edit([{ op: 'step.remove', workflow: 'default', index: 2 }], undefined, { confirmSafety: true })).toMatchObject({ status: 'applied' });
+    expect(await edit([noGate(folder)], undefined, { confirmSafety: true })).toMatchObject({ status: 'applied' });
     expect(read(folder, 'suite.yaml')).not.toContain('Publish the note');
     expect((await call<SafetyState>('suites.safety', { suiteId: suite.id })).changes).toEqual([]);
     await service.closeAll();
@@ -176,7 +178,7 @@ describe('chat edits wait for review', () => {
   it('parks a chat edit until Keep, which records a chat change and never re-pins', async () => {
     const { service, call, suite, folder, edit, changes } = await open();
     const before = hashes(folder);
-    const result = await edit([NEW_DRAFT, { op: 'step.remove', workflow: 'default', index: 2 }], CHAT, { confirmSafety: true });
+    const result = await edit([NEW_DRAFT, noGate(folder)], CHAT, { confirmSafety: true });
     expect(result.status).toBe('review');
     const review = (result as { review: PendingReview }).review;
     expect(review).toMatchObject({ source: 'edit', state: 'pending', changeId: null, files: [{ path: 'agents/draft.md', change: 'modified' }, { path: 'suite.yaml', change: 'modified' }] });
@@ -283,9 +285,8 @@ describe("a dashboard's file writes", () => {
 describe("a dashboard's file writes before a run", () => {
   it('become their own change before the run starts, instead of joining its commit', async () => {
     const { service, call, suite, folder, changes } = await open();
-    write(folder, 'scripts/hello.mjs', "console.log('RESULT: hello')\n");
     await call('dashboards.call', { suiteId: suite.id, method: 'files.write', params: { path: 'data/a.json', text: '[1]' } });
-    await call('runs.script', { suiteId: suite.id, path: 'scripts/hello.mjs' });
+    await call('runs.start', { suiteId: suite.id, inputs: {} });
 
     const recorded = await waitFor(changes, (list) => list.length > 0);
     expect(recorded[0]).toMatchObject({ kind: 'dashboardFiles', by: 'dashboard', files: [{ path: 'data/a.json', change: 'added' }] });
@@ -294,7 +295,7 @@ describe("a dashboard's file writes before a run", () => {
 });
 
 describe('files and agents for the editor', () => {
-  it('lists files with why some are read only, and shows an agent with the workflows using it', async () => {
+  it('lists files with why some are read only, and shows an agent with the saved tasks that name it', async () => {
     const { service, call, suite, folder } = await open();
     writeFileSync(join(folder, 'image.bin'), Buffer.from([1, 0, 2]));
     const files = await call<EditableFile[]>('suites.files', { suiteId: suite.id });
@@ -304,7 +305,7 @@ describe('files and agents for the editor', () => {
     expect(reason('image.bin')).toBe('A binary file.');
     expect(await call('suites.readFile', { suiteId: suite.id, path: 'image.bin' })).toMatchObject({ text: '', readOnly: 'A binary file.' });
     expect(await call('suites.readFile', { suiteId: suite.id, path: 'agents/draft.md' })).toMatchObject({ text: read(folder, 'agents/draft.md'), readOnly: null });
-    expect(await call('suites.agent', { suiteId: suite.id, name: 'publish' })).toMatchObject({ name: 'publish', file: 'agents/publish.md', usedBy: ['default'] });
+    expect(await call('suites.agent', { suiteId: suite.id, name: 'publish' })).toMatchObject({ name: 'publish', file: 'agents/publish.md', usedBy: [] });
 
     // A rename moves the bytes as they are, even ones that aren't UTF-8.
     writeFileSync(join(folder, 'raw.dat'), Buffer.from([0xff, 0x00, 0x41]));

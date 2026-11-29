@@ -56,7 +56,7 @@ describe('suiteLaunch', () => {
 
   it('passes linked MCP needs under their names with the sign-in bearer, a bundled server over a link, and nothing skipped', async () => {
     const keychain = { get: async (name: string) => (name === 'STORED_A' ? 'value-a' : null), set: async () => {}, delete: async () => {} };
-    const need = (name: string, required = true) => ({ name, title: null, why: null, tools: [], required });
+    const need = (name: string, required = true) => ({ name, title: null, why: null, tools: {}, required });
     const declares = {
       ...NO_DECLARES,
       keys: [{ name: 'API_KEY', title: 'API', description: null, required: true }],

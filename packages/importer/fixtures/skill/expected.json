@@ -38,7 +38,6 @@
       "inferred": {
         "order": ["one step that uses the skill"],
         "inputs": [{ "id": "file", "from": "SKILL.md: 'a Markdown file'" }],
-        "paidActions": [],
         "notes": []
       },
       "runTime": null

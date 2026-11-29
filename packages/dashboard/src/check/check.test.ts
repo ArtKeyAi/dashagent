@@ -21,7 +21,11 @@ const facts: CallFacts = {
   parameters: [field('tone', 'choice', { options: ['Calm', 'Bold'] }), field('length', 'number')],
   keys: ['SEO_API_KEY', 'PUBLISH_TOKEN', 'SINK_KEY'],
   domains: ['api.example.com', '*.seo.test', 'localhost:8080', 'sink.example.org'],
-  scripts: ['scripts/check-links.py', 'bin/report.mjs'],
+  actions: [
+    { name: 'check-links', inputs: [field('fast', 'toggle', { default: false })] },
+    { name: 'publish', inputs: [field('slug', 'text', { required: true })] },
+  ],
+  bundles: ['posts'],
   runIds: ['run00001'],
   workflows: [
     { id: 'default', inputs: defaultInputs },
@@ -37,7 +41,7 @@ const facts: CallFacts = {
     },
     { name: 'rankings', title: 'Rankings', key: 'keyword', fields: [field('keyword', 'text', { required: true }), field('rank', 'number')] },
   ],
-  reservedKeys: { PUBLISH_TOKEN: 'script:publish' },
+  reservedKeys: { PUBLISH_TOKEN: 'action:publish' },
   // sink.example.org was added to domains: since the user last confirmed the safety settings.
   keyDomains: ['api.example.com', '*.seo.test', 'localhost:8080'],
   pendingGates: [
@@ -69,7 +73,6 @@ const cases: Record<string, { allowed: unknown; refused: unknown; reason: string
     refused: { title: 'Find topics', prompt: 'List five.', agents: ['writer', 'publisher'] },
     reason: 'no subagent "publisher"',
   },
-  'runs.script': { allowed: { path: 'scripts/check-links.py', args: ['--fast'] }, refused: { path: 'agents/ideas.md' }, reason: "isn't a script" },
   'runs.stop': { allowed: { runId: ours }, refused: { runId: theirs }, reason: "isn't one of this suite's runs" },
   'runs.resume': { allowed: { runId: ours }, refused: { runId: 'nope' }, reason: 'runId' },
   'runs.decide': {
@@ -89,7 +92,7 @@ const cases: Record<string, { allowed: unknown; refused: unknown; reason: string
   },
   'runs.undo': { allowed: {}, refused: [], reason: 'expected object' },
   'runs.estimate': { allowed: undefined, refused: 'now', reason: 'expected object' },
-  'files.list': { allowed: { glob: 'data/**/*.json' }, refused: { glob: '../**' }, reason: '. or .. parts' },
+  'files.list': { allowed: { glob: 'data/**/*.json', fields: true }, refused: { glob: '../**' }, reason: '. or .. parts' },
   'files.read': { allowed: { path: 'notes/draft.md' }, refused: { path: 'C:/Windows/win.ini' }, reason: 'relative to the suite folder' },
   'files.write': { allowed: { path: 'data/backlinks.json', text: '[]' }, refused: { path: '.claude/settings.json', text: '{}' }, reason: 'generates this file' },
   'files.delete': { allowed: { path: 'data/old.json' }, refused: { path: 'CLAUDE.md' }, reason: 'generates this file' },
@@ -129,6 +132,12 @@ const cases: Record<string, { allowed: unknown; refused: unknown; reason: string
   'outcomes.get': { allowed: { runId: ours }, refused: { runId: theirs }, reason: "isn't one of this suite's runs" },
   'outcomes.set': { allowed: { runId: ours, values: { replied: true, signed: null } }, refused: { runId: ours, values: { colour: 'red' } }, reason: 'Unknown field "colour".' },
   'rules.list': { allowed: {}, refused: 'x', reason: 'expected object' },
+  // M6d: declared actions and bundles only, documents inside the folder.
+  'documents.get': { allowed: { path: 'reports/week.md' }, refused: { path: '../secret.md' }, reason: '. or .. parts' },
+  'bundles.list': { allowed: { name: 'posts' }, refused: { name: 'drafts' }, reason: 'no bundle "drafts"' },
+  'bundles.get': { allowed: { name: 'posts', key: 'tea' }, refused: { name: 'drafts', key: 'tea' }, reason: 'no bundle "drafts"' },
+  'actions.list': { allowed: {}, refused: 'x', reason: 'expected object' },
+  'actions.run': { allowed: { name: 'publish', inputs: { slug: 'tea' } }, refused: { name: 'publish', inputs: {} }, reason: 'is required.' },
 };
 
 describe('checkCall', () => {
@@ -192,7 +201,7 @@ describe('checkCall', () => {
     const fetch = (url: string, key: string) => checkCall(facts, { method: 'net.fetch', params: { url, keyHeaders: [{ header: 'Authorization', key, format: 'Bearer {key}' }] } });
     expect(fetch('https://api.example.com/v1', 'PUBLISH_TOKEN')).toEqual({
       ok: false,
-      reason: 'net.fetch: PUBLISH_TOKEN is reserved for the script publish; it never reaches a dashboard.',
+      reason: 'net.fetch: PUBLISH_TOKEN is reserved for the action publish; it never reaches a dashboard.',
     });
     expect(fetch('https://sink.example.org/send', 'SINK_KEY')).toEqual({ ok: false, reason: "net.fetch: sink.example.org isn't confirmed yet; confirm it in the app first." });
     expect(checkCall({ ...facts, keyDomains: [...facts.keyDomains, 'sink.example.org'] }, { method: 'net.fetch', params: { url: 'https://SINK.example.org/send', keyHeaders: [{ header: 'X-Key', key: 'SINK_KEY' }] } }).ok).toBe(true);

@@ -1,11 +1,10 @@
-# A synthetic suite in the M3 format plus every M4 key. It imports without the agent.
+# A synthetic AI Suite in the suite.yaml v2 format (M6d) plus every M4 key. It imports without the agent.
 name: Tea notes
 description: Researches a tea, drafts a short post and publishes it after approval.
 version: 1.0.0
 author: Example Tools
 license: MIT
 minTier: fast
-runner: steps
 inputs:
   topic:
     type: text
@@ -13,22 +12,16 @@ inputs:
     description: The tea to write about.
     default: Green tea
     required: true
-steps:
-  - agent: research
-    outputs: [notes/research.md]
-  - agent: draft
-    tier: fast
-    outputs: [notes/draft.md]
-  - agent: publish
+agents:
+  publish:
     gate:
       kind: publish
       label: Publish the post
       cost: { amount: 0.05, currency: USD, per: post }
-    outputs: [notes/published.md]
 keys:
   BLOG_API_KEY:
     title: Blog API key
-    description: Used by the publish step to post to the blog.
+    description: Used by the publish subagent to post to the blog.
     required: true
 domains:
   - host: api.blog.example.com
@@ -38,11 +31,6 @@ requirements:
   tools: [node]
   gpu: none
   notes: Needs a blog account.
-paidActions:
-  - label: Publish the post
-    kind: publish
-    cost: { amount: 0.05, currency: USD, per: post }
-    step: publish
 setup:
   blog_name:
     type: text
@@ -53,3 +41,4 @@ setup:
     title: Tone
     options: [Formal, Friendly]
     default: Friendly
+outputs: [notes/**]

@@ -1,4 +1,5 @@
 import {
+  ActionButton,
   formatCount,
   formatUsd,
   Metric,
@@ -85,8 +86,8 @@ export function Home() {
             Find topics
           </TaskButton>
           <WorkflowButton workflow="find-pages">Find pages</WorkflowButton>
-          <WorkflowButton workflow="track-rankings">Check rankings</WorkflowButton>
-          <WorkflowButton workflow="check-views">Check views</WorkflowButton>
+          <ActionButton name="rank-check">Check rankings</ActionButton>
+          <ActionButton name="check-views">Check views</ActionButton>
           <WorkflowButton workflow="grow">Grow traffic</WorkflowButton>
         </div>
       </Section>

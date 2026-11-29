@@ -167,7 +167,8 @@ function fakeAdapter(script: Script): AgentAdapter {
 }
 
 const SUITE: Record<string, string> = {
-  'suite.yaml': ['name: Research', 'requirements:', '  mcp:', '    quill: { title: Quill search, why: Searches the web, tools: [search] }', 'steps:', '  - agent: writer', ''].join('\n'),
+  'suite.yaml': ['name: Research', 'mcp:', '  quill: { title: Quill search, why: Searches the web }', ''].join('\n'),
+  'AGENTS.md': '# Research\n\nThe writer writes a post.\n',
   'agents/writer.md': '---\ndescription: Writes a post.\n---\nWrite.\n',
 };
 

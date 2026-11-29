@@ -84,7 +84,7 @@ describe('global keys linked in setup', () => {
       cpSync(SAMPLE, source, { recursive: true });
       const lines = [`name: ${name}`, 'keys:', ...keys.map((key) => `  ${key}`)];
       if (keys.some((key) => key.startsWith('SINK_TOKEN'))) {
-        lines.push('scripts:', '  publish:', '    run: scripts/publish.mjs', '    gate: { kind: publish, label: Publish }', '    keys: [SINK_TOKEN]');
+        lines.push('actions:', '  publish:', '    run: scripts/publish.mjs', '    gate: { kind: publish, label: Publish }', '    keys: [SINK_TOKEN]');
       }
       const yaml = readFileSync(join(source, 'suite.yaml'), 'utf8').replace(/^name: .*$/m, '');
       writeFileSync(join(source, 'suite.yaml'), `${lines.join('\n')}\n${yaml}`);
@@ -127,7 +127,7 @@ describe('global keys linked in setup', () => {
     // One saved key can't sit behind a reserved key and an unreserved one: the reservation would leak through the other.
     await expect(
       call('suites.setSetup', { suiteId: writer.id, values: {}, keys: { WRITER_API_KEY: 'SHARED_SINK' } }),
-    ).rejects.toThrow('The saved key SHARED_SINK is linked to SINK_TOKEN, which script publish reserves, so it can\'t also be linked to WRITER_API_KEY.');
+    ).rejects.toThrow('The saved key SHARED_SINK is linked to SINK_TOKEN, which action publish reserves, so it can\'t also be linked to WRITER_API_KEY.');
     // Links are the user's call: a dashboard, or a chat turn a dashboard started, can't change them.
     for (const origin of [{ by: 'dashboard' as const }, { by: 'chat' as const, fromDashboard: true }]) {
       await expect(

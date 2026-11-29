@@ -13,7 +13,6 @@ function run(id: string, partial: Partial<RunInfo> = {}): RunInfo {
     kind: 'suite',
     number: 1,
     status: 'running',
-    runner: 'steps',
     agentId: 'claude',
     mode: 'manual',
     inputs: {},
@@ -42,14 +41,14 @@ const tool = (runId: string, stepId: string, title: string): DashboardFrameEvent
 
 describe('run events', () => {
   it('follows a coordinator run whose steps grow, with each step\'s tool and the coordinator\'s own line', () => {
-    let state = fold(emptyRuns, { type: 'run', run: run('runaaaaa', { runner: 'coordinator' }) });
+    let state = fold(emptyRuns, { type: 'run', run: run('runaaaaa', { turns: { used: 0, limit: 20 } }) });
     state = fold(state, tool('runaaaaa', 'coordinator', 'Planning the next step'));
     expect(state.activity.runaaaaa).toEqual({ coordinator: 'Planning the next step' });
 
     // The coordinator starts a step that wasn't in the run before.
     state = fold(
       state,
-      { type: 'run', run: run('runaaaaa', { runner: 'coordinator', steps: [step('research', 'running')] }) },
+      { type: 'run', run: run('runaaaaa', { turns: { used: 1, limit: 20 }, steps: [step('research', 'running')] }) },
       tool('runaaaaa', 'research', 'Reading notes.md'),
     );
     expect(state.byId.runaaaaa?.steps.map((s) => s.id)).toEqual(['research']);

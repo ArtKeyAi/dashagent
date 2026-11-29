@@ -63,7 +63,7 @@
         { "file": ".mcp.json", "where": "mcpServers.notes.headers.Authorization", "pattern": "sk-", "proposedName": "NOTES_AUTHORIZATION" }
       ],
       "dropped": [],
-      "inferred": { "paidActions": [], "notes": [] },
+      "inferred": { "notes": [] },
       "runTime": {
         "workOn": "a copy of kit/ in the test's scratch folder",
         "create": [

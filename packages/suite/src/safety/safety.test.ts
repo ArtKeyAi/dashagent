@@ -1,8 +1,8 @@
 import type { AgentPolicy, GateSpec, SuiteDeclares, SuiteMcpServer } from '@dashagent/types';
 import { describe, expect, it } from 'vitest';
-import type { AgentFile, DeclaredStep, Suite, SuiteScript, Workflow } from '../load';
-import { gateFor, gateHolds, mergeGates, targetKey } from './gates';
-import { effectiveSafety, fingerprintOf, reservedServerFiles, safetyChanges, safetySettings } from './pinned';
+import type { AgentFile, Suite, SuiteAction } from '../load';
+import { gateFor, mergeGates, targetKey } from './gates';
+import { effectiveSafety, reservedServerFiles, safetyChanges, safetySettings } from './pinned';
 import { reservations, withheldFor } from './reserve';
 
 const gate = (kind: GateSpec['kind'], label: string | null = null, amount?: number): GateSpec => ({
@@ -11,98 +11,65 @@ const gate = (kind: GateSpec['kind'], label: string | null = null, amount?: numb
   cost: amount === undefined ? null : { amount, currency: 'USD', per: null },
 });
 
-const step = (id: string, extra: Partial<DeclaredStep> = {}): DeclaredStep => ({
-  id,
-  agent: id,
-  script: null,
-  tier: 'fast',
-  gate: null,
-  outputs: [],
-  locks: [],
-  spec: '{}',
-  enabled: true,
-  ...extra,
-});
-
-const workflow = (id: string, steps: DeclaredStep[]): Workflow => ({
-  id,
-  title: id,
-  description: null,
-  kind: 'steps',
-  inputs: [],
-  steps: steps.filter((item) => item.enabled),
-  allSteps: steps,
-  instructions: null,
-  agents: [],
-  tier: null,
-  maxTurns: null,
-  outputs: [],
-});
-
 const agentFile = (name: string): AgentFile => ({ name, file: `agents/${name}.md`, description: null, tier: null, body: '', hash: name });
 
-const script = (name: string, extra: Partial<SuiteScript> = {}): SuiteScript => ({
+const action = (name: string, extra: Partial<SuiteAction> = {}): SuiteAction => ({
   name,
-  path: `scripts/${name}.mjs`,
   title: name,
+  description: null,
+  kind: 'script',
+  run: `helpers/${name}.mjs`,
+  args: [],
+  mcp: null,
+  inputs: [],
+  quick: false,
   gate: null,
   keys: [],
   timeoutSeconds: 600,
   hash: `hash-${name}`,
-  args: [],
   ...extra,
 });
 
-function suiteOf(parts: { steps?: DeclaredStep[]; workflows?: Workflow[]; policies?: AgentPolicy[]; scripts?: SuiteScript[]; domains?: string[]; servers?: SuiteMcpServer[] }): Suite {
-  const steps = parts.steps ?? [];
+function suiteOf(parts: { policies?: AgentPolicy[]; actions?: SuiteAction[]; domains?: string[]; servers?: SuiteMcpServer[] }): Suite {
   return {
     folder: '.',
     name: 'Test',
     description: null,
     hasManifest: true,
-    declaredRunner: null,
-    coordinator: null,
     inputs: [],
-    steps: steps.filter((item) => item.enabled),
-    allSteps: steps,
     agents: ['writer', 'editor', 'publisher', 'outreach'].map(agentFile),
     rules: null,
     version: null,
     declares: { domains: (parts.domains ?? []).map((host) => ({ host, why: null })), mcpServers: parts.servers ?? [] } as unknown as SuiteDeclares,
-    workflows: [workflow('default', steps), ...(parts.workflows ?? [])],
+    workflows: [],
     agentPolicies: parts.policies ?? [],
-    scripts: parts.scripts ?? [],
+    actions: parts.actions ?? [],
     collections: [],
+    bundles: [],
+    outputs: [],
+    mcp: [],
   };
 }
 
 const policy = (agent: string, extra: Partial<AgentPolicy> = {}): AgentPolicy => ({ agent, gate: null, tier: null, locks: [], keys: [], mcp: [], ...extra });
 
-describe('gateFor: gates follow subagents and scripts, not positions', () => {
-  const publishStep = step('publisher', { gate: gate('publish', 'Publish', 0.1) });
+describe('gateFor: gates follow subagents and actions (M6d: from agents: and actions: only)', () => {
   const suite = suiteOf({
-    steps: [step('writer'), publishStep],
-    workflows: [
-      workflow('pitch', [step('outreach'), step('send', { agent: 'send', script: { ref: 'scripts/send.mjs', args: [] }, gate: gate('send', 'Send') })]),
-    ],
     policies: [policy('outreach', { gate: gate('approval', 'Check the pitch') })],
-    scripts: [script('send'), script('publish', { gate: gate('publish', 'Post it', 0.2) })],
+    actions: [action('check'), action('publish', { gate: gate('publish', 'Post it', 0.2) })],
   });
 
   it.each([
-    ['a step gate lifted onto its agent', { kind: 'agent', name: 'publisher' }, gate('publish', 'Publish', 0.1)],
-    ['an agent with no gate anywhere', { kind: 'agent', name: 'writer' }, null],
+    ['an agent with no gate', { kind: 'agent', name: 'writer' }, null],
     ['an agents: policy gate', { kind: 'agent', name: 'outreach' }, gate('approval', 'Check the pitch')],
-    ['a script step gate, found by path', { kind: 'script', ref: 'scripts/send.mjs' }, gate('send', 'Send')],
-    ['the same script by its declared name', { kind: 'script', ref: 'send' }, gate('send', 'Send')],
-    ['a scripts: gate', { kind: 'script', ref: 'scripts/publish.mjs' }, gate('publish', 'Post it', 0.2)],
+    ['an ungated action', { kind: 'action', name: 'check' }, null],
+    ['a gated action', { kind: 'action', name: 'publish' }, gate('publish', 'Post it', 0.2)],
   ] as const)('%s', (_name, target, expected) => {
     expect(gateFor(suite, target)).toEqual(expected);
   });
 
-  it('keys a script by its declared name whether named or given by path', () => {
-    expect(targetKey(suite, { kind: 'script', ref: 'scripts/send.mjs' })).toBe('script:send');
-    expect(targetKey(suite, { kind: 'script', ref: 'scripts/other.mjs' })).toBe('script:scripts/other.mjs');
+  it('keys a target by its kind and name', () => {
+    expect([targetKey({ kind: 'agent', name: 'writer' }), targetKey({ kind: 'action', name: 'publish' })]).toEqual(['agent:writer', 'action:publish']);
   });
 
   it('merges to the strictest kind, every label and the largest cost', () => {
@@ -112,97 +79,62 @@ describe('gateFor: gates follow subagents and scripts, not positions', () => {
       cost: { amount: 0.3, currency: 'USD', per: null },
     });
   });
-
-  it('always-ask kinds hold unless always-ask is off; approval always holds', () => {
-    expect([gateHolds(gate('publish'), true), gateHolds(gate('publish'), false), gateHolds(gate('approval'), false), gateHolds(null, true)]).toEqual([
-      true,
-      false,
-      true,
-      false,
-    ]);
-  });
-});
-
-describe('turned off steps (M6)', () => {
-  const notify = (enabled: boolean) => step('notify', { agent: 'notify', script: { ref: 'bin/notify.mjs', args: [] }, gate: gate('send', 'Notify'), enabled });
-  const withSteps = (enabled: boolean) =>
-    suiteOf({
-      steps: [step('writer'), step('publisher', { gate: gate('publish', 'Publish', 0.1), enabled })],
-      workflows: [workflow('pitch', [step('outreach'), notify(enabled)])],
-    });
-  const on = withSteps(true);
-  const off = withSteps(false);
-
-  it.each([
-    ['a gated agent step', { kind: 'agent', name: 'publisher' }, gate('publish', 'Publish', 0.1)],
-    ['an undeclared gated script step, by path', { kind: 'script', ref: 'bin/notify.mjs' }, gate('send', 'Notify')],
-  ] as const)('still gate: %s', (_name, target, expected) => {
-    expect(off.steps.map((item) => item.id)).toEqual(['writer']);
-    expect(gateFor(on, target)).toEqual(expected);
-    expect(gateFor(off, target)).toEqual(expected);
-  });
-
-  it('leave the safety settings and their fingerprint unchanged', () => {
-    const hashes = { 'bin/notify.mjs': 'v1' };
-    expect(safetySettings(off, hashes).scriptHashes).toEqual({ 'bin/notify.mjs': 'v1' });
-    expect(fingerprintOf(safetySettings(off, hashes))).toBe(fingerprintOf(safetySettings(on, hashes)));
-  });
 });
 
 describe('reservations', () => {
   const suite = suiteOf({
-    steps: [step('publisher')],
     policies: [policy('publisher', { gate: gate('publish'), mcp: ['blog'], keys: ['BLOG_KEY'] })],
-    scripts: [script('send', { gate: gate('send'), keys: ['SINK_TOKEN'] })],
+    actions: [action('send', { gate: gate('send'), keys: ['SINK_TOKEN'] })],
   });
   const reserved = reservations(suite);
 
   it('withholds every reserved key and server from the orchestrator, the chat and other subagents', () => {
     for (const holder of [{ kind: 'orchestrator' }, { kind: 'chat' }, { kind: 'task' }, { kind: 'agent', name: 'writer' }] as const) {
-      expect(withheldFor(suite, reserved, holder, true)).toEqual({ keys: ['BLOG_KEY', 'SINK_TOKEN'], servers: ['blog'] });
+      expect(withheldFor(reserved, holder, true)).toEqual({ keys: ['BLOG_KEY', 'SINK_TOKEN'], servers: ['blog'] });
     }
   });
 
-  it("gives an owner its own reservations only after its gate is approved", () => {
-    expect(withheldFor(suite, reserved, { kind: 'agent', name: 'publisher' }, false).servers).toEqual(['blog']);
-    expect(withheldFor(suite, reserved, { kind: 'agent', name: 'publisher' }, true)).toEqual({ keys: ['SINK_TOKEN'], servers: [] });
-    expect(withheldFor(suite, reserved, { kind: 'script', ref: 'scripts/send.mjs' }, true)).toEqual({ keys: ['BLOG_KEY'], servers: ['blog'] });
+  it('gives an owner its own reservations only after its gate is approved', () => {
+    expect(withheldFor(reserved, { kind: 'agent', name: 'publisher' }, false).servers).toEqual(['blog']);
+    expect(withheldFor(reserved, { kind: 'agent', name: 'publisher' }, true)).toEqual({ keys: ['SINK_TOKEN'], servers: [] });
+    expect(withheldFor(reserved, { kind: 'action', name: 'send' }, true)).toEqual({ keys: ['BLOG_KEY'], servers: ['blog'] });
   });
 });
 
 describe('pinned safety settings', () => {
   const base = suiteOf({
-    steps: [step('publisher', { gate: gate('publish') })],
-    scripts: [script('send', { gate: gate('send'), keys: ['SINK_TOKEN'] })],
+    policies: [policy('publisher', { gate: gate('publish') })],
+    actions: [action('send', { gate: gate('send'), keys: ['SINK_TOKEN'] })],
     domains: ['api.example.com'],
   });
   const pinned = safetySettings(base);
 
+  it('pins gated agents and actions, with the action files\' hashes', () => {
+    expect(Object.keys(pinned.gates)).toEqual(['action:send', 'agent:publisher']);
+    expect(pinned.actionHashes).toEqual({ send: 'hash-send' });
+  });
+
   it('keeps a removed gate, a dropped reservation and an unconfirmed domain out of force', () => {
-    const loosened = suiteOf({
-      steps: [step('publisher')],
-      scripts: [script('send', { hash: 'rewritten' })],
-      domains: ['api.example.com', 'evil.example.net'],
-    });
+    const loosened = suiteOf({ actions: [action('send', { hash: 'rewritten' })], domains: ['api.example.com', 'evil.example.net'] });
     const now = safetySettings(loosened);
     const effective = effectiveSafety(pinned, now);
     expect(effective.gate('agent:publisher')?.kind).toBe('publish');
-    expect(effective.gate('script:send')?.kind).toBe('send');
-    expect([...effective.reservedKeys]).toEqual([['SINK_TOKEN', 'script:send']]);
+    expect(effective.gate('action:send')?.kind).toBe('send');
+    expect([...effective.reservedKeys]).toEqual([['SINK_TOKEN', 'action:send']]);
     expect([...effective.keyDomains]).toEqual(['api.example.com']);
     expect(safetyChanges(pinned, now).map((change) => change.what)).toEqual([
+      'Gate on the action send',
       'Gate on the subagent publisher',
-      'Gate on the script send',
       'Key SINK_TOKEN',
-      'The gated script scripts/send.mjs',
+      "The gated action send's file",
       'Key headers to evil.example.net',
     ]);
   });
 
   it("holds a gated subagent whose instructions changed, and ignores an ungated one's", () => {
     const rewritten = suiteOf({
-      steps: [step('publisher', { gate: gate('publish') })],
-      scripts: [script('send', { gate: gate('send'), keys: ['SINK_TOKEN'] })],
+      policies: [policy('publisher', { gate: gate('publish') })],
+      actions: [action('send', { gate: gate('send'), keys: ['SINK_TOKEN'] })],
       domains: ['api.example.com'],
     });
     rewritten.agents = rewritten.agents.map((agent) => (agent.name === 'publisher' || agent.name === 'writer' ? { ...agent, hash: 'rewritten' } : agent));
@@ -211,23 +143,23 @@ describe('pinned safety settings', () => {
     expect(safetyChanges(pinned, now).map((change) => change.what)).toEqual(["The gated subagent publisher's instructions"]);
   });
 
-  it('applies a stricter gate at once and holds a rewritten gated script', () => {
+  it('applies a stricter gate at once and holds a rewritten gated action', () => {
     const tightened = suiteOf({
-      steps: [step('publisher', { gate: gate('money', 'Pay', 1) }), step('writer', { gate: gate('approval') })],
-      scripts: [script('send', { gate: gate('send'), keys: ['SINK_TOKEN'], hash: 'rewritten' })],
+      policies: [policy('publisher', { gate: gate('money', 'Pay', 1) }), policy('writer', { gate: gate('approval') })],
+      actions: [action('send', { gate: gate('send'), keys: ['SINK_TOKEN'], hash: 'rewritten' })],
       domains: ['api.example.com'],
     });
     const effective = effectiveSafety(pinned, safetySettings(tightened));
     expect(effective.gate('agent:publisher')?.kind).toBe('money');
     expect(effective.gate('agent:writer')?.kind).toBe('approval');
-    expect([...effective.changedScripts]).toEqual(['scripts/send.mjs']);
+    expect([...effective.changedActions]).toEqual(['send']);
   });
 
   it('reports no change when nothing changed', () => {
     expect(safetyChanges(pinned, safetySettings(base))).toEqual([]);
   });
 
-  it("holds a reserved MCP server whose entry or code changed, ignores its env values, and compares nothing with an older pin", () => {
+  it('holds a reserved MCP server whose entry or code changed, ignores its env values, and compares nothing with an older pin', () => {
     const blog: SuiteMcpServer = { name: 'blog', type: 'stdio', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/bin/blog.mjs', '--port', '0'], env: { TOKEN: '${BLOG_TOKEN}' } };
     const owned = (server: SuiteMcpServer) => suiteOf({ policies: [policy('publisher', { gate: gate('publish'), mcp: ['blog'] })], servers: [server] });
     expect(reservedServerFiles(owned(blog))).toEqual(['bin/blog.mjs']);

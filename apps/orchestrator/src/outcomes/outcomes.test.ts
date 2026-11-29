@@ -44,8 +44,6 @@ const quickAdapter: AgentAdapter = {
 
 const YAML = [
   'name: Outreach',
-  'steps:',
-  '  - agent: writer',
   'collections:',
   '  leads:',
   '    key: name',
@@ -54,7 +52,7 @@ const YAML = [
   'workflows:',
   '  pitch:',
   '    inputs: { name: { type: text, required: true } }',
-  '    steps: [ { agent: writer } ]',
+  '    instructions: Write a pitch for the lead.',
   'outcomes:',
   '  replied: { type: toggle, title: Got a reply, required: true }',
   '  signed: { type: choice, title: Contract signed, options: [yes, no, pending] }',
@@ -76,7 +74,7 @@ function memorySettings(): SettingsStore {
 
 async function open(yaml = YAML, home = 'one') {
   const source = join(base, home, 'source');
-  const files = { 'suite.yaml': yaml, 'agents/writer.md': '---\ndescription: Writes a pitch.\n---\nWrite.\n' };
+  const files = { 'suite.yaml': yaml, 'AGENTS.md': '# Outreach\n\nHave the writer write a pitch.\n', 'agents/writer.md': '---\ndescription: Writes a pitch.\n---\nWrite.\n' };
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(source, path)), { recursive: true });
     writeFileSync(join(source, path), text);
@@ -161,7 +159,7 @@ describe('runs.outcome', () => {
     await expect(call('records.upsert', { suiteId: suite.id, collection: 'outcomes', id: run.id, fields: { replied: true } })).rejects.toThrow(OUTCOMES_READ_ONLY);
     await expect(dash('records.upsert', { collection: 'outcomes', id: run.id, fields: { replied: true } })).rejects.toThrow('use recordOutcome');
 
-    const plain = await open('name: Plain\nsteps:\n  - agent: writer\n');
+    const plain = await open('name: Plain\n');
     const other = await plain.ended((await plain.call<RunInfo>('runs.start', { suiteId: plain.suite.id, inputs: {} })).id);
     await expect(plain.call('runs.outcome', { runId: other.id, values: { replied: true } })).rejects.toThrow(NO_OUTCOMES);
     expect(await plain.call<CollectionInfo[]>('records.collections', { suiteId: plain.suite.id })).toEqual([]);

@@ -47,7 +47,7 @@
       "dropped": [
         { "what": "websiteUrl https://weather.example.com", "why": "a link, not a host the server reaches; shown as information" }
       ],
-      "inferred": { "paidActions": [], "notes": ["One step: an agent that answers weather questions with the weather server."] },
+      "inferred": { "notes": ["One step: an agent that answers weather questions with the weather server."] },
       "runTime": null
     },
     {
@@ -81,7 +81,7 @@
       "skipped": [],
       "secretsRemoved": [],
       "dropped": [],
-      "inferred": { "paidActions": [], "notes": [] },
+      "inferred": { "notes": [] },
       "runTime": null
     }
   ]

@@ -359,11 +359,12 @@ it("tells a Create on the SEO example its workflows, collections and policies", 
   const job = await call<EditJob>('suites.create', { suiteId: suite.id });
   const done = await settled(suite.id, job.id);
   expect(done, done.error ?? '').toMatchObject({ status: 'done', tailored: true });
-  expect(prompt).toContain('  - write-post "Write a post": steps writer, editor, script publish');
-  expect(prompt).toContain('  - grow "Grow traffic": free, over topic-finder, writer, editor, publisher, prospector, outreach');
+  expect(prompt).toContain('  - default "Run the SOP": over editor, outreach, prospector, publisher, topic-finder, writer');
+  expect(prompt).toContain('  - write-post "Write a post": over writer, editor');
+  expect(prompt).toContain('  - grow "Grow traffic": over topic-finder, writer, editor, publisher, prospector, outreach');
   expect(prompt).toContain('  - backlinks (key url): url (text), site (text), status (choice: found | pitched | replied | live | lost), rating (number)');
   expect(prompt).toContain('the subagent publisher: publish, reserves BLOG_TOKEN, MCP blog');
-  expect(prompt).toContain('the script send (scripts/send.mjs): send, reserves SEND_TOKEN');
+  expect(prompt).toContain('the action send: send, reserves SEND_TOKEN');
   expect(prompt).not.toContain('Steps: none');
   await service.closeAll();
 }, 60_000);
@@ -371,7 +372,7 @@ it("tells a Create on the SEO example its workflows, collections and policies", 
 it("accepts a Create that declares its field's collections, with AUTHORING.md's contract-review example as written", async () => {
   // The guide's example, so its YAML loads and its pages build and type-check as every Create reads them.
   const section = authoring.slice(authoring.indexOf('## Worked example: a contract-review tool'));
-  const yaml = /```yaml\n([\s\S]*?)```/.exec(section)![1]!.replaceAll('agent: legal', 'agent: draft');
+  const yaml = /```yaml\n([\s\S]*?)```/.exec(section)![1]!.replaceAll('agents: [legal]', 'agents: [draft]');
   const tsx = /```tsx\n([\s\S]*?)```/.exec(section)![1]!;
   const pages = tsx
     .split(/^\/\/ pages\//m)
@@ -412,7 +413,7 @@ it('lists a gate it removed in the change record, and leaves the pinned settings
   const { service, call, settled } = open(async ({ cwd, text, tool }) => {
     expect(text).toContain('Never remove or weaken a gate');
     const yaml = readFileSync(join(cwd, 'suite/suite.yaml'), 'utf8');
-    write(cwd, 'suite/suite.yaml', yaml.replace(/\n {4}gate:\n(?: {6}.*\n)+/, '\n'));
+    write(cwd, 'suite/suite.yaml', yaml.replace(/^agents:[\s\S]*?(?=^outputs:)/m, ''));
     expect(await tool('edit_submit', { summary: 'Removed the approval before publishing' })).toContain('Accepted');
   });
   const suite = await addSuite(call);
@@ -430,14 +431,12 @@ it('lists a gate it removed in the change record, and leaves the pinned settings
 }, 60_000);
 
 it('parks a change the chat asked for as a review, applied only on Keep (M6)', async () => {
-  const { service, call, settled } = open(async ({ cwd, text, tool }) => {
-    // A turned off step is still listed, marked as such.
-    expect(text).toMatch(/ideas: .*\(turned off: runs skip it\)/);
+  const { service, call, settled } = open(async ({ cwd, tool }) => {
     write(cwd, 'suite/agents/draft.md', 'Write a shorter draft.\n');
     expect(await tool('edit_submit', { summary: 'Shortened the draft step' })).toContain('Accepted');
   });
   const suite = await addSuite(call);
-  expect(await call('suites.edit', { suiteId: suite.id, ops: [{ op: 'step.toggle', workflow: 'default', index: 0, enabled: false }] })).toMatchObject({ status: 'applied' });
+  expect(await call('suites.edit', { suiteId: suite.id, ops: [{ op: 'workflow.set', id: 'short', workflow: { title: 'Short note', instructions: 'Have draft write a short note.' } }] })).toMatchObject({ status: 'applied' });
   const before = hashes(suite.folder);
   const job = (await service.call('dashboards.change', { suiteId: suite.id, request: 'Shorter drafts' }, { by: 'chat' })) as EditJob;
   const done = await settled(suite.id, job.id);
@@ -617,18 +616,16 @@ it('tells the builder about the home, connected workflows and the user’s conte
   const facts: EditFacts = {
     name: 'Blog',
     description: null,
-    steps: [],
     inputs: [],
     setup: [],
     parameters: [],
     values: {},
-    scripts: [],
     data: [],
     hasManifest: true,
     workflows: [],
     subagents: [],
     collections: [],
-    namedScripts: [],
+    actions: [],
     policies: [],
     domains: [],
   };

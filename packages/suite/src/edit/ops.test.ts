@@ -13,22 +13,18 @@ const MANIFEST = [
   'description: Short notes.',
   'inputs:',
   '  topic: { type: text, default: Green tea }',
-  'steps:',
-  '  - agent: ideas',
-  '  - agent: draft',
-  '    outputs: [notes/draft.md]',
-  '  - agent: publish',
-  '    gate: { kind: publish, label: Publish the note }',
   '# Named workflows below.',
   'workflows:',
   '  quick:',
   '    title: Quick note',
-  '    steps:',
-  '      - agent: draft',
+  '    instructions: Have the draft subagent write one note.',
+  '    agents: [draft]',
   '  research:',
   '    instructions: Research the topic with the subagents.',
   '    agents: [ideas, draft]',
   'agents:',
+  '  publish:',
+  '    gate: { kind: publish, label: Publish the note }',
   '  spare:',
   '    gate: { kind: send, label: Send it }',
   'collections:',
@@ -39,6 +35,7 @@ const MANIFEST = [
 ].join('\n');
 
 const AGENTS: Record<string, string> = {
+  'AGENTS.md': '# Notes\n\nThe SOP: ideas, then draft, then publish.\n',
   'agents/ideas.md': '---\ndescription: Finds ideas.\ncolor: blue   # Claude keeps this\nmodel: haiku\n---\n\nList three ideas.\n',
   'agents/draft.md': '---\ndescription: Drafts.\n---\n\nWrite a draft.\n',
   'agents/publish.md': 'Publish the note.\n',
@@ -80,63 +77,19 @@ async function load(result: { manifestText: string | null; writes: Map<string, s
 const without = (text: string | null, ...keys: string[]) => keys.reduce((rest, key) => setTopLevelBlock(rest, key, undefined), text ?? '');
 
 describe('applyOps on suite.yaml', () => {
-  it('reorders steps, keeping every byte outside steps: and the gate', async () => {
-    const result = applied([{ op: 'step.move', workflow: 'default', from: 2, to: 0 }]);
-    expect(without(result.manifestText, 'steps')).toBe(without(MANIFEST, 'steps'));
-    const suite = await load(result);
-    expect(suite.allSteps.map((step) => step.id)).toEqual(['publish', 'ideas', 'draft']);
-    expect(suite.allSteps[0]?.gate).toMatchObject({ kind: 'publish', label: 'Publish the note' });
-  });
-
-  it('turns a gated step off and on again, keeping its gate', async () => {
-    const off = applied([{ op: 'step.toggle', workflow: 'default', index: 2, enabled: false }]);
-    expect(without(off.manifestText, 'steps')).toBe(without(MANIFEST, 'steps'));
-    const suite = await load(off);
-    expect(suite.allSteps[2]).toMatchObject({ id: 'publish', enabled: false, gate: { kind: 'publish' } });
-    expect(suite.steps.map((step) => step.id)).toEqual(['ideas', 'draft']);
-
-    const on = applyOps({ manifestText: off.manifestText, files: new Map() }, [{ op: 'step.toggle', workflow: 'default', index: 2, enabled: true }]);
-    expect(on.ok && on.manifestText).not.toContain('enabled');
-    expect(on.ok && (await load(on)).steps.map((step) => step.id)).toEqual(['ideas', 'draft', 'publish']);
-  });
-
-  it('adds a step with a new agent to a named workflow, and names a repeated agent’s step', async () => {
+  it('creates, changes and removes workflows; a new one needs instructions', async () => {
     const result = applied([
-      { op: 'step.add', workflow: 'quick', step: { agent: 'check', gate: { kind: 'approval', label: 'Check it', cost: null } }, newAgent: { description: 'Checks notes.', tier: 'fast', instructions: 'Check the note.' } },
-      { op: 'step.add', workflow: 'default', index: 1, step: { agent: 'draft' } },
-    ]);
-    expect(without(result.manifestText, 'steps', 'workflows')).toBe(without(MANIFEST, 'steps', 'workflows'));
-    expect(result.writes.get('agents/check.md')).toBe('---\ndescription: Checks notes.\ntier: fast\n---\n\nCheck the note.\n');
-    const suite = await load(result);
-    const quick = suite.workflows.find((workflow) => workflow.id === 'quick')!;
-    expect(quick.allSteps.map((step) => [step.id, step.gate?.kind ?? null])).toEqual([['draft', null], ['check', 'approval']]);
-    expect(suite.agents.find((agent) => agent.name === 'check')).toMatchObject({ description: 'Checks notes.', tier: 'fast', body: 'Check the note.' });
-    expect(suite.allSteps.map((step) => step.id)).toEqual(['ideas', 'draft-2', 'draft', 'publish']);
-  });
-
-  it('removes a step, and refuses a step that is not there with the file', async () => {
-    const result = applied([{ op: 'step.remove', workflow: 'default', index: 0 }]);
-    expect(without(result.manifestText, 'steps')).toBe(without(MANIFEST, 'steps'));
-    expect((await load(result)).allSteps.map((step) => step.id)).toEqual(['draft', 'publish']);
-    expect(apply([{ op: 'step.move', workflow: 'default', from: 0, to: 3 }])).toEqual({
-      ok: false,
-      problems: [{ file: 'suite.yaml', line: null, message: '"default" has 3 steps; there is no step 4.' }],
-    });
-    expect(apply([{ op: 'step.add', workflow: 'research', step: { agent: 'draft' } }])).toMatchObject({ ok: false, problems: [{ message: expect.stringContaining('free workflow') }] });
-  });
-
-  it('creates, changes and removes workflows; a new free one needs instructions', async () => {
-    const result = applied([
-      { op: 'workflow.set', id: 'summary', workflow: { kind: 'free', title: 'Summary', instructions: 'Sum it up.', agents: ['draft'], maxTurns: 5, tier: 'fast' } },
+      { op: 'workflow.set', id: 'summary', workflow: { title: 'Summary', instructions: 'Sum it up.', agents: ['draft'], maxTurns: 5, tier: 'fast' } },
       { op: 'workflow.set', id: 'quick', workflow: { description: 'One draft.' } },
       { op: 'workflow.remove', id: 'research' },
     ]);
     expect(without(result.manifestText, 'workflows')).toBe(without(MANIFEST, 'workflows'));
     const suite = await load(result);
     expect(suite.workflows.map((workflow) => workflow.id)).toEqual(['default', 'quick', 'summary']);
-    expect(suite.workflows.find((workflow) => workflow.id === 'summary')).toMatchObject({ kind: 'free', instructions: 'Sum it up.', agents: ['draft'], maxTurns: 5, tier: 'fast' });
+    expect(suite.workflows.find((workflow) => workflow.id === 'summary')).toMatchObject({ instructions: 'Sum it up.', agents: ['draft'], maxTurns: 5, tier: 'fast' });
     expect(suite.workflows.find((workflow) => workflow.id === 'quick')).toMatchObject({ title: 'Quick note', description: 'One draft.' });
-    expect(apply([{ op: 'workflow.set', id: 'other', workflow: { kind: 'free' } }])).toMatchObject({ ok: false, problems: [{ message: 'A new free workflow needs instructions.' }] });
+    expect(apply([{ op: 'workflow.set', id: 'other', workflow: { title: 'Other' } }])).toMatchObject({ ok: false, problems: [{ message: 'A new workflow needs instructions.' }] });
+    expect(apply([{ op: 'workflow.set', id: 'default', workflow: { instructions: 'Do it.' } }])).toMatchObject({ ok: false, problems: [{ message: expect.stringContaining('its instructions are AGENTS.md') }] });
   });
 
   it("changes the default workflow's title and inputs only in their own blocks", async () => {
@@ -150,12 +103,12 @@ describe('applyOps on suite.yaml', () => {
     expect(suite.inputs).toEqual([{ id: 'topic', type: 'longText', title: 'Topic', description: null, required: true, default: null, options: [] }]);
   });
 
-  it('saves a task as a free workflow, with its inputs as fields', async () => {
+  it('saves a task as a workflow, with its inputs as fields', async () => {
     const tasks = new Map<string, TaskSource>([['abcd1234', { title: 'Pitch a backlink', instruction: 'Pitch {{inputs.site}}.', agents: ['draft'], tier: 'fast', maxTurns: 8, inputs: { site: 'example.com', count: 3 } }]]);
     const result = applied([{ op: 'workflow.fromTask', runId: 'abcd1234', id: 'pitch' }], tasks);
     expect(without(result.manifestText, 'workflows')).toBe(without(MANIFEST, 'workflows'));
     const pitch = (await load(result)).workflows.find((workflow) => workflow.id === 'pitch');
-    expect(pitch).toMatchObject({ kind: 'free', title: 'Pitch a backlink', instructions: 'Pitch {{inputs.site}}.', agents: ['draft'], tier: 'fast', maxTurns: 8 });
+    expect(pitch).toMatchObject({ title: 'Pitch a backlink', instructions: 'Pitch {{inputs.site}}.', agents: ['draft'], tier: 'fast', maxTurns: 8 });
     expect(pitch?.inputs.map((field) => [field.id, field.type, field.default])).toEqual([['site', 'text', 'example.com'], ['count', 'number', 3]]);
     expect(apply([{ op: 'workflow.fromTask', runId: 'abcd1234', id: 'quick' }], tasks)).toMatchObject({ ok: false, problems: [{ message: expect.stringContaining('already a workflow') }] });
   });
@@ -183,7 +136,7 @@ describe('agents', () => {
   it('refuses to remove an agent a workflow uses, and removes an unused one with its policy', async () => {
     expect(apply([{ op: 'agent.remove', name: 'draft' }])).toMatchObject({
       ok: false,
-      problems: [{ file: 'agents/draft.md', message: 'draft is used by default, quick, research. Take it out of those workflows first.' }],
+      problems: [{ file: 'agents/draft.md', message: 'draft is used by quick, research. Take it out of those workflows first.' }],
     });
     const result = applied([{ op: 'agent.remove', name: 'spare' }]);
     expect(result.writes.get('agents/spare.md')).toBeNull();

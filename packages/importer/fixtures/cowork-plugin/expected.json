@@ -45,7 +45,6 @@
       "inferred": {
         "order": ["summarizer"],
         "inputs": [{ "id": "meeting", "from": "commands/action-items.md argument-hint [meeting name]" }],
-        "paidActions": [],
         "notes": ["Both connectors need the user's own sign-in (OAuth); no key is stored."]
       },
       "runTime": null

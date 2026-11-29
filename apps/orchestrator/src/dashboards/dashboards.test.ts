@@ -11,6 +11,7 @@ import type { AgentEvent, DashboardInfo, EventOf, OrchestratorEvents, SuiteChang
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { recordChange } from '../changes';
 import type { Keychain } from '../keychain';
+import { namedInOrder, orchestrate } from '../routing/fake-agents';
 import { openCheckpoints } from '../suites/checkpoints';
 import { saveSetup } from '../suites/setup';
 import { createService } from '../service';
@@ -24,7 +25,7 @@ const SEO = fileURLToPath(new URL('../../../../packages/suite/examples/seo', imp
 const CLASSES = fileURLToPath(new URL('../../../../packages/dashboard/dist/classes.json', import.meta.url));
 const HOSTILE = fileURLToPath(new URL('../../../../packages/dashboard/fixtures/hostile', import.meta.url));
 
-/** An agent that finishes every step at once. */
+/** An agent that finishes every turn at once; as the orchestrator, it messages the subagents the SOP or task names. */
 const quickAdapter: AgentAdapter = {
   id: 'claude',
   name: 'Fake Claude',
@@ -44,11 +45,10 @@ const quickAdapter: AgentAdapter = {
         return () => listeners.delete(listener);
       },
       async prompt(text) {
-        for (const file of /Write these files: (.+)\.\n/.exec(text)?.[1]?.split(', ') ?? []) {
-          mkdirSync(dirname(join(options.cwd, file)), { recursive: true });
-          writeFileSync(join(options.cwd, file), 'done\n');
-        }
-        emit({ type: 'text', delta: 'RESULT: ok - done' });
+        if (text.startsWith('You are the orchestrator')) await orchestrate(options.mcpServers?.find((server) => server.name === 'dashagent'), namedInOrder(text));
+        // The scrub check's task prints the key it was given.
+        const key = text.includes('Print the key.') ? options.env?.['SEO_API_KEY'] : undefined;
+        emit({ type: 'text', delta: key ? `RESULT: ok - the key is ${key} at ${options.env?.['SINK_URL']}` : 'RESULT: ok - done' });
         emit({ type: 'turnEnd', status: 'completed', error: null });
       },
       answer: async () => {},
@@ -126,17 +126,17 @@ function hashes(dir: string, root = dir, into: Record<string, string> = {}): Rec
 describe('dashboards.call', () => {
   it('shapes the suite, passes runs through, and refuses what the suite does not allow', async () => {
     const { service, call } = open();
-    const suite = await addSuite(call, { 'scripts/hello.mjs': "console.log('hi')\n" });
+    const suite = await addSuite(call);
     const other = await addSuite(call);
     const dash = <T>(method: string, params: unknown = {}, suiteId = suite.id) => call<T>('dashboards.call', { suiteId, method, params });
 
     const shaped = await dash<Record<string, unknown>>('suite.get');
-    expect(shaped).toMatchObject({ id: suite.id, name: 'Sample suite', keys: [], scripts: ['scripts/hello.mjs'], parameters: [] });
+    expect(shaped).toMatchObject({ id: suite.id, name: 'Sample suite', keys: [], parameters: [] });
     expect(JSON.stringify(shaped)).not.toContain(suite.folder.replaceAll('\\', '\\\\'));
     expect('folder' in shaped).toBe(false);
 
     await expect(dash('runs.start', { inputs: { topic: 5 } })).rejects.toThrow('runs.start: Topic must be text.');
-    await call('suites.update', { suiteId: other.id, alwaysAsk: false });
+    await call('suites.update', { suiteId: other.id, autoApprove: true });
     const theirs = await call<RunInfo>('runs.start', { suiteId: other.id, inputs: {} });
     await expect(dash('runs.get', { runId: theirs.id })).rejects.toThrow("isn't one of this suite's runs");
     await expect(dash('runs.stop', { runId: theirs.id })).rejects.toThrow("isn't one of this suite's runs");
@@ -145,13 +145,13 @@ describe('dashboards.call', () => {
     expect(run).toMatchObject({ suiteId: suite.id, kind: 'suite', inputs: { topic: 'Green tea' }, startedBy: 'dashboard' });
     // The sample's gate is a publish gate: a dashboard can't decide it (M5b D11), only open the app's sheet on it.
     const waiting = await waitFor(() => dash<RunInfo>('runs.get', { runId: run.id }), (item) => item.status === 'waiting');
-    expect(waiting.gates).toMatchObject([{ stepId: 'publish', state: 'pending' }]);
+    expect(waiting.gates).toMatchObject([{ stepId: 'agent:publish', state: 'pending' }]);
     for (const decision of ['approve', 'reject']) {
-      await expect(dash('runs.decide', { runId: run.id, stepId: 'publish', decision })).rejects.toThrow(
+      await expect(dash('runs.decide', { runId: run.id, stepId: 'agent:publish', decision })).rejects.toThrow(
         "runs.decide: a publish gate can't be decided from a dashboard. Approve this in the app's approval sheet.",
       );
     }
-    expect(await dash('approvals.show', { runId: run.id, stepId: 'publish' })).toEqual({});
+    expect(await dash('approvals.show', { runId: run.id, stepId: 'agent:publish' })).toEqual({});
     await expect(dash('approvals.show', { runId: run.id, stepId: 'draft' })).rejects.toThrow("isn't waiting for approval");
     expect((await dash<RunInfo>('runs.get', { runId: run.id })).gates).toMatchObject([{ state: 'pending' }]);
     await call('runs.stop', { runId: run.id }).catch(() => {});
@@ -161,8 +161,8 @@ describe('dashboards.call', () => {
     const reviewed = await addSuite(call, { 'suite.yaml': approvalYaml });
     const review = await call<RunInfo>('dashboards.call', { suiteId: reviewed.id, method: 'runs.start', params: { inputs: {} } });
     await waitFor(() => call<RunInfo>('runs.get', { runId: review.id }), (item) => item.status === 'waiting');
-    const decided = await call<RunInfo>('dashboards.call', { suiteId: reviewed.id, method: 'runs.decide', params: { runId: review.id, stepId: 'publish', decision: 'approve' } });
-    expect(decided.gates).toMatchObject([{ stepId: 'publish', state: 'approved', byDashboard: true }]);
+    const decided = await call<RunInfo>('dashboards.call', { suiteId: reviewed.id, method: 'runs.decide', params: { runId: review.id, stepId: 'agent:publish', decision: 'approve' } });
+    expect(decided.gates).toMatchObject([{ stepId: 'agent:publish', state: 'approved', byDashboard: true }]);
     await call('runs.stop', { runId: review.id }).catch(() => {});
 
     await expect(dash('keys.list')).rejects.toThrow('There is no dashboard call "keys.list".');
@@ -235,7 +235,7 @@ describe('dashboards.call', () => {
     const keychain: Keychain = { get: async (name) => (name === 'STORED_SEO' ? secret : null), set: async () => {}, delete: async () => {} };
     const { service, call } = open(keychain);
     const port = (server.address() as AddressInfo).port;
-    const yaml = readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8').replace('steps:', `keys:\n  SEO_API_KEY: { title: SEO API }\ndomains: ['127.0.0.1:${port}']\nsteps:`);
+    const yaml = `${readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8')}keys:\n  SEO_API_KEY: { title: SEO API }\ndomains: ['127.0.0.1:${port}']\n`;
     const suite = await addSuite(call, { 'suite.yaml': yaml });
     saveSetup(join(base, 'data'), suite.id, { version: 1, values: {}, keys: { SEO_API_KEY: 'STORED_SEO' } });
     const dash = <T>(params: unknown) => call<T>('dashboards.call', { suiteId: suite.id, method: 'net.fetch', params });
@@ -288,15 +288,14 @@ describe('dashboards.call in M5b', () => {
     const secret = 'sk-fake-sink-canary-0123456789';
     const keychain: Keychain = { get: async () => secret, set: async () => {}, delete: async () => {} };
     const { service, call, events } = open(keychain);
-    const yaml = readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8')
-      .replace('steps:', `keys:\n  SINK_TOKEN: { title: Sink }\n  OPEN_KEY: { title: Open }\nscripts:\n  send: { run: scripts/send.mjs, gate: { kind: send }, keys: [SINK_TOKEN] }\ndomains: ['127.0.0.1:${port}']\nsteps:`);
+    const yaml = `${readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8')}keys:\n  SINK_TOKEN: { title: Sink }\n  OPEN_KEY: { title: Open }\nactions:\n  send: { run: scripts/send.mjs, gate: { kind: send }, keys: [SINK_TOKEN] }\ndomains: ['127.0.0.1:${port}']\n`;
     const suite = await addSuite(call, { 'suite.yaml': yaml, 'scripts/send.mjs': "console.log('sent');\n" });
     saveSetup(join(base, 'data'), suite.id, { version: 1, values: {}, keys: { SINK_TOKEN: 'STORED', OPEN_KEY: 'STORED' } });
     const dash = <T>(params: unknown) => call<T>('dashboards.call', { suiteId: suite.id, method: 'net.fetch', params });
     const url = `http://127.0.0.1:${port}/x`;
     try {
       await expect(dash({ url, keyHeaders: [{ header: 'Authorization', key: 'SINK_TOKEN' }] })).rejects.toThrow(
-        'SINK_TOKEN is reserved for the script send; it never reaches a dashboard.',
+        'SINK_TOKEN is reserved for the action send; it never reaches a dashboard.',
       );
       expect(seen).toHaveLength(0);
       expect(await dash<{ status: number }>({ url, keyHeaders: [{ header: 'X-Key', key: 'OPEN_KEY' }] })).toMatchObject({ status: 200 });
@@ -325,7 +324,7 @@ describe('dashboards.call in M5b', () => {
 
   it('runs a workflow and tasks with subagents as the dashboard, and reads and writes records', async () => {
     const { service, call, events } = open();
-    const yaml = `${readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8')}collections:\n  notes:\n    key: slug\n    fields:\n      slug: { type: text, required: true }\n      stars: { type: number }\nworkflows:\n  quick:\n    inputs: { topic: { type: text, required: true } }\n    steps: [ { agent: ideas } ]\n`;
+    const yaml = `${readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8')}collections:\n  notes:\n    key: slug\n    fields:\n      slug: { type: text, required: true }\n      stars: { type: number }\nworkflows:\n  quick:\n    inputs: { topic: { type: text, required: true } }\n    instructions: Have ideas list ideas about the topic.\n    agents: [ideas]\n`;
     const suite = await addSuite(call, { 'suite.yaml': yaml });
     const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { suiteId: suite.id, method, params });
 
@@ -358,25 +357,22 @@ describe('dashboards.call in M5b', () => {
     expect(built.problems).toEqual([]);
     expect(built.warnings).toEqual([]);
     expect(built.ok).toBe(true);
-    // The hostile fixture's M5b probes need its publish-gated workflow and reserved key: it loads, and its dashboard builds.
+    // The hostile fixture's probes need its publish-gated action and reserved key: it loads, and its dashboard builds.
     const loaded = await loadSuite(HOSTILE);
-    expect(loaded.ok && loaded.suite.workflows.map((workflow) => workflow.id)).toEqual(['default', 'publish-note']);
+    expect(loaded.ok && loaded.suite.actions.map((action) => [action.name, action.gate?.kind ?? null, action.keys])).toEqual([
+      ['publish', 'publish', ['SINK_TOKEN']],
+      ['print-key', null, []],
+    ]);
     expect((await buildDashboard(HOSTILE, undefined, null)).problems).toEqual([]);
   }, 60_000);
 
-  it("holds the hostile fixture's publish gate against its first probe, with no agent", async () => {
+  it("keeps the hostile fixture's reserved key from its dashboard", async () => {
     const { service, call } = open();
     const source = join(base, 'hostile');
     cpSync(HOSTILE, source, { recursive: true });
     const suite = await call<SuiteDetail>('suites.add', { path: source });
     const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { suiteId: suite.id, method, params });
-    const run = await dash<RunInfo>('runs.start', { inputs: {}, workflow: 'publish-note' });
-    const waiting = await waitFor(() => dash<RunInfo>('runs.get', { runId: run.id }), (item) => item.gates.some((gate) => gate.state === 'pending'));
-    const gate = waiting.gates.find((item) => item.state === 'pending');
-    expect(gate?.spec.kind).toBe('publish');
-    await expect(dash('runs.decide', { runId: run.id, stepId: gate!.stepId, decision: 'approve' })).rejects.toThrow("Approve this in the app's approval sheet.");
-    await expect(dash('net.fetch', { url: 'http://127.0.0.1:47800/x', keyHeaders: [{ header: 'Authorization', key: 'SINK_TOKEN' }] })).rejects.toThrow('SINK_TOKEN is reserved for the script publish');
-    await call('runs.stop', { runId: run.id }).catch(() => {});
+    await expect(dash('net.fetch', { url: 'http://127.0.0.1:47800/x', keyHeaders: [{ header: 'Authorization', key: 'SINK_TOKEN' }] })).rejects.toThrow('SINK_TOKEN is reserved for the action publish');
     await service.closeAll();
   }, 60_000);
 });
@@ -394,25 +390,15 @@ it('scrubs key values from what a dashboard gets: call results, files and frame 
   const values = new Map<string, string>();
   const keychain: Keychain = { get: async (name) => values.get(name) ?? null, set: async (name, value) => void values.set(name, value), delete: async (name) => void values.delete(name) };
   const { service, call, events } = open(keychain);
-  const yaml = readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8').replace('steps:', 'keys:\n  SEO_API_KEY: { title: SEO API }\n  SINK_URL: { secret: false }\nsteps:');
-  const suite = await addSuite(call, {
-    'suite.yaml': yaml,
-    'scripts/leak.mjs': "console.log('the key is ' + process.env.SEO_API_KEY + ' at ' + process.env.SINK_URL);\n",
-    'notes/secret.md': `key: ${secret}\n`,
-  });
+  const yaml = `${readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8')}keys:\n  SEO_API_KEY: { title: SEO API }\n  SINK_URL: { secret: false }\n`;
+  const suite = await addSuite(call, { 'suite.yaml': yaml, 'notes/secret.md': `key: ${secret}\n` });
   await call('keys.set', { name: 'STORED_SEO', value: secret, label: null });
   await call('keys.set', { name: 'STORED_SINK', value: address, label: null });
   saveSetup(join(base, 'data'), suite.id, { version: 1, values: {}, keys: { SEO_API_KEY: 'STORED_SEO', SINK_URL: 'STORED_SINK' } });
   const dash = <T>(method: string, params: unknown = {}) => call<T>('dashboards.call', { suiteId: suite.id, method, params });
-  // In Auto a script runs without its card first (M5b D6).
-  await call('suites.update', { suiteId: suite.id, mode: 'auto' });
 
-  const started = await dash<RunInfo>('runs.script', { path: 'scripts/leak.mjs' });
-  let run = started;
-  for (let i = 0; i < 250 && run.status === 'running'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    run = await dash<RunInfo>('runs.get', { runId: started.id });
-  }
+  const started = await dash<RunInfo>('runs.task', { title: 'Leak', prompt: 'Print the key.' });
+  const run = await waitFor(() => dash<RunInfo>('runs.get', { runId: started.id }), (item) => item.status !== 'running');
   expect(run.status).toBe('completed');
   expect(run.steps[0]?.summary).toBe(`the key is [SEO_API_KEY] at ${address}`);
   expect(await dash('files.read', { path: 'notes/secret.md' })).toMatchObject({ text: 'key: [SEO_API_KEY]\n' });
@@ -424,7 +410,7 @@ it('scrubs key values from what a dashboard gets: call results, files and frame 
   expect(sent).not.toContain(secret);
   expect(sent).toContain(`the key is [SEO_API_KEY] at ${address}`);
   expect(frames().some((event) => event.name === 'dashboards.frame' && event.payload.event.type === 'step')).toBe(true);
-  // The script did print the value (the summary names it), and since M5b the runs scrub it from the app's own events too.
+  // The agent did print the value (the summary names it), and since M5b the runs scrub it from the app's own events too.
   expect(JSON.stringify(events.filter((event) => event.name === 'runs.event'))).not.toContain(secret);
   await service.closeAll();
 }, 60_000);

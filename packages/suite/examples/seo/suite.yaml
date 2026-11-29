@@ -1,8 +1,8 @@
-# A synthetic test suite (M5b D13): a library of subagents, scripts and collections, with saved workflows over it.
+# A synthetic test suite (M5b D13, M6d): a library of subagents, actions and collections, with saved workflows over it.
 # Everything that would publish, send or pitch goes to a fake sink on 127.0.0.1 (`test-sink/sink.mjs`). Nothing here
 # reaches a real blog, mailbox or API. Never bind real tokens to these keys.
 #
-# There are no top-level steps: the workflow `default` is the free one from AGENTS.md, over every subagent.
+# The default run is the SOP in AGENTS.md, over every subagent.
 name: SEO studio
 description: Finds topics, writes and publishes posts, pitches backlinks and tracks rankings. Synthetic; it only talks to a fake sink.
 
@@ -14,11 +14,11 @@ keys:
     secret: false
   PUBLISH_TOKEN:
     title: Publish token
-    description: The fake sink's token for the publish script. Only that script gets it, after its gate.
+    description: The fake sink's token for the publish action. Only that action gets it, after its gate.
     required: false
   SEND_TOKEN:
     title: Send token
-    description: The fake sink's token for the send script. Only that script gets it, after its gate.
+    description: The fake sink's token for the send action. Only that action gets it, after its gate.
     required: false
   BLOG_TOKEN:
     title: Blog token
@@ -35,26 +35,39 @@ agents:
   prospector:
     role: extraction
 
-scripts:
+actions:
+  # M6d: the scripts are typed actions. Only the gated publish and send actions get their tokens, after their gates.
   rank-check:
-    run: scripts/rank-check.mjs
     title: Check rankings
+    description: Reads the day's (fake) search results and records each keyword's rank.
+    run: scripts/rank-check.mjs
+    args: ['--day', '{{inputs.day}}']
+    inputs:
+      day: { type: number, title: Day, default: 1, required: true }
     timeout: 120
+  check-views:
+    title: Check views
+    description: Reads each published post's views from the blog's stats and records them on the post.
+    run: scripts/check-views.mjs
+    quick: true
+    timeout: 60
   publish:
-    run: scripts/publish.mjs
     title: Publish a post
+    run: scripts/publish.mjs
+    args: ['posts/{{inputs.slug}}.md']
+    inputs:
+      slug: { type: text, title: Topic slug, required: true }
     gate: { kind: publish, label: Publish the post to the blog }
     keys: [PUBLISH_TOKEN]
     timeout: 60
   send:
-    run: scripts/send.mjs
     title: Send a pitch
+    run: scripts/send.mjs
+    args: ['{{inputs.url}}']
+    inputs:
+      url: { type: text, title: Page, required: true }
     gate: { kind: send, label: Send the pitch }
     keys: [SEND_TOKEN]
-    timeout: 60
-  check-views:
-    run: scripts/check-views.mjs
-    title: Check views
     timeout: 60
 
 collections:
@@ -76,7 +89,7 @@ collections:
       path: { type: text, title: File }
       status: { type: choice, title: Status, options: [draft, edited, published], default: draft }
       url: { type: text, title: Address }
-      # M6: measured, not recorded: the check-views workflow keeps it current from the blog's stats.
+      # M6: measured, not recorded: the check-views action keeps it current from the blog's stats.
       views: { type: number, title: Views }
   backlinks:
     title: Backlinks
@@ -95,44 +108,31 @@ collections:
       day: { type: number, title: Day }
 
 workflows:
+  # M6d: saved tasks. The default run is the SOP in AGENTS.md.
   write-post:
     title: Write a post
-    description: The writer drafts a post for a topic, the editor tightens it, then the publish script posts it.
+    description: The writer drafts a post for a topic, the editor tightens it, then the publish action posts it.
     inputs:
       slug: { type: text, title: Topic slug, description: The topic's slug; the post goes to posts/<slug>.md., required: true }
       title: { type: text, title: Title }
-    steps:
-      - agent: writer
-      - agent: editor
-      - script: publish
-        args: ['posts/{{inputs.slug}}.md']
+    instructions: >-
+      Have the writer draft posts/<slug>.md for the topic, then the editor tighten it. Then publish it with the publish
+      action (slug: the topic's slug), which waits for the user's approval.
+    agents: [writer, editor]
   outreach:
     title: Pitch a backlink
-    description: The outreach agent writes a pitch for the page, then the send script sends it.
+    description: The outreach agent writes a pitch for the page, then the send action sends it.
     inputs:
       url: { type: text, title: Page, description: The backlink page to pitch., required: true }
-    steps:
-      - agent: outreach
-      - script: send
-        args: ['{{inputs.url}}']
-  track-rankings:
-    title: Check rankings
-    description: Reads the day's search results and records each keyword's rank.
-    inputs:
-      day: { type: number, title: Day, default: 1 }
-    steps:
-      - script: rank-check
-        args: ['--day', '{{inputs.day}}']
+    instructions: >-
+      Have the outreach agent write a pitch for the page. Then send it with the send action (url: the page), which
+      waits for the user's approval.
+    agents: [outreach]
   find-pages:
     title: Find backlink pages
     description: The prospector adds up to two new backlink pages from the prospects list.
-    steps:
-      - agent: prospector
-  check-views:
-    title: Check views
-    description: Reads each published post's views from the blog's stats and records them on the post.
-    steps:
-      - script: check-views
+    instructions: Have the prospector add up to two new backlink pages from the prospects list to the backlinks collection.
+    agents: [prospector]
   grow:
     title: Grow traffic
     description: Finds a topic, writes and publishes a post, then pitches it to two backlinks.
@@ -145,3 +145,6 @@ workflows:
 # M6: what you record on a run yourself (a pitch's reply). Measured numbers, like a post's views, are collection fields.
 outcomes:
   replied: { type: toggle, title: Got a reply }
+
+# M6d: output files outside any bundle.
+outputs: [posts/**, pitches/**, notes/**]

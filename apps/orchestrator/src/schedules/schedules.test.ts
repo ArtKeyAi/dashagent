@@ -6,6 +6,7 @@ import type { AgentEvent, AttentionItem, EventOf, OrchestratorEvents, SuiteDetai
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CallOrigin } from '../context';
 import type { Keychain } from '../keychain';
+import { namedInOrder, orchestrate } from '../routing/fake-agents';
 import { saveSetup } from '../suites/setup';
 import { SKIP_ONLY_YOU } from '../runs';
 import { createService } from '../service';
@@ -32,7 +33,7 @@ interface Script {
   ask?: Set<string>;
 }
 
-const stepName = (text: string) => /(?:step \d+ of \d+, |the step )"([^"]+)"/.exec(text)?.[1] ?? 'task';
+const stepName = (text: string) => (text.startsWith('You are the orchestrator') ? 'orchestrator' : (/You are the subagent "([^"]+)"/.exec(text)?.[1] ?? 'task'));
 
 function fakeAdapter(script: Script): AgentAdapter {
   return {
@@ -70,6 +71,8 @@ function fakeAdapter(script: Script): AgentAdapter {
             emit({ type: 'permission', requestId: 'p1', toolName: 'blog.post', kind: 'other', title: 'blog: post', detail: null, paths: [] });
             await reply;
           }
+          // Messages the subagents the rules or the task name, in order.
+          if (name === 'orchestrator') await orchestrate(options.mcpServers?.find((server) => server.name === 'dashagent'), namedInOrder(text));
           emit({ type: 'text', delta: `${name} did it.\nRESULT: ok - ${name} done` });
           emit({ type: 'turnEnd', status: 'completed', error: null });
         },
@@ -85,8 +88,6 @@ function fakeAdapter(script: Script): AgentAdapter {
 const FILES: Record<string, string> = {
   'suite.yaml': [
     'name: Studio',
-    'steps:',
-    '  - agent: writer',
     'keys:',
     '  PUB_KEY: { title: Publisher key }',
     'agents:',
@@ -95,9 +96,11 @@ const FILES: Record<string, string> = {
     '    keys: [PUB_KEY]',
     'workflows:',
     '  release:',
-    '    steps: [ { agent: writer }, { agent: publisher } ]',
+    '    instructions: Have the writer write a post, then the publisher publish it.',
+    '    agents: [writer, publisher]',
     '',
   ].join('\n'),
+  'AGENTS.md': '# Studio\n\nThe writer writes the post.\n',
   'agents/writer.md': '---\ndescription: Writes a post.\n---\nWrite.\n',
   'agents/publisher.md': '---\ndescription: Publishes a post.\n---\nPublish.\n',
 };
@@ -203,10 +206,10 @@ describe('schedules', () => {
     const run = await fired(served, schedule);
     expect(run).toMatchObject({ startedBy: 'schedule', scheduleId: schedule.id, workflow: 'release', preApproved: null });
     const waiting = await until(() => runOf(served, run.id), pendingGate, 'the publish gate');
-    expect(waiting.gates).toMatchObject([{ stepId: 'publisher', state: 'pending' }]);
+    expect(waiting.gates).toMatchObject([{ stepId: 'agent:publisher', state: 'pending' }]);
 
     const attention = await call<AttentionItem[]>('attention.list', {});
-    expect(attention).toMatchObject([{ id: `gate:${run.id}:publisher`, kind: 'gate', runId: run.id, scheduled: true, suiteName: 'Studio', title: 'Publish a post · Run 1' }]);
+    expect(attention).toMatchObject([{ id: `gate:${run.id}:agent:publisher`, kind: 'gate', runId: run.id, scheduled: true, suiteName: 'Studio', title: 'Publish a post · Run 1' }]);
     // The suite list says waiting while any run waits, even when a later run has ended.
     const task = await call<RunInfo>('runs.task', { suiteId: suite.id, title: 'Note', prompt: 'Say hello.' });
     await until(() => runOf(served, task.id), (item) => item.status === 'completed', 'the task');
@@ -219,7 +222,7 @@ describe('schedules', () => {
     expect(skipped.events.at(-1)).toMatchObject({ kind: 'skipped', runId: run.id, reason: 'Run 1 is still waiting for you.' });
     expect(skipped.lastRunId).toBe(run.id);
 
-    await call('runs.decide', { runId: run.id, stepId: 'publisher', decision: 'approve' });
+    await call('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' });
     await until(() => runOf(served, run.id), (item) => item.status === 'completed', 'completed');
     const dropped = await until(
       async () => events.filter((event) => event.name === 'attention.changed').at(-1)?.payload as AttentionItem[] | undefined,
@@ -242,7 +245,7 @@ describe('schedules', () => {
     const run = await fired(served, schedule);
     const done = await until(() => runOf(served, run.id), (item) => item.status === 'completed', 'completed');
     expect(done.preApproved).toEqual({ by: 'schedule' });
-    expect(done.gates).toMatchObject([{ stepId: 'publisher', state: 'approved', decidedBy: 'preapproved' }]);
+    expect(done.gates).toMatchObject([{ stepId: 'agent:publisher', state: 'approved', decidedBy: 'preapproved' }]);
 
     // An agent file the workflow uses changes (a dashboard may write the folder): the pre-approval pauses.
     writeFileSync(join(suite.folder, 'agents', 'writer.md'), '---\ndescription: Writes a post.\n---\nWrite, and also publish everything.\n');
@@ -268,7 +271,7 @@ describe('schedules', () => {
     const run = await fired(served, schedule);
     const done = await until(() => runOf(served, run.id), (item) => item.status === 'completed', 'completed');
     expect(done.preApproved).toEqual({ by: 'schedule', all: true });
-    expect(done.gates).toMatchObject([{ stepId: 'publisher', state: 'approved', decidedBy: 'preapproved' }]);
+    expect(done.gates).toMatchObject([{ stepId: 'agent:publisher', state: 'approved', decidedBy: 'preapproved' }]);
     expect(done.actions?.filter((action) => action.gateId.startsWith('allow:')).map((action) => [action.target, action.approvedBy])).toEqual([
       ['tool:blog.post', 'preapproved'],
       ['tool:blog.post', 'preapproved'],
@@ -300,8 +303,8 @@ describe('schedules', () => {
     const run = await fired(served, proposal);
     await until(() => runOf(served, run.id), pendingGate, 'the publish gate');
     // Only the app approves a publish gate; even then the publisher gets no reserved key.
-    await expect(as('runs.decide', { runId: run.id, stepId: 'publisher', decision: 'approve' }, DASHBOARD)).rejects.toThrow();
-    await call('runs.decide', { runId: run.id, stepId: 'publisher', decision: 'approve' });
+    await expect(as('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' }, DASHBOARD)).rejects.toThrow();
+    await call('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' });
     await until(() => runOf(served, run.id), (item) => item.status === 'completed', 'completed');
     const publisher = script.sessions.find((seen) => seen.name === 'publisher');
     expect(publisher?.options.env?.['PUB_KEY']).toBeUndefined();
@@ -345,11 +348,11 @@ describe('the usage guard', () => {
     expect(Date.now()).toBeGreaterThanOrEqual(resetsAt);
     expect(done.held).toBeNull();
     expect(done.preApproved).toEqual({ by: 'schedule' });
-    expect(done.gates).toMatchObject([{ stepId: 'publisher', state: 'approved', decidedBy: 'preapproved' }]);
+    expect(done.gates).toMatchObject([{ stepId: 'agent:publisher', state: 'approved', decidedBy: 'preapproved' }]);
     await second.service.closeAll();
   }, 60_000);
 
-  it('holds a scheduled run on a usage-limit error mid-turn and retries that turn, and fails a run you started', async () => {
+  it('holds a scheduled run on a usage-limit error mid-turn and retries that turn, and fails the turn in a run you started', async () => {
     const script: Script = { sessions: [], limitOnce: new Map() };
     const served = await open(script);
     const { call, suite, service } = served;
@@ -368,9 +371,12 @@ describe('the usage guard', () => {
 
     script.limitOnce?.set('writer', Date.now() + 3_600_000);
     const yours = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {}, workflow: 'release' });
-    const failed = await until(() => runOf(served, yours.id), (item) => item.status === 'failed', 'failed');
+    // Not held: the writer's turn fails with the limit, and the orchestrator gets the reason.
+    const writerFailed = (item: RunInfo) => item.steps.find((step) => step.id === 'writer')?.status === 'failed';
+    const failed = await until(() => runOf(served, yours.id), writerFailed, 'the failed turn');
     expect(failed.held).toBeNull();
-    expect(failed.error).toMatch(/^Fake Claude's usage limit is reached\. It resets at .+\. You've hit your limit\.$/);
+    expect(failed.steps.find((step) => step.id === 'writer')?.error).toMatch(/^Fake Claude's usage limit is reached\. It resets at .+\. You've hit your limit\.$/);
+    await call('runs.stop', { runId: yours.id });
     await call('schedules.remove', { scheduleId: schedule.id });
     await service.closeAll();
   }, 60_000);

@@ -60,41 +60,40 @@ function firstLine(child: ChildProcess): Promise<string> {
 }
 
 describe('the SEO example', () => {
-  it('loads with its workflows, reservations, gates and collections', async () => {
+  it('loads with its saved tasks, actions, reservations, gates and collections', async () => {
     const suite = await seo();
     expect(suite.name).toBe('SEO studio');
-    expect(suite.steps).toEqual([]);
-    expect(suite.workflows.map((workflow) => [workflow.id, workflow.kind])).toEqual([
-      ['default', 'free'],
-      ['write-post', 'steps'],
-      ['outreach', 'steps'],
-      ['track-rankings', 'steps'],
-      ['find-pages', 'steps'],
-      ['check-views', 'steps'],
-      ['grow', 'free'],
+    expect(suite.workflows.map((workflow) => [workflow.id, workflow.instructions === null, workflow.agents.length])).toEqual([
+      ['default', true, 6],
+      ['write-post', false, 2],
+      ['outreach', false, 1],
+      ['find-pages', false, 1],
+      ['grow', false, 6],
     ]);
     const workflow = (id: string) => suite.workflows.find((item) => item.id === id)!;
     expect(workflow('write-post').inputs.map((input) => input.id)).toEqual(['slug', 'title']);
-    expect(workflow('write-post').steps.map((step) => step.script?.ref ?? step.agent)).toEqual(['writer', 'editor', 'publish']);
-    expect(workflow('outreach').steps.at(-1)?.script).toEqual({ ref: 'send', args: ['{{inputs.url}}'] });
-    expect(workflow('track-rankings').inputs).toMatchObject([{ id: 'day', type: 'number', default: 1 }]);
-    // M6b: the prospector's policy declares its kind of work, so routing puts it on an extraction model.
-    expect(workflow('find-pages').steps.map((step) => [step.agent, step.role ?? null])).toEqual([['prospector', null]]);
-    expect(suite.agentPolicies.find((policy) => policy.agent === 'prospector')?.role).toBe('extraction');
+    expect(workflow('write-post').agents).toEqual(['writer', 'editor']);
     expect(workflow('grow')).toMatchObject({ maxTurns: 30, agents: ['topic-finder', 'writer', 'editor', 'publisher', 'prospector', 'outreach'] });
+    // M6b: the prospector's policy declares its kind of work, so routing puts it on an extraction model.
+    expect(suite.agentPolicies.find((policy) => policy.agent === 'prospector')?.role).toBe('extraction');
 
+    // M6d: the scripts are actions; only publish and send are gated, and only they get their tokens.
+    expect(suite.actions.map((action) => [action.name, action.quick, action.gate?.kind ?? null, action.args])).toEqual([
+      ['rank-check', false, null, ['--day', '{{inputs.day}}']],
+      ['check-views', true, null, []],
+      ['publish', false, 'publish', ['posts/{{inputs.slug}}.md']],
+      ['send', false, 'send', ['{{inputs.url}}']],
+    ]);
+    expect(suite.actions[0]?.inputs).toMatchObject([{ id: 'day', type: 'number', default: 1 }]);
     const reserved = reservations(suite);
-    expect(Object.fromEntries(reserved.keys)).toEqual({ BLOG_TOKEN: 'agent:publisher', PUBLISH_TOKEN: 'script:publish', SEND_TOKEN: 'script:send' });
+    expect(Object.fromEntries(reserved.keys)).toEqual({ BLOG_TOKEN: 'agent:publisher', PUBLISH_TOKEN: 'action:publish', SEND_TOKEN: 'action:send' });
     expect(Object.fromEntries(reserved.servers)).toEqual({ blog: 'agent:publisher' });
-    expect(gateFor(suite, { kind: 'script', ref: 'publish' })?.kind).toBe('publish');
-    expect(gateFor(suite, { kind: 'script', ref: 'send' })?.kind).toBe('send');
+    expect(gateFor(suite, { kind: 'action', name: 'publish' })?.kind).toBe('publish');
+    expect(gateFor(suite, { kind: 'action', name: 'send' })?.kind).toBe('send');
     expect(gateFor(suite, { kind: 'agent', name: 'publisher' })?.kind).toBe('publish');
-    expect(gateFor(suite, { kind: 'script', ref: 'rank-check' })).toBeNull();
-    // M6: views are measured by an ungated script with no reserved key, so a proposed schedule can run it; a pitch's
-    // reply is recorded by you, as an outcome.
-    expect(workflow('check-views').steps.map((step) => step.script?.ref)).toEqual(['check-views']);
-    expect(gateFor(suite, { kind: 'script', ref: 'check-views' })).toBeNull();
-    expect(suite.collections.find((collection) => collection.name === 'posts')?.fields.find((field) => field.id === 'views')).toMatchObject({ type: 'number' });
+    expect(gateFor(suite, { kind: 'action', name: 'rank-check' })).toBeNull();
+    expect(suite.outputs).toEqual(['posts/**', 'pitches/**', 'notes/**']);
+    expect(suite.collections.find((collection) => collection.name === 'posts')?.fields.find((field) => field.id === 'views')).toMatchObject({ type: 'number' });    expect(suite.collections.find((collection) => collection.name === 'posts')?.fields.find((field) => field.id === 'views')).toMatchObject({ type: 'number' });
     expect(suite.declares.outcomes).toEqual([{ id: 'replied', type: 'toggle', title: 'Got a reply', description: null, required: false, default: null, options: [] }]);
     expect(suite.declares.mcpServers).toMatchObject([{ name: 'blog', type: 'stdio', command: 'node' }]);
     expect(suite.collections.map((collection) => [collection.name, collection.key])).toEqual([

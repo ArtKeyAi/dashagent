@@ -3,9 +3,8 @@ import type { Usage } from '@dashagent/types';
 import { describe, expect, it } from 'vitest';
 import { loadSuite } from '../load';
 import { estimateStep, stepVersion, type UsageSample } from './estimate';
-import { firstMissing, gateCheck, gateWaits, parseResultLine } from './progress';
-import { coordinatorPrompt, otherRunsNote, stepPrompt, type OtherRun } from './prompt';
-import type { StepResult } from './records';
+import { parseResultLine } from './progress';
+import { orchestratorPrompt, otherRunsNote, SOP_INSTRUCTION, subagentPrompt, taskPrompt, type OtherRun } from './prompt';
 import { runOutputs } from './view';
 
 const usage = (costUsd: number | null, durationMs: number, tokens: number | null = null): Usage => ({
@@ -13,53 +12,6 @@ const usage = (costUsd: number | null, durationMs: number, tokens: number | null
   outputTokens: tokens === null ? null : 0,
   costUsd,
   durationMs,
-});
-
-const result = (stepId: string, ok: boolean): StepResult => ({
-  version: 1,
-  stepId,
-  agent: stepId,
-  ok,
-  summary: null,
-  error: null,
-  outputs: [],
-  usage: usage(null, 1),
-  agentId: 'claude',
-  model: 'haiku',
-  stepVersion: 'v',
-  startedAt: 0,
-  endedAt: 1,
-});
-
-describe('resume point', () => {
-  const plan = [{ id: 'ideas' }, { id: 'draft' }, { id: 'publish' }];
-
-  it('starts at the first step without an ok result', () => {
-    expect(firstMissing(plan, new Map())).toBe(0);
-    expect(firstMissing(plan, new Map([['ideas', result('ideas', true)]]))).toBe(1);
-    // A failed step runs again; a later ok result doesn't skip it.
-    expect(firstMissing(plan, new Map([['ideas', result('ideas', true)], ['draft', result('draft', false)], ['publish', result('publish', true)]]))).toBe(1);
-    expect(firstMissing(plan, new Map(plan.map((step) => [step.id, result(step.id, true)])))).toBe(-1);
-  });
-});
-
-describe('gates', () => {
-  const publish = { kind: 'publish' as const, label: null, cost: null };
-  const approval = { kind: 'approval' as const, label: null, cost: null };
-
-  it('waits for approvals always and for always-ask kinds unless turned off', () => {
-    expect(gateWaits(null, true)).toBe(false);
-    expect(gateWaits(approval, false)).toBe(true);
-    expect(gateWaits(publish, true)).toBe(true);
-    expect(gateWaits(publish, false)).toBe(false);
-  });
-
-  it('keeps a decision made before a restart', () => {
-    const decided = [{ stepId: 'publish', spec: publish, state: 'approved' as const, comment: null, decidedAt: 1 }];
-    expect(gateCheck('publish', publish, true, [])).toBe('pending');
-    expect(gateCheck('publish', publish, true, decided)).toBe('approved');
-    expect(gateCheck('publish', publish, false, [])).toBe('none');
-  });
 });
 
 it("lists a run's changed files as outputs, but not its records logs", () => {
@@ -103,11 +55,12 @@ describe('estimateStep', () => {
     expect(estimateStep([], target)).toMatchObject({ basis: 'none', costUsd: null });
   });
 
-  it('changes the version when the step changes', () => {
-    const base = { suite: { rules: 'r' }, step: { spec: '{}' }, agent: { hash: 'a' }, agentId: 'claude' as const, model: 'haiku' };
+  it('changes the version when the agent file, AGENTS.md, the agent or the model changes', () => {
+    const base = { suite: { rules: 'r' }, agent: { hash: 'a' }, agentId: 'claude' as const, model: 'haiku' };
     expect(stepVersion(base)).toBe(stepVersion({ ...base }));
     expect(stepVersion(base)).not.toBe(stepVersion({ ...base, agent: { hash: 'b' } }));
     expect(stepVersion(base)).not.toBe(stepVersion({ ...base, model: 'sonnet' }));
+    expect(stepVersion(base)).not.toBe(stepVersion({ ...base, suite: { rules: 'new rules' } }));
   });
 });
 
@@ -143,49 +96,39 @@ describe('the note on other active runs', () => {
 describe('prompts', () => {
   const examples = join(import.meta.dirname, '..', '..', 'examples');
 
-  it('gives a step the rules, its instructions, the inputs, earlier results and the RESULT line', async () => {
+  it('runs the SOP: AGENTS.md as the suite rules, the SOP instruction, the subagents and message_agent', async () => {
     const loaded = await loadSuite(join(examples, 'sample'));
     if (!loaded.ok) throw new Error('example failed to load');
     const { suite } = loaded;
-    const step = suite.steps[1]!;
-    const prompt = stepPrompt({
+    const prompt = orchestratorPrompt({
       suite,
-      runner: 'steps',
-      step,
-      agent: suite.agents.find((agent) => agent.name === step.agent)!,
-      position: { index: 2, total: 3 },
+      title: 'Run the SOP',
+      instruction: SOP_INSTRUCTION,
+      agents: suite.agents.map((agent) => ({ name: agent.name, description: agent.description, gate: agent.name === 'publish' ? 'publish' : null })),
       inputs: { topic: 'Green tea' },
       fields: suite.inputs,
-      earlier: [{ id: 'ideas', ok: true, summary: 'three ideas', outputs: ['notes/ideas.md'] }],
+      turns: { used: 0, limit: 20 },
     });
-    expect(prompt).toContain('step 2 of 3, "draft"');
-    expect(prompt).toContain('Keep every reply short');
+    expect(prompt).toContain('## Suite rules\n\n# Sample suite');
+    expect(prompt).toContain("Run this AI Suite's SOP: follow AGENTS.md");
+    expect(prompt).toContain('- ideas: Lists three ideas about the topic.');
+    expect(prompt).toContain('- publish: Pretends to publish the note. (the user approves it before it runs: publish)');
+    expect(prompt).toContain('`message_agent`');
+    expect(prompt).toContain('You have 20 subagent turns in all, and 0 are used.');
     expect(prompt).toContain('- Topic: Green tea');
-    expect(prompt).toContain('- ideas: ok - three ideas (files: notes/ideas.md)');
-    expect(prompt).toContain('Write these files: notes/draft.md.');
-    expect(prompt).toContain('RESULT: ok - ');
+    expect(prompt).not.toContain('run_script');
   });
 
-  it("uses AGENTS.md as the coordinator's instructions, not as the steps' rules", async () => {
-    const loaded = await loadSuite(join(examples, 'sample-coordinator'));
+  it("gives a subagent's turn its instructions, the rules and the orchestrator's message", async () => {
+    const loaded = await loadSuite(join(examples, 'sample'));
     if (!loaded.ok) throw new Error('example failed to load');
     const { suite } = loaded;
-    const coordinator = coordinatorPrompt({ suite, inputs: { request: 'Green tea' }, fields: suite.inputs, done: [] });
-    expect(coordinator).toContain('You coordinate three step agents');
-    expect(coordinator).toContain('- ideas: Lists three ideas about the topic.');
-    expect(coordinator).toContain('`run_step`');
-    expect(coordinator).toContain('call it again with the same arguments');
-    const step = stepPrompt({
-      suite,
-      runner: 'coordinator',
-      step: { id: 'ideas', outputs: [] },
-      agent: suite.agents.find((agent) => agent.name === 'ideas')!,
-      position: null,
-      inputs: { request: 'Green tea' },
-      fields: suite.inputs,
-      earlier: [],
-    });
-    expect(step).not.toContain('You coordinate');
+    const prompt = subagentPrompt({ suite, agent: suite.agents.find((agent) => agent.name === 'draft')!, inputs: { topic: 'Green tea' }, fields: suite.inputs, thread: [], message: 'Draft the note.' });
+    expect(prompt).toContain('You are the subagent "draft"');
+    expect(prompt).toContain('Keep every reply short');
+    expect(prompt).toContain('Read `notes/ideas.md`');
+    expect(prompt).toContain('## The new message from the orchestrator\n\nDraft the note.');
+    expect(prompt).toContain('RESULT: ok - ');
   });
 
   it('lists the skills and the setup answers, and leaves both out when there are none', async () => {
@@ -204,15 +147,13 @@ describe('prompts', () => {
         ],
       },
     };
-    const step = plain.steps[0]!;
-    const options = { runner: 'steps' as const, step, agent: plain.agents.find((agent) => agent.name === step.agent)!, position: null, inputs: {}, fields: [], earlier: [] };
-
-    const prompt = stepPrompt({ ...options, suite, setup: { brand: 'Acme' } });
+    const task = { title: 'Notes', prompt: 'Write notes.' };
+    const prompt = subagentPrompt({ suite, agent: plain.agents[0]!, inputs: {}, fields: [], thread: [], message: 'Go.', setup: { brand: 'Acme' } });
     expect(prompt).toContain("## Skills\n\nRead a skill's SKILL.md when the work needs it.\n\n- tone: How notes should sound. (skills/tone/SKILL.md)");
     expect(prompt).toContain('## Setup\n\n- Brand name: Acme\n- Tone: Friendly\n\n## Inputs');
-    expect(coordinatorPrompt({ suite, inputs: {}, fields: [], done: [], setup: { brand: 'Acme' } })).toContain('- Brand name: Acme');
+    expect(taskPrompt({ suite, task, setup: { brand: 'Acme' } })).toContain('- Brand name: Acme');
 
-    const bare = stepPrompt({ ...options, suite: plain });
+    const bare = taskPrompt({ suite: plain, task });
     expect(bare).not.toContain('## Skills');
     expect(bare).not.toContain('## Setup');
   });

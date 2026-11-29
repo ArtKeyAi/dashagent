@@ -146,12 +146,12 @@ async function checkCase(fixture: string, expected: Expected, imported: Imported
   }
   for (const secret of expected.secretsRemoved ?? []) expect(copy.secretsRemoved.map((item) => item.name)).toContain(secret.proposedName);
 
-  // Ordered sources: Archon nodes and suite steps. An approval node becomes the next step's gate.
+  // Ordered sources (Archon nodes): one subagent per node, in order; an approval node gates the subagent after it (M6d).
   if (expected.steps && expected.steps.length > 0) {
-    const ids = (summary.baseline.steps ?? []).map((step) => step.id ?? step.agent);
+    const names = summary.baseline.agents.map((agent) => agent.name);
     const gates = expected.steps.filter((step) => step.gate === 'approval').map((step) => step.id);
-    expect(ids).toEqual(expected.steps.map((step) => step.id).filter((id) => !gates.includes(id)));
-    if (gates.length > 0) expect(summary.baseline.steps?.some((step) => step.gate?.kind === 'approval')).toBe(true);
+    expect(names).toEqual(expected.steps.map((step) => step.id).filter((id) => !gates.includes(id)));
+    if (gates.length > 0) expect(summary.baseline.agents.some((agent) => agent.gate?.kind === 'approval')).toBe(true);
   }
 
   if (!result.ok) throw new Error(`${result.stage}: ${result.problems.join('\n')}`);

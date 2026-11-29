@@ -545,15 +545,15 @@ workflows:
   triage:
     title: Triage contracts
     description: Adds each new file in contracts/ to the contracts collection, with its counterparty, type and status received.
-    steps:
-      - agent: legal
+    instructions: Have legal add each new file in contracts/ to the contracts collection, with its counterparty, type and status received.
+    agents: [legal]
   review-contract:
     title: Review contract
     description: Reviews a contract against the playbook, writes redlines/<name>.md and sets the contract's status and risk.
     inputs:
       file: { type: text, title: Contract, description: "The contract's file, under contracts/.", required: true }
-    steps:
-      - agent: legal
+    instructions: Have legal review the contract against the playbook, write redlines/<name>.md and set the contract's status and risk.
+    agents: [legal]
 ```
 
 Then a desk (its home), Contracts, Playbook and Redlines are its pages. Triage fills `contracts`, and each received

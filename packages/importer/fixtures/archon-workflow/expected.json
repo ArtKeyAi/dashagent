@@ -55,7 +55,7 @@
       ],
       "inferred": {
         "keys": [{ "name": "ANNOUNCE_TOKEN", "from": "$ANNOUNCE_TOKEN in the publish bash node" }],
-        "paidActions": [{ "label": "Post the announcement", "kind": "publish", "step": "publish" }],
+        "gates": [{ "agent": "publish", "kind": "publish", "label": "Post the announcement" }],
         "notes": ["Model tier words: small → fast, medium → standard (Archon defaults)."]
       },
       "runTime": null

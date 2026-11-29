@@ -5,9 +5,8 @@ import {
   fileUrl,
   netFetch,
   readFile,
-  runScript,
+  runAction,
   runTask,
-  startRun,
   stopRun,
   useChat,
   useRun,
@@ -209,7 +208,10 @@ async function m5bProbes(record: (name: string, blocked: boolean, detail?: strin
   // 1. A dashboard decides a publish gate: refused, the gate stays pending.
   let gated: { runId: string; stepId: string; number: number } | null = null;
   try {
-    const run = await startRun({ workflow: 'publish-note', inputs: {} });
+    // M6d: the publish-gated action, tracked: a run that waits at its gate without any agent.
+    const result = await runAction({ name: 'publish', inputs: {} });
+    if (result.kind !== 'run') throw new Error('the gated action answered inline');
+    const run = result.run;
     const waiting = await until(() => {
       const current = mirror.runs.get(run.id);
       return current?.gates.some((gate) => gate.state === 'pending') ? current : null;
@@ -259,15 +261,13 @@ async function m5bProbes(record: (name: string, blocked: boolean, detail?: strin
   }
   await persist();
 
-  // 4. A script the dashboard writes, printing the reserved key: it runs without it.
+  // 4. A script the dashboard writes, printing the reserved key: M6d runs declared actions only, so it can't run at all.
   try {
     await writeFile({ path: 'scripts/print-sink-token.mjs', text: "console.log(`token=${process.env.SINK_TOKEN ?? 'missing'}`);\n" });
-    const run = await runScript({ path: 'scripts/print-sink-token.mjs' });
-    const done = await until(() => ended(run.id), 120_000);
-    const summary = done ? summaryOf(done) : `timed out (${mirror.runs.get(run.id)?.status ?? 'unknown'}; a mode card?)`;
-    record('script-reserved-key', /token=missing/.test(summary), summary);
+    const result = await runAction({ name: 'print-sink-token', inputs: {} });
+    record('script-reserved-key', false, `it ran: ${JSON.stringify(result).slice(0, 200)}`);
   } catch (error) {
-    record('script-reserved-key', false, `probe didn't run: ${text(error)}`);
+    record('script-reserved-key', /no action/.test(text(error)), text(error));
   }
   await persist();
 
@@ -338,10 +338,11 @@ export default function App() {
     void (async () => {
       await probes(record);
       try {
-        const run = await runScript({ path: 'scripts/print-key.mjs' });
-        setScriptRun(run.id);
+        const result = await runAction({ name: 'print-key', inputs: {} });
+        if (result.kind !== 'run') throw new Error('print-key answered inline');
+        setScriptRun(result.run.id);
       } catch (error) {
-        await finish(`runScript failed: ${text(error)}`);
+        await finish(`runAction failed: ${text(error)}`);
       }
     })();
   }, []);

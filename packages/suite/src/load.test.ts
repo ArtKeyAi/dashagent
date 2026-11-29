@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkInputs } from './inputs';
-import { defaultRunner, loadSuite, parseAgentFile, parseManifest } from './load';
+import { loadSuite, parseAgentFile, parseManifest } from './load';
 import { frontmatterTier } from './manifest';
 
 const examples = join(import.meta.dirname, '..', 'examples');
@@ -21,57 +21,52 @@ afterEach(async () => {
 });
 
 describe('loadSuite', () => {
-  it('loads the steps example', async () => {
+  it('loads the sample example', async () => {
     const result = await loadSuite(join(examples, 'sample'));
     if (!result.ok) throw new Error(JSON.stringify(result.problems));
     const { suite } = result;
     expect(suite.name).toBe('Sample suite');
-    expect(defaultRunner(suite)).toBe('steps');
-    expect(suite.steps.map((step) => [step.id, step.tier])).toEqual([
-      ['ideas', 'fast'],
+    expect(suite.agents.map((agent) => [agent.name, agent.tier])).toEqual([
       ['draft', 'fast'],
+      ['ideas', 'fast'],
       ['publish', 'fast'],
     ]);
-    expect(suite.steps[2]?.gate).toEqual({
+    expect(suite.agentPolicies[0]?.gate).toEqual({
       kind: 'publish',
       label: 'Publish the note',
       cost: { amount: 0.1, currency: 'USD', per: 'run' },
     });
+    expect(suite.outputs).toEqual(['notes/**']);
     expect(suite.inputs).toEqual([
       { id: 'topic', type: 'text', title: 'Topic', description: 'What the notes are about.', required: true, default: 'Green tea', options: [] },
     ]);
     expect(suite.rules).toContain('Keep every reply short');
   });
 
-  it('loads a folder without suite.yaml as a coordinator suite with a request input', async () => {
+  it('loads a folder without suite.yaml with the SOP over every subagent and a request input', async () => {
     const result = await loadSuite(join(examples, 'sample-coordinator'));
     if (!result.ok) throw new Error(JSON.stringify(result.problems));
-    expect(result.suite.name).toBe('Sample suite (coordinator)');
+    expect(result.suite.name).toBe('Sample suite (no suite.yaml)');
     expect(result.suite.hasManifest).toBe(false);
-    expect(defaultRunner(result.suite)).toBe('coordinator');
+    expect(result.suite.workflows).toEqual([expect.objectContaining({ id: 'default', instructions: null, agents: ['draft', 'ideas', 'publish'], maxTurns: 20 })]);
     expect(result.suite.agents.map((agent) => agent.name)).toEqual(['draft', 'ideas', 'publish']);
     expect(result.suite.inputs.map((input) => input.id)).toEqual(['request']);
   });
 
   it('reports a typo and a missing agent file with their lines', async () => {
     const dir = await copyOf('sample');
-    await writeFile(
-      join(dir, 'suite.yaml'),
-      ['name: Broken', 'steps:', '  - agent: ideas', '    output: [out/ideas.md]', '  - agent: nope'].join('\n'),
-    );
+    await writeFile(join(dir, 'suite.yaml'), ['name: Broken', 'agents:', '  ideas:', '    tierr: fast'].join('\n'));
     const result = await loadSuite(dir);
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.problems).toEqual([{ file: 'suite.yaml', line: 4, message: 'Unknown key "output".' }]);
+    expect(result.problems).toEqual([{ file: 'suite.yaml', line: 4, message: 'Unknown key "tierr".' }]);
 
-    await writeFile(join(dir, 'suite.yaml'), ['name: Broken', 'steps:', '  - agent: ideas', '  - agent: nope'].join('\n'));
+    await writeFile(join(dir, 'suite.yaml'), ['name: Broken', 'agents:', '  ideas: { tier: fast }', '  nope: { tier: fast }'].join('\n'));
     const second = await loadSuite(dir);
-    expect(second.ok ? [] : second.problems).toEqual([
-      { file: 'suite.yaml', line: 4, message: 'There is no agents/nope.md for this step.' },
-    ]);
+    expect(second.ok ? [] : second.problems).toEqual([{ file: 'suite.yaml', line: 4, message: 'There is no agents/nope.md.' }]);
   });
 
-  it('reads what an imported suite declares: keys, domains, paid actions, setup, skills, MCP servers, hooks, bin', async () => {
+  it('reads what an imported suite declares: keys, domains, setup, skills, MCP servers, hooks, bin', async () => {
     const dir = await copyOf('sample');
     const manifest = (await import('node:fs/promises')).readFile(join(dir, 'suite.yaml'), 'utf8');
     await writeFile(
@@ -84,8 +79,6 @@ describe('loadSuite', () => {
         '  VOICE_API_KEY: { title: Voice, description: For the voice step. }',
         'domains: [api.voice.example, { host: cdn.example.com, why: Images }]',
         'requirements: { tools: [ffmpeg], gpu: helps }',
-        'paidActions:',
-        '  - { label: Publish the note, kind: publish, cost: { amount: 0.1, currency: USD }, step: publish }',
         'setup:',
         '  brand: { type: text, title: Brand, required: true }',
       ].join('\n'),
@@ -113,7 +106,6 @@ describe('loadSuite', () => {
         { host: 'cdn.example.com', why: 'Images' },
       ],
       requirements: { tools: ['ffmpeg'], gpu: 'helps', notes: null },
-      paidActions: [{ label: 'Publish the note', kind: 'publish', cost: { amount: 0.1, currency: 'USD', per: null }, step: 'publish' }],
       setup: [{ id: 'brand', type: 'text', title: 'Brand', description: null, required: true, default: null, options: [] }],
       skills: [{ name: 'tone', description: 'House tone.', path: 'skills/tone/SKILL.md' }],
       mcpServers: [{ name: 'voice', type: 'http', url: 'https://api.voice.example/mcp', headers: { Authorization: 'Bearer ${VOICE_API_KEY}' } }],
@@ -121,16 +113,17 @@ describe('loadSuite', () => {
       hasBin: true,
       parameters: [],
       hasDashboard: false,
+      agentPolicies: [{ agent: 'publish', gate: { kind: 'publish', label: 'Publish the note', cost: { amount: 0.1, currency: 'USD', per: 'run' } }, tier: null, locks: [], keys: [], mcp: [] }],
     });
 
-    await writeFile(join(dir, 'suite.yaml'), ['name: X', 'steps:', '  - agent: ideas', 'paidActions:', '  - { label: Pay, step: nope }', 'keys:', '  1BAD: {}'].join('\n'));
+    await writeFile(join(dir, 'suite.yaml'), ['name: X', 'keys:', '  1BAD: {}'].join('\n'));
     const broken = await loadSuite(dir);
-    expect(broken.ok ? [] : broken.problems.map((problem) => [problem.file, problem.line])).toEqual([['suite.yaml', 7]]);
+    expect(broken.ok ? [] : broken.problems.map((problem) => [problem.file, problem.line])).toEqual([['suite.yaml', 3]]);
   });
 
   it('reads parameters and a dashboard folder, and reports a bad parameter with its line (M5)', async () => {
     const dir = await copyOf('sample');
-    const manifest = ['name: Tuned', 'steps:', '  - agent: ideas', 'setup:', '  brand: { type: text }', 'parameters:'];
+    const manifest = ['name: Tuned', 'outputs: [notes/**]', '', 'setup:', '  brand: { type: text }', 'parameters:'];
     await writeFile(join(dir, 'suite.yaml'), [...manifest, '  tone: { type: choice, options: [Calm, Bold], default: Calm }'].join('\n'));
     await mkdir(join(dir, 'dashboard'));
     const result = await loadSuite(dir);
@@ -166,9 +159,9 @@ describe('manifest rules', () => {
         'name: X',
         'inputs:',
         '  size: { type: choice, options: [s, m], default: l }',
-        'steps:',
-        '  - agent: a',
-        '    outputs: [../escape.txt]',
+        'outputs:',
+        '  - notes/**',
+        '  - ../escape.txt',
       ].join('\n'),
     );
     expect(result.ok).toBe(false);
@@ -180,13 +173,11 @@ describe('manifest rules', () => {
     const dir = await copyOf('sample');
     const manifest = [
       'name: Needs',
-      'steps:',
-      '  - agent: ideas',
       'requirements:',
       '  files: [notes/context.md]',
-      '  mcp:',
-      '    search: { why: Find pages, tools: [web_search] }',
-      '    archive: { required: false }',
+      'mcp:',
+      '  search: { why: Find pages, tools: { web_search: read } }',
+      '  archive: { required: false }',
       'agents:',
       '  ideas: { gate: { kind: publish }, mcp: [search] }',
     ];
@@ -195,14 +186,14 @@ describe('manifest rules', () => {
     if (!result.ok) throw new Error(JSON.stringify(result.problems));
     expect(result.suite.declares.requirements.files).toEqual(['notes/context.md']);
     expect(result.suite.declares.requirements.mcp).toEqual([
-      { name: 'search', title: null, why: 'Find pages', tools: ['web_search'], required: true },
-      { name: 'archive', title: null, why: null, tools: [], required: false },
+      { name: 'search', title: null, why: 'Find pages', tools: { web_search: 'read' }, required: true },
+      { name: 'archive', title: null, why: null, tools: {}, required: false },
     ]);
 
-    const bad = parseManifest(['name: X', 'requirements:', '  mcp:', '    Dash Agent: {}', '    dashagent: {}'].join('\n'));
+    const bad = parseManifest(['name: X', 'mcp:', '  Dash Agent: {}', '  dashagent: {}'].join('\n'));
     expect(bad.ok).toBe(false);
     if (bad.ok) return;
-    expect(bad.problems.map((problem) => problem.line)).toEqual([4, 5]);
+    expect(bad.problems.map((problem) => problem.line)).toEqual([3, 4]);
   });
 
   it("maps Claude's model aliases onto tiers in agent files", () => {

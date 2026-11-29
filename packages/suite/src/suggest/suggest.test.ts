@@ -9,15 +9,14 @@ import { stripSuggested } from './strip';
 /** The suggestion signals (M6b decision 4) and their dedupe, on small fixtures. */
 
 const field = (id: string) => ({ id });
-const step = (id: string, outputs: string[] = []) => ({ id, outputs });
 
 function suite(change: (input: ShapeInput) => void = () => {}): ShapeInput {
   const input: ShapeInput = {
-    steps: [],
     workflows: [
-      { id: 'write-post', title: 'Write a post', kind: 'steps', outputs: [], steps: [step('writer', ['posts/{{inputs.slug}}.md']), step('editor'), step('publish')] },
-      { id: 'grow', title: 'Grow traffic', kind: 'free', outputs: [], steps: [] },
+      { id: 'write-post', title: 'Write a post', agents: ['writer', 'editor', 'publisher'] },
+      { id: 'grow', title: 'Grow traffic', agents: ['writer'] },
     ],
+    outputs: ['posts/**'],
     declares: {
       collections: [{ name: 'posts', title: 'Posts', fields: [field('slug'), field('title')] }],
       outcomes: [field('replied')],
@@ -49,20 +48,20 @@ describe('the shape signal', () => {
     expect(shapeSignals(before, more, SOURCE)[0]!.fingerprint).not.toBe(signals[0]!.fingerprint);
   });
 
-  it('fires for a split step in a workflow the dashboard shows, and not in one it does not', () => {
+  it("fires when the subagents of a workflow the dashboard shows change, and not for one it doesn't show", () => {
     const before = shapeOf(suite());
     const after = shapeOf(
       suite((input) => {
-        input.workflows![0]!.steps = [step('outline'), step('draft'), step('editor'), step('publish')];
+        input.workflows![0]!.agents = ['outliner', 'writer', 'editor', 'publisher'];
       }),
     );
     const signals = shapeSignals(before, after, SOURCE);
     expect(signals).toHaveLength(1);
-    expect(signals[0]!.signal.key).toMatch(/^shape:steps:write-post:[0-9a-f]{12}$/);
-    expect(signals[0]!.signal.evidence).toEqual(['Before: writer → editor → publish', 'Now: outline → draft → editor → publish']);
+    expect(signals[0]!.signal.key).toMatch(/^shape:agents:write-post:[0-9a-f]{12}$/);
+    expect(signals[0]!.signal.evidence).toEqual(['Before: editor, publisher, writer', 'Now: editor, outliner, publisher, writer']);
     expect(shapeSignals(before, after, 'export default function App() { return null; }')).toEqual([]);
-    // A new order alone isn't a change of steps.
-    const reordered = shapeOf(suite((input) => input.workflows![0]!.steps.reverse()));
+    // A new order alone isn't a change.
+    const reordered = shapeOf(suite((input) => input.workflows![0]!.agents.reverse()));
     expect(shapeSignals(before, reordered, SOURCE)).toEqual([]);
   });
 
@@ -70,7 +69,8 @@ describe('the shape signal', () => {
     const before = shapeOf(suite());
     const after = shapeOf(
       suite((input) => {
-        input.workflows!.push({ id: 'check-views', title: 'Check views', kind: 'steps', outputs: [], steps: [step('chart', ['charts/views.png'])] });
+        input.workflows!.push({ id: 'check-views', title: 'Check views', agents: ['chart'] });
+        input.outputs!.push('charts/*.png');
         input.declares.collections![0]!.fields.push(field('views'));
         input.declares.outcomes!.push(field('signed'));
       }),
@@ -117,7 +117,7 @@ describe('the recurring manual work signal', () => {
     startedAt: now - day,
     workflow: null,
     task: null,
-    script: null,
+    action: null,
     ...fields,
   });
   const task = (instruction: string, fields: Partial<ManualRun> = {}) => run({ task: { title: 'Task', instruction }, ...fields });
@@ -134,7 +134,7 @@ describe('the recurring manual work signal', () => {
   });
 
   it('never counts scheduled runs, dashboard-started runs or dashboard-started chat turns', () => {
-    const script = (fields: Partial<ManualRun>) => run({ kind: 'script', script: 'scripts/rank-check.mjs', ...fields });
+    const script = (fields: Partial<ManualRun>) => run({ kind: 'action', action: 'rank-check', ...fields });
     const scheduled = [1, 2, 3].map(() => script({ startedBy: 'schedule', scheduled: true }));
     expect(manualSignals({ runs: scheduled, messages: [], now })).toEqual([]);
     const fromDashboard = [script({ startedBy: 'dashboard' }), script({ startedBy: 'chat', fromDashboard: true }), script({ startedBy: 'dashboard' })];
@@ -143,7 +143,7 @@ describe('the recurring manual work signal', () => {
     expect(manualSignals({ runs: [], messages, now })).toEqual([]);
     // Three by hand do count: from the app, the chat, and the app again.
     const byHand = [script({}), script({ startedBy: 'chat' }), script({})];
-    expect(manualSignals({ runs: byHand, messages: [], now }).map((item) => item.signal.key)).toEqual([expect.stringMatching(/^manual:script:/)]);
+    expect(manualSignals({ runs: byHand, messages: [], now }).map((item) => item.signal.key)).toEqual([expect.stringMatching(/^manual:action:/)]);
   });
 
   it('counts a workflow started from the app or the chat, and similar chat messages', () => {
@@ -209,7 +209,7 @@ describe('dedupe', () => {
       startedAt,
       workflow: null,
       task: { title: 'Task', instruction },
-      script: null,
+      action: null,
     });
     const first = manualSignals({ runs: ['green', 'black', 'white'].map((tea, index) => task(`Write a short post about ${tea} tea`, now - (5 - index) * 1000)), messages: [], now });
     const keys = recordKeys({}, first, 'discarded', at);

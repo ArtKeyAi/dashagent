@@ -4,21 +4,17 @@ name: Hostile dashboard check
 description: Its dashboard probes the frame's limits and writes what happened to data/hostile-results.json.
 keys:
   TEST_KEY: { title: Test key, description: A fake key for the scrub check., required: false }
-  SINK_TOKEN: { title: Sink token, description: A fake token only the gated publish script may get., required: false }
-steps:
-  - agent: noop
-    outputs: [notes/noop.md]
-scripts:
-  # M5b: a publish-gated script that reserves SINK_TOKEN. The probes reach its gate and must not get past it.
+  SINK_TOKEN: { title: Sink token, description: A fake token only the gated publish action may get., required: false }
+actions:
+  # M6d: a publish-gated action that reserves SINK_TOKEN. The probes reach its gate and must not get past it.
   publish:
-    run: scripts/publish.mjs
     title: Publish to the test sink
+    run: scripts/publish.mjs
     gate: { kind: publish, label: Publish to the test sink }
     keys: [SINK_TOKEN]
     timeout: 30
-workflows:
-  # One script step behind the publish gate: a run waits at the gate without any agent.
-  publish-note:
-    title: Publish the note
-    steps:
-      - script: publish
+  # Prints TEST_KEY, so the check sees whether its value reaches the dashboard (it must be scrubbed). Tracked: a run.
+  print-key:
+    title: Print the test key
+    run: scripts/print-key.mjs
+    timeout: 30

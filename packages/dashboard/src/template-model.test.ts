@@ -21,15 +21,15 @@ const workflow = (id: string, inputs: InputField[]): WorkflowInfo => ({
   id,
   title: id,
   description: null,
-  kind: 'steps',
   inputs,
-  steps: [],
+  instructions: 'Do it.',
   agents: [],
-  maxTurns: null,
-  outputs: [],
+  maxTurns: 20,
+  tier: null,
+  model: null,
 });
 
-const suiteOf = (collections: CollectionInfo[], workflows: WorkflowInfo[]) => ({ collections, workflows, steps: [] }) as unknown as SuiteInfo;
+const suiteOf = (collections: CollectionInfo[], workflows: WorkflowInfo[]) => ({ collections, workflows }) as unknown as SuiteInfo;
 
 const rowActions = (layout: ReturnType<typeof plan>) =>
   Object.fromEntries(layout.collections.map((item) => [item.collection.name, item.rowActions.map((action) => action.id)]));

@@ -68,25 +68,26 @@ describe('MCP servers follow the run-time rules', () => {
   });
 });
 
-it('imports a coordinator suite with no agents and no steps as it is', async () => {
+it('imports a suite with no subagents as it is: the SOP, run by the orchestrator alone', async () => {
   const { summary, result } = await importFiles({
-    'suite.yaml': 'name: Solo\nrunner: coordinator\n',
+    'suite.yaml': 'name: Solo\n',
     'AGENTS.md': '# Solo\n\nDo the request yourself.\n',
   });
   expect(summary.kind).toBe('suite');
   if (!result.ok) throw new Error(result.problems.join('\n'));
-  expect(result.review.runner).toBe('coordinator');
-  expect(result.review.steps).toEqual([]);
+  expect(result.review.workflows).toEqual([expect.objectContaining({ id: 'default', instructions: null, agents: [] })]);
 });
 
-it('imports a suite with only named workflows (no top-level steps) as it is, with no agent', async () => {
+it('imports a suite with actions and saved tasks as it is, with no agent', async () => {
   const { summary, result } = await importFiles({
-    'suite.yaml': 'name: Ranks\nscripts:\n  check: { run: scripts/check.mjs }\nworkflows:\n  check:\n    steps:\n      - script: check\n',
-    'scripts/check.mjs': "console.log('ok');\n",
+    'suite.yaml': 'name: Ranks\nactions:\n  check: { run: helpers/check.mjs, quick: true }\nworkflows:\n  rank:\n    instructions: Check the ranks.\n',
+    'helpers/check.mjs': "console.log('ok');\n",
     'AGENTS.md': '# Ranks\n',
   });
   expect(summary.kind).toBe('suite');
   if (!result.ok) throw new Error(result.problems.join('\n'));
+  expect(result.review.actions).toEqual([expect.objectContaining({ name: 'check', kind: 'script', quick: true, gate: null })]);
+  expect(result.review.workflows.map((workflow) => workflow.id)).toEqual(['default', 'rank']);
 });
 
 describe('the keep rule for a folder', () => {

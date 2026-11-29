@@ -140,7 +140,7 @@ function suiteChat(
   dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
   const folder = join(dataDir, 'sample');
   cpSync(SAMPLE, folder, { recursive: true });
-  const suite = { id: 'pipe0001', name: 'Sample', folder, settings: { mode: 'acceptEdits', runner: 'steps', alwaysAsk: true, agentId: null } };
+  const suite = { id: 'pipe0001', name: 'Sample', folder, settings: { mode: 'acceptEdits', autoApprove: false, agentId: null } };
   const agent = fakeAdapter((text) => during(text, folder, (name) => fake.tool(name)));
   const fake = fakeContext(dataDir, agent.adapter, { 'suites.get': () => suite, 'suites.list': () => [], ...answers });
   const service = createChatService(fake.context);
@@ -230,7 +230,7 @@ describe('chat service', () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
     const folder = join(dataDir, 'sample');
     mkdirSync(folder);
-    const suite = { id: 'pipe0001', name: 'Sample', folder, settings: { mode: 'acceptEdits', runner: 'steps', alwaysAsk: true, agentId: null } };
+    const suite = { id: 'pipe0001', name: 'Sample', folder, settings: { mode: 'acceptEdits', autoApprove: false, agentId: null } };
     const agent = fakeAdapter();
     const fake = fakeContext(dataDir, agent.adapter, { 'suites.get': () => suite, 'suites.list': () => [] });
     const service = createChatService(fake.context);
@@ -309,9 +309,9 @@ describe('chat service', () => {
     await service.closeAll();
   });
 
-  it('leaves approval to the user: always ask changes on a confirm card, and skipApproval only on their own words', async () => {
+  it('leaves approval to the user: auto-approve changes on a confirm card, and skipApproval only on their own words', async () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
-    const suite = { id: 'pipe0001', name: 'SEO', folder: dataDir, settings: { mode: 'manual', runner: 'steps', alwaysAsk: true, agentId: null } };
+    const suite = { id: 'pipe0001', name: 'SEO', folder: dataDir, settings: { mode: 'manual', autoApprove: false, agentId: null } };
     const agent = fakeAdapter();
     const usedBy = [{ suiteId: 'pipe0001', name: 'SEO', keyNames: ['PUBLISH_TOKEN'] }];
     const fake = fakeContext(dataDir, agent.adapter, { 'suites.get': () => suite, 'keys.list': () => [{ name: 'MY_TOKEN', label: null, updatedAt: 1, usedBy }] });
@@ -320,8 +320,8 @@ describe('chat service', () => {
     await fake.idle();
     const signal = new AbortController().signal;
 
-    expect(await fake.tool('suites_update').run({ suiteId: 'pipe0001', alwaysAsk: false }, signal)).toBe(CONFIRM_REPLY);
-    expect(fake.items().filter((item) => item.type === 'confirm').at(-1)).toMatchObject({ title: 'Change the settings of "SEO"', detail: 'Always ask: on → off' });
+    expect(await fake.tool('suites_update').run({ suiteId: 'pipe0001', autoApprove: true }, signal)).toBe(CONFIRM_REPLY);
+    expect(fake.items().filter((item) => item.type === 'confirm').at(-1)).toMatchObject({ title: 'Change the settings of "SEO"', detail: 'Approve all future runs: off → on' });
     expect(fake.calls.some((call) => call.method === 'suites.update')).toBe(false);
     // A dashboard can't change it at all.
     expect(Object.hasOwn(dashboardSdk, 'suites.update')).toBe(false);
@@ -342,7 +342,7 @@ describe('chat service', () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
     const folder = join(dataDir, 'seo');
     mkdirSync(folder);
-    const suite = { id: 'pipe0001', name: 'SEO', folder, settings: { mode: 'manual', runner: 'steps', alwaysAsk: true, agentId: null } };
+    const suite = { id: 'pipe0001', name: 'SEO', folder, settings: { mode: 'manual', autoApprove: false, agentId: null } };
     const run = { id: 'run00001', number: 3, requests: [{ type: 'permission', requestId: 'r1', title: 'Run publish.mjs', detail: 'node scripts/publish.mjs' }] };
     const agent = fakeAdapter();
     const fake = fakeContext(dataDir, agent.adapter, {
@@ -456,7 +456,7 @@ describe('chat, M6: schedules, rules, outcomes and reviewed edits', () => {
 
   it('asks on a card before turning on a proposal (or switching it on), removing a schedule, or keeping a review', async () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
-    const suite = { id: 'pipe0001', name: 'SEO', folder: dataDir, settings: { mode: 'manual', runner: 'steps', alwaysAsk: true, agentId: null }, workflows: [{ id: 'check-rankings', title: 'Check rankings' }] };
+    const suite = { id: 'pipe0001', name: 'SEO', folder: dataDir, settings: { mode: 'manual', autoApprove: false, agentId: null }, workflows: [{ id: 'check-rankings', title: 'Check rankings' }] };
     const fake = fakeContext(dataDir, fakeAdapter().adapter, {
       'suites.get': () => suite,
       'schedules.list': () => [proposal, mine],
@@ -489,15 +489,15 @@ describe('chat, M6: schedules, rules, outcomes and reviewed edits', () => {
 
   it('shows a review card for a chat edit and for a chat change job, instead of applying them', async () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
-    const review = { id: 'rev00001', suiteId: 'pipe0001', source: 'edit', summary: 'Turned off ideas in default', files: [{ path: 'suite.yaml', change: 'modified' }], at: 1, state: 'pending', changeId: null, safety: [] };
+    const review = { id: 'rev00001', suiteId: 'pipe0001', source: 'edit', summary: 'Removed the ideas agent', files: [{ path: 'suite.yaml', change: 'modified' }], at: 1, state: 'pending', changeId: null, safety: [] };
     const job = { id: 'job00001', suiteId: 'pipe0001', kind: 'dashboard', status: 'done', request: 'Add a views page', progress: [], reviewId: null };
     const fake = fakeContext(dataDir, fakeAdapter().adapter, { 'suites.edit': () => ({ status: 'review', review }), 'dashboards.change': () => job });
     const service = createChatService(fake.context);
-    await service['chat.send']({ chatId: 'app', text: 'Turn off the ideas step, and add a views page' });
+    await service['chat.send']({ chatId: 'app', text: 'Remove the ideas agent, and add a views page' });
     await fake.idle();
     const reviews = () => fake.items().filter((item) => item.type === 'review');
 
-    const edited = await fake.tool('suites_edit').run({ suiteId: 'pipe0001', ops: [{ op: 'step.toggle', workflow: 'default', index: 0, enabled: false }] }, signal);
+    const edited = await fake.tool('suites_edit').run({ suiteId: 'pipe0001', ops: [{ op: 'agent.remove', name: 'ideas' }] }, signal);
     expect(edited).toMatchObject({ status: 'review', review: { id: 'rev00001' }, message: REVIEW_REPLY });
     expect(fake.calls.find((call) => call.method === 'suites.edit')?.origin).toEqual({ by: 'chat' });
     // In the app chat too, the card names the review's suite.

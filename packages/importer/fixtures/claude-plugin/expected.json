@@ -58,7 +58,6 @@
       "inferred": {
         "order": ["drafter", "checker"],
         "inputs": [{ "id": "version", "from": "commands/changelog.md argument-hint [version]" }],
-        "paidActions": [],
         "notes": ["${user_config.style} in commands/changelog.md becomes the setup value 'style'."]
       },
       "runTime": null

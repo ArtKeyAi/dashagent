@@ -59,8 +59,7 @@
         "draft": {
           "name": "Newsletter",
           "description": "A weekly newsletter about indoor plants.",
-          "runner": "steps",
-          "rules": "# Newsletter\n\nA weekly newsletter about indoor plants, written in two steps. Steps run from the suite folder.\n",
+          "rules": "# Newsletter\n\nA weekly newsletter about indoor plants: the gather subagent writes out/stories.md, then the draft subagent writes the issue. Agents run from the suite folder.\n",
           "agents": [
             { "name": "gather", "description": "Finds this week's plant news.", "instructions": "Follow prompts/01-gather.md." },
             {
@@ -69,7 +68,6 @@
               "instructions": "Follow prompts/02-draft.md. Draw the chart with skills/chart-maker/SKILL.md. Run node helpers/draft-check.mjs with the issue's full path from the suite folder."
             }
           ],
-          "steps": [{ "agent": "gather", "outputs": ["out/stories.md"] }, { "agent": "draft" }],
           "keys": [{ "name": "NOTES_LOGIN", "title": "Notes login", "required": false, "description": "The draft check reads it by a name it builds at run time." }],
           "requirements": {
             "tools": ["node"],

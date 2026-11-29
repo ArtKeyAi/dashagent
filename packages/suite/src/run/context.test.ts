@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadSuite } from '../load';
 import { contextSections, fenceFor, planContext, readPromptContext, type ContextEntry, type PromptContext } from './context';
-import { coordinatorPrompt, stepPrompt, subagentPrompt, taskPrompt } from './prompt';
+import { orchestratorPrompt, subagentPrompt, taskPrompt } from './prompt';
 
 const examples = join(import.meta.dirname, '..', '..', 'examples');
 const temps: string[] = [];
@@ -123,10 +123,8 @@ describe('context in the prompts', () => {
     expect(context.suite?.items.map((item) => item.path)).toEqual(['.dashagent/context/files/brief.md']);
     expect(Object.keys(context.steps).sort()).toEqual(['draft', 'ideas']);
 
-    const promptFor = (name: string) => {
-      const step = suite.steps.find((item) => item.agent === name)!;
-      return stepPrompt({ suite, runner: 'steps', step, agent: suite.agents.find((agent) => agent.name === name)!, position: null, inputs: {}, fields: [], earlier: [], context });
-    };
+    const promptFor = (name: string) =>
+      subagentPrompt({ suite, agent: suite.agents.find((agent) => agent.name === name)!, inputs: {}, fields: [], thread: [], message: 'Go.', context });
     const ideas = promptFor('ideas');
     expect(ideas).toContain('IDEAS-ONLY note.');
     expect(ideas).not.toContain('DRAFT-ONLY');
@@ -140,7 +138,7 @@ describe('context in the prompts', () => {
     expect(draft).not.toContain('IDEAS-ONLY');
 
     const others = [
-      coordinatorPrompt({ suite, inputs: {}, fields: [], done: [], context }),
+      orchestratorPrompt({ suite, title: 'T', instruction: 'P', agents: [], inputs: {}, fields: [], turns: { used: 0, limit: 20 }, context }),
       taskPrompt({ suite, task: { title: 'T', prompt: 'P' }, context }),
     ];
     for (const prompt of others) {

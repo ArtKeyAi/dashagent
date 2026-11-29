@@ -10,7 +10,10 @@ import { fakeAgent, model, twoAgents, type FakeAgent, type FakeTurn } from '../r
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
 
-/** M6b: smart model choosing in runs, through the service with fake agents. */
+/**
+ * M6b: smart model choosing in runs, through the service with fake agents. M6d: each subagent's turn routes on its own
+ * (the run's steps are its subagents' turns), under an orchestrator that messages them in order.
+ */
 
 const noKeys: Keychain = { get: async () => null, set: async () => {}, delete: async () => {} };
 const SCHEDULE: CallOrigin = { by: 'schedule', scheduleId: 'sched001' };
@@ -24,13 +27,17 @@ afterEach(() => {
   rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-const STEPS = ['  - agent: ui-builder', '    outputs: [out/ui.md]', '  - agent: writer', '    outputs: [out/post.md]', '  - agent: tagger', '    outputs: [out/tags.md]'];
+const AGENTS = ['ui-builder', 'writer', 'tagger'];
 
-/** Three steps with three kinds of work: UI code, writing, and tagging (extraction), none with a tier (unless `steps` says). */
-function suiteFolder(steps = STEPS): string {
+/**
+ * A workflow over three subagents with three kinds of work: UI code, writing, and tagging (extraction), none with a tier
+ * (unless `more`, extra suite.yaml lines, says).
+ */
+function suiteFolder(agents = AGENTS, more: string[] = []): string {
   const folder = join(base, 'source');
   const files: Record<string, string> = {
-    'suite.yaml': ['name: Routed suite', 'description: Three kinds of work.', 'steps:', ...steps, ''].join('\n'),
+    'suite.yaml': ['name: Routed suite', 'description: Three kinds of work.', 'workflows:', '  make:', '    instructions: Build, write and tag.', `    agents: [${agents.join(', ')}]`, ...more, ''].join('\n'),
+    'AGENTS.md': '# Routed suite\n',
     'agents/ui-builder.md': '---\nname: ui-builder\ndescription: Builds the dashboard components.\n---\nBuild it.\n',
     'agents/writer.md': '---\nname: writer\ndescription: Drafts a short post.\n---\nWrite it.\n',
     'agents/tagger.md': '---\nname: tagger\ndescription: Tags each page with its topic.\n---\nTag them.\n',
@@ -71,16 +78,18 @@ function open(agents: FakeAgent[]) {
     }
     throw new Error(`Run ${runId} never got there.`);
   }
-  async function add(steps?: string[]): Promise<SuiteDetail> {
+  async function add(agents?: string[], more?: string[]): Promise<SuiteDetail> {
     await call('agents.list', {});
-    const suite = await call<SuiteDetail>('suites.add', { path: suiteFolder(steps) });
-    await call('suites.update', { suiteId: suite.id, alwaysAsk: false });
-    return suite;
+    return call<SuiteDetail>('suites.add', { path: suiteFolder(agents, more) });
   }
-  return { service, call, until, add, events };
+  /** Runs the workflow `make`. */
+  const start = (suite: SuiteDetail, origin?: CallOrigin) => call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {}, workflow: 'make' }, origin);
+  return { service, call, until, add, start, events };
 }
 
 const routeOf = (run: RunInfo) => Object.fromEntries(run.steps.map((step) => [step.id, step.route]));
+/** The subagents' turns the fakes saw (not the orchestrator's own). */
+const turnsOf = (seen: FakeTurn[]) => seen.filter((turn) => turn.stepId !== 'orchestrator');
 /** Where it ran and why that agent (the reason's first part; the kind of work's why follows a ";"). */
 const where = (route: RouteInfo | null | undefined) => route && { agentId: route.agentId, model: route.model, reason: route.reason.split('; ')[0] };
 const weekly = (usedPercent: number, resetsAt = Date.now() + 48 * HOUR) => ({
@@ -89,13 +98,13 @@ const weekly = (usedPercent: number, resetsAt = Date.now() + 48 * HOUR) => ({
 });
 
 describe('routing in runs (M6b)', () => {
-  it('runs a code, a writing and an extraction step on three different models, each with its reason, as previewed', async () => {
+  it('runs a code, a writing and an extraction subagent on three different models, each with its reason, as previewed', async () => {
     const seen: FakeTurn[] = [];
     const { claude, codex } = twoAgents(seen);
-    const { service, call, until, add } = open([claude, codex]);
+    const { service, call, until, add, start } = open([claude, codex]);
     const suite = await add();
-    const preview = await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'default' });
-    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
+    const preview = await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'make' });
+    const started = await start(suite);
     const done = await until(started.id, (run) => run.status === 'completed');
 
     expect(routeOf(done)).toEqual({
@@ -103,63 +112,51 @@ describe('routing in runs (M6b)', () => {
       writer: { agentId: 'claude', model: 'opus', modelLabel: 'OPUS', role: 'writing', reason: 'your default agent; writing, from its name "writer"', movedFrom: null, pinned: false },
       tagger: { agentId: 'claude', model: 'haiku', modelLabel: 'HAIKU', role: 'extraction', reason: 'your default agent; extraction, from its name "tagger"', movedFrom: null, pinned: false },
     });
-    expect(seen.map(({ stepId, model: used }) => `${stepId}:${used}`)).toEqual(['ui-builder:sonnet', 'writer:opus', 'tagger:haiku']);
+    expect(turnsOf(seen).map(({ stepId, model: used }) => `${stepId}:${used}`)).toEqual(['ui-builder:sonnet', 'writer:opus', 'tagger:haiku']);
     expect(preview.map((item) => item.route)).toEqual(done.steps.map((step) => step.route));
-    // The editor shows each step's role.
-    const detail = await call<SuiteDetail>('suites.get', { suiteId: suite.id });
-    expect(detail.workflows?.[0]?.steps.map((step) => step.role)).toEqual(['code', 'writing', 'extraction']);
     await service.closeAll();
   }, 60_000);
 
-  it('runs a setup step (a folder, request.json, a row) on the quick model, and says why', async () => {
+  it('runs a setup subagent (a folder, request.json, a row) on the quick model, and says why', async () => {
     const seen: FakeTurn[] = [];
     const { claude, codex } = twoAgents(seen);
-    const { service, call, until, add } = open([claude, codex]);
-    const suite = await add(['  - agent: setup', ...STEPS.slice(2, 4)]);
-    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
+    const { service, until, add, start } = open([claude, codex]);
+    const suite = await add(['setup', 'writer']);
+    const started = await start(suite);
     const done = await until(started.id, (run) => run.status === 'completed');
     expect(routeOf(done)['setup']).toMatchObject({ model: 'haiku', role: 'extraction', reason: 'your default agent; setup and bookkeeping, from its name "setup"' });
     expect(routeOf(done)['writer']).toMatchObject({ model: 'opus', role: 'writing' });
     await service.closeAll();
   }, 60_000);
 
-  it("reads a step's own role, tier and model hint", async () => {
+  it("reads a subagent's role, tier and model hint from its policy", async () => {
     const { claude, codex } = twoAgents([]);
     const { service, call, add } = open([claude, codex]);
-    const steps = [...STEPS.slice(0, 4), '  - agent: writer', '    id: short-post', '    model: haiku', '  - agent: tagger', '    role: summary', '    tier: standard'];
-    const suite = await add(steps);
-    const detail = await call<SuiteDetail>('suites.get', { suiteId: suite.id });
-    expect(detail.workflows?.[0]?.steps.map((step) => [step.id, step.role, step.model ?? null])).toEqual([
-      ['ui-builder', 'code', null],
-      ['writer', 'writing', null],
-      ['short-post', 'writing', 'haiku'],
-      ['tagger', 'summary', null],
-    ]);
-    const preview = await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'default' });
+    const suite = await add(AGENTS, ['agents:', '  writer: { model: haiku }', '  tagger: { role: summary, tier: standard }']);
+    const preview = await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'make' });
     // The hint is used when the agent offers it; a summary aims at the fastest model, but `tier: standard` is its floor.
-    expect(preview.map((item) => [item.route?.model, item.route?.role])).toEqual([
-      ['sonnet', 'code'],
-      ['opus', 'writing'],
-      ['haiku', 'writing'],
-      ['sonnet', 'summary'],
+    expect(preview.map((item) => [item.target, item.route?.model, item.route?.role])).toEqual([
+      [{ kind: 'agent', agent: 'ui-builder' }, 'sonnet', 'code'],
+      [{ kind: 'agent', agent: 'writer' }, 'haiku', 'writing'],
+      [{ kind: 'agent', agent: 'tagger' }, 'sonnet', 'summary'],
     ]);
     await service.closeAll();
   }, 60_000);
 
-  it('lets a step pick win over the suite, the suite over the global one, and runs what the preview shows', async () => {
+  it("lets a subagent's pick win over the suite, the suite over the global one, and runs what the preview shows", async () => {
     const seen: FakeTurn[] = [];
     const { claude, codex } = twoAgents(seen);
-    const { service, call, until, add } = open([claude, codex]);
+    const { service, call, until, add, start } = open([claude, codex]);
     const suite = await add();
     await call('models.set', { role: 'writing', pick: { agentId: 'codex', model: 'gpt-mid' } });
     await call('models.set', { role: 'code', pick: { agentId: 'claude', model: 'opus' } });
     await call('suites.update', { suiteId: suite.id, models: { code: { agentId: 'codex', model: 'gpt-small' }, all: { agentId: 'claude', model: 'haiku' } } });
     const preview = await call<ModelPreviewItem[]>('suites.setModelPin', {
       suiteId: suite.id,
-      target: { kind: 'step', workflow: 'default', step: 'tagger' },
+      target: { kind: 'agent', agent: 'tagger' },
       pick: { agentId: 'codex', model: 'gpt-big' },
     });
-    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
+    const started = await start(suite);
     const done = await until(started.id, (run) => run.status === 'completed');
 
     expect(Object.values(routeOf(done)).map(where)).toEqual([
@@ -169,22 +166,23 @@ describe('routing in runs (M6b)', () => {
       { agentId: 'codex', model: 'gpt-big', reason: 'your pick for this step' },
     ]);
     expect(done.steps.every((step) => step.route?.pinned)).toBe(true);
-    expect(preview.filter((item) => item.target.kind === 'step').map((item) => where(item.route))).toEqual(Object.values(routeOf(done)).map(where));
-    expect(preview.find((item) => item.target.kind === 'step' && item.target.step === 'tagger')?.pick).toEqual({ agentId: 'codex', model: 'gpt-big' });
+    // Without a workflow named, the preview lists every subagent (the editor's picker), the workflow's three among them.
+    expect(AGENTS.map((agent) => where(preview.find((item) => item.target.agent === agent)?.route))).toEqual(Object.values(routeOf(done)).map(where));
+    expect(preview.find((item) => item.target.agent === 'tagger')?.pick).toEqual({ agentId: 'codex', model: 'gpt-big' });
 
     // Without the suite's picks, the global one covers writing.
     await call('suites.update', { suiteId: suite.id, models: {} });
-    const writer = (await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'default' }))[1];
+    const writer = (await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'make' }))[1];
     expect(where(writer?.route)).toEqual({ agentId: 'codex', model: 'gpt-mid', reason: 'your pick for writing' });
     await service.closeAll();
   }, 60_000);
 
-  it('shows the 80% suggestion once per window, quiet after Not now, and a Move sends movable steps of a scheduled run while a pinned step stays', async () => {
+  it('shows the 80% suggestion once per window, quiet after Not now, and a Move sends movable work of a scheduled run while a pinned subagent stays', async () => {
     const seen: FakeTurn[] = [];
     const { claude, codex } = twoAgents(seen);
     const resetsAt = Date.now() + 48 * HOUR;
     claude.usage = weekly(85, resetsAt);
-    const { service, call, until, add, events } = open([claude, codex]);
+    const { service, call, until, add, start, events } = open([claude, codex]);
     const suite = await add();
 
     const nudges = (await call<ModelsState>('models.get', {})).nudges;
@@ -210,7 +208,7 @@ describe('routing in runs (M6b)', () => {
     expect(moved.moves).toEqual([expect.objectContaining({ from: 'claude', to: 'codex', until: next })]);
     expect(moved.nudges).toEqual([]);
     await call('suites.setModelPin', { suiteId: suite.id, target: { kind: 'agent', agent: 'tagger' }, pick: { agentId: 'claude', model: 'haiku' } });
-    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} }, SCHEDULE);
+    const started = await start(suite, SCHEDULE);
     const done = await until(started.id, (run) => run.status === 'completed');
     expect(Object.values(routeOf(done)).map(where)).toEqual([
       { agentId: 'codex', model: 'gpt-mid', reason: 'moved from Claude Code (weekly 81%)' },
@@ -226,7 +224,7 @@ describe('routing in runs (M6b)', () => {
     await service.closeAll();
   }, 60_000);
 
-  it('falls movable work back at 100% (an injected test reading) and holds a scheduled run at a step pinned to the used-up agent', async () => {
+  it('falls movable work back at 100% (an injected test reading) and holds a scheduled run at a subagent pinned to the used-up agent', async () => {
     const seen: FakeTurn[] = [];
     const { claude, codex } = twoAgents(seen);
     const resetsAt = Date.now() + 5 * HOUR;
@@ -234,24 +232,24 @@ describe('routing in runs (M6b)', () => {
     process.env['DASHAGENT_TEST_INSTANCE'] = '1';
     process.env['DASHAGENT_TEST_USAGE'] = JSON.stringify({ claude: weekly(100, resetsAt).windows });
     try {
-      const { service, call, until, add } = open([claude, codex]);
+      const { service, call, until, add, start } = open([claude, codex]);
       const suite = await add();
       const state = await call<ModelsState>('models.get', {});
       expect(state.limited).toEqual([{ agentId: 'claude', until: resetsAt, reason: "Claude Code's weekly window is used up" }]);
       expect(state.nudges).toEqual([]);
 
-      await call('suites.setModelPin', { suiteId: suite.id, target: { kind: 'step', workflow: 'default', step: 'tagger' }, pick: { agentId: 'claude', model: 'haiku' } });
-      const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} }, SCHEDULE);
+      await call('suites.setModelPin', { suiteId: suite.id, target: { kind: 'agent', agent: 'tagger' }, pick: { agentId: 'claude', model: 'haiku' } });
+      const started = await start(suite, SCHEDULE);
       const held = await until(started.id, (run) => !!run.held);
       expect(held.status).toBe('running');
       expect(held.held).toMatchObject({ agentId: 'claude', until: resetsAt, reason: "Claude Code's weekly limit is used up." });
+      // The held subagent's turn never started: the run's steps are the turns that did.
       expect(held.steps.map((step) => [step.id, step.status, step.route?.agentId ?? null])).toEqual([
         ['ui-builder', 'done', 'codex'],
         ['writer', 'done', 'codex'],
-        ['tagger', 'pending', null],
       ]);
       expect(where(held.steps[0]?.route)?.reason).toBe('moved from Claude Code (its weekly window is used up)');
-      expect(seen.map((turn) => turn.agentId)).toEqual(['codex', 'codex']);
+      expect(seen.map((turn) => turn.agentId)).toEqual(['codex', 'codex', 'codex']);
       await service.closeAll();
     } finally {
       for (const [key, value] of [['DASHAGENT_TEST_INSTANCE', saved.instance], ['DASHAGENT_TEST_USAGE', saved.usage]] as const) {
@@ -261,36 +259,36 @@ describe('routing in runs (M6b)', () => {
     }
   }, 60_000);
 
-  it('continues a scheduled run held at a step on another agent than its first, once that agent resets', async () => {
+  it('continues a scheduled run held at a subagent on another agent than its first, once that agent resets', async () => {
     const seen: FakeTurn[] = [];
     const { claude, codex } = twoAgents(seen);
     const resetsAt = Date.now() + 8_000;
     claude.usage = weekly(100, resetsAt);
-    const { service, call, until, add } = open([claude, codex]);
+    const { service, call, until, add, start } = open([claude, codex]);
     const suite = await add();
-    await call('suites.setModelPin', { suiteId: suite.id, target: { kind: 'step', workflow: 'default', step: 'tagger' }, pick: { agentId: 'claude', model: 'haiku' } });
-    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} }, SCHEDULE);
+    await call('suites.setModelPin', { suiteId: suite.id, target: { kind: 'agent', agent: 'tagger' }, pick: { agentId: 'claude', model: 'haiku' } });
+    const started = await start(suite, SCHEDULE);
     const held = await until(started.id, (run) => !!run.held);
     expect(held).toMatchObject({ agentId: 'codex', status: 'running', held: { agentId: 'claude', until: resetsAt } });
 
-    // The scheduler continues it at the reset: the pinned step runs on Claude Code, where it was held.
+    // The scheduler continues it at the reset: the orchestrator picks up where it was, and the pinned subagent runs on Claude Code.
     const done = await until(started.id, (run) => run.status === 'completed', 1_000);
     expect(Date.now()).toBeGreaterThanOrEqual(resetsAt);
     expect(done.held).toBeNull();
-    expect(seen.map(({ agentId, stepId }) => `${stepId}:${agentId}`)).toEqual(['ui-builder:codex', 'writer:codex', 'tagger:claude']);
+    expect(turnsOf(seen).map(({ agentId, stepId }) => `${stepId}:${agentId}`)).toEqual(['ui-builder:codex', 'writer:codex', 'tagger:claude']);
     await service.closeAll();
   }, 60_000);
 
-  it('marks an agent limited when a step fails on its usage limit, and runs that step once more on the fallback', async () => {
+  it("marks an agent limited when a subagent's turn fails on its usage limit, and runs that turn once more on the fallback", async () => {
     const seen: FakeTurn[] = [];
     const { claude, codex } = twoAgents(seen);
     claude.limitOn = new Set(['writer']);
-    const { service, call, until, add } = open([claude, codex]);
+    const { service, call, until, add, start } = open([claude, codex]);
     const suite = await add();
-    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
+    const started = await start(suite);
     const done = await until(started.id, (run) => run.status === 'completed');
 
-    expect(seen.map(({ agentId, stepId }) => `${stepId}:${agentId}`)).toEqual(['ui-builder:claude', 'writer:claude', 'writer:codex', 'tagger:codex']);
+    expect(turnsOf(seen).map(({ agentId, stepId }) => `${stepId}:${agentId}`)).toEqual(['ui-builder:claude', 'writer:claude', 'writer:codex', 'tagger:codex']);
     expect(Object.values(routeOf(done)).map(where)).toEqual([
       { agentId: 'claude', model: 'sonnet', reason: 'your default agent' },
       { agentId: 'codex', model: 'gpt-big', reason: 'moved from Claude Code (it hit its usage limit)' },
@@ -312,7 +310,7 @@ describe('routing in runs (M6b)', () => {
     };
     const { service, call, add } = open([claude, paid]);
     const suite = await add();
-    const agentsOf = async () => (await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'default' })).map((item) => item.route?.agentId);
+    const agentsOf = async () => (await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'make' })).map((item) => item.route?.agentId);
 
     // Off: work stays on the used-up agent (a run you start fails there; a scheduled one waits) rather than spend.
     expect(await agentsOf()).toEqual(['claude', 'claude', 'claude']);

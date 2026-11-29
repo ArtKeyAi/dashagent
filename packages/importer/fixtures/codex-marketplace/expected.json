@@ -45,7 +45,6 @@
       "dropped": [],
       "inferred": {
         "inputs": [{ "id": "diff", "from": "skill text: 'the diff you are given'" }],
-        "paidActions": [],
         "notes": ["Codex itself would send ${REVIEWS_API_KEY} literally (portable mcp.json expands only ${PLUGIN_ROOT} and ${PLUGIN_DATA}); for us it is a key reference."]
       },
       "runTime": null

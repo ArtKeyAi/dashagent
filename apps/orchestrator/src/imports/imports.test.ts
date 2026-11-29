@@ -635,13 +635,13 @@ describe('import gaps', () => {
     const update = await settled((await call<ImportInfo>('imports.update', { suiteId: suite.id })).id);
     expect(update.error).toBeNull();
     expect(update.status).toBe('ready');
-    // The baseline is the suite folder's draft, and the agent is told to keep its ids.
+    // The baseline is the suite folder's draft, and the agent is told to keep its names.
     expect(script.prompts[0]).toContain('## Previous draft');
-    expect(update.review?.steps.map((step) => step.id)).toEqual(suite.steps.map((step) => step.id));
+    expect(update.review?.agents.map((agent) => agent.name)).toEqual(suite.agents.map((agent) => agent.name));
     expect(update.review?.notes.some((note) => note.includes('renamed or removed'))).toBe(false);
 
     const updated = await call<SuiteDetail>('imports.accept', { importId: update.id, mode: 'manual' });
-    expect(updated.steps.map((step) => step.id)).toEqual(suite.steps.map((step) => step.id));
+    expect(updated.agents.map((agent) => agent.name)).toEqual(suite.agents.map((agent) => agent.name));
     expect(readFileSync(agentFile, 'utf8')).toContain('Keep every issue under 600 words.');
     const record = openSuiteStore(join(base, 'data')).get(suite.id).source!;
     expect(record).toMatchObject({ importer: 2, outside: expect.arrayContaining([expect.objectContaining({ to: 'skills/chart-maker' })]) });

@@ -36,14 +36,19 @@ describe('scheduleTargetHash', () => {
     expect(await hash()).toBe(before);
   });
 
-  it("changes when the workflow's agent, its steps or its inputs change", async () => {
+  it("changes when the workflow's agent, its instructions, an action's file or its inputs change", async () => {
     const before = await hash();
     edit('agents/outreach.md', (text) => `${text}\nPitch three sites, not one.\n`);
     const agentChanged = await hash();
     expect(agentChanged).not.toBe(before);
 
-    edit('suite.yaml', (text) => text.replace('      - agent: outreach\n', '      - agent: outreach\n        enabled: false\n'));
-    expect(await hash()).not.toBe(agentChanged);
+    edit('suite.yaml', (text) => text.replace('Have the outreach agent write a pitch for the page.', 'Have the outreach agent write a short pitch for the page.'));
+    const instructionsChanged = await hash();
+    expect(instructionsChanged).not.toBe(agentChanged);
+
+    // An agent may call any action, so a rewritten action file changes what the schedule runs.
+    edit('scripts/send.mjs', (text) => `${text}\n// changed\n`);
+    expect(await hash()).not.toBe(instructionsChanged);
 
     const loaded = await loadSuite(folder);
     if (!loaded.ok) throw new Error('load');

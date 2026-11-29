@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { copySource } from './copy';
 import { detectSource } from './detect';
-import { checkDraft, draftJsonSchema, type Draft } from './draft';
+import { checkDraft, draftJsonSchema, toManifest, type Draft } from './draft';
 import { readSource } from './read';
 import type { SourceSummary } from './summary';
 import { cleanTemps, FIXTURES, tempDir } from './test-helpers';
@@ -24,7 +24,6 @@ const base = (): Draft => ({
     { name: 'drafter', from: 'agents/drafter.md' },
     { name: 'publisher', instructions: 'Publish the changelog.' },
   ],
-  steps: [{ agent: 'drafter' }, { agent: 'publisher' }],
 });
 
 describe('checkDraft', () => {
@@ -36,19 +35,20 @@ describe('checkDraft', () => {
     expect(check.undeclared.domains).toEqual(['api.tracker.example.com']);
   });
 
-  it('gives a step that pays, publishes, sends or deletes a gate', () => {
-    const check = checkDraft({ ...base(), paidActions: [{ label: 'Post the changelog', kind: 'publish', step: 'publisher', cost: { amount: 0.1, currency: 'USD' } }] }, summary);
-    if (!check.ok) throw new Error(check.problems.join('\n'));
-    expect(check.draft.steps?.[1]?.gate).toEqual({ kind: 'publish', label: 'Post the changelog', cost: { amount: 0.1, currency: 'USD' } });
-    expect(check.warnings).toHaveLength(1);
-  });
-
-  it('leaves out an output whose path changes from run to run, and says so', () => {
-    const draft = { ...base(), steps: [{ agent: 'drafter', outputs: ['out/notes.md', 'issues/<date>/issue.md', 'posts/{slug}/post.md'] }, { agent: 'publisher' }] };
+  it("writes a v2 suite.yaml: a gated subagent's gate under agents:, MCP needs under mcp:, and no steps", () => {
+    const gate = { kind: 'publish' as const, label: 'Post the changelog', cost: { amount: 0.1, currency: 'USD' } };
+    const draft: Draft = {
+      ...base(),
+      agents: [base().agents[0]!, { name: 'publisher', instructions: 'Publish the changelog.', gate }],
+      requirements: { tools: ['node'], mcp: [{ name: 'tracker', why: 'Files issues.', tools: ['create_issue'] }] },
+    };
     const check = checkDraft(draft, summary);
     if (!check.ok) throw new Error(check.problems.join('\n'));
-    expect(check.draft.steps?.[0]?.outputs).toEqual(['out/notes.md']);
-    expect(check.warnings.join(' ')).toContain('issues/<date>/issue.md');
+    const manifest = toManifest(check.draft, summary);
+    expect(manifest.agents).toEqual({ publisher: { gate } });
+    expect(manifest.mcp).toEqual({ tracker: { why: 'Files issues.' } });
+    expect(manifest.requirements).toEqual({ tools: ['node'] });
+    expect(Object.keys(manifest)).not.toContain('steps');
   });
 
   it('keeps tools as program names, and turns an optional one into a note', () => {
@@ -64,21 +64,19 @@ describe('checkDraft', () => {
         name: 'Broken',
         agents: [
           { name: 'bad name!', instructions: 'x' },
-          { name: 'ghost', from: 'agents/ghost.md' },
+          { name: 'ghost', from: 'agents/ghost.md', gate: { kind: 'maybe' } },
           { name: 'both', from: 'agents/drafter.md', instructions: 'x' },
           { name: 'script', from: 'scripts/hello.mjs' },
           { name: 'Con', instructions: 'x' },
         ],
-        steps: [{ agent: 'missing' }, { agent: 'ghost', id: 'nul', gate: { kind: 'maybe' } }],
         setup: [{ id: 'style', type: 'choice' }, { id: '9lives', type: 'text' }],
         keys: [{ name: 'PATH' }],
-        paidActions: [{ label: 'Pay', kind: 'money', step: 'nowhere' }],
       },
       summary,
     );
     if (check.ok) throw new Error('expected problems');
     // The schema runs first: one wrong gate kind and the "from or instructions" rule stop it there.
-    expect(check.problems.join('\n')).toMatch(/steps\.1\.gate\.kind/);
+    expect(check.problems.join('\n')).toMatch(/agents\.1\.gate\.kind/);
     expect(check.problems.join('\n')).toMatch(/either "from"/);
 
     const second = checkDraft(
@@ -90,10 +88,8 @@ describe('checkDraft', () => {
           { name: 'script', from: 'scripts/hello.mjs' },
           { name: 'Con', instructions: 'x' },
         ],
-        steps: [{ agent: 'missing' }, { agent: 'ghost', id: 'nul' }],
         setup: [{ id: 'style', type: 'choice' }, { id: '9lives', type: 'text' }],
         keys: [{ name: 'PATH' }],
-        paidActions: [{ label: 'Pay', kind: 'money', step: 'nowhere' }],
       },
       summary,
     );
@@ -104,9 +100,6 @@ describe('checkDraft', () => {
       /agents\.1 \(ghost\): "from" names agents\/ghost\.md, which isn't in the source/,
       /agents\.2 \(script\): "from" must be a Markdown/,
       /agents\.3 \(Con\): Windows reserves/,
-      /steps\.0: there is no agent "missing"/,
-      /steps\.1: Windows reserves "nul"/,
-      /paidActions\.0: there is no step "nowhere"/,
       /setup\.style\.options: A choice needs its options/,
       /setup: .*9lives|setup\.9lives/,
       /keys\.PATH: The system uses this name/,

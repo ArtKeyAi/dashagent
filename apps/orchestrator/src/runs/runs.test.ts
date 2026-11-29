@@ -11,13 +11,11 @@ import { exec } from 'dugite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Keychain } from '../keychain';
 import { checkpointsGitDir, gitEnvironment } from '../suites/checkpoints';
-import { appWritesSince } from '../suites/edit/app-writes';
 import { saveSetup } from '../suites/setup';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
 
 const SAMPLE = fileURLToPath(new URL('../../../../packages/suite/examples/sample', import.meta.url));
-const SAMPLE_COORDINATOR = fileURLToPath(new URL('../../../../packages/suite/examples/sample-coordinator', import.meta.url));
 
 type Script = {
   prompts: string[];
@@ -28,7 +26,7 @@ type Script = {
   sessions?: Array<{ options: SessionOptions; text: string }>;
 };
 
-/** Calls the coordinator's bridge tools over MCP, as an agent would. */
+/** Calls the orchestrator's bridge tools over MCP, as an agent would. */
 async function bridgeClient(launch: McpLaunch) {
   if (launch.type !== 'http') throw new Error('Expected the http bridge.');
   const client = new Client({ name: 'fake-coordinator', version: '0' });
@@ -43,8 +41,9 @@ async function bridgeClient(launch: McpLaunch) {
 }
 
 /**
- * A scripted agent: it reads the step id from the prompt, writes the files the prompt asks for,
- * and ends with a RESULT line. A step named in `hang` waits until it's stopped.
+ * A scripted agent. As the orchestrator (with `coordinator` set) it calls the bridge tools; as a subagent (by its name)
+ * or a solo run (`task`) it writes the files its instructions name ("to `path`") and ends with a RESULT line. One named
+ * in `hang` waits until it's stopped.
  */
 function fakeAdapter(script: Script): AgentAdapter {
   return {
@@ -77,7 +76,7 @@ function fakeAdapter(script: Script): AgentAdapter {
           script.sessions?.push({ options, text });
           emit({ type: 'started', sessionId: null, model: options.model });
           const bridge = options.mcpServers?.[0];
-          if (bridge && script.coordinator) {
+          if (bridge && script.coordinator && text.includes('You are the orchestrator')) {
             const coordinator = script.coordinator;
             return (async () => {
               const client = await bridgeClient(bridge);
@@ -87,7 +86,7 @@ function fakeAdapter(script: Script): AgentAdapter {
               finish('completed');
             })();
           }
-          const stepId = /(?:step \d+ of \d+, |the step )"([^"]+)"/.exec(text)?.[1] ?? '?';
+          const stepId = /You are the subagent "([^"]+)"/.exec(text)?.[1] ?? (text.includes('You are doing a one-off task') ? 'task' : '?');
           script.prompts.push(stepId);
           return new Promise<void>((resolve) => {
             endTurn = resolve;
@@ -98,7 +97,9 @@ function fakeAdapter(script: Script): AgentAdapter {
                 emit({ type: 'permission', requestId: 'r1', toolName: 'Write', kind: 'edit', title: 'Write the ideas', detail: null, paths: [] });
                 if ((await reply).type !== 'permission') return;
               }
-              const files = /Write these files: (.+)\.\n/.exec(text)?.[1]?.split(', ') ?? [];
+              // A subagent's own instructions; a solo run's are the suite's SOP.
+              const instructions = /## Your instructions\n\n([\s\S]*?)(?:\n## |$)/.exec(text)?.[1] ?? (stepId === 'task' ? (/## Suite rules\n\n([\s\S]*?)(?:\n## |$)/.exec(text)?.[1] ?? '') : '');
+              const files = [...instructions.matchAll(/\bto `([^`]+)`/g)].map((match) => match[1]!);
               for (const file of files) {
                 mkdirSync(dirname(join(options.cwd, file)), { recursive: true });
                 writeFileSync(join(options.cwd, file), `${stepId}\n`);
@@ -177,116 +178,111 @@ function hashes(dir: string, root = dir, into: Record<string, string> = {}): Rec
   return into;
 }
 
-describe('runs, steps mode', () => {
-  it('waits at the gate across a restart, finishes after approval, lists outputs, and undoes', async () => {
-    const script = { prompts: [] as string[], hang: new Set<string>() };
-    const first = open(script);
-    const suite = await first.call<SuiteDetail>('suites.add', { path: SAMPLE });
-    expect(existsSync(join(suite.folder, '.git'))).toBe(false);
-    const before = hashes(suite.folder);
+/** A suite folder from files, under the test's base folder. */
+function source(files: Record<string, string>): string {
+  const dir = join(base, 'source');
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  return dir;
+}
 
-    const started = await first.call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { topic: 'Tea' } });
-    const waiting = await first.until(started.id, (run) => run.status === 'waiting');
-    expect(waiting.steps.map((step) => step.status)).toEqual(['done', 'done', 'waiting']);
-    expect(script.prompts).toEqual(['ideas', 'draft']);
-    await first.service.closeAll();
+/** A suite with no subagents: the orchestrator runs its SOP alone (M6d). */
+const SOLO = { 'suite.yaml': 'name: Solo\ninputs: { topic: { type: text, title: Topic } }\n', 'AGENTS.md': '# Solo\n\nWrite a short note about the topic to `notes/solo.md`.\n' };
 
-    // A restart: a fresh service on the same data folder.
-    const second = open(script);
-    await second.call('agents.list', {}); // the app scans its agents at startup
-    const reopened = await second.call<RunInfo>('runs.get', { runId: started.id });
-    expect(reopened.status).toBe('waiting');
-    expect(reopened.gates[0]).toMatchObject({ stepId: 'publish', state: 'pending', spec: { cost: { amount: 0.1, currency: 'USD' } } });
-    expect(reopened.gates[0]?.estimate?.basis).toBe('similarSteps');
-
-    await second.call('runs.decide', { runId: started.id, stepId: 'publish', decision: 'approve' });
-    const done = await second.until(started.id, (run) => run.canUndo);
-    expect(done.status).toBe('completed');
-    expect(script.prompts).toEqual(['ideas', 'draft', 'publish']);
-    expect(done.outputs.map(({ path, change, declared, exists }) => ({ path, change, declared, exists }))).toEqual([
-      { path: 'notes/ideas.md', change: 'added', declared: true, exists: true },
-      { path: 'notes/draft.md', change: 'added', declared: true, exists: true },
-      { path: 'notes/published.md', change: 'added', declared: true, exists: true },
-    ]);
-    expect(done.usage).toMatchObject({ inputTokens: 300, outputTokens: 30 });
-
-    const undone = await second.call<RunInfo>('runs.undo', { suiteId: suite.id });
-    expect(undone.status).toBe('undone');
-    expect(hashes(suite.folder)).toEqual(before);
-    await second.service.closeAll();
-  }, 60_000);
-
-  it('stops mid-step, then resume reruns only that step, with one commit for the run', async () => {
-    const script = { prompts: [] as string[], hang: new Set(['draft']) };
+describe('the run dispatch (M6d)', () => {
+  it('runs the SOP with the orchestrator over the subagents: the gated one waits once, then it completes, lists its outputs and undoes', async () => {
+    const seen: string[] = [];
+    const script: Script = { prompts: [], hang: new Set(), sessions: [] };
+    script.coordinator = async (tool) => {
+      for (const agent of ['ideas', 'draft', 'publish']) seen.push(await tool('message_agent', { agent, message: 'Do your stage of the SOP.' }));
+    };
     const { service, call, until } = open(script);
     const suite = await call<SuiteDetail>('suites.add', { path: SAMPLE });
-    await call('suites.update', { suiteId: suite.id, alwaysAsk: false });
+    const before = hashes(suite.folder);
+
+    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { topic: 'Tea' } });
+    expect(started).toMatchObject({ kind: 'suite', workflow: 'default', turns: { used: 0, limit: 20 }, steps: [] });
+    const waiting = await until(started.id, (run) => run.status === 'waiting');
+    expect(waiting.gates).toMatchObject([{ stepId: 'agent:publish', state: 'pending', spec: { kind: 'publish', cost: { amount: 0.1, currency: 'USD' } } }]);
+    expect(script.prompts).toEqual(['ideas', 'draft']);
+
+    await call('runs.decide', { runId: started.id, stepId: 'agent:publish', decision: 'approve' });
+    const done = await until(started.id, (run) => run.canUndo);
+    expect(done.status, done.error ?? '').toBe('completed');
+    expect(done.steps.map((step) => [step.id, step.status])).toEqual([['ideas', 'done'], ['draft', 'done'], ['publish', 'done']]);
+    expect(done.turns).toEqual({ used: 3, limit: 20 });
+    expect(script.prompts).toEqual(['ideas', 'draft', 'publish']);
+    expect(seen.map((reply) => JSON.parse(reply).status)).toEqual(['ok', 'ok', 'ok']);
+    // The orchestrator was told to run the SOP, with AGENTS.md as the suite's rules and the subagents it may message.
+    const lead = script.sessions!.find((session) => session.text.includes('You are the orchestrator'))!;
+    expect(lead.text).toContain("## Your task: Run the SOP\n\nRun this AI Suite's SOP: follow AGENTS.md");
+    expect(lead.text).toContain('## Suite rules\n\n# Sample suite');
+    expect(lead.text).toContain('- publish: Pretends to publish the note. (the user approves it before it runs: publish, Publish the note)');
+    expect(done.outputs.map(({ path, change }) => [path, change])).toEqual([
+      ['notes/draft.md', 'added'],
+      ['notes/ideas.md', 'added'],
+      ['notes/published.md', 'added'],
+    ]);
+
+    const undone = await call<RunInfo>('runs.undo', { suiteId: suite.id });
+    expect(undone.status).toBe('undone');
+    expect(hashes(suite.folder)).toEqual(before);
+    await service.closeAll();
+  }, 60_000);
+
+  it('runs a suite with no subagents solo: one step, the SOP as its task, no bridge tools', async () => {
+    const script: Script = { prompts: [], hang: new Set(), sessions: [] };
+    const { service, call, until } = open(script);
+    const suite = await call<SuiteDetail>('suites.add', { path: source(SOLO) });
+    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { topic: 'Tea' } });
+    expect(started).toMatchObject({ kind: 'suite', turns: null, steps: [{ id: 'task', title: 'Run the SOP' }] });
+    const done = await until(started.id, (run) => run.canUndo);
+    expect(done).toMatchObject({ status: 'completed', steps: [{ id: 'task', status: 'done' }] });
+    expect(script.prompts).toEqual(['task']);
+    const { options, text } = script.sessions![0]!;
+    expect(text).toContain("## Your task: Run the SOP\n\nRun this AI Suite's SOP: follow AGENTS.md");
+    expect(text).toContain('## Suite rules\n\n# Solo');
+    expect(text).toContain('- Topic: Tea');
+    expect(options.mcpServers).toBeUndefined();
+    await service.closeAll();
+  }, 60_000);
+
+  it('stops a solo run mid-turn, then resume runs it again, with one commit for the run', async () => {
+    const script: Script = { prompts: [], hang: new Set(['task']) };
+    const { service, call, until } = open(script);
+    const suite = await call<SuiteDetail>('suites.add', { path: source(SOLO) });
 
     const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
-    await until(started.id, (run) => run.steps[1]?.status === 'running');
+    await until(started.id, (run) => run.steps[0]?.status === 'running');
     const stopped = await call<RunInfo>('runs.stop', { runId: started.id });
-    expect(stopped.status).toBe('stopped');
-    expect(stopped.canResume).toBe(true);
-    const steps = join(base, 'data', 'runs', suite.id, started.id, 'steps');
-    expect(readdirSync(steps).sort()).toEqual(['ideas.json']);
+    expect(stopped).toMatchObject({ status: 'stopped', canResume: true, steps: [{ id: 'task', status: 'stopped' }] });
+    expect(existsSync(join(base, 'data', 'runs', suite.id, started.id, 'steps'))).toBe(false);
 
     await call('runs.resume', { runId: started.id });
     const done = await until(started.id, (run) => run.canUndo);
     expect(done.status).toBe('completed');
-    expect(script.prompts).toEqual(['ideas', 'draft', 'draft', 'publish']);
+    expect(script.prompts).toEqual(['task', 'task']);
 
-    const log = await exec(
-      [`--git-dir=${checkpointsGitDir(join(base, 'data'), suite.id)}`, 'log', '--format=%s'],
-      suite.folder,
-      { env: gitEnvironment(join(base, 'data')) },
-    );
+    const log = await exec([`--git-dir=${checkpointsGitDir(join(base, 'data'), suite.id)}`, 'log', '--format=%s'], suite.folder, { env: gitEnvironment(join(base, 'data')) });
     expect(log.stdout.trim().split('\n')).toEqual(['Run 1', 'Start']);
     await service.closeAll();
   }, 60_000);
 
-  it('runs a coordinator through run_step and ask_approval', async () => {
-    const seen: string[] = [];
-    const script: Script = { prompts: [], hang: new Set() };
+  it("shows a turn's permission request on the run and passes the answer back", async () => {
+    const script: Script = { prompts: [], hang: new Set(), ask: new Set(['task']) };
     const { service, call, until } = open(script);
-    script.coordinator = async (tool) => {
-      seen.push(await tool('run_step', { agent: 'ideas' }));
-      seen.push(await tool('run_step', { agent: 'draft' }));
-      seen.push(await tool('ask_approval', { title: 'Publish the note', kind: 'publish', cost: { amount: 0.1, currency: 'USD' } }));
-      seen.push(await tool('run_step', { agent: 'publish' }));
-      seen.push(await tool('run_step', { agent: 'ideas' }));
-    };
-    const suite = await call<SuiteDetail>('suites.add', { path: SAMPLE_COORDINATOR });
-    expect(suite.settings.runner).toBe('coordinator');
-
-    const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { request: 'Tea' } });
-    const waiting = await until(started.id, (run) => run.status === 'waiting');
-    expect(waiting.gates).toMatchObject([{ stepId: 'approval-1', state: 'pending', spec: { kind: 'publish', label: 'Publish the note' } }]);
-    await call('runs.decide', { runId: started.id, stepId: 'approval-1', decision: 'approve' });
-
-    const done = await until(started.id, (run) => run.canUndo);
-    expect(done.status).toBe('completed');
-    expect(done.steps.map((step) => [step.id, step.status])).toEqual([['ideas', 'done'], ['draft', 'done'], ['publish', 'done']]);
-    // The second run_step for ideas returned the saved result instead of running it again.
-    expect(script.prompts).toEqual(['ideas', 'draft', 'publish']);
-    expect(JSON.parse(seen[2] ?? '{}')).toMatchObject({ status: 'approved' });
-    expect(JSON.parse(seen[4] ?? '{}')).toMatchObject({ status: 'ok', stepId: 'ideas' });
-    await service.closeAll();
-  }, 60_000);
-
-  it("shows a step's permission request on the run and passes the answer back", async () => {
-    const script: Script = { prompts: [], hang: new Set(), ask: new Set(['ideas']) };
-    const { service, call, until } = open(script);
-    const suite = await call<SuiteDetail>('suites.add', { path: SAMPLE });
-    await call('suites.update', { suiteId: suite.id, alwaysAsk: false });
+    const suite = await call<SuiteDetail>('suites.add', { path: source(SOLO) });
     const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
 
     const asking = await until(started.id, (run) => run.requests.length > 0);
     expect(asking.status).toBe('waiting');
-    expect(asking.steps[0]).toMatchObject({ id: 'ideas', status: 'waiting' });
-    // Our id, not the agent's: agents reuse theirs across steps (Codex numbers each session's from 0).
-    expect(asking.requests).toMatchObject([{ type: 'permission', stepId: 'ideas', title: 'Write the ideas' }]);
+    expect(asking.steps[0]).toMatchObject({ id: 'task', status: 'waiting' });
+    // Our id, not the agent's: agents reuse theirs across sessions (Codex numbers each session's from 0).
+    expect(asking.requests).toMatchObject([{ type: 'permission', stepId: 'task', title: 'Write the ideas' }]);
     const requestId = asking.requests[0]!.requestId;
-    expect(requestId).toMatch(/^ideas:/);
+    expect(requestId).toMatch(/^task:/);
 
     await call('runs.answer', { runId: started.id, requestId, answer: { type: 'permission', decision: 'allow' } });
     const done = await until(started.id, (run) => run.canUndo);
@@ -295,14 +291,13 @@ describe('runs, steps mode', () => {
     await service.closeAll();
   }, 60_000);
 
-  it("refuses to start until the setup is done, then gives the step its keys, MCP servers, hooks, bin/, skills and setup", async () => {
-    const source = join(base, 'source');
+  it('refuses to start until the setup is done, then gives the session its keys, MCP servers, hooks, bin/, skills and setup', async () => {
     const write = (path: string, text: string) => {
-      mkdirSync(dirname(join(source, path)), { recursive: true });
-      writeFileSync(join(source, path), text);
+      mkdirSync(dirname(join(base, 'source', path)), { recursive: true });
+      writeFileSync(join(base, 'source', path), text);
     };
-    write('suite.yaml', ['name: Pass-through', 'keys:', '  CANARY_KEY: { title: Canary }', 'setup:', '  brand: { type: text, title: Brand name, required: true }', 'steps:', '  - agent: check', ''].join('\n'));
-    write('agents/check.md', '---\ndescription: Checks what it got.\n---\nCheck.\n');
+    write('suite.yaml', ['name: Pass-through', 'keys:', '  CANARY_KEY: { title: Canary }', 'setup:', '  brand: { type: text, title: Brand name, required: true }', ''].join('\n'));
+    write('AGENTS.md', '# Pass-through\n\nCheck what you got.\n');
     write('skills/tone/SKILL.md', '---\ndescription: How to sound.\n---\nBe calm.\n');
     write('.mcp.json', JSON.stringify({ mcpServers: { echo: { command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/echo.mjs'], env: { TOKEN: '${CANARY_KEY}' } } } }));
     write('bin/hello', '#!/bin/sh\necho hello\n');
@@ -312,7 +307,7 @@ describe('runs, steps mode', () => {
     const keychain: Keychain = { get: async (name) => values.get(name) ?? null, set: async (name, value) => void values.set(name, value), delete: async (name) => void values.delete(name) };
     const script: Script = { prompts: [], hang: new Set(), sessions: [] };
     const { service, call, until } = open(script, keychain);
-    const suite = await call<SuiteDetail>('suites.add', { path: source });
+    const suite = await call<SuiteDetail>('suites.add', { path: join(base, 'source') });
 
     await expect(call('runs.start', { suiteId: suite.id, inputs: {} })).rejects.toThrow(
       'Connect what this suite needs first: CANARY_KEY (key, not linked), Brand name (setup field, not filled in).',
@@ -341,105 +336,14 @@ describe('runs, steps mode', () => {
     }
     await service.closeAll();
   }, 60_000);
-});
-
-describe('one-step runs (M5)', () => {
-  function source(files: Record<string, string>): string {
-    const dir = join(base, 'source');
-    for (const [path, text] of Object.entries({ ...readSample(), ...files })) {
-      mkdirSync(dirname(join(dir, path)), { recursive: true });
-      writeFileSync(join(dir, path), text);
-    }
-    return dir;
-  }
-  function readSample(): Record<string, string> {
-    const files: Record<string, string> = {};
-    for (const [path] of Object.entries(hashes(SAMPLE))) files[path] = readFileSync(join(SAMPLE, path), 'utf8');
-    return files;
-  }
-
-  it('runs a Node script with the keys and bin/ on PATH, logs it, and keeps it as a run you can undo', async () => {
-    const report = [
-      "import { mkdirSync, writeFileSync } from 'node:fs';",
-      "mkdirSync('data', { recursive: true });",
-      "const seen = { key: process.env.CANARY_KEY === 'canary-value-1234', bin: (process.env.PATH ?? '').split(process.platform === 'win32' ? ';' : ':')[0].endsWith('bin'), args: process.argv.slice(2) };",
-      "writeFileSync('data/report.json', JSON.stringify(seen));",
-      "console.error('a warning');",
-      "console.log('checked 3 links');",
-      "console.log('all good: ' + process.argv.slice(2).join(' '));",
-      '',
-    ].join('\n');
-    const yaml = readFileSync(join(SAMPLE, 'suite.yaml'), 'utf8').replace('steps:', 'keys:\n  CANARY_KEY: { title: Canary }\nsteps:');
-    const values = new Map<string, string>([['TEST_CANARY', 'canary-value-1234']]);
-    const keychain: Keychain = { get: async (name) => values.get(name) ?? null, set: async () => {}, delete: async () => {} };
-    const { service, call, until } = open({ prompts: [], hang: new Set() }, keychain);
-    const suite = await call<SuiteDetail>('suites.add', {
-      path: source({ 'suite.yaml': yaml, 'scripts/report.mjs': report, 'bin/tool.txt': 'x', 'scripts/wait.mjs': "import { writeFileSync } from 'node:fs';\nwriteFileSync('pid.txt', String(process.pid));\nsetInterval(() => {}, 1000);\n" }),
-    });
-    await call('keys.set', { name: 'TEST_CANARY', value: 'canary-value-1234', label: null });
-    saveSetup(join(base, 'data'), suite.id, { version: 1, values: {}, keys: { CANARY_KEY: 'TEST_CANARY' } });
-    // In Manual and Accept edits a script asks first (M5b D6); Auto runs it.
-    await call('suites.update', { suiteId: suite.id, mode: 'auto' });
-
-    await expect(call('runs.script', { suiteId: suite.id, path: 'agents/ideas.md' })).rejects.toThrow("isn't under scripts/ or bin/");
-    await expect(call('runs.script', { suiteId: suite.id, path: 'scripts/../agents/ideas.md' })).rejects.toThrow('. or .. parts');
-
-    const started = await call<RunInfo>('runs.script', { suiteId: suite.id, path: 'scripts/report.mjs', args: ['--fast', 'a b'] });
-    expect(started).toMatchObject({ kind: 'script', steps: [{ id: 'script', title: 'scripts/report.mjs' }] });
-    const done = await until(started.id, (run) => run.canUndo);
-    expect(done.status, done.error ?? '').toBe('completed');
-    expect(done.steps[0]).toMatchObject({ status: 'done', summary: 'all good: --fast a b' });
-    expect(done.outputs).toMatchObject([{ path: 'data/report.json', change: 'added', declared: false }]);
-    expect(JSON.parse(readFileSync(join(suite.folder, 'data', 'report.json'), 'utf8'))).toEqual({ key: true, bin: true, args: ['--fast', 'a b'] });
-    const log = readFileSync(join(base, 'data', 'runs', suite.id, started.id, 'script.log'), 'utf8');
-    expect(log).toContain('checked 3 links');
-    expect(log).toContain('a warning');
-
-    await call('runs.undo', { suiteId: suite.id });
-    expect(existsSync(join(suite.folder, 'data', 'report.json'))).toBe(false);
-
-    // Stop ends the script's process.
-    const waiting = await call<RunInfo>('runs.script', { suiteId: suite.id, path: 'scripts/wait.mjs' });
-    for (let i = 0; i < 250 && !existsSync(join(suite.folder, 'pid.txt')); i++) await new Promise((resolve) => setTimeout(resolve, 20));
-    const pid = Number(readFileSync(join(suite.folder, 'pid.txt'), 'utf8'));
-    const stopped = await call<RunInfo>('runs.stop', { runId: waiting.id });
-    expect(stopped.status).toBe('stopped');
-    let alive = true;
-    for (let i = 0; i < 100 && alive; i++) {
-      try {
-        process.kill(pid, 0);
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      } catch {
-        alive = false;
-      }
-    }
-    expect(alive).toBe(false);
-    await service.closeAll();
-  }, 60_000);
-
-  it("notes a script's writes to the suite's own files, and its undo's, so a chat turn's sweep leaves them alone", async () => {
-    const { service, call, until } = open({ prompts: [], hang: new Set() });
-    const suite = await call<SuiteDetail>('suites.add', {
-      path: source({ 'scripts/seen.mjs': "import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('bin', { recursive: true });\nwriteFileSync('bin/seen.txt', 'seen');\n" }),
-    });
-    await call('suites.update', { suiteId: suite.id, mode: 'auto' });
-    const ranAt = Date.now();
-    const run = await call<RunInfo>('runs.script', { suiteId: suite.id, path: 'scripts/seen.mjs' });
-    await until(run.id, (info) => info.canUndo);
-    expect(appWritesSince(suite.id, ranAt)).toEqual(new Set(['bin/seen.txt']));
-    const undoneAt = Date.now() + 1;
-    await new Promise((resolve) => setTimeout(resolve, 2));
-    await call('runs.undo', { suiteId: suite.id });
-    expect(existsSync(join(suite.folder, 'bin', 'seen.txt'))).toBe(false);
-    expect(appWritesSince(suite.id, undoneAt)).toEqual(new Set(['bin/seen.txt']));
-    await service.closeAll();
-  }, 60_000);
 
   it('runs a task on the suite agent with the whole context and the tier asked for', async () => {
     const script: Script = { prompts: [], hang: new Set(), sessions: [] };
     const { service, call, until } = open(script);
+    const sample: Record<string, string> = {};
+    for (const path of Object.keys(hashes(SAMPLE))) sample[path] = readFileSync(join(SAMPLE, path), 'utf8');
     const suite = await call<SuiteDetail>('suites.add', {
-      path: source({ 'rules.md': '- Keep notes under 100 words.\n', 'preferences.md': '---\n---\nFriendly tone.\n' }),
+      path: source({ ...sample, 'rules.md': '- Keep notes under 100 words.\n', 'preferences.md': '---\n---\nFriendly tone.\n' }),
     });
     const started = await call<RunInfo>('runs.task', { suiteId: suite.id, title: 'Find topics', prompt: 'List three topics.', tier: 'fast' });
     const done = await until(started.id, (run) => run.canUndo);
@@ -451,8 +355,8 @@ describe('one-step runs (M5)', () => {
     expect(text).toContain('- Keep notes under 100 words.');
     expect(text).toContain('Friendly tone.');
     expect(text).toContain('## Your task: Find topics\n\nList three topics.');
-    // The suite's steps never ran.
-    expect(script.prompts).toEqual(['?']);
+    // Only the task's own session ran: no subagent did.
+    expect(script.prompts).toEqual(['task']);
     await service.closeAll();
   }, 60_000);
 });

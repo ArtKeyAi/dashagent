@@ -1,4 +1,5 @@
 import {
+  ActionButton,
   formatAgo,
   Grid,
   LineChart,
@@ -7,15 +8,11 @@ import {
   Notice,
   Page,
   plural,
-  ProposeScheduleButton,
-  Schedules,
   Section,
   seriesFromHistory,
   Skeleton,
   useCollection,
   useRecordHistory,
-  useSchedules,
-  WorkflowButton,
   type HistoryPoint,
 } from '@dashagent/dashboard';
 
@@ -65,36 +62,26 @@ function Figures() {
 
 /**
  * How the published posts do (M6, a measured outcome): `check-views` reads each one's views from the blog's stats and
- * records them on the post, so the posts collection's history holds every count, one chart per post. A schedule keeps
- * it fresh: the page proposes "every day", and you turn it on in the app.
+ * records them on the post, so the posts collection's history holds every count, one chart per post. M6d: check-views
+ * is a quick action now; task 4 lets a schedule target an action, and then this page proposes "every day" again.
  */
 export function Performance() {
   const history = useRecordHistory('posts', { field: 'views' });
   const published = useCollection('posts', { where: { status: 'published' }, limit: 1000 });
-  const schedules = useSchedules();
   const points = seriesFromHistory(history.data ?? [], 'views');
   const viewsOf = (fields: Record<string, unknown>) => (typeof fields.views === 'number' ? fields.views : null);
   // Most read first; posts never checked last.
   const posts = [...(published.data ?? [])].sort((a, b) => (viewsOf(b.fields) ?? -1) - (viewsOf(a.fields) ?? -1));
   const lastCheck = history.data?.at(-1)?.at ?? null;
-  // Propose once: a schedule for check-views already there (or waiting for you) shows below instead.
-  const scheduled = schedules.data?.some((schedule) => schedule.target.workflow === 'check-views' && schedule.proposal !== 'declined');
 
   return (
     <Page
       title="Performance"
       description={lastCheck ? `Views from the blog’s stats, last checked ${formatAgo(lastCheck)}.` : 'Views from the blog’s stats, with rankings and links beside them.'}
       actions={
-        <>
-          <WorkflowButton workflow="check-views" variant="primary">
-            Check views
-          </WorkflowButton>
-          {schedules.data && !scheduled && (
-            <ProposeScheduleButton workflow="check-views" title="Check views every day" cron="0 9 * * *" size="md">
-              Check every day
-            </ProposeScheduleButton>
-          )}
-        </>
+        <ActionButton name="check-views" variant="primary">
+          Check views
+        </ActionButton>
       }
     >
       <Figures />
@@ -124,9 +111,6 @@ export function Performance() {
         )}
       </Section>
 
-      <Section title="Schedule" description="The app checks views on its own once you turn the schedule on there.">
-        <Schedules workflow="check-views" propose={false} />
-      </Section>
     </Page>
   );
 }

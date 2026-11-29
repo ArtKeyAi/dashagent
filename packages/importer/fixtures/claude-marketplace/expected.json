@@ -37,7 +37,7 @@
       "skipped": [],
       "secretsRemoved": [],
       "dropped": [],
-      "inferred": { "paidActions": [], "notes": ["A one-skill plugin: one step that uses the skill."] },
+      "inferred": { "notes": ["A one-skill plugin: one step that uses the skill."] },
       "runTime": null
     },
     {
@@ -72,7 +72,6 @@
       "dropped": [],
       "inferred": {
         "inputs": [{ "id": "request", "from": "commands/todo.md argument-hint" }],
-        "paidActions": [],
         "notes": []
       },
       "runTime": null

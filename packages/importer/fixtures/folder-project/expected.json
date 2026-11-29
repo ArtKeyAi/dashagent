@@ -58,7 +58,6 @@
       "dropped": [],
       "inferred": {
         "order": ["researcher", "writer", "fact-checker", "editor"],
-        "paidActions": [],
         "notes": [
           "A topic input is implied by the command's $ARGUMENTS and the agents' 'the topic'.",
           "WebFetch in researcher's tools means network access beyond library.example.com."

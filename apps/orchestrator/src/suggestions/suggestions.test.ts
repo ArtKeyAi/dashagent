@@ -5,7 +5,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgentAdapter, AgentSession, McpLaunch } from '@dashagent/agents';
 import { shapeOf } from '@dashagent/suite';
-import type { ActivityItem, AgentEvent, ChatInfo, DashboardInfo, EditJob, EditResult, EventOf, FileDiff, OrchestratorEvents, SuiteChange, SuiteDetail, RunInfo, Suggestion } from '@dashagent/types';
+import type { ActivityItem, AgentEvent, ChatInfo, DashboardInfo, EditJob, EditResult, EventOf, FileDiff, OrchestratorEvents, SuiteChange, SuiteDetail, Suggestion } from '@dashagent/types';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -419,31 +419,6 @@ describe('suggested dashboard updates', () => {
     const turn = await until(() => fake.sessions.find((session) => session.text.includes('use bars')), 'the chat turn');
     expect(turn.text).toContain(`suggestionId ${suggestion!.id}, revision 2`);
     expect(turn.text).toContain('call suggestions_revise');
-  });
-
-  it('turns a script you ran by hand three times into one suggestion, and a fourth time into none', async () => {
-    const { call, suite, list } = await open();
-    write(suite.folder, 'scripts/hello.mjs', "console.log('RESULT: hello')\n");
-    const runScript = async () => {
-      const run = await call<RunInfo>('runs.script', { suiteId: suite.id, path: 'scripts/hello.mjs' });
-      // The suite runs in Manual mode: you allow the script on its card.
-      await until(async () => {
-        const current = await call<RunInfo>('runs.get', { runId: run.id });
-        for (const request of current.requests) {
-          await call('runs.answer', { runId: run.id, requestId: request.requestId, answer: { type: 'permission', decision: 'allow' } });
-        }
-        return current.status === 'completed';
-      }, 'the script run');
-    };
-    for (let i = 0; i < 3; i++) await runScript();
-    const [suggestion] = await pendingOne(list);
-    expect(suggestion!.signals.map((signal) => signal.key)).toEqual([expect.stringMatching(/^manual:script:[0-9a-f]{12}$/)]);
-    expect(suggestion!.signals[0]!.evidence).toHaveLength(3);
-    const sessions = fake.sessions.length;
-    await runScript();
-    await pause(400);
-    expect(fake.sessions).toHaveLength(sessions);
-    expect(await list()).toHaveLength(1);
   });
 
   it('takes only dashboard/** from the agent: a change anywhere else goes back as a problem', async () => {

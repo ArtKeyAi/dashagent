@@ -22,12 +22,12 @@ const declares: SuiteDeclares = {
     notes: null,
     files: ['templates/issue.md', 'context.md'],
     mcp: [
-      { name: 'archive', title: 'Archive', why: null, tools: [], required: true },
-      { name: 'notes', title: 'Notes', why: 'Reads notes', tools: [], required: true },
-      { name: 'tinyfish', title: 'TinyFish', why: null, tools: [], required: true },
-      { name: 'dataforseo', title: null, why: null, tools: [], required: true },
-      { name: 'exa', title: 'Exa', why: null, tools: [], required: false },
-      { name: 'bhived', title: 'bhived', why: null, tools: [], required: true },
+      { name: 'archive', title: 'Archive', why: null, tools: {}, required: true },
+      { name: 'notes', title: 'Notes', why: 'Reads notes', tools: {}, required: true },
+      { name: 'tinyfish', title: 'TinyFish', why: null, tools: {}, required: true },
+      { name: 'dataforseo', title: null, why: null, tools: {}, required: true },
+      { name: 'exa', title: 'Exa', why: null, tools: {}, required: false },
+      { name: 'bhived', title: 'bhived', why: null, tools: {}, required: true },
     ],
   },
 };

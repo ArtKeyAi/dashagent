@@ -50,7 +50,6 @@
       ],
       "inferred": {
         "order": ["triage", "first-reply"],
-        "paidActions": [],
         "notes": [
           "tools.example.com (interface.websiteUrl) is a link, not a host the plugin reaches.",
           "LABELS_REGION may be a setup value rather than a secret."

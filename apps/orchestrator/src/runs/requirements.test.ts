@@ -5,13 +5,14 @@ import type { AgentAdapter, AgentSession, SessionOptions } from '@dashagent/agen
 import type { AgentEvent, AttentionItem, McpServer, SuiteDetail, SuiteSetup, RunInfo, SafetyState, Schedule } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Keychain } from '../keychain';
+import { namedInOrder, orchestrate } from '../routing/fake-agents';
 import { requirementChecks } from '../suites/requirements';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
 
 /**
  * Import gaps, the run side: what a suite needs is checked at every way into a run and again before a gate, linked
- * MCP needs reach the step under the need's name, and "Run without it" runs and tells the steps.
+ * MCP needs reach the subagent under the need's name, and "Run without it" runs and tells the subagents.
  */
 
 interface Seen {
@@ -25,7 +26,7 @@ interface Script {
   holds: Map<string, Promise<void>>;
 }
 
-const stepName = (text: string) => /(?:step \d+ of \d+, |the step )"([^"]+)"/.exec(text)?.[1] ?? 'task';
+const stepName = (text: string) => (text.startsWith('You are the orchestrator') ? 'orchestrator' : (/You are the subagent "([^"]+)"/.exec(text)?.[1] ?? 'task'));
 
 function fakeAdapter(script: Script): AgentAdapter {
   return {
@@ -59,6 +60,8 @@ function fakeAdapter(script: Script): AgentAdapter {
               return;
             }
           }
+          // Messages the subagents the rules or the task name; a refused one ends its turn.
+          if (name === 'orchestrator') await orchestrate(options.mcpServers?.find((server) => server.name === 'dashagent'), namedInOrder(text));
           emit({ type: 'text', delta: `${name} did it.\nRESULT: ok - ${name} done` });
           emit({ type: 'turnEnd', status: 'completed', error: null });
         },
@@ -82,22 +85,22 @@ const FILES: Record<string, string> = {
     'requirements:',
     '  tools: [dashagent-test-tool]',
     '  files: [templates/issue.md]',
-    '  mcp:',
-    '    notes: { title: Notes, why: Reads the notes }',
-    '    archive: { title: Archive }',
-    '    blog: { title: Blog }',
-    '    search: { title: Search, required: false }',
-    'steps:',
-    '  - agent: writer',
+    'mcp:',
+    '  notes: { title: Notes, why: Reads the notes }',
+    '  archive: { title: Archive }',
+    '  blog: { title: Blog }',
+    '  search: { title: Search, required: false }',
     'agents:',
     '  publisher:',
     '    gate: { kind: publish, label: Publish a post }',
     '    mcp: [blog]',
     'workflows:',
     '  release:',
-    '    steps: [ { agent: writer }, { agent: publisher } ]',
+    '    instructions: Have the writer write a post, then the publisher publish it.',
+    '    agents: [writer, publisher]',
     '',
   ].join('\n'),
+  'AGENTS.md': '# Studio\n\nThe writer writes the post.\n',
   '.mcp.json': JSON.stringify({ mcpServers: { archive: { command: 'node', args: ['archive.mjs'] } } }),
   'agents/writer.md': '---\ndescription: Writes a post.\n---\nWrite.\n',
   'agents/publisher.md': '---\ndescription: Publishes a post.\n---\nPublish.\n',
@@ -187,6 +190,8 @@ async function open() {
   return { service, call, until, runOf, suite, script, values, connect };
 }
 
+/** A session's MCP servers besides the app's own bridge. */
+const own = (seen: Seen) => seen.options.mcpServers?.filter((server) => server.name !== 'dashagent');
 const refusal = (error: unknown) => ({ code: (error as { code?: string }).code, message: (error as Error).message });
 
 describe('what a run needs', () => {
@@ -246,13 +251,13 @@ describe('what a run needs', () => {
     const archive = { name: 'archive', type: 'stdio', command: 'node', args: ['archive.mjs'], env: {} };
     const notes = { name: 'notes', type: 'stdio', command: 'node', args: ['notes.mjs'], env: { NOTES_TOKEN: 'notes-secret-4567', MODE: 'read' } };
     // The linked need reaches the step under the need's name, its key resolved; the reserved need doesn't reach it.
-    expect(writer.options.mcpServers).toEqual([archive, notes]);
+    expect(own(writer)).toEqual([archive, notes]);
     expect(writer.options.env?.['NOTES_LOGIN']).toBe('login-secret-0123');
 
-    await call('runs.decide', { runId: run.id, stepId: 'publisher', decision: 'approve' });
+    await call('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' });
     expect((await until(() => runOf(run.id), (item) => item.status !== 'running' && item.status !== 'waiting', 'the end')).status).toBe('completed');
     const publisher = script.sessions.find((session) => session.name === 'publisher')!;
-    expect(publisher.options.mcpServers).toEqual([
+    expect(own(publisher)).toEqual([
       archive,
       notes,
       { name: 'blog', type: 'http', url: 'https://blog.example.test/mcp', headers: { Authorization: 'Bearer blog-secret-8901' } },
@@ -268,7 +273,7 @@ describe('what a run needs', () => {
     await service.closeAll();
   }, 60_000);
 
-  it('runs without a skipped item, and the step prompt says it isn\'t connected', async () => {
+  it('runs without a skipped item, and the subagent prompt says it isn\'t connected', async () => {
     const { service, call, until, runOf, suite, script, connect } = await open();
     await connect();
     const setup = await call<SuiteSetup>('suites.setSetup', { suiteId: suite.id, mcp: { notes: null }, skip: ['mcp:notes', 'tool:dashagent-test-tool'] });
@@ -286,7 +291,7 @@ describe('what a run needs', () => {
     expect((await until(() => runOf(run.id), (item) => item.status === 'completed' || item.status === 'failed', 'the end')).status).toBe('completed');
     const writer = script.sessions.find((session) => session.name === 'writer')!;
     expect(writer.text).toContain('## Setup\n\nNot connected (the user chose to run without it): notes, dashagent-test-tool');
-    expect(writer.options.mcpServers?.map((server) => server.name)).toEqual(['archive']);
+    expect(own(writer)?.map((server) => server.name)).toEqual(['archive']);
     await service.closeAll();
   }, 60_000);
 
@@ -305,7 +310,7 @@ describe('what a run needs', () => {
     expect(ended.status).toBe('failed');
     expect(ended.error).toBe('Stopped before "Publish a post": the suite needs NOTES_LOGIN (key, TEST_LOGIN isn\'t in the keychain). Connect it, then resume the run.');
     expect(ended.gates).toEqual([]);
-    expect(script.sessions.map((session) => session.name)).toEqual(['writer']);
+    expect(script.sessions.map((session) => session.name)).toEqual(['orchestrator', 'writer']);
     await service.closeAll();
   }, 60_000);
 });

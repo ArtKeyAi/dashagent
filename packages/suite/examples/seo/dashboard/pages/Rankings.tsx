@@ -9,7 +9,7 @@ import {
   Table,
   useCollection,
   useRecordHistory,
-  WorkflowButton,
+  ActionButton,
   type HistoryPoint,
 } from '@dashagent/dashboard';
 import { useMemo, useState } from 'react';
@@ -37,7 +37,7 @@ const dayText = (keyword: Keyword) => (keyword.rank === null ? 'Not ranked yet' 
 
 /**
  * Where each keyword ranks, from the rankings collection and its history (one point per check). Check day N runs the
- * `track-rankings` script for the next day. A keyword opens in a sheet with its rank over the days.
+ * `rank-check` action for the next day. A keyword opens in a sheet with its rank over the days.
  */
 export function Rankings() {
   const history = useRecordHistory('rankings');
@@ -72,9 +72,9 @@ export function Rankings() {
       title="Rankings"
       description="Where each keyword ranks in search, day by day. A lower rank is better."
       actions={
-        <WorkflowButton workflow="track-rankings" inputs={{ day: nextDay }} variant="primary">
+        <ActionButton name="rank-check" inputs={{ day: nextDay }} variant="primary">
           Check day {nextDay}
-        </WorkflowButton>
+        </ActionButton>
       }
     >
       {error ? (

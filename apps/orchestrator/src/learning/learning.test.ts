@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { AgentEvent, EventOf, LearningJob, OrchestratorEvents, SuiteChange, SuiteDetail, RequestAnswer, RulesInfo, RunInfo } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { namedInOrder, orchestrate } from '../routing/fake-agents';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
 import { NOT_YOUR_WORDS } from '.';
@@ -90,18 +91,19 @@ function fakeAdapter(script: Script): AgentAdapter {
             emit({ type: 'turnEnd', status: 'completed', error: null });
             return;
           }
-          const stepId = /(?:step \d+ of \d+, |the step )"([^"]+)"/.exec(text)?.[1] ?? '?';
-          if (script.ask.delete(stepId)) {
+          if (text.startsWith('You are the orchestrator')) {
+            await orchestrate(options.mcpServers?.find((server) => server.name === 'dashagent'), namedInOrder(text));
+            emit({ type: 'text', delta: 'Done.\nRESULT: ok - the subagents did their parts' });
+            emit({ type: 'turnEnd', status: 'completed', error: null });
+            return;
+          }
+          const agent = /You are the subagent "([^"]+)"/.exec(text)?.[1] ?? '?';
+          if (script.ask.delete(agent)) {
             const reply = new Promise<RequestAnswer>((done) => (answered = done));
             emit({ type: 'permission', requestId: 'r1', toolName: 'Write', kind: 'edit', title: 'Write the draft', detail: null, paths: [] });
             await reply;
           }
-          const files = /Write these files: (.+)\.\n/.exec(text)?.[1]?.split(', ') ?? [];
-          for (const file of files) {
-            mkdirSync(dirname(join(options.cwd, file)), { recursive: true });
-            writeFileSync(join(options.cwd, file), `${stepId}\n`);
-          }
-          emit({ type: 'text', delta: `Done.\nRESULT: ok - wrote ${files.join(', ')}` });
+          emit({ type: 'text', delta: `Done.\nRESULT: ok - ${agent} did its part` });
           emit({ type: 'turnEnd', status: 'completed', error: null });
         },
         answer: async (_requestId, answer) => answered?.(answer),
@@ -174,19 +176,17 @@ function open(script: Script) {
 
 const YAML = [
   'name: Notes',
-  'steps:',
-  '  - agent: writer',
-  '    outputs: [notes/draft.md]',
-  '  - agent: publisher',
+  'agents:',
+  '  publisher:',
   '    gate: { kind: approval, label: Publish the note }',
-  '    outputs: [notes/published.md]',
   '',
 ].join('\n');
+const SOP = '# Notes\n\nThe writer drafts `notes/draft.md`, then the publisher publishes it to `notes/published.md`.\n';
 const agentFile = (name: string) => `---\nname: ${name}\ndescription: The ${name}.\ntier: fast\n---\nWrite the files you are given.\n`;
 
 async function addSuite(call: <T>(method: string, params: unknown) => Promise<T>, rules = CREATED): Promise<SuiteDetail> {
   const source = join(base, 'source');
-  for (const [path, text] of Object.entries({ 'suite.yaml': YAML, 'agents/writer.md': agentFile('writer'), 'agents/publisher.md': agentFile('publisher'), 'rules.md': rules })) {
+  for (const [path, text] of Object.entries({ 'suite.yaml': YAML, 'AGENTS.md': SOP, 'agents/writer.md': agentFile('writer'), 'agents/publisher.md': agentFile('publisher'), 'rules.md': rules })) {
     mkdirSync(dirname(join(source, path)), { recursive: true });
     writeFileSync(join(source, path), text);
   }
@@ -211,7 +211,7 @@ describe('the learning loop', () => {
     const suite = await addSuite(call);
     const run = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
     await until(run.id, (info) => info.status === 'waiting');
-    await call('runs.decide', { runId: run.id, stepId: 'publisher', decision: 'approve' });
+    await call('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' });
     await until(run.id, (info) => info.status === 'completed');
     await call('runs.feedback', { runId: run.id, verdict: 'reject', comment: 'Write dates as YYYY-MM-DD.' });
 
@@ -222,7 +222,7 @@ describe('the learning loop', () => {
 
     // The words with their context; the fast tier; no history, shell, keys, hooks or MCP servers but the bridge.
     const [session] = script.learning;
-    expect(session!.prompt).toContain('About the workflow "Notes": the user rejected the run, in the app.');
+    expect(session!.prompt).toContain('About the workflow "Run the SOP": the user rejected the run, in the app.');
     expect(session!.options).toMatchObject({ model: 'small', mode: 'manual', persist: false, shell: false });
     expect(session!.options.mcpServers).toHaveLength(1);
     expect(session!.options.env).toBeUndefined();
@@ -275,7 +275,7 @@ describe('the learning loop', () => {
     await call('runs.answer', { runId: run.id, requestId: asking.requests[0]!.requestId, answer: { type: 'permission', decision: 'deny', message: 'Never write outside notes/.' } });
     await ended(suite.id, 1);
     await until(run.id, (info) => info.gates.some((gate) => gate.state === 'pending'));
-    await call('runs.decide', { runId: run.id, stepId: 'publisher', decision: 'reject', comment: "Don't publish before noon." });
+    await call('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'reject', comment: "Don't publish before noon." });
 
     const jobs = await ended(suite.id, 2);
     expect(jobs.map((job) => [job.source, job.text, job.status])).toEqual([

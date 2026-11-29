@@ -5,7 +5,7 @@ import type { InputField } from '@dashagent/types';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadSuite } from '../load';
 import { parameterValues, readAppFiles, splitFrontMatter, withManifestParameters, withParameterValues } from './app-files';
-import { coordinatorPrompt, stepPrompt, taskPrompt } from './prompt';
+import { orchestratorPrompt, subagentPrompt, taskPrompt } from './prompt';
 import { RunRecord } from './records';
 
 const examples = join(import.meta.dirname, '..', '..', 'examples');
@@ -35,24 +35,13 @@ async function sampleWith(files: Record<string, string>) {
 }
 
 describe('rules.md and preferences.md', () => {
-  it('reach the step, coordinator and task prompts after AGENTS.md, with the parameter values', async () => {
+  it("reach the subagent, orchestrator and task prompts after AGENTS.md, with the parameter values", async () => {
     const { folder, suite } = await sampleWith({
       'rules.md': '- Never use the word "delve".\n',
       'preferences.md': '---\ntone: Bold\nlength: nope\n---\nWrite for busy founders.\n',
     });
     const appFiles = readAppFiles(folder);
-    const step = suite.steps[0]!;
-    const prompt = stepPrompt({
-      suite,
-      runner: 'steps',
-      step,
-      agent: suite.agents.find((agent) => agent.name === step.agent)!,
-      position: null,
-      inputs: {},
-      fields: [],
-      earlier: [],
-      appFiles,
-    });
+    const prompt = subagentPrompt({ suite, agent: suite.agents[0]!, inputs: {}, fields: [], thread: [], message: 'Go.', appFiles });
     const rules = prompt.indexOf('## Learned rules (rules.md)');
     expect(prompt.indexOf('## Suite rules')).toBeLessThan(rules);
     expect(prompt).toContain('- Never use the word "delve".');
@@ -61,7 +50,7 @@ describe('rules.md and preferences.md', () => {
     expect(prompt).not.toContain('length: nope');
     expect(prompt.indexOf('## Your instructions')).toBeGreaterThan(rules);
 
-    const coordinator = coordinatorPrompt({ suite, inputs: {}, fields: [], done: [], appFiles });
+    const coordinator = orchestratorPrompt({ suite, title: 'T', instruction: 'P', agents: [], inputs: {}, fields: [], turns: { used: 0, limit: 20 }, appFiles });
     expect(coordinator).toContain('- Never use the word "delve".');
     expect(coordinator).toContain('Write for busy founders.');
 
@@ -100,32 +89,6 @@ describe('parameter values in the front matter', () => {
     expect(withParameterValues(body, {})).toBe(body);
     expect(withParameterValues(`---\n{}\n---\n${body}`, {})).toBe(body);
     expect(splitFrontMatter(`---\n{}\n---\n${body}`).body).toBe(body);
-  });
-});
-
-describe('run records', () => {
-  it('reads a record from before M5 as a suite run', () => {
-    const old = {
-      version: 1,
-      id: 'run00001',
-      suiteId: 'pipe0001',
-      number: 1,
-      status: 'completed',
-      runner: 'steps',
-      agentId: 'claude',
-      mode: 'manual',
-      alwaysAsk: true,
-      inputs: {},
-      startedAt: 1,
-      endedAt: 2,
-      plan: [],
-      gates: [],
-      feedback: [],
-      checkpoints: { before: null, run: null, undo: null },
-      error: null,
-    };
-    expect(RunRecord.parse(old)).toMatchObject({ kind: 'suite' });
-    expect(RunRecord.parse({ ...old, kind: 'script', script: { path: 'scripts/a.py', args: [] } })).toMatchObject({ kind: 'script' });
   });
 });
 

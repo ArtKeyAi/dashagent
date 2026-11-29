@@ -1,9 +1,13 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { usageLimitError, type AgentAdapter, type AgentSession } from '@dashagent/agents';
+import { usageLimitError, type AgentAdapter, type AgentSession, type McpLaunch } from '@dashagent/agents';
 import type { AgentEvent, AgentId, ModelInfo, Tiers, UsageLimits } from '@dashagent/types';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
-/** Test agents for routing (M6b): real-looking model lists, plan readings, and steps that write their outputs. */
+/**
+ * Test agents for routing (M6b): real-looking model lists and plan readings. M6d: as an orchestrator, a fake messages
+ * each subagent its prompt lists, in order, skipping those an earlier part of the run already did; as a subagent (or a
+ * solo run, `task`), it answers at once.
+ */
 
 export interface FakeTurn {
   agentId: AgentId;
@@ -25,6 +29,37 @@ export interface FakeAgent {
   limitOn?: Set<string>;
   /** What each turn reports it spent. */
   spend?: { inputTokens: number; outputTokens: number; costUsd: number | null };
+}
+
+/** The subagents an orchestrator prompt lists, minus those "Earlier in this run" says are done. */
+export function toMessage(text: string): string[] {
+  const listed = [.../## Subagents\n\n([\s\S]*?)(?:\n\n|$)/.exec(text)?.[1]?.matchAll(/^- ([^:]+):/gm) ?? []].map((match) => match[1]!);
+  const done = new Set([.../### Subagent turns so far\n\n([\s\S]*?)(?:\n\n|$)/.exec(text)?.[1]?.matchAll(/^- ([^:]+?)(?:-\d+)?: ok/gm) ?? []].map((match) => match[1]!));
+  return listed.filter((name) => !done.has(name));
+}
+
+/** Of those, the subagents the suite rules or the task name, in the order they're first named. */
+export function namedInOrder(text: string): string[] {
+  const head = text.split('\n## Subagents')[0] ?? text;
+  const at = (agent: string) => head.search(new RegExp(`\\b${agent}\\b`));
+  return toMessage(text)
+    .filter((agent) => at(agent) >= 0)
+    .sort((a, b) => at(a) - at(b));
+}
+
+/** Messages each subagent through the run's bridge, as an orchestrator agent would; stops when the run holds or stops. */
+export async function orchestrate(bridge: McpLaunch | undefined, agents: string[]): Promise<void> {
+  if (!bridge || bridge.type !== 'http') return;
+  const client = new Client({ name: 'fake-orchestrator', version: '0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(bridge.url), { requestInit: { headers: bridge.headers } }));
+  try {
+    for (const agent of agents) {
+      const result = (await client.callTool({ name: 'message_agent', arguments: { agent, message: `Your part, ${agent}.` } })) as { content: Array<{ text: string }> };
+      if (/"status":"(stopped|refused|limit)"/.test(result.content[0]?.text ?? '')) break;
+    }
+  } finally {
+    await client.close().catch(() => {});
+  }
 }
 
 /** A model as an adapter lists it, on a plan unless told otherwise. */
@@ -59,19 +94,17 @@ export function fakeAgent(agent: FakeAgent): AgentAdapter {
           return () => listeners.delete(listener);
         },
         async prompt(text) {
-          const stepId = /(?:step \d+ of \d+, |the step )"([^"]+)"/.exec(text)?.[1] ?? '?';
+          const orchestrator = text.startsWith('You are the orchestrator');
+          const stepId = orchestrator ? 'orchestrator' : (/You are the subagent "([^"]+)"/.exec(text)?.[1] ?? (text.includes('You are doing a one-off task') ? 'task' : '?'));
           agent.seen.push({ agentId: agent.id, model: options.model, stepId });
           emit({ type: 'started', sessionId: null, model: options.model });
           if (agent.limitOn?.delete(stepId)) {
             emit({ type: 'turnEnd', status: 'failed', error: usageLimitError("You've hit your limit.", Date.now() + 3_600_000) });
             return;
           }
-          const files = /Write these files: (.+)\.\n/.exec(text)?.[1]?.split(', ') ?? [];
-          for (const file of files) {
-            mkdirSync(dirname(join(options.cwd, file)), { recursive: true });
-            writeFileSync(join(options.cwd, file), `${stepId}\n`);
-          }
-          emit({ type: 'text', delta: `Done.\nRESULT: ok - wrote ${files.join(', ') || 'nothing'}` });
+          if (orchestrator) await orchestrate(options.mcpServers?.find((server) => server.name === 'dashagent'), toMessage(text));
+          if (closed) return;
+          emit({ type: 'text', delta: `Done.\nRESULT: ok - ${stepId} did its part` });
           const spend = agent.spend ?? { inputTokens: 100, outputTokens: 10, costUsd: null };
           emit({ type: 'usage', ...spend });
           emit({ type: 'turnEnd', status: 'completed', error: null });
