@@ -154,6 +154,21 @@ const gateKinds: Record<GateKind, string> = {
 
 export const gateKindLabel = (kind: GateKind) => gateKinds[kind];
 
+/**
+ * An amount of money in its own currency (an ISO code such as `USD` or `EUR`), for KPIs and cells: "$48,000",
+ * "€1,250.50", "-$300". Whole amounts drop the cents. A code the platform doesn't know shows as "48000 XYZ"; a
+ * missing or non-finite amount as "–".
+ */
+export function formatMoney(amount: number | null | undefined, currency = 'USD'): string {
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) return '–';
+  const cents = Number.isInteger(amount) ? 0 : 2;
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency, minimumFractionDigits: cents, maximumFractionDigits: cents }).format(amount);
+  } catch {
+    return `${amount.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${currency}`;
+  }
+}
+
 /** A declared price in its own currency: "$0.10", "€4.50 per post". */
 export function formatPrice(price: Price): string {
   let amount: string;

@@ -11,10 +11,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createService } from '../../service';
 import { defaultSettings, type SettingsStore } from '../../settings';
 import { authoring, templateFiles } from '@dashagent/dashboard/assets';
+import { GENERATED_END, GENERATED_START } from '@dashagent/suite';
 import { safetyFile } from '../../suites/safety';
 import { APP_CLOSED, jobFile, POINTER_LINE } from './index';
 import { editPrompt, type EditFacts } from './prompt';
 import { editPolicy, progressLine } from './session';
+import { homelessSkills } from './tailoring';
+import { unusedFiles } from './unused';
 import { findTypeChecker } from './typecheck';
 
 const SAMPLE = fileURLToPath(new URL('../../../../../packages/suite/examples/sample', import.meta.url));
@@ -163,12 +166,12 @@ const PARAMETERS = { tone: { type: 'choice', title: 'Tone', description: 'How th
 /** The template's App.tsx with one more page, from `pages/<name>.tsx`. */
 function appWith(name: string): string {
   const template = templateFiles['App.tsx']!;
-  const [importAt, pagesAt] = ["import { WorkPage } from './pages/Work';", 'pages={[...pages, '];
+  const [importAt, pagesAt] = ["import { Home } from './pages/Home';", 'const pages: PageEntry[] = [\n'];
   expect(template).toContain(importAt);
   expect(template).toContain(pagesAt);
   return template
     .replace(importAt, `${importAt}\nimport { ${name} } from './pages/${name}';`)
-    .replace(pagesAt, `pages={[{ id: '${name.toLowerCase()}', title: '${name}', content: <${name} /> }, ...pages, `);
+    .replace(pagesAt, `${pagesAt}    { id: '${name.toLowerCase()}', title: '${name}', content: <${name} /> },\n`);
 }
 const TOPICS_PAGE = "import { Page } from '@dashagent/dashboard';\nexport function Topics() {\n  return <Page title=\"Topics\">Topics come here.</Page>;\n}\n";
 const checker = findTypeChecker();
@@ -182,6 +185,9 @@ describe('Create', () => {
       expect(text).toContain('Setup fields');
       expect(text).toContain('Collections: none');
       write(cwd, 'suite/dashboard/pages/Topics.tsx', TOPICS_PAGE);
+      write(cwd, 'suite/dashboard/pages/Draft.tsx', TOPICS_PAGE.replaceAll('Topics', 'Draft'));
+      write(cwd, 'suite/dashboard/rows.ts', 'export type Row = { id: string };\n');
+      write(cwd, 'suite/dashboard/pages/Topics.tsx', `import type { Row } from '../rows';\nexport const first: Row | null = null;\n${TOPICS_PAGE}`);
       write(cwd, 'suite/dashboard/App.tsx', appWith('Topics'));
       write(cwd, 'suite/preferences.md', `${readFileSync(join(cwd, 'suite/preferences.md'), 'utf8')}Keep notes calm and short.\n`);
       expect(await tool('dashboard_check', {})).toMatch(/^No problems\./);
@@ -214,6 +220,13 @@ describe('Create', () => {
     const folder = suite.folder;
     expect(readFileSync(join(folder, 'dashboard', 'App.tsx'), 'utf8')).toBe(appWith('Topics'));
     expect(existsSync(join(folder, 'dashboard', 'pages', 'Topics.tsx'))).toBe(true);
+    // M6d: the page nothing imports went after the build; the file imported only for a type stayed.
+    expect(existsSync(join(folder, 'dashboard', 'pages', 'Draft.tsx'))).toBe(false);
+    expect(existsSync(join(folder, 'dashboard', 'rows.ts'))).toBe(true);
+    expect(done.progress).toContain("Removed a file the dashboard doesn't use: pages/Draft.tsx.");
+    const agents = readFileSync(join(folder, 'AGENTS.md'), 'utf8');
+    expect(agents).toContain(GENERATED_START);
+    expect(agents.indexOf(GENERATED_END)).toBeLessThan(agents.indexOf(POINTER_LINE));
     expect(existsSync(join(folder, 'dashboard', 'tsconfig.json'))).toBe(false);
     expect(readFileSync(join(folder, 'rules.md'), 'utf8')).toContain('# Rules');
     expect(readFileSync(join(folder, 'preferences.md'), 'utf8')).toBe('---\ntone: Calm\n---\n# Your preferences\n\nKeep notes calm and short.\n');
@@ -259,7 +272,7 @@ describe('Create', () => {
     const job = await call<EditJob>('suites.create', { suiteId: suite.id });
     const done = await settled(suite.id, job.id);
     expect(answers[0]).toBe(
-      "Add at least one page for this suite's own workflows, collections or outputs (see AUTHORING.md, Tailoring), and propose its parameters; then submit again.",
+      'Before this is accepted: add at least one page for this suite\'s own work: its collections, documents, workflows or skills (AUTHORING.md, "Tailoring"); propose this suite\'s parameters (AUTHORING.md). Then submit again.',
     );
     expect(answers[1]).toContain('Accepted');
     expect(done, done.error ?? '').toMatchObject({ status: 'done', fellBack: false, tailored: false });
@@ -278,7 +291,7 @@ describe('Create', () => {
     const suite = await addSuite(call);
     const job = await call<EditJob>('suites.create', { suiteId: suite.id });
     const done = await settled(suite.id, job.id);
-    expect(answers).toEqual(["Propose this suite's parameters (see AUTHORING.md); then submit again."]);
+    expect(answers).toEqual(["Before this is accepted: propose this suite's parameters (AUTHORING.md). Then submit again."]);
     expect(done, done.error ?? '').toMatchObject({ status: 'done', fellBack: false, tailored: true });
     expect(existsSync(join(suite.folder, 'dashboard', 'pages', 'Topics.tsx'))).toBe(true);
     await service.closeAll();
@@ -359,13 +372,17 @@ it("tells a Create on the SEO example its workflows, collections and policies", 
   const job = await call<EditJob>('suites.create', { suiteId: suite.id });
   const done = await settled(suite.id, job.id);
   expect(done, done.error ?? '').toMatchObject({ status: 'done', tailored: true });
-  expect(prompt).toContain('  - default "Run the SOP": over editor, outreach, prospector, publisher, topic-finder, writer');
-  expect(prompt).toContain('  - write-post "Write a post": over writer, editor');
-  expect(prompt).toContain('  - grow "Grow traffic": over topic-finder, writer, editor, publisher, prospector, outreach');
-  expect(prompt).toContain('  - backlinks (key url): url (text), site (text), status (choice: found | pitched | replied | live | lost), rating (number)');
+  expect(prompt).toContain('  - default "Run the SOP": Inputs: request (longText). Subagents: editor, outreach, prospector, publisher, topic-finder, writer.');
+  expect(prompt).toContain(
+    '  - write-post "Write a post": The writer drafts a post for a topic, the editor tightens it, then the publish action posts it. Inputs: slug (text, required), title (text). Subagents: writer, editor.',
+  );
+  expect(prompt).toContain('  - grow "Grow traffic": Finds a topic, writes and publishes a post, then pitches it to two backlinks. No inputs. Subagents: topic-finder, writer, editor, publisher, prospector, outreach.');
+  expect(prompt).toContain('  - backlinks (key url): url (text, required), site (text), status (choice: found | pitched | replied | live | lost), rating (number)');
   expect(prompt).toContain('the subagent publisher: publish, reserves BLOG_TOKEN, MCP blog');
-  expect(prompt).toContain('the action send: send, reserves SEND_TOKEN');
-  expect(prompt).not.toContain('Steps: none');
+  expect(prompt).toContain('  - send "Send a pitch": tracked (a run), gate send, reserves SEND_TOKEN. Inputs: url (text, required).');
+  expect(prompt).toContain('  - check-views "Check views": quick (answers inline, leaves no trace). Reads each published post');
+  expect(prompt).toContain('- Outputs (documents outside bundles; DocumentView reads one, useFiles(glob, { fields: true }) lists them): posts/**, pitches/**, notes/**');
+  expect(prompt).not.toContain('agents/<name>.md');
   await service.closeAll();
 }, 60_000);
 
@@ -380,10 +397,10 @@ it("accepts a Create that declares its field's collections, with AUTHORING.md's 
     .map((chunk) => [chunk.slice(0, chunk.indexOf('.tsx')), chunk.slice(chunk.indexOf('\n') + 1)] as const);
   expect(pages.map(([name]) => name)).toEqual(['Home', 'Contracts', 'Playbook', 'Redlines']);
   const app = [
-    "import { Pages } from '@dashagent/dashboard';",
+    "import { Pages, RunPanel } from '@dashagent/dashboard';",
     ...pages.map(([name]) => `import { ${name} } from './pages/${name}';`),
     'export default function App() {',
-    `  return <Pages layout="sidebar" pages={[${pages.map(([name]) => `{ id: '${name.toLowerCase()}', title: '${name}', content: <${name} /> }`).join(', ')}]} />;`,
+    `  return <><Pages layout="sidebar" pages={[${pages.map(([name]) => `{ id: '${name.toLowerCase()}', title: '${name}', content: <${name} /> }`).join(', ')}]} /><RunPanel /></>;`,
     '}',
     '',
   ].join('\n');
@@ -406,6 +423,14 @@ it("accepts a Create that declares its field's collections, with AUTHORING.md's 
   expect(created.declares.collections?.map((collection) => collection.name)).toEqual(['contracts']);
   expect(created.workflows?.map((workflow) => workflow.id)).toEqual(expect.arrayContaining(['triage', 'review-contract']));
   expect(created.declares.parameters.map((field) => field.id)).toEqual(['tone']);
+  // M6d: AGENTS.md's generated section lists what Create added, and no agent file was rewritten to wire it in.
+  const agents = readFileSync(join(suite.folder, 'AGENTS.md'), 'utf8');
+  const generated = agents.slice(agents.indexOf(GENERATED_START), agents.indexOf(GENERATED_END));
+  expect(generated).toContain('`contracts` (Contracts), keyed by `file`');
+  expect(generated).toContain('`review-contract` (Review contract)');
+  const [change] = await call<SuiteChange[]>('suites.changes', { suiteId: suite.id });
+  expect(change?.files.map((file) => file.path).filter((path) => path.startsWith('agents/'))).toEqual([]);
+  expect(change?.summary).not.toContain('Waiting for your confirmation');
   await service.closeAll();
 }, 60_000);
 
@@ -626,8 +651,11 @@ it('tells the builder about the home, connected workflows and the user’s conte
     subagents: [],
     collections: [],
     actions: [],
+    bundles: [],
+    outputs: [],
     policies: [],
     domains: [],
+    skills: [],
   };
   const context = ['## Your context\n\nThe blog is about cafés in Lisbon.'];
   const create = editPrompt({ kind: 'create', request: null, facts, context });
@@ -638,4 +666,75 @@ it('tells the builder about the home, connected workflows and the user’s conte
   expect(change).toContain('connect them (AUTHORING.md, "Connected workflows")');
   expect(change).toContain('The blog is about cafés in Lisbon.');
   expect(editPrompt({ kind: 'create', request: null, facts: { ...facts, hasManifest: false } })).not.toContain('Connected workflows');
+});
+
+it('gives Create every skill whole, and each workflow with its description, inputs and skills (M6d)', () => {
+  const long = `Reviews one deal: stage, health, risks and the next step. ${'It reads the CRM and the call notes. '.repeat(8)}`;
+  const facts: EditFacts = {
+    name: 'Sales desk',
+    description: null,
+    inputs: [],
+    setup: [],
+    parameters: [],
+    values: {},
+    data: [],
+    hasManifest: true,
+    workflows: [
+      {
+        id: 'research-account',
+        title: 'Research account',
+        description: 'A one-page brief on an account',
+        inputs: [{ id: 'account', type: 'text', title: 'Account', description: null, required: true, default: null, options: [] }],
+        agents: [],
+        skills: ['account-research'],
+      },
+    ],
+    subagents: [],
+    collections: [],
+    actions: [],
+    bundles: [],
+    outputs: ['reports/**'],
+    policies: [],
+    domains: [],
+    skills: [
+      { name: 'account-research', description: 'A one-page brief on an account.' },
+      { name: 'deal-review', description: long },
+    ],
+  };
+  const prompt = editPrompt({ kind: 'create', request: null, facts });
+  expect(prompt).toContain(`  - deal-review: ${long.trim()}`);
+  expect(prompt).toContain('  - research-account "Research account": A one-page brief on an account. Inputs: account (text, required). Uses the skills account-research. Subagents: none.');
+  expect(prompt).toContain('Give every skill a user would ask for a home');
+  expect(prompt).toContain('No prompt box');
+  expect(prompt).toContain('`<RunPanel />`');
+  expect(prompt).toContain("Don't edit agents/*.md");
+  expect(prompt).not.toContain('runScript(');
+});
+
+it('finds the skills a dashboard gives no home, by name or through a workflow it starts (M6d)', () => {
+  const suite = {
+    declares: { skills: ['account-research', 'call-prep', 'deal-review', 'clean-duplicates'].map((name) => ({ name, description: null, path: `skills/${name}/SKILL.md` })) },
+    workflows: [
+      { id: 'default', instructions: null, description: null },
+      { id: 'research-account', instructions: 'Use the account-research skill for the account.', description: null },
+      { id: 'prep-call', instructions: 'Use the call-prep skill for the deal.', description: null },
+    ],
+  } as unknown as Parameters<typeof homelessSkills>[0];
+  const code = `<WorkflowButton workflow="research-account">Research</WorkflowButton>\n<TaskButton prompt="Use the deal-review skill on this deal." />`;
+  expect(homelessSkills(suite, code)).toEqual(['call-prep', 'clean-duplicates']);
+});
+
+it("lists the dashboard files a build's metafile never read, keeping type-only imports and declarations (M6d)", () => {
+  const files = [
+    { path: 'dashboard/App.tsx', text: "import { Home } from './pages/Home';\nimport type { Row } from './types';\n" },
+    { path: 'dashboard/pages/Home.tsx', text: 'export function Home() {}\n' },
+    { path: 'dashboard/types.ts', text: "import type { Base } from './base';\nexport type Row = Base;\n" },
+    { path: 'dashboard/base.ts', text: 'export type Base = { id: string };\n' },
+    { path: 'dashboard/pages/Collection.tsx', text: "import { Home } from './Home';\n" },
+    { path: 'dashboard/model.ts', text: 'export const plan = 1;\n' },
+    { path: 'dashboard/env.d.ts', text: 'declare const x: number;\n' },
+    { path: 'dashboard/theme.css', text: 'p {}\n' },
+  ];
+  const metafile = { inputs: { 'dash:dashboard/App.tsx': {}, 'dash:dashboard/pages/Home.tsx': {} } };
+  expect(unusedFiles(metafile, files)).toEqual(['dashboard/pages/Collection.tsx', 'dashboard/model.ts']);
 });

@@ -1,6 +1,6 @@
 import type { DeclaredCollection, EditKind, InputField, InputValue, InputValues } from '@dashagent/types';
 
-/** What an edit job's agent is told (M5 "Edit jobs"). Pure. */
+/** What an edit job's agent is told (M5 "Edit jobs"; M6d: AI Suites, skills coverage, no agent-file wiring). Pure. */
 
 export interface EditFacts {
   name: string;
@@ -12,57 +12,72 @@ export interface EditFacts {
   values: InputValues;
   /** Files under `data/`, the dashboard's data by convention. */
   data: string[];
-  /** False for a suite without `suite.yaml`: it can't have parameters. */
+  /** False for a suite without `suite.yaml`: it can't have parameters, workflows or collections. */
   hasManifest: boolean;
-  /** The workflows (M6d: saved tasks), `default` (the SOP) first, with the subagents each may use. */
-  workflows: Array<{ id: string; title: string; agents: string[] }>;
-  /** M5b: the subagents (`agents/*.md`); a task may use any of them. */
+  /** The workflows (saved tasks), `default` (the SOP) first, with their inputs, subagents and the skills they name. */
+  workflows: Array<{ id: string; title: string; description: string | null; inputs: InputField[]; agents: string[]; skills: string[] }>;
+  /** The subagents (`agents/*.md`); a task may use any of them. */
   subagents: string[];
   collections: DeclaredCollection[];
-  /** M6d: `actions:` entries, with their gates and reserved keys. Task 8 rewrites the prompt around them. */
-  actions: Array<{ name: string; title: string; gate: string | null; keys: string[]; quick: boolean }>;
-  /** M5b: `agents:` policies. */
+  /** `actions:` entries: what each does, its inputs, quick or tracked, its gate and reserved keys. */
+  actions: Array<{ name: string; title: string; description: string | null; inputs: InputField[]; quick: boolean; gate: string | null; keys: string[] }>;
+  /** `bundles:`: one folder per item. */
+  bundles: Array<{ name: string; title: string; path: string; primary: string | null; collection: string | null }>;
+  /** `outputs:`: where documents outside any bundle go. */
+  outputs: string[];
+  /** `agents:` policies. */
   policies: Array<{ agent: string; gate: string | null; keys: string[]; mcp: string[] }>;
   domains: string[];
-  /** M6b: the skills (`skills/<name>/SKILL.md`), which say what field the suite works in. */
-  skills?: Array<{ name: string; description: string | null }>;
+  /** The skills (`skills/<name>/SKILL.md`) with their whole descriptions: what the suite can do, and each needs a home. */
+  skills: Array<{ name: string; description: string | null }>;
 }
 
 const show = (value: InputValue | undefined) => (value === undefined ? 'not set' : JSON.stringify(value));
 const list = (items: string[], none = 'none') => (items.length > 0 ? items.join(', ') : none);
-/** A skill's description on one line, cut where it gets long: it names the field, it doesn't teach it. */
-const oneLine = (text: string) => {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > 160 ? `${flat.slice(0, 159)}…` : flat;
-};
+const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
+/** A description as the end of a line: "", or " Its text." */
+const said = (text: string | null) => (text?.trim() ? ` ${flat(text).replace(/([^.!?])$/, '$1.')}` : '');
+const quoted = (id: string, title: string) => `${id}${title !== id ? ` "${title}"` : ''}`;
 const reserved = (keys: string[], mcp: string[] = []) => (keys.length + mcp.length > 0 ? `, reserves ${[...keys, ...mcp.map((name) => `MCP ${name}`)].join(', ')}` : '');
+const field = (item: InputField) => `${item.id} (${item.type}${item.options.length > 0 ? `: ${item.options.join(' | ')}` : ''}${item.required ? ', required' : ''})`;
+const fields = (items: InputField[]) => list(items.map(field));
 
 function factsSection(facts: EditFacts): string {
-  const fields = (fields: InputField[]) => list(fields.map((field) => `${field.id} (${field.type}${field.options.length > 0 ? `: ${field.options.join(' | ')}` : ''})`));
-  const workflows = facts.workflows.map(
-    (workflow) => `  - ${workflow.id}${workflow.title !== workflow.id ? ` "${workflow.title}"` : ''}: over ${list(workflow.agents, 'no subagents')}`,
-  );
+  const workflows = facts.workflows.map((workflow) => {
+    const parts = [
+      workflow.inputs.length > 0 ? ` Inputs: ${fields(workflow.inputs)}.` : ' No inputs.',
+      workflow.skills.length > 0 ? ` Uses the skills ${workflow.skills.join(', ')}.` : '',
+      ` Subagents: ${list(workflow.agents)}.`,
+    ];
+    return `  - ${quoted(workflow.id, workflow.title)}:${said(workflow.description)}${parts.join('')}`;
+  });
+  const actions = facts.actions.map((action) => {
+    const how = `${action.quick ? 'quick (answers inline, leaves no trace)' : 'tracked (a run)'}${action.gate ? `, gate ${action.gate}` : ''}${reserved(action.keys)}`;
+    return `  - ${quoted(action.name, action.title)}: ${how}.${said(action.description)}${action.inputs.length > 0 ? ` Inputs: ${fields(action.inputs)}.` : ''}`;
+  });
   const collections = facts.collections.map((collection) => `  - ${collection.name}${collection.key ? ` (key ${collection.key})` : ''}: ${fields(collection.fields)}`);
-  const gated = [
-    ...facts.policies.map((policy) => `the subagent ${policy.agent}: ${policy.gate ?? 'no gate'}${reserved(policy.keys, policy.mcp)}`),
-    ...facts.actions.map((action) => `the action ${action.name}: ${action.gate ?? 'no gate'}${reserved(action.keys)}`),
-  ];
+  const bundles = facts.bundles.map(
+    (bundle) =>
+      `  - ${quoted(bundle.name, bundle.title)}: one folder per item at ${bundle.path}/${bundle.primary ? `, shown first ${bundle.primary}` : ''}${bundle.collection ? `, one row per item in ${bundle.collection}` : ''}`,
+  );
+  const skills = facts.skills.map((skill) => `  - ${skill.name}:${said(skill.description) || ' (no description)'}`);
+  const policies = facts.policies.map((policy) => `the subagent ${policy.agent}: ${policy.gate ?? 'no gate'}${reserved(policy.keys, policy.mcp)}`);
   return [
     '## The suite',
     '',
     `- Name: ${facts.name}${facts.description ? `. ${facts.description}` : ''}`,
-    workflows.length > 0 ? `- Workflows (the dashboard starts them by id; read them at run time):\n${workflows.join('\n')}` : null,
-    `- Run inputs: ${fields(facts.inputs)}`,
-    `- Subagents (an ad-hoc task may use any): ${list(facts.subagents)}`,
-    facts.skills && facts.skills.length > 0
-      ? `- Skills:\n${facts.skills.map((skill) => `  - ${skill.name}${skill.description ? `: ${oneLine(skill.description)}` : ''}`).join('\n')}`
-      : null,
+    skills.length > 0 ? `- Skills (each one a user would ask for needs a home on the dashboard):\n${skills.join('\n')}` : '- Skills: none',
+    workflows.length > 0 ? `- Workflows (saved tasks; a WorkflowButton starts one by id):\n${workflows.join('\n')}` : '- Workflows: none',
+    actions.length > 0 ? `- Actions (an ActionButton runs one by name):\n${actions.join('\n')}` : '- Actions: none',
     collections.length > 0 ? `- Collections (rows with their history):\n${collections.join('\n')}` : '- Collections: none',
-    gated.length > 0 ? `- Policies (agents: and actions:): ${gated.join('; ')}` : null,
+    bundles.length > 0 ? `- Bundles (BundleView shows an item, useBundles lists them):\n${bundles.join('\n')}` : null,
+    `- Outputs (documents outside bundles; DocumentView reads one, useFiles(glob, { fields: true }) lists them): ${list(facts.outputs)}`,
+    `- Run inputs (the SOP's): ${fields(facts.inputs)}`,
+    `- Subagents: ${list(facts.subagents)}`,
+    policies.length > 0 ? `- Subagent policies (agents:): ${policies.join('; ')}` : null,
     `- Domains: ${list(facts.domains)}`,
     `- Setup fields (asked once; a parameter can't reuse their ids): ${list(facts.setup)}`,
-    `- Parameters: ${list(facts.parameters.map((field) => `${field.id} = ${show(facts.values[field.id])}`))}`,
-    `- Actions the dashboard can run (by name): ${list(facts.actions.map((action) => `${action.name}${action.quick ? ' (quick)' : ''}`))}`,
+    `- Parameters: ${list(facts.parameters.map((item) => `${item.id} = ${show(facts.values[item.id])}`))}`,
     `- Data files: ${list(facts.data)}`,
   ]
     .filter((line): line is string => line !== null)
@@ -72,22 +87,48 @@ function factsSection(facts: EditFacts): string {
 const RULES = [
   '## Rules',
   '',
-  '- Work only inside this folder. You can\'t run commands, so don\'t try to test scripts.',
+  "- Work only inside this folder. You can't run commands, so don't try to test scripts.",
   '- The dashboard imports only `react`, `@dashagent/dashboard` and its own files under `suite/dashboard/` (relative imports). No other packages.',
-  '- Never hard-code step ids or step counts in the dashboard: read the suite at run time.',
-  "- suite.yaml may gain or change workflows, collections, scripts and agents: policies (AUTHORING.md shows the format); it must still load.",
-  "- Gates, reserved keys and MCP servers, gated scripts and domains are safety settings. Change them only when the job needs it: any change waits until the user confirms it in the app, and the change record lists it. Never remove or weaken a gate the user didn't ask you to.",
-  '- Don\'t touch CLAUDE.md, .claude/, .codex/, .opencode/, opencode.jsonc or .agents/: the app generates them.',
+  '- A suite has no steps. Its verbs are workflows (saved tasks the orchestrator runs) and actions (declared in suite.yaml). There is no `runScript` or `ScriptButton`.',
+  '- suite.yaml may gain or change workflows and collections (AUTHORING.md shows the format); it must still load.',
+  "- Gates, actions, reserved keys and MCP servers, MCP tool overrides and domains are safety settings, and so is a gated subagent's file. Change them only when the job needs it: any change waits until the user confirms it in the app, and the change record lists it. Never remove or weaken a gate the user didn't ask you to.",
+  '- Leave the section of AGENTS.md between `<!-- dashagent:generated -->` and `<!-- /dashagent:generated -->` alone: the app rewrites it from suite.yaml.',
+  "- Don't touch CLAUDE.md, .claude/, .codex/, .opencode/, opencode.jsonc or .agents/: the app generates them.",
   '- When your edits are done, call the `dashboard_check` tool. It builds and type-checks the dashboard. Fix what it reports and call it again until it reports no problems.',
   '- Then call `edit_submit` with a one-sentence summary of what you changed. When it answers that the edit is accepted, reply DONE.',
 ].join('\n');
 
 /**
- * M6c: where the rows of one workflow start another (AUTHORING.md, "Connected workflows"). Create and a described
- * change both follow it.
+ * Where the rows of one workflow start another (AUTHORING.md, "Connected workflows"). Create and a described change
+ * both follow it. M6d: nothing here rewrites agent files; the generated section of AGENTS.md tells every agent.
  */
 const CONNECT =
-  'inside this suite, where the rows one workflow fills can fill another workflow\'s required inputs, give each row that verb ("Write blog" on each keyword) with `WorkflowButton` and its `collection` and `record`, mapping a field named differently with `inputs={{ keyword: row.fields.term }}`. When a step produces a list another workflow could take (related keywords from research), give it a collection: declare it in suite.yaml, tell the step\'s agent to write it (its agents/<name>.md), and put the action on its rows.';
+  'inside this suite, where the rows one workflow fills can fill another workflow\'s required inputs, give each row that verb ("Write blog" on each keyword) with `WorkflowButton` and its `collection` and `record`, mapping a field named differently with `inputs={{ keyword: row.fields.term }}`. An action a row can fill gets an `ActionButton` with the same `collection` and `record`. When a workflow produces a list another workflow could take (related keywords from research), give the list a collection in suite.yaml, say in that workflow\'s instructions to add each item to it, and put the next verb on its rows.';
+
+const NO_WIRING =
+  "Don't edit agents/*.md, skills/ or AGENTS.md to wire collections or workflows in: the app lists them in AGENTS.md's generated section for every agent, and every session has the `records_*` tools.";
+
+function createJob(facts: EditFacts): string {
+  const manifest = facts.hasManifest;
+  const steps = [
+    'Name the field. From the name, description, skills and collections below, decide in a few words what product this is for the people who use it ("an SEO tool", "a sales desk", "a contract-review tool"). Build the dashboard that product would have: a real SaaS app for its field, with the agents underneath (AUTHORING.md, "Real SaaS, invisible agents").',
+    'Replace the template. suite/dashboard/ holds a minimal shell (App.tsx and pages/Home.tsx). In App.tsx, list the pages people in this field work in, with icons and the product\'s name in the header, and keep `<RunPanel />` beside `<Pages>`: it shows the runs live. Name every button with the field\'s verb ("Research account", "Review contract"). Tables, documents, charts and detail sheets carry the pages; follow AUTHORING.md\'s patterns and worked examples. Runs, subagents and message threads are plumbing: leave them out, or put them in a secondary place. Files nothing imports are deleted after the build.',
+    'Open on the field\'s home (AUTHORING.md, "The home"), named for it ("Desk", "Studio", "Today"): 3 to 5 KPIs that matter in the field, from its collections, documents and runs, each with a real formatter (`formatMoney` for amounts in a currency, `formatUsd` for what runs cost, `formatCount`), then its main verbs as quick actions (`WorkflowButton`, `ActionButton`), with at most one primary. No prompt box, "Ask anything" field or `NewTask` on any page: the app\'s bar already has Describe a change and Chat.',
+    'Show the documents where they belong (AUTHORING.md, "Documents and bundles"): each output folder below as a list whose rows open in `DocumentView`, and each bundle\'s items with `BundleView`.',
+    manifest
+      ? 'Give every skill a user would ask for a home: a page section, an `ActionButton` or a `WorkflowButton`, on the page where its work is (AUTHORING.md, "Skills"). When no workflow uses a skill yet, add one to suite.yaml: a title with the field\'s verb, a description, the inputs it needs, and instructions that say "Use the <skill> skill for …". Add workflows, not actions: a new action waits for the user\'s confirmation. A skill only other skills call needs no home.'
+      : 'Give every skill a user would ask for a home: a page section or a `TaskButton` whose prompt says "Use the <skill> skill for …", on the page where its work is (AUTHORING.md, "Skills"). This suite has no suite.yaml, so it can\'t add workflows.',
+    manifest ? `Connect the workflows (AUTHORING.md, "Connected workflows"): ${CONNECT}` : null,
+    manifest
+      ? `If the field needs tracked data the suite doesn't declare yet (deals with a stage, contracts with a status), add it under collections: in suite.yaml (AUTHORING.md, "Record collections") and say in a workflow's instructions what fills it. ${NO_WIRING} suite.yaml must still load.`
+      : "This suite has no suite.yaml, so it can't declare collections: keep any data the field needs in plain data files under data/ (AUTHORING.md, \"Record collections\").",
+    manifest
+      ? "Propose the suite's parameters: the few taste settings the user will want to change between runs (for example tone, length or audience). Send them with edit_submit as `parameters`, in suite.yaml's format: each one has a type (text, longText, number, toggle or choice, with options for a choice), a title, a description and a default. None may reuse a setup field id. Send none if nothing fits."
+      : 'This suite has no suite.yaml, so it has no parameters: send none with edit_submit.',
+    'Write suite/preferences.md below its front matter: "Your preferences" in a few plain sentences, stating each parameter\'s default as a preference the work follows. The app writes the front matter, rules.md, the line in AGENTS.md and its generated section itself.',
+  ].filter((step): step is string => step !== null);
+  return ["## Your job: create the suite's dashboard", '', ...steps.map((step, index) => `${index + 1}. ${step}`)].join('\n');
+}
 
 /**
  * What an edit job's agent is told. `context` is the user's app-wide and suite context (`contextSections`, M6c),
@@ -106,37 +147,22 @@ export function editPrompt({
   oldValues?: InputValues;
   context?: readonly string[];
 }): string {
-  const intro = `You are editing the Dashagent suite "${facts.name}", which is in ./suite. First read AUTHORING.md in this folder: it explains how dashboards are written, the SDK and the kit.`;
+  const intro = `You are editing the Dashagent AI Suite "${facts.name}", which is in ./suite. First read AUTHORING.md in this folder: it explains how dashboards are written, the SDK and the kit.`;
   let job: string;
   if (kind === 'create') {
-    job = [
-      '## Your job: create the suite\'s dashboard',
-      '',
-      '1. Name the field. From the name, description, skills and collections below, decide in a few words what product this is for the people who use it ("an SEO tool", "a contract-review tool"). Build the dashboard that product would have: a real SaaS app for its field, with the agents underneath (AUTHORING.md, "Real SaaS, invisible agents").',
-      "2. Use the field's own pages and verbs. The template in suite/dashboard/ is a plain shell generated from the suite at run time (a home, a page per collection, the documents, settings): a starting point, not something to keep. In App.tsx, list the pages people in this field work in (topics, posts, backlinks and rankings; contracts, a playbook and redlines), with icons and the product's name in the header, and name each action with the field's verb (\"Write post\", \"Review contract\"). Tables, documents, charts, previews and detail sheets carry the pages; follow AUTHORING.md's patterns and worked examples. Runs, subagents and message threads are plumbing: leave them out, or put them where they help in a secondary place (the sidebar's secondary group, a row's status, a sheet). Keep it simple and calm.",
-      '3. Open on the field\'s home (AUTHORING.md, "The home"), named for it ("Studio", "Today", "Desk", "Home"): 3 to 5 figures that matter in the field, with real numbers from its collections and runs (published posts, in progress, cost per post, waiting for you), then its main workflows as quick actions, with at most one primary. Not a generic overview of runs.',
-      facts.hasManifest ? `4. Connect the workflows (AUTHORING.md, "Connected workflows"): ${CONNECT}` : null,
-      facts.hasManifest
-        ? "5. If the field needs tracked data the suite doesn't declare yet (contracts with a status, for example), add it under collections: in suite.yaml (AUTHORING.md, Record collections), and give a workflow or a task a way to fill it. suite.yaml must still load."
-        : "4. This suite has no suite.yaml, so it can't declare collections: keep any data the field needs in plain data files under data/ (AUTHORING.md, Record collections).",
-      facts.hasManifest
-        ? '6. Propose the suite\'s parameters: the few taste settings the user will want to change between runs (for example tone, length or audience). Send them with edit_submit as `parameters`, in suite.yaml\'s format: each one has a type (text, longText, number, toggle or choice, with options for a choice), a title, a description and a default. None may reuse a setup field id. Send none if nothing fits.'
-        : '5. This suite has no suite.yaml, so it has no parameters: send none with edit_submit.',
-      `${facts.hasManifest ? 7 : 6}. Write suite/preferences.md below its front matter: "Your preferences" in a few plain sentences, stating each parameter's default as a preference every step follows. The app writes the front matter, rules.md and the line in AGENTS.md itself.`,
-    ]
-      .filter((line): line is string => line !== null)
-      .join('\n');
+    job = createJob(facts);
   } else if (kind === 'dashboard') {
     job = [
       '## Your job: the change the user asked for',
       '',
       `The user asked: "${request ?? ''}"`,
       '',
-      'Make that change in suite/. You may change anything there that it needs: the dashboard, scripts, steps or instructions. Keep the rest as it is.',
+      'Make that change in suite/. You may change anything there that it needs: the dashboard, suite.yaml, action files or instructions. Keep the rest as it is.',
       '',
       'Where the change touches the dashboard, follow AUTHORING.md:',
-      '- If the dashboard opens on a home (AUTHORING.md, "The home"), keep its figures and quick actions current: a new workflow gets its button there, and new data its figure if it matters in the field.',
-      facts.hasManifest ? `- When the change adds or changes a workflow or a collection, connect them (AUTHORING.md, "Connected workflows"): ${CONNECT}` : null,
+      '- If the dashboard opens on a home (AUTHORING.md, "The home"), keep its KPIs and quick actions current: a new workflow or action gets its button there, and new data its KPI if it matters in the field.',
+      '- Keep `<RunPanel />` in App.tsx, and put no prompt box on any page: the app\'s bar already has Describe a change and Chat.',
+      facts.hasManifest ? `- When the change adds or changes a workflow or a collection, connect them (AUTHORING.md, "Connected workflows"): ${CONNECT} ${NO_WIRING}` : null,
     ]
       .filter((line): line is string => line !== null)
       .join('\n');
@@ -146,9 +172,9 @@ export function editPrompt({
       '## Your job: apply the new parameter values',
       '',
       'The user changed these parameters:',
-      ...changed.map((id) => `- ${facts.parameters.find((field) => field.id === id)?.title ?? id}: ${show(oldValues?.[id])} → ${show(facts.values[id])}`),
+      ...changed.map((id) => `- ${facts.parameters.find((item) => item.id === id)?.title ?? id}: ${show(oldValues?.[id])} → ${show(facts.values[id])}`),
       '',
-      'The new values are already in the front matter of suite/preferences.md; leave the front matter as it is. Update every file that needs it so the next run follows the new values: the body of preferences.md, and AGENTS.md, agents/*.md, skills, suite.yaml or scripts if they depend on these values. The parameters and their defaults in suite.yaml stay as they are: a default is what a new user starts with, not the saved value. Change nothing else.',
+      'The new values are already in the front matter of suite/preferences.md; leave the front matter as it is. Update every file that needs it so the next run follows the new values: the body of preferences.md, and AGENTS.md, agents/*.md, skills, workflows in suite.yaml or action files if they depend on these values. The parameters and their defaults in suite.yaml stay as they are: a default is what a new user starts with, not the saved value. Change nothing else.',
     ].join('\n');
   }
   return [intro, job, factsSection(facts), ...context, RULES].join('\n\n');

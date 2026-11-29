@@ -17,7 +17,7 @@ function factsSection(detail: Pick<SuiteDetail, 'name' | 'description' | 'workfl
     workflows.length > 0 ? `- Workflows (start them by id):\n${workflows.join('\n')}` : '- Workflows: none',
     collections.length > 0 ? `- Collections (rows with their history):\n${collections.join('\n')}` : '- Collections: none',
     `- Outcome fields (recorded on runs): ${list((detail.declares.outcomes ?? []).map((field) => field.id))}`,
-    `- Actions: ${list((detail.declares.actions ?? []).map((action) => action.name))}`,
+    `- Actions (run one by name): ${list((detail.declares.actions ?? []).map((action) => `${action.name}${action.quick ? ' (quick)' : ''}`))}`,
   ].join('\n');
 }
 
@@ -36,7 +36,7 @@ const RULES = [
   '',
   '- Change only files under suite/dashboard/. A change anywhere else (suite.yaml, agents, scripts, data) is refused.',
   "- The dashboard imports only `react`, `@dashagent/dashboard` and its own files under suite/dashboard/ (relative imports). You can't run commands.",
-  '- Never hard-code step ids or step counts: read the suite at run time.',
+  '- A suite has no steps: its verbs are workflows (`WorkflowButton`) and actions (`ActionButton`). Keep `<RunPanel />` in App.tsx, and put no prompt box on any page.',
   "- Keep everything else as it is: the pages, their order and names, the layout and the user's own edits.",
   '- When your edits are done, call `dashboard_check`. It builds and type-checks the dashboard. Fix what it reports and call it again until it reports no problems.',
   '- Then call `suggestion_submit` with a title of a few words the user reads on a bar ("Keywords page", at most 120 characters), why it helps in one or two sentences (at most 600 characters), and what it mainly saves: `clicks`, `time` or `data` (it shows useful data). When it answers that the suggestion is accepted, reply DONE.',

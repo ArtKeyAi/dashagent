@@ -15,7 +15,9 @@ import {
   splitFrontMatter,
   withManifestParameters,
   withParameterValues,
+  writeGenerated,
   type SafetySettings,
+  type Suite,
 } from '@dashagent/suite';
 import { EditJob, type AgentId, type BuildProblem, type ChangeAuthor, type EditKind, type InputValues, type SuiteDetail, type RouteInfo, type Tier, type Usage } from '@dashagent/types';
 import type { ServiceContext } from '../../context';
@@ -34,7 +36,8 @@ import { authoring, templateFiles } from '@dashagent/dashboard/assets';
 import { editPrompt, type EditFacts } from './prompt';
 import { EditStopped, runEditSession, type EditSessionOptions, type Submission } from './session';
 import { applyChanges, changedSince, fileBytes, stagedChanges, stageSuite, type Snapshot } from './staging';
-import { isTailored, tailoringNudge } from './tailoring';
+import { isTailored, skillsNamed, tailoringNudge } from './tailoring';
+import { dashboardMetafile, dashboardSources, unusedFiles } from './unused';
 import { findTypeChecker, shown, typeCheckDashboard, type TypeChecker } from './typecheck';
 
 /**
@@ -131,6 +134,16 @@ interface StartParams {
 }
 
 const prefixed = (problem: BuildProblem): BuildProblem => ({ ...problem, file: `suite/${problem.file}` });
+
+/** Folders emptied by removing unused files go too. True when `dir` itself is left empty. */
+function removeEmptyDirs(dir: string): boolean {
+  let empty = true;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory() && removeEmptyDirs(join(dir, entry.name))) rmSync(join(dir, entry.name), { recursive: true, force: true });
+    else empty = false;
+  }
+  return empty;
+}
 const problemLine = (problem: BuildProblem) => `${problem.file}${problem.line ? `:${problem.line}` : ''}: ${problem.message}`;
 
 export function createEdits({ context, internals, compiler, classes, timeoutMs = EDIT_TIMEOUT_MS, now = Date.now, typeChecker }: EditsDeps) {
@@ -213,7 +226,8 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     if (!text.includes(POINTER_LINE)) writeFileSync(agents, text.trim() ? `${text.replace(/\s*$/, '')}\n\n${POINTER_LINE}\n` : `${POINTER_LINE}\n`);
   }
 
-  function facts(detail: SuiteDetail, folder: string, values: InputValues): EditFacts {
+  /** The prompt's facts: the suite as the app lists it, plus what only its manifest says (M6d: bundles, outputs, actions). */
+  function facts(detail: SuiteDetail, folder: string, values: InputValues, suite: Suite | null): EditFacts {
     let data: string[] = [];
     try {
       data = listFiles(folder, 'data/**').map((file) => file.path).slice(0, 50);
@@ -228,14 +242,32 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       setup: declares.setup.map((field) => field.id),
       parameters: declares.parameters,
       values,
-      // M6b: the skills say what field the suite works in (a skills-only plugin has no collections to go by).
+      // M6b: the skills say what field the suite works in (a skills-only plugin has no collections to go by). M6d: whole
+      // descriptions, since Create gives each one a home.
       skills: declares.skills.map(({ name, description }) => ({ name, description })),
       data,
       hasManifest: detail.hasManifest,
-      workflows: detail.workflows.map((workflow) => ({ id: workflow.id, title: workflow.title, agents: workflow.agents })),
+      workflows: detail.workflows.map((workflow) => ({
+        id: workflow.id,
+        title: workflow.title,
+        description: workflow.description,
+        inputs: workflow.inputs,
+        agents: workflow.agents,
+        skills: skillsNamed(`${workflow.instructions ?? ''}\n${workflow.description ?? ''}`, declares.skills.map((skill) => skill.name)),
+      })),
       subagents: detail.agents.map((agent) => agent.name),
       collections: declares.collections ?? [],
-      actions: (declares.actions ?? []).map((action) => ({ name: action.name, title: action.title, gate: action.gate?.kind ?? null, keys: action.keys, quick: action.quick })),
+      actions: (suite?.actions ?? []).map((action) => ({
+        name: action.name,
+        title: action.title,
+        description: action.description,
+        inputs: action.inputs,
+        quick: action.quick,
+        gate: action.gate?.kind ?? null,
+        keys: action.keys,
+      })),
+      bundles: (suite?.bundles ?? []).map((bundle) => ({ name: bundle.name, title: bundle.title, path: bundle.path, primary: bundle.primary, collection: bundle.collection })),
+      outputs: suite?.outputs ?? [],
       policies: (declares.agentPolicies ?? []).map((policy) => ({ agent: policy.agent, gate: policy.gate?.kind ?? null, keys: policy.keys, mcp: policy.mcp })),
       domains: declares.domains.map((domain) => domain.host),
     };
@@ -341,6 +373,41 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     return { ...job };
   }
 
+  /**
+   * M6d: after a Create builds, the files under its new `dashboard/` that the build never read go, so no unused
+   * template page stays. Only files the job added; if the dashboard doesn't check without them, they come back.
+   */
+  async function removeUnused(stage: string, snapshot: Snapshot, types: Types, say: (line: string) => void): Promise<void> {
+    const sources = dashboardSources(stage);
+    const metafile = sources ? await dashboardMetafile(stage) : null;
+    if (!sources || !metafile) return;
+    const unused = unusedFiles(metafile, sources).filter((path) => !snapshot.has(path));
+    if (unused.length === 0) return;
+    const texts = new Map(sources.map((file) => [file.path, file.text]));
+    for (const path of unused) rmSync(join(stage, ...path.split('/')), { force: true });
+    if ((await checkJob(stage, true, types)).problems.length > 0) {
+      for (const path of unused) writeFileSync(join(stage, ...path.split('/')), texts.get(path) ?? '');
+      return;
+    }
+    removeEmptyDirs(join(stage, 'dashboard'));
+    say(`Removed ${unused.length === 1 ? 'a file' : `${unused.length} files`} the dashboard doesn't use: ${unused.map((path) => path.replace(/^dashboard\//, '')).join(', ')}.`);
+  }
+
+  /**
+   * Rewrites AGENTS.md's generated section from the staged suite.yaml (M6d), leaving the prose around it as it is. A
+   * suite without suite.yaml has nothing to list; only Create writes AGENTS.md where there is none.
+   */
+  async function writeGeneratedSection(stage: string, create: boolean): Promise<void> {
+    const loaded = await loadSuite(stage);
+    if (!loaded.ok || !loaded.suite.hasManifest) return;
+    const file = join(stage, RULES_FILE);
+    const exists = existsSync(file);
+    if (!exists && !create) return;
+    const text = exists ? readFileSync(file, 'utf8') : '';
+    const next = writeGenerated(text, loaded.suite);
+    if (next !== text) writeFileSync(file, next);
+  }
+
   async function work(
     job: EditJob,
     detail: SuiteDetail,
@@ -359,6 +426,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     // Compared with the copy at the end: a change to gates, reservations, gated scripts or domains is listed in the
     // change record. It waits for the user's click in the app, because the job never re-pins the settings (D10).
     const safetyBefore = await stageSafety(stage);
+    const loadedBefore = await loadSuite(stage);
     writeFileSync(join(dir, 'AUTHORING.md'), authoring);
     if (job.kind === 'create') {
       writeTemplate(stage);
@@ -390,7 +458,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       prompt: editPrompt({
         kind: job.kind,
         request: job.request,
-        facts: facts(detail, detail.folder, values),
+        facts: facts(detail, detail.folder, values, loadedBefore.ok ? loadedBefore.suite : null),
         oldValues: saved,
         // M6c: the user's app-wide and suite context, from the suite's own folder (the agent works on a copy).
         context: contextSections(readPromptContext({ appDir: join(dataDir, APP_CONTEXT_DIR), folder: detail.folder }), null),
@@ -401,7 +469,20 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
         if (refused.length > 0) return refused;
         return (await checkJob(stage, needsBuild(), types)).problems.map(problemLine);
       },
-      ...(job.kind === 'create' ? { nudge: (submission: Submission) => tailoringNudge(stage, submission.parameters, detail.hasManifest) } : {}),
+      ...(job.kind === 'create'
+        ? {
+            async nudge(submission: Submission) {
+              const loaded = await loadSuite(stage);
+              const safetyNow = safetyBefore && loaded.ok ? await currentSafety(loaded.suite) : null;
+              return tailoringNudge(stage, {
+                parameters: submission.parameters,
+                canHaveParameters: detail.hasManifest,
+                suite: loaded.ok ? loaded.suite : null,
+                safety: safetyBefore && safetyNow ? safetyChanges(safetyBefore, safetyNow) : [],
+              });
+            },
+          }
+        : {}),
       signal,
       timeoutMs,
       say,
@@ -449,6 +530,9 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
         summary = 'Added the dashboard template, rules.md and preferences.md.';
       }
       job.tailored = !job.fellBack && isTailored(stage);
+      if (!job.fellBack) await removeUnused(stage, snapshot, types, say);
+      // Written before the pointer line, which stays AGENTS.md's last line.
+      await writeGeneratedSection(stage, true);
       finishCreate(stage);
       problems = (await loadSuite(stage)).ok ? [] : [{ file: MANIFEST_FILE, line: null, message: "The suite doesn't load after Create." }];
     } else if (!outcome.accepted) {
@@ -456,6 +540,8 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
     }
     if (problems.length > 0) throw new Error(`The edit didn't pass the final checks: ${problems.map(problemLine).join(' ')}`);
     if (signal.aborted) throw new EditStopped('The edit was stopped.');
+    // M6d: a job that changed suite.yaml keeps AGENTS.md's generated section current, so every agent reads the change.
+    if (job.kind !== 'create' && stagedChanges(stage, snapshot).some((change) => change.path === MANIFEST_FILE)) await writeGeneratedSection(stage, false);
 
     const changes = stagedChanges(stage, snapshot);
     if (changes.length === 0) {

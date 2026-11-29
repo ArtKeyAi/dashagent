@@ -8,9 +8,13 @@ import {
   Page,
   Pages,
   ActionButton,
+  Parameters,
+  RecordTable,
+  Schedules,
   Section,
   SettingsIcon,
   Sparkline,
+  TableIcon,
   StatusDot,
   Table,
   TaskButton,
@@ -19,14 +23,11 @@ import {
   useSuite,
   type PageEntry,
 } from '@dashagent/dashboard';
-import { collectionIcon, collectionPageId, plan } from '../template/model';
-import { CollectionPage } from '../template/pages/Collection';
-import { SettingsPage } from '../template/pages/Settings';
 
 /**
  * What a tailored dashboard looks like: a page the agent added for this suite first (Backlinks over time, reading
  * plain data files, `data/<name>.json` with `id` and `updatedAt`, into figures, a chart and a table, with buttons that
- * run a script and hand a task to the agent), then the template's collection pages and its settings.
+ * run an action and hand a task to the agent), then a page per collection and the settings.
  */
 
 interface DayRecord {
@@ -118,11 +119,18 @@ function Backlinks() {
 export function TailoredApp() {
   const suite = useSuite().data;
   const waiting = (useApprovals().data?.length ?? 0) > 0;
-  const layout = suite ? plan(suite) : null;
-  const collections: PageEntry[] = (layout?.collections ?? []).map((item) => {
-    const Icon = collectionIcon(item.collection);
-    return { id: collectionPageId(item.collection), title: item.collection.title, icon: <Icon />, content: <CollectionPage plan={item} /> };
-  });
+  const collections: PageEntry[] = (suite?.collections ?? [])
+    .filter((collection) => collection.name !== 'outcomes')
+    .map((collection) => ({
+      id: `collection-${collection.name}`,
+      title: collection.title,
+      icon: <TableIcon />,
+      content: (
+        <Page title={collection.title}>
+          <RecordTable collection={collection.name} search details="sheet" />
+        </Page>
+      ),
+    }));
   return (
     <Pages
       layout="sidebar"
@@ -130,7 +138,18 @@ export function TailoredApp() {
       pages={[
         { id: 'links', title: 'Backlinks over time', icon: <LinkIcon />, content: <Backlinks />, badge: waiting ? <StatusDot tone="waiting" /> : undefined },
         ...collections,
-        { id: 'settings', title: 'Settings', icon: <SettingsIcon />, group: 'secondary', content: <SettingsPage /> },
+        {
+          id: 'settings',
+          title: 'Settings',
+          icon: <SettingsIcon />,
+          group: 'secondary',
+          content: (
+            <Page title="Settings">
+              <Parameters />
+              <Schedules />
+            </Page>
+          ),
+        },
       ]}
     />
   );

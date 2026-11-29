@@ -1,6 +1,6 @@
 import type { RunInfo, RunStep } from '@dashagent/types';
 import { describe, expect, it } from 'vitest';
-import { heldUntil, runMark, stepMark } from './format';
+import { formatMoney, heldUntil, runMark, stepMark } from './format';
 
 const step = (status: RunStep['status']): RunStep => ({
   id: 'draft',
@@ -26,5 +26,17 @@ describe('a run held for the agent’s plan limit', () => {
     expect(runMark(held(null))).toEqual({ tone: 'idle', label: 'Held until the limit resets' });
     expect(stepMark(step('running'), held(null))).toEqual({ tone: 'idle', label: 'Held' });
     expect(runMark({ ...held(null), held: null })).toMatchObject({ tone: 'running', pulse: true, label: 'Running' });
+  });
+});
+
+describe('formatMoney', () => {
+  it('shows an amount in its own currency, cents only when there are some, and a dash for nothing', () => {
+    const usd = (value: number, digits: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+    expect(formatMoney(48000, 'USD')).toBe(usd(48000, 0));
+    expect(formatMoney(1250.5, 'USD')).toBe(usd(1250.5, 2));
+    expect(formatMoney(12, 'EUR')).toContain('€');
+    expect(formatMoney(48000, 'NOT-A-CODE')).toMatch(/48.?000 NOT-A-CODE/);
+    expect(formatMoney(null)).toBe('–');
+    expect(formatMoney(Number.NaN)).toBe('–');
   });
 });

@@ -17,7 +17,6 @@ export { Sparkline } from './charts/sparkline';
 export type { Series, Tone } from './charts/parts';
 
 // Blocks
-export { AgentBox } from './blocks/agent-box';
 export { Approvals, GateCard } from './blocks/approvals';
 export { ChangeHistory, UndoChangeButton } from './blocks/changes';
 export { Documents } from './blocks/documents';

@@ -61,7 +61,7 @@ export interface EditSessionOptions {
    * Create's tailoring nudge, asked once, at the first submit, before any check: a text sends the agent back without
    * using a try. If the agent doesn't submit again, that first submission is checked as it is.
    */
-  nudge?(submission: Submission): string | null;
+  nudge?(submission: Submission): string | null | Promise<string | null>;
   signal: AbortSignal;
   timeoutMs: number;
   say(line: string): void;
@@ -168,7 +168,7 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
       'title' in parsed.data ? { summary: parsed.data.title, why: parsed.data.why, saves: parsed.data.saves } : parsed.data;
     if (options.nudge && !asked) {
       asked = true;
-      const nudge = options.nudge(submission);
+      const nudge = await options.nudge(submission);
       if (nudge) {
         nudged = submission;
         say('Asked the agent to tailor the dashboard to this suite.');

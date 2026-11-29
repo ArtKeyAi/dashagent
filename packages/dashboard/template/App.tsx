@@ -1,10 +1,12 @@
 import {
-  BriefcaseIcon,
-  DocumentIcon,
   HomeIcon,
   Notice,
   Page,
   Pages,
+  Parameters,
+  RunPanel,
+  Schedules,
+  Section,
   SettingsIcon,
   Skeleton,
   StatusDot,
@@ -12,66 +14,60 @@ import {
   useSuite,
   type PageEntry,
 } from '@dashagent/dashboard';
-import { collectionIcon, collectionPageId, plan } from './model';
-import { CollectionPage } from './pages/Collection';
-import { DocumentsPage } from './pages/Documents';
-import { HomePage } from './pages/Home';
-import { SettingsPage } from './pages/Settings';
-import { WorkPage } from './pages/Work';
+import { Home } from './pages/Home';
+
+/** How the work is done and when it runs on its own: the parameters (saved as one change you can undo) and the schedules. */
+function Settings() {
+  const hasParameters = (useSuite().data?.parameters.length ?? 0) > 0;
+  return (
+    <Page title="Settings" description="How the work is done, and when it runs on its own.">
+      {hasParameters && (
+        <Section title="Preferences" description="Saving updates the instructions to match, as one change you can undo.">
+          <Parameters />
+        </Section>
+      )}
+      <Section title="Schedules" description="The app runs these on its own, once you turn them on there.">
+        <Schedules />
+      </Section>
+    </Page>
+  );
+}
 
 /** While the suite loads: the page's shape, so nothing jumps when it arrives. */
 function Loading() {
   return (
     <Page title={<Skeleton className="h-7 w-48" />}>
-      <Skeleton className="h-8 w-72" />
+      <Skeleton className="h-24 w-full" />
       <Skeleton className="h-64 w-full" />
     </Page>
   );
 }
 
 /**
- * The dashboard's entry: the product's pages, laid out from the suite at run time (`./model.ts`), so it fits any
- * suite. A home with its figures and quick actions; a page per record collection, named after it, with its
- * workflows; the documents the steps write; and the settings at the sidebar's foot. A suite with no collections
- * opens on its own work, titled after it. Replace any of it with pages of this suite's own: add a file under
- * `pages/` and an entry here.
+ * The dashboard's entry: a plain shell that fits any suite, and what a Create that fails falls back to. The home has
+ * the suite's figures, its verbs and its data; Settings sits at the sidebar's foot; the run panel floats over every
+ * page. Replace the home with the field's own pages: add a file under `pages/` and an entry in `pages` below.
  */
 export default function App() {
   const suite = useSuite();
   const waiting = (useApprovals().data?.length ?? 0) > 0;
-  const info = suite.data;
-
-  if (!info) {
-    // The sidebar is there from the first frame; the pages fill it once the suite has loaded.
-    const content = suite.error ? (
-      <Page title="This dashboard couldn't load">
-        <Notice tone="failed">Couldn't read the suite: {suite.error}</Notice>
-      </Page>
-    ) : (
-      <Loading />
-    );
-    return <Pages layout="sidebar" header={{ title: '' }} pages={[{ id: 'loading', title: 'Loading', content }]} />;
-  }
-
-  const layout = plan(info);
-  const badge = waiting ? <StatusDot tone="waiting" /> : undefined;
-  const pages: PageEntry[] =
-    layout.collections.length === 0
-      ? [{ id: 'work', title: info.name, icon: <BriefcaseIcon />, content: <WorkPage suite={info} plan={layout} />, badge }]
-      : [
-          { id: 'home', title: 'Home', icon: <HomeIcon />, content: <HomePage suite={info} plan={layout} />, badge },
-          ...layout.collections.map((item) => {
-            const Icon = collectionIcon(item.collection);
-            return { id: collectionPageId(item.collection), title: item.collection.title, icon: <Icon />, content: <CollectionPage plan={item} /> };
-          }),
-          { id: 'documents', title: 'Documents', icon: <DocumentIcon />, content: <DocumentsPage globs={layout.documents} />, hidden: layout.documents.length === 0 },
-        ];
-
+  const home = suite.data ? (
+    <Home suite={suite.data} />
+  ) : suite.error ? (
+    <Page title="This dashboard couldn't load">
+      <Notice tone="failed">Couldn't read the suite: {suite.error}</Notice>
+    </Page>
+  ) : (
+    <Loading />
+  );
+  const pages: PageEntry[] = [
+    { id: 'home', title: 'Home', icon: <HomeIcon />, content: home, badge: waiting ? <StatusDot tone="waiting" /> : undefined },
+    { id: 'settings', title: 'Settings', icon: <SettingsIcon />, group: 'secondary', content: <Settings /> },
+  ];
   return (
-    <Pages
-      layout="sidebar"
-      header={{ title: info.name }}
-      pages={[...pages, { id: 'settings', title: 'Settings', icon: <SettingsIcon />, group: 'secondary', content: <SettingsPage /> }]}
-    />
+    <>
+      <Pages layout="sidebar" header={{ title: suite.data?.name ?? '' }} pages={pages} />
+      <RunPanel />
+    </>
   );
 }
