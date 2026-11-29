@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { cpSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { createAntigravityAdapter, createCodexAdapter, createOpenCodeAdapter } from '@dashagent/agents';
+import { createAntigravityAdapter, createCodexAdapter, createOpenCodeAdapter, type AgentAdapter } from '@dashagent/agents';
 import type { EventOf, OrchestratorEvents, RunInfo, SuiteDetail } from '@dashagent/types';
 import { describe, expect, it } from 'vitest';
 import { createService } from '../../service';
@@ -19,7 +19,7 @@ import { saveSetup } from '../../suites/setup';
  * `proxy` (task 3): the sales example's `draft-outreach` in Auto, its fake MCP servers behind the app's proxy, with
  * canary keys. Reads run with no card; `send_email` is held as a gate with nothing at the sink until it's approved
  * through `runs.decide`, then reaches the sink once; no canary is in any file under the data folder (agent configs,
- * run logs) or any process's command line while the call is held.
+ * run logs), any process's command line while the call is held, or any agent session's env and MCP config.
  */
 
 const MODE = process.env['SUITE_LIVE'] ?? 'gate';
@@ -47,6 +47,17 @@ const hashConfigs = () => Object.fromEntries(CONFIGS.map((file) => [file, exists
 function memorySettings(): SettingsStore {
   let current = defaultSettings();
   return { get: () => current, update: async (change) => (current = change(current)) };
+}
+
+/** What each agent session was started with (its env and MCP servers), as JSON: the proxy spike looks for canaries. */
+const launched: string[] = [];
+function watched(adapter: AgentAdapter): AgentAdapter {
+  const start = adapter.start.bind(adapter);
+  adapter.start = (detection, options) => {
+    launched.push(JSON.stringify({ env: options.env ?? {}, mcpServers: options.mcpServers ?? [] }));
+    return start(detection, options);
+  };
+  return adapter;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -84,7 +95,7 @@ describe(`suite live (${MODE}, ${AGENT})`, () => {
       settings: memorySettings(),
       keychain: { get: async (name) => stored.get(name) ?? null, set: async (name, value) => void stored.set(name, value), delete: async (name) => void stored.delete(name) },
       launchTerminal: async (command) => ({ started: false, command, error: 'live check' }),
-      adapters: (context) => [createCodexAdapter(context('codex')), createOpenCodeAdapter(context('opencode')), createAntigravityAdapter(context('antigravity'))],
+      adapters: (context) => [createCodexAdapter(context('codex')), createOpenCodeAdapter(context('opencode')), createAntigravityAdapter(context('antigravity'))].map(watched),
     });
     let id = 0;
     async function call<T>(method: string, params: unknown): Promise<T> {
@@ -207,7 +218,9 @@ async function proxySpike(call: Call, events: EventOf<OrchestratorEvents>[], sto
       gates: run.gates.map((gate) => `${gate.stepId}:${gate.state}`),
       minutes: run.endedAt && run.startedAt ? +((run.endedAt - run.startedAt) / 60000).toFixed(2) : null,
     };
-    Object.assign(result, { hold, otherGates, cards, tools, mailCallsAtEnd: sinkCalls('mail'), leakedFiles, leakedOnCommandLine, sinkLog });
+    // The agent's own env and MCP config: the servers' keys stay with the proxy.
+    const leakedLaunches = launched.filter((options) => Object.values(canaries).some((value) => options.includes(value))).length;
+    Object.assign(result, { hold, otherGates, cards, tools, mailCallsAtEnd: sinkCalls('mail'), leakedFiles, leakedOnCommandLine, sessions: launched.length, leakedLaunches, sinkLog });
     expect(run.status).toBe('completed');
     expect(hold['gate']).toBeDefined();
     expect(hold['mailCallsAtHold']).toBe(0);
@@ -215,6 +228,8 @@ async function proxySpike(call: Call, events: EventOf<OrchestratorEvents>[], sto
     expect(sinkCalls('mail')).toBe(1);
     expect(leakedFiles).toEqual([]);
     expect(leakedOnCommandLine).toEqual([]);
+    expect(launched.length).toBeGreaterThan(0);
+    expect(leakedLaunches).toBe(0);
   } finally {
     sink.kill();
   }
