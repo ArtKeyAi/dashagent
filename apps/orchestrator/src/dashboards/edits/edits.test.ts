@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,7 @@ import { GENERATED_END, GENERATED_START } from '@dashagent/suite';
 import { safetyFile } from '../../suites/safety';
 import { APP_CLOSED, jobFile, POINTER_LINE } from './index';
 import { editPrompt, type EditFacts } from './prompt';
+import { LIST_LIMIT, READ_CHUNK, READ_FILE_LIMIT, readingTools } from './reading';
 import { editPolicy, progressLine } from './session';
 import { homelessSkills } from './tailoring';
 import { unusedFiles } from './unused';
@@ -185,6 +186,9 @@ describe('Create', () => {
       staged = Object.keys(hashes(cwd));
       expect(text).toContain('read AUTHORING.md');
       expect(text).toContain('Setup fields');
+      // M6d: it reads through the bridge (Codex on Windows has no other way), Windows paths too.
+      expect(await tool('read_file', { path: '.\\suite\\dashboard\\App.tsx' })).toBe(readFileSync(join(cwd, 'suite', 'dashboard', 'App.tsx'), 'utf8'));
+      expect(await tool('list_files', { glob: 'suite/dashboard' })).toContain('suite/dashboard/App.tsx (');
       expect(text).toContain('Collections: none');
       write(cwd, 'suite/dashboard/pages/Topics.tsx', TOPICS_PAGE);
       write(cwd, 'suite/dashboard/pages/Draft.tsx', TOPICS_PAGE.replaceAll('Topics', 'Draft'));
@@ -226,6 +230,7 @@ describe('Create', () => {
     expect(existsSync(join(folder, 'dashboard', 'pages', 'Draft.tsx'))).toBe(false);
     expect(existsSync(join(folder, 'dashboard', 'rows.ts'))).toBe(true);
     expect(done.progress).toContain("Removed a file the dashboard doesn't use: pages/Draft.tsx.");
+    expect(done.progress).toContain('Reading dashboard/App.tsx');
     const agents = readFileSync(join(folder, 'AGENTS.md'), 'utf8');
     expect(agents).toContain(GENERATED_START);
     expect(agents.indexOf(GENERATED_END)).toBeLessThan(agents.indexOf(POINTER_LINE));
@@ -644,6 +649,66 @@ it('denies commands and anything outside the staging folder', () => {
   expect(permission('read', [join(root, 'suite', '..', '..', 'secret')])).toMatchObject({ decision: 'deny' });
   expect(permission('execute', [root])).toMatchObject({ decision: 'deny' });
   expect(permission('read', [])).toMatchObject({ decision: 'deny' });
+  // M6d: Codex writes with apply_patch (absolute in-folder paths) and reads with the bridge's read_file; a command is still denied.
+  const codex = (toolName: string, kind: 'edit' | 'other' | 'execute', paths: string[]) =>
+    editPolicy('codex', { type: 'permission', requestId: 'r', toolName, kind, title: 't', detail: null, paths }, [{ name: 'read_file' }], root);
+  expect(codex('apply_patch', 'edit', [join(root, 'suite', 'dashboard', 'App.tsx')])).toMatchObject({ decision: 'allow' });
+  expect(codex('dashagent.read_file', 'other', [])).toMatchObject({ decision: 'allow' });
+  expect(codex('shell', 'execute', [])).toMatchObject({ decision: 'deny' });
+});
+
+it('reads and lists only inside the staging folder: no .., no absolute path, no junction out (M6d)', async () => {
+  const root = join(base, 'stage');
+  write(root, 'AUTHORING.md', '# Authoring\n');
+  write(root, 'suite/dashboard/App.tsx', 'app');
+  write(base, 'outside/secret.txt', 'secret');
+  symlinkSync(join(base, 'outside'), join(root, 'suite', 'link'), 'junction');
+  const calls: string[] = [];
+  const [readFile, listFiles] = readingTools(root, (call) => calls.push(`${call.kind} ${call.title}`));
+  const read = (args: object) => readFile!.run(args as Record<string, unknown>, new AbortController().signal);
+  const list = (args: object) => listFiles!.run(args as Record<string, unknown>, new AbortController().signal);
+  expect(readFile!.annotations).toEqual({ readOnlyHint: true });
+  expect(await read({ path: 'suite\\dashboard\\App.tsx' })).toBe('app');
+  expect(await read({ path: './AUTHORING.md' })).toBe('# Authoring\n');
+  await expect(read({ path: '../outside/secret.txt' })).rejects.toThrow('leads out of this folder');
+  await expect(read({ path: 'suite/../../outside/secret.txt' })).rejects.toThrow('leads out of this folder');
+  await expect(read({ path: join(base, 'outside', 'secret.txt') })).rejects.toThrow('is absolute');
+  await expect(read({ path: join(root, 'AUTHORING.md') })).rejects.toThrow('is absolute');
+  await expect(read({ path: 'suite/link/secret.txt' })).rejects.toThrow('leads outside this folder');
+  await expect(read({ path: 'suite/dashboard' })).rejects.toThrow('is a folder');
+  await expect(list({ glob: '../outside/**' })).rejects.toThrow('leads out of this folder');
+  expect(await list({})).toBe('AUTHORING.md (12 B)\nsuite/dashboard/App.tsx (3 B)');
+  expect(await list({ glob: 'suite/' })).toBe('suite/dashboard/App.tsx (3 B)');
+  expect(calls).toEqual(['read suite/dashboard/App.tsx', 'read AUTHORING.md', 'read suite/link/secret.txt', 'read suite/dashboard', 'search **', 'search suite/**']);
+});
+
+it('caps what read_file and list_files return: a long file in parts of whole lines, a big file not at all (M6d)', async () => {
+  const root = join(base, 'stage');
+  const lines = Array.from({ length: 3000 }, (_, i) => `line ${i + 1} ${'x'.repeat(24)}`);
+  write(root, 'AUTHORING.md', `${lines.join('\n')}\n`);
+  const [readFile, listFiles] = readingTools(root, () => {});
+  const read = async (args: object) => (await readFile!.run(args as Record<string, unknown>, new AbortController().signal)) as string;
+  const first = await read({ path: 'AUTHORING.md' });
+  expect(first.length).toBeLessThan(READ_CHUNK + 300);
+  expect(first.split('\n')[0]).toMatch(/^\[AUTHORING\.md: lines 1–\d+ of 3000\. Call read_file with startLine \d+ for the rest\.\]$/);
+  // Reading on from each part's startLine gives every line once, to the end.
+  const seen: string[] = [];
+  let part = first;
+  for (let i = 0; i < 20; i++) {
+    seen.push(...part.split('\n').slice(1, -1));
+    const next = /startLine (\d+) for the rest/.exec(part);
+    if (!next) break;
+    part = await read({ path: 'AUTHORING.md', startLine: Number(next[1]) });
+  }
+  expect(part).toContain('That is the end of the file.');
+  expect(seen).toEqual(lines);
+  await expect(read({ path: 'AUTHORING.md', startLine: 3001 })).rejects.toThrow('has 3000 lines');
+  write(root, 'suite/big.json', 'x'.repeat(READ_FILE_LIMIT + 1));
+  await expect(read({ path: 'suite/big.json' })).rejects.toThrow('too big to read');
+  for (let i = 0; i < LIST_LIMIT + 5; i++) write(root, `suite/data/${String(i).padStart(3, '0')}.md`, '');
+  const listed = ((await listFiles!.run({ glob: 'suite/data/*.md' }, new AbortController().signal)) as string).split('\n');
+  expect(listed).toHaveLength(LIST_LIMIT + 1);
+  expect(listed.at(-1)).toBe(`[The first ${LIST_LIMIT} of ${LIST_LIMIT + 5} files: narrow the list with a glob.]`);
 });
 
 it('shows the agent’s tool calls as short plain lines, with paths from the staged suite', () => {
@@ -663,6 +728,8 @@ it('shows the agent’s tool calls as short plain lines, with paths from the sta
     expect(line(`${prefix}edit_submit`, 'other', '')).toBe('Finishing');
   }
   expect(line('execute', 'other', 'await dashagent.dashboard_check()')).toBeNull();
+  // read_file and list_files say what they read themselves.
+  expect(line('dashagent.read_file', 'other', 'dashagent: read_file')).toBeNull();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -691,6 +758,10 @@ it('tells the builder about the home, connected workflows and the user’s conte
   expect(create).toContain("3. Open on the field's home");
   expect(create).toContain('inputs={{ keyword: row.fields.term }}');
   expect(create).toContain('## Your context\n\nThe blog is about cafés in Lisbon.\n\n## Rules');
+  // M6d: every agent reads with the bridge's tools, since commands are refused (Codex reads files only through them).
+  expect(create).toContain('First read AUTHORING.md in this folder with `read_file`, to its end');
+  expect(create).toContain('list them with `list_files`');
+  expect(create).toContain('Commands are refused');
   const change = editPrompt({ kind: 'dashboard', request: 'Add a Find keywords workflow, and Write blog on each keyword', facts, context });
   expect(change).toContain('connect them (AUTHORING.md, "Connected workflows")');
   expect(change).toContain('The blog is about cafés in Lisbon.');

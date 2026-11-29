@@ -87,7 +87,7 @@ function factsSection(facts: EditFacts): string {
 const RULES = [
   '## Rules',
   '',
-  "- Work only inside this folder. You can't run commands, so don't try to test scripts.",
+  '- Work only inside this folder. Read files with the `read_file` tool and list them with `list_files`; write and edit them with your own file-editing tool. Commands are refused, so run none: not to read a file, and not to test a script.',
   '- Do the whole job in one go, without stopping to ask or to share a plan: nobody reads your messages until you hand in with `edit_submit`.',
   '- The dashboard imports only `react`, `@dashagent/dashboard` and its own files under `suite/dashboard/` (relative imports). No other packages.',
   '- A suite has no steps. Its verbs are workflows (saved tasks the orchestrator runs) and actions (declared in suite.yaml). There is no `runScript` or `ScriptButton`.',
@@ -148,7 +148,7 @@ export function editPrompt({
   oldValues?: InputValues;
   context?: readonly string[];
 }): string {
-  const intro = `You are editing the Dashagent AI Suite "${facts.name}", which is in ./suite. First read AUTHORING.md in this folder: it explains how dashboards are written, the SDK and the kit.`;
+  const intro = `You are editing the Dashagent AI Suite "${facts.name}", which is in ./suite. First read AUTHORING.md in this folder with \`read_file\`, to its end (a long file comes in parts): it explains how dashboards are written, the SDK and the kit.`;
   let job: string;
   if (kind === 'create') {
     job = createJob(facts);

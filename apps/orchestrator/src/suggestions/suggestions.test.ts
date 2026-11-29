@@ -249,6 +249,10 @@ describe('suggested dashboard updates', () => {
     let seen: { job: DashboardInfo['job']; activity: ActivityItem[] } | null = null;
     fake.suggest = async (agent) => {
       seen = { job: (await call<DashboardInfo>('dashboards.get', { suiteId: suite.id })).job, activity: await call<ActivityItem[]>('activity.list', {}) };
+      // M6d: it reads through the bridge, since commands are refused.
+      expect(agent.text).toContain('with `read_file`');
+      expect(agent.text).toContain('`list_files`');
+      expect(await agent.tool('read_file', { path: 'suite/dashboard/App.tsx' })).toContain('<footer>Made with Dashagent</footer>');
       await keywordsPage(agent);
     };
     await addCollection('keywords');

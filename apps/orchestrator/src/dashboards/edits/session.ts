@@ -7,11 +7,14 @@ import { z } from 'zod';
 import { agentToolName, inputSchema, isBridgeTool, type BridgeTool } from '../../bridge';
 import type { ServiceContext } from '../../context';
 import { isInside } from '../../paths';
+import { readingTools } from './reading';
 
 /**
  * An edit job's agent session (M5 "Edit jobs"): the suite's agent in the staging folder, in Accept edits, with no
  * history, keys, MCP servers (but the bridge) or hooks. It edits the staged copy, checks it with `dashboard_check` and
  * hands it in with `edit_submit`. Code denies every command and every read or write outside the staging folder.
+ * M6d: it reads and lists the folder with `read_file` and `list_files` (`reading.ts`), since Codex on Windows reads
+ * files only through commands.
  * M6b: the suggestion job runs on it too (`kind: 'suggestion'`): it hands in with `suggestion_submit` or says there is
  * nothing worth suggesting with `suggestion_none`, and may edit only `suite/dashboard/`.
  */
@@ -19,20 +22,22 @@ import { isInside } from '../../paths';
 export const MAX_TRIES = 3;
 /** After a submit is accepted, how long the agent may take to end its turn before its session is closed. */
 const ACCEPTED_GRACE_MS = 20_000;
-const NUDGE = "You haven't handed in an edit that was accepted. Call dashboard_check, fix what it reports, then call edit_submit. When it is accepted, reply DONE.";
+const NUDGE =
+  "You haven't handed in an edit that was accepted. Read files with read_file (commands are refused), call dashboard_check, fix what it reports, then call edit_submit. When it is accepted, reply DONE.";
 /**
  * M6d: a Create whose agent ended its first turn without handing anything in (Codex often ends a turn on a plan) is
  * sent back to the job, not straight to the submit: handing in the untouched template isn't the job.
  */
 const CREATE_NUDGE =
-  "The dashboard isn't built yet, and nobody answers until you hand it in. Do every step of your job in the first message now, in this turn, without stopping to ask: write the field's pages in suite/dashboard/, then call dashboard_check, fix what it reports, and call edit_submit. When it is accepted, reply DONE.";
+  "The dashboard isn't built yet, and nobody answers until you hand it in. Do every step of your job in the first message now, in this turn, without stopping to ask: read what you need with read_file and list_files (commands are refused), write the field's pages in suite/dashboard/ with your file-editing tool, then call dashboard_check, fix what it reports, and call edit_submit. When it is accepted, reply DONE.";
 /** M6d: the follow-ups an edit session sends after the first turn when nothing was accepted yet (a suggestion gets one). */
 const FOLLOW_UPS = 2;
-const DENIED = 'Edit jobs work only on the files in this folder and run no commands. Edit the files directly, check with dashboard_check and hand in with edit_submit.';
+const DENIED =
+  'Edit jobs work only on the files in this folder and run no commands. Read and list files with read_file and list_files, edit them directly, check with dashboard_check and hand in with edit_submit.';
 const SUGGEST_NUDGE =
-  "You haven't handed in a suggestion. Call dashboard_check and fix what it reports, then call suggestion_submit; or call suggestion_none if no change is worth it. Then reply DONE.";
+  "You haven't handed in a suggestion. Read files with read_file (commands are refused), call dashboard_check and fix what it reports, then call suggestion_submit; or call suggestion_none if no change is worth it. Then reply DONE.";
 const SUGGEST_DENIED =
-  'A suggestion changes only files under suite/dashboard/ and runs no commands. Edit those files directly, check with dashboard_check and hand in with suggestion_submit.';
+  'A suggestion changes only files under suite/dashboard/ and runs no commands. Read and list files with read_file and list_files, edit those files directly, check with dashboard_check and hand in with suggestion_submit.';
 
 export interface Submission {
   summary: string;
@@ -120,6 +125,12 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
   const outcome = new Promise<void>((done, fail) => (settle = { resolve: done, reject: fail }));
   outcome.catch(() => {});
   let submitting: Promise<unknown> = Promise.resolve();
+  let lastLine: string | null = null;
+  /** One line of the job's activity; "Looking through the files" three times in a row says nothing new. */
+  const progress = (line: string | null) => {
+    if (line && line !== lastLine) say(line);
+    if (line) lastLine = line;
+  };
 
   const dashboardCheck: BridgeTool = {
     name: 'dashboard_check',
@@ -167,7 +178,8 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
       return 'Noted: no suggestion. Reply DONE.';
     },
   };
-  const tools = suggesting ? [dashboardCheck, editSubmit, suggestionNone] : [dashboardCheck, editSubmit];
+  const reading = readingTools(options.cwd, (call) => progress(progressLine({ name: '', ...call }, options.cwd)));
+  const tools = [dashboardCheck, editSubmit, ...(suggesting ? [suggestionNone] : []), ...reading];
 
   async function submit(args: unknown): Promise<string> {
     if (accepted) return 'The edit was already accepted. Reply DONE.';
@@ -241,7 +253,6 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
       const short = text.replaceAll(options.cwd, '.').replaceAll(options.cwd.replaceAll('\\', '/'), '.').replace(/\s+/g, ' ');
       return short.length > 160 ? `${short.slice(0, 159)}…` : short;
     };
-    let lastLine: string | null = null;
     // Ours first: the first listener gets the events the session queued at start.
     live.onEvent((event) => {
       const answer = editPolicy(agentId, event, tools, options.cwd, options.writable);
@@ -252,10 +263,7 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
       // OpenCode's Code Mode calls the bridge inside one `execute` tool, and only the call's permission request names it.
       const bridgeAsk = event.type === 'permission' && bridgeToolName(event.toolName) !== null;
       if ((event.type === 'tool' && event.status === 'running') || bridgeAsk) {
-        const line = progressLine(event.type === 'permission' ? { name: event.toolName, kind: event.kind, title: event.title } : event, options.cwd);
-        // "Looking through the files" three times in a row says nothing new.
-        if (line && line !== lastLine) say(line);
-        if (line) lastLine = line;
+        progress(progressLine(event.type === 'permission' ? { name: event.toolName, kind: event.kind, title: event.title } : event, options.cwd));
       }
       if (event.type === 'usage') {
         usage.inputTokens = add(usage.inputTokens, event.inputTokens);
@@ -326,7 +334,7 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
 }
 
 const AGENTS = ['claude', 'codex', 'opencode', 'antigravity'] as const;
-const BRIDGE_TOOLS = ['dashboard_check', 'edit_submit', 'suggestion_submit', 'suggestion_none'] as const;
+const BRIDGE_TOOLS = ['dashboard_check', 'edit_submit', 'suggestion_submit', 'suggestion_none', 'read_file', 'list_files'] as const;
 
 /**
  * Which of the edit job's bridge tools a name is, under any agent's naming (M3's bridge table): `mcp__dashagent__x`
@@ -344,6 +352,8 @@ export function progressLine(event: { name: string; kind: ToolKind; title: strin
   const bridge = bridgeToolName(event.name);
   if (bridge === 'dashboard_check') return 'Checking the dashboard';
   if (bridge === 'edit_submit' || bridge === 'suggestion_submit' || bridge === 'suggestion_none') return 'Finishing';
+  // read_file and list_files say what they read themselves.
+  if (bridge) return null;
   if (event.kind === 'search') return 'Looking through the files';
   if (event.kind !== 'read' && event.kind !== 'edit') return null;
   const file = stagedFile(event.title, cwd);
