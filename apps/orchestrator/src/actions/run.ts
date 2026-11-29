@@ -45,6 +45,8 @@ interface Invocation {
   /** An agent started it: Manual's card asks. */
   byAgent: boolean;
   logFile: string;
+  /** Its step's live state, in the action's own run: while its gate waits, the step says so. */
+  active: { waitingFor: string | null } | null;
 }
 
 const STEP = ONE_STEP_ID.action;
@@ -60,7 +62,17 @@ async function invoke(kit: RunKit, record: RunRecord, state: Live, first: Suite,
   if (effective.changedActions.has(name)) return refused(ACTION_CHANGED);
   const spec = effective.gate(target);
 
-  const pass = await passGate(kit, record, state, gateId, spec);
+  // In the form a step at its gate has (`runSteps`), so the step reads "waiting", not "working".
+  const { active } = call;
+  const pass = await passGate(kit, record, state, gateId, spec, () => {
+    if (!active || !spec) return;
+    active.waitingFor = `approval: ${spec.label ?? spec.kind}`;
+    kit.emitRun(record);
+  });
+  if (active?.waitingFor) {
+    active.waitingFor = null;
+    kit.emitRun(record);
+  }
   if (pass === 'stopped') return stopped;
   if (pass === 'rejected') {
     const gate = record.gates.find((entry) => entry.stepId === gateId);
@@ -178,7 +190,7 @@ export function callInRun(kit: RunKit, record: RunRecord, suite: Suite, call: { 
   if (!state) return Promise.resolve({ status: 'refused', error: "That run isn't going any more." });
   const logFile = join(runDir(kit.dataDir, record.suiteId, record.id), 'logs', `${call.stepId}-${call.name}-${randomUUID().slice(0, 8)}.log`);
   const gateId = nextCallGateId(record, actionTarget(call.name));
-  return trackCall(state, invoke(kit, record, state, suite, { ...call, fields: null, gateId, byAgent: true, logFile }));
+  return trackCall(state, invoke(kit, record, state, suite, { ...call, fields: null, gateId, byAgent: true, logFile, active: null }));
 }
 
 /** The action's gate in its own run: the one it already has (after a restart), else the first. */
@@ -202,7 +214,8 @@ export async function driveAction(kit: RunKit, record: RunRecord, state: Live, s
   removeResult(kit.dataDir, record.suiteId, record.id, STEP);
   kit.history.resultsOf(record).delete(STEP);
   const startedAt = kit.now();
-  state.active.set(STEP, { startedAt, waitingFor: null });
+  const active: { startedAt: number; waitingFor: string | null } = { startedAt, waitingFor: null };
+  state.active.set(STEP, active);
   kit.emitRun(record);
   try {
     const row = record.record ? await kit.records.rowOf(record.suiteId, record.record) : null;
@@ -214,6 +227,7 @@ export async function driveAction(kit: RunKit, record: RunRecord, state: Live, s
       gateId: gateIdOf(record, name),
       byAgent: startedByAgent(record.id),
       logFile: join(runDir(kit.dataDir, record.suiteId, record.id), 'logs', `${STEP}.log`),
+      active,
     });
     if (call.status === 'stopped') return 'stopped';
     if (call.status === 'rejected') {

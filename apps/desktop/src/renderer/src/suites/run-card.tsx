@@ -12,7 +12,7 @@ import { openAppPage } from '@/lib/navigate';
 import { formatDuration } from '@/lib/format';
 import { formatAgo, formatCount } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
-import { actionTarget, agentNames, groupLabels, heldUntil, isActive, isHeld, modeLabel, needsSetup, runMarkOf, runTitle, startedByLabel, stepMark, stepNeedsYou, usageParts } from './describe';
+import { actionTarget, agentNames, groupLabels, heldUntil, isActive, isHeld, modeLabel, needsSetup, runMarkOf, runTitle, startedByLabel, stepMark, stepNeedsYou, usageParts, type Mark } from './describe';
 
 /** The step a failed run stopped on, by its title (M6b). */
 const failedStepTitle = (run: RunInfo) => (run.status === 'failed' ? (run.steps.find((step) => step.status === 'failed')?.title ?? null) : null);
@@ -352,15 +352,17 @@ function StepRow({
   activity: string | undefined;
   now: number;
 }) {
-  const mark = stepMark(step, run);
+  // An action's run has one step, which waits at the action's own gate (`action:<name>#<k>`, not the step's id).
+  const atActionGate = run.kind === 'action' && step.status === 'waiting' && run.status === 'waiting' && run.gates.some((g) => g.state === 'pending');
+  const mark: Mark = atActionGate ? { tone: 'waiting', label: 'Waiting for you' } : stepMark(step, run);
   const decided = run.gates.find((gate) => gate.stepId === step.id && gate.state !== 'pending');
   const parts =
     step.status === 'running' && step.startedAt !== null ? [formatDuration(now - step.startedAt)] : usageParts(step.usage);
   const detail = (() => {
     if (step.status === 'failed' && step.error) return { text: step.error, tone: 'text-fg-secondary' };
     if (step.status === 'waiting') {
-      if (stepNeedsYou(step, run)) {
-        const gate = run.gates.some((g) => g.stepId === step.id && g.state === 'pending');
+      if (atActionGate || stepNeedsYou(step, run)) {
+        const gate = atActionGate || run.gates.some((g) => g.stepId === step.id && g.state === 'pending');
         const request = run.requests.find((r) => r.stepId === step.id);
         const text = gate ? 'Waiting for your approval' : request?.type === 'permission' ? 'Waiting for your permission' : 'Waiting for your answer';
         return { text, tone: 'text-fg-secondary' };

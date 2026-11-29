@@ -136,8 +136,9 @@ export function runStages(run: RunInfo, names: RunNames = {}): RunStages {
         current.push(held ? { key, label: runMark(run).label, mark: IDLE('Held') } : { key, label, mark: RUNNING });
         break;
       case 'waiting':
-        // A step's own gate (a solo run's) and its own request are listed below, in what they ask.
-        if (!run.gates.some((gate) => gate.stepId === step.id && gate.state === 'pending') && !run.requests.some((request) => request.stepId === step.id)) {
+        // A step's own gate (a solo run's, or an action's run's: its one step waits at the action's `action:<name>#<k>`)
+        // and its own request are listed below, in what they ask.
+        if (!run.gates.some((gate) => gate.state === 'pending' && (gate.stepId === step.id || run.kind === 'action')) && !run.requests.some((request) => request.stepId === step.id)) {
           current.push({ key, label, mark: stepNeedsYou(step, run) ? WAITING : IDLE(step.waitingFor ? `Waiting for ${step.waitingFor}` : 'Waiting') });
         }
         break;

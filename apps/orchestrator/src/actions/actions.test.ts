@@ -246,6 +246,7 @@ describe('actions', () => {
     if (result.kind !== 'run') throw new Error('Expected a tracked run.');
     const asking = await waitFor(() => get(result.run.id), (info) => info.requests.length > 0 || info.status !== 'running');
     expect(asking.requests).toMatchObject([{ type: 'permission', toolName: 'action', title: 'Run Write note' }]);
+    expect(asking.steps).toMatchObject([{ id: 'action', status: 'waiting', waitingFor: 'your answer' }]);
     await call('runs.answer', { runId: result.run.id, requestId: asking.requests[0]!.requestId, answer: { type: 'permission', decision: 'allow' } });
     expect(await waitFor(() => get(result.run.id), (info) => info.status !== 'running')).toMatchObject({ status: 'completed' });
     await service.closeAll();
@@ -257,7 +258,13 @@ describe('actions', () => {
     if (result.kind !== 'run') throw new Error('Expected a tracked run.');
     const waiting = await waitFor(() => get(result.run.id), (info) => info.status === 'waiting');
     expect(waiting.gates).toMatchObject([{ stepId: 'action:publish#1', state: 'pending', spec: { kind: 'publish' } }]);
+    // Its step waits at the gate too, as a step at its gate does, instead of reading as working. (Read again: a read
+    // that saw the run start waiting may hold its steps from just before.)
+    expect((await get(result.run.id)).steps).toMatchObject([{ id: 'action', status: 'waiting', waitingFor: 'approval: Publish it' }]);
     await call('runs.decide', { runId: result.run.id, stepId: 'action:publish#1', decision: 'approve' });
+    const approved = await get(result.run.id);
+    expect(approved.status).not.toBe('waiting');
+    expect(approved.steps).toMatchObject([{ id: 'action', status: expect.stringMatching(/^(running|done)$/), waitingFor: null }]);
     const done = await waitFor(() => get(result.run.id), (info) => info.status !== 'running' && info.status !== 'waiting');
     expect(done).toMatchObject({ status: 'completed' });
     expect(done.steps[0]?.summary).toBe('token yes');

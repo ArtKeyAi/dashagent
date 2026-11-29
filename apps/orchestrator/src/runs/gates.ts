@@ -77,8 +77,9 @@ async function missingBeforeGate(kit: RunKit, record: RunRecord, label: string):
  * `action:<name>#<k>` and `mcp:<server>/<tool>#<k>` (once per call; `nextCallGateId`), or `approval-<n>`. What the
  * run needs is checked again first: when something went missing, the run stops before the gate is offered (or
  * approved), so nothing is approved or spent for something that can't start. Callers refuse changed pinned files first.
+ * `onWait` runs only when the gate really waits for the user.
  */
-export async function passGate(kit: RunKit, record: RunRecord, state: Live, gateId: string, spec: GateSpec | null): Promise<GatePass> {
+export async function passGate(kit: RunKit, record: RunRecord, state: Live, gateId: string, spec: GateSpec | null, onWait?: () => void): Promise<GatePass> {
   bindKit(kit);
   if (!spec) return 'none';
   const decided = record.gates.find((gate) => gate.stepId === gateId);
@@ -99,6 +100,7 @@ export async function passGate(kit: RunKit, record: RunRecord, state: Live, gate
     return passOf(gate);
   }
   if (!existing) kit.changed(record);
+  onWait?.();
   return waitForGate(kit, record, state, gateId);
 }
 

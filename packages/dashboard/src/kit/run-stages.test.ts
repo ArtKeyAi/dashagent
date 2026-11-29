@@ -68,6 +68,9 @@ describe('stages', () => {
     expect(current.map((stage) => [stage.label, stage.mark.label, stage.gate?.stepId])).toEqual([['Publish the post', 'Waiting for you', 'action:publish#1']]);
     // The manifest's label wins over the action's title.
     expect(runStages({ ...waiting, gates: [gate('action:publish#1', 'Publish to the blog')] }, names).current[0]?.label).toBe('Publish to the blog');
+    // An action's own run: its one step waits at that gate, so only the gate shows, not a "Working" step beside it.
+    const held = run({ kind: 'action', action: { name: 'publish' }, status: 'waiting', steps: [{ ...step('action', 'waiting'), waitingFor: 'approval: publish' }], gates: [gate('action:publish#1')] });
+    expect(runStages(held, {}).current.map((stage) => [stage.label, stage.mark.label])).toEqual([['Publish', 'Waiting for you']]);
   });
 
   it('folds three or more finished stages into one line', () => {
