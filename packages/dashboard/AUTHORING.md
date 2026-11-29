@@ -356,7 +356,8 @@ with `Notice tone="failed"`). Runs they start appear in `useRuns` and the `RunPa
 - `RecordTable collection fields? render? rowActions? where? pageSize? empty? search? filters? details?`: a collection
   as a table, newest change first, in pages of 25. `render` replaces a field's cell (`{ status: (row) => … }`);
   `rowActions` adds buttons at the end of each row, in a column that stays visible while the table scrolls sideways,
-  and in the row's sheet. `search` adds a search field (`true`, or `{ fields, placeholder }`); `filters={[{ field:
+  and in the row's sheet. Give a row one or two actions, the ones people use most; the table puts any more in the row's
+  sheet behind More. `search` adds a search field (`true`, or `{ fields, placeholder }`); `filters={[{ field:
   'status' }]}` adds a control per choice or toggle field. `details="sheet"` opens a clicked row's fields and history in
   a sheet. `RecordHistory collection id` is that history on its own.
 - `DocumentView path`, `BundleView bundle item`, `Documents glob title? empty? render?` (Documents and bundles, above).

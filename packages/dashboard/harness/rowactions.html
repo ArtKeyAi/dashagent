@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Row actions harness</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f7;
+        --fg: #171717;
+        --muted: #6b6b6b;
+        --border: #e5e5e5;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b0b0b;
+          --fg: #ededed;
+          --muted: #808080;
+          --border: #232323;
+        }
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        background: var(--bg);
+        color: var(--fg);
+        font: 13px/18px -apple-system, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 44px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--border);
+        flex-shrink: 0;
+      }
+      header strong {
+        font-weight: 500;
+      }
+      #log {
+        margin-left: auto;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      select,
+      button {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        height: 28px;
+        padding: 0 8px;
+      }
+      iframe {
+        flex: 1;
+        width: 100%;
+        align-self: center;
+        border: 0;
+        background: var(--bg);
+      }
+      body.bare header {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- M6d follow-up: record tables with one, two and five row actions; a row shows two, then More, which opens its
+         sheet with all of them. `?data=demo|worst`, `?width=<px>` (the frame's width: the app's frame is 935 at a
+         1024 window), `?details=sheet` (the five-action table opens rows in a sheet), `?bare=1` (no bar, for
+         screenshots). -->
+    <header>
+      <strong>Row actions harness</strong>
+      <select id="data" aria-label="Data">
+        <option value="demo">Demo data</option>
+        <option value="worst">Worst case</option>
+      </select>
+      <select id="width" aria-label="Frame width">
+        <option value="">Full width</option>
+        <option value="1280">1280</option>
+        <option value="1191">1191 (app at 1280)</option>
+        <option value="1024">1024</option>
+        <option value="935">935 (app at 1024)</option>
+      </select>
+      <span id="log"></span>
+    </header>
+    <iframe id="frame" title="Dashboard"></iframe>
+    <script type="module" src="./rowactions-host.ts"></script>
+  </body>
+</html>

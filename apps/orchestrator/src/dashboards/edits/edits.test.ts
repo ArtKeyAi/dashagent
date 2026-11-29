@@ -805,6 +805,7 @@ it('gives Create every skill whole, and each workflow with its description, inpu
   expect(prompt).toContain(`  - deal-review: ${long.trim()}`);
   expect(prompt).toContain('  - research-account "Research account": A one-page brief on an account. Inputs: account (text, required). Uses the skills account-research. Subagents: none.');
   expect(prompt).toContain('Give every skill a user would ask for a home');
+  expect(prompt).toContain("Give a row one or two actions, the ones people use most; the table puts any more in the row's sheet behind More.");
   expect(prompt).toContain('No prompt box');
   expect(prompt).toContain('`<RunPanel />`');
   expect(prompt).toContain("Don't edit agents/*.md");

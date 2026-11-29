@@ -1,9 +1,10 @@
 import type { CollectionInfo, InputField, InputValue, RecordAuthor, RecordHistoryEntry, RecordRow, RecordWhere, RunInfo } from '@dashagent/types';
 import { Button, cn, formatAgo, formatCount, Notice, Segmented, StatusDot, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, useInstant } from '@dashagent/ui';
-import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useCollection, useSuite, useRecordHistory, useRuns } from '../../react/hooks';
 import { runTitle } from '../format';
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from '../icons';
+import { splitRowActions } from '../row-actions';
 import { matchesTerms, searchTerms, searchText } from '../search';
 import { Sheet } from '../sheet';
 import { Table, type Column } from '../table';
@@ -63,6 +64,15 @@ function authorText(by: RecordAuthor, runs: RunInfo[] | undefined): string {
 }
 
 const stop = (event: SyntheticEvent) => event.stopPropagation();
+
+/** A horizontal ellipsis, drawn like the kit's icons (`icons.tsx`), for a row's More. */
+const EllipsisIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <circle cx="5" cy="12" r="1" />
+    <circle cx="12" cy="12" r="1" />
+    <circle cx="19" cy="12" r="1" />
+  </svg>
+);
 
 /** How many history entries show before "Show all". */
 const HISTORY_SHOWN = 12;
@@ -245,9 +255,9 @@ function FilterControl({ field, label, value, onChange }: { field: InputField; l
 /**
  * A record collection as a table: a column per field (or the `fields` you name, in order), newest change first, in
  * pages. `render` replaces a field's cell; `rowActions` adds buttons at the end of each row, such as a
- * `WorkflowButton` on the row. Clicking a row opens its fields and history under the table, or in a sheet
- * (`details="sheet"`). `search` adds a search field over the newest 1,000 rows; `filters` adds a control per choice or
- * toggle field, with All. Live.
+ * `WorkflowButton` on the row: the first two, then More, which opens the row's sheet with all of them. Clicking a row
+ * opens its fields and history under the table, or in a sheet (`details="sheet"`). `search` adds a search field over
+ * the newest 1,000 rows; `filters` adds a control per choice or toggle field, with All. Live.
  */
 export function RecordTable({
   collection,
@@ -268,7 +278,7 @@ export function RecordTable({
   fields?: string[];
   /** A cell of your own for a field, by field id. */
   render?: Record<string, (row: RecordRow) => ReactNode>;
-  /** Buttons at the end of each row (and in its sheet). */
+  /** Buttons at the end of each row: the first two, then More, which opens the row's sheet with all of them. */
   rowActions?: (row: RecordRow) => ReactNode;
   /** Only rows whose fields equal these values. */
   where?: RecordWhere;
@@ -294,6 +304,7 @@ export function RecordTable({
   const [selected, setSelected] = useState<RecordRow | null>(null);
   // A sheet keeps showing its row while it slides out.
   const [sheetRow, setSheetRow] = useState<RecordRow | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   // The recent runs, so a row whose run failed says so (M6b).
   const runs = useRuns({ limit: 50 }).data;
   const [query, setQuery] = useState('');
@@ -315,6 +326,7 @@ export function RecordTable({
   useEffect(() => {
     setCursors([undefined]);
     setSelected(null);
+    setSheetOpen(false);
     setSearchPage(0);
   }, [collection, filter, pageSize]);
 
@@ -350,6 +362,21 @@ export function RecordTable({
   // A selected row shows its latest fields while it's loaded.
   const latest = (row: RecordRow | null) => (row ? (page.data?.find((item) => item.id === row.id) ?? pool.data?.find((item) => item.id === row.id) ?? row) : null);
   const current = latest(selected);
+  const sheet = details === 'sheet';
+  /** The row's sheet: its fields, history and every action. A table in inline mode opens it only from More. */
+  const showSheet = (row: RecordRow) => {
+    setSheetRow(row);
+    setSheetOpen(true);
+  };
+  const open = (row: RecordRow) => {
+    if (current?.id === row.id && !sheet) {
+      setSelected(null);
+      return;
+    }
+    setSelected(row);
+    if (sheet) showSheet(row);
+  };
+  const sheetShown = latest(sheetRow);
   const fields = info ? (only ? only.flatMap((id) => info.fields.filter((field) => field.id === id)) : info.fields) : [];
   const columns: Column<RecordRow>[] = [
     ...fields.map(
@@ -397,14 +424,24 @@ export function RecordTable({
             sortable: false,
             // Pinned to the right edge, so a row's buttons stay in view while wide tables scroll sideways.
             sticky: true,
-            render: (row: RecordRow) => (
-              // A click or Enter on a button in the row is the button's, not the row's.
-              // -my-1 keeps a row with a 28px button as tall as a row of text (36px). w-max sizes the pinned column to
-              // the buttons' full labels on one line: run buttons may shrink their label, which would leave bare icons.
-              <div className="-my-1 flex w-max items-center justify-end gap-2 text-left" onClick={stop} onKeyDown={stop}>
-                {rowActions(row)}
-              </div>
-            ),
+            render: (row: RecordRow) => {
+              // Two actions at most, then More: five labelled buttons would take most of a 935px frame.
+              const actions = rowActions(row);
+              const { shown, more } = splitRowActions(actions);
+              return (
+                // A click or Enter on a button in the row is the button's, not the row's.
+                // -my-1 keeps a row with a 28px button as tall as a row of text (36px). w-max sizes the pinned column to
+                // the buttons' full labels on one line: run buttons may shrink their label, which would leave bare icons.
+                <div className="-my-1 flex w-max items-center justify-end gap-2 text-left" onClick={stop} onKeyDown={stop}>
+                  {more ? shown.map((action, index) => <Fragment key={index}>{action}</Fragment>) : actions}
+                  {more && (
+                    <Button variant="secondary" size="sm" className="w-7 px-0" aria-label="More" onClick={() => (sheet ? open(row) : showSheet(row))}>
+                      <EllipsisIcon />
+                    </Button>
+                  )}
+                </div>
+              );
+            },
           } satisfies Column<RecordRow>,
         ]
       : []),
@@ -422,17 +459,6 @@ export function RecordTable({
   const title = info?.title.toLowerCase() ?? 'rows';
   const filtering = filterFields.some(({ field }) => (chosen[field.id] ?? ALL) !== ALL);
   const clear = (what: 'search' | 'filters') => (what === 'search' ? setQuery('') : setChosen({}));
-
-  const sheet = details === 'sheet';
-  const open = (row: RecordRow) => {
-    if (current?.id === row.id && !sheet) {
-      setSelected(null);
-      return;
-    }
-    setSelected(row);
-    if (sheet) setSheetRow(row);
-  };
-  const sheetShown = latest(sheetRow);
 
   return (
     <div className="min-w-0">
@@ -507,10 +533,14 @@ export function RecordTable({
         </div>
       )}
       {info && !sheet && current && <RecordDetails key={current.id} info={info} row={current} render={render} onClose={() => setSelected(null)} />}
-      {info && sheet && sheetShown && (
+      {info && sheetShown && (
         <Sheet
-          open={selected !== null}
-          onOpenChange={(next) => !next && setSelected(null)}
+          open={sheetOpen}
+          onOpenChange={(next) => {
+            if (next) return;
+            setSheetOpen(false);
+            if (sheet) setSelected(null);
+          }}
           title={rowName(info, sheetShown)}
           description={`Added ${formatAgo(sheetShown.createdAt)} · changed ${formatAgo(sheetShown.updatedAt)}`}
           actions={rowActions?.(sheetShown) ?? undefined}
