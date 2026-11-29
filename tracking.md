@@ -28,7 +28,11 @@ A running log of progress and decisions. Newest entries at the bottom of the log
       them?
     - Not seen on screen yet, and the uv run path never ran. `helpers/` now counts as scripts in the review. An action
       made in the review probably comes back as an offer after an update from source.
-  - **Connect and the actions fix need a new Windows build**; installing it needs your go.
+  - **The dashboard bar** (`7bc387e`, your "make the describe in the middle"): the Describe a change box sits in the
+    middle of the bar, up to 560px. It shrinks as the window narrows (still centred down to about a 800px bar), and
+    below 240px it moves left rather than cover the title or the buttons. Checked in a browser with the same columns;
+    not yet seen in the app.
+  - **Connect, the actions fix and the bar need a new Windows build**; installing it needs your go.
 - **Fixes after M6d** (2026-11-29, from your report on the re-imported blog: "connect everything can't connect
   everything", "the env didn't get from the .env", "install dependancis doesn't work"). Each was reproduced on a test
   instance of your blog's setup, with dummy values and none of your data.
