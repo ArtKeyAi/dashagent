@@ -19,8 +19,19 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - 799 tests pass;
     - the per-tool gate held `send_email` live on Codex, OpenCode and Antigravity, with no key leaked;
     - Create works on Codex and OpenCode.
-  - **Build H** is `3eab855` (installer 174,555,530 bytes, sha256 `1285e940…75ec`). Part A of the done-check is running
-    on it as a test instance. Part B (the install, and removing the five old suites) waits for your go.
+  - **Done-check part A passes,** all 11 items, on build H (`3eab855`) as a test instance.
+    - It needed four small fixes (`04659eb`, `0b30a6d`, `d7d6f55`, `20ddad8`), plus the import review's key wording
+      (`6cafd67`).
+    - It used 30 agent sessions, none of them Claude Code.
+    - Details are in `docs/milestones/m6d/donecheck.md`.
+  - **Build I is `6cafd67`** (installer 174,556,163 bytes, sha256 `2a206562…a681`).
+  - **Part B waits for your go:** the install, then removing the five old suites (blog, blog-2, sales,
+    sample-pipeline, sample-pipeline-coordinator: their app data on first start, then their folders).
+  - **Follow-ups:**
+    - five row actions crowd a 1024-pixel table;
+    - run undo isn't in History on a suite with a dashboard;
+    - a held action's stage reads "Working";
+    - Create's home had KPIs but no chart.
   - **Accepted risks:** two new ones from your answers (below).
 - **Milestone:** **M6c** (context for the agents, workflows connected inside a pipeline, and advice for a KPI home) **is done** (2026-11-28): parts A and B of its done-check pass, and CI is green on `62745d2`. Your installed Dashagent is **build F**: current `main` at `5c41d43`, with code up to import gaps' `7ff591b`. It carries M6c and every import-gaps fix (installed 11:08 on 2026-11-28). Plan and results: `docs/milestones/M6c.md` and `docs/milestones/m6c/donecheck.md`. **M7** comes after it.
 - **Your installed Dashagent is build G** (2026-11-28, on your "Yes, install now"): `main` at `a4718d7`, CI green (run 46142276088). It carries round 2 and M6b's sidebar rail (`cf9e524`, `d0c8205`).
