@@ -1,9 +1,12 @@
-import type { InputField, InputValue, InputValues, RecordFields, SkillInfo } from '@dashagent/types';
+import type { BundleItem, InputField, InputValue, InputValues, RecordFields, SkillInfo } from '@dashagent/types';
 import type { AgentFile, Suite } from '../load';
 import { appFileSections, type AppFiles } from './app-files';
 import { contextSections, type PromptContext } from './context';
+import { filesSection, progressSection, toolLines, type SessionTools } from './facts';
 
 export * from './app-files';
+export * from './facts';
+export * from './item';
 
 /**
  * The prompts the runner sends. They carry the suite's rules, the instructions, the inputs and the earlier
@@ -97,11 +100,24 @@ const FINISH = [
   "If you couldn't do the step, end with: RESULT: failed - <the reason>",
 ].join('\n');
 
-/**
- * M6d: the default workflow's instruction (`instructions: null`): the SOP itself. Task 4 owns the run prompt after C.
- */
+/** M6d: the default workflow's instruction (`instructions: null`): the SOP itself. */
 export const SOP_INSTRUCTION =
-  "Run this AI Suite's SOP: follow AGENTS.md (the suite rules above) for the inputs below. Hand each stage to its subagent with `message_agent` when the suite has subagents; skip what is already done (files that already exist); follow its retry rules.";
+  'Run the SOP: AGENTS.md (the suite rules above) is the procedure. Follow it for the inputs below, in its order. Skip what is already done (its files exist); follow its retry rules.';
+
+/** Gated work goes through the suite's gates: the app asks the user, so nothing asks twice or goes around them. */
+const GATED_RULES = [
+  "Publishing, sending, spending money and deleting happen only through what the suite gates for them (its gated subagents and actions): the app asks the user before they run, so don't call `ask_approval` for them. Never do them yourself, with commands, files or any other tool.",
+  'Call `ask_approval` (a short title and the kind) only before such an action nothing gated covers, and go on only if it is approved.',
+];
+
+const RULES_HEADING = '## Suite rules (AGENTS.md)';
+
+/** The suite's own facts for a session: where files go, then its tools. */
+function factSections(suite: Suite, tools: SessionTools | undefined, item: BundleItem | null | undefined, extra: string[] = []): string[] {
+  const lines = [...(tools ? toolLines(suite, tools) : []), ...extra];
+  const files = filesSection(suite, { item });
+  return [...(files ? [files] : []), ...(lines.length > 0 ? [`## Tools\n\n${lines.join('\n')}`] : [])];
+}
 
 /**
  * A one-off task (M5 `runs.task`): the suite's whole context (`AGENTS.md`, learned rules, preferences, skills,
@@ -122,15 +138,21 @@ export function taskPrompt(options: {
   row?: DataRow | null;
   /** The suite's other active runs, right now. */
   otherRuns?: OtherRun[];
+  /** M6d: the app's tools the session has (with them, `ask_approval` too), and the run's bundle item. */
+  tools?: SessionTools;
+  item?: BundleItem | null;
 }): string {
-  const { suite, task, setup = {}, skipped, appFiles, context, inputs = {}, fields = [], row, otherRuns } = options;
+  const { suite, task, setup = {}, skipped, appFiles, context, inputs = {}, fields = [], row, otherRuns, tools, item } = options;
   const sections = [`You are doing a one-off task for the suite "${suite.name}". Work only inside the current folder.`, ...othersSection(otherRuns)];
-  if (suite.rules) sections.push(`## Suite rules\n\n${suite.rules.trim()}`);
+  if (suite.rules) sections.push(`${RULES_HEADING}\n\n${suite.rules.trim()}`);
   sections.push(...appFileSections(appFiles, suite.declares.parameters));
   sections.push(...contextSections(context, null));
+  sections.push(...factSections(suite, tools, item, tools ? GATED_RULES : []));
   sections.push(...suiteSections(suite, setup, skipped));
   if (Object.keys(inputs).length > 0) sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
   if (row) sections.push(rowSection(row));
+  const progress = progressSection(item);
+  if (progress) sections.push(progress);
   sections.push(`## Your task: ${task.title.trim()}\n\n${task.prompt.trim()}`);
   sections.push(`## Finish\n\n${FINISH.replace("couldn't do the step", "couldn't do the task")}`);
   return sections.join('\n\n');
@@ -171,10 +193,13 @@ export function orchestratorPrompt(options: {
   context?: PromptContext | null;
   /** The suite's other active runs, right now. */
   otherRuns?: OtherRun[];
+  /** M6d: whether the session has the suite's action tools, and the run's bundle item. */
+  actions?: boolean;
+  item?: BundleItem | null;
 }): string {
-  const { suite, title, instruction, agents, inputs, fields, row, turns, resume, setup = {}, skipped, appFiles, context, otherRuns } = options;
+  const { suite, title, instruction, agents, inputs, fields, row, turns, resume, setup = {}, skipped, appFiles, context, otherRuns, actions = false, item } = options;
   const sections = [`You are the orchestrator of a task for the suite "${suite.name}". Work only inside the current folder.`, ...othersSection(otherRuns)];
-  if (suite.rules) sections.push(`## Suite rules\n\n${suite.rules.trim()}`);
+  if (suite.rules) sections.push(`${RULES_HEADING}\n\n${suite.rules.trim()}`);
   sections.push(...appFileSections(appFiles, suite.declares.parameters));
   sections.push(...contextSections(context, null));
   sections.push(`## Your task: ${title.trim()}\n\n${instruction.trim()}`);
@@ -183,22 +208,20 @@ export function orchestratorPrompt(options: {
   const how = [
     '## How to work',
     '',
-    "Your subagents do the work. Send one a message with the app's `message_agent` tool: `agent` is its name and `message` is what you want from it. Each message is a fresh turn of that subagent, which sees its own earlier messages in this run, and the tool returns its reply.",
+    "Your subagents do the work: hand each stage to the subagent that does it. Send one a message with the app's `message_agent` tool: `agent` is its name and `message` is what you want from it. Each message is a fresh turn of that subagent, which sees its own earlier messages in this run, and the tool returns its reply.",
     "Subagents can't reach each other. To pass something from one to another, put it in your message to the other. You may message several subagents at the same time.",
     `You have ${turns.limit} subagent turns in all, and ${turns.used} are used. When \`message_agent\` says the limit is reached, finish, or say what is left for the user.`,
-    'Publishing, sending, spending money and deleting happen only through the subagents the suite gates for them. Never do them yourself, with commands, files or any other tool.',
-    "For those, message the gated subagent directly: the app asks the user before it runs, so don't call `ask_approval` for it. Call `ask_approval` (a short title and the kind) only before such an action that no gated subagent covers, and go on only if it is approved.",
+    ...GATED_RULES,
     "Don't use your own subagent or task tools: use `message_agent`, so every turn is tracked.",
     'A tool may answer that a subagent or the user is still working or waiting. Then call it again with the same arguments, and keep doing so until it gives a result.',
   ];
-  if (suite.collections.length > 0) {
-    const names = suite.collections.map((collection) => collection.name).join(', ');
-    how.push(`Read and change the suite's records with \`records_list\`, \`records_get\`, \`records_upsert\` and \`records_history\`. Collections: ${names}.`);
-  }
   sections.push(how.join('\n'));
+  sections.push(...factSections(suite, { records: true, actions }, item));
   sections.push(...suiteSections(suite, setup, skipped));
   sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
   if (row) sections.push(rowSection(row));
+  const progress = progressSection(item);
+  if (progress) sections.push(progress);
   if (resume && (resume.messages.length > 0 || resume.done.length > 0)) {
     const parts = ['## Earlier in this run', '', "This run stopped and is now continuing. Don't repeat work that is done: carry on from where it stopped."];
     if (resume.messages.length > 0) parts.push('', '### Messages', '', formatThread(resume.messages, null));
@@ -222,8 +245,10 @@ export function subagentPrompt(options: {
   /** Messages to and from this subagent so far, oldest first. */
   thread: ThreadMessage[];
   message: string;
-  /** Whether its session has the app's `records_*` tools. */
-  tools?: { records: boolean };
+  /** The app's tools its session has: `records_*` and the actions. */
+  tools?: SessionTools;
+  /** M6d: the run's bundle item, so its files' folder is filled in. */
+  item?: BundleItem | null;
   setup?: InputValues;
   /** Requirements the user set to "Run without it", by name: the Setup section says they aren't connected. */
   skipped?: string[];
@@ -233,20 +258,21 @@ export function subagentPrompt(options: {
   /** The suite's other active runs, right now. */
   otherRuns?: OtherRun[];
 }): string {
-  const { suite, agent, inputs, fields, row, thread, message, tools, setup = {}, skipped, appFiles, context, otherRuns } = options;
+  const { suite, agent, inputs, fields, row, thread, message, tools, item, setup = {}, skipped, appFiles, context, otherRuns } = options;
   const sections = [
     `You are the subagent "${agent.name}" in a task of the suite "${suite.name}". Work only inside the current folder. An orchestrator sends you messages, and your reply goes back to it.`,
     ...othersSection(otherRuns),
   ];
-  if (suite.rules) sections.push(`## Suite rules\n\n${suite.rules.trim()}`);
+  if (suite.rules) sections.push(`${RULES_HEADING}\n\n${suite.rules.trim()}`);
   sections.push(...appFileSections(appFiles, suite.declares.parameters));
   sections.push(...contextSections(context, agent.name));
   sections.push(`## Your instructions\n\n${agent.body}`);
+  const files = filesSection(suite, { item, agent: agent.name });
+  if (files) sections.push(files);
   sections.push(...suiteSections(suite, setup, skipped));
   sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
   if (row) sections.push(rowSection(row));
-  const hints: string[] = [];
-  if (tools?.records) hints.push("Read and change the suite's records with `records_list`, `records_get`, `records_upsert` and `records_history`.");
+  const hints = tools ? toolLines(suite, tools) : [];
   if (hints.length > 0) sections.push(`## Tools\n\n${hints.join('\n')}`);
   if (thread.length > 0) sections.push(`## Your thread in this run\n\n${formatThread(thread, agent.name)}`);
   sections.push(`## The new message from the orchestrator\n\n${clip(message.trim(), MESSAGE_LIMIT)}`);

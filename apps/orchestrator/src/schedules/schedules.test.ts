@@ -151,9 +151,9 @@ async function until<T>(read: () => Promise<T>, check: (value: T) => boolean, wh
   throw new Error(`Never reached ${what}: ${JSON.stringify(value)}`);
 }
 
-async function open(script: Script, settings = memorySettings()) {
+async function open(script: Script, settings = memorySettings(), files = FILES) {
   const source = join(base, 'source');
-  for (const [path, text] of Object.entries(FILES)) {
+  for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(source, path)), { recursive: true });
     writeFileSync(join(source, path), text);
   }
@@ -315,6 +315,36 @@ describe('schedules', () => {
     await expect(as('schedules.remove', { scheduleId: yours.id }, DASHBOARD)).rejects.toThrow('removes only');
     await as('schedules.remove', { scheduleId: proposal.id }, DASHBOARD);
     await call('schedules.remove', { scheduleId: yours.id });
+    await service.closeAll();
+  }, 60_000);
+});
+
+describe('a schedule on an action (M6d)', () => {
+  const TICK = "import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('out', { recursive: true });\nwriteFileSync('out/tick.txt', process.argv[2]);\nconsole.log('RESULT: ok - ticked');\n";
+  const WITH_ACTION = {
+    ...FILES,
+    'suite.yaml': `${FILES['suite.yaml']}actions:\n  tick:\n    title: Tick\n    run: scripts/tick.mjs\n    args: ['{{inputs.note}}']\n    inputs:\n      note: { type: text, required: true }\n    quick: true\n`,
+    'scripts/tick.mjs': TICK,
+  };
+
+  it('fires the action through callAction, and pauses its pre-approval when the action file changes', async () => {
+    const served = await open({ sessions: [] }, memorySettings(), WITH_ACTION);
+    const { call, suite, service } = served;
+    const target = { kind: 'action', name: 'tick', inputs: { note: 'first' }, record: null };
+    await expect(call('schedules.create', { suiteId: suite.id, target: { ...target, name: 'nope' }, cron: '* * * * *' })).rejects.toThrow('This suite has no action "nope".');
+    await expect(call('schedules.create', { suiteId: suite.id, target: { ...target, inputs: {} }, cron: '* * * * *' })).rejects.toThrow();
+    const schedule = await call<Schedule>('schedules.create', { suiteId: suite.id, target, cron: '* * * * *', skipApproval: true });
+    expect(schedule).toMatchObject({ title: 'Tick', target, preApproved: true, preApprovalPaused: false });
+
+    await fireNow(served, schedule);
+    const after = await until(() => scheduleOf(served, schedule.id), (item) => item.events.some((event) => event.kind === 'fired' || event.kind === 'failed'), 'a fire');
+    expect(after.events.at(-1)).toMatchObject({ kind: 'fired', runId: null });
+    expect(readFileSync(join(suite.folder, 'out', 'tick.txt'), 'utf8')).toBe('first');
+
+    // The action's file changed (a dashboard may write the folder): the next fire runs without the pre-approval.
+    writeFileSync(join(suite.folder, 'scripts', 'tick.mjs'), `${TICK}// changed\n`);
+    await fireNow(served, after);
+    expect((await until(() => scheduleOf(served, schedule.id), (item) => item.preApprovalPaused, 'the pause')).preApprovalPaused).toBe(true);
     await service.closeAll();
   }, 60_000);
 });

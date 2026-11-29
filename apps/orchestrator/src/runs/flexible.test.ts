@@ -1,12 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
-import { loadSuite } from '@dashagent/suite';
+import { loadSuite, SOP_INSTRUCTION } from '@dashagent/suite';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { dashboardSdk, type AgentEvent, type AgentId, type SuiteDetail, type RecordHistoryEntry, type RequestAnswer, type RunInfo, type SafetyState } from '@dashagent/types';
+import { dashboardSdk, type AgentEvent, type AgentId, type SuiteDetail, type RecordHistoryEntry, type RequestAnswer, type RunInfo, type SafetyState, type StepEstimate } from '@dashagent/types';
 import { exec } from 'dugite';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Keychain } from '../keychain';
 import { checkpointsGitDir, gitEnvironment } from '../suites/checkpoints';
@@ -703,11 +704,17 @@ describe('reserved keys and MCP servers', () => {
   }, 60_000);
 });
 
-it('estimates nothing yet for a workflow (task 4 estimates from its last runs), and refuses an unknown one', async () => {
-  const { service, call, suite } = await open({ sessions: [] });
-  const estimate = (workflow?: string) => call<unknown[]>('runs.estimate', { suiteId: suite.id, ...(workflow ? { workflow } : {}) });
-  expect(await estimate()).toEqual([]);
-  expect(await estimate('release')).toEqual([]);
+it('estimates a workflow from its last completed runs (M6d), and refuses an unknown one', async () => {
+  const { service, call, until, suite } = await open({ sessions: [], orchestrator: async () => {} });
+  const estimate = (workflow?: string) => call<StepEstimate[]>('runs.estimate', { suiteId: suite.id, ...(workflow ? { workflow } : {}) });
+  expect(await estimate()).toEqual([{ stepId: 'default', estimate: { basis: 'none', runs: 0, costUsd: null, tokens: null, durationMs: null }, price: null }]);
+  for (let i = 0; i < 2; i++) {
+    const run = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
+    await until(run.id, (item) => item.status === 'completed', 'completed');
+  }
+  // Each run: the orchestrator's one turn, 110 tokens and $0.05.
+  expect(await estimate()).toMatchObject([{ stepId: 'default', estimate: { basis: 'sameVersion', runs: 2, tokens: 110, costUsd: 0.05 }, price: null }]);
+  expect(await estimate('release')).toMatchObject([{ stepId: 'release', estimate: { basis: 'none', runs: 0 } }]);
   await expect(estimate('nope')).rejects.toThrow('This suite has no workflow "nope".');
   await service.closeAll();
 }, 60_000);
@@ -998,6 +1005,41 @@ describe('overlap and resume', () => {
       ['writer', 'stopped'],
       ['writer-2', 'done'],
     ]);
+    await service.closeAll();
+  }, 60_000);
+});
+
+/** A folder's text files, by path relative to it. */
+function readTree(dir: string, root = dir, into: Record<string, string> = {}): Record<string, string> {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) readTree(path, root, into);
+    else into[relative(root, path).replaceAll('\\', '/')] = readFileSync(path, 'utf8');
+  }
+  return into;
+}
+
+describe('the SOP on the blog example (M6d)', () => {
+  it("resumes a half-finished post: the prompt says what's done and the first missing part, within the default cap", async () => {
+    const files = readTree(fileURLToPath(new URL('../../../../packages/suite/examples/blog', import.meta.url)));
+    for (const part of ['request.json', '01-serp.json', '02-brief.json']) files[`posts/green-tea/${part}`] = '{}\n';
+    const script: Script = {
+      sessions: [],
+      orchestrator: async (call) => {
+        await call('message_agent', { agent: 'write', message: 'Write the draft.' });
+      },
+    };
+    const { service, call, until, suite } = await open(script, files);
+    const run = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { keyword: 'Green Tea' } });
+    const done = await until(run.id, (item) => item.status === 'completed', 'completed');
+    const lead = sessionsOf(script, 'orchestrator')[0]!.text;
+    expect(lead).toContain(`## Your task: Run the SOP\n\n${SOP_INSTRUCTION}`);
+    expect(lead).toContain('## Progress\n\nposts/green-tea/: Done: request.json, 01-serp.json, 02-brief.json; first missing: 03-draft.md.');
+    // Six subagents: two turns each, at least 20.
+    expect(done.turns).toEqual({ used: 1, limit: 20 });
+    const write = sessionsOf(script, 'write')[0]!.text;
+    expect(write).toContain('## Your files\n\n- posts/green-tea/: 03-draft.md\n');
+    expect(write).toContain('the `records_…` tools change collection rows only, never files.');
     await service.closeAll();
   }, 60_000);
 });

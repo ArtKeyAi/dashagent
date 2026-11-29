@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
+import { SOP_INSTRUCTION } from '@dashagent/suite';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { AgentEvent, SuiteDetail, RequestAnswer, RunInfo } from '@dashagent/types';
@@ -24,7 +25,19 @@ type Script = {
   coordinator?: (call: (name: string, args: object) => Promise<string>) => Promise<void>;
   /** Each session's options and prompt, when the test wants them. */
   sessions?: Array<{ options: SessionOptions; text: string }>;
+  /** The bridge tools each solo session had, when the test wants them. */
+  tools?: string[][];
 };
+
+/** The bridge tools a session has, by name, sorted. */
+async function toolNames(launch: McpLaunch): Promise<string[]> {
+  if (launch.type !== 'http') throw new Error('Expected the http bridge.');
+  const client = new Client({ name: 'fake-solo', version: '0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(launch.url), { requestInit: { headers: launch.headers } }));
+  const { tools } = await client.listTools();
+  await client.close();
+  return tools.map((tool) => tool.name).sort();
+}
 
 /** Calls the orchestrator's bridge tools over MCP, as an agent would. */
 async function bridgeClient(launch: McpLaunch) {
@@ -98,7 +111,8 @@ function fakeAdapter(script: Script): AgentAdapter {
                 if ((await reply).type !== 'permission') return;
               }
               // A subagent's own instructions; a solo run's are the suite's SOP.
-              const instructions = /## Your instructions\n\n([\s\S]*?)(?:\n## |$)/.exec(text)?.[1] ?? (stepId === 'task' ? (/## Suite rules\n\n([\s\S]*?)(?:\n## |$)/.exec(text)?.[1] ?? '') : '');
+              if (stepId === 'task' && bridge && script.tools) script.tools.push(await toolNames(bridge));
+              const instructions = /## Your instructions\n\n([\s\S]*?)(?:\n## |$)/.exec(text)?.[1] ?? (stepId === 'task' ? (/## Suite rules[^\n]*\n\n([\s\S]*?)(?:\n## |$)/.exec(text)?.[1] ?? '') : '');
               const files = [...instructions.matchAll(/\bto `([^`]+)`/g)].map((match) => match[1]!);
               for (const file of files) {
                 mkdirSync(dirname(join(options.cwd, file)), { recursive: true });
@@ -217,8 +231,8 @@ describe('the run dispatch (M6d)', () => {
     expect(seen.map((reply) => JSON.parse(reply).status)).toEqual(['ok', 'ok', 'ok']);
     // The orchestrator was told to run the SOP, with AGENTS.md as the suite's rules and the subagents it may message.
     const lead = script.sessions!.find((session) => session.text.includes('You are the orchestrator'))!;
-    expect(lead.text).toContain("## Your task: Run the SOP\n\nRun this AI Suite's SOP: follow AGENTS.md");
-    expect(lead.text).toContain('## Suite rules\n\n# Sample suite');
+    expect(lead.text).toContain(`## Your task: Run the SOP\n\n${SOP_INSTRUCTION}`);
+    expect(lead.text).toContain('## Suite rules (AGENTS.md)\n\n# Sample suite');
     expect(lead.text).toContain('- publish: Pretends to publish the note. (the user approves it before it runs: publish, Publish the note)');
     expect(done.outputs.map(({ path, change }) => [path, change])).toEqual([
       ['notes/draft.md', 'added'],
@@ -232,8 +246,8 @@ describe('the run dispatch (M6d)', () => {
     await service.closeAll();
   }, 60_000);
 
-  it('runs a suite with no subagents solo: one step, the SOP as its task, no bridge tools', async () => {
-    const script: Script = { prompts: [], hang: new Set(), sessions: [] };
+  it("runs a suite with no subagents solo: one step, the SOP as its task, the orchestrator's tools but no message_agent", async () => {
+    const script: Script = { prompts: [], hang: new Set(), sessions: [], tools: [] };
     const { service, call, until } = open(script);
     const suite = await call<SuiteDetail>('suites.add', { path: source(SOLO) });
     const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { topic: 'Tea' } });
@@ -242,10 +256,12 @@ describe('the run dispatch (M6d)', () => {
     expect(done).toMatchObject({ status: 'completed', steps: [{ id: 'task', status: 'done' }] });
     expect(script.prompts).toEqual(['task']);
     const { options, text } = script.sessions![0]!;
-    expect(text).toContain("## Your task: Run the SOP\n\nRun this AI Suite's SOP: follow AGENTS.md");
-    expect(text).toContain('## Suite rules\n\n# Solo');
+    expect(text).toContain(`## Your task: Run the SOP\n\n${SOP_INSTRUCTION}`);
+    expect(text).toContain('## Suite rules (AGENTS.md)\n\n# Solo');
     expect(text).toContain('- Topic: Tea');
-    expect(options.mcpServers).toBeUndefined();
+    expect(text).not.toContain('message_agent');
+    expect(options.mcpServers?.map((server) => server.name)).toEqual(['dashagent']);
+    expect(script.tools).toEqual([['ask_approval', 'schedule_propose']]);
     await service.closeAll();
   }, 60_000);
 
@@ -322,7 +338,8 @@ describe('the run dispatch (M6d)', () => {
     const { options, text } = script.sessions![0]!;
     expect(options.env?.['CANARY_KEY']).toBe('canary-value-1234');
     expect(options.env?.['PATH']?.startsWith(join(suite.folder, 'bin'))).toBe(true);
-    expect(options.mcpServers).toEqual([
+    // The app's bridge comes first (M6d: the solo run is the orchestrator alone, with its tools).
+    expect(options.mcpServers?.slice(1)).toEqual([
       { name: 'echo', type: 'stdio', command: 'node', args: [`${suite.folder}/echo.mjs`], env: { TOKEN: 'canary-value-1234' } },
     ]);
     const root = suite.folder.replaceAll('\\', '/');

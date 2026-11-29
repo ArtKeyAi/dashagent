@@ -3,6 +3,7 @@ import {
   orchestratorPrompt,
   parseResultLine,
   readAppFiles,
+  runItem,
   SOP_INSTRUCTION,
   subagentPrompt,
   type GateRecord,
@@ -125,6 +126,34 @@ export function messageAgentTool(deps: MessageAgentDeps): BridgeTool {
   };
 }
 
+/** The prefix of the action tools' names (`action_<name>`). */
+const ACTION_TOOL = 'action_';
+
+/**
+ * The orchestrator's tools besides `message_agent` (M6d): `ask_approval`, the records, the actions and
+ * `schedule_propose`. A solo run (a workflow or task with no subagents) is the orchestrator alone and gets the same.
+ */
+export function orchestratorTools(kit: RunKit, record: RunRecord, state: Live, suite: Suite, writer: { kind: 'orchestrator' | 'step'; stepId: string }): BridgeTool[] {
+  return [
+    askApprovalTool({
+      record,
+      waitForGate: (gateId) => waitForGate(kit, record, state, gateId),
+      addGate(gate: GateRecord) {
+        record.gates.push(gate);
+        preApprove(kit, record, gate);
+        kit.changed(record);
+      },
+      waitMs: kit.toolWaitMs,
+    }),
+    ...(suite.collections.length > 0 ? kit.records.tools(record.suiteId, { ...writer, runId: record.id }, { id: record.id, number: record.number }) : []),
+    ...actionTools(suite, kit.context),
+    scheduleProposeTool(kit, record),
+  ];
+}
+
+/** Whether a session's tools include the suite's actions. */
+export const hasActions = (tools: BridgeTool[]) => tools.some((tool) => tool.name.startsWith(ACTION_TOOL));
+
 export async function driveOrchestrator(
   kit: RunKit,
   record: RunRecord,
@@ -193,7 +222,9 @@ export async function driveOrchestrator(
       row,
       thread,
       message,
-      tools: { records: suite.collections.length > 0 },
+      // The same tools its session gets (`step.ts`): records and the actions.
+      tools: { records: suite.collections.length > 0, actions: hasActions(actionTools(suite, kit.context)) },
+      item: await runItem(suite, { inputs: record.inputs, row }),
       setup: setup.values,
       skipped: skippedNames(suite.declares, setup),
       appFiles,
@@ -225,22 +256,11 @@ export async function driveOrchestrator(
       },
       waitMs: kit.toolWaitMs,
     }),
-    askApprovalTool({
-      record,
-      waitForGate: (gateId) => waitForGate(kit, record, state, gateId),
-      addGate(gate: GateRecord) {
-        record.gates.push(gate);
-        preApprove(kit, record, gate);
-        kit.changed(record);
-      },
-      waitMs: kit.toolWaitMs,
-    }),
-    ...(suite.collections.length > 0
-      ? kit.records.tools(record.suiteId, { kind: 'orchestrator', runId: record.id, stepId: ORCHESTRATOR_ID }, { id: record.id, number: record.number })
-      : []),
-    ...actionTools(suite, kit.context),
-    scheduleProposeTool(kit, record),
+    ...orchestratorTools(kit, record, state, suite, { kind: 'orchestrator', stepId: ORCHESTRATOR_ID }),
   ];
+  const actions = hasActions(tools);
+  // The run's bundle item, for "Done: …; first missing: …".
+  const bundled = await runItem(suite, { inputs: record.inputs, row });
 
   const effective = await effectiveFor(kit.dataDir, record.suiteId, suite);
   const gateText = (key: string) => {
@@ -299,6 +319,8 @@ export async function driveOrchestrator(
       appFiles,
       context: promptContext,
       otherRuns: otherRunsOf(kit, record, suite),
+      actions,
+      item: bundled,
     }),
     label: `${suite.name} · ${spec.title}`,
     kind: 'coordinator',

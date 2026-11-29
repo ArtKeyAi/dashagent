@@ -1,10 +1,14 @@
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Usage } from '@dashagent/types';
 import { describe, expect, it } from 'vitest';
-import { loadSuite } from '../load';
-import { estimateStep, stepVersion, type UsageSample } from './estimate';
+import { defaultTurns, loadSuite } from '../load';
+import { averageRuns, lastRuns, runSample, stepVersion } from './estimate';
 import { parseResultLine } from './progress';
+import { runItem } from './item';
 import { orchestratorPrompt, otherRunsNote, SOP_INSTRUCTION, subagentPrompt, taskPrompt, type OtherRun } from './prompt';
+import type { RunRecord, StepResult } from './records';
 import { runOutputs } from './view';
 
 const usage = (costUsd: number | null, durationMs: number, tokens: number | null = null): Usage => ({
@@ -28,34 +32,38 @@ describe('parseResultLine', () => {
   });
 });
 
-describe('estimateStep', () => {
-  const target = { suiteId: 'p', stepId: 'draft', stepVersion: 'v2', agentId: 'claude' as const, model: 'haiku' };
-  const sample = (stepVersion: string, cost: number, endedAt: number, stepId = 'draft', suiteId = 'p'): UsageSample => ({
-    suiteId,
-    stepId,
-    stepVersion,
+describe('estimates (M6d: the last five completed runs of a workflow or an action)', () => {
+  const result = (cost: number | null, tokens: number | null): StepResult => ({
+    version: 1,
+    stepId: 's',
+    agent: 's',
+    ok: true,
+    summary: null,
+    error: null,
+    outputs: [],
+    usage: usage(cost, 0, tokens),
     agentId: 'claude',
-    model: 'haiku',
-    usage: usage(cost, cost * 1000),
-    endedAt,
+    model: null,
+    stepVersion: 'v',
+    startedAt: 0,
+    endedAt: 0,
+  });
+  const record = (n: number, more: Partial<RunRecord> = {}): RunRecord =>
+    ({ id: `r${n}`, kind: 'suite', workflow: 'default', status: 'completed', startedAt: n * 1000, endedAt: n * 1000 + n * 60_000, ...more }) as RunRecord;
+
+  it('averages tokens, cost and minutes over the newest five completed runs of the same target', () => {
+    const runs = [1, 2, 3, 4, 5, 6].map((n) => record(n));
+    const others = [record(7, { status: 'failed' }), record(8, { workflow: 'refresh' }), record(9, { kind: 'task' }), record(10, { kind: 'action', action: { name: 'publish' } })];
+    const picked = lastRuns([...others, ...runs], { workflow: 'default' });
+    expect(picked.map((run) => run.id)).toEqual(['r6', 'r5', 'r4', 'r3', 'r2']);
+    // Two steps a run, 150 tokens in all; only the newest run reported a cost.
+    const estimate = averageRuns(picked.map((run, i) => runSample(run, [result(i === 0 ? 1 : null, 100), result(null, 50)])));
+    expect(estimate).toEqual({ basis: 'sameVersion', runs: 5, costUsd: 1, tokens: 150, durationMs: 4 * 60_000 });
+    expect(lastRuns(others, { action: 'publish' }).map((run) => run.id)).toEqual(['r10']);
+    expect(averageRuns([])).toEqual({ basis: 'none', runs: 0, costUsd: null, tokens: null, durationMs: null });
   });
 
-  it('uses the median of the last three runs of the same version', () => {
-    const estimate = estimateStep([sample('v2', 1, 1), sample('v2', 9, 2), sample('v2', 2, 3), sample('v2', 3, 4)], target);
-    expect(estimate).toMatchObject({ basis: 'sameVersion', runs: 3, costUsd: 3, durationMs: 3000 });
-  });
-
-  it('falls back to the last run of an older version, then to similar steps, then to nothing', () => {
-    expect(estimateStep([sample('v1', 4, 1), sample('v1', 5, 2)], target)).toMatchObject({ basis: 'olderVersion', runs: 1, costUsd: 5 });
-    expect(estimateStep([sample('x', 2, 1, 'ideas'), sample('y', 4, 2, 'other', 'q')], target)).toMatchObject({
-      basis: 'similarSteps',
-      runs: 2,
-      costUsd: 3,
-    });
-    expect(estimateStep([], target)).toMatchObject({ basis: 'none', costUsd: null });
-  });
-
-  it('changes the version when the agent file, AGENTS.md, the agent or the model changes', () => {
+  it('changes a turn version when the agent file, AGENTS.md, the agent or the model changes', () => {
     const base = { suite: { rules: 'r' }, agent: { hash: 'a' }, agentId: 'claude' as const, model: 'haiku' };
     expect(stepVersion(base)).toBe(stepVersion({ ...base }));
     expect(stepVersion(base)).not.toBe(stepVersion({ ...base, agent: { hash: 'b' } }));
@@ -96,6 +104,16 @@ describe('the note on other active runs', () => {
 describe('prompts', () => {
   const examples = join(import.meta.dirname, '..', '..', 'examples');
 
+  it('caps a run at two subagent turns a subagent, at least 20 and at most 100, for the SOP and a named workflow alike', async () => {
+    expect([0, 10, 12, 60].map(defaultTurns)).toEqual([20, 20, 24, 100]);
+    const loaded = await loadSuite(join(examples, 'blog'));
+    if (!loaded.ok) throw new Error('example failed to load');
+    expect(loaded.suite.workflows.map((workflow) => [workflow.id, workflow.agents.length, workflow.maxTurns])).toEqual([
+      ['default', 6, 20],
+      ['refresh-post', 2, 20],
+    ]);
+  });
+
   it('runs the SOP: AGENTS.md as the suite rules, the SOP instruction, the subagents and message_agent', async () => {
     const loaded = await loadSuite(join(examples, 'sample'));
     if (!loaded.ok) throw new Error('example failed to load');
@@ -109,14 +127,55 @@ describe('prompts', () => {
       fields: suite.inputs,
       turns: { used: 0, limit: 20 },
     });
-    expect(prompt).toContain('## Suite rules\n\n# Sample suite');
-    expect(prompt).toContain("Run this AI Suite's SOP: follow AGENTS.md");
+    expect(prompt).toContain('## Suite rules (AGENTS.md)\n\n# Sample suite');
+    expect(prompt).toContain('Run the SOP: AGENTS.md (the suite rules above) is the procedure.');
     expect(prompt).toContain('- ideas: Lists three ideas about the topic.');
     expect(prompt).toContain('- publish: Pretends to publish the note. (the user approves it before it runs: publish)');
     expect(prompt).toContain('`message_agent`');
     expect(prompt).toContain('You have 20 subagent turns in all, and 0 are used.');
     expect(prompt).toContain('- Topic: Green tea');
     expect(prompt).not.toContain('run_script');
+  });
+
+  it('say where files go, list the actions, keep files apart from records, and give the first missing part', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'dash-blog-'));
+    try {
+      cpSync(join(examples, 'blog'), folder, { recursive: true });
+      mkdirSync(join(folder, 'posts', 'green-tea'), { recursive: true });
+      for (const file of ['request.json', '01-serp.json', '02-brief.json']) writeFileSync(join(folder, 'posts', 'green-tea', file), '{}');
+      const loaded = await loadSuite(folder);
+      if (!loaded.ok) throw new Error('example failed to load');
+      const { suite } = loaded;
+      // The keyword, slugified, names a folder that exists; a guess with no folder is no item.
+      const item = await runItem(suite, { inputs: { keyword: 'Green Tea', article_type: 'how-to' } });
+      expect(item?.path).toBe('posts/green-tea');
+      expect(await runItem(suite, { inputs: { keyword: 'Black tea' } })).toBeNull();
+      expect((await runItem(suite, { inputs: {}, row: { collection: 'posts', id: 'green-tea', fields: null } }))?.key).toBe('green-tea');
+
+      const agents = suite.agents.map((agent) => ({ name: agent.name, description: agent.description, gate: null }));
+      const prompt = orchestratorPrompt({ suite, title: 'Run the SOP', instruction: SOP_INSTRUCTION, agents, inputs: { keyword: 'Green Tea' }, fields: suite.inputs, turns: { used: 0, limit: 20 }, actions: true, item });
+      expect(prompt).toContain('## Where files go\n\n- posts/green-tea/: request.json, 01-serp.json (research), 02-brief.json (brief), 03-draft.md (write)');
+      expect(prompt).toContain('- Other outputs: tracking.md');
+      expect(prompt).toContain('- check-post (quick): Runs the sanity check on one post');
+      expect(prompt).toContain('- publish (tracked, the user approves it first: publish): Publishes a finished post');
+      expect(prompt).toContain('Collections, read and changed with the `records_…` tools: topics (key slug), posts (key slug).');
+      expect(prompt).toContain('## Progress\n\nposts/green-tea/: Done: request.json, 01-serp.json, 02-brief.json; first missing: 03-draft.md.');
+
+      const brief = suite.agents.find((agent) => agent.name === 'brief')!;
+      const turn = subagentPrompt({ suite, agent: brief, inputs: {}, fields: [], thread: [], message: 'Write the brief.', tools: { records: true, actions: true }, item });
+      expect(turn).toContain('## Your files\n\n- posts/green-tea/: 02-brief.json\n');
+      expect(turn).toContain('Write files directly in the suite folder with your own file tools: the `records_…` tools change collection rows only, never files.');
+      expect(turn).not.toContain('## Progress');
+
+      // A session without action tools hears of none; with no item, the folder stays a pattern.
+      const solo = taskPrompt({ suite, task: { title: 'Run the SOP', prompt: SOP_INSTRUCTION }, tools: { records: true, actions: false } });
+      expect(solo).not.toContain('action_');
+      expect(solo).not.toContain('## Progress');
+      expect(solo).toContain('- posts/{slug}/: request.json');
+      expect(solo).toContain("don't call `ask_approval` for them");
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it("gives a subagent's turn its instructions, the rules and the orchestrator's message", async () => {

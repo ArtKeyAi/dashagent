@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { RunRecord, StepResult, type UsageSample } from '@dashagent/suite';
+import { RunRecord, StepResult } from '@dashagent/suite';
 import { RouteInfo, RunMessage } from '@dashagent/types';
 import type { z } from 'zod';
 
@@ -76,7 +76,7 @@ export function removeResult(dataDir: string, suiteId: string, runId: string, st
   rmSync(resultFile(dataDir, suiteId, runId, stepId), { force: true });
 }
 
-/** The step version of a task's or a script's one step (M5), or the orchestrator's usage (M5b). Estimates don't learn from them. */
+/** The step version of a solo run's or an action's one step, or the orchestrator's usage (M5b). */
 export const oneStepVersion = (kind: 'task' | 'action' | 'orchestrator') => `one-step:${kind}`;
 
 /** An orchestrator run's messages (M5b), one JSON line each, oldest first. */
@@ -102,21 +102,4 @@ export function appendMessage(dataDir: string, suiteId: string, runId: string, m
   const file = messagesFile(dataDir, suiteId, runId);
   mkdirSync(dirname(file), { recursive: true });
   appendFileSync(file, `${JSON.stringify(message)}\n`, 'utf8');
-}
-
-/** Every ok step in the history, removed suites included: what estimates learn from. */
-export function readSamples(dataDir: string): UsageSample[] {
-  const root = join(dataDir, 'runs');
-  return subfolders(root).flatMap((suiteId) =>
-    subfolders(join(root, suiteId)).flatMap((runId) =>
-      [...readResults(dataDir, suiteId, runId).values()]
-        .filter((result) => result.ok && !result.stepVersion.startsWith('one-step:'))
-        .map((result) => sample(suiteId, result)),
-    ),
-  );
-}
-
-export function sample(suiteId: string, result: StepResult): UsageSample {
-  const { stepId, stepVersion, agentId, model, usage, endedAt } = result;
-  return { suiteId, stepId, stepVersion, agentId, model, usage, endedAt };
 }

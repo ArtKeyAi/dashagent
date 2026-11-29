@@ -1,15 +1,17 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  estimateStep,
+  averageRuns,
+  lastRuns,
   loadSuite,
   ONE_STEP_ID,
   runFlags,
   runOutputs,
+  runSample,
   runStatus,
   runSteps,
-  stepVersion,
   sumUsage,
+  type EstimateTarget,
   type Suite,
   type RunRecord,
 } from '@dashagent/suite';
@@ -17,7 +19,6 @@ import type { CostEstimate, RouteInfo, RunInfo, RunStep } from '@dashagent/types
 import type { ServiceContext } from '../context';
 import type { ChangedFile, Checkpoints } from '../suites/checkpoints';
 import type { SuiteEntry } from '../suites/store';
-import { subagentWork } from '../routing/work';
 import type { RoutedResult } from './files';
 import type { History } from './history';
 import { checkpointsOf, type Live } from './kit';
@@ -51,27 +52,15 @@ export function createRunView({
     }
   }
 
-  /**
-   * A gated subagent's expected turn usage on the agent and model it would route to now (M6b), from the gate's id
-   * (`agent:<name>`). Other gates have none. M6d: task 4 re-keys estimates to workflows and actions.
-   */
-  async function estimateFor(suite: Suite | null, suiteId: string, gateId: string): Promise<CostEstimate> {
-    const none: CostEstimate = { basis: 'none', runs: 0, costUsd: null, tokens: null, durationMs: null };
-    const name = /^agent:(.+)$/.exec(gateId)?.[1];
-    const agent = suite?.agents.find((item) => item.name === name);
-    if (!suite || !agent) return none;
-    let settings: SuiteEntry['settings'] | null = null;
-    try {
-      settings = entry(suiteId).settings;
-    } catch {
-      return none;
-    }
-    const work = subagentWork({ suite, suiteId, agentId: settings.agentId, mode: settings.mode, agent: agent.name });
-    const route = await context.routing.pick(work).catch(() => null);
-    if (!route) return none;
-    const { agentId, model } = route;
-    const version = stepVersion({ suite, agent, agentId, model });
-    return estimateStep(history.samples(), { suiteId, stepId: agent.name, stepVersion: version, agentId, model });
+  /** M6d: the average of the target's last five completed runs (a workflow's, or an action's tracked runs). */
+  function estimateFor(suiteId: string, target: EstimateTarget): CostEstimate {
+    return averageRuns(lastRuns(history.runsOf(suiteId).values(), target).map((record) => runSample(record, history.resultsOf(record).values())));
+  }
+
+  /** A gate's estimate: a gated action's (`action:<name>`, per call `#k`) from its runs. A subagent's turn has none. */
+  function gateEstimate(suiteId: string, gateId: string): CostEstimate | null {
+    const action = /^action:([^#]+)/.exec(gateId)?.[1];
+    return action ? estimateFor(suiteId, { action }) : null;
   }
 
   /**
@@ -127,11 +116,15 @@ export function createRunView({
       : null;
     // M6d: no run declares outputs per step; it lists the files it changed (task 1 adds bundles and `outputs:`).
     const declared: string[] = [];
-    // A solo run's step shows its task or workflow, an action run's its action; a subagent's turn shows the subagent.
+    // A solo run's step shows its task or workflow, an action run's its action; a subagent's turn shows the subagent,
+    // and an action called in the run (`action:<name>`) its action.
     const workflowTitle = suite?.workflows.find((workflow) => workflow.id === record.workflow)?.title ?? null;
+    const actionTitle = (name: string) => suite?.actions.find((action) => action.name === name)?.title ?? name;
+    const called = (agent: string) => /^action:(.+)$/.exec(agent)?.[1] ?? null;
     const title = (agent: string) =>
       (agent === ONE_STEP_ID.task ? (record.task?.title ?? workflowTitle) : null) ??
-      (record.kind === 'action' && agent === ONE_STEP_ID.action && record.action ? (suite?.actions.find((action) => action.name === record.action!.name)?.title ?? record.action.name) : null) ??
+      (record.kind === 'action' && agent === ONE_STEP_ID.action && record.action ? actionTitle(record.action.name) : null) ??
+      (called(agent) ? actionTitle(called(agent)!) : null) ??
       suite?.agents.find((candidate) => candidate.name === agent)?.description ??
       agent;
     const messages = history.messagesOf(record);
@@ -150,14 +143,12 @@ export function createRunView({
       startedAt: record.startedAt,
       endedAt: record.endedAt,
       steps: withRoutes(record, runSteps(record, done, view, title), state),
-      gates: await Promise.all(
-        record.gates.map(async (gate) => ({
-          ...gate,
-          byDashboard: gate.byDashboard ?? false,
-          decidedBy: gate.decidedBy === 'schedule' ? null : (gate.decidedBy ?? null),
-          estimate: await estimateFor(suite, record.suiteId, gate.stepId),
-        })),
-      ),
+      gates: record.gates.map((gate) => ({
+        ...gate,
+        byDashboard: gate.byDashboard ?? false,
+        decidedBy: gate.decidedBy === 'schedule' ? null : (gate.decidedBy ?? null),
+        estimate: gateEstimate(record.suiteId, gate.stepId),
+      })),
       requests: view?.requests ?? [],
       usage: sumUsage(done.values()),
       outputs: runOutputs(declared, changed, (path) => folder !== null && existsSync(join(folder, path))),

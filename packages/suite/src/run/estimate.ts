@@ -1,13 +1,76 @@
 import { createHash } from 'node:crypto';
-import type { AgentId, CostEstimate, Usage } from '@dashagent/types';
+import { DEFAULT_WORKFLOW, type AgentId, type CostEstimate } from '@dashagent/types';
 import type { AgentFile, Suite } from '../load';
+import type { RunRecord, StepResult } from './records';
 
 /**
- * Cost estimates (M3 "Cost"). A subagent turn's version changes whenever its agent file, `AGENTS.md`, the agent or the
- * model change, so an edited subagent stops borrowing figures from what it used to be. M6d: task 4 re-keys estimates to
- * workflows and actions.
+ * Estimates (M6d): what the next run of a workflow or an action will take is the average of its last five finished
+ * runs: tokens, cost when the agents reported it, and minutes from the run's start to its end.
  */
 
+/** What an estimate is for: a workflow's runs (`default`, the SOP) or an action's tracked runs. */
+export type EstimateTarget = { workflow: string } | { action: string };
+
+/** How many finished runs an estimate averages. */
+export const ESTIMATE_RUNS = 5;
+
+/** Whether a run is one of the target's: a workflow's run (not a task), or an action's tracked run. */
+export function isTargetRun(record: RunRecord, target: EstimateTarget): boolean {
+  if ('action' in target) return record.kind === 'action' && record.action?.name === target.action;
+  return record.kind === 'suite' && (record.workflow ?? DEFAULT_WORKFLOW) === target.workflow;
+}
+
+/** One finished run's totals: every step's tokens and cost (the orchestrator's included), and its wall-clock time. */
+export interface RunSample {
+  tokens: number | null;
+  costUsd: number | null;
+  durationMs: number;
+}
+
+export function runSample(record: Pick<RunRecord, 'startedAt' | 'endedAt'>, results: Iterable<StepResult>): RunSample {
+  let tokens: number | null = null;
+  let costUsd: number | null = null;
+  for (const { usage } of results) {
+    if (usage.inputTokens !== null || usage.outputTokens !== null) tokens = (tokens ?? 0) + (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
+    if (usage.costUsd !== null) costUsd = (costUsd ?? 0) + usage.costUsd;
+  }
+  return { tokens, costUsd, durationMs: Math.max(0, (record.endedAt ?? record.startedAt) - record.startedAt) };
+}
+
+/**
+ * The newest `ESTIMATE_RUNS` completed runs of the target, newest first. A stopped or failed run says little about a
+ * whole one, so only completed runs count.
+ */
+export function lastRuns(records: Iterable<RunRecord>, target: EstimateTarget): RunRecord[] {
+  return [...records]
+    .filter((record) => record.status === 'completed' && record.endedAt !== null && isTargetRun(record, target))
+    .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
+    .slice(0, ESTIMATE_RUNS);
+}
+
+/**
+ * The average of the samples. A figure no run reported stays null. The basis is `sameVersion` ("from the last n runs",
+ * as the app words it) with runs, `none` without.
+ */
+export function averageRuns(samples: readonly RunSample[]): CostEstimate {
+  if (samples.length === 0) return { basis: 'none', runs: 0, costUsd: null, tokens: null, durationMs: null };
+  const average = (values: Array<number | null>) => {
+    const known = values.filter((value): value is number => value !== null);
+    return known.length > 0 ? known.reduce((sum, value) => sum + value, 0) / known.length : null;
+  };
+  return {
+    basis: 'sameVersion',
+    runs: samples.length,
+    costUsd: average(samples.map((sample) => sample.costUsd)),
+    tokens: average(samples.map((sample) => sample.tokens)),
+    durationMs: average(samples.map((sample) => sample.durationMs)),
+  };
+}
+
+/**
+ * A subagent turn's version, kept on its result (`StepResult.stepVersion`): it changes whenever the agent file,
+ * `AGENTS.md`, the agent or the model change.
+ */
 export function stepVersion(options: {
   suite: Pick<Suite, 'rules'>;
   agent: Pick<AgentFile, 'hash'>;
@@ -19,69 +82,4 @@ export function stepVersion(options: {
     .update([agent.hash, suite.rules ?? '', agentId, model ?? ''].join('\u0000'))
     .digest('hex')
     .slice(0, 16);
-}
-
-/** One finished, ok step from history. */
-export interface UsageSample {
-  suiteId: string;
-  stepId: string;
-  stepVersion: string;
-  agentId: AgentId;
-  model: string | null;
-  usage: Usage;
-  endedAt: number;
-}
-
-const SAME_VERSION_RUNS = 3;
-const SIMILAR_RUNS = 10;
-
-export function estimateStep(
-  samples: readonly UsageSample[],
-  target: { suiteId: string; stepId: string; stepVersion: string; agentId: AgentId; model: string | null },
-): CostEstimate {
-  const newest = [...samples].sort((a, b) => b.endedAt - a.endedAt);
-  const sameStep = newest.filter((sample) => sample.suiteId === target.suiteId && sample.stepId === target.stepId);
-
-  const sameVersion = sameStep.filter((sample) => sample.stepVersion === target.stepVersion).slice(0, SAME_VERSION_RUNS);
-  if (sameVersion.length > 0) return summarize('sameVersion', sameVersion, median);
-
-  const older = sameStep[0];
-  if (older) return summarize('olderVersion', [older], median);
-
-  const similar = newest
-    .filter((sample) => sample.agentId === target.agentId && sample.model === target.model)
-    .slice(0, SIMILAR_RUNS);
-  if (similar.length > 0) return summarize('similarSteps', similar, mean);
-
-  return { basis: 'none', runs: 0, costUsd: null, tokens: null, durationMs: null };
-}
-
-function summarize(
-  basis: CostEstimate['basis'],
-  samples: UsageSample[],
-  combine: (values: number[]) => number,
-): CostEstimate {
-  const pick = (value: (usage: Usage) => number | null) => {
-    const values = samples.map((sample) => value(sample.usage)).filter((item): item is number => item !== null);
-    return values.length > 0 ? combine(values) : null;
-  };
-  return {
-    basis,
-    runs: samples.length,
-    costUsd: pick((usage) => usage.costUsd),
-    tokens: pick((usage) =>
-      usage.inputTokens === null && usage.outputTokens === null ? null : (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
-    ),
-    durationMs: pick((usage) => usage.durationMs),
-  };
-}
-
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
-}
-
-function mean(values: number[]): number {
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
 }

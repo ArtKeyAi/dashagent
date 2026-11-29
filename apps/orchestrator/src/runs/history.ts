@@ -1,17 +1,15 @@
-import type { RunRecord, StepResult, UsageSample } from '@dashagent/suite';
+import type { RunRecord, StepResult } from '@dashagent/suite';
 import type { RunMessage } from '@dashagent/types';
-import { appendMessage, readMessages, readResults, readRuns, readSamples, sample, saveRun } from './files';
+import { appendMessage, readMessages, readResults, readRuns, saveRun } from './files';
 
 /**
- * The runs the app knows, read from disk once and kept in memory: the records, their step results, and the
- * samples estimates learn from. A run left `running` by an app that closed is stopped when it's first read, unless the
- * usage guard held it (M6).
+ * The runs the app knows, read from disk once and kept in memory: the records, their step results and messages. A run
+ * left `running` by an app that closed is stopped when it's first read, unless the usage guard held it (M6).
  */
 export function createHistory({ dataDir, suiteIds, now }: { dataDir: string; suiteIds: () => string[]; now: () => number }) {
   const records = new Map<string, Map<string, RunRecord>>();
   const results = new Map<string, Map<string, StepResult>>();
   const messages = new Map<string, RunMessage[]>();
-  let samples: UsageSample[] | null = null;
 
   function runsOf(suiteId: string): Map<string, RunRecord> {
     let runs = records.get(suiteId);
@@ -69,14 +67,11 @@ export function createHistory({ dataDir, suiteIds, now }: { dataDir: string; sui
       appendMessage(dataDir, record.suiteId, record.id, message);
       messagesOf(record).push(message);
     },
-    samples(): UsageSample[] {
-      samples ??= readSamples(dataDir);
-      return samples;
-    },
-    /** Once loaded, the samples stay current here; before that, the next load reads the result file. */
-    addSample(suiteId: string, result: StepResult): void {
-      samples?.push(sample(suiteId, result));
-    },
+    /**
+     * M6d: estimates average whole finished runs (`runs/view.ts`), so a step's result adds nothing here. Kept until
+     * `step.ts` stops calling it.
+     */
+    addSample(_suiteId: string, _result: StepResult): void {},
   };
 }
 

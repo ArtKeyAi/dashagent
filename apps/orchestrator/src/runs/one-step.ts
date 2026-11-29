@@ -1,4 +1,4 @@
-import { ONE_STEP_ID, parseResultLine, readAppFiles, SOP_INSTRUCTION, taskPrompt, type Suite, type RunRecord, type StepResult, type Workflow } from '@dashagent/suite';
+import { ONE_STEP_ID, parseResultLine, readAppFiles, runItem, SOP_INSTRUCTION, taskPrompt, type Suite, type RunRecord, type StepResult, type Workflow } from '@dashagent/suite';
 import type { AgentId, InputField, RouteInfo, Tier, Usage } from '@dashagent/types';
 import { skippedNames } from '../suites/requirements';
 import { readSetup } from '../suites/setup';
@@ -7,8 +7,9 @@ import type { Work } from '../routing';
 import { taskWork } from '../routing/work';
 import { promptContextFor } from '../user-context';
 import { oneStepVersion, removeResult, saveResult } from './files';
-import { detectionOf, type Live, type RunKit } from './kit';
+import { detectionOf, settleCalls, type Live, type RunKit } from './kit';
 import type { RunOutcome } from './loop';
+import { hasActions, orchestratorTools } from './orchestrator';
 import { otherRunsOf } from './others';
 import { runSession, turnError } from './step';
 
@@ -56,6 +57,8 @@ export async function driveSolo(kit: RunKit, record: RunRecord, state: Live, sui
   try {
     const setup = readSetup(kit.dataDir, record.suiteId);
     const row = record.record ? { ...record.record, fields: await kit.records.rowOf(record.suiteId, record.record) } : null;
+    // M6d: the orchestrator alone, with its tools but no `message_agent`.
+    const tools = orchestratorTools(kit, record, state, suite, { kind: 'step', stepId });
     const turn = await runSession(kit, {
       record,
       state,
@@ -68,6 +71,7 @@ export async function driveSolo(kit: RunKit, record: RunRecord, state: Live, sui
       // A solo run is nobody's owner: it gets no reserved key or server.
       holder: { kind: 'task' },
       cleared: false,
+      tools,
       prompt: taskPrompt({
         suite,
         task: { title: spec.title, prompt: spec.instruction },
@@ -79,11 +83,15 @@ export async function driveSolo(kit: RunKit, record: RunRecord, state: Live, sui
         fields: spec.fields,
         row,
         otherRuns: otherRunsOf(kit, record, suite),
+        tools: { records: suite.collections.length > 0, actions: hasActions(tools) },
+        item: await runItem(suite, { inputs: record.inputs, row }),
       }),
       label: `${suite.name} · ${spec.title}`,
       kind: 'step',
       retry: true,
     });
+    // An approval or an action it stopped waiting on ends with the run.
+    await settleCalls(state);
     if (state.abort.signal.aborted) return 'stopped';
     const error = turnError(turn);
     saveStep(kit, record, stepId, startedAt, {
