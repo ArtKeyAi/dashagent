@@ -10,6 +10,17 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     app; the suite's own `icon.png`, else its initial; Desktop and Start menu from More and the chat; shortcuts kept in
     sync with renames and removals.
   - **Status:** planned; building.
+- **Fixes after build K** (2026-11-29, your report: "in linux it didn't capture any installed agent except agy", "the
+  onboarding should show the things that is blocking the continue first", "it didn't create actions even when there
+  was scripts").
+  - **Linux agents** (`d84c5c1`): an app started from a menu or an AppImage gets a short PATH, without nvm, npm's global
+    folder or Homebrew. On macOS and Linux the orchestrator now reads your login shell's PATH once at start and adds the
+    usual install folders. **Not checked on Linux yet**: the next push's Build run makes a new Linux build
+    (`dashagent-linux` artifact, AppImage and deb); no release is needed.
+  - **Connect** (`38a2ab0`): rows are in Needed to run, Optional and Done, and it says "2 left before it can run".
+  - **Actions from scripts** (`8faba33`): runs through `uv run`, `python -m`, `npm run`, a `cd … &&` or the path alone
+    now become actions. The review offers "Make an action" on every kept script without one. uv scripts run with uv,
+    TypeScript with Node.
 - **Fixes after M6d** (2026-11-29, from your report on the re-imported blog: "connect everything can't connect
   everything", "the env didn't get from the .env", "install dependancis doesn't work"). Each was reproduced on a test
   instance of your blog's setup, with dummy values and none of your data.

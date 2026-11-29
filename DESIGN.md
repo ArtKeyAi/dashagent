@@ -568,7 +568,9 @@ Dashboards improve themselves, and every piece of work shows the model that ran 
 - **The 80% nudge** sits in the top bar's "N waiting" list with the waiting dot ("Claude Code is at 82% of its weekly window"), with Move and Not now. It never notifies the OS: nothing breaks if it waits.
 
 ### Connect and the import review's new sections (added in import gaps)
-- **Connect is one checklist** of what a run needs, grouped in this order: MCP servers, Keys, Setup, Tools, Files.
+- **Connect is one checklist** of what a run needs, in three sections: Needed to run (required and missing, with "N left"), Optional, then Done (met and skipped). Within each, MCP servers, keys, setup, tools, then files. Each row's state line starts with its kind ("Key · Not in your keychain yet").
+  - The order is set when a row is first seen: a row met while the screen is open shows its check in place and moves to Done on the next visit. The one move is up: a row that starts blocking a run joins Needed to run.
+  - The top line and the Connect screen's footer say what's left ("2 left before it can run").
   - Its home is the Setup tab (and the dashboard's setup column and settings sheet). After an accept with anything missing, the review page becomes the full-width Connect screen.
   - **A refused run** (`requirements_missing`) switches to the Setup tab, focuses the first missing row and says nothing was spent.
 - **The import banner** at the top is neutral (`bg-subtle`), not a state: "Import MCP sessions and API keys from Dashagent", then "Import from <project>". The second opens a confirm that lists names only, never values.
