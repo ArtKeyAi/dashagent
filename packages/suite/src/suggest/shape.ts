@@ -1,4 +1,4 @@
-import type { DeclaredCollection, InputField, StepInfo, WorkflowInfo } from '@dashagent/types';
+import type { DeclaredCollection, InputField, WorkflowInfo } from '@dashagent/types';
 import { z } from 'zod';
 import { detected, names, shortHash, type Detected } from './signal';
 
@@ -10,9 +10,9 @@ import { detected, names, shortHash, type Detected } from './signal';
 export const DashboardShape = z.object({
   version: z.literal(1),
   collections: z.array(z.object({ name: z.string(), title: z.string(), fields: z.array(z.string()) })),
-  /** Step ids of a steps workflow; a free workflow has none. */
-  workflows: z.array(z.object({ id: z.string(), title: z.string(), steps: z.array(z.string()) })),
-  /** The kinds of files the steps write (`document`, `image`…). */
+  /** M6d: each workflow's subagents. */
+  workflows: z.array(z.object({ id: z.string(), title: z.string(), agents: z.array(z.string()) })),
+  /** The kinds of files the suite writes (`document`, `image`…). M6d: from its declared `outputs`. */
   outputs: z.array(z.string()),
   /** `outcomes:` field ids. */
   outcomes: z.array(z.string()),
@@ -21,8 +21,9 @@ export type DashboardShape = z.infer<typeof DashboardShape>;
 
 /** What the shape is read from: a suite as `suites.get` returns it. */
 export interface ShapeInput {
-  steps: Array<Pick<StepInfo, 'id' | 'outputs'>>;
-  workflows?: Array<Pick<WorkflowInfo, 'id' | 'title' | 'kind' | 'outputs'> & { steps: Array<Pick<StepInfo, 'id' | 'outputs'>> }>;
+  workflows?: Array<Pick<WorkflowInfo, 'id' | 'title' | 'agents'>>;
+  /** M6d: the declared output globs (`reports/**`), when known. */
+  outputs?: string[];
   declares: {
     collections?: Array<Pick<DeclaredCollection, 'name' | 'title'> & { fields: Array<Pick<InputField, 'id'>> }>;
     outcomes?: Array<Pick<InputField, 'id'>>;
@@ -47,21 +48,16 @@ export function outputKind(path: string): string | null {
 }
 
 export function shapeOf(suite: ShapeInput): DashboardShape {
-  const workflows = suite.workflows?.length
-    ? suite.workflows
-    : suite.steps.length > 0
-      ? [{ id: 'default', title: 'default', kind: 'steps' as const, outputs: [], steps: suite.steps }]
-      : [];
+  const workflows = suite.workflows ?? [];
   const outputs = new Set<string>();
-  const paths = [...suite.steps.flatMap((step) => step.outputs), ...workflows.flatMap((workflow) => [...workflow.outputs, ...workflow.steps.flatMap((step) => step.outputs)])];
-  for (const path of paths) {
+  for (const path of suite.outputs ?? []) {
     const kind = outputKind(path);
     if (kind) outputs.add(kind);
   }
   return {
     version: 1,
     collections: (suite.declares.collections ?? []).map((collection) => ({ name: collection.name, title: collection.title, fields: collection.fields.map((field) => field.id) })),
-    workflows: workflows.map((workflow) => ({ id: workflow.id, title: workflow.title, steps: workflow.kind === 'free' ? [] : workflow.steps.map((step) => step.id) })),
+    workflows: workflows.map((workflow) => ({ id: workflow.id, title: workflow.title, agents: [...workflow.agents].sort() })),
     outputs: [...outputs].sort(),
     outcomes: (suite.declares.outcomes ?? []).map((field) => field.id),
   };
@@ -78,7 +74,7 @@ const same = (a: readonly string[], b: readonly string[]) => a.length === b.leng
  * What changed since the snapshot that the dashboard's source (every file under `dashboard/`, joined) doesn't show:
  * - a new collection, workflow, output kind or outcome field the source doesn't name;
  * - a new field of a collection the source doesn't name;
- * - a workflow the source names whose steps changed (one split, added or removed; a new order alone doesn't count).
+ * - a workflow the source names whose subagents changed.
  */
 export function shapeSignals(before: DashboardShape, after: DashboardShape, source: string): Detected[] {
   const found: Detected[] = [];
@@ -113,27 +109,27 @@ export function shapeSignals(before: DashboardShape, after: DashboardShape, sour
           'shape',
           `shape:workflow:${workflow.id}`,
           `The new workflow "${workflow.title}" (${workflow.id}) can't be started from the dashboard.`,
-          workflow.steps.length > 0 ? [`Steps: ${workflow.steps.join(' → ')}`] : ['A free workflow: an orchestrator agent runs it.'],
-          shortHash(workflow.steps.join('\n')),
+          workflow.agents.length > 0 ? [`Subagents: ${workflow.agents.join(', ')}`] : ['The orchestrator runs it alone.'],
+          shortHash(workflow.agents.join('\n')),
         ),
       );
       continue;
     }
-    if (same(old.steps, workflow.steps) || !names(source, workflow.id)) continue;
-    const hash = shortHash(workflow.steps.join('\n'));
+    if (same(old.agents, workflow.agents) || !names(source, workflow.id)) continue;
+    const hash = shortHash(workflow.agents.join('\n'));
     found.push(
       detected(
         'shape',
-        `shape:steps:${workflow.id}:${hash}`,
-        `The steps of "${workflow.title}" changed, and the dashboard shows that workflow.`,
-        [`Before: ${old.steps.join(' → ') || 'none'}`, `Now: ${workflow.steps.join(' → ') || 'none'}`],
+        `shape:agents:${workflow.id}:${hash}`,
+        `The subagents of "${workflow.title}" changed, and the dashboard shows that workflow.`,
+        [`Before: ${old.agents.join(', ') || 'none'}`, `Now: ${workflow.agents.join(', ') || 'none'}`],
         hash,
       ),
     );
   }
   for (const kind of after.outputs.filter((item) => !before.outputs.includes(item))) {
     if (showsKind(source, kind)) continue;
-    found.push(detected('shape', `shape:output:${kind}`, `Steps now write ${kind} files, which no page shows.`, [`New output kind: ${kind}`], kind));
+    found.push(detected('shape', `shape:output:${kind}`, `The suite now writes ${kind} files, which no page shows.`, [`New output kind: ${kind}`], kind));
   }
   for (const field of after.outcomes.filter((item) => !before.outcomes.includes(item))) {
     if (names(source, field)) continue;

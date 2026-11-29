@@ -1,22 +1,22 @@
 import { createHash } from 'node:crypto';
 import type { AgentId, CostEstimate, Usage } from '@dashagent/types';
-import type { AgentFile, Suite, SuiteStep } from '../load';
+import type { AgentFile, Suite } from '../load';
 
 /**
- * Cost estimates (M3 "Cost"). A step's version changes whenever its agent file, its `suite.yaml` entry,
- * `AGENTS.md`, the agent or the model change, so an edited step stops borrowing figures from what it used to be.
+ * Cost estimates (M3 "Cost"). A subagent turn's version changes whenever its agent file, `AGENTS.md`, the agent or the
+ * model change, so an edited subagent stops borrowing figures from what it used to be. M6d: task 4 re-keys estimates to
+ * workflows and actions.
  */
 
 export function stepVersion(options: {
   suite: Pick<Suite, 'rules'>;
-  step: Pick<SuiteStep, 'spec'> | null;
   agent: Pick<AgentFile, 'hash'>;
   agentId: AgentId;
   model: string | null;
 }): string {
-  const { suite, step, agent, agentId, model } = options;
+  const { suite, agent, agentId, model } = options;
   return createHash('sha256')
-    .update([agent.hash, step?.spec ?? '', suite.rules ?? '', agentId, model ?? ''].join('\u0000'))
+    .update([agent.hash, suite.rules ?? '', agentId, model ?? ''].join('\u0000'))
     .digest('hex')
     .slice(0, 16);
 }

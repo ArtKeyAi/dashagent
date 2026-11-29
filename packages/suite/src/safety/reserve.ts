@@ -2,19 +2,19 @@ import type { Suite } from '../load';
 import { gateFor, isAlwaysAsk, targetKey, type GateTarget } from './gates';
 
 /**
- * Reserved keys and MCP servers (M5b D8, D9). A gated script or subagent can reserve them: they then reach only its
- * own process, after its gate is approved, and never the orchestrator, other subagents, the chat, other scripts or a
+ * Reserved keys and MCP servers (M5b D8, D9). A gated action or subagent can reserve them: they then reach only its
+ * own process, after its gate is approved, and never the orchestrator, other subagents, the chat, other actions or a
  * dashboard's `net.fetch`. That's what makes a gate hold however a run is composed: an agent in Auto can run any
  * command, but it can't publish or send without the key or the server.
  */
 
-/** Key or server name to its owner's target key (`agent:<name>`, `script:<name>`). */
+/** Key or server name to its owner's target key (`agent:<name>`, `action:<name>`). */
 export interface Reservations {
   keys: Map<string, string>;
   servers: Map<string, string>;
 }
 
-type ReserveSuite = Pick<Suite, 'allSteps' | 'workflows' | 'agentPolicies' | 'scripts' | 'declares'>;
+type ReserveSuite = Pick<Suite, 'agentPolicies' | 'actions' | 'declares'>;
 
 export function reservations(suite: ReserveSuite): Reservations {
   const keys = new Map<string, string>();
@@ -24,8 +24,8 @@ export function reservations(suite: ReserveSuite): Reservations {
     for (const key of policy.keys) if (!keys.has(key)) keys.set(key, owner);
     for (const server of policy.mcp) if (!servers.has(server)) servers.set(server, owner);
   }
-  for (const script of suite.scripts) {
-    for (const key of script.keys) if (!keys.has(key)) keys.set(key, `script:${script.name}`);
+  for (const action of suite.actions) {
+    for (const key of action.keys) if (!keys.has(key)) keys.set(key, `action:${action.name}`);
   }
   return { keys, servers };
 }
@@ -50,14 +50,14 @@ export function checkReservations(suite: ReserveSuite): ReserveProblem[] {
       keys: policy.keys,
       servers: policy.mcp,
     })),
-    ...suite.scripts.map((script) => ({ target: { kind: 'script' as const, ref: script.name }, at: ['scripts', script.name], keys: script.keys, servers: [] })),
+    ...suite.actions.map((action) => ({ target: { kind: 'action' as const, name: action.name }, at: ['actions', action.name], keys: action.keys, servers: [] })),
   ];
   for (const { target, at, keys, servers } of owners) {
     if (keys.length === 0 && servers.length === 0) continue;
-    const owner = targetKey(suite, target);
+    const owner = targetKey(target);
     const gate = gateFor(suite, target);
     if (!gate || !isAlwaysAsk(gate.kind)) {
-      problems.push({ path: at, message: `Only a script or subagent with a money, publish, send or delete gate can reserve keys or MCP servers; give ${owner.replace(':', ' ')} a gate.` });
+      problems.push({ path: at, message: `Only an action or subagent with a money, publish, send or delete gate can reserve keys or MCP servers; give ${owner.replace(':', ' ')} a gate.` });
     }
     for (const key of keys) {
       const other = keyOwners.get(key);
@@ -93,19 +93,14 @@ export function checkReservations(suite: ReserveSuite): ReserveProblem[] {
 }
 
 /** Who a session or process belongs to, for what it may get. */
-export type Holder = { kind: 'agent'; name: string } | { kind: 'script'; ref: string } | { kind: 'orchestrator' | 'chat' | 'task' | 'dashboard' };
+export type Holder = { kind: 'agent' | 'action'; name: string } | { kind: 'orchestrator' | 'chat' | 'task' | 'dashboard' };
 
 /**
  * The reserved keys and servers a holder must not get: every reservation, except its own once its gate is approved
- * in this run (or this call, for a script).
+ * in this run (or this call, for an action).
  */
-export function withheldFor(
-  suite: Pick<Suite, 'scripts'>,
-  reserved: Reservations,
-  holder: Holder,
-  approved: boolean,
-): { keys: string[]; servers: string[] } {
-  const own = holder.kind === 'agent' || holder.kind === 'script' ? targetKey(suite, holder.kind === 'agent' ? holder : { kind: 'script', ref: holder.ref }) : null;
+export function withheldFor(reserved: Reservations, holder: Holder, approved: boolean): { keys: string[]; servers: string[] } {
+  const own = holder.kind === 'agent' || holder.kind === 'action' ? targetKey(holder) : null;
   const keep = (owner: string) => approved && owner === own;
   return {
     keys: [...reserved.keys].filter(([, owner]) => !keep(owner)).map(([key]) => key),

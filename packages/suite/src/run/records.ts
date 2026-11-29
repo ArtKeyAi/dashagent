@@ -11,7 +11,6 @@ import {
   RunId,
   ShortId,
   RunKind,
-  RunnerKind,
   RecordLink,
   RunStatus,
   StartedBy,
@@ -22,11 +21,12 @@ import { z } from 'zod';
 
 /**
  * What the runner keeps on disk, in app data, outside the suite folder:
- * `<data>/runs/<suiteId>/<runId>/run.json` and one `steps/<stepId>.json` per finished step.
+ * `<data>/runs/<suiteId>/<runId>/run.json` and one `steps/<stepId>.json` per finished step (a subagent's turn, a
+ * solo run's one step, or the orchestrator's own usage).
  * Read back through these schemas, so a damaged file is reported, not trusted.
  */
 
-/** One finished step. Written atomically by the runner when the step's turn ends; its absence means "not done". */
+/** One finished step. Written atomically by the runner when the step's turn ends. */
 export const StepResult = z.object({
   version: z.literal(1),
   stepId: z.string(),
@@ -35,7 +35,7 @@ export const StepResult = z.object({
   /** The agent's one-line result. */
   summary: z.string().nullable(),
   error: z.string().nullable(),
-  /** Declared outputs that exist after the step. */
+  /** Declared outputs that exist after the step (none since M6d; kept for the run view). */
   outputs: z.array(z.string()),
   usage: Usage,
   agentId: AgentId,
@@ -73,9 +73,9 @@ export const TaskSpec = z.object({
 });
 export type TaskSpec = z.infer<typeof TaskSpec>;
 
-/** A script run (M5): its one step, `script`, runs this file with no agent. */
-export const ScriptSpec = z.object({ path: z.string(), args: z.array(z.string()) });
-export type ScriptSpec = z.infer<typeof ScriptSpec>;
+/** M6d: a tracked action's run: the action, by name. Its inputs are the run's. */
+export const ActionSpec = z.object({ name: z.string() });
+export type ActionSpec = z.infer<typeof ActionSpec>;
 
 /** M6: a step card (a permission or question) answered with a message, kept in the run record. */
 export const StepAnswer = z.object({
@@ -87,32 +87,29 @@ export const StepAnswer = z.object({
 });
 export type StepAnswer = z.infer<typeof StepAnswer>;
 
-/** The step id of a one-step run, by kind. */
-export const ONE_STEP_ID = { task: 'task', script: 'script' } as const;
+/** The step id of a one-step run: a solo task (a task, or a workflow with no subagents) or an action. */
+export const ONE_STEP_ID = { task: 'task', action: 'action' } as const;
 
 export const RunRecord = z.object({
   version: z.literal(1),
   id: RunId,
   suiteId: SuiteId,
-  /** A run of the suite's steps, a one-off agent task or a script (M5). Records from before M5 are suite runs. */
-  kind: RunKind.default('suite'),
+  /** A workflow's run (the SOP or a saved task), an ad-hoc task, or a tracked action (M6d). */
+  kind: RunKind,
   /** Set for a task run. */
   task: TaskSpec.optional(),
-  /** Set for a script run. */
-  script: ScriptSpec.optional(),
+  /** Set for an action run. */
+  action: ActionSpec.optional(),
   number: z.number().int().positive(),
   status: RunStatus,
-  runner: RunnerKind,
   agentId: AgentId,
   mode: PermissionMode,
-  alwaysAsk: z.boolean(),
+  /** M6d: the suite's "Approve all future runs" when the run started: every gate is approved as it comes. */
+  autoApprove: z.boolean(),
   inputs: InputValues,
   startedAt: z.number(),
   endedAt: z.number().nullable(),
-  /**
-   * The steps in order. Steps mode: the suite's steps, refreshed on resume. Coordinator mode: the steps the
-   * coordinator has run so far, in call order.
-   */
+  /** The run's steps in order: the subagent turns the orchestrator has started so far, or a solo run's one step. */
   plan: z.array(z.object({ id: z.string(), agent: z.string() })),
   gates: z.array(GateRecord),
   feedback: z.array(Feedback),
@@ -120,18 +117,18 @@ export const RunRecord = z.object({
   checkpoints: z.object({ before: z.string().nullable(), run: z.string().nullable(), undo: z.string().nullable() }),
   error: z.string().nullable(),
   // M5b, all optional so older records read unchanged.
-  /** The workflow a suite run follows (`default` for the top-level steps or coordinator). */
+  /** The workflow a suite run follows (`default` for the SOP). */
   workflow: z.string().nullable().optional(),
   /** The data row the run was started from. */
   record: RecordLink.nullable().optional(),
   startedBy: StartedBy.nullable().optional(),
   /** A chat turn that a dashboard's message started: the run counts as dashboard-started for keys. */
   fromDashboard: z.boolean().optional(),
-  /** Subagent turns used and the limit (tasks with subagents, free workflows). */
+  /** Subagent turns used and the limit: set for every orchestrator run (one with subagents). */
   turns: z.object({ used: z.number().int().nonnegative(), limit: z.number().int().positive() }).nullable().optional(),
   /** Subagents that took a turn, in first-use order. */
   agentsUsed: z.array(z.string()).optional(),
-  /** Gated subagents and scripts that ran. */
+  /** Gated subagents, actions and tools that ran. */
   actions: z.array(GatedAction).optional(),
   /** Numbers of the runs that were active at the same time: such a run can't be undone. */
   overlappedWith: z.array(z.number().int().positive()).optional(),

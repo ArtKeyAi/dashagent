@@ -20,6 +20,8 @@ export const ErrorCode = z.enum([
   'unavailable',
   /** A run can't start (or go on to a gate) until what the suite needs is connected; `suites.requirements` lists it. */
   'requirements_missing',
+  /** M6d: a method whose task hasn't landed yet (its handler is a stub). */
+  'not_implemented',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

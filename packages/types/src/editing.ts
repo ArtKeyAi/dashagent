@@ -5,7 +5,7 @@ import { GateKind, InputField, SuiteId, SuiteProblem, Price, RunId, SafetyChange
 import type { Contract } from './rpc';
 
 /**
- * Editing a suite without the chat (M6): workflows and steps, agents, instructions, the rules list and raw files.
+ * Editing a suite without the chat (M6): workflows, agents, instructions, the rules list and raw files.
  * Every edit is a list of typed ops applied to a staged copy, checked with the loader, then written and committed as
  * one change you can undo. From the chat, the same edit ends in a review (Keep or Discard) instead of being applied.
  */
@@ -19,17 +19,6 @@ const FilePath = z.string().min(1).max(500);
 export const GateInput = z.object({ kind: GateKind, label: z.string().max(200).nullable().optional(), cost: Price.nullable().optional() });
 export type GateInput = z.infer<typeof GateInput>;
 
-/** A step to add: an existing agent, a script (by name in `scripts:` or a path under `scripts/` or `bin/`), or a new agent. */
-export const StepInput = z.object({
-  agent: AgentNameText.optional(),
-  script: z.string().min(1).max(500).optional(),
-  args: z.array(z.string().max(2000)).max(50).optional(),
-  tier: Tier.optional(),
-  gate: GateInput.optional(),
-  outputs: z.array(FilePath).max(50).optional(),
-});
-export type StepInput = z.infer<typeof StepInput>;
-
 /** An agent file's editable parts: front matter `description` and `tier`, and the body (its instructions). */
 export const AgentInput = z.object({
   description: z.string().max(1000).nullable().optional(),
@@ -38,9 +27,8 @@ export const AgentInput = z.object({
 });
 export type AgentInput = z.infer<typeof AgentInput>;
 
-/** A workflow's own fields. `kind` only matters when it's new; a free workflow has instructions instead of steps. */
+/** A workflow's own fields (M6d: a saved task: its instructions and the subagents it may use). */
 export const WorkflowInput = z.object({
-  kind: z.enum(['steps', 'free']).optional(),
   title: z.string().max(200).nullable().optional(),
   description: z.string().max(2000).nullable().optional(),
   inputs: z.array(InputField).max(50).optional(),
@@ -51,23 +39,8 @@ export const WorkflowInput = z.object({
 });
 export type WorkflowInput = z.infer<typeof WorkflowInput>;
 
-/**
- * One edit. Step indexes count every step of the workflow, turned off ones included. The workflow `default` is the
- * top-level `steps:` and `inputs:`.
- */
+/** One edit (M6d: task 6 adds the ops for the SOP, actions, bundles, outputs and tool overrides). */
 export const EditOp = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('step.move'), workflow: z.string().min(1).max(40), from: z.number().int().min(0), to: z.number().int().min(0) }),
-  z.object({ op: z.literal('step.toggle'), workflow: z.string().min(1).max(40), index: z.number().int().min(0), enabled: z.boolean() }),
-  z.object({
-    op: z.literal('step.add'),
-    workflow: z.string().min(1).max(40),
-    /** Where it goes; the end when left out. */
-    index: z.number().int().min(0).optional(),
-    step: StepInput,
-    /** Makes `agents/<step.agent>.md` first, for a step with a new agent. */
-    newAgent: AgentInput.optional(),
-  }),
-  z.object({ op: z.literal('step.remove'), workflow: z.string().min(1).max(40), index: z.number().int().min(0) }),
   /** Creates the workflow, or changes its own fields. */
   z.object({ op: z.literal('workflow.set'), id: z.string().min(1).max(40), workflow: WorkflowInput }),
   z.object({ op: z.literal('workflow.remove'), id: WorkflowIdText }),

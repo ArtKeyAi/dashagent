@@ -66,18 +66,17 @@ export const ModelsState = z.object({
 });
 export type ModelsState = z.infer<typeof ModelsState>;
 
-/** One step of a workflow, or one subagent wherever it runs, for a pick of its own. */
+/** One subagent wherever it runs, for a pick of its own (M6d: step pins are gone; task 4 adds the orchestrator's). */
 export const ModelTarget = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('step'), workflow: z.string().min(1).max(40), step: z.string().min(1).max(80) }),
   z.object({ kind: z.literal('agent'), agent: z.string().min(1).max(80) }),
 ]);
 export type ModelTarget = z.infer<typeof ModelTarget>;
 
-/** Where a step or subagent would run now, and the user's own pick for it, if any. */
+/** Where a subagent would run now, and the user's own pick for it, if any. */
 export const ModelPreviewItem = z.object({
   target: ModelTarget,
   title: z.string(),
-  /** Null for a script step. */
+  /** Null when it can't be routed now. */
   route: RouteInfo.nullable(),
   pick: ModelPick.nullable(),
 });
@@ -90,12 +89,12 @@ export const modelsApi = {
   'models.setPaidFallback': { params: z.object({ on: z.boolean(), capUsd: z.number().min(0).max(10000) }), result: ModelsState },
   /** Answers an 80% nudge: Move (true) or Not now (false), until that window resets. */
   'models.move': { params: z.object({ agentId: AgentId, accept: z.boolean() }), result: ModelsState },
-  /** Where each step (and subagent) of a suite's workflows would run now. */
+  /** Where each subagent of a suite's workflow would run now. */
   'models.preview': {
     params: z.object({ suiteId: SuiteId, workflow: z.string().min(1).max(40).optional() }),
     result: z.array(ModelPreviewItem),
   },
-  /** Pins (or unpins, with null) one step or subagent of a suite to a model. Kept in app data. */
+  /** Pins (or unpins, with null) one subagent of a suite to a model. Kept in app data. */
   'suites.setModelPin': {
     params: z.object({ suiteId: SuiteId, target: ModelTarget, pick: ModelPick.nullable() }),
     result: z.array(ModelPreviewItem),

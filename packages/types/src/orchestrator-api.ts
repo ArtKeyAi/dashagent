@@ -41,7 +41,6 @@ import {
   RunEvent,
   RunId,
   RunInfo,
-  RunnerKind,
   OutcomeValues,
   RecordLink,
   SafetyState,
@@ -57,6 +56,10 @@ import { suggestionsApi, SuggestionsChanged } from './suggestions';
 import { contextApi, ContextChanged } from './context';
 import { editingApi, HistoryChanged } from './editing';
 import { ImportId, ImportInfo, ImportSource, SuiteSetup } from './imports';
+import { actionsApi } from './actions';
+import { filesApi, FilesChanged } from './bundles';
+import { capabilitiesApi } from './capabilities';
+import { exportApi } from './export';
 import { DashboardFrameEvent, DashboardInfo, EditJob, SuiteChange, SuiteParameters } from './dashboards';
 import type { Contract, EventContract } from './rpc';
 
@@ -214,8 +217,8 @@ export const orchestratorApi = {
     params: z.object({
       suiteId: SuiteId,
       mode: PermissionMode.optional(),
-      runner: RunnerKind.optional(),
-      alwaysAsk: z.boolean().optional(),
+      /** M6d: refused from a dashboard, and from a chat turn a dashboard started; the chat's own turn asks on a confirm card. */
+      autoApprove: z.boolean().optional(),
       agentId: AgentId.nullable().optional(),
       /** M6b: your model picks for this suite (per role, or all); replaces the whole set. */
       models: SuiteSettings.shape.models,
@@ -306,7 +309,7 @@ export const orchestratorApi = {
     result: RunInfo,
   },
   'runs.stop': { params: run, result: RunInfo },
-  /** Continues a stopped or failed run from its first step without a good result. */
+  /** Continues a stopped or failed run: the orchestrator gets "Earlier in this run". */
   'runs.resume': { params: run, result: RunInfo },
   /** Newest first. */
   'runs.list': { params: suite, result: z.array(RunInfo) },
@@ -351,11 +354,6 @@ export const orchestratorApi = {
       skipApproval,
       approveAll,
     }),
-    result: RunInfo,
-  },
-  /** Runs a script from the suite's `scripts/` or `bin/` with its keys: a run with one step (M5). */
-  'runs.script': {
-    params: z.object({ suiteId: SuiteId, path: z.string().min(1).max(500), args: z.array(z.string().max(2000)).max(50).optional() }),
     result: RunInfo,
   },
 
@@ -437,6 +435,11 @@ export const orchestratorApi = {
   ...editingApi,
   // M6c: context for the agents (app-wide, a suite, one step).
   ...contextApi,
+  // M6d: actions, documents and bundles, capabilities and export.
+  ...actionsApi,
+  ...filesApi,
+  ...capabilitiesApi,
+  ...exportApi,
 
   // Safety settings (M5b): gates and reservations are pinned. Confirming is the app's own click: never a chat tool or a dashboard call.
   'suites.safety': { params: suite, result: SafetyState },
@@ -487,5 +490,7 @@ export const orchestratorEvents = {
   'suggestions.changed': SuggestionsChanged,
   /** M6c: a scope's context changed. */
   'context.changed': ContextChanged,
+  /** M6d: files in a suite folder changed (debounced): documents and bundles read them again. */
+  'files.changed': FilesChanged,
 } satisfies EventContract;
 export type OrchestratorEvents = typeof orchestratorEvents;

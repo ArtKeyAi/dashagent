@@ -11,13 +11,13 @@ import {
   RunId,
   RunInfo,
   RecordLink,
-  RunnerKind,
   ShortId,
   StepEstimate,
-  StepInfo,
   Usage,
   WorkflowInfo,
 } from './suites';
+import { ActionInfo, ActionResult } from './actions';
+import { BundleDetail, BundleItem, DashboardFile, DocumentInfo } from './bundles';
 import { CollectionInfo, CollectionName, RecordFields, RecordId, recordsApi, RecordWhere } from './records';
 import { Schedule, ScheduleId, ScheduleTarget } from './schedules';
 import type { Contract } from './rpc';
@@ -162,17 +162,13 @@ export const DashboardSuite = z.object({
   name: z.string(),
   description: z.string().nullable(),
   state: SuiteState,
-  runner: RunnerKind,
   mode: PermissionMode,
   needsSetup: z.boolean(),
-  steps: z.array(StepInfo),
   inputs: z.array(InputField),
   parameters: z.array(InputField),
   /** The keys the suite declares, by name only. `net.fetch` can put their values into a request's headers. */
   keys: z.array(z.string()),
-  /** Scripts the dashboard can run with `runs.script`: files under `scripts/` and `bin/`. */
-  scripts: z.array(z.string()),
-  /** M5b: the workflows, `default` first when there is one. */
+  /** The workflows (saved tasks), `default` (the SOP) first when there is one. */
   workflows: z.array(WorkflowInfo).optional(),
   /** M5b: the subagents a task may use, from every workflow. */
   agents: z.array(z.object({ name: z.string(), description: z.string().nullable() })).optional(),
@@ -180,9 +176,6 @@ export const DashboardSuite = z.object({
   collections: z.array(CollectionInfo).optional(),
 });
 export type DashboardSuite = z.infer<typeof DashboardSuite>;
-
-export const DashboardFile = z.object({ path: z.string(), size: z.number().int().nonnegative(), modifiedAt: z.number() });
-export type DashboardFile = z.infer<typeof DashboardFile>;
 
 /** The most a dashboard reads or writes in one call, and the most `net.fetch` returns. */
 export const DASHBOARD_FILE_LIMIT = 5_000_000;
@@ -231,11 +224,6 @@ export const dashboardSdk = {
     }),
     result: RunInfo,
   },
-  /** Runs a script from the suite folder (`scripts/`, `bin/`) with the suite's keys: a run with one step. */
-  'runs.script': {
-    params: z.object({ path: z.string().min(1).max(500), args: z.array(z.string().max(2000)).max(50).optional() }),
-    result: RunInfo,
-  },
   'runs.stop': { params: run, result: RunInfo },
   'runs.resume': { params: run, result: RunInfo },
   /**
@@ -255,8 +243,20 @@ export const dashboardSdk = {
   /** Undoes the suite's last run. */
   'runs.undo': { params: none, result: RunInfo },
   'runs.estimate': { params: z.object({ workflow: z.string().min(1).max(40).optional() }), result: z.array(StepEstimate) },
-  /** Files the dashboard may read, optionally narrowed by a glob. */
-  'files.list': { params: z.object({ glob: z.string().max(200).optional() }), result: z.array(DashboardFile) },
+  /** Files the dashboard may read, optionally narrowed by a glob. M6d: with `fields`, each document's fields too. */
+  'files.list': { params: z.object({ glob: z.string().max(200).optional(), fields: z.boolean().optional() }), result: z.array(DashboardFile) },
+  /** M6d: a document with its fields (frontmatter, then `meta.json`) and its body. */
+  'documents.get': { params: path.extend({ maxBytes: z.number().int().min(1).max(DASHBOARD_FILE_LIMIT).optional() }), result: DocumentInfo },
+  /** M6d: a declared bundle's items, one host call per bundle. */
+  'bundles.list': { params: z.object({ name: z.string().min(1).max(40) }), result: z.array(BundleItem) },
+  'bundles.get': { params: z.object({ name: z.string().min(1).max(40), key: z.string().min(1).max(200) }), result: BundleDetail },
+  /** M6d: the suite's declared actions. */
+  'actions.list': { params: none, result: z.array(ActionInfo) },
+  /** M6d: runs a declared action, as your click (`origin: user`): it never asks unless the action is gated. */
+  'actions.run': {
+    params: z.object({ name: z.string().min(1).max(40), inputs: InputValues, record: RecordLink.optional() }),
+    result: ActionResult,
+  },
   /** A text file (UTF-8), cut at the limit, or at `maxBytes` for a preview. */
   'files.read': {
     params: path.extend({ maxBytes: z.number().int().min(1).max(DASHBOARD_FILE_LIMIT).optional() }),
@@ -358,5 +358,7 @@ export const DashboardFrameEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('job'), job: EditJob.nullable() }),
   /** A collection's rows changed (M5b): read it again. */
   z.object({ type: z.literal('records'), collection: CollectionName }),
+  /** M6d: files in the suite folder changed (`files.changed`): documents, bundles and file lists read them again. */
+  z.object({ type: z.literal('files'), paths: z.array(z.string()) }),
 ]);
 export type DashboardFrameEvent = z.infer<typeof DashboardFrameEvent>;

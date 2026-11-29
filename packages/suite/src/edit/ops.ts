@@ -6,7 +6,6 @@ import {
   type InputField,
   type InputValues,
   type SuiteProblem,
-  type StepInput,
   type Tier,
   type WorkflowInput,
 } from '@dashagent/types';
@@ -22,7 +21,7 @@ import { setTopLevelBlock } from './yaml';
  * The editor's typed edits (M6 "Editing without chat"), applied to texts: `suite.yaml` one top-level block at a
  * time (every byte outside the block stays), agent files with their untouched front matter kept byte for byte, and raw
  * files. Pure: the orchestrator reads the files, writes the result to a staged copy and loads it before anything is
- * kept. Step indexes count every step, turned off ones included.
+ * kept. M6d: workflows are saved tasks; task 6 adds the ops for the SOP, actions, bundles, outputs and tool overrides.
  */
 
 /** A task run's fields, for `workflow.fromTask`. */
@@ -74,7 +73,6 @@ export const agentPath = (name: string) => `${AGENTS_DIR}/${name}.md`;
 export function pathsToRead(ops: EditOp[]): string[] {
   const paths = new Set<string>([LEARNED_RULES_FILE]);
   for (const op of ops) {
-    if (op.op === 'step.add' && op.newAgent && op.step.agent) paths.add(agentPath(op.step.agent));
     if (op.op === 'agent.set' || op.op === 'agent.remove') paths.add(agentPath(op.name));
     if (op.op === 'file.write' || op.op === 'file.delete') paths.add(normal(op.path));
     if (op.op === 'file.rename') {
@@ -160,24 +158,12 @@ function workflowsOf(raw: Raw): Record<string, Entry> {
   return raw.workflows as Record<string, Entry>;
 }
 
-const isFree = (workflow: Entry) => workflow.instructions !== undefined && workflow.steps === undefined;
-
-/** A step's name, as the loader gives it: its agent, else its script's name. */
-function stepName(step: Entry): string {
-  if (typeof step.agent === 'string') return step.agent;
-  const script = typeof step.script === 'string' ? normal(step.script) : 'script';
-  return script.includes('/') ? (script.split('/').pop()?.replace(/\.[^.]+$/, '') ?? script) : script;
-}
-const stepId = (step: unknown) => (isEntry(step) ? (typeof step.id === 'string' ? step.id : stepName(step)) : '');
-
-/** Which workflows name this agent: steps, a free workflow's explicit `agents:`, or the coordinator (`default`). */
+/** Which workflows name this agent in their explicit `agents:`. */
 export function agentUsesIn(raw: Raw, name: string): string[] {
   const uses = new Set<string>();
-  const runs = (steps: unknown) => Array.isArray(steps) && steps.some((step) => isEntry(step) && step.agent === name);
-  if (runs(raw.steps) || raw.coordinator === name) uses.add(DEFAULT_WORKFLOW);
   for (const [id, workflow] of Object.entries(isEntry(raw.workflows) ? (raw.workflows as Record<string, unknown>) : {})) {
     if (!isEntry(workflow)) continue;
-    if (runs(workflow.steps) || (Array.isArray(workflow.agents) && workflow.agents.includes(name))) uses.add(id);
+    if (Array.isArray(workflow.agents) && workflow.agents.includes(name)) uses.add(id);
   }
   return [...uses];
 }
@@ -198,18 +184,6 @@ function gateEntry(gate: GateInput): Entry {
     kind: gate.kind,
     ...(gate.label ? { label: gate.label } : {}),
     ...(gate.cost ? { cost: { amount: gate.cost.amount, currency: gate.cost.currency, ...(gate.cost.per ? { per: gate.cost.per } : {}) } } : {}),
-  };
-}
-
-function stepEntry(step: StepInput): Entry {
-  if (!step.agent === !step.script) throw new Refusal('A step runs either an agent or a script.');
-  return {
-    ...(step.agent ? { agent: step.agent } : {}),
-    ...(step.script ? { script: normal(step.script) } : {}),
-    ...(step.args && step.args.length > 0 ? { args: step.args } : {}),
-    ...(step.tier ? { tier: step.tier } : {}),
-    ...(step.gate ? { gate: gateEntry(step.gate) } : {}),
-    ...(step.outputs && step.outputs.length > 0 ? { outputs: step.outputs.map(normal) } : {}),
   };
 }
 
@@ -342,97 +316,12 @@ class Work {
   }
 }
 
-/** A workflow's step list (`default`: the top-level `steps:`), and how to write it back. */
-function stepsOf(work: Work, raw: Raw, workflow: string): { steps: unknown[]; save(): void } {
-  if (workflow === DEFAULT_WORKFLOW) {
-    if (raw.steps !== undefined && !Array.isArray(raw.steps)) throw new Refusal("steps: in suite.yaml isn't a list. Fix it in the file editor first.");
-    const steps = (raw.steps as unknown[] | undefined) ?? [];
-    return {
-      steps,
-      save: () => {
-        raw.steps = steps;
-        work.save(raw, 'steps');
-      },
-    };
-  }
-  const entry = workflowsOf(raw)[workflow];
-  if (!isEntry(entry)) throw new Refusal(`There is no workflow "${workflow}".`);
-  if (isFree(entry)) throw new Refusal(`"${workflow}" is a free workflow: it has instructions, not steps.`);
-  if (entry.steps !== undefined && !Array.isArray(entry.steps)) throw new Refusal(`The steps of "${workflow}" aren't a list. Fix them in the file editor first.`);
-  const steps = (entry.steps as unknown[] | undefined) ?? [];
-  return {
-    steps,
-    save: () => {
-      entry.steps = steps;
-      work.save(raw, 'workflows');
-    },
-  };
-}
-
-function checkIndex(index: number, length: number, workflow: string): void {
-  if (index >= length) throw new Refusal(`"${workflow}" has ${length} step${length === 1 ? '' : 's'}; there is no step ${index + 1}.`);
-}
-
-/** A step id not taken in the list (ignoring case, as the loader does), from the step's name. */
-function freeStepId(steps: unknown[], name: string): string | null {
-  const taken = new Set(steps.map((step) => stepId(step).toLowerCase()));
-  if (!taken.has(name.toLowerCase())) return null;
-  const base = name.replace(/[^A-Za-z0-9_-]/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 58) || 'step';
-  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`.toLowerCase())) return `${base}-${n}`;
-}
-
 function applyOne(work: Work, op: EditOp, source: EditSource, options: EditOptions): string {
   switch (op.op) {
-    case 'step.move': {
-      const raw = readRaw(work.manifest);
-      const list = stepsOf(work, raw, op.workflow);
-      checkIndex(op.from, list.steps.length, op.workflow);
-      checkIndex(op.to, list.steps.length, op.workflow);
-      const [moved] = list.steps.splice(op.from, 1);
-      list.steps.splice(op.to, 0, moved);
-      list.save();
-      return `Moved ${stepId(moved)} to position ${op.to + 1} in ${op.workflow}`;
-    }
-    case 'step.toggle': {
-      const raw = readRaw(work.manifest);
-      const list = stepsOf(work, raw, op.workflow);
-      checkIndex(op.index, list.steps.length, op.workflow);
-      const step = list.steps[op.index];
-      if (!isEntry(step)) throw new Refusal(`Step ${op.index + 1} of "${op.workflow}" isn't a step entry. Fix it in the file editor first.`);
-      if (op.enabled) delete step.enabled;
-      else step.enabled = false;
-      list.save();
-      return `Turned ${op.enabled ? 'on' : 'off'} ${stepId(step)} in ${op.workflow}`;
-    }
-    case 'step.add': {
-      const entry = stepEntry(op.step);
-      if (op.newAgent) {
-        if (!op.step.agent) throw new Refusal('A new agent needs a name: give the step its agent.');
-        const path = agentPath(op.step.agent);
-        if (work.read(path) !== null) throw new Refusal(`There is already an agent called ${op.step.agent}.`, path);
-        work.write(path, newAgentText(op.newAgent));
-      }
-      const raw = readRaw(work.manifest);
-      const list = stepsOf(work, raw, op.workflow);
-      const index = op.index ?? list.steps.length;
-      if (index > list.steps.length) checkIndex(index, list.steps.length, op.workflow);
-      const id = freeStepId(list.steps, stepName(entry));
-      list.steps.splice(index, 0, id ? { id, ...entry } : entry);
-      list.save();
-      return `Added ${id ?? stepName(entry)}${op.newAgent ? ' (a new agent)' : ''} to ${op.workflow}`;
-    }
-    case 'step.remove': {
-      const raw = readRaw(work.manifest);
-      const list = stepsOf(work, raw, op.workflow);
-      checkIndex(op.index, list.steps.length, op.workflow);
-      const [removed] = list.steps.splice(op.index, 1);
-      list.save();
-      return `Removed ${stepId(removed)} from ${op.workflow}`;
-    }
     case 'workflow.set':
       return setWorkflow(work, op.id, op.workflow);
     case 'workflow.remove': {
-      if (op.id === DEFAULT_WORKFLOW) throw new Refusal('The default workflow is the top-level steps: remove its steps instead.');
+      if (op.id === DEFAULT_WORKFLOW) throw new Refusal("The default workflow is the SOP (AGENTS.md); it can't be removed.");
       const raw = readRaw(work.manifest);
       const workflows = workflowsOf(raw);
       if (!workflows[op.id]) throw new Refusal(`There is no workflow "${op.id}".`);
@@ -447,7 +336,6 @@ function applyOne(work: Work, op: EditOp, source: EditSource, options: EditOptio
       const raw = readRaw(work.manifest);
       if (op.id === DEFAULT_WORKFLOW || workflowsOf(raw)[op.id]) throw new Refusal(`There is already a workflow "${op.id}". Pick another name.`);
       return `${setWorkflow(work, op.id, {
-        kind: 'free',
         title: (op.title ?? task.title).trim().slice(0, 100) || null,
         inputs: fieldsFromValues(task.inputs),
         instructions: task.instruction.slice(0, 20_000),
@@ -518,8 +406,8 @@ function checkedPath(work: Work, given: string, options: EditOptions): string {
 function setWorkflow(work: Work, id: string, input: WorkflowInput): string {
   const raw = readRaw(work.manifest);
   if (id === DEFAULT_WORKFLOW) {
-    if (input.kind === 'free' || input.instructions !== undefined || input.agents != null || input.maxTurns != null || input.tier != null) {
-      throw new Refusal('The default workflow is the top-level steps; its instructions are AGENTS.md. Only its title, description and inputs change here.');
+    if (input.instructions !== undefined || input.agents != null || input.maxTurns != null || input.tier != null) {
+      throw new Refusal("The default workflow is the SOP: its instructions are AGENTS.md. Only the suite's name, description and inputs change here.");
     }
     if (input.title === null || input.title === '') throw new Refusal('The suite needs a name.');
     // Only the keys given are written, so the others keep their bytes.
@@ -544,25 +432,14 @@ function setWorkflow(work: Work, id: string, input: WorkflowInput): string {
   const existing = workflows[id];
   if (existing !== undefined && !isEntry(existing)) throw new Refusal(`The workflow "${id}" isn't a map. Fix it in the file editor first.`);
   const entry: Entry = existing ?? {};
-  const wasFree = existing ? isFree(existing) : false;
-  const free = input.kind ? input.kind === 'free' : existing ? wasFree : input.instructions !== undefined;
-  if (free && !(input.instructions ?? entry.instructions)) throw new Refusal(existing ? `A free workflow needs instructions.` : 'A new free workflow needs instructions.');
-  if (!free && (input.instructions !== undefined || input.agents != null || input.maxTurns != null || input.tier != null)) {
-    throw new Refusal('instructions, agents, tier and turn limit belong to a free workflow.');
-  }
+  if (!(input.instructions ?? entry.instructions)) throw new Refusal(existing ? 'A workflow needs instructions.' : 'A new workflow needs instructions.');
   assign(entry, 'title', input.title === '' ? null : input.title);
   assign(entry, 'description', input.description === '' ? null : input.description);
   if (input.inputs !== undefined) assign(entry, 'inputs', inputsEntry(input.inputs) ?? null);
-  if (free) {
-    delete entry.steps;
-    assign(entry, 'instructions', input.instructions);
-    assign(entry, 'agents', input.agents);
-    assign(entry, 'tier', input.tier);
-    assign(entry, 'maxTurns', input.maxTurns);
-  } else {
-    for (const key of ['instructions', 'agents', 'tier', 'maxTurns']) delete entry[key];
-    if (!Array.isArray(entry.steps)) entry.steps = [];
-  }
+  assign(entry, 'instructions', input.instructions);
+  assign(entry, 'agents', input.agents);
+  assign(entry, 'tier', input.tier);
+  assign(entry, 'maxTurns', input.maxTurns);
   raw.workflows = { ...workflows, [id]: entry };
   work.save(raw, 'workflows');
   return `${existing ? 'Changed' : 'Added'} the workflow ${id}`;

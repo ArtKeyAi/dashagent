@@ -5,16 +5,15 @@ import {
   DeclaredDomain,
   InputField,
   InputValues,
-  PaidAction,
   SuiteId,
   Requirements,
-  RunnerKind,
   ShortId,
   SkillInfo,
   SourceKind,
-  StepInfo,
   Usage,
+  WorkflowInfo,
 } from './suites';
+import { ActionInfo } from './actions';
 
 /** Imports (M4): a source becomes a suite in the M3 format, reviewed before it's accepted. */
 
@@ -179,9 +178,9 @@ export const ImportReview = z.object({
   author: z.string().nullable(),
   license: z.string().nullable(),
   kind: SourceKind,
-  runner: RunnerKind,
   minTier: Tier.nullable(),
-  steps: z.array(StepInfo),
+  /** M6d: the workflows (saved tasks), `default` (the SOP) first. */
+  workflows: z.array(WorkflowInfo),
   agents: z.array(z.object({ name: z.string(), description: z.string().nullable() })),
   inputs: z.array(InputField),
   setup: z.array(InputField),
@@ -189,7 +188,8 @@ export const ImportReview = z.object({
   scripts: z.array(ReviewScript),
   keys: z.array(ReviewKey),
   domains: z.array(DeclaredDomain.extend({ foundIn: z.array(z.string()) })),
-  paidActions: z.array(PaidAction),
+  /** M6d: the declared actions, with their gates. */
+  actions: z.array(ActionInfo),
   mcpServers: z.array(ReviewMcpServer),
   requirements: Requirements,
   files: z.array(ReviewFile),

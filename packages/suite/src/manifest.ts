@@ -1,15 +1,14 @@
-import { GateKind, InputType, InputValue, Role, RunnerKind, Tier } from '@dashagent/types';
+import { GateKind, InputType, InputValue, Role, Tier } from '@dashagent/types';
 import { z } from 'zod';
 
 /**
- * The files a suite folder holds, as they are on disk (M3 "The suite format"):
- * an optional `suite.yaml`, and step agents in the Claude subagent format (`agents/<name>.md`).
+ * The files a suite folder holds, as they are on disk (M6d `suite.yaml` v2): an optional `suite.yaml`, `AGENTS.md`
+ * (the SOP), and subagents in the Claude subagent format (`agents/<name>.md`).
  * Unknown keys in `suite.yaml` are errors, so typos show up; agent files keep unknown keys (they're Claude's).
  */
 
 /** An agent file's name: `agents/<name>.md`. */
 export const AgentName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, 'Use letters, digits, - and _ (up to 64).');
-const StepIdText = AgentName;
 const InputId = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/, 'Start with a letter; then letters, digits and _.');
 const LockName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/, 'Use lowercase letters, digits and -.');
 
@@ -60,39 +59,6 @@ const ManifestGate = z.strictObject({
 /** M6b: a model the suite would like (`model:`): a hint, used when the routed agent offers it. */
 export const ModelHint = z.string().min(1).max(200);
 
-/** A script's name in `scripts:` (M5b). */
-export const ScriptName = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Use lowercase letters, digits and -, starting with a letter.');
-
-const ManifestStep = z
-  .strictObject({
-    /** Defaults to the agent's (or script's) name. Needed when one runs twice. */
-    id: StepIdText.optional(),
-    agent: AgentName.optional(),
-    /** M5b: a script step, by its name in `scripts:` or its path under `scripts/` or `bin/`. */
-    script: z.string().min(1).max(500).optional(),
-    /** A script step's arguments. `{{inputs.<id>}}` is replaced by the run's input. */
-    args: z.array(z.string().max(2000)).max(50).optional(),
-    tier: Tier.optional(),
-    gate: ManifestGate.optional(),
-    outputs: z.array(RelativePath).optional(),
-    locks: z.array(LockName).optional(),
-    /** M6: `false` turns the step off. Runs skip it; its gate still counts. */
-    enabled: z.boolean().optional(),
-    /** M6b: the kind of work (code, writing, extraction, summary, general), for model choosing. */
-    role: Role.optional(),
-    /** M6b: a model hint. */
-    model: ModelHint.optional(),
-  })
-  .superRefine((step, context) => {
-    if (!step.agent === !step.script) {
-      context.addIssue({ code: 'custom', path: [], message: 'A step runs either an agent or a script.' });
-    }
-    if (step.agent && step.args) context.addIssue({ code: 'custom', path: ['args'], message: 'Only a script step takes args.' });
-    if (step.script && step.tier) context.addIssue({ code: 'custom', path: ['tier'], message: 'A script step has no tier.' });
-    if (step.script && step.model) context.addIssue({ code: 'custom', path: ['model'], message: 'A script step has no model.' });
-    if (step.script && step.role) context.addIssue({ code: 'custom', path: ['role'], message: 'A script step has no role.' });
-  });
-
 /** Variables the system and the app set themselves. A key can't take their name. */
 const SYSTEM_ENV = new Set([
   'PATH', 'PATHEXT', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'SYSTEMROOT', 'WINDIR', 'COMSPEC',
@@ -112,7 +78,7 @@ export function agentControlled(name: string): boolean {
   );
 }
 
-/** An environment variable name, as steps receive the key. */
+/** An environment variable name, as agents and actions receive the key. */
 export const EnvName = z
   .string()
   .regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/, 'Use letters, digits and _, not starting with a digit.')
@@ -134,38 +100,30 @@ const Host = z
 
 const ManifestDomain = z.union([Host, z.strictObject({ host: Host, why: z.string().max(300).optional() })]);
 
-const ManifestPaidAction = z.strictObject({
-  label: z.string().min(1).max(200),
-  kind: GateKind.exclude(['approval']).optional(),
-  cost: ManifestPrice.optional(),
-  /** The step that does it. */
-  step: StepIdText.optional(),
-});
-
 /** An MCP server name, as agents see it (the shared servers' rule). `dashagent` is the app's own. */
 export const McpNeedName = z
   .string()
   .regex(/^[a-z0-9][a-z0-9_-]{0,63}$/, 'Use lowercase letters, digits, - and _, starting with a letter or digit.')
   .refine((name) => name !== 'dashagent', `The name "dashagent" is reserved for the app's own tools.`);
 
-/** An MCP server the steps use: met by the suite's own `.mcp.json` server of this name, or a shared server linked in setup. */
+/**
+ * An MCP server the suite uses (M6d `mcp:`): met by its own `.mcp.json` server of this name, or a shared server linked
+ * in setup. `tools` overrides the server's own hints for a tool: `read` is never gated; otherwise its gate.
+ */
 const ManifestMcpNeed = z.strictObject({
   title: z.string().min(1).max(100).optional(),
   why: z.string().max(300).optional(),
-  /** Tool names the steps call, without the `mcp__<name>__` prefix. */
-  tools: z.array(z.string().min(1).max(100)).max(100).optional(),
   /** True by default. An optional need only warns when it's missing. */
   required: z.boolean().optional(),
+  tools: z.record(z.string().min(1).max(100), z.union([z.literal('read'), z.strictObject({ gate: ManifestGate })])).optional(),
 });
 
 const ManifestRequirements = z.strictObject({
   tools: z.array(z.string().min(1).max(60)).optional(),
   gpu: z.enum(['none', 'helps', 'required']).optional(),
   notes: z.string().max(1000).optional(),
-  /** Files the steps read that must exist in the suite folder before a run. */
+  /** Files the agents read that must exist in the suite folder before a run. */
   files: z.array(RelativePath).max(200).optional(),
-  /** MCP servers the steps use. */
-  mcp: z.record(McpNeedName, ManifestMcpNeed).optional(),
 });
 
 /** A subagent's policy wherever it runs (M5b `agents:`). */
@@ -175,24 +133,80 @@ const ManifestAgentPolicy = z.strictObject({
   locks: z.array(LockName).optional(),
   /** Keys only this subagent's sessions get, after its gate. */
   keys: z.array(EnvName).optional(),
-  /** MCP servers (from `.mcp.json`, or MCP needs under `requirements.mcp`) only this subagent's sessions get, after its gate. */
+  /** MCP servers (from `.mcp.json`, or `mcp:` needs) only this subagent's sessions get, after its gate. */
   mcp: z.array(z.string().min(1).max(100)).optional(),
   /** M6b: the kind of work and a model hint, wherever the subagent runs. */
   role: Role.optional(),
   model: ModelHint.optional(),
 });
 
-/** A named script (M5b `scripts:`). */
-const ManifestScript = z.strictObject({
-  /** A file under `scripts/` or `bin/`. */
-  run: RelativePath,
+/** An action's name (M6d `actions:`): its bridge tool is `action_<name>`. */
+export const ActionName = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Use lowercase letters, digits and -, starting with a letter.');
+
+export const QUICK_GATED = "A quick action can't be gated.";
+
+/** M6d: a typed action: a file from the suite folder (`run`), or one MCP tool (`mcp`). */
+const ManifestAction = z
+  .strictObject({
+    title: z.string().min(1).max(100).optional(),
+    description: z.string().max(500).optional(),
+    /** Any file in the suite folder, in any language. */
+    run: RelativePath.optional(),
+    /** `{{inputs.<id>}}` and `{{record.<field>}}` templates. */
+    args: z.array(z.string().max(2000)).max(50).optional(),
+    /** String values may hold templates. */
+    mcp: z.strictObject({ server: McpNeedName, tool: z.string().min(1).max(100), args: z.record(z.string(), z.unknown()).optional() }).optional(),
+    inputs: z.record(InputId, ManifestInput).optional(),
+    /** Inline: no checkpoint, no History, no trace. Never on a gated action. */
+    quick: z.boolean().optional(),
+    gate: ManifestGate.optional(),
+    /** A gated action's keys are reserved to it. */
+    keys: z.array(EnvName).optional(),
+    /** Seconds; 600 by default. */
+    timeout: z.number().int().min(1).max(86_400).optional(),
+  })
+  .superRefine((action, context) => {
+    if (!action.run === !action.mcp) context.addIssue({ code: 'custom', path: [], message: 'An action runs either a file (run) or an MCP tool (mcp).' });
+    if (action.quick && action.gate) context.addIssue({ code: 'custom', path: ['quick'], message: QUICK_GATED });
+    if (action.args && !action.run) context.addIssue({ code: 'custom', path: ['args'], message: 'Only an action that runs a file takes args; give an MCP action mcp.args.' });
+  });
+
+/** M6d: a bundle's name. */
+export const BundleName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'Use lowercase letters, digits and - (up to 40).');
+
+/** The `{key}` segment of a bundle's path. */
+export const BUNDLE_KEY = /^\{([A-Za-z][A-Za-z0-9_]{0,39})\}$/;
+export const BUNDLE_PATTERN_PROBLEM = 'Use a folder pattern with exactly one {key} segment, such as posts/{slug}.';
+
+/** A bundle's folder pattern: a path inside the suite folder with exactly one `{key}` segment, such as `posts/{slug}`. */
+export const BundlePattern = RelativePath.refine((path) => {
+  const parts = path.split(/[\\/]/);
+  return parts.filter((part) => BUNDLE_KEY.test(part)).length === 1 && parts.every((part) => BUNDLE_KEY.test(part) || !/[{}*]/.test(part));
+}, BUNDLE_PATTERN_PROBLEM);
+
+/** A path that may hold `*` and `**`, inside the suite folder (or a bundle item's folder). */
+const GlobPath = RelativePath;
+
+const ManifestBundle = z.strictObject({
   title: z.string().min(1).max(100).optional(),
-  args: z.array(z.string().max(2000)).max(50).optional(),
-  gate: ManifestGate.optional(),
-  /** Keys only this script gets, after its gate. */
-  keys: z.array(EnvName).optional(),
-  /** Seconds; 600 by default. */
-  timeout: z.number().int().min(1).max(86_400).optional(),
+  description: z.string().max(500).optional(),
+  path: BundlePattern,
+  /** Shown first; relative to the item folder. */
+  primary: RelativePath.optional(),
+  /** The sidecar merged over the primary's frontmatter, relative to the item folder; `meta.json` when present. */
+  meta: RelativePath.optional(),
+  /** A declared collection whose key matches `{key}`: the row with the same key. */
+  collection: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Use a collection name.').optional(),
+  /** In order: hints for completeness and resume, never a step list. */
+  parts: z
+    .array(
+      z.union([
+        GlobPath,
+        z.strictObject({ file: GlobPath, title: z.string().max(100).optional(), optional: z.boolean().optional(), by: AgentName.optional() }),
+      ]),
+    )
+    .max(100)
+    .optional(),
 });
 
 /** M6: the reserved collection that holds the outcomes you record on runs (one row per run). */
@@ -208,30 +222,20 @@ const ManifestCollection = z.strictObject({
   fields: z.record(InputId, ManifestInput).refine((fields) => Object.keys(fields).length > 0, 'A collection needs at least one field.'),
 });
 
-/** A named workflow (M5b): fixed `steps`, or free `instructions` with the `agents` it may use. */
+/** M6d: a saved task. The default run is the SOP itself (`AGENTS.md`), with no entry here. */
 export const WorkflowId = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Use lowercase letters, digits and -, starting with a letter.');
-const ManifestWorkflow = z
-  .strictObject({
-    title: z.string().min(1).max(100).optional(),
-    description: z.string().max(500).optional(),
-    inputs: z.record(InputId, ManifestInput).optional(),
-    steps: z.array(ManifestStep).min(1).optional(),
-    instructions: z.string().min(1).max(20_000).optional(),
-    agents: z.array(AgentName).min(1).optional(),
-    tier: Tier.optional(),
-    /** M6b: a free workflow's orchestrator model hint. */
-    model: ModelHint.optional(),
-    maxTurns: z.number().int().min(1).max(100).optional(),
-    outputs: z.array(RelativePath).optional(),
-  })
-  .superRefine((workflow, context) => {
-    if (!workflow.steps === !workflow.instructions) {
-      context.addIssue({ code: 'custom', path: [], message: 'A workflow has either steps or instructions (a free workflow).' });
-    }
-    if (workflow.steps && (workflow.agents || workflow.maxTurns || workflow.tier || workflow.model)) {
-      context.addIssue({ code: 'custom', path: [], message: 'agents, tier, model and maxTurns belong to a free workflow (with instructions).' });
-    }
-  });
+const ManifestWorkflow = z.strictObject({
+  title: z.string().min(1).max(100).optional(),
+  description: z.string().max(500).optional(),
+  inputs: z.record(InputId, ManifestInput).optional(),
+  instructions: z.string().min(1).max(20_000),
+  /** The subagents it may use; every subagent when left out. */
+  agents: z.array(AgentName).optional(),
+  tier: Tier.optional(),
+  /** M6b: the orchestrator's model hint. */
+  model: ModelHint.optional(),
+  maxTurns: z.number().int().min(1).max(100).optional(),
+});
 
 export const Manifest = z.strictObject({
   name: z.string().min(1).max(100),
@@ -241,36 +245,39 @@ export const Manifest = z.strictObject({
   license: z.string().max(100).optional(),
   /** The lowest tier the suite was checked on. */
   minTier: Tier.optional(),
-  runner: RunnerKind.optional(),
-  /** Coordinator mode: the coordinating agent (`agents/<name>.md`). Without it, `AGENTS.md` coordinates. */
-  coordinator: AgentName.optional(),
+  /** The default run's inputs (the SOP's). */
   inputs: z.record(InputId, ManifestInput).optional(),
-  steps: z.array(ManifestStep).optional(),
-  /** Keys steps get as environment variables (M4). */
+  /** Keys the agents and actions get as environment variables (M4). */
   keys: z.record(EnvName, ManifestKey).optional(),
   /** Declared network access. */
   domains: z.array(ManifestDomain).optional(),
   requirements: ManifestRequirements.optional(),
-  /** Every action that costs money, publishes, sends or deletes. */
-  paidActions: z.array(ManifestPaidAction).optional(),
-  /** Onboarding fields: asked once, shown to every step under "Setup". */
+  /** Onboarding fields: asked once, shown to every agent under "Setup". */
   setup: z.record(InputId, ManifestInput).optional(),
   /** Taste settings the dashboard edits (M5). Their values live in `preferences.md`. */
   parameters: z.record(InputId, ManifestInput).optional(),
-  /** M5b: named workflows over the suite's subagents and scripts. The top-level steps are the workflow `default`. */
+  /** M6d: saved tasks over the suite's subagents. */
   workflows: z.record(WorkflowId, ManifestWorkflow).optional(),
   /** M5b: each subagent's gate, tier, locks and reservations, wherever it runs. */
   agents: z.record(AgentName, ManifestAgentPolicy).optional(),
-  /** M5b: named scripts, with their gates and reservations. */
-  scripts: z.record(ScriptName, ManifestScript).optional(),
-  /** M5b: record collections shared by steps, scripts and dashboards. */
+  /** M6d: typed actions, a file or one MCP tool, with their gates and reservations. */
+  actions: z.record(ActionName, ManifestAction).optional(),
+  /** M5b: record collections shared by agents, actions and dashboards. */
   collections: z.record(CollectionNameText, ManifestCollection).optional(),
   /** M6: the outcome fields you record on a run (a reply, a signature), with the field types of `inputs:`. */
   outcomes: z.record(InputId, ManifestInput).optional(),
+  /** M6d: the MCP servers the suite uses, with per-tool overrides. */
+  mcp: z.record(McpNeedName, ManifestMcpNeed).optional(),
+  /** M6d: folder bundles, one folder per item. */
+  bundles: z.record(BundleName, ManifestBundle).optional(),
+  /** M6d: output files outside any bundle, such as `reports/**`. */
+  outputs: z.array(GlobPath).max(100).optional(),
 });
 export type Manifest = z.infer<typeof Manifest>;
-export type ManifestStep = z.infer<typeof ManifestStep>;
 export type ManifestWorkflow = z.infer<typeof ManifestWorkflow>;
+export type ManifestAction = z.infer<typeof ManifestAction>;
+export type ManifestBundle = z.infer<typeof ManifestBundle>;
+export type ManifestGate = z.infer<typeof ManifestGate>;
 
 /** The frontmatter of an agent file. Claude's own keys (`tools`, `color`…) are kept and ignored. */
 export const AgentFrontmatter = z.looseObject({

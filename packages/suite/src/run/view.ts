@@ -1,6 +1,5 @@
 import type { OutputFile, RunRequest, RunStatus, RunStep, Usage } from '@dashagent/types';
 import { isLogPath } from '../records/paths';
-import { firstMissing } from './progress';
 import type { RunRecord, StepResult } from './records';
 
 /** How a run looks to the app, from its record, its result files and what the runner holds in memory. */
@@ -15,11 +14,11 @@ export interface ActiveStep {
 
 /** What only the runner knows, while a run is live. */
 export interface LiveState {
-  /** Steps being worked on: one in steps mode, several when an orchestrator runs subagents side by side (M5b). */
+  /** Steps being worked on: a solo run's one step, or the subagent turns an orchestrator runs side by side (M5b). */
   active: ActiveStep[];
-  /** Open permission and question requests, from the step's agent or the coordinator (step id `coordinator`). */
+  /** Open permission and question requests, from a step's agent or the orchestrator (step id `orchestrator`). */
   requests: RunRequest[];
-  /** Steps of a coordinator or orchestrator started since the run (re)started that haven't ended: running, queued or at their gate. */
+  /** Subagent turns started since the run (re)started that haven't ended: running, queued or at their gate. */
   inFlight: string[];
 }
 
@@ -34,8 +33,9 @@ export function runSteps(
   live: LiveState | null,
   title: (agent: string) => string,
 ): RunStep[] {
-  const next = firstMissing(record.plan, results);
-  return record.plan.map((step, index): RunStep => {
+  // An orchestrator run (it has a turn limit) plans a turn as it starts it; a solo run plans its one step up front.
+  const orchestrated = !!record.turns;
+  return record.plan.map((step): RunStep => {
     const result = results.get(step.id) ?? null;
     const base: RunStep = {
       id: step.id,
@@ -66,14 +66,14 @@ export function runSteps(
     if (result) return { ...base, status: result.ok ? 'done' : 'failed' };
     const gate = record.gates.find((item) => item.stepId === step.id && item.state === 'pending');
     const waiting: RunStep = { ...base, status: 'waiting', waitingFor: gate ? `approval: ${gate.spec.label ?? gate.spec.kind}` : null };
-    if (record.runner === 'coordinator') {
-      // A coordinator or orchestrator plans a step as it starts it, so one with no result that isn't going now was cut
-      // off by a stop. An orchestrator's resume never runs that turn again: it starts a new one.
+    if (orchestrated) {
+      // A turn with no result that isn't going now was cut off by a stop. A resume never runs that turn again: the
+      // orchestrator starts a new one.
       if (gate && record.status === 'waiting') return waiting;
       return live?.inFlight.includes(step.id) ? base : { ...base, status: 'stopped' };
     }
-    if (index === next && record.status === 'waiting') return waiting;
-    if (index === next && record.status === 'stopped') return { ...base, status: 'stopped' };
+    if (record.status === 'waiting') return waiting;
+    if (record.status === 'stopped') return { ...base, status: 'stopped' };
     return base;
   });
 }

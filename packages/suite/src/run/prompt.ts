@@ -1,5 +1,5 @@
 import type { InputField, InputValue, InputValues, RecordFields, SkillInfo } from '@dashagent/types';
-import type { AgentFile, Suite, SuiteStep } from '../load';
+import type { AgentFile, Suite } from '../load';
 import { appFileSections, type AppFiles } from './app-files';
 import { contextSections, type PromptContext } from './context';
 
@@ -39,11 +39,11 @@ export interface OtherRun {
   number: number;
   /** What it runs, for example `the task "Ship a post"` or `the workflow "Write a post"`. */
   what: string;
-  /** The subagents or steps working right now. */
+  /** The subagents working right now. */
   working: string[];
   /** True while it waits for the user's approval. */
   waiting: boolean;
-  /** Files it changed so far, as far as the app can tell: its finished steps' outputs and the edits its agents reported. */
+  /** Files it changed so far, as far as the app can tell: the edits its agents reported. */
   files: string[];
   /** Collections it wrote records to. */
   collections: string[];
@@ -79,7 +79,7 @@ export function otherRunsNote(others: OtherRun[]): string | null {
   return [
     '## Other runs working now',
     '',
-    "Other runs of this suite are going at the same time as yours. Avoid editing files another run is working on; if you need to coordinate with one, do it through the records. File lists are best-effort: the app sees only finished steps' outputs and the edits agents report.",
+    "Other runs of this suite are going at the same time as yours. Avoid editing files another run is working on; if you need to coordinate with one, do it through the records. File lists are best-effort: the app sees only the edits agents report.",
     '',
     ...lines,
   ].join('\n');
@@ -97,117 +97,15 @@ const FINISH = [
   "If you couldn't do the step, end with: RESULT: failed - <the reason>",
 ].join('\n');
 
-/** True when `AGENTS.md` is the coordinator's own instructions, so steps don't get it as rules. */
-export function rulesAreCoordinator(suite: Suite, runner: 'steps' | 'coordinator'): boolean {
-  return runner === 'coordinator' && suite.coordinator === null;
-}
-
-export function stepPrompt(options: {
-  suite: Suite;
-  runner: 'steps' | 'coordinator';
-  step: Pick<SuiteStep, 'id' | 'outputs'>;
-  agent: AgentFile;
-  /** 1-based, with the total; null in coordinator mode, where the total isn't known. */
-  position: { index: number; total: number } | null;
-  inputs: InputValues;
-  fields: InputField[];
-  earlier: EarlierStep[];
-  /** Extra instructions from the coordinator. */
-  extra?: string | null;
-  /** The suite's setup answers. */
-  setup?: InputValues;
-  /** Requirements the user set to "Run without it", by name: the Setup section says they aren't connected. */
-  skipped?: string[];
-  /** `rules.md` and `preferences.md` (M5). */
-  appFiles?: AppFiles;
-  /** M6c: the app-wide, suite and step context (`readPromptContext`). */
-  context?: PromptContext | null;
-  /** The data row the run was started from (M5b). */
-  row?: DataRow | null;
-  /** The suite's other active runs, right now. */
-  otherRuns?: OtherRun[];
-}): string {
-  const { suite, runner, step, agent, position, inputs, fields, earlier, extra, setup = {}, skipped, appFiles, context, row, otherRuns } = options;
-  const where = position ? `step ${position.index} of ${position.total}, "${step.id}"` : `the step "${step.id}"`;
-  const sections = [
-    `You are running ${where} of the suite "${suite.name}". Work only inside the current folder.`,
-    ...othersSection(otherRuns),
-  ];
-  if (suite.rules && !rulesAreCoordinator(suite, runner)) sections.push(`## Suite rules\n\n${suite.rules.trim()}`);
-  sections.push(...appFileSections(appFiles, suite.declares.parameters));
-  sections.push(...contextSections(context, agent.name));
-  sections.push(`## Your instructions\n\n${agent.body}`);
-  if (extra?.trim()) sections.push(`## From the coordinator\n\n${extra.trim()}`);
-  sections.push(...suiteSections(suite, setup, skipped));
-  sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
-  if (row) sections.push(rowSection(row));
-  if (earlier.length > 0) sections.push(`## Earlier steps\n\n${formatEarlier(earlier)}`);
-  const outputs = step.outputs.length > 0 ? `Write these files: ${step.outputs.join(', ')}.\n` : '';
-  sections.push(`## Finish\n\n${outputs}${FINISH}`);
-  return sections.join('\n\n');
-}
-
-export function coordinatorPrompt(options: {
-  suite: Suite;
-  inputs: InputValues;
-  fields: InputField[];
-  /** Steps already done in this run (a resumed run): the coordinator must not run them again. */
-  done: EarlierStep[];
-  /** The suite's setup answers. */
-  setup?: InputValues;
-  /** Requirements the user set to "Run without it", by name: the Setup section says they aren't connected. */
-  skipped?: string[];
-  /** `rules.md` and `preferences.md` (M5). */
-  appFiles?: AppFiles;
-  /** M6c: the app-wide, suite and step context (`readPromptContext`). */
-  context?: PromptContext | null;
-  /** The suite's other active runs, right now. */
-  otherRuns?: OtherRun[];
-}): string {
-  const { suite, inputs, fields, done, setup = {}, skipped, appFiles, context, otherRuns } = options;
-  const lead = suite.coordinator ? suite.agents.find((agent) => agent.name === suite.coordinator) : null;
-  const sections = [`You coordinate the suite "${suite.name}". Work only inside the current folder.`, ...othersSection(otherRuns)];
-  if (lead) {
-    if (suite.rules) sections.push(`## Suite rules\n\n${suite.rules.trim()}`);
-    sections.push(`## Your instructions\n\n${lead.body}`);
-  } else if (suite.rules) {
-    sections.push(`## Your instructions\n\n${suite.rules.trim()}`);
-  }
-  sections.push(...appFileSections(appFiles, suite.declares.parameters));
-  sections.push(...contextSections(context, null));
-
-  const stepAgents = suite.agents.filter((agent) => agent.name !== suite.coordinator);
-  sections.push(
-    `## Step agents\n\n${stepAgents.map((agent) => `- ${agent.name}: ${agent.description ?? 'no description'}`).join('\n')}`,
-  );
-  if (suite.steps.length > 0) {
-    const plan = suite.steps.map((step, index) => {
-      const gate = step.gate ? ` (waits for approval: ${step.gate.kind})` : '';
-      return `${index + 1}. ${step.id}${step.id === step.agent ? '' : ` (agent ${step.agent})`}${gate}`;
-    });
-    sections.push(`## Plan\n\n${plan.join('\n')}`);
-  }
-  sections.push(
-    [
-      '## How to run steps',
-      '',
-      'Run every step with the app\'s `run_step` tool: give the agent\'s name, and extra instructions if the step needs them. Each step runs as a fresh agent and returns its result. Don\'t do a step\'s work yourself, and don\'t use your own subagents for steps.',
-      'Before anything that spends money, publishes, sends or deletes, and the suite has no gate for it, call `ask_approval` with a short title, the kind and the cost if you know it. Go on only if it is approved.',
-      'A tool may answer that it is still running or still waiting (for a step, or for the user). Then call it again with the same arguments, and keep doing so until it gives a result. A step that already ran returns its saved result; to run it once more, pass `again: true`.',
-    ].join('\n'),
-  );
-  sections.push(...suiteSections(suite, setup, skipped));
-  sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
-  if (done.length > 0) {
-    sections.push(`## Already done in this run\n\n${formatEarlier(done)}\n\nDon't run these steps again.`);
-  }
-  sections.push(`## Finish\n\n${FINISH.replace('what you did', 'what the run produced')}`);
-  return sections.join('\n\n');
-}
+/**
+ * M6d: the default workflow's instruction (`instructions: null`): the SOP itself. Task 4 owns the run prompt after C.
+ */
+export const SOP_INSTRUCTION =
+  "Run this AI Suite's SOP: follow AGENTS.md (the suite rules above) for the inputs below. Hand each stage to its subagent with `message_agent` when the suite has subagents; skip what is already done (files that already exist); follow its retry rules.";
 
 /**
  * A one-off task (M5 `runs.task`): the suite's whole context (`AGENTS.md`, learned rules, preferences, skills,
- * setup), then the task. Pure, so a later task run by a coordinator can reuse it.
+ * setup), then the task. M6d: also a workflow with no subagents (the orchestrator alone, with the SOP's instruction).
  */
 export function taskPrompt(options: {
   suite: Suite;
@@ -218,19 +116,20 @@ export function taskPrompt(options: {
   appFiles?: AppFiles;
   /** M6c: the app-wide, suite and step context (`readPromptContext`). */
   context?: PromptContext | null;
-  /** M5b: the task's free inputs and the data row it was started from. */
+  /** M5b: the task's free inputs and the data row it was started from. M6d: `fields` label a workflow's inputs. */
   inputs?: InputValues;
+  fields?: InputField[];
   row?: DataRow | null;
   /** The suite's other active runs, right now. */
   otherRuns?: OtherRun[];
 }): string {
-  const { suite, task, setup = {}, skipped, appFiles, context, inputs = {}, row, otherRuns } = options;
+  const { suite, task, setup = {}, skipped, appFiles, context, inputs = {}, fields = [], row, otherRuns } = options;
   const sections = [`You are doing a one-off task for the suite "${suite.name}". Work only inside the current folder.`, ...othersSection(otherRuns)];
   if (suite.rules) sections.push(`## Suite rules\n\n${suite.rules.trim()}`);
   sections.push(...appFileSections(appFiles, suite.declares.parameters));
   sections.push(...contextSections(context, null));
   sections.push(...suiteSections(suite, setup, skipped));
-  if (Object.keys(inputs).length > 0) sections.push(`## Inputs\n\n${formatInputs([], inputs)}`);
+  if (Object.keys(inputs).length > 0) sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
   if (row) sections.push(rowSection(row));
   sections.push(`## Your task: ${task.title.trim()}\n\n${task.prompt.trim()}`);
   sections.push(`## Finish\n\n${FINISH.replace("couldn't do the step", "couldn't do the task")}`);
@@ -249,9 +148,9 @@ export interface OrchestratorAgent {
 }
 
 /**
- * The orchestrator of a task or a free workflow (M5b): the suite's context, the instruction, the subagents it may
- * message and the rules. Subagents work only through `message_agent`, and gated actions happen only through the gated
- * subagents and scripts. A resumed run also carries the messages and the subagent turns so far.
+ * The orchestrator of a workflow (the SOP or a saved task) or a task with subagents (M5b, M6d): the suite's context, the
+ * instruction, the subagents it may message and the rules. Subagents work only through `message_agent`, and gated
+ * actions happen only through the gated subagents. A resumed run also carries the messages and the subagent turns so far.
  */
 export function orchestratorPrompt(options: {
   suite: Suite;
@@ -262,8 +161,6 @@ export function orchestratorPrompt(options: {
   fields: InputField[];
   row?: DataRow | null;
   turns: { used: number; limit: number };
-  /** Named scripts it may run, with their gates. */
-  scripts: Array<{ name: string; title: string; gate: string | null }>;
   /** A resumed run: what happened before it stopped. */
   resume?: { messages: ThreadMessage[]; done: EarlierStep[] } | null;
   setup?: InputValues;
@@ -275,7 +172,7 @@ export function orchestratorPrompt(options: {
   /** The suite's other active runs, right now. */
   otherRuns?: OtherRun[];
 }): string {
-  const { suite, title, instruction, agents, inputs, fields, row, turns, scripts, resume, setup = {}, skipped, appFiles, context, otherRuns } = options;
+  const { suite, title, instruction, agents, inputs, fields, row, turns, resume, setup = {}, skipped, appFiles, context, otherRuns } = options;
   const sections = [`You are the orchestrator of a task for the suite "${suite.name}". Work only inside the current folder.`, ...othersSection(otherRuns)];
   if (suite.rules) sections.push(`## Suite rules\n\n${suite.rules.trim()}`);
   sections.push(...appFileSections(appFiles, suite.declares.parameters));
@@ -289,15 +186,11 @@ export function orchestratorPrompt(options: {
     "Your subagents do the work. Send one a message with the app's `message_agent` tool: `agent` is its name and `message` is what you want from it. Each message is a fresh turn of that subagent, which sees its own earlier messages in this run, and the tool returns its reply.",
     "Subagents can't reach each other. To pass something from one to another, put it in your message to the other. You may message several subagents at the same time.",
     `You have ${turns.limit} subagent turns in all, and ${turns.used} are used. When \`message_agent\` says the limit is reached, finish, or say what is left for the user.`,
-    'Publishing, sending, spending money and deleting happen only through the subagents and scripts the suite gates for them. Never do them yourself, with commands, files or any other tool.',
-    "For those, message the gated subagent or run the gated script directly: the app asks the user before it runs, so don't call `ask_approval` for them. Call `ask_approval` (a short title and the kind) only before such an action that no gated subagent or script covers, and go on only if it is approved.",
+    'Publishing, sending, spending money and deleting happen only through the subagents the suite gates for them. Never do them yourself, with commands, files or any other tool.',
+    "For those, message the gated subagent directly: the app asks the user before it runs, so don't call `ask_approval` for it. Call `ask_approval` (a short title and the kind) only before such an action that no gated subagent covers, and go on only if it is approved.",
     "Don't use your own subagent or task tools: use `message_agent`, so every turn is tracked.",
     'A tool may answer that a subagent or the user is still working or waiting. Then call it again with the same arguments, and keep doing so until it gives a result.',
   ];
-  if (scripts.length > 0) {
-    const list = scripts.map((script) => `${script.name} (${script.title})${gated(script.gate)}`).join(', ');
-    how.push(`Run a suite script with \`run_script\`: \`script\` is its name or its path under scripts/ or bin/, and \`args\` its arguments. Named scripts: ${list}.`);
-  }
   if (suite.collections.length > 0) {
     const names = suite.collections.map((collection) => collection.name).join(', ');
     how.push(`Read and change the suite's records with \`records_list\`, \`records_get\`, \`records_upsert\` and \`records_history\`. Collections: ${names}.`);
@@ -317,7 +210,7 @@ export function orchestratorPrompt(options: {
 }
 
 /**
- * One turn of a subagent in a task or a free workflow (M5b): its instructions, the suite's rules, the run's inputs
+ * One turn of a subagent in a workflow or a task (M5b): its instructions, the suite's rules, the run's inputs
  * and data row, its own thread in this run, and the new message from the orchestrator.
  */
 export function subagentPrompt(options: {
@@ -329,8 +222,8 @@ export function subagentPrompt(options: {
   /** Messages to and from this subagent so far, oldest first. */
   thread: ThreadMessage[];
   message: string;
-  /** Whether its session has the app's `run_script` and `records_*` tools. */
-  tools?: { scripts: boolean; records: boolean };
+  /** Whether its session has the app's `records_*` tools. */
+  tools?: { records: boolean };
   setup?: InputValues;
   /** Requirements the user set to "Run without it", by name: the Setup section says they aren't connected. */
   skipped?: string[];
@@ -353,7 +246,6 @@ export function subagentPrompt(options: {
   sections.push(`## Inputs\n\n${formatInputs(fields, inputs)}`);
   if (row) sections.push(rowSection(row));
   const hints: string[] = [];
-  if (tools?.scripts) hints.push("Run a suite script with the app's `run_script` tool. A gated script waits for the user.");
   if (tools?.records) hints.push("Read and change the suite's records with `records_list`, `records_get`, `records_upsert` and `records_history`.");
   if (hints.length > 0) sections.push(`## Tools\n\n${hints.join('\n')}`);
   if (thread.length > 0) sections.push(`## Your thread in this run\n\n${formatThread(thread, agent.name)}`);

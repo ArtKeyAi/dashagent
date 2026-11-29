@@ -27,8 +27,8 @@ export interface ManualRun {
   workflow: string | null;
   /** A task's title and instruction. */
   task: { title: string; instruction: string } | null;
-  /** A script run's path. */
-  script: string | null;
+  /** M6d: a tracked action run's action. */
+  action: string | null;
 }
 
 /** A message the user typed in the suite's chat. */
@@ -88,10 +88,10 @@ export function manualSignals({ runs, messages, now }: { runs: readonly ManualRu
     );
   }
 
-  for (const [path, group] of sameGroups(recent.filter((run) => run.kind === 'script'), (run) => run.script)) {
+  for (const [name, group] of sameGroups(recent.filter((run) => run.kind === 'action'), (run) => run.action)) {
     if (group.length < MANUAL_TIMES) continue;
     found.push(
-      detected('manual', `manual:script:${shortHash(path)}`, `You ran the script ${path} by hand ${group.length} times in 14 days.`, group.map((run) => `${when(run.startedAt)}: from ${run.startedBy === 'chat' ? 'the chat' : 'the app'}`), RECURRING),
+      detected('manual', `manual:action:${shortHash(name)}`, `You ran the action ${name} by hand ${group.length} times in 14 days.`, group.map((run) => `${when(run.startedAt)}: from ${run.startedBy === 'chat' ? 'the chat' : 'the app'}`), RECURRING),
     );
   }
 

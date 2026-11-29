@@ -13,10 +13,10 @@ export interface ScheduleTargetRef {
 const sorted = (values: Record<string, unknown>) => Object.fromEntries(Object.entries(values).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 
 /**
- * What you pre-approved when you switched on a schedule's Skip approval (M6): its workflow as declared (steps, turned
- * off ones included, or the free workflow's instructions and subagents), the files of every agent it may use, every
- * named script (a subagent may call any of them), `AGENTS.md` for a free workflow, the safety settings and the inputs.
- * Any change gives another hash, and the schedule's pre-approval pauses until you switch it on again.
+ * What you pre-approved when you switched on a schedule's Skip approval (M6, M6d): its workflow as declared (its
+ * instructions and subagents), the files of every subagent it may use, every action and its file (an agent may call any
+ * of them), `AGENTS.md` (the SOP), the safety settings and the inputs. Any change gives another hash, and the schedule's
+ * pre-approval pauses until you switch it on again. Task 4 adds action targets.
  *
  * `safety` is the suite's current safety settings (the orchestrator's `currentSafety`, which hashes files from disk).
  * Null when the workflow is gone.
@@ -24,23 +24,21 @@ const sorted = (values: Record<string, unknown>) => Object.fromEntries(Object.en
 export function scheduleTargetHash(suite: Suite, target: ScheduleTargetRef, safety: SafetySettings): string | null {
   const workflow = suite.workflows.find((candidate) => candidate.id === target.workflow);
   if (!workflow) return null;
-  const free = workflow.kind === 'free';
-  const names = new Set<string>([...workflow.allSteps.filter((step) => !step.script).map((step) => step.agent), ...(free ? workflow.agents : [])]);
-  const agents = [...names].sort().map((name) => [name, suite.agents.find((agent) => agent.name === name)?.hash ?? null]);
-  const scripts = suite.scripts.map((script) => [script.name, script.path, script.hash] as const).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const agents = [...workflow.agents].sort().map((name) => [name, suite.agents.find((agent) => agent.name === name)?.hash ?? null]);
+  const actions = suite.actions
+    .map((action) => [action.name, JSON.stringify({ ...action, hash: null }), action.hash] as const)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const shape = {
     workflow: {
-      kind: workflow.kind,
       inputs: workflow.inputs,
-      steps: workflow.allSteps.map((step) => ({ spec: step.spec, enabled: step.enabled })),
       instructions: workflow.instructions,
-      agents: free ? [...workflow.agents].sort() : [],
+      agents: [...workflow.agents].sort(),
       tier: workflow.tier,
       maxTurns: workflow.maxTurns,
     },
-    coordinator: free ? { name: suite.coordinator, rules: workflow.instructions === null ? suite.rules : null } : null,
+    rules: suite.rules,
     agents,
-    scripts,
+    actions,
     // The safety settings, but only gated agents' files: an ungated agent this workflow can't reach changes nothing.
     safety: fingerprintOf({
       ...safety,

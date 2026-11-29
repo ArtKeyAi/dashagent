@@ -1,30 +1,27 @@
 import { ALWAYS_ASK_KINDS, isAlwaysAskKind, type GateKind, type GateSpec } from '@dashagent/types';
-import type { Suite, SuiteScript, SuiteStep } from '../load';
+import type { Suite } from '../load';
 
 /**
- * Gates follow subagents and scripts, not positions (M5b D8). A gate declared anywhere for a subagent or script (its
- * `agents:` or `scripts:` entry, or any step that runs it, in any workflow) applies wherever it runs. When several
- * apply, the strictest wins.
+ * Gates follow subagents and actions, not positions (M5b D8, M6d). A subagent's gate is its `agents:` entry's; an
+ * action's is its own. Either applies wherever it runs.
  */
 
-export type GateTarget = { kind: 'agent'; name: string } | { kind: 'script'; ref: string };
+export type GateTarget = { kind: 'agent'; name: string } | { kind: 'action'; name: string };
 
-/** The always-ask kinds: they wait unless the suite turns always-ask off, and a dashboard can't decide them. */
+/** The always-ask kinds: a dashboard can't decide them. */
 export const ALWAYS_ASK = ALWAYS_ASK_KINDS;
 export const isAlwaysAsk = isAlwaysAskKind;
 
 const SEVERITY: Record<GateKind, number> = { approval: 0, delete: 1, publish: 2, send: 3, money: 4 };
 
-/** A declared script by its name, or by the path it runs. */
-export function scriptOf(suite: Pick<Suite, 'scripts'>, ref: string): SuiteScript | null {
-  const path = ref.replaceAll('\\', '/');
-  return suite.scripts.find((script) => script.name === ref || script.path === path) ?? null;
+/** A declared action by its name. */
+export function actionOf(suite: Pick<Suite, 'actions'>, name: string): Suite['actions'][number] | null {
+  return suite.actions.find((action) => action.name === name) ?? null;
 }
 
-/** A target's stable name: `agent:<name>`, or `script:<declared name>` (else `script:<path>`). */
-export function targetKey(suite: Pick<Suite, 'scripts'>, target: GateTarget): string {
-  if (target.kind === 'agent') return `agent:${target.name}`;
-  return `script:${scriptOf(suite, target.ref)?.name ?? target.ref.replaceAll('\\', '/')}`;
+/** A target's stable name: `agent:<name>` or `action:<name>`. */
+export function targetKey(target: GateTarget): string {
+  return `${target.kind}:${target.name}`;
 }
 
 /** One gate from several: the strictest kind, every label, and the largest cost in the first cost's currency. */
@@ -40,34 +37,8 @@ export function mergeGates(gates: Array<GateSpec | null | undefined>): GateSpec 
   return { kind, label: labels.length > 0 ? labels.join('; ') : null, cost };
 }
 
-/**
- * Every declared step of every workflow, turned off ones included (M6), so switching a gated step off never loosens
- * its gate. The top-level steps are the default workflow's.
- */
-export function everyStep(suite: Pick<Suite, 'allSteps' | 'workflows'>): SuiteStep[] {
-  const steps: SuiteStep[] = [...suite.allSteps];
-  for (const workflow of suite.workflows) {
-    for (const step of workflow.allSteps) if (!steps.includes(step)) steps.push(step);
-  }
-  return steps;
-}
-
-/** The gate that holds before this subagent or script runs, wherever it runs. */
-export function gateFor(suite: Pick<Suite, 'allSteps' | 'workflows' | 'agentPolicies' | 'scripts'>, target: GateTarget): GateSpec | null {
-  if (target.kind === 'agent') {
-    const policy = suite.agentPolicies.find((item) => item.agent === target.name)?.gate;
-    const steps = everyStep(suite).filter((step) => !step.script && step.agent === target.name).map((step) => step.gate);
-    return mergeGates([policy, ...steps]);
-  }
-  const key = targetKey(suite, target);
-  const declared = scriptOf(suite, target.ref)?.gate;
-  const steps = everyStep(suite)
-    .filter((step) => step.script && targetKey(suite, { kind: 'script', ref: step.script.ref }) === key)
-    .map((step) => step.gate);
-  return mergeGates([declared, ...steps]);
-}
-
-/** Whether a gate makes the run wait: `approval` always; the always-ask kinds unless the suite turned them off. */
-export function gateHolds(gate: GateSpec | null, alwaysAsk: boolean): boolean {
-  return !!gate && (gate.kind === 'approval' || alwaysAsk);
+/** The gate that holds before this subagent or action runs, wherever it runs. */
+export function gateFor(suite: Pick<Suite, 'agentPolicies' | 'actions'>, target: GateTarget): GateSpec | null {
+  if (target.kind === 'agent') return suite.agentPolicies.find((item) => item.agent === target.name)?.gate ?? null;
+  return actionOf(suite, target.name)?.gate ?? null;
 }

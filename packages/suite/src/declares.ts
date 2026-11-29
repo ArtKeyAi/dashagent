@@ -1,12 +1,12 @@
 import { existsSync, statSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { SuiteDeclares, SuiteHook, SuiteMcpServer, SuiteProblem, SkillInfo } from '@dashagent/types';
+import type { McpNeed, SuiteDeclares, SuiteHook, SuiteMcpServer, SuiteProblem, SkillInfo } from '@dashagent/types';
 import { z } from 'zod';
 import { parseAgentFile, toFields, MANIFEST_FILE } from './load';
 import type { Manifest } from './manifest';
 
-/** What a suite declares beyond its steps (M4): `suite.yaml`'s new keys, skills, `.mcp.json`, hooks and `bin/`. */
+/** What a suite declares beyond its agents and workflows (M4): `suite.yaml`'s keys, skills, `.mcp.json`, hooks and `bin/`. */
 
 export const SKILLS_DIR = 'skills';
 export const MCP_FILE = '.mcp.json';
@@ -16,7 +16,7 @@ export const BIN_DIR = 'bin';
 export const DASHBOARD_DIR = 'dashboard';
 /** M5: the rules learned from feedback, one bullet each. */
 export const LEARNED_RULES_FILE = 'rules.md';
-/** M5: "Your preferences": the parameter values in front matter, and plain sentences every step follows. */
+/** M5: "Your preferences": the parameter values in front matter, and plain sentences every agent follows. */
 export const PREFERENCES_FILE = 'preferences.md';
 
 const McpEntry = z.union([
@@ -51,7 +51,6 @@ const HooksFile = z.looseObject({
 export async function readDeclares(
   folder: string,
   parsed: { manifest: Manifest; lineOf: (path: Array<string | number>) => number | null } | null,
-  stepIds: string[],
   problems: SuiteProblem[],
 ): Promise<SuiteDeclares> {
   const manifest = parsed?.manifest;
@@ -62,12 +61,6 @@ export async function readDeclares(
       problems.push({ file: MANIFEST_FILE, line: lineOf(['parameters', id]), message: `"${id}" is already a setup field; give the parameter another name.` });
     }
   }
-
-  (manifest?.paidActions ?? []).forEach((action, index) => {
-    if (action.step && !stepIds.includes(action.step)) {
-      problems.push({ file: MANIFEST_FILE, line: lineOf(['paidActions', index, 'step']), message: `There is no step "${action.step}".` });
-    }
-  });
 
   return {
     author: manifest?.author ?? null,
@@ -88,24 +81,8 @@ export async function readDeclares(
       gpu: manifest?.requirements?.gpu ?? 'none',
       notes: manifest?.requirements?.notes ?? null,
       ...(manifest?.requirements?.files ? { files: manifest.requirements.files.map((path) => path.replaceAll('\\', '/')) } : {}),
-      ...(manifest?.requirements?.mcp
-        ? {
-            mcp: Object.entries(manifest.requirements.mcp).map(([name, need]) => ({
-              name,
-              title: need.title ?? null,
-              why: need.why ?? null,
-              tools: need.tools ?? [],
-              required: need.required ?? true,
-            })),
-          }
-        : {}),
+      ...(manifest?.mcp ? { mcp: mcpNeeds(manifest) } : {}),
     },
-    paidActions: (manifest?.paidActions ?? []).map((action) => ({
-      label: action.label,
-      kind: action.kind ?? 'money',
-      cost: action.cost ? { ...action.cost, per: action.cost.per ?? null } : null,
-      step: action.step ?? null,
-    })),
     setup: toFields(manifest?.setup),
     skills: await readSkills(folder, problems),
     mcpServers: await readMcpServers(folder, problems),
@@ -114,6 +91,24 @@ export async function readDeclares(
     parameters: toFields(manifest?.parameters),
     hasDashboard: isDir(join(folder, DASHBOARD_DIR)),
   };
+}
+
+/** M6d: the `mcp:` entries, with each tool override as a gate spec. */
+export function mcpNeeds(manifest: Pick<Manifest, 'mcp'>): McpNeed[] {
+  return Object.entries(manifest.mcp ?? {}).map(([name, need]) => ({
+    name,
+    title: need.title ?? null,
+    why: need.why ?? null,
+    tools: Object.fromEntries(
+      Object.entries(need.tools ?? {}).map(([tool, override]) => [
+        tool,
+        override === 'read'
+          ? ('read' as const)
+          : { gate: { kind: override.gate.kind, label: override.gate.label ?? null, cost: override.gate.cost ? { ...override.gate.cost, per: override.gate.cost.per ?? null } : null } },
+      ]),
+    ),
+    required: need.required ?? true,
+  }));
 }
 
 function isDir(path: string): boolean {
@@ -192,7 +187,6 @@ export const NO_DECLARES: SuiteDeclares = {
   keys: [],
   domains: [],
   requirements: { tools: [], gpu: 'none', notes: null },
-  paidActions: [],
   setup: [],
   skills: [],
   mcpServers: [],

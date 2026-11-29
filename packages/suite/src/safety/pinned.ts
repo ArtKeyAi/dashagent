@@ -1,25 +1,25 @@
 import { createHash } from 'node:crypto';
 import type { GateSpec, SuiteMcpServer, SafetyChange } from '@dashagent/types';
 import type { Suite } from '../load';
-import { everyStep, gateFor, mergeGates, targetKey, type GateTarget } from './gates';
+import { gateFor, mergeGates, targetKey, type GateTarget } from './gates';
 import { reservations } from './reserve';
 
 /**
  * Pinned safety settings (M5b D10). The app keeps the settings an accepted import or update review saw. Until the
  * user confirms a change in the app, the pinned settings stay in force: a gate can only get stricter, a reservation
- * can't be dropped, a rewritten gated script doesn't run, and a newly declared domain gets no key headers. That holds
+ * can't be dropped, a rewritten gated action doesn't run, and a newly declared domain gets no key headers. That holds
  * whoever changed the files: a dashboard, an edit job, the chat agent, a run's agent or the user's own editor.
  */
 
 export interface SafetySettings {
   version: 1;
-  /** Target key (`agent:<name>`, `script:<name or path>`) to its gate. Ungated targets are absent. */
+  /** Target key (`agent:<name>`, `action:<name>`) to its gate. Ungated targets are absent. */
   gates: Record<string, GateSpec>;
   /** Reserved key or MCP server name to its owner's target key. */
   reservedKeys: Record<string, string>;
   reservedServers: Record<string, string>;
-  /** Gated script paths to their sha256 (null when missing). */
-  scriptHashes: Record<string, string | null>;
+  /** M6d: gated script actions, by name, to their file's sha256 (null when missing). Task 3 pins every action. */
+  actionHashes: Record<string, string | null>;
   /**
    * Every agent file's sha256. Only the subagents gated when pinned are compared, so a gated subagent's rewritten
    * instructions don't run unconfirmed. Absent in pins made before this field existed.
@@ -45,7 +45,7 @@ export interface PinnedServer {
   files: Record<string, string | null>;
 }
 
-type SafetySuite = Pick<Suite, 'allSteps' | 'workflows' | 'agentPolicies' | 'scripts' | 'declares' | 'agents'>;
+type SafetySuite = Pick<Suite, 'agentPolicies' | 'actions' | 'declares' | 'agents'>;
 
 const PLUGIN_ROOT_REF = '${CLAUDE_PLUGIN_ROOT}';
 
@@ -91,7 +91,7 @@ function serverFiles(server: SuiteMcpServer): string[] {
   return [...new Set([server.command, ...server.args].map(folderFile).filter((path): path is string => path !== null))];
 }
 
-/** Files the reserved MCP servers run from the suite folder: the caller hashes them, as for undeclared gated scripts. */
+/** Files the reserved MCP servers run from the suite folder: the caller hashes them. */
 export function reservedServerFiles(suite: SafetySuite): string[] {
   return [...new Set(reservedServers(suite).flatMap(serverFiles))];
 }
@@ -104,38 +104,23 @@ function serverEntry(server: SuiteMcpServer): string {
   );
 }
 
-/** Every subagent and script that could run, turned off steps included (M6): turning one off changes no setting. */
+/** Every subagent and action that could run. */
 function targets(suite: SafetySuite): GateTarget[] {
-  const list: GateTarget[] = suite.agents.map((agent) => ({ kind: 'agent', name: agent.name }));
-  for (const script of suite.scripts) list.push({ kind: 'script', ref: script.name });
-  for (const step of everyStep(suite)) if (step.script) list.push({ kind: 'script', ref: step.script.ref });
-  return list;
-}
-
-/** Gated script paths that aren't declared under `scripts:`: the caller hashes them (declared scripts carry their hash). */
-export function undeclaredGatedScripts(suite: SafetySuite): string[] {
-  const paths = new Set<string>();
-  for (const step of everyStep(suite)) {
-    if (step.script && step.gate && !suite.scripts.some((script) => script.name === step.script!.ref || script.path === step.script!.ref)) {
-      paths.add(step.script.ref);
-    }
-  }
-  return [...paths];
+  return [...suite.agents.map((agent) => ({ kind: 'agent' as const, name: agent.name })), ...suite.actions.map((action) => ({ kind: 'action' as const, name: action.name }))];
 }
 
 /**
- * The suite's settings now. `hashes` covers `undeclaredGatedScripts` and `reservedServerFiles`; `links` says what each
+ * The suite's settings now. `hashes` covers `reservedServerFiles`; `links` says what each
  * MCP need is linked to, so relinking a reserved need holds its owner until the user confirms, like a changed server.
  */
 export function safetySettings(suite: SafetySuite, hashes: Record<string, string | null> = {}, links: Record<string, NeedLink> = {}): SafetySettings {
   const gates: Record<string, GateSpec> = {};
   for (const target of targets(suite)) {
     const gate = gateFor(suite, target);
-    if (gate) gates[targetKey(suite, target)] = gate;
+    if (gate) gates[targetKey(target)] = gate;
   }
-  const scriptHashes: Record<string, string | null> = {};
-  for (const script of suite.scripts) if (gates[`script:${script.name}`]) scriptHashes[script.path] = script.hash;
-  for (const path of undeclaredGatedScripts(suite)) scriptHashes[path] = hashes[path] ?? null;
+  const actionHashes: Record<string, string | null> = {};
+  for (const action of suite.actions) if (action.kind === 'script' && gates[`action:${action.name}`]) actionHashes[action.name] = action.hash;
   const agentHashes: Record<string, string> = {};
   for (const agent of suite.agents) agentHashes[agent.name] = agent.hash;
   const reserved = reservations(suite);
@@ -154,7 +139,7 @@ export function safetySettings(suite: SafetySuite, hashes: Record<string, string
     servers: sortKeys(servers),
     reservedKeys: sortKeys(Object.fromEntries(reserved.keys)),
     reservedServers: sortKeys(Object.fromEntries(reserved.servers)),
-    scriptHashes: sortKeys(scriptHashes),
+    actionHashes: sortKeys(actionHashes),
     keyDomains: [...new Set(suite.declares.domains.map((domain) => domain.host.toLowerCase()))].sort(),
   };
 }
@@ -173,8 +158,8 @@ export interface EffectiveSafety {
   reservedKeys: Map<string, string>;
   reservedServers: Map<string, string>;
   keyDomains: Set<string>;
-  /** Gated scripts whose file changed since it was pinned: they don't run until the user confirms. */
-  changedScripts: Set<string>;
+  /** Gated actions (by name) whose file changed since it was pinned: they don't run until the user confirms. */
+  changedActions: Set<string>;
   /** Gated subagents whose agent file changed since it was pinned: they don't run until the user confirms. */
   changedAgents: Set<string>;
   /** Reserved MCP servers whose entry or files changed since they were pinned: their owner doesn't run until the user confirms. */
@@ -188,24 +173,24 @@ export function effectiveSafety(pinned: SafetySettings | null, current: SafetySe
       reservedKeys: new Map(Object.entries(current.reservedKeys)),
       reservedServers: new Map(Object.entries(current.reservedServers)),
       keyDomains: new Set(current.keyDomains),
-      changedScripts: new Set(),
+      changedActions: new Set(),
       changedAgents: new Set(),
       changedServers: new Set(),
     };
   }
   const changedAgents = new Set(changedGatedAgents(pinned, current));
   const changedServers = new Set(changedReservedServers(pinned, current));
-  const changedScripts = new Set(
-    Object.entries(current.scriptHashes)
-      .filter(([path, hash]) => path in pinned.scriptHashes && pinned.scriptHashes[path] !== hash)
-      .map(([path]) => path),
+  const changedActions = new Set(
+    Object.entries(current.actionHashes)
+      .filter(([name, hash]) => name in pinned.actionHashes && pinned.actionHashes[name] !== hash)
+      .map(([name]) => name),
   );
   return {
     gate: (key) => mergeGates([pinned.gates[key], current.gates[key]]),
     reservedKeys: new Map([...Object.entries(current.reservedKeys), ...Object.entries(pinned.reservedKeys)]),
     reservedServers: new Map([...Object.entries(current.reservedServers), ...Object.entries(pinned.reservedServers)]),
     keyDomains: new Set(current.keyDomains.filter((host) => pinned.keyDomains.includes(host))),
-    changedScripts,
+    changedActions,
     changedAgents,
     changedServers,
   };
@@ -229,7 +214,7 @@ function changedGatedAgents(pinned: SafetySettings, current: SafetySettings): st
 
 const gateText = (gate: GateSpec | undefined) =>
   gate ? `${gate.kind}${gate.label ? ` (${gate.label})` : ''}${gate.cost ? `, ${gate.cost.amount} ${gate.cost.currency}` : ''}` : null;
-const targetText = (key: string) => key.replace(/^agent:/, 'the subagent ').replace(/^script:/, 'the script ');
+const targetText = (key: string) => key.replace(/^agent:/, 'the subagent ').replace(/^action:/, 'the action ');
 
 /** The differences the user confirms, in plain words. Empty when nothing changed. */
 export function safetyChanges(pinned: SafetySettings, current: SafetySettings): SafetyChange[] {
@@ -252,15 +237,15 @@ export function safetyChanges(pinned: SafetySettings, current: SafetySettings): 
   };
   reservedText('Key', pinned.reservedKeys, current.reservedKeys);
   reservedText('MCP server', pinned.reservedServers, current.reservedServers);
-  for (const path of new Set([...Object.keys(pinned.scriptHashes), ...Object.keys(current.scriptHashes)])) {
-    const before = path in pinned.scriptHashes;
-    const after = path in current.scriptHashes;
-    if (before && after && pinned.scriptHashes[path] !== current.scriptHashes[path]) {
-      changes.push({ what: `The gated script ${path}`, before: 'as reviewed', after: 'changed' });
+  for (const name of new Set([...Object.keys(pinned.actionHashes), ...Object.keys(current.actionHashes)])) {
+    const before = name in pinned.actionHashes;
+    const after = name in current.actionHashes;
+    if (before && after && pinned.actionHashes[name] !== current.actionHashes[name]) {
+      changes.push({ what: `The gated action ${name}'s file`, before: 'as reviewed', after: 'changed' });
     } else if (before && !after) {
-      changes.push({ what: `The gated script ${path}`, before: 'as reviewed', after: 'no longer gated, moved or removed' });
+      changes.push({ what: `The gated action ${name}'s file`, before: 'as reviewed', after: 'no longer gated, moved or removed' });
     } else if (!before && after) {
-      changes.push({ what: `The gated script ${path}`, before: 'not reviewed', after: 'gated, not reviewed yet' });
+      changes.push({ what: `The gated action ${name}'s file`, before: 'not reviewed', after: 'gated, not reviewed yet' });
     }
   }
   for (const name of changedGatedAgents(pinned, current)) {

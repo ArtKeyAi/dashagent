@@ -16,3 +16,7 @@ export * from './editing';
 export * from './models';
 export * from './suggestions';
 export * from './context';
+export * from './actions';
+export * from './bundles';
+export * from './capabilities';
+export * from './export';

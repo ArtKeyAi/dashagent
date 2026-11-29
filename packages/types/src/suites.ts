@@ -32,11 +32,11 @@ export const InputField = z.object({
 });
 export type InputField = z.infer<typeof InputField>;
 
-/** `approval` always waits. The other kinds are the always-ask actions: they wait unless the suite turns that off. */
+/** Every gate waits for a decision, unless the suite approves automatically (`autoApprove`, M6d). */
 export const GateKind = z.enum(['approval', 'money', 'publish', 'send', 'delete']);
 export type GateKind = z.infer<typeof GateKind>;
 
-/** The always-ask kinds (M5b): they wait unless the suite turns always-ask off, and code in a dashboard can't decide them. */
+/** The always-ask kinds (M5b): code in a dashboard can't decide them. */
 export const ALWAYS_ASK_KINDS: readonly GateKind[] = ['money', 'publish', 'send', 'delete'];
 export const isAlwaysAskKind = (kind: GateKind): boolean => ALWAYS_ASK_KINDS.includes(kind);
 
@@ -52,58 +52,27 @@ export type Price = z.infer<typeof Price>;
 export const GateSpec = z.object({ kind: GateKind, label: z.string().nullable(), cost: Price.nullable() });
 export type GateSpec = z.infer<typeof GateSpec>;
 
-export const StepInfo = z.object({
-  id: z.string(),
-  /** The step agent's name (`agents/<name>.md`). */
-  agent: z.string(),
-  /** The agent's description, or its name. */
-  title: z.string(),
-  tier: Tier,
-  gate: GateSpec.nullable(),
-  outputs: z.array(z.string()),
-  locks: z.array(z.string()),
-  /** A script step (M5b): the script's name in `scripts:`, or its path. Absent or null for an agent step. */
-  script: z.string().nullable().optional(),
-  /** M6: false for a step turned off (`enabled: false`). Runs skip it; its gate still counts. Absent: on. */
-  enabled: z.boolean().optional(),
-  /** M6b: the kind of work, declared (`role:`) or inferred. Absent: not worked out yet. */
-  role: Role.optional(),
-  /** M6b: the suite's model hint (`model:`), used when the routed agent offers it. */
-  model: z.string().nullable().optional(),
-});
-export type StepInfo = z.infer<typeof StepInfo>;
+// ---- Workflows (M6d): saved tasks over the suite's subagents -----------------------------------
 
-export const RunnerKind = z.enum(['steps', 'coordinator']);
-export type RunnerKind = z.infer<typeof RunnerKind>;
-
-// ---- Workflows (M5b): saved recipes over the suite's subagents and scripts ------------------
-
-/** The workflow today's top-level `inputs`/`steps`/`runner`/`coordinator` load as. */
+/** The default run: the suite's SOP (`AGENTS.md`) with the top-level `inputs:`. */
 export const DEFAULT_WORKFLOW = 'default';
 
-/** `steps`: a fixed order. `free`: an orchestrator agent runs instructions with the subagents it may use. */
-export const WorkflowKind = z.enum(['steps', 'free']);
-export type WorkflowKind = z.infer<typeof WorkflowKind>;
-
+/** A saved task: an orchestrator runs its instructions with the subagents it may use. */
 export const WorkflowInfo = z.object({
   id: z.string(),
   title: z.string(),
   description: z.string().nullable(),
-  kind: WorkflowKind,
   inputs: z.array(InputField),
-  /** A steps workflow's steps, in order. */
-  steps: z.array(StepInfo),
-  /** A free workflow's subagents. */
+  /** The task's instructions. Null for the default workflow, which follows the SOP (`AGENTS.md`). */
+  instructions: z.string().nullable(),
+  /** The subagents it may use. */
   agents: z.array(z.string()),
-  /** A free workflow's limit on subagent turns. */
-  maxTurns: z.number().int().nullable(),
-  outputs: z.array(z.string()),
-  /** M6: a free workflow's instructions (null: it follows the coordinator or `AGENTS.md`), for the editor. */
-  instructions: z.string().nullable().optional(),
-  /** M6: a free workflow's orchestrator tier, when it sets one. */
-  tier: Tier.nullable().optional(),
-  /** M6b: a free workflow's orchestrator model hint (`model:`), when it sets one. */
-  model: z.string().nullable().optional(),
+  /** Its limit on subagent turns. */
+  maxTurns: z.number().int().positive(),
+  /** The orchestrator's tier, when it sets one. */
+  tier: Tier.nullable(),
+  /** M6b: the orchestrator's model hint (`model:`), when it sets one. */
+  model: z.string().nullable(),
 });
 export type WorkflowInfo = z.infer<typeof WorkflowInfo>;
 
@@ -130,17 +99,21 @@ export type DeclaredDomain = z.infer<typeof DeclaredDomain>;
 export const GpuNeed = z.enum(['none', 'helps', 'required']);
 export type GpuNeed = z.infer<typeof GpuNeed>;
 
+/** M6d: a manifest override of an MCP tool's own hints: `read` is never gated; otherwise its gate. */
+export const McpToolOverride = z.union([z.literal('read'), z.object({ gate: GateSpec })]);
+export type McpToolOverride = z.infer<typeof McpToolOverride>;
+
 /**
- * An MCP server the steps use (`requirements.mcp`). It's met by the suite's own `.mcp.json` server of the same
- * name, or by a shared server (the Environment page) the user links in setup. Either way it reaches agents under this
- * name, so `mcp__<name>__<tool>` resolves.
+ * An MCP server the suite uses (M6d `mcp:`). It's met by the suite's own `.mcp.json` server of the same name, or by
+ * a shared server (the Environment page) the user links in setup. Either way it reaches agents under this name, so
+ * `mcp__<name>__<tool>` resolves.
  */
 export const McpNeed = z.object({
   name: z.string(),
   title: z.string().nullable(),
   why: z.string().nullable(),
-  /** Tool names the steps call, without the `mcp__<name>__` prefix. */
-  tools: z.array(z.string()),
+  /** Per-tool overrides of the server's own hints, by tool name (without the `mcp__<name>__` prefix). */
+  tools: z.record(z.string(), McpToolOverride),
   required: z.boolean(),
 });
 export type McpNeed = z.infer<typeof McpNeed>;
@@ -149,9 +122,9 @@ export const Requirements = z.object({
   tools: z.array(z.string()),
   gpu: GpuNeed,
   notes: z.string().nullable(),
-  /** Files the steps read that must exist in the suite folder before a run. Absent in older suites. */
+  /** Files the agents read that must exist in the suite folder before a run. */
   files: z.array(z.string()).optional(),
-  /** MCP servers the steps use. Absent in older suites. */
+  /** MCP servers the suite uses: its `mcp:` entries (M6d). */
   mcp: z.array(McpNeed).optional(),
 });
 export type Requirements = z.infer<typeof Requirements>;
@@ -188,16 +161,6 @@ export const RequirementItem = z.object({
 });
 export type RequirementItem = z.infer<typeof RequirementItem>;
 
-/** An action that costs money, publishes, sends or deletes. Steps also carry them as gates. */
-export const PaidAction = z.object({
-  label: z.string(),
-  kind: GateKind,
-  cost: Price.nullable(),
-  /** The step that does it, when the suite has steps. */
-  step: z.string().nullable(),
-});
-export type PaidAction = z.infer<typeof PaidAction>;
-
 /** A skill in `skills/<name>/SKILL.md`. */
 export const SkillInfo = z.object({ name: z.string(), description: z.string().nullable(), path: z.string() });
 export type SkillInfo = z.infer<typeof SkillInfo>;
@@ -217,17 +180,15 @@ export const SuiteHook = z.object({
 });
 export type SuiteHook = z.infer<typeof SuiteHook>;
 
-/** A named script (M5b `scripts:`). Keys it reserves reach only this script, after its gate. */
-export const DeclaredScript = z.object({
+/** M6d: a declared action as the suite's declares list it: its gate and the keys it reserves (only its own run gets them, after its gate). */
+export const DeclaredAction = z.object({
   name: z.string(),
-  /** Relative to the suite folder: a file under `scripts/` or `bin/`. */
-  path: z.string(),
   title: z.string(),
   gate: GateSpec.nullable(),
   keys: z.array(z.string()),
-  timeoutSeconds: z.number().int().positive(),
+  quick: z.boolean(),
 });
-export type DeclaredScript = z.infer<typeof DeclaredScript>;
+export type DeclaredAction = z.infer<typeof DeclaredAction>;
 
 /** A subagent's policy wherever it runs (M5b `agents:`). Keys and MCP servers it reserves reach only its sessions, after its gate. */
 export const AgentPolicy = z.object({
@@ -254,7 +215,7 @@ export const DeclaredCollection = z.object({
 });
 export type DeclaredCollection = z.infer<typeof DeclaredCollection>;
 
-/** Everything a suite declares beyond its steps, for the review, the settings and the runner. */
+/** Everything a suite declares beyond its agents and workflows, for the review, the settings and the runner. */
 export const SuiteDeclares = z.object({
   author: z.string().nullable(),
   license: z.string().nullable(),
@@ -262,8 +223,7 @@ export const SuiteDeclares = z.object({
   keys: z.array(DeclaredKey),
   domains: z.array(DeclaredDomain),
   requirements: Requirements,
-  paidActions: z.array(PaidAction),
-  /** Onboarding fields, asked once and shown to every step under "Setup". */
+  /** Onboarding fields, asked once and shown to every agent under "Setup". */
   setup: z.array(InputField),
   skills: z.array(SkillInfo),
   mcpServers: z.array(SuiteMcpServer),
@@ -274,8 +234,8 @@ export const SuiteDeclares = z.object({
   parameters: z.array(InputField),
   /** True when the folder has a `dashboard/` (M5): the suite is Created and opens on its dashboard. */
   hasDashboard: z.boolean(),
-  /** Named scripts from `scripts:` (M5b), with their gates and the keys they reserve. */
-  scripts: z.array(DeclaredScript).optional(),
+  /** M6d: the actions from `actions:`, with their gates and the keys they reserve. */
+  actions: z.array(DeclaredAction).optional(),
   /** Per-subagent policy from `agents:` (M5b): gates, tiers and reserved keys and MCP servers. */
   agentPolicies: z.array(AgentPolicy).optional(),
   /** Record collections from `collections:` (M5b). */
@@ -305,10 +265,11 @@ export type SafetyState = z.infer<typeof SafetyState>;
 
 export const SuiteSettings = z.object({
   mode: PermissionMode,
-  /** How runs go: the user's pick, else the suite's own, else steps when it lists any. */
-  runner: RunnerKind,
-  /** False when the user turned off the always-ask gates (money, publishing, sending, deleting) for this suite. */
-  alwaysAsk: z.boolean(),
+  /**
+   * M6d: "Approve all future runs": every gate of this suite is approved as it comes, recorded as "Approved
+   * automatically (your setting)". False by default. Neither a dashboard nor a chat turn a dashboard started can change it.
+   */
+  autoApprove: z.boolean(),
   /** Null runs on the app's default agent. */
   agentId: AgentId.nullable(),
   /** M6b: the user's model picks for this suite, per role or for `all` its work. They pin what they cover. */
@@ -381,16 +342,12 @@ export const SuiteDetail = SuiteSummary.extend({
   needsSetup: z.boolean(),
   /** True when the folder has a `suite.yaml`. */
   hasManifest: z.boolean(),
-  /** The runner the suite itself asks for, if it does. */
-  declaredRunner: RunnerKind.nullable(),
-  /** The coordinating agent's file name, or null for `AGENTS.md`. */
-  coordinator: z.string().nullable(),
+  /** The default run's inputs (the top-level `inputs:`). */
   inputs: z.array(InputField),
-  steps: z.array(StepInfo),
-  /** Every agent file in `agents/`, for the coordinator and for the review. */
+  /** Every subagent file in `agents/`. */
   agents: z.array(z.object({ name: z.string(), description: z.string().nullable(), tier: Tier.nullable().optional() })),
-  /** Named workflows (M5b), `default` first when the suite has one. */
-  workflows: z.array(WorkflowInfo).optional(),
+  /** The workflows (saved tasks), `default` (the SOP) first when the suite has one. */
+  workflows: z.array(WorkflowInfo),
 });
 export type SuiteDetail = z.infer<typeof SuiteDetail>;
 
@@ -428,9 +385,10 @@ export type CostEstimate = z.infer<typeof CostEstimate>;
 
 /**
  * Who decided a gate: the app's sheet (`host`), the chat on the user's words, a dashboard (approval-kind gates only),
- * or `preapproved`: the user skipped approval for the run when they started it.
+ * `preapproved`: the user skipped approval for the run when they started it, or `auto` (M6d): the suite's
+ * `autoApprove` setting ("Approved automatically (your setting)").
  */
-export const GateDecider = z.enum(['host', 'chat', 'dashboard', 'preapproved']);
+export const GateDecider = z.enum(['host', 'chat', 'dashboard', 'preapproved', 'auto']);
 export type GateDecider = z.infer<typeof GateDecider>;
 
 export const GateState = z.object({
@@ -509,8 +467,8 @@ export type Feedback = z.infer<typeof Feedback>;
 export const OutcomeValues = z.record(z.string(), InputValue.nullable());
 export type OutcomeValues = z.infer<typeof OutcomeValues>;
 
-/** A run of the suite's steps, or a one-off agent task or script started from a dashboard or the chat (M5). */
-export const RunKind = z.enum(['suite', 'task', 'script']);
+/** M6d: a run of a workflow (the SOP or a saved task), an ad-hoc task, or a tracked action. */
+export const RunKind = z.enum(['suite', 'task', 'action']);
 export type RunKind = z.infer<typeof RunKind>;
 
 /** Who started a run (M5b). `host` is the app's own UI. */
@@ -529,11 +487,11 @@ export const RunMessage = z.object({
 });
 export type RunMessage = z.infer<typeof RunMessage>;
 
-/** A gated subagent or script that ran in this run, for the audit and the undo warning (M5b). */
+/** A gated subagent, action or tool that ran in this run, for the audit and the undo warning (M5b). */
 export const GatedAction = z.object({
   /** The gate, or `allow:<request>` for a card "Approve everything" answered (`ALLOWED_ACTION_PREFIX`). */
   gateId: z.string(),
-  /** `agent:<name>` or `script:<name or path>`. */
+  /** `agent:<name>`, `action:<name>` or `mcp:<server>/<tool>` (M6d). */
   target: z.string(),
   kind: GateKind,
   label: z.string().nullable(),
@@ -564,7 +522,8 @@ export const RunInfo = z.object({
   /** M5b, all optional so older producers stay valid. The workflow a suite run follows. */
   workflow: z.string().nullable().optional(),
   task: RunTask.nullable().optional(),
-  script: z.object({ path: z.string(), args: z.array(z.string()) }).nullable().optional(),
+  /** M6d: a tracked action's run: the action's name (its inputs are the run's). */
+  action: z.object({ name: z.string() }).nullable().optional(),
   /** The data row the run was started from. */
   record: RecordLink.nullable().optional(),
   startedBy: StartedBy.nullable().optional(),
@@ -599,13 +558,12 @@ export const RunInfo = z.object({
   /** 1, 2, 3… per suite. */
   number: z.number().int().positive(),
   status: RunStatus,
-  runner: RunnerKind,
   agentId: AgentId,
   mode: PermissionMode,
   inputs: InputValues,
   startedAt: z.number(),
   endedAt: z.number().nullable(),
-  /** In order. In coordinator mode, steps appear as the coordinator runs them. */
+  /** In order: the subagent turns as the orchestrator starts them, or a solo run's one step. */
   steps: z.array(RunStep),
   gates: z.array(GateState),
   /** Open permission and question requests from the running step. */
@@ -623,7 +581,7 @@ export type RunInfo = z.infer<typeof RunInfo>;
 export const RunEvent = z.discriminatedUnion('type', [
   /** The run's state changed. Carries the whole run. */
   z.object({ type: z.literal('run'), run: RunInfo }),
-  /** A step's agent (or the coordinator, step id `coordinator`) streamed something. */
+  /** A step's agent (or the orchestrator, step id `orchestrator`) streamed something. */
   z.object({ type: z.literal('agent'), stepId: z.string(), event: AgentEvent }),
 ]);
 export type RunEvent = z.infer<typeof RunEvent>;

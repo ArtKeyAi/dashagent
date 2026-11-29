@@ -1,5 +1,6 @@
 export * from './manifest';
 export * from './load';
+export * from './info';
 export * from './inputs';
 export * from './run/records';
 export * from './run/progress';
@@ -16,3 +17,7 @@ export * from './learn/rules';
 export * from './schedule/target';
 export * from './schedule/fires';
 export * from './suggest';
+export * from './documents';
+export * from './bundles';
+export * from './agents-md';
+export * from './actions';
