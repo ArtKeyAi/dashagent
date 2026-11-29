@@ -139,7 +139,24 @@ export function CapabilitiesSection() {
       {groups.length === 0 ? (
         <p className="mt-6 text-body text-fg-secondary">Nothing matches “{filter.trim()}”.</p>
       ) : (
-        groups.map((group) => <Group key={group.id} group={group} busy={busy} onClass={(row, value) => void setClass(row, value)} />)
+        <>
+          {groups
+            .filter((group) => !group.id.startsWith('server:'))
+            .map((group) => (
+              <Group key={group.id} group={group} busy={busy} onClass={(row, value) => void setClass(row, value)} />
+            ))}
+          {groups.some((group) => group.id.startsWith('server:')) && (
+            <section aria-label="MCP tools" className="mt-8 first:mt-6">
+              <h3 className="text-title-sm text-fg">MCP tools</h3>
+              <p className="mt-0.5 text-caption text-fg-tertiary">By server. Each tool follows its server’s hints unless you set its class.</p>
+              {groups
+                .filter((group) => group.id.startsWith('server:'))
+                .map((group) => (
+                  <Group key={group.id} group={group} busy={busy} onClass={(row, value) => void setClass(row, value)} />
+                ))}
+            </section>
+          )}
+        </>
       )}
     </Detail>
   );
@@ -148,14 +165,20 @@ export function CapabilitiesSection() {
 function Group({ group, busy, onClass }: { group: CapabilityGroup; busy: string | null; onClass: (row: CapabilityRow, value: OverrideValue) => void }) {
   const server = group.id.startsWith('server:');
   return (
-    <section aria-label={server ? `MCP server ${group.title}` : group.title} className="mt-8 first:mt-6">
+    <section aria-label={server ? `MCP server ${group.title}` : group.title} className={server ? 'mt-5' : 'mt-8 first:mt-6'}>
       <div className="mb-2 flex min-w-0 items-baseline gap-2">
-        <h3 className={server ? 'min-w-0 truncate font-mono text-mono font-medium text-fg' : 'text-title-sm text-fg'} title={group.title}>
-          {group.title}
-        </h3>
-        <span className="min-w-0 truncate text-caption text-fg-tertiary" title={group.caption ?? undefined}>
-          {server ? ['MCP server', group.caption].filter(Boolean).join(' · ') : null}
-        </span>
+        {server ? (
+          <h4 className="min-w-0 shrink truncate font-mono text-mono font-medium text-fg" title={group.title}>
+            {group.title}
+          </h4>
+        ) : (
+          <h3 className="text-title-sm text-fg">{group.title}</h3>
+        )}
+        {server && group.caption && (
+          <span className="min-w-0 flex-1 truncate text-caption text-fg-tertiary" title={group.caption}>
+            {group.caption}
+          </span>
+        )}
       </div>
       {group.rows.length === 0 ? (
         <p className="border-t border-border pt-2.5 text-caption text-fg-tertiary">{group.empty}</p>
@@ -173,7 +196,7 @@ function Group({ group, busy, onClass }: { group: CapabilityGroup; busy: string 
 function Row({ row, busy, disabled, onClass }: { row: CapabilityRow; busy: boolean; disabled: boolean; onClass: (value: OverrideValue) => void }) {
   const detail = [row.caption, row.keys].filter(Boolean).join(' · ');
   return (
-    <li className="grid min-h-12 grid-cols-[minmax(0,1fr)_12rem_10.5rem] items-start gap-x-4 border-b border-border py-2.5">
+    <li className="grid grid-cols-[minmax(0,1fr)_12rem_10.5rem] items-start gap-x-4 border-b border-border py-2.5">
       <div className="min-w-0">
         <p className={row.tool ? 'truncate font-mono text-mono text-fg' : 'truncate text-body text-fg'} title={row.name}>
           {row.name}

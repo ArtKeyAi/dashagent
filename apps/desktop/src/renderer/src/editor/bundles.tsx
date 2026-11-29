@@ -65,7 +65,11 @@ export function BundlesSection() {
   useEffect(() => {
     if (!definition) return;
     if (created && bundles.some((bundle) => bundle.name === created.name)) setCreated(null);
-    if (!created && selected !== OUTPUTS && (!selected || !bundles.some((bundle) => bundle.name === selected))) setSelected(bundles[0]?.name ?? OUTPUTS);
+    // With no bundle, nothing is picked: the empty state offers New bundle, and Other outputs stays one click away.
+    if (!created && selected !== OUTPUTS && !bundles.some((bundle) => bundle.name === selected)) {
+      const next = bundles[0]?.name ?? null;
+      if (next !== selected) setSelected(next);
+    }
   }, [definition, bundles, created, selected]);
 
   const pick = (name: string) => {
@@ -130,7 +134,7 @@ export function BundlesSection() {
             initial={created}
             onDiscardNew={() => {
               setCreated(null);
-              setSelected(bundles[0]?.name ?? OUTPUTS);
+              setSelected(bundles[0]?.name ?? null);
             }}
           />
         ) : current ? (
