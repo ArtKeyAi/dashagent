@@ -16,6 +16,7 @@ import { approvesAll, cleared, noteAllowed, type GatePass } from './gates';
 import { afterLimit, holdIfLimited } from './hold';
 import { dashboardStarted, detectionOf, type Live, type RunKit, type StepOutcome } from './kit';
 import { noteEdits } from './others';
+import { actionTools } from '../actions/tools';
 import { scheduleProposeTool } from './propose';
 import { watchWrites } from './writes';
 
@@ -81,7 +82,7 @@ export function turnError(turn: Turn): string | null {
  */
 export function sessionTools(kit: RunKit, record: RunRecord, suite: Suite, stepId: string): BridgeTool[] {
   const records = suite.collections.length > 0 ? kit.records.tools(record.suiteId, { kind: 'step', runId: record.id, stepId }, { id: record.id, number: record.number }) : [];
-  return [...records, scheduleProposeTool(kit, record)];
+  return [...records, ...actionTools(suite, kit.context), scheduleProposeTool(kit, record)];
 }
 
 /** One subagent turn of an orchestrator run: its gate already passed (`pass`), and its own prompt. */

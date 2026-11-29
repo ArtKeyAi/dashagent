@@ -28,6 +28,7 @@ import { guarded, holdIfLimited } from './hold';
 import { detectionOf, ORCHESTRATOR_ID, settleCalls, trackCall, type Live, type RunKit } from './kit';
 import type { RunOutcome } from './loop';
 import { otherRunsOf } from './others';
+import { actionTools } from '../actions/tools';
 import { scheduleProposeTool } from './propose';
 import { createReentry } from './reentry';
 import { ownerRefusal, runSession, runStep, turnError, turnSpec, type Turn } from './step';
@@ -237,6 +238,7 @@ export async function driveOrchestrator(
     ...(suite.collections.length > 0
       ? kit.records.tools(record.suiteId, { kind: 'orchestrator', runId: record.id, stepId: ORCHESTRATOR_ID }, { id: record.id, number: record.number })
       : []),
+    ...actionTools(suite, kit.context),
     scheduleProposeTool(kit, record),
   ];
 
