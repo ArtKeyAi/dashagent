@@ -4,6 +4,24 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **Milestone M6d: AI Suites** (2026-11-29, in its done-check). Plan and results: `docs/milestones/M6d.md`.
+  - **Your interview decided:**
+    - the orchestrator only, with step choreography retired;
+    - folder bundles, typed actions (`quick: true` leaves no trace);
+    - per-tool gates through an app-side MCP proxy, trusting the servers' hints, with "Approve all future runs";
+    - a floating run panel;
+    - "AI Suites" everywhere, code names included;
+    - `.dsuite` export and import;
+    - Create quality;
+    - the old test suites removed.
+  - **Built:**
+    - tasks R, C, F, G and 1–8, all pushed (from `c9b5752` to `3eab855`);
+    - 799 tests pass;
+    - the per-tool gate held `send_email` live on Codex, OpenCode and Antigravity, with no key leaked;
+    - Create works on Codex and OpenCode.
+  - **Build H** is `3eab855` (installer 174,555,530 bytes, sha256 `1285e940…75ec`). Part A of the done-check is running
+    on it as a test instance. Part B (the install, and removing the five old suites) waits for your go.
+  - **Accepted risks:** two new ones from your answers (below).
 - **Milestone:** **M6c** (context for the agents, workflows connected inside a pipeline, and advice for a KPI home) **is done** (2026-11-28): parts A and B of its done-check pass, and CI is green on `62745d2`. Your installed Dashagent is **build F**: current `main` at `5c41d43`, with code up to import gaps' `7ff591b`. It carries M6c and every import-gaps fix (installed 11:08 on 2026-11-28). Plan and results: `docs/milestones/M6c.md` and `docs/milestones/m6c/donecheck.md`. **M7** comes after it.
 - **Your installed Dashagent is build G** (2026-11-28, on your "Yes, install now"): `main` at `a4718d7`, CI green (run 46142276088). It carries round 2 and M6b's sidebar rail (`cf9e524`, `d0c8205`).
   - The installer is 174,431,268 bytes, installed silently. `app.asar`, the exe and all 1,013 orchestrator and dashboard files match the build.
