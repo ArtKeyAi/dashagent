@@ -142,6 +142,12 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   { method: 'bundles.get', description: 'Reads one bundle item: its primary document, its fields, its parts and its files.' },
   { method: 'suites.capabilities', description: "Lists what a suite's runs can do that may be gated: subagents, actions and MCP tools, with each gate and where it comes from." },
   { method: 'suites.export', description: 'Exports a suite to one .dsuite file at path (includeData: also its collections, bundle folders and outputs).' },
+  {
+    method: 'suites.createShortcut',
+    description:
+      "Makes the suite its own app on the user's desktop: a shortcut on the Desktop and in the Start menu (an app-menu entry on Linux, ~/Applications on macOS) that opens it in a window of its own. Returns where the shortcuts went. Doing it again rewrites them.",
+  },
+  { method: 'suites.openWindow', description: 'Opens the suite in a window of its own, without the Dashagent sidebar, or brings that window to the front.' },
   { method: 'suites.parameters', description: "Reads a suite's parameters: the fields from suite.yaml and their values from preferences.md." },
   {
     method: 'suites.changes',
@@ -409,6 +415,8 @@ export function dashboardRefusal(method: Method, params: unknown): string | null
   const values = params as Record<string, unknown>;
   if ((method === 'schedules.create' || method === 'schedules.update') && (values['skipApproval'] === true || values['approveAll'] === true)) return SKIP_ONLY_YOU;
   if (method === 'schedules.accept' || (method === 'schedules.setOn' && values['on'] === true)) return ONLY_YOU_SCHEDULE;
+  // M6e: a dashboard's message never puts files on the user's desktop or opens windows.
+  if (method === 'suites.createShortcut' || method === 'suites.openWindow') return "Only you add a suite to your desktop or open its window: a dashboard's message can't.";
   if (method === 'suites.review') return "Only you keep or discard a reviewed change: a dashboard's message can't. Use the review card in the chat.";
   return null;
 }

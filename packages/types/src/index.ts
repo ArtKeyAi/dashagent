@@ -20,3 +20,4 @@ export * from './actions';
 export * from './bundles';
 export * from './capabilities';
 export * from './export';
+export * from './desktop';

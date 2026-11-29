@@ -60,6 +60,7 @@ import { actionsApi } from './actions';
 import { filesApi, FilesChanged } from './bundles';
 import { capabilitiesApi } from './capabilities';
 import { exportApi } from './export';
+import { desktopApi, SuiteDesktopRequest } from './desktop';
 import { DashboardFrameEvent, DashboardInfo, EditJob, SuiteChange, SuiteParameters } from './dashboards';
 import type { Contract, EventContract } from './rpc';
 
@@ -444,6 +445,8 @@ export const orchestratorApi = {
   ...filesApi,
   ...capabilitiesApi,
   ...exportApi,
+  // M6e: a suite's shortcut and its own window, done by main.
+  ...desktopApi,
 
   // Safety settings (M5b): gates and reservations are pinned. Confirming is the app's own click: never a chat tool or a dashboard call.
   'suites.safety': { params: suite, result: SafetyState },
@@ -496,5 +499,7 @@ export const orchestratorEvents = {
   'context.changed': ContextChanged,
   /** M6d: files in a suite folder changed (debounced): documents and bundles read them again. */
   'files.changed': FilesChanged,
+  /** M6e: asks main for a suite's shortcut or window; main answers with `system.desktopDone`. */
+  'suites.desktop': SuiteDesktopRequest,
 } satisfies EventContract;
 export type OrchestratorEvents = typeof orchestratorEvents;

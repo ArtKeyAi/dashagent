@@ -314,6 +314,8 @@ const appTitles: Record<string, string> = {
   'documents.get': 'Read a document',
   'suites.capabilities': 'Read what a suite can do',
   'suites.export': 'Export a suite',
+  'suites.createShortcut': 'Create a desktop shortcut',
+  'suites.openWindow': 'Open a suite in its own window',
   'suites.definition': 'Read a suite’s definition',
   'suites.edit': 'Edit a suite',
   'context.setNotes': 'Change context notes',

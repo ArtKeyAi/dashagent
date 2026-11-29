@@ -44,6 +44,7 @@ import { createActionHandlers } from './actions/handlers';
 import { createFileHandlers, watchSuiteFolders } from './files';
 import { createCapabilityHandlers } from './mcp-proxy/handlers';
 import { createExportHandlers } from './suites/export/handlers';
+import { createDesktopService } from './suites/desktop';
 import { cleanupLegacy, legacyNotice } from './suites/legacy';
 
 export interface ServiceOptions {
@@ -231,6 +232,8 @@ export function createService({
     ...createActionHandlers(context),
     ...createCapabilityHandlers(context),
     ...createExportHandlers(context),
+    // M6e: a suite's shortcut and its own window, done by main.
+    ...createDesktopService({ emit: context.emit, check: (suiteId) => context.call('suites.get', { suiteId }) }),
     'activity.list': () => activity.list(),
   };
   handlers = all;

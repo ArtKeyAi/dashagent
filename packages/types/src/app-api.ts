@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { orchestratorApi, orchestratorEvents, SystemInfo } from './orchestrator-api';
 import { SuiteId, ShortId } from './suites';
+import { SuiteShortcuts } from './desktop';
 import type { Contract, EventContract, EventOf } from './rpc';
 
 /** What the UI can ask the app. The UI reaches the orchestrator only through this API. */
@@ -19,7 +20,7 @@ export const OrchestratorStatus = z.object({
 });
 export type OrchestratorStatus = z.infer<typeof OrchestratorStatus>;
 
-const { 'system.shutdown': _shutdown, 'system.info': _info, 'system.resumed': _resumed, ...forwarded } = orchestratorApi;
+const { 'system.shutdown': _shutdown, 'system.info': _info, 'system.resumed': _resumed, 'system.desktopDone': _desktopDone, ...forwarded } = orchestratorApi;
 
 /** The orchestrator methods main forwards unchanged, checked against the same schema on both edges. */
 export const forwardedApi = forwarded satisfies Contract;
@@ -31,10 +32,6 @@ export const AppSettings = z.object({
   startAtLogin: z.boolean(),
 });
 export type AppSettings = z.infer<typeof AppSettings>;
-
-/** M6e: where a suite's shortcuts went, as absolute paths. macOS has no Desktop shortcut, so `desktop` is null there. */
-export const SuiteShortcuts = z.object({ desktop: z.string().nullable(), menu: z.string().nullable() });
-export type SuiteShortcuts = z.infer<typeof SuiteShortcuts>;
 
 export const appApi = {
   'app.settings': { params: z.object({}), result: AppSettings },
