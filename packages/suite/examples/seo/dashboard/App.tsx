@@ -6,6 +6,7 @@ import {
   LinkIcon,
   NewspaperIcon,
   Pages,
+  RunPanel,
   StatusDot,
   TrendingUpIcon,
   useApprovals,
@@ -34,25 +35,29 @@ export default function App() {
   const kindOf = (approval: Approval) => (approval.type === 'gate' ? approval.gate.spec.kind : null);
   const dot = (waits: boolean) => (waits ? <StatusDot tone="waiting" /> : undefined);
   return (
-    <Pages
-      layout="sidebar"
-      header={{ title: name }}
-      pages={[
-        { id: 'home', title: 'Home', icon: <HomeIcon />, content: <Home /> },
-        { id: 'topics', title: 'Topics', icon: <LightbulbIcon />, content: <Topics /> },
-        { id: 'posts', title: 'Posts', icon: <NewspaperIcon />, content: <Posts />, badge: dot(approvals.some((item) => kindOf(item) === 'publish')) },
-        { id: 'backlinks', title: 'Backlinks', icon: <LinkIcon />, content: <Backlinks />, badge: dot(approvals.some((item) => kindOf(item) === 'send')) },
-        { id: 'rankings', title: 'Rankings', icon: <TrendingUpIcon />, content: <Rankings /> },
-        { id: 'performance', title: 'Performance', icon: <EyeIcon />, content: <Performance /> },
-        {
-          id: 'activity',
-          title: 'Activity',
-          icon: <ActivityIcon />,
-          group: 'secondary',
-          content: <Activity />,
-          badge: dot(approvals.some((item) => kindOf(item) !== 'publish' && kindOf(item) !== 'send')),
-        },
-      ]}
-    />
+    <>
+      <Pages
+        layout="sidebar"
+        header={{ title: name }}
+        pages={[
+          { id: 'home', title: 'Home', icon: <HomeIcon />, content: <Home /> },
+          { id: 'topics', title: 'Topics', icon: <LightbulbIcon />, content: <Topics /> },
+          { id: 'posts', title: 'Posts', icon: <NewspaperIcon />, content: <Posts />, badge: dot(approvals.some((item) => kindOf(item) === 'publish')) },
+          { id: 'backlinks', title: 'Backlinks', icon: <LinkIcon />, content: <Backlinks />, badge: dot(approvals.some((item) => kindOf(item) === 'send')) },
+          { id: 'rankings', title: 'Rankings', icon: <TrendingUpIcon />, content: <Rankings /> },
+          { id: 'performance', title: 'Performance', icon: <EyeIcon />, content: <Performance /> },
+          {
+            id: 'activity',
+            title: 'Activity',
+            icon: <ActivityIcon />,
+            group: 'secondary',
+            content: <Activity />,
+            badge: dot(approvals.some((item) => kindOf(item) !== 'publish' && kindOf(item) !== 'send')),
+          },
+        ]}
+      />
+      {/* M6d: every running write, pitch or check, with its stages and a link to what it made. */}
+      <RunPanel />
+    </>
   );
 }
