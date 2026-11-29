@@ -1368,6 +1368,8 @@ function dsuiteReview(worst: boolean): ImportReview {
     files: paths.map((path, index) => ({ path, bytes: 400 + ((index * 977) % 9000), kind: path === 'suite.yaml' ? 'suite' : path.startsWith('agents/') ? 'agent' : 'copied' })),
     secretsRemoved: [],
     skipped: [],
+    // A .dsuite holds the suite's own files only: nothing comes from outside its folder.
+    outside: [],
     notes: [`It brings ${context.length} context files (.dashagent/context). Agents read context as yours: check them in Files.`],
   };
 }

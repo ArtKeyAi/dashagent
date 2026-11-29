@@ -1368,6 +1368,12 @@ function demoEntries(now: number): Entry[] {
       ],
       startedBy: 'dashboard',
       ending: { kind: 'gate', agent: 'publish', spec: { kind: 'send', label: 'Send the teaser to the Team list (14 people)', cost: null } },
+      toolGates: [
+        {
+          id: 'mcp:mail/send_email#1',
+          spec: { kind: 'send', label: 'mail: send_email · to: team@brewlab.example; subject: This week: the tea clippers; body: This week: how the tea clippers raced from China to London. Out Thursday.', cost: null },
+        },
+      ],
       overlapped: true,
     }),
     pastRun(newsletter, 12, now - 6 * minute, { kind: 'gate', at: 2 }, { inputs: tea, patch: { overlapped: true, startedBy: 'schedule', scheduleId: 'sch00011' } }),

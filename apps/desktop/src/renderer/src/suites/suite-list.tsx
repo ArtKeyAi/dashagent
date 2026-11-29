@@ -90,7 +90,7 @@ export function SuiteList({
     <div className="px-6 pt-5 pb-16">
       <header className="flex min-h-8 flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <p className="max-w-[640px] text-body text-fg-secondary">
-          Each suite is a folder of agent steps. Open one to run it, or to talk to it in its chat.
+          Each suite runs its SOP and actions on your own agents. Open one to run it, or to talk to it in its chat.
         </p>
         <div className="ml-auto">{importButton(false)}</div>
       </header>

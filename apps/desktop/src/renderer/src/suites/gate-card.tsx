@@ -192,6 +192,7 @@ export function GateCard({
         )}
         {approveAll && (
           <LoadingButton
+            size="sm"
             className="mr-auto"
             aria-describedby={consequenceId}
             loading={sending === 'all'}
@@ -201,12 +202,21 @@ export function GateCard({
             Approve all future runs
           </LoadingButton>
         )}
-        <LoadingButton loading={sending === 'reject'} disabled={sending !== null && sending !== 'reject'} onClick={() => void decide('reject')}>
-          Reject
-        </LoadingButton>
-        <LoadingButton variant="primary" loading={sending === 'approve'} disabled={sending !== null && sending !== 'approve'} onClick={() => void decide('approve')}>
-          Approve
-        </LoadingButton>
+        {/* Reject and Approve stay together: in a narrow sheet they move under "Approve all future runs" as a pair. */}
+        <span className="ml-auto flex gap-2">
+          <LoadingButton size={approveAll ? 'sm' : undefined} loading={sending === 'reject'} disabled={sending !== null && sending !== 'reject'} onClick={() => void decide('reject')}>
+            Reject
+          </LoadingButton>
+          <LoadingButton
+            size={approveAll ? 'sm' : undefined}
+            variant="primary"
+            loading={sending === 'approve'}
+            disabled={sending !== null && sending !== 'approve'}
+            onClick={() => void decide('approve')}
+          >
+            Approve
+          </LoadingButton>
+        </span>
       </div>
       {approveAll && (
         <p id={consequenceId} className="mt-2 text-caption text-fg-tertiary [overflow-wrap:anywhere]">

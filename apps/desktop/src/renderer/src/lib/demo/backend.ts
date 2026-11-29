@@ -359,9 +359,9 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
         // M6d: the old suites' cleanup, as the first start of the build reports it.
         legacyNotice:
           mode === 'worst'
-            ? 'Removed 41 old pipelines made for an earlier Dashagent, with their runs, checkpoints, schedules and dashboard builds: blog, blog-2, sales, sample-pipeline, sample-pipeline-coordinator and 36 more. Their folders stay on disk.'
+            ? 'Removed 41 suites made for an older Dashagent, with their runs, checkpoints, schedules and dashboard builds: blog, blog-2, sales, sample-suite, sample-suite-coordinator and 36 more. Their folders stay on disk.'
             : mode === 'demo'
-              ? 'Removed 5 old pipelines made for an earlier Dashagent.'
+              ? 'Removed 5 suites made for an older Dashagent, with their runs and schedules: blog, blog-2, sales and 2 more.'
               : null,
       },
       error: null,

@@ -1,7 +1,8 @@
 import { X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
-import { useOrchestratorStatus } from '@/lib/use-orchestrator-status';
+import type { OrchestratorStatus } from '@dashagent/types';
+import { call, listen } from '@/lib/data';
 
 const DISMISSED = 'dashagent.legacyNotice.dismissed';
 
@@ -19,12 +20,22 @@ function dismissedText(): string | null {
  * by its text.
  */
 function useLegacyNotice(): [string | null, () => void] {
-  const { status } = useOrchestratorStatus();
-  const notice = status?.info?.legacyNotice ?? null;
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
-    if (notice && dismissedText() !== notice) setText(notice);
-  }, [notice]);
+    let live = true;
+    const show = (status: OrchestratorStatus) => {
+      const notice = status.info?.legacyNotice ?? null;
+      if (live && notice && dismissedText() !== notice) setText(notice);
+    };
+    call('orchestrator.status', {}).then(show, () => {});
+    const stop = listen((event) => {
+      if (event.name === 'orchestrator.status') show(event.payload);
+    });
+    return () => {
+      live = false;
+      stop();
+    };
+  }, []);
   const dismiss = () => {
     try {
       if (text) localStorage.setItem(DISMISSED, text);

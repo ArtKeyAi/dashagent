@@ -1,6 +1,6 @@
 import type { ExportResult, SuiteDefinition, SuiteDetail } from '@dashagent/types';
 import { Check, FolderOpen, Lock, X } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   Button,
   Dialog,
@@ -25,14 +25,14 @@ export function exportName(name: string): string {
   return `${base}.dsuite`;
 }
 
+/** What "my data" is for this suite: its collections, bundle folders and outputs, by name. */
+function dataNames(suite: SuiteDetail, definition: SuiteDefinition): string[] {
+  return [...(suite.declares.collections ?? []).map((collection) => collection.name), ...definition.bundles.map((bundle) => `${bundle.path}/`), ...definition.outputs];
+}
+
 /** "Collections, bundle folders and outputs: posts, topics and reports/**", from what the suite declares. */
-function dataText(suite: SuiteDetail, definition: SuiteDefinition | null): string | null {
-  if (!definition) return null;
-  const names = [
-    ...(suite.declares.collections ?? []).map((collection) => collection.name),
-    ...definition.bundles.map((bundle) => `${bundle.path}/`),
-    ...definition.outputs,
-  ];
+function dataText(names: string[] | null): string | null {
+  if (!names) return null;
   if (names.length === 0) return 'This suite declares no collections, bundle folders or outputs, so there’s no data to add.';
   const shown = names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
   return `Collections, bundle folders and outputs: ${shown}.`;
@@ -47,6 +47,7 @@ const revealWord = platform === 'darwin' ? 'Show in Finder' : platform === 'win3
  */
 export function ExportDialog({ suite, open, instant, onOpenChange }: { suite: SuiteDetail; open: boolean; instant?: boolean; onOpenChange: (open: boolean) => void }) {
   const switchId = useId();
+  const exportButton = useRef<HTMLButtonElement>(null);
   const [includeData, setIncludeData] = useState(false);
   const [definition, setDefinition] = useState<SuiteDefinition | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -85,12 +86,21 @@ export function ExportDialog({ suite, open, instant, onOpenChange }: { suite: Su
   };
 
   useHotkey('enter', () => void run(), { mod: true, enabled: open });
-  const covers = dataText(suite, definition);
+  const names = definition ? dataNames(suite, definition) : null;
+  const covers = dataText(names);
 
   return (
     <>
       <Dialog open={open} onOpenChange={(next) => !exporting && onOpenChange(next)}>
-        <DialogContent instant={instant} className="p-6" aria-describedby={undefined}>
+        <DialogContent
+          instant={instant}
+          className="p-6"
+          onOpenAutoFocus={(event) => {
+            // The primary takes focus, so the switch doesn't show a focus ring the user didn't ask for.
+            event.preventDefault();
+            exportButton.current?.focus();
+          }}
+        >
           <DialogTitle className="truncate" title={`Export ${suite.name}`}>
             Export {suite.name}
           </DialogTitle>
@@ -109,7 +119,7 @@ export function ExportDialog({ suite, open, instant, onOpenChange }: { suite: Su
               <span className="w-14 text-right text-caption text-fg-secondary" aria-hidden>
                 {includeData ? 'Included' : 'Left out'}
               </span>
-              <Switch id={switchId} checked={includeData} disabled={exporting} onCheckedChange={setIncludeData} />
+              <Switch id={switchId} checked={includeData} disabled={exporting || names?.length === 0} onCheckedChange={setIncludeData} />
             </span>
           </div>
 
@@ -129,7 +139,7 @@ export function ExportDialog({ suite, open, instant, onOpenChange }: { suite: Su
             <Button disabled={exporting} onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <LoadingButton variant="primary" loading={exporting} onClick={() => void run()}>
+            <LoadingButton ref={exportButton} variant="primary" loading={exporting} onClick={() => void run()}>
               Export
               <Kbd variant="inherit">{platform === 'darwin' ? '⌘↵' : 'Ctrl ↵'}</Kbd>
             </LoadingButton>

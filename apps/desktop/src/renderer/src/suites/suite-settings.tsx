@@ -1,5 +1,5 @@
 import type { AgentId, AgentInfo, ModelPick, ModelsState, SuiteDetail, SuiteSettings as Settings, Role } from '@dashagent/types';
-import { Check, FolderOpen, ListTree, Trash2, TriangleAlert } from 'lucide-react';
+import { Check, FileArchive, FolderOpen, ListTree, Trash2, TriangleAlert } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Button } from '@dashagent/ui';
@@ -23,6 +23,7 @@ import { useInstant } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
 import { modes } from './describe';
 import { SourceSection } from './source-section';
+import { ExportDialog } from '@/dashboards/export-dialog';
 import { RulesSection } from './learning';
 import { ModelPicker } from '@/agents/model-picker';
 import { pickName, roleInfo, roleModelText, roleOrder } from '@/agents/models';
@@ -46,6 +47,8 @@ export function SuiteSettings({
 }) {
   const [saving, setSaving] = useState<keyof Change | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // M6d: Export suite, from the Folder section (a Created suite also has More → Export suite).
+  const [exporting, setExporting] = useState<{ instant: boolean } | null>(null);
   const [optimizing, setOptimizing] = useState<'sending' | 'sent' | null>(null);
   const [agents, setAgents] = useState<AgentInfo[] | null>(null);
   const settings = suite.settings;
@@ -179,8 +182,13 @@ export function SuiteSettings({
             <FolderOpen strokeWidth={1.75} aria-hidden />
             {platform === 'darwin' ? 'Show in Finder' : platform === 'win32' ? 'Show in Explorer' : 'Show folder'}
           </Button>
+          <Button size="sm" onClick={(event) => setExporting({ instant: event.detail === 0 })}>
+            <FileArchive strokeWidth={1.75} aria-hidden />
+            Export suite
+          </Button>
           <RemoveSuite suite={suite} onRemoved={onRemoved} />
         </div>
+        <ExportDialog suite={suite} open={exporting !== null} instant={exporting?.instant} onOpenChange={(open) => !open && setExporting(null)} />
       </Setting>
     </div>
   );
