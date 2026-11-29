@@ -5,7 +5,8 @@ import type { Contract } from './rpc';
 
 /**
  * Smart model choosing (M6b). Every piece of work is routed by its kind (`Role`), the model's strength, cost and the
- * agents' live plan usage. The user's picks pin what they cover: a step's, then the suite's, then the global role's.
+ * agents' live plan usage. The user's picks pin what they cover: the orchestrator's or a subagent's, then the suite's,
+ * then the global role's.
  */
 
 export const RoleModels = z.object({
@@ -66,13 +67,17 @@ export const ModelsState = z.object({
 });
 export type ModelsState = z.infer<typeof ModelsState>;
 
-/** One subagent wherever it runs, for a pick of its own (M6d: step pins are gone; task 4 adds the orchestrator's). */
+/**
+ * What a pick of its own covers (M6d): one subagent wherever it runs, or the suite's orchestrator (every run's, including
+ * a run with no subagents, which the orchestrator does alone). Step pins are gone.
+ */
 export const ModelTarget = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('agent'), agent: z.string().min(1).max(80) }),
+  z.object({ kind: z.literal('orchestrator') }),
 ]);
 export type ModelTarget = z.infer<typeof ModelTarget>;
 
-/** Where a subagent would run now, and the user's own pick for it, if any. */
+/** Where the orchestrator or a subagent would run now, and the user's own pick for it, if any. */
 export const ModelPreviewItem = z.object({
   target: ModelTarget,
   title: z.string(),
@@ -89,12 +94,12 @@ export const modelsApi = {
   'models.setPaidFallback': { params: z.object({ on: z.boolean(), capUsd: z.number().min(0).max(10000) }), result: ModelsState },
   /** Answers an 80% nudge: Move (true) or Not now (false), until that window resets. */
   'models.move': { params: z.object({ agentId: AgentId, accept: z.boolean() }), result: ModelsState },
-  /** Where each subagent of a suite's workflow would run now. */
+  /** Where a suite's orchestrator (first) and each subagent of its workflow would run now. */
   'models.preview': {
     params: z.object({ suiteId: SuiteId, workflow: z.string().min(1).max(40).optional() }),
     result: z.array(ModelPreviewItem),
   },
-  /** Pins (or unpins, with null) one subagent of a suite to a model. Kept in app data. */
+  /** Pins (or unpins, with null) a suite's orchestrator or one of its subagents to a model. Kept in app data. */
   'suites.setModelPin': {
     params: z.object({ suiteId: SuiteId, target: ModelTarget, pick: ModelPick.nullable() }),
     result: z.array(ModelPreviewItem),

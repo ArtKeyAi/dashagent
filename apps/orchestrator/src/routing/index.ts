@@ -12,8 +12,9 @@ import {
   type RouteRequest,
   type UsageByAgent,
 } from '@dashagent/agents';
-import { loadSuite, type Suite } from '@dashagent/suite';
+import { loadSuite, SOP_INSTRUCTION, type Suite } from '@dashagent/suite';
 import {
+  DEFAULT_WORKFLOW,
   Role,
   type AgentId,
   type LimitedAgent,
@@ -34,7 +35,7 @@ import { DEFAULT_PAID, type RoutingSettings, type SettingsStore } from '../setti
 import { movedReason } from './labels';
 import { pinOf, suiteEntry, readPins, savePin } from './pins';
 import { MOVABLE, RUN_KINDS, type Work } from './types';
-import { agentOf, declaredHint, roleOf, roleReason, subagentWork } from './work';
+import { agentOf, declaredHint, ORCHESTRATOR_TARGET, orchestratorWork, roleOf, roleReason, subagentWork, taskWork } from './work';
 
 export { DEFAULT_ROLE, MOVABLE, type Work, type WorkKind } from './types';
 
@@ -350,7 +351,14 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
     const routeOf = (work: Work) => pick(work).catch(() => null);
     const describe = (agent: string) => suite.agents.find((item) => item.name === agent)?.description ?? agent;
 
+    // The orchestrator first: the named workflow's, else the default run's (or the first workflow when there's no SOP).
+    const flow = workflows.find((item) => item.id === DEFAULT_WORKFLOW) ?? workflows[0];
     const items: ModelPreviewItem[] = [];
+    if (flow) {
+      const base = { ...options, title: flow.title, instruction: flow.instructions ?? SOP_INSTRUCTION, tier: flow.tier };
+      const work = flow.agents.length > 0 ? orchestratorWork({ ...base, workflow: flow }) : taskWork(base);
+      items.push({ target: ORCHESTRATOR_TARGET, title: 'Orchestrator', route: await routeOf(work), pick: pinOf(pins, ORCHESTRATOR_TARGET) });
+    }
     const agents = new Set<string>();
     for (const flow of workflows) for (const agent of flow.agents) agents.add(agent);
     // Every subagent, wherever it runs, when no workflow is named (the editor's picker); the workflow's otherwise.
@@ -427,7 +435,7 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
         if (!entry) throw new Error('That suite is no longer in the app.');
         if (chosen) registry.adapter(chosen.agentId);
         const loaded = await loadSuite(entry.folder);
-        if (loaded.ok && !loaded.suite.agents.some((agent) => agent.name === target.agent)) throw new Error(`There is no agents/${target.agent}.md.`);
+        if (target.kind === 'agent' && loaded.ok && !loaded.suite.agents.some((agent) => agent.name === target.agent)) throw new Error(`There is no agents/${target.agent}.md.`);
         savePin(dataDir, suiteId, target, chosen);
         changed();
         return preview(suiteId);

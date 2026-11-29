@@ -113,7 +113,27 @@ describe('routing in runs (M6b)', () => {
       tagger: { agentId: 'claude', model: 'haiku', modelLabel: 'HAIKU', role: 'extraction', reason: 'your default agent; extraction, from its name "tagger"', movedFrom: null, pinned: false },
     });
     expect(turnsOf(seen).map(({ stepId, model: used }) => `${stepId}:${used}`)).toEqual(['ui-builder:sonnet', 'writer:opus', 'tagger:haiku']);
-    expect(preview.map((item) => item.route)).toEqual(done.steps.map((step) => step.route));
+    // The orchestrator comes first in the preview, then the subagents as the run routed them.
+    expect(preview[0]?.target).toEqual({ kind: 'orchestrator' });
+    expect(preview.slice(1).map((item) => item.route)).toEqual(done.steps.map((step) => step.route));
+    await service.closeAll();
+  }, 60_000);
+
+  it("pins the orchestrator's model (M6d): the run starts on it, its subagents route on their own, and the preview shows it", async () => {
+    const seen: FakeTurn[] = [];
+    const { claude, codex } = twoAgents(seen);
+    const { service, call, until, add, start } = open([claude, codex]);
+    const suite = await add();
+    const before = await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'make' });
+    // Nothing declared: the orchestrator stands on the standard floor, never the fast model.
+    expect(before[0]).toMatchObject({ target: { kind: 'orchestrator' }, title: 'Orchestrator', pick: null, route: { agentId: 'claude' } });
+    expect(before[0]?.route?.model).not.toBe('haiku');
+    const pinned = await call<ModelPreviewItem[]>('suites.setModelPin', { suiteId: suite.id, target: { kind: 'orchestrator' }, pick: { agentId: 'codex', model: 'gpt-big' } });
+    expect(pinned[0]).toMatchObject({ pick: { agentId: 'codex', model: 'gpt-big' }, route: { agentId: 'codex', model: 'gpt-big', pinned: true } });
+    const started = await start(suite);
+    const done = await until(started.id, (run) => run.status === 'completed');
+    expect(seen.filter((turn) => turn.stepId === 'orchestrator').map(({ agentId, model: used }) => `${agentId}:${used}`)).toEqual(['codex:gpt-big']);
+    expect(done.steps.map((step) => step.route?.pinned)).toEqual([false, false, false]);
     await service.closeAll();
   }, 60_000);
 
@@ -135,7 +155,7 @@ describe('routing in runs (M6b)', () => {
     const suite = await add(AGENTS, ['agents:', '  writer: { model: haiku }', '  tagger: { role: summary, tier: standard }']);
     const preview = await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'make' });
     // The hint is used when the agent offers it; a summary aims at the fastest model, but `tier: standard` is its floor.
-    expect(preview.map((item) => [item.target, item.route?.model, item.route?.role])).toEqual([
+    expect(preview.slice(1).map((item) => [item.target, item.route?.model, item.route?.role])).toEqual([
       [{ kind: 'agent', agent: 'ui-builder' }, 'sonnet', 'code'],
       [{ kind: 'agent', agent: 'writer' }, 'haiku', 'writing'],
       [{ kind: 'agent', agent: 'tagger' }, 'sonnet', 'summary'],
@@ -167,12 +187,13 @@ describe('routing in runs (M6b)', () => {
     ]);
     expect(done.steps.every((step) => step.route?.pinned)).toBe(true);
     // Without a workflow named, the preview lists every subagent (the editor's picker), the workflow's three among them.
-    expect(AGENTS.map((agent) => where(preview.find((item) => item.target.agent === agent)?.route))).toEqual(Object.values(routeOf(done)).map(where));
-    expect(preview.find((item) => item.target.agent === 'tagger')?.pick).toEqual({ agentId: 'codex', model: 'gpt-big' });
+    const previewOf = (agent: string) => preview.find((item) => item.target.kind === 'agent' && item.target.agent === agent);
+    expect(AGENTS.map((agent) => where(previewOf(agent)?.route))).toEqual(Object.values(routeOf(done)).map(where));
+    expect(previewOf('tagger')?.pick).toEqual({ agentId: 'codex', model: 'gpt-big' });
 
     // Without the suite's picks, the global one covers writing.
     await call('suites.update', { suiteId: suite.id, models: {} });
-    const writer = (await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'make' }))[1];
+    const writer = (await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'make' }))[2];
     expect(where(writer?.route)).toEqual({ agentId: 'codex', model: 'gpt-mid', reason: 'your pick for writing' });
     await service.closeAll();
   }, 60_000);
@@ -312,11 +333,12 @@ describe('routing in runs (M6b)', () => {
     const suite = await add();
     const agentsOf = async () => (await call<ModelPreviewItem[]>('models.preview', { suiteId: suite.id, workflow: 'make' })).map((item) => item.route?.agentId);
 
-    // Off: work stays on the used-up agent (a run you start fails there; a scheduled one waits) rather than spend.
-    expect(await agentsOf()).toEqual(['claude', 'claude', 'claude']);
+    // Off: work stays on the used-up agent (a run you start fails there; a scheduled one waits) rather than spend. The
+    // orchestrator comes first.
+    expect(await agentsOf()).toEqual(['claude', 'claude', 'claude', 'claude']);
     // On, under its cap: the key may take it.
     await call('models.setPaidFallback', { on: true, capUsd: 5 });
-    expect(await agentsOf()).toEqual(['opencode', 'opencode', 'opencode']);
+    expect(await agentsOf()).toEqual(['opencode', 'opencode', 'opencode', 'opencode']);
     expect((await call<ModelsState>('models.get', {})).paidFallback).toMatchObject({ on: true, capUsd: 5, spentUsd: 0 });
     await service.closeAll();
   }, 60_000);

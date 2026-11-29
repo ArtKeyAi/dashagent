@@ -17,14 +17,21 @@ export type Pin = RoutingFile['pins'][number];
 
 export const routingFile = (dataDir: string, suiteId: string) => join(dataDir, 'suites', suiteId, 'routing.json');
 
-const sameTarget = (a: ModelTarget, b: ModelTarget) => a.kind === b.kind && a.agent === b.agent;
+const sameTarget = (a: ModelTarget, b: ModelTarget) => (a.kind === 'agent' ? b.kind === 'agent' && a.agent === b.agent : a.kind === b.kind);
 
-/** The suite's subagent pins (M6d: step pins are gone). A missing or damaged file has none. */
+/**
+ * The suite's pins: its orchestrator's and its subagents' (M6d). A missing or damaged file has none, and a step pin
+ * from before M6d is dropped.
+ */
 export function readPins(dataDir: string, suiteId: string): Pin[] {
   const file = routingFile(dataDir, suiteId);
   if (!dataDir || !existsSync(file)) return [];
   try {
-    return RoutingFile.parse(JSON.parse(readFileSync(file, 'utf8'))).pins;
+    const { pins } = z.object({ pins: z.array(z.unknown()) }).parse(JSON.parse(readFileSync(file, 'utf8')));
+    return pins.flatMap((pin) => {
+      const parsed = RoutingFile.shape.pins.element.safeParse(pin);
+      return parsed.success ? [parsed.data] : [];
+    });
   } catch {
     console.error(`[orchestrator] Ignored a damaged ${file}.`);
     return [];
