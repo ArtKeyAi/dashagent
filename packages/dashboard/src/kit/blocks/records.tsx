@@ -399,8 +399,9 @@ export function RecordTable({
             sticky: true,
             render: (row: RecordRow) => (
               // A click or Enter on a button in the row is the button's, not the row's.
-              // -my-1 keeps a row with a 28px button as tall as a row of text (36px).
-              <div className="-my-1 flex items-center justify-end gap-2 text-left" onClick={stop} onKeyDown={stop}>
+              // -my-1 keeps a row with a 28px button as tall as a row of text (36px). w-max sizes the pinned column to
+              // the buttons' full labels on one line: run buttons may shrink their label, which would leave bare icons.
+              <div className="-my-1 flex w-max items-center justify-end gap-2 text-left" onClick={stop} onKeyDown={stop}>
                 {rowActions(row)}
               </div>
             ),
