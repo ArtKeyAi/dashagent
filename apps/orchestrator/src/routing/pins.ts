@@ -6,8 +6,8 @@ import { SuiteEntry } from '../suites/store';
 import { writeJsonAtomic } from '../runs/files';
 
 /**
- * Where the user's picks live (M6b "Overrides"), all in app data so an update from source never clobbers them: a step's
- * or subagent's in `<data>/suites/<id>/routing.json`, the suite's in its settings (`suites.json`), the global
+ * Where the user's picks live (M6b "Overrides"), all in app data so an update from source never clobbers them: a
+ * subagent's in `<data>/suites/<id>/routing.json`, the suite's in its settings (`suites.json`), the global
  * ones in `settings.json`.
  */
 
@@ -17,10 +17,9 @@ export type Pin = RoutingFile['pins'][number];
 
 export const routingFile = (dataDir: string, suiteId: string) => join(dataDir, 'suites', suiteId, 'routing.json');
 
-const sameTarget = (a: ModelTarget, b: ModelTarget) =>
-  a.kind === 'step' && b.kind === 'step' ? a.workflow === b.workflow && a.step === b.step : a.kind === 'agent' && b.kind === 'agent' && a.agent === b.agent;
+const sameTarget = (a: ModelTarget, b: ModelTarget) => a.kind === b.kind && a.agent === b.agent;
 
-/** The suite's step and subagent pins. A missing or damaged file has none. */
+/** The suite's subagent pins (M6d: step pins are gone). A missing or damaged file has none. */
 export function readPins(dataDir: string, suiteId: string): Pin[] {
   const file = routingFile(dataDir, suiteId);
   if (!dataDir || !existsSync(file)) return [];

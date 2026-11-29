@@ -13,11 +13,11 @@ import {
   type Suite,
   type RunRecord,
 } from '@dashagent/suite';
-import { DEFAULT_WORKFLOW, type CostEstimate, type RouteInfo, type RunInfo, type RunStep } from '@dashagent/types';
+import type { CostEstimate, RouteInfo, RunInfo, RunStep } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import type { ChangedFile, Checkpoints } from '../suites/checkpoints';
 import type { SuiteEntry } from '../suites/store';
-import { stepWork } from '../routing/work';
+import { subagentWork } from '../routing/work';
 import type { RoutedResult } from './files';
 import type { History } from './history';
 import { checkpointsOf, type Live } from './kit';
@@ -52,36 +52,36 @@ export function createRunView({
   }
 
   /**
-   * An agent step's expected usage on the agent and model it would route to now (M6b); `steps` is the workflow's (the
-   * top-level steps by default). A script step has none.
+   * A gated subagent's expected turn usage on the agent and model it would route to now (M6b), from the gate's id
+   * (`agent:<name>`). Other gates have none. M6d: task 4 re-keys estimates to workflows and actions.
    */
-  async function estimateFor(suite: Suite | null, suiteId: string, stepId: string, workflow: string, steps = suite?.steps): Promise<CostEstimate> {
+  async function estimateFor(suite: Suite | null, suiteId: string, gateId: string): Promise<CostEstimate> {
     const none: CostEstimate = { basis: 'none', runs: 0, costUsd: null, tokens: null, durationMs: null };
-    const step = steps?.find((item) => item.id === stepId && !item.script);
-    const agent = suite?.agents.find((item) => item.name === step?.agent);
-    if (!suite || !step || !agent) return none;
+    const name = /^agent:(.+)$/.exec(gateId)?.[1];
+    const agent = suite?.agents.find((item) => item.name === name);
+    if (!suite || !agent) return none;
     let settings: SuiteEntry['settings'] | null = null;
     try {
       settings = entry(suiteId).settings;
     } catch {
       return none;
     }
-    const work = stepWork({ suite, suiteId, agentId: settings.agentId, mode: settings.mode, step, workflow });
+    const work = subagentWork({ suite, suiteId, agentId: settings.agentId, mode: settings.mode, agent: agent.name });
     const route = await context.routing.pick(work).catch(() => null);
     if (!route) return none;
     const { agentId, model } = route;
-    const version = stepVersion({ suite, step, agent, agentId, model });
-    return estimateStep(history.samples(), { suiteId, stepId, stepVersion: version, agentId, model });
+    const version = stepVersion({ suite, agent, agentId, model });
+    return estimateStep(history.samples(), { suiteId, stepId: agent.name, stepVersion: version, agentId, model });
   }
 
   /**
-   * Where each step runs (M6b `RunStep.route`): a finished step's saved route, a running one's live route, null for a
-   * script. A step that hasn't started has none yet.
+   * Where each step runs (M6b `RunStep.route`): a finished step's saved route, a running one's live route, null for an
+   * action run's step. A step that hasn't started has none yet.
    */
-  function withRoutes(record: RunRecord, steps: RunStep[], state: Live | null, isScript: (stepId: string) => boolean): RunStep[] {
+  function withRoutes(record: RunRecord, steps: RunStep[], state: Live | null): RunStep[] {
     const done = history.resultsOf(record);
     return steps.map((step) => {
-      if (isScript(step.id)) return { ...step, route: null };
+      if (record.kind === 'action') return { ...step, route: null };
       const saved = (done.get(step.id) as RoutedResult | undefined)?.route ?? undefined;
       const active = step.status === 'running' || step.status === 'waiting';
       const route: RouteInfo | undefined = active ? (state?.routes.get(step.id) ?? saved) : saved;
@@ -125,28 +125,18 @@ export function createRunView({
           inFlight: [...state.steps.keys()],
         }
       : null;
-    // A task or a script declares no outputs; it lists the files it changed.
-    const declared =
-      record.kind !== 'suite'
-        ? []
-        : record.plan.flatMap((step) =>
-            record.runner === 'steps'
-              ? (suite?.steps.find((candidate) => candidate.id === step.id)?.outputs ?? [])
-              : (done.get(step.id)?.outputs ?? []),
-          );
-    // A one-step run's step shows the task or the script; a subagent's turn or a script step shows what it is.
+    // M6d: no run declares outputs per step; it lists the files it changed (task 1 adds bundles and `outputs:`).
+    const declared: string[] = [];
+    // A solo run's step shows its task or workflow, an action run's its action; a subagent's turn shows the subagent.
+    const workflowTitle = suite?.workflows.find((workflow) => workflow.id === record.workflow)?.title ?? null;
     const title = (agent: string) =>
-      (record.kind === 'task' && agent === ONE_STEP_ID.task && record.task ? record.task.title : null) ??
-      (record.kind === 'script' && agent === ONE_STEP_ID.script && record.script ? record.script.path : null) ??
+      (agent === ONE_STEP_ID.task ? (record.task?.title ?? workflowTitle) : null) ??
+      (record.kind === 'action' && agent === ONE_STEP_ID.action && record.action ? (suite?.actions.find((action) => action.name === record.action!.name)?.title ?? record.action.name) : null) ??
       suite?.agents.find((candidate) => candidate.name === agent)?.description ??
-      suite?.scripts.find((script) => script.name === agent)?.title ??
       agent;
     const messages = history.messagesOf(record);
-    const workflowSteps = suite?.workflows.find((workflow) => workflow.id === record.workflow)?.steps ?? suite?.steps;
     const changed = item ? await changedFiles(record, checkpointsOf(context.dataDir, item)) : [];
     const folder = item?.folder ?? null;
-    const isScript = (stepId: string) =>
-      record.kind === 'script' || (record.runner === 'steps' && !!workflowSteps?.find((step) => step.id === stepId)?.script);
 
     return {
       id: record.id,
@@ -154,19 +144,18 @@ export function createRunView({
       kind: record.kind,
       number: record.number,
       status: runStatus(record, view),
-      runner: record.runner,
       agentId: record.agentId,
       mode: record.mode,
       inputs: record.inputs,
       startedAt: record.startedAt,
       endedAt: record.endedAt,
-      steps: withRoutes(record, runSteps(record, done, view, title), state, isScript),
+      steps: withRoutes(record, runSteps(record, done, view, title), state),
       gates: await Promise.all(
         record.gates.map(async (gate) => ({
           ...gate,
           byDashboard: gate.byDashboard ?? false,
           decidedBy: gate.decidedBy === 'schedule' ? null : (gate.decidedBy ?? null),
-          estimate: await estimateFor(suite, record.suiteId, gate.stepId, record.workflow ?? DEFAULT_WORKFLOW, workflowSteps),
+          estimate: await estimateFor(suite, record.suiteId, gate.stepId),
         })),
       ),
       requests: view?.requests ?? [],
@@ -179,7 +168,7 @@ export function createRunView({
       task: record.task
         ? { title: record.task.title, instruction: record.task.prompt, agents: record.task.agents ?? null, tier: record.task.tier, maxTurns: record.task.maxTurns ?? null }
         : null,
-      script: record.script ?? null,
+      action: record.action ?? null,
       record: record.record ?? null,
       startedBy: record.startedBy ?? null,
       messages: messages.slice(-MESSAGES_SHOWN).map((message) => ({ ...message, text: clip(message.text) })),

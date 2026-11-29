@@ -1,18 +1,4 @@
-import {
-  checkInputs,
-  DEFAULT_MAX_TURNS,
-  defaultRunner,
-  gateFor,
-  isAlwaysAsk,
-  loadSuite,
-  ONE_STEP_ID,
-  runFlags,
-  scriptOf,
-  type Suite,
-  type SuiteStep,
-  type RunRecord,
-  type Workflow,
-} from '@dashagent/suite';
+import { checkInputs, defaultTurns, isAlwaysAsk, loadSuite, ONE_STEP_ID, runFlags, SOP_INSTRUCTION, type Suite, type RunRecord, type Workflow } from '@dashagent/suite';
 import { DEFAULT_WORKFLOW, RpcError, type AgentId, type FeedbackVerdict, type InputValues, type RecordLink, type RequestAnswer, type RunInfo, type StepEstimate, type Tier } from '@dashagent/types';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import { createSecrets } from '../dashboards/secrets';
@@ -22,13 +8,12 @@ import { checkRequirements, missingRefusal, refuseMissing, requirementsFor, requ
 import { shortId, type SuiteEntry } from '../suites/store';
 import type { Records } from '../records';
 import type { Work } from '../routing';
-import { coordinatorWork, orchestratorWork, stepWork, taskWork } from '../routing/work';
+import { orchestratorWork, taskWork } from '../routing/work';
 import { saveRun } from './files';
 import { createHistory } from './history';
 import { checkpointsOf, problemText, runIsActive, type Live, type RunKit } from './kit';
 import { createLocks } from './locks';
 import { launch } from './loop';
-import { scriptCommand, scriptEnv, scriptFile } from './script';
 import { flushPendingWrites } from '../suites/edit/batch';
 import { learningWaits } from './learning-wait';
 import { createRunView } from './view';
@@ -36,9 +21,9 @@ import { createRunView } from './view';
 export { problemText } from './kit';
 
 /**
- * Runs (M3 "Runs", M5b "Runs"): the `runs.*` methods over the run loop. A run follows a workflow (steps, or free with
- * an orchestrator), or is a task (alone, or an orchestrator with subagents) or a script. The record on disk is the
- * truth between restarts; while a run is live, its in-memory record is, saved after each change. Runs of one
+ * Runs (M3 "Runs", M5b "Runs", M6d): the `runs.*` methods over the run loop. A run follows a workflow (the SOP by
+ * default, or a saved task), or is a task; an orchestrator runs it with its subagents, or it runs solo without any. A
+ * tracked action is a run of its own (task 2). The record on disk is the truth between restarts; while a run is live, its in-memory record is, saved after each change. Runs of one
  * suite may overlap (D12); a run that overlapped another can't be undone.
  */
 
@@ -132,32 +117,16 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
     finish,
   };
 
-  /**
-   * The run's agent (M6b): where its first agent session would run now. A steps run's steps each route at their own
-   * session, so this is its first agent step's; an orchestrator or coordinator keeps it for the whole run.
-   */
+  /** The run's agent (M6b): where its first agent session would run now. An orchestrator keeps it for the whole run. */
   async function runAgent(work: Work): Promise<AgentId> {
     return (await context.routing.pick(work)).agentId;
   }
 
-  /** A steps run's first agent step, as routing sees it; a run of scripts only still names an agent (it needs none signed in). */
-  function firstStepWork(item: SuiteEntry, suite: Suite, steps: SuiteStep[], workflow: string): Work {
-    const first = steps.find((step) => !step.script);
-    const base = { suite, suiteId: item.id, agentId: item.settings.agentId, mode: item.settings.mode };
-    return first ? stepWork({ ...base, step: first, workflow }) : { kind: 'step', tier: null, suiteId: item.id, wanted: item.settings.agentId, wantedBy: 'suite' };
+  /** A workflow's run as routing sees it: its orchestrator, or (with no subagents) its solo session. */
+  function workflowWork(item: SuiteEntry, suite: Suite, workflow: Workflow): Work {
+    const base = { suite, suiteId: item.id, agentId: item.settings.agentId, mode: item.settings.mode, title: workflow.title, instruction: workflow.instructions ?? SOP_INSTRUCTION, tier: workflow.tier };
+    return workflow.agents.length > 0 ? orchestratorWork({ ...base, workflow }) : taskWork(base);
   }
-
-  const freeWork = (item: SuiteEntry, suite: Suite, workflow: Workflow) =>
-    orchestratorWork({
-      suite,
-      suiteId: item.id,
-      agentId: item.settings.agentId,
-      mode: item.settings.mode,
-      workflow,
-      title: workflow.title,
-      instruction: workflow.instructions ?? '',
-      tier: workflow.tier,
-    });
 
   /** M6: a scheduled run starts on a fresh usage reading (one older than 5 minutes is read again), which its schedule logs. */
   async function freshForSchedule(agentId: AgentId, origin: CallOrigin | undefined): Promise<void> {
@@ -181,8 +150,8 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
     return link;
   }
 
-  type BeginFields = Pick<RunRecord, 'kind' | 'runner' | 'agentId' | 'inputs' | 'plan'> &
-    Partial<Pick<RunRecord, 'task' | 'script' | 'workflow' | 'record' | 'turns' | 'preApproved'>>;
+  type BeginFields = Pick<RunRecord, 'kind' | 'agentId' | 'inputs' | 'plan'> &
+    Partial<Pick<RunRecord, 'task' | 'action' | 'workflow' | 'record' | 'turns' | 'preApproved'>>;
 
   /**
    * Creates the run's record and starts its loop. Runs of a suite may overlap (D12): both are marked, and neither
@@ -202,7 +171,7 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
       number: (previous?.number ?? 0) + 1,
       status: 'running',
       mode: item.settings.mode,
-      alwaysAsk: item.settings.alwaysAsk,
+      autoApprove: item.settings.autoApprove,
       startedAt: now(),
       endedAt: null,
       gates: [],
@@ -239,7 +208,10 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
     return record;
   }
 
-  /** Runs a workflow; `default` (the top-level steps or coordinator) when none is named, exactly as before M5b. */
+  /**
+   * Runs a workflow: `default` (the SOP) when none is named (M6d). With subagents, the orchestrator runs it; without,
+   * it runs solo.
+   */
   async function start(
     params: { suiteId: string; inputs: InputValues; workflow?: string; record?: RecordLink; skipApproval?: boolean; approveAll?: boolean },
     origin?: CallOrigin,
@@ -251,39 +223,23 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
     const workflow = suite.workflows.find((candidate) => candidate.id === workflowId);
     if (!workflow) throw new Error(`This suite has no workflow "${workflowId}".`);
     const link = checkLink(suite, params.record);
-    if (workflowId === DEFAULT_WORKFLOW) {
-      const runner = item.settings.runner ?? defaultRunner(suite);
-      if (runner === 'steps' && suite.steps.length === 0) {
-        throw new Error(suite.allSteps.length > 0 ? 'Every step is turned off. Turn one on to run it.' : 'This suite has no steps. Run it with a coordinator.');
-      }
-      await waitForLearning(item.id);
-      const checked = checkInputs(suite.inputs, params.inputs);
-      if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
-      const base = { suite, suiteId: item.id, agentId: item.settings.agentId, mode: item.settings.mode };
-      const agentId = await runAgent(runner === 'steps' ? firstStepWork(item, suite, suite.steps, DEFAULT_WORKFLOW) : coordinatorWork(base));
-      await freshForSchedule(agentId, origin);
-      const plan = runner === 'steps' ? suite.steps.map((step) => ({ id: step.id, agent: step.agent })) : [];
-      const record = begin(item, { kind: 'suite', runner, agentId, inputs: checked.values, plan, workflow: DEFAULT_WORKFLOW, record: link, preApproved }, origin);
-      return info(record, suite);
-    }
     const checked = checkInputs(workflow.inputs, params.inputs);
     if (!checked.ok) throw new Error(checked.problems.map((problem) => problem.message).join(' '));
-    if (workflow.kind === 'steps' && workflow.steps.length === 0) throw new Error(`Every step of ${workflow.title} is turned off. Turn one on to run it.`);
     await waitForLearning(item.id);
-    const free = workflow.kind === 'free';
-    const agentId = await runAgent(free ? freeWork(item, suite, workflow) : firstStepWork(item, suite, workflow.steps, workflow.id));
+    const agentId = await runAgent(workflowWork(item, suite, workflow));
     await freshForSchedule(agentId, origin);
+    const orchestrated = workflow.agents.length > 0;
     const record = begin(
       item,
       {
         kind: 'suite',
-        runner: free ? 'coordinator' : 'steps',
         agentId,
         inputs: checked.values,
-        plan: free ? [] : workflow.steps.map((step) => ({ id: step.id, agent: step.agent })),
+        // A solo run's one step is planned up front; an orchestrator's turns are planned as they start.
+        plan: orchestrated ? [] : [{ id: ONE_STEP_ID.task, agent: ONE_STEP_ID.task }],
         workflow: workflow.id,
         record: link,
-        turns: free ? { used: 0, limit: workflow.maxTurns ?? DEFAULT_MAX_TURNS } : null,
+        turns: orchestrated ? { used: 0, limit: workflow.maxTurns } : null,
         preApproved,
       },
       origin,
@@ -321,41 +277,19 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
     await waitForLearning(item.id);
     const base = { suite, suiteId: item.id, agentId: item.settings.agentId, mode: item.settings.mode, title: params.title.trim(), instruction: params.prompt, tier: params.tier ?? null };
     const agentId = await runAgent(agents ? orchestratorWork({ ...base, workflow: null }) : taskWork(base));
-    const maxTurns = params.maxTurns ?? DEFAULT_MAX_TURNS;
+    const maxTurns = params.maxTurns ?? defaultTurns(agents?.length ?? 0);
     const record = begin(
       item,
       {
         kind: 'task',
-        runner: agents ? 'coordinator' : 'steps',
         agentId,
         inputs: params.inputs ?? {},
         plan: agents ? [] : [{ id: ONE_STEP_ID.task, agent: ONE_STEP_ID.task }],
         task: { title: params.title.trim(), prompt: params.prompt, tier: params.tier ?? 'standard', ...(agents ? { agents, maxTurns } : {}) },
-        script: undefined,
         record: link,
         turns: agents ? { used: 0, limit: maxTurns } : null,
         preApproved,
       },
-      origin,
-    );
-    return info(record, suite);
-  }
-
-  /** Runs a script (a name under `scripts:`, or a file under `scripts/` or `bin/`) with no agent: a run with one step (M5). */
-  async function script(params: { suiteId: string; path: string; args?: string[] }, origin?: CallOrigin): Promise<RunInfo> {
-    const item = entry(params.suiteId);
-    const suite = await loadRunnable(item);
-    const path = scriptOf(suite, params.path)?.path ?? params.path;
-    const file = scriptFile(item.folder, path);
-    const args = params.args ?? [];
-    // Refuses what the interpreter can't take (a batch file's unsafe arguments, a missing Python) before the run exists.
-    scriptCommand(file, args, scriptEnv({ folder: item.folder, keys: {}, hasBin: suite.declares.hasBin }));
-    // No agent runs, so none has to be signed in. The record still names one: the suite's, else the default.
-    const agentId = item.settings.agentId ?? registry.defaultAgent() ?? 'claude';
-    const stepId = ONE_STEP_ID.script;
-    const record = begin(
-      item,
-      { kind: 'script', runner: 'steps', agentId, inputs: {}, plan: [{ id: stepId, agent: stepId }], task: undefined, script: { path, args } },
       origin,
     );
     return info(record, suite);
@@ -400,7 +334,7 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
     }
     // A skip of approval was the user's, for the run they started: resumed by anything else, its gates wait again.
     if (record.preApproved && !usersOwn(origin) && !schedulersOwn(origin, record)) delete record.preApproved;
-    // A step's gate that was rejected asks again. A coordinator's own approvals stay, so asking again gets the same answer.
+    // A gate that was rejected asks again. The orchestrator's own approvals stay, so asking again gets the same answer.
     const gates = record.gates.filter((gate) => gate.state !== 'rejected' || gate.stepId.startsWith('approval-'));
     Object.assign(record, { status: 'running', error: null, endedAt: null, gates });
     delete record.held;
@@ -425,8 +359,7 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
     const state = live.get(record.id);
     const waiter = state?.gates.get(params.stepId);
     if (waiter) {
-      // A steps run stops when one of its steps is rejected; a coordinator, an orchestrator or a step's own script call hears it and goes on.
-      if (decision === 'rejected' && record.runner === 'steps' && record.plan.some((step) => step.id === params.stepId)) record.error = reason;
+      // The orchestrator (or the action's own call) hears the decision and goes on.
       changed(record);
       waiter.decide(decision);
     } else if (record.status === 'waiting' && !state) {
@@ -533,30 +466,14 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
   }
 
   /**
-   * The expected cost of each step of a workflow's next run (the top-level steps when none is named). Script steps have
-   * no agent usage, only their declared price; a free workflow has no steps to estimate.
+   * The expected cost of a workflow's next run. M6d: there are no fixed steps to estimate; task 4 estimates from the
+   * last five finished runs of the same workflow or action. Until then, none.
    */
   async function estimate({ suiteId, workflow }: { suiteId: string; workflow?: string }): Promise<StepEstimate[]> {
-    const item = entry(suiteId);
-    const loaded = await loadSuite(item.folder);
+    const loaded = await loadSuite(entry(suiteId).folder);
     if (!loaded.ok) throw new Error(`This suite can't run: ${problemText(loaded.problems)}`);
-    const suite = loaded.suite;
-    let steps = suite.steps;
-    if (workflow && workflow !== DEFAULT_WORKFLOW) {
-      const found = suite.workflows.find((candidate) => candidate.id === workflow);
-      if (!found) throw new Error(`This suite has no workflow "${workflow}".`);
-      if (found.kind === 'free') return [];
-      steps = found.steps;
-    }
-    // M6b: each step's estimate is for the agent and model it would route to now.
-    const flow = workflow ?? DEFAULT_WORKFLOW;
-    return Promise.all(
-      steps.map(async (step) =>
-        step.script
-          ? { stepId: step.id, estimate: await view.estimateFor(null, suiteId, step.id, flow), price: gateFor(suite, { kind: 'script', ref: step.script.ref })?.cost ?? null }
-          : { stepId: step.id, estimate: await view.estimateFor(suite, suiteId, step.id, flow, steps), price: step.gate?.cost ?? null },
-      ),
-    );
+    if (workflow && !loaded.suite.workflows.some((candidate) => candidate.id === workflow)) throw new Error(`This suite has no workflow "${workflow}".`);
+    return [];
   }
 
   return {
@@ -591,7 +508,6 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
       'runs.undo': undo,
       'runs.estimate': estimate,
       'runs.task': task,
-      'runs.script': script,
     },
     /** Ends every agent the runs started, for shutdown. Records stay as they are; startup labels them. */
     async closeAll(): Promise<void> {

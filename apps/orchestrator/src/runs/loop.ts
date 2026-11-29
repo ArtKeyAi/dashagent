@@ -1,25 +1,19 @@
-import { coordinatorPrompt, firstMissing, loadSuite, readAppFiles, type GateRecord, type Suite, type SuiteStep, type RunRecord } from '@dashagent/suite';
+import { loadSuite, type RunRecord } from '@dashagent/suite';
 import { DEFAULT_WORKFLOW } from '@dashagent/types';
+import { driveAction } from '../actions/run';
 import type { Checkpoints } from '../suites/checkpoints';
-import { coordinatorWork } from '../routing/work';
-import { checkRequirements, missingRefusal, requirementsInput, skippedNames } from '../suites/requirements';
-import { readSetup } from '../suites/setup';
-import type { SuiteEntry } from '../suites/store';
-import { promptContextFor } from '../user-context';
-import { coordinatorTools } from './coordinator';
-import { preApprove, waitForGate } from './gates';
-import { guarded, holdAtStart, holdIfLimited } from './hold';
-import { checkpointsOf, detectionOf, newLive, ORCHESTRATOR_ID, problemText, settleCalls, type Live, type RunKit } from './kit';
-import { driveScript, driveTask, taskRunWork } from './one-step';
-import { driveOrchestrator, orchestratorSpec, saveOrchestratorUsage } from './orchestrator';
-import { otherRunsOf } from './others';
-import { runScriptTool } from './script-call';
-import { runSession, runStep, runWork, turnError } from './step';
+import { checkRequirements, missingRefusal, requirementsInput } from '../suites/requirements';
+import { guarded, holdAtStart } from './hold';
+import { checkpointsOf, newLive, problemText, type Live, type RunKit } from './kit';
+import { driveSolo, soloSpec, soloWork } from './one-step';
+import { driveOrchestrator, orchestratorSpec } from './orchestrator';
 
 /**
- * The run loop. A steps workflow runs its steps in order (agent and script steps); a free workflow or a task with
- * subagents runs the orchestrator; the default workflow of a coordinator suite runs M3's coordinator; a one-step
- * task or script runs alone.
+ * The run loop and its dispatch (M6d: the orchestrator is the only runner):
+ * - a workflow's run (kind `suite`: the SOP by default, or a saved task) goes to the orchestrator; with no subagents,
+ *   the orchestrator works alone, as a solo run with one step;
+ * - a task goes to the orchestrator with its subagents, or runs solo without any;
+ * - a tracked action goes to `driveAction`.
  */
 
 export type RunOutcome = 'stopped' | 'rejected' | { ok: boolean; error: string | null };
@@ -52,37 +46,29 @@ async function drive(kit: RunKit, record: RunRecord, state: Live, prepare?: (che
   const refusal = missingRefusal(checkRequirements(await requirementsInput(kit.context, item.id, suite, kit.connect)));
   if (refusal) return kit.finish(record, 'failed', refusal);
 
-  const named = record.workflow && record.workflow !== DEFAULT_WORKFLOW ? record.workflow : null;
-  const workflow = named ? (suite.workflows.find((candidate) => candidate.id === named) ?? null) : null;
-  if (named && !workflow) return kit.finish(record, 'failed', `The workflow "${named}" isn't in the suite any more.`);
+  const id = record.workflow ?? DEFAULT_WORKFLOW;
+  const workflow = record.kind === 'suite' ? (suite.workflows.find((candidate) => candidate.id === id) ?? null) : null;
+  if (record.kind === 'suite' && !workflow) return kit.finish(record, 'failed', `The workflow "${id}" isn't in the suite any more.`);
   const orchestrated = orchestratorSpec(record, workflow);
+  const solo = orchestrated ? null : soloSpec(record, workflow);
 
-  // M6: a scheduled run that will use its agent holds at its start while a plan window is used up. M6b: a steps run's
-  // agent (and a one-step task's) is routed at each session, so it holds on the agent its next session routes to, on
-  // a fresh reading of the preferred agent; each later session checks its own routed agent.
-  const steps = workflow?.steps ?? (record.runner === 'steps' ? suite.steps : null);
-  const usesAgent = record.kind !== 'script' && (orchestrated !== null || record.kind === 'task' || steps === null || steps.some((step) => !step.script));
-  if (usesAgent && guarded(record) && !orchestrated && (record.kind === 'task' || (record.kind === 'suite' && steps !== null))) {
-    const { registry, routing } = kit.context;
-    await registry.limits.fresh(item.settings.agentId ?? registry.defaultAgent() ?? record.agentId).catch(() => null);
-    const next = steps?.find((step) => !step.script && !kit.history.resultsOf(record).get(step.id)?.ok);
-    const work = record.kind === 'task' ? taskRunWork(record, item, suite) : next ? runWork(record, item, suite, next) : null;
-    const agentId = work ? ((await routing.pick(work).catch(() => null))?.agentId ?? record.agentId) : record.agentId;
-    if (await holdAtStart(kit, record, state, agentId)) return;
-  } else if (usesAgent && (await holdAtStart(kit, record, state))) return;
+  if (record.kind !== 'action') {
+    // M6: a scheduled run that will use its agent holds at its start while a plan window is used up. M6b: a solo run
+    // routes at its session, so it holds on the agent that session routes to, on a fresh reading of the preferred agent.
+    if (solo && guarded(record)) {
+      const { registry, routing } = kit.context;
+      await registry.limits.fresh(item.settings.agentId ?? registry.defaultAgent() ?? record.agentId).catch(() => null);
+      const agentId = (await routing.pick(soloWork(record, item, suite, solo)).catch(() => null))?.agentId ?? record.agentId;
+      if (await holdAtStart(kit, record, state, agentId)) return;
+    } else if (await holdAtStart(kit, record, state)) return;
+  }
 
-  // A task or a script is a run of its own; the suite's steps never run in it.
-  const outcome = orchestrated
-    ? await driveOrchestrator(kit, record, state, suite, item, orchestrated)
-    : record.kind === 'task'
-      ? await driveTask(kit, record, state, suite, item)
-      : record.kind === 'script'
-        ? await driveScript(kit, record, state, suite, item)
-        : workflow
-          ? await driveSteps(kit, record, state, suite, item, workflow.steps)
-          : record.runner === 'steps'
-            ? await driveSteps(kit, record, state, suite, item, suite.steps)
-            : await driveCoordinator(kit, record, state, suite, item);
+  let outcome: RunOutcome;
+  if (record.kind === 'action') outcome = await driveAction(kit, record, state, suite, item);
+  else if (orchestrated) outcome = await driveOrchestrator(kit, record, state, suite, item, orchestrated);
+  else if (solo) outcome = await driveSolo(kit, record, state, suite, item, solo);
+  else throw new Error('This run has nothing to run.');
+
   if (outcome === 'stopped') {
     // On shutdown the record stays as it is: a gate wait survives, a running step becomes "stopped" at startup.
     // A held run stays `running` with `held` saved, for the scheduler to continue. A run stopped before a gate because
@@ -97,106 +83,4 @@ async function drive(kit: RunKit, record: RunRecord, state: Live, prepare?: (che
   } else {
     kit.finish(record, 'failed', outcome.error);
   }
-}
-
-async function driveSteps(kit: RunKit, record: RunRecord, state: Live, suite: Suite, item: SuiteEntry, steps: SuiteStep[]): Promise<RunOutcome> {
-  // Steps follow the suite as it is now, so a resumed run picks up edits.
-  record.plan = steps.map((step) => ({ id: step.id, agent: step.agent }));
-  kit.changed(record);
-  for (;;) {
-    if (state.abort.signal.aborted) return 'stopped';
-    const index = firstMissing(record.plan, kit.history.resultsOf(record));
-    if (index === -1) return { ok: true, error: null };
-    const step = steps.find((candidate) => candidate.id === record.plan[index]?.id);
-    if (!step) throw new Error(`Step ${record.plan[index]?.id} isn't in the suite any more.`);
-    // M6: before its gate and locks, so a held run neither asks you nor holds a lock. M6b: on the agent the step routes
-    // to, which is a used-up one only for a pinned step or one with nowhere else to go.
-    if (!step.script && guarded(record)) {
-      const route = await kit.context.routing.pick(runWork(record, item, suite, step)).catch(() => null);
-      if (holdIfLimited(kit, record, state, route?.agentId ?? record.agentId)) return 'stopped';
-    }
-    const outcome = await runStep(kit, { record, state, suite, item, step, position: { index: index + 1, total: record.plan.length } });
-    if (outcome === 'stopped' || outcome === 'rejected') return outcome;
-    if (!outcome.result.ok) return { ok: false, error: outcome.result.error };
-  }
-}
-
-async function driveCoordinator(kit: RunKit, record: RunRecord, state: Live, suite: Suite, item: SuiteEntry): Promise<RunOutcome> {
-  const { signal } = state.abort;
-  const { registry, routing } = kit.context;
-  await detectionOf(registry, record.agentId);
-  const context = { record, state, suite, item };
-  const tools = [
-    ...coordinatorTools({
-      suite,
-      record,
-      results: () => kit.history.resultsOf(record),
-      inFlight: (stepId) => state.steps.get(stepId),
-      startStep(step, instructions) {
-        if (!record.plan.some((planned) => planned.id === step.id)) {
-          record.plan.push({ id: step.id, agent: step.agent });
-          kit.changed(record);
-        }
-        const run = state.queue.then(() => runStep(kit, { record, state, suite, item, step, position: null, extra: instructions }));
-        state.queue = run.catch(() => {});
-        state.steps.set(step.id, run);
-        void run.catch(() => {}).finally(() => state.steps.delete(step.id));
-        return run;
-      },
-      waitForGate: (stepId) => waitForGate(kit, record, state, stepId),
-      addGate(gate: GateRecord) {
-        record.gates.push(gate);
-        preApprove(kit, record, gate);
-        kit.changed(record);
-      },
-      atGate: (stepId) => state.gates.has(stepId),
-      waitMs: kit.toolWaitMs,
-    }),
-    // M5b's scripts and records, only for suites that declare them: older coordinators keep exactly their two tools.
-    ...(suite.scripts.length > 0 ? [runScriptTool(kit, context, ORCHESTRATOR_ID)] : []),
-    ...(suite.collections.length > 0
-      ? kit.records.tools(record.suiteId, { kind: 'orchestrator', runId: record.id, stepId: ORCHESTRATOR_ID }, { id: record.id, number: record.number })
-      : []),
-  ];
-
-  const setup = readSetup(kit.dataDir, record.suiteId);
-  // A coordinator keeps the run's agent; the steps it starts route one by one.
-  const work = coordinatorWork({ suite, suiteId: record.suiteId, agentId: item.settings.agentId, mode: record.mode });
-  const route = routing.on(record.agentId, work);
-  const startedAt = kit.now();
-  const turn = await runSession(kit, {
-    record,
-    state,
-    stepId: 'coordinator',
-    work,
-    route,
-    item,
-    suite,
-    setup,
-    holder: { kind: 'orchestrator' },
-    cleared: false,
-    tools,
-    noSubagents: true,
-    prompt: coordinatorPrompt({
-      suite,
-      inputs: record.inputs,
-      fields: suite.inputs,
-      setup: setup.values,
-      skipped: skippedNames(suite.declares, setup),
-      appFiles: readAppFiles(item.folder),
-      context: promptContextFor(kit.dataDir, item.folder),
-      otherRuns: otherRunsOf(kit, record, suite),
-      done: record.plan.flatMap((planned) => {
-        const result = kit.history.resultsOf(record).get(planned.id);
-        return result?.ok ? [{ id: planned.id, ok: true, summary: result.summary, outputs: result.outputs }] : [];
-      }),
-    }),
-    label: `${suite.name} · coordinator`,
-    kind: 'coordinator',
-  });
-  // The coordinator may have stopped waiting on a step; the run ends when its steps and calls do.
-  await settleCalls(state);
-  saveOrchestratorUsage(kit, record, turn, startedAt);
-  if (signal.aborted) return 'stopped';
-  return { ok: turnError(turn) === null, error: turnError(turn) };
 }

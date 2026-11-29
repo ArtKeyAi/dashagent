@@ -9,7 +9,7 @@ import { runIsActive, type Live, type RunKit } from './kit';
 /**
  * What a run's agents hear about the suite's other active runs (decision 2 after M5b): runs may overlap, so each
  * prompt carries a note built from these facts, read at the moment the prompt is built. Best-effort: files are the
- * finished steps' outputs plus the edits agents reported; collections are the run's own record logs.
+ * edits agents reported; collections are the run's own record logs.
  */
 
 /** The other active runs of the record's suite, right now. */
@@ -30,11 +30,9 @@ function factsOf(kit: RunKit, other: RunRecord, suite: Suite | null, folder: str
   const agentOf = (stepId: string) => other.plan.find((step) => step.id === stepId)?.agent ?? stepId;
   const working = [...(state?.active.keys() ?? [])].map((stepId) => {
     const agent = agentOf(stepId);
-    return agent === ONE_STEP_ID.task ? 'its agent' : agent === ONE_STEP_ID.script ? 'its script' : agent;
+    return agent === ONE_STEP_ID.task ? 'its agent' : agent === ONE_STEP_ID.action ? 'its action' : agent;
   });
-  if (working.length === 0 && state && other.runner === 'coordinator' && !other.gates.some((gate) => gate.state === 'pending')) {
-    working.push(other.kind === 'task' || other.turns ? 'its orchestrator' : 'its coordinator');
-  }
+  if (working.length === 0 && state && other.turns && !other.gates.some((gate) => gate.state === 'pending')) working.push('its orchestrator');
   const files = new Set<string>();
   for (const result of kit.history.resultsOf(other).values()) for (const path of result.outputs) files.add(path);
   for (const path of state?.touched ?? []) files.add(path);
@@ -51,11 +49,11 @@ function factsOf(kit: RunKit, other: RunRecord, suite: Suite | null, folder: str
 
 function whatOf(run: RunRecord, suite: Suite | null): string {
   if (run.kind === 'task' && run.task) return `the task "${run.task.title}"`;
-  if (run.kind === 'script' && run.script) return `the script ${run.script.path}`;
+  if (run.kind === 'action' && run.action) return `the action ${run.action.name}`;
   if (run.workflow && run.workflow !== DEFAULT_WORKFLOW) {
     return `the workflow "${suite?.workflows.find((workflow) => workflow.id === run.workflow)?.title ?? run.workflow}"`;
   }
-  return "the suite's default workflow";
+  return "the suite's SOP";
 }
 
 /**

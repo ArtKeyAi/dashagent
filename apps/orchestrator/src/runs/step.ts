@@ -1,43 +1,39 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import { realpathSync } from 'node:fs';
 import type { AgentSession } from '@dashagent/agents';
-import {
-  parseResultLine,
-  readAppFiles,
-  stepPrompt,
-  stepVersion,
-  targetKey,
-  withheldFor,
-  type EffectiveSafety,
-  type Holder,
-  type Suite,
-  type SuiteStep,
-  type RunRecord,
-  type StepResult,
-} from '@dashagent/suite';
+import { parseResultLine, stepVersion, withheldFor, type EffectiveSafety, type Holder, type Suite, type RunRecord, type StepResult } from '@dashagent/suite';
 import type { AgentEvent, RouteInfo } from '@dashagent/types';
 import { allowBridgeTools, isBridgeTool, type BridgeTool } from '../bridge';
 import { scrub } from '../dashboards/secrets';
 import type { Work } from '../routing';
-import { stepWork } from '../routing/work';
-import { promptContextFor } from '../user-context';
+import { subagentWork } from '../routing/work';
 import { suiteLaunch } from '../suites/launch';
-import { skippedNames } from '../suites/requirements';
 import { effectiveFor } from '../suites/safety';
 import { readSetup, type SetupFile } from '../suites/setup';
 import type { SuiteEntry } from '../suites/store';
-import type { StepOutcome } from './coordinator';
 import { removeResult, saveResult } from './files';
-import { approvesAll, cleared, noteAction, noteAllowed, passGate, type GatePass } from './gates';
+import { approvesAll, cleared, noteAllowed, type GatePass } from './gates';
 import { afterLimit, holdIfLimited } from './hold';
-import { dashboardStarted, detectionOf, type Live, type RunKit } from './kit';
-import { noteEdits, otherRunsOf } from './others';
+import { dashboardStarted, detectionOf, type Live, type RunKit, type StepOutcome } from './kit';
+import { noteEdits } from './others';
 import { scheduleProposeTool } from './propose';
-import { runScriptStep, runScriptTool, type ScriptContext } from './script-call';
 import { watchWrites } from './writes';
 
-/** One step (its gate, its locks, a fresh agent and its result file), and one turn of a fresh agent. */
+/** A subagent's turn as a step of its run (its locks, a fresh agent and its result file), and one turn of a fresh agent. */
+
+/** A subagent's turn in a run (M6d: the run's steps are its subagents' turns). */
+export interface TurnSpec {
+  /** Its id in the run: `<agent>`, then `<agent>-2`… (`nextStepId`). */
+  id: string;
+  agent: string;
+  /** The locks its `agents:` policy holds. */
+  locks: string[];
+}
+
+/** A turn of a subagent, with the locks its policy holds. */
+export function turnSpec(suite: Suite, agent: string, id: string): TurnSpec {
+  return { id, agent, locks: suite.agentPolicies.find((item) => item.agent === agent)?.locks ?? [] };
+}
 
 export interface Turn {
   /** M6b: where the turn ran: the route `routing.session` handed it (the fallback's, after a retry). */
@@ -69,30 +65,6 @@ export function ownerRefusal(effective: EffectiveSafety, agent: string): string 
   return server ? serverChanged(server) : null;
 }
 
-/** A step that was refused before it ran: a failed result, so the run (or the coordinator) hears why. */
-function refusedStep(kit: RunKit, record: RunRecord, step: SuiteStep, error: string): StepOutcome {
-  const at = kit.now();
-  const result: StepResult = {
-    version: 1,
-    stepId: step.id,
-    agent: step.agent,
-    ok: false,
-    summary: null,
-    error,
-    outputs: [],
-    usage: { inputTokens: null, outputTokens: null, costUsd: null, durationMs: 0 },
-    agentId: record.agentId,
-    model: null,
-    stepVersion: 'refused',
-    startedAt: at,
-    endedAt: at,
-  };
-  saveResult(kit.dataDir, record.suiteId, record.id, result);
-  kit.history.resultsOf(record).set(step.id, result);
-  kit.emitRun(record);
-  return { result };
-}
-
 /** Why a turn didn't succeed, or null when it ended with `RESULT: ok`. */
 export function turnError(turn: Turn): string | null {
   if (turn.failure) return turn.failure;
@@ -103,15 +75,16 @@ export function turnError(turn: Turn): string | null {
 }
 
 /**
- * The app's tools in a step's or subagent's session (M5b): `run_script` and, when the suite has collections, the
- * `records_*` tools, which write to this run's log as this step.
+ * The app's tools in a subagent's session (M5b): when the suite has collections, the `records_*` tools, which write to
+ * this run's log as this step, and `schedule_propose`. M6d: tasks 2 and 3 add the `action_*` tools and the proxied MCP
+ * servers.
  */
-export function sessionTools(kit: RunKit, context: ScriptContext, stepId: string): BridgeTool[] {
-  const { record, suite } = context;
+export function sessionTools(kit: RunKit, record: RunRecord, suite: Suite, stepId: string): BridgeTool[] {
   const records = suite.collections.length > 0 ? kit.records.tools(record.suiteId, { kind: 'step', runId: record.id, stepId }, { id: record.id, number: record.number }) : [];
-  return [runScriptTool(kit, context, stepId), ...records, scheduleProposeTool(kit, record)];
+  return [...records, scheduleProposeTool(kit, record)];
 }
 
+/** One subagent turn of an orchestrator run: its gate already passed (`pass`), and its own prompt. */
 export async function runStep(
   kit: RunKit,
   options: {
@@ -119,35 +92,16 @@ export async function runStep(
     state: Live;
     suite: Suite;
     item: SuiteEntry;
-    step: SuiteStep;
-    position: { index: number; total: number } | null;
-    extra?: string | null;
-    /** A subagent's turn in a task or free workflow (M5b): its gate already passed, and its own prompt. */
-    turn?: { pass: GatePass; prompt: string };
+    step: TurnSpec;
+    turn: { pass: GatePass; prompt: string };
   },
 ): Promise<StepOutcome> {
-  const { record, state, suite, item, step, position, extra, turn: subagent } = options;
+  const { record, state, suite, item, step, turn: subagent } = options;
   const { dataDir, history, now } = kit;
   const { registry } = kit.context;
   const { signal } = state.abort;
   if (signal.aborted) return 'stopped';
-  if (step.script) return runScriptStep(kit, { record, state, suite, item }, step);
-
-  // The gate follows the agent wherever it runs (D8), from the pinned settings; its id stays the step's (M3).
-  let pass: GatePass;
-  if (subagent) {
-    pass = subagent.pass;
-  } else {
-    const target = targetKey(suite, { kind: 'agent', name: step.agent });
-    const effective = await effectiveFor(dataDir, record.suiteId, suite);
-    // The prompt uses this same loaded file, so what would run is exactly what changed since the review.
-    const refusal = ownerRefusal(effective, step.agent);
-    if (refusal) return refusedStep(kit, record, step, refusal);
-    const spec = effective.gate(target);
-    pass = await passGate(kit, record, state, step.id, spec);
-    if (pass === 'rejected' || pass === 'stopped') return pass;
-    noteAction(kit, record, { gateId: step.id, target, spec, pass });
-  }
+  const pass = subagent.pass;
 
   let release = () => {};
   if (step.locks.length > 0) {
@@ -169,8 +123,8 @@ export async function runStep(
     if (signal.aborted) return 'stopped';
     const agentFile = suite.agents.find((agent) => agent.name === step.agent);
     if (!agentFile) throw new Error(`There is no agents/${step.agent}.md.`);
-    // M6b: each step picks its agent and model at its own fresh session (checked before it clears its last result).
-    const work = runWork(record, item, suite, step, !!subagent);
+    // M6b: each turn picks its agent and model at its own fresh session (checked before it clears its last result).
+    const work = turnWork(record, item, suite, step.agent);
     const route = await kit.context.routing.pick(work);
     await detectionOf(registry, route.agentId);
 
@@ -181,12 +135,7 @@ export async function runStep(
     state.active.set(step.id, { startedAt, waitingFor: null });
     kit.emitRun(record);
 
-    const done = history.resultsOf(record);
-    const at = record.plan.findIndex((planned) => planned.id === step.id);
     const setup = readSetup(dataDir, record.suiteId);
-    const context = { record, state, suite, item };
-    // Old suites' steps keep exactly the session they had: the app's tools come with M5b's collections and scripts.
-    const tools = subagent || suite.collections.length > 0 || suite.scripts.length > 0 ? sessionTools(kit, context, step.id) : undefined;
     const turn = await runSession(kit, {
       record,
       state,
@@ -198,40 +147,17 @@ export async function runStep(
       setup,
       holder: { kind: 'agent', name: step.agent },
       cleared: cleared(record, pass),
-      tools,
-      noSubagents: record.runner === 'coordinator',
+      tools: sessionTools(kit, record, suite, step.id),
+      noSubagents: true,
       retry: true,
-      prompt:
-        subagent?.prompt ??
-        stepPrompt({
-          suite,
-          runner: record.runner,
-          step,
-          agent: agentFile,
-          position,
-          inputs: record.inputs,
-          fields: suite.workflows.find((workflow) => workflow.id === record.workflow)?.inputs ?? suite.inputs,
-          extra,
-          setup: setup.values,
-          skipped: skippedNames(suite.declares, setup),
-          appFiles: readAppFiles(item.folder),
-          context: promptContextFor(kit.dataDir, item.folder),
-          row: record.record ? { ...record.record, fields: await kit.records.rowOf(record.suiteId, record.record) } : null,
-          otherRuns: otherRunsOf(kit, record, suite),
-          earlier: record.plan.slice(0, at === -1 ? record.plan.length : at).flatMap((planned) => {
-            const result = done.get(planned.id);
-            return result ? [{ id: planned.id, ok: result.ok, summary: result.summary, outputs: result.outputs }] : [];
-          }),
-        }),
+      prompt: subagent.prompt,
       label: `${suite.name} · ${step.id}`,
       kind: 'step',
     });
     if (signal.aborted) return 'stopped';
 
     const endedAt = now();
-    const missing = step.outputs.filter((path) => !existsSync(join(item.folder, path)));
-    const error =
-      turnError(turn) ?? (missing.length > 0 ? `Missing ${missing.length === 1 ? 'output' : 'outputs'}: ${missing.join(', ')}.` : null);
+    const error = turnError(turn);
     const { agentId, model } = turn.route;
     const result: StepResult & { route: RouteInfo } = {
       version: 1,
@@ -240,12 +166,12 @@ export async function runStep(
       ok: error === null,
       summary: parseResultLine(turn.text)?.summary || null,
       error,
-      outputs: step.outputs.filter((path) => !missing.includes(path)),
+      outputs: [],
       usage: { ...turn.usage, durationMs: endedAt - startedAt },
       agentId,
       // The routed model, so estimates match it; what the agent reported when none is set.
       model: model ?? turn.reportedModel,
-      stepVersion: stepVersion({ suite, step, agent: agentFile, agentId, model }),
+      stepVersion: stepVersion({ suite, agent: agentFile, agentId, model }),
       startedAt,
       endedAt,
       route: turn.route,
@@ -261,9 +187,9 @@ export async function runStep(
   }
 }
 
-/** What a step (or a subagent's turn) of this run asks of routing. Estimates and `models.preview` ask the same. */
-export function runWork(record: RunRecord, item: SuiteEntry, suite: Suite, step: SuiteStep, subagent = false): Work {
-  return stepWork({ suite, suiteId: record.suiteId, agentId: item.settings.agentId, mode: record.mode, step, workflow: record.workflow ?? null, subagent });
+/** What a subagent's turn in this run asks of routing. `models.preview` asks the same. */
+export function turnWork(record: RunRecord, item: SuiteEntry, suite: Suite, agent: string): Work {
+  return subagentWork({ suite, suiteId: record.suiteId, agentId: item.settings.agentId, mode: record.mode, agent });
 }
 
 interface SessionOptions {
@@ -286,7 +212,7 @@ interface SessionOptions {
   tools?: BridgeTool[];
   /** The agent's own subagent tools off (orchestrator and subagent sessions). */
   noSubagents?: boolean;
-  /** M6b: a turn that fails on the agent's usage limit runs once more on the fallback (steps, subagent turns, tasks). */
+  /** M6b: a turn that fails on the agent's usage limit runs once more on the fallback (subagent turns, solo runs). */
   retry?: boolean;
 }
 
@@ -325,7 +251,7 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
   const cwd = realpathSync.native(item.folder);
   const effective = await effectiveFor(kit.dataDir, record.suiteId, suite);
   const reserved = { keys: effective.reservedKeys, servers: effective.reservedServers };
-  const withheld = withheldFor(suite, reserved, holder, options.cleared);
+  const withheld = withheldFor(reserved, holder, options.cleared);
   const withhold = { keys: dashboardStarted(record) ? [...reserved.keys.keys()] : withheld.keys, servers: withheld.servers };
   // A session left holding any reserved key or server runs no hook: hooks are files anyone with write access can change.
   const holds = [...reserved.keys.keys()].some((key) => !withhold.keys.includes(key)) || [...reserved.servers.keys()].some((server) => !withhold.servers.includes(server));
@@ -341,7 +267,7 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
     ...(kit.connect.authHeader ? { authHeader: kit.connect.authHeader } : {}),
   });
   if (problems.length > 0) {
-    turn.failure = `${kind === 'step' ? 'The step' : 'The coordinator'} can't start: ${problems.join(' ')}`;
+    turn.failure = `${kind === 'step' ? 'The step' : 'The orchestrator'} can't start: ${problems.join(' ')}`;
     return turn;
   }
   const secrets = await kit.secrets.forSuite(record.suiteId);

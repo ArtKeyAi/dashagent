@@ -1,106 +1,92 @@
-import { join } from 'node:path';
-import { ONE_STEP_ID, parseResultLine, readAppFiles, taskPrompt, type Suite, type RunRecord, type StepResult } from '@dashagent/suite';
-import type { AgentId, RouteInfo, Usage } from '@dashagent/types';
+import { ONE_STEP_ID, parseResultLine, readAppFiles, SOP_INSTRUCTION, taskPrompt, type Suite, type RunRecord, type StepResult, type Workflow } from '@dashagent/suite';
+import type { AgentId, InputField, RouteInfo, Tier, Usage } from '@dashagent/types';
 import { skippedNames } from '../suites/requirements';
 import { readSetup } from '../suites/setup';
 import type { SuiteEntry } from '../suites/store';
 import type { Work } from '../routing';
 import { taskWork } from '../routing/work';
 import { promptContextFor } from '../user-context';
-import { oneStepVersion, removeResult, runDir, saveResult } from './files';
+import { oneStepVersion, removeResult, saveResult } from './files';
 import { detectionOf, type Live, type RunKit } from './kit';
 import type { RunOutcome } from './loop';
 import { otherRunsOf } from './others';
-import { callScript } from './script-call';
 import { runSession, turnError } from './step';
 
 /**
- * One-step runs (M5): a one-off agent task (`runs.task` without subagents) or a script (`runs.script`). Each is a normal
- * run with one step, so history, cost, the checkpoint commit, undo and Stop work as for suite runs. M5b: a script
- * meets its gate and the mode's card, and a task's session gets no reserved key or server.
+ * Solo runs: one agent session with the suite's whole context and one step, `task`. A one-off task with no subagents
+ * (`runs.task`, M5), or M6d's workflow with no subagents (the orchestrator alone with its skills, the SOP by default).
+ * History, cost, the checkpoint commit, undo and Stop work as for every run. Its session gets no reserved key or server.
  */
 
-interface Begun {
-  stepId: string;
-  startedAt: number;
+/** What a solo run does: its title, its instruction and the strength it asks for. */
+export interface SoloSpec {
+  title: string;
+  instruction: string;
+  tier: Tier | null;
+  /** The fields the inputs fill, for labels. */
+  fields: InputField[];
 }
 
-/** Clears an earlier attempt's result (a resumed run) and shows the step as running. */
-function begin(kit: RunKit, record: RunRecord, state: Live, stepId: string): Begun {
+/** A solo run's spec: the task's, or a workflow's (the SOP's instruction for the default). */
+export function soloSpec(record: RunRecord, workflow: Workflow | null): SoloSpec | null {
+  if (record.kind === 'task' && record.task) return { title: record.task.title, instruction: record.task.prompt, tier: record.task.tier, fields: [] };
+  if (record.kind === 'suite' && workflow) return { title: workflow.title, instruction: workflow.instructions ?? SOP_INSTRUCTION, tier: workflow.tier, fields: workflow.inputs };
+  return null;
+}
+
+/** What a solo run asks of routing. */
+export function soloWork(record: RunRecord, item: SuiteEntry, suite: Suite, spec: SoloSpec): Work {
+  return taskWork({ suite, suiteId: record.suiteId, agentId: item.settings.agentId, mode: record.mode, title: spec.title, instruction: spec.instruction, tier: spec.tier });
+}
+
+export async function driveSolo(kit: RunKit, record: RunRecord, state: Live, suite: Suite, item: SuiteEntry, spec: SoloSpec): Promise<RunOutcome> {
+  if (state.abort.signal.aborted) return 'stopped';
+  const { registry, routing } = kit.context;
+  // M6b: a solo run routes at its own fresh session (checked before it clears its last result).
+  const work = soloWork(record, item, suite, spec);
+  const route = await routing.pick(work);
+  await detectionOf(registry, route.agentId);
+  const stepId = ONE_STEP_ID.task;
+  // A resumed run starts its step again.
   removeResult(kit.dataDir, record.suiteId, record.id, stepId);
   kit.history.resultsOf(record).delete(stepId);
   const startedAt = kit.now();
   state.active.set(stepId, { startedAt, waitingFor: null });
   kit.emitRun(record);
-  return { stepId, startedAt };
-}
-
-function saveStep(
-  kit: RunKit,
-  record: RunRecord,
-  { stepId, startedAt }: Begun,
-  result: { ok: boolean; summary: string | null; error: string | null; usage: Omit<Usage, 'durationMs'>; model: string | null; agentId?: AgentId; route: RouteInfo | null },
-): void {
-  const endedAt = kit.now();
-  const step: StepResult & { route: RouteInfo | null } = {
-    version: 1,
-    stepId,
-    agent: stepId,
-    ok: result.ok,
-    summary: result.summary,
-    error: result.error,
-    outputs: [],
-    usage: { ...result.usage, durationMs: endedAt - startedAt },
-    agentId: result.agentId ?? record.agentId,
-    model: result.model,
-    stepVersion: oneStepVersion(record.kind === 'script' ? 'script' : 'task'),
-    startedAt,
-    endedAt,
-    route: result.route,
-  };
-  saveResult(kit.dataDir, record.suiteId, record.id, step);
-  kit.history.resultsOf(record).set(stepId, step);
-}
-
-/** What a one-step task run asks of routing. */
-export function taskRunWork(record: RunRecord, item: SuiteEntry, suite: Suite): Work {
-  const task = record.task;
-  return taskWork({ suite, suiteId: record.suiteId, agentId: item.settings.agentId, mode: record.mode, title: task?.title ?? '', instruction: task?.prompt ?? '', tier: task?.tier ?? null });
-}
-
-export async function driveTask(kit: RunKit, record: RunRecord, state: Live, suite: Suite, item: SuiteEntry): Promise<RunOutcome> {
-  const task = record.task;
-  if (!task) throw new Error('This task run has no task.');
-  if (state.abort.signal.aborted) return 'stopped';
-  const { registry, routing } = kit.context;
-  // M6b: a task routes at its own fresh session, like a step (checked before it clears its last result).
-  const work = taskRunWork(record, item, suite);
-  const route = await routing.pick(work);
-  await detectionOf(registry, route.agentId);
-  const begun = begin(kit, record, state, ONE_STEP_ID.task);
   try {
     const setup = readSetup(kit.dataDir, record.suiteId);
     const row = record.record ? { ...record.record, fields: await kit.records.rowOf(record.suiteId, record.record) } : null;
     const turn = await runSession(kit, {
       record,
       state,
-      stepId: begun.stepId,
+      stepId,
       work,
       route,
       item,
       suite,
       setup,
-      // A one-step task is nobody's owner: it gets no reserved key or server.
+      // A solo run is nobody's owner: it gets no reserved key or server.
       holder: { kind: 'task' },
       cleared: false,
-      prompt: taskPrompt({ suite, task, setup: setup.values, skipped: skippedNames(suite.declares, setup), appFiles: readAppFiles(item.folder), context: promptContextFor(kit.dataDir, item.folder), inputs: record.inputs, row, otherRuns: otherRunsOf(kit, record, suite) }),
-      label: `${suite.name} · ${task.title}`,
+      prompt: taskPrompt({
+        suite,
+        task: { title: spec.title, prompt: spec.instruction },
+        setup: setup.values,
+        skipped: skippedNames(suite.declares, setup),
+        appFiles: readAppFiles(item.folder),
+        context: promptContextFor(kit.dataDir, item.folder),
+        inputs: record.inputs,
+        fields: spec.fields,
+        row,
+        otherRuns: otherRunsOf(kit, record, suite),
+      }),
+      label: `${suite.name} · ${spec.title}`,
       kind: 'step',
       retry: true,
     });
     if (state.abort.signal.aborted) return 'stopped';
     const error = turnError(turn);
-    saveStep(kit, record, begun, {
+    saveStep(kit, record, stepId, startedAt, {
       ok: error === null,
       summary: parseResultLine(turn.text)?.summary || null,
       error,
@@ -111,33 +97,35 @@ export async function driveTask(kit: RunKit, record: RunRecord, state: Live, sui
     });
     return { ok: error === null, error };
   } finally {
-    state.active.delete(begun.stepId);
+    state.active.delete(stepId);
     kit.emitRun(record);
   }
 }
 
-export async function driveScript(kit: RunKit, record: RunRecord, state: Live, suite: Suite, item: SuiteEntry): Promise<RunOutcome> {
-  const script = record.script;
-  if (!script) throw new Error('This script run has no script.');
-  if (state.abort.signal.aborted) return 'stopped';
-  const begun = begin(kit, record, state, ONE_STEP_ID.script);
-  const none = { inputTokens: null, outputTokens: null, costUsd: null };
-  try {
-    const call = await callScript(
-      kit,
-      { record, state, suite, item },
-      { ref: script.path, args: script.args, stepId: begun.stepId, gateId: null, logFile: join(runDir(kit.dataDir, record.suiteId, record.id), 'script.log') },
-    );
-    if (call.status === 'stopped') return 'stopped';
-    if (call.status === 'rejected' || call.status === 'declined') {
-      record.error = call.error;
-      return 'rejected';
-    }
-    const ok = call.status === 'ok';
-    saveStep(kit, record, begun, { ok, summary: call.summary, error: call.error, usage: none, model: null, route: null });
-    return { ok, error: call.error };
-  } finally {
-    state.active.delete(begun.stepId);
-    kit.emitRun(record);
-  }
+function saveStep(
+  kit: RunKit,
+  record: RunRecord,
+  stepId: string,
+  startedAt: number,
+  result: { ok: boolean; summary: string | null; error: string | null; usage: Omit<Usage, 'durationMs'>; model: string | null; agentId: AgentId; route: RouteInfo },
+): void {
+  const endedAt = kit.now();
+  const step: StepResult & { route: RouteInfo } = {
+    version: 1,
+    stepId,
+    agent: stepId,
+    ok: result.ok,
+    summary: result.summary,
+    error: result.error,
+    outputs: [],
+    usage: { ...result.usage, durationMs: endedAt - startedAt },
+    agentId: result.agentId,
+    model: result.model,
+    stepVersion: oneStepVersion('task'),
+    startedAt,
+    endedAt,
+    route: result.route,
+  };
+  saveResult(kit.dataDir, record.suiteId, record.id, step);
+  kit.history.resultsOf(record).set(stepId, step);
 }

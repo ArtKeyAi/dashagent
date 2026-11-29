@@ -1,5 +1,5 @@
 import type { AgentSession, Detection } from '@dashagent/agents';
-import type { RunRecord } from '@dashagent/suite';
+import type { RunRecord, StepResult } from '@dashagent/suite';
 import type { AgentId, SuiteProblem, RequestAnswer, RouteInfo, RunRequest } from '@dashagent/types';
 import type { Registry } from '../agents/registry';
 import type { ServiceContext } from '../context';
@@ -8,17 +8,20 @@ import { openCheckpoints, type Checkpoints } from '../suites/checkpoints';
 import type { ConnectDeps } from '../suites/requirements';
 import type { SuiteEntry } from '../suites/store';
 import type { Records } from '../records';
-import type { GateDecision, StepOutcome } from './coordinator';
 import type { History } from './history';
 import type { Locks } from './locks';
 
 /** What the runner's modules share: the live runs, the history, and the few helpers every part needs. */
 
-/** An open request: a step's agent asking for permission or answering a question, or a script's mode card (M5b). */
+/** How a step (a subagent's turn) ended. `text` is the agent's whole reply, which goes back to the orchestrator. */
+export type StepOutcome = { result: StepResult; text?: string } | 'stopped' | 'rejected';
+export type GateDecision = 'approved' | 'rejected' | 'stopped';
+
+/** An open request: a step's agent asking for permission or answering a question, or an action's mode card (M5b). */
 export interface OpenRequest {
   /** `request.requestId` is ours and unique in the run. */
   request: RunRequest;
-  /** The agent session that asked, or null for a script's card. */
+  /** The agent session that asked, or null for an action's card. */
   session: AgentSession | null;
   /** The agent's own id, which repeats across steps (Codex numbers each session's requests from 0). */
   agentRequestId: string | null;
@@ -28,17 +31,15 @@ export interface OpenRequest {
 /** A run the app is working on right now. */
 export interface Live {
   abort: AbortController;
-  /** Steps being worked on, by step id: one in steps mode, several when an orchestrator runs subagents side by side. */
+  /** Steps being worked on, by step id: a solo run's one, or the subagent turns an orchestrator runs side by side. */
   active: Map<string, { startedAt: number | null; waitingFor: string | null }>;
   requests: OpenRequest[];
   /** Gates the run waits at, by gate id. */
   gates: Map<string, { promise: Promise<GateDecision>; decide: (decision: GateDecision) => void }>;
-  /** Coordinator and orchestrator runs: steps and subagent turns going in the background. */
+  /** Orchestrator runs: subagent turns going in the background. */
   steps: Map<string, Promise<StepOutcome>>;
-  /** The coordinator's `run_step` runs its steps one at a time on this queue (subagent turns don't). */
-  queue: Promise<unknown>;
   /**
-   * Bridge calls in flight (subagent turns, script calls), from the moment they start: an agent may end its turn while
+   * Bridge calls in flight (subagent turns, action calls), from the moment they start: an agent may end its turn while
    * one still waits at a gate, and the run must not end before it does.
    */
   calls: Set<Promise<unknown>>;
@@ -62,7 +63,7 @@ export function trackCall<T>(state: Live, call: Promise<T>): Promise<T> {
   return call;
 }
 
-/** What a coordinator or orchestrator run waits for after its agent's turn: its steps and its calls still going. */
+/** What an orchestrator run waits for after its agent's turn: its subagent turns and its calls still going. */
 export async function settleCalls(state: Live): Promise<void> {
   while (state.steps.size > 0 || state.calls.size > 0) await Promise.allSettled([...state.steps.values(), ...state.calls]);
 }
@@ -74,7 +75,6 @@ export function newLive(): Live {
     requests: [],
     gates: new Map(),
     steps: new Map(),
-    queue: Promise.resolve(),
     calls: new Set(),
     closing: false,
     held: false,
@@ -112,7 +112,7 @@ export interface RunKit {
   finish(record: RunRecord, status: 'completed' | 'failed' | 'stopped', error: string | null): void;
 }
 
-/** The orchestrator's (or coordinator's) own usage is saved as a result under this step id (M5b, the M4 gap). */
+/** The orchestrator's own usage is saved as a result under this step id (M5b, the M4 gap). */
 export const ORCHESTRATOR_ID = 'orchestrator';
 
 /** A dashboard started the run, directly or through a chat turn its message started: it never gets a reserved key (M5b). */

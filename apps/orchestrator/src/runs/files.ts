@@ -77,9 +77,9 @@ export function removeResult(dataDir: string, suiteId: string, runId: string, st
 }
 
 /** The step version of a task's or a script's one step (M5), or the orchestrator's usage (M5b). Estimates don't learn from them. */
-export const oneStepVersion = (kind: 'task' | 'script' | 'orchestrator') => `one-step:${kind}`;
+export const oneStepVersion = (kind: 'task' | 'action' | 'orchestrator') => `one-step:${kind}`;
 
-/** A task's or free workflow's messages (M5b), one JSON line each, oldest first. */
+/** An orchestrator run's messages (M5b), one JSON line each, oldest first. */
 const messagesFile = (dataDir: string, suiteId: string, runId: string) => join(runDir(dataDir, suiteId, runId), 'messages.jsonl');
 
 export function readMessages(dataDir: string, suiteId: string, runId: string): RunMessage[] {

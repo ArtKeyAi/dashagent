@@ -1,8 +1,9 @@
 import {
-  DEFAULT_MAX_TURNS,
+  defaultTurns,
   orchestratorPrompt,
   parseResultLine,
   readAppFiles,
+  SOP_INSTRUCTION,
   subagentPrompt,
   type GateRecord,
   type Suite,
@@ -20,7 +21,7 @@ import { readSetup } from '../suites/setup';
 import type { SuiteEntry } from '../suites/store';
 import { orchestratorWork, subagentWork } from '../routing/work';
 import { promptContextFor } from '../user-context';
-import { askApprovalTool, coordinatorStep, nextStepId } from './coordinator';
+import { askApprovalTool, nextStepId } from './approval';
 import { oneStepVersion, saveResult } from './files';
 import { noteAction, passGate, preApprove, waitForGate } from './gates';
 import { guarded, holdIfLimited } from './hold';
@@ -29,11 +30,11 @@ import type { RunOutcome } from './loop';
 import { otherRunsOf } from './others';
 import { scheduleProposeTool } from './propose';
 import { createReentry } from './reentry';
-import { runScriptTool } from './script-call';
-import { ownerRefusal, runSession, runStep, turnError, type Turn } from './step';
+import { ownerRefusal, runSession, runStep, turnError, turnSpec, type Turn } from './step';
 
 /**
- * The orchestrator of a task with subagents or a free workflow (M5b D2–D5). One agent session runs the instruction;
+ * The orchestrator, the only runner (M5b D2–D5, M6d): it runs a workflow (the SOP by default, or a saved task) or a task
+ * with subagents. One agent session runs the instruction;
  * subagents work only through its `message_agent` tool. Each message is a fresh, tracked turn of that subagent (a step
  * of the run, `persist: false`) whose prompt carries its own thread in this run. Turns may run side by side, the gate
  * of a gated subagent holds before its first turn, and the turn limit is enforced here, in code.
@@ -44,27 +45,30 @@ export interface OrchestratorSpec {
   instruction: string;
   agents: string[];
   tier: Tier;
-  /** M6b: the declared tier only (a task's or free workflow's), the strength floor; null when none is declared. */
+  /** M6b: the declared tier only (a task's or a workflow's), the strength floor; null when none is declared. */
   floor: Tier | null;
   maxTurns: number;
   /** The fields the inputs fill, for labels. */
   fields: InputField[];
 }
 
-/** What a task or free workflow asks of the orchestrator, or null for a run that has none. */
+/**
+ * What a run asks of the orchestrator (M6d dispatch): a task with subagents, or a workflow with subagents (the default
+ * one runs the SOP). Null for a run that has none: a solo run (`driveSolo`) or an action.
+ */
 export function orchestratorSpec(record: RunRecord, workflow: Workflow | null): OrchestratorSpec | null {
   const task = record.task;
   if (record.kind === 'task' && task?.agents?.length) {
-    return { title: task.title, instruction: task.prompt, agents: task.agents, tier: task.tier, floor: task.tier, maxTurns: task.maxTurns ?? DEFAULT_MAX_TURNS, fields: [] };
+    return { title: task.title, instruction: task.prompt, agents: task.agents, tier: task.tier, floor: task.tier, maxTurns: task.maxTurns ?? defaultTurns(task.agents.length), fields: [] };
   }
-  if (record.kind === 'suite' && workflow?.kind === 'free' && workflow.instructions) {
+  if (record.kind === 'suite' && workflow && workflow.agents.length > 0) {
     return {
       title: workflow.title,
-      instruction: workflow.instructions,
+      instruction: workflow.instructions ?? SOP_INSTRUCTION,
       agents: workflow.agents,
       tier: workflow.tier ?? 'standard',
       floor: workflow.tier,
-      maxTurns: workflow.maxTurns ?? DEFAULT_MAX_TURNS,
+      maxTurns: workflow.maxTurns,
       fields: workflow.inputs,
     };
   }
@@ -138,7 +142,6 @@ export async function driveOrchestrator(
   const row = record.record ? { ...record.record, fields: await kit.records.rowOf(record.suiteId, record.record) } : null;
   record.turns ??= { used: 0, limit: spec.maxTurns };
   const turns = record.turns;
-  const context = { record, state, suite, item };
   const history = kit.history;
 
   const threadOf = (agent: string) =>
@@ -189,14 +192,14 @@ export async function driveOrchestrator(
       row,
       thread,
       message,
-      tools: { scripts: true, records: suite.collections.length > 0 },
+      tools: { records: suite.collections.length > 0 },
       setup: setup.values,
       skipped: skippedNames(suite.declares, setup),
       appFiles,
       context: promptContext,
       otherRuns: otherRunsOf(kit, record, suite),
     });
-    const run = runStep(kit, { record, state, suite, item, step: coordinatorStep(suite, agent, stepId), position: null, turn: { pass, prompt } });
+    const run = runStep(kit, { record, state, suite, item, step: turnSpec(suite, agent, stepId), turn: { pass, prompt } });
     state.steps.set(stepId, run);
     try {
       const outcome = await run;
@@ -221,7 +224,6 @@ export async function driveOrchestrator(
       },
       waitMs: kit.toolWaitMs,
     }),
-    runScriptTool(kit, context, ORCHESTRATOR_ID),
     askApprovalTool({
       record,
       waitForGate: (gateId) => waitForGate(kit, record, state, gateId),
@@ -283,7 +285,6 @@ export async function driveOrchestrator(
       fields: spec.fields,
       row,
       turns,
-      scripts: suite.scripts.map((script) => ({ name: script.name, title: script.title, gate: gateText(`script:${script.name}`) })),
       resume: {
         messages: history.messagesOf(record).map(({ from, to, text }) => ({ from, to, text })),
         done: record.plan.flatMap((planned) => {
@@ -308,7 +309,7 @@ export async function driveOrchestrator(
 }
 
 /**
- * The orchestrator's (or coordinator's) own usage, as a result under `orchestrator`, so the run's usage counts it
+ * The orchestrator's own usage, as a result under `orchestrator`, so the run's usage counts it
  * (M5b; the M4 gap). A resumed run adds to it. It isn't in the plan, so it isn't shown as a step.
  */
 export function saveOrchestratorUsage(kit: RunKit, record: RunRecord, turn: Turn, startedAt: number): void {

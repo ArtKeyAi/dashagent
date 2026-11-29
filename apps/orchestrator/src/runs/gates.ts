@@ -1,15 +1,14 @@
 import { ALLOWED_ACTION_PREFIX } from '@dashagent/types';
 import { randomUUID } from 'node:crypto';
-import { gateHolds, type GateRecord, type RunRecord } from '@dashagent/suite';
+import type { GateRecord, RunRecord } from '@dashagent/suite';
 import type { GateSpec, RequestAnswer, RunRequest } from '@dashagent/types';
 import { scrub, type Secrets } from '../dashboards/secrets';
 import { missingText, requirementsFor } from '../suites/requirements';
-import type { GateDecision } from './coordinator';
-import { dashboardStarted, type Live, type RunKit } from './kit';
+import { dashboardStarted, type GateDecision, type Live, type RunKit } from './kit';
 
 /**
- * Gates (M5b D8, D11): every gated subagent, script and step passes through `passGate`, whoever starts it. The gate
- * spec comes from the pinned safety settings (`effectiveFor`), so a gate removed from the files still holds.
+ * Gates (M5b D8, D11, M6d): every gated subagent, action and MCP tool passes through `passGate`, whoever starts it. The
+ * gate spec comes from the pinned safety settings (`effectiveFor`), so a gate removed from the files still holds.
  */
 
 /** Waits at a gate while the run is live; a second wait on the same gate shares the first. Stop counts as "stopped". */
@@ -42,8 +41,16 @@ function syncWaiting(kit: RunKit, record: RunRecord, state: Live): void {
   kit.changed(record, true);
 }
 
-/** `none`: no gate holds (none declared, or the suite turned always-ask off). */
-export type GatePass = 'none' | 'approved' | 'rejected' | 'stopped';
+/**
+ * `none`: no gate holds. `auto`: approved by the suite's "Approve all future runs" (`autoApprove`, M6d), which counts
+ * as an approval except for reserved keys and servers in a dashboard-started run (`cleared`).
+ */
+export type GatePass = 'none' | 'approved' | 'auto' | 'rejected' | 'stopped';
+
+/** What the run records for a gate the suite's setting approved. */
+export const AUTO_APPROVED = 'Approved automatically (your setting)';
+
+const passOf = (gate: GateRecord): GatePass => (gate.state === 'pending' ? 'stopped' : gate.state === 'rejected' ? 'rejected' : gate.decidedBy === 'auto' ? 'auto' : 'approved');
 
 /** Why the run must stop before a gate: something it needs went missing since it started. Null when nothing did. */
 async function missingBeforeGate(kit: RunKit, record: RunRecord, label: string): Promise<string | null> {
@@ -54,14 +61,16 @@ async function missingBeforeGate(kit: RunKit, record: RunRecord, label: string):
 
 /**
  * Passes a gate: at once when none holds or it was decided before (an approval survives a restart), else after the
- * user's decision. `gateId` names the gate in the run: a step's id, `agent:<name>` (once per run) or
- * `script:<name>#<n>` (once per call). What the run needs is checked again first: when something went missing, the run
- * stops before the gate is offered (or pre-approved), so nothing is approved or spent for a step that can't start.
+ * user's decision, or at once when the user pre-approved the run or the suite approves automatically (`autoApprove`).
+ * `gateId` names the gate in the run (M6d): `agent:<name>` and `mcp:<server>/<tool>` (once per run),
+ * `action:<name>#<k>` and `mcp:<server>/<tool>#<k>` (once per call; `nextCallGateId`), or `approval-<n>`. What the
+ * run needs is checked again first: when something went missing, the run stops before the gate is offered (or
+ * approved), so nothing is approved or spent for something that can't start. Callers refuse changed pinned files first.
  */
 export async function passGate(kit: RunKit, record: RunRecord, state: Live, gateId: string, spec: GateSpec | null): Promise<GatePass> {
-  if (!gateHolds(spec, record.alwaysAsk) || !spec) return 'none';
+  if (!spec) return 'none';
   const existing = record.gates.find((gate) => gate.stepId === gateId);
-  if (existing?.state === 'approved' || existing?.state === 'rejected') return existing.state;
+  if (existing?.state === 'approved' || existing?.state === 'rejected') return passOf(existing);
   const blocked = await missingBeforeGate(kit, record, spec.label ?? gateId);
   if (blocked) {
     state.blocked = blocked;
@@ -72,7 +81,7 @@ export async function passGate(kit: RunKit, record: RunRecord, state: Live, gate
   if (!existing) record.gates.push(gate);
   if (preApprove(kit, record, gate)) {
     kit.changed(record);
-    return 'approved';
+    return passOf(gate);
   }
   if (!existing) kit.changed(record);
   return waitForGate(kit, record, state, gateId);
@@ -80,28 +89,37 @@ export async function passGate(kit: RunKit, record: RunRecord, state: Live, gate
 
 /**
  * In a run the user started with approval skipped, a pending gate is approved as it comes, recorded as pre-approved
- * (the caller saves the record). Only the user's own start sets `preApproved`; nothing an agent writes can.
+ * (the caller saves the record). Only the user's own start sets `preApproved`; nothing an agent writes can. M6d: in a
+ * run of a suite set to "Approve all future runs" (`autoApprove`, read when the run started), it's approved too,
+ * recorded as "Approved automatically (your setting)".
  */
 export function preApprove(kit: RunKit, record: RunRecord, gate: GateRecord): boolean {
-  if (!record.preApproved || gate.state !== 'pending') return false;
-  Object.assign(gate, { state: 'approved', decidedAt: kit.now(), byDashboard: false, decidedBy: 'preapproved' });
-  return true;
+  if (gate.state !== 'pending') return false;
+  if (record.preApproved) {
+    Object.assign(gate, { state: 'approved', decidedAt: kit.now(), byDashboard: false, decidedBy: 'preapproved' });
+    return true;
+  }
+  if (record.autoApprove) {
+    Object.assign(gate, { state: 'approved', comment: AUTO_APPROVED, decidedAt: kit.now(), byDashboard: false, decidedBy: 'auto' });
+    return true;
+  }
+  return false;
 }
 
 /**
  * "Approve everything" (Connect round 2): in a run the user started with it, the agents' own permission cards and the
- * script cards are answered Allow by code as they come, each kept in the run's actions so History shows it. Only the
+ * action cards are answered Allow by code as they come, each kept in the run's actions so History shows it. Only the
  * user's own start sets `all` (`preApprovalOf`), and a resume by anything else drops it with the rest of the skip.
  * Questions are never answered for the user: they ask for the user's own words, so they still wait.
  */
 export const approvesAll = (record: RunRecord): boolean => record.preApproved?.all === true;
 
-/** An auto-answered card's id in the run's actions, so History can tell it from a gated subagent or script. */
+/** An auto-answered card's id in the run's actions, so History can tell it from a gated subagent or action. */
 export const ALLOWED_PREFIX = ALLOWED_ACTION_PREFIX;
 const ALLOWED_DETAIL_MAX = 160;
 
 /**
- * Keeps an auto-answered card in the run's actions: what it allowed (`target`, the tool or script, and a short detail),
+ * Keeps an auto-answered card in the run's actions: what it allowed (`target`, the tool or action, and a short detail),
  * scrubbed of stored key values before it is cut, so a cut key can't slip past the scrub.
  */
 export function noteAllowed(kit: RunKit, record: RunRecord, card: { requestId: string; target: string; title: string; detail: string | null }, secrets: Secrets): void {
@@ -113,33 +131,37 @@ export function noteAllowed(kit: RunKit, record: RunRecord, card: { requestId: s
   kit.changed(record);
 }
 
-/** The next per-call gate id of a script: one more than the highest so far, so a rejected-and-dropped one is never reused. */
-export function nextScriptGateId(record: RunRecord, name: string): string {
-  const prefix = `script:${name}#`;
+/**
+ * The next per-call gate id of a target (`action:<name>` or `mcp:<server>/<tool>`): one more than the highest so far,
+ * so a rejected-and-dropped one is never reused.
+ */
+export function nextCallGateId(record: RunRecord, target: string): string {
+  const prefix = `${target}#`;
   const numbers = record.gates.map((gate) => (gate.stepId.startsWith(prefix) ? Number(gate.stepId.slice(prefix.length)) || 0 : 0));
   return `${prefix}${Math.max(0, ...numbers) + 1}`;
 }
 
 /**
  * Whether a holder may now get its own reserved keys and servers: once its gate is approved, or when no gate holds.
- * A dashboard-started run needs a real approval (which only the app or the user's words in the chat can give).
+ * A dashboard-started run needs a real approval (which only the app or the user's words in the chat can give): the
+ * suite's automatic approval (M6d) doesn't count there.
  */
 export function cleared(record: RunRecord, pass: GatePass): boolean {
-  return pass === 'approved' || (pass === 'none' && !dashboardStarted(record));
+  return pass === 'approved' || ((pass === 'none' || pass === 'auto') && !dashboardStarted(record));
 }
 
-/** Audits a gated subagent or script that runs (M5b D7): the undo confirm names it. */
+/** Audits a gated subagent or action that runs (M5b D7): the undo confirm names it. */
 export function noteAction(kit: RunKit, record: RunRecord, options: { gateId: string; target: string; spec: GateSpec | null; pass: GatePass }): void {
   const { gateId, target, spec, pass } = options;
   if (!spec || (record.actions ?? []).some((action) => action.gateId === gateId)) return;
-  const decidedBy = pass === 'approved' ? record.gates.find((gate) => gate.stepId === gateId)?.decidedBy : null;
+  const decidedBy = pass === 'approved' || pass === 'auto' ? record.gates.find((gate) => gate.stepId === gateId)?.decidedBy : null;
   const approvedBy = decidedBy === 'schedule' ? null : (decidedBy ?? null);
   record.actions = [...(record.actions ?? []), { gateId, target, kind: spec.kind, label: spec.label, approvedBy, at: kit.now() }];
   kit.changed(record);
 }
 
 /**
- * A card in the run that asks before something runs (M5b D6: a script in Manual or Accept edits), answered through
+ * A card in the run that asks before something runs (M5b D6: an agent's tracked action in Manual), answered through
  * `runs.answer`. Resolves with the answer, or "stopped".
  */
 export function askCard(kit: RunKit, record: RunRecord, state: Live, request: Omit<Extract<RunRequest, { type: 'permission' }>, 'requestId'>): Promise<RequestAnswer | 'stopped'> {

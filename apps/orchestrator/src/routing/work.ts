@@ -1,83 +1,50 @@
 import { guessReason, guessRole, inferRole, ROLE_WORDS } from '@dashagent/agents';
-import type { Suite, SuiteStep, Workflow } from '@dashagent/suite';
+import type { Suite, Workflow } from '@dashagent/suite';
 import type { AgentId, ModelTarget, PermissionMode, Role, Tier } from '@dashagent/types';
 import { DEFAULT_ROLE, type Work } from './types';
 
 /**
- * What a step, a subagent's turn or a run's orchestrator asks of routing (M6b). Runs, their estimates and
- * `models.preview` all build their work here, so the preview shows what a run picks.
+ * What a subagent's turn, a run's orchestrator or a solo run asks of routing (M6b). Runs, their estimates and
+ * `models.preview` all build their work here, so the preview shows what a run picks. M6d: step pins are gone; task 4
+ * adds the orchestrator's own target.
  */
-
-const declaredOf = (spec: string): { tier?: unknown; role?: unknown; model?: unknown } => {
-  try {
-    const parsed: unknown = JSON.parse(spec || '{}');
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-};
-const text = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
 
 /**
- * The tier a step or subagent declares (the step's own, its `agents:` policy's, its agent file's), or null. The loader
- * fills an undeclared step with the default tier, which isn't a hint: only a declared one is the strength floor.
+ * The tier a subagent declares (its `agents:` policy's, else its agent file's), or null: only a declared tier is the
+ * strength floor.
  */
-export function declaredTier(suite: Suite, target: ModelTarget, step?: SuiteStep): Tier | null {
-  const agent = target.kind === 'agent' ? target.agent : (step?.agent ?? null);
-  const policy = suite.agentPolicies.find((item) => item.agent === agent);
-  const file = suite.agents.find((item) => item.name === agent);
-  const own = text(declaredOf(step?.spec ?? '').tier) as Tier | null;
-  return target.kind === 'agent' ? (policy?.tier ?? own ?? file?.tier ?? null) : (own ?? policy?.tier ?? file?.tier ?? null);
-}
-
-/** The step (or a step running the agent) a target names, in its workflow. */
-export function stepOf(suite: Suite, target: ModelTarget): SuiteStep | null {
-  if (target.kind === 'agent') return null;
-  const workflow = suite.workflows.find((item) => item.id === target.workflow);
-  return workflow?.allSteps.find((item) => item.id === target.step) ?? suite.allSteps.find((item) => item.id === target.step) ?? null;
+export function declaredTier(suite: Suite, target: ModelTarget): Tier | null {
+  const policy = suite.agentPolicies.find((item) => item.agent === target.agent);
+  const file = suite.agents.find((item) => item.name === target.agent);
+  return policy?.tier ?? file?.tier ?? null;
 }
 
 /** The subagent a target runs. */
-export const agentOf = (suite: Suite, target: ModelTarget): string | null => (target.kind === 'agent' ? target.agent : (stepOf(suite, target)?.agent ?? null));
+export const agentOf = (_suite: Suite, target: ModelTarget): string | null => target.agent;
 
-/** What a step (or a subagent, with no step) declares for routing: its own keys, then its policy's, then its file's. */
-function declaredFor(suite: Suite, agent: string | null, step: SuiteStep | null): { role: Role | null; hint: string | null } {
+/** What a subagent declares for routing: its policy's, then its file's. */
+function declaredFor(suite: Suite, agent: string | null): { role: Role | null; hint: string | null } {
   const policy = suite.agentPolicies.find((item) => item.agent === agent);
   const file = suite.agents.find((item) => item.name === agent);
-  const own = declaredOf(step?.spec ?? '');
-  return {
-    role: (text(own.role) as Role | null) ?? policy?.role ?? file?.role ?? null,
-    hint: text(own.model) ?? policy?.model ?? file?.model ?? null,
-  };
+  return { role: policy?.role ?? file?.role ?? null, hint: policy?.model ?? file?.model ?? null };
 }
 
-/**
- * The role a target declares: the step's own `role:`, then its subagent's `agents:` policy, then the agent file's
- * front matter. Null when none does.
- */
-export const declaredRole = (suite: Suite, target: ModelTarget): Role | null =>
-  declaredFor(suite, agentOf(suite, target), stepOf(suite, target)).role;
+/** The role a target declares: its subagent's `agents:` policy, then the agent file's front matter. Null when none does. */
+export const declaredRole = (suite: Suite, target: ModelTarget): Role | null => declaredFor(suite, target.agent).role;
 
-/** The `model:` hint a target carries: the step's own, else its policy's, else its agent file's. */
-export const declaredHint = (suite: Suite, target: ModelTarget): string | null =>
-  declaredFor(suite, agentOf(suite, target), stepOf(suite, target)).hint;
+/** The `model:` hint a target carries: its policy's, else its agent file's. */
+export const declaredHint = (suite: Suite, target: ModelTarget): string | null => declaredFor(suite, target.agent).hint;
 
 /** An agent's role when nothing declares one: from its name, then its description. */
 const inferredFor = (suite: Suite, agent: string): Role =>
   inferRole({ name: agent, description: suite.agents.find((item) => item.name === agent)?.description ?? null });
-
-/** A step's role and hint as the editor shows them (`StepInfo.role` and `model`). */
-export function stepRouting(suite: Suite, step: SuiteStep): { role: Role; model: string | null } {
-  const { role, hint } = declaredFor(suite, step.agent, step);
-  return { role: role ?? inferredFor(suite, step.agent), model: hint };
-}
 
 /** The role of a target or a piece of work: declared, else inferred from its name and description, else the kind's. */
 export function roleOf(work: Work, suite: Suite | null): Role {
   if (work.role) return work.role;
   if (suite && work.target) {
     const agent = agentOf(suite, work.target);
-    const declared = declaredFor(suite, agent, stepOf(suite, work.target)).role;
+    const declared = declaredFor(suite, agent).role;
     if (declared) return declared;
     if (agent) return inferredFor(suite, agent);
   }
@@ -93,7 +60,7 @@ export function roleReason(work: Work, suite: Suite | null): string | null {
   if (work.role) return null;
   if (suite && work.target) {
     const agent = agentOf(suite, work.target);
-    const declared = declaredFor(suite, agent, stepOf(suite, work.target)).role;
+    const declared = declaredFor(suite, agent).role;
     if (declared) return `${ROLE_WORDS[declared]}, as the suite declares`;
     if (agent) return guessReason(guessRole({ name: agent, description: suite.agents.find((item) => item.name === agent)?.description ?? null }));
   }
@@ -117,23 +84,14 @@ const base = ({ suite, suiteId, agentId, mode }: Base) => ({
   ...(mode ? { mode } : {}),
 });
 
-/** A step of a workflow (`default` for the top-level steps), or one subagent's turn in an orchestrator or coordinator. */
-export function stepWork(options: Base & { step: SuiteStep; workflow: string | null; subagent?: boolean }): Work {
-  const { suite, step } = options;
-  if (options.subagent) return subagentWork({ ...options, agent: step.agent });
-  const target: ModelTarget = { kind: 'step', workflow: options.workflow ?? 'default', step: step.id };
-  return { ...base(options), kind: 'step', tier: declaredTier(suite, target, step), target };
-}
-
-/** One subagent's turn, wherever it runs: its policy's, a top-level step's or its file's tier, role and hint. */
+/** One subagent's turn, wherever it runs: its policy's or its file's tier, role and hint. */
 export function subagentWork(options: Base & { agent: string }): Work {
   const { suite, agent } = options;
   const target: ModelTarget = { kind: 'agent', agent };
-  const declared = suite.steps.find((step) => step.agent === agent && !step.script);
-  return { ...base(options), kind: 'subagent', tier: declaredTier(suite, target, declared), target };
+  return { ...base(options), kind: 'subagent', tier: declaredTier(suite, target), target };
 }
 
-/** A free workflow's orchestrator, or a task's with subagents: named by its title and instruction for the role. */
+/** A workflow's orchestrator, or a task's with subagents: named by its title and instruction for the role. */
 export function orchestratorWork(options: Base & { workflow: Workflow | null; title: string; instruction: string; tier: Tier | null }): Work {
   const { workflow } = options;
   return {
@@ -145,20 +103,7 @@ export function orchestratorWork(options: Base & { workflow: Workflow | null; ti
   };
 }
 
-/** M3's coordinator, run by its lead agent (or `AGENTS.md`). */
-export function coordinatorWork(options: Base): Work {
-  const { suite } = options;
-  const lead = suite.agents.find((agent) => agent.name === suite.coordinator);
-  return {
-    ...base(options),
-    kind: 'coordinator',
-    tier: lead?.tier ?? null,
-    modelHint: lead?.model ?? null,
-    about: lead ? { name: lead.name, description: lead.description } : undefined,
-  };
-}
-
-/** A one-step task: its title and instruction tell its role. */
+/** A solo run (a task, or a workflow with no subagents): its title and instruction tell its role. */
 export function taskWork(options: Base & { title: string; instruction: string; tier: Tier | null }): Work {
   return { ...base(options), kind: 'task', tier: options.tier, about: { name: options.title, instruction: options.instruction } };
 }

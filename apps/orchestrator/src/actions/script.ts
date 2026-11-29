@@ -6,10 +6,11 @@ import { childEnv, findOnPath, killTree } from '@dashagent/agents';
 import { pathProblem } from '@dashagent/dashboard/check';
 import { BIN_DIR, parseResultLine } from '@dashagent/suite';
 import { binPath } from '../suites/launch';
+import { isInside } from '../paths';
 
 /**
- * The script executor (M5 `runs.script`; M5b's script steps reuse it): runs one file from the suite folder with no
- * agent and no shell. The interpreter comes from the extension, the cwd is the folder, the environment carries the
+ * The script executor (M5; M6d: moved here from the runner for task 2's actions to reuse or replace): runs one file
+ * from the suite folder with no agent and no shell. The interpreter comes from the extension, the cwd is the folder, the environment carries the
  * suite's keys and `bin/` on PATH, output goes to a capped log, and the last stdout line is the summary.
  */
 
@@ -20,15 +21,6 @@ export const SCRIPT_LOG_LIMIT = 2_000_000;
 const MAX_SCRIPTS = 500;
 const SUMMARY_LIMIT = 500;
 const RESULT_LINE = /^\s*\**RESULT\**\s*:/i;
-
-const samePrefix = (path: string, root: string) =>
-  process.platform === 'win32' ? path.toLowerCase().startsWith(root.toLowerCase()) : path.startsWith(root);
-
-/** True when `path` (real) is `folder` (real) or inside it. */
-export function isInside(folder: string, path: string): boolean {
-  const root = folder.endsWith(sep) ? folder : `${folder}${sep}`;
-  return samePrefix(`${path}${sep}`, root);
-}
 
 /** The runnable files under `scripts/` and `bin/`, relative with forward slashes. Links are skipped. */
 export function listScripts(folder: string): string[] {

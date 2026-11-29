@@ -34,7 +34,7 @@ import { DEFAULT_PAID, type RoutingSettings, type SettingsStore } from '../setti
 import { movedReason } from './labels';
 import { pinOf, suiteEntry, readPins, savePin } from './pins';
 import { MOVABLE, RUN_KINDS, type Work } from './types';
-import { agentOf, declaredHint, roleOf, roleReason, stepOf, stepWork, subagentWork } from './work';
+import { agentOf, declaredHint, roleOf, roleReason, subagentWork } from './work';
 
 export { DEFAULT_ROLE, MOVABLE, type Work, type WorkKind } from './types';
 
@@ -352,19 +352,8 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
 
     const items: ModelPreviewItem[] = [];
     const agents = new Set<string>();
-    for (const flow of workflows) {
-      for (const step of flow.allSteps) {
-        const target: ModelTarget = { kind: 'step', workflow: flow.id, step: step.id };
-        if (step.script) {
-          const title = suite.scripts.find((script) => script.name === step.script?.ref)?.title ?? step.script.ref;
-          items.push({ target, title, route: null, pick: null });
-          continue;
-        }
-        items.push({ target, title: describe(step.agent), route: await routeOf(stepWork({ ...options, step, workflow: flow.id })), pick: pinOf(pins, target) });
-      }
-      if (flow.kind === 'free') for (const agent of flow.agents) agents.add(agent);
-    }
-    // Every subagent, wherever it runs, when no workflow is named (the editor's picker); a free workflow's otherwise.
+    for (const flow of workflows) for (const agent of flow.agents) agents.add(agent);
+    // Every subagent, wherever it runs, when no workflow is named (the editor's picker); the workflow's otherwise.
     if (!workflow) for (const agent of suite.agents) agents.add(agent.name);
     for (const agent of agents) {
       const target: ModelTarget = { kind: 'agent', agent };
@@ -438,11 +427,10 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
         if (!entry) throw new Error('That suite is no longer in the app.');
         if (chosen) registry.adapter(chosen.agentId);
         const loaded = await loadSuite(entry.folder);
-        if (loaded.ok && target.kind === 'step' && !stepOf(loaded.suite, target)) throw new Error(`There is no step "${target.step}" in the workflow "${target.workflow}".`);
-        if (loaded.ok && target.kind === 'agent' && !loaded.suite.agents.some((agent) => agent.name === target.agent)) throw new Error(`There is no agents/${target.agent}.md.`);
+        if (loaded.ok && !loaded.suite.agents.some((agent) => agent.name === target.agent)) throw new Error(`There is no agents/${target.agent}.md.`);
         savePin(dataDir, suiteId, target, chosen);
         changed();
-        return preview(suiteId, target.kind === 'step' ? target.workflow : undefined);
+        return preview(suiteId);
       },
     },
   };
