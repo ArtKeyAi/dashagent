@@ -118,9 +118,10 @@ export function createRunView({
     const declared: string[] = [];
     // A solo run's step shows its task or workflow, an action run's its action; a subagent's turn shows the subagent.
     const workflowTitle = suite?.workflows.find((workflow) => workflow.id === record.workflow)?.title ?? null;
+    const action = record.action ? { name: record.action.name, title: suite?.actions.find(({ name }) => name === record.action!.name)?.title ?? record.action.name } : null;
     const title = (agent: string) =>
       (agent === ONE_STEP_ID.task ? (record.task?.title ?? workflowTitle) : null) ??
-      (record.kind === 'action' && agent === ONE_STEP_ID.action && record.action ? (suite?.actions.find((action) => action.name === record.action!.name)?.title ?? record.action.name) : null) ??
+      (record.kind === 'action' && agent === ONE_STEP_ID.action ? action?.title : null) ??
       suite?.agents.find((candidate) => candidate.name === agent)?.description ??
       agent;
     const messages = history.messagesOf(record);
@@ -155,7 +156,7 @@ export function createRunView({
       task: record.task
         ? { title: record.task.title, instruction: record.task.prompt, agents: record.task.agents ?? null, tier: record.task.tier, maxTurns: record.task.maxTurns ?? null }
         : null,
-      action: record.action ?? null,
+      action,
       record: record.record ?? null,
       startedBy: record.startedBy ?? null,
       messages: messages.slice(-MESSAGES_SHOWN).map((message) => ({ ...message, text: clip(message.text) })),

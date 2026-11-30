@@ -120,9 +120,8 @@ export function DashboardPage({
     setFocus(null);
     toggle('approvals', fromKeyboard);
   };
-  // The frame's `approvals.show`, or its decide on an always-ask gate: the sheet opens on that gate.
+  // The frame's `approvals.show` (its run panel's Review): the sheet opens on that gate.
   const host: FrameHost = {
-    runs: () => runs,
     openApprovals: (target: { runId: RunId; stepId: string }) => {
       setFocus({ ...target, at: Date.now() });
       open('approvals', false);

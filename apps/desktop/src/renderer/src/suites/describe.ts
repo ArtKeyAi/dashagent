@@ -230,9 +230,6 @@ export function splitPath(path: string): [string, string] {
 
 // ---- M5b: workflows, tasks, actions and who started a run ----
 
-/** The always-ask kinds (`packages/suite` safety): a dashboard can't decide them; only the user's click or words can. */
-export { ALWAYS_ASK_KINDS as ALWAYS_ASK, isAlwaysAskKind as isAlwaysAsk } from '@dashagent/types';
-
 const starters: Record<StartedBy, string> = {
   host: 'by you',
   chat: 'from the chat',
@@ -252,7 +249,7 @@ export const runGroup = (run: Pick<RunInfo, 'kind'>): RunGroup => (run.kind === 
  */
 export function runTitle(run: RunInfo, workflows: WorkflowInfo[] | null | undefined): { group: RunGroup; text: string } | null {
   if (run.kind === 'task' && run.task) return { group: 'task', text: run.task.title };
-  if (run.kind === 'action' && run.action) return { group: 'action', text: run.action.name };
+  if (run.kind === 'action' && run.action) return { group: 'action', text: run.action.title ?? run.action.name };
   if (!run.workflow || !workflows || workflows.length < 2) return null;
   return { group: 'workflow', text: workflows.find((w) => w.id === run.workflow)?.title ?? run.workflow };
 }

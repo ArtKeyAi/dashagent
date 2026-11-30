@@ -318,13 +318,8 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
         return ask('runs.estimate');
       case 'runs.undo':
         return ask('runs.undo');
-      case 'runs.decide': {
-        // D11, as the orchestrator does it: a dashboard can't decide money, publish, send or delete gates.
-        const run = (await context.request('runs.get', { runId: params['runId'] })) as RunInfo;
-        const gate = run.gates.find((g) => g.stepId === params['stepId']);
-        if (gate && gate.spec.kind !== 'approval') throw new Error('A dashboard can’t approve this. Approve it in the app’s approval sheet.');
-        return context.request(method, params);
-      }
+      // As the orchestrator does: a dashboard decides any of its gates, money, publish, send and delete included (2026-11-30).
+      case 'runs.decide':
       case 'runs.get':
       case 'runs.stop':
       case 'runs.resume':
