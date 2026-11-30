@@ -1,12 +1,16 @@
 import {
   AGENT_NAMES,
+  agentWords,
+  autoEffort,
   billingOf,
   limitedAgents,
   NUDGE_PERCENT,
   nudgesFor,
   parseUsageLimit,
+  resolveModel,
   roleDefaults,
   route,
+  targetStrength,
   usedPercent,
   type RouteAgent,
   type RouteRequest,
@@ -53,10 +57,13 @@ export interface Routing {
   /** The model for work on an agent already fixed (a chat's, a test's, a run's orchestrator). Never throws. */
   on(agentId: AgentId, work: Work): RouteInfo;
   /**
-   * Runs a session on the route. `run` must start everything agent-specific from the route it is given. With
-   * `failureOf`, a session that fails on the agent's usage limit runs once more on the fallback, when the work may move.
+   * Runs a session on the route. `run` must start everything agent-specific from the route it is given (its `model` and
+   * its `effort`). With `failureOf`, a session that fails on the agent's usage limit runs once more on the fallback, when
+   * the work may move.
    */
   session<T>(work: Work, route: RouteInfo, run: (route: RouteInfo) => Promise<T>, failureOf?: (result: T) => string | null | undefined): Promise<T>;
+  /** M6f: a pick as it's saved (a suite's too): its thinking level one the model offers. Throws in plain words. */
+  checkPick(pick: ModelPick): Promise<ModelPick>;
   handlers: HandlerGroup<ModelsMethods>;
 }
 
@@ -81,19 +88,14 @@ interface Live {
 
 export function createRouting({ registry, settings, dataDir, emit, now = Date.now }: RoutingDeps): Routing {
   const own = (): RoutingSettings => settings.get().routing ?? {};
-  const nameOf = (agentId: AgentId): string => {
-    try {
-      return registry.info(agentId).name;
-    } catch {
-      return AGENT_NAMES[agentId];
-    }
-  };
+  // Routing's own words for each agent: the model providers' engine never shows by its name (M6f).
+  const nameOf = (agentId: AgentId): string => AGENT_NAMES[agentId];
 
   function live(): Live {
     const listed = registry.current().filter((agent) => agent.installed);
     const agents: RouteAgent[] = listed.map((agent) => ({
       id: agent.id,
-      name: agent.name,
+      name: nameOf(agent.id),
       // As before M6b, only a check that says signed out refuses an agent.
       signedIn: agent.auth.state !== 'signedOut',
       models: agent.models,
@@ -208,7 +210,9 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
     const model = work.model ?? tierModel(agentId, work.tier ?? 'standard');
     const reason = !work.wanted ? 'your default agent' : work.wantedBy === 'suite' ? "this suite's agent" : 'the agent you chose';
     const role = work.role ?? roleOf(work, work.suite ?? null);
-    return { agentId, model, modelLabel: model ? labelOf(agentId, model) : `${nameOf(agentId)}'s default model`, role, reason, movedFrom: null, pinned: !!work.model };
+    const name = nameOf(agentId);
+    const modelLabel = model ? labelOf(agentId, model) : `${name}${agentWords(name).s} default model`;
+    return { agentId, model, modelLabel, effort: null, role, reason, movedFrom: null, pinned: !!work.model };
   }
 
   function on(agentId: AgentId, work: Work): RouteInfo {
@@ -234,8 +238,10 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
     const result = route(request(work, await suiteFor(work), live()));
     if ('error' in result) throw new Error(result.error);
     await detectionOf(registry, result.agentId);
-    const agent = registry.info(result.agentId);
-    if (agent.auth.state === 'signedOut') throw new Error(`${agent.name} isn't signed in.`);
+    if (registry.info(result.agentId).auth.state === 'signedOut') {
+      const name = nameOf(result.agentId);
+      throw new Error(`${name} ${agentWords(name).isnt} signed in.`);
+    }
     return finish(result, work);
   }
 
@@ -264,7 +270,26 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
     if (!next || next.agentId === used.agentId) return done();
     const limit = live().limited.find((item) => item.agentId === used.agentId);
     const from = nameOf(used.agentId);
-    return run({ ...next, movedFrom: used.agentId, reason: movedReason(from, limit?.reason ?? `${from} hit its usage limit`) });
+    return run({ ...next, movedFrom: used.agentId, reason: movedReason(from, limit?.reason ?? `${from} hit ${agentWords(from).its} usage limit`) });
+  }
+
+  async function checkPick(pick: ModelPick): Promise<ModelPick> {
+    registry.adapter(pick.agentId);
+    const agent = (await registry.list()).find((item) => item.id === pick.agentId);
+    // A model the agent doesn't list (not checked yet, or gone) is kept as given: routing resolves it when work runs.
+    const resolved = agent ? resolveModel(agent.models, pick.model) : null;
+    if (!resolved) return pick;
+    const { model } = resolved;
+    // An id saved with its level before M6f (`gpt-6-luna@low`) is kept as the model and that level.
+    const effort = pick.effort ?? resolved.effort;
+    if (effort && !model.efforts?.includes(effort)) {
+      throw new Error(
+        model.efforts?.length
+          ? `${model.label} has no "${effort}" thinking. Choose ${model.efforts.join(', ')} or Automatic.`
+          : `${model.label} has no thinking levels to choose: leave it on Automatic.`,
+      );
+    }
+    return { agentId: pick.agentId, model: model.id, ...(effort ? { effort } : {}) };
   }
 
   // ---- The 80% suggestions, Moves and what `models.get` shows ------------------------------------------------------
@@ -280,7 +305,10 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
     });
   }
 
-  /** Each role's automatic pick on the default agent (OpenCode's leave out pay-per-token models while paid fallback is off). */
+  /**
+   * Each role's automatic pick on the default agent, at Automatic's level (the model providers' leave out pay-per-token
+   * models while paid fallback is off).
+   */
   function autoFor(role: Role, state: Live): RouteInfo | null {
     const agentId = registry.defaultAgent();
     const agent = state.agents.find((item) => item.id === agentId);
@@ -290,8 +318,8 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
     const base: RouteInfo = {
       agentId: agent.id,
       model: chosen?.id ?? null,
-      // OpenCode's labels name the provider already ("Hy4 flash Free (opencode-go)").
-      modelLabel: chosen?.label ?? `${agent.name}'s default model`,
+      modelLabel: chosen?.label ?? `${agent.name}${agentWords(agent.name).s} default model`,
+      effort: autoEffort(chosen, targetStrength(role, 1)),
       role,
       reason: 'your default agent',
       movedFrom: null,
@@ -374,13 +402,14 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
     pick,
     on,
     session,
+    checkPick,
     handlers: {
       async 'models.get'(): Promise<ModelsState> {
         await registry.list();
         return state();
       },
-      async 'models.set'({ role, pick: chosen }): Promise<ModelsState> {
-        if (chosen) registry.adapter(chosen.agentId);
+      async 'models.set'({ role, pick: given }): Promise<ModelsState> {
+        const chosen = given ? await checkPick(given) : null;
         await update((current) => {
           const picks = { ...current.picks };
           if (chosen) picks[role] = chosen;
@@ -399,6 +428,7 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
         await registry.list();
         const waiting = nudges(live()).filter((nudge) => nudge.agentId === agentId);
         const name = nameOf(agentId);
+        const words = agentWords(name);
         const at = now();
         // Stop on an active Move (Settings → Models): a moved agent has no nudge, so "not now" ends its Move. Its
         // windows' nudges are answered too, so work comes back without being asked again until they reset.
@@ -409,10 +439,10 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
           changed();
           return state();
         }
-        if (waiting.length === 0) throw new Error(`${name} isn't near a limit now, so there's nothing to move.`);
+        if (waiting.length === 0) throw new Error(`${name} ${words.isnt} near a limit now, so there's nothing to move.`);
         if (accept) {
           const to = waiting.find((nudge) => nudge.to)?.to;
-          if (!to) throw new Error(`No other signed-in agent can take ${name}'s work now.`);
+          if (!to) throw new Error(`No other signed-in agent can take ${name}${words.s} work now.`);
           const until = waiting.some((nudge) => nudge.resetsAt === null) ? null : Math.max(...waiting.map((nudge) => nudge.resetsAt ?? 0));
           await update((current) => ({
             ...current,
@@ -430,10 +460,10 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
         return state();
       },
       'models.preview': ({ suiteId, workflow }) => preview(suiteId, workflow),
-      async 'suites.setModelPin'({ suiteId, target, pick: chosen }): Promise<ModelPreviewItem[]> {
+      async 'suites.setModelPin'({ suiteId, target, pick: given }): Promise<ModelPreviewItem[]> {
         const entry = suiteEntry(dataDir, suiteId);
         if (!entry) throw new Error('That suite is no longer in the app.');
-        if (chosen) registry.adapter(chosen.agentId);
+        const chosen = given ? await checkPick(given) : null;
         const loaded = await loadSuite(entry.folder);
         if (target.kind === 'agent' && loaded.ok && !loaded.suite.agents.some((agent) => agent.name === target.agent)) throw new Error(`There is no agents/${target.agent}.md.`);
         savePin(dataDir, suiteId, target, chosen);

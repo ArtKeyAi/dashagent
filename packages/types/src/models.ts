@@ -89,7 +89,10 @@ export type ModelPreviewItem = z.infer<typeof ModelPreviewItem>;
 
 export const modelsApi = {
   'models.get': { params: z.object({}), result: ModelsState },
-  /** Sets (or clears, with null) your global pick for a role. */
+  /**
+   * Sets (or clears, with null) your global pick for a role. M6f: `pick.effort` is one of the model's `efforts` (another
+   * is refused in plain words), or absent for Automatic; an id saved with its level before M6f is kept as model and level.
+   */
   'models.set': { params: z.object({ role: Role, pick: ModelPick.nullable() }), result: ModelsState },
   'models.setPaidFallback': { params: z.object({ on: z.boolean(), capUsd: z.number().min(0).max(10000) }), result: ModelsState },
   /** Answers an 80% nudge: Move (true) or Not now (false), until that window resets. */
@@ -99,7 +102,10 @@ export const modelsApi = {
     params: z.object({ suiteId: SuiteId, workflow: z.string().min(1).max(40).optional() }),
     result: z.array(ModelPreviewItem),
   },
-  /** Pins (or unpins, with null) a suite's orchestrator or one of its subagents to a model. Kept in app data. */
+  /**
+   * Pins (or unpins, with null) a suite's orchestrator or one of its subagents to a model, its level checked as
+   * `models.set` checks it. Kept in app data.
+   */
   'suites.setModelPin': {
     params: z.object({ suiteId: SuiteId, target: ModelTarget, pick: ModelPick.nullable() }),
     result: z.array(ModelPreviewItem),

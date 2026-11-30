@@ -298,6 +298,7 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
       cwd,
       mode: record.mode,
       model,
+      effort: route.effort ?? null,
       persist: false,
       ...(Object.keys(launch.env).length > 0 ? { env: launch.env } : {}),
       ...(mcpServers.length > 0 ? { mcpServers } : {}),

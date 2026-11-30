@@ -58,7 +58,7 @@ export function createSessions({
     // in every session); the other agents have nothing to leave out.
     const session = await registry
       .adapter(agentId)
-      .start(detection, { cwd, mode, model: route.model, persist: false, shell: false });
+      .start(detection, { cwd, mode, model: route.model, effort: route.effort ?? null, persist: false, shell: false });
     const sessionId = randomUUID();
     running.set(sessionId, { agentId, session });
     const done = activity.start({ kind: 'test', agentId, suiteId: null, label: `Testing ${registry.info(agentId).name}`, modelLabel: route.modelLabel });

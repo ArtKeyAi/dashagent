@@ -102,6 +102,7 @@ export function createMcpFind({ context, probeSignIn, fetch: fetchImpl, lookup =
             agentId: used.agentId,
             detection: await detectionOf(context.registry, used.agentId),
             model: used.model,
+            effort: used.effort ?? null,
             modelLabel: used.modelLabel,
             cwd: realpathSync.native(cwd),
             prompt: findPrompt(need, taken()),

@@ -28,6 +28,8 @@ export interface FindSessionOptions {
   agentId: AgentId;
   detection: Detection;
   model: string | null;
+  /** M6f: the route's thinking level; null runs the model's default. */
+  effort?: string | null;
   modelLabel: string | null;
   /** The empty folder the agent runs in. */
   cwd: string;
@@ -181,6 +183,7 @@ export async function runFindSession(options: FindSessionOptions): Promise<McpPr
       cwd: options.cwd,
       mode: 'manual',
       model: options.model,
+      effort: options.effort ?? null,
       persist: false,
       shell: false,
       noSubagents: true,

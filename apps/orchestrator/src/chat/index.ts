@@ -327,10 +327,12 @@ export function createChatService(
     const tools = chatTools(hooks(chat));
     const access = (await context.bridge()).open({ label: `chat:${chat.id}`, tools });
     const env = launch?.env ?? {};
+    const route = context.routing.on(agentId, { kind: 'chat', tier: 'standard', suiteId: suite?.id ?? null, wanted: suite?.settings.agentId, wantedBy: 'suite' });
     const options = {
       cwd,
       mode,
-      model: context.routing.on(agentId, { kind: 'chat', tier: 'standard', suiteId: suite?.id ?? null, wanted: suite?.settings.agentId, wantedBy: 'suite' }).model,
+      model: route.model,
+      effort: route.effort ?? null,
       persist: true,
       mcpServers: [access.launch, ...(proxy?.servers ?? [])],
       ...(Object.keys(env).length > 0 ? { env } : {}),

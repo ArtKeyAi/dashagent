@@ -394,6 +394,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
             agentId: used.agentId,
             detection: await detectionOf(registry, used.agentId),
             model: used.model,
+            effort: used.effort ?? null,
             modelLabel: used.modelLabel,
             cwd: realpathSync.native(dirs.work),
             root,

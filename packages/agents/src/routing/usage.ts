@@ -19,6 +19,7 @@ export const AGENT_NAMES: Readonly<Record<AgentId, string>> = {
 export function agentWords(name: string) {
   const many = name === AGENT_NAMES.opencode;
   return {
+    is: many ? 'are' : 'is',
     isnt: many ? "aren't" : "isn't",
     doesnt: many ? "don't" : "doesn't",
     has: many ? 'have' : 'has',

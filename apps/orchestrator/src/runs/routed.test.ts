@@ -108,14 +108,31 @@ describe('routing in runs (M6b)', () => {
     const done = await until(started.id, (run) => run.status === 'completed');
 
     expect(routeOf(done)).toEqual({
-      'ui-builder': { agentId: 'claude', model: 'sonnet', modelLabel: 'SONNET', role: 'code', reason: 'your default agent; UI code, from its name "ui"', movedFrom: null, pinned: false },
-      writer: { agentId: 'claude', model: 'opus', modelLabel: 'OPUS', role: 'writing', reason: 'your default agent; writing, from its name "writer"', movedFrom: null, pinned: false },
-      tagger: { agentId: 'claude', model: 'haiku', modelLabel: 'HAIKU', role: 'extraction', reason: 'your default agent; extraction, from its name "tagger"', movedFrom: null, pinned: false },
+      'ui-builder': { agentId: 'claude', model: 'sonnet', modelLabel: 'SONNET', effort: null, role: 'code', reason: 'your default agent; UI code, from its name "ui"', movedFrom: null, pinned: false },
+      writer: { agentId: 'claude', model: 'opus', modelLabel: 'OPUS', effort: null, role: 'writing', reason: 'your default agent; writing, from its name "writer"', movedFrom: null, pinned: false },
+      tagger: { agentId: 'claude', model: 'haiku', modelLabel: 'HAIKU', effort: null, role: 'extraction', reason: 'your default agent; extraction, from its name "tagger"', movedFrom: null, pinned: false },
     });
     expect(turnsOf(seen).map(({ stepId, model: used }) => `${stepId}:${used}`)).toEqual(['ui-builder:sonnet', 'writer:opus', 'tagger:haiku']);
     // The orchestrator comes first in the preview, then the subagents as the run routed them.
     expect(preview[0]?.target).toEqual({ kind: 'orchestrator' });
     expect(preview.slice(1).map((item) => item.route)).toEqual(done.steps.map((step) => step.route));
+    await service.closeAll();
+  }, 60_000);
+
+  it("runs each turn at its thinking level (M6f): the pick's own, else Automatic's by the work; a level the model lacks is refused", async () => {
+    const seen: FakeTurn[] = [];
+    const { claude, codex } = twoAgents(seen);
+    claude.models = claude.models.map((item) => ({ ...item, efforts: ['low', 'medium', 'high', 'max'] }));
+    const { service, call, until, add, start } = open([claude, codex]);
+    const suite = await add();
+    await expect(call('models.set', { role: 'writing', pick: { agentId: 'claude', model: 'opus', effort: 'xhigh' } })).rejects.toThrow(
+      'OPUS has no "xhigh" thinking. Choose low, medium, high, max or Automatic.',
+    );
+    const state = await call<ModelsState>('models.set', { role: 'writing', pick: { agentId: 'claude', model: 'opus', effort: 'max' } });
+    expect(state.roles.find((item) => item.role === 'writing')?.pick).toEqual({ agentId: 'claude', model: 'opus', effort: 'max' });
+    const done = await until((await start(suite)).id, (run) => run.status === 'completed');
+    expect(turnsOf(seen).map(({ stepId, effort }) => `${stepId}:${effort}`)).toEqual(['ui-builder:medium', 'writer:max', 'tagger:low']);
+    expect(routeOf(done)['writer']).toMatchObject({ model: 'opus', effort: 'max', pinned: true });
     await service.closeAll();
   }, 60_000);
 

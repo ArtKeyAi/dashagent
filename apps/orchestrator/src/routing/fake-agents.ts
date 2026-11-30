@@ -12,6 +12,8 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 export interface FakeTurn {
   agentId: AgentId;
   model: string | null;
+  /** M6f: the thinking level the session was started at. */
+  effort: string | null;
   stepId: string;
 }
 
@@ -96,7 +98,7 @@ export function fakeAgent(agent: FakeAgent): AgentAdapter {
         async prompt(text) {
           const orchestrator = text.startsWith('You are the orchestrator');
           const stepId = orchestrator ? 'orchestrator' : (/You are the subagent "([^"]+)"/.exec(text)?.[1] ?? (text.includes('You are doing a one-off task') ? 'task' : '?'));
-          agent.seen.push({ agentId: agent.id, model: options.model, stepId });
+          agent.seen.push({ agentId: agent.id, model: options.model, effort: options.effort ?? null, stepId });
           emit({ type: 'started', sessionId: null, model: options.model });
           if (agent.limitOn?.delete(stepId)) {
             emit({ type: 'turnEnd', status: 'failed', error: usageLimitError("You've hit your limit.", Date.now() + 3_600_000) });

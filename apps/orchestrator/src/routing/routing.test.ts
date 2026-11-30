@@ -30,6 +30,7 @@ describe('routing (M6b): the facade over the router', () => {
       agentId: 'claude',
       model: 'sonnet',
       modelLabel: 'SONNET',
+      effort: null,
       role: 'code',
       reason: 'your default agent',
       movedFrom: null,

@@ -34,6 +34,8 @@ export interface RulesSessionOptions {
   agentId: AgentId;
   detection: Detection;
   model: string | null;
+  /** M6f: the route's thinking level; null runs the model's default. */
+  effort?: string | null;
   /** M6b: the model's name, for the top bar's activity. */
   modelLabel?: string | null;
   /** The empty staging folder: the agent's cwd. */
@@ -95,6 +97,7 @@ export async function runRulesSession(options: RulesSessionOptions): Promise<Rul
       cwd: options.cwd,
       mode: 'manual',
       model: options.model,
+      effort: options.effort ?? null,
       persist: false,
       shell: false,
       noSubagents: true,

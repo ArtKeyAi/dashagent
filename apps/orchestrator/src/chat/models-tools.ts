@@ -1,5 +1,17 @@
-import { AGENT_NAMES } from '@dashagent/agents';
-import { AgentId, ModelPick, ModelTarget, SuiteId, Role, type ModelPreviewItem, type ModelsState, type SuiteDetail } from '@dashagent/types';
+import { AGENT_NAMES, agentWords } from '@dashagent/agents';
+import {
+  AgentId,
+  Effort,
+  ModelPick,
+  ModelTarget,
+  SuiteId,
+  Role,
+  type AgentInfo,
+  type ModelPreviewItem,
+  type ModelsState,
+  type RouteInfo,
+  type SuiteDetail,
+} from '@dashagent/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { timeText } from '../usage/text';
@@ -7,24 +19,51 @@ import { CONFIRM_REPLY, type ChatToolHooks } from './tools';
 
 /**
  * The chat's tools for smart model choosing (M6b), the parity of Settings → Models, a suite's Models and the editor's
- * picker: read the picks, set a global, suite or step pick, preview where each step runs, and answer an 80%
- * suggestion (Move behind a confirm card). A turn a dashboard's message started changes none of them.
+ * picker: read the picks, set a global, suite or subagent pick (M6f: with its thinking level), preview where each part
+ * runs, and answer an 80% suggestion (Move behind a confirm card). A turn a dashboard's message started changes none.
  */
 
 export const ONLY_YOU_MODELS = "Only you choose models and move work between agents: a dashboard's message can't. Ask in your own words, or use Settings → Models.";
 
-const Pick = ModelPick.nullable().describe('An agent and one of its model ids (from agents_list), or null for Automatic.');
-const SetParams = z.object({ role: Role.describe('The kind of work: code (UI code), writing, extraction, summary or general.'), pick: Pick });
+const Pick = ModelPick.pick({ agentId: true, model: true })
+  .nullable()
+  .describe('An agent and one of its model ids (from agents_list or models_get), or null for Automatic.');
+const Thinking = Effort.nullable()
+  .optional()
+  .describe(
+    "The pick's thinking level: one of that model's levels in models_get (such as low, medium, high, xhigh, max). Absent or null: Automatic, which thinks less for quick work and more for hard work.",
+  );
+const SetParams = z.object({ role: Role.describe('The kind of work: code (UI code), writing, extraction, summary or general.'), pick: Pick, thinking: Thinking });
 const SuiteSetParams = z.object({
   suiteId: SuiteId,
   role: z.enum([...Role.options, 'all']).describe('A kind of work, or all of the suite\'s work.'),
   pick: Pick,
+  thinking: Thinking,
 });
 const PinParams = z.object({
   suiteId: SuiteId,
   target: ModelTarget.describe('A subagent wherever it runs ({ kind: "agent", agent }) or the orchestrator that runs the suite ({ kind: "orchestrator" }).'),
   pick: Pick,
+  thinking: Thinking,
 });
+
+/** The pick as the app saves it: the model and its thinking level (none: Automatic). */
+function pickOf(pick: z.infer<typeof Pick>, thinking: string | null | undefined): ModelPick | null {
+  if (!pick && thinking) throw new Error('Thinking goes with a model: pick one, or leave both on Automatic.');
+  return pick ? { ...pick, ...(thinking ? { effort: thinking } : {}) } : null;
+}
+
+/** "Sonnet 5.5 on Claude Code, medium thinking". */
+const routeWords = (route: RouteInfo) => `${route.modelLabel} on ${AGENT_NAMES[route.agentId]}${route.effort ? `, ${route.effort} thinking` : ''}`;
+
+/** The levels each signed-in agent's models offer: agent, then model id, then its levels, weakest first. */
+function thinkingLevels(agents: AgentInfo[]) {
+  return Object.fromEntries(
+    agents
+      .filter((agent) => agent.installed && agent.auth.state !== 'signedOut')
+      .map((agent) => [agent.id, Object.fromEntries(agent.models.filter((model) => model.efforts?.length).map((model) => [model.id, model.efforts]))]),
+  );
+}
 const PreviewParams = z.object({ suiteId: SuiteId, workflow: z.string().min(1).max(40).optional() });
 const MoveParams = z.object({
   agentId: AgentId.describe('The agent near its limit, from models_get\'s nudges.'),
@@ -36,7 +75,7 @@ function modelsForChat(state: ModelsState) {
   return {
     roles: state.roles.map(({ role, auto, pick }) => ({
       role,
-      automatic: auto ? `${auto.modelLabel} on ${auto.agentId}` : null,
+      automatic: auto ? routeWords(auto) : null,
       pick,
     })),
     paidFallback: state.paidFallback,
@@ -56,7 +95,7 @@ const previewForChat = (items: ModelPreviewItem[]) =>
   items.map(({ target, title, route, pick }) => ({
     target,
     title,
-    runsOn: route ? `${route.modelLabel} on ${route.agentId} · ${route.role} · ${route.reason}` : null,
+    runsOn: route ? `${routeWords(route)} · ${route.role} · ${route.reason}` : null,
     pick,
   }));
 
@@ -74,31 +113,34 @@ export function modelTools(hooks: ChatToolHooks): BridgeTool[] {
     {
       name: 'models_get',
       description:
-        "Reads how work is routed to models: each kind of work's automatic model and the user's global pick, paid fallback (on, cap, spent this month), agents near a plan limit (80% of a 5-hour or weekly window) with where work could move, accepted Moves, and limited agents.",
+        "Reads how work is routed to models: each kind of work's automatic model and thinking level and the user's global pick, paid fallback (on, cap, spent this month), agents near a plan limit (80% of a 5-hour or weekly window) with where work could move, accepted Moves, limited agents, and the thinking levels each model offers (thinking: agent, then model id, then its levels).",
       inputSchema: inputSchema(z.object({})),
       async run() {
-        return modelsForChat((await hooks.call('models.get', {})) as ModelsState);
+        const state = (await hooks.call('models.get', {})) as ModelsState;
+        const agents = (await hooks.call('agents.list', {})) as AgentInfo[];
+        return { ...modelsForChat(state), thinking: thinkingLevels(agents) };
       },
     },
     {
       name: 'models_set',
       description:
-        'Sets the user\'s global model for a kind of work (code, writing, extraction, summary, general), or clears it with pick null (Automatic). A pick pins that work to the model: it never moves, even near a limit.',
+        'Sets the user\'s global model for a kind of work (code, writing, extraction, summary, general) with its thinking level (absent: Automatic), or clears it with pick null (Automatic). A pick pins that work to the model: it never moves, even near a limit.',
       inputSchema: inputSchema(SetParams),
       async run(args) {
-        const params = parse(SetParams, 'models_set', args);
+        const { role, pick, thinking } = parse(SetParams, 'models_set', args);
         yours();
-        return modelsForChat((await hooks.call('models.set', params)) as ModelsState);
+        return modelsForChat((await hooks.call('models.set', { role, pick: pickOf(pick, thinking) })) as ModelsState);
       },
     },
     {
       name: 'models_suite_set',
       description:
-        "Sets a suite's own model for a kind of work, or for all its work (role \"all\"), or clears it with pick null. It wins over the global pick for that suite; a step's own pick wins over it.",
+        "Sets a suite's own model for a kind of work, or for all its work (role \"all\"), with its thinking level (absent: Automatic), or clears it with pick null. It wins over the global pick for that suite; a subagent's or the orchestrator's own pick wins over it.",
       inputSchema: inputSchema(SuiteSetParams),
       async run(args) {
-        const { suiteId, role, pick } = parse(SuiteSetParams, 'models_suite_set', args);
+        const { suiteId, role, pick: given, thinking } = parse(SuiteSetParams, 'models_suite_set', args);
         yours();
+        const pick = pickOf(given, thinking);
         const detail = (await hooks.call('suites.get', { suiteId })) as SuiteDetail;
         const models = { ...detail.settings.models };
         if (pick) models[role] = pick;
@@ -110,18 +152,18 @@ export function modelTools(hooks: ChatToolHooks): BridgeTool[] {
     {
       name: 'models_pin',
       description:
-        "Pins one step of a workflow, or one subagent wherever it runs, to a model (or unpins it with pick null). The most specific pick: it wins over the suite's and the global ones. Answers with where each step now runs.",
+        "Pins a suite's orchestrator, or one subagent wherever it runs, to a model with its thinking level (absent: Automatic), or unpins it with pick null. The most specific pick: it wins over the suite's and the global ones. Answers with where each now runs.",
       inputSchema: inputSchema(PinParams),
       async run(args) {
-        const params = parse(PinParams, 'models_pin', args);
+        const { suiteId, target, pick, thinking } = parse(PinParams, 'models_pin', args);
         yours();
-        return previewForChat((await hooks.call('suites.setModelPin', params)) as ModelPreviewItem[]);
+        return previewForChat((await hooks.call('suites.setModelPin', { suiteId, target, pick: pickOf(pick, thinking) })) as ModelPreviewItem[]);
       },
     },
     {
       name: 'models_preview',
       description:
-        "Shows where each step (and subagent) of a suite's workflows would run now: the model, the agent, the kind of work and why, and the user's own pick if any. Script steps run no model.",
+        "Shows where a suite's orchestrator and each subagent would run now: the model, the agent, the thinking level, the kind of work and why, and the user's own pick if any.",
       inputSchema: inputSchema(PreviewParams),
       async run(args) {
         const params = parse(PreviewParams, 'models_preview', args);
@@ -140,13 +182,14 @@ export function modelTools(hooks: ChatToolHooks): BridgeTool[] {
         const state = (await hooks.call('models.get', {})) as ModelsState;
         const nudge = state.nudges.find((item) => item.agentId === params.agentId);
         const from = AGENT_NAMES[params.agentId];
-        if (!nudge) throw new Error(`${from} isn't near a limit now, so there's nothing to move.`);
-        if (!nudge.to) throw new Error(`No other signed-in agent can take ${from}'s work now.`);
+        const words = agentWords(from);
+        if (!nudge) throw new Error(`${from} ${words.isnt} near a limit now, so there's nothing to move.`);
+        if (!nudge.to) throw new Error(`No other signed-in agent can take ${from}${words.s} work now.`);
         const to = AGENT_NAMES[nudge.to];
-        const until = nudge.resetsAt ? ` until ${timeText(nudge.resetsAt)}` : ' until its window resets';
+        const until = nudge.resetsAt ? ` until ${timeText(nudge.resetsAt)}` : ` until ${words.its} window resets`;
         await hooks.confirm('models.move', params, {
           title: `Move work from ${from} to ${to}${until}`,
-          detail: `${from} is at ${Math.round(nudge.usedPercent)}% of its ${nudge.windowLabel}. Steps, tasks, dashboard edits, suggestions, learning and scheduled runs start on ${to} instead; chats, imports and work pinned to a model stay.`,
+          detail: `${from} ${words.is} at ${Math.round(nudge.usedPercent)}% of ${words.its} ${nudge.windowLabel}. Steps, tasks, dashboard edits, suggestions, learning and scheduled runs start on ${to} instead; chats, imports and work pinned to a model stay.`,
         });
         return CONFIRM_REPLY;
       },

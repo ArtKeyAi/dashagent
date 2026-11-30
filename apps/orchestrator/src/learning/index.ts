@@ -262,6 +262,7 @@ export function createLearningService(context: ServiceContext, { now = Date.now 
               agentId: used.agentId,
               detection: await detectionOf(registry, used.agentId),
               model: used.model,
+              effort: used.effort ?? null,
               modelLabel: used.modelLabel,
               cwd: dir,
               prompt: promptFor(job, detail, current.rules),

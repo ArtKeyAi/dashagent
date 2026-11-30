@@ -59,6 +59,8 @@ export interface EditSessionOptions {
   agentId: AgentId;
   detection: Detection;
   model: string | null;
+  /** M6f: the route's thinking level; null runs the model's default. */
+  effort?: string | null;
   /** The staging folder: the agent's cwd, and the only place it may read or write. */
   cwd: string;
   /** M6b: the only folder it may edit, inside `cwd` (the suggestion job's `suite/dashboard/`). Anywhere in `cwd` when unset. */
@@ -233,6 +235,7 @@ export async function runEditSession(options: EditSessionOptions): Promise<Sessi
       cwd: options.cwd,
       mode: 'acceptEdits',
       model: options.model,
+      effort: options.effort ?? null,
       persist: false,
       shell: false,
       mcpServers: [access.launch],

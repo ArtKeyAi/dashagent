@@ -495,7 +495,14 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       // The route that really runs (a retry may move it), for the job and its change record.
       Object.assign(job, { agentId: used.agentId, route: used });
       internals.jobChanged(job.suiteId);
-      return runEditSession({ ...options, agentId: used.agentId, detection: await detectionOf(registry, used.agentId), model: used.model, modelLabel: used.modelLabel });
+      return runEditSession({
+        ...options,
+        agentId: used.agentId,
+        detection: await detectionOf(registry, used.agentId),
+        model: used.model,
+        effort: used.effort ?? null,
+        modelLabel: used.modelLabel,
+      });
     }, () => null);
     // Create always ends with a dashboard: an agent that fails or times out leaves the template (decision 2).
     const outcome =

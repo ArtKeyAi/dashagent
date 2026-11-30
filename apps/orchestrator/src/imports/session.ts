@@ -36,6 +36,8 @@ export interface ImportSessionOptions {
   agentId: AgentId;
   detection: Detection;
   model: string | null;
+  /** M6f: the route's thinking level; null runs the model's default. */
+  effort?: string | null;
   /** M6b: the model's name, for the top bar's activity. */
   modelLabel?: string | null;
   /** An empty folder the agent runs in. */
@@ -181,6 +183,7 @@ export async function runImportSession(options: ImportSessionOptions): Promise<A
       cwd: options.cwd,
       mode: 'manual',
       model: options.model,
+      effort: options.effort ?? null,
       persist: false,
       shell: false,
       mcpServers: [access.launch],

@@ -269,7 +269,11 @@ export function createSuiteService(
     if (params.mode !== undefined) change.mode = params.mode;
     if (params.autoApprove !== undefined) change.autoApprove = params.autoApprove;
     if (params.agentId !== undefined) change.agentId = params.agentId;
-    if (params.models !== undefined) change.models = params.models;
+    if (params.models !== undefined) {
+      // M6f: each pick's thinking level is one its model offers.
+      const checked = await Promise.all(Object.entries(params.models).map(async ([key, pick]) => [key, pick && (await context.routing.checkPick(pick))]));
+      change.models = Object.fromEntries(checked);
+    }
     const next = store.update(params.suiteId, change);
     emitSuites();
     return detail(next);
