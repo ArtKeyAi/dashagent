@@ -6,7 +6,7 @@ import { SuiteContextSheet } from '@/context/context-sheet';
 import { CreateSuite } from '@/dashboards/create-suite';
 import { DashboardPage } from '@/dashboards/dashboard-page';
 import { useDashboard } from '@/dashboards/use-dashboard';
-import { Badge, Skeleton } from '@dashagent/ui';
+import { Badge, formatAgo, Skeleton, Spinner } from '@dashagent/ui';
 import { Button } from '@dashagent/ui';
 import { EmptyState } from '@dashagent/ui';
 import { Kbd } from '@dashagent/ui';
@@ -33,7 +33,8 @@ const watched = (p: SuiteSummary) => JSON.stringify([p.name, p.description, p.fo
  * A suite open. Imported: its chat in the middle and the action panel on the right, which offers Create. Created
  * (M5): its dashboard fills the work area. The page keys on the dashboard's live status, not on the detail's
  * `hasDashboard`, so Create and its undo switch it at once. The top bar shows the way back, the suite's name and its
- * mode. Escape goes back to the list from an Imported suite only.
+ * mode; on a Created suite it's the dashboard's bar as well (DashboardPage). Escape goes back to the list from an
+ * Imported suite only.
  */
 export function SuiteView({
   suiteId,
@@ -147,13 +148,12 @@ export function SuiteView({
   // More, where Context opens in its side panel.
   const [contextOpen, setContextOpen] = useState<{ instant: boolean } | null>(null);
   const topBarActions = hasDetail && created === false;
-  // In its own window a dashboard on screen names itself, and the window's title is the suite's name: the bar keeps only
-  // "Open Dashagent" (SuiteWindow), so the name doesn't show twice. Before a build, or while problems or setup come
-  // first, the bar keeps the name.
-  const frameShown = Boolean(dashboard.info?.buildId) && (suite?.problems.length ?? 0) === 0 && !suite?.needsSetup;
-  const nameless = standalone && created === true && frameShown;
   const mode = suite?.settings.mode ?? summary?.settings.mode ?? null;
   const isEditing = editing !== null;
+  // A Created suite's bar is its dashboard's too (DashboardPage): a rebuild shows beside the name, and the name's
+  // tooltip says when the dashboard was built.
+  const rebuilding = created === true && dashboard.info?.status === 'building' && Boolean(dashboard.info.buildId);
+  const builtAt = created === true ? (dashboard.info?.builtAt ?? null) : null;
   const title = useMemo(
     () =>
       isEditing ? (
@@ -182,7 +182,7 @@ export function SuiteView({
           </span>
           <h1 className="shrink-0 text-body font-medium text-fg">Edit suite</h1>
         </div>
-      ) : nameless ? null : (
+      ) : (
         <div className="flex min-w-0 items-center gap-2">
           {!standalone && (
             <Tooltip>
@@ -202,10 +202,30 @@ export function SuiteView({
               </TooltipContent>
             </Tooltip>
           )}
-          <h1 className="min-w-0 truncate text-body font-medium text-fg" title={name}>
-            {name}
-          </h1>
+          {/* In a dashboard's centred bar a long name truncates before the request box gives way (`data-bar-shrink`). */}
+          {builtAt !== null ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <h1 data-bar-shrink className="min-w-0 truncate text-body font-medium text-fg">
+                  {name}
+                </h1>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" align="start" className="max-w-80 [overflow-wrap:anywhere]">
+                <BuiltAgo name={name} at={builtAt} />
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <h1 data-bar-shrink className="min-w-0 truncate text-body font-medium text-fg" title={name}>
+              {name}
+            </h1>
+          )}
           {mode && <Badge>{modeLabel(mode)}</Badge>}
+          {rebuilding && (
+            <span className="flex shrink-0 items-center gap-1.5 text-caption text-fg-tertiary transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120">
+              <Spinner />
+              Rebuilding
+            </span>
+          )}
           {topBarActions && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -232,7 +252,7 @@ export function SuiteView({
           )}
         </div>
       ),
-    [name, mode, onBack, isEditing, topBarActions, nameless, created, openEditor, closeEditor, standalone],
+    [name, mode, onBack, isEditing, topBarActions, created, openEditor, closeEditor, standalone, rebuilding, builtAt],
   );
   useTopBarTitle(title);
 
@@ -317,6 +337,15 @@ export function SuiteView({
       </aside>
       {contextDialog}
     </div>
+  );
+}
+
+/** The suite's name and when its dashboard was built, read when the tooltip opens so "ago" is current. */
+function BuiltAgo({ name, at }: { name: string; at: number }) {
+  return (
+    <>
+      {name} · built {formatAgo(at)}
+    </>
   );
 }
 

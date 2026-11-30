@@ -10,7 +10,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   EmptyState,
-  formatAgo,
   Kbd,
   LoadingButton,
   Notice,
@@ -25,7 +24,8 @@ import { ChatThread } from '@/chat/chat-thread';
 import { SuiteContextSheet } from '@/context/context-sheet';
 import { prefillComposer } from '@/chat/composer-prefill';
 import { call, errorMessage } from '@/lib/data';
-import { openAppPage } from '@/lib/navigate';
+import { TopBarPortal } from '@/components/top-bar';
+import { openAppPage, takeSuiteSettings } from '@/lib/navigate';
 import { showDashboard } from '@/lib/rail';
 import { useDesktopActions } from '@/suites/desktop-actions';
 import { useHotkey } from '@/lib/use-hotkey';
@@ -62,11 +62,13 @@ const panelTitles: Record<Panel, string> = {
 };
 
 /**
- * A Created suite: its dashboard fills the work area. The host bar above it carries the request box (Edit),
- * Approvals (M5b), History, Chat and a menu (Settings, Reload, Open folder). Approvals, History, Chat and Settings open
- * in one panel on the right, over the dashboard, so the frame never resizes. Approvals holds what only the user's click
- * here can decide: every pending gate across the runs, and a "Safety settings changed" card. Build problems, a Create that fell back and the frame's own errors
- * float at the bottom left, for the same reason. While setup is missing, the Setup form comes first.
+ * A Created suite: its dashboard fills the work area. The window's top bar is its bar too (one bar, DESIGN.md
+ * "Dashboards"): the request box (Edit) goes in its middle, and Approvals (M5b), History, Chat and a menu (Edit suite,
+ * Context, Settings, Reload, Open folder and the rest) before the app's own buttons. Approvals, History, Chat and
+ * Settings open in one panel on the right, over the dashboard, so the frame never resizes. Approvals holds what only
+ * the user's click here can decide: every pending gate across the runs, and a "Safety settings changed" card. Build
+ * problems, a Create that fell back and the frame's own errors float at the bottom left, for the same reason. While
+ * setup is missing, the Setup form comes first.
  */
 export function DashboardPage({
   suite,
@@ -87,15 +89,16 @@ export function DashboardPage({
 }) {
   const { info, error: infoError, retry } = dashboard;
   const setup = useSuiteSetup(suite, onSuite);
-  const [panel, setPanel] = useState<Panel | null>(null);
-  // The app's sidebar narrows to its rail while a dashboard is open.
-  useEffect(() => showDashboard(suite.id), [suite.id]);
+  // The list's row menu → Settings opens the suite on its Settings panel.
+  const [panel, setPanel] = useState<Panel | null>(() => (takeSuiteSettings(suite.id) ? 'settings' : null));
+  // The app's sidebar narrows to its rail, and the top bar becomes this page's bar, while a dashboard is open. Before
+  // paint, so the page and its bar arrive together.
+  useLayoutEffect(() => showDashboard(suite.id), [suite.id]);
   const [panelInstant, setPanelInstant] = useState(false);
   // M6d: More → Export suite, opened by pointer or from the keyboard.
   const [exporting, setExporting] = useState<{ instant: boolean } | null>(null);
   // M6e: More → Open in its own window, and Create desktop shortcut. Its notice floats with the page's others.
   const desktop = useDesktopActions(suite, { floating: true });
-  const bar = useCenteredBar();
   const [chatOpened, setChatOpened] = useState(false);
   const [reloads, setReloads] = useState(0);
   const [layers, setLayers] = useState<Record<string, boolean>>({});
@@ -170,35 +173,21 @@ export function DashboardPage({
           'transition-[opacity,transform] duration-240 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:duration-120 motion-reduce:starting:translate-y-0',
       )}
     >
-      {/* The request box sits in the middle of the bar (see BAR_COLUMNS). */}
-      <header ref={bar.bar} style={{ gridTemplateColumns: BAR_COLUMNS }} className="grid h-11 shrink-0 items-center gap-3 border-b border-border pr-3 pl-6">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <h2 ref={bar.title} tabIndex={-1} className="flex items-center gap-2 justify-self-start text-body font-medium text-fg outline-none">
-              Dashboard
-              {building && (
-                <span className="flex items-center gap-1.5 text-caption font-normal text-fg-tertiary">
-                  <Spinner />
-                  Rebuilding
-                </span>
-              )}
-            </h2>
-          </TooltipTrigger>
-          {info?.builtAt && (
-            <TooltipContent side="bottom" align="start">
-              Built {formatAgo(info.builtAt)}
-            </TooltipContent>
-          )}
-        </Tooltip>
-        <div className="flex min-w-0">
+      {/* The page's parts of the top bar: the request box in its middle, its buttons before the app's own. */}
+      <TopBarPortal slot="middle">
+        <div className={cn('flex min-w-0 flex-1 @max-[48px]:invisible', !instant && barEnter)}>
           <EditBox
             suiteId={suite.id}
             job={job}
             inputRef={editRef}
             buildFailed={info?.status === 'failed'}
-            onShowHistory={() => open('history', false)} onLayer={layer('progress')} />
+            onShowHistory={() => open('history', false)}
+            onLayer={layer('progress')}
+          />
         </div>
-        <div ref={bar.right} className="flex items-center gap-0.5 justify-self-end">
+      </TopBarPortal>
+      <TopBarPortal slot="actions">
+        <div className={cn('flex items-center gap-0.5', !instant && barEnter)}>
           <ApprovalsButton count={approvals} gates={pending.length} safety={safety.changes.length > 0} active={panel === 'approvals'} onClick={toggleApprovals} />
           <PanelButton icon={History} label="History" shortcut="H" active={panel === 'history'} onClick={(kb) => toggle('history', kb)} />
           <PanelButton icon={MessageSquare} label="Chat" shortcut="C" active={panel === 'chat'} onClick={(kb) => toggle('chat', kb)} />
@@ -217,9 +206,8 @@ export function DashboardPage({
             onExport={(kb) => setExporting({ instant: kb })}
             desktop={desktop}
           />
-          <ExportDialog suite={suite} open={exporting !== null} instant={exporting?.instant} onOpenChange={(next) => !next && setExporting(null)} />
         </div>
-      </header>
+      </TopBarPortal>
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {broken ? (
@@ -286,6 +274,8 @@ export function DashboardPage({
             </>
           )}
           {desktop.notice}
+          {/* Mounted in the stack, so its "Exported" notice floats here. */}
+          <ExportDialog suite={suite} open={exporting !== null} instant={exporting?.instant} onOpenChange={(next) => !next && setExporting(null)} floating />
         </Notices>
 
         {ready && !broken && info?.buildId && (
@@ -352,6 +342,11 @@ export function DashboardPage({
   );
 }
 
+/** The page's parts of the top bar settle in with the page (DESIGN.md: state changes, 180ms). */
+const barEnter = 'transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120';
+/** When the top bar is short of room (its `data-compact`, components/top-bar.tsx) a button keeps its icon; its name stays in the tooltip. */
+const compactLabel = 'group-data-[compact]/bar:hidden';
+
 function PanelButton({
   icon: Icon,
   label,
@@ -372,11 +367,14 @@ function PanelButton({
           variant="ghost"
           size="sm"
           aria-pressed={active}
-          className={cn(active && 'bg-bg-emphasis text-fg enabled:hover:bg-bg-emphasis')}
+          aria-label={label}
+          className={cn('group-data-[compact]/bar:w-7 group-data-[compact]/bar:px-0', active && 'bg-bg-emphasis text-fg enabled:hover:bg-bg-emphasis')}
           onClick={(event) => onClick(event.detail === 0)}
         >
           <Icon strokeWidth={1.75} aria-hidden />
-          {label}
+          <span data-bar-label className={compactLabel}>
+            {label}
+          </span>
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" className="flex items-center gap-2">
@@ -412,11 +410,13 @@ function ApprovalsButton({
           size="sm"
           aria-pressed={active}
           aria-label={count > 0 ? `Approvals, ${count} waiting` : 'Approvals'}
-          className={cn(active && 'bg-bg-emphasis text-fg enabled:hover:bg-bg-emphasis')}
+          className={cn('group-data-[compact]/bar:px-1.5', active && 'bg-bg-emphasis text-fg enabled:hover:bg-bg-emphasis')}
           onClick={(event) => onClick(event.detail === 0)}
         >
           <Stamp strokeWidth={1.75} aria-hidden />
-          Approvals
+          <span data-bar-label className={compactLabel}>
+            Approvals
+          </span>
           {count > 0 && (
             <span className="flex items-center gap-1.5 pl-0.5 text-fg tabular-nums transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120">
               <StatusDot tone="waiting" />
@@ -999,33 +999,4 @@ function FellBackNotice({ suite, info, onDescribe }: { suite: SuiteDetail; info:
       </div>
     </FloatingNotice>
   );
-}
-
-/**
- * The host bar's columns. Both sides reserve the buttons' width (measured into --bar-right), so the request box sits in
- * the middle of the bar, up to 560px, and shrinks as the window narrows. Below a 240px box the left side gives way
- * instead, down to the title's width, so the box moves left rather than vanish. It never covers the title or buttons.
- */
-const BAR_COLUMNS =
-  'minmax(max(var(--bar-title, 0px), min(var(--bar-right, 0px), 100% - var(--bar-right, 0px) - 264px)), 1fr) minmax(0, 560px) minmax(var(--bar-right, 0px), 1fr)';
-
-/** Keeps the bar's --bar-title and --bar-right at the title's and the buttons' widths. */
-function useCenteredBar() {
-  const bar = useRef<HTMLElement>(null);
-  const title = useRef<HTMLHeadingElement>(null);
-  const right = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const [header, heading, buttons] = [bar.current, title.current, right.current];
-    if (!header || !heading || !buttons) return;
-    const measure = () => {
-      header.style.setProperty('--bar-title', `${heading.offsetWidth}px`);
-      header.style.setProperty('--bar-right', `${buttons.offsetWidth}px`);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(heading);
-    observer.observe(buttons);
-    return () => observer.disconnect();
-  }, []);
-  return { bar, title, right };
 }

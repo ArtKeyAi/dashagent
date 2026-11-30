@@ -27,7 +27,7 @@ const NOTE_FOR = 5000;
 const STALE_AFTER = 60_000;
 
 /**
- * The host bar's request box: "Describe a change…", Enter sends it as a dashboard change. While any edit job works
+ * The dashboard's request box, in the middle of the top bar: "Describe a change…", Enter sends it as a dashboard change. While any edit job works
  * (a change, a parameter save from the dashboard, one the chat started) the box shows its progress in place, with
  * Stop; the job's lines open in a popover. A finished job leaves a short note, a failed one stays until dismissed.
  */
@@ -137,8 +137,9 @@ export function EditBox({
   }
 
   return (
+    // A size container: in a bar short of room the key hint goes first, so the field never spills over its neighbours.
     <form
-      className="appear relative min-w-0 flex-1"
+      className="appear @container relative min-w-0 flex-1"
       onSubmit={(event) => {
         event.preventDefault();
         void send(text);
@@ -159,11 +160,11 @@ export function EditBox({
         }}
         placeholder="Describe a change…"
         aria-label="Describe a change to this dashboard"
-        className="peer pr-16 pl-8"
+        className="peer pr-16 pl-8 @max-[200px]:pr-2.5"
         aria-busy={sending || undefined}
         readOnly={sending}
       />
-      <span className="pointer-events-none absolute top-1/2 right-2 flex -translate-y-1/2 items-center">
+      <span className="pointer-events-none absolute top-1/2 right-2 flex -translate-y-1/2 items-center @max-[200px]:hidden">
         {sending ? (
           <Spinner className="text-fg-tertiary" />
         ) : text.trim() ? (
@@ -176,7 +177,8 @@ export function EditBox({
   );
 }
 
-const boxClass = 'appear flex h-8 min-w-0 flex-1 items-center gap-2 rounded-sm border border-border bg-bg-subtle px-2.5';
+// On `bg`, as the field it replaces, since the top bar around it is `bg-subtle`.
+const boxClass = 'appear flex h-8 min-w-0 flex-1 items-center gap-2 rounded-sm border border-border bg-bg px-2.5';
 
 /** A one-line state in place of the box: done, stopped or failed, with its actions and a dismiss. */
 function Note({
