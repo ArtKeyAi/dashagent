@@ -4,6 +4,56 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **Build O's second QA report: all 13 items fixed** (2026-11-30, your list starting "Nothing tells a new user what
+  the app is for… (create a proper onboarding for the system)"). Four tasks ran in parallel worktrees, merged into
+  `claude/zen-cerf-qwc80i`. Plan: `docs/milestones/qa-p.md`. Seen only in the browser demo and in tests, not yet in a
+  Windows build.
+  - **1, onboarding:** a Welcome page opens on the first run (and later while no default agent is set): what Dashagent
+    does, three live steps (Choose an agent, Import an AI Suite, Run it) with one primary, and "Words you'll see". A
+    "Getting started" item sits in the sidebar until setup is done or hidden; Settings → Help shows it again; the chat
+    opens it (`welcome_show`) and knows the app's words. `Term` puts a one-line definition on AI Suite, SOP, workflow,
+    orchestrator, subagents, gates and modes where they first show. "oauth_token" reads "Sign-in token", and an
+    unknown method is never shown raw. The top bar's "Orchestrator" status is now "Background service", so
+    orchestrator only means the agent that leads a run. Existing installs see the Welcome page once
+    (`dashagent.seenWelcome`).
+  - **2:** context notes save as you type (800 ms after the last key, as drafts the orchestrator writes at once) and
+    the save that ends them (leaving the field, Ctrl+S, a page switch, the window closing) records one History entry.
+    Electron's default menu is gone: no reload or Developer Tools in a packaged build (development keeps them); macOS
+    keeps its app, Edit and Window menus. Ctrl+Plus/Minus zoom and F11 went with it on Windows and Linux.
+  - **3:** run times leave out pauses and the time the app was closed (`pausedMs`; the shutdown stamps the end; after
+    a crash, the run's last write). Estimates use only completed runs. Runs recorded before this keep their old times.
+  - **4:** the suite chat says its runs show in History and, while they work or wait, in the Agents panel (true in a
+    suite's own window too); "…and in the chat" and the sample-suite suggestion were already gone, and the chat's
+    prompt no longer has "Sample suite" to copy.
+  - **5:** the agent Test runs on the model Settings uses for quick summaries (Haiku on Claude Code) and names it;
+    it starts without shell and web tools, and says even a short test reads thousands of (mostly cached) input
+    tokens. The saving wasn't measured against a real Claude.
+  - **6:** "Suite name" is right for the default workflow (it writes the suite's `name`, `8bd436d`); a schedule of it
+    is now named after the suite, not "Run the SOP".
+  - **7:** each agent is checked on its own, so a slow one no longer blanks Agents or Chat: rows say "Checking…", then
+    "Still checking…" after 5 s; opening a chat never waits on checks. Timeouts read "Codex didn't start within 30
+    seconds. Try again, or run codex in a terminal to see why."
+  - **8:** every agent process (sessions, checks, model listings, version reads) is tracked and ended with its tree
+    however the orchestrator exits; on Windows main's hard kill takes the orchestrator's whole tree. Verified on
+    Linux, not on Windows.
+  - **9:** Remove (list and settings) and the chat's confirm say what goes with the suite, with the schedule count.
+  - **10:** a schedule whose suite is in Manual or Accept edits (without Approve everything) shows a notice that its
+    runs stop at every change or command, with Approve everything as the one-click fix; saving stays allowed. The
+    chat's `schedules_create`/`update` say the same.
+  - **11:** runs undo newest first, and a later run that changed nothing no longer takes an earlier run's Undo away;
+    when there's no Undo, one line says why, with "Show run N". `runs.undo` takes a `runId`.
+  - **12:** a dollar figure (run card, Run tab estimate, a gate's Agent usage) explains itself on hover: the API price,
+    which a subscription counts toward its limits and an API key is charged.
+  - **13:** each approval switch says what still waits (Run, Task and schedule forms, and the chat); the Task tab's
+    example comes from the suite's own subagents and inputs; a stopped step no longer reads "Stopped Stopped" (a
+    hidden status label repeated the visible one); the import review names the file the SOP came from; a keyboard
+    shortcuts dialog (`?`, Ctrl+/, Settings → Help, the Welcome page).
+  - **Follow-ups:** a quit within about 0.8 s of typing can still lose those last keys (quit stops the service before
+    the window's last save); Environment → Company still saves on blur only; `?` and Ctrl+/ don't reach out of a
+    dashboard frame, and a suite's own window has no shortcuts dialog; Claude Code's sign-in methods beyond
+    `claude.ai`, `oauth_token` and `api_key` aren't mapped; a folder with only GEMINI.md gets no SOP source.
+  - **Not checked on Windows yet** (the next build's check): the tree kill on quit, the menu on macOS, the Welcome
+    page and shortcuts dialog in Electron, a real agent's slow check and the Test's token count.
 - **Build O's QA report: all 19 issues fixed, and the suggestions built** (2026-11-30, your words: "fix this issues"
   for Antigravity's `qa-report.md`, then "Yes, do them" and "Keep the colours"). `main` at `b46645f` passes every
   type-check, the production build and every test (orchestrator 45 files) on a clean checkout. **Ready for build P**;
