@@ -465,6 +465,21 @@ export function waitsForUser(log: ChatMessage[]): boolean {
   );
 }
 
+/** The conversation's title, as `chat.sessions` gives it: the user's first message on one line. Null before there's one. */
+export function conversationTitle(log: ChatMessage[]): string | null {
+  const first = log.find((message) => message.role === 'user');
+  return first?.text.replace(/\s+/g, ' ').trim() || null;
+}
+
+/**
+ * True when both transcripts are the same conversation: they start with the same message. Two empty ones count as the
+ * same, since there's nothing to tell apart.
+ */
+export function sameConversation(a: ChatMessage[], b: ChatMessage[]): boolean {
+  const start = (log: ChatMessage[]) => (log[0] ? `${log[0].id}@${log[0].at}` : '');
+  return start(a) === start(b);
+}
+
 /** True once the transcript records answers (`answer` items); older transcripts don't, and the UI infers them. */
 export function hasRecordedAnswers(log: ChatMessage[]): boolean {
   return log.some(

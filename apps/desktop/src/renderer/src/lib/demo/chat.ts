@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentId, ChatAnswer, ChatId, ChatInfo, ChatItem, PermissionMode, RunInfo } from '@dashagent/types';
+import type { AgentEvent, AgentId, ChatAnswer, ChatId, ChatInfo, ChatItem, ChatSession, PermissionMode, RunInfo } from '@dashagent/types';
 import { RpcError } from '@dashagent/types';
 import { reviewChat } from './learning';
 import { adjustReply, suggestionChat } from './suggestions';
@@ -9,6 +9,7 @@ import type { DemoContext, Handler } from './backend';
  * "key" opens the secure key card, "undo" a confirm card, "Run…" starts a run through the app, and anything else
  * streams a reply with tools, a subagent and a permission card. "Demo" opens a fresh chat; "Worst case" opens a
  * long saved history (which also shows resume) and answers with the worst of everything; "Empty" has no agent.
+ * Each chat keeps the conversations New chat left (`chat.sessions`, `chat.switch`), seeded with a few to switch to.
  */
 
 type Waiter = { resolve: (answer: ChatAnswer) => void; reject: (error: Error) => void };
@@ -23,6 +24,10 @@ interface Chat {
   waiters: Map<string, Waiter>;
   /** Open confirm and key cards, re-sent with their outcome once answered. */
   cards: Map<string, ChatItem>;
+  /** Conversations kept from before, newest first. */
+  kept: Array<{ id: string; items: ChatItem[] }>;
+  /** A kept conversation to open when the reply going on ends. */
+  switchTo: string | null;
 }
 
 class Stopped extends Error {}
@@ -45,9 +50,27 @@ export function chatDemo(context: DemoContext): Record<string, Handler> {
       stopped: false,
       waiters: new Map(),
       cards: new Map(),
+      kept: mode === 'empty' ? [] : keptSeed(mode === 'worst'),
+      switchTo: null,
     };
     chats.set(id, chat);
     return chat;
+  };
+
+  // Worst case: the list fails to load once, so its error and Try again can be checked.
+  let failSessions = mode === 'worst';
+  /** Keeps the conversation open now (when it has anything) and opens `items` in its place. */
+  const replace = (chat: Chat, items: ChatItem[]) => {
+    if (chat.items.length > 0) chat.kept.unshift({ id: String(Date.now()), items: chat.items });
+    chat.items = items;
+    chat.cards.clear();
+    emit({ name: 'chat.switched', payload: { chatId: chat.id } });
+  };
+  const switchSession = (chat: Chat, sessionId: string) => {
+    const index = chat.kept.findIndex((session) => session.id === sessionId);
+    if (index < 0) throw new Error("That conversation isn't there any more.");
+    const [target] = chat.kept.splice(index, 1);
+    replace(chat, target!.items);
   };
   const get = (id: ChatId) => chats.get(id) ?? create(id);
 
@@ -144,7 +167,12 @@ export function chatDemo(context: DemoContext): Record<string, Handler> {
         if (!(error instanceof Stopped)) agent({ type: 'error', message: String(error) });
         agent({ type: 'turnEnd', status: 'interrupted', error: null });
       })
-      .finally(() => setBusy(chat, false));
+      .finally(() => {
+        setBusy(chat, false);
+        const queued = chat.switchTo;
+        chat.switchTo = null;
+        if (queued) switchSession(chat, queued);
+      });
   }
 
   return {
@@ -187,11 +215,74 @@ export function chatDemo(context: DemoContext): Record<string, Handler> {
       await sleep(200);
       const chat = get(chatId);
       if (chat.busy) throw new Error('Stop the agent before starting a new chat.');
-      chat.items = [];
-      chat.cards.clear();
+      replace(chat, []);
       return info(chat);
     },
+    'chat.sessions': async ({ chatId }: { chatId: ChatId }) => {
+      await sleep(mode === 'worst' ? 600 : 150);
+      if (failSessions) {
+        failSessions = false;
+        throw new Error("The chat's conversations folder couldn't be read: EBUSY, resource busy or locked. Try again in a moment.");
+      }
+      const chat = get(chatId);
+      return [sessionOf('current', chat.items, true), ...chat.kept.map((session) => sessionOf(session.id, session.items, false))];
+    },
+    'chat.switch': async ({ chatId, sessionId }: { chatId: ChatId; sessionId: string }) => {
+      await sleep(150);
+      const chat = get(chatId);
+      if (sessionId === 'current') return { switched: true };
+      if (!chat.kept.some((session) => session.id === sessionId)) throw new Error("That conversation isn't there any more.");
+      if (chat.busy) {
+        chat.switchTo = sessionId;
+        return { switched: false };
+      }
+      switchSession(chat, sessionId);
+      return { switched: true };
+    },
   };
+}
+
+// ---- Kept conversations ---------------------------------------------------------------------------
+
+/** A conversation as `chat.sessions` lists it, the way the service words it. */
+function sessionOf(id: string, items: ChatItem[], current: boolean): ChatSession {
+  const asked = items.filter((item): item is Extract<ChatItem, { type: 'user' }> => item.type === 'user');
+  const first = asked[0]?.text.replace(/\s+/g, ' ').trim() ?? '';
+  const title = first ? (first.length > 80 ? `${first.slice(0, 79).trimEnd()}…` : first) : null;
+  return { id, current, title, at: items.at(-1)?.at ?? (current ? Date.now() : Number(id)), messages: asked.length };
+}
+
+/** A short kept conversation: the user's messages, each answered. */
+function keptConversation(at: number, asks: string[]): { id: string; items: ChatItem[] } {
+  let t = at;
+  const items = asks.flatMap((text, index): ChatItem[] => [
+    { type: 'user', id: `k${at}-${index}`, text, at: (t += 4000) },
+    { type: 'agent', event: { type: 'text', delta: 'Done. Anything else?' }, at: (t += 6000) },
+    { type: 'agent', event: { type: 'turnEnd', status: 'completed', error: null }, at: (t += 10) },
+  ]);
+  return { id: String(at), items };
+}
+
+function keptSeed(worst: boolean): Array<{ id: string; items: ChatItem[] }> {
+  const now = Date.now();
+  if (!worst) {
+    return [
+      keptConversation(now - 2 * 3600_000, ['Which of my agents are ready to run suites?', 'Make Codex the default']),
+      keptConversation(now - 26 * 3600_000, ['Run the sample suite with the topic “matcha”']),
+      keptConversation(now - 9 * 86400_000, ['Add my OpenAI key', 'Now check that it works', 'Thanks']),
+    ];
+  }
+  const long =
+    'Look through C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Documents\\Suites\\quarterly-content-calendar-with-a-very-long-folder-name and tell me everything that went wrong in the last twelve runs';
+  return [
+    keptConversation(now - 60_000, [long]),
+    // Nothing from the user: only the app's own cards.
+    { id: String(now - 5 * 60_000), items: [{ type: 'notice', level: 'info', text: 'A suggested update is waiting.', at: now - 5 * 60_000 }] },
+    keptConversation(now - 3 * 3600_000, ['日本語のテキストで、最後の実行の結果を要約してください。それから、失敗した手順をもう一度実行してください。']),
+    keptConversation(now - 30 * 3600_000, ['ok']),
+    keptConversation(now - 40 * 86400_000, Array.from({ length: 128 }, (_, i) => `Message ${i + 1}`)),
+    ...Array.from({ length: 30 }, (_, i) => keptConversation(now - (50 + i) * 86400_000, [`Rewrite the intro of post ${i + 1} so it reads like the brand guide asks, then publish it`])),
+  ];
 }
 
 // ---- Scripts --------------------------------------------------------------------------------------

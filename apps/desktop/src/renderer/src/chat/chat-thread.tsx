@@ -10,8 +10,8 @@ import {
   type ThreadMessageLike,
 } from '@assistant-ui/react';
 import type { AgentInfo, ChatId, ChatInfo, ChatItem } from '@dashagent/types';
-import { ArrowDown, RotateCw, TriangleAlert } from 'lucide-react';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowDown, Info, RotateCw, TriangleAlert } from 'lucide-react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from 'react';
 import { Button } from '@dashagent/ui';
 import { EmptyState } from '@dashagent/ui';
 import { Notice } from '@dashagent/ui';
@@ -23,21 +23,37 @@ import { call, errorMessage, listen, useServiceRunning } from '@/lib/data';
 import { cn } from '@dashagent/ui';
 import { ChatEmpty } from './chat-empty';
 import { ChatActionsContext, type Answer, type ChatActions } from './chat-context';
-import { applyItem, fold, hasRecordedAnswers, inferPermission, waitsForUser, withBusy, type ChatMessage } from './chat-log';
+import {
+  applyItem,
+  conversationTitle,
+  fold,
+  hasRecordedAnswers,
+  inferPermission,
+  sameConversation,
+  waitsForUser,
+  withBusy,
+  type ChatMessage,
+} from './chat-log';
 import { DataPart, Thinking, type PartData } from './chat-parts';
 import { Composer } from './composer';
 import { aboutFor, ComposerPrefill, forgetAbout } from './composer-prefill';
+import { ChatHeader, type Pending } from './conversations';
 import { MarkdownText } from './markdown';
 
 /**
  * One chat: a suite's, or the app chat. Its transcript comes from the orchestrator (`chat.open`, then
  * `chat.event` and `chat.busy`); assistant-ui's external-store runtime renders it and drives the composer.
+ * A chat holds one conversation at a time; the header switches to kept ones and starts new ones.
  */
 export function ChatThread({ chatId }: { chatId: ChatId }) {
   return <Chat key={chatId} chatId={chatId} />;
 }
 
+/** `generation` grows whenever another conversation opens, which remounts the runtime on a clean thread. */
 type Loaded = { info: Omit<ChatInfo, 'items'>; log: ChatMessage[]; openedAt: number; generation: number };
+
+/** A line above the composer: why something failed, or a neutral note. */
+type Note = { tone: 'failed' | 'neutral'; text: string };
 
 const agentNames: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' };
 const agentsShortcut = `${platform === 'darwin' ? '⌘' : 'Ctrl+'}${pages.findIndex((page) => page.id === 'agents') + 1}`;
@@ -49,11 +65,12 @@ function Chat({ chatId }: { chatId: ChatId }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [answers, setAnswers] = useState<ReadonlyMap<string, Answer>>(() => new Map());
-  const [sendError, setSendError] = useState<string | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
   const [stopping, setStopping] = useState(false);
-  const [resetting, setResetting] = useState(false);
+  // Grows when the chat holds another conversation (a switch or a new chat, from here or elsewhere): open it again.
+  const [reload, setReload] = useState(0);
+  const [pending, setPending] = useState<Pending>(null);
   const agents = useAgents(service.running);
-  const generation = useRef(0);
   // The index the next new item will have in the transcript. Events at a lower index are already in it.
   const nextIndex = useRef(0);
 
@@ -77,6 +94,7 @@ function Chat({ chatId }: { chatId: ChatId }) {
         setBusy(event.payload.busy);
         if (!event.payload.busy) setStopping(false);
       }
+      if (event.name === 'chat.switched' && event.payload.chatId === chatId) setReload((value) => value + 1);
     });
     call('chat.open', { chatId }).then(
       ({ items, ...info }) => {
@@ -84,19 +102,38 @@ function Chat({ chatId }: { chatId: ChatId }) {
         opened = true;
         const newer = early.filter((event) => event.index >= items.length).sort((a, b) => a.index - b.index);
         nextIndex.current = (newer.at(-1)?.index ?? items.length - 1) + 1;
+        const log = fold([...items, ...newer.map((event) => event.item)]);
         setLoadError(null);
         setBusy(info.busy);
-        setChat({ info, log: fold([...items, ...newer.map((event) => event.item)]), openedAt: Date.now(), generation: generation.current });
+        setPending(null);
+        // Opening the same conversation again (a reconnect, or a switch reported twice) keeps the runtime and the draft.
+        setChat((current) => ({
+          info,
+          log,
+          openedAt: Date.now(),
+          generation: current && sameConversation(current.log, log) ? current.generation : (current?.generation ?? 0) + 1,
+        }));
       },
       (error: unknown) => {
-        if (!cancelled) setLoadError(errorMessage(error));
+        if (cancelled) return;
+        setPending(null);
+        // A transcript that can't be opened again isn't the one the chat holds any more: show why, with Try again.
+        setChat(null);
+        setLoadError(errorMessage(error));
       },
     );
     return () => {
       cancelled = true;
       stop();
     };
-  }, [chatId, service.running, attempt]);
+  }, [chatId, service.running, attempt, reload]);
+
+  // Another conversation: answers and notes about the last one go.
+  const generation = chat?.generation;
+  useEffect(() => {
+    setAnswers(new Map());
+    setNote(null);
+  }, [generation]);
 
   const log = chat?.log;
   const recordsAnswers = useMemo(() => (log ? hasRecordedAnswers(log) : false), [log]);
@@ -149,13 +186,13 @@ function Chat({ chatId }: { chatId: ChatId }) {
       await call('chat.stop', { chatId });
     } catch (error) {
       setStopping(false);
-      setSendError(`Couldn't stop the agent: ${errorMessage(error)}`);
+      setNote({ tone: 'failed', text: `Couldn't stop the agent: ${errorMessage(error)}` });
     }
   }, [chatId]);
 
   const send = useCallback(
     async (text: string) => {
-      setSendError(null);
+      setNote(null);
       // M6b: a message Adjust in chat started says which suggestion it's about.
       const about = aboutFor(chatId, text);
       await call('chat.send', { chatId, text, ...(about ? { about } : {}) });
@@ -163,94 +200,142 @@ function Chat({ chatId }: { chatId: ChatId }) {
     },
     [chatId],
   );
+  const onSendError = useCallback((text: string) => setNote({ tone: 'failed', text }), []);
 
+  // The new conversation (or the kept one) opens through `chat.open` like any other, once the call is done; the
+  // `chat.switched` event that comes with it asks for the same, and only the first changes anything.
   const reset = useCallback(async () => {
-    setResetting(true);
-    setSendError(null);
+    setPending('reset');
+    setNote(null);
     try {
-      const { items, ...info } = await call('chat.reset', { chatId });
-      generation.current += 1;
-      nextIndex.current = items.length;
-      setAnswers(new Map());
-      setBusy(info.busy);
-      setChat({ info, log: fold(items), openedAt: Date.now(), generation: generation.current });
+      await call('chat.reset', { chatId });
+      setReload((value) => value + 1);
     } catch (error) {
-      setSendError(`Couldn't start a new chat: ${errorMessage(error)}`);
-    } finally {
-      setResetting(false);
+      setPending(null);
+      setNote({ tone: 'failed', text: `Couldn't start a new chat: ${errorMessage(error)}` });
     }
   }, [chatId]);
 
-  if (!chat) {
-    if (!service.running) {
-      return (
-        <ServiceDown service={service}>
-          The chat runs through the background service. Restart it to pick up where you left off.
-        </ServiceDown>
-      );
-    }
-    if (loadError) {
-      return (
-        <div className="flex h-full items-center justify-center pb-16">
-          <EmptyState
-            icon={TriangleAlert}
-            title="Couldn't open this chat"
-            action={
-              <Button variant="primary" onClick={() => setAttempt((value) => value + 1)}>
-                <RotateCw strokeWidth={1.75} aria-hidden />
-                Try again
-              </Button>
-            }
-          >
-            {loadError}
-          </EmptyState>
-        </div>
-      );
-    }
-    // Opening: the composer's place is kept, so nothing jumps when the transcript arrives.
-    return <ChatLayout loading />;
-  }
+  const switchTo = useCallback(
+    async (sessionId: string) => {
+      setPending('switch');
+      setNote(null);
+      try {
+        const { switched } = await call('chat.switch', { chatId, sessionId });
+        if (switched) {
+          setReload((value) => value + 1);
+        } else {
+          // The agent started a reply in the meantime: the switch happens when it ends (`chat.switched`).
+          setPending(null);
+          setNote({ tone: 'neutral', text: 'That conversation opens when the reply ends.' });
+        }
+      } catch (error) {
+        setPending(null);
+        setNote({ tone: 'failed', text: `Couldn't open that conversation: ${errorMessage(error)}` });
+      }
+    },
+    [chatId],
+  );
 
-  const agent = agents?.find((candidate) => candidate.id === chat.info.agentId) ?? null;
-  const agentName = agent?.name ?? (chat.info.agentId ? agentNames[chat.info.agentId] : null) ?? 'The agent';
-  const reason = composerReason(service, chat.info, agent);
+  const ready = chat !== null && service.running;
+  const canReset = ready && !busy && pending === null && (chat?.log.length ?? 0) > 0;
+
+  // Ctrl+N (⌘N) starts a new chat while focus is in this chat. Not a page-wide key: a dashboard keeps its chat
+  // mounted while the panel is closed, and a new chat mustn't start out of sight.
+  const onKeyDown = (event: KeyEvent) => {
+    if (event.key.toLowerCase() !== 'n' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.repeat) return;
+    event.preventDefault();
+    if (canReset) void reset();
+  };
 
   return (
-    <ChatActionsContext.Provider value={{ ...actions, agentName, openedAt: chat.openedAt, answers, recordsAnswers }}>
-      <ChatRuntime
-        key={chat.generation}
-        log={chat.log}
-        busy={busy}
-        stopping={stopping}
-        resetting={resetting}
-        suite={chat.info.suiteId !== null}
-        reason={reason}
-        sendError={sendError}
-        onSend={send}
-        onSendError={setSendError}
-        onStop={stop}
-        onReset={reset}
-      />
-    </ChatActionsContext.Provider>
+    <div className="flex h-full min-h-0 flex-col" onKeyDown={onKeyDown}>
+      {/* Shown while the transcript opens too, so nothing moves when it arrives; not over a full-page error. */}
+      {(chat !== null || (service.running && !loadError)) && (
+        <ChatHeader
+          chatId={chatId}
+          title={chat ? conversationTitle(chat.log) : undefined}
+          ready={ready}
+          busy={busy}
+          hasContent={(chat?.log.length ?? 0) > 0}
+          pending={ready ? pending : null}
+          version={chat?.generation ?? 0}
+          onReset={() => void reset()}
+          onSwitch={(sessionId) => void switchTo(sessionId)}
+        />
+      )}
+      <div className="flex min-h-0 flex-1 flex-col">{body()}</div>
+    </div>
   );
+
+  function body() {
+    if (!chat) {
+      if (!service.running) {
+        return (
+          <ServiceDown service={service}>
+            The chat runs through the background service. Restart it to pick up where you left off.
+          </ServiceDown>
+        );
+      }
+      if (loadError) {
+        return (
+          <div className="flex h-full items-center justify-center pb-16">
+            <EmptyState
+              icon={TriangleAlert}
+              title="Couldn't open this chat"
+              action={
+                <Button variant="primary" onClick={() => setAttempt((value) => value + 1)}>
+                  <RotateCw strokeWidth={1.75} aria-hidden />
+                  Try again
+                </Button>
+              }
+            >
+              {loadError}
+            </EmptyState>
+          </div>
+        );
+      }
+      // Opening: the composer's place is kept, so nothing jumps when the transcript arrives.
+      return <ChatLayout loading />;
+    }
+
+    const agent = agents?.find((candidate) => candidate.id === chat.info.agentId) ?? null;
+    const agentName = agent?.name ?? (chat.info.agentId ? agentNames[chat.info.agentId] : null) ?? 'The agent';
+    const reason = composerReason(service, chat.info, agent);
+
+    return (
+      <ChatActionsContext.Provider value={{ ...actions, agentName, openedAt: chat.openedAt, answers, recordsAnswers }}>
+        <ChatRuntime
+          key={chat.generation}
+          log={chat.log}
+          busy={busy}
+          stopping={stopping}
+          suite={chat.info.suiteId !== null}
+          reason={reason}
+          note={note}
+          onSend={send}
+          onSendError={onSendError}
+          onStop={stop}
+        />
+      </ChatActionsContext.Provider>
+    );
+  }
 }
 
 type RuntimeProps = {
   log: ChatMessage[];
   busy: boolean;
   stopping: boolean;
-  resetting: boolean;
   suite: boolean;
   reason: ReactNode | null;
-  sendError: string | null;
+  note: Note | null;
   onSend: (text: string) => Promise<void>;
   onSendError: (message: string) => void;
   onStop: () => Promise<void>;
-  onReset: () => Promise<void>;
 };
 
-/** The assistant-ui runtime over our transcript. Remounted on "New chat", so it starts from a clean thread. */
-function ChatRuntime({ log, busy, stopping, resetting, suite, reason, sendError, onSend, onSendError, onStop, onReset }: RuntimeProps) {
+/** The assistant-ui runtime over our transcript. Remounted when another conversation opens, so it starts clean. */
+function ChatRuntime({ log, busy, stopping, suite, reason, note, onSend, onSendError, onStop }: RuntimeProps) {
   // When the agent isn't working, its last turn can't still be running.
   const messages = useMemo(() => withBusy(log, busy), [log, busy]);
   const onNew = useCallback(
@@ -319,18 +404,15 @@ function ChatRuntime({ log, busy, stopping, resetting, suite, reason, sendError,
         }
         footer={
           <>
-            {sendError && (
-              <Notice tone="failed" className="mb-2">
-                {sendError}
+            {note && (
+              <Notice tone={note.tone} icon={Info} className="mb-2">
+                {note.text}
               </Notice>
             )}
             <Composer
               busy={busy}
               stopping={stopping}
               reason={reason}
-              hasContent={log.length > 0}
-              resetting={resetting}
-              onReset={() => void onReset()}
               placeholder={suite ? 'Ask about this suite, or tell it what to do' : 'Ask the app to do something'}
             />
           </>
