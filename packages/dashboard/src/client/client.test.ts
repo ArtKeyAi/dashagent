@@ -96,6 +96,10 @@ describe('host keys', () => {
     expect(hostKey(key({ key: 'e' }), false, true)).toBeNull(); // a menu in the frame owns it
     expect(hostKey(key({ key: 'f', ctrlKey: true }), false, false)).toBeNull();
     expect(hostKey(key({ key: 'f', shiftKey: true }), false, false)).toBeNull();
+    expect(hostKey(key({ key: 'h' }), false, false)).toBe('h'); // History; A, C and P alike
+    expect(hostKey(key({ key: '?', shiftKey: true }), false, false)).toBe('?'); // the keyboard shortcuts, Shift and all
+    expect(hostKey(key({ key: '?', shiftKey: true }), false, true)).toBeNull();
+    expect(hostKey(key({ key: '/', ctrlKey: true }), false, false)).toBe('Mod+/');
     expect(hostKey(key({ key: 'Enter', ctrlKey: true, defaultPrevented: true }), false, false)).toBeNull();
     expect(hostKey(key({ key: 'r' }), false, false)).toBeNull();
   });

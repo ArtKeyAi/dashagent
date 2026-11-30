@@ -460,14 +460,14 @@ A Created suite opens on its dashboard: a sandboxed frame that fills the work ar
   - the page switch after Create, and back after an undo: the new page settles in from 4px below and opacity 0, 240ms;
   - a new build swaps by cross-fading the new frame over the old one, 180ms, once the new frame says it has rendered. The old frame goes after that.
 - **Shortcuts on a dashboard page:**
-  - E focuses the request box, H toggles History and C toggles Chat. These work while the app has focus, not inside the frame.
-  - Escape and Ctrl+1–3 work everywhere, because the runtime passes them on from the frame.
+  - E focuses the request box, H toggles History and C toggles Chat.
+  - They work from inside the frame too, because the runtime passes them on (M6b, below).
 - **The import review** lists a source's own dashboard as a risky row, with the waiting dot, stating its full powers. It leads the banner's list.
 
 ### Suite dashboards are SaaS apps (M6b)
 The rule for everything inside a dashboard frame: **real SaaS, invisible agents** (`docs/product.md` 6.5, as decided in M6b). A dashboard reads as a product for its field, not as an agent workflow runner.
 - **The top bar is the only fixed chrome** (the user's M6b decision, merged into one bar after build O): the way back and the name, the "Describe a change…" box, Approvals, History, Chat and More, exactly as above.
-- **Shortcuts on a dashboard page:** Escape, E, F, Ctrl+1–6, Ctrl+comma, Ctrl+B, Ctrl+J and Ctrl+Enter work everywhere: the frame passes them on when nothing in it uses them. E and F also need no field focused, no layer open, no modifier, and not a select. H, C, A and P work while the app has focus.
+- **Shortcuts on a dashboard page:** Escape, E, F, A, H, C, P, `?`, Ctrl+1–6, Ctrl+comma, Ctrl+B, Ctrl+J, Ctrl+/ and Ctrl+Enter work everywhere: the frame passes them on when nothing in it uses them. Escape, `?` and the letters also need no field focused, no layer open, no modifier, and (for `?` and the letters) not a select.
 - **The kit's layout** (Pages, `layout="sidebar"`): in a frame under 1100px the sidebar folds to a 48px rail of 32px icon squares, the current one in `bg-emphasis`, each name in a tooltip on the right and the badge on the icon's corner. The product header shows from 1100px. A page without an icon gets the tab row with More instead.
   - There's no host Activity drawer and no "Under the hood" view.
   - Everything inside the frame is the dashboard's own and fully customisable, to full SaaS grade.

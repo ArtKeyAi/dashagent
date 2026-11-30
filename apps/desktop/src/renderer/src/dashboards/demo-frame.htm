@@ -306,13 +306,22 @@
           }
         });
 
-        // The app's keys, as the runtime passes them on: Escape, E and F when not typing, Ctrl/⌘+1–6, B and J.
+        // The app's keys, as the runtime passes them on: Escape, ?, E, F, A, H, C and P when not typing, Ctrl/⌘+1–6, B,
+        // J and /. ? and Ctrl/⌘+/ may take Shift.
         window.addEventListener('keydown', function (event) {
-          if (!port || event.defaultPrevented || event.repeat || event.altKey || event.shiftKey) return;
+          if (!port || event.defaultPrevented || event.repeat || event.altKey) return;
           var mod = event.ctrlKey || event.metaKey;
           var key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
           var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable;
-          if (!mod && !typing && (key === 'Escape' || key === 'e' || key === 'f')) {
+          if (!mod && !typing && key === '?') {
+            event.preventDefault();
+            port.postMessage({ type: 'key', key: '?' });
+          } else if (mod && key === '/') {
+            event.preventDefault();
+            port.postMessage({ type: 'key', key: 'Mod+/' });
+          } else if (event.shiftKey) {
+            return;
+          } else if (!mod && !typing && (key === 'Escape' || /^[efahcp]$/.test(key))) {
             event.preventDefault();
             port.postMessage({ type: 'key', key: key });
           } else if (mod && /^[1-6bj]$/.test(key)) {
