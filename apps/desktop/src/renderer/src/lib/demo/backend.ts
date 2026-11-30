@@ -83,7 +83,7 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
     return () => void taps.delete(listener);
   };
   // M6: the app's own settings live in main; the demo keeps them in memory, off by default.
-  let appSettings = { startAtLogin: false };
+  let appSettings = { startAtLogin: false, tray: true };
 
   let agents = agentsFixture(fixture, startedAt);
   let keys = keysFixture(fixture, startedAt);

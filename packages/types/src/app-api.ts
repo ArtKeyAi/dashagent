@@ -30,6 +30,8 @@ export type ForwardedApi = typeof forwardedApi;
 export const AppSettings = z.object({
   /** Off by default; only the user turns it on. Starts Dashagent in the tray at login. */
   startAtLogin: z.boolean(),
+  /** False on a desktop that shows no tray icons (plain GNOME): closing the last window then quits. */
+  tray: z.boolean(),
 });
 export type AppSettings = z.infer<typeof AppSettings>;
 
