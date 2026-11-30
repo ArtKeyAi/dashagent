@@ -145,7 +145,6 @@ export function PublishingSection() {
                   invalid={tried && Boolean(tokenError)}
                   aria-describedby={tried && tokenError ? `${id}-token-error` : undefined}
                   onChange={(event) => setToken(event.target.value)}
-                  className="font-mono"
                 />
                 {tried && tokenError && (
                   <p id={`${id}-token-error`} className="mt-1.5 text-caption text-fg">
@@ -204,8 +203,9 @@ export function PublishingSection() {
                   <>
                     <Info className="mt-px size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
                     <span>
-                      Not trusted by this build yet. The app trusts only the public keys built into it, so add this one to the trusted keys and
-                      build again; until then, installs refuse what it signs.
+                      Not trusted by this build yet. The app trusts only public keys built into it: add this one to{' '}
+                      <span className="font-mono">OFFICIAL_KEYS</span> and build again, or, in a test instance only, to{' '}
+                      <span className="font-mono">DASHAGENT_MARKET_TEST_KEYS</span>. Until then, installs refuse what it signs.
                     </span>
                   </>
                 )}

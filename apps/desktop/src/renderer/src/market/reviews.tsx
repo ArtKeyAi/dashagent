@@ -1,6 +1,6 @@
 import type { MarketRating, MarketReview, MarketSlug } from '@dashagent/types';
 import { EyeOff, Star } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -147,9 +147,7 @@ export function Reviews({
                   <span>{formatAgo(review.createdAt)}</span>
                 </div>
                 {review.text ? (
-                  <p dir="auto" className="mt-1.5 max-w-[640px] text-body whitespace-pre-line text-fg [overflow-wrap:anywhere]">
-                    {review.text}
-                  </p>
+                  <ReviewText text={review.text} />
                 ) : (
                   <p className="mt-1.5 text-body text-fg-tertiary">A rating without a review.</p>
                 )}
@@ -158,7 +156,7 @@ export function Reviews({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="-mr-2 shrink-0"
+                  className="-mr-2 shrink-0 opacity-0 transition-opacity duration-120 ease-out group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
                   onClick={(event) => setHiding({ review, instant: event.detail === 0 })}
                 >
                   <EyeOff strokeWidth={1.75} aria-hidden />
@@ -186,6 +184,29 @@ export function Reviews({
         }}
       />
     </section>
+  );
+}
+
+/** A review's text, folded to six lines with "Show all" when it's longer. */
+function ReviewText({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [long, setLong] = useState(false);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && !open) setLong(el.scrollHeight > el.clientHeight + 1);
+  }, [text, open]);
+  return (
+    <>
+      <p ref={ref} dir="auto" className={cn('mt-1.5 max-w-[640px] text-body whitespace-pre-line text-fg [overflow-wrap:anywhere]', !open && 'line-clamp-6')}>
+        {text}
+      </p>
+      {(long || open) && (
+        <button type="button" onClick={() => setOpen(!open)} className="mt-1 rounded-xs text-caption text-fg-secondary underline underline-offset-2 hover:text-fg">
+          {open ? 'Show less' : 'Show all'}
+        </button>
+      )}
+    </>
   );
 }
 

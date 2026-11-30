@@ -43,7 +43,7 @@ import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { openAppPage } from '@/lib/navigate';
 import { ListingMarkdown } from './markdown';
-import { canPublish, requestMarketSuite, useMarketSetup } from './store';
+import { canPublish, refreshMarketUpdates, requestMarketSuite, useMarketSetup } from './store';
 
 const NEW_PUBLISHER = '__new__';
 const MAX_SHOTS = 8;
@@ -184,7 +184,11 @@ function PublishBody({ suiteId, onClose }: { suiteId: SuiteId; onClose: () => vo
       publishing={state.step === 'publishing'}
       onPublishers={setPublishers}
       onPublishing={(busy) => setState({ step: busy ? 'publishing' : 'form' })}
-      onDone={(result) => setState({ step: 'done', result })}
+      onDone={(result) => {
+        setState({ step: 'done', result });
+        // Publishing over an installed copy changes what's newer than it.
+        void refreshMarketUpdates();
+      }}
       onClose={onClose}
     />
   );
@@ -284,7 +288,9 @@ function PublishForm({
         </DialogTitle>
         <DialogDescription className="mt-1">
           {preview.published
-            ? `Version ${preview.version ?? '?'} replaces ${preview.published.version} for everyone, and installed copies are offered the update.`
+            ? preview.version
+              ? `Version ${preview.version} replaces ${preview.published.version} for everyone, and installed copies are offered the update.`
+              : `${preview.published.version} is listed now. A new version replaces it for everyone, and installed copies are offered the update.`
             : 'It’s listed in the marketplace, public to everyone, as soon as it’s uploaded.'}
         </DialogDescription>
       </div>

@@ -350,6 +350,7 @@ export function marketDemo(context: DemoContext, _handlers: Record<string, Handl
       publisher.suites = listed().filter((s) => s.publisher.handle === publisher.handle).length;
       if (![...installed.values()].some((value) => value.suiteId === params.suiteId)) installed.set(params.slug, { suiteId: params.suiteId, version });
       else for (const [slug, value] of installed) if (value.suiteId === params.suiteId) installed.set(slug, { ...value, version });
+      context.emit({ name: 'market.updates', payload: updates() });
       return checked('market.publish', { slug: params.slug, version, sha256: hex(64, version.length + params.slug.length) });
     },
     'market.hideReview': async ({ reviewId }: { reviewId: string }) => {
@@ -546,7 +547,7 @@ function descriptionFor(seed: Seed): string {
   if (seed.slug === 'kessan-report') return '## できること\n\n会計ソフトのデータを読み込み、四半期の決算レポートを作成します。';
   if (seed.slug === 'x' || seed.slug === 'q3-board-pack') return '';
   return [
-    seed.tagline,
+    `${seed.name} runs on your own agents, with a dashboard made for the work and an SOP you can read and change.`,
     '',
     '## How it works',
     '',

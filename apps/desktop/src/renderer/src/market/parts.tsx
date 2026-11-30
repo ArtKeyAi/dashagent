@@ -1,5 +1,5 @@
 import type { MarketPublisherRef, MarketRating, MarketSuiteCard, MediaId, PublisherBadge } from '@dashagent/types';
-import { BadgeCheck, CircleCheck, Star } from 'lucide-react';
+import { ArrowDownToLine, BadgeCheck, CircleCheck, Star } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { cn, formatCount, Skeleton, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 // Main's own module, so a suite without its own icon gets the same letter-on-colour tile as the AI Suites list.
@@ -137,6 +137,16 @@ export function Stars({ value, size = 12, className }: { value: number; size?: 1
   );
 }
 
+/** Installs in a meta line: a download glyph and a compact count ("18.2K"), the full number to screen readers and on hover. */
+export function InstallsShort({ installs }: { installs: number }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums" title={installsLabel(installs)} aria-label={installsLabel(installs)}>
+      <ArrowDownToLine className="size-3 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
+      {installs < 10_000 ? formatCount(installs) : compact.format(installs)}
+    </span>
+  );
+}
+
 /** "4.7 ★ (312)" in a row's meta line; "No ratings" with none. */
 export function RatingShort({ rating }: { rating: MarketRating }) {
   if (rating.count === 0) return <span className="whitespace-nowrap">No ratings</span>;
@@ -174,7 +184,7 @@ export function SuiteCell({ suite, onOpen }: { suite: MarketSuiteCard; onOpen: (
             <span aria-hidden>·</span>
             <RatingShort rating={suite.rating} />
             <span aria-hidden>·</span>
-            <span className="truncate whitespace-nowrap tabular-nums">{installsLabel(suite.installs)}</span>
+            <InstallsShort installs={suite.installs} />
           </span>
         </span>
       </button>

@@ -26,7 +26,7 @@ import { Gallery } from './gallery';
 import { ListingMarkdown } from './markdown';
 import { averageLabel, BadgeMark, MarketIcon, PublisherAvatar, Stars } from './parts';
 import { Reviews } from './reviews';
-import { useMarketSetup, useMarketUpdate } from './store';
+import { useMarketSetup } from './store';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -40,6 +40,7 @@ export function SuitePage({ slug, onName, onOpenPublisher }: { slug: string; onN
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const setup = useMarketSetup();
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -91,15 +92,22 @@ export function SuitePage({ slug, onName, onOpenPublisher }: { slug: string; onN
                 {suite.publisher.name}
               </button>
               <BadgeMark badge={suite.publisher.badge} />
-              <span aria-hidden className="text-fg-tertiary">
-                ·
+              <span className="whitespace-nowrap text-fg-secondary">
+                <span aria-hidden className="mr-2 text-fg-tertiary">
+                  ·
+                </span>
+                {MARKET_CATEGORY_TITLES[suite.category]}
               </span>
-              <span className="text-fg-secondary">{MARKET_CATEGORY_TITLES[suite.category]}</span>
             </div>
           </div>
         </div>
-        <PrimaryAction page={page} />
+        <PrimaryAction page={page} onError={setActionError} />
       </header>
+      {actionError && (
+        <Notice tone="failed" className="mt-4 max-w-[720px] text-body">
+          {actionError}
+        </Notice>
+      )}
 
       <Facts page={page} />
 
@@ -109,7 +117,7 @@ export function SuitePage({ slug, onName, onOpenPublisher }: { slug: string; onN
         </div>
       )}
 
-      <div className="mt-10 grid gap-x-12 gap-y-12 @min-[1000px]:grid-cols-[minmax(0,1fr)_260px]">
+      <div className="mt-10 grid gap-x-12 gap-y-12 @min-[880px]:grid-cols-[minmax(0,1fr)_260px]">
         <div className="@container flex min-w-0 flex-col gap-12">
           <section aria-labelledby="suite-overview">
             <h3 id="suite-overview" className="sr-only">
@@ -133,7 +141,7 @@ export function SuitePage({ slug, onName, onOpenPublisher }: { slug: string; onN
           <Releases page={page} />
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-8 @min-[1000px]:sticky @min-[1000px]:top-6 @min-[1000px]:self-start">
+        <aside className="flex min-w-0 flex-col gap-8 @min-[880px]:sticky @min-[880px]:top-6 @min-[880px]:self-start">
           <section aria-labelledby="suite-publisher">
             <h3 id="suite-publisher" className="mb-2 text-label text-fg-secondary">
               Publisher
@@ -208,18 +216,17 @@ export function SuitePage({ slug, onName, onOpenPublisher }: { slug: string; onN
  * The page's one primary: Install (I) for a suite not here, Update (U) when a newer version is listed, else a
  * secondary Open. The import's own review comes next, on the AI Suites page, so nothing is added from here.
  */
-function PrimaryAction({ page }: { page: MarketSuitePage }) {
+function PrimaryAction({ page, onError }: { page: MarketSuitePage; onError: (error: string | null) => void }) {
   const { suite, installed } = page;
-  const listed = useMarketUpdate(installed?.suiteId ?? '');
-  const update = installed ? (listed ?? (installed.version !== suite.version ? { latest: suite.version } : null)) : null;
+  // The page's own answer is the freshest: a newer listed version than the one installed here.
+  const update = installed && installed.version !== suite.version ? { latest: suite.version } : null;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const start = (fromKeyboard: boolean) => {
     if (busy || (installed && !update)) return;
     void fromKeyboard;
     setBusy(true);
-    setError(null);
+    onError(null);
     const request = installed ? call('market.update', { suiteId: installed.suiteId }) : call('market.install', { slug: suite.slug });
     request.then(
       (info) => {
@@ -228,7 +235,7 @@ function PrimaryAction({ page }: { page: MarketSuitePage }) {
       },
       (cause: unknown) => {
         setBusy(false);
-        setError(errorMessage(cause));
+        onError(`${installed ? 'Couldn’t update it' : 'Couldn’t install it'}: ${errorMessage(cause)}`);
       },
     );
   };
@@ -283,11 +290,6 @@ function PrimaryAction({ page }: { page: MarketSuitePage }) {
       <p aria-live="polite" className="text-caption text-fg-tertiary @min-[560px]:text-right">
         {caption}
       </p>
-      {error && (
-        <Notice tone="failed" className="w-[min(420px,100%)] text-left">
-          {installed ? 'Couldn’t update it' : 'Couldn’t install it'}: {error}
-        </Notice>
-      )}
     </div>
   );
 }
@@ -297,7 +299,7 @@ function Facts({ page }: { page: MarketSuitePage }) {
   const { suite } = page;
   return (
     <dl className="mt-6 flex flex-wrap border-y border-border">
-      <Fact term={suite.rating.count === 1 ? '1 rating' : `${formatCount(suite.rating.count)} ratings`}>
+      <Fact term={suite.rating.count === 0 ? 'Ratings' : suite.rating.count === 1 ? '1 rating' : `${formatCount(suite.rating.count)} ratings`}>
         {suite.rating.count > 0 ? (
           <span className="flex items-center gap-2">
             {averageLabel(suite.rating.average)}

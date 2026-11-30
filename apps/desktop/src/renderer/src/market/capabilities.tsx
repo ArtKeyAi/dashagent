@@ -102,13 +102,18 @@ export function Capabilities({ permissions }: { permissions: MarketPermissions }
 function summary({ gates, keys, domains }: MarketPermissions): string {
   const kinds = [...new Set(gates.map((gate) => gate.kind))];
   const asks = kinds.length
-    ? `It asks before it ${list(kinds.map((kind) => ({ money: 'spends money', publish: 'publishes', send: 'sends anything', delete: 'deletes anything', approval: 'takes the steps you approve' })[kind]))}.`
+    ? `It asks before it ${list(kinds.map((kind) => ({ money: 'spends money', publish: 'publishes', send: 'sends anything', delete: 'deletes anything', approval: 'takes the steps listed below' })[kind]))}.`
     : 'Nothing in it is set to ask you first.';
-  const reach = [
-    keys.length ? (keys.length === 1 ? 'one key' : `${formatCount(keys.length)} keys`) : null,
-    domains.length ? (domains.length === 1 ? 'reaches one site' : `reaches ${formatCount(domains.length)} sites`) : null,
-  ].filter(Boolean);
-  const uses = reach.length ? ` It uses ${reach.join(' and ')}.` : ' It uses none of your keys.';
+  const keyWords = keys.length === 1 ? 'one of your keys' : `${formatCount(keys.length)} of your keys`;
+  const siteWords = domains.length === 1 ? 'one site' : `${formatCount(domains.length)} sites`;
+  const uses =
+    keys.length && domains.length
+      ? ` It uses ${keyWords} and reaches ${siteWords}.`
+      : keys.length
+        ? ` It uses ${keyWords}.`
+        : domains.length
+          ? ` It reaches ${siteWords} and uses none of your keys.`
+          : ' It uses none of your keys.';
   return `${asks}${uses} It starts in Manual, so every action it takes waits for you until you choose otherwise.`;
 }
 

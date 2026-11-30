@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, cn, formatCount, Skeleton } from '@dashagent/ui';
 import { call, useDataMode } from '@/lib/data';
-import { installsLabel, MarketIcon, PublisherLine, RatingShort, SuiteCell, SuiteCellSkeleton, SuiteGrid } from './parts';
+import { InstallsShort, MarketIcon, PublisherLine, RatingShort, SuiteCell, SuiteCellSkeleton, SuiteGrid } from './parts';
 import { useMedia } from './store';
 
 /** How many suites a home row shows: two rows of three, or three of two. */
@@ -191,7 +191,7 @@ function FeaturedTile({ suite, root, onOpen }: { suite: MarketSuiteCard; root: R
             <span aria-hidden>·</span>
             <RatingShort rating={suite.rating} />
             <span aria-hidden>·</span>
-            <span className="truncate whitespace-nowrap tabular-nums">{installsLabel(suite.installs)}</span>
+            <InstallsShort installs={suite.installs} />
           </span>
         </span>
       </button>
