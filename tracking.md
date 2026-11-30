@@ -4,8 +4,17 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Milestone M6e: a suite as its own desktop app** (2026-11-29, your request: "make the suit itself as a separate app
-  in the desktop like a shortcut that opens this suit"). Plan: `docs/milestones/M6e.md`.
+- **Milestone M6e: a suite as its own desktop app is done** (2026-11-29 to 30, your request: "make the suit itself as a
+  separate app in the desktop like a shortcut that opens this suit"). Plan and results: `docs/milestones/M6e.md`.
+  - **Your installed Dashagent is build N** (`6480297`, all of `main`: M6e plus the Agents panel and chat
+    conversations), installed silently on your "Yes, build and install", with no Dashagent running. Installer
+    174,598,279 bytes, sha256 `82be7d12…138f`; the installed `app.asar` matches. Your suites and settings are kept (every
+    app-data file hashes the same). It wasn't started.
+  - **Part B passes** on it as a test instance: shortcuts made in the app target the installed exe; cold and warm
+    starts open only the suite's window; each suite's taskbar button carries its name and icon; your real Desktop and
+    Start menu are unchanged.
+  - **For you:** make a shortcut for one of your suites (More → Create desktop shortcut), open it, and pin its button.
+    It's the first run of the real Desktop and Start menu path. The record of what came before follows.
   - **Your interview decided:** the shortcut opens the suite in its own window, plus a Full window button in the main
     app; the suite's own `icon.png`, else its initial; Desktop and Start menu from More and the chat; shortcuts kept in
     sync with renames and removals.
@@ -26,12 +35,8 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - Your real Desktop and Start menu are unchanged.
   - **Tests:** 832 of 833 pass; the one schedules timing test failed under load and passes alone. CI is green on
     `4d98e33`.
-  - **Build M** is `a70a297` (installer 174,590,035 bytes, sha256 `8987f4d8…e48e`). Besides M6e, it carries the other
-    session's commits since build K: Connect's blocking rows first, the PATH and script-to-action fixes, the centred
-    request box, and stubs for the Agents panel that nothing calls yet. **Part B waits for your yes to install,** with
-    Dashagent quit first.
-  - **For you, once installed:** make a shortcut for one of your suites, open it, and pin its taskbar button. That's
-    the first run of the real Desktop and Start menu path (a test instance only writes to its own folders).
+  - **Build M** was `a70a297` (installer 174,590,035 bytes, sha256 `8987f4d8…e48e`); it wasn't installed, because build
+    N replaced it with the Agents panel work.
 - **Agents panel and chat conversations** (2026-11-30, your words: "we need a way to see the running agents messages",
   "remove the agents running in the chat", "when an agent is waiting there it no way to click on the waiting to make
   it continue", "remove the running and make the agents running start form the right", "make the chat can handel more
