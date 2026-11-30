@@ -32,14 +32,34 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     Dashagent quit first.
   - **For you, once installed:** make a shortcut for one of your suites, open it, and pin its taskbar button. That's
     the first run of the real Desktop and Start menu path (a test instance only writes to its own folders).
+- **Agents panel and chat conversations** (2026-11-30, your words: "we need a way to see the running agents messages",
+  "remove the agents running in the chat", "when an agent is waiting there it no way to click on the waiting to make
+  it continue", "remove the running and make the agents running start form the right", "make the chat can handel more
+  than one session with switching between them").
+  - **The green "Running"** was the orchestrator's status: it now shows only when something's wrong (or starting is
+    slow), with Restart.
+  - **The Agents panel** slides in from the right (the top bar's agents button, Ctrl+J, or asking the chat): what
+    waits for you, then every agent at work. A run opens in it with its approval, permission and question cards, and
+    each agent's messages, live and kept after it ends (`runs.transcript`).
+  - **Waiting is clickable:** a waiting row in the top bar opens the panel at that run, where it's answered.
+  - **The chat** shows a run it started as one line with View; runs no longer fill it. Every chat has a header to
+    switch conversations and start a new one (Ctrl+N); each keeps its own agent session.
+  - **From the chat:** "show what the researcher is saying" (`activity_show`, `runs_transcript`), and listing,
+    switching or starting conversations (it switches when its reply ends).
+  - Commits `21d4fe8`, `07e18b5`, `7c88c46`, `bc58009`, `2ad6bfc`, `ca380e8`, `dc41a59`, `730340e`. Type-checks pass;
+    the chat and runs tests pass, with new ones for conversations and transcripts. Seen only on demo data, not yet in
+    the real app.
+  - **Left for later:** the dashboard's Chat panel stacks its own "Chat" bar over the new conversation header; Ctrl+J
+    doesn't reach out of a dashboard frame; the proposal popup covers the bottom of the panel.
+  - **Not in build M:** these need a new build, and installing it needs your go, with Dashagent quit first.
 - **Fixes after build K** (2026-11-29, your report: "in linux it didn't capture any installed agent except agy", "the
   onboarding should show the things that is blocking the continue first", "it didn't create actions even when there
   was scripts").
   - **Linux agents** (`d84c5c1`): an app started from a menu or an AppImage gets a short PATH, without nvm, npm's global
     folder or Homebrew. On macOS and Linux the orchestrator now reads your login shell's PATH once at start and adds the
     usual install folders (`7a0f926` gives the shell 3 s, and startup 15 s). **Not checked on Linux or macOS yet**: the
-    Build run for `7a0f926` (run 46278367257) makes the Linux build to try, its `dashagent-linux` artifact (AppImage
-    and deb); no release is needed. Claude Code, Codex and agy already had a `~/.local/bin` fallback, so this fixes
+    Linux build to try is the `dashagent-linux` artifact (AppImage and deb) of Build run 46279754214 (`4d98e33`, green
+    on all three systems, which carries this fix); no release is needed. Claude Code, Codex and agy already had a `~/.local/bin` fallback, so this fixes
     npm, nvm and Homebrew installs; if they still don't show, the next thing to know is `which -a claude codex
     opencode agy` and whether they show when the app starts from a terminal.
   - **Connect** (`38a2ab0`): rows are in Needed to run, Optional and Done, and it says "2 left before it can run".

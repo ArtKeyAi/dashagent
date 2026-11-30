@@ -406,13 +406,22 @@ No illustrations.
 - **The action panel** has tabs: Run, History, Settings. While a run waits for the user, the Run tab's label carries the waiting dot.
 - **Choices in settings** are full-width option rows with a check at the end (the pattern of the question card), not radio circles.
 - **Switch:** a square thumb (only status dots are round), with the inverse fill when on. Used for on/off settings and toggle inputs.
-- **Gate cards** follow the permission card: the waiting dot, the label, the declared price (or "No price declared") and the estimate with its basis. Approve is the primary action and Reject sits beside it. Once decided, a gate folds to one line under its step. When the same gate shows in the chat and in the panel, Approve is primary in both.
+- **Gate cards** follow the permission card: the waiting dot, the label, the declared price (or "No price declared") and the estimate with its basis. Approve is the primary action and Reject sits beside it. Once decided, a gate folds to one line under its step. When the same gate shows in the action panel and the Agents panel, Approve is primary in both.
 - **A run's error** is a neutral notice: the run's dot and the step's dot already carry the red (the One Red Thing Rule).
 - **Chat composer:**
   - Focus shows as a 1px `focus`-coloured border instead of the 2px ring, because the composer is focused nearly all the time.
   - Send is inverse only while there's text, so on a suite page it can sit beside the panel's Run.
 - **An empty state's primary button** may show its key inside it (`Kbd variant="inherit"`).
 - **Durations** use the compact form from `formatDuration` ("40s", "3m 12s").
+
+### Agents panel and conversations (added after M6e)
+- **The top bar's right group:** the orchestrator status shows only when it isn't simply running (starting for over 2.5 s, stopping, stopped or failed, with Restart); then "N waiting"; then the agents button at the end ("N agents working" with the running dot, or "Agents" when only something waits).
+- **The Agents panel** slides in from the right under the top bar (Ctrl+J, the agents button, or the chat's `activity.show`), 400px, in the dashboard side panel's look and motion. It's an `aside`, not a dialog: the page beside it stays usable. X, Ctrl+J and Escape close it.
+  - **The list:** "Waiting for you" first (each gate or agent request with its suite and a "Review" or "Answer" word), then "Working" (each agent with its kind, "model on agent" and a ticking duration). Every row opens where it belongs: a run in the panel, a chat in its page.
+  - **A run:** its run card first, so gates, permissions and questions are answered there (approval stays the user's click), then a transcript of one agent at a time, with a sticky picker of the orchestrator and each step. A waiting run opens on its cards; a working run follows the stream while the reader stays at the bottom.
+  - **"Waiting" is a way in wherever it shows:** a waiting row in the top bar's list opens the panel at that run, and a step's "Waiting for your approval" line brings its card into view.
+- **No run cards in the chat:** a run the chat started is one quiet line ("Started run 14 · title · status · View") that opens the panel at it.
+- **Conversations:** every chat has a 44px header with the open conversation's title (its first message, or "New chat") as the switcher, and an icon-only New chat (Ctrl+N while in the chat). The switcher lists kept conversations by title, time and message count, with a check on the open one. While the agent replies, switching waits, and the menu says so.
 
 ### Import review and setup (added in M4)
 - **The review is the safety screen.** A banner at the top lists what needs the reviewer's eye: hooks, local MCP servers, scripts, keys, anything the code found that the import didn't declare, and merge clashes. It uses `status-waiting-subtle` with the waiting dot, because it carries a state. Each risky row below carries the waiting dot too.
@@ -456,7 +465,7 @@ The rule for everything inside a dashboard frame: **real SaaS, invisible agents*
 - **The host bar is the only fixed chrome** (the user's M6b decision): Dashboard, the "Describe a change…" box, Approvals, History, Chat and More, exactly as above.
   - There's no host Activity drawer and no "Under the hood" view.
   - Everything inside the frame is the dashboard's own and fully customisable, to full SaaS grade.
-  - Subagents, scripts and raw files stay one click away through More → Edit suite, and runs through the chat's run cards and History (M6d: a dashboard's History lists its Changes first, then its last ten runs, with Undo on the latest).
+  - Subagents, scripts and raw files stay one click away through More → Edit suite, and runs through the Agents panel and History (M6d: a dashboard's History lists its Changes first, then its last ten runs, with Undo on the latest).
 - **Domain first** (advice to the dashboard's builder in `AUTHORING.md`, not a rule the app enforces):
   - the primary navigation is the field's own pages (Backlinks, Keywords, Content, Rankings; Contracts, Playbook, Redlines), not generic workflow tabs;
   - actions use the field's verbs ("Find prospects", "Send pitch", "Review contract");
