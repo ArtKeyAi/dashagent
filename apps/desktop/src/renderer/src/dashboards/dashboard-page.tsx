@@ -45,6 +45,7 @@ import { DashboardFrame, type FrameError, type FrameHost } from './dashboard-fra
 import { fixRequest, problemPlace, runtimeFixRequest } from './describe';
 import { EditBox } from './edit-box';
 import { ExportDialog } from './export-dialog';
+import { useMarketMenu } from '@/market/actions';
 import { SuggestionBar } from './suggestion-bar';
 import { adjustText, useSuggestionFlow, type SuggestionFlow, type SuggestionNotice } from './suggestion-state';
 import type { DashboardState } from './use-dashboard';
@@ -187,6 +188,7 @@ export function DashboardPage({
           <PanelButton icon={History} label="History" shortcut="H" active={panel === 'history'} onClick={(kb) => toggle('history', kb)} />
           <PanelButton icon={MessageSquare} label="Chat" shortcut="C" active={panel === 'chat'} onClick={(kb) => toggle('chat', kb)} />
           <PageMenu
+            suite={suite}
             settingsOpen={panel === 'settings' || panel === 'schedules' || panel === 'context'}
             onContext={(kb) => open('context', kb)}
             onSettings={(kb) => open('settings', kb)}
@@ -429,6 +431,7 @@ function ApprovalsButton({
 }
 
 function PageMenu({
+  suite,
   settingsOpen,
   onContext,
   onSettings,
@@ -440,6 +443,7 @@ function PageMenu({
   onExport,
   desktop,
 }: {
+  suite: Pick<SuiteDetail, 'id' | 'name'>;
   settingsOpen: boolean;
   onContext: (fromKeyboard: boolean) => void;
   onSettings: (fromKeyboard: boolean) => void;
@@ -457,7 +461,10 @@ function PageMenu({
   // opened (the side panel's header and X); hovering or tabbing to the button still shows it.
   const [tooltip, setTooltip] = useState(false);
   const returning = useRef(false);
+  // M8: "Update available" and "Publish to marketplace…", when they apply.
+  const market = useMarketMenu(suite);
   return (
+    <>
     <DropdownMenu onOpenChange={onLayer}>
       <Tooltip open={tooltip} onOpenChange={(next) => setTooltip(next && !returning.current)}>
         <TooltipTrigger asChild>
@@ -538,8 +545,11 @@ function PageMenu({
           <FolderOpen strokeWidth={1.75} aria-hidden />
           Open folder
         </DropdownMenuItem>
+        {market.items}
       </DropdownMenuContent>
     </DropdownMenu>
+    {market.layers}
+    </>
   );
 }
 
