@@ -1,4 +1,4 @@
-import type { RunId, RunInfo, WorkflowInfo } from '@dashagent/types';
+import { runElapsedMs, type RunId, type RunInfo, type WorkflowInfo } from '@dashagent/types';
 import { History } from 'lucide-react';
 import { useState } from 'react';
 import { formatDuration } from '@/lib/format';
@@ -61,7 +61,7 @@ export function RunHistory({
         {listed.map((run) => {
           const mark = runMarkOf(run);
           const cost = usageParts(run.usage)[1];
-          const elapsed = (run.endedAt ?? now) - run.startedAt;
+          const elapsed = runElapsedMs(run, now);
           const current = run.id === shownId;
           const title = runTitle(run, workflows);
           const starter = startedByLabel(run.startedBy);

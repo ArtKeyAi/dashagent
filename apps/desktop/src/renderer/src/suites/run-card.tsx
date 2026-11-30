@@ -1,4 +1,4 @@
-import type { RequestAnswer, RunId, RunInfo, RunRequest, RunStep, WorkflowInfo } from '@dashagent/types';
+import { runElapsedMs, type RequestAnswer, type RunId, type RunInfo, type RunRequest, type RunStep, type WorkflowInfo } from '@dashagent/types';
 import { ArrowRightLeft, CircleAlert, CircleMinus, Hourglass, Play, Square } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { PermissionCard, type PermissionState } from '@dashagent/ui';
@@ -139,7 +139,7 @@ function RunView({
     }
   };
 
-  const elapsed = (run.endedAt ?? now) - run.startedAt;
+  const elapsed = runElapsedMs(run, now);
   const cost = usageParts(run.usage)[1];
   const pendingGates = run.status === 'waiting' ? run.gates.filter((gate) => gate.state === 'pending') : [];
   const titleOf = (stepId: string) => run.steps.find((step) => step.id === stepId)?.title ?? stepId;

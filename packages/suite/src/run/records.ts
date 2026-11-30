@@ -108,7 +108,13 @@ export const RunRecord = z.object({
   autoApprove: z.boolean(),
   inputs: InputValues,
   startedAt: z.number(),
+  /** When it ended, or stopped going: a stop, or the app closing (its shutdown, else its last write). Null while live. */
   endedAt: z.number().nullable(),
+  /**
+   * M6e QA: time between its start and its last (re)start when it wasn't going (stopped before a resume, the app closed),
+   * so its time (`runElapsedMs`) counts only the time it was going or waiting for you. Absent: none.
+   */
+  pausedMs: z.number().nonnegative().optional(),
   /** The run's steps in order: the subagent turns the orchestrator has started so far, or a solo run's one step. */
   plan: z.array(z.object({ id: z.string(), agent: z.string() })),
   gates: z.array(GateRecord),

@@ -336,8 +336,11 @@ export const orchestratorApi = {
     params: z.object({ runId: RunId, verdict: FeedbackVerdict, comment: z.string().max(4000).nullable() }),
     result: RunInfo,
   },
-  /** Undoes the suite's last run: its changes to the folder are reverted. */
-  'runs.undo': { params: suite, result: RunInfo },
+  /**
+   * Undoes the suite's run that can be undone (`RunInfo.canUndo`): its changes to the folder are reverted. `runId`
+   * names the run the user confirmed; the call is refused when it isn't that one.
+   */
+  'runs.undo': { params: suite.extend({ runId: RunId.optional() }), result: RunInfo },
   /** Records the outcome of a run (M6, the suite's `outcomes:` fields). Null clears a field. */
   'runs.outcome': { params: z.object({ runId: RunId, values: OutcomeValues }), result: RunInfo },
   /** The expected cost of each step of the next run. */

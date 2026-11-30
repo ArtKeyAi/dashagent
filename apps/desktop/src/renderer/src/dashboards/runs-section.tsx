@@ -10,8 +10,8 @@ const RUNS_SHOWN = 10;
 
 /**
  * The History panel's Runs: the suite's latest runs, newest first, each with what it did, its status, who started it
- * and when. The latest run carries Undo while it can be undone (`runs.undo` only ever undoes the latest), as on an
- * Imported suite's page. `runs` and `onRun` are the page's own, so an undo or a run's event updates the list at once.
+ * and when. The run that can be undone carries Undo (at most one: `undoState`), as on an Imported suite's page.
+ * `runs` and `onRun` are the page's own, so an undo or a run's event updates the list at once.
  */
 export function RunsSection({
   suiteId,
@@ -55,12 +55,12 @@ export function RunsSection({
         )
       ) : runs.length === 0 ? (
         <p className="mt-1 pb-1 text-caption text-fg-tertiary">
-          No runs yet. Each run from the dashboard, the chat or a schedule shows here, and the latest can be undone.
+          No runs yet. Each run from the dashboard, the chat or a schedule shows here, and what it changed can be undone.
         </p>
       ) : (
         <ol aria-label="Runs" className="mt-1 divide-y divide-border">
-          {shown.map((run, index) => (
-            <RunRow key={run.id} suiteId={suiteId} run={run} undoable={index === 0 && run.canUndo} workflows={workflows} now={now} onRun={onRun} />
+          {shown.map((run) => (
+            <RunRow key={run.id} suiteId={suiteId} run={run} undoable={run.canUndo} workflows={workflows} now={now} onRun={onRun} />
           ))}
         </ol>
       )}
@@ -108,11 +108,7 @@ function RunRow({
             {formatAgo(run.startedAt, now).replace(/^on /, '')}
           </time>
         </p>
-        {undoable && (
-          <div className="mt-2">
-            <UndoRun suiteId={suiteId} run={run} onUndone={onRun} />
-          </div>
-        )}
+        {undoable && <UndoRun className="mt-2" suiteId={suiteId} run={run} onUndone={onRun} />}
       </div>
     </li>
   );

@@ -63,6 +63,13 @@ describe('estimates (M6d: the last five completed runs of a workflow or an actio
     expect(averageRuns([])).toEqual({ basis: 'none', runs: 0, costUsd: null, tokens: null, durationMs: null });
   });
 
+  it('times a run by the minutes it was going: its pauses (stopped, the app closed) leave the estimate', () => {
+    // Started at 0, stopped after 30 s, resumed 6 minutes later, done 30 s after that.
+    const resumed = record(1, { startedAt: 0, endedAt: 420_000, pausedMs: 360_000 });
+    expect(runSample(resumed, []).durationMs).toBe(60_000);
+    expect(lastRuns([resumed, record(2, { status: 'stopped' })], { workflow: 'default' }).map((run) => run.id)).toEqual(['r1']);
+  });
+
   it('changes a turn version when the agent file, AGENTS.md, the agent or the model changes', () => {
     const base = { suite: { rules: 'r' }, agent: { hash: 'a' }, agentId: 'claude' as const, model: 'haiku' };
     expect(stepVersion(base)).toBe(stepVersion({ ...base }));

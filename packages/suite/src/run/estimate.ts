@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { DEFAULT_WORKFLOW, type AgentId, type CostEstimate } from '@dashagent/types';
+import { DEFAULT_WORKFLOW, runElapsedMs, type AgentId, type CostEstimate } from '@dashagent/types';
 import type { AgentFile, Suite } from '../load';
 import type { RunRecord, StepResult } from './records';
 
 /**
  * Estimates (M6d): what the next run of a workflow or an action will take is the average of its last five finished
- * runs: tokens, cost when the agents reported it, and minutes from the run's start to its end.
+ * runs: tokens, cost when the agents reported it, and the minutes it was going (M6e QA: its pauses left out).
  */
 
 /** What an estimate is for: a workflow's runs (`default`, the SOP) or an action's tracked runs. */
@@ -20,26 +20,26 @@ export function isTargetRun(record: RunRecord, target: EstimateTarget): boolean 
   return record.kind === 'suite' && (record.workflow ?? DEFAULT_WORKFLOW) === target.workflow;
 }
 
-/** One finished run's totals: every step's tokens and cost (the orchestrator's included), and its wall-clock time. */
+/** One finished run's totals: every step's tokens and cost (the orchestrator's included), and the time it was going. */
 export interface RunSample {
   tokens: number | null;
   costUsd: number | null;
   durationMs: number;
 }
 
-export function runSample(record: Pick<RunRecord, 'startedAt' | 'endedAt'>, results: Iterable<StepResult>): RunSample {
+export function runSample(record: Pick<RunRecord, 'startedAt' | 'endedAt' | 'pausedMs'>, results: Iterable<StepResult>): RunSample {
   let tokens: number | null = null;
   let costUsd: number | null = null;
   for (const { usage } of results) {
     if (usage.inputTokens !== null || usage.outputTokens !== null) tokens = (tokens ?? 0) + (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
     if (usage.costUsd !== null) costUsd = (costUsd ?? 0) + usage.costUsd;
   }
-  return { tokens, costUsd, durationMs: Math.max(0, (record.endedAt ?? record.startedAt) - record.startedAt) };
+  return { tokens, costUsd, durationMs: runElapsedMs(record, record.endedAt ?? record.startedAt) };
 }
 
 /**
  * The newest `ESTIMATE_RUNS` completed runs of the target, newest first. A stopped or failed run says little about a
- * whole one, so only completed runs count.
+ * whole one (and an interrupted one's time ends where the app closed), so only completed runs count.
  */
 export function lastRuns(records: Iterable<RunRecord>, target: EstimateTarget): RunRecord[] {
   return [...records]

@@ -156,9 +156,13 @@ afterEach(() => {
 const noKeys: Keychain = { get: async () => null, set: async () => {}, delete: async () => {} };
 
 function open(script: Script, keychain = noKeys) {
+  /** Each run as last sent to the app. */
+  const sent = new Map<string, RunInfo>();
   const service = createService({
     onShutdown: () => {},
-    emit: () => {},
+    emit: (event) => {
+      if (event.name === 'runs.event' && event.payload.event.type === 'run') sent.set(event.payload.runId, event.payload.event.run);
+    },
     dataDir: join(base, 'data'),
     suitesDir: join(base, 'suites'),
     settings: memorySettings(),
@@ -180,7 +184,7 @@ function open(script: Script, keychain = noKeys) {
     }
     throw new Error(`Run ${runId} never got there.`);
   }
-  return { service, call, until };
+  return { service, call, until, sent };
 }
 
 function hashes(dir: string, root = dir, into: Record<string, string> = {}): Record<string, string> {
@@ -276,13 +280,47 @@ describe('the run dispatch (M6d)', () => {
     expect(stopped).toMatchObject({ status: 'stopped', canResume: true, steps: [{ id: 'task', status: 'stopped' }] });
     expect(existsSync(join(base, 'data', 'runs', suite.id, started.id, 'steps'))).toBe(false);
 
+    await new Promise((resolve) => setTimeout(resolve, 150));
     await call('runs.resume', { runId: started.id });
     const done = await until(started.id, (run) => run.canUndo);
     expect(done.status).toBe('completed');
     expect(script.prompts).toEqual(['task', 'task']);
+    // The time it stood stopped isn't part of its time (M6e QA).
+    expect(done.pausedMs).toBeGreaterThanOrEqual(100);
 
     const log = await exec([`--git-dir=${checkpointsGitDir(join(base, 'data'), suite.id)}`, 'log', '--format=%s'], suite.folder, { env: gitEnvironment(join(base, 'data')) });
     expect(log.stdout.trim().split('\n')).toEqual(['Run 1', 'Start']);
+    await service.closeAll();
+  }, 60_000);
+
+  it("keeps an earlier run's undo when a later run changed nothing, and refuses the one with nothing to undo", async () => {
+    const script: Script = { prompts: [], hang: new Set() };
+    const { service, call, until, sent } = open(script);
+    const suite = await call<SuiteDetail>('suites.add', { path: source(SOLO) });
+    const first = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
+    await until(first.id, (run) => run.canUndo);
+
+    // Run 2 is stopped before it writes anything. While it goes, nothing can be undone.
+    script.hang.add('task');
+    const second = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
+    await until(second.id, (run) => run.steps[0]?.status === 'running');
+    expect((await call<RunInfo>('runs.get', { runId: first.id })).canUndo).toBe(false);
+    await expect(call('runs.undo', { suiteId: suite.id })).rejects.toThrow('Nothing can be undone while run 2 is going.');
+    expect(sent.get(first.id)?.canUndo).toBe(false);
+    await call('runs.stop', { runId: second.id });
+    // Run 1 is sent again once run 2 has wound down, so the app shows its Undo without a reload.
+    for (let i = 0; i < 100 && !sent.get(first.id)?.canUndo; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sent.get(first.id)?.canUndo).toBe(true);
+
+    const runs = await call<RunInfo[]>('runs.list', { suiteId: suite.id });
+    expect(runs.map((run) => [run.number, run.canUndo, run.madeChanges])).toEqual([
+      [2, false, false],
+      [1, true, true],
+    ]);
+    await expect(call('runs.undo', { suiteId: suite.id, runId: second.id })).rejects.toThrow("Run 2 changed no files or records, so there's nothing to undo.");
+    const undone = await call<RunInfo>('runs.undo', { suiteId: suite.id, runId: first.id });
+    expect(undone).toMatchObject({ number: 1, status: 'undone' });
+    expect(existsSync(join(suite.folder, 'notes', 'solo.md'))).toBe(false);
     await service.closeAll();
   }, 60_000);
 
@@ -332,7 +370,7 @@ describe('the run dispatch (M6d)', () => {
     await call('keys.set', { name: 'TEST_CANARY', value: 'canary-value-1234', label: null });
     saveSetup(join(base, 'data'), suite.id, { version: 1, values: { brand: 'Acme' }, keys: { CANARY_KEY: 'TEST_CANARY' } });
     const started = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
-    const done = await until(started.id, (run) => run.canUndo);
+    const done = await until(started.id, (run) => run.status === 'completed');
     expect(done.status).toBe('completed');
 
     const { options, text } = script.sessions![0]!;
@@ -364,7 +402,7 @@ describe('the run dispatch (M6d)', () => {
       path: source({ ...sample, 'rules.md': '- Keep notes under 100 words.\n', 'preferences.md': '---\n---\nFriendly tone.\n' }),
     });
     const started = await call<RunInfo>('runs.task', { suiteId: suite.id, title: 'Find topics', prompt: 'List three topics.', tier: 'fast' });
-    const done = await until(started.id, (run) => run.canUndo);
+    const done = await until(started.id, (run) => run.status === 'completed');
     expect(done).toMatchObject({ kind: 'task', status: 'completed', gates: [], steps: [{ id: 'task', title: 'Find topics', status: 'done' }] });
     const { options, text } = script.sessions![0]!;
     expect(options.model).toBe('small');

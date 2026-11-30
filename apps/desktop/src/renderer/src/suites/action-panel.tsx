@@ -199,11 +199,8 @@ export function ActionPanel({
         <RunOutputs run={shown} folder={suite.folder} />
         {!isActive(shown) && <RunFeedback run={shown} onRun={put} learning={learning.jobs.filter((job) => job.runId === shown.id)} />}
         {!isActive(shown) && <RunOutcome run={shown} fields={suite.declares.outcomes ?? []} onRun={put} />}
-        {shown === latest && shown.canUndo && (
-          <div className="border-t border-border pt-4">
-            <UndoRun suiteId={suite.id} run={shown} onUndone={put} />
-          </div>
-        )}
+        {/* Undo, or why not (M6e QA): any run can be the one to undo, so it shows on the run picked from history too. */}
+        {!isActive(shown) && <UndoRun className="border-t border-border pt-4" suiteId={suite.id} run={shown} runs={runs} onUndone={put} onShow={pick} />}
       </div>
     </div>
   );

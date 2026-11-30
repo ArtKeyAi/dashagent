@@ -1,4 +1,4 @@
-import type { BundleItem, RunInfo } from '@dashagent/types';
+import { runElapsedMs, type BundleItem, type RunInfo } from '@dashagent/types';
 import { Button, cn, Notice } from '@dashagent/ui';
 import { Component, createRef, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { showApproval } from '../../react/actions';
@@ -432,7 +432,7 @@ function RunRow({
   // A failed run says why, as does a stopped one (a rejection reads as the decision it was).
   const failure = run.status === 'failed' || run.status === 'stopped' ? firstLine(run.steps.find((step) => step.status === 'failed')?.error ?? run.error) : null;
   const files = run.outputs.some((file) => file.exists);
-  const elapsed = formatDuration((run.endedAt ?? now) - run.startedAt);
+  const elapsed = formatDuration(runElapsedMs(run, now));
 
   return (
     <li
