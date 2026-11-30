@@ -1,6 +1,6 @@
 import type { RequestAnswer, RunId, RunInfo, RunRequest, RunStep, WorkflowInfo } from '@dashagent/types';
 import { ArrowRightLeft, CircleAlert, CircleMinus, Hourglass, Play, Square } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { PermissionCard, type PermissionState } from '@dashagent/ui';
 import { QuestionCard, type QuestionState } from '@dashagent/ui';
 import { Skeleton } from '@dashagent/ui';
@@ -108,6 +108,7 @@ function RunView({
   const [busy, setBusy] = useState<'stop' | 'resume' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [requests, setRequests] = useState<Record<string, RequestUi>>({});
+  const cards = useRef<HTMLDivElement>(null);
   const agentName = agentNames[run.agentId];
   // M6b: each step picks its own agent, so the run names every agent its steps ran on.
   const ranOn = [...new Set([run.agentId, ...run.steps.flatMap((step) => (step.route ? [step.route.agentId] : []))])].map((id) => agentNames[id]);
@@ -142,6 +143,15 @@ function RunView({
   const cost = usageParts(run.usage)[1];
   const pendingGates = run.status === 'waiting' ? run.gates.filter((gate) => gate.state === 'pending') : [];
   const titleOf = (stepId: string) => run.steps.find((step) => step.id === stepId)?.title ?? stepId;
+  // A step's "Waiting for your approval" brings its card into view (an action's gate isn't under its step's id: the first card).
+  const showCard = (stepId: string) => {
+    const children = [...(cards.current?.children ?? [])] as HTMLElement[];
+    const card = children.find((child) => child.dataset.step === stepId) ?? children[0];
+    if (!card) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    card.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+    card.focus({ preventScroll: true });
+  };
   // Decided gates no listed step holds still show: a subagent's or an action's (rejected ones too), or the orchestrator's approval.
   const orphanGates = run.gates.filter((gate) => gate.state !== 'pending' && !run.steps.some((step) => step.id === gate.stepId));
 
@@ -235,44 +245,48 @@ function RunView({
       <OverlapNotice run={run} className="mt-3" />
 
       {(pendingGates.length > 0 || run.requests.length > 0) && (
-        <div className={cn('flex flex-col', chat ? 'mt-3 gap-3' : 'mt-4 gap-3')}>
+        <div ref={cards} className={cn('flex flex-col', chat ? 'mt-3 gap-3' : 'mt-4 gap-3')}>
           {pendingGates.map((gate) => (
-            <GateCard key={gate.stepId} run={run} gate={gate} stepTitle={titleOf(gate.stepId)} flat={chat} onDecided={onRun} />
+            <div key={gate.stepId} data-step={gate.stepId} tabIndex={-1} className="rounded-md">
+              <GateCard run={run} gate={gate} stepTitle={titleOf(gate.stepId)} flat={chat} onDecided={onRun} />
+            </div>
           ))}
           {run.requests.map((request) => {
             const ui = requests[request.requestId] ?? { state: 'pending' };
             const flat = chat ? 'rounded-none border-0 border-t p-0 pt-3' : undefined;
             if (request.type === 'permission') {
               return (
-                <PermissionCard
-                  key={request.requestId}
-                  className={flat}
-                  request={request}
-                  agentName={`${agentName}, in “${titleOf(request.stepId)}”,`}
-                  state={ui.state as PermissionState}
-                  note={ui.note}
-                  error={ui.error}
-                  onAllow={() => void answer(request, { type: 'permission', decision: 'allow' }, 'allowing', { state: 'allowed' })}
-                  onDeny={(note) =>
-                    void answer(request, { type: 'permission', decision: 'deny', ...(note ? { message: note } : {}) }, 'denying', {
-                      state: 'denied',
-                      note: note || undefined,
-                    })
-                  }
-                />
+                <div key={request.requestId} data-step={request.stepId} tabIndex={-1} className="rounded-md">
+                  <PermissionCard
+                    className={flat}
+                    request={request}
+                    agentName={`${agentName}, in “${titleOf(request.stepId)}”,`}
+                    state={ui.state as PermissionState}
+                    note={ui.note}
+                    error={ui.error}
+                    onAllow={() => void answer(request, { type: 'permission', decision: 'allow' }, 'allowing', { state: 'allowed' })}
+                    onDeny={(note) =>
+                      void answer(request, { type: 'permission', decision: 'deny', ...(note ? { message: note } : {}) }, 'denying', {
+                        state: 'denied',
+                        note: note || undefined,
+                      })
+                    }
+                  />
+                </div>
               );
             }
             return (
-              <QuestionCard
-                key={request.requestId}
-                className={flat}
-                questions={request.questions}
-                agentName={agentName}
-                state={ui.state as QuestionState}
-                answers={ui.answers}
-                error={ui.error}
-                onSubmit={(answers) => void answer(request, { type: 'question', answers }, 'sending', { state: 'answered', answers })}
-              />
+              <div key={request.requestId} data-step={request.stepId} tabIndex={-1} className="rounded-md">
+                <QuestionCard
+                  className={flat}
+                  questions={request.questions}
+                  agentName={agentName}
+                  state={ui.state as QuestionState}
+                  answers={ui.answers}
+                  error={ui.error}
+                  onSubmit={(answers) => void answer(request, { type: 'question', answers }, 'sending', { state: 'answered', answers })}
+                />
+              </div>
             );
           })}
         </div>
@@ -283,7 +297,7 @@ function RunView({
       {run.steps.length > 0 ? (
         <ol aria-label="Turns" className={cn('flex flex-col', chat ? 'mt-3 gap-1' : 'mt-4 gap-0.5')}>
           {run.steps.map((step) => (
-            <StepRow key={step.id} step={step} run={run} compact={chat} activity={activity[step.id]} now={now} />
+            <StepRow key={step.id} step={step} run={run} compact={chat} activity={activity[step.id]} now={now} onShowCard={() => showCard(step.id)} />
           ))}
         </ol>
       ) : (
@@ -345,12 +359,14 @@ function StepRow({
   compact,
   activity,
   now,
+  onShowCard,
 }: {
   step: RunStep;
   run: RunInfo;
   compact: boolean;
   activity: string | undefined;
   now: number;
+  onShowCard: () => void;
 }) {
   // An action's run has one step, which waits at the action's own gate (`action:<name>#<k>`, not the step's id).
   const atActionGate = run.kind === 'action' && step.status === 'waiting' && run.status === 'waiting' && run.gates.some((g) => g.state === 'pending');
@@ -365,7 +381,7 @@ function StepRow({
         const gate = atActionGate || run.gates.some((g) => g.stepId === step.id && g.state === 'pending');
         const request = run.requests.find((r) => r.stepId === step.id);
         const text = gate ? 'Waiting for your approval' : request?.type === 'permission' ? 'Waiting for your permission' : 'Waiting for your answer';
-        return { text, tone: 'text-fg-secondary' };
+        return { text, tone: 'text-fg-secondary', card: true };
       }
       if (step.waitingFor) return { text: `Waiting for ${step.waitingFor}`, tone: 'text-fg-tertiary' };
       const gated = run.gates.some((g) => g.stepId === step.id && g.state === 'pending');
@@ -393,7 +409,15 @@ function StepRow({
           )}
         </div>
         <span className="sr-only">{mark.label}</span>
-        {detail && (
+        {detail && 'card' in detail ? (
+          <button
+            type="button"
+            onClick={onShowCard}
+            className="block min-w-0 text-left text-caption text-fg-secondary underline-offset-2 transition-colors duration-120 ease-out hover:text-fg hover:underline [overflow-wrap:anywhere]"
+          >
+            {detail.text}
+          </button>
+        ) : detail && (
           <p
             className={cn(
               'min-w-0 text-caption [overflow-wrap:anywhere]',

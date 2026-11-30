@@ -3,6 +3,8 @@ import { CalendarClock, Check, FileDiff, MessageCircleQuestion, ShieldAlert, Sta
 import { useEffect, useRef, useState } from 'react';
 import { cn, formatAgo, formatCount, LoadingButton, Popover, PopoverContent, PopoverTrigger, StatusDot, useInstant } from '@dashagent/ui';
 import { useModels } from '@/agents/use-models';
+import { gateStep } from '@/components/use-activity';
+import { showAgents } from '@/lib/agents-panel';
 import { call, errorMessage } from '@/lib/data';
 import { openSuite } from '@/lib/navigate';
 import { agentNames } from '@/suites/describe';
@@ -33,7 +35,7 @@ type Row =
 /**
  * The top bar's waiting count: everything across the suites that waits for the user (gates, step cards, safety
  * changes, schedule proposals, fires that couldn't start, chat edits to review), with the amber dot. Hidden at zero.
- * Its list opens a suite, or brings a proposal's popup back.
+ * Its list opens a run's approval or card in the Agents panel, where it's answered, a suite, or a proposal's popup.
  *
  * M6b adds the 80% nudges from `models.get`: "Claude Code is at 82% of its weekly window", answered in place with Move
  * or Not now. A nudge never notifies the OS, and it has no suite to open. After Move, its row says where the work
@@ -63,9 +65,10 @@ export function AttentionButton() {
     ...settled.map((row): Row => ({ type: 'settled', since: row.since, settled: row })),
   ].sort((a, b) => a.since - b.since);
 
-  const go = (item: AttentionItem) => {
+  const go = (item: AttentionItem, fromKeyboard: boolean) => {
     setOpen(false);
     if (item.kind === 'proposal' && item.scheduleId) showProposal(item.scheduleId);
+    else if ((item.kind === 'gate' || item.kind === 'request') && item.runId) showAgents({ runId: item.runId, stepId: gateStep(item) }, { instant: fromKeyboard });
     else openSuite(item.suiteId);
   };
 
@@ -116,7 +119,7 @@ export function AttentionButton() {
               <li key={item.id}>
                 <button
                   type="button"
-                  onClick={() => go(item)}
+                  onClick={(event) => go(item, event.detail === 0)}
                   className="flex w-full min-w-0 items-start gap-2.5 rounded-sm px-2 py-1.5 text-left transition-colors duration-120 ease-out hover:bg-bg-muted focus-visible:bg-bg-muted"
                 >
                   <span className="flex h-5 w-4 shrink-0 items-center justify-center">
