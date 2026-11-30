@@ -4,6 +4,33 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **Build P is installed and checked** (2026-11-30, your "Yes, build and install", relayed by the orchestrator session).
+  - **Build P** is `main` at `8d3498a`, built in the clean worktree `C:\Users\Yossuf\dbo`. The installer is 174,617,631
+    bytes, sha256 `b60194cdd1cc3ebdd0f9bbe0ab09152ca7df40e03282403f4297f1ec58d2a262`.
+  - **It was already installed** when the M6e session took over: every installed file (`app.asar` `919f7fe7…7b11`,
+    `Dashagent.exe`, all 5 orchestrator files) matches the build, so the M6d session installed it before it ran out of
+    context. No second install was run.
+  - **Your data is kept:** all 12 files in `%APPDATA%\Dashagent` hash the same as before build N, the 25 folders match,
+    and `~\Dashagent\blog` has its 592 files.
+  - **Checked on the installed app** as a test instance with synthetic suites only (`dashagent-m6e-test\run4`):
+    - **Theme:** System, Light and Dark reach the main window, a suite's own window and both dashboard frames; System
+      follows Windows (light here); the suite window's own controls draw dark;
+    - **The merged top bar,** in the main window and a suite window: the bar drags, every control in it is clickable,
+      and the controls end before the window controls (1136 px against 1144 px);
+    - **The AI Suites list:** a suite's `icon.png` loads as its image, the others show their letter on their colour, and
+      the filter appears with 7 suites;
+    - **Copy diagnostics** writes to the clipboard ("Copied"): versions, the system and the installed agents, with no
+      paths, suite names, emails or keys. Your clipboard text was put back afterwards;
+    - **The dashboard kit:** under 1100 px the kit's sidebar folds to a 48 px icon rail, and no idle run panel shows;
+    - **QA spot checks:** Escape in a suite window closes History, then stays on the dashboard; Company saves when you
+      switch page or tab straight after typing; an action (`rank-check`) schedules, and Run now starts "run 1", started
+      by the schedule; a single skill's import (on Codex, about 50 s) runs `skills/word-count/scripts/count.py`, with
+      every required file under `skills/word-count/`.
+  - **Nothing needed fixing,** so no new build. **One note for the importer:** Codex's draft declared the skill's
+    template `skills/word-count/assets/report.md` as an output; outputs count as data, so an export without data would
+    leave the template out.
+  - **Still running:** a test instance the M6d session left (pid 37356, DevTools port 9533, data in
+    `C:\Users\Yossuf\dashagent-p-test`). It's not your Dashagent; it waits for the orchestrator's word before it's quit.
 - **Build O's QA report: all 19 issues fixed, and the suggestions built** (2026-11-30, your words: "fix this issues"
   for Antigravity's `qa-report.md`, then "Yes, do them" and "Keep the colours"). `main` at `b46645f` passes every
   type-check, the production build and every test (orchestrator 45 files) on a clean checkout. **Ready for build P**;
