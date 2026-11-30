@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,7 @@ import { openCheckpoints } from '../suites/checkpoints';
 import { saveSetup } from '../suites/setup';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
-import { QUICK_TOOL_GATED } from './index';
+import { ACTION_CHANGED, QUICK_TOOL_GATED } from './index';
 import { actionToolName, actionTools } from './tools';
 
 /** Actions through `actions.run`, on a small suite and the blog example, with no live agent. */
@@ -268,6 +268,42 @@ describe('actions', () => {
     const done = await waitFor(() => get(result.run.id), (info) => info.status !== 'running' && info.status !== 'waiting');
     expect(done).toMatchObject({ status: 'completed' });
     expect(done.steps[0]?.summary).toBe('token yes');
+    await service.closeAll();
+  }, 60_000);
+
+  it('gives a dashboard-started gated action its reserved key under "Approve all future runs" (Windows QA H1)', async () => {
+    const { service, call, suite, get } = await open();
+    await call('suites.update', { suiteId: suite.id, autoApprove: true });
+    const result = await call<ActionResult>('dashboards.call', { suiteId: suite.id, method: 'actions.run', params: { name: 'publish', inputs: {} } });
+    if (result.kind !== 'run') throw new Error('Expected a tracked run.');
+    const done = await waitFor(() => get(result.run.id), (info) => info.status !== 'running' && info.status !== 'waiting');
+    expect(done).toMatchObject({ status: 'completed', startedBy: 'dashboard', gates: [{ stepId: 'action:publish#1', state: 'approved', decidedBy: 'auto' }] });
+    expect(done.steps[0]?.summary).toBe('token yes');
+    await service.closeAll();
+  }, 60_000);
+
+  it('runs an action changed since review only under Approve all, as a run that logs its fingerprints (Windows QA M2)', async () => {
+    const { service, call, suite, run, get } = await open();
+    const ended = (info: RunInfo) => info.status !== 'running' && info.status !== 'waiting';
+    await call('suites.safety', { suiteId: suite.id });
+    appendFileSync(join(suite.folder, 'helpers', 'publish.mjs'), '// changed\n');
+    appendFileSync(join(suite.folder, 'helpers', 'check.mjs'), '\n// changed\n');
+    await expect(run('publish')).rejects.toThrow(ACTION_CHANGED);
+    await expect(run('check', { slug: 'tea' })).rejects.toThrow(ACTION_CHANGED);
+
+    await call('suites.update', { suiteId: suite.id, autoApprove: true });
+    const published = await run('publish');
+    if (published.kind !== 'run') throw new Error('Expected a tracked run.');
+    const done = await waitFor(() => get(published.run.id), ended);
+    expect(done).toMatchObject({ status: 'completed', gates: [{ state: 'approved', decidedBy: 'auto' }] });
+    expect(done.steps[0]?.summary).toBe('token yes');
+    expect(done.actions).toContainEqual(expect.objectContaining({ target: 'changed:action:publish', label: expect.stringMatching(/the action publish · \w+ → \w+, approved by Approve all$/) }));
+    // A changed quick action runs as a run too, so its fingerprints are logged there.
+    const checked = await run('check', { slug: 'tea' });
+    if (checked.kind !== 'run') throw new Error('Expected a tracked run.');
+    const quick = await waitFor(() => get(checked.run.id), ended);
+    expect(quick.status).toBe('completed');
+    expect(quick.actions).toContainEqual(expect.objectContaining({ target: 'changed:action:check' }));
     await service.closeAll();
   }, 60_000);
 

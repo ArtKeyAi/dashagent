@@ -85,6 +85,8 @@ export function createRunView({
   /**
    * Files the run changed: from its commit, or from the folder while it has none yet (the suite's latest run, or one
    * going). Any other run without a commit changed nothing: its changes became its commit when the next run began.
+   * The latest run, once it ended, is read against the last commit, which is what its Undo would commit and revert: a
+   * commit made since it began (an older run's undo, an app edit) isn't its change (Windows QA M1).
    */
   async function changedFiles(record: RunRecord, checkpoints: Checkpoints): Promise<ChangedFile[]> {
     const { before, run } = record.checkpoints;
@@ -96,8 +98,9 @@ export function createRunView({
         return changedCache.get(key) ?? [];
       }
       if (record.status === 'completed' || record.status === 'undone') return [];
-      if (history.latest(record.suiteId)?.id !== record.id && !runIsActive(live, record)) return [];
-      return await checkpoints.pendingChanges(before);
+      const going = runIsActive(live, record);
+      if (history.latest(record.suiteId)?.id !== record.id && !going) return [];
+      return await checkpoints.pendingChanges(going ? before : ((await checkpoints.head()) ?? before));
     } catch {
       return [];
     }

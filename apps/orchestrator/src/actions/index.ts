@@ -47,6 +47,7 @@ export interface ActionCall {
   caller?: CallOrigin;
   /** A tracked action's run starts pre-approved, as `runs.start` does: only on your own word or your schedule's. */
   skipApproval?: boolean;
+  /** "Approve everything" for a tracked action's run. For an agent's call in a run (`runId`): whether that run approves everything. */
   approveAll?: boolean;
 }
 
@@ -234,19 +235,28 @@ export interface PreparedAction {
   quick: boolean;
 }
 
+/**
+ * Whether the call runs under Approve all: an agent's call in a run (`runId`) when that run approves everything, else
+ * the new run's own "Approve everything" or the suite's "Approve all future runs" (which the run reads as it starts).
+ */
+const underApproveAll = (call: ActionCall, autoApprove: boolean): boolean => call.approveAll === true || (!call.runId && autoApprove);
+
 export async function prepareAction(ctx: ServiceContext, call: ActionCall): Promise<PreparedAction> {
   const { suiteId, name } = call;
-  const { folder } = await ctx.call('suites.get', { suiteId });
+  const { folder, settings } = await ctx.call('suites.get', { suiteId });
   const loaded = await loadSuite(folder);
   if (!loaded.ok) throw new Error(`This suite doesn't load: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
   const suite = loaded.suite;
   const action = findAction(suite, name);
   const effective = await effectiveFor(ctx.dataDir, suiteId, suite);
-  if (effective.changedActions.has(name)) throw new Error(ACTION_CHANGED);
+  // A changed action waits for your confirm, except under Approve all (your "Skip it too", 2026-11-30). Then it runs as
+  // a run, never quick, so the run checks again and logs its old and new fingerprint (`effectiveForRun`).
+  const changed = effective.changedActions.has(name);
+  if (changed && !underApproveAll(call, settings.autoApprove)) throw new Error(ACTION_CHANGED);
   const row = await rowOf(ctx, suiteId, call.record);
   const inputs = inputsOf(action, call.inputs, row);
   const caller = await callerOf(ctx, call);
-  return { folder, suite, action, effective, inputs, row, caller, quick: action.quick && !effective.gate(actionTarget(name)) };
+  return { folder, suite, action, effective, inputs, row, caller, quick: action.quick && !changed && !effective.gate(actionTarget(name)) };
 }
 
 /** A quick action, inline: no run, no checkpoint, no History entry and no undo. */

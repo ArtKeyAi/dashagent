@@ -2,6 +2,7 @@ import { inputsSchema, type RunRecord, type Suite, type SuiteAction } from '@das
 import type { ActionResult, InputValues, RunInfo } from '@dashagent/types';
 import type { BridgeTool } from '../bridge';
 import type { ServiceContext } from '../context';
+import { approvesEverything } from '../runs/approve-all';
 import { dashboardStarted, ORCHESTRATOR_ID, type RunKit } from '../runs/kit';
 import { createReentry } from '../runs/reentry';
 import { callAction, prepareAction, runQuick } from './index';
@@ -92,9 +93,9 @@ export function actionTools(suite: Suite, ctx: ServiceContext, run?: ActionTools
         return replyOf(ctx, await callAction(ctx, { suiteId, name: action.name, inputs, record: null, origin: 'agent' }));
       }
       const { kit, record } = run;
-      // Started by the run's starter, so a dashboard's run stays a dashboard's (no reserved keys).
+      // Started by the run's starter, so a dashboard's run stays a dashboard's (no reserved keys until a gate is approved).
       const caller = { by: record.startedBy ?? 'host', ...(dashboardStarted(record) ? { fromDashboard: true } : {}) };
-      const prepared = await prepareAction(ctx, { suiteId: record.suiteId, name: action.name, inputs, record: null, origin: 'agent', runId: record.id, caller });
+      const prepared = await prepareAction(ctx, { suiteId: record.suiteId, name: action.name, inputs, record: null, origin: 'agent', runId: record.id, caller, approveAll: approvesEverything(record) });
       if (prepared.quick) return replyOf(ctx, await runQuick(ctx, record.suiteId, prepared));
       return stepReply(await callInRun(kit, record, prepared.suite, { name: action.name, inputs: prepared.inputs, stepId: run.stepId ?? ORCHESTRATOR_ID }));
     };
