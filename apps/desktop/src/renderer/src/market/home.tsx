@@ -1,9 +1,9 @@
-import { MARKET_CATEGORY_TITLES, type MarketCategory, type MarketHome, type MarketSuiteCard, type MediaId } from '@dashagent/types';
+import { MARKET_CATEGORY_TITLES, MarketCategory, type MarketHome, type MarketSuiteCard, type MediaId } from '@dashagent/types';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, cn, formatCount, Skeleton } from '@dashagent/ui';
+import { Button, cn, formatCount } from '@dashagent/ui';
 import { call, useDataMode } from '@/lib/data';
-import { InstallsShort, MarketIcon, PublisherLine, RatingShort, SuiteCell, SuiteCellSkeleton, SuiteGrid } from './parts';
+import { InstallsShort, MarketIcon, PublisherLine, RatingShort, SkeletonLine, SuiteCell, SuiteCellSkeleton, SuiteGrid } from './parts';
 import { useMedia } from './store';
 
 /** How many suites a home row shows: two rows of three, or three of two. */
@@ -98,6 +98,26 @@ export function Categories({ categories, onPick }: { categories: MarketHome['cat
 }
 
 /**
+ * The categories' space while the home loads: every category as a blank chip of its real width, so the row wraps
+ * as the loaded one will and nothing below it moves.
+ */
+export function CategoriesSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-wrap gap-1.5">
+      {MarketCategory.options.map((category) => (
+        <span
+          key={category}
+          className="inline-flex h-7 items-center gap-1.5 rounded-sm border border-transparent bg-bg-muted px-2.5 text-label text-transparent select-none"
+        >
+          {MARKET_CATEGORY_TITLES[category]}
+          <span className="font-normal tabular-nums">0</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
  * The featured strip: wider tiles with the suite's first screenshot, in one row that scrolls sideways with the arrows,
  * a trackpad or Tab. A tile's screenshot is asked for once the tile is near view; until then (and for a suite without
  * screenshots) the cover shows its icon, at the same size, so nothing moves.
@@ -164,7 +184,7 @@ function FeaturedTile({ suite, root, onOpen }: { suite: MarketSuiteCard; root: R
         className="group flex w-full flex-col overflow-hidden rounded-md border border-border bg-bg text-left transition-colors duration-120 ease-out hover:border-border-strong"
       >
         <span className="relative block aspect-[16/10] w-full overflow-hidden border-b border-border bg-bg-subtle">
-          <span className={cn('absolute inset-0 flex items-center justify-center transition-opacity duration-180 ease-out', url && 'opacity-0')}>
+          <span className={cn('absolute inset-0 flex items-center justify-center transition-opacity duration-180 ease-out motion-reduce:duration-120', url && 'opacity-0')}>
             <MarketIcon slug={suite.slug} name={suite.name} icon={suite.icon} size={56} />
           </span>
           {url && (
@@ -172,7 +192,7 @@ function FeaturedTile({ suite, root, onOpen }: { suite: MarketSuiteCard; root: R
               src={url}
               alt=""
               draggable={false}
-              className="absolute inset-0 size-full object-cover object-top transition-opacity duration-180 ease-out starting:opacity-0"
+              className="absolute inset-0 size-full object-cover object-top transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120"
             />
           )}
         </span>
@@ -240,36 +260,44 @@ function useCover(slug: string | null): MediaId | null {
   return cover;
 }
 
-/** The home's space while it loads: the strip and one grid, at the size of what's coming. */
+/** The home's space while it loads: the strip and one grid, line for line at the size of what's coming. */
 export function HomeSkeleton() {
   return (
     <div aria-hidden className="flex flex-col gap-12">
       <div>
-        <Skeleton className="h-4 w-24" />
-        <Skeleton className="mt-1.5 mb-3 h-3 w-44" />
-        <div className="-mx-6 flex gap-3 overflow-hidden px-6">
+        <SectionHeadSkeleton title="w-24" hint="w-44" />
+        <div className="-mx-6 flex gap-3 overflow-hidden px-6 pb-1">
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="w-[300px] flex-none overflow-hidden rounded-md border border-border">
               <div className="aspect-[16/10] border-b border-border bg-bg-subtle" />
-              <div className="flex flex-col gap-1.5 px-3.5 pt-3 pb-3.5">
-                <Skeleton className="h-3.5 w-36" />
-                <Skeleton className="mt-1 h-3 w-full" />
-                <Skeleton className="h-3 w-2/3" />
-                <Skeleton className="mt-2.5 h-3 w-40" />
+              <div className="flex flex-col px-3.5 pt-3 pb-3.5">
+                <SkeletonLine box="h-5" bar="h-3.5 w-36" />
+                <SkeletonLine box="mt-1 h-5" bar="h-3 w-full" />
+                <SkeletonLine box="h-5" bar="h-3 w-2/3" />
+                <SkeletonLine box="mt-2 h-4" bar="h-3 w-40" />
               </div>
             </div>
           ))}
         </div>
       </div>
       <div>
-        <Skeleton className="h-4 w-20" />
-        <Skeleton className="mt-1.5 mb-3 h-3 w-52" />
+        <SectionHeadSkeleton title="w-20" hint="w-52" />
         <SuiteGrid label="Loading" busy>
           {Array.from({ length: ROW }, (_, i) => (
             <SuiteCellSkeleton key={i} />
           ))}
         </SuiteGrid>
       </div>
+    </div>
+  );
+}
+
+/** A section's heading and caption while it loads, in their line boxes. */
+function SectionHeadSkeleton({ title, hint }: { title: string; hint: string }) {
+  return (
+    <div className="mb-3">
+      <SkeletonLine box="h-6" bar={cn('h-4', title)} />
+      <SkeletonLine box="h-4" bar={cn('h-3', hint)} />
     </div>
   );
 }

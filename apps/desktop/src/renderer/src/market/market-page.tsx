@@ -10,7 +10,7 @@ import { requestImport } from '@/lib/rail';
 import { useTopBarTitle } from '@/lib/top-bar';
 import { isTyping, useHotkey } from '@/lib/use-hotkey';
 import { Browse, noFilters, type Filters } from './browse';
-import { Categories, HomeSections, HomeSkeleton } from './home';
+import { Categories, CategoriesSkeleton, HomeSections, HomeSkeleton } from './home';
 import { PublisherPage } from './publisher-page';
 import { doneMarketRequest, putMarketSetup, useMarketRequest } from './store';
 import { SuitePage } from './suite-page';
@@ -252,8 +252,16 @@ function Market() {
             AI Suites from Dashagent and publishers it has checked. Every package is signed, and nothing is added until
             you’ve reviewed it.
           </p>
-          <p className="min-h-4 text-caption text-fg-tertiary tabular-nums">
-            {home && `${formatCount(home.totals.suites)} suites from ${formatCount(home.totals.publishers)} publishers`}
+          {/* Until the totals come, a bar of their width holds the line, so the row wraps as it will when they arrive. */}
+          <p className="text-caption text-fg-tertiary tabular-nums">
+            {home ? (
+              `${formatCount(home.totals.suites)} suites from ${formatCount(home.totals.publishers)} publishers`
+            ) : (
+              <>
+                {' '}
+                <span aria-hidden className="inline-block h-3 w-40 rounded-xs bg-bg-muted align-middle" />
+              </>
+            )}
           </p>
         </div>
 
@@ -293,8 +301,10 @@ function Market() {
               <ChevronLeft strokeWidth={1.75} aria-hidden />
               Marketplace home
             </Button>
+          ) : home ? (
+            <Categories categories={home.categories} onPick={(category) => changeFilters({ ...noFilters, category })} />
           ) : (
-            home && <Categories categories={home.categories} onPick={(category) => changeFilters({ ...noFilters, category })} />
+            <CategoriesSkeleton />
           )}
         </div>
 

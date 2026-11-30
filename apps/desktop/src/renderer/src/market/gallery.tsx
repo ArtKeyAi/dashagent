@@ -74,7 +74,7 @@ export function Gallery({ name, screenshots }: { name: string; screenshots: Mark
             </Button>
           </div>
           <div className="relative bg-bg-subtle">
-            <Shot key={screenshots[shown]?.id} id={screenshots[shown]?.id ?? null} fit className="aspect-[16/10] max-h-[calc(100vh-200px)] w-full transition-opacity duration-150 ease-out starting:opacity-0" />
+            <Shot key={screenshots[shown]?.id} id={screenshots[shown]?.id ?? null} fit className="aspect-[16/10] max-h-[calc(100vh-200px)] w-full transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:duration-120" />
             {screenshots.length > 1 && (
               <>
                 <StepButton side="left" onClick={() => step(-1)} />
@@ -123,7 +123,7 @@ function Shot({ id, className, fit = false }: { id: string | null; className?: s
           src={url}
           alt=""
           draggable={false}
-          className={cn('absolute inset-0 size-full transition-opacity duration-180 ease-out starting:opacity-0', fit ? 'object-contain' : 'object-cover object-top')}
+          className={cn('absolute inset-0 size-full transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120', fit ? 'object-contain' : 'object-cover object-top')}
         />
       )}
     </span>
