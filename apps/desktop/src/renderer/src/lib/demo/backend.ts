@@ -34,6 +34,7 @@ import { modelsDemo } from './models';
 import { suggestionsDemo } from './suggestions';
 import { onboardingDemo } from './onboarding';
 import { contextDemo } from './context';
+import { providersDemo } from './providers';
 
 /**
  * Development only: an in-memory stand-in for the orchestrator, so every state of the Agents and Environment
@@ -221,7 +222,7 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
       const target = find(agentId);
       if (agentId === 'opencode') {
         void download(target);
-        return { started: true, command: 'Download OpenCode', error: null };
+        return { started: true, command: 'Download the model runtime', error: null };
       }
       if (mode === 'worst') {
         return {
@@ -390,6 +391,8 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
 
   // The M3 areas keep their demo state in their own modules, and may call each other through `request`.
   const context: DemoContext = { mode, fixture, emit, tap, sleep, request: (method, params) => request(method, params) };
+  // M6f: the model providers, which the engine's agent entry follows.
+  Object.assign(handlers, providersDemo(context, { update: (change) => void update('opencode', change), changed }));
   Object.assign(handlers, importsDemo(context, suitesDemo), chatDemo(context));
   // Dashboards (M5) wrap the suite and import handlers above, so they register last.
   Object.assign(handlers, dashboardsDemo(context, { ...handlers }));
@@ -457,12 +460,13 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
     if (mode === 'worst') {
       progress(
         'failed',
-        'Checksum mismatch for opencode-windows-x64.zip: expected sha256 9f8e7d6c5b4a4c3d8e2f1a0b9c8d7e6f00112233445566778899aabbccddeeff, got 1a0b9c8d7e6f5b4a4c3d8e2f9f8e7d6c00ffeeddccbbaa998877665544332211. The download was deleted.',
+        'Checksum mismatch for the model runtime’s download: expected sha256 9f8e7d6c5b4a4c3d8e2f1a0b9c8d7e6f00112233445566778899aabbccddeeff, got 1a0b9c8d7e6f5b4a4c3d8e2f9f8e7d6c00ffeeddccbbaa998877665544332211. The download was deleted.',
       );
       return;
     }
     progress('done');
-    update(target.id, { installed: true, version: '2.3.2', source: 'private', auth: { state: 'unknown', method: null, plan: null }, providers: [] });
+    // The providers demo follows the "done" event and sets the engine's models and providers itself.
+    update(target.id, { installed: true, version: '2.3.2', source: 'private' });
     changed();
   }
 

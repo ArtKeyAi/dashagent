@@ -27,13 +27,6 @@ const claudeModels: ModelInfo[] = [
   { id: 'haiku', label: 'Haiku', description: 'Fastest and cheapest' },
 ];
 
-const openCodeModels: ModelInfo[] = [
-  { id: 'openrouter/anthropic/claude-sonnet-4.5', label: 'Claude Sonnet 4.5 (OpenRouter)', description: null },
-  { id: 'openrouter/z-ai/glm-4.6', label: 'GLM 4.6 (OpenRouter)', description: null },
-  { id: 'openrouter/qwen/qwen3-coder:free', label: 'Qwen3 Coder, free (OpenRouter)', description: null },
-  { id: 'anthropic/claude-haiku-4-5', label: 'Claude Haiku 4.5', description: null },
-];
-
 const codexModels: ModelInfo[] = [
   { id: 'gpt-5-codex', label: 'GPT-5 Codex', description: 'Tuned for coding agents' },
   { id: 'gpt-5', label: 'GPT-5', description: null },
@@ -119,19 +112,13 @@ export function agentsFixture(mode: FixtureMode, now: number): AgentInfo[] {
       ),
       agent(
         {
+          // The app's own engine behind the model providers: its models come from lib/demo/providers.ts.
           id: 'opencode',
           name: 'OpenCode',
           version: '2.3.2',
-          path: 'C:\\Users\\you\\AppData\\Roaming\\npm\\opencode.cmd',
-          source: 'user',
-          auth: { state: 'signedIn', method: null, plan: null },
-          providers: ['openrouter', 'anthropic'],
-          models: openCodeModels,
-          tiers: {
-            strong: 'openrouter/anthropic/claude-sonnet-4.5',
-            standard: 'openrouter/z-ai/glm-4.6',
-            fast: 'openrouter/qwen/qwen3-coder:free',
-          },
+          path: 'C:\\Users\\you\\AppData\\Roaming\\Dashagent\\opencode\\2.3.2\\opencode.exe',
+          source: 'private',
+          auth: { state: 'unknown', method: null, plan: null },
         },
         now,
       ),
@@ -229,6 +216,7 @@ export function keysFixture(mode: FixtureMode, now: number): KeyInfo[] {
     // the demo's `keys.list` lives in `backend.ts` and doesn't follow later links.
     return [
       { name: 'OPENROUTER_API_KEY', label: 'OpenRouter, personal', updatedAt: now - 2 * day, usedBy: [] },
+      { name: 'NORTHWIND_GATEWAY_KEY', label: 'Studio gateway', updatedAt: now - 6 * day, usedBy: [] },
       {
         name: 'GITHUB_TOKEN',
         label: 'GitHub MCP server',

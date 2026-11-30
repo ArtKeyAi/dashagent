@@ -356,7 +356,7 @@ function worstSeeds(now: number): Entry[] {
         why: longWhy,
         saves: 'clicks',
         revision: 2,
-        route: route({ agentId: 'opencode', model: 'openrouter/nousresearch/nousresearch-hermes-4-405b-instruct:free', modelLabel: 'Hermes 4 405B Instruct (free) on OpenRouter through OpenCode', reason: 'moved from Claude Code (weekly 100%), then the cheapest free model with tool calls', movedFrom: 'claude' }),
+        route: route({ agentId: 'opencode', model: 'openrouter/nousresearch/nousresearch-hermes-4-405b-instruct:free', modelLabel: 'Hermes 4 405B Instruct, free', reason: 'moved from Claude Code (weekly 100%), then the cheapest free model with tool calls', movedFrom: 'claude' }),
         signals: Array.from({ length: 6 }, (_, i) => ({ key: `manual:task:${i}a`, kind: 'manual' as const, summary: `Repeated by hand ${i + 3} times in 14 days`, evidence: ['Opened outreach/ then the reconciliation table'] })),
         files: many,
       }),
