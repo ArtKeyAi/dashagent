@@ -86,8 +86,10 @@ export function ScheduleRow({
   const several = (workflows?.length ?? 0) + (actions?.length ?? 0) > 1 || target.kind === 'action';
   const row = useRowLabel(schedule.suiteId, schedule.target.record, collections);
   const latest = schedule.events.at(-1);
-  // What Run now started stands in for the last line, until something else happens to the schedule (a hold, a fire).
-  const started = ran?.started ? (latest?.at ?? null) === ran.started.before || (latest?.manual === true && latest.runId === ran.started.runId) : false;
+  // What Run now started stands in for the last line, until something else happens to the schedule (a hold, a fire), or
+  // until the suite's runs know its run: then the last line says it with its state ("· waiting for you").
+  const known = !!ran?.started?.runId && !!runs?.some((r) => r.id === ran.started?.runId);
+  const started = ran?.started && !known ? (latest?.at ?? null) === ran.started.before || (latest?.manual === true && latest.runId === ran.started.runId) : false;
 
   const act = async (kind: Exclude<Busy, 'run' | null>, run: () => Promise<Schedule | null>) => {
     setBusy(kind);

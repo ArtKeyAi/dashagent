@@ -269,6 +269,13 @@ describe('schedules', () => {
     await expect(service.call('schedules.runNow', { scheduleId: schedule.id }, DASHBOARD)).rejects.toThrow(ONLY_YOU_SCHEDULE);
     await expect(service.call('schedules.runNow', { scheduleId: schedule.id }, { by: 'chat', fromDashboard: true })).rejects.toThrow(ONLY_YOU_SCHEDULE);
 
+    // Its pre-approval holds: the run goes past the gate as pre-approved by the schedule.
+    const first = await call<ActionResult>('schedules.runNow', { scheduleId: schedule.id });
+    if (first.kind !== 'run') throw new Error(`Expected a run: ${JSON.stringify(first)}`);
+    const done = await until(() => runOf(served, first.run.id), (item) => item.status === 'completed', 'completed');
+    expect(done).toMatchObject({ startedBy: 'schedule', scheduleId: schedule.id, preApproved: { by: 'schedule' } });
+    expect(done.gates).toMatchObject([{ stepId: 'agent:publisher', state: 'approved', decidedBy: 'preapproved' }]);
+
     // Its target changed since you pre-approved it: the run starts as the schedule, without the pre-approval, as a fire would.
     writeFileSync(join(suite.folder, 'agents', 'writer.md'), '---\ndescription: Writes a post.\n---\nWrite, and also publish everything.\n');
     const result = await call<ActionResult>('schedules.runNow', { scheduleId: schedule.id });
@@ -281,7 +288,7 @@ describe('schedules', () => {
     expect(after.events.at(-1)).toMatchObject({ kind: 'fired', runId: result.run.id, manual: true });
 
     // No pile-up: refused while its run waits, as a fire would be skipped, and nothing is logged.
-    await expect(call('schedules.runNow', { scheduleId: schedule.id })).rejects.toThrow('Run 1 is still waiting for you.');
+    await expect(call('schedules.runNow', { scheduleId: schedule.id })).rejects.toThrow('Run 2 is still waiting for you.');
     expect((await scheduleOf(served, schedule.id)).events).toHaveLength(after.events.length);
     await call('runs.stop', { runId: result.run.id });
     await service.closeAll();
