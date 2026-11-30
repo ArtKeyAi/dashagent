@@ -3,8 +3,9 @@ import { Check, ChevronDown, Pin, Search } from 'lucide-react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { cn, formatCount, plural, Spinner, useInstant } from '@dashagent/ui';
+import { providerName, providerOfInfo } from '@/providers/names';
 import { agentNames } from '@/suites/describe';
-import { canPickOn, encodePick, modelFacts, pickName } from './models';
+import { canPickOn, encodePick, modelFacts, pickName, placeName } from './models';
 
 const AUTO = 'auto';
 // Short lists open as a plain list; longer ones get a filter field, as the kit's Combobox does.
@@ -15,15 +16,24 @@ interface Row {
   label: string;
   description: string | null;
   agent: AgentId | null;
+  model: string | null;
   /** A saved pick the agent no longer lists. */
   stale?: boolean;
   search: string;
 }
 
+/** An agent's models, or one provider's for the model providers (they read "GLM-5 on OpenRouter"). */
+interface Group {
+  key: string;
+  label: string;
+  rows: Row[];
+}
+
 /**
  * Picks a model for some work (M6b): "Automatic (…)" first, then each signed-in agent's models by name, with the price
- * or "Plan" and the context. Type to filter in long lists; arrows and Enter pick. A pick pins the work it covers, so the
- * trigger carries a pin. A saved pick the agent no longer lists still shows, by its id, marked as not listed.
+ * or "Plan" and the context; the model providers' models come grouped by provider (M6f). Type to filter in long lists;
+ * arrows and Enter pick. A pick pins the work it covers, so the trigger carries a pin. A saved pick the agent no longer
+ * lists still shows, by its id, marked as not listed. A new pick keeps the thinking level when its model offers it.
  *
  * `field` looks like a select; `ghost` is the compact trigger for rows (the editor's steps).
  */
@@ -70,30 +80,46 @@ export function ModelPicker({
   const selected = value ? encodePick(value) : AUTO;
 
   const groups = useMemo(() => {
-    const pickable = (agents ?? []).filter((agent) => canPickOn(agent) && (!only || agent.id === only));
-    const result = pickable.map((agent) => ({
-      agent: agent.id,
-      rows: agent.models.map<Row>((model) => ({
-        value: encodePick({ agentId: agent.id, model: model.id }),
-        label: model.label,
-        description: modelFacts(model) || null,
-        agent: agent.id,
-        search: `${model.label} ${model.id} ${model.family ?? ''} ${agent.name}`.toLowerCase(),
-      })),
-    }));
+    // The agent CLIs first, then the model providers, one group each.
+    const pickable = (agents ?? [])
+      .filter((agent) => canPickOn(agent) && (!only || agent.id === only))
+      .sort((a, b) => Number(a.id === 'opencode') - Number(b.id === 'opencode'));
+    const result: Group[] = [];
+    for (const agent of pickable) {
+      for (const model of agent.models) {
+        // The engine's models group by provider, in the order the providers come; every other agent's by agent.
+        const provider = agent.id === 'opencode' ? (providerOfInfo(model) ?? '') : '';
+        const key = provider ? `${agent.id}:${provider}` : agent.id;
+        let group = result.find((g) => g.key === key);
+        if (!group) {
+          group = { key, label: provider ? providerName(provider) : agentNames[agent.id], rows: [] };
+          result.push(group);
+        }
+        group.rows.push({
+          value: encodePick({ agentId: agent.id, model: model.id }),
+          label: model.label,
+          description: modelFacts(model) || null,
+          agent: agent.id,
+          model: model.id,
+          search: `${model.label} ${model.id} ${model.family ?? ''} ${group.label}`.toLowerCase(),
+        });
+      }
+    }
     // A saved pick that isn't listed (the agent dropped the model, or signed out) stays visible and chosen.
     if (value && agents !== null && !result.some((group) => group.rows.some((row) => row.value === selected))) {
+      const place = placeName(value.agentId, { id: value.model });
       const stale: Row = {
         value: selected,
         label: value.model,
-        description: `${agentNames[value.agentId]} doesn’t list it now`,
+        description: `${place} doesn’t list it now`,
         agent: value.agentId,
+        model: value.model,
         stale: true,
-        search: `${value.model} ${agentNames[value.agentId]}`.toLowerCase(),
+        search: `${value.model} ${place}`.toLowerCase(),
       };
-      const group = result.find((g) => g.agent === value.agentId);
+      const group = result.find((g) => g.label === place);
       if (group) group.rows.unshift(stale);
-      else result.unshift({ agent: value.agentId, rows: [stale] });
+      else result.unshift({ key: `stale:${selected}`, label: place, rows: [stale] });
     }
     return result;
   }, [agents, only, value, selected]);
@@ -104,7 +130,7 @@ export function ModelPicker({
   const shown = groups
     .map((group) => ({ ...group, rows: group.rows.filter((row) => words.every((word) => row.search.includes(word))) }))
     .filter((group) => group.rows.length > 0);
-  const auto: Row = { value: AUTO, label: autoLabel, description: autoHint ?? null, agent: null, search: `automatic ${autoLabel}`.toLowerCase() };
+  const auto: Row = { value: AUTO, label: autoLabel, description: autoHint ?? null, agent: null, model: null, search: `automatic ${autoLabel}`.toLowerCase() };
   const showAuto = words.every((word) => auto.search.includes(word));
   const flat = [...(showAuto ? [auto] : []), ...shown.flatMap((group) => group.rows)];
 
@@ -123,7 +149,11 @@ export function ModelPicker({
   const choose = (row: Row) => {
     setOpen(false);
     if (row.value === selected) return;
-    onChange(row.value === AUTO ? null : { agentId: row.agent!, model: row.value.slice(row.agent!.length + 1) });
+    if (row.value === AUTO || !row.agent || !row.model) return onChange(null);
+    // The thinking level carries over when the new model offers it, else it goes back to Automatic.
+    const offered = agents?.find((agent) => agent.id === row.agent)?.models.find((model) => model.id === row.model)?.efforts ?? [];
+    const effort = value?.effort && offered.includes(value.effort) ? value.effort : null;
+    onChange({ agentId: row.agent, model: row.model, ...(effort ? { effort } : {}) });
   };
   const onKeyDown = (event: KeyboardEvent) => {
     instant.setInstant(true);
@@ -211,8 +241,8 @@ export function ModelPicker({
           <div ref={list} id={listId} role="listbox" aria-label="Models" className="max-h-80 min-h-0 overflow-y-auto p-1">
             {showAuto && <Option row={auto} index={0} id={`${listId}-0`} selected={selected === AUTO} active={active === 0} onHover={setActive} onChoose={choose} />}
             {shown.map((group) => (
-              <div key={group.agent} role="group" aria-label={agentNames[group.agent]}>
-                <p className="mt-1 border-t border-border px-2 pt-2 pb-1 text-caption text-fg-tertiary">{agentNames[group.agent]}</p>
+              <div key={group.key} role="group" aria-label={group.label}>
+                <p className="mt-1 truncate border-t border-border px-2 pt-2 pb-1 text-caption text-fg-tertiary">{group.label}</p>
                 {group.rows.map((row) => {
                   const at = index++;
                   return <Option key={row.value} row={row} index={at} id={`${listId}-${at}`} selected={row.value === selected} active={active === at} onHover={setActive} onChoose={choose} />;
@@ -222,7 +252,13 @@ export function ModelPicker({
             {flat.length === 0 && <p className="px-2 py-6 text-center text-caption text-fg-tertiary [overflow-wrap:anywhere]">Nothing matches “{query.trim()}”.</p>}
             {groups.length === 0 && !query && (
               <p className="px-2 pt-2 pb-1.5 text-caption text-fg-tertiary">
-                {agents === null ? 'Checking your agents…' : only ? `${agentNames[only]} lists no models to pick now.` : 'No signed-in agent lists models yet. Sign in on the Agents page to pick one.'}
+                {agents === null
+                  ? 'Checking your agents…'
+                  : only === 'opencode'
+                    ? 'No model provider is connected yet. Connect one on the Agents page.'
+                    : only
+                      ? `${agentNames[only]} lists no models to pick now.`
+                      : 'No signed-in agent lists models yet. Sign in on the Agents page to pick one.'}
               </p>
             )}
           </div>

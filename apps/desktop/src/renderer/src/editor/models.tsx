@@ -1,8 +1,9 @@
 import type { AgentInfo, ModelPick, ModelPreviewItem, ModelTarget, SuiteDetail } from '@dashagent/types';
 import { useCallback, useEffect, useState } from 'react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { EffortPicker } from '@/agents/effort-picker';
 import { ModelPicker } from '@/agents/model-picker';
-import { modelOn } from '@/agents/models';
+import { modelOf, modelOn, withEffort } from '@/agents/models';
 import { useAgentList } from '@/agents/use-models';
 import { call, errorMessage, listen } from '@/lib/data';
 
@@ -69,8 +70,8 @@ export function useEditorModels(suite: SuiteDetail): EditorModels {
 }
 
 /**
- * A subagent's model: "Automatic (Opus 5.5)" or your pick, as a compact picker. One that isn't saved yet has nothing
- * to pin, so it says Automatic until Save.
+ * A subagent's model: "Automatic (Opus 5.5)" or your pick, as a compact picker, then the pick's thinking level (M6f)
+ * when its model offers levels. One that isn't saved yet has nothing to pin, so it says Automatic until Save.
  */
 export function TargetModel({
   models,
@@ -99,23 +100,36 @@ export function TargetModel({
     );
   }
   const route = item?.route ?? null;
+  const pick = item?.pick ?? null;
   return (
-    <ModelPicker
-      id={id}
-      variant={variant}
-      value={item?.pick ?? null}
-      onChange={(pick) => models.pin(target, pick)}
-      agents={models.agents}
-      // Without a pick of its own it follows the suite's or your pick ("Pinned"), else Automatic's. With its own pick
-      // the route is the pick's, so what it would fall back to isn't known here: plain "Automatic".
-      autoLabel={item?.pick || !route ? 'Automatic' : `${route.pinned ? 'Pinned' : 'Automatic'} (${variant === 'ghost' ? route.modelLabel : modelOn(route)})`}
-      autoHint={item?.pick ? 'Drop this pick: the suite’s and your picks, else Automatic, decide' : route ? `${modelOn(route)}: ${route.reason}` : null}
-      short={variant === 'ghost' && route ? route.modelLabel : undefined}
-      busy={models.pending === targetKey(target)}
-      disabled={models.items === null}
-      label={`Model for ${name}`}
-      // In a list row the title keeps its room first; the picker gives way, truncated, with the whole name in its title.
-      className={variant === 'ghost' ? 'min-w-0 max-w-[220px] shrink' : undefined}
-    />
+    <>
+      <ModelPicker
+        id={id}
+        variant={variant}
+        value={pick}
+        onChange={(next) => models.pin(target, next)}
+        agents={models.agents}
+        // Without a pick of its own it follows the suite's or your pick ("Pinned"), else Automatic's. With its own pick
+        // the route is the pick's, so what it would fall back to isn't known here: plain "Automatic".
+        autoLabel={item?.pick || !route ? 'Automatic' : `${route.pinned ? 'Pinned' : 'Automatic'} (${variant === 'ghost' ? route.modelLabel : modelOn(route)})`}
+        autoHint={item?.pick ? 'Drop this pick: the suite’s and your picks, else Automatic, decide' : route ? `${modelOn(route)}: ${route.reason}` : null}
+        short={variant === 'ghost' && route ? route.modelLabel : undefined}
+        busy={models.pending === targetKey(target)}
+        disabled={models.items === null}
+        label={`Model for ${name}`}
+        // In a list row the title keeps its room first; the picker gives way, truncated, with the whole name in its title.
+        className={variant === 'ghost' ? 'min-w-0 max-w-[220px] shrink' : undefined}
+      />
+      {pick && (
+        <EffortPicker
+          model={modelOf(pick, models.agents)}
+          value={pick.effort}
+          onChange={(effort) => models.pin(target, withEffort(pick, effort))}
+          label={`Thinking for ${name}`}
+          disabled={models.pending !== null}
+          className={variant === 'ghost' ? 'shrink-0' : 'appear self-start pl-[11px]'}
+        />
+      )}
+    </>
   );
 }

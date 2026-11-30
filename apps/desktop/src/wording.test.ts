@@ -24,4 +24,20 @@ describe('wording', () => {
     const offenders = files.filter((file) => OLD_NAME.test(readFileSync(file, 'utf8'))).map((file) => relative(join(here, '../../..'), file));
     expect(offenders).toEqual([]);
   });
+
+  // M6f: the app's own engine never shows by name; providers do ("OpenCode Go", "OpenCode Zen"). Onboarding still names
+  // the user's own OpenCode config file when it imports MCP servers from it. Comments and demo data don't show.
+  it('never names the engine behind the model providers', () => {
+    const allowed = /OpenCode (Go|Zen)/g;
+    const offenders = roots
+      .flatMap(sources)
+      .filter((file) => !/[\\/](lib[\\/]demo|onboarding)[\\/]|\.test\.tsx?$/.test(file))
+      .filter((file) =>
+        readFileSync(file, 'utf8')
+          .split('\n')
+          .some((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && line.replace(allowed, '').includes('OpenCode')),
+      )
+      .map((file) => relative(join(here, '../../..'), file));
+    expect(offenders).toEqual([]);
+  });
 });

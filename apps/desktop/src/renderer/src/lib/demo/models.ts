@@ -42,11 +42,20 @@ const ROLE_WORDS: Record<Role, string> = {
   summary: 'summaries',
   general: 'general work',
 };
-const AGENT_NAMES: Record<AgentId, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' };
+const AGENT_NAMES: Record<AgentId, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'Model providers', antigravity: 'Antigravity' };
 
 // ---- Catalogs (names from the M6b spike; plans have no per-token price) ----
 
-const plan = (id: string, label: string, family: string, strength: number, contextTokens: number | null, description: string | null = null): ModelInfo => ({
+const plan = (
+  id: string,
+  label: string,
+  family: string,
+  strength: number,
+  contextTokens: number | null,
+  description: string | null = null,
+  efforts?: string[],
+  defaultEffort?: string,
+): ModelInfo => ({
   id,
   label,
   description,
@@ -55,6 +64,8 @@ const plan = (id: string, label: string, family: string, strength: number, conte
   price: null,
   free: false,
   contextTokens,
+  // M6f: the thinking levels each model offers, weakest first.
+  ...(efforts ? { efforts, defaultEffort: defaultEffort ?? null } : {}),
 });
 const priced = (id: string, label: string, family: string | null, strength: number, inputPerM: number, outputPerM: number, contextTokens: number | null): ModelInfo => ({
   id,
@@ -68,26 +79,16 @@ const priced = (id: string, label: string, family: string | null, strength: numb
 });
 
 const claudeCatalog: ModelInfo[] = [
-  plan('opus', 'Opus 5.5', 'claude-opus', 3, 1_000_000, 'Most capable, for long and complex work'),
-  plan('sonnet', 'Sonnet 5.5', 'claude-sonnet', 2, 1_000_000, 'Balanced speed and capability'),
+  plan('opus', 'Opus 5.5', 'claude-opus', 3, 1_000_000, 'Most capable, for long and complex work', ['low', 'medium', 'high', 'xhigh', 'max'], 'high'),
+  plan('sonnet', 'Sonnet 5.5', 'claude-sonnet', 2, 1_000_000, 'Balanced speed and capability', ['low', 'medium', 'high', 'max'], 'medium'),
   plan('haiku', 'Haiku 5.5', 'claude-haiku', 1, 1_000_000, 'Quickest and cheapest'),
 ];
 
+// M6f: Codex lists each model once, with its reasoning levels as thinking levels.
 const codexCatalog: ModelInfo[] = [
-  plan('gpt-6-astra@high', 'GPT-6 Astra', 'gpt-astra', 3, 1_050_000),
-  plan('gpt-6.1-sol@medium', 'GPT-6.1 Sol', 'gpt-sol', 2, 1_050_000),
-  plan('gpt-6-luna@low', 'GPT-6 Luna', 'gpt-luna', 1, 1_050_000),
-];
-
-const openCodeCatalog: ModelInfo[] = [
-  priced('opencode/seaglass-alpha-free', 'Seaglass Alpha Free', null, 2, 0, 0, 1_048_576),
-  priced('opencode-go/hy4-flash-free', 'Hy4 Flash Free', 'hy-flash-free', 1, 0, 0, 1_048_576),
-  priced('opencode-go/glm-5.3', 'GLM-5.3', 'glm', 2, 1.4, 4.4, 1_000_000),
-  priced('opencode-go/kimi-k3.1-pro', 'Kimi K3.1 Pro', 'kimi-pro', 3, 2, 10, 1_048_576),
-  plan('github-copilot/claude-sonnet-5.5', 'Claude Sonnet 5.5 (Copilot)', 'claude-sonnet', 2, 1_000_000),
-  plan('github-copilot/gpt-6.2-sol', 'GPT-6.2 Sol (Copilot)', 'gpt-sol', 3, 1_050_000),
-  priced('openrouter/anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5 (OpenRouter)', 'claude-sonnet', 2, 2, 10, 1_000_000),
-  priced('openrouter/google/gemma-4-31b-it:free', 'Gemma 4 31B, free (OpenRouter)', 'gemma', 1, 0, 0, 262_144),
+  plan('gpt-6-astra', 'GPT-6 Astra', 'gpt-astra', 3, 1_050_000, null, ['low', 'medium', 'high', 'xhigh'], 'medium'),
+  plan('gpt-6.1-sol', 'GPT-6.1 Sol', 'gpt-sol', 2, 1_050_000, null, ['minimal', 'low', 'medium', 'high', 'xhigh'], 'medium'),
+  plan('gpt-6-luna', 'GPT-6 Luna', 'gpt-luna', 1, 1_050_000, null, ['low', 'medium'], 'low'),
 ];
 
 /** A 120-character model id, as some OpenRouter routes come. */
@@ -96,9 +97,16 @@ export const LONG_MODEL_ID = 'openrouter/nousresearch/nousresearch-hermes-4-405b
 /** Forty models: the picker filters, scrolls and wraps, and one id is 120 characters with no name of its own. */
 const worstCatalog: ModelInfo[] = Array.from({ length: 40 }, (_, i): ModelInfo => {
   if (i === 0) return { id: LONG_MODEL_ID, label: LONG_MODEL_ID, description: null, family: null, strength: 1, price: { inputPerM: 0, outputPerM: 0 }, free: true, contextTokens: null };
-  if (i === 1) return plan('opus', 'Opus 5.5', 'claude-opus', 3, 1_000_000, 'Most capable, for long and complex work');
+  if (i === 1) return plan('opus', 'Opus 5.5', 'claude-opus', 3, 1_000_000, 'Most capable, for long and complex work', ['low', 'medium', 'high', 'xhigh', 'max'], 'high');
   if (i === 2) return plan('sonnet', 'Sonnet 5.5', 'claude-sonnet', 2, 1_000_000);
-  if (i === 3) return priced('expensive-reasoner', 'Claude Fable 5.2 Extended Thinking Preview for Enterprise Workloads (1M)', 'claude-fable', 3, 150, 600, 1_000_000);
+  if (i === 3) {
+    return {
+      ...priced('expensive-reasoner', 'Claude Fable 5.2 Extended Thinking Preview for Enterprise Workloads (1M)', 'claude-fable', 3, 150, 600, 1_000_000),
+      // Every level there is, and one the app has no word for.
+      efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'thinking_budget-32k-tokens-extended'],
+      defaultEffort: 'max',
+    };
+  }
   if (i === 4) return { id: 'j', label: 'J', description: null, strength: 2, contextTokens: 4096 };
   const family = ['claude-haiku', 'claude-sonnet', 'gpt-sol', 'gemini', 'qwen-max', 'glm'][i % 6]!;
   return priced(`model-${i}`, `Model ${i} ${family}`, family, (i % 3) + 1, i % 5 === 0 ? 0 : i / 4, i % 5 === 0 ? 0 : i / 2, i % 7 === 0 ? null : 128_000 * (i % 4 + 1));
@@ -131,16 +139,20 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
   // ---- State ----
 
   const picks: Partial<Record<Role, ModelPick>> = worst
-    ? { writing: { agentId: 'claude', model: 'claude-opus-4-0-retired' }, extraction: { agentId: 'claude', model: LONG_MODEL_ID } }
+    ? {
+        writing: { agentId: 'claude', model: 'claude-opus-4-0-retired', effort: 'max' },
+        extraction: { agentId: 'claude', model: LONG_MODEL_ID },
+        code: { agentId: 'claude', model: 'expensive-reasoner', effort: 'thinking_budget-32k-tokens-extended' },
+      }
     : empty
       ? {}
-      : { summary: { agentId: 'opencode', model: 'opencode-go/hy4-flash-free' } };
+      : { summary: { agentId: 'opencode', model: 'ollama/llama3.2:3b' }, code: { agentId: 'claude', model: 'sonnet', effort: 'high' } };
   const suitePicks = new Map<string, SuitePicks>(
     worst
-      ? [['wrst0006', { all: { agentId: 'claude', model: LONG_MODEL_ID }, writing: { agentId: 'codex', model: 'gpt-6-astra@high' } }]]
+      ? [['wrst0006', { all: { agentId: 'claude', model: LONG_MODEL_ID }, writing: { agentId: 'codex', model: 'gpt-6-astra', effort: 'xhigh' } }]]
       : empty
         ? []
-        : [['seostdo1', { writing: { agentId: 'claude', model: 'opus' } }]],
+        : [['seostdo1', { writing: { agentId: 'claude', model: 'opus', effort: 'high' } }]],
   );
   /** Per suite: `agent:<name>` to a pick. */
   const pins = new Map<string, Map<string, ModelPick>>(
@@ -148,7 +160,7 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
       ? [['wrst0006', new Map([['agent:writer', { agentId: 'claude', model: LONG_MODEL_ID }]])]]
       : empty
         ? []
-        : [['seostdo1', new Map([['agent:outreach', { agentId: 'codex', model: 'gpt-6.1-sol@medium' }]])]],
+        : [['seostdo1', new Map([['agent:outreach', { agentId: 'codex', model: 'gpt-6.1-sol', effort: 'medium' }]])]],
   );
   const month = new Date().toISOString().slice(0, 7);
   let paid: PaidFallback = worst
@@ -196,9 +208,8 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
         ],
         checkedAt: now - 2 * minute,
       };
-    } else if (agent.id === 'opencode' && (!worst || agent.providers.length > 0)) {
-      agent.models = openCodeCatalog;
-      if (!worst) agent.providers = ['opencode', 'opencode-go', 'github-copilot', 'openrouter'];
+    } else if (agent.id === 'opencode') {
+      // The engine's models come from the providers demo (lib/demo/providers.ts).
     } else if (agent.usage) {
       agent.usage = { ...agent.usage, windows };
     }
@@ -218,7 +229,8 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
 
   /** The model on an agent closest to the role's strength, the cheapest when several tie. */
   const modelFor = (agentId: AgentId, role: Role): ModelInfo | null => {
-    const models = agentOf(agentId)?.models ?? [];
+    // A local or custom provider's model without a strength runs only where it's picked (M6f).
+    const models = (agentOf(agentId)?.models ?? []).filter((model) => model.auto !== false);
     const target = STRENGTH[role];
     const cost = (model: ModelInfo) => (model.price ? model.price.inputPerM + model.price.outputPerM : 0);
     return [...models].sort((a, b) => Math.abs((a.strength ?? 2) - target) - Math.abs((b.strength ?? 2) - target) || cost(a) - cost(b))[0] ?? null;
@@ -245,12 +257,15 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
       reason = `moved from ${AGENT_NAMES[start]}, ${limit.reason}`;
     }
     const model = modelFor(target, role);
-    return { agentId: target, model: model?.id ?? null, modelLabel: model?.label ?? AGENT_NAMES[target], role, reason, movedFrom, pinned: false };
+    // M6f: the router picks a thinking level for the hardest work, when the model offers one.
+    const effort = STRENGTH[role] === 3 && model?.efforts?.includes('high') ? 'high' : null;
+    return { agentId: target, model: model?.id ?? null, modelLabel: model?.label ?? AGENT_NAMES[target], effort, role, reason, movedFrom, pinned: false };
   };
   const pinned = (pick: ModelPick, role: Role, reason: string): RouteInfo => ({
     agentId: pick.agentId,
     model: pick.model,
     modelLabel: labelOf(pick),
+    effort: pick.effort ?? null,
     role,
     reason,
     movedFrom: null,
@@ -431,11 +446,11 @@ export function modelsDemo(context: DemoContext, previous: Record<string, Handle
   }
 
   const withModel = (method: string) =>
-    (async (params: { agentId?: AgentId | null; model?: string }) => {
-      const { model, ...rest } = params;
+    (async (params: { agentId?: AgentId | null; model?: string; effort?: string | null }) => {
+      const { model, effort, ...rest } = params;
       const result = (await (previous[method] as (p: unknown) => Promise<{ id: string; agentId: AgentId | null }>)(rest)) as { id: string; agentId: AgentId | null };
       const agentId = rest.agentId ?? result.agentId ?? defaultAgent()?.id ?? null;
-      if (model && agentId) requested.set(result.id, { agentId, model });
+      if (model && agentId) requested.set(result.id, { agentId, model, ...(effort ? { effort } : {}) });
       return decorate(result);
     }) as Handler;
 

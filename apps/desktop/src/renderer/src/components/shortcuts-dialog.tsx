@@ -97,7 +97,15 @@ const groups: Array<{ title: string; rows: Row[] }> = [
       { label: 'Back, and review it later', keys: [['Esc']] },
     ],
   },
-  { title: 'Agents', rows: [{ label: 'Check every agent again', keys: [['R']] }] },
+  {
+    title: 'Agents',
+    rows: [
+      { label: 'Check every agent and provider again', keys: [['R']] },
+      { label: 'Search the model providers', keys: [[MOD, 'F']] },
+      { label: 'Add a provider', keys: [['N']] },
+      { label: 'Save a provider, in its form', keys: [[MOD, ENTER]] },
+    ],
+  },
   {
     title: 'Schedules',
     rows: [

@@ -21,7 +21,8 @@ import {
   useInstant,
 } from '@dashagent/ui';
 import { call, errorMessage, listen } from '@/lib/data';
-import { agentNames, usageParts } from '@/suites/describe';
+import { labelOn } from '@/agents/models';
+import { usageParts } from '@/suites/describe';
 import { FileDiffView } from '@/suites/review-card';
 import { changeKindLabel, undoQuestion } from './describe';
 
@@ -150,7 +151,7 @@ function ChangeRow({
   const [filesOpen, setFilesOpen] = useState(false);
   const facts = [
     // M6b: the model's name, never the tier it was asked for.
-    change.agentId ? (change.modelLabel ? `${change.modelLabel} on ${agentNames[change.agentId]}` : agentNames[change.agentId]) : null,
+    change.agentId ? labelOn(change.agentId, change.modelLabel) : null,
     ...usageParts(change.usage),
   ].filter((fact): fact is string => Boolean(fact));
 

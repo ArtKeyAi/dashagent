@@ -365,7 +365,7 @@ const showcaseReply: Script = async (s) => {
       '| Agent | Version | Signed in | Runs suites |',
       '| --- | --- | --- | --- |',
       '| Claude Code | 2.1 | claude.ai (Max), your default | Yes |',
-      allowed ? '| OpenCode | 2.3 | OpenRouter, Anthropic | Yes |' : '| OpenCode | 2.3 | Not checked | Probably |',
+      allowed ? '| Model providers | Ollama, OpenRouter | 9 models | Yes |' : '| Model providers | Not checked | Not checked | Probably |',
       '| Codex | 0.160 | Signed out | Yes, on `OPENAI_API_KEY` |',
       '| Antigravity | — | Not installed | No |',
       '',
@@ -475,7 +475,7 @@ const keyReply: Script = async (s) => {
   s.chat.cards.delete(requestId);
   await pause(300);
   agent(tool('k1', bridge('keys.set'), 'keys_set', saved ? 'done' : 'declined'));
-  await stream(saved ? '\n\nSaved. Codex and OpenCode can use `OPENAI_API_KEY` now.' : '\n\nNo problem, nothing was saved.');
+  await stream(saved ? '\n\nSaved. Codex and the OpenAI provider can use `OPENAI_API_KEY` now.' : '\n\nNo problem, nothing was saved.');
   finish(s, 0.0019);
 };
 
@@ -513,7 +513,7 @@ const worstMarkdown = [
   ...Array.from(
     { length: 12 },
     (_, i) =>
-      `| ${i + 1} | ${i % 4 === 0 ? 'Reconcile the figures from all 14 finance exports' : 'draft'} | OpenCode · openrouter/nousresearch/nousresearch-hermes-4-405b-instruct:free | 2026-11-${String(10 + i).padStart(2, '0')} 07:30 | ${i * 7 + 3}m | $${(i * 0.37).toFixed(2)} | ${i % 3 === 0 ? '~~Timed out~~ Retried' : 'Done'} | out/run-${i + 1}/summary-for-the-board-${i + 1}.md |`,
+      `| ${i + 1} | ${i % 4 === 0 ? 'Reconcile the figures from all 14 finance exports' : 'draft'} | Hermes 4 405B Instruct, free, on OpenRouter | 2026-11-${String(10 + i).padStart(2, '0')} 07:30 | ${i * 7 + 3}m | $${(i * 0.37).toFixed(2)} | ${i % 3 === 0 ? '~~Timed out~~ Retried' : 'Done'} | out/run-${i + 1}/summary-for-the-board-${i + 1}.md |`,
   ),
   '',
   '- [x] Read every run’s outputs',

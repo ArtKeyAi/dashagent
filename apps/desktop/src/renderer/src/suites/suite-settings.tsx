@@ -14,14 +14,15 @@ import { platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
 import { useInstant } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
-import { modes } from './describe';
+import { agentNames, modes } from './describe';
 import { RemoveSuiteDialog } from './remove-suite';
 import { SourceSection } from './source-section';
 import { ExportDialog } from '@/dashboards/export-dialog';
 import { RulesSection } from './learning';
 import { useDesktopActions } from './desktop-actions';
+import { EffortPicker } from '@/agents/effort-picker';
 import { ModelPicker } from '@/agents/model-picker';
-import { pickName, roleInfo, roleModelText, roleOrder } from '@/agents/models';
+import { modelOf, pickName, roleInfo, roleModelText, roleOrder, withEffort } from '@/agents/models';
 import { useModels } from '@/agents/use-models';
 
 type Change = { mode?: SuiteDetail['settings']['mode']; autoApprove?: boolean; agentId?: AgentId | null; models?: Settings['models'] };
@@ -104,7 +105,7 @@ export function SuiteSettings({
       <Setting title="Agent" busy={saving === 'agentId'} htmlFor="suite-agent">
         <AgentPicker
           value={settings.agentId}
-          defaultName={defaultAgent?.name ?? null}
+          defaultName={defaultAgent ? agentNames[defaultAgent.id] : null}
           agents={installed}
           loading={agents === null}
           disabled={saving !== null}
@@ -291,7 +292,8 @@ function AgentPicker({
 }) {
   const instant = useInstant();
   // A suite set to an agent that's no longer installed still shows it, so the setting never looks blank.
-  const listed = value && !agents.some((agent) => agent.id === value) ? [...agents, { id: value, name: `${value} (not installed)` } as AgentInfo] : agents;
+  const listed = agents.map((agent) => ({ id: agent.id, label: agentNames[agent.id] }));
+  if (value && !agents.some((agent) => agent.id === value)) listed.push({ id: value, label: `${agentNames[value]} (not installed)` });
   return (
     <Select
       value={value ?? DEFAULT_AGENT}
@@ -308,7 +310,7 @@ function AgentPicker({
         {listed.length > 0 && <SelectSeparator />}
         {listed.map((agent) => (
           <SelectItem key={agent.id} value={agent.id}>
-            {agent.name}
+            {agent.label}
           </SelectItem>
         ))}
       </SelectContent>
@@ -365,6 +367,16 @@ function SuiteModels({
               autoHint={key === 'all' ? 'Each kind of work follows its own row' : 'No pick of this suite’s own'}
               disabled={disabled || agents === null}
             />
+            {pick && (
+              <EffortPicker
+                model={modelOf(pick, agents)}
+                value={pick.effort}
+                onChange={(effort) => set(key, withEffort(pick, effort))}
+                label={`Thinking for ${label}`}
+                disabled={disabled}
+                className="appear col-start-2 justify-self-start pl-[11px]"
+              />
+            )}
             {name && !name.listed && (
               <p className="col-start-2 text-caption text-fg [overflow-wrap:anywhere]">
                 <span aria-hidden className="mr-1.5 inline-block size-2 rounded-full bg-status-failed align-middle" />

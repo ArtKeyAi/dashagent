@@ -1,4 +1,5 @@
 import type { AgentInfo, AppAbout, OrchestratorStatus } from '@dashagent/types';
+import { agentNames } from '@/suites/describe';
 
 const systems: Record<string, string> = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' };
 
@@ -22,7 +23,7 @@ export function diagnosticsText(about: AppAbout, status: OrchestratorStatus | nu
     `Orchestrator: ${orchestrator}`,
     'Agents:',
     ...(agents
-      ? agents.map((agent) => `- ${agent.name}: ${agent.installed ? version(agent.version) : 'not installed'}`)
+      ? agents.map((agent) => `- ${agentNames[agent.id]}: ${agent.installed ? version(agent.version) : 'not installed'}`)
       : ["- unknown (the orchestrator isn't running)"]),
   ].join('\n');
 }

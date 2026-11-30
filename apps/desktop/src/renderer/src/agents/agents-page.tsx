@@ -7,10 +7,15 @@ import { ServiceDown } from '@/components/ui/service-down';
 import { call, errorMessage, listen, useServiceRunning } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
 import { useHotkey, useOnWindowFocus } from '@/lib/use-hotkey';
+import { learnAgents } from '@/providers/names';
+import { ProvidersSection } from '@/providers/providers-section';
 import { AgentRow } from './agent-row';
 import { describeAgent, recommendedAgent } from './describe';
 
-/** The Agents page (M2 task 12): find, set up, choose and test the user's own agent CLIs. */
+/**
+ * The Agents page (M2 task 12): find, set up, choose and test the user's own agent CLIs; then the model providers
+ * (M6f), in place of the engine that runs them, which never shows by name.
+ */
 export function AgentsPage() {
   return (
     <DataScope>
@@ -27,6 +32,8 @@ function Agents() {
   const [downloads, setDownloads] = useState<ReadonlyMap<AgentId, DownloadProgress>>(new Map());
   const [testing, setTesting] = useState<AgentId | null>(null);
   const [awaitingReturn, setAwaitingReturn] = useState(false);
+  /** Grows with each check the user asks for, which reads the providers again too. */
+  const [checks, setChecks] = useState(0);
   /** Set once a newer list than `agents.list`'s arrived (an event or a scan), which a late answer must not replace. */
   const fresh = useRef(false);
   const now = useMinuteClock();
@@ -86,20 +93,31 @@ function Agents() {
     void scan();
   }, awaitingReturn);
 
-  useHotkey('r', () => void scan(), { enabled: !scanning && service.running });
+  const checkAgain = () => {
+    setChecks((n) => n + 1);
+    void scan();
+  };
+  useHotkey('r', checkAgain, { enabled: !scanning && service.running });
+
+  useEffect(() => {
+    if (agents) learnAgents(agents);
+  }, [agents]);
 
   const displays = useMemo(
     () => new Map((agents ?? []).map((agent) => [agent.id, describeAgent(agent, downloads.get(agent.id) ?? null)])),
     [agents, downloads],
   );
   // Nothing is said about agents not checked yet: no primary action and no "none found" until each first check ends.
-  const firstChecks = agents?.some((agent) => agent.checkedAt === 0) ?? true;
+  // The engine behind the model providers has no row: its section stands in for it.
+  const clis = agents?.filter((agent) => agent.id !== 'opencode') ?? null;
+  const engine = agents?.find((agent) => agent.id === 'opencode') ?? null;
+  const firstChecks = clis?.some((agent) => agent.checkedAt === 0) ?? true;
   const recommended = testing || firstChecks ? null : recommendedAgent(agents ?? [], displays);
   const checkedAt = agents?.reduce((latest, agent) => Math.max(latest, agent.checkedAt), 0) ?? 0;
-  const noneInstalled = !firstChecks && agents !== null && agents.length > 0 && agents.every((agent) => !agent.installed);
+  const noneInstalled = !firstChecks && clis !== null && clis.length > 0 && clis.every((agent) => !agent.installed);
 
   if (!service.running) {
-    return <ServiceDown service={service}>Dashagent checks your agents through it. Restart it to see them again.</ServiceDown>;
+    return <ServiceDown service={service}>Dashagent checks your agents and model providers through it. Restart it to see them again.</ServiceDown>;
   }
 
   return (
@@ -107,11 +125,11 @@ function Agents() {
       <header className="flex min-h-8 flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <p className="max-w-[640px] text-body text-fg-secondary">
           {noneInstalled ? (
-            'No agents found on this computer yet. Install one, then sign in to run suites on it.'
+            'No agents found on this computer yet. Install one and sign in, or connect a model provider below.'
           ) : (
             <>
-              The AI agents installed on this computer. Dashagent runs your <Term word="suite">suites</Term> on them with your own
-              sign-in: on your default agent, unless a suite picks another.
+              Dashagent runs your <Term word="suite">suites</Term> on the AI agents installed on this computer, with your own sign-in,
+              or on models from the providers below: on your default, unless a suite picks another.
             </>
           )}
         </p>
@@ -124,75 +142,82 @@ function Agents() {
           <Tooltip>
             <TooltipTrigger asChild>
               {/* The label gives way to the spinner while it checks, so the name is set here. */}
-              <LoadingButton size="sm" aria-label="Check again" onClick={() => void scan()} loading={scanning}>
+              <LoadingButton size="sm" aria-label="Check again" onClick={checkAgain} loading={scanning}>
                 <RotateCw strokeWidth={1.75} aria-hidden />
                 Check again
               </LoadingButton>
             </TooltipTrigger>
             <TooltipContent side="bottom" align="end" className="flex items-center gap-2">
-              Check every agent <Kbd variant="inverse">R</Kbd>
+              Check every agent and provider <Kbd variant="inverse">R</Kbd>
             </TooltipContent>
           </Tooltip>
         </div>
       </header>
 
-      {agents === null && loadError ? (
-        <EmptyState
-          icon={TriangleAlert}
-          title="Couldn't check your agents"
-          action={
-            <LoadingButton aria-label="Try again" onClick={() => void scan()} loading={scanning}>
-              Try again
-            </LoadingButton>
-          }
-        >
-          {loadError}
-        </EmptyState>
-      ) : agents === null ? (
-        <SkeletonList />
-      ) : agents.length === 0 ? (
-        <EmptyState icon={SquareTerminal} title="No agents in this build">
-          This build of Dashagent has no agent adapters, so there is nothing to check.
-        </EmptyState>
-      ) : (
-        <>
-          {loadError && (
-            <p role="alert" className="mt-3 text-caption text-fg-secondary [overflow-wrap:anywhere]">
-              The last check failed: {loadError}
-            </p>
-          )}
-          <ul
-            aria-label="Agents"
-            aria-busy={scanning}
-            className="mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,15rem)_auto] gap-x-6 border-t border-border"
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,15rem)_auto] gap-x-6">
+        {agents === null && loadError ? (
+          <EmptyState
+            icon={TriangleAlert}
+            title="Couldn't check your agents"
+            className="col-span-3"
+            action={
+              <LoadingButton aria-label="Try again" onClick={checkAgain} loading={scanning}>
+                Try again
+              </LoadingButton>
+            }
           >
-            {agents.map((agent) => (
-              <AgentRow
-                key={agent.id}
-                agent={agent}
-                display={displays.get(agent.id)!}
-                download={downloads.get(agent.id) ?? null}
-                primary={recommended === agent.id}
-                testing={testing === agent.id}
-                onToggleTest={() => setTesting((current) => (current === agent.id ? null : agent.id))}
-                onLaunched={() => setAwaitingReturn(true)}
-                onAgents={setAgents}
-                now={now}
-              />
-            ))}
-          </ul>
-        </>
-      )}
+            {loadError}
+          </EmptyState>
+        ) : agents === null || clis === null ? (
+          <SkeletonList />
+        ) : clis.length === 0 ? (
+          <EmptyState icon={SquareTerminal} title="No agents in this build" className="col-span-3">
+            This build of Dashagent has no agent adapters, so there is nothing to check.
+          </EmptyState>
+        ) : (
+          <>
+            {loadError && (
+              <p role="alert" className="col-span-3 mb-3 text-caption text-fg-secondary [overflow-wrap:anywhere]">
+                The last check failed: {loadError}
+              </p>
+            )}
+            <ul aria-label="Agents" aria-busy={scanning} className="col-span-3 grid grid-cols-subgrid border-t border-border">
+              {clis.map((agent) => (
+                <AgentRow
+                  key={agent.id}
+                  agent={agent}
+                  display={displays.get(agent.id)!}
+                  download={downloads.get(agent.id) ?? null}
+                  primary={recommended === agent.id}
+                  testing={testing === agent.id}
+                  onToggleTest={() => setTesting((current) => (current === agent.id ? null : agent.id))}
+                  onLaunched={() => setAwaitingReturn(true)}
+                  onAgents={setAgents}
+                  now={now}
+                />
+              ))}
+            </ul>
+          </>
+        )}
+        {/* The providers load alongside the agents' first check, not after it. */}
+        <ProvidersSection
+          engine={engine}
+          download={downloads.get('opencode') ?? null}
+          primary={recommended === 'opencode'}
+          checks={checks}
+          onAgents={setAgents}
+        />
+      </div>
     </div>
   );
 }
 
-/** Four rows shaped like the real ones, so nothing jumps when the list arrives. */
+/** Three rows shaped like the real ones, so nothing jumps when the list arrives. */
 function SkeletonList() {
   return (
-    <ul aria-label="Checking your agents" aria-busy className="mt-4 border-t border-border">
-      {[0, 1, 2, 3].map((row) => (
-        <li key={row} className="grid grid-cols-[minmax(0,1fr)_minmax(0,15rem)_auto] items-center gap-x-6 border-b border-border py-3">
+    <ul aria-label="Checking your agents" aria-busy className="col-span-3 grid grid-cols-subgrid border-t border-border">
+      {[0, 1, 2].map((row) => (
+        <li key={row} className="col-span-3 grid grid-cols-subgrid items-center border-b border-border py-3">
           <div className="flex flex-col gap-1.5 py-0.5">
             <Skeleton className="h-3.5 w-28" />
             <Skeleton className="h-3 w-16" />

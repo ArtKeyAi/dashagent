@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Badge, Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, formatBytes, formatReset, LoadingButton, Meter, Notice, Popover, PopoverContent, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { ConnectForm } from './connect-form';
-import { actionLabel, connectableProviders, providerName, type AgentDisplay, type RowAction } from './describe';
+import { providerName } from '@/providers/names';
+import { agentNames } from '@/suites/describe';
+import { actionLabel, connectableProviders, type AgentDisplay, type RowAction } from './describe';
 import { TestPanel } from './test-panel';
 import { AgentModels } from './agent-models';
 
@@ -46,7 +48,7 @@ export function AgentRow({ agent, display, download, primary, testing, onToggleT
     try {
       await call('agents.usage', { agentId: agent.id });
     } catch (error) {
-      setNotice({ kind: 'error', message: `Couldn't check ${agent.name}: ${errorMessage(error)}` });
+      setNotice({ kind: 'error', message: `Couldn't check ${agentNames[agent.id]}: ${errorMessage(error)}` });
     } finally {
       setChecking(false);
     }
@@ -98,11 +100,8 @@ export function AgentRow({ agent, display, download, primary, testing, onToggleT
       ? { tone: 'idle' as const, label: stillChecking ? 'Still checking…' : 'Checking…', detail: firstCheck ? null : display.detail }
       : display;
   const action = firstCheck ? null : display.action;
-  // Only OpenCode has two sources: the user's own install or the app's private copy.
-  const source = agent.id !== 'opencode' ? null : agent.source === 'user' ? 'Your OpenCode' : agent.source === 'private' ? 'Private copy' : null;
-  const meta = [agent.version, source]
-    .filter(Boolean)
-    .join(' · ');
+  const name = agentNames[agent.id];
+  const meta = agent.version;
   const windows = agent.usage?.windows ?? [];
   const downloadActive = download?.state === 'downloading' || download?.state === 'verifying';
   const showProviders = agent.installed && agent.providers.length > 0;
@@ -115,7 +114,7 @@ export function AgentRow({ agent, display, download, primary, testing, onToggleT
     <li className={cn('col-span-3 grid grid-cols-subgrid border-b border-border pt-3', testing ? 'pb-0' : 'pb-3')}>
       <div className="min-w-0 self-center">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-body font-medium text-fg">{agent.name}</span>
+          <span className="truncate text-body font-medium text-fg">{name}</span>
           {agent.isDefault && <Badge>Default</Badge>}
         </div>
         {meta && (
@@ -175,7 +174,7 @@ export function AgentRow({ agent, display, download, primary, testing, onToggleT
                     variant="ghost"
                     size="sm"
                     className="w-7 px-0 aria-expanded:bg-bg-emphasis aria-expanded:text-fg"
-                    aria-label={`More actions for ${agent.name}`}
+                    aria-label={`More actions for ${name}`}
                     {...menu.trigger}
                   >
                     <Ellipsis strokeWidth={1.75} />
@@ -207,7 +206,7 @@ export function AgentRow({ agent, display, download, primary, testing, onToggleT
                       <DropdownMenuSeparator />
                       <DropdownMenuItem onSelect={() => openFromMenu('connect')}>
                         <KeyRound strokeWidth={1.75} />
-                        {agent.id === 'codex' ? 'Use an API key…' : 'Connect a provider…'}
+                        Use an API key…
                       </DropdownMenuItem>
                     </>
                   )}
@@ -231,7 +230,7 @@ export function AgentRow({ agent, display, download, primary, testing, onToggleT
         <div className="col-span-3 mt-3 flex min-w-0 flex-col gap-3">
           {downloadActive && download && <DownloadLine download={download} />}
           {download?.state === 'failed' && !agent.installed && (
-            <Notice>Couldn't download {agent.name}: {download.error ?? 'no reason given.'}</Notice>
+            <Notice>Couldn't download {name}: {download.error ?? 'no reason given.'}</Notice>
           )}
           {agent.error && <Notice>{agent.error}</Notice>}
           {notice?.kind === 'error' && <Notice tone="failed">{notice.message}</Notice>}

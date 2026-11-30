@@ -1,4 +1,5 @@
-import type { AgentId, AgentInfo, ModelInfo, ModelPick, ModelsState, SuiteSettings, Role, RouteInfo } from '@dashagent/types';
+import type { AgentId, AgentInfo, Effort, ModelInfo, ModelPick, ModelsState, SuiteSettings, Role, RouteInfo } from '@dashagent/types';
+import { providerName, providerOf } from '@/providers/names';
 import { agentNames } from '@/suites/describe';
 
 /**
@@ -16,8 +17,50 @@ export const roleInfo: Record<Role, { label: string; short: string; hint: string
   general: { label: 'General work', short: 'General', hint: 'Chats, orchestrators and anything else.' },
 };
 
-/** "Sonnet 5.5 on Claude Code". */
-export const modelOn = (route: Pick<RouteInfo, 'modelLabel' | 'agentId'>) => `${route.modelLabel} on ${agentNames[route.agentId]}`;
+/** M6f: thinking levels in plain words. Others are capitalised ("thinking" becomes "Thinking"). */
+const effortWords: Record<string, string> = {
+  none: 'None',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max',
+  ultra: 'Ultra',
+};
+
+/** "High", "Extra high". */
+export function effortName(effort: Effort): string {
+  const known = effortWords[effort];
+  if (known) return known;
+  const words = effort.replace(/[-_]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** "high thinking", "no thinking": the level as it reads inside a model's line. */
+export const thinkingPhrase = (effort: Effort) => (effort === 'none' ? 'no thinking' : `${effortName(effort).toLowerCase()} thinking`);
+
+/**
+ * Where a model runs, in words: its agent, or for a model of the model providers (agent `opencode`, which never shows
+ * by name), its provider: "OpenRouter", "Ollama".
+ */
+export function placeName(agentId: AgentId, model?: { id?: string | null; label?: string | null; provider?: string } | null): string {
+  if (agentId !== 'opencode') return agentNames[agentId];
+  const provider = providerOf(model);
+  return provider ? providerName(provider) : agentNames.opencode;
+}
+
+/** "Opus 5.5 on Claude Code", "GLM-5 on OpenRouter", "Opus 5.5, high thinking, on Claude Code". */
+export const modelPhrase = (label: string, place: string, effort?: Effort | null) =>
+  effort ? `${label}, ${thinkingPhrase(effort)}, on ${place}` : `${label} on ${place}`;
+
+/** A route's model where it runs, with its thinking level when one was set or chosen. */
+export const modelOn = (route: Pick<RouteInfo, 'modelLabel' | 'agentId'> & { model?: string | null; effort?: Effort | null }) =>
+  modelPhrase(route.modelLabel, placeName(route.agentId, { id: route.model, label: route.modelLabel }), route.effort);
+
+/** A line with only a model's label and agent (activity, changes): "GLM-5 on OpenRouter", else the agent's name. */
+export const labelOn = (agentId: AgentId, modelLabel: string | null | undefined) =>
+  modelLabel ? modelPhrase(modelLabel, placeName(agentId, { label: modelLabel })) : agentNames[agentId];
 
 /** A run step's or job's line: "Sonnet 5.5 on Claude Code · UI code · your default agent". */
 export const routeLine = (route: RouteInfo) => `${modelOn(route)} · ${roleInfo[route.role].short} · ${route.reason}`;
@@ -57,12 +100,28 @@ export function decodePick(value: string): ModelPick | null {
   return { agentId: value.slice(0, at) as AgentId, model: value.slice(at + 1) };
 }
 export const samePick = (a: ModelPick | null | undefined, b: ModelPick | null | undefined) =>
-  (a ?? null) === (b ?? null) || (Boolean(a) && Boolean(b) && a!.agentId === b!.agentId && a!.model === b!.model);
+  (a ?? null) === (b ?? null) ||
+  (Boolean(a) && Boolean(b) && a!.agentId === b!.agentId && a!.model === b!.model && (a!.effort ?? null) === (b!.effort ?? null));
 
-/** A pick in words: its model's name from the agent's list, or its id when the agent no longer lists it. */
-export function pickName(pick: ModelPick, agents: AgentInfo[] | null): { model: string; agent: string; listed: boolean } {
-  const model = agents?.find((agent) => agent.id === pick.agentId)?.models.find((m) => m.id === pick.model);
-  return { model: model?.label ?? pick.model, agent: agentNames[pick.agentId], listed: Boolean(model) };
+/** A pick's model in its agent's list, or null when the agent doesn't list it (or the lists haven't arrived). */
+export const modelOf = (pick: ModelPick | null | undefined, agents: AgentInfo[] | null): ModelInfo | null =>
+  (pick && agents?.find((agent) => agent.id === pick.agentId)?.models.find((m) => m.id === pick.model)) || null;
+
+/** The same pick at another thinking level; null drops the level (Automatic). */
+export const withEffort = (pick: ModelPick, effort: Effort | null): ModelPick => {
+  const { effort: _old, ...rest } = pick;
+  return effort ? { ...rest, effort } : rest;
+};
+
+/**
+ * A pick in words: its model's name from the agent's list (or its id when the agent no longer lists it), where it runs
+ * (`agent`: the agent, or the model's provider), and `text`, the whole phrase with its thinking level.
+ */
+export function pickName(pick: ModelPick, agents: AgentInfo[] | null): { model: string; agent: string; listed: boolean; text: string } {
+  const model = modelOf(pick, agents);
+  const label = model?.label ?? pick.model;
+  const agent = placeName(pick.agentId, model ?? { id: pick.model });
+  return { model: label, agent, listed: Boolean(model), text: modelPhrase(label, agent, pick.effort) };
 }
 
 /**
@@ -81,8 +140,7 @@ export function roleModelText(
   const pick = own ?? global?.pick ?? null;
   if (pick) {
     const name = pickName(pick, agents);
-    const text = `${name.model} on ${name.agent}`;
-    return { text, short: name.model, pinned: true, phrase: text };
+    return { text: name.text, short: name.model, pinned: true, phrase: name.text };
   }
   const auto = global?.auto ?? null;
   const agent = suite?.agentId ?? null;

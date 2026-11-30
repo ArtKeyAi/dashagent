@@ -1,11 +1,13 @@
-import type { AgentInfo, SuiteSummary } from '@dashagent/types';
+import type { AgentId, AgentInfo, SuiteSummary } from '@dashagent/types';
 import { useEffect, useMemo, useState } from 'react';
 import { call, listen, useDataMode } from '@/lib/data';
+import { agentNames } from '@/suites/describe';
 
 /** How far the user is on the way to a first run: the Welcome page's checklist and the sidebar's Getting started. */
 export interface Setup {
   /** The default agent's name, once one is chosen. */
   agent: string | null;
+  agentId: AgentId | null;
   suites: SuiteSummary[];
   /** The suite that ran last, once any has run. */
   ran: SuiteSummary | null;
@@ -58,6 +60,7 @@ export function useSetup(): Setup | null {
   return useMemo(() => {
     if (agents === null || suites === null) return null;
     const ran = suites.reduce<SuiteSummary | null>((last, suite) => (suite.lastRunAt !== null && suite.lastRunAt > (last?.lastRunAt ?? 0) ? suite : last), null);
-    return { agent: agents.find((agent) => agent.isDefault)?.name ?? null, suites, ran };
+    const agent = agents.find((candidate) => candidate.isDefault);
+    return { agent: agent ? agentNames[agent.id] : null, agentId: agent?.id ?? null, suites, ran };
   }, [agents, suites]);
 }

@@ -20,8 +20,10 @@ import {
 } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
+import { EffortPicker } from '@/agents/effort-picker';
 import { ModelPicker } from '@/agents/model-picker';
-import { modelOn, pickName } from '@/agents/models';
+import { modelOf, modelOn, pickName, placeName } from '@/agents/models';
+import { agentNames } from '@/suites/describe';
 import { useAgentList, useModels } from '@/agents/use-models';
 import { useNow } from '@/suites/use-runs';
 
@@ -35,6 +37,8 @@ export interface CreateChoice {
   tier: Tier | null;
   /** One of the agent's models, which pins this job to it. */
   model?: string | null;
+  /** M6f: the model's thinking level; null or absent: Automatic. */
+  effort?: string | null;
 }
 
 /** The agent a choice runs on: the one picked, else the suite's, else the app's default. */
@@ -47,6 +51,7 @@ export function choiceParams(choice: CreateChoice, agents: AgentInfo[] | null, s
   return {
     agentId: choice.agentId ?? (model ? agentOfChoice(choice, agents, suiteAgent) : null),
     ...(model ? { model } : {}),
+    ...(model && choice.effort ? { effort: choice.effort } : {}),
     ...(choice.tier ? { tier: choice.tier } : {}),
   };
 }
@@ -152,7 +157,7 @@ function Working({ job, suiteId }: { job: EditJob; suiteId: SuiteDetail['id'] })
       </div>
       {/* The last few lines, newest at the bottom; the box keeps its height so the panel doesn't jump. */}
       <ol aria-label="Progress" aria-live="polite" className="mt-1.5 flex h-[72px] flex-col overflow-hidden pl-4">
-        {lines.length === 0 && <li className="text-caption text-fg-tertiary">Starting {agentLabel(job.agentId)}.</li>}
+        {lines.length === 0 && <li className="text-caption text-fg-tertiary">Starting {job.route ? placeName(job.route.agentId, { id: job.route.model, label: job.route.modelLabel }) : agentNames[job.agentId]}.</li>}
         {lines.map((line, index) => (
           <li
             key={first + index}
@@ -173,7 +178,7 @@ function Working({ job, suiteId }: { job: EditJob; suiteId: SuiteDetail['id'] })
       )}
       <div className="mt-3 flex items-center justify-between gap-2">
         <span className="min-w-0 truncate text-caption text-fg-tertiary">
-          {job.route ? modelOn(job.route) : agentLabel(job.agentId)}
+          {job.route ? modelOn(job.route) : agentNames[job.agentId]}
         </span>
         <LoadingButton size="sm" loading={stopping} onClick={() => void stop()}>
           Stop
@@ -183,8 +188,6 @@ function Working({ job, suiteId }: { job: EditJob; suiteId: SuiteDetail['id'] })
   );
 }
 
-const agentLabels: Record<AgentId, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' };
-const agentLabel = (agentId: AgentId) => agentLabels[agentId];
 /** Every agent the app knows, kept current. */
 export const useAgents = useAgentList;
 
@@ -192,17 +195,20 @@ export const useAgents = useAgentList;
  * What the chooser's button says: the agent the job will run on (the one picked, else the suite's own, else the app's
  * default), and the model when one is picked.
  */
-function describeChoice(choice: CreateChoice, agents: AgentInfo[] | null, suiteAgent: AgentId | null): { agent: string; model: string | null } {
+function describeChoice(choice: CreateChoice, agents: AgentInfo[] | null, suiteAgent: AgentId | null): { agent: string; model: string | null; full: string } {
   const agentId = agentOfChoice(choice, agents, suiteAgent);
-  const agent = agentId ? agentLabel(agentId) : 'Default agent';
-  return { agent, model: choice.model && agentId ? pickName({ agentId, model: choice.model }, agents).model : null };
+  if (!agentId) return { agent: 'Default agent', model: null, full: 'Default agent' };
+  if (!choice.model) return { agent: agentNames[agentId], model: null, full: agentNames[agentId] };
+  // A model of the model providers reads by its provider ("OpenRouter · GLM-5"); the thinking level is in the title.
+  const name = pickName({ agentId, model: choice.model, ...(choice.effort ? { effort: choice.effort } : {}) }, agents);
+  return { agent: name.agent, model: name.model, full: name.text };
 }
 
 /** The agent's name gives way first in a narrow panel; the model, the part just chosen, always shows whole. */
 function ChoiceLabel({ choice, agents, suiteAgent }: { choice: CreateChoice; agents: AgentInfo[] | null; suiteAgent: AgentId | null }) {
-  const { agent, model } = describeChoice(choice, agents, suiteAgent);
+  const { agent, model, full } = describeChoice(choice, agents, suiteAgent);
   return (
-    <span className="flex min-w-0 items-baseline" title={model ? `${model} on ${agent}` : agent}>
+    <span className="flex min-w-0 items-baseline" title={full}>
       <span className="truncate">{agent}</span>
       {model && <span className="max-w-[60%] shrink-0 truncate whitespace-pre"> · {model}</span>}
     </span>
@@ -248,9 +254,11 @@ export function CreateOptions({
   const ownPin = suiteModels?.code ?? suiteModels?.all ?? null;
   const pin = ownPin ?? models?.roles.find((row) => row.role === 'code')?.pick ?? null;
   const pinName = pin ? pickName(pin, agents) : null;
+  const picked = choice.model && agentId ? { agentId, model: choice.model, ...(choice.effort ? { effort: choice.effort } : {}) } : null;
+  const pickedModel = modelOf(picked, agents);
   const autoLabel = pinName ? `Your pick (${pinName.model})` : autoHere ? `Automatic (${autoHere.modelLabel})` : 'Automatic';
   const autoHint = pinName
-    ? `${pinName.model} on ${pinName.agent}: your pick for ${ownPin ? 'this suite' : 'UI code'}`
+    ? `${pinName.text}: your pick for ${ownPin ? 'this suite' : 'UI code'}`
     : autoHere
       ? `${modelOn(autoHere)}: ${autoHere.reason}`
       : 'The model this agent fits to UI code';
@@ -273,7 +281,7 @@ export function CreateOptions({
         </label>
         <Select
           value={choice.agentId ?? DEFAULT}
-          onValueChange={(next) => onChoice({ ...choice, agentId: next === DEFAULT ? null : (next as AgentId), model: null })}
+          onValueChange={(next) => onChoice({ ...choice, agentId: next === DEFAULT ? null : (next as AgentId), model: null, effort: null })}
           disabled={!agents}
         >
           <SelectTrigger id="create-agent" {...select.trigger}>
@@ -282,17 +290,17 @@ export function CreateOptions({
           <SelectContent instant={select.instant} {...select.content}>
             {suiteAgent ? (
               <SelectItem value={DEFAULT} description="The agent set in this suite’s Settings.">
-                This suite’s agent ({agentLabel(suiteAgent)})
+                This suite’s agent ({agentNames[suiteAgent]})
               </SelectItem>
             ) : (
               <SelectItem value={DEFAULT} description="Follows the default you set on the Agents page.">
-                Default agent{fallback ? ` (${fallback.name})` : ''}
+                Default agent{fallback ? ` (${agentNames[fallback.id]})` : ''}
               </SelectItem>
             )}
             {installed.length > 0 && <SelectSeparator />}
             {installed.map((agent) => (
               <SelectItem key={agent.id} value={agent.id}>
-                {agent.name}
+                {agentNames[agent.id]}
               </SelectItem>
             ))}
           </SelectContent>
@@ -302,14 +310,22 @@ export function CreateOptions({
         </label>
         <ModelPicker
           id="create-model"
-          value={choice.model && agentId ? { agentId, model: choice.model } : null}
-          onChange={(pick) => onChoice({ ...choice, model: pick?.model ?? null })}
+          value={picked}
+          onChange={(pick) => onChoice({ ...choice, model: pick?.model ?? null, effort: pick?.effort ?? null })}
           agents={agents}
           only={agentId}
           autoLabel={autoLabel}
           autoHint={autoHint}
           disabled={!agents || !agentId}
         />
+        {pickedModel?.efforts?.length ? (
+          <div className="appear">
+            <label htmlFor="create-effort" className="mt-4 mb-1.5 block text-label text-fg">
+              Thinking
+            </label>
+            <EffortPicker id="create-effort" variant="field" model={pickedModel} value={choice.effort} onChange={(effort) => onChoice({ ...choice, effort })} />
+          </div>
+        ) : null}
         {footer && <div className="mt-4 flex justify-end">{footer(() => setOpen(false))}</div>}
       </PopoverContent>
     </Popover>
