@@ -96,8 +96,16 @@ export function prepareUpdater(feed: string): AppUpdater {
     debug: () => {},
   };
   keepRequestsPrivate();
-  updater.setFeedURL({ provider: 'generic', url: feed });
+  updater.setFeedURL(feedConfig(feed));
   return updater;
+}
+
+/**
+ * The server's feed answers one byte range with 206 but several with the whole file (200), so a differential download
+ * asks for one range at a time.
+ */
+function feedConfig(url: string) {
+  return { provider: 'generic' as const, url, useMultipleRangeRequest: false };
 }
 
 export function createUpdater(deps: UpdaterDeps): Updater {
@@ -218,7 +226,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     const channelChanged = settings.channel !== status.settings.channel;
     let next: UpdateStatus = { ...status, settings };
     if (channelChanged && !unsupported) {
-      updater?.setFeedURL({ provider: 'generic', url: feedUrl(server!, settings.channel) });
+      updater?.setFeedURL(feedConfig(feedUrl(server!, settings.channel)));
       // What the other channel offered no longer applies; a download under way or ready stays.
       if (status.phase !== 'downloading' && status.phase !== 'ready') {
         next = { ...next, phase: 'idle', version: null, notes: null, bytes: null, manualUrl: null, percent: null, message: null };
