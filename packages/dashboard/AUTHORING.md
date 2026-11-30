@@ -114,11 +114,12 @@ export default function App() {
 
 ## Runs in progress: the RunPanel
 
-`<RunPanel />` goes in `App.tsx`, beside `<Pages>`, once. It's a floating panel at the bottom right of the frame: one
-quiet line when nothing runs, and while runs go, each with its title (the workflow or action, and the row it came
-from), its stages (the subagents' turns), a waiting approval with Review, and at the end a link to its output. It keeps
-its runs across page switches and reloads, and every `Page` keeps room under it, so it never covers the last table
-row. `<RunPanel />` with no props works; its props only put things in the field's words:
+`<RunPanel />` goes in `App.tsx`, beside `<Pages>`, once. It's a floating panel at the bottom right of the frame that
+shows only while runs go and for a minute after they end (nothing shows while nothing runs): each run with its title
+(the workflow or action, and the row it came from), its stages (the subagents' turns), a waiting approval with Review,
+and at the end a link to its output. It keeps its runs across page switches and reloads, and while it shows, every
+`Page` keeps room under it, so it never covers the last table row. `<RunPanel />` with no props works; its props only
+put things in the field's words:
 
 - `labels`: stage names by subagent or action, `{ writer: 'Writing the draft', 'check-post': 'Checking the post' }`,
   when their descriptions don't say it well;
