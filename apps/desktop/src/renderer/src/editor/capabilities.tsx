@@ -194,22 +194,34 @@ function Group({ group, busy, onClass }: { group: CapabilityGroup; busy: string 
 }
 
 function Row({ row, busy, disabled, onClass }: { row: CapabilityRow; busy: boolean; disabled: boolean; onClass: (value: OverrideValue) => void }) {
-  const detail = [row.caption, row.keys].filter(Boolean).join(' · ');
+  const about = [row.when, row.source].filter(Boolean);
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_12rem_10.5rem] items-start gap-x-4 border-b border-border py-2.5">
       <div className="min-w-0">
         <p className={row.tool ? 'truncate font-mono text-mono text-fg' : 'truncate text-body text-fg'} title={row.name}>
           {row.name}
         </p>
-        {detail && (
-          <p className="truncate text-caption text-fg-tertiary" title={detail}>
-            {detail}
+        {row.caption && (
+          <p className="truncate text-caption text-fg-tertiary" title={row.caption}>
+            {row.caption}
           </p>
         )}
+        {/* Key names are never cut: they wrap, so a reserved key reads in full. */}
+        {row.keys && <p className="text-caption text-fg-tertiary [overflow-wrap:anywhere]">{row.keys}</p>}
       </div>
       <div className="min-w-0">
         <p className="text-body text-fg-secondary">{row.gate}</p>
-        {row.source && <p className="text-caption text-fg-tertiary">{row.source}</p>}
+        {about.length > 0 && (
+          <p className="text-caption text-fg-tertiary">
+            {/* Each dot is held to the item before it, so a wrapped line never starts with one. */}
+            {about.map((item, index) => (
+              <span key={item}>
+                {index > 0 && <span aria-hidden>{'\u00a0· '}</span>}
+                {item}
+              </span>
+            ))}
+          </p>
+        )}
       </div>
       <div className="flex min-w-0 items-center justify-end gap-2">
         {row.tool && (

@@ -14,6 +14,8 @@ export interface CapabilityRow {
   caption: string | null;
   /** "Never asks", "Asks once per run", "Asks every time: sends". */
   gate: string;
+  /** When a gate asks, by what the row is: "Before its first turn in each run", "Before each call". Null when ungated. */
+  when: string | null;
   /** Tools only: "From the server's hints", "No hints from the server" or "Your override". */
   source: string | null;
   /** "Keys: A, B": keys only it gets, after its gate. */
@@ -53,6 +55,17 @@ export function gateWords(capability: Pick<CapabilityInfo, 'gate' | 'per'>): str
   const verb = verbs[capability.gate.kind];
   const how = capability.per === 'call' ? 'Asks every time' : 'Asks once per run';
   return verb ? `${how}: ${verb}` : how;
+}
+
+/**
+ * When a gate asks, so "once per run" and "every time" read as what they are: a subagent's gate asks before its first
+ * turn in a run and covers the rest of it, an action's (or a tool's on every call) before each call, and a tool's once
+ * per run at its first call.
+ */
+export function gateWhen(capability: Pick<CapabilityInfo, 'gate' | 'per' | 'kind'>): string | null {
+  if (!capability.gate) return null;
+  if (capability.per === 'call') return 'Before each call';
+  return capability.kind === 'agent' ? 'Before its first turn in each run' : 'At its first call in each run';
 }
 
 const sources: Record<CapabilityInfo['source'], string> = {
@@ -112,13 +125,14 @@ export function capabilityGroups(list: CapabilityInfo[], context: CapabilityCont
       name: tool ? tool.name : capability.kind === 'action' ? capability.title : name,
       caption: caption?.trim() || null,
       gate: gateWords(capability),
+      when: gateWhen(capability),
       source: capability.kind === 'tool' ? sources[capability.source] : null,
       keys: capability.reservedKeys.length > 0 ? `Keys: ${capability.reservedKeys.join(', ')}` : null,
       tool: tool ? { ...tool, value: overrideValue(override), override } : null,
     };
   };
   const matches = (row: CapabilityRow, group: string) =>
-    !needle || [row.name, row.caption, row.gate, row.keys, group].some((text) => text?.toLowerCase().includes(needle));
+    !needle || [row.name, row.caption, row.gate, row.when, row.keys, group].some((text) => text?.toLowerCase().includes(needle));
 
   const groups: CapabilityGroup[] = [];
   const add = (id: string, title: string, caption: string | null, items: CapabilityInfo[], empty: string | null) => {
