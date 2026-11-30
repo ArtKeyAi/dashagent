@@ -67,8 +67,9 @@ A running log of progress and decisions. Newest entries at the bottom of the log
       "Codex, in “Writes a two-sentence note…”" instead of naming the subagent; a script action showed an empty
       transcript; scripts run by an action were badged "Found, not declared"; the chat's new tools showed as
       "activity show".
-    - found, not fixed: an import that keeps a `.sh` script can require `sh`, which isn't on Windows' PATH (the action
-      runner uses bash), so the suite waits on Connect until it's skipped.
+    - also found: an import that kept a `.sh` script required `sh`, which isn't on Windows' PATH, so the suite waited on
+      Connect. Fixed in `c076d02` (needs the next build): shell scripts need bash, and the runner and Connect find the
+      same one (Git for Windows' bash on Windows, never System32's WSL launcher); an older suite's `sh` counts as bash.
 - **Fixes after build K** (2026-11-29, your report: "in linux it didn't capture any installed agent except agy", "the
   onboarding should show the things that is blocking the continue first", "it didn't create actions even when there
   was scripts").
