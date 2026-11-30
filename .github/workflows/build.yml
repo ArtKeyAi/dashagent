@@ -121,6 +121,8 @@ jobs:
           pnpm exec turbo run build
           pnpm --filter @dashagent/desktop exec electron-builder --${{ matrix.dist }} --publish never "${flags[@]}"
           ls apps/desktop/release
+          # The update feed files, so a run shows what the app will read (the dmg and deb entries, the sizes).
+          cat apps/desktop/release/latest*.yml
 
       - name: Check the packaged Git
         shell: bash
@@ -140,13 +142,7 @@ jobs:
             codesign --verify --deep --strict --verbose=2 "$app"
           done
 
-      # M8: the packaged app checks a fixture feed on 127.0.0.1 (this build, offered as the next version), downloads it
-      # and verifies its sha512. A Mac without a Developer ID checks only and must offer the .dmg link. Linux runs the
-      # AppImage under xvfb-run, Windows win-unpacked. The script fails on an id or a cookie in any update request.
-      - name: Update self-test
-        timeout-minutes: 3
-        run: node apps/desktop/scripts/update-selftest.mjs
-
+      # Uploaded before the update self-test, so a failure there still leaves the installers to look at.
       - uses: actions/upload-artifact@v7
         with:
           name: dashagent-${{ matrix.dist }}
@@ -154,3 +150,10 @@ jobs:
           retention-days: 14
           compression-level: 0
           if-no-files-found: error
+
+      # M8: the packaged app checks a fixture feed on 127.0.0.1 (this build, offered as the next version), downloads it
+      # and verifies its sha512. A Mac without a Developer ID checks only and must offer the .dmg link. Linux runs the
+      # AppImage under xvfb-run, Windows win-unpacked. The script fails on an id or a cookie in any update request.
+      - name: Update self-test
+        timeout-minutes: 3
+        run: node apps/desktop/scripts/update-selftest.mjs

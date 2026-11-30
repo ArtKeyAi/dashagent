@@ -86,6 +86,9 @@ function keepRequestsPrivate(): void {
 export function prepareUpdater(feed: string): AppUpdater {
   const updater = autoUpdater;
   updater.autoDownload = false;
+  // A download the user chose also installs when they quit Dashagent (silently, once the orchestrator has stopped),
+  // not only on "Restart to update". The self-test turns it off.
+  updater.autoInstallOnAppQuit = true;
   updater.allowDowngrade = false;
   // A development run with a server override checks against it (it never installs).
   updater.forceDevUpdateConfig = !app.isPackaged;
