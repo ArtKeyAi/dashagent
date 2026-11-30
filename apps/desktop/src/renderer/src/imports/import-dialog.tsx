@@ -5,6 +5,7 @@ import { Button } from '@dashagent/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dashagent/ui';
 import { Input } from '@dashagent/ui';
 import { LoadingButton } from '@dashagent/ui';
+import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { parseSource } from './describe';
 import type { DialogState } from './import-flow';
@@ -13,6 +14,9 @@ import { McpSource } from './mcp-source';
 
 /** What the file picker offers: skills, recipes, workflows, plugin archives and MCP configs. */
 const FILE_TYPES = ['md', 'yaml', 'yml', 'json', 'zip', 'plugin', 'dsuite'];
+
+/** An example path in this system's own form. `~` is the home folder on every system. */
+const EXAMPLE_PATH = platform === 'win32' ? 'C:\\path\\to\\folder' : '~/path/to/folder';
 
 const SUPPORTED = [
   'A folder or GitHub repo of an agent workflow',
@@ -152,7 +156,7 @@ function SourcePicker({
           maxLength={2000}
           invalid={Boolean(error)}
           aria-describedby={error ? 'import-source-error' : undefined}
-          placeholder="github.com/owner/repo, or C:\path\to\folder"
+          placeholder={`github.com/owner/repo, or ${EXAMPLE_PATH}`}
           disabled={starting !== null && starting !== 'text'}
           onChange={(event) => {
             setText(event.target.value);
