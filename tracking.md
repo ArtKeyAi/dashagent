@@ -68,8 +68,19 @@ A running log of progress and decisions. Newest entries at the bottom of the log
       transcript; scripts run by an action were badged "Found, not declared"; the chat's new tools showed as
       "activity show".
     - also found: an import that kept a `.sh` script required `sh`, which isn't on Windows' PATH, so the suite waited on
-      Connect. Fixed in `c076d02` (needs the next build): shell scripts need bash, and the runner and Connect find the
-      same one (Git for Windows' bash on Windows, never System32's WSL launcher); an older suite's `sh` counts as bash.
+      Connect. Fixed in `c076d02`: shell scripts need bash, and the runner and Connect find the same one (Git for
+      Windows' bash on Windows, never System32's WSL launcher); an older suite's `sh` counts as bash.
+  - **Build O is installed** (2026-11-30, on your "Yes, build and install"): `main` at `aa292b2` (code `c076d02`),
+    built in a clean worktree (`C:\Users\Yossuf\dbo`). `Dashagent-Setup-0.1.0-x64.exe`, 174,600,558 bytes, sha256
+    `4da63fd7…095a`. Installed silently (`/S`, exit 0, 28 s) with no Dashagent.exe running, checked right before; the
+    installer started nothing. `app.asar` (`af0f87e8…`) and `Dashagent.exe` match the build. **Your data is kept:** the
+    12 files in `%APPDATA%\Dashagent` hash the same, its 25 folders hold the same file counts, and `~\Dashagent\blog`
+    still has its 592 files.
+    - **The six fixes pass** on the installed app as a test instance (synthetic suites, Codex only): an open request
+      reads "Waiting for you" in the transcript; cards say "Codex (the orchestrator)" and "Codex (researcher)", and the
+      picker lists "researcher"; a script action's run shows no transcript; scripts an action runs are declared; the
+      chat's tool line reads "Open the Agents panel"; `clean.sh` shows as `bash scripts/clean.sh`, the suite needs bash
+      (met), and the `.sh` action ran through Git Bash. Nothing was left running.
 - **Fixes after build K** (2026-11-29, your report: "in linux it didn't capture any installed agent except agy", "the
   onboarding should show the things that is blocking the continue first", "it didn't create actions even when there
   was scripts").
