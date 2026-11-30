@@ -297,6 +297,9 @@ describe('market', () => {
     const key = createSigningKey();
     list('sample', '1.0.0', await makePackage('1.0.0'), key);
     const { call, settled, service, events } = open(testEnv(key));
+    // With nothing installed from the marketplace, the update check never asks the server.
+    expect(await call<MarketUpdate[]>('market.updates', { refresh: true })).toEqual([]);
+    expect(server.seen.some((request) => request.url.startsWith('/v1/index'))).toBe(false);
     const first = await settled((await call<ImportInfo>('market.install', { slug: 'sample' })).id);
     const suite = await call<SuiteDetail>('imports.accept', { importId: first.id, mode: 'manual' });
     await expect(call('market.rate', { slug: 'other', stars: 5, text: '' })).rejects.toThrow('Only a suite installed here from the marketplace can be rated.');

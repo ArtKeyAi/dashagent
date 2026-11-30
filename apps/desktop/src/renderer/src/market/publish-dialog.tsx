@@ -57,18 +57,25 @@ type Shot = { path: string; caption: string };
  * your data and suite context, secrets checked, signed here, public at once); then the result with a link to the listing.
  */
 export function PublishDialog({ suiteId, open, instant, onOpenChange }: { suiteId: SuiteId; open: boolean; instant: boolean; onOpenChange: (open: boolean) => void }) {
-  // The form keeps one height while it loads and scrolls inside; a short step (the result, "not set up") fits its text.
-  const [short, setShort] = useState(false);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent instant={instant} aria-describedby={undefined} className={cn('max-w-[640px]', !short && 'h-[min(720px,calc(100vh-64px))]')}>
-        {open && <PublishBody suiteId={suiteId} onClose={() => onOpenChange(false)} onShort={setShort} />}
+      {/*
+        The form keeps one height while it loads and scrolls inside; a short step (the result, "not set up") fits its
+        text. The top stays where the form would be centred, so a step change moves only the bottom edge, in the same
+        frame (CSS, not state), as in the import dialog.
+      */}
+      <DialogContent
+        instant={instant}
+        aria-describedby={undefined}
+        className="mt-[max(32px,calc(50vh-360px))] mb-auto h-[min(720px,calc(100vh-64px))] max-w-[640px] [&:has([data-fit])]:h-fit"
+      >
+        {open && <PublishBody suiteId={suiteId} onClose={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function PublishBody({ suiteId, onClose, onShort }: { suiteId: SuiteId; onClose: () => void; onShort: (short: boolean) => void }) {
+function PublishBody({ suiteId, onClose }: { suiteId: SuiteId; onClose: () => void }) {
   const setup = useMarketSetup();
   const [preview, setPreview] = useState<PublishPreview | null>(null);
   const [publishers, setPublishers] = useState<MarketPublisher[] | null>(null);
@@ -92,12 +99,9 @@ function PublishBody({ suiteId, onClose, onShort }: { suiteId: SuiteId; onClose:
     };
   }, [suiteId, attempt]);
 
-  const short = state.step === 'done' || (setup ? !canPublish(setup) : false);
-  useEffect(() => onShort(short), [short, onShort]);
-
   if (setup && !canPublish(setup)) {
     return (
-      <Shell title="Publishing isn’t set up here" onClose={onClose}>
+      <Shell title="Publishing isn’t set up here" onClose={onClose} fit>
         <div className="px-6 pt-2 pb-6 text-body text-fg-secondary">
           Only the marketplace’s owner publishes, from a computer with the admin token and a signing key. Add both in Settings → Publishing.
         </div>
@@ -122,7 +126,7 @@ function PublishBody({ suiteId, onClose, onShort }: { suiteId: SuiteId; onClose:
 
   if (state.step === 'done') {
     return (
-      <Shell title="Published" onClose={onClose}>
+      <Shell title="Published" onClose={onClose} fit>
         <div className="flex flex-col items-center gap-3 px-6 pt-4 pb-8 text-center">
           <span className="flex size-10 items-center justify-center rounded-md bg-bg-muted">
             <Check className="size-5 text-fg" strokeWidth={1.75} aria-hidden />
@@ -291,17 +295,20 @@ function PublishForm({
         }
       }}
     >
-      <div className="px-6 pt-6 pb-4">
-        <DialogTitle dir="auto" className="[overflow-wrap:anywhere]">
-          Publish {preview.name}
-        </DialogTitle>
-        <DialogDescription className="mt-1">
-          {preview.published
-            ? preview.version
-              ? `Version ${preview.version} replaces ${preview.published.version} for everyone, and installed copies are offered the update.`
-              : `${preview.published.version} is listed now. A new version replaces it for everyone, and installed copies are offered the update.`
-            : 'It’s listed in the marketplace, public to everyone, as soon as it’s uploaded.'}
-        </DialogDescription>
+      <div className="flex items-start justify-between gap-3 px-6 pt-6 pb-4">
+        <div className="min-w-0">
+          <DialogTitle dir="auto" className="text-left [overflow-wrap:anywhere]">
+            Publish {preview.name}
+          </DialogTitle>
+          <DialogDescription className="mt-1">
+            {preview.published
+              ? preview.version
+                ? `Version ${preview.version} replaces ${preview.published.version} for everyone, and installed copies are offered the update.`
+                : `${preview.published.version} is listed now. A new version replaces it for everyone, and installed copies are offered the update.`
+              : 'It’s listed in the marketplace, public to everyone, as soon as it’s uploaded.'}
+          </DialogDescription>
+        </div>
+        <CloseButton onClose={onClose} disabled={publishing} />
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 pb-6">
@@ -311,7 +318,8 @@ function PublishForm({
               <StatusDot tone="waiting" />
               {preview.problems.length === 1 ? 'Fix this before publishing' : `Fix these ${preview.problems.length} things before publishing`}
             </p>
-            <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-9 text-body text-fg marker:text-fg-tertiary">
+            {/* The items' text lines up with the heading's; their bullets hang under the dot. */}
+            <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-4 text-body text-fg marker:text-fg-tertiary">
               {preview.problems.map((problem) => (
                 <li key={problem} className="[overflow-wrap:anywhere]">
                   {problem}
@@ -664,17 +672,24 @@ function NewPublisher({ onCreated }: { onCreated: (publisher: MarketPublisher) =
   );
 }
 
-function Shell({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** A step's frame: its title with Close, then the step. `fit` marks a short step: the dialog fits it (see PublishDialog). */
+function Shell({ title, onClose, fit = false, children }: { title: string; onClose: () => void; fit?: boolean; children: ReactNode }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div data-fit={fit || undefined} className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-start justify-between gap-3 px-6 pt-6 pb-4">
         <DialogTitle>{title}</DialogTitle>
-        <Button size="sm" variant="ghost" aria-label="Close" className="-mt-1 -mr-2 w-7 px-0" onClick={onClose}>
-          <X strokeWidth={1.75} aria-hidden />
-        </Button>
+        <CloseButton onClose={onClose} />
       </div>
       {children}
     </div>
+  );
+}
+
+function CloseButton({ onClose, disabled }: { onClose: () => void; disabled?: boolean }) {
+  return (
+    <Button size="sm" variant="ghost" aria-label="Close" className="-mt-1 -mr-2 w-7 shrink-0 px-0" disabled={disabled} onClick={onClose}>
+      <X strokeWidth={1.75} aria-hidden />
+    </Button>
   );
 }
 

@@ -57,16 +57,25 @@ export function MarketIcon({ slug, name, icon, size }: { slug: string; name: str
 /** A publisher's picture, square like every non-status shape; their initial on `bg-emphasis` without one. */
 export function PublisherAvatar({ name, avatar, size }: { name: string; avatar: MediaId | null; size: 20 | 56 }) {
   const url = useMedia(avatar);
+  const [broken, setBroken] = useState(false);
   return (
     <span
       aria-hidden
       className={cn(
         'relative flex shrink-0 items-center justify-center overflow-hidden bg-bg-emphasis leading-none font-semibold text-fg-secondary select-none',
-        size === 20 ? 'size-5 rounded-xs text-[11px]' : 'size-14 rounded-lg text-[22px]',
+        size === 20 ? 'size-5 rounded-xs text-[11px]' : 'size-14 rounded-lg text-[24px]',
       )}
     >
       {iconLetter(name)}
-      {url && <img src={url} alt="" draggable={false} className="absolute inset-0 size-full object-cover transition-opacity duration-180 ease-out starting:opacity-0" />}
+      {url && !broken && (
+        <img
+          src={url}
+          alt=""
+          draggable={false}
+          onError={() => setBroken(true)}
+          className="absolute inset-0 size-full object-cover transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120"
+        />
+      )}
     </span>
   );
 }
@@ -165,7 +174,8 @@ export function RatingShort({ rating }: { rating: MarketRating }) {
  */
 export function SuiteCell({ suite, onOpen }: { suite: MarketSuiteCard; onOpen: (slug: string, instant: boolean) => void }) {
   return (
-    <li className="min-w-0 border-r border-b border-border">
+    // The last cell has no rule on its right: in a short last row it would stand beside empty space.
+    <li className="min-w-0 border-r border-b border-border last:border-r-0">
       <button
         type="button"
         onClick={(event) => onOpen(suite.slug, event.detail === 0)}
@@ -203,16 +213,25 @@ export function SuiteGrid({ label, children, busy }: { label: string; children: 
   );
 }
 
-/** A cell's space while it loads, at the size of what's coming. */
+/** A bar in a box of its text's line height, so a skeleton has the height of what's coming. */
+export function SkeletonLine({ box, bar }: { box: string; bar: string }) {
+  return (
+    <span className={cn('flex items-center', box)}>
+      <Skeleton className={bar} />
+    </span>
+  );
+}
+
+/** A cell's space while it loads, line for line: the name, two lines of tagline and the meta line. */
 export function SuiteCellSkeleton() {
   return (
-    <li aria-hidden className="flex gap-3 border-r border-b border-border px-4 py-3.5">
+    <li aria-hidden className="flex gap-3 border-r border-b border-border px-4 py-3.5 last:border-r-0">
       <Skeleton className="size-10 shrink-0 rounded-md" />
-      <span className="flex min-w-0 flex-1 flex-col gap-1.5 pt-0.5">
-        <Skeleton className="h-3.5 w-32" />
-        <Skeleton className="mt-1 h-3 w-full" />
-        <Skeleton className="h-3 w-3/4" />
-        <Skeleton className="mt-2.5 h-3 w-40" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <SkeletonLine box="h-5" bar="h-3.5 w-32" />
+        <SkeletonLine box="mt-0.5 h-5" bar="h-3 w-full" />
+        <SkeletonLine box="h-5" bar="h-3 w-3/4" />
+        <SkeletonLine box="mt-2 h-4" bar="h-3 w-40" />
       </span>
     </li>
   );

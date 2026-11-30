@@ -52,7 +52,10 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Fixed during M8:** a security review found Publish would have shipped the suite's context, a spoofable rate-limit
     key behind a proxy, a release build trusting an env server and test keys, and chat actions without cards: all
     fixed. The done-check found the orchestrator labelling itself 0.1.0 and the Publish result floating in a tall
-    dialog: fixed (`886b45a`, and the dialog fix not yet seen on screen).
+    dialog: fixed (`886b45a`, `c61234a`). A design-review pass (`impeccable`, `break-ui`, a motion trace, light
+    and dark) then fixed loading shifts, the header at 960 px, right-to-left names and the Publish dialog's jump
+    (`f4e541b`…`64cc69f`). Background checks no longer reach the server while nothing is installed from it
+    (`97542fd`). A `dashagent://suite/<slug>` link opened the listing on Windows. CI is green on `64cc69f`.
   - **Left installed:** "Dashagent Update Test" 0.9.2, for you to try or remove (Settings → Apps).
   - **Yours to decide:** see "Questions" in the M8 summary: licences pulled in by `electron-updater` (BlueOak-1.0.0,
     Python-2.0) and Next.js (`caniuse-lite`, CC-BY-4.0); a domain, VPS and R2 before anything is deployed; signing

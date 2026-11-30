@@ -164,9 +164,15 @@ export function createMarketService(
     if (changed || always) context.emit({ name: 'market.updates', payload: updates });
   }
   async function check(): Promise<MarketUpdate[]> {
+    // Nothing installed from the marketplace: nothing to compare, so the server isn't asked at all.
+    const list = await installed();
+    if (list.length === 0) {
+      announce([], false);
+      return [];
+    }
     const fetched = await need().json(endpoint(MARKET_HTTP.index), MarketIndex);
     index = fetched;
-    const updates = newerVersions(await installed(), fetched);
+    const updates = newerVersions(list, fetched);
     announce(updates, true);
     return updates;
   }
