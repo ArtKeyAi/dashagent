@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ActionResult } from './actions';
+import type { PermissionMode } from './agents';
 import { InputValues, SuiteId, RecordLink, RunId, ShortId } from './suites';
 import type { Contract } from './rpc';
 
@@ -33,6 +34,20 @@ export type ActionScheduleTarget = z.infer<typeof ActionScheduleTarget>;
 /** What a schedule runs: a workflow or an action. */
 export const ScheduleTarget = z.union([ActionScheduleTarget, WorkflowScheduleTarget]);
 export type ScheduleTarget = z.infer<typeof ScheduleTarget>;
+
+/** What a scheduled run's agents stop and ask for while nobody is there: every change or command, or each command. */
+export type ScheduleAsks = 'changes' | 'commands';
+
+/**
+ * What a schedule's runs stop for until you answer, by its suite's mode: Manual asks before every change or command,
+ * Accept edits before each command, Auto never. "Approve everything" answers them, and an action asks for neither.
+ * Gates aren't counted: they wait by design unless Skip approval. The schedule form warns and the chat says so.
+ */
+export function scheduleAsks(mode: PermissionMode, target: { kind?: ScheduleTarget['kind'] }, approveAll: boolean): ScheduleAsks | null {
+  if (approveAll || target.kind === 'action') return null;
+  if (mode === 'manual') return 'changes';
+  return mode === 'acceptEdits' ? 'commands' : null;
+}
 
 /** Who made a schedule. Only `you` (the app, or a chat turn you typed) can switch one on directly or pre-approve it. */
 export const ScheduleCreator = z.enum(['you', 'dashboard', 'agent']);

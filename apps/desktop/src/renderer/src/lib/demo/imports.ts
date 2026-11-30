@@ -951,6 +951,7 @@ function blankReview(name: string, extra: Partial<ImportReview> = {}): ImportRev
     kind: 'agentProject',
     minTier: null,
     workflows: [],
+    sopFrom: null,
     agents: [],
     inputs: [],
     setup: [],
@@ -969,7 +970,7 @@ function blankReview(name: string, extra: Partial<ImportReview> = {}): ImportRev
     ...extra,
   };
   if (!extra.workflows) {
-    review.workflows = [workflow('default', review.name, { description: review.description, inputs: review.inputs, agents: review.agents.map((a) => a.name) })];
+    review.workflows = [workflow('default', 'Run the SOP', { inputs: review.inputs, agents: review.agents.map((a) => a.name) })];
   }
   return review;
 }
@@ -1104,6 +1105,7 @@ function sampleSuiteReview(): ImportReview {
   return blankReview('Sample suite', {
     description: 'Three subagents that write text files, with a gate before the note is published.',
     kind: 'suite',
+    sopFrom: 'AGENTS.md',
     agents: [
       { name: 'ideas', description: 'Find ideas' },
       { name: 'draft', description: 'Write the draft' },
@@ -1268,7 +1270,7 @@ function worstReview(): ImportReview {
     agents,
     inputs: [field('quarter', 'choice', 'Quarter', { required: true, options: ['Q1', 'Q2', 'Q3', 'Q4'] })],
     workflows: [
-      workflow('default', 'Wiśniewska-Kowalczyk quarterly investor update', { inputs: [field('quarter', 'choice', 'Quarter', { required: true, options: ['Q1', 'Q2', 'Q3', 'Q4'] })], agents: agents.map((a) => a.name) }),
+      workflow('default', 'Run the SOP', { inputs: [field('quarter', 'choice', 'Quarter', { required: true, options: ['Q1', 'Q2', 'Q3', 'Q4'] })], agents: agents.map((a) => a.name) }),
       workflow('board-pack-in-four-languages-with-legal', `Build the board pack in German, Polish, Japanese and Arabic, with legal review and the CFO’s sign-off before anything is sent`, {
         instructions: 'Build the board pack.\n',
         agents: agents.slice(4, 9).map((a) => a.name),
@@ -1375,6 +1377,7 @@ function dsuiteReview(worst: boolean): ImportReview {
   return {
     ...blog,
     kind: 'suite',
+    sopFrom: 'AGENTS.md',
     scripts: blog.scripts.filter((item) => item.path !== '.mcp.json'),
     keys: blog.keys.map((key) => ({ ...key, stored: false })),
     files: paths.map((path, index) => ({ path, bytes: 400 + ((index * 977) % 9000), kind: path === 'suite.yaml' ? 'suite' : path.startsWith('agents/') ? 'agent' : 'copied' })),
@@ -1406,6 +1409,7 @@ function blogReview(): ImportReview {
   return blankReview('Blog studio', {
     description: 'Researches a keyword, outlines and drafts a post in the house style, checks every claim and link, then publishes it.',
     kind: 'agentProject',
+    sopFrom: 'CLAUDE.md',
     agents: agents.map((name) => ({ name, description: null })),
     inputs: [field('keyword', 'text', 'Keyword', { required: true, description: 'What the post should rank for.' })],
     setup: [

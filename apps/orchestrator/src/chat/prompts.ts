@@ -90,7 +90,7 @@ export const OPTIMIZE_INSTRUCTION = `Write a suite.yaml for this suite, so the a
 The format (unknown keys are errors):
 
 \`\`\`yaml
-name: Sample suite            # required, up to 100 characters
+name: Tea notes               # required: the suite's own name, up to 100 characters
 description: One line.           # optional
 runner: steps                    # optional: steps | coordinator
 inputs:                          # optional: what the user fills in before a run

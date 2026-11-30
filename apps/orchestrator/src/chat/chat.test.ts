@@ -482,7 +482,7 @@ describe('chat, M6: schedules, rules, outcomes and reviewed edits', () => {
     await service.closeAll();
   });
 
-  it('asks on a card before turning on a proposal (or switching it on), removing a schedule, or keeping a review', async () => {
+  it('asks on a card before turning on a proposal (or switching it on), removing a schedule or a suite, or keeping a review', async () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
     const suite = { id: 'pipe0001', name: 'SEO', folder: dataDir, settings: { mode: 'manual', autoApprove: false, agentId: null }, workflows: [{ id: 'check-rankings', title: 'Check rankings' }] };
     const fake = fakeContext(dataDir, fakeAdapter().adapter, {
@@ -508,10 +508,35 @@ describe('chat, M6: schedules, rules, outcomes and reviewed edits', () => {
     expect(cards().at(-1)).toMatchObject({ title: 'Remove the schedule "Weekly digest"', detail: 'When: 0 9 * * * (Africa/Cairo)\nThe runs it started stay.' });
     expect(await fake.tool('suites_review').run({ reviewId: 'rev00001', keep: true }, signal)).toBe(CONFIRM_REPLY);
     expect(cards().at(-1)).toMatchObject({ title: 'Keep the reviewed change', detail: 'agents/draft.md (modified)\nApplied as one change you can undo.' });
-    expect(fake.calls.filter((call) => /^(schedules\.(accept|setOn|remove)|suites\.review)$/.test(call.method))).toMatchObject([{ method: 'schedules.setOn', params: { scheduleId: 'sch00002' } }]);
+    // Removing a suite says what goes with it, as the app's confirm does.
+    expect(await fake.tool('suites_remove').run({ suiteId: 'pipe0001' }, signal)).toBe(CONFIRM_REPLY);
+    expect(cards().at(-1)).toMatchObject({
+      title: 'Remove the suite "SEO"',
+      detail: 'Its 2 schedules are removed too, with its run history and any shortcuts you made for it. Its folder and every file in it stay on disk, so you can add it again later.',
+    });
+    expect(fake.calls.filter((call) => /^(schedules\.(accept|setOn|remove)|suites\.(review|remove))$/.test(call.method))).toMatchObject([{ method: 'schedules.setOn', params: { scheduleId: 'sch00002' } }]);
 
     await service['chat.answer']({ chatId: 'app', requestId: cards()[0]!.requestId, answer: { type: 'confirm', ok: true } });
     expect(fake.calls.filter((call) => call.method === 'schedules.accept')).toEqual([{ method: 'schedules.accept', params: { scheduleId: 'sch00001' }, origin: { by: 'chat' } }]);
+    await service.closeAll();
+  });
+
+  it("tells the agent when a schedule's runs will stop at its agents' prompts, unless it approves everything", async () => {
+    dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
+    const suite = { id: 'pipe0001', name: 'Notes', folder: dataDir, settings: { mode: 'manual', autoApprove: false, agentId: null } };
+    let saved: object = { ...mine, target };
+    const fake = fakeContext(dataDir, fakeAdapter().adapter, { 'suites.get': () => suite, 'schedules.create': () => saved, 'schedules.update': () => saved });
+    const service = createChatService(fake.context);
+    await service['chat.send']({ chatId: 'app', text: 'Write my notes every day at 9' });
+    await fake.idle();
+
+    const created = await fake.tool('schedules_create').run({ suiteId: 'pipe0001', target, cron: '0 9 * * *' }, signal);
+    expect(created).toMatchObject({ id: 'sch00002', message: expect.stringContaining('"Notes" is in Manual mode, so each run of this schedule stops at every change or command until they allow it') });
+    // Approve everything answers those prompts, and an action never has them.
+    saved = { ...mine, target, preApproved: true, approveAll: true };
+    expect(await fake.tool('schedules_update').run({ scheduleId: 'sch00002', skipApproval: true, approveAll: true }, signal)).not.toHaveProperty('message');
+    saved = { ...mine, target: { kind: 'action', name: 'publish', inputs: {}, record: null } };
+    expect(await fake.tool('schedules_update').run({ scheduleId: 'sch00002', cron: '0 10 * * *' }, signal)).not.toHaveProperty('message');
     await service.closeAll();
   });
 

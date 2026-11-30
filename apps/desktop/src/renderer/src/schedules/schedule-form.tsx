@@ -1,5 +1,6 @@
 import {
   DEFAULT_WORKFLOW,
+  scheduleAsks,
   type ActionInfo,
   type DeclaredCollection,
   type InputField,
@@ -13,7 +14,7 @@ import {
   type SchedulePreview,
   type ScheduleTarget,
 } from '@dashagent/types';
-import { CalendarX2, ChevronRight } from 'lucide-react';
+import { CalendarX2, ChevronRight, Hourglass } from 'lucide-react';
 import { Select as SelectPrimitive, ToggleGroup } from 'radix-ui';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
@@ -50,7 +51,7 @@ import {
 import { pages } from '@/components/sidebar';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
-import { leadField, recordValue } from '@/suites/describe';
+import { leadField, modeLabel, recordValue } from '@/suites/describe';
 import { fillFromRow, initialDraft, summarize, toValues, validate, type Draft } from '@/suites/inputs';
 import { InputsForm } from '@/suites/inputs-form';
 import { dayName, defaultWhen, fromCron, presets, toCron, whenError, type Preset, type When } from './cron';
@@ -212,7 +213,8 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
     return workflows.find((w) => w.id === target?.id)?.inputs ?? suite?.inputs ?? [];
   };
   const fields = fieldsOf(targetKey);
-  const targetName = action?.title ?? workflow?.title ?? (picked?.kind === 'action' ? picked.id : (suite?.name ?? ''));
+  // The default workflow (the SOP) goes by the suite's name, as the orchestrator names its schedules.
+  const targetName = action?.title ?? (workflow && workflow.id !== DEFAULT_WORKFLOW ? workflow.title : null) ?? (picked?.kind === 'action' ? picked.id : (suite?.name ?? ''));
   const draftKey = targetKey ?? '';
   // A target's inputs: its defaults, then what was carried in for it, then what was typed or filled here.
   const draftOf = (key: TargetKey | null, current = edits): Draft => ({
@@ -246,6 +248,8 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
     if (row) fill(key, row);
   };
   const name = title ?? targetName;
+  // With nobody there, a run in Manual or Accept edits stops at the agents' prompts until you answer (QA, 2026-11-30).
+  const asks = suite && picked ? scheduleAsks(suite.settings.mode, { kind: picked.kind }, all) : null;
   const cron = toCron(when);
   const preset = whenError(when);
   const preview = usePreview(preset ? '' : cron, editing?.timezone ?? zone);
@@ -428,6 +432,28 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
               )}
               {!yours && (
                 <p className="text-caption text-fg-tertiary">Proposed by {editing?.createdBy === 'agent' ? 'an agent' : 'the dashboard'}, so its gates always wait for your approval.</p>
+              )}
+              {asks && suite && (
+                <Notice
+                  icon={Hourglass}
+                  action={
+                    yours && (
+                      <Button
+                        size="sm"
+                        disabled={saving}
+                        onClick={() => {
+                          setAll(true);
+                          setSkip(true);
+                        }}
+                      >
+                        Approve everything
+                      </Button>
+                    )
+                  }
+                >
+                  {suite.name} is in {modeLabel(suite.settings.mode)} mode, so each run stops at {asks === 'changes' ? 'every change or command' : 'every command'} until you allow it. You
+                  get a notification when one waits.
+                </Notice>
               )}
               <ToggleRow id={`${id}-on`} label="On" checked={on} disabled={saving} onChange={setOn} hint="Off keeps the schedule without firing it." />
             </div>

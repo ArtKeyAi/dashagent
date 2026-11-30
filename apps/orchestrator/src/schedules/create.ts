@@ -1,5 +1,5 @@
 import { checkInputs, loadSuite, scheduleTargetHash, type Suite } from '@dashagent/suite';
-import type { ScheduleCreator, ScheduleTarget } from '@dashagent/types';
+import { DEFAULT_WORKFLOW, type ScheduleCreator, type ScheduleTarget } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import { currentSafety } from '../suites/safety';
 import { shortId } from '../suites/store';
@@ -18,7 +18,7 @@ export async function loadTargetSuite(context: Pick<ServiceContext, 'call'>, sui
 
 /**
  * Checks a target against the suite as it is: a real workflow or action, valid inputs, a collection it has. Returns it
- * with the inputs as a run would take them.
+ * with the inputs as a run would take them, and the schedule's default title: the default workflow's is the suite's name.
  */
 export function checkTarget(suite: Suite, target: ScheduleTarget): { target: ScheduleTarget; title: string } {
   const record = target.record ?? null;
@@ -37,7 +37,7 @@ export function checkTarget(suite: Suite, target: ScheduleTarget): { target: Sch
   }
   const workflow = suite.workflows.find((candidate) => candidate.id === target.workflow);
   if (!workflow) throw new Error(`This suite has no workflow "${target.workflow}".`);
-  return { target: { workflow: workflow.id, inputs: inputsOf(workflow.inputs), record }, title: workflow.title };
+  return { target: { workflow: workflow.id, inputs: inputsOf(workflow.inputs), record }, title: workflow.id === DEFAULT_WORKFLOW ? suite.name : workflow.title };
 }
 
 export function checkCron(cron: string, timezone: string): void {

@@ -35,7 +35,7 @@ const minute = 60_000;
 const hour = 60 * minute;
 const day = 24 * hour;
 
-export function schedulesDemo(context: DemoContext, _previous: Record<string, Handler>): Record<string, Handler> {
+export function schedulesDemo(context: DemoContext, previous: Record<string, Handler>): Record<string, Handler> {
   const { emit, sleep, fixture, request } = context;
   const now = Date.now();
   let schedules: Schedule[] = fixture === 'demo' ? demoSchedules(now) : fixture === 'worst' ? worstSchedules(now) : [];
@@ -213,7 +213,8 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
       const schedule: Schedule = {
         id: `new${String(++made).padStart(5, '0')}`,
         suiteId: params.suiteId,
-        title: params.title?.trim() || workflow?.title || detail.name,
+        // The default workflow's schedule goes by the suite's name, as the orchestrator names it.
+        title: params.title?.trim() || (workflow && workflow.id !== 'default' ? workflow.title : detail.name),
         target: structuredClone(params.target),
         cron: params.cron.trim(),
         timezone: params.timezone ?? zone,
@@ -300,6 +301,13 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
       schedules = schedules.filter((s) => s.id !== scheduleId);
       changed(current.suiteId);
       return {};
+    },
+    // A removed suite's schedules go with it, as the orchestrator stops listing and firing them.
+    'suites.remove': async (params: { suiteId: string }) => {
+      const result = await (previous['suites.remove'] as (params: { suiteId: string }) => Promise<unknown>)(params);
+      schedules = schedules.filter((s) => s.suiteId !== params.suiteId);
+      changed(params.suiteId);
+      return result;
     },
     'schedules.accept': async ({ scheduleId }: { scheduleId: string }) => {
       await sleep(350);

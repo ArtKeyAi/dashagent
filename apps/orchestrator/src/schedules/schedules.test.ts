@@ -235,6 +235,13 @@ describe('schedules', () => {
     await service.closeAll();
   }, 60_000);
 
+  it('names a schedule of the default workflow after the suite, not "Run the SOP"', async () => {
+    const served = await open({ sessions: [] });
+    const schedule = await served.call<Schedule>('schedules.create', { suiteId: served.suite.id, target: { workflow: 'default', inputs: {}, record: null }, cron: '0 0 1 1 *', on: false });
+    expect(schedule.title).toBe('Studio');
+    await served.service.closeAll();
+  });
+
   it('pass your pre-approved schedule’s gate as pre-approved, and pause the pre-approval once its target changes', async () => {
     const script: Script = { sessions: [] };
     const served = await open(script);
