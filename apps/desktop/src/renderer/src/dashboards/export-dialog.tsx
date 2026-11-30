@@ -3,6 +3,7 @@ import { Check, FolderOpen, Lock, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   Button,
+  cn,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -43,9 +44,23 @@ const revealWord = platform === 'darwin' ? 'Show in Finder' : platform === 'win3
 /**
  * More → Export suite (M6d): one switch, "Include my data", then the system's save dialog with `<name>.dsuite` filled
  * in. It's a dialog, because nothing should change under it while the file is written. Once written, it closes and a
- * notice names the file, with a way to show it. Keys, sign-ins and run history never go in (the export leaves them out).
+ * notice names the file, with a way to show it, where this is mounted: `floating` in a dashboard's notice stack, else
+ * inline under what opened it. Keys, sign-ins and run history never go in (the export leaves them out).
  */
-export function ExportDialog({ suite, open, instant, onOpenChange }: { suite: SuiteDetail; open: boolean; instant?: boolean; onOpenChange: (open: boolean) => void }) {
+export function ExportDialog({
+  suite,
+  open,
+  instant,
+  onOpenChange,
+  floating = false,
+}: {
+  suite: SuiteDetail;
+  open: boolean;
+  instant?: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Mounted in a dashboard's notice stack (DESIGN.md "Notices"): the notice is a floating card there. */
+  floating?: boolean;
+}) {
   const switchId = useId();
   const exportButton = useRef<HTMLButtonElement>(null);
   const [includeData, setIncludeData] = useState(false);
@@ -146,27 +161,38 @@ export function ExportDialog({ suite, open, instant, onOpenChange }: { suite: Su
           </div>
         </DialogContent>
       </Dialog>
-      {done && <ExportedNotice result={done} onClose={() => setDone(null)} />}
+      {done && <ExportedNotice result={done} floating={floating} onClose={() => setDone(null)} />}
     </>
   );
 }
 
-/** "Exported name.dsuite", with a way to show the file. A floating notice at the bottom left; it leaves after 12 s, never while hovered. */
-function ExportedNotice({ result, onClose }: { result: ExportResult; onClose: () => void }) {
+/**
+ * "Exported name.dsuite", with a way to show the file, placed as the desktop-shortcut notice is (suites/desktop-actions):
+ * floating, a card in the dashboard's notice stack, so it covers neither the app's sidebar nor its bar, that leaves
+ * after 12 s, never while hovered; inline, flat under what opened it, until dismissed, so nothing below it moves.
+ */
+function ExportedNotice({ result, floating, onClose }: { result: ExportResult; floating: boolean; onClose: () => void }) {
   const [hovered, setHovered] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const name = result.path.split(/[\\/]/).pop() ?? result.path;
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
-    if (hovered) return;
-    const timer = setTimeout(onClose, 12_000);
+    if (!floating || hovered) return;
+    const timer = setTimeout(() => close.current(), 12_000);
     return () => clearTimeout(timer);
-  }, [hovered, onClose]);
+  }, [floating, hovered]);
   return (
     <div
       role="status"
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
-      className="fixed bottom-6 left-6 z-40 flex w-[min(440px,calc(100vw-48px))] items-start gap-2 rounded-md border border-border bg-bg p-3 shadow-layer transition-[opacity,translate] duration-200 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0"
+      className={cn(
+        'flex min-w-0 items-start gap-2 rounded-md border border-border bg-bg p-3',
+        floating
+          ? 'shadow-layer transition-[opacity,translate] duration-200 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0'
+          : 'appear mt-2',
+      )}
     >
       <Check className="mt-0.5 size-4 shrink-0 text-fg-secondary" strokeWidth={1.75} aria-hidden />
       <div className="min-w-0 flex-1">
