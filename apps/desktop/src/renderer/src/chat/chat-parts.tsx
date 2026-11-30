@@ -1,4 +1,4 @@
-import type { RunId, RunInfo, ToolKind } from '@dashagent/types';
+import type { AgentInfo, RunId, RunInfo, ToolKind } from '@dashagent/types';
 import {
   Activity,
   Ban,
@@ -22,7 +22,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PermissionCard } from '@dashagent/ui';
 import { QuestionCard } from '@dashagent/ui';
 import { StatusDot } from '@dashagent/ui';
@@ -31,6 +31,7 @@ import { Spinner } from '@dashagent/ui';
 import { formatCount, formatUsd, plural } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
 import { showAgents } from '@/lib/agents-panel';
+import { call, listen } from '@/lib/data';
 import { runMarkOf, runTitle, startedByLabel } from '@/suites/describe';
 import { LiveReviewCard } from '@/suites/review-card';
 import { StatusMark } from '@/suites/status-mark';
@@ -416,6 +417,7 @@ function AnsweredLine({ icon: Icon, children }: { icon: LucideIcon; children: Re
 
 /** How the turn ended, and what it used, as one quiet line. A completed turn shows only its usage. */
 function TurnFooter({ model, usage, end }: { model: string | null; usage: TurnUsage | null; end: TurnEnd | null }) {
+  const label = useModelLabel(model);
   const status = end?.status ?? 'completed';
   if (status === 'completed' && !usage) return null;
   const items: ReactNode[] = [
@@ -431,7 +433,8 @@ function TurnFooter({ model, usage, end }: { model: string | null; usage: TurnUs
         Failed
       </span>
     ),
-    model && <span className="font-mono">{model}</span>,
+    // The model's name, as the rest of the app shows it; its id only when no agent lists it.
+    model && (label ? <span title={model}>{label}</span> : <span className="font-mono">{model}</span>),
     usage?.inputTokens != null && `${formatCount(usage.inputTokens)} input tokens`,
     usage?.outputTokens != null && `${formatCount(usage.outputTokens)} output`,
     usage?.costUsd != null && formatUsd(usage.costUsd),
@@ -453,4 +456,47 @@ function TurnFooter({ model, usage, end }: { model: string | null; usage: TurnUs
       )}
     </div>
   );
+}
+
+// ---- Model names --------------------------------------------------------------------------------
+
+/**
+ * The agents' model names by id ("gpt-6-luna@medium" is "GPT-6-Luna (medium)"), from their catalogs: read once for
+ * every footer on screen, kept current by `agents.changed`, and dropped when the last footer goes.
+ */
+const modelNames = (() => {
+  let names: ReadonlyMap<string, string> | null = null;
+  let stop: (() => void) | null = null;
+  let generation = 0;
+  const listeners = new Set<() => void>();
+  const take = (agents: AgentInfo[]) => {
+    names = new Map(agents.flatMap((agent) => agent.models.map((model) => [model.id, model.label] as const)));
+    for (const listener of listeners) listener();
+  };
+  return {
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      if (!stop) {
+        const mine = ++generation;
+        stop = listen((event) => {
+          if (event.name === 'agents.changed') take(event.payload);
+        });
+        call('agents.list', {}).then((agents) => mine === generation && take(agents), () => {});
+      }
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size > 0) return;
+        stop?.();
+        stop = null;
+        names = null;
+        generation++;
+      };
+    },
+    get: () => names,
+  };
+})();
+
+function useModelLabel(id: string | null): string | null {
+  const names = useSyncExternalStore(modelNames.subscribe, modelNames.get);
+  return id ? (names?.get(id) ?? null) : null;
 }
