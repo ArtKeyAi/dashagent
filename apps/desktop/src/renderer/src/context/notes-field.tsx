@@ -84,8 +84,14 @@ export function NotesField({ scope, info, onSaved, rows }: { scope: ContextScope
       <div className="flex items-baseline justify-between gap-3">
         <Label htmlFor={id}>Notes</Label>
         <span aria-live="polite" className="flex items-baseline gap-2 text-caption text-fg-tertiary tabular-nums">
-          {/* The status stays mounted so it can fade out; its text holds until the fade ends. */}
-          <span className={cn('transition-opacity duration-180 ease-out motion-reduce:duration-120', status === 'idle' ? 'opacity-0' : 'opacity-100')}>
+          {/* The status stays mounted so it can fade out; its text holds until the fade ends. Faded, it's hidden too, so a
+              screen reader or a contrast check never meets an invisible "Saved". */}
+          <span
+            className={cn(
+              'transition-[opacity,visibility] duration-180 ease-out motion-reduce:duration-120',
+              status === 'idle' ? 'invisible opacity-0' : 'opacity-100',
+            )}
+          >
             <StatusText status={status} />
           </span>
           {nearLimit && (

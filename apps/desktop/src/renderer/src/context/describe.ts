@@ -83,3 +83,12 @@ export function checkUrl(text: string): { url: string } | { error: string } {
   if (withScheme.length > 2048) return { error: `That address is ${withScheme.length.toLocaleString()} characters; the most is 2,048.` };
   return { url: withScheme };
 }
+
+/**
+ * A page fetch's error in plain words. Node's own "fetch failed" (no answer at all: a wrong address, no connection, a
+ * blocked site) says nothing a person can act on; every other reason the orchestrator gives is already readable.
+ */
+export function pageFetchError(message: string): string {
+  if (!/\bfetch failed\.?$/i.test(message.trim())) return message;
+  return 'Couldn’t reach the page. Check the address and your internet connection, then try again.';
+}
