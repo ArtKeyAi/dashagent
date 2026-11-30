@@ -321,6 +321,9 @@ describe('the run dispatch (M6d)', () => {
     const undone = await call<RunInfo>('runs.undo', { suiteId: suite.id, runId: first.id });
     expect(undone).toMatchObject({ number: 1, status: 'undone' });
     expect(existsSync(join(suite.folder, 'notes', 'solo.md'))).toBe(false);
+    // Windows QA M1: run 1's undo isn't run 2's change, so run 2 still offers no Undo.
+    expect(await call<RunInfo>('runs.get', { runId: second.id })).toMatchObject({ canUndo: false, madeChanges: false, outputs: [] });
+    await expect(call('runs.undo', { suiteId: suite.id, runId: second.id })).rejects.toThrow("Run 2 changed no files or records, so there's nothing to undo.");
     await service.closeAll();
   }, 60_000);
 
