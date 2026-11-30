@@ -1,6 +1,8 @@
 import { AppWindow, Ellipsis, FileArchive, MonitorUp, Settings2, Trash2 } from 'lucide-react';
 import { useRef, type Ref } from 'react';
+import type { SuiteId } from '@dashagent/types';
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, type useInstant } from '@dashagent/ui';
+import { useMarketMenu } from '@/market/actions';
 
 export type SuiteAction = 'window' | 'shortcut' | 'export' | 'settings' | 'remove';
 
@@ -9,6 +11,7 @@ export type SuiteAction = 'window' | 'shortcut' | 'export' | 'settings' | 'remov
  * row. The list keeps one open at a time. The same actions are in the suite's settings and a dashboard's More menu.
  */
 export function SuiteMenu({
+  suiteId,
   name,
   open,
   instant,
@@ -17,6 +20,7 @@ export function SuiteMenu({
   onOpenChange,
   onAction,
 }: {
+  suiteId: SuiteId;
   name: string;
   open: boolean;
   instant: ReturnType<typeof useInstant>;
@@ -31,7 +35,10 @@ export function SuiteMenu({
     toDialog.current = action === 'remove';
     onAction(action);
   };
+  // M8: "Update available" and "Publish to marketplace…", when they apply.
+  const market = useMarketMenu({ id: suiteId, name });
   return (
+    <>
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
@@ -71,6 +78,7 @@ export function SuiteMenu({
           <Settings2 strokeWidth={1.75} aria-hidden />
           Settings
         </DropdownMenuItem>
+        {market.items}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={item('remove')}>
           <Trash2 strokeWidth={1.75} aria-hidden />
@@ -78,5 +86,7 @@ export function SuiteMenu({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    {market.layers}
+    </>
   );
 }

@@ -12,6 +12,8 @@ import { TopBar } from '@/components/top-bar';
 import { Button, cn, Kbd, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@dashagent/ui';
 import { EnvironmentPage } from '@/environment/environment-page';
 import { listen, useDataMode } from '@/lib/data';
+import { MarketPage } from '@/market/market-page';
+import { requestMarketSuite } from '@/market/store';
 import { whenLeaving } from '@/lib/leave-guard';
 import { followSuiteHash, onAppPage, showSuiteList, useSuiteRequest } from '@/lib/navigate';
 import { requestImport, useOpenDashboard } from '@/lib/rail';
@@ -44,7 +46,7 @@ export function App() {
     if (next === current.current) go();
     else whenLeaving(go);
   };
-  // The sidebar and Ctrl+1–6: AI Suites while a suite is open goes back to its list, as the top bar's back button does.
+  // The sidebar and Ctrl+1–7: AI Suites while a suite is open goes back to its list, as the top bar's back button does.
   // Opening a suite from elsewhere uses `navigate` alone, so it never lands on the list.
   const choose = (next: Page, instant: boolean) => {
     if (next === 'suites' && current.current === 'suites') whenLeaving(() => showSuiteList(instant));
@@ -60,6 +62,11 @@ export function App() {
     () =>
       listen((event) => {
         if (event.name === 'welcome.show') navigateRef.current('welcome');
+        // M8: a `dashagent://suite/<slug>` link shows that suite's marketplace page; nothing installs.
+        if (event.name === 'market.open') {
+          requestMarketSuite(event.payload.slug);
+          navigateRef.current('market');
+        }
       }),
     [dataMode],
   );
@@ -134,7 +141,7 @@ export function App() {
   }, [setup]);
   const showWelcome = page === 'welcome' || (setup !== null && !isSetUp(setup) && !welcomeOff);
 
-  // Ctrl+1..6 (⌘ on macOS) switch pages; Ctrl+, opens Settings.
+  // Ctrl+1..7 (⌘ on macOS) switch pages; Ctrl+, opens Settings.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
@@ -206,6 +213,7 @@ export function App() {
             {page === 'schedules' && <SchedulesPage />}
             {page === 'chat' && <ChatPage />}
             {page === 'agents' && <AgentsPage />}
+            {page === 'market' && <MarketPage />}
             {page === 'environment' && <EnvironmentPage />}
             {page === 'context' && <ContextPage />}
             {page === 'settings' && <SettingsPage />}

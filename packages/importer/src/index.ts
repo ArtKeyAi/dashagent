@@ -33,6 +33,8 @@
 export { copySource, skipReason, safeBytes, CopyError, COPY_LIMITS, type CopyInput, type CopyLimits, type CopyOptions, type CopyReport } from './copy';
 export { dsuiteFiles, packDsuite, readDsuite, DsuiteError, DSUITE_MANIFEST } from './dsuite';
 export { scrubSecrets, type SecretHit } from './secrets';
+export { packageFacts, PackageFactsError, type PackageFacts } from './market-facts';
+export * from './sign';
 export { detectSource, type Detection, type DetectResult } from './detect';
 export { readMarketplace, resolveChoice, archonChoices, type Marketplace, type ResolvedChoice } from './marketplace';
 export { readSource, type ReadOptions } from './read';

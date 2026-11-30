@@ -1,7 +1,8 @@
 import type { SuiteDetail, SuiteId, SuiteSummary } from '@dashagent/types';
 import { Import, Search, TriangleAlert, Workflow } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
-import { Button, EmptyState, formatAgo, Input, Kbd, Notice, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
+import { Badge, Button, EmptyState, formatAgo, Input, Kbd, Notice, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
+import { useMarketUpdate } from '@/market/store';
 import { Term } from '@/components/term';
 import { ExportDialog } from '@/dashboards/export-dialog';
 import { platform } from '@/lib/api';
@@ -303,6 +304,8 @@ function SuiteRow({
   const desktop = useDesktopActions(suite);
   const instant = useInstant();
   const trigger = useRef<HTMLButtonElement>(null);
+  // M8: a newer version in the marketplace, said quietly beside the name.
+  const update = useMarketUpdate(suite.id);
   const mark = suiteMark(suite, waiting);
   const problem = suite.problems[0];
   const detail = problem
@@ -327,8 +330,11 @@ function SuiteRow({
           <span className="flex min-w-0 items-center gap-3">
             <SuiteIcon suite={suite} image={image} />
             <span className="min-w-0">
-              <span className="block truncate text-body font-medium text-fg" title={suite.name}>
-                {suite.name}
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-body font-medium text-fg" title={suite.name}>
+                  {suite.name}
+                </span>
+                {update && <Badge title={`Version ${update.latest} is in the marketplace. Update from the row’s menu or its marketplace page.`}>Update {update.latest}</Badge>}
               </span>
               {detail && (
                 <span className="block truncate text-caption text-fg-tertiary" title={detail}>
@@ -352,6 +358,7 @@ function SuiteRow({
           </span>
         </button>
         <SuiteMenu
+          suiteId={suite.id}
           name={suite.name}
           open={menuOpen}
           instant={instant}

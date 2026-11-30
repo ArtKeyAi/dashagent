@@ -25,6 +25,8 @@ import { call, errorMessage } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
 import { AboutSection } from './about-section';
 import { HelpSection } from './help-section';
+import { PublishingSection } from './publishing-section';
+import { UpdatesSection } from './updates-section';
 import { ModelsSettings } from './models-section';
 
 const quitKeys = platform === 'darwin' ? '⌘Q' : 'Ctrl+Q';
@@ -212,6 +214,8 @@ function Settings() {
           )}
         </section>
 
+        <UpdatesSection />
+        <PublishingSection />
         <HelpSection />
 
         <AboutSection />

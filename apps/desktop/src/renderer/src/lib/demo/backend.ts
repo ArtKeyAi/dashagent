@@ -35,6 +35,8 @@ import { suggestionsDemo } from './suggestions';
 import { onboardingDemo } from './onboarding';
 import { contextDemo } from './context';
 import { providersDemo } from './providers';
+import { marketDemo } from './market';
+import { updatesDemo } from './updates';
 
 /**
  * Development only: an in-memory stand-in for the orchestrator, so every state of the Agents and Environment
@@ -410,6 +412,9 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
   Object.assign(handlers, onboardingDemo(context, { ...handlers }));
   // M6c: context for the agents. It wraps the import demo's file picker for its own title.
   Object.assign(handlers, contextDemo(context, { ...handlers }));
+  // M8: the marketplace and Dashagent's own updates.
+  Object.assign(handlers, marketDemo(context, { ...handlers }));
+  Object.assign(handlers, updatesDemo(context, { ...handlers }));
 
   async function request(method: string, params: unknown): Promise<unknown> {
     const handler = handlers[method];

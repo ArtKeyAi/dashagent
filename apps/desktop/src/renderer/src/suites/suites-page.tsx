@@ -13,7 +13,7 @@ import { useHotkey } from '@/lib/use-hotkey';
 import { cn } from '@dashagent/ui';
 import { useWaitingSuites } from '@/attention/use-attention';
 import { doneSuiteRequest, onSuiteList, useSuiteRequest } from '@/lib/navigate';
-import { onImportRequest } from '@/lib/rail';
+import { onImportFollow, onImportRequest } from '@/lib/rail';
 import { whenLeaving } from '@/lib/leave-guard';
 import { LegacyNotice } from './legacy-notice';
 import { SuiteList } from './suite-list';
@@ -63,6 +63,11 @@ function Suites() {
   const flowRef = useRef(flow);
   flowRef.current = flow;
   useEffect(() => onImportRequest((instant) => flowRef.current.open(instant)), []);
+  // M8: a marketplace install or update shows here, in the same dialog and review as any import.
+  useEffect(
+    () => onImportFollow((info) => (info.status === 'ready' ? flowRef.current.review(info.id) : flowRef.current.follow(info, false))),
+    [],
+  );
 
   // A suite asked for from elsewhere (the top bar's waiting list, the Schedules page) opens here.
   const asked = useSuiteRequest();

@@ -1,4 +1,4 @@
-import type { SuiteId } from '@dashagent/types';
+import type { ImportInfo, SuiteId } from '@dashagent/types';
 import { useSyncExternalStore } from 'react';
 
 /**
@@ -56,4 +56,27 @@ export function onImportRequest(listener: (instant: boolean) => void): () => voi
     listener(instant);
   }
   return () => importListeners.delete(listener);
+}
+
+const followListeners = new Set<(info: ImportInfo) => void>();
+let pendingFollow: ImportInfo | null = null;
+
+/**
+ * M8: an import started elsewhere (a marketplace install or update) opens on the Suites page, in the same dialog and
+ * review as any other. Asked while the page isn't mounted, the request waits for it.
+ */
+export function requestImportFollow(info: ImportInfo): void {
+  if (followListeners.size === 0) pendingFollow = info;
+  for (const listener of followListeners) listener(info);
+}
+
+/** The Suites page listens with this, and takes a waiting request at once; returns the cleanup. */
+export function onImportFollow(listener: (info: ImportInfo) => void): () => void {
+  followListeners.add(listener);
+  if (pendingFollow) {
+    const info = pendingFollow;
+    pendingFollow = null;
+    listener(info);
+  }
+  return () => followListeners.delete(listener);
 }

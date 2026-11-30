@@ -33,15 +33,15 @@ function damagedError(cause: unknown): DsuiteError {
 
 /**
  * The files a `.dsuite` holds, relative to the folder: everything but what the safe copy skips (`.git`, keys, `.env`,
- * credentials, `.dashagent` except its context), the agents' native copies (import regenerates them) and the data
- * (`dataPaths`) unless `includeData`. A file over 5 MB refuses the export, naming it.
+ * credentials, `.dashagent` except its context, and the context too unless `context`), the agents' native copies
+ * (import regenerates them) and the data (`dataPaths`) unless `includeData`. A file over 5 MB refuses the export, naming it.
  */
-export async function dsuiteFiles(folder: string, suite: Pick<Suite, 'bundles' | 'outputs' | 'collections'>, includeData: boolean): Promise<string[]> {
+export async function dsuiteFiles(folder: string, suite: Pick<Suite, 'bundles' | 'outputs' | 'collections'>, includeData: boolean, context = true): Promise<string[]> {
   const data = dataPaths(suite).map(globRegExp);
   const picked: string[] = [];
   const big: string[] = [];
   for (const path of await listFiles(folder)) {
-    if (path === DSUITE_MANIFEST || skipReason(path, false, true) || NATIVE_CONFIG.test(path)) continue;
+    if (path === DSUITE_MANIFEST || skipReason(path, false, context) || NATIVE_CONFIG.test(path)) continue;
     if (!includeData && data.some((glob) => glob.test(path))) continue;
     if ((await stat(join(folder, ...path.split('/')))).size > COPY_LIMITS.maxFileBytes) big.push(path);
     else picked.push(path);
@@ -55,9 +55,10 @@ export async function dsuiteFiles(folder: string, suite: Pick<Suite, 'bundles' |
 export async function packDsuite(
   folder: string,
   suite: Pick<Suite, 'name' | 'bundles' | 'outputs' | 'collections'>,
-  options: { includeData: boolean; appVersion: string; exportedAt: number },
+  /** `context: false` leaves out `.dashagent/context/**` too (Publish). */
+  options: { includeData: boolean; context?: boolean; appVersion: string; exportedAt: number },
 ): Promise<{ zip: Uint8Array; files: number }> {
-  const paths = await dsuiteFiles(folder, suite, options.includeData);
+  const paths = await dsuiteFiles(folder, suite, options.includeData, options.context);
   if (paths.length > COPY_LIMITS.maxFiles) throw new DsuiteError(`The suite has ${paths.length.toLocaleString('en-US')} files; a .dsuite holds up to 5,000.${options.includeData ? ' Export it without its data.' : ''}`);
   const entries: Record<string, Uint8Array> = {};
   const hashes: Record<string, string> = {};

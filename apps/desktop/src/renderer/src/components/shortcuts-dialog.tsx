@@ -130,6 +130,16 @@ const groups: Array<{ title: string; rows: Row[] }> = [
       { label: 'Save the notes', keys: [[MOD, 'S']] },
     ],
   },
+  {
+    title: 'Marketplace',
+    rows: [
+      { label: 'Search', keys: [['/']] },
+      { label: 'Install, on a suite’s page', keys: [['I']] },
+      { label: 'Update, on an installed suite’s page', keys: [['U']] },
+      { label: 'Back, or clear the search', keys: [['Esc']] },
+      { label: 'Publish, in the Publish dialog', keys: [[MOD, ENTER]] },
+    ],
+  },
 ];
 
 const listeners = new Set<(instant: boolean) => void>();

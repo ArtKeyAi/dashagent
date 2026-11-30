@@ -46,6 +46,8 @@ import { createFileHandlers, watchSuiteFolders } from './files';
 import { createCapabilityHandlers } from './mcp-proxy/handlers';
 import { createExportHandlers } from './suites/export/handlers';
 import { createDesktopService } from './suites/desktop';
+import { createMarketService, type MarketOptions } from './market/handlers';
+import { createUpdatesHandlers } from './updates/handlers';
 import { cleanupLegacy, legacyNotice } from './suites/legacy';
 
 export interface ServiceOptions {
@@ -65,6 +67,8 @@ export interface ServiceOptions {
   importOptions?: Pick<ImportServiceOptions, 'fetch' | 'timeoutMs'>;
   /** M6b: remove old-template dashboards once at start (default on). */
   retireOnStart?: boolean;
+  /** M8: tests give the marketplace its own environment (server URL, test keys) and no background check. */
+  marketOptions?: MarketOptions;
 }
 
 /** The four agents, in build order (build-plan 2.3). */
@@ -88,6 +92,7 @@ export function createService({
   now = Date.now,
   importOptions = {},
   retireOnStart = true,
+  marketOptions,
 }: ServiceOptions) {
   const startedAt = now();
 
@@ -180,6 +185,8 @@ export function createService({
     sourceHas: (suiteId, id) => connect?.sourceHas(suiteId, id) ?? false,
   });
   const imports = createImportService({ context, suites: internals, ...importOptions });
+  // M8: the marketplace hands checked packages to the import review.
+  const { closeAll: closeMarket, ...marketHandlers } = createMarketService(context, imports, marketOptions);
   const connect: ReturnType<typeof createConnect> | null = createConnect({ context, suites: internals });
   // MCP servers from the agents' own config, read on the user's click (a test instance reads DASHAGENT_AGENT_HOME only).
   const agentImport = createAgentImport({ context, suites: internals, homeDir: agentHome(), detectSignIn: (url) => mcpAuth.detectSignIn(url) });
@@ -201,6 +208,7 @@ export function createService({
   const closeAll = async () => {
     // Schedules first, so nothing fires while the rest stops.
     await closeSchedules();
+    closeMarket();
     folders.close();
     await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), closeSuggestions(), closeContext(), closeFinds(), imports.closeAll(), closeSuites(), closeAgents()]);
     await bridge?.then((started) => started.stop()).catch(() => {});
@@ -249,6 +257,9 @@ export function createService({
     ...createExportHandlers(context),
     // M6e: a suite's shortcut and its own window, done by main.
     ...createDesktopService({ emit: context.emit, check: (suiteId) => context.call('suites.get', { suiteId }) }),
+    // M8: the marketplace (T4a) and the chat's way to the app's own updates (T3).
+    ...marketHandlers,
+    ...createUpdatesHandlers(context),
     'activity.list': () => activity.list(),
     // The app opens its Agents panel; from the chat or a dashboard, this only asks it to.
     'activity.show': ({ runId, stepId }) => {

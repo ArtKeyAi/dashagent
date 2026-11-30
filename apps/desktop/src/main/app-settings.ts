@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AppTheme } from '@dashagent/types';
+import type { AppTheme, UpdateSettings } from '@dashagent/types';
 
 /** Main's own settings, kept in `app-settings.json` in the app's data folder. */
 export interface StoredSettings {
@@ -10,11 +10,16 @@ export interface StoredSettings {
   trayNoticeShown: boolean;
   /** Light, dark, or the system's (the default). */
   theme: AppTheme;
+  /** M8: automatic update checks (on by default) and the channel (stable by default). */
+  updates: UpdateSettings;
 }
 
 const FILE = 'app-settings.json';
 
-/** Reads the settings file. A missing or unreadable file gives the defaults: everything off, and the system's theme. */
+/**
+ * Reads the settings file. A missing or unreadable file gives the defaults: everything off, the system's theme, and
+ * update checks on the stable channel.
+ */
 export function readAppSettings(dir: string): StoredSettings {
   let raw: unknown = null;
   try {
@@ -24,7 +29,13 @@ export function readAppSettings(dir: string): StoredSettings {
   }
   const value = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
   const theme = value['theme'] === 'light' || value['theme'] === 'dark' ? value['theme'] : 'system';
-  return { startAtLogin: value['startAtLogin'] === true, trayNoticeShown: value['trayNoticeShown'] === true, theme };
+  const updates = typeof value['updates'] === 'object' && value['updates'] !== null ? (value['updates'] as Record<string, unknown>) : {};
+  return {
+    startAtLogin: value['startAtLogin'] === true,
+    trayNoticeShown: value['trayNoticeShown'] === true,
+    theme,
+    updates: { autoCheck: updates['autoCheck'] !== false, channel: updates['channel'] === 'beta' ? 'beta' : 'stable' },
+  };
 }
 
 /** Writes through a temporary file, so a crash mid-write never leaves half a file. */

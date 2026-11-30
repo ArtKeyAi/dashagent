@@ -19,6 +19,7 @@ import {
 import { app, utilityProcess, type UtilityProcess } from 'electron';
 import { createRestartLimit } from './background';
 import { suitesDir } from './files';
+import { allowsTestServer, serverUrl } from './launch-env';
 
 const STOP_TIMEOUT_MS = 2_000;
 const REQUEST_TIMEOUT_MS = 5_000;
@@ -101,11 +102,18 @@ export function createOrchestrator(
       env: {
         ...process.env,
         DASHAGENT_DATA_DIR: app.getPath('userData'),
+        // M8: the installed app's version, for the marketplace's User-Agent and a `.dsuite`'s `appVersion`.
+        DASHAGENT_APP_VERSION: app.getVersion(),
         DASHAGENT_SUITES_DIR: suitesDir(),
         // esbuild compiles dashboards (M5); its binary sits next to the bundle. Read when the bundle loads.
         ESBUILD_BINARY_PATH: join(dirname(path), process.platform === 'win32' ? 'esbuild.exe' : 'esbuild'),
         // M5b: the dashboard type check (native tsc plus the SDK's declarations), shipped with the dashboard runtime.
         ...(app.isPackaged ? { DASHAGENT_CHECK_TYPES: join(process.resourcesPath, 'dashboard', 'check-types') } : {}),
+        // M8: the server for the marketplace, as main resolved it (empty when this build has none). Set after the
+        // spread, so a release build never takes a stray one from the shell.
+        DASHAGENT_SERVER_URL: serverUrl() ?? '',
+        // Test signing keys only where another server is allowed: a release build never trusts them.
+        DASHAGENT_MARKET_TEST_KEYS: allowsTestServer() ? (process.env['DASHAGENT_MARKET_TEST_KEYS'] ?? '') : '',
       },
     });
     const rpc = createRpcClient(orchestratorApi, (message) => proc.postMessage(message), {
