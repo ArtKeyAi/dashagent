@@ -232,8 +232,8 @@ needs none.
 - **`runAction(name, inputs?, { record? })`** from your own handlers resolves with `{ kind: 'quick', ok, summary,
   output, error }` or `{ kind: 'run', run }`. `useActions()` lists them (`name`, `title`, `description`, `inputs`,
   `quick`, `gate`).
-- **Your clicks never ask:** an ungated action runs at once, in any mode. A gated one waits at its gate, and the user
-  decides it in the app's approval sheet. The kit never adds "Are you sure?".
+- **Your clicks never ask:** an ungated action runs at once, in any mode. A gated one waits at its gate, decided on the
+  page (`GateCard`, `decide`) or in the app's approval sheet. The kit never adds "Are you sure?".
 
 ## Connected workflows
 
@@ -339,7 +339,7 @@ with `Notice tone="failed"`). Runs they start appear in `useRuns` and the `RunPa
 | `stopRun({ runId })`, `resumeRun({ runId })` | A resumed run continues where it stopped (a bundle item from its first missing part) |
 | `undoLastRun()` | Puts back the files the last run changed (not what it sent or published) |
 | `showApproval({ runId, stepId })` | Opens the app's approval sheet on a gate; the user's click there decides it |
-| `decide({ runId, stepId, decision, comment? })` | Decides an `approval` gate only. Refused for money, publish, send and delete gates |
+| `decide({ runId, stepId, decision, comment? })` | Decides any of the suite's waiting gates, money, publish, send and delete included; the run records it as the dashboard's |
 | `upsertRecord({ collection, id?, fields })`, `deleteRecord({ collection, id })` | Changes rows; kept in each row's history, by the dashboard |
 | `answer({ runId, requestId, answer })` | Answers an agent's permission or question request |
 | `feedback({ runId, verdict, comment? })`, `recordOutcome({ runId, values })` | The user's verdict on a run; how it turned out (`outcomes:` fields) |
@@ -367,8 +367,8 @@ with `Notice tone="failed"`). Runs they start appear in `useRuns` and the `RunPa
 - `RunPanel labels? outputs? onOpen?` (Runs in progress, above).
 - `TextDiff before after mode? label?`: before and after text, word by word, for redlines and edited copy. Grey, never
   red and green.
-- `GateCard run gate stepTitle`: one waiting gate as a decision card; a money, publish, send or delete gate's button
-  opens the app's approval sheet. `Approvals` lists everything that waits.
+- `GateCard run gate stepTitle`: one waiting gate as a decision card, with Approve and Reject for any gate kind.
+  `Approvals` lists everything that waits.
 - `Schedules workflow? propose?`, `ProposeScheduleButton workflow? cron? title? inputs?`, `Parameters`, `ChangeHistory`,
   `Feedback runId`, `RunProblem run` (a failed run said plainly, with Try again).
 - **Agent plumbing**, for an Activity page or a sheet if at all: `TaskButton title prompt agents?`, `Stages runId?`,
@@ -794,9 +794,11 @@ dashboard proposes one; the app asks the user, and it runs only after they accep
 - **Say gates in the field's words:** a gate's `label` ("Publish the post on the blog", "Send the email to the
   contact") is what the approval card and the `RunPanel` show. Show a waiting gate on the page where the decision is,
   with its cost ("Publish the post · $0.10 per post"), and the waiting dot on that page in the sidebar.
-- **A dashboard can't approve a money, publish, send or delete gate.** `decide` refuses it, and so does a chat turn a
-  dashboard started. Use `showApproval({ runId, stepId })` (or `GateCard`, `Approvals`, the `RunPanel`'s Review): the
-  app opens its own sheet and the user's click decides. "Approve all future runs" is the user's setting, in the app only.
+- **A dashboard may approve any of its gates** (the user's decision of 2026-11-30): money, publish, send, delete and
+  approval, through `decide` or `GateCard`. The run records each decision as made from the dashboard. Approve only on
+  the user's click: never call `decide` on your own. A chat turn a dashboard started still can't decide a money,
+  publish, send or delete gate. `showApproval({ runId, stepId })` (and the `RunPanel`'s Review) opens the app's own
+  sheet instead. "Approve all future runs" is the user's setting, in the app only: a dashboard can't turn it on.
 - **Safety settings** (gates, actions, reserved keys and MCP servers, tool overrides, domains, a gated subagent's file)
   are pinned: a change waits for the user's confirmation in the app. Don't change them to build a dashboard.
 - Reserved keys and MCP servers (`keys:` and `mcp:` on a gated action or subagent) reach only their owner after its
@@ -902,7 +904,7 @@ field**, built from its collections, documents, bundles, workflows, actions and 
 - Every page handles loading, error and empty, with real wording.
 - Long names, many rows and huge numbers still fit: `min-w-0` on flex children, `truncate` or `line-clamp-*` with a
   `title`, formatted numbers.
-- One primary button per page; nothing calls `decide` for a money, publish, send or delete gate.
+- One primary button per page; `decide` runs only on the user's click, never on its own.
 - `suite.yaml` still loads if you changed it; you added workflows or collections, not actions, gates, keys or domains.
   `agents/*.md`, skills and AGENTS.md's generated section are as they were.
 - Only `react`, `@dashagent/dashboard` and relative imports.
