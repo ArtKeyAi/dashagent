@@ -136,7 +136,7 @@ function Featured({ suites, onOpen }: { suites: MarketSuiteCard[]; onOpen: (slug
       </div>
     );
   return (
-    <Section title="Featured" hint="Picked by Dashagent this month." action={arrows}>
+    <Section title="Featured" hint="Picked by Dashagent." action={arrows}>
       <ul
         ref={strip}
         aria-label="Featured suites"

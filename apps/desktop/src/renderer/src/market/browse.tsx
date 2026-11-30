@@ -123,7 +123,7 @@ export function Browse({
 
       {error && (
         <Notice tone="failed" className="mt-4" action={<Button size="sm" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}>
-          Couldn’t search the marketplace: {error}
+          {error}
         </Notice>
       )}
 
@@ -166,7 +166,7 @@ export function Browse({
                 <p className="text-caption text-fg-tertiary tabular-nums">
                   {formatCount(results.suites.length)} of {formatCount(results.total)}
                 </p>
-                {more.error && <Notice tone="failed">Couldn’t load more: {more.error}</Notice>}
+                {more.error && <Notice tone="failed">{more.error}</Notice>}
               </div>
             )}
           </div>

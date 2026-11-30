@@ -7,6 +7,7 @@ import { call, errorMessage } from '@/lib/data';
 import { openAppPage } from '@/lib/navigate';
 import { requestImportFollow } from '@/lib/rail';
 import { PublishDialog } from './publish-dialog';
+import { windowSuite } from '@/lib/suite-window';
 import { canPublish, useMarketSetup, useMarketUpdate } from './store';
 
 /**
@@ -26,11 +27,13 @@ export function showMarketImport(info: ImportInfo): void {
  */
 export function useMarketMenu(suite: { id: SuiteId; name: string }): { items: ReactNode; layers: ReactNode } {
   const setup = useMarketSetup();
-  const update = useMarketUpdate(suite.id);
+  const listed = useMarketUpdate(suite.id);
+  const update = windowSuite ? null : listed;
   const [publishing, setPublishing] = useState<{ open: boolean; instant: boolean } | null>(null);
   const [updating, setUpdating] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const publish = canPublish(setup);
+  // A suite's own window has no Marketplace or AI Suites page to show the review on, so these stay in the main window.
+  const publish = canPublish(setup) && !windowSuite;
 
   const startUpdate = () => {
     setUpdating(true);
@@ -42,7 +45,7 @@ export function useMarketMenu(suite: { id: SuiteId; name: string }): { items: Re
       },
       (cause: unknown) => {
         setUpdating(false);
-        setFailed(`Couldn’t update ${suite.name}: ${errorMessage(cause)}`);
+        setFailed(errorMessage(cause));
       },
     );
   };
@@ -66,8 +69,9 @@ export function useMarketMenu(suite: { id: SuiteId; name: string }): { items: Re
       </>
     ) : null;
 
+  // Events from the dialog bubble through the React tree; a right-click in it must not open the list row's menu.
   const layers = (
-    <>
+    <span className="contents" onContextMenu={(event) => event.stopPropagation()}>
       {publishing && (
         <PublishDialog
           suiteId={suite.id}
@@ -91,7 +95,7 @@ export function useMarketMenu(suite: { id: SuiteId; name: string }): { items: Re
           )}
         </FloatingNotice>
       )}
-    </>
+    </span>
   );
 
   return { items, layers };

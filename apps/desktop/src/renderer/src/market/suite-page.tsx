@@ -222,9 +222,8 @@ function PrimaryAction({ page, onError }: { page: MarketSuitePage; onError: (err
   const update = installed && installed.version !== suite.version ? { latest: suite.version } : null;
   const [busy, setBusy] = useState(false);
 
-  const start = (fromKeyboard: boolean) => {
+  const start = () => {
     if (busy || (installed && !update)) return;
-    void fromKeyboard;
     setBusy(true);
     onError(null);
     const request = installed ? call('market.update', { suiteId: installed.suiteId }) : call('market.install', { slug: suite.slug });
@@ -235,11 +234,11 @@ function PrimaryAction({ page, onError }: { page: MarketSuitePage; onError: (err
       },
       (cause: unknown) => {
         setBusy(false);
-        onError(`${installed ? 'Couldn’t update it' : 'Couldn’t install it'}: ${errorMessage(cause)}`);
+        onError(errorMessage(cause));
       },
     );
   };
-  useHotkey(installed ? 'u' : 'i', () => start(true), { enabled: !installed || update !== null });
+  useHotkey(installed ? 'u' : 'i', start, { enabled: !installed || update !== null });
 
   const version = update?.latest ?? suite.version;
   let action: ReactNode;
@@ -249,7 +248,7 @@ function PrimaryAction({ page, onError }: { page: MarketSuitePage; onError: (err
     action = (
       <Tooltip>
         <TooltipTrigger asChild>
-          <LoadingButton variant="primary" loading={busy} onClick={(event) => start(event.detail === 0)} className="min-w-28">
+          <LoadingButton variant="primary" loading={busy} onClick={start} className="min-w-28">
             {installed ? <CircleArrowUp strokeWidth={1.75} aria-hidden /> : <Download strokeWidth={1.75} aria-hidden />}
             {installed ? `Update to ${version}` : 'Install'}
           </LoadingButton>

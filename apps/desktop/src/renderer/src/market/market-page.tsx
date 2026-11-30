@@ -219,7 +219,7 @@ function Market() {
       <div className="flex min-h-full items-center justify-center pb-16">
         <EmptyState
           icon={CloudOff}
-          title="Couldn’t reach the marketplace"
+          title="The marketplace is out of reach"
           action={
             <LoadingButton
               variant="primary"

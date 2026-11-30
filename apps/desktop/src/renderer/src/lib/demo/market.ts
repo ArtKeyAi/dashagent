@@ -24,7 +24,8 @@ import type { DemoContext, Handler } from './backend';
  * Development only: the marketplace (M8), in memory. Every answer goes through the contract's own schema, so the UI is
  * held to what the orchestrator will send.
  * - Demo: 15 synthetic suites from five publishers (official, verified and neither), with screenshots, permissions,
- *   releases and reviews. This machine is the owner's (publishing set up and trusted); Weekly newsletter is installed
+ *   releases and reviews. This machine is an ordinary user's (a server, no token, no key: set them up in Settings to
+ *   publish, and the key made is trusted); Weekly newsletter is installed
  *   at 1.0.0 with 1.1.0 listed, and SEO studio is installed and current.
  * - Worst case: schema-limit names, taglines and handles, Arabic and Japanese text, emoji in reviews, 0 and 1,234,567
  *   installs, no ratings, no screenshots and eight, 40 permissions, an install refused for its signature and one that
@@ -50,9 +51,9 @@ export function marketDemo(context: DemoContext, _handlers: Record<string, Handl
       ? { serverUrl: null, token: false, signingKey: null, trusted: false }
       : {
           serverUrl: 'https://market.dashagent.example',
-          token: true,
-          signingKey: { keyId: worst ? '9f3c1a2b4d5e6f70' : '3e7a90c1d2b4f658', publicKey: base64(32, worst ? 7 : 3) },
-          trusted: !worst,
+          token: worst,
+          signingKey: worst ? { keyId: '9f3c1a2b4d5e6f70', publicKey: base64(32, 7) } : null,
+          trusted: false,
         };
 
   const publishers = new Map<string, MarketPublisher>();
@@ -101,10 +102,10 @@ export function marketDemo(context: DemoContext, _handlers: Record<string, Handl
     return suite;
   };
   const needsServer = () => {
-    if (!setup.serverUrl) throw new Error('This build has no marketplace server.');
+    if (!setup.serverUrl) throw new Error('The marketplace isn’t set up in this build.');
   };
   const needsToken = () => {
-    if (!setup.token) throw new Error('Publishing isn’t set up on this computer: add the admin token in Settings → Publishing.');
+    if (!setup.token) throw new Error('Publishing isn’t set up: add the admin token in Settings → Publishing.');
   };
 
   /** Installed suites whose listed version is newer, as the orchestrator works it out from the public index. */
@@ -138,7 +139,7 @@ export function marketDemo(context: DemoContext, _handlers: Record<string, Handl
       }
       if (createSigningKey) {
         if (setup.signingKey) throw new Error('This computer already has a signing key.');
-        setup = { ...setup, signingKey: { keyId: 'b81f0c2e9d4a7365', publicKey: base64(32, 11) }, trusted: false };
+        setup = { ...setup, signingKey: { keyId: '3e7a90c1d2b4f658', publicKey: base64(32, 3) }, trusted: true };
       }
       return checked('market.setSetup', setup);
     },
@@ -146,7 +147,7 @@ export function marketDemo(context: DemoContext, _handlers: Record<string, Handl
       needsServer();
       await sleep(homeLoads === 0 ? 700 : 300);
       if (worst && homeLoads++ === 0) {
-        throw new Error('Couldn’t reach the marketplace server (connect ETIMEDOUT 203.0.113.7:443). Check your connection, then try again.');
+        throw new Error('Couldn’t reach the marketplace: connect ETIMEDOUT 203.0.113.7:443.');
       }
       homeLoads++;
       const all = listed();
@@ -223,13 +224,13 @@ export function marketDemo(context: DemoContext, _handlers: Record<string, Handl
       await sleep(worst ? 2200 : 1200);
       if (worst && slug === 'q3-board-pack') {
         throw new Error(
-          `The package’s signature doesn’t match any key this app trusts (key ${suite.releases[0]!.signature.keyId}). It may have been changed after it was published, so nothing was installed.`,
+          `This package is signed by a key this app doesn’t trust (${suite.releases[0]!.signature.keyId}), so nothing was installed.`,
         );
       }
       if (worst && slug === 'contract-review-ar') {
-        throw new Error('Couldn’t reach the marketplace server (getaddrinfo ENOTFOUND market.dashagent.example). Check your connection, then try again.');
+        throw new Error('Couldn’t reach the marketplace: getaddrinfo ENOTFOUND market.dashagent.example.');
       }
-      if (installed.has(slug)) throw new Error(`${suite.name} is already installed. Update it from its page instead.`);
+      if (installed.has(slug)) throw new Error(`${suite.name} is already installed here. Update it to get a newer version.`);
       // From here it's the import of a .dsuite file, with its hash check and review.
       const info = (await context.request('imports.start', {
         source: { type: 'file', path: `C:\\Users\\you\\AppData\\Roaming\\Dashagent\\market\\${slug}-${suite.version}.dsuite` },
@@ -410,7 +411,7 @@ function publisherSeeds(worst: boolean, now: number): MarketPublisher[] {
       avatar: mediaId('avatar', 0),
       joinedAt: now - 200 * day,
     }),
-    make('northwind-labs', 'Northwind Labs', 'verified', 'Revenue operations for small sales teams. We wrote these for our own pipeline first.', {
+    make('northwind-labs', 'Northwind Labs', 'verified', 'Revenue operations for small sales teams. We wrote these for our own sales team first.', {
       url: 'https://northwind-labs.example',
       github: 'northwind-labs',
       avatar: mediaId('avatar', 1),
@@ -443,7 +444,7 @@ function suiteSeeds(worst: boolean): Seed[] {
     { slug: 'contract-review', name: 'Contract review', tagline: 'Reads a contract against your playbook, marks the clauses that differ and drafts the redlines.', category: 'legal', publisher: 'dashagent', installs: 4_120, rating: [4.8, 64], age: 6, shots: 3, icon: true, perms: 'legal', releases: ['1.2.0', '1.1.0', '1.0.0'], featured: true, license: 'Apache-2.0' },
     { slug: 'hiring-loop', name: 'Hiring loop', tagline: 'Screens applications against the role, books interviews and keeps every candidate’s notes in one place.', category: 'hr', publisher: 'dashagent', installs: 2_210, rating: [4.2, 37], age: 21, shots: 2, icon: false, perms: 'hr', releases: ['1.0.3', '1.0.2', '1.0.0'], license: 'Apache-2.0' },
     { slug: 'postmortem-writer', name: 'Postmortem writer', tagline: 'Gathers the timeline from your incident channel and alerts, and drafts a blameless postmortem.', category: 'engineering', publisher: 'dashagent', installs: 1_538, rating: [4.6, 22], age: 34, shots: 1, icon: true, perms: 'eng', releases: ['0.9.0'], license: 'Apache-2.0' },
-    { slug: 'outbound-pipeline', name: 'Outbound pipeline', tagline: 'Finds companies that fit your best customers, researches each one and drafts a first email for you to send.', category: 'sales', publisher: 'northwind-labs', installs: 7_730, rating: [4.3, 119], age: 4, shots: 4, icon: true, perms: 'sales', releases: ['3.0.1', '3.0.0', '2.5.0'], featured: true, license: 'MIT' },
+    { slug: 'outbound-prospecting', name: 'Outbound prospecting', tagline: 'Finds companies that fit your best customers, researches each one and drafts a first email for you to send.', category: 'sales', publisher: 'northwind-labs', installs: 7_730, rating: [4.3, 119], age: 4, shots: 4, icon: true, perms: 'sales', releases: ['3.0.1', '3.0.0', '2.5.0'], featured: true, license: 'MIT' },
     { slug: 'deal-desk', name: 'Deal desk', tagline: 'Builds quotes from your price book, routes discounts for approval and sends the signed order to billing.', category: 'sales', publisher: 'northwind-labs', installs: 2_904, rating: [4.0, 41], age: 9, shots: 2, icon: false, perms: 'sales', releases: ['1.3.0', '1.2.0'], license: 'MIT' },
     { slug: 'month-end-close', name: 'Month-end close', tagline: 'Reconciles the bank feeds, flags what doesn’t match and prepares the journal entries for your review.', category: 'accounting', publisher: 'ada-okafor', installs: 3_377, rating: [4.9, 58], age: 2, shots: 3, icon: true, perms: 'books', releases: ['2.0.0', '1.8.0', '1.7.2'], featured: true, license: 'MIT' },
     { slug: 'vat-returns', name: 'VAT returns', tagline: 'Prepares each quarter’s VAT return from your ledger and holds it for you to file.', category: 'accounting', publisher: 'ada-okafor', installs: 1_120, rating: [4.7, 19], age: 40, shots: 1, icon: false, perms: 'books', releases: ['1.1.0', '1.0.0'], license: 'MIT' },
@@ -520,7 +521,7 @@ function descriptionFor(seed: Seed): string {
     return [
       '## What it does',
       '',
-      'Every quarter it pulls the ledger, the CRM pipeline and the board minutes, reconciles the figures against the approved budget, and drafts the investor letter with charts. '.repeat(6),
+      'Every quarter it pulls the ledger, the CRM deals and the board minutes, reconciles the figures against the approved budget, and drafts the investor letter with charts. '.repeat(6),
       '',
       'A path that never breaks: `C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\OneDrive - Uniwersytet Jagielloński w Krakowie\\Dokumenty\\Dashagent\\reports\\q3-2026-final-approved-by-the-board.xlsx`',
       '',
@@ -567,7 +568,7 @@ function descriptionFor(seed: Seed): string {
 
 function changelogFor(seed: Seed, version: string, index: number): string {
   if (seed.slug === 'quarterly-investor-update' && index === 0) {
-    return `${'- Reconciles the CRM pipeline against the board-approved budget before the letter is drafted, and says which lines differ.\n'.repeat(12)}- A very long token: ${'reconciliation_'.repeat(20)}`;
+    return `${'- Reconciles the CRM deals against the board-approved budget before the letter is drafted, and says which lines differ.\n'.repeat(12)}- A very long token: ${'reconciliation_'.repeat(20)}`;
   }
   if (index === seed.releases.length - 1) return 'First release.';
   const notes = [
@@ -626,7 +627,7 @@ function permissionsFor(kind: Perms): MarketPermissions {
         keys: [key('HUBSPOT_TOKEN', 'Reads and updates contacts and deals.'), key('APOLLO_API_KEY', null)],
         domains: ['api.hubapi.com', 'api.apollo.io'],
         mcpServers: ['hubspot', 'gmail'],
-        gates: [gate('send', 'Send an email to a prospect'), gate('approval', 'Add a company to the pipeline'), gate('money', 'Buy contact credits')],
+        gates: [gate('send', 'Send an email to a prospect'), gate('approval', 'Add a company to your deals'), gate('money', 'Buy contact credits')],
         actions: ['Find prospects', 'Research company', 'Draft email'],
         minTier: 'strong',
       };
@@ -664,7 +665,7 @@ function permissionsFor(kind: Perms): MarketPermissions {
         keys: Array.from({ length: 10 }, (_, i) =>
           key(
             `NORTHWIND_INDUSTRIES_HOLDINGS_ENTERPRISE_ANALYTICS_WAREHOUSE_READ_${i}`,
-            i % 3 === 0 ? null : `Reads the ${['ledger', 'CRM pipeline', 'board minutes'][i % 3]} for region ${i + 1}, from the read-only replica in Frankfurt that rotates quarterly.`,
+            i % 3 === 0 ? null : `Reads the ${['ledger', 'CRM deals', 'board minutes'][i % 3]} for region ${i + 1}, from the read-only replica in Frankfurt that rotates quarterly.`,
           ),
         ),
         domains: Array.from({ length: 10 }, (_, i) => `reporting-warehouse-replica-${i}.eu-central-1.northwind-industries-holdings.example`),

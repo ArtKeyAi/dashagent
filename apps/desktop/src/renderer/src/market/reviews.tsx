@@ -117,7 +117,7 @@ export function Reviews({
 
       {error && (
         <Notice tone="failed" className="mt-4" action={<Button size="sm" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}>
-          Couldn’t load the reviews: {error}
+          {error}
         </Notice>
       )}
 

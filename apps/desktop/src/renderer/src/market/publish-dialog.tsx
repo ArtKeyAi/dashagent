@@ -223,6 +223,8 @@ function PublishForm({
   const [descView, setDescView] = useState<'write' | 'preview'>('write');
   const [changelog, setChangelog] = useState(preview.published ? '' : 'First release.');
   const [sourceUrl, setSourceUrl] = useState(listing.sourceUrl ?? '');
+  const [creditName, setCreditName] = useState(listing.credits?.name ?? '');
+  const [creditUrl, setCreditUrl] = useState(listing.credits?.url ?? '');
   const [shots, setShots] = useState<Shot[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
@@ -232,13 +234,15 @@ function PublishForm({
 
   const slugError = preview.published ? null : !MarketSlug.safeParse(slug).success ? 'Lowercase letters, digits and dashes, up to 64, starting and ending with a letter or digit.' : null;
   const sourceError = sourceUrl && !/^https:\/\/\S+$/.test(sourceUrl) ? 'A link that starts with https://' : null;
+  const creditError =
+    (creditName.trim() || creditUrl) && !(creditName.trim() && /^https:\/\/\S+$/.test(creditUrl)) ? 'Both the original’s name and a link that starts with https://' : null;
   const missing = [
     !tagline.trim() && 'a tagline',
     !category && 'a category',
     publisher === NEW_PUBLISHER && 'a publisher',
   ].filter(Boolean) as string[];
   const blocked = preview.problems.length > 0;
-  const ready = !blocked && !slugError && !sourceError && missing.length === 0;
+  const ready = !blocked && !slugError && !sourceError && !creditError && missing.length === 0;
   const left = preview.images.filter((image) => !shots.some((shot) => shot.path === image));
 
   const publish = async () => {
@@ -256,7 +260,7 @@ function PublishForm({
           tagline: tagline.trim(),
           description,
           changelog,
-          credits: null,
+          credits: creditName.trim() && creditUrl ? { name: creditName.trim(), url: creditUrl } : null,
           sourceUrl: sourceUrl.trim() || null,
           screenshots: shots.map((shot) => ({ path: shot.path, caption: shot.caption.trim() })),
         }),
@@ -427,6 +431,20 @@ function PublishForm({
           <Input id={`${id}-source`} value={sourceUrl} maxLength={300} placeholder="https://github.com/…" invalid={Boolean(sourceError)} onChange={(event) => setSourceUrl(event.target.value.trim())} />
         </Field>
 
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-label text-fg">Wraps an open-source workflow</span>
+            <span className="text-caption text-fg-tertiary">Optional</span>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Input aria-label="The original’s name and authors" dir="auto" value={creditName} maxLength={100} placeholder="Name, by its authors" invalid={tried && Boolean(creditError)} onChange={(event) => setCreditName(event.target.value)} />
+            <Input aria-label="Link to the original" value={creditUrl} maxLength={300} placeholder="https://github.com/…" invalid={tried && Boolean(creditError)} onChange={(event) => setCreditUrl(event.target.value.trim())} />
+          </div>
+          <p className={cn('text-caption', tried && creditError ? 'text-fg' : 'text-fg-tertiary')}>
+            {tried && creditError ? creditError : 'Credited with a link on its page, for a suite built on someone else’s workflow.'}
+          </p>
+        </div>
+
         <section aria-labelledby={`${id}-shots`} className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-3">
             <h3 id={`${id}-shots`} className="text-label text-fg">
@@ -486,7 +504,7 @@ function PublishForm({
             <p className="rounded-sm border border-dashed border-border-strong px-3 py-3 text-caption text-fg-tertiary">
               {preview.images.length === 0
                 ? 'There are no images in the suite’s folder. Add PNG, JPEG or WebP files to it to use them here.'
-                : `Pick up to ${MAX_SHOTS} of the ${formatCount(preview.images.length)} images in the suite’s folder. Drag to reorder, or Alt+↑/↓.`}
+                : `Pick up to ${MAX_SHOTS} of the ${formatCount(preview.images.length)} images in the suite’s folder. Drag to reorder, or Alt+↑/↓.${preview.published ? ' The listed screenshots are replaced by the ones picked here.' : ''}`}
             </p>
           )}
         </section>
