@@ -9,7 +9,23 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Your interview decided:** the shortcut opens the suite in its own window, plus a Full window button in the main
     app; the suite's own `icon.png`, else its initial; Desktop and Start menu from More and the chat; shortcuts kept in
     sync with renames and removals.
-  - **Status:** planned; building.
+  - **Built and pushed** (`bffb307` to `f1cb2d8`):
+    - "Create desktop shortcut" and "Open in its own window" in a suite's More menu, in its settings, and in the chat
+      (`suites_create_shortcut`, `suites_open_window`, refused in a turn a dashboard started);
+    - a shortcut starts Dashagent with `--suite=<id>`: cold, only that suite's window opens; already running, the same
+      one opens or comes to the front. On Windows the window has its own app id, so it gets its own taskbar button;
+    - Full window (a button and `F`) in the main window;
+    - the icon is the suite's `icon.png` (`.dsuite` already carries it), else its initial on a muted colour;
+    - renames rename the shortcuts, removal deletes them, and a shortcut you deleted stays deleted.
+  - **Done-check part A passes** on build L's `win-unpacked` (`f1cb2d8`) as a test instance, all ten items
+    (`docs/milestones/m6e/donecheck.md`). One Codex chat turn ran; no Claude Code session. Your real Desktop and Start
+    menu are unchanged.
+  - **Tests:** 832 of 833 pass; the one schedules timing test failed under load and passes alone. CI is green on
+    `4d98e33`.
+  - **Build L** is `f1cb2d8` (installer 174,586,936 bytes, sha256 `cc5f13d2…d5b8`). **Part B waits for your yes to
+    install,** with Dashagent quit first.
+  - **For you, once installed:** make a shortcut for one of your suites. The taskbar button should then carry the
+    suite's name and icon (a test instance can't show that), and you can pin it.
 - **Fixes after build K** (2026-11-29, your report: "in linux it didn't capture any installed agent except agy", "the
   onboarding should show the things that is blocking the continue first", "it didn't create actions even when there
   was scripts").
