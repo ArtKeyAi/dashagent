@@ -184,12 +184,14 @@ function RunView({
               title={title.text.length > 60 ? title.text : undefined}
             >
               <span className="text-fg-tertiary">{groupLabels[title.group]} · </span>
-              <span className={title.group === 'action' ? 'font-mono' : undefined}>{title.text}</span>
+              <span className={title.code ? 'font-mono' : undefined}>{title.text}</span>
             </p>
           )}
           {!chat && (
             <p className="mt-0.5 text-caption text-fg-tertiary">
-              {ranOn.join(', ')} · {modeLabel(run.mode)} · Started {formatAgo(run.startedAt, now)}
+              {/* An action runs a script or an MCP tool: no agent, and the suite's mode doesn't apply. */}
+              {run.kind !== 'action' && `${ranOn.join(', ')} · ${modeLabel(run.mode)} · `}
+              Started {formatAgo(run.startedAt, now)}
               {starter && ` ${starter}`}
             </p>
           )}

@@ -878,10 +878,11 @@ draft.
 - Don't change `location` or navigate; `https://` links open in the user's browser (`<a href target="_blank">`).
 - No camera, microphone, notifications or other permission prompts.
 - These keys belong to the app, and the frame passes them on when the dashboard leaves them alone: Escape (closes the
-  app's side panel), E (Describe a change), F (Full window), Ctrl+1–6 (the app's pages), Ctrl+comma (Settings),
-  Ctrl+B (the sidebar), Ctrl+J (the Agents panel) and Ctrl+Enter; Cmd on macOS. Escape, E and F pass only when no
-  field has focus, no dialog, menu or listbox is open in the frame (Escape closes a `Sheet` first) and no other modifier
-  is held, so typing an "e" in a field never leaves it. Don't give a page its own shortcut on these keys; if a page
+  app's side panel), E (Describe a change), F (Full window), A (Approvals), H (History), C (Chat), P (Edit the suite),
+  `?` and Ctrl+/ (the keyboard shortcuts), Ctrl+1–6 (the app's pages), Ctrl+comma (Settings), Ctrl+B (the sidebar),
+  Ctrl+J (the Agents panel) and Ctrl+Enter; Cmd on macOS. Escape, `?` and the letters pass only when no field has
+  focus, no dialog, menu or listbox is open in the frame (Escape closes a `Sheet` first) and no other modifier is held,
+  so typing an "e" in a field never leaves it. Don't give a page its own shortcut on these keys; if a page
   needs one itself (Ctrl+Enter in a form), call `event.preventDefault()` in its handler and it stays in the frame.
 
 ## Tailoring: the field's own product

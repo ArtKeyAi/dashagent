@@ -95,7 +95,7 @@ function RunRow({
           <span className="shrink-0 text-body font-medium text-fg tabular-nums">Run {run.number}</span>
           {title && (
             <span dir="auto" className={cn('min-w-0 flex-1 truncate text-body', undone ? 'text-fg-tertiary' : 'text-fg-secondary')} title={title.text}>
-              {title.group === 'action' ? <span className="font-mono text-mono">{title.text}</span> : title.text}
+              {title.code ? <span className="font-mono text-mono">{title.text}</span> : title.text}
             </span>
           )}
         </p>

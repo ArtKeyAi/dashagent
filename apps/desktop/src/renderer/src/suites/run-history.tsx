@@ -81,7 +81,7 @@ export function RunHistory({
                   <span className="flex min-w-0 items-baseline gap-2">
                     <span className="shrink-0 text-body font-medium text-fg tabular-nums">Run {run.number}</span>
                     <span className="min-w-0 flex-1 truncate text-body text-fg-secondary" title={title?.text}>
-                      {title && (title.group === 'action' ? <span className="font-mono text-mono">{title.text}</span> : title.text)}
+                      {title && (title.code ? <span className="font-mono text-mono">{title.text}</span> : title.text)}
                     </span>
                     <span className="shrink-0 text-caption whitespace-nowrap text-fg-tertiary tabular-nums">
                       {[isActive(run) ? null : formatDuration(elapsed), cost].filter(Boolean).join(' · ')}

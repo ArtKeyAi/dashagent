@@ -72,13 +72,18 @@ export const canPickOn = (agent: AgentInfo) =>
 const usd = (value: number) =>
   new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 }).format(value);
 
-/** "Free", "Plan" (calls cost quota, not money), "$2 / $10 per M tokens", or null when the catalog doesn't say. */
+/**
+ * "Free", "Plan" (calls cost quota, not money), "$2 / $10 per M tokens", "Price unknown" (paid per token at a price
+ * nobody listed, such as a custom endpoint's), or null when the catalog doesn't say.
+ */
 export function priceText(model: ModelInfo): string | null {
   if (model.free) return 'Free';
   // A plan's price is notional (its calls cost quota, M6b decision 13), so it must never read as pay-per-token.
   if (model.billing === 'plan') return 'Plan';
   if (model.price) return `${usd(model.price.inputPerM)} / ${usd(model.price.outputPerM)} per M tokens`;
-  if (model.price === null) return 'Plan';
+  // No price: a model provider's model (a custom endpoint) or one on a key is paid per token, so it's no plan. An
+  // agent's own model of unknown billing is most likely on its sign-in's plan.
+  if (model.price === null) return model.provider || model.billing === 'key' ? 'Price unknown' : 'Plan';
   return null;
 }
 

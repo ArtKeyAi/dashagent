@@ -22,19 +22,33 @@ function layerOpen(): boolean {
   return document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]') !== null;
 }
 
+/**
+ * The app's single letters: E (Describe a change), F (Full window), A (Approvals), H (History), C (Chat) and P (Edit
+ * the suite).
+ */
+const LETTERS = ['e', 'f', 'a', 'h', 'c', 'p'] as const;
+type Letter = (typeof LETTERS)[number];
+const isLetter = (key: string): key is Letter => (LETTERS as readonly string[]).includes(key);
+
 /** The host shortcut a key press stands for, or null when it belongs to the dashboard. Exported for tests. */
 export function hostKey(
   event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'defaultPrevented' | 'repeat' | 'target'>,
   mac: boolean,
   layer: boolean,
 ): FrameKey | null {
-  if (event.defaultPrevented || event.repeat || event.altKey || event.shiftKey) return null;
+  if (event.defaultPrevented || event.repeat || event.altKey) return null;
   const mod = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  const plain = !event.ctrlKey && !event.metaKey;
+  // The keyboard shortcuts: `?` and Ctrl/Cmd+/, which take Shift on many layouts, so they come before Shift is ruled out.
+  // `?` only when the frame has no use for it, as for the letters below.
+  if (event.key === '?') return plain && !layer && !takesLetters(event.target) ? '?' : null;
+  if (event.key === '/' && mod) return 'Mod+/';
+  if (event.shiftKey) return null;
   const key = event.key.toLowerCase();
-  // Escape, E (the request box) and F (Full window) only when the frame has no use for them: no modifier, no open
-  // dialog or menu, and not typing in a field (for a letter, nor on a select that picks by letter).
-  if (event.key === 'Escape') return !event.ctrlKey && !event.metaKey && !layer && !isTyping(event.target) ? 'Escape' : null;
-  if (key === 'e' || key === 'f') return !event.ctrlKey && !event.metaKey && !layer && !takesLetters(event.target) ? key : null;
+  // Escape and the app's letters only when the frame has no use for them: no modifier, no open dialog or menu, and not
+  // typing in a field (for a letter, nor on a select that picks by letter).
+  if (event.key === 'Escape') return plain && !layer && !isTyping(event.target) ? 'Escape' : null;
+  if (isLetter(key)) return plain && !layer && !takesLetters(event.target) ? key : null;
   if (!mod) return null;
   // Ctrl/Cmd+1–6 switch the app's pages (6: Context, M6c), Ctrl/Cmd+, opens its Settings (M6).
   if (['1', '2', '3', '4', '5', '6', ','].includes(event.key)) return `Mod+${event.key}` as FrameKey;
@@ -46,8 +60,8 @@ export function hostKey(
 }
 
 /**
- * Passes the host's shortcuts (Escape, E, F, Ctrl/Cmd+1–6, Ctrl/Cmd+B, Ctrl/Cmd+J, Ctrl/Cmd+comma, Ctrl/Cmd+Enter) out
- * of the frame, so they work while it has focus. Runs after the dashboard's own handlers (it listens on `window`,
+ * Passes the host's shortcuts (Escape, E, F, A, H, C, P, `?`, Ctrl/Cmd+1–6, Ctrl/Cmd+B, Ctrl/Cmd+J, Ctrl/Cmd+/,
+ * Ctrl/Cmd+comma, Ctrl/Cmd+Enter) out of the frame, so they work while it has focus. Runs after the dashboard's own handlers (it listens on `window`,
  * bubbling), so a dashboard that handles one of these keys calls `preventDefault()` and keeps it.
  */
 export function forwardKeys(send: (message: KeyMessage) => void): () => void {

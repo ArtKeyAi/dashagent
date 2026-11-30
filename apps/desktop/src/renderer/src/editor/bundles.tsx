@@ -31,7 +31,7 @@ import { Loading } from './actions';
 import { useDirty, useEditor } from './context';
 import { BUNDLE_NAME, bundleChanges, bundleFields, bundleProblem, cleanOutputs, newBundleFields, partKey, type BundleFields, type PartFields } from './definition-ops';
 import { workflowId } from './ops';
-import { destructive, Detail, Group, ListHeader, ListRow, ProblemsNotice, SaveBar, TwoPane } from './parts';
+import { destructive, Detail, Group, ListHeader, ListRow, ProblemsNotice, refusalText, SaveBar, TwoPane } from './parts';
 import { Sortable } from './sortable';
 import { useDefinition } from './use-definition';
 
@@ -395,7 +395,7 @@ function DeleteBundle({ bundle }: { bundle: BundleSpecInfo }) {
     const result = await save([{ op: 'bundle.remove', name: bundle.name }]);
     setBusy(false);
     if (result.status === 'applied' || result.status === 'cancelled') setOpen(false);
-    if (result.status === 'refused') setError(result.problems.map((p) => p.message).join(' '));
+    if (result.status === 'refused') setError(refusalText(result.problems));
     if (result.status === 'failed') setError(result.error);
   };
   return (
