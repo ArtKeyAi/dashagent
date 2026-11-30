@@ -126,7 +126,7 @@ export function createBackground(deps: {
         keepAwake(event.payload.length > 0);
       }
     },
-    showTrayNotice: () => notifier.showTrayNotice(),
+    showTrayNotice: (tray: boolean) => notifier.showTrayNotice(tray),
     /** On quit: the tray icon goes at once, and no toast outlives the app. */
     dispose(): void {
       disposed = true;

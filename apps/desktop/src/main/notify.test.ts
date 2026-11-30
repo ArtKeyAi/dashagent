@@ -79,7 +79,7 @@ describe('notifications', () => {
     const notifier = createNotifier({ isWindowActive: () => false, open: vi.fn(), record: (toast) => recorded.push(toast) });
 
     notifier.update([item('1')], true);
-    notifier.showTrayNotice();
+    notifier.showTrayNotice(true);
     notifier.update([], true);
     notifier.closeAll();
     expect(toasts.shown).toEqual([]);

@@ -74,13 +74,20 @@ export function createNotifier(options: {
       if (!notify || fresh.length === 0 || options.isWindowActive() || !supported()) return;
       for (const item of fresh) show(item);
     },
-    /** The one-time notice on the first close. Clicking it opens the window again. */
-    showTrayNotice(): void {
+    /**
+     * The one-time notice on the first close. Clicking it opens the window again. With no tray (plain GNOME) nothing
+     * else shows that Dashagent still runs, so it says where to find it.
+     */
+    showTrayNotice(tray: boolean): void {
       if (!supported()) return;
-      notice = toastOf({
-        title: notificationTitle('Dashagent keeps running in the tray'),
-        body: 'Your schedules still run. To quit, use Quit Dashagent in the tray menu.',
-      });
+      notice = toastOf(
+        tray
+          ? { title: notificationTitle('Dashagent keeps running in the tray'), body: 'Your schedules still run. To quit, use Quit Dashagent in the tray menu.' }
+          : {
+              title: notificationTitle('Dashagent keeps running in the background'),
+              body: 'Your schedules still run. Open it again from the app menu. To quit, use Quit in its Settings.',
+            },
+      );
       notice.on('click', () => {
         notice = null;
         options.open();

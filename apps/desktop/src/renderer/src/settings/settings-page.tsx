@@ -38,8 +38,8 @@ const themes: Array<{ value: AppTheme; label: string }> = [
 /**
  * The app's settings: which models do which work (M6b, from the orchestrator), then the app's own settings (M6), kept
  * by main rather than the orchestrator, so they answer while it's down: the theme, Start at login (off by default; only
- * the user turns it on), how Dashagent keeps running in the tray (a desktop with no tray, plain GNOME, quits on close
- * instead), and About. The chat has no tool for these: `app.*` is main's, and the chat reaches only the orchestrator.
+ * the user turns it on), how Dashagent keeps running in the tray (in the background on a desktop with no tray, plain
+ * GNOME), and About. The chat has no tool for these: `app.*` is main's, and the chat reaches only the orchestrator.
  */
 export function SettingsPage() {
   return (
@@ -144,7 +144,7 @@ function Settings() {
           <p className="mt-0.5 text-body text-fg-secondary">
             {tray
               ? `Dashagent keeps running in the tray when you close the window. Quit from the tray menu or with ${quitKeys}.`
-              : 'Your desktop shows no tray icons, so closing the window quits Dashagent and schedules wait until you open it again. To keep it running in the background, turn on a tray, such as GNOME’s AppIndicator extension.'}
+              : `Dashagent keeps running in the background when you close the window, so your schedules still fire. Your desktop shows no tray icons: open it again from the app menu, and quit here or with ${quitKeys}.`}
           </p>
 
           <div className="mt-5 flex items-start justify-between gap-6 border-t border-border pt-4">
@@ -190,7 +190,7 @@ function Settings() {
               <AlertDialogContent>
                 <AlertDialogTitle>Quit Dashagent?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Runs that are going stop, and schedules don’t fire until you open Dashagent again.{tray && ' Closing the window instead keeps it running in the tray.'}
+                  Runs that are going stop, and schedules don’t fire until you open Dashagent again.{tray ? ' Closing the window instead keeps it running in the tray.' : ' Closing the window instead keeps it running in the background.'}
                 </AlertDialogDescription>
                 <div className="mt-6 flex justify-end gap-2">
                   <AlertDialogCancel asChild>

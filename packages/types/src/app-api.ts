@@ -36,7 +36,7 @@ export const AppSettings = z.object({
   startAtLogin: z.boolean(),
   /** Applies to every window, suite windows and dashboards included. */
   theme: AppTheme,
-  /** False on a desktop that shows no tray icons (plain GNOME): closing the last window then quits. */
+  /** False on a desktop that shows no tray icons (plain GNOME): closing the window keeps Dashagent running with no icon. */
   tray: z.boolean(),
 });
 export type AppSettings = z.infer<typeof AppSettings>;

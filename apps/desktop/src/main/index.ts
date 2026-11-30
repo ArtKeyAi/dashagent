@@ -173,18 +173,13 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
 
-  // Closing the window keeps Dashagent in the tray (M6), with the orchestrator running. The listener must stay: with
-  // none, Electron quits. The first close says so once. A desktop with no tray (plain GNOME) would leave it running
-  // with nothing on screen, so there closing the last window quits.
+  // Closing the window keeps Dashagent running (M6), with the orchestrator, on every desktop: in the tray, or in the
+  // background where there's none (plain GNOME), reached again from the app menu. The listener must stay: with none,
+  // Electron quits. The first close says so once, and where to find it.
   app.on('window-all-closed', () => {
-    if (quitting) return;
-    void hasTray().then((shown) => {
-      if (!shown) {
-        if (windows.all().length === 0) app.quit();
-        return;
-      }
-      if (settings.get().trayNoticeShown) return;
-      background?.showTrayNotice();
+    if (quitting || settings.get().trayNoticeShown) return;
+    void hasTray().then((tray) => {
+      background?.showTrayNotice(tray);
       try {
         settings.update({ trayNoticeShown: true });
       } catch (error) {
