@@ -1,6 +1,7 @@
 import type { AgentId, AgentInfo } from '@dashagent/types';
 import { useRef, useState, type ReactNode } from 'react';
 import { cn, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { explained } from '@/components/term';
 import { call } from '@/lib/data';
 import { costMeaning } from './describe';
 
@@ -24,12 +25,12 @@ export function RunCost({ agentIds, children, className }: { agentIds: AgentId[]
           tabIndex={0}
           onPointerEnter={read}
           onFocus={read}
-          className={cn('cursor-help rounded-xs underline decoration-fg-disabled decoration-dotted underline-offset-2', className)}
+          className={cn(explained, className)}
         >
           {children}
         </span>
       </TooltipTrigger>
-      <TooltipContent side="bottom" className="max-w-64">
+      <TooltipContent side="bottom" className="max-w-[280px] text-pretty">
         {costMeaning(agentIds, agents)}
       </TooltipContent>
     </Tooltip>

@@ -3,6 +3,7 @@ import { Ban, Check } from 'lucide-react';
 import { useId, useState } from 'react';
 import { cn, formatAgo, Input, LoadingButton, StatusDot } from '@dashagent/ui';
 import { Term } from '@/components/term';
+import { RunCost } from './run-cost';
 import { call, errorMessage } from '@/lib/data';
 import { describeEstimate, formatPrice, gateKindLabel } from './describe';
 
@@ -167,7 +168,9 @@ export function GateCard({
             <dt className="text-fg-tertiary">Paid action</dt>
             <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{gate.spec.cost ? formatPrice(gate.spec.cost) : 'No price declared'}</dd>
             <dt className="text-fg-tertiary">Agent usage</dt>
-            <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{describeEstimate(gate.estimate)}</dd>
+            <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">
+              {gate.estimate?.costUsd != null ? <RunCost agentIds={run.agentId ? [run.agentId] : null}>{describeEstimate(gate.estimate)}</RunCost> : describeEstimate(gate.estimate)}
+            </dd>
           </dl>
         </>
       )}

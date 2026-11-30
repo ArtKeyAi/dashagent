@@ -15,6 +15,7 @@ import {
 } from '@dashagent/ui';
 import { pages } from '@/components/sidebar';
 import { ServiceDown } from '@/components/ui/service-down';
+import { Term } from '@/components/term';
 import { platform } from '@/lib/api';
 import { call, errorMessage, listen, useServiceRunning } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
@@ -148,7 +149,7 @@ function Schedules() {
     return (
       <div className="flex min-h-full items-center justify-center pb-16">
         <EmptyState icon={CalendarClock} title="No schedules yet" action={newButton(true)}>
-          A schedule runs one of a suite’s workflows or actions on a timetable, such as a rankings check every morning. It fires with
+          A schedule runs one of a suite’s <Term word="workflow">workflows</Term> or actions on a timetable, such as a rankings check every morning. It fires with
           the window closed too, from the tray. You can also make one from a suite: Schedule… beside Run, or More → Schedules on its
           dashboard.
         </EmptyState>

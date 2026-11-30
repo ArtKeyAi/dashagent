@@ -20,6 +20,7 @@ import {
   TooltipTrigger,
 } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
+import { Term } from '@/components/term';
 import { platform } from '@/lib/api';
 import { gateKindLabel, taskExample, taskTitle } from './describe';
 import { roleModelText } from '@/agents/models';
@@ -184,14 +185,15 @@ export function TaskTab({
               </Button>
             }
           >
-            Add agent files to agents/ in the suite’s folder, and a task can hand work to them. Until then, the orchestrator works alone.
+            Add agent files to agents/ in the suite’s folder, and a task can hand work to them. Until then, the{' '}
+            <Term word="orchestrator">orchestrator</Term> works alone.
           </EmptyState>
         ) : (
           <>
             <p className="text-caption text-fg-tertiary">
-              {chosen.length === 0
-                ? 'None ticked: the orchestrator works alone.'
-                : 'The orchestrator hands work to the ones you tick, through messages, and decides who goes next.'}
+              {chosen.length === 0 ? 'None ticked: the ' : 'The '}
+              <Term word="orchestrator">orchestrator</Term>
+              {chosen.length === 0 ? ' works alone.' : ' hands work to the ones you tick, through messages, and decides who goes next.'}
             </p>
             <ul className="mt-1 overflow-hidden rounded-md border border-border">
               {agents.map((agent) => {

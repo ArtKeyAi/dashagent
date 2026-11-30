@@ -27,6 +27,7 @@ import {
   TooltipTrigger,
 } from '@dashagent/ui';
 import { useHotkey } from '@/lib/use-hotkey';
+import { Term } from '@/components/term';
 import { Code } from './code';
 import { useDirty, useEditor } from './context';
 import { InputsEditor, inputProblem } from './inputs-editor';
@@ -230,7 +231,7 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
 
         {isDefault && (
           <Notice icon={FileCode2} className="mt-6" action={<Button size="sm" onClick={() => go({ section: 'sop' })}>Open the SOP</Button>}>
-            This is the suite’s SOP: its instructions are AGENTS.md, and its subagents are under Subagents.
+            This is the suite’s <Term word="sop">SOP</Term>: its instructions are AGENTS.md, and its subagents are under Subagents.
           </Notice>
         )}
         {!isDefault && <TaskFields draft={draft} setFields={setFields} tried={tried} instructionsProblem={instructionsProblem} />}
