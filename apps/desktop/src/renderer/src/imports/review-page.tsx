@@ -10,8 +10,9 @@ import { useTopBarTitle } from '@/lib/top-bar';
 import { useHotkey } from '@/lib/use-hotkey';
 import { agentNames, modeLabel } from '@/suites/describe';
 import { importMark, risksOf, shortLabel, sourceKindLabel } from './describe';
+import { EffortPicker } from '@/agents/effort-picker';
 import { ModelPicker } from '@/agents/model-picker';
-import { modelOn } from '@/agents/models';
+import { modelOf, modelOn } from '@/agents/models';
 import { FileViewer } from './file-viewer';
 import { useImportFlow } from './import-flow';
 import { ConnectScreen } from '@/onboarding/connect-screen';
@@ -641,6 +642,7 @@ function ImportAgain({ info, onLeave }: { info: ImportInfo; onLeave: () => void 
   const [agentId, setAgentId] = useState<AgentId | null>(info.agentId);
   // An import runs on the model picked here, or on Automatic's pick for writing on that agent (M6b).
   const [model, setModel] = useState<string | null>(null);
+  const [effort, setEffort] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const instant = useInstant();
@@ -663,8 +665,9 @@ function ImportAgain({ info, onLeave }: { info: ImportInfo; onLeave: () => void 
             suiteId: info.updateOf,
             agentId,
             ...(model ? { model } : {}),
+            ...(model && effort ? { effort } : {}),
           })
-        : await call('imports.start', { source: info.source, agentId, ...(model ? { model } : {}) });
+        : await call('imports.start', { source: info.source, agentId, ...(model ? { model } : {}), ...(model && effort ? { effort } : {}) });
       void call('imports.discard', { importId: info.id }).catch(() => {});
       setOpen(false);
       onLeave();
@@ -676,6 +679,8 @@ function ImportAgain({ info, onLeave }: { info: ImportInfo; onLeave: () => void 
   };
 
   const same = agentId === info.agentId && model === null;
+  const picked = model && agentId ? { agentId, model, ...(effort ? { effort } : {}) } : null;
+  const pickedModel = modelOf(picked, agents);
   const lastRoute = info.route && info.route.agentId === agentId ? info.route : null;
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -696,6 +701,7 @@ function ImportAgain({ info, onLeave }: { info: ImportInfo; onLeave: () => void 
           onValueChange={(next) => {
             setAgentId(next as AgentId);
             setModel(null);
+            setEffort(null);
           }}
           disabled={!agents}
         >
@@ -705,7 +711,7 @@ function ImportAgain({ info, onLeave }: { info: ImportInfo; onLeave: () => void 
           <SelectContent instant={select.instant} {...select.content}>
             {(agents ?? []).map((agent) => (
               <SelectItem key={agent.id} value={agent.id}>
-                {agent.name}
+                {agentNames[agent.id]}
               </SelectItem>
             ))}
           </SelectContent>
@@ -715,14 +721,25 @@ function ImportAgain({ info, onLeave }: { info: ImportInfo; onLeave: () => void 
         </label>
         <ModelPicker
           id="again-model"
-          value={model && agentId ? { agentId, model } : null}
-          onChange={(pick) => setModel(pick?.model ?? null)}
+          value={picked}
+          onChange={(pick) => {
+            setModel(pick?.model ?? null);
+            setEffort(pick?.effort ?? null);
+          }}
           agents={agents}
           only={agentId}
           autoLabel={lastRoute ? `Automatic (${lastRoute.modelLabel})` : 'Automatic'}
           autoHint={lastRoute ? `Last time: ${modelOn(lastRoute)}, ${lastRoute.reason}` : 'The model this agent fits to writing and judgment'}
           disabled={!agents || !agentId}
         />
+        {pickedModel?.efforts?.length ? (
+          <div className="appear">
+            <label htmlFor="again-effort" className="mt-4 mb-1.5 block text-label text-fg">
+              Thinking
+            </label>
+            <EffortPicker id="again-effort" variant="field" model={pickedModel} value={effort} onChange={setEffort} />
+          </div>
+        ) : null}
         {error && (
           <Notice tone="failed" className="mt-3">
             {error}

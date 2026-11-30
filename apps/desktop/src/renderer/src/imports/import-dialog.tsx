@@ -7,6 +7,7 @@ import { Input } from '@dashagent/ui';
 import { LoadingButton } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
+import { agentNames } from '@/suites/describe';
 import { parseSource } from './describe';
 import type { DialogState } from './import-flow';
 import { ImportProgress } from './import-progress';
@@ -234,7 +235,10 @@ function useDefaultAgentName(): string | null {
   useEffect(() => {
     let live = true;
     call('agents.list', {}).then(
-      (agents) => live && setName(agents.find((agent) => agent.isDefault)?.name ?? null),
+      (agents) => {
+        const agent = agents.find((candidate) => candidate.isDefault);
+        if (live) setName(agent ? agentNames[agent.id] : null);
+      },
       () => {},
     );
     return () => {

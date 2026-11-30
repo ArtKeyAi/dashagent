@@ -10,7 +10,7 @@ import { formatDuration } from '@/lib/format';
 import { openAppPage, openSuite } from '@/lib/navigate';
 import { windowSuite } from '@/lib/suite-window';
 import { useHotkey } from '@/lib/use-hotkey';
-import { agentNames } from '@/suites/describe';
+import { labelOn } from '@/agents/models';
 import { RunCard } from '@/suites/run-card';
 import { useNow, useRun } from '@/suites/use-runs';
 
@@ -250,7 +250,7 @@ function AgentsList({ enter }: { enter: string }) {
                       onOpen={opens ? (fromKeyboard) => openActivity(item, fromKeyboard) : null}
                       mark={<StatusDot tone="running" pulse />}
                       title={item.label}
-                      meta={`${kinds[item.kind]} · ${item.modelLabel ? `${item.modelLabel} on ${agentNames[item.agentId]}` : agentNames[item.agentId]}`}
+                      meta={`${kinds[item.kind]} · ${labelOn(item.agentId, item.modelLabel)}`}
                       end={
                         <>
                           <span className="text-caption whitespace-nowrap text-fg-tertiary tabular-nums">{formatDuration(Math.max(0, now - item.since))}</span>

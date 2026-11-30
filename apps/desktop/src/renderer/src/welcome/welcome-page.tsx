@@ -166,7 +166,7 @@ function describeSteps(setup: Setup | null, onNavigate: (page: 'agents' | 'suite
       done: Boolean(setup?.agent),
       text: setup?.agent
         ? `${setup.agent} is your default agent.`
-        : 'Pick the agent your suites run on: Claude Code, Codex, OpenCode or Antigravity.',
+        : 'Pick what your suites run on: Claude Code, Codex, Antigravity, or models from a provider such as OpenRouter or Ollama.',
       action: { label: 'Open Agents', icon: SquareTerminal, key: 'A', run: () => onNavigate('agents') },
     },
     {

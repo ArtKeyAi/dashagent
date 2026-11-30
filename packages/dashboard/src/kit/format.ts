@@ -38,10 +38,11 @@ export function formatTokens(tokens: number): string {
   return `${tokens < 10_000 ? formatCount(tokens) : compact.format(tokens)} tokens`;
 }
 
+/** Agents by name. `opencode` is the app's own engine behind the model providers, never shown by its own name. */
 export const agentNames: Record<AgentId, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
-  opencode: 'OpenCode',
+  opencode: 'Model providers',
   antigravity: 'Antigravity',
 };
 

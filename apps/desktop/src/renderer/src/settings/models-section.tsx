@@ -2,8 +2,9 @@ import type { AgentInfo, LimitedAgent, ModelPick, ModelsState, Role, RouteMove }
 import { ArrowRightLeft, Hourglass } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Button, formatAgo, formatUsd, Input, LoadingButton, Meter, Notice, Skeleton, Switch } from '@dashagent/ui';
+import { EffortPicker } from '@/agents/effort-picker';
 import { ModelPicker } from '@/agents/model-picker';
-import { canPickOn, modelOn, pickName, roleInfo, roleOrder } from '@/agents/models';
+import { canPickOn, modelOf, modelOn, pickName, placeName, roleInfo, roleOrder, withEffort } from '@/agents/models';
 import { useAgentList, useModels } from '@/agents/use-models';
 import { call, errorMessage } from '@/lib/data';
 import { agentNames } from '@/suites/describe';
@@ -127,17 +128,28 @@ function Roles({ models, agents, onModels }: { models: ModelsState; agents: Agen
                   </Notice>
                 )}
               </div>
-              <ModelPicker
-                id={pickerId}
-                value={row.pick}
-                onChange={(pick) => void set(role, pick)}
-                agents={agents}
-                autoLabel={auto ? `Automatic (${auto.modelLabel})` : 'Automatic'}
-                autoHint={auto ? `${capitalized(auto.reason)} · ${agentNames[auto.agentId]}` : 'Picks once an agent is signed in'}
-                busy={saving === role}
-                disabled={saving !== null}
-                className="mt-0.5"
-              />
+              <div className="mt-0.5 flex min-w-0 flex-col items-start gap-1">
+                <ModelPicker
+                  id={pickerId}
+                  value={row.pick}
+                  onChange={(pick) => void set(role, pick)}
+                  agents={agents}
+                  autoLabel={auto ? `Automatic (${auto.modelLabel})` : 'Automatic'}
+                  autoHint={auto ? `${capitalized(auto.reason)} · ${placeName(auto.agentId, { id: auto.model, label: auto.modelLabel })}` : 'Picks once an agent is signed in'}
+                  busy={saving === role}
+                  disabled={saving !== null}
+                />
+                {row.pick && (
+                  <EffortPicker
+                    model={modelOf(row.pick, agents)}
+                    value={row.pick.effort}
+                    onChange={(effort) => void set(role, withEffort(row.pick!, effort))}
+                    label={`Thinking for ${roleInfo[role].label}`}
+                    disabled={saving !== null}
+                    className="appear pl-[11px]"
+                  />
+                )}
+              </div>
             </li>
           );
         })}

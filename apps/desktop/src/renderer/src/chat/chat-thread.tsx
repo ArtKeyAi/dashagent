@@ -39,6 +39,7 @@ import { Composer } from './composer';
 import { aboutFor, ComposerPrefill, forgetAbout } from './composer-prefill';
 import { ChatHeader, type Pending } from './conversations';
 import { MarkdownText } from './markdown';
+import { agentNames } from '@/suites/describe';
 
 /**
  * One chat: a suite's, or the app chat. Its transcript comes from the orchestrator (`chat.open`, then
@@ -55,7 +56,6 @@ type Loaded = { info: Omit<ChatInfo, 'items'>; log: ChatMessage[]; openedAt: num
 /** A line above the composer: why something failed, or a neutral note. */
 type Note = { tone: 'failed' | 'neutral'; text: string };
 
-const agentNames: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' };
 const agentsShortcut = `${platform === 'darwin' ? '⌘' : 'Ctrl+'}${pages.findIndex((page) => page.id === 'agents') + 1}`;
 
 function Chat({ chatId }: { chatId: ChatId }) {
@@ -303,7 +303,7 @@ function Chat({ chatId }: { chatId: ChatId }) {
     // named as the checks come in is the one a turn runs on.
     const agentId = chat.info.agentId ?? agents?.find((candidate) => candidate.isDefault)?.id ?? null;
     const agent = agents?.find((candidate) => candidate.id === agentId) ?? null;
-    const agentName = agent?.name ?? (agentId ? agentNames[agentId] : null) ?? 'The agent';
+    const agentName = agentId ? agentNames[agentId] : 'The agent';
     const firstChecks = agents === null || agents.some((candidate) => candidate.checkedAt === 0);
     const reason = composerReason(service, { ...chat.info, agentId }, agent, firstChecks);
 
@@ -561,9 +561,10 @@ function composerReason(
   }
   if (!info.agentId && firstChecks) return 'Checking your agents…';
   if (!info.agentId) return `No agent is set up for this chat yet. Choose one on the Agents page (${agentsShortcut}).`;
-  if (agent && !agent.installed) return `${agent.name} isn't installed. Set it up on the Agents page (${agentsShortcut}).`;
+  if (agent?.id === 'opencode' && !agent.models.length) return `No model provider is connected yet. Connect one on the Agents page (${agentsShortcut}).`;
+  if (agent && !agent.installed) return `${agentNames[agent.id]} isn't installed. Set it up on the Agents page (${agentsShortcut}).`;
   if (agent && agent.auth.state === 'signedOut' && agent.connections.length === 0) {
-    return `${agent.name} is signed out. Sign in on the Agents page (${agentsShortcut}).`;
+    return `${agentNames[agent.id]} is signed out. Sign in on the Agents page (${agentsShortcut}).`;
   }
   return null;
 }

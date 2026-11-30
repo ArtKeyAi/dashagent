@@ -1,6 +1,7 @@
 import type { AgentInfo, ModelsState } from '@dashagent/types';
 import { useCallback, useEffect, useState } from 'react';
 import { call, errorMessage, listen, useDataMode } from '@/lib/data';
+import { learnAgents, learnProviders } from '@/providers/names';
 
 /**
  * The models state (M6b: roles with their automatic pick and yours, paid fallback, 80% nudges, moves and limits), read
@@ -43,17 +44,29 @@ export function useModels() {
   return { models, error, retry, setModels };
 }
 
-/** Every agent the app knows, kept current by `agents.changed`. Null until the first list arrives. */
+/**
+ * Every agent the app knows, kept current by `agents.changed`. Null until the first list arrives. The model providers'
+ * names are read alongside (M6f), so their models read "GLM-5 on OpenRouter" wherever a pick shows.
+ */
 export function useAgentList(): AgentInfo[] | null {
   const mode = useDataMode();
   const [agents, setAgents] = useState<AgentInfo[] | null>(null);
   useEffect(() => {
     let live = true;
+    const seen = (list: AgentInfo[]) => {
+      learnAgents(list);
+      setAgents(list);
+    };
     const stop = listen((event) => {
-      if (event.name === 'agents.changed') setAgents(event.payload);
+      if (event.name === 'agents.changed') seen(event.payload);
+      if (event.name === 'providers.changed') learnProviders(event.payload.providers);
     });
+    const names = call('providers.list', {}).then(
+      (state) => learnProviders(state.providers),
+      () => {},
+    );
     call('agents.list', {}).then(
-      (list) => live && setAgents(list),
+      (list) => names.then(() => live && seen(list)),
       () => live && setAgents([]),
     );
     return () => {

@@ -4,6 +4,7 @@ import {
   AgentId,
   AgentInfo,
   DownloadProgress,
+  Effort,
   PermissionMode,
   RequestAnswer,
   Tier,
@@ -88,6 +89,8 @@ const agent = z.object({ agentId: AgentId });
 const suite = z.object({ suiteId: SuiteId });
 /** M6b: a model id the user picked from the agent's list (a pin for that job). */
 const modelId = z.string().min(1).max(200);
+/** M6f: the thinking level picked with that model, one of its `efforts`; null or absent: Automatic. */
+const effort = Effort.nullable().optional();
 const run = z.object({ runId: RunId });
 const chat = z.object({ chatId: ChatId });
 /**
@@ -269,12 +272,12 @@ export const orchestratorApi = {
   // Imports (M4): a source becomes a suite after the user's review.
   /** Starts importing a source. The import runs in the background; follow it with `imports.changed`. */
   'imports.start': {
-    params: z.object({ source: ImportSource, agentId: AgentId.nullable().optional(), tier: Tier.optional(), model: modelId.optional() }),
+    params: z.object({ source: ImportSource, agentId: AgentId.nullable().optional(), tier: Tier.optional(), model: modelId.optional(), effort }),
     result: ImportInfo,
   },
   /** Re-imports a suite from where it came from, for a three-way merge with local edits. */
   'imports.update': {
-    params: z.object({ suiteId: SuiteId, agentId: AgentId.nullable().optional(), tier: Tier.optional(), model: modelId.optional() }),
+    params: z.object({ suiteId: SuiteId, agentId: AgentId.nullable().optional(), tier: Tier.optional(), model: modelId.optional(), effort }),
     result: ImportInfo,
   },
   /** Picks a marketplace's plugin, for an import waiting in `choosing`. */
@@ -396,7 +399,7 @@ export const orchestratorApi = {
   // Dashboards and the app's own edits (M5). An edit job runs an agent on a staged copy and commits one change.
   /** "Create dashboard": adds the dashboard, the parameters, `rules.md` and `preferences.md`. Runs in the background. */
   'suites.create': {
-    params: z.object({ suiteId: SuiteId, agentId: AgentId.nullable().optional(), tier: Tier.optional(), model: modelId.optional() }),
+    params: z.object({ suiteId: SuiteId, agentId: AgentId.nullable().optional(), tier: Tier.optional(), model: modelId.optional(), effort }),
     result: EditJob,
   },
   'dashboards.get': { params: suite, result: DashboardInfo },
@@ -408,6 +411,7 @@ export const orchestratorApi = {
       agentId: AgentId.nullable().optional(),
       tier: Tier.optional(),
       model: modelId.optional(),
+      effort,
     }),
     result: EditJob,
   },
