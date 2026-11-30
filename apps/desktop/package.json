@@ -12,7 +12,9 @@
     "build": "electron-vite build",
     "typecheck": "tsc -p tsconfig.json && tsc -p src/renderer/tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "dist": "electron-builder --publish never"
+    "dist": "electron-builder --publish never",
+    "dist:updatetest": "node scripts/dist-updatetest.mjs",
+    "update-selftest": "node scripts/update-selftest.mjs"
   },
   "devDependencies": {
     "@assistant-ui/react": "0.15.38",

@@ -21,21 +21,36 @@ jobs:
     name: ${{ matrix.dist }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    env:
+      # M8: code signing turns on only once its secrets exist. Nothing is bought yet (Apple Developer ID, Azure
+      # Artifact Signing). `secrets` can't be read in a step's `if`, so these say whether they're set.
+      APPLE_SIGNING: ${{ secrets.CSC_LINK != '' && secrets.CSC_KEY_PASSWORD != '' }}
+      AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             dist: win
-            files: apps/desktop/release/Dashagent-Setup-*.exe
+            # The installer, and the update feed's files (latest*.yml and blockmaps).
+            files: |
+              apps/desktop/release/Dashagent-Setup-*.exe
+              apps/desktop/release/*.blockmap
+              apps/desktop/release/latest.yml
           - os: macos-latest
             dist: mac
-            files: apps/desktop/release/*.dmg
+            # The dmg people install, and the zip macOS updates download.
+            files: |
+              apps/desktop/release/*.dmg
+              apps/desktop/release/*-mac.zip
+              apps/desktop/release/*.blockmap
+              apps/desktop/release/latest-mac.yml
           - os: ubuntu-latest
             dist: linux
             files: |
               apps/desktop/release/*.AppImage
               apps/desktop/release/*.deb
+              apps/desktop/release/latest-linux.yml
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -55,7 +70,57 @@ jobs:
       - if: runner.os == 'Linux'
         run: pnpm test
 
-      - run: pnpm dist:${{ matrix.dist }}
+      # Apple: a Developer ID build tells the app it can update itself (MAIN_VITE_MAC_SIGNED), and notarization reads
+      # the App Store Connect API key from a file.
+      - name: Prepare Apple signing
+        if: matrix.dist == 'mac' && env.APPLE_SIGNING == 'true'
+        shell: bash
+        env:
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          echo "MAIN_VITE_MAC_SIGNED=1" >> "$GITHUB_ENV"
+          if [ -n "$APPLE_API_KEY_CONTENT" ]; then
+            printf '%s' "$APPLE_API_KEY_CONTENT" > "$RUNNER_TEMP/apple-api-key.p8"
+            echo "APPLE_API_KEY=$RUNNER_TEMP/apple-api-key.p8" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build the installers
+        shell: bash
+        env:
+          # Apple: the Developer ID certificate (only the Mac runner gets it) and notarization, with the API key
+          # (APPLE_API_KEY, _ID, _ISSUER) or an Apple ID. electron-builder notarizes only when these are set.
+          CSC_LINK: ${{ matrix.dist == 'mac' && secrets.CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.dist == 'mac' && secrets.CSC_KEY_PASSWORD || '' }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # Azure Artifact Signing: the app registration's credentials, and where the certificate profile lives.
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_PUBLISHER_NAME: ${{ vars.AZURE_PUBLISHER_NAME }}
+        run: |
+          # electron-builder.yml builds unsigned; signing is added here only when its secrets exist.
+          flags=()
+          if [ "${{ matrix.dist }}" = mac ] && [ "$APPLE_SIGNING" = true ]; then
+            flags+=(-c.mac.identity="Developer ID Application" -c.mac.hardenedRuntime=true
+              -c.mac.entitlements=build/entitlements.mac.plist -c.mac.entitlementsInherit=build/entitlements.mac.plist)
+          fi
+          if [ "${{ matrix.dist }}" = win ] && [ "$AZURE_SIGNING" = true ]; then
+            # The publisher name also goes into app-update.yml, so updates are checked against it before they install.
+            flags+=(-c.win.azureSignOptions.publisherName="$AZURE_PUBLISHER_NAME"
+              -c.win.azureSignOptions.endpoint="$AZURE_SIGNING_ENDPOINT"
+              -c.win.azureSignOptions.codeSigningAccountName="$AZURE_SIGNING_ACCOUNT"
+              -c.win.azureSignOptions.certificateProfileName="$AZURE_SIGNING_PROFILE")
+          fi
+          pnpm exec turbo run build
+          pnpm --filter @dashagent/desktop exec electron-builder --${{ matrix.dist }} --publish never "${flags[@]}"
+          ls apps/desktop/release
 
       - name: Check the packaged Git
         shell: bash
@@ -74,6 +139,13 @@ jobs:
             codesign -dv --verbose=2 "$app"
             codesign --verify --deep --strict --verbose=2 "$app"
           done
+
+      # M8: the packaged app checks a fixture feed on 127.0.0.1 (this build, offered as the next version), downloads it
+      # and verifies its sha512. A Mac without a Developer ID checks only and must offer the .dmg link. Linux runs the
+      # AppImage under xvfb-run, Windows win-unpacked. The script fails on an id or a cookie in any update request.
+      - name: Update self-test
+        timeout-minutes: 3
+        run: node apps/desktop/scripts/update-selftest.mjs
 
       - uses: actions/upload-artifact@v7
         with:
