@@ -970,7 +970,7 @@ function blankReview(name: string, extra: Partial<ImportReview> = {}): ImportRev
     ...extra,
   };
   if (!extra.workflows) {
-    review.workflows = [workflow('default', review.name, { description: review.description, inputs: review.inputs, agents: review.agents.map((a) => a.name) })];
+    review.workflows = [workflow('default', 'Run the SOP', { inputs: review.inputs, agents: review.agents.map((a) => a.name) })];
   }
   return review;
 }
@@ -1270,7 +1270,7 @@ function worstReview(): ImportReview {
     agents,
     inputs: [field('quarter', 'choice', 'Quarter', { required: true, options: ['Q1', 'Q2', 'Q3', 'Q4'] })],
     workflows: [
-      workflow('default', 'Wiśniewska-Kowalczyk quarterly investor update', { inputs: [field('quarter', 'choice', 'Quarter', { required: true, options: ['Q1', 'Q2', 'Q3', 'Q4'] })], agents: agents.map((a) => a.name) }),
+      workflow('default', 'Run the SOP', { inputs: [field('quarter', 'choice', 'Quarter', { required: true, options: ['Q1', 'Q2', 'Q3', 'Q4'] })], agents: agents.map((a) => a.name) }),
       workflow('board-pack-in-four-languages-with-legal', `Build the board pack in German, Polish, Japanese and Arabic, with legal review and the CFO’s sign-off before anything is sent`, {
         instructions: 'Build the board pack.\n',
         agents: agents.slice(4, 9).map((a) => a.name),

@@ -213,7 +213,8 @@ export function schedulesDemo(context: DemoContext, previous: Record<string, Han
       const schedule: Schedule = {
         id: `new${String(++made).padStart(5, '0')}`,
         suiteId: params.suiteId,
-        title: params.title?.trim() || workflow?.title || detail.name,
+        // The default workflow's schedule goes by the suite's name, as the orchestrator names it.
+        title: params.title?.trim() || (workflow && workflow.id !== 'default' ? workflow.title : detail.name),
         target: structuredClone(params.target),
         cron: params.cron.trim(),
         timezone: params.timezone ?? zone,

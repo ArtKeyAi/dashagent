@@ -213,7 +213,8 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
     return workflows.find((w) => w.id === target?.id)?.inputs ?? suite?.inputs ?? [];
   };
   const fields = fieldsOf(targetKey);
-  const targetName = action?.title ?? workflow?.title ?? (picked?.kind === 'action' ? picked.id : (suite?.name ?? ''));
+  // The default workflow (the SOP) goes by the suite's name, as the orchestrator names its schedules.
+  const targetName = action?.title ?? (workflow && workflow.id !== DEFAULT_WORKFLOW ? workflow.title : null) ?? (picked?.kind === 'action' ? picked.id : (suite?.name ?? ''));
   const draftKey = targetKey ?? '';
   // A target's inputs: its defaults, then what was carried in for it, then what was typed or filled here.
   const draftOf = (key: TargetKey | null, current = edits): Draft => ({

@@ -490,22 +490,17 @@ export function editorDemo(context: DemoContext, previous: Record<string, Handle
 function setWorkflow(folder: Folder, id: string, input: WorkflowInput): string {
   if (id === 'default') {
     if (input.instructions !== undefined || input.agents != null || input.maxTurns != null || input.tier != null) {
-      throw new Refusal('The default workflow follows the SOP: its instructions are AGENTS.md. Only its title, description and inputs change here.');
+      throw new Refusal("The default workflow is the SOP: its instructions are AGENTS.md. Only the suite's name, description and inputs change here.");
     }
     if (input.title === null || input.title === '') throw new Refusal('The suite needs a name.');
     let workflow = folder.workflows.find((w) => w.id === 'default');
     if (!workflow) {
-      workflow = blankWorkflow('default', folder.name);
+      workflow = blankWorkflow('default', DEFAULT_TITLE);
       folder.workflows.unshift(workflow);
     }
-    if (input.title !== undefined) {
-      workflow.title = input.title;
-      folder.name = input.title;
-    }
-    if (input.description !== undefined) {
-      workflow.description = input.description || null;
-      folder.description = input.description || null;
-    }
+    // As the orchestrator: its title and description are the suite's name and description; it stays "Run the SOP".
+    if (input.title !== undefined) folder.name = input.title;
+    if (input.description !== undefined) folder.description = input.description || null;
     if (input.inputs !== undefined) workflow.inputs = input.inputs;
     return 'Changed the default workflow';
   }
@@ -845,6 +840,9 @@ function seedDefinition(detail: SuiteDetail, worst: boolean, put: (path: string,
   return { agentKeys, definition: { actions, bundles: [], outputs: [], mcp: [] }, listed: {} };
 }
 
+/** The default workflow's title, whatever the suite is called, as the orchestrator lists it. */
+const DEFAULT_TITLE = 'Run the SOP';
+
 function blankWorkflow(id: string, title: string): Workflow {
   return { id, title, description: null, inputs: [], instructions: id === 'default' ? null : '', agents: [], maxTurns: 20, tier: null, model: null };
 }
@@ -1103,7 +1101,7 @@ function seedFolder(detail: SuiteDetail, worst: boolean, now: number): Folder {
   const workflows: Workflow[] = empty ? [] : structuredClone(detail.workflows);
   for (const workflow of workflows) {
     // The default follows the SOP (AGENTS.md): no instructions or tier of its own.
-    if (workflow.id === 'default') Object.assign(workflow, { title: detail.name, instructions: null, tier: null });
+    if (workflow.id === 'default') Object.assign(workflow, { title: DEFAULT_TITLE, description: null, instructions: null, tier: null });
     else if (!workflow.instructions?.trim()) workflow.instructions = `Work through ${workflow.title.toLowerCase()} with the subagents you need. Report what changed at the end.\n`;
   }
   const agents = new Map<string, { description: string | null; tier: Tier | null }>();

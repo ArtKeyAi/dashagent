@@ -882,9 +882,9 @@ function agentsOf(turns: Turn[]): SuiteDetail['agents'] {
   return [...seen].map(([name, description]) => ({ name, description }));
 }
 
-/** The default workflow: the SOP (AGENTS.md) with the top-level inputs, over every subagent. */
-function defaultWorkflow(detail: Pick<SuiteDetail, 'name' | 'description' | 'inputs' | 'agents'>): WorkflowInfo {
-  return workflow('default', detail.name, { description: detail.description, inputs: detail.inputs, agents: detail.agents.map((a) => a.name) });
+/** The default workflow: the SOP (AGENTS.md) with the top-level inputs, over every subagent, titled as the orchestrator lists it. */
+function defaultWorkflow(detail: Pick<SuiteDetail, 'inputs' | 'agents'>): WorkflowInfo {
+  return workflow('default', 'Run the SOP', { inputs: detail.inputs, agents: detail.agents.map((a) => a.name) });
 }
 
 const round = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits;
@@ -1518,7 +1518,7 @@ function demoEntries(now: number): Entry[] {
     ],
     workflows: [],
   };
-  reportFix.workflows = [defaultWorkflow({ name: 'Quarterly report', description: 'Pulls the quarter’s numbers into a report with charts.', ...reportFix })];
+  reportFix.workflows = [defaultWorkflow(reportFix)];
   const report = entry(
     suite('qreport1', 'Quarterly report', 'quarterly-report', {
       description: 'Pulls the quarter’s numbers into a report with charts.',
@@ -1561,8 +1561,7 @@ function seoEntry(now: number): Entry {
       inputs: [topic],
       agents: seoAgents,
       workflows: [
-        workflow('default', 'Write a post', {
-          description: 'Writes a post on a topic, has it edited, then publishes it.',
+        workflow('default', 'Run the SOP', {
           inputs: [topic],
           agents: ['writer', 'editor', 'publisher'],
         }),
@@ -2085,7 +2084,7 @@ function worstSeo(now: number): Entry {
     }),
   );
   const flows = [
-    workflow('default', 'Write a post', { inputs: many.slice(0, 2), agents: ['writer', 'publisher'] }),
+    workflow('default', 'Run the SOP', { inputs: many.slice(0, 2), agents: ['writer', 'publisher'] }),
     workflow('outreach-dach-nordics', 'Pitch every backlink prospect in the DACH and Nordic markets with a localized email and a follow-up after five working days', {
       inputs: many,
       instructions: `${'Write a localized pitch for every prospect in Backlinks, send it with the send-localized-pitches action, and follow up after five working days. '.repeat(3)}\n`,
