@@ -609,6 +609,24 @@ After M0 (2026-11-25):
 
 Risks accepted on purpose. Older ones stay under Decisions (M2's OpenCode shell keys, M3's MCP keys in one Claude session).
 
+**Your decision of 2026-11-30 (after the build O QA report):** "it should be able to approve anything / add approve all
+mode that's approve even money and everything". It replaces M5b D11 for dashboards and restores your M5 rule below.
+- **A suite's dashboard may approve or reject any of its gates:** money, publish, send, delete and approval. Its code
+  can do it with no click of yours. Each decision is recorded in the run as made from that suite's dashboard.
+- **Approve all approves every gate, money included:** "Approve everything" and skipped approvals for one run, and
+  "Approve all future runs" for a suite.
+- **What still guards it:**
+  - only you turn approve-all on: in the app, or in your own words in the chat. Dashboard code, an agent, or a chat turn
+    a dashboard's message started can't;
+  - a chat turn a dashboard's message started still can't approve a money, publish, send or delete gate (that's an
+    agent, not the dashboard's code);
+  - a run that approves without asking shows a badge on its card ("Approves everything", "Approvals skipped",
+    "Approves all gates"), and each automatic approval is logged and kept in the run for History;
+  - a script or tool that changed on disk is still held for the safety card: that's code changing underneath, not an
+    approval. Ask the user if they want that skipped too.
+- **To tighten it later:** take `runs.decide` away from `dashboards.call` again, so a dashboard's Approve opens the
+  app's approval sheet.
+
 **From your M6d interview (2026-11-29).** You chose both, overriding the orchestrator session's constraints 4 and 6
 (`docs/milestones/M6d.md`):
 - **Quick actions can change or delete files with no trace and no undo, and an ungated action never asks, even in Manual
@@ -638,7 +656,7 @@ Risks accepted on purpose. Older ones stay under Decisions (M2's OpenCode shell 
   - **To tighten it later:** have the import agent propose each tool's class and confirm it in the review, with new
     tools gated until marked. Or ignore `readOnlyHint` for servers from outside the app's own Connect.
 
-**Narrowed overnight by the orchestrator in M5b (2026-11-26); the user to confirm or restore:**
+**Narrowed overnight by the orchestrator in M5b (2026-11-26); superseded by your decision of 2026-11-30 above:**
 - **Your M5 decision 5 ("any message from a dashboard may approve") now covers only `approval`-kind gates and step permission and question cards.**
   - A dashboard's Approve on a money, publish, send or delete gate opens the app's approval sheet, and your click there decides.
   - A chat turn that a dashboard message started can't approve such a gate.

@@ -60,6 +60,22 @@ export function followSuiteHash(): () => void {
   return () => window.removeEventListener('hashchange', read);
 }
 
+const listListeners = new Set<(instant: boolean) => void>();
+
+/**
+ * Asks the Suites page for its list, as its back button does: the sidebar's AI Suites, or Ctrl+1, while a suite or an
+ * import's review is open. App calls it after any unsaved editor draft was dealt with.
+ */
+export function showSuiteList(instant: boolean): void {
+  for (const listener of listListeners) listener(instant);
+}
+
+/** The Suites page listens with this; returns the cleanup. */
+export function onSuiteList(listener: (instant: boolean) => void): () => void {
+  listListeners.add(listener);
+  return () => listListeners.delete(listener);
+}
+
 /**
  * An app page another part of the app can ask for (M6b: a failed run's notice opens Environment; M6c: a suite's context
  * links to the app-wide one; the Agents panel opens the app chat an agent works in).

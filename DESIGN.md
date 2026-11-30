@@ -522,10 +522,11 @@ A suite is now a library with saved workflows, ad-hoc tasks and record collectio
   - **The approval sheet** is a fourth view of the 400px side panel.
     - It holds the "Safety settings changed" card, then each pending gate under a one-line run header, as the run card's own gate card.
     - **Departure:** several gate cards each carry a primary Approve. Each card is its own decision, like rows in a list, and only one is ever read at a time.
-  - **When the dashboard asks** (its Approve on a money, publish, send or delete gate, or `approvals.show`):
+  - **When the dashboard asks** (`approvals.show`, such as its run panel's Review):
     - the sheet opens with that gate first, above the safety card;
-    - the gate is marked with the 2px focus ring, and its group (never its Approve) takes focus, so a key meant for the dashboard can't approve anything;
-    - the frame's call fails with "Approve this in the app's approval sheet."
+    - the gate is marked with the 2px focus ring, and its group (never its Approve) takes focus, so a key meant for the dashboard can't approve anything.
+  - **A dashboard's own Approve** decides any of its gates in the frame (the user's decision of 2026-11-30); the run records it as decided from the dashboard.
+  - **A run that approves without asking** carries a badge on its run card: "Approves everything", "Approvals skipped" or "Approves all gates".
   - A gate decided in the sheet folds to its one-line decided form in place, so nothing moves under the pointer.
 - **"Safety settings changed":**
   - a card with the waiting dot, the line "Gated steps and new key domains wait until you confirm.", and each change as its name over a Before and After grid, folded after four;
