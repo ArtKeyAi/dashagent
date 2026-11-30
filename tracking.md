@@ -56,7 +56,19 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     the real app.
   - **Left for later:** the dashboard's Chat panel stacks its own "Chat" bar over the new conversation header; Ctrl+J
     doesn't reach out of a dashboard frame; the proposal popup covers the bottom of the panel.
-  - **Not in build M:** these need a new build, and installing it needs your go, with Dashagent quit first.
+  - **Checked on build N** (`6480297`, installed), as a test instance with synthetic suites and Codex only; your data
+    and your own Dashagent weren't touched, and nothing was left running:
+    - passed: no Running pill; the Agents panel (button, Ctrl+J, from a chat line's View, from the chat's
+      `activity_show`); a waiting permission and a waiting gate opened from the top bar's list and answered in the
+      panel, with the run going on; each agent's transcript live and kept after the run; a chat's run as one line;
+      New chat and switching back; Connect's blocking row first with "1 left" and Run turning on; scripts run through
+      `uv run`, `python -m`, `npm run`, `cd … &&` or by path became actions, and "Make an action" added `backfill`.
+    - fixed in `e4b5834` (needs the next build): an open request read "Answered" in the transcript; cards said
+      "Codex, in “Writes a two-sentence note…”" instead of naming the subagent; a script action showed an empty
+      transcript; scripts run by an action were badged "Found, not declared"; the chat's new tools showed as
+      "activity show".
+    - found, not fixed: an import that keeps a `.sh` script can require `sh`, which isn't on Windows' PATH (the action
+      runner uses bash), so the suite waits on Connect until it's skipped.
 - **Fixes after build K** (2026-11-29, your report: "in linux it didn't capture any installed agent except agy", "the
   onboarding should show the things that is blocking the continue first", "it didn't create actions even when there
   was scripts").
