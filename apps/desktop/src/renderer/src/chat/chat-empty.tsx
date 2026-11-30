@@ -26,7 +26,7 @@ export function ChatEmpty({ suite, disabled }: { suite: boolean; disabled: boole
       <h2 className="mt-4 text-title-sm text-balance text-fg">{suite ? 'Chat with this suite' : 'Ask for anything the app can do'}</h2>
       <p className="mt-1 max-w-[400px] text-body text-balance text-fg-secondary">
         {suite
-          ? 'Run it, change its workflows, or ask about its outputs. Runs show here as they go, with their approvals.'
+          ? 'Run it, change its workflows, or ask about its outputs. Its runs and their approvals show in the Agents panel.'
           : 'Your agent can run and change suites, set up agents, and manage keys and MCP servers. It asks before anything that deletes.'}
       </p>
       <ul aria-label="Example prompts" className="mt-6 flex w-full max-w-[400px] flex-col gap-1.5">

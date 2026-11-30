@@ -1,4 +1,4 @@
-import type { ToolKind } from '@dashagent/types';
+import type { RunId, RunInfo, ToolKind } from '@dashagent/types';
 import {
   Activity,
   Ban,
@@ -30,8 +30,12 @@ import { Notice } from '@dashagent/ui';
 import { Spinner } from '@dashagent/ui';
 import { formatCount, formatUsd, plural } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
+import { showAgents } from '@/lib/agents-panel';
+import { runMarkOf, runTitle, startedByLabel } from '@/suites/describe';
 import { LiveReviewCard } from '@/suites/review-card';
-import { RunCard } from '@/suites/run-card';
+import { StatusMark } from '@/suites/status-mark';
+import { useRun } from '@/suites/use-runs';
+import { useWorkflows } from '@/suites/use-workflows';
 import { ConfirmCard, KeyCard } from './action-cards';
 import { LiveSuggestionCard } from './suggestion-card';
 import { useChatActions } from './chat-context';
@@ -60,11 +64,7 @@ export function DataPart({ data }: { data: PartData }) {
     case 'question':
       return <QuestionPart part={part} />;
     case 'run':
-      return (
-        <div className={enter}>
-          <RunCard runId={part.runId} variant="chat" />
-        </div>
-      );
+      return <RunLine runId={part.runId} className={enter} />;
     case 'review':
       return <LiveReviewCard reviewId={part.reviewId} suiteId={chatId === 'app' ? null : chatId} className={enter} />;
     case 'suggestion':
@@ -178,6 +178,52 @@ export function ToolLine({ tool, className }: { tool: ToolEntry; className?: str
     </div>
   );
 }
+
+// ---- Runs -------------------------------------------------------------------------------------------
+
+/**
+ * A run the chat started, as one quiet line: what it is and its status. Its steps, approvals and messages live in the
+ * Agents panel, which the line opens at this run.
+ */
+function RunLine({ runId, className }: { runId: RunId; className?: string }) {
+  const { run, error } = useRun(runId);
+  return (
+    <div className={cn('min-w-0', className)}>
+      <button
+        type="button"
+        onClick={(event) => showAgents({ runId }, { instant: event.detail === 0 })}
+        title={error ? `Couldn't load this run: ${error}` : undefined}
+        className="flex min-h-6 w-full min-w-0 items-center gap-2 rounded-xs text-left text-caption text-fg-secondary hover:text-fg"
+      >
+        <Workflow className="size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
+        {run ? <RunLineText run={run} /> : <span className="min-w-0 flex-1 truncate">Started a run</span>}
+        <span className="shrink-0 text-fg underline underline-offset-2">View</span>
+      </button>
+    </div>
+  );
+}
+
+function RunLineText({ run }: { run: RunInfo }) {
+  const title = runTitle(run, useWorkflows(run.suiteId, undefined));
+  const mark = runMarkOf(run);
+  // Older transcripts also hold runs started elsewhere (the dashboard, a schedule); those say who started them.
+  const by = run.startedBy && run.startedBy !== 'chat' ? startedByLabel(run.startedBy) : null;
+  const what = by ? `Run ${run.number} started ${by}` : `Started run ${run.number}`;
+  return (
+    <>
+      <span className="min-w-0 flex-1 truncate tabular-nums" title={title && title.text.length > 40 ? title.text : undefined}>
+        {what}
+        {title && <span className="text-fg"> · {title.text}</span>}
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5">
+        <StatusMark mark={mark} />
+        {mark.label}
+      </span>
+    </>
+  );
+}
+
+// ---- Subagents --------------------------------------------------------------------------------------
 
 const TOOLS_SHOWN = 8;
 
