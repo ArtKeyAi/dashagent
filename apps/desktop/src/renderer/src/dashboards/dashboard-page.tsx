@@ -1,6 +1,6 @@
 import type { BuildProblem, DashboardInfo, SuiteDetail, RunId, RunInfo } from '@dashagent/types';
 import { AppWindow, BookOpenText, CalendarClock, Ellipsis, FileArchive, FolderOpen, History, Info, MessageSquare, MonitorUp, Pencil, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
   cn,
@@ -26,7 +26,6 @@ import { prefillComposer } from '@/chat/composer-prefill';
 import { call, errorMessage } from '@/lib/data';
 import { TopBarPortal } from '@/components/top-bar';
 import { openAppPage, takeSuiteSettings } from '@/lib/navigate';
-import { showDashboard } from '@/lib/rail';
 import { useDesktopActions } from '@/suites/desktop-actions';
 import { useHotkey } from '@/lib/use-hotkey';
 import { isActive, needsSetup } from '@/suites/describe';
@@ -91,9 +90,6 @@ export function DashboardPage({
   const setup = useSuiteSetup(suite, onSuite);
   // The list's row menu → Settings opens the suite on its Settings panel.
   const [panel, setPanel] = useState<Panel | null>(() => (takeSuiteSettings(suite.id) ? 'settings' : null));
-  // The app's sidebar narrows to its rail, and the top bar becomes this page's bar, while a dashboard is open. Before
-  // paint, so the page and its bar arrive together.
-  useLayoutEffect(() => showDashboard(suite.id), [suite.id]);
   const [panelInstant, setPanelInstant] = useState(false);
   // M6d: More → Export suite, opened by pointer or from the keyboard.
   const [exporting, setExporting] = useState<{ instant: boolean } | null>(null);

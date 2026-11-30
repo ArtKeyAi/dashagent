@@ -66,8 +66,8 @@ export function TopBar({
       )}
       style={{ ...clearWindowControls, gridTemplateColumns: centered ? BAR_COLUMNS : undefined }}
     >
-      {/* Clipped at its right edge only (the toggles sit in its left padding), so in a bar too narrow for it nothing spills onto the box or the buttons. */}
-      <div ref={bar.left} className="flex max-w-full min-w-0 items-center gap-3 justify-self-start [clip-path:inset(-8px_0_-8px_-24px)]">
+      {/* Centred, it's clipped at its right edge only (the toggles sit in its left padding), so in a bar too narrow for it nothing spills onto the box or the buttons. */}
+      <div ref={bar.left} className={cn('flex max-w-full min-w-0 items-center gap-3 justify-self-start', centered && '[clip-path:inset(-8px_0_-8px_-24px)]')}>
         {leading}
         {typeof title === 'string' ? <h1 className="truncate text-body font-medium text-fg">{title}</h1> : title}
       </div>

@@ -1,6 +1,6 @@
 import type { SuiteDetail, SuiteId, SuiteSummary } from '@dashagent/types';
 import { BookOpenText, ChevronLeft, Pencil, TriangleAlert } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChatThread } from '@/chat/chat-thread';
 import { SuiteContextSheet } from '@/context/context-sheet';
 import { CreateSuite } from '@/dashboards/create-suite';
@@ -17,6 +17,7 @@ import { call, errorMessage, listen } from '@/lib/data';
 import { useTopBarTitle } from '@/lib/top-bar';
 import { useHotkey } from '@/lib/use-hotkey';
 import { whenLeaving } from '@/lib/leave-guard';
+import { showDashboard } from '@/lib/rail';
 import { windowSuite } from '@/lib/suite-window';
 import type { Focus } from '@/editor/context';
 import { cn } from '@dashagent/ui';
@@ -130,6 +131,13 @@ export function SuiteView({
     return () => window.removeEventListener('keydown', onKey);
   }, [onBack, editing, created, standalone]);
 
+  // While its dashboard shows, or is about to (the list says it has one and the page is still loading), the app's
+  // sidebar narrows to its rail and the top bar becomes the dashboard's bar (DashboardPage). Before paint, and from the
+  // first frame, so the name and the app's buttons don't move when the dashboard arrives.
+  const dashboardShown =
+    editing === null && (created === true ? suite !== null || !error : created === null && !error && summary?.hasDashboard === true);
+  useLayoutEffect(() => (dashboardShown ? showDashboard(suiteId) : undefined), [dashboardShown, suiteId]);
+
   // Create and its undo change what the folder declares (parameters, the dashboard): read the detail again, and let
   // the new page settle in rather than appear.
   const [switched, setSwitched] = useState(false);
@@ -202,11 +210,12 @@ export function SuiteView({
               </TooltipContent>
             </Tooltip>
           )}
-          {/* In a dashboard's centred bar a long name truncates before the request box gives way (`data-bar-shrink`). */}
+          {/* In a dashboard's centred bar a long name truncates before the request box gives way (`data-bar-shrink`), and
+              it's out of the window's drag region there so its tooltip, the way to read it in full, shows. */}
           {builtAt !== null ? (
             <Tooltip>
               <TooltipTrigger asChild>
-                <h1 data-bar-shrink className="min-w-0 truncate text-body font-medium text-fg">
+                <h1 data-bar-shrink className="no-drag min-w-0 truncate text-body font-medium text-fg">
                   {name}
                 </h1>
               </TooltipTrigger>
@@ -215,7 +224,7 @@ export function SuiteView({
               </TooltipContent>
             </Tooltip>
           ) : (
-            <h1 data-bar-shrink className="min-w-0 truncate text-body font-medium text-fg" title={name}>
+            <h1 data-bar-shrink className={cn('min-w-0 truncate text-body font-medium text-fg', created === true && 'no-drag')} title={name}>
               {name}
             </h1>
           )}

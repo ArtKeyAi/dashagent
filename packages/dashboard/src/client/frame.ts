@@ -11,6 +11,12 @@ function isTyping(target: EventTarget | null): boolean {
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
+/** A closed select's trigger (`role="combobox"`, the kit's `Select`) picks an option by its first letter. */
+function takesLetters(target: EventTarget | null): boolean {
+  if (isTyping(target)) return true;
+  return typeof HTMLElement !== 'undefined' && target instanceof HTMLElement && target.getAttribute('role') === 'combobox';
+}
+
 /** A dialog, menu or listbox open in the frame owns Escape. */
 function layerOpen(): boolean {
   return document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]') !== null;
@@ -26,11 +32,9 @@ export function hostKey(
   const mod = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   const key = event.key.toLowerCase();
   // Escape, E (the request box) and F (Full window) only when the frame has no use for them: no modifier, no open
-  // dialog or menu, and not typing in a field.
-  if (event.key === 'Escape' || key === 'e' || key === 'f') {
-    if (event.ctrlKey || event.metaKey || layer || isTyping(event.target)) return null;
-    return event.key === 'Escape' ? 'Escape' : (key as 'e' | 'f');
-  }
+  // dialog or menu, and not typing in a field (for a letter, nor on a select that picks by letter).
+  if (event.key === 'Escape') return !event.ctrlKey && !event.metaKey && !layer && !isTyping(event.target) ? 'Escape' : null;
+  if (key === 'e' || key === 'f') return !event.ctrlKey && !event.metaKey && !layer && !takesLetters(event.target) ? key : null;
   if (!mod) return null;
   // Ctrl/Cmd+1–6 switch the app's pages (6: Context, M6c), Ctrl/Cmd+, opens its Settings (M6).
   if (['1', '2', '3', '4', '5', '6', ','].includes(event.key)) return `Mod+${event.key}` as FrameKey;
