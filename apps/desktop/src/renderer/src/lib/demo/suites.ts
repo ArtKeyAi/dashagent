@@ -57,6 +57,8 @@ type Method =
   | 'runs.estimate'
   | 'runs.outcome'
   | 'activity.list'
+  | 'activity.show'
+  | 'runs.transcript'
   | 'files.open'
   | 'files.reveal'
   | 'files.pickFolder';
@@ -117,6 +119,8 @@ export function suitesDemo(context: DemoContext): Record<string, Handler> {
   const now = Date.now();
   const entries: Entry[] = fixture === 'demo' ? demoEntries(now) : fixture === 'worst' ? worstEntries(now) : [];
   let activity: ActivityItem[] = fixture === 'demo' ? demoActivity(now) : fixture === 'worst' ? worstActivity(now) : [];
+  /** Each agent's events, by `<runId>:<stepId>`, as `runs.transcript` reads them back. */
+  const transcripts = new Map<string, AgentEvent[]>(fixture === 'demo' ? demoTranscripts() : []);
   const lives = new Map<string, Live>();
   /** Per run: the steps whose permission was answered, and whether it was allowed. */
   const asked = new Map<string, Map<string, boolean>>();
@@ -151,6 +155,8 @@ export function suitesDemo(context: DemoContext): Record<string, Handler> {
     emitSuites();
   };
   const emitAgent = (run: RunInfo, stepId: string, event: AgentEvent) => {
+    const key = `${run.id}:${stepId}`;
+    transcripts.set(key, [...(transcripts.get(key) ?? []), event]);
     emit({ name: 'runs.event', payload: { runId: run.id, suiteId: run.suiteId, event: { type: 'agent', stepId, event } } });
   };
   const setActivity = (next: ActivityItem[]) => {
@@ -167,6 +173,8 @@ export function suitesDemo(context: DemoContext): Record<string, Handler> {
         suiteId: entry.detail.id,
         label: `${entry.detail.name} · ${stepId}`,
         since: Date.now(),
+        runId: run.id,
+        stepId,
       },
     ]);
   const idle = (run: RunInfo) => {
@@ -709,6 +717,15 @@ export function suitesDemo(context: DemoContext): Record<string, Handler> {
     'activity.list': async () => {
       await sleep(200);
       return activity;
+    },
+    'activity.show': async ({ runId, stepId }) => {
+      emit({ name: 'activity.show', payload: { runId: runId ?? null, stepId: stepId ?? null } });
+      return {};
+    },
+    'runs.transcript': async ({ runId, stepId }) => {
+      runOf(runId);
+      // Read at once, like the orchestrator: events streamed after this answer aren't in it.
+      return { events: joinText(transcripts.get(`${runId}:${stepId}`) ?? []), truncated: false };
     },
 
     'files.open': async () => {
@@ -1726,7 +1743,70 @@ function seoEntry(now: number): Entry {
 
 function demoActivity(now: number): ActivityItem[] {
   return [
-    { id: 'supp0007-draft', kind: 'step', agentId: 'claude', suiteId: 'support1', label: 'Support inbox triage · draft', since: now - 90_000 },
+    { id: 'supp0007-draft', kind: 'step', agentId: 'claude', suiteId: 'support1', label: 'Support inbox triage · draft', since: now - 90_000, runId: 'supp0007', stepId: 'draft' },
+    {
+      id: 'supp0007-orchestrator',
+      kind: 'coordinator',
+      agentId: 'claude',
+      suiteId: 'support1',
+      label: 'Support inbox triage · orchestrator',
+      since: now - 2 * 60_000,
+      runId: 'supp0007',
+      stepId: 'orchestrator',
+    },
+    { id: 'chat-app', kind: 'chat', agentId: 'claude', suiteId: null, label: 'Chat · “Which suites ran overnight?”', since: now - 20_000, chatId: 'app' },
+  ];
+}
+
+/** Text and thinking joined, as `runs.transcript` returns them. */
+function joinText(events: AgentEvent[]): AgentEvent[] {
+  const joined: AgentEvent[] = [];
+  for (const event of events) {
+    const last = joined.at(-1);
+    if ((event.type === 'text' || event.type === 'thinking') && last?.type === event.type) {
+      joined[joined.length - 1] = { ...last, delta: last.delta + event.delta };
+    } else {
+      joined.push(event);
+    }
+  }
+  return joined;
+}
+
+/** What the demo run waiting on its permission card said so far. */
+function demoTranscripts(): Array<[string, AgentEvent[]]> {
+  return [
+    [
+      'supp0007:orchestrator',
+      [
+        { type: 'started', sessionId: null, model: 'sonnet' },
+        { type: 'thinking', delta: 'The inbox is support@ since yesterday. Sort first, then hand the replies to the drafting agent.' },
+        { type: 'tool', id: 'o-read', name: 'Read', kind: 'read', title: 'Read AGENTS.md and the inputs', status: 'done' },
+        { type: 'text', delta: 'Sorted 23 messages: 14 need a reply. Asking the drafting agent for replies in the house style.' },
+      ],
+    ],
+    [
+      'supp0007:draft',
+      [
+        { type: 'started', sessionId: null, model: 'sonnet' },
+        { type: 'tool', id: 'd-read', name: 'Read', kind: 'read', title: 'Read triage/sorted.md', status: 'done' },
+        { type: 'tool', id: 'd-style', name: 'Read', kind: 'read', title: 'Read context/house-style.md', status: 'done' },
+        {
+          type: 'text',
+          delta:
+            'I have drafted 14 replies. Three are refunds over the limit, so I flagged them for a person instead of promising anything.\n\nWriting them to replies/drafts.md now.',
+        },
+        { type: 'tool', id: 'draft-write', name: 'Write', kind: 'edit', title: 'Write replies/drafts.md', status: 'running' },
+        {
+          type: 'permission',
+          requestId: 'supp0007-draft-write',
+          toolName: 'Write',
+          kind: 'edit',
+          title: 'Write replies/drafts.md',
+          detail: 'Create replies/drafts.md with this turn’s result.',
+          paths: ['replies/drafts.md'],
+        },
+      ],
+    ],
   ];
 }
 

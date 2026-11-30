@@ -2,6 +2,7 @@ import type { SuiteId, SuiteSummary } from '@dashagent/types';
 import { AppWindow, Unplug } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ProposalPopup } from '@/attention/proposal-popup';
+import { AgentsPanel } from '@/components/agents-panel';
 import { TopBar } from '@/components/top-bar';
 import { ServiceDown } from '@/components/ui/service-down';
 import { call, listen, useServiceRunning } from '@/lib/data';
@@ -43,6 +44,7 @@ export function SuiteWindow({ suiteId }: { suiteId: SuiteId }) {
           </TopBarTitleProvider>
         </main>
       </div>
+      <AgentsPanel />
       <ProposalPopup />
     </TooltipProvider>
   );

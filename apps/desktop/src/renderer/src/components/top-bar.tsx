@@ -11,7 +11,7 @@ const clearWindowControls: CSSProperties = {
   paddingRight: 'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px)',
 };
 
-/** The integrated top bar over the work area: page title on the left; on the right, what waits for you, agents at work and the orchestrator. */
+/** The integrated top bar over the work area: page title on the left; on the right, the orchestrator when it's in trouble, what waits for you, and agents at work. */
 export function TopBar({
   title,
   leading,
@@ -30,9 +30,11 @@ export function TopBar({
         {typeof title === 'string' ? <h1 className="truncate text-body font-medium text-fg">{title}</h1> : title}
       </div>
       <div className="flex shrink-0 items-center gap-4">
-        <AttentionButton />
-        <AgentActivity />
+        {/* Shown only when it isn't simply running, and first, so the others never move when it comes and goes. */}
         <OrchestratorStatus />
+        <AttentionButton />
+        {/* At the right end: the Agents panel slides in under it. */}
+        <AgentActivity />
       </div>
     </header>
   );

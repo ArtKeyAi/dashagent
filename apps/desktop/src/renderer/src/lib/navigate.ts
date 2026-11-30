@@ -60,8 +60,11 @@ export function followSuiteHash(): () => void {
   return () => window.removeEventListener('hashchange', read);
 }
 
-/** An app page another part of the app can ask for (M6b: a failed run's notice opens Environment; M6c: a suite's context links to the app-wide one). */
-export type AppPage = 'environment' | 'agents' | 'settings' | 'context';
+/**
+ * An app page another part of the app can ask for (M6b: a failed run's notice opens Environment; M6c: a suite's context
+ * links to the app-wide one; the Agents panel opens the app chat an agent works in).
+ */
+export type AppPage = 'environment' | 'agents' | 'settings' | 'context' | 'chat';
 
 const pageListeners = new Set<(page: AppPage) => void>();
 

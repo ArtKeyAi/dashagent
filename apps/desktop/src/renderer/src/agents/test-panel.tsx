@@ -1,21 +1,8 @@
-import type { AgentEvent, AgentInfo, PermissionMode, ToolKind } from '@dashagent/types';
-import {
-  Ban,
-  Check,
-  CircleCheck,
-  CircleHelp,
-  CircleMinus,
-  FileText,
-  Globe,
-  Pencil,
-  Search,
-  SquareTerminal,
-  Wrench,
-  X,
-  type LucideIcon,
-} from 'lucide-react';
+import type { AgentEvent, AgentInfo, PermissionMode } from '@dashagent/types';
+import { X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Button, cn, formatCount, formatUsd, LoadingButton, Notice, PermissionCard, QuestionCard, Segmented, Spinner, StatusDot } from '@dashagent/ui';
+import { Button, LoadingButton, Notice, PermissionCard, QuestionCard, Segmented, Spinner } from '@dashagent/ui';
+import { TranscriptItem, TurnEnd } from '@/components/transcript';
 import { call, errorMessage, listen } from '@/lib/data';
 import { applyEvent, emptyLog, hasPendingRequest, markRequest, type LogItem, type SessionLog } from './session-log';
 
@@ -265,107 +252,31 @@ function Item({
   onDeny: (requestId: string, note: string) => void;
   onAnswer: (requestId: string, answers: Record<string, string>) => void;
 }) {
-  switch (item.kind) {
-    case 'text':
-      return <p className="text-body whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">{item.text.trimStart()}</p>;
-    case 'thinking':
-      return (
-        <p className="line-clamp-3 text-caption whitespace-pre-wrap text-fg-tertiary [overflow-wrap:anywhere]" title={item.text}>
-          {item.text}
-        </p>
-      );
-    case 'tool':
-      return <ToolRow title={item.title} kind={item.toolKind} status={item.status} />;
-    case 'permission':
-      return (
-        <PermissionCard
-          request={item.request}
-          agentName={agentName}
-          state={item.state}
-          note={item.note}
-          error={item.error}
-          onAllow={() => onAllow(item.requestId)}
-          onDeny={(note) => onDeny(item.requestId, note)}
-        />
-      );
-    case 'question':
-      return (
-        <QuestionCard
-          questions={item.questions}
-          agentName={agentName}
-          state={item.state}
-          answers={item.answers}
-          error={item.error}
-          onSubmit={(answers) => onAnswer(item.requestId, answers)}
-        />
-      );
-    case 'error':
-      return <Notice tone="failed">{item.message}</Notice>;
-  }
-}
-
-const kindIcon: Record<ToolKind, LucideIcon> = {
-  read: FileText,
-  edit: Pencil,
-  execute: SquareTerminal,
-  fetch: Globe,
-  search: Search,
-  question: CircleHelp,
-  other: Wrench,
-};
-
-/** One tool call: what it is, and its status at the end of the line. */
-export function ToolRow({ title, kind, status }: { title: string; kind: ToolKind; status: 'running' | 'done' | 'failed' | 'declined' }) {
-  const Icon = kindIcon[kind];
   return (
-    <div className="flex min-w-0 items-center gap-2 text-caption text-fg-secondary">
-      <Icon className="size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
-      <span className="min-w-0 flex-1 truncate" title={title}>
-        {title}
-      </span>
-      <span className="flex shrink-0 items-center gap-1.5">
-        {status === 'running' && <Spinner label="Running" className="text-fg-tertiary" />}
-        {status === 'done' && <Check className="size-3.5 text-status-running" strokeWidth={2} aria-label="Done" />}
-        {status === 'failed' && (
-          <>
-            <X className="size-3.5 text-status-failed" strokeWidth={2} aria-hidden />
-            Failed
-          </>
-        )}
-        {status === 'declined' && (
-          <>
-            <Ban className="size-3.5 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
-            Declined
-          </>
-        )}
-      </span>
-    </div>
-  );
-}
-
-function TurnEnd({ end, usage }: { end: NonNullable<SessionLog['end']>; usage: SessionLog['usage'] }) {
-  const parts = usage
-    ? [
-        usage.inputTokens !== null && `${formatCount(usage.inputTokens)} input tokens`,
-        usage.outputTokens !== null && `${formatCount(usage.outputTokens)} output`,
-        usage.costUsd !== null && formatUsd(usage.costUsd),
-      ].filter(Boolean)
-    : [];
-  const label = end.status === 'completed' ? 'Completed' : end.status === 'interrupted' ? 'Stopped' : 'Failed';
-  return (
-    <div className="appear flex flex-col gap-2 border-t border-border pt-3">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-fg-secondary tabular-nums">
-        {end.status === 'completed' && <CircleCheck className="size-3.5 text-status-running" strokeWidth={1.75} aria-hidden />}
-        {end.status === 'interrupted' && <CircleMinus className="size-3.5 text-fg-tertiary" strokeWidth={1.75} aria-hidden />}
-        {end.status === 'failed' && <StatusDot tone="failed" />}
-        <span className={cn('text-fg')}>{label}</span>
-        {parts.map((part) => (
-          <span key={String(part)}>· {part}</span>
-        ))}
-      </p>
-      {end.error && (
-        <p className="max-h-32 overflow-y-auto text-caption whitespace-pre-line text-fg-secondary [overflow-wrap:anywhere]">{end.error}</p>
-      )}
-    </div>
+    <TranscriptItem
+      item={item}
+      renderRequest={(request) =>
+        request.kind === 'permission' ? (
+          <PermissionCard
+            request={request.request}
+            agentName={agentName}
+            state={request.state}
+            note={request.note}
+            error={request.error}
+            onAllow={() => onAllow(request.requestId)}
+            onDeny={(note) => onDeny(request.requestId, note)}
+          />
+        ) : (
+          <QuestionCard
+            questions={request.questions}
+            agentName={agentName}
+            state={request.state}
+            answers={request.answers}
+            error={request.error}
+            onSubmit={(answers) => onAnswer(request.requestId, answers)}
+          />
+        )
+      }
+    />
   );
 }

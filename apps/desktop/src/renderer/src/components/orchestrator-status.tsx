@@ -15,7 +15,14 @@ const display: Record<OrchestratorState, { label: string; tone: StatusTone }> = 
 };
 const labels = Object.values(display).map((d) => d.label);
 
-/** The global orchestrator status for the top bar: dot and label, details in a popover, and Restart. */
+/** A start that takes longer than this shows in the top bar; a quick one never does. */
+const SLOW_START_MS = 2500;
+
+/**
+ * The orchestrator in the top bar, only when it isn't simply running: a slow start, stopping, stopped or failed, with
+ * its dot and label, details in a popover, and Restart. While it runs it takes no room, so the agents button keeps the
+ * bar's right end. Once shown, it stays through the restart's start, so it doesn't blink out and back.
+ */
 export function OrchestratorStatus() {
   const { status, restart, restarting, restartError } = useOrchestratorStatus();
   const [open, setOpen] = useState(false);
@@ -26,6 +33,7 @@ export function OrchestratorStatus() {
   const tooltipMuted = useRef(false);
 
   const state = status?.state ?? 'starting';
+  const shown = useShown(status?.state ?? null) || open;
   const { label, tone } = display[state];
   const canRestart = status !== null && !restarting && state !== 'starting' && state !== 'stopping';
   const showRestart = state === 'failed' || state === 'stopped';
@@ -41,14 +49,10 @@ export function OrchestratorStatus() {
     tooltipMuted.current = false;
   };
 
+  if (!shown) return null;
+
   return (
-    <div
-      inert={status === null}
-      className={cn(
-        'flex items-center gap-2 transition-opacity duration-180 ease-out',
-        status === null && 'opacity-0',
-      )}
-    >
+    <div className="flex items-center gap-2 transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120">
       {/* The slot is always there, so the indicator never moves when Restart appears. */}
       <div
         inert={!showRestart}
@@ -112,6 +116,24 @@ export function OrchestratorStatus() {
       </Popover>
     </div>
   );
+}
+
+/** True when the orchestrator needs to be seen: at once when it stops or fails, after a while when starting is slow. */
+function useShown(state: OrchestratorState | null): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (state === null) return;
+    if (state === 'running') {
+      setShown(false);
+      return;
+    }
+    if (state === 'starting') {
+      const timer = setTimeout(() => setShown(true), SLOW_START_MS);
+      return () => clearTimeout(timer);
+    }
+    setShown(true);
+  }, [state]);
+  return shown;
 }
 
 /** Every label sits in the same grid cell, so the trigger is always as wide as the widest one. */

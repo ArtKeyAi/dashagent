@@ -2,6 +2,7 @@ import type { SuiteId } from '@dashagent/types';
 import { Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AgentsPage } from '@/agents/agents-page';
+import { AgentsPanel } from '@/components/agents-panel';
 import { ProposalPopup } from '@/attention/proposal-popup';
 import { ChatPage } from '@/chat/chat-page';
 import { ContextPage } from '@/context/context-page';
@@ -197,6 +198,8 @@ export function App() {
           </TopBarTitleProvider>
         </main>
       </div>
+      {/* Over the work area, from the right: the agents at work and what they wait on you for. */}
+      <AgentsPanel />
       {/* Above every page: a dashboard's or an agent's schedule proposal, waiting for Turn on or Decline. */}
       <ProposalPopup />
     </TooltipProvider>
