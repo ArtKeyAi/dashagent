@@ -105,7 +105,13 @@ jobs:
           AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
           AZURE_PUBLISHER_NAME: ${{ vars.AZURE_PUBLISHER_NAME }}
         run: |
-          # electron-builder.yml builds unsigned; signing is added here only when its secrets exist.
+          # electron-builder.yml builds unsigned; signing is added here only when its secrets exist. A missing secret
+          # arrives as an empty variable, and electron-builder reads an empty CSC_LINK as a certificate path, so unset
+          # every empty one.
+          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_ID APPLE_APP_SPECIFIC_PASSWORD \
+            APPLE_TEAM_ID AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET; do
+            [ -n "${!name}" ] || unset "$name"
+          done
           flags=()
           if [ "${{ matrix.dist }}" = mac ] && [ "$APPLE_SIGNING" = true ]; then
             flags+=(-c.mac.identity="Developer ID Application" -c.mac.hardenedRuntime=true
