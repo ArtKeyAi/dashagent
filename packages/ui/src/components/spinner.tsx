@@ -16,12 +16,13 @@ export function Spinner({ className, label }: { className?: string; label?: stri
 
 /**
  * A button label that swaps for a 14px spinner while `loading`, keeping its width (DESIGN.md buttons).
- * Both sit in one grid cell, so the button never resizes.
+ * Both sit in one grid cell, so the button never resizes. The label goes transparent, not hidden, so the button keeps
+ * its accessible name while it loads.
  */
 export function LoadingLabel({ loading, children }: { loading: boolean; children: ReactNode }) {
   return (
     <span className="grid place-items-center">
-      <span className={cn('col-start-1 row-start-1 inline-flex items-center gap-1.5', loading && 'invisible')}>
+      <span className={cn('col-start-1 row-start-1 inline-flex items-center gap-1.5', loading && 'opacity-0')}>
         {children}
       </span>
       {loading && <Spinner className="col-start-1 row-start-1" />}
