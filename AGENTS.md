@@ -77,7 +77,7 @@ Read only the parts your task needs.
 - **Use git worktrees when they fit:** parallel subagents writing code in separate areas, or risky experiments. Small or sequential tasks work in the main checkout. Never let two agents edit the same files at once.
 - **Divide the work:** use subagents for reading and searching too. The main agent plans, merges and checks results.
 - **Reuse before writing.** Check `docs/stack-decisions.md` for an existing library first, and record changed picks there.
-- **Git:** commit at the end of each task with a short message. Don't push or publish unless asked.
+- **Git:** commit at the end of each task with a short message.
 
 ## Testing: light, about 40% coverage
 - **Aim for about 40% coverage overall.** Never write tests just to raise the number.
