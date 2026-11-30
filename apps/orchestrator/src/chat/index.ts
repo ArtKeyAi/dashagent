@@ -14,14 +14,17 @@ import { withholdFor } from '../suites/safety';
 import { readSetup } from '../suites/setup';
 import { limitMessage } from '../usage/text';
 import { OPTIMIZE_INSTRUCTION, OPTIMIZE_LABEL, preamble, promptText } from './prompts';
-import { chatFolder, openChatStore, type ChatMeta, type ChatStore } from './store';
+import { chatFolder, openChatStore, sessionOf, type ChatMeta, type ChatStore } from './store';
 import { findSuggestion } from '../suggestions/store';
 import { promptContextFor } from '../user-context';
 import { chatTools, type Call, type Method } from './tools';
 
 /** The chats: one per suite, plus the app chat (M3 task 5). */
 
-export type ChatMethods = 'chat.open' | 'chat.send' | 'chat.stop' | 'chat.answer' | 'chat.reset' | 'suites.optimize';
+/** `Chat.switchTo` for a new, empty conversation. */
+const NEW_CONVERSATION = '';
+
+export type ChatMethods = 'chat.open' | 'chat.send' | 'chat.stop' | 'chat.answer' | 'chat.reset' | 'chat.sessions' | 'chat.switch' | 'suites.optimize';
 
 /** The agent's process closes after this long without a turn; the next message resumes its session. */
 export const IDLE_CLOSE_MS = 10 * 60_000;
@@ -67,6 +70,8 @@ interface Chat {
   busy: boolean;
   /** The turn going on, with its after-turn sweep; null between turns. */
   turn: Promise<void> | null;
+  /** A kept conversation to open once the turn going on ends (`chat.switch` while busy). */
+  switchTo: string | null;
   /**
    * Who the chat's tool calls come from: the chat, and while the latest message came from a dashboard's `chat.send`,
    * a dashboard turn, which can't decide an always-ask gate (M5b D11). Set by each message, never reset at a turn's
@@ -112,7 +117,7 @@ export function createChatService(
         const reviews = new Set(items.flatMap((item) => (item.type === 'review' ? [item.reviewId] : [])));
         const suggestions = new Set(items.flatMap((item) => (item.type === 'suggestion' ? [item.suggestionId] : [])));
         const meta = await store.meta();
-        return { id, suiteId: id === 'app' ? null : id, store, items, meta, runs, reviews, suggestions, live: null, busy: false, turn: null, origin: CHAT_ORIGIN };
+        return { id, suiteId: id === 'app' ? null : id, store, items, meta, runs, reviews, suggestions, live: null, busy: false, turn: null, switchTo: null, origin: CHAT_ORIGIN };
       })();
       chats.set(id, chat);
       chat.catch(() => chats.delete(id));
@@ -215,6 +220,30 @@ export function createChatService(
             ? { ...event, message: shownError(live.agentId, event.message) }
             : event;
     add(chat, { type: 'agent', event: stored, at: now() });
+  }
+
+/** Puts what's on disk now (another conversation) in place of the chat's items, and tells open threads to reload. */
+  async function reopen(chat: Chat): Promise<void> {
+    chat.items = await chat.store.items();
+    chat.runs = new Set(chat.items.flatMap((item) => (item.type === 'run' ? [item.runId] : [])));
+    chat.reviews = new Set(chat.items.flatMap((item) => (item.type === 'review' ? [item.reviewId] : [])));
+    chat.suggestions = new Set(chat.items.flatMap((item) => (item.type === 'suggestion' ? [item.suggestionId] : [])));
+    chat.meta = await chat.store.meta();
+    context.emit({ name: 'chat.switched', payload: { chatId: chat.id } });
+  }
+
+  /** Starts an empty conversation; the one open now is kept. */
+  async function startNew(chat: Chat): Promise<void> {
+    await closeLive(chat);
+    await chat.store.archive(now());
+    await reopen(chat);
+  }
+
+  /** Opens a kept conversation; its agent session resumes with the next message. The one open now is kept. */
+  async function switchSession(chat: Chat, sessionId: string): Promise<void> {
+    await closeLive(chat);
+    await chat.store.restore(sessionId, now());
+    await reopen(chat);
   }
 
   async function closeLive(chat: Chat): Promise<void> {
@@ -370,6 +399,7 @@ export function createChatService(
       kind: 'chat',
       agentId: live.agentId,
       suiteId: chat.suiteId,
+      chatId: chat.id,
       label: wanted.suite ? `${wanted.suite.name} · chat` : 'App chat',
     });
     const notes = chat.meta.notes;
@@ -432,6 +462,9 @@ export function createChatService(
       .finally(() => {
         chat.turn = null;
         setBusy(chat, false);
+        const queued = chat.switchTo;
+        chat.switchTo = null;
+        if (queued !== null) void (queued === NEW_CONVERSATION ? startNew(chat) : switchSession(chat, queued)).catch((error: unknown) => notice(chat, 'error', `Couldn't open that conversation: ${(error as Error).message}`));
       });
   }
 
@@ -476,13 +509,6 @@ export function createChatService(
   }
 
   const off = context.on((event) => {
-    // Run cards: a suite's chat shows every run of its suite; the app chat shows the runs it started.
-    if (event.name === 'runs.event' && event.payload.event.type === 'run') {
-      const { runId, suiteId } = event.payload;
-      void load(suiteId)
-        .then((chat) => runCard(chat, runId))
-        .catch(() => {});
-    }
     if (event.name === 'suggestions.changed') void suggestionCards(event.payload.suiteId).catch(() => {});
     // A chat's change job that parked a review, even after its tool stopped waiting.
     const job = event.name === 'dashboards.changed' ? event.payload.job : null;
@@ -526,13 +552,27 @@ export function createChatService(
     },
     async 'chat.reset'({ chatId }) {
       const chat = await load(chatId);
-      await closeLive(chat);
-      await chat.store.archive(now());
-      chat.items = [];
-      chat.runs.clear();
-      chat.suggestions.clear();
-      chat.meta = await chat.store.meta();
+      // While the agent works on a reply (the chat's own agent can ask), the new conversation starts when it ends.
+      if (chat.busy) chat.switchTo = NEW_CONVERSATION;
+      else await startNew(chat);
       return info(chat);
+    },
+    async 'chat.sessions'({ chatId }) {
+      const chat = await load(chatId);
+      await chat.store.flushed();
+      return [sessionOf('current', chat.items, true, now()), ...(await chat.store.kept())];
+    },
+    // While the agent works on a reply, the switch waits for it to end (the chat's own agent can ask for one).
+    async 'chat.switch'({ chatId, sessionId }) {
+      const chat = await load(chatId);
+      if (sessionId === 'current') return { switched: true };
+      if (!(await chat.store.kept()).some((session) => session.id === sessionId)) throw new Error("That conversation isn't there any more.");
+      if (chat.busy) {
+        chat.switchTo = sessionId;
+        return { switched: false };
+      }
+      await switchSession(chat, sessionId);
+      return { switched: true };
     },
     async 'suites.optimize'({ suiteId }) {
       await call('suites.get', { suiteId });

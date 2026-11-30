@@ -51,6 +51,7 @@ export type SuiteMethods =
   | 'runs.undo'
   | 'runs.estimate'
   | 'runs.task'
+  | 'runs.transcript'
   | 'records.collections'
   | 'records.list'
   | 'records.get'

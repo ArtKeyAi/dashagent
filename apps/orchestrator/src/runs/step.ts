@@ -13,6 +13,7 @@ import { effectiveFor } from '../suites/safety';
 import { readSetup, type SetupFile } from '../suites/setup';
 import type { SuiteEntry } from '../suites/store';
 import { removeResult, saveResult } from './files';
+import { openTranscript } from './transcript';
 import { approvesAll, bindKit, cleared, noteAllowed, type GatePass } from './gates';
 import { afterLimit, holdIfLimited } from './hold';
 import { dashboardStarted, detectionOf, type Live, type RunKit, type StepOutcome } from './kit';
@@ -308,7 +309,9 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
     await proxy.close();
     throw error;
   }
-  const working = context.activity.start({ kind, agentId, suiteId: record.suiteId, label, modelLabel: route.modelLabel });
+  const working = context.activity.start({ kind, agentId, suiteId: record.suiteId, label, modelLabel: route.modelLabel, runId: record.id, stepId });
+  // What this agent says and does, kept for the Agents panel (scrubbed as it's emitted).
+  const transcript = openTranscript(kit.dataDir, record.suiteId, record.id, stepId);
   const closeOnStop = () => void session.close().catch(() => {});
   signal.addEventListener('abort', closeOnStop, { once: true });
   let exited!: () => void;
@@ -326,7 +329,9 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
   const off = session.onEvent((event) => {
     if (event.type === 'permission' && isOwnTool(event.toolName)) return;
     noteEdits(state, event, cwd, record.suiteId);
-    context.emit({ name: 'runs.event', payload: { runId: record.id, suiteId: record.suiteId, event: { type: 'agent', stepId, event: scrub(event, secrets) } } });
+    const shown = scrub(event, secrets);
+    transcript.add(shown);
+    context.emit({ name: 'runs.event', payload: { runId: record.id, suiteId: record.suiteId, event: { type: 'agent', stepId, event: shown } } });
     // Text after a tool call is a new message (Codex sends one per message, with no line break between them),
     // so it starts on a new line and the closing RESULT line stays at the start of one.
     if ((event.type === 'tool' || event.type === 'permission') && turn.text && !turn.text.endsWith('\n')) turn.text += '\n';
@@ -395,6 +400,7 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
     access?.close();
     await proxy.close();
     working();
+    transcript.close();
     state.requests = state.requests.filter((entry) => entry.session !== session);
   }
   // What is saved, shown or passed on from here keeps no stored key value. (The registry notes its plan readings.)

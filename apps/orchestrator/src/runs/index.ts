@@ -10,6 +10,7 @@ import { shortId, type SuiteEntry } from '../suites/store';
 import type { Records } from '../records';
 import type { Work } from '../routing';
 import { orchestratorWork, taskWork } from '../routing/work';
+import { readTranscript } from './transcript';
 import { saveRun } from './files';
 import { bindKit } from './gates';
 import { createHistory } from './history';
@@ -539,6 +540,10 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
       'runs.undo': undo,
       'runs.estimate': estimate,
       'runs.task': task,
+      'runs.transcript': ({ runId, stepId }: { runId: string; stepId: string }) => {
+        const record = history.findRun(runId);
+        return readTranscript(dataDir, record.suiteId, record.id, stepId);
+      },
     },
     /** Ends every agent the runs started, for shutdown. Records stay as they are; startup labels them. */
     async closeAll(): Promise<void> {

@@ -204,7 +204,32 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
     description:
       "Reads a suite's changed safety settings (gates, reserved keys and MCP servers, gated scripts, key domains) that wait for the user's confirmation. Only the user confirms them, in the app.",
   },
-  { method: 'activity.list', description: 'Lists the agents working right now (subagents, orchestrators, chats, tests).' },
+  {
+    method: 'activity.list',
+    description: "Lists the agents working right now (subagents, orchestrators, chats, tests), each with where its messages are: a run's runId and stepId (orchestrator for the run's coordinator) or a chatId.",
+  },
+  {
+    method: 'activity.show',
+    description:
+      "Opens the app's Agents panel for the user, at a run and one of its agents (stepId from runs_get's steps, or orchestrator) when given: there they read what it says live and approve or answer what it waits for.",
+  },
+  {
+    method: 'runs.transcript',
+    description:
+      "Reads what one agent of a run said and did so far (stepId from runs_get's steps, or orchestrator for the run's coordinator): its text, thinking, tool calls and requests, oldest first. To tell the user what an agent is doing; activity_show opens it for them.",
+  },
+  {
+    method: 'chat.sessions',
+    description: "Lists a chat's conversations (chatId: app, or a suite's id): the open one first (id current), then the kept ones, newest first, with a title (the user's first message), time and message count.",
+  },
+  {
+    method: 'chat.switch',
+    description: "Opens a kept conversation (an id from chat_sessions) in a chat; the open one is kept. Asked from that same chat, it switches when your reply ends: say so.",
+  },
+  {
+    method: 'chat.reset',
+    description: 'Starts a new, empty conversation in a chat; the open one is kept (chat_sessions lists it). Asked from that same chat, it starts when your reply ends: say so.',
+  },
   {
     method: 'imports.start',
     description:

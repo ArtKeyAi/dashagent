@@ -226,7 +226,37 @@ describe('chat service', () => {
     await service.closeAll();
   });
 
-  it('runs a suite chat in its folder and mode, shows each run once, and sends "Optimize into steps"', async () => {
+  it('keeps each conversation with its own agent session: New chat keeps the old one, and switching opens it again', async () => {
+    dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
+    const agent = fakeAdapter();
+    const fake = fakeContext(dataDir, agent.adapter);
+    const service = createChatService(fake.context);
+
+    await service['chat.send']({ chatId: 'app', text: 'First topic' });
+    await fake.idle();
+    await service['chat.reset']({ chatId: 'app' });
+    await service['chat.send']({ chatId: 'app', text: 'Second topic' });
+    await fake.idle();
+    // A new conversation starts a new agent session.
+    expect(agent.starts[1]?.resumeId).toBeUndefined();
+    const sessions = await service['chat.sessions']({ chatId: 'app' });
+    expect(sessions.map((session) => [session.current, session.title, session.messages])).toEqual([
+      [true, 'Second topic', 1],
+      [false, 'First topic', 1],
+    ]);
+
+    expect(await service['chat.switch']({ chatId: 'app', sessionId: sessions[1]!.id })).toEqual({ switched: true });
+    expect(fake.events.filter((event) => event.name === 'chat.switched')).toHaveLength(2);
+    expect((await service['chat.open']({ chatId: 'app' })).items[0]).toMatchObject({ type: 'user', text: 'First topic' });
+    // Its own agent session resumes.
+    await service['chat.send']({ chatId: 'app', text: 'Back to it' });
+    await fake.idle();
+    expect(agent.starts[2]?.resumeId).toBe('session-1');
+    expect((await service['chat.sessions']({ chatId: 'app' })).map((session) => session.title)).toEqual(['First topic', 'Second topic']);
+    await service.closeAll();
+  });
+
+  it('runs a suite chat in its folder and mode, shows no run it did not start, and sends "Optimize into steps"', async () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
     const folder = join(dataDir, 'sample');
     mkdirSync(folder);
@@ -237,11 +267,9 @@ describe('chat service', () => {
 
     const run = { name: 'runs.event', payload: { runId: 'run00001', suiteId: 'pipe0001', event: { type: 'run', run: {} } } } as never;
     fake.context.emit(run);
-    fake.context.emit(run);
-    await vi.waitFor(async () => {
-      const { items } = await service['chat.open']({ chatId: 'pipe0001' });
-      expect(items.filter((item) => item.type === 'run')).toEqual([expect.objectContaining({ runId: 'run00001' })]);
-    });
+    // A run the chat didn't start shows in the Agents panel, not here.
+    const { items } = await service['chat.open']({ chatId: 'pipe0001' });
+    expect(items.filter((item) => item.type === 'run')).toEqual([]);
 
     await service['suites.optimize']({ suiteId: 'pipe0001' });
     await fake.idle('pipe0001');
