@@ -16,8 +16,8 @@ const openDashagent = (suiteId?: SuiteId) => void call('app.openMainWindow', sui
 
 /**
  * M6e: a suite's own window, opened by its shortcut or "Open in its own window". The main window's shell without the
- * sidebar: the top bar, then the suite alone. What only the main window shows (another suite from the waiting list, an
- * app page such as Environment) opens there.
+ * sidebar: the top bar, then the suite alone. The bar starts with "Open Dashagent", the way to the rest of the app. What
+ * only the main window shows (another suite from the waiting list, an app page such as Environment) opens there.
  */
 export function SuiteWindow({ suiteId }: { suiteId: SuiteId }) {
   const [pageTitle, setPageTitle] = useTopBarSlot();
@@ -34,7 +34,16 @@ export function SuiteWindow({ suiteId }: { suiteId: SuiteId }) {
     <TooltipProvider delayDuration={500} skipDelayDuration={300}>
       <div className="grid h-full grid-rows-[44px_minmax(0,1fr)] overflow-hidden">
         <div className="min-w-0 bg-bg-subtle">
-          <TopBar title={pageTitle ?? ''} windowEdge />
+          <TopBar
+            leading={
+              <Button variant="ghost" size="sm" className="-ml-2 shrink-0" onClick={() => openDashagent()}>
+                <AppWindow strokeWidth={1.75} aria-hidden />
+                Open Dashagent
+              </Button>
+            }
+            title={pageTitle ?? ''}
+            windowEdge
+          />
         </div>
         <main className="overflow-auto select-text border-t border-border bg-bg">
           <TopBarTitleProvider value={setPageTitle}>
@@ -70,6 +79,11 @@ function SuiteWindowBody({ suiteId }: { suiteId: SuiteId }) {
       () => {},
     );
   }, [service.running, suiteId]);
+  // The page's title is the suite's name, as the window's is (main sets that one, and keeps it).
+  const name = summary?.name;
+  useEffect(() => {
+    if (name) document.title = name;
+  }, [name]);
 
   if (!service.running) {
     return <ServiceDown service={service}>This suite runs through it. Restart it to open the suite again.</ServiceDown>;

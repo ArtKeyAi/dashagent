@@ -33,7 +33,7 @@ const watched = (p: SuiteSummary) => JSON.stringify([p.name, p.description, p.fo
  * A suite open. Imported: its chat in the middle and the action panel on the right, which offers Create. Created
  * (M5): its dashboard fills the work area. The page keys on the dashboard's live status, not on the detail's
  * `hasDashboard`, so Create and its undo switch it at once. The top bar shows the way back, the suite's name and its
- * mode. Escape goes back to the list.
+ * mode. Escape goes back to the list from an Imported suite only.
  */
 export function SuiteView({
   suiteId,
@@ -105,12 +105,16 @@ export function SuiteView({
     [suiteId, onBack],
   );
 
-  // Escape goes back to the list. In a text field (the chat's composer) the first Escape only leaves the field, unless
-  // the field used the key itself; dialogs and menus close first.
-  // While the editor is open, it owns Escape (back to the suite, after asking about unsaved edits).
-  // A suite's own window (M6e) has no list to go back to.
+  // Created or not: the dashboard's status once known, else what the detail says (null while neither has loaded).
+  const created = dashboard.info ? dashboard.info.status !== 'none' : (suite?.declares.hasDashboard ?? null);
+
+  // Escape: in a text field (the chat's composer, the request box) the first one only leaves the field, unless the
+  // field used the key itself; dialogs and menus close first. Then an Imported suite goes back to the list. A Created
+  // one is an app of its own: Escape closes its side panel (DashboardPage) and never leaves it, and a suite's own
+  // window (M6e) has no list to go back to. While the editor is open, it owns Escape (back to the suite, after asking
+  // about unsaved edits).
   useEffect(() => {
-    if (editing || standalone) return;
+    if (editing) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')) return;
@@ -119,14 +123,11 @@ export function SuiteView({
         target.blur();
         return;
       }
-      onBack(true);
+      if (created !== true && !standalone) onBack(true);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onBack, editing]);
-
-  // Created or not: the dashboard's status once known, else what the detail says (null while neither has loaded).
-  const created = dashboard.info ? dashboard.info.status !== 'none' : (suite?.declares.hasDashboard ?? null);
+  }, [onBack, editing, created, standalone]);
 
   // Create and its undo change what the folder declares (parameters, the dashboard): read the detail again, and let
   // the new page settle in rather than appear.
@@ -142,8 +143,13 @@ export function SuiteView({
 
   const name = suite?.name ?? summary?.name ?? '';
   const hasDetail = suite !== null;
-  // M6c: a suite without a dashboard reaches its context from the top bar (a Created one: More → Context).
+  // M6c: a suite without a dashboard reaches Edit suite and its context from the top bar. A Created one has them under
+  // More, where Context opens in its side panel.
   const [contextOpen, setContextOpen] = useState<{ instant: boolean } | null>(null);
+  const topBarActions = hasDetail && created === false;
+  // In its own window a dashboard names itself, and the window's title is the suite's name: the bar keeps only "Open
+  // Dashagent" (SuiteWindow), so the name doesn't show twice.
+  const nameless = standalone && created === true;
   const mode = suite?.settings.mode ?? summary?.settings.mode ?? null;
   const isEditing = editing !== null;
   const title = useMemo(
@@ -174,7 +180,7 @@ export function SuiteView({
           </span>
           <h1 className="shrink-0 text-body font-medium text-fg">Edit suite</h1>
         </div>
-      ) : (
+      ) : nameless ? null : (
         <div className="flex min-w-0 items-center gap-2">
           {!standalone && (
             <Tooltip>
@@ -190,7 +196,7 @@ export function SuiteView({
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom" align="start" className="flex items-center gap-2">
-                Back to AI Suites <Kbd variant="inverse">Esc</Kbd>
+                Back to AI Suites {created !== true && <Kbd variant="inverse">Esc</Kbd>}
               </TooltipContent>
             </Tooltip>
           )}
@@ -198,7 +204,7 @@ export function SuiteView({
             {name}
           </h1>
           {mode && <Badge>{modeLabel(mode)}</Badge>}
-          {hasDetail && (
+          {topBarActions && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="sm" className="ml-1 shrink-0" onClick={(event) => openEditor(event.detail === 0)}>
@@ -211,7 +217,7 @@ export function SuiteView({
               </TooltipContent>
             </Tooltip>
           )}
-          {hasDetail && (
+          {topBarActions && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="sm" className="shrink-0" onClick={(event) => setContextOpen({ instant: event.detail === 0 })}>
@@ -224,7 +230,7 @@ export function SuiteView({
           )}
         </div>
       ),
-    [name, mode, onBack, isEditing, hasDetail, openEditor, closeEditor, standalone],
+    [name, mode, onBack, isEditing, topBarActions, nameless, created, openEditor, closeEditor, standalone],
   );
   useTopBarTitle(title);
 
@@ -241,7 +247,7 @@ export function SuiteView({
   // Nothing to show until we know which page this is; both answers come quickly, so no skeleton flashes.
   if (created === null && !error) return null;
 
-  // The top bar's Context opens this on both pages (a Created one also has More → Context in its side panel).
+  // The top bar's Context opens this, on the Imported page only (it has no side panel).
   const contextDialog = suite && (
     <Dialog open={contextOpen !== null} onOpenChange={(open) => !open && setContextOpen(null)}>
       <DialogContent
@@ -261,17 +267,14 @@ export function SuiteView({
   if (created && (suite || !error)) {
     if (!suite) return null;
     return (
-      <>
-        <DashboardPage
-          suite={suite}
-          onSuite={setSuite}
-          dashboard={dashboard}
-          onRemoved={() => onBack(false)}
-          instant={instant && !switched}
-          onEdit={(fromKeyboard) => openEditor(fromKeyboard)}
-        />
-        {contextDialog}
-      </>
+      <DashboardPage
+        suite={suite}
+        onSuite={setSuite}
+        dashboard={dashboard}
+        onRemoved={() => onBack(false)}
+        instant={instant && !switched}
+        onEdit={(fromKeyboard) => openEditor(fromKeyboard)}
+      />
     );
   }
 
