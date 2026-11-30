@@ -2,16 +2,24 @@ import type { MarketPublisherPage } from '@dashagent/types';
 import { Globe, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button, EmptyState, formatCount, Skeleton } from '@dashagent/ui';
-import { call, errorMessage } from '@/lib/data';
-import { BadgeMark, PublisherAvatar, SuiteCell, SuiteCellSkeleton, SuiteGrid } from './parts';
+import { call, errorMessage, useDataMode } from '@/lib/data';
+import { BadgeMark, PublisherAvatar, SkeletonLine, SuiteCell, SuiteCellSkeleton, SuiteGrid } from './parts';
 
 const joined = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 
+/** The last answer for each publisher page opened, by data mode and handle. */
+const seenPublishers = new Map<string, MarketPublisherPage>();
+
 /** A publisher: their picture, name and badge, what they say about themselves, their links, then their suites. */
 export function PublisherPage({ handle, onName, onOpen }: { handle: string; onName: (name: string) => void; onOpen: (slug: string, instant: boolean) => void }) {
-  const [page, setPage] = useState<MarketPublisherPage | null>(null);
+  // A page seen before shows at once (going back lands where it was, scroll included) while it's read again.
+  const seenKey = `${useDataMode()}:${handle}`;
+  const [page, setPage] = useState<MarketPublisherPage | null>(() => seenPublishers.get(seenKey) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (page) seenPublishers.set(seenKey, page);
+  }, [page, seenKey]);
 
   useEffect(() => {
     let live = true;
@@ -78,10 +86,12 @@ export function PublisherPage({ handle, onName, onOpen }: { handle: string; onNa
               )}
             </>
           ) : (
-            <div aria-hidden className="flex flex-col gap-2 pt-1">
-              <Skeleton className="h-5 w-48" />
-              <Skeleton className="h-3 w-40" />
-              <Skeleton className="mt-2 h-3.5 w-full max-w-[480px]" />
+            // Line for line: the name, the handle line, one line of bio and the links.
+            <div aria-hidden>
+              <SkeletonLine box="h-7" bar="h-5 w-48" />
+              <SkeletonLine box="mt-0.5 h-4" bar="h-3 w-40" />
+              <SkeletonLine box="mt-3 h-5" bar="h-3.5 w-full max-w-[480px]" />
+              <SkeletonLine box="mt-3 h-5" bar="h-3.5 w-48" />
             </div>
           )}
         </div>

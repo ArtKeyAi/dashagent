@@ -17,18 +17,21 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@dashagent/ui';
-import { call, errorMessage } from '@/lib/data';
+import { call, errorMessage, useDataMode } from '@/lib/data';
 import { openSuite } from '@/lib/navigate';
 import { useHotkey } from '@/lib/use-hotkey';
 import { showMarketImport } from './actions';
 import { Capabilities } from './capabilities';
 import { Gallery } from './gallery';
 import { ListingMarkdown } from './markdown';
-import { averageLabel, BadgeMark, MarketIcon, PublisherAvatar, Stars } from './parts';
+import { averageLabel, BadgeMark, MarketIcon, PublisherAvatar, SkeletonLine, Stars } from './parts';
 import { Reviews } from './reviews';
 import { useMarketSetup } from './store';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** The last answer for each suite page opened, by data mode and slug. */
+const seenSuites = new Map<string, MarketSuitePage>();
 
 /**
  * A suite's page: the header with its one primary action (Install, or Update, or Open once installed), the facts, the
@@ -36,11 +39,16 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: '
  * details beside them.
  */
 export function SuitePage({ slug, onName, onOpenPublisher }: { slug: string; onName: (name: string) => void; onOpenPublisher: (handle: string, instant: boolean) => void }) {
-  const [page, setPage] = useState<MarketSuitePage | null>(null);
+  // A page seen before shows at once (going back lands where it was, scroll included) while it's read again.
+  const seenKey = `${useDataMode()}:${slug}`;
+  const [page, setPage] = useState<MarketSuitePage | null>(() => seenSuites.get(seenKey) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const setup = useMarketSetup();
   const [actionError, setActionError] = useState<string | null>(null);
+  useEffect(() => {
+    if (page) seenSuites.set(seenKey, page);
+  }, [page, seenKey]);
 
   useEffect(() => {
     let live = true;
@@ -71,17 +79,20 @@ export function SuitePage({ slug, onName, onOpenPublisher }: { slug: string; onN
   const latest = suite.releases[0]!;
   return (
     <div className="@container px-6 pt-6 pb-16">
-      <header className="flex flex-wrap items-start gap-x-8 gap-y-4">
-        <div className="flex min-w-0 flex-1 basis-[420px] items-start gap-4">
+      {/* Side by side from 800px of room; below it the action sits under the text, on the name's edge. */}
+      <header className="flex flex-col gap-4 @min-[800px]:flex-row @min-[800px]:items-start @min-[800px]:gap-8">
+        <div className="flex min-w-0 flex-1 items-start gap-4">
           <MarketIcon slug={suite.slug} name={suite.name} icon={suite.icon} size={56} />
-          <div className="min-w-0">
+          {/* `text-left`: a right-to-left name reads in its own direction but stays on the icon's edge, as in a cell. */}
+          <div className="min-w-0 flex-1 text-left">
             <h2 dir="auto" className="text-title [overflow-wrap:anywhere] text-fg">
               {suite.name}
             </h2>
             <p dir="auto" className="mt-0.5 max-w-[640px] text-body text-fg-secondary [overflow-wrap:anywhere]">
               {suite.tagline}
             </p>
-            <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-body">
+            {/* One line: a long publisher name truncates (its page has it in full), so the category never wraps alone. */}
+            <div className="mt-2 flex min-w-0 items-center gap-x-2 text-body">
               <button
                 type="button"
                 dir="auto"
@@ -92,7 +103,7 @@ export function SuitePage({ slug, onName, onOpenPublisher }: { slug: string; onN
                 {suite.publisher.name}
               </button>
               <BadgeMark badge={suite.publisher.badge} />
-              <span className="whitespace-nowrap text-fg-secondary">
+              <span className="shrink-0 whitespace-nowrap text-fg-secondary">
                 <span aria-hidden className="mr-2 text-fg-tertiary">
                   ·
                 </span>
@@ -158,7 +169,7 @@ export function SuitePage({ slug, onName, onOpenPublisher }: { slug: string; onN
                 </span>
                 <span className="block truncate text-caption text-fg-tertiary">{suite.publisher.badge ? `${suite.publisher.badge === 'official' ? 'Official' : 'Verified'} · ` : ''}See their suites</span>
               </span>
-              <ChevronRight className="size-4 shrink-0 text-fg-tertiary transition-transform duration-120 ease-out group-hover:translate-x-0.5" strokeWidth={1.75} aria-hidden />
+              <ChevronRight className="size-4 shrink-0 text-fg-tertiary transition-transform duration-120 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" strokeWidth={1.75} aria-hidden />
             </button>
           </section>
 
@@ -284,9 +295,9 @@ function PrimaryAction({ page, onError }: { page: MarketSuitePage; onError: (err
   }
 
   return (
-    <div className="flex max-w-full shrink-0 flex-col items-start gap-1.5 @min-[560px]:items-end">
+    <div className="flex max-w-full shrink-0 flex-col items-start gap-1.5 pl-18 @min-[800px]:items-end @min-[800px]:pl-0">
       {action}
-      <p aria-live="polite" className="text-caption text-fg-tertiary @min-[560px]:text-right">
+      <p aria-live="polite" className="text-caption text-fg-tertiary @min-[800px]:text-right">
         {caption}
       </p>
     </div>
@@ -367,20 +378,29 @@ function Releases({ page }: { page: MarketSuitePage }) {
   );
 }
 
-/** The page's space while it loads: the header, the facts and the screenshot row, at their sizes. */
+/**
+ * The page's space while it loads: the header (laid out as the real one, with a two-line tagline), the facts and the
+ * screenshot row. Each bar sits in a box of its text's line height, so the page doesn't move when it arrives.
+ */
 function SuiteSkeleton() {
   return (
-    <div aria-busy aria-label="Loading the suite" className="px-6 pt-6 pb-16">
-      <div className="flex items-start gap-4">
-        <Skeleton className="size-14 shrink-0 rounded-lg" />
-        <div className="flex min-w-0 flex-1 flex-col gap-2 pt-1">
-          <Skeleton className="h-5 w-56" />
-          <Skeleton className="h-3.5 w-full max-w-[480px]" />
-          <Skeleton className="mt-1.5 h-3.5 w-40" />
+    <div aria-busy aria-label="Loading the suite" className="@container px-6 pt-6 pb-16">
+      <div className="flex flex-col gap-4 @min-[800px]:flex-row @min-[800px]:items-start @min-[800px]:gap-8">
+        <div className="flex min-w-0 flex-1 items-start gap-4">
+          <Skeleton className="size-14 shrink-0 rounded-lg" />
+          <div className="min-w-0 flex-1">
+            <SkeletonLine box="h-7" bar="h-5 w-56" />
+            <SkeletonLine box="mt-0.5 h-5" bar="h-3.5 w-full max-w-[560px]" />
+            <SkeletonLine box="h-5" bar="h-3.5 w-2/3 max-w-[400px]" />
+            <SkeletonLine box="mt-2 h-5" bar="h-3.5 w-40" />
+          </div>
         </div>
-        <Skeleton className="h-8 w-28 shrink-0 rounded-sm" />
+        <div className="flex shrink-0 flex-col items-start gap-1.5 pl-18 @min-[800px]:items-end @min-[800px]:pl-0">
+          <Skeleton className="h-8 w-28 rounded-sm" />
+          <SkeletonLine box="h-4" bar="h-3 w-56" />
+        </div>
       </div>
-      <div className="mt-6 flex h-[63px] items-center gap-12 border-y border-border">
+      <div className="mt-6 flex h-[62px] items-center gap-12 border-y border-border">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="flex flex-col gap-1.5">
             <Skeleton className="h-3.5 w-16" />
