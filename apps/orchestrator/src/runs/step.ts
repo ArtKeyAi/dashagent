@@ -73,7 +73,7 @@ export function turnError(turn: Turn): string | null {
   if (turn.failure) return turn.failure;
   if (turn.turnEnd?.status !== 'completed') return turn.turnEnd?.error ?? 'The agent stopped before it finished.';
   const parsed = parseResultLine(turn.text);
-  if (!parsed) return "The agent didn't end with a RESULT line.";
+  if (!parsed) return "The agent stopped without reporting a result, so Dashagent can't tell whether it finished. Try again, or pick another model.";
   return parsed.ok ? null : parsed.summary || 'The agent reported that it failed.';
 }
 
