@@ -159,6 +159,12 @@ function PathList({ paths }: { paths: string[] }) {
   );
 }
 
+/** Which of the source's files the default workflow follows: the suite keeps its text in AGENTS.md. Nothing without one. */
+function sopHint(file: string | null | undefined): string {
+  if (!file) return '';
+  return file === 'AGENTS.md' ? ' The default one follows AGENTS.md.' : ` The default one follows the instructions from ${file}, kept in AGENTS.md.`;
+}
+
 /** The workflows (saved tasks), each with the subagents it may use. Without any, the agents an orchestrator would lead. */
 export function WorkflowsSection({ review }: { review: ImportReview }) {
   if (review.workflows.length === 0) {
@@ -178,12 +184,7 @@ export function WorkflowsSection({ review }: { review: ImportReview }) {
     );
   }
   return (
-    <Section
-      id="workflows"
-      title="Workflows"
-      count={review.workflows.length}
-      hint="Each runs with an orchestrator that hands work to the subagents it may use. The default one follows AGENTS.md."
-    >
+    <Section id="workflows" title="Workflows" count={review.workflows.length} hint={`Each runs with an orchestrator that hands work to the subagents it may use.${sopHint(review.sopFrom)}`}>
       <Rows label="Workflows">
         {review.workflows.map((workflow) => (
           <Row key={workflow.id}>

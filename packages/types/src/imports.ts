@@ -191,6 +191,11 @@ export const ImportReview = z.object({
   minTier: Tier.nullable(),
   /** M6d: the workflows (saved tasks), `default` (the SOP) first. */
   workflows: z.array(WorkflowInfo),
+  /**
+   * The source's file the SOP (the suite's `AGENTS.md`) is written from: `AGENTS.md`, `CLAUDE.md`, a Goose recipe or
+   * an Archon workflow. Null when the source has none. Absent in older reviews.
+   */
+  sopFrom: z.string().nullable().optional(),
   agents: z.array(z.object({ name: z.string(), description: z.string().nullable() })),
   inputs: z.array(InputField),
   setup: z.array(InputField),

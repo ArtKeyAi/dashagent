@@ -63,6 +63,7 @@ export function buildReview(input: ReviewInput): ImportReview {
     kind: summary.kind,
     minTier: declares.minTier,
     workflows: suite.workflows.map(workflowInfo),
+    sopFrom: summary.rules?.file ?? null,
     agents: suite.agents.map((agent) => ({ name: agent.name, description: agent.description })),
     inputs: suite.inputs,
     setup: declares.setup,

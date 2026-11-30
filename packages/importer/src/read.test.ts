@@ -90,6 +90,15 @@ it('imports a suite with actions and saved tasks as it is, with no agent', async
   expect(result.review.workflows.map((workflow) => workflow.id)).toEqual(['default', 'rank']);
 });
 
+it("names the source file the SOP comes from, and none when the source has no instructions file", async () => {
+  const claude = await importFiles({ 'CLAUDE.md': '# Notes\n\nKeep short notes.\n', '.claude/agents/writer.md': '---\nname: writer\n---\nWrite.\n' });
+  if (!claude.result.ok) throw new Error(claude.result.problems.join('\n'));
+  expect(claude.result.review.sopFrom).toBe('CLAUDE.md');
+  const skill = await importFiles({ 'SKILL.md': '---\nname: word-count\ndescription: Counts words.\n---\nCount the words.\n' });
+  if (!skill.result.ok) throw new Error(skill.result.problems.join('\n'));
+  expect(skill.result.review.sopFrom).toBeNull();
+});
+
 describe('the keep rule for a folder', () => {
   it('keeps every file, leaves out what the suite owns, and keeps a hook written with a quoted project dir', async () => {
     const { summary, result, dir } = await importFiles({
