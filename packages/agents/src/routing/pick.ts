@@ -39,13 +39,20 @@ export function resolveModel(models: ModelInfo[], id: string): { model: ModelInf
 const AUTO_EFFORT: Record<Strength, string> = { 1: 'low', 2: 'medium', 3: 'high' };
 
 /**
- * Automatic thinking (M6f), by the work's target strength: low for fast work, medium for standard, high for strong,
- * when the model offers that level; else the model's own default (null: the agent's). Null when it has no levels.
+ * Automatic thinking (M6f), by the work's target strength. Fast work runs at low (else the model's default). Standard
+ * and strong work never think less than the model would by default: standard aims for medium, strong for high, and the
+ * stronger of that and the model's default wins. A model that doesn't say its default keeps the agent's own for
+ * standard work (no flag: a level the user set in Claude Code still holds) and asks for high on strong work. Null when
+ * the model has no levels, or the aim isn't one of them and there's no default.
  */
 export function autoEffort(model: ModelInfo | null | undefined, target: Strength): string | null {
   const efforts = model?.efforts ?? [];
-  if (efforts.includes(AUTO_EFFORT[target])) return AUTO_EFFORT[target];
-  return model?.defaultEffort && efforts.includes(model.defaultEffort) ? model.defaultEffort : null;
+  const aim = AUTO_EFFORT[target];
+  const fallback = model?.defaultEffort && efforts.includes(model.defaultEffort) ? model.defaultEffort : null;
+  if (!efforts.includes(aim)) return fallback;
+  if (target === 1) return aim;
+  if (!fallback) return target === 3 ? aim : null;
+  return efforts.indexOf(aim) > efforts.indexOf(fallback) ? aim : fallback;
 }
 
 /** The level work runs at: the user's, when the model offers it (or isn't listed to tell), else Automatic's. */

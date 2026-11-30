@@ -21,10 +21,10 @@ const claudeUsedUp = () => {
 
 describe('route: the model on one agent', () => {
   it.each<[string, AgentId, ReturnType<typeof agent>['models'], Record<'code' | 'writing' | 'extraction', string>]>([
-    ['Claude Code', 'claude', models.claude, { code: 'sonnet at medium', writing: 'opus at high', extraction: 'haiku at low' }],
+    ['Claude Code', 'claude', models.claude, { code: 'sonnet', writing: 'opus at high', extraction: 'haiku at low' }],
     ['Codex (full plan)', 'codex', models.codex, { code: 'gpt-6.1-sol at medium', writing: 'gpt-6-astra at high', extraction: 'gpt-6-luna at low' }],
     ['Codex (free plan)', 'codex', models.codexFree, { code: 'gpt-6-luna at medium', writing: 'gpt-6-luna at high', extraction: 'gpt-6-luna at low' }],
-    ['Antigravity', 'antigravity', models.antigravity, { code: 'gemini-4-argon at medium', writing: 'gemini-4-neon at high', extraction: 'gemini-3.8-flash at low' }],
+    ['Antigravity', 'antigravity', models.antigravity, { code: 'gemini-4-argon', writing: 'gemini-4-neon at high', extraction: 'gemini-3.8-flash at low' }],
     ['OpenCode', 'opencode', models.opencode, { code: 'opencode/seaglass-alpha-free', writing: 'opencode-go/deepseek-v4-pro', extraction: 'opencode-go/hy4-flash-free' }],
   ])('%s gives code, writing and extraction different models and thinking', (_, id, list, expected) => {
     const agents = [agent(id, list)];
@@ -38,7 +38,7 @@ describe('route: the model on one agent', () => {
       agentId: 'claude',
       model: 'sonnet',
       modelLabel: 'Sonnet 5.5',
-      effort: 'medium',
+      effort: null,
       role: 'code',
       reason: "this suite's agent",
       movedFrom: null,
@@ -161,7 +161,7 @@ describe('route: picks, capabilities and limits', () => {
     expect(route(request({ role: 'code', preferred: 'antigravity', usage, limited }))).toMatchObject({
       agentId: 'antigravity',
       model: 'claude-sonnet-5-5',
-      effort: 'medium',
+      effort: null,
       movedFrom: null,
     });
     expect(thinking(routed(route(request({ role: 'writing', preferred: 'antigravity', usage, limited }))))).toBe('claude-sonnet-5-5 at high');
@@ -234,8 +234,11 @@ describe('route: paid fallback', () => {
 describe('route: thinking (M6f)', () => {
   const opus = models.claude.find((model) => model.id === 'opus')!;
 
-  it('thinks at low, medium or high by the target strength, else the model\'s default, never at a level it lacks', () => {
-    expect([1, 2, 3].map((target) => autoEffort(opus, target as 1 | 2 | 3))).toEqual(['low', 'medium', 'high']);
+  it('thinks low on fast work, never below the model\'s default otherwise, and never at a level it lacks', () => {
+    // Opus doesn't say its default: standard work keeps the agent's own (no flag), strong work asks for high.
+    expect([1, 2, 3].map((target) => autoEffort(opus, target as 1 | 2 | 3))).toEqual(['low', null, 'high']);
+    expect(autoEffort({ ...opus, defaultEffort: 'low' }, 2)).toBe('medium');
+    expect(autoEffort({ ...opus, defaultEffort: 'xhigh' }, 3)).toBe('xhigh');
     expect(autoEffort({ ...opus, efforts: ['minimal', 'high'], defaultEffort: 'minimal' }, 2)).toBe('minimal');
     expect(autoEffort({ ...opus, efforts: ['thinking'] }, 1)).toBeNull();
     expect(autoEffort({ ...opus, efforts: undefined }, 3)).toBeNull();

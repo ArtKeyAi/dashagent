@@ -131,7 +131,8 @@ describe('routing in runs (M6b)', () => {
     const state = await call<ModelsState>('models.set', { role: 'writing', pick: { agentId: 'claude', model: 'opus', effort: 'max' } });
     expect(state.roles.find((item) => item.role === 'writing')?.pick).toEqual({ agentId: 'claude', model: 'opus', effort: 'max' });
     const done = await until((await start(suite)).id, (run) => run.status === 'completed');
-    expect(turnsOf(seen).map(({ stepId, effort }) => `${stepId}:${effort}`)).toEqual(['ui-builder:medium', 'writer:max', 'tagger:low']);
+    // Standard work on a model that doesn't say its default keeps the agent's own level (no flag); fast work runs low.
+    expect(turnsOf(seen).map(({ stepId, effort }) => `${stepId}:${effort}`)).toEqual(['ui-builder:null', 'writer:max', 'tagger:low']);
     expect(routeOf(done)['writer']).toMatchObject({ model: 'opus', effort: 'max', pinned: true });
     await service.closeAll();
   }, 60_000);
