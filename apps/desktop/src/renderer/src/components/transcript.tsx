@@ -12,7 +12,11 @@ import type { LogItem, SessionLog } from '@/agents/session-log';
 
 export type RequestItem = Extract<LogItem, { kind: 'permission' | 'question' }>;
 
-export function TranscriptItem({ item, renderRequest }: { item: LogItem; renderRequest: (item: RequestItem) => ReactNode }) {
+/** A tool's status as shown: `ended` is one still marked running when its agent ended, with no result to show. */
+export type ToolStatus = Extract<LogItem, { kind: 'tool' }>['status'] | 'ended';
+type ShownItem = Exclude<LogItem, { kind: 'tool' }> | (Omit<Extract<LogItem, { kind: 'tool' }>, 'status'> & { status: ToolStatus });
+
+export function TranscriptItem({ item, renderRequest }: { item: ShownItem; renderRequest: (item: RequestItem) => ReactNode }) {
   switch (item.kind) {
     case 'text':
       return <p className="text-body whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">{item.text.trimStart()}</p>;
@@ -42,7 +46,7 @@ const kindIcon: Record<ToolKind, LucideIcon> = {
 };
 
 /** One tool call: what it is, and its status at the end of the line. */
-export function ToolRow({ title, kind, status }: { title: string; kind: ToolKind; status: 'running' | 'done' | 'failed' | 'declined' }) {
+export function ToolRow({ title, kind, status }: { title: string; kind: ToolKind; status: ToolStatus }) {
   const Icon = kindIcon[kind];
   return (
     <div className="flex min-w-0 items-center gap-2 text-caption text-fg-secondary">

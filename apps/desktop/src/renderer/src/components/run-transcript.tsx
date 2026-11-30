@@ -45,6 +45,12 @@ interface Transcript {
 const blank: Transcript = { log: emptyLog, loaded: false, truncated: false, error: null };
 
 /**
+ * Folds one event. The run answers requests outside the agent's events, so the log never learns they were answered:
+ * an agent's exit would mark them all withdrawn. Only `requestCancelled` withdraws one here.
+ */
+const fold = (log: SessionLog, event: AgentEvent): SessionLog => (event.type === 'exit' ? log : applyEvent(log, event));
+
+/**
  * One agent's messages in a run: what it said so far (`runs.transcript`), then what it streams (`runs.event`).
  * It listens before it asks, and drops what streamed before the answer: the orchestrator reads the transcript at once
  * when asked, over the same ordered channel as its events, so those are already in it.
@@ -64,20 +70,20 @@ function useTranscript(runId: RunId, stepId: string): Transcript {
         early.push(update.event);
         return;
       }
-      setTranscript((current) => ({ ...current, log: applyEvent(current.log, update.event) }));
+      setTranscript((current) => ({ ...current, log: fold(current.log, update.event) }));
     });
     call('runs.transcript', { runId, stepId }).then(
       ({ events, truncated }) => {
         if (cancelled) return;
         answered = true;
         early = [];
-        setTranscript({ log: events.reduce(applyEvent, emptyLog), loaded: true, truncated, error: null });
+        setTranscript({ log: events.reduce(fold, emptyLog), loaded: true, truncated, error: null });
       },
       (cause: unknown) => {
         if (cancelled) return;
         answered = true;
         // Nothing to de-duplicate against: keep what streamed while asking.
-        setTranscript({ log: early.reduce(applyEvent, emptyLog), loaded: true, truncated: false, error: errorMessage(cause) });
+        setTranscript({ log: early.reduce(fold, emptyLog), loaded: true, truncated: false, error: errorMessage(cause) });
         early = [];
       },
     );
@@ -118,6 +124,8 @@ export function RunTranscript({
   const asking = run.requests.some((request) => request.stepId === stepId);
   const working = status === 'running' && !asking && loaded;
   const empty = loaded && log.items.length === 0;
+  // A tool still marked running when its agent has ended (stopped mid-call) doesn't spin on.
+  const ended = step ? step.status === 'done' || step.status === 'failed' || step.status === 'stopped' : run.endedAt !== null;
 
   return (
     <section aria-label="Transcript" className="min-w-0">
@@ -152,7 +160,11 @@ export function RunTranscript({
           </p>
         )}
         {log.items.map((item) => (
-          <TranscriptItem key={item.key} item={item} renderRequest={(request) => <RequestLine request={request} run={run} />} />
+          <TranscriptItem
+            key={item.key}
+            item={ended && item.kind === 'tool' && item.status === 'running' ? { ...item, status: 'ended' } : item}
+            renderRequest={(request) => <RequestLine request={request} run={run} />}
+          />
         ))}
         {working && (
           <p className="flex items-center gap-2 text-caption text-fg-tertiary">
