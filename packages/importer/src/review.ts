@@ -68,7 +68,7 @@ export function buildReview(input: ReviewInput): ImportReview {
     inputs: suite.inputs,
     setup: declares.setup,
     skills: declares.skills,
-    scripts: withActions(summary.scripts.map((script) => reviewScript(script, summary, suite, stageFiles, mentions, map)), suite),
+    scripts: withActions(withoutServerFiles(summary.scripts.map((script) => reviewScript(script, summary, suite, stageFiles, mentions, map)), suite), suite),
     keys: [
       ...declares.keys.map((key) => ({
         name: key.name,
@@ -157,8 +157,22 @@ function reviewScript(
   }
   const needles = [script.path, posix.basename(script.path), ...(script.kind === 'mcpCommand' ? [script.detail.replace(/^stdio MCP server /, '')] : [])];
   if (script.kind === 'shellStep' || script.kind === 'inlineShell') needles.push(script.runs);
-  const declared = needles.some((needle) => needle.length >= 4 && mentions.includes(needle));
+  // A server the suite's `.mcp.json` keeps is declared there, so every server of one file reads the same.
+  const declared = (script.kind === 'mcpCommand' && kept) || needles.some((needle) => needle.length >= 4 && mentions.includes(needle));
   return { path, kind: script.kind, runs: script.runs, when: script.when, declared, kept };
+}
+
+/**
+ * Leaves out the kept files the suite's own stdio MCP servers run (`node ${CLAUDE_PLUGIN_ROOT}/bin/x.mjs`): the server's
+ * row names them, so they aren't listed again as a script or a `bin/` program, nor offered as an action.
+ */
+function withoutServerFiles(scripts: ReviewScript[], suite: Suite): ReviewScript[] {
+  const files = new Set(
+    suite.declares.mcpServers.flatMap((server) =>
+      server.type === 'stdio' ? [server.command, ...server.args].map((word) => word.replace(/["']/g, '').replace(/^(?:\$\{CLAUDE_PLUGIN_ROOT\}|\.)\//, '')) : [],
+    ),
+  );
+  return scripts.filter((script) => !((script.kind === 'script' || script.kind === 'bin') && script.kept && files.has(script.path)));
 }
 
 /** Scripts an action could run (no hooks, packages' own files or tests). */

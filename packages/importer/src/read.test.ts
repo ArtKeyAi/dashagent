@@ -11,6 +11,8 @@ import { cleanTemps, tempDir } from './test-helpers';
 
 afterAll(cleanTemps);
 
+const EXAMPLES = join(import.meta.dirname, '..', '..', 'suite', 'examples');
+
 /** Writes files into a fresh folder, copies it, reads it and builds it with the baseline draft. */
 async function importFiles(files: Record<string, string>) {
   const dir = await tempDir();
@@ -88,6 +90,23 @@ it('imports a suite with actions and saved tasks as it is, with no agent', async
   if (!result.ok) throw new Error(result.problems.join('\n'));
   expect(result.review.actions).toEqual([expect.objectContaining({ name: 'check', kind: 'script', quick: true, gate: null })]);
   expect(result.review.workflows.map((workflow) => workflow.id)).toEqual(['default', 'rank']);
+});
+
+it("lists a bundled MCP server's own program once, with its server: not as a script without an action, and every server declared", async () => {
+  const dir = await tempDir();
+  const copy = await copySource({ type: 'folder', path: join(EXAMPLES, 'sales') }, join(dir, 'src'));
+  const detected = await detectSource(join(dir, 'src'));
+  if (!detected.ok) throw new Error(detected.message);
+  const summary = await readSource(join(dir, 'src'), detected.detection, { name: 'sales', copy });
+  const result = await finishImport({ summary, draft: summary.baseline, copy, source: join(dir, 'src'), stage: join(dir, 'stage') });
+  if (!result.ok) throw new Error(result.problems.join('\n'));
+  const { scripts } = result.review;
+  // Four servers run bin/fake-mcp.mjs; the file is in their command lines, not a row of its own.
+  expect(scripts.filter((script) => script.path === 'bin/fake-mcp.mjs')).toEqual([]);
+  const servers = scripts.filter((script) => script.kind === 'mcpCommand');
+  expect(servers).toHaveLength(4);
+  expect(servers.every((script) => script.declared && script.kept)).toBe(true);
+  expect(scripts.filter((script) => script.newAction)).toEqual([]);
 });
 
 it("names the source file the SOP comes from, and none when the source has no instructions file", async () => {
