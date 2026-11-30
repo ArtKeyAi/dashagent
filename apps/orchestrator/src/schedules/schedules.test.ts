@@ -302,9 +302,10 @@ describe('schedules', () => {
     expect(await call<Schedule>('schedules.accept', { scheduleId: proposal.id })).toMatchObject({ on: true, proposal: null, createdBy: 'dashboard' });
     const run = await fired(served, proposal);
     await until(() => runOf(served, run.id), pendingGate, 'the publish gate');
-    // Only the app approves a publish gate; even then the publisher gets no reserved key.
-    await expect(as('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' }, DASHBOARD)).rejects.toThrow();
-    await call('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' });
+    // A chat turn the dashboard started can't approve a publish gate; the suite's own dashboard may (the decision of
+    // 2026-11-30), and even then a dashboard's run gives the publisher no reserved key.
+    await expect(as('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' }, { by: 'chat', fromDashboard: true })).rejects.toThrow();
+    await as('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' }, DASHBOARD);
     await until(() => runOf(served, run.id), (item) => item.status === 'completed', 'completed');
     const publisher = script.sessions.find((seen) => seen.name === 'publisher');
     expect(publisher?.options.env?.['PUB_KEY']).toBeUndefined();
