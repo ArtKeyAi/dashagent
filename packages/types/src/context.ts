@@ -71,7 +71,11 @@ export const contextApi = {
   'context.get': { params: scoped, result: ContextInfo },
   /** The suite's subagents that have step context. */
   'context.steps': { params: z.object({ suiteId: SuiteId }), result: z.array(StepContextSummary) },
-  'context.setNotes': { params: scoped.extend({ notes: z.string().max(CONTEXT_NOTES_LIMIT) }), result: ContextInfo },
+  /**
+   * `draft`: saved while the user types. It's written at once, and a suite's or a step's goes into History with the
+   * next save that isn't a draft (when the field is left), as one change.
+   */
+  'context.setNotes': { params: scoped.extend({ notes: z.string().max(CONTEXT_NOTES_LIMIT), draft: z.boolean().optional() }), result: ContextInfo },
   /**
    * Copies a file in. `path` is on this computer (the app's file picker, or one you named in the chat). The app-wide
    * context takes text files only. At most 5 MB.

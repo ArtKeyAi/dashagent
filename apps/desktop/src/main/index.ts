@@ -8,6 +8,7 @@ import { createIconImages } from './icon-render';
 import { appUserModelId, isTestInstance } from './identity';
 import { forwardHandlers, registerApi } from './ipc';
 import { HIDDEN_ARG, setStartAtLogin, startsHidden } from './login';
+import { setAppMenu } from './menu';
 import { openSignInUrl } from './open-url';
 import { createOrchestrator } from './orchestrator';
 import { createShortcuts, windowsCommandLine } from './shortcuts';
@@ -104,6 +105,8 @@ if (!app.requestSingleInstanceLock()) {
   const appSettings = () => ({ startAtLogin: settings.get().startAtLogin, theme: settings.get().theme });
 
   void app.whenReady().then(() => {
+    // Once ready: Electron sets its default menu then, unless one is set already (null counts as none).
+    setAppMenu();
     background = createBackground({
       request: orchestrator.request,
       isWindowActive: windows.isActive,

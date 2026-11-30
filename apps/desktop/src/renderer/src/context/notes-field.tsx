@@ -1,38 +1,48 @@
 import { CONTEXT_NOTES_LIMIT, type ContextInfo, type ContextScope } from '@dashagent/types';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button, cn, formatCount, Label, Notice, Textarea } from '@dashagent/ui';
-import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { notesPlaceholder } from './describe';
 
-const saveKeys = platform === 'darwin' ? '⌘S' : 'Ctrl+S';
+/** How long after the last keystroke the notes save on their own. */
+const AUTOSAVE_MS = 800;
 
 type Status = 'idle' | 'saving' | 'saved';
 
 /**
- * A scope's notes: Markdown, saved when the field loses focus or on Ctrl+S (⌘S), and only when they changed (a
- * suite's or a step's save is a History entry). A save says so quietly beside the label. A draft the user is
- * still writing is never replaced by a refetch, and one left unsaved (a page switch unmounts without a blur) is saved
- * on the way out.
+ * A scope's notes: Markdown, saved as you type (a moment after the last keystroke), when the field loses focus, on
+ * Ctrl+S (⌘S), and on the way out (a page switch, a closed panel, the window closing or reloading), so nothing typed
+ * is lost. A suite's or a step's notes are a History entry: the saves while typing are drafts the orchestrator writes
+ * at once, and the save that ends them (leaving the field, Ctrl+S, leaving) records them as one change. A save of new
+ * words says so quietly beside the label. A draft the user is still writing is never replaced by a refetch.
  */
 export function NotesField({ scope, info, onSaved, rows }: { scope: ContextScope; info: ContextInfo; onSaved: (info: ContextInfo) => void; rows: number }) {
   const id = useId();
   const [draft, setDraft] = useState(info.notes);
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState<string | null>(null);
-  // What the server holds: a draft that differs is unsaved.
+  // What the file holds, and what History has: a draft that differs from either is unsaved or unrecorded.
   const saved = useRef(info.notes);
+  const recorded = useRef(info.notes);
   const latestDraft = useRef(draft);
   latestDraft.current = draft;
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
-  const saving = useRef<Promise<void> | null>(null);
-  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
+  const saving = useRef(false);
+  /** A save asked for while another ran: it runs next. A recording one wins over a draft. */
+  const queued = useRef<'draft' | 'record' | null>(null);
+  const timer = useRef<number | null>(null);
+  const mounted = useRef(true);
 
-  // Someone else changed the notes (the chat, an undo): follow them, unless the user is mid-edit.
+  // Someone else changed the notes (the chat, an undo): follow them, unless the user is mid-edit. A save of ours
+  // coming back changes nothing.
   useEffect(() => {
+    if (info.notes === saved.current) return;
     if (latestDraft.current === saved.current) setDraft(info.notes);
     saved.current = info.notes;
+    recorded.current = info.notes;
   }, [info.notes]);
 
   // "Saved" fades after a moment.
@@ -42,37 +52,58 @@ export function NotesField({ scope, info, onSaved, rows }: { scope: ContextScope
     return () => window.clearTimeout(timer);
   }, [status]);
 
-  // Leaving with unsaved notes (a page switch, a closed panel) saves them.
-  useEffect(
-    () => () => {
-      if (latestDraft.current !== saved.current && !saving.current) {
-        void call('context.setNotes', { scope: scopeRef.current, notes: latestDraft.current }).catch(() => {});
-      }
-    },
-    [],
-  );
-
-  const save = async () => {
+  const save = useCallback(async (record: boolean): Promise<void> => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+    if (saving.current) {
+      queued.current = record ? 'record' : (queued.current ?? 'draft');
+      return;
+    }
     const notes = latestDraft.current;
-    if (notes === saved.current || saving.current) return;
-    setStatus('saving');
-    setError(null);
-    const run = (async () => {
-      try {
-        const next = await call('context.setNotes', { scope: scopeRef.current, notes });
-        saved.current = next.notes;
-        onSaved(next);
-        setStatus('saved');
-      } catch (cause) {
+    const fresh = notes !== saved.current;
+    if (!fresh && (!record || notes === recorded.current)) return;
+    saving.current = true;
+    if (mounted.current) {
+      // A draft saves without a word until it's done; the field keeps its calm while the user types.
+      if (fresh && record) setStatus('saving');
+      setError(null);
+    }
+    try {
+      const next = await call('context.setNotes', { scope: scopeRef.current, notes, ...(record ? {} : { draft: true }) });
+      saved.current = next.notes;
+      if (record) recorded.current = next.notes;
+      onSavedRef.current(next);
+      if (mounted.current && fresh) setStatus('saved');
+    } catch (cause) {
+      if (mounted.current) {
         setError(errorMessage(cause));
         setStatus('idle');
       }
-    })();
-    saving.current = run;
-    await run;
-    saving.current = null;
-    // Typed more while the save was on its way, then left the field: that blur found a save running, so save now.
-    if (latestDraft.current !== saved.current && document.activeElement !== fieldRef.current) void save();
+    } finally {
+      saving.current = false;
+    }
+    const next = queued.current;
+    queued.current = null;
+    if (next) void save(next === 'record');
+  }, []);
+
+  // Leaving (a page switch, a closed panel) or the window closing or reloading saves what's there, and records it.
+  useEffect(() => {
+    mounted.current = true;
+    const leave = () => void save(true);
+    window.addEventListener('pagehide', leave);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener('pagehide', leave);
+      leave();
+    };
+  }, [save]);
+
+  const type = (value: string) => {
+    setDraft(value);
+    latestDraft.current = value;
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void save(false), AUTOSAVE_MS);
   };
 
   const count = draft.length;
@@ -102,7 +133,6 @@ export function NotesField({ scope, info, onSaved, rows }: { scope: ContextScope
         </span>
       </div>
       <Textarea
-        ref={fieldRef}
         id={id}
         rows={rows}
         value={draft}
@@ -110,12 +140,12 @@ export function NotesField({ scope, info, onSaved, rows }: { scope: ContextScope
         placeholder={notesPlaceholder(scope)}
         aria-describedby={`${id}-hint`}
         className="max-h-[60vh] min-h-24 leading-5 [overflow-wrap:anywhere]"
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={() => void save()}
+        onChange={(event) => type(event.target.value)}
+        onBlur={() => void save(true)}
         onKeyDown={(event) => {
           if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
             event.preventDefault();
-            void save();
+            void save(true);
           }
         }}
       />
@@ -123,7 +153,7 @@ export function NotesField({ scope, info, onSaved, rows }: { scope: ContextScope
         <Notice
           tone="failed"
           action={
-            <Button size="sm" onClick={() => void save()}>
+            <Button size="sm" onClick={() => void save(true)}>
               Try again
             </Button>
           }
@@ -134,7 +164,7 @@ export function NotesField({ scope, info, onSaved, rows }: { scope: ContextScope
         <p id={`${id}-hint`} className="text-caption text-fg-tertiary">
           {full
             ? `Notes are full: they hold at most ${formatCount(CONTEXT_NOTES_LIMIT)} characters. Move long material into a file.`
-            : `Markdown. Agents always get your notes in full. Saves when you click away, or with ${saveKeys}.`}
+            : 'Markdown. Agents always get your notes in full. Saves as you type.'}
         </p>
       )}
     </div>
