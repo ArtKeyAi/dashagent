@@ -173,6 +173,12 @@ export function pickHinted(models: ModelInfo[], { hint, target, floor, cap, know
 export const keysAllowed = (models: ModelInfo[], paidOk: boolean): boolean => paidOk || models.every((model) => billingOf(model) === 'key');
 
 /**
+ * A model automatic picks may use while pay-per-token models aren't allowed: free or plan, or (M6f) a local or custom
+ * provider's model the user gave a strength, since giving it one was their call to use it automatically.
+ */
+export const unmetered = (model: ModelInfo): boolean => billingOf(model) !== 'key' || model.auto === true;
+
+/**
  * The automatic model per role among one agent's models, or one OpenCode provider's (`provider`), by the same rules
  * as routing on the agent you chose: pay-per-token models only as `keysAllowed` says (judged on that agent's or
  * provider's models), free and plan models before them when they fit equally, then the tier mapping's pick (`tiers`),
@@ -180,7 +186,7 @@ export const keysAllowed = (models: ModelInfo[], paidOk: boolean): boolean => pa
  */
 export function roleDefaults(models: ModelInfo[], provider?: string, tiers?: Tiers | null, paidOk = false): Partial<Record<Role, string>> {
   const listed = provider ? models.filter((model) => model.id.startsWith(`${provider}/`)) : models;
-  const pool = listed.filter((model) => automatic(model) && (keysAllowed(listed, paidOk) || billingOf(model) !== 'key'));
+  const pool = listed.filter((model) => automatic(model) && (keysAllowed(listed, paidOk) || unmetered(model)));
   const defaults: Partial<Record<Role, string>> = {};
   for (const role of Role.options) {
     const model = pickModel(pool, ROLE_TARGET[role], undefined, tiers);

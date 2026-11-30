@@ -25,7 +25,7 @@ describe('route: the model on one agent', () => {
     ['Codex (full plan)', 'codex', models.codex, { code: 'gpt-6.1-sol at medium', writing: 'gpt-6-astra at high', extraction: 'gpt-6-luna at low' }],
     ['Codex (free plan)', 'codex', models.codexFree, { code: 'gpt-6-luna at medium', writing: 'gpt-6-luna at high', extraction: 'gpt-6-luna at low' }],
     ['Antigravity', 'antigravity', models.antigravity, { code: 'gemini-4-argon', writing: 'gemini-4-neon at high', extraction: 'gemini-3.8-flash at low' }],
-    ['OpenCode', 'opencode', models.opencode, { code: 'opencode/seaglass-alpha-free', writing: 'opencode-go/deepseek-v4-pro', extraction: 'opencode-go/hy4-flash-free' }],
+    ['OpenCode', 'opencode', models.opencode, { code: 'opencode/seaglass-alpha-free', writing: 'opencode-go/deepseek-v4-pro at high', extraction: 'opencode-go/hy4-flash-free' }],
   ])('%s gives code, writing and extraction different models and thinking', (_, id, list, expected) => {
     const agents = [agent(id, list)];
     const picks = (['code', 'writing', 'extraction'] as const).map((role) => routed(route(request({ role, preferred: id, agents }))));
@@ -270,10 +270,10 @@ describe('route: thinking (M6f)', () => {
     const agents = (list: ModelInfo[]) => [agent('opencode', list)];
     expect(route(request({ role: 'code', preferred: 'opencode', agents: agents([local('qwen')]) }))).toMatchObject({ error: expect.any(String) });
     expect(modelFor({ role: 'code', preferred: 'opencode', agents: agents([local('qwen'), local('llama', { auto: true })]) })).toBe('ollama/llama');
-    // A key-billed one with a strength runs only while paid fallback is on, like any pay-per-token model.
+    // A key-billed one with a strength runs even with paid fallback off: giving it a strength was the user's call.
     const custom = [local('glm', { auto: true, billing: 'key', free: false, provider: 'custom-lab' }), local('qwen', { auto: true, strength: 1 })];
-    expect(modelFor({ role: 'code', preferred: 'opencode', agents: agents(custom) })).toBe('ollama/qwen');
-    expect(modelFor({ role: 'code', preferred: 'opencode', agents: agents(custom), paid: { ...PAID_OFF, on: true } })).toBe('ollama/glm');
+    expect(modelFor({ role: 'code', preferred: 'opencode', agents: agents(custom) })).toBe('ollama/glm');
+    expect(route(request({ role: 'code', preferred: 'opencode', agents: agents([local('glm', { auto: false, billing: 'key', free: false })]) }))).toMatchObject({ error: expect.any(String) });
   });
 });
 

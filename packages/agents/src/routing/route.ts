@@ -11,7 +11,7 @@ import type {
   Tiers,
   UsageWindow,
 } from '@dashagent/types';
-import { automatic, billingOf, effortFor, keysAllowed, pickHinted, pickModel, resolveModel, strengthOf } from './pick';
+import { automatic, billingOf, effortFor, keysAllowed, pickHinted, pickModel, resolveModel, strengthOf, unmetered } from './pick';
 import { ROLE_TARGET, ROLE_WORDS } from './roles';
 import { clampStrength, type Strength } from './strength';
 import { AGENT_NAMES, NUDGE_PERCENT, agentWords, exhausted, usedPercent, windowKind, windowWords, windowsFor, type UsageByAgent } from './usage';
@@ -123,9 +123,9 @@ function modelsOf(pool: Pool, agent: RouteAgent, which: Billing | 'own' | 'movin
   const usable = agent.models.filter(
     (model) => automatic(model) && (!auto || auto.has(model.id)) && (!windows || !blocked(pool, agent.id, model)),
   );
-  if (which === 'own') return keysAllowed(agent.models, pool.paidOk) ? usable : usable.filter((model) => billingOf(model) !== 'key');
+  if (which === 'own') return keysAllowed(agent.models, pool.paidOk) ? usable : usable.filter(unmetered);
   if (which !== 'moving') return usable.filter((model) => billingOf(model) === which);
-  const unpaid = usable.filter((model) => billingOf(model) !== 'key');
+  const unpaid = usable.filter(unmetered);
   return unpaid.length || !pool.paidOk ? unpaid : usable;
 }
 

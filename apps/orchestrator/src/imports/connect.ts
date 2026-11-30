@@ -650,7 +650,8 @@ export function createAgentImport({ context, suites, homeDir, env = process.env,
         continue;
       }
       if (declares.mcpServers.some((bundled) => bundled.name === need.name)) continue;
-      const label = `Imported from ${AGENT_NAMES[server.agent]}`;
+      // The user's own config file, so its app is named as it is (OpenCode too, though the app's engine never is).
+      const label = `Imported from ${server.agent === 'opencode' ? 'OpenCode' : AGENT_NAMES[server.agent]}`;
       const { existing, via } = await planImport(server, need.name, setup, declares, probe, mcpLinks);
       let shared: McpServer;
       if (existing && via) {

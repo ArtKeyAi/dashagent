@@ -8,6 +8,7 @@ export {
   effortFor,
   hintMatches,
   keysAllowed,
+  unmetered,
   pickHinted,
   pickModel,
   resolveModel,

@@ -1,4 +1,4 @@
-import { AGENT_NAMES, agentWords } from '@dashagent/agents';
+import { AGENT_NAMES, agentWords, presetOf } from '@dashagent/agents';
 import {
   AgentId,
   Effort,
@@ -53,8 +53,19 @@ function pickOf(pick: z.infer<typeof Pick>, thinking: string | null | undefined)
   return pick ? { ...pick, ...(thinking ? { effort: thinking } : {}) } : null;
 }
 
-/** "Sonnet 5.5 on Claude Code, medium thinking". */
-const routeWords = (route: RouteInfo) => `${route.modelLabel} on ${AGENT_NAMES[route.agentId]}${route.effort ? `, ${route.effort} thinking` : ''}`;
+/**
+ * Where a route runs, by name: the agent, or for the model providers the provider (its id leads the model's, as in
+ * "openrouter/glm-5"; a custom one's id is "custom-" and its name in words).
+ */
+function runsOnName(route: RouteInfo): string {
+  const provider = route.agentId === 'opencode' && route.model?.includes('/') ? route.model.slice(0, route.model.indexOf('/')) : null;
+  if (!provider) return AGENT_NAMES[route.agentId];
+  const words = provider.replace(/^custom-/, '').replace(/-+/g, ' ');
+  return presetOf(provider)?.name ?? words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** "Sonnet 5.5 on Claude Code, medium thinking"; "GLM-5 on OpenRouter". */
+const routeWords = (route: RouteInfo) => `${route.modelLabel} on ${runsOnName(route)}${route.effort ? `, ${route.effort} thinking` : ''}`;
 
 /** The levels each signed-in agent's models offer: agent, then model id, then its levels, weakest first. */
 function thinkingLevels(agents: AgentInfo[]) {

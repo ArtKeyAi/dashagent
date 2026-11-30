@@ -2,7 +2,7 @@ import {
   AGENT_NAMES,
   agentWords,
   autoEffort,
-  billingOf,
+  unmetered,
   limitedAgents,
   NUDGE_PERCENT,
   nudgesFor,
@@ -313,7 +313,7 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
     const agentId = registry.defaultAgent();
     const agent = state.agents.find((item) => item.id === agentId);
     if (!agent) return null;
-    const models = agent.id === 'opencode' && !state.paid.on ? agent.models.filter((model) => billingOf(model) !== 'key') : agent.models;
+    const models = agent.id === 'opencode' && !state.paid.on ? agent.models.filter(unmetered) : agent.models;
     const chosen = models.find((model) => model.id === roleDefaults(models, undefined, agent.tiers)[role]) ?? null;
     const base: RouteInfo = {
       agentId: agent.id,
