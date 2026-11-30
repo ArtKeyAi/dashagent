@@ -156,10 +156,15 @@ export function eventText(event: ScheduleEvent, runs?: readonly RunInfo[] | null
   const when = formatAgo(event.at, now);
   const run = event.runId ? runs?.find((item) => item.id === event.runId) : undefined;
   switch (event.kind) {
-    case 'fired':
+    case 'fired': {
+      // A Run now (`manual`) is the user's, not the timetable's.
+      const by = event.manual ? ' by you' : '';
       return run
-        ? `Run ${run.number} started ${when}${run.held && run.status === 'running' ? ', held' : run.status === 'waiting' ? ', waiting for you' : run.status === 'failed' ? ', failed' : ''}`
-        : `Fired ${when}`;
+        ? `Run ${run.number} started${by} ${when}${run.held && run.status === 'running' ? ', held' : run.status === 'waiting' ? ', waiting for you' : run.status === 'failed' ? ', failed' : ''}`
+        : event.manual
+          ? `Started by you ${when}`
+          : `Fired ${when}`;
+    }
     case 'missed':
       return `Missed ${formatCount(event.count ?? 1)} ${event.count === 1 ? 'fire' : 'fires'} while the app was off; the latest ran ${when}`;
     case 'skipped':
