@@ -3,6 +3,7 @@ import { orchestratorApi, orchestratorEvents, SystemInfo } from './orchestrator-
 import { SuiteId, ShortId } from './suites';
 import { SuiteShortcuts } from './desktop';
 import { updatesAppApi, UpdateStatus } from './updates';
+import { MarketSlug } from './market';
 import type { Contract, EventContract, EventOf } from './rpc';
 
 /** What the UI can ask the app. The UI reaches the orchestrator only through this API. */
@@ -114,6 +115,8 @@ export const appEvents = {
   'orchestrator.status': OrchestratorStatus,
   /** M8: the app's update status changed (a check, the download's progress, ready to restart). */
   'app.updates': UpdateStatus,
+  /** M8: a `dashagent://suite/<slug>` link was opened (from the website): show that suite's marketplace page. Never installs. */
+  'market.open': z.object({ slug: MarketSlug }),
   ...orchestratorEvents,
 } satisfies EventContract;
 export type AppEvent = EventOf<typeof appEvents>;
