@@ -11,6 +11,7 @@ import { useHotkey } from '@/lib/use-hotkey';
 import { cn } from '@dashagent/ui';
 import { describeRunEstimate, formatPrice } from './describe';
 import { InputsForm } from './inputs-form';
+import { RunCost } from './run-cost';
 import { summarize, toValues, validate, type Draft } from './inputs';
 import { Chips } from './run-details';
 
@@ -260,7 +261,11 @@ export function RunForm({
       {/* The estimate takes the panel's width; Schedule… and Run sit under it, Run last (M6). */}
       <div className="flex flex-col gap-3">
         <div className="min-w-0 text-caption tabular-nums">
-          {estimate.figure && <p className="text-fg [overflow-wrap:anywhere]">{estimate.figure}</p>}
+          {estimate.figure && (
+            <p className="text-fg [overflow-wrap:anywhere]">
+              {'priced' in estimate && estimate.priced ? <RunCost agentIds={suite.settings.agentId ? [suite.settings.agentId] : null}>{estimate.figure}</RunCost> : estimate.figure}
+            </p>
+          )}
           <p className="text-fg-secondary [overflow-wrap:anywhere]">{estimate.basis}</p>
           {prices.slice(0, PRICES_SHOWN).map((item) => (
             <p

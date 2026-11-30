@@ -24,6 +24,7 @@ import { useNow, useRun } from './use-runs';
 import { useWorkflows } from './use-workflows';
 import { modelOn, roleInfo } from '@/agents/models';
 import { SaveTaskAsWorkflow } from './save-task';
+import { RunCost } from './run-cost';
 
 type Variant = 'panel' | 'chat';
 
@@ -111,7 +112,8 @@ function RunView({
   const cards = useRef<HTMLDivElement>(null);
   const agentName = agentNames[run.agentId];
   // M6b: each step picks its own agent, so the run names every agent its steps ran on.
-  const ranOn = [...new Set([run.agentId, ...run.steps.flatMap((step) => (step.route ? [step.route.agentId] : []))])].map((id) => agentNames[id]);
+  const ranOnIds = [...new Set([run.agentId, ...run.steps.flatMap((step) => (step.route ? [step.route.agentId] : []))])];
+  const ranOn = ranOnIds.map((id) => agentNames[id]);
   const mark = runMarkOf(run);
   const title = runTitle(run, useWorkflows(run.suiteId, workflows));
   const starter = startedByLabel(run.startedBy);
@@ -171,7 +173,8 @@ function RunView({
             {cost && (
               <>
                 <span aria-hidden>·</span>
-                <span>{cost}</span>
+                {/* A dollar figure says what it means on the user's plan (M6e QA); a token count needs nothing. */}
+                {run.usage.costUsd !== null ? <RunCost agentIds={ranOnIds}>{cost}</RunCost> : <span>{cost}</span>}
               </>
             )}
           </p>

@@ -1,5 +1,6 @@
 import type {
   AgentId,
+  AgentInfo,
   CostEstimate,
   DeclaredCollection,
   GateDecider,
@@ -187,6 +188,40 @@ export function describeEstimate(estimate: CostEstimate | null): string {
   }
 }
 
+/** The brand a sign-in's plan goes by, for "your Claude Max plan". */
+const planBrands: Partial<Record<AgentId, string>> = { claude: 'Claude', codex: 'ChatGPT' };
+/** Sign-in methods that are a subscription, in the agents' own words (Claude Code's claude.ai, Codex's ChatGPT). */
+const SUBSCRIPTIONS = new Set(['claude.ai', 'chatgpt']);
+
+/** How an agent's calls are paid for, from its sign-in: a plan (with its name, when known), an API key, or not known. */
+function paidBy(agent: AgentInfo | undefined): { by: 'plan'; name: string | null } | { by: 'key' } | null {
+  if (!agent || agent.auth.state !== 'signedIn') return null;
+  const method = agent.auth.method?.toLowerCase() ?? '';
+  if (agent.auth.plan || SUBSCRIPTIONS.has(method)) {
+    const plan = agent.auth.plan ? agent.auth.plan.charAt(0).toUpperCase() + agent.auth.plan.slice(1) : null;
+    const brand = planBrands[agent.id] ?? null;
+    return { by: 'plan', name: plan ? [brand, plan].filter(Boolean).join(' ') : brand };
+  }
+  return /api.?key/.test(method) ? { by: 'key' } : null;
+}
+
+/**
+ * What a dollar figure means (M6e QA): the agents report what the tokens cost at API prices. On a subscription that
+ * isn't charged, it counts toward the plan's usage limits; on an API key it's what's charged. `agentIds`: the agents
+ * the run ran on, or null for the default agent.
+ */
+export function costMeaning(agentIds: AgentId[] | null, agents: AgentInfo[] | null): string {
+  const ids = agentIds ?? (agents ?? []).filter((agent) => agent.isDefault).map((agent) => agent.id);
+  const paid = ids.map((id) => paidBy(agents?.find((agent) => agent.id === id)));
+  if (paid.length > 0 && paid.every((item) => item?.by === 'plan')) {
+    const names = [...new Set(paid.map((item) => (item?.by === 'plan' ? item.name : null)))];
+    const plan = names.length === 1 && names[0] ? `your ${names[0]} plan` : names.length === 1 ? 'your subscription' : 'your plans';
+    return `API price equivalent. On ${plan}, this counts toward your usage limits; you aren’t charged per run.`;
+  }
+  if (paid.length > 0 && paid.every((item) => item?.by === 'key')) return 'What the tokens cost at API prices, charged to your API key.';
+  return 'What the tokens cost at API prices. On an API key that’s what you’re charged; on a subscription such as Claude Max or ChatGPT Plus, it counts toward the plan’s usage limits instead.';
+}
+
 const sum = (values: Array<number | null>): number | null =>
   values.every((value) => value !== null) ? values.reduce<number>((total, value) => total + (value ?? 0), 0) : null;
 
@@ -194,7 +229,7 @@ const sum = (values: Array<number | null>): number | null =>
  * The whole next run's expected agent usage, as a figure and where it comes from. Declared prices are listed apart,
  * never added to it.
  */
-export function describeRunEstimate(estimates: StepEstimate[]): { figure: string | null; basis: string } {
+export function describeRunEstimate(estimates: StepEstimate[]): { figure: string | null; basis: string; priced?: boolean } {
   const none = { figure: null, basis: 'No estimate yet' };
   const known = estimates.filter((step) => step.estimate.basis !== 'none');
   if (known.length === 0) return none;
@@ -215,7 +250,7 @@ export function describeRunEstimate(estimates: StepEstimate[]): { figure: string
         : bases.has('olderVersion')
           ? 'From earlier runs. Some agents changed since'
           : 'Partly estimated from similar work';
-  return { figure: `${amount}${partial}`, basis };
+  return { figure: `${amount}${partial}`, basis, priced: known.every((step) => step.estimate.costUsd !== null) };
 }
 
 /** Joins the suite's folder and an output's relative path with the folder's own separator. */
