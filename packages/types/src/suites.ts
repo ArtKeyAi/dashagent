@@ -320,6 +320,13 @@ export const SourceKind = z.enum([
 ]);
 export type SourceKind = z.infer<typeof SourceKind>;
 
+/**
+ * M8: a suite installed from the marketplace, by its slug and the version installed. Plain strings here: the
+ * marketplace's own schemas (`market.ts`) import this file.
+ */
+export const MarketOrigin = z.object({ slug: z.string().max(64), version: z.string().max(40) });
+export type MarketOrigin = z.infer<typeof MarketOrigin>;
+
 /** Where an imported suite came from, for "Update from source". */
 export const SuiteSource = z.object({
   kind: SourceKind,
@@ -333,6 +340,8 @@ export const SuiteSource = z.object({
   updatedAt: z.number().nullable(),
   /** True while the latest update from source can still be undone. */
   canUndoUpdate: z.boolean(),
+  /** M8: set for a suite installed from the marketplace (its updates come from there; it can be rated). */
+  market: MarketOrigin.nullable().optional(),
 });
 export type SuiteSource = z.infer<typeof SuiteSource>;
 
