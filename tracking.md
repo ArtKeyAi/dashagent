@@ -41,6 +41,9 @@ A running log of progress and decisions. Newest entries at the bottom of the log
       and the kit's runs list, while the run panel said "Publish a post". Fixed in `b4748fe` and `80fa976`: they show
       the action's title.
     - **The approval sheet's marked gate:** its 2px ring sat 2px from the "Run 1" line; it now has 8px of room.
+    - `main` at `e208daa` passes every type-check, the production build and every test (orchestrator 45 files) on a
+      clean checkout. **Ready for build Q;** installing it needs your go, with Dashagent quit first. None of the three
+      fixes has been seen on screen yet: that's build Q's check.
   - **Nothing is left running:** the M6d test instance (pid 37356) was stopped, its own process tree only, and no
     Dashagent.exe runs.
 - **Build O's QA report: all 19 issues fixed, and the suggestions built** (2026-11-30, your words: "fix this issues"
