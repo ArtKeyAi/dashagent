@@ -8,8 +8,11 @@ import type { Contract } from './rpc';
  * main directly (`app.createShortcut`, `app.openSuiteWindow`).
  */
 
-/** Where a suite's shortcuts went, as absolute paths. macOS has no Desktop shortcut, so `desktop` is null there. */
-export const SuiteShortcuts = z.object({ desktop: z.string().nullable(), menu: z.string().nullable() });
+/**
+ * Where a suite's shortcuts went, as absolute paths. macOS has no Desktop shortcut, so `desktop` is null there.
+ * `already` is true when every one of them was there before: nothing new was made.
+ */
+export const SuiteShortcuts = z.object({ desktop: z.string().nullable(), menu: z.string().nullable(), already: z.boolean() });
 export type SuiteShortcuts = z.infer<typeof SuiteShortcuts>;
 
 export const DesktopAction = z.enum(['shortcut', 'window']);

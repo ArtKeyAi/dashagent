@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { chmod, copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -16,6 +17,7 @@ import {
   planSync,
   shortcutBaseName,
   suiteDesktopEntry,
+  suiteDesktopId,
   type ShortcutRegistry,
 } from './shortcut-files';
 import { suiteArg } from './suite-launch';
@@ -32,6 +34,8 @@ export type Place = 'desktop' | 'menu';
 export interface ShortcutResult {
   desktop: string | null;
   menu: string | null;
+  /** Every one of them was there before. */
+  already: boolean;
 }
 
 const REGISTRY_FILE = 'shortcuts.json';
@@ -141,11 +145,12 @@ export function createShortcuts(options: { dataDir: string }) {
     }
 
     // Linux: named by the suite's id, so a rename rewrites the entry in place. Executable, or desktops won't launch it.
-    const path = join(dir, `dashagent-suite-${suite.id}.desktop`);
+    const path = join(dir, `${suiteDesktopId(suite.id)}.desktop`);
     const { target, args } = launchCommand(suite.id);
     const exec = [target, ...args.slice(0, -1)].map(desktopExecArg).join(' ');
     await writeFile(path, suiteDesktopEntry({ suiteId: suite.id, name: suite.name, exec, icon: icons.png }));
     await chmod(path, 0o755);
+    await markTrusted(path);
     return path;
   }
 
@@ -157,9 +162,10 @@ export function createShortcuts(options: { dataDir: string }) {
     const registry = readRegistry();
     const before = registry[suite.id]?.files ?? [];
     const owned = new Set(before);
+    const present = new Set(before.filter((file) => existsSync(file)));
     const icons = await icon(suite);
     const where = folders();
-    const result: ShortcutResult = { desktop: null, menu: null };
+    const result: ShortcutResult = { desktop: null, menu: null, already: false };
     for (const place of places) {
       const dir = where[place];
       if (dir) result[place] = await writeOne(suite, dir, icons, owned);
@@ -168,7 +174,7 @@ export function createShortcuts(options: { dataDir: string }) {
     registry[suite.id] = { name: suite.name, files, icon: icons.source };
     writeRegistry(registry);
     for (const old of before) if (!files.includes(old)) await rm(old, { recursive: true, force: true });
-    return result;
+    return { ...result, already: files.length > 0 && files.every((file) => present.has(file)) };
   }
 
   /** The places that still hold one of the suite's shortcuts. */
@@ -200,8 +206,19 @@ export function createShortcuts(options: { dataDir: string }) {
     return { name: record.name, icon: { ...files, source: record.icon } };
   }
 
+  /**
+   * Linux: the id a suite's window takes (`suiteDesktopId`) while its app-menu entry exists, so docks show it as its own
+   * app with its name and icon. Without one, its window stays with Dashagent's rather than show a generic icon.
+   */
+  function linuxAppId(suiteId: SuiteId): string | null {
+    const menu = folders().menu;
+    const id = suiteDesktopId(suiteId);
+    return process.platform === 'linux' && menu !== null && existsSync(join(menu, `${id}.desktop`)) ? id : null;
+  }
+
   return {
     known,
+    linuxAppId,
     icon: (suite: SuiteIconSource) => serial(() => icon(suite)),
     /** "Create desktop shortcut": both places, again, even where the user deleted one before. */
     create: (suite: SuiteIconSource) => serial(() => write(suite, ['desktop', 'menu'])),
@@ -228,6 +245,14 @@ export function createShortcuts(options: { dataDir: string }) {
         }
       }),
   };
+}
+
+/**
+ * Linux: GNOME's desktop asks "Allow Launching?" before it opens a desktop entry it doesn't trust. The user asked for
+ * this one, so it's marked trusted, as Allow Launching would. Desktops without GIO's metadata store skip it.
+ */
+function markTrusted(path: string): Promise<void> {
+  return new Promise((resolve) => execFile('gio', ['set', path, 'metadata::trusted', 'true'], { timeout: 2_000 }, () => resolve()));
 }
 
 export type Shortcuts = ReturnType<typeof createShortcuts>;

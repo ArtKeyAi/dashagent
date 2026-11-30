@@ -134,7 +134,7 @@
     <!-- Talks over a MessageChannel like the app's frame. `?sandbox=1` also sandboxes it like the app (scripts only, an
          opaque origin, no storage); some embedded browsers refuse to load a sandboxed frame from localhost. -->
     <iframe id="frame" title="Dashboard"></iframe>
-    <!-- A stand-in for the app's approval sheet (approvals.show): only its click decides an always-ask gate. -->
+    <!-- A stand-in for the app's approval sheet (approvals.show): its buttons decide as the host. -->
     <dialog id="sheet" aria-labelledby="sheet-title">
       <h2 id="sheet-title"></h2>
       <p id="sheet-detail"></p>

@@ -12,6 +12,7 @@ export type EnvironmentMethods =
   | 'keys.list'
   | 'keys.set'
   | 'keys.delete'
+  | 'keys.keychain'
   | 'company.get'
   | 'company.set'
   | 'mcp.list'

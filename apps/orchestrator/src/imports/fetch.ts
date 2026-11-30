@@ -1,10 +1,11 @@
 import { existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { copySource, DsuiteError, findRepoRoot, readDsuite, scrubSecrets, type CopyReport } from '@dashagent/importer';
 import type { ImportSource } from '@dashagent/types';
 import { cloneGithub, parseGithubUrl } from './github';
 import type { Origin } from './outside';
+import { typedPath } from '../paths';
 import { removeTree } from '../remove-tree';
 
 /**
@@ -58,7 +59,7 @@ export function sourceLabel(source: ImportSource): string {
  */
 export function localSourceProblem(source: ImportSource): string | null {
   if (source.type !== 'folder' && source.type !== 'file') return null;
-  const path = resolve(source.path);
+  const path = typedPath(source.path);
   let isFolder: boolean;
   try {
     isFolder = statSync(path).isDirectory();
@@ -95,14 +96,14 @@ export async function fetchSource(
   if (problem) throw new Error(problem);
   switch (source.type) {
     case 'folder': {
-      const path = resolve(source.path);
+      const path = typedPath(source.path);
       say('Copying the folder into a safe copy.');
       const repoRoot = findRepoRoot(path, homedir());
       const copy = await copySource({ type: 'folder', path }, folders.copy, undefined, { gitignoreRoot: repoRoot ?? path });
       return done(copy, null, basename(path), { dir: path, repoRoot, sparse: false });
     }
     case 'file': {
-      const path = resolve(source.path);
+      const path = typedPath(source.path);
       if (/\.dsuite$/i.test(path)) return fetchDsuite(path, folders, say, done);
       say('Copying the file into a safe copy.');
       return done(await copySource({ type: 'file', path }, folders.copy), null, fileName(path));

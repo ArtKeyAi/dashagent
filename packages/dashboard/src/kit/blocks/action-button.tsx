@@ -46,7 +46,7 @@ export function ActionButton({
   const needsForm = Object.keys(validate(fields, draftOf(fields, given))).length > 0;
 
   const click = async () => {
-    // Waiting at its gate, a click opens the app's approval sheet: a dashboard never approves.
+    // Waiting at its gate, a click opens the app's approval sheet on it; the button itself never approves.
     if (going) return inPlace.click();
     if (needsForm) {
       setOpen(true);

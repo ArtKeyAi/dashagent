@@ -54,6 +54,79 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     `claude.ai`, `oauth_token` and `api_key` aren't mapped; a folder with only GEMINI.md gets no SOP source.
   - **Not checked on Windows yet** (the next build's check): the tree kill on quit, the menu on macOS, the Welcome
     page and shortcuts dialog in Electron, a real agent's slow check and the Test's token count.
+
+- **Linux fixes** (2026-11-30, from the Linux report: the AppImage, the tray, typed paths, the keyring, shortcuts, the
+  Import example and a test instance's autostart).
+  - **The AppImage opens on a stock Ubuntu 22.04 or 24.04.** It's built with the static AppImage runtime
+    (`toolsets.appimage: "1.0.3"` in `electron-builder.yml`), which needs no libfuse2. Its launcher turns Chromium's
+    sandbox off only where the system blocks user namespaces (Ubuntu 24.04), where the old one always did.
+    `README.md` gives the install steps: the deb for Ubuntu and Debian, the AppImage elsewhere, and the libfuse2 line
+    for an older AppImage.
+  - **No tray, no hidden app** (`tray-host.ts`): on GNOME, a tray means a StatusNotifier host on the session bus
+    (Ubuntu's AppIndicator extension). Without one, closing the last window quits, a start at login opens the window,
+    and Settings says so. Other desktops and systems keep the tray.
+  - **Typed paths** (`typedPath`): `~` is the home folder, and a relative path starts there, in Import, adding a suite
+    and export. This also affects macOS.
+  - **Keys** (`keys.keychain`, also a chat tool): the Keys page shows a failed notice with Check again when the system
+    keychain doesn't answer (on Linux, no keyring), with the library's reason.
+  - **Suite shortcuts on Linux:** the Desktop entry is marked trusted, so GNOME doesn't ask "Allow Launching?"; a suite
+    with an app-menu entry is its own app in the dock (its window takes `dashagent-suite-<id>` as WM_CLASS and
+    Wayland app id); a second "Create desktop shortcut" says "…is already on your Desktop and in the app menu".
+  - **Import's example path** is `~/path/to/folder` on macOS and Linux. **A test instance** never registers start at
+    login: on Linux its entry goes to `<data>/test-autostart`, and on Windows and macOS nothing is registered.
+  - **Checked live** in an Ubuntu 24.04 container on the packaged build (`linux-unpacked`, AppImage and deb built),
+    as test instances under Xvfb, each in its own session bus. 33 checks passed: plain GNOME (no tray, no keyring),
+    GNOME with an AppIndicator watcher, KDE, `--hidden` with and without a tray, a real gnome-keyring, and Wayland
+    app ids under headless sway.
+    - **The AppImage, as a normal user, with no libfuse2:** the old one exits with `error loading libfuse.so.2`; the
+      new one's window is up in 2 s with the sandbox on, and with user namespaces blocked it starts with
+      `--no-sandbox`.
+  - **Not checked:** a real GNOME Shell (the Desktop's Allow Launching and the dock were checked through the trusted
+    flag, WM_CLASS and app ids), KWallet, and the Windows and macOS builds (nothing there changed, except that a test
+    instance no longer registers a login item).
+
+- **Build P is installed and checked** (2026-11-30, your "Yes, build and install", relayed by the orchestrator session).
+  - **Build P** is `main` at `8d3498a`, built in the clean worktree `C:\Users\Yossuf\dbo`. The installer is 174,617,631
+    bytes, sha256 `b60194cdd1cc3ebdd0f9bbe0ab09152ca7df40e03282403f4297f1ec58d2a262`.
+  - **The M6d session installed it at 13:01,** before it ran out of context, so no second install was run. The M6e
+    session's hash check confirms both the files (`app.asar` `919f7fe7…7b11`, `Dashagent.exe` and all 5 orchestrator
+    files match the build) and your data (below).
+  - **Your data is kept:** all 12 files in `%APPDATA%\Dashagent` hash the same as before build N, the 25 folders match,
+    and `~\Dashagent\blog` has its 592 files.
+  - **Checked on the installed app** as a test instance with synthetic suites only (`dashagent-m6e-test\run4`):
+    - **Theme:** System, Light and Dark reach the main window, a suite's own window and both dashboard frames; System
+      follows Windows (light here); the suite window's own controls draw dark;
+    - **The merged top bar,** in the main window and a suite window: the bar drags, every control in it is clickable,
+      and the controls end before the window controls (1136 px against 1144 px);
+    - **The AI Suites list:** a suite's `icon.png` loads as its image, the others show their letter on their colour, and
+      the filter appears with 7 suites;
+    - **Copy diagnostics** writes to the clipboard ("Copied"): versions, the system and the installed agents, with no
+      paths, suite names, emails or keys. Your clipboard text was put back afterwards;
+    - **The dashboard kit:** under 1100 px the kit's sidebar folds to a 48 px icon rail, and no idle run panel shows;
+    - **QA spot checks:** Escape in a suite window closes History, then stays on the dashboard; Company saves when you
+      switch page or tab straight after typing; an action (`rank-check`) schedules, and Run now starts "run 1", started
+      by the schedule; a single skill's import (on Codex, about 50 s) runs `skills/word-count/scripts/count.py`, with
+      every required file under `skills/word-count/`.
+  - **One note for the importer:** Codex's draft declared the skill's template `skills/word-count/assets/report.md` as
+    an output; outputs count as data, so an export without data would leave the template out.
+  - **The M6d session's checks** (its own test instance in `C:\Users\Yossuf\dashagent-p-test`, synthetic suites only)
+    passed the same theme, bar, icon, clipboard and rail checks, and: E, F, Ctrl+B, Ctrl+J, Escape and Ctrl+1 pressed
+    inside a dashboard frame; the kit's run panel shows a waiting gate with Review, which opens the approval sheet on it;
+    the row menu's Settings opens a suite on its Settings tab; Import stays off while the dialog is empty; Run now
+    ("Started run 2"); "Couldn't reach the page" for an unreachable web page. **It found three things, fixed on `main`
+    (they need build Q):**
+    - **Item 11 was only half built:** on a dashboard, Approve on a publish, send, money or delete gate was still turned
+      away by the app ("Approve this in the app's approval sheet.") and opened the sheet, though the orchestrator
+      allows it. Fixed in `b4748fe`: the app passes it on, and the demo host and the kit's harness do the same.
+    - **Action runs were titled by their name** ("publish", "rank-check") in History, the run card, the approval sheet
+      and the kit's runs list, while the run panel said "Publish a post". Fixed in `b4748fe` and `80fa976`: they show
+      the action's title.
+    - **The approval sheet's marked gate:** its 2px ring sat 2px from the "Run 1" line; it now has 8px of room.
+    - `main` at `e208daa` passes every type-check, the production build and every test (orchestrator 45 files) on a
+      clean checkout. **Ready for build Q;** installing it needs your go, with Dashagent quit first. None of the three
+      fixes has been seen on screen yet: that's build Q's check.
+  - **Nothing is left running:** the M6d test instance (pid 37356) was stopped, its own process tree only, and no
+    Dashagent.exe runs.
 - **Build O's QA report: all 19 issues fixed, and the suggestions built** (2026-11-30, your words: "fix this issues"
   for Antigravity's `qa-report.md`, then "Yes, do them" and "Keep the colours"). `main` at `b46645f` passes every
   type-check, the production build and every test (orchestrator 45 files) on a clean checkout. **Ready for build P**;
@@ -77,9 +150,8 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     identity colour, your "Keep the colours"), a row menu and search from 6 suites; Run now on every schedule;
     the chat's suggestions fit the app, a suite with no runs, and a dashboard. "Try a sample suite" wasn't built (no
     public starter repos).
-  - **Not checked in Electron yet** (the next build's check): the theme reaching every window, the merged bar's drag
-    regions and window controls, `app.suiteIcons`, the clipboard, and the dashboard kit's changes (they ship when the
-    app's dashboard runtime is rebuilt with it).
+  - **Checked in Electron on build P** (above): the theme reaching every window, the merged bar's drag regions and
+    window controls, `app.suiteIcons`, the clipboard, and the dashboard kit's changes.
   - **Follow-ups:** with many waiting items and agents at work, the dashboard bar gets tight at 1024px (a compact
     waiting and Agents button would help); after Remove in the AI Suites list, focus falls to the page; the list's
     filter clears when you open a suite.

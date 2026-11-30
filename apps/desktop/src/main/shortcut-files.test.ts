@@ -35,6 +35,7 @@ describe('desktop entries and macOS launchers', () => {
     expect(lines.filter((line) => line.startsWith('Exec='))).toEqual(['Exec="/opt/Dashagent/dashagent" --suite=abcd1234']);
     expect(lines).toContain('Name=Blog Exec=evil');
     expect(lines).toContain('X-Dashagent-Suite=abcd1234');
+    expect(lines).toContain('StartupWMClass=dashagent-suite-abcd1234');
   });
 
   it('quotes the app path in the launcher and escapes the plist', () => {

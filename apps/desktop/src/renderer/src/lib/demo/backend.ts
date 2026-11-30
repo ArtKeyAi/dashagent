@@ -84,7 +84,8 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
   };
   // M6: the app's own settings live in main; the demo keeps them in memory, off by default. Its theme is only stored:
   // the page keeps following the system's.
-  let appSettings: { startAtLogin: boolean; theme: 'system' | 'light' | 'dark' } = { startAtLogin: false, theme: 'system' };
+  let appSettings: { startAtLogin: boolean; theme: 'system' | 'light' | 'dark'; tray: boolean } = { startAtLogin: false, theme: 'system', tray: true };
+  const shortcutsMade = new Set<string>();
 
   let agents = agentsFixture(fixture, startedAt);
   let keys = keysFixture(fixture, startedAt);
@@ -149,7 +150,9 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
     'app.createShortcut': async ({ suiteId }: { suiteId: string }) => {
       await sleep(400);
       if (mode === 'worst') throw new Error("Windows didn't write C:\\Users\\you\\Desktop\\A very long suite name that keeps going.lnk (access denied).");
-      return { desktop: `C:\\Users\\you\\Desktop\\${suiteId}.lnk`, menu: `C:\\Users\\you\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\${suiteId}.lnk` };
+      const already = shortcutsMade.has(suiteId);
+      shortcutsMade.add(suiteId);
+      return { desktop: `C:\\Users\\you\\Desktop\\${suiteId}.lnk`, menu: `C:\\Users\\you\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\${suiteId}.lnk`, already };
     },
     // M6e: a suite's own icon.png. SEO studio ships one; the worst case's broken suite has one that doesn't decode.
     'app.suiteIcons': async () => {
@@ -309,6 +312,15 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
       await sleep(300);
       keys = keys.filter((k) => k.name !== name);
       return {};
+    },
+    'keys.keychain': async () => {
+      await sleep(150);
+      return {
+        problem:
+          mode === 'worst'
+            ? 'Platform failure: DBus error: The name org.freedesktop.secrets was not provided by any .service files'
+            : null,
+      };
     },
 
     'company.get': async () => {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { dashboardRefusal } from '../chat/tools';
 import { createDesktopService } from './desktop';
 
-const SHORTCUTS = { desktop: 'C:\\Users\\me\\Desktop\\Blog.lnk', menu: 'C:\\Users\\me\\Start Menu\\Blog.lnk' };
+const SHORTCUTS = { desktop: 'C:\\Users\\me\\Desktop\\Blog.lnk', menu: 'C:\\Users\\me\\Start Menu\\Blog.lnk', already: false };
 
 function setup(answerMs?: number) {
   const events: Array<EventOf<OrchestratorEvents>> = [];

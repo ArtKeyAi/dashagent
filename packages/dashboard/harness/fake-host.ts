@@ -5,8 +5,6 @@ import { bundleHandlers, bundleState, type BundleState } from './bundles';
 import { applyChange, collectionInfo, serp, viewsOn, type CollectionStore, type Stage } from './records';
 import { fileList, run, scenario, step, usage, type ScenarioName } from './scenarios';
 
-const ALWAYS_ASK = ['money', 'publish', 'send', 'delete'];
-
 /** The gate the app's approval sheet shows (`approvals.show`), with the run it's in. */
 export interface SheetRequest {
   run: RunInfo;
@@ -266,8 +264,7 @@ export function createFakeHost(
     'runs.decide': ({ runId, stepId, decision, comment }) => {
       const pending = find(runId).gates.find((g) => g.stepId === stepId && g.state === 'pending');
       if (!pending) throw new Error("runs.decide: that step isn't waiting for approval.");
-      // As the orchestrator does (M5b D11): a dashboard can't decide an always-ask gate.
-      if (ALWAYS_ASK.includes(pending.spec.kind)) throw new Error(`runs.decide: a ${pending.spec.kind} gate can't be decided from a dashboard. Approve this in the app's approval sheet.`);
+      // As the orchestrator does: a dashboard decides any of its gates, money, publish, send and delete included (2026-11-30).
       return decideGate(runId, stepId, decision, comment, true);
     },
     'approvals.show': ({ runId, stepId }) => {

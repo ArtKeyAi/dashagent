@@ -232,8 +232,8 @@ export const dashboardSdk = {
   'runs.stop': { params: run, result: RunInfo },
   'runs.resume': { params: run, result: RunInfo },
   /**
-   * M5b: money, publish, send and delete gates can't be decided by a dashboard (refused). This opens the app's own
-   * approval sheet on the gate instead, where the user's click decides. Handled by the host.
+   * M5b: opens the app's own approval sheet on the gate, where the user's click decides (the run panel's Review).
+   * Handled by the host. A dashboard may also decide any of its gates itself with `runs.decide` (2026-11-30).
    */
   'approvals.show': { params: z.object({ runId: RunId, stepId: z.string() }), result: none },
   'runs.decide': {

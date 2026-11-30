@@ -45,12 +45,12 @@ export const runTask = (options: SdkParams<'runs.task'>) => runCall('runs.task',
 // ---- Approvals and feedback --------------------------------------------------------------------
 
 /**
- * Approves or rejects an `approval` gate. Rejecting ends the run (stopped, "Rejected at …"). Money, publish, send and
- * delete gates can't be decided by a dashboard (refused): open the app's approval sheet with `showApproval` instead.
+ * Approves or rejects one of the suite's gates, money, publish, send and delete included (the user's decision of
+ * 2026-11-30), on the user's click only. Rejecting ends the run (stopped, "Rejected at …").
  */
 export const decide = (options: SdkParams<'runs.decide'>) => runCall('runs.decide', options);
 
-/** Opens the app's own approval sheet on a gate, where the user's click decides it. For money, publish, send and delete gates. */
+/** Opens the app's own approval sheet on a gate, where the user's click decides it (the run panel's Review). */
 export async function showApproval(options: SdkParams<'approvals.show'>): Promise<void> {
   await call('approvals.show', options);
 }

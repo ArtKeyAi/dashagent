@@ -39,9 +39,9 @@ const themes: Array<{ value: AppTheme; label: string }> = [
 /**
  * The app's settings: which models do which work (M6b, from the orchestrator), then the app's own settings (M6), kept
  * by main rather than the orchestrator, so they answer while it's down: the theme, Start at login (off by default; only
- * the user turns it on), how Dashagent keeps running in the tray, Help (the Welcome page and the shortcuts) and About.
- * The chat has no tool for these: `app.*` is main's, and the chat reaches only the orchestrator (it opens the Welcome
- * page with `welcome.show`).
+ * the user turns it on), how Dashagent keeps running in the tray (a desktop with no tray, plain GNOME, quits on close
+ * instead), Help (the Welcome page and the shortcuts) and About. The chat has no tool for these: `app.*` is main's, and
+ * the chat reaches only the orchestrator (it opens the Welcome page with `welcome.show`).
  */
 export function SettingsPage() {
   return (
@@ -82,6 +82,9 @@ function Settings() {
       setSaving(null);
     }
   };
+
+  // Until the settings answer, the usual case: a tray.
+  const tray = settings?.tray ?? true;
 
   const quit = () => {
     setQuitError(null);
@@ -141,7 +144,9 @@ function Settings() {
             In the background
           </h2>
           <p className="mt-0.5 text-body text-fg-secondary">
-            Dashagent keeps running in the tray when you close the window. Quit from the tray menu or with {quitKeys}.
+            {tray
+              ? `Dashagent keeps running in the tray when you close the window. Quit from the tray menu or with ${quitKeys}.`
+              : 'Your desktop shows no tray icons, so closing the window quits Dashagent and schedules wait until you open it again. To keep it running in the background, turn on a tray, such as GNOME’s AppIndicator extension.'}
           </p>
 
           <div className="mt-5 flex items-start justify-between gap-6 border-t border-border pt-4">
@@ -150,7 +155,7 @@ function Settings() {
                 Start at login
               </label>
               <p id={`${loginId}-hint`} className="mt-0.5 text-caption text-fg-secondary">
-                Opens Dashagent in the tray, without a window, when you {signIn}, so your schedules fire without opening it first.
+                {tray ? 'Opens Dashagent in the tray, without a window,' : 'Opens Dashagent'} when you {signIn}, so your schedules fire without opening it first.
               </p>
             </div>
             {settings ? (
@@ -187,7 +192,7 @@ function Settings() {
               <AlertDialogContent>
                 <AlertDialogTitle>Quit Dashagent?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Runs that are going stop, and schedules don’t fire until you open Dashagent again. Closing the window instead keeps it running in the tray.
+                  Runs that are going stop, and schedules don’t fire until you open Dashagent again.{tray && ' Closing the window instead keeps it running in the tray.'}
                 </AlertDialogDescription>
                 <div className="mt-6 flex justify-end gap-2">
                   <AlertDialogCancel asChild>

@@ -129,8 +129,6 @@ export function createLearningService(context: ServiceContext, { now = Date.now 
   const wordsOf = new Map<string, Words>();
   const active = new Map<string, Promise<void>>();
   const aborts = new Map<string, AbortController>();
-  /** Each run's open card requests when last seen: a change means a card was answered, so its record is read again. */
-  const openCards = new Map<string, string>();
   let closing = false;
   // Staging folders left by an orchestrator that stopped mid-job. No job runs yet, so all of them are stale.
   const cleared = rm(join(dataDir, 'learning'), { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
@@ -342,14 +340,14 @@ export function createLearningService(context: ServiceContext, { now = Date.now 
     }
   }
 
-  /** Picks up the run's new words, once each. Synchronous, so a job is `queued` before anything else can start a run. */
+  /**
+   * Picks up the run's new words, once each. Synchronous, so a job is `queued` before anything else can start a run.
+   * The card answers are read from the record on every run event. An event reads the run's open cards only when it is
+   * built, after the events queued before it, so a card answered quickly may never show in one.
+   */
   function capture(run: RunInfo): void {
-    const cards = run.requests.map((request) => request.requestId).join('\n');
-    const reread = openCards.get(run.id) !== cards;
-    if (run.status === 'running' || run.status === 'waiting') openCards.set(run.id, cards);
-    else openCards.delete(run.id);
     const state = stateOf(run.suiteId);
-    for (const words of wordsInRun(run, reread ? readAnswers(run.suiteId, run.id) : [])) {
+    for (const words of wordsInRun(run, readAnswers(run.suiteId, run.id))) {
       if (words.at < state.since || Object.hasOwn(state.seen, words.key)) continue;
       state.seen[words.key] = words.at;
       enqueue(run.suiteId, 'rule', words.source, words);

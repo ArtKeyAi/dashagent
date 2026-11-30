@@ -1,10 +1,9 @@
-import { RpcError, type EditJob, type SuiteId, type RunId, type RunInfo } from '@dashagent/types';
+import { RpcError, type EditJob, type SuiteId, type RunId } from '@dashagent/types';
 import { parseCall, type SdkMethod } from '@dashagent/dashboard/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { Button, cn, Spinner } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
-import { isAlwaysAsk } from '@/suites/describe';
 import type { FrameDraft } from './suggestion-state';
 import { frameEventFor, hello, keyEventFor, parseFrameMessage, type HostMessage } from './wire';
 
@@ -15,16 +14,12 @@ export interface FrameError {
   componentStack: string | null;
 }
 
-/** What the host lends the relay: the runs it already follows, and its approval sheet (M5b D11). */
+/** What the host lends the relay: its approval sheet (M5b D11). */
 export interface FrameHost {
-  runs: () => RunInfo[] | null;
   openApprovals: (target: { runId: RunId; stepId: string }) => void;
   /** A run the dashboard started was refused until something is connected: the host opens Connect (Setup). */
   openConnect?: () => void;
 }
-
-/** The answer a dashboard gets when it tries to decide an always-ask gate. The kit shows it beside its button. */
-export const DECIDE_IN_APP = "Approve this in the app's approval sheet.";
 
 /** How long a frame may take to say it rendered before the host shows it anyway. */
 const READY_TIMEOUT = 2500;
@@ -400,12 +395,9 @@ function FrameView({
 
 /**
  * Carries one checked SDK call. Opening or revealing a file is the host's job: the orchestrator resolves the path
- * inside the suite folder, then the app opens it. The approval sheet is the host's too (M5b D11):
- * - `approvals.show` opens it on a gate and answers `{}`;
- * - `runs.decide` on a money, publish, send or delete gate is never forwarded, approve or reject: the sheet opens on
- *   that gate and the frame's call fails with `DECIDE_IN_APP`. The orchestrator refuses it in code as well; this is
- *   where the user is shown the way. A gate the host can't look up is not forwarded either.
- * Everything else goes to the orchestrator as it is.
+ * inside the suite folder, then the app opens it. `approvals.show` opens the host's approval sheet on a gate and
+ * answers `{}`. Everything else goes to the orchestrator as it is, `runs.decide` on any of the suite's gates included
+ * (the user's decision of 2026-11-30): the orchestrator checks the gate and records it as decided from the dashboard.
  */
 async function relay(suiteId: SuiteId, method: SdkMethod, params: unknown, host: FrameHost): Promise<unknown> {
   if (method === 'files.open' || method === 'files.reveal') {
@@ -418,18 +410,6 @@ async function relay(suiteId: SuiteId, method: SdkMethod, params: unknown, host:
     const { runId, stepId } = params as { runId: RunId; stepId: string };
     host.openApprovals({ runId, stepId });
     return {};
-  }
-  if (method === 'runs.decide') {
-    const { runId, stepId } = params as { runId: RunId; stepId: string };
-    const known = host.runs()?.find((run) => run.id === runId);
-    const gateIn = (run: RunInfo | undefined) => run?.gates.find((gate) => gate.stepId === stepId);
-    // A gate newer than the host's copy is looked up afresh; a run that can't be read fails the call here.
-    const run = known && gateIn(known) ? known : await call('runs.get', { runId });
-    const gate = gateIn(run);
-    if (run.suiteId === suiteId && gate && isAlwaysAsk(gate.spec.kind)) {
-      host.openApprovals({ runId, stepId });
-      throw new Error(DECIDE_IN_APP);
-    }
   }
   return call('dashboards.call', { suiteId, method, params });
 }

@@ -13,6 +13,7 @@ import { openSignInUrl } from './open-url';
 import { createOrchestrator } from './orchestrator';
 import { createShortcuts, windowsCommandLine } from './shortcuts';
 import { suiteFromArgv } from './suite-launch';
+import { hasTray } from './tray-host';
 import { createWindows } from './windows';
 
 let background: Background | null = null;
@@ -43,7 +44,7 @@ const suiteLook = async (suiteId: SuiteId) => {
   const suite = suites.find((item) => item.id === suiteId);
   return suite ? { name: suite.name, icon: await shortcuts.icon(suite) } : null;
 };
-const windows = createWindows({ look: suiteLook, known: shortcuts.known, relaunchCommand: windowsCommandLine });
+const windows = createWindows({ look: suiteLook, known: shortcuts.known, relaunchCommand: windowsCommandLine, linuxAppId: shortcuts.linuxAppId });
 /** Only a successful list that lacks the suite counts: a failed request never deletes its shortcuts. */
 const suiteGone = async (suiteId: SuiteId) => !(await orchestrator.request('suites.list', {})).some((suite) => suite.id === suiteId);
 const createSuiteShortcuts = async (suiteId: SuiteId) => shortcuts.create(await orchestrator.request('suites.get', { suiteId }));
@@ -102,7 +103,7 @@ if (!app.requestSingleInstanceLock()) {
     else if (!argv.includes(HIDDEN_ARG)) windows.showMain();
   });
 
-  const appSettings = () => ({ startAtLogin: settings.get().startAtLogin, theme: settings.get().theme });
+  const appSettings = async () => ({ startAtLogin: settings.get().startAtLogin, theme: settings.get().theme, tray: await hasTray() });
 
   void app.whenReady().then(() => {
     // Once ready: Electron sets its default menu then, unless one is set already (null counts as none).
@@ -162,10 +163,12 @@ if (!app.requestSingleInstanceLock()) {
       },
       windows.isTrusted,
     );
-    // A suite's shortcut starts Dashagent with only that suite's window; the main window stays in the tray.
+    // A suite's shortcut starts Dashagent with only that suite's window; the main window stays in the tray. A desktop
+    // with no tray (plain GNOME) would leave a start at login with nothing on screen, so it opens the window.
     const launchSuite = suiteFromArgv(process.argv);
     if (launchSuite) windows.showSuite(launchSuite);
     else if (!startsHidden(process.argv)) windows.showMain();
+    else void hasTray().then((shown) => !shown && windows.all().length === 0 && windows.showMain());
     void orchestrator.start();
 
     app.on('activate', () => {
@@ -173,16 +176,24 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
 
-  // Closing the window keeps Dashagent in the tray on every platform (M6), with the orchestrator running. The listener
-  // must stay: with none, Electron quits. The first close says so once.
+  // Closing the window keeps Dashagent in the tray (M6), with the orchestrator running. The listener must stay: with
+  // none, Electron quits. The first close says so once. A desktop with no tray (plain GNOME) would leave it running
+  // with nothing on screen, so there closing the last window quits.
   app.on('window-all-closed', () => {
-    if (quitting || settings.get().trayNoticeShown) return;
-    background?.showTrayNotice();
-    try {
-      settings.update({ trayNoticeShown: true });
-    } catch (error) {
-      console.warn(`[main] Saving app settings failed: ${(error as Error).message}`);
-    }
+    if (quitting) return;
+    void hasTray().then((shown) => {
+      if (!shown) {
+        if (windows.all().length === 0) app.quit();
+        return;
+      }
+      if (settings.get().trayNoticeShown) return;
+      background?.showTrayNotice();
+      try {
+        settings.update({ trayNoticeShown: true });
+      } catch (error) {
+        console.warn(`[main] Saving app settings failed: ${(error as Error).message}`);
+      }
+    });
   });
 
   // Quit comes from the tray menu, Ctrl+Q or the UI. It waits for the orchestrator to stop, so it never outlives the app.

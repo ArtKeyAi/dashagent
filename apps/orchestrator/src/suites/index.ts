@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { checkInputs, loadSuite, MANIFEST_FILE, NO_DECLARES, workflowInfo, type LoadResult, type Suite } from '@dashagent/suite';
 import type {
   AgentId,
@@ -16,6 +16,7 @@ import type {
 } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
+import { typedPath } from '../paths';
 import { createRecords } from '../records';
 import { createRuns, problemText, type DecideGate } from '../runs';
 import { removeTree } from '../remove-tree';
@@ -191,7 +192,7 @@ export function createSuiteService(
   }
 
   async function add({ path }: { path: string }): Promise<SuiteDetail> {
-    const source = resolve(path);
+    const source = typedPath(path);
     if (!existsSync(source) || !statSync(source).isDirectory()) throw new Error(`There is no folder at ${source}.`);
     const real = realpathSync.native(source);
     if (store.list().some((item) => samePath(item.folder, real))) throw new Error('This suite is already in the app.');

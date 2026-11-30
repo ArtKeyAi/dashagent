@@ -273,6 +273,7 @@ const appTitles: Record<string, string> = {
   'keys.list': 'List keys',
   'keys.set': 'Add a key',
   'keys.delete': 'Delete a key',
+  'keys.keychain': 'Check the keychain',
   'company.get': 'Read company details',
   'company.set': 'Change company details',
   'mcp.list': 'List MCP servers',

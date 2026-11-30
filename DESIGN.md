@@ -613,6 +613,7 @@ Dashboards improve themselves, and every piece of work shows the model that ran 
   - "Left out" is grouped by reason.
   - **Switches carry their state in words beside them** ("Included" / "Left out").
 - **The Environment page:** an OAuth server shows Signed in / Not signed in with Sign in or Sign out, and "Used by" names the suites. Remove names them before it asks.
+- **Keys with no keychain** (Linux with no keyring): a failed notice above the list says keys can't be saved, read or deleted, and how to get a keyring, with the library's own reason in mono and Check again. The rows still show, since their names live in the settings file.
 - **Connect, round 2:**
   - **Connect everything** is the primary at the top when two or more rows can act. One confirm lists every step by name (links, values, servers from your agents' config with their file, searches, installs, sign-ins). Then each row shows its progress in place, and a summary line ends it ("N connected, M need you").
   - **Find it for me:**
@@ -776,7 +777,8 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
   - **row menu:** a 28px ghost `…` in reserved space at the row's end, shown on hover, keyboard focus or while open; right-click opens the same menu. It holds Open in its own window, Create desktop shortcut | Export suite, Settings | Remove from Dashagent. Red appears only on Remove's confirm. An export's notice shows above the list;
   - **from 6 suites,** a 320px filter above the list searches name and description, with Ctrl+F (⌘F) shown in the field. Escape clears it, then leaves it; no match shows one line and Clear filter.
 - **The actions:** "Open in its own window" (AppWindow) and "Create desktop shortcut" (MonitorUp), together between Export suite and Open folder in More, and as two secondary buttons in the suite's settings ("On your desktop"). In a suite's own window, the first reads "Open in Dashagent".
-- **The result** is a notice at the bottom left (Notices, above): a check and "Blog is on your Desktop and in the Start menu.", with "It opens in its own window." in caption. A failure has the red dot and names the reason. It leaves after 8s, never while hovered.
+- **The result** is a notice at the bottom left (Notices, above): a check and "Blog is on your Desktop and in the Start menu.", with "It opens in its own window." in caption. When every shortcut was already there, it reads "Blog is already on your Desktop…", so a second click visibly answers. A failure has the red dot and names the reason. It leaves after 8s, never while hovered.
+- **On Linux,** a suite with an app-menu entry is its own app in the dock (its window takes the entry's id), and its Desktop entry is trusted, so GNOME doesn't ask "Allow Launching?".
 - **The icon** (outside the app, so it's the one place with a hue that isn't a status): the suite's `icon.png`, else its initial in white, semibold, on a rounded square in one of eight muted colours, picked from the suite's id. None of them is purple.
 
 ### Browser surfaces
