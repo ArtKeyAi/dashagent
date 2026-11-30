@@ -14,6 +14,8 @@ import { parseArgs } from 'node:util';
 import { build } from 'electron-builder';
 
 const { values } = parseArgs({
+  // pnpm passes the `--` of `pnpm dist:updatetest -- --version x` through; after it, parseArgs reads only positionals.
+  args: process.argv.slice(2).filter((arg) => arg !== '--'),
   options: { version: { type: 'string' }, server: { type: 'string', default: 'http://127.0.0.1:8787' } },
   allowPositionals: true,
 });
