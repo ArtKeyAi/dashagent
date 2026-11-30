@@ -7,9 +7,9 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 - **Build P is installed and checked** (2026-11-30, your "Yes, build and install", relayed by the orchestrator session).
   - **Build P** is `main` at `8d3498a`, built in the clean worktree `C:\Users\Yossuf\dbo`. The installer is 174,617,631
     bytes, sha256 `b60194cdd1cc3ebdd0f9bbe0ab09152ca7df40e03282403f4297f1ec58d2a262`.
-  - **It was already installed** when the M6e session took over: every installed file (`app.asar` `919f7fe7…7b11`,
-    `Dashagent.exe`, all 5 orchestrator files) matches the build, so the M6d session installed it before it ran out of
-    context. No second install was run.
+  - **The M6d session installed it at 13:01,** before it ran out of context, so no second install was run. The M6e
+    session's hash check confirms both the files (`app.asar` `919f7fe7…7b11`, `Dashagent.exe` and all 5 orchestrator
+    files match the build) and your data (below).
   - **Your data is kept:** all 12 files in `%APPDATA%\Dashagent` hash the same as before build N, the 25 folders match,
     and `~\Dashagent\blog` has its 592 files.
   - **Checked on the installed app** as a test instance with synthetic suites only (`dashagent-m6e-test\run4`):
@@ -26,11 +26,23 @@ A running log of progress and decisions. Newest entries at the bottom of the log
       switch page or tab straight after typing; an action (`rank-check`) schedules, and Run now starts "run 1", started
       by the schedule; a single skill's import (on Codex, about 50 s) runs `skills/word-count/scripts/count.py`, with
       every required file under `skills/word-count/`.
-  - **Nothing needed fixing,** so no new build. **One note for the importer:** Codex's draft declared the skill's
-    template `skills/word-count/assets/report.md` as an output; outputs count as data, so an export without data would
-    leave the template out.
-  - **Still running:** a test instance the M6d session left (pid 37356, DevTools port 9533, data in
-    `C:\Users\Yossuf\dashagent-p-test`). It's not your Dashagent; it waits for the orchestrator's word before it's quit.
+  - **One note for the importer:** Codex's draft declared the skill's template `skills/word-count/assets/report.md` as
+    an output; outputs count as data, so an export without data would leave the template out.
+  - **The M6d session's checks** (its own test instance in `C:\Users\Yossuf\dashagent-p-test`, synthetic suites only)
+    passed the same theme, bar, icon, clipboard and rail checks, and: E, F, Ctrl+B, Ctrl+J, Escape and Ctrl+1 pressed
+    inside a dashboard frame; the kit's run panel shows a waiting gate with Review, which opens the approval sheet on it;
+    the row menu's Settings opens a suite on its Settings tab; Import stays off while the dialog is empty; Run now
+    ("Started run 2"); "Couldn't reach the page" for an unreachable web page. **It found three things, fixed on `main`
+    (they need build Q):**
+    - **Item 11 was only half built:** on a dashboard, Approve on a publish, send, money or delete gate was still turned
+      away by the app ("Approve this in the app's approval sheet.") and opened the sheet, though the orchestrator
+      allows it. Fixed in `b4748fe`: the app passes it on, and the demo host and the kit's harness do the same.
+    - **Action runs were titled by their name** ("publish", "rank-check") in History, the run card, the approval sheet
+      and the kit's runs list, while the run panel said "Publish a post". Fixed in `b4748fe` and `80fa976`: they show
+      the action's title.
+    - **The approval sheet's marked gate:** its 2px ring sat 2px from the "Run 1" line; it now has 8px of room.
+  - **Nothing is left running:** the M6d test instance (pid 37356) was stopped, its own process tree only, and no
+    Dashagent.exe runs.
 - **Build O's QA report: all 19 issues fixed, and the suggestions built** (2026-11-30, your words: "fix this issues"
   for Antigravity's `qa-report.md`, then "Yes, do them" and "Keep the colours"). `main` at `b46645f` passes every
   type-check, the production build and every test (orchestrator 45 files) on a clean checkout. **Ready for build P**;
@@ -54,9 +66,8 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     identity colour, your "Keep the colours"), a row menu and search from 6 suites; Run now on every schedule;
     the chat's suggestions fit the app, a suite with no runs, and a dashboard. "Try a sample suite" wasn't built (no
     public starter repos).
-  - **Not checked in Electron yet** (the next build's check): the theme reaching every window, the merged bar's drag
-    regions and window controls, `app.suiteIcons`, the clipboard, and the dashboard kit's changes (they ship when the
-    app's dashboard runtime is rebuilt with it).
+  - **Checked in Electron on build P** (above): the theme reaching every window, the merged bar's drag regions and
+    window controls, `app.suiteIcons`, the clipboard, and the dashboard kit's changes.
   - **Follow-ups:** with many waiting items and agents at work, the dashboard bar gets tight at 1024px (a compact
     waiting and Agents button would help); after Remove in the AI Suites list, focus falls to the page; the list's
     filter clears when you open a suite.
