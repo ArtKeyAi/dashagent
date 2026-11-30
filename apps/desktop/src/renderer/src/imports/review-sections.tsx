@@ -880,7 +880,7 @@ function MetBy({
 
 /** What a source's own dashboard can do, stated whole (M5). It's a risky row: the waiting dot. */
 export const DASHBOARD_RISK =
-  'Has a dashboard: code that runs in a sandbox, can use the network, can change any file in this suite (including hooks and scripts that run without asking), and can start runs and approve gates.';
+  'Has a dashboard: code that runs in a sandbox, can use the network, can change any file in this suite (including hooks and scripts that run without asking), and can start runs and approve any of its gates, including paying, publishing, sending and deleting.';
 
 export function DashboardSection() {
   return (

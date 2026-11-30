@@ -393,7 +393,7 @@ function toggled(set: Set<string>, value: string, on: boolean): Set<string> {
 function Risks({ review, update, included, leftOut, made }: { review: ImportReview; update: boolean; included: Set<string>; leftOut: Set<string>; made: Set<string> }) {
   // A source's own dashboard can change anything in the suite, hooks included, so it leads the list (M5).
   const risks = [
-    ...(review.hasDashboard ? [{ section: 'dashboard', text: 'A dashboard that can change any file in it, use the network, start runs and approve gates' }] : []),
+    ...(review.hasDashboard ? [{ section: 'dashboard', text: 'A dashboard that can change any file in it, use the network, start runs and approve any of its gates, paying, publishing, sending and deleting included' }] : []),
     ...risksOf(review, { included, leftOut, made }),
   ];
   if (risks.length === 0) {

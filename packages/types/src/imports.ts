@@ -214,7 +214,7 @@ export const ImportReview = z.object({
   outside: z.array(ReviewOutsideFile).optional(),
   /** MCP servers the steps use. Absent in older reviews. */
   mcpNeeds: z.array(ReviewMcpNeed).optional(),
-  /** The source carries a `dashboard/` (M5): code that runs in a sandboxed frame, can use the network, read and write the suite folder, start runs and approve gates. */
+  /** The source carries a `dashboard/` (M5): code that runs in a sandboxed frame, can use the network, read and write the suite folder, start runs and approve any of its gates (money, publish, send and delete included). */
   hasDashboard: z.boolean(),
 });
 export type ImportReview = z.infer<typeof ImportReview>;
