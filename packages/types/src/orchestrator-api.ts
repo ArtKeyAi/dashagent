@@ -62,6 +62,7 @@ import { filesApi, FilesChanged } from './bundles';
 import { capabilitiesApi } from './capabilities';
 import { exportApi } from './export';
 import { desktopApi, SuiteDesktopRequest } from './desktop';
+import { providersApi, ProvidersChanged } from './providers';
 import { DashboardFrameEvent, DashboardInfo, EditJob, SuiteChange, SuiteParameters } from './dashboards';
 import type { Contract, EventContract } from './rpc';
 
@@ -473,6 +474,8 @@ export const orchestratorApi = {
   ...exportApi,
   // M6e: a suite's shortcut and its own window, done by main.
   ...desktopApi,
+  // M6f: model providers (local servers, presets and custom OpenAI-compatible endpoints) on the app's own engine.
+  ...providersApi,
 
   // Safety settings (M5b): gates and reservations are pinned. Confirming is the app's own click: never a chat tool or a dashboard call.
   'suites.safety': { params: suite, result: SafetyState },
@@ -484,6 +487,8 @@ export type OrchestratorApi = typeof orchestratorApi;
 export const orchestratorEvents = {
   'agents.changed': z.array(AgentInfo),
   'agents.download': DownloadProgress,
+  /** M6f: the model providers, after a connect, a save, a remove, or the engine's check. */
+  'providers.changed': ProvidersChanged,
   'session.event': z.object({ sessionId: z.string(), agentId: AgentId, event: AgentEvent }),
   'suites.changed': z.array(SuiteSummary),
   /** An import changed: its status, progress or review. */

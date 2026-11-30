@@ -42,6 +42,11 @@ export interface SessionOptions {
   mode: PermissionMode;
   /** A concrete model id from `Inspection.models`, or null for the agent's default. */
   model: string | null;
+  /**
+   * M6f: a thinking level from the model's `efforts`, or null/absent for the model's default. Claude Code: `--effort`;
+   * Codex: `model_reasoning_effort` and each turn's `effort`; Antigravity: `thought_level`; OpenCode: the model variant.
+   */
+  effort?: string | null;
   /** The agent's own session id from an earlier `started` event. */
   resumeId?: string;
   /** Extra environment variables, such as the keys a suite declares. */

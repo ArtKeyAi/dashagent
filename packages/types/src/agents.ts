@@ -16,6 +16,13 @@ export const Tiers = z.object({ strong: z.string(), standard: z.string(), fast: 
 export type Tiers = z.infer<typeof Tiers>;
 
 /** A model's price in US dollars per million tokens, from the provider's catalog or the app's table by family. */
+/**
+ * M6f: a thinking level, in the agent's own words (see `ModelInfo.efforts`). Claude Code takes `--effort`, Codex
+ * `model_reasoning_effort`, Antigravity its `thought_level`, and the model providers (OpenCode) a model variant.
+ */
+export const Effort = z.string().min(1).max(40);
+export type Effort = z.infer<typeof Effort>;
+
 export const ModelPrice = z.object({ inputPerM: z.number().nonnegative(), outputPerM: z.number().nonnegative() });
 export type ModelPrice = z.infer<typeof ModelPrice>;
 
@@ -39,6 +46,25 @@ export const ModelInfo = z.object({
   billing: z.enum(['plan', 'key', 'free']).optional(),
   /** M6b: the context window in tokens, when the catalog says. */
   contextTokens: z.number().int().positive().nullable().optional(),
+  /**
+   * M6f: the thinking levels this model offers, weakest first, in the agent's own words (`low`, `medium`, `high`,
+   * `xhigh`, `max`, an OpenCode variant such as `minimal` or `thinking`…). Absent or empty: there's nothing to choose.
+   * A model is listed once, whatever its levels (Codex and Antigravity no longer list one entry per level).
+   */
+  efforts: z.array(Effort).optional(),
+  /** M6f: the level the model runs at when none is chosen, when the agent says. */
+  defaultEffort: Effort.nullable().optional(),
+  /**
+   * M6f: for a model the app's model providers serve (agent `opencode`), the provider's id: a preset ("openrouter",
+   * "opencode-go"), a local server ("ollama", "lmstudio") or a custom one ("custom-<slug>"). The UI names the model
+   * "label on Provider", never "on OpenCode".
+   */
+  provider: z.string().optional(),
+  /**
+   * M6f: true for a local or custom provider's model the user gave a strength: automatic picks may use it although its
+   * price is unknown. Absent: only a pick of the user's runs a model with no known price.
+   */
+  auto: z.boolean().optional(),
 });
 export type ModelInfo = z.infer<typeof ModelInfo>;
 
@@ -74,8 +100,11 @@ export type UsageWindow = z.infer<typeof UsageWindow>;
 export const Role = z.enum(['code', 'writing', 'extraction', 'summary', 'general']);
 export type Role = z.infer<typeof Role>;
 
-/** M6b: an agent and one of its models, as the user picked them. A pick pins the work it covers. */
-export const ModelPick = z.object({ agentId: AgentId, model: z.string().min(1).max(200) });
+/**
+ * M6b: an agent and one of its models, as the user picked them. A pick pins the work it covers. M6f: `effort` is the
+ * thinking level picked with it, one of the model's `efforts`; null or absent: Automatic (routing picks it).
+ */
+export const ModelPick = z.object({ agentId: AgentId, model: z.string().min(1).max(200), effort: Effort.nullable().optional() });
 export type ModelPick = z.infer<typeof ModelPick>;
 
 /** M6b: where a piece of work runs, and why, in words the run details show. */
@@ -85,6 +114,8 @@ export const RouteInfo = z.object({
   model: z.string().nullable(),
   /** The model's name as the UI shows it ("Sonnet", "GPT-6 Sol"), never a tier word. */
   modelLabel: z.string(),
+  /** M6f: the thinking level passed to the agent; null or absent when the agent's own default runs. */
+  effort: Effort.nullable().optional(),
   role: Role,
   /** One line: "your default agent", "your pick for UI code", "moved from Claude Code (weekly 96%)". */
   reason: z.string(),
@@ -125,7 +156,10 @@ export const AgentInfo = z.object({
   path: z.string().nullable(),
   source: AgentSource.nullable(),
   auth: AgentAuth,
-  /** Connected model providers, for agents that have them (OpenCode). Names only. */
+  /**
+   * Connected model providers, for agents that have them (OpenCode). Names only. M6f: agent `opencode` is the engine
+   * behind Model providers and never shows by that name; `providers.list` describes the providers themselves.
+   */
   providers: z.array(z.string()),
   /** Providers the user linked to a stored key in the app (the private OpenCode, or Codex on an API key). */
   connections: z.array(z.object({ provider: z.string(), keyName: z.string() })),

@@ -226,6 +226,20 @@ export function createService({
     ...connect.handlers,
     // Connect, round 2: placeholders until each task's handlers are wired in.
     ...findHandlers,
+    // M6f: model providers. Stubs until the providers service lands (docs/milestones/M6f.md, task B).
+    'providers.list': () => ({ engine: { installed: false, error: null }, providers: [] }),
+    'providers.connect': () => {
+      throw new Error('Model providers are not built yet.');
+    },
+    'providers.save': () => {
+      throw new Error('Model providers are not built yet.');
+    },
+    'providers.remove': () => {
+      throw new Error('Model providers are not built yet.');
+    },
+    'providers.discover': () => {
+      throw new Error('Model providers are not built yet.');
+    },
     ...agentImport.handlers,
     // M6d: stubs until each task lands (1: files and bundles, 2: actions, 3: capabilities, 7: export).
     ...createFileHandlers(context),
