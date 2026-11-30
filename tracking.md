@@ -4,6 +4,35 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **Build O's QA report: all 19 issues fixed, and the suggestions built** (2026-11-30, your words: "fix this issues"
+  for Antigravity's `qa-report.md`, then "Yes, do them" and "Keep the colours"). `main` at `b46645f` passes every
+  type-check, the production build and every test (orchestrator 45 files) on a clean checkout. **Ready for build P**;
+  installing it needs your go, with Dashagent quit first.
+  - **High:** a single skill's import keeps its own paths (the draft check maps them; `IMPORTER_VERSION` 4, so an
+    imported suite's next "Update from source" runs the import agent again); Company saves on its own; schedules can
+    run actions, and a pre-approved schedule now carries its pre-approval into a gated action; Edit suite's default
+    workflow shows the suite's name; AI Suites (and Ctrl+1) goes back to the list; Escape never leaves a dashboard.
+  - **Medium:** what waits comes first on a suite's Run tab; no idle run panel on dashboards; no stuck More tooltip, and
+    notices no longer cover the rail; Edit suite and Context only in More on a dashboard; full key names and when each
+    gate asks; empty states fit the state; the import dialog fits, checks a path inline, and says a damaged `.dsuite`
+    plainly.
+  - **Item 11, your decision** (in Accepted risks): a dashboard may approve any of its gates, money included, recorded
+    as the dashboard's; approve-all covers every gate, shows a badge on the run and logs each approval. **Open for you:**
+    a script or tool that changed on disk is still held for the safety card. Do you want that skipped too?
+  - **Low:** Settings has Appearance and About (Copy diagnostics holds no paths, names or keys); accessible names (two
+    findings were wrong: those switches had names); a suite's own window has Open Dashagent and its own title; the
+    Agents button is always there; plain words for the model, "fetch failed" and the Run tab.
+  - **Suggestions:** one top bar on dashboards and suite windows; the dashboard kit's narrow sidebar folds to an icon
+    rail (no third bar); E, F and Ctrl+J reach the host from a dashboard; the AI Suites list has each suite's icon (its
+    identity colour, your "Keep the colours"), a row menu and search from 6 suites; Run now on every schedule;
+    the chat's suggestions fit the app, a suite with no runs, and a dashboard. "Try a sample suite" wasn't built (no
+    public starter repos).
+  - **Not checked in Electron yet** (the next build's check): the theme reaching every window, the merged bar's drag
+    regions and window controls, `app.suiteIcons`, the clipboard, and the dashboard kit's changes (they ship when the
+    app's dashboard runtime is rebuilt with it).
+  - **Follow-ups:** with many waiting items and agents at work, the dashboard bar gets tight at 1024px (a compact
+    waiting and Agents button would help); after Remove in the AI Suites list, focus falls to the page; the list's
+    filter clears when you open a suite.
 - **Milestone M6e: a suite as its own desktop app is done** (2026-11-29 to 30, your request: "make the suit itself as a
   separate app in the desktop like a shortcut that opens this suit"). Plan and results: `docs/milestones/M6e.md`.
   - **Your installed Dashagent is build N** (`6480297`, all of `main`: M6e plus the Agents panel and chat
