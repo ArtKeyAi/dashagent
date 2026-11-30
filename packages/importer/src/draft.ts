@@ -204,6 +204,8 @@ export function checkDraft(input: unknown, summary: SourceSummary): DraftCheck {
     ...(summary.outside?.copied ?? []),
     ...draft.agents.map((agent) => `agents/${agent.name}.md`),
   ]);
+  const moved = keptPaths(draft, summary, present, own.actions);
+  if (moved.length > 0) warnings.push(`Paths the draft gave as they are in the source now point to where the suite keeps them: ${moved.join(', ')}.`);
   for (const file of draft.requirements?.files ?? []) {
     if (!present.has(toPosix(file))) warnings.push(`requirements.files: ${file} isn't in the suite folder; a run waits until it is there.`);
   }
@@ -240,6 +242,28 @@ function fitBundles(bundles: NonNullable<Draft['bundles']>, draft: Draft): NonNu
   return bundles;
 }
 
+/**
+ * The draft's `requirements.files` and its own actions' scripts named by their source path (`scripts/count.py` in a
+ * single skill, or relative to one of the source's skill folders), pointed at where the suite keeps them
+ * (`skills/word-count/scripts/count.py`). Only a file the source has and the suite keeps moves. Returns `old → new`.
+ */
+function keptPaths(draft: Draft, summary: SourceSummary, present: Set<string>, ownActions: boolean): string[] {
+  const moved: string[] = [];
+  const keptAs = (path: string): string => {
+    const given = toPosix(path).replace(/^(?:\.\/)+/, '');
+    if (present.has(given)) return path;
+    const inSkills = summary.skills.filter((skill) => skill.folder).map((skill) => `${skill.folder}/${given}`).filter((file) => summary.files.includes(file));
+    const source = summary.files.includes(given) ? given : inSkills.length === 1 ? inSkills[0]! : null;
+    const target = source === null ? null : keptTarget(summary.keep, source);
+    if (target === null || !present.has(target)) return path;
+    if (!moved.includes(`${path} → ${target}`)) moved.push(`${path} → ${target}`);
+    return target;
+  };
+  if (draft.requirements?.files) draft.requirements.files = [...new Set(draft.requirements.files.map(keptAs))];
+  if (ownActions) for (const action of Object.values(draft.actions ?? {})) if (action.run) action.run = keptAs(action.run);
+  return moved;
+}
+
 /** What the suite loader would refuse in the draft's actions and bundles, said so the import agent can fix it. */
 function v2Problems(draft: Draft, summary: SourceSummary, present: Set<string>): string[] {
   const problems: string[] = [];
@@ -247,7 +271,7 @@ function v2Problems(draft: Draft, summary: SourceSummary, present: Set<string>):
   const servers = new Set([...(draft.requirements?.mcp ?? []).map((need) => need.name), ...summary.mcpServers.map((item) => item.server.name)]);
   for (const [name, action] of Object.entries(draft.actions ?? {})) {
     const where = `actions.${name}`;
-    if (action.run && !present.has(toPosix(action.run))) problems.push(`${where}: ${action.run} isn't in the suite folder. Use a script path from source_list, as the suite keeps it.`);
+    if (action.run && !present.has(toPosix(action.run))) problems.push(`${where}: ${action.run} isn't in the suite folder. Name a script from source_list.`);
     for (const key of action.keys ?? []) if (!keys.has(key)) problems.push(`${where}: the key ${key} isn't declared under keys.`);
     if (action.mcp && !servers.has(action.mcp.server)) problems.push(`${where}: the MCP server "${action.mcp.server}" isn't one of the suite's MCP needs.`);
     const templates = [...(action.args ?? []), ...Object.values(action.mcp?.args ?? {}).filter((value): value is string => typeof value === 'string')];

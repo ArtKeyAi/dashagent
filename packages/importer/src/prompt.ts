@@ -69,8 +69,12 @@ export async function importPrompt(root: string, summary: SourceSummary, options
   sections.push(`## What code found\n\n\`\`\`json\n${JSON.stringify(summaryView(summary), null, 1)}\n\`\`\``);
   sections.push(keptSection(summary, options.copy));
   const moves = pathMap(summary, summary.baseline);
-  if (moves.length > 0) {
-    sections.push(`## Paths that move\n\n${capped(moves.map((move) => `- ${move.from} → ${move.to}`), 60)}`);
+  // A source that is one skill moves whole into its skill folder, which the path map leaves out.
+  const whole = summary.kind === 'suite' ? undefined : summary.keep.find((item) => item.from === '' && item.to !== '');
+  if (moves.length > 0 || whole) {
+    const example = whole && (summary.files.find((path) => path.includes('/')) ?? summary.files[0]);
+    const rows = [...(whole ? [`- every file → ${whole.to}/ (${example} → ${whole.to}/${example})`] : []), ...moves.map((move) => `- ${move.from} → ${move.to}`)];
+    sections.push(`## Paths that move\n\n${capped(rows, 60)}`);
   }
   const outside = summary.outside?.files ?? [];
   if (outside.length > 0) {

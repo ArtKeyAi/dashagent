@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -7,12 +7,12 @@ import { detectSource } from './detect';
 import { checkDraft } from './draft';
 import { finishImport } from './finish';
 import { readSource } from './read';
-import { cleanTemps, tempDir } from './test-helpers';
+import { cleanTemps, importCase, tempDir } from './test-helpers';
 
 /**
  * M6d: the importer on agent projects shaped like the old blog and the sales kit, with no import agent (the baseline
  * is the draft): bundles and outputs from the folders the texts write, helper scripts as actions, MCP needs named only
- * in prose, outside wording rewritten, and a SKILL.md with an unquoted colon.
+ * in prose, outside wording rewritten, and a SKILL.md with an unquoted colon. A single skill's paths point into its folder.
  */
 
 afterAll(cleanTemps);
@@ -248,6 +248,29 @@ describe('the importer on a sales-shaped project (skills only)', async () => {
     expect(sales.manifest.bundles).toBeUndefined();
     expect(Object.keys(sales.manifest.mcp ?? {}).sort()).toEqual(['gmail', 'hubspot']);
     expect(sales.manifest.actions).toBeUndefined();
+  });
+});
+
+describe('the importer on a single skill', () => {
+  it("points the actions and required files at the skill's folder in the suite, from code or from a draft that gives source paths", async () => {
+    const imported = await importCase('skill', { source: 'word-count', feed: 'folder' });
+    if (!imported.result.ok) throw new Error(imported.result.problems.join('\n'));
+    expect(imported.result.draft.actions?.count?.run).toBe('skills/word-count/scripts/count.py');
+
+    // An import agent reads the skill's own paths (`scripts/count.py`), which the suite keeps under skills/word-count/.
+    const draft = {
+      ...structuredClone(imported.summary.baseline),
+      actions: { count: { title: 'Count', run: 'scripts/count.py', args: ['{{inputs.file}}'], inputs: { file: { type: 'text', required: true } } } },
+      requirements: { tools: ['python'], files: ['scripts/count.py', 'references/limits.md'] },
+    };
+    const stage = join(imported.dir, 'agent-stage');
+    const result = await finishImport({ summary: imported.summary, draft, copy: imported.copy, source: imported.root, stage });
+    if (!result.ok) throw new Error(result.problems.join('\n'));
+    const manifest = parse(readFileSync(join(stage, 'suite.yaml'), 'utf8')) as Record<string, any>;
+    expect(manifest.actions.count.run).toBe('skills/word-count/scripts/count.py');
+    expect(manifest.requirements.files).toEqual(['skills/word-count/scripts/count.py', 'skills/word-count/references/limits.md']);
+    for (const file of manifest.requirements.files as string[]) expect(existsSync(join(stage, ...file.split('/'))), file).toBe(true);
+    expect(result.review.notes.join('\n')).toContain('scripts/count.py → skills/word-count/scripts/count.py');
   });
 });
 

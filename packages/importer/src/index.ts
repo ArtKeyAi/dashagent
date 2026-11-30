@@ -55,5 +55,6 @@ export type * from './summary';
  * The importer's format version, kept in an import's source record: an update whose source is unchanged still
  * re-imports when the version moved. 2: whole folders, outside files, path rewrites and MCP needs (import gaps).
  * 3 (M6d): actions, bundles and outputs proposed, MCP needs named in prose, outside wording rewritten.
+ * 4: a draft's required files and action scripts named by their source path point to where the suite keeps them.
  */
-export const IMPORTER_VERSION = 3;
+export const IMPORTER_VERSION = 4;
