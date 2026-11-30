@@ -31,7 +31,7 @@ import { useHotkey } from '@/lib/use-hotkey';
 import { Code } from './code';
 import { useDirty, useEditor } from './context';
 import { cleanPath, fileTree, languageOf, type TreeNode } from './ops';
-import { destructive, ListHeader, ProblemsNotice, SaveBar } from './parts';
+import { destructive, ListHeader, plainProblem, ProblemsNotice, refusalText, SaveBar } from './parts';
 
 type Dialogs = { kind: 'new' | 'rename' | 'delete'; instant: boolean } | null;
 
@@ -248,7 +248,10 @@ function FileEditor({
   const unreadable = readOnly === 'A binary file.' || (readOnly?.startsWith('Over 1 MB') ?? false);
   const dirty = loaded !== null && !readOnly && (isNew || text !== loaded.text);
   useDirty('file', dirty);
-  const mine = useMemo(() => problems?.filter((p) => p.file === path) ?? [], [problems, path]);
+  const mine = useMemo(
+    () => problems?.filter((p) => p.file === path).map((p) => ({ ...p, message: plainProblem(p.message) })) ?? [],
+    [problems, path],
+  );
 
   const submit = async () => {
     setProblems(null);
@@ -447,7 +450,7 @@ function RenameFile({ state, path, taken, onClose, onRenamed }: { state: Dialogs
             if (problem) return;
             const result = await save([{ op: 'file.rename', from: path, to: clean }]);
             if (result.status === 'applied') onRenamed(clean);
-            if (result.status === 'refused') setError(result.problems.map((p) => p.message).join(' '));
+            if (result.status === 'refused') setError(refusalText(result.problems));
             if (result.status === 'failed') setError(result.error);
           }}
         >
@@ -501,7 +504,7 @@ function DeleteFile({ state, path, onClose, onDeleted }: { state: Dialogs; path:
               setError(null);
               const result = await save([{ op: 'file.delete', path }]);
               if (result.status === 'applied') onDeleted();
-              if (result.status === 'refused') setError(result.problems.map((p) => p.message).join(' '));
+              if (result.status === 'refused') setError(refusalText(result.problems));
               if (result.status === 'failed') setError(result.error);
             }}
           >

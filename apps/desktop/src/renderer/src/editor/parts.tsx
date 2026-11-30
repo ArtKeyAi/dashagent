@@ -154,6 +154,25 @@ export function SaveBar({
   );
 }
 
+// The schema's own wording for a limit, in plain words: "name: Too big: expected string to have <=100 characters" reads
+// "name: too long, at most 100 characters". The loader's other messages are already its own words.
+const schemaWords: Array<[RegExp, string]> = [
+  [/Too big: expected string to have <=(\d+) characters?/g, 'too long, at most $1 characters'],
+  [/Too small: expected string to have >=1 characters?/g, 'can’t be empty'],
+  [/Too small: expected string to have >=(\d+) characters/g, 'too short, at least $1 characters'],
+  [/Too big: expected array to have <=(\d+) items?/g, 'too many, at most $1'],
+  [/Too big: expected number to be <=(\S+)/g, 'too big, at most $1'],
+  [/Too small: expected number to be >=(\S+)/g, 'too small, at least $1'],
+];
+
+/** A loader problem's message, with the schema's wording for a limit put plainly. */
+export function plainProblem(message: string): string {
+  return schemaWords.reduce((text, [pattern, words]) => text.replace(pattern, words), message);
+}
+
+/** A refused save's problems as one line, for a dialog's error. */
+export const refusalText = (problems: SuiteProblem[]) => problems.map((problem) => plainProblem(problem.message)).join(' ');
+
 /** A refused save: nothing was written, and each problem with its file and line. */
 export function ProblemsNotice({ problems, error, className, onOpen }: { problems: SuiteProblem[] | null; error?: string | null; className?: string; onOpen?: (problem: SuiteProblem) => void }) {
   if (error) {
@@ -180,7 +199,7 @@ export function ProblemsNotice({ problems, error, className, onOpen }: { problem
               {problem.line !== null && `:${problem.line}`}
             </span>
           )}{' '}
-          {problem.message}
+          {plainProblem(problem.message)}
         </span>
       ))}
       {problems.length > 6 && <span className="mt-0.5 block text-fg-tertiary tabular-nums">and {problems.length - 6} more</span>}

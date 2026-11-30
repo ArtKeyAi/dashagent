@@ -34,7 +34,7 @@ import { useDirty, useEditor } from './context';
 import { ACTION_NAME, actionChanges, actionFields, actionProblem, newActionFields, type ActionFields } from './definition-ops';
 import { InputsEditor, inputProblem } from './inputs-editor';
 import { workflowId } from './ops';
-import { destructive, Detail, Group, ListHeader, ListRow, ProblemsNotice, SaveBar, TwoPane } from './parts';
+import { destructive, Detail, Group, ListHeader, ListRow, ProblemsNotice, refusalText, SaveBar, TwoPane } from './parts';
 import { useDefinition } from './use-definition';
 
 const gateOptions: Array<{ value: GateKind | 'none'; label: string; caption: string }> = [
@@ -398,7 +398,7 @@ function DeleteAction({ action }: { action: ActionSpec }) {
     const result = await save([{ op: 'action.remove', name: action.name }]);
     setBusy(false);
     if (result.status === 'applied' || result.status === 'cancelled') setOpen(false);
-    if (result.status === 'refused') setError(result.problems.map((p) => p.message).join(' '));
+    if (result.status === 'refused') setError(refusalText(result.problems));
     if (result.status === 'failed') setError(result.error);
   };
   return (

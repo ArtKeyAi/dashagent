@@ -32,9 +32,12 @@ import { Code } from './code';
 import { useDirty, useEditor } from './context';
 import { InputsEditor, inputProblem } from './inputs-editor';
 import { WORKFLOW_ID, workflowChanges, workflowFields, workflowId, type WorkflowFields } from './ops';
-import { destructive, Detail, Group, ListHeader, ListRow, ProblemsNotice, SaveBar, TwoPane } from './parts';
+import { destructive, Detail, Group, ListHeader, ListRow, ProblemsNotice, refusalText, SaveBar, TwoPane } from './parts';
 import { roleInfo, roleModelText } from '@/agents/models';
 import { useAgentList, useModels } from '@/agents/use-models';
+
+/** The suite's name and a workflow's title, as the manifest allows. */
+const TITLE_MAX = 100;
 
 interface Draft {
   id: string;
@@ -238,11 +241,16 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
 
         <Group title={isDefault ? 'Suite' : 'Details'} aside={isDefault ? <span className="text-caption text-fg-tertiary">Shown in AI Suites and on the suite</span> : undefined}>
           <div className="flex flex-col gap-4">
-            <Field id="workflow-title" label={isDefault ? 'Suite name' : 'Title'} error={tried ? titleProblem : null}>
-              <Input id="workflow-title" value={fields.title} invalid={tried && titleProblem !== null} onChange={(event) => setFields({ title: event.target.value })} />
+            <Field
+              id="workflow-title"
+              label={isDefault ? 'Suite name' : 'Title'}
+              aside={fields.title.length > TITLE_MAX * 0.9 ? `${TITLE_MAX - fields.title.length} characters left` : undefined}
+              error={tried ? titleProblem : null}
+            >
+              <Input id="workflow-title" value={fields.title} maxLength={TITLE_MAX} invalid={tried && titleProblem !== null} onChange={(event) => setFields({ title: event.target.value })} />
             </Field>
             <Field id="workflow-description" label="Description" aside="Optional">
-              <Textarea id="workflow-description" value={fields.description} className="min-h-16" onChange={(event) => setFields({ description: event.target.value })} />
+              <Textarea id="workflow-description" value={fields.description} maxLength={500} className="min-h-16" onChange={(event) => setFields({ description: event.target.value })} />
             </Field>
           </div>
         </Group>
@@ -394,7 +402,7 @@ function DeleteWorkflow({ workflow }: { workflow: WorkflowInfo }) {
     const result = await save([{ op: 'workflow.remove', id: workflow.id }]);
     setBusy(false);
     if (result.status === 'applied' || result.status === 'cancelled') setOpen(false);
-    if (result.status === 'refused') setError(result.problems.map((p) => p.message).join(' '));
+    if (result.status === 'refused') setError(refusalText(result.problems));
     if (result.status === 'failed') setError(result.error);
   };
   return (
@@ -468,7 +476,7 @@ function NewWorkflow({ state, taken, onClose, onCreate }: { state: { instant: bo
           }}
         >
           <Field id="new-workflow-title" label="Title" error={tried ? titleProblem : null}>
-            <Input id="new-workflow-title" autoFocus value={title} invalid={tried && titleProblem !== null} onChange={(event) => setTitle(event.target.value)} placeholder="Pitch a backlink" />
+            <Input id="new-workflow-title" autoFocus value={title} maxLength={TITLE_MAX} invalid={tried && titleProblem !== null} onChange={(event) => setTitle(event.target.value)} placeholder="Pitch a backlink" />
           </Field>
           <Field id="new-workflow-id" label="Id" hint="Schedules and the chat call it by this." error={tried ? idProblem : null}>
             <Input

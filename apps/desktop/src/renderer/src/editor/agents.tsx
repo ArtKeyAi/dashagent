@@ -28,7 +28,7 @@ import { useHotkey } from '@/lib/use-hotkey';
 import { Code } from './code';
 import { useDirty, useEditor } from './context';
 import { AGENT_NAME } from './ops';
-import { destructive, Detail, GateBadge, Group, ListHeader, ListRow, ProblemsNotice, SaveBar, TwoPane } from './parts';
+import { destructive, Detail, GateBadge, Group, ListHeader, ListRow, ProblemsNotice, refusalText, SaveBar, TwoPane } from './parts';
 import { TargetModel, useEditorModels, type EditorModels } from './models';
 
 /** The gates an agent runs behind: its own policy in `agents:`. */
@@ -308,7 +308,7 @@ function DeleteAgent({ name, usedBy }: { name: string; usedBy: string[] }) {
     const result = await save([{ op: 'agent.remove', name }]);
     setBusy(false);
     if (result.status === 'applied' || result.status === 'cancelled') setOpen(false);
-    if (result.status === 'refused') setRefusal(result.problems.map((p) => p.message).join(' '));
+    if (result.status === 'refused') setRefusal(refusalText(result.problems));
     if (result.status === 'failed') setRefusal(result.error);
   };
 
