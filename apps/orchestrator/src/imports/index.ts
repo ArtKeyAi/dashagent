@@ -24,6 +24,7 @@ import {
 import {
   ImportInfo,
   ImportSource,
+  MarketOrigin,
   McpTransport,
   type AgentId,
   type ImportReview,
@@ -112,6 +113,8 @@ const JobData = z.object({
       }),
     )
     .optional(),
+  /** M8: an install or update from the marketplace (the package was checked before the import started). */
+  market: MarketOrigin.optional(),
 });
 type JobData = z.infer<typeof JobData>;
 
@@ -216,7 +219,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     return job;
   }
 
-  function newJob(source: ImportSource, extra: { updateOf: string | null; label: string; tier: Tier; plugin: string | null }): Job {
+  function newJob(source: ImportSource, extra: { updateOf: string | null; label: string; tier: Tier; plugin: string | null; market?: MarketOrigin }): Job {
     const id = shortId((candidate) => jobs.has(candidate) || existsSync(dirOf(candidate)));
     const location = scrubbedSource(source);
     const info: ImportInfo = {
@@ -236,10 +239,11 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
       review: null,
       usage: null,
       suiteId: null,
+      ...(extra.market ? { market: extra.market } : {}),
     };
     const job: Job = {
       info,
-      data: { location, root: null, hash: null, ref: null, plugin: extra.plugin },
+      data: { location, root: null, hash: null, ref: null, plugin: extra.plugin, ...(extra.market ? { market: extra.market } : {}) },
       abort: new AbortController(),
       choose: null,
       running: Promise.resolve(),
@@ -352,6 +356,8 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     const record = update?.source;
     // Up to date only when nothing the import reads changed: the folder, the outside files and the importer itself.
     if (record && record.hash === job.data.hash && record.importer === IMPORTER_VERSION && sameOutside(record.outside ?? [], outside.records)) {
+      // A marketplace version with the same files: the folder holds it already.
+      if (update && job.data.market && record.market?.version !== job.data.market.version) suites.setSource(update.id, { ...record, market: job.data.market });
       say(job, 'The source is unchanged since the last import.');
       set(job, { status: 'upToDate', endedAt: now() });
       return;
@@ -463,8 +469,9 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
   async function update(params: { suiteId: string; agentId?: AgentId | null; tier?: Tier; model?: string; effort?: string | null }): Promise<ImportInfo> {
     const item = suites.entry(params.suiteId);
     if (!item.source) throw new Error("This suite wasn't imported, so there's no source to update it from.");
-    const busy = [...jobs.values()].find((job) => job.info.updateOf === item.id && (UNFINISHED.has(job.info.status) || job.info.status === 'ready'));
-    if (busy) throw new Error('An update of this suite is already open. Accept or discard it first.');
+    // M8: a marketplace suite's source is the marketplace: its newer version is downloaded and checked there.
+    if (item.source.market) return context.call('market.update', { suiteId: item.id });
+    checkNoUpdateOpen(item.id);
     const job = newJob(item.source.location, { updateOf: item.id, label: sourceLabel(item.source.location), tier: params.tier ?? DEFAULT_IMPORT_TIER, plugin: item.source.plugin });
     launch(job, {
       wanted: params.agentId ?? item.settings.agentId,
@@ -474,6 +481,39 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
       suiteId: item.id,
     });
     return job.info;
+  }
+
+  function checkNoUpdateOpen(suiteId: string): void {
+    const busy = [...jobs.values()].find((job) => job.info.updateOf === suiteId && (UNFINISHED.has(job.info.status) || job.info.status === 'ready'));
+    if (busy) throw new Error('An update of this suite is already open. Accept or discard it first.');
+  }
+
+  /**
+   * M8: a `.dsuite` the marketplace module downloaded and checked (hash and signature), imported as a new suite or as
+   * an update of `updateOf` (merged with the user's changes, the last import's snapshot as the base). `done` settles
+   * when the import stops reading the file, so the caller can delete it.
+   */
+  function startMarket(params: { file: string; market: MarketOrigin; label: string; updateOf: string | null }): { info: ImportInfo; done: Promise<void> } {
+    const source: ImportSource = { type: 'file', path: params.file };
+    const problem = localSourceProblem(source);
+    if (problem) throw new Error(problem);
+    if (params.updateOf) {
+      const item = suites.entry(params.updateOf);
+      if (!item.source) throw new Error("This suite wasn't imported, so it can't be updated.");
+      checkNoUpdateOpen(item.id);
+    }
+    const job = newJob(source, { updateOf: params.updateOf, label: params.label, tier: DEFAULT_IMPORT_TIER, plugin: null, market: params.market });
+    launch(job, { wanted: null });
+    return { info: job.info, done: job.running };
+  }
+
+  /** M8: the marketplace origin of each suite installed from it. */
+  function marketOrigin(suiteId: string): MarketOrigin | null {
+    try {
+      return suites.entry(suiteId).source?.market ?? null;
+    } catch {
+      return null;
+    }
   }
 
   function choose({ importId, plugin }: { importId: string; plugin: string }): ImportInfo {
@@ -503,7 +543,8 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     if (job.accepting) throw new Error('This import is already being accepted.');
     job.accepting = true;
     try {
-      const suiteId = job.info.updateOf ? await acceptUpdate(job, params) : await acceptNew(job, params);
+      // M8: a suite from the marketplace starts in Manual, whatever the caller asked.
+      const suiteId = job.info.updateOf ? await acceptUpdate(job, params) : await acceptNew(job, job.data.market ? { ...params, mode: 'manual' } : params);
       set(job, { status: 'accepted', suiteId, endedAt: now() });
       for (const dir of ['src', 'p', 'w', 'stage', 'm', 'outside', 'r']) removeTree(join(dirOf(job.info.id), dir));
       rmSync(builtFile(job.info.id), { force: true });
@@ -710,6 +751,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
         previousImporter: record.importer ?? null,
         previousOutside: record.outside ?? null,
         previousDraft: record.draft,
+        previousMarket: record.market ?? null,
       },
     });
     if (params.mode !== item.settings.mode) suites.setMode(item.id, params.mode);
@@ -735,6 +777,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
       ...(draft ? { draft } : {}),
       sourceDir: job.data.sourceDir ?? null,
       repoRoot: job.data.repoRoot ?? null,
+      ...(job.data.market ? { market: job.data.market } : {}),
     };
   }
 
@@ -766,6 +809,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
       importer: last.previousImporter ?? undefined,
       outside: last.previousOutside ?? undefined,
       draft: last.previousDraft,
+      market: last.previousMarket ?? undefined,
       update: null,
     });
     return suites.detail(suiteId);
@@ -803,6 +847,8 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
 
   return {
     handlers,
+    startMarket,
+    marketOrigin,
     async closeAll(): Promise<void> {
       for (const job of jobs.values()) job.abort.abort();
       await Promise.allSettled([...jobs.values()].map((job) => job.running));

@@ -1,0 +1,425 @@
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createSigningKey, packDsuite, readDsuite, signPackage, verifyPackage, type SigningKey } from '@dashagent/importer';
+import { loadSuite } from '@dashagent/suite';
+import { PublishListing, type ImportInfo, type MarketRelease, type MarketSuiteDetail, type MarketUpdate, type PublishPreview, type SuiteDetail } from '@dashagent/types';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Keychain } from '../keychain';
+import { createService } from '../service';
+import { defaultSettings, type Settings, type SettingsStore } from '../settings';
+import { compareVersions, newerVersions } from './packages';
+
+const SAMPLE = fileURLToPath(new URL('../../../../packages/suite/examples/sample', import.meta.url));
+const TOKEN = 'admin-token-0123456789abcdef';
+
+interface Seen {
+  method: string;
+  url: string;
+  headers: IncomingMessage['headers'];
+  body: Buffer;
+}
+
+/** A tiny marketplace on 127.0.0.1: suite pages, packages, the index, ratings, media and the admin upload. */
+function fakeServer() {
+  const seen: Seen[] = [];
+  const state = {
+    pages: new Map<string, unknown>(),
+    packages: new Map<string, Buffer>(),
+    index: { suites: {} as Record<string, { version: string; sha256: string }>, generatedAt: 1 } as unknown,
+    home: null as unknown,
+    media: new Map<string, Buffer>(),
+    published: [] as Array<{ form: FormData; auth: string | undefined }>,
+  };
+  const server: Server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => {
+      void (async () => {
+        const body = Buffer.concat(chunks);
+        seen.push({ method: req.method!, url: req.url!, headers: req.headers, body });
+        const url = new URL(req.url!, 'http://x');
+        const json = (status: number, value: unknown) => {
+          res.writeHead(status, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(value));
+        };
+        let match: RegExpExecArray | null;
+        if (req.method === 'GET' && url.pathname === '/v1/index') return json(200, state.index);
+        if (req.method === 'GET' && url.pathname === '/v1/home') return json(200, state.home);
+        if (req.method === 'GET' && (match = /^\/v1\/suites\/([^/]+)\/([^/]+)\/package$/.exec(url.pathname))) {
+          const data = state.packages.get(`${match[1]}@${match[2]}`);
+          if (!data) return json(404, { error: 'No such package.' });
+          res.writeHead(200, { 'content-type': 'application/octet-stream' });
+          return res.end(data);
+        }
+        if (req.method === 'GET' && (match = /^\/v1\/suites\/([^/]+)$/.exec(url.pathname))) {
+          const page = state.pages.get(match[1]!);
+          return page ? json(200, page) : json(404, { error: 'There is no such suite.' });
+        }
+        if (req.method === 'POST' && (match = /^\/v1\/suites\/([^/]+)\/ratings$/.exec(url.pathname))) return json(200, { average: 4.5, count: 2 });
+        if (req.method === 'GET' && (match = /^\/v1\/media\/([^/]+)$/.exec(url.pathname))) {
+          const data = state.media.get(match[1]!);
+          if (!data) return json(404, { error: 'No such image.' });
+          res.writeHead(200);
+          return res.end(data);
+        }
+        if (req.method === 'POST' && url.pathname === '/admin/suites') {
+          const form = await new Request('http://x/', { method: 'POST', headers: { 'content-type': req.headers['content-type']! }, body }).formData();
+          state.published.push({ form, auth: req.headers.authorization });
+          const listing = PublishListing.parse(JSON.parse(String(form.get('listing'))));
+          const pkg = Buffer.from(await (form.get('package') as File).arrayBuffer());
+          const version = (await loadSuiteVersion(pkg)) ?? '0.0.0';
+          return json(200, { slug: listing.slug, version, sha256: sha256(pkg) });
+        }
+        json(404, { error: 'Not found.' });
+      })();
+    });
+  });
+  return {
+    seen,
+    state,
+    start: () => new Promise<string>((resolve) => server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`))),
+    stop: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+const sha256 = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
+
+let unpacked = 0;
+/** A package's files, checked and unpacked by the importer's own reader. */
+async function unpack(pkg: Buffer): Promise<{ dir: string; files: string[] }> {
+  const dir = join(base, 'unpacked', String(++unpacked));
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'p.dsuite'), pkg);
+  const manifest = await readDsuite(join(dir, 'p.dsuite'), join(dir, 'files'));
+  return { dir: join(dir, 'files'), files: Object.keys(manifest.files) };
+}
+
+/** The `version:` in a package's `suite.yaml`. */
+async function loadSuiteVersion(pkg: Buffer): Promise<string | null> {
+  const yaml = readFileSync(join((await unpack(pkg)).dir, 'suite.yaml'), 'utf8');
+  return /^version: (.+)$/m.exec(yaml)?.[1]?.trim() ?? null;
+}
+
+function memoryKeychain(values: Record<string, string> = {}): Keychain & { values: Record<string, string> } {
+  return {
+    values,
+    get: async (name) => values[name] ?? null,
+    set: async (name, value) => void (values[name] = value),
+    delete: async (name) => void delete values[name],
+  };
+}
+
+function memorySettings(): SettingsStore {
+  let current: Settings = defaultSettings();
+  return { get: () => current, update: async (change) => (current = change(current)) };
+}
+
+let base: string;
+let server: ReturnType<typeof fakeServer>;
+let url: string;
+beforeEach(async () => {
+  base = mkdtempSync(join(tmpdir(), 'dash-market-'));
+  server = fakeServer();
+  url = await server.start();
+});
+afterEach(async () => {
+  await server.stop();
+  rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
+function open(env: NodeJS.ProcessEnv, keychain: Keychain = memoryKeychain(), name = 'app') {
+  const events: Array<{ name: string; payload: unknown }> = [];
+  const service = createService({
+    onShutdown: () => {},
+    emit: (event) => events.push(event as { name: string; payload: unknown }),
+    dataDir: join(base, name, 'data'),
+    suitesDir: join(base, name, 'suites'),
+    settings: memorySettings(),
+    keychain,
+    launchTerminal: async (command) => ({ started: false, command, error: 'test' }),
+    adapters: () => [],
+    marketOptions: { env, firstCheckMs: null },
+  });
+  let id = 0;
+  async function call<T>(method: string, params: unknown): Promise<T> {
+    const response = await service.dispatch({ type: 'request', id: ++id, method, params });
+    if (!response?.ok) throw new Error(response ? response.error.message : 'no response');
+    return response.result as T;
+  }
+  async function settled(importId: string): Promise<ImportInfo> {
+    for (let i = 0; i < 1500; i++) {
+      const info = await call<ImportInfo>('imports.get', { importId });
+      if (!['fetching', 'reading', 'importing', 'building'].includes(info.status)) return info;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error('The import never settled.');
+  }
+  return { service, call, settled, events };
+}
+
+/** The sample suite at a version, with `change` applied, packed the way Export packs it. */
+async function makePackage(version: string, change: (folder: string) => void = () => {}): Promise<Buffer> {
+  const folder = join(base, 'packs', version);
+  rmSync(folder, { recursive: true, force: true });
+  cpSync(SAMPLE, folder, { recursive: true });
+  writeFileSync(join(folder, 'suite.yaml'), `version: ${version}\n${readFileSync(join(folder, 'suite.yaml'), 'utf8')}`);
+  change(folder);
+  const loaded = await loadSuite(folder);
+  if (!loaded.ok) throw new Error(JSON.stringify(loaded.problems));
+  return Buffer.from((await packDsuite(folder, loaded.suite, { includeData: false, appVersion: 'test', exportedAt: Date.UTC(2026, 0, 1) })).zip);
+}
+
+function release(slug: string, version: string, pkg: Buffer, key: SigningKey, override: Partial<MarketRelease> = {}): MarketRelease {
+  const digest = sha256(pkg);
+  return { version, publishedAt: 1, changelog: '', bytes: pkg.length, sha256: digest, signature: signPackage({ slug, version, sha256: digest }, key.privateKey), ...override };
+}
+
+function page(slug: string, releases: MarketRelease[]): MarketSuiteDetail {
+  return {
+    slug,
+    name: 'Sample suite',
+    tagline: 'Short notes about a topic.',
+    category: 'content',
+    publisher: { handle: 'dashagent', name: 'Dashagent', badge: 'official' },
+    icon: null,
+    version: releases[0]!.version,
+    installs: 0,
+    rating: { average: 0, count: 0 },
+    updatedAt: 1,
+    description: 'Writes notes.',
+    screenshots: [],
+    permissions: { keys: [], domains: [], mcpServers: [], gates: [], actions: [], requirements: [], minTier: null },
+    releases,
+    credits: null,
+    license: null,
+    sourceUrl: null,
+    featured: false,
+  };
+}
+
+/** Lists a package on the fake server. */
+function list(slug: string, version: string, pkg: Buffer, key: SigningKey, override: Partial<MarketRelease> = {}, served: Buffer = pkg): MarketRelease {
+  const made = release(slug, version, pkg, key, override);
+  server.state.pages.set(slug, page(slug, [made]));
+  server.state.packages.set(`${slug}@${version}`, served);
+  return made;
+}
+
+const testEnv = (key: SigningKey, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
+  DASHAGENT_SERVER_URL: url,
+  DASHAGENT_TEST_INSTANCE: '1',
+  DASHAGENT_MARKET_TEST_KEYS: JSON.stringify({ [key.keyId]: key.publicKey }),
+  ...extra,
+});
+
+describe('market', () => {
+  it('compares versions as numbers and finds only newer ones', () => {
+    expect(compareVersions('1.10.0', '1.9.9')).toBe(1);
+    expect(compareVersions('1.0.0', '1.0.0')).toBe(0);
+    const installed = [
+      { suiteId: 'a1b2c3', slug: 'older', version: '1.2.0' },
+      { suiteId: 'd4e5f6', slug: 'same', version: '2.0.0' },
+      { suiteId: 'g7h8i9', slug: 'ahead', version: '3.1.0' },
+      { suiteId: 'j1k2l3', slug: 'unlisted', version: '1.0.0' },
+    ];
+    const index = {
+      generatedAt: 1,
+      suites: { older: { version: '1.10.0', sha256: 'a'.repeat(64) }, same: { version: '2.0.0', sha256: 'b'.repeat(64) }, ahead: { version: '3.0.9', sha256: 'c'.repeat(64) } },
+    };
+    expect(newerVersions(installed, index)).toEqual([{ suiteId: 'a1b2c3', slug: 'older', version: '1.2.0', latest: '1.10.0' }]);
+  });
+
+  it("says it isn't set up without a server URL", async () => {
+    const { call, service } = open({});
+    expect(await call('market.setup', {})).toEqual({ serverUrl: null, token: false, signingKey: null, trusted: false });
+    await expect(call('market.home', {})).rejects.toThrow("The marketplace isn't set up in this build.");
+    await expect(call('market.install', { slug: 'sample' })).rejects.toThrow("The marketplace isn't set up in this build.");
+    await service.closeAll();
+  });
+
+  it('refuses a wrong hash, a bad or unknown signature, a test key outside a test instance, and an answer off the schema; installs only when all pass', { timeout: 60_000 }, async () => {
+    const key = createSigningKey();
+    const stranger = createSigningKey();
+    const pkg = await makePackage('1.0.0');
+    const { call, settled, service } = open(testEnv(key));
+    const imports = () => call<ImportInfo[]>('imports.list', {});
+
+    // A package changed on the server after it was signed.
+    const changed = Buffer.from(pkg);
+    changed[changed.length - 30] = changed[changed.length - 30]! ^ 0xff;
+    list('sample', '1.0.0', pkg, key, {}, changed);
+    await expect(call('market.install', { slug: 'sample' })).rejects.toThrow("This package doesn't match its listing (its hash differs), so nothing was installed.");
+    // Signed for another version, or by a key the app doesn't know.
+    list('sample', '1.0.0', pkg, key, { signature: signPackage({ slug: 'sample', version: '1.0.1', sha256: sha256(pkg) }, key.privateKey) });
+    await expect(call('market.install', { slug: 'sample' })).rejects.toThrow("This package's signature doesn't check, so nothing was installed.");
+    list('sample', '1.0.0', pkg, stranger);
+    await expect(call('market.install', { slug: 'sample' })).rejects.toThrow("This package is signed by a key this app doesn't trust, so nothing was installed.");
+    // An answer that isn't the contract's.
+    server.state.pages.set('sample', { slug: 'sample', name: 'Sample suite' });
+    await expect(call('market.install', { slug: 'sample' })).rejects.toThrow("The marketplace sent an answer this version of Dashagent can't read.");
+    server.state.home = { featured: 'nope' };
+    await expect(call('market.home', {})).rejects.toThrow("can't read");
+    expect(await imports()).toEqual([]);
+    expect(server.seen.filter((request) => request.url.includes('/package')).length).toBe(2);
+    const downloads = join(base, 'app', 'data', 'market', 'downloads');
+    expect(existsSync(downloads) ? readdirSync(downloads) : []).toEqual([]);
+
+    // The same test key outside a test instance is trusted by nothing.
+    list('sample', '1.0.0', pkg, key);
+    const plain = open(testEnv(key, { DASHAGENT_TEST_INSTANCE: undefined }), memoryKeychain(), 'plain');
+    await expect(plain.call('market.install', { slug: 'sample' })).rejects.toThrow("signed by a key this app doesn't trust");
+    expect(await plain.call<ImportInfo[]>('imports.list', {})).toEqual([]);
+    await plain.service.closeAll();
+
+    // Everything checks: the import review, with no agent, accepted in Manual whatever was asked.
+    const started = await call<ImportInfo>('market.install', { slug: 'sample' });
+    expect(started).toMatchObject({ market: { slug: 'sample', version: '1.0.0' }, source: { type: 'file' } });
+    const ready = await settled(started.id);
+    expect(ready.error).toBeNull();
+    expect(ready).toMatchObject({ status: 'ready', kind: 'suite', agentId: null, label: 'Marketplace · Sample suite 1.0.0' });
+    const suite = await call<SuiteDetail>('imports.accept', { importId: ready.id, mode: 'auto' });
+    expect(suite.settings.mode).toBe('manual');
+    expect(suite.source?.market).toEqual({ slug: 'sample', version: '1.0.0' });
+    expect(server.seen.some((request) => request.url === '/v1/suites/sample/1.0.0/package?reason=install')).toBe(true);
+    await expect(call('market.install', { slug: 'sample' })).rejects.toThrow('already installed');
+    await service.closeAll();
+  });
+
+  it('offers a newer version, merges it with a local edit, rates with one key sent only with ratings, and carries no ids', { timeout: 90_000 }, async () => {
+    const key = createSigningKey();
+    list('sample', '1.0.0', await makePackage('1.0.0'), key);
+    const { call, settled, service, events } = open(testEnv(key));
+    const first = await settled((await call<ImportInfo>('market.install', { slug: 'sample' })).id);
+    const suite = await call<SuiteDetail>('imports.accept', { importId: first.id, mode: 'manual' });
+    await expect(call('market.rate', { slug: 'other', stars: 5, text: '' })).rejects.toThrow('Only a suite installed here from the marketplace can be rated.');
+
+    // The user's own edit, then 1.0.1 changes another file.
+    const agents = join(suite.folder, 'AGENTS.md');
+    writeFileSync(agents, `${readFileSync(agents, 'utf8')}\nMy own house rule.\n`);
+    const newer = await makePackage('1.0.1', (folder) => writeFileSync(join(folder, 'agents', 'ideas.md'), `${readFileSync(join(folder, 'agents', 'ideas.md'), 'utf8')}\nNew in 1.0.1.\n`));
+    const made = list('sample', '1.0.1', newer, key);
+    server.state.index = { generatedAt: 2, suites: { sample: { version: '1.0.1', sha256: made.sha256 }, unrelated: { version: '9.0.0', sha256: 'd'.repeat(64) } } };
+    const updates = await call<MarketUpdate[]>('market.updates', { refresh: true });
+    expect(updates).toEqual([{ suiteId: suite.id, slug: 'sample', version: '1.0.0', latest: '1.0.1' }]);
+    expect(events.some((event) => event.name === 'market.updates')).toBe(true);
+
+    // "Update from source" on a marketplace suite goes to the marketplace.
+    const review = await settled((await call<ImportInfo>('imports.update', { suiteId: suite.id })).id);
+    expect(review.error).toBeNull();
+    expect(review).toMatchObject({ status: 'ready', updateOf: suite.id, market: { slug: 'sample', version: '1.0.1' } });
+    expect(review.review?.merge?.updated).toContain('agents/ideas.md');
+    const updated = await call<SuiteDetail>('imports.accept', { importId: review.id, mode: 'manual' });
+    expect(updated.source?.market).toEqual({ slug: 'sample', version: '1.0.1' });
+    expect(readFileSync(agents, 'utf8')).toContain('My own house rule.');
+    expect(readFileSync(join(suite.folder, 'agents', 'ideas.md'), 'utf8')).toContain('New in 1.0.1.');
+    expect(await call('market.updates', {})).toEqual([]);
+    await expect(call('market.update', { suiteId: suite.id })).rejects.toThrow('is up to date (1.0.1)');
+
+    // An undo puts the files and the version back, so the update is offered again.
+    await call('suites.undoUpdate', { suiteId: suite.id });
+    expect((await call<SuiteDetail>('suites.get', { suiteId: suite.id })).source?.market).toEqual({ slug: 'sample', version: '1.0.0' });
+    expect(await call<MarketUpdate[]>('market.updates', {})).toEqual([expect.objectContaining({ latest: '1.0.1' })]);
+
+    // Ratings: one random key, made once, kept here, sent only with ratings.
+    expect(await call('market.rate', { slug: 'sample', stars: 4, text: 'Useful.' })).toEqual({ average: 4.5, count: 2 });
+    await call('market.rate', { slug: 'sample', stars: 5, text: '' });
+    const keyFile = join(base, 'app', 'data', 'market', 'rating-key');
+    const ratingKey = readFileSync(keyFile, 'utf8');
+    expect(ratingKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const rated = server.seen.filter((request) => request.url === '/v1/suites/sample/ratings');
+    expect(rated.map((request) => JSON.parse(request.body.toString('utf8')))).toEqual([
+      { key: ratingKey, stars: 4, text: 'Useful.', version: '1.0.0' },
+      { key: ratingKey, stars: 5, text: '', version: '1.0.0' },
+    ]);
+    expect((await call<{ myRating: unknown; installed: unknown }>('market.suite', { slug: 'sample' })).myRating).toEqual({ stars: 5, text: '' });
+
+    for (const request of server.seen) {
+      expect(request.headers['user-agent']).toMatch(/^Dashagent\/\d+\.\d+\.\d+ \(\w+\)$/);
+      expect(request.headers.cookie).toBeUndefined();
+      expect(request.headers.authorization).toBeUndefined();
+      if (!request.url.endsWith('/ratings')) expect(`${request.url}${JSON.stringify(request.headers)}${request.body.toString('latin1')}`).not.toContain(ratingKey);
+    }
+    await service.closeAll();
+  });
+
+  it('caches media as a data URL, and refuses what is not an image', async () => {
+    const key = createSigningKey();
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16, 1)]);
+    server.state.media.set(`${'a'.repeat(32)}.png`, png);
+    server.state.media.set(`${'b'.repeat(32)}.png`, Buffer.from('<html>not an image</html>'));
+    const { call, service } = open(testEnv(key));
+    const shown = await call<{ dataUrl: string }>('market.media', { id: `${'a'.repeat(32)}.png` });
+    expect(shown.dataUrl).toBe(`data:image/png;base64,${png.toString('base64')}`);
+    await call('market.media', { id: `${'a'.repeat(32)}.png` });
+    expect(server.seen.filter((request) => request.url.startsWith('/v1/media/')).length).toBe(1);
+    await expect(call('market.media', { id: `${'b'.repeat(32)}.png` })).rejects.toThrow("isn't a PNG, JPEG or WebP");
+    await service.closeAll();
+  });
+
+  it('publishes without data, refuses secrets, and signs what it uploads', { timeout: 60_000 }, async () => {
+    const key = createSigningKey();
+    const keychain = memoryKeychain({ 'market:signing-key': key.privateKey });
+    const { call, service } = open(testEnv(key), keychain);
+    const folder = join(base, 'mine', 'sample');
+    cpSync(SAMPLE, folder, { recursive: true });
+    writeFileSync(join(folder, 'suite.yaml'), `version: 1.0.0\n${readFileSync(join(folder, 'suite.yaml'), 'utf8')}`);
+    writeFileSync(join(folder, 'notes', 'green-tea.md'), 'Data the suite made.\n');
+    mkdirSync(join(folder, 'shots'));
+    writeFileSync(join(folder, 'shots', 'one.png'), Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]));
+    const secret = `sk-ant-api03-${'Q'.repeat(30)}`;
+    writeFileSync(join(folder, 'agents', 'helper.md'), `Use this: ${secret}\n`);
+    const suite = await call<SuiteDetail>('suites.add', { path: folder });
+    const params = {
+      suiteId: suite.id,
+      slug: 'sample',
+      publisher: 'dashagent',
+      category: 'content',
+      tagline: 'Short notes about a topic.',
+      description: 'Writes notes.',
+      changelog: 'First release.',
+      screenshots: [{ path: 'shots/one.png', caption: 'The notes' }],
+    };
+
+    // The token isn't stored yet; making a key again keeps the one there.
+    let preview = await call<PublishPreview>('market.publishPreview', { suiteId: suite.id });
+    expect(preview).toMatchObject({ version: '1.0.0', published: null, slugSuggestion: 'sample-suite', images: ['shots/one.png'] });
+    expect(preview.problems).toEqual([
+      "Publishing isn't set up: add the admin token in Settings → Publishing.",
+      expect.stringMatching(/^Secrets found, so it can't be published: agents\/helper\.md \(.+, sk-ant-\)\./),
+    ]);
+    const setup = await call('market.setSetup', { token: TOKEN, createSigningKey: true });
+    expect(setup).toEqual({ serverUrl: url, token: true, signingKey: { keyId: key.keyId, publicKey: key.publicKey }, trusted: true });
+    expect(keychain.values['market:signing-key']).toBe(key.privateKey);
+    await expect(call('market.publish', params)).rejects.toThrow(/^Secrets found, so it can't be published: agents\/helper\.md/);
+    await expect(call('market.publish', { ...params, screenshots: [{ path: '../outside.png', caption: '' }] })).rejects.toThrow();
+    expect(server.state.published).toEqual([]);
+    // The suite's own folder (adding copied it) still holds the secret: nothing was changed.
+    expect(readFileSync(join(suite.folder, 'agents', 'helper.md'), 'utf8')).toContain(secret);
+
+    rmSync(join(suite.folder, 'agents', 'helper.md'));
+    const result = await call<{ slug: string; version: string; sha256: string }>('market.publish', params);
+    const [sent] = server.state.published;
+    expect(sent!.auth).toBe(`Bearer ${TOKEN}`);
+    const pkg = Buffer.from(await (sent!.form.get('package') as File).arrayBuffer());
+    expect(result).toEqual({ slug: 'sample', version: '1.0.0', sha256: sha256(pkg) });
+    const { files } = await unpack(pkg);
+    expect(files).toEqual(expect.arrayContaining(['suite.yaml', 'AGENTS.md', 'shots/one.png']));
+    expect(files.some((path) => path.startsWith('notes/'))).toBe(false);
+    const signature = JSON.parse(String(sent!.form.get('signature')));
+    expect(verifyPackage({ slug: 'sample', version: '1.0.0', sha256: sha256(pkg) }, signature, { [key.keyId]: key.publicKey })).toBe(true);
+    expect(JSON.parse(String(sent!.form.get('listing')))).toMatchObject({ slug: 'sample', publisher: 'dashagent', captions: ['The notes'], credits: null });
+    expect(sent!.form.get('screenshot0')).toBeInstanceOf(File);
+
+    // The next publish starts from the listing, and the same version is refused.
+    server.state.pages.set('sample', page('sample', [release('sample', '1.0.0', pkg, key)]));
+    preview = await call<PublishPreview>('market.publishPreview', { suiteId: suite.id });
+    expect(preview.published).toMatchObject({ slug: 'sample', version: '1.0.0', listing: { tagline: 'Short notes about a topic.', publisher: 'dashagent' } });
+    expect(preview.problems).toEqual(["Version 1.0.0 isn't higher than the listed 1.0.0. Raise version: in suite.yaml."]);
+    await service.closeAll();
+  });
+});

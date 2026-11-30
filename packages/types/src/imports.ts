@@ -6,6 +6,7 @@ import {
   GateKind,
   InputField,
   InputValues,
+  MarketOrigin,
   SuiteId,
   Requirements,
   ShortId,
@@ -248,6 +249,8 @@ export const ImportInfo = z.object({
   usage: Usage.nullable(),
   /** The suite, once accepted. */
   suiteId: SuiteId.nullable(),
+  /** M8: an install or update from the marketplace, its signature and hashes already checked. It's accepted in Manual. */
+  market: MarketOrigin.nullable().optional(),
 });
 export type ImportInfo = z.infer<typeof ImportInfo>;
 
