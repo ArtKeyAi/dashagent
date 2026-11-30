@@ -263,6 +263,7 @@ components:
 
 ### Named Rules
 **The Only Colour Rule.** If an element has no state, it has no hue. Decoration, emphasis, links, selection and focus are all greyscale.
+- **One exception, a suite's icon tile** (the user's decision of 2026-11-30, "Keep the colours"): a suite without its own `icon.png` shows its initial in white on one of eight muted identity colours, the same colour as its desktop and taskbar icon (M6e), so the AI Suites list matches the taskbar. The colour lives on that tile only: never on text, borders, states or anything else. Everywhere else the rule holds.
 
 **The One Red Thing Rule.** Status colour marks the item, never the region. A failed run gets a red dot and a red icon, not a red card, red heading and red button.
 
