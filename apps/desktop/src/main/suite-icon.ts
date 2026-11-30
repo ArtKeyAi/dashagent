@@ -2,7 +2,8 @@ import type { SuiteId } from '@dashagent/types';
 
 /**
  * M6e: a suite's icon when it ships no `icon.png`: its initial on one of eight muted colours, picked from its id so a
- * rename keeps the colour. Only the OS icon is coloured; the app stays neutral (DESIGN.md). None is purple. Each one
+ * rename keeps the colour. Besides the OS icon, only the AI Suites list's row icon shows it (the renderer imports this
+ * module); the rest of the app stays neutral (DESIGN.md). None is purple. Each one
  * carries a white letter at 5:1 contrast or more. Plus the ICO and ICNS encoders the shortcuts need, since
  * `nativeImage` writes neither.
  */

@@ -31,7 +31,8 @@ export function useSuiteImages(suites: readonly SuiteSummary[] | null): Readonly
 
 /**
  * A suite's icon in a list row, 24px: its own `icon.png`, else its initial in white on its muted colour, as on its
- * desktop shortcut (M6e). The colour is the one hue on the row that isn't a state (DESIGN.md "A suite as its own app").
+ * desktop shortcut (M6e), so the list and the taskbar match. A departure from DESIGN.md, where that colour lives only
+ * outside the app: the one hue on the row that isn't a state.
  */
 export function SuiteIcon({ suite, image }: { suite: Pick<SuiteSummary, 'id' | 'name'>; image: string | null }) {
   const [broken, setBroken] = useState<string | null>(null);
