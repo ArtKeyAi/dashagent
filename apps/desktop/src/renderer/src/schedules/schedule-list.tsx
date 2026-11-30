@@ -108,7 +108,8 @@ export function ScheduleRow({
                 <Badge tabIndex={0}>Skip approval</Badge>
               </TooltipTrigger>
               <TooltipContent side="bottom" className="max-w-64">
-                Its publish, send, pay and delete gates go ahead without asking, as pre-approved by you.
+                Paying, publishing, sending and deleting go ahead without asking, as pre-approved by you.
+                {schedule.approveAll && ' So do the agents’ permission and script prompts.'}
               </TooltipContent>
             </Tooltip>
           )}
