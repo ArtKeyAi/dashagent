@@ -278,7 +278,7 @@ export function RunPanel({
     return () => window.removeEventListener('resize', fit);
   });
 
-  // An output opened from a finished run stays open after the panel leaves.
+  // An output opened from a finished run stays open after the panel leaves: one return shape, so it never remounts.
   const sheet = opened && (
     <Sheet
       open
@@ -290,7 +290,6 @@ export function RunPanel({
       {opened.kind === 'item' ? <BundleView bundle={opened.item.bundle} item={opened.item.key} /> : <Outputs runId={opened.run.id} />}
     </Sheet>
   );
-  if (!loaded || !present) return sheet || null;
 
   const review = async (run: RunInfo, stage: Stage) => {
     if (!stage.gate) return;
@@ -304,96 +303,98 @@ export function RunPanel({
 
   return (
     <>
-      <div
-        role="region"
-        aria-label="Runs"
-        data-leaving={exiting || undefined}
-        className={cn(
-          'fixed right-6 bottom-6 z-30 w-[min(360px,calc(100vw-48px))] transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-opacity motion-reduce:duration-120',
-          entering && 'starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0',
-          'data-leaving:pointer-events-none data-leaving:translate-y-2 data-leaving:opacity-0 data-leaving:duration-150 motion-reduce:data-leaving:translate-y-0 motion-reduce:data-leaving:duration-120',
-        )}
-      >
-        <Flip instant={instant}>
-          {/* The panel's surface: scaled from its bottom when the panel grows or shrinks, so its height never animates. */}
-          <div
-            data-flip="surface"
-            data-flip-scale=""
-            aria-hidden
-            className="pointer-events-none absolute inset-0 origin-bottom rounded-md border border-border bg-bg shadow-layer"
-          />
-          <div ref={surface} className="relative p-px">
+      {loaded && present && (
+        <div
+          role="region"
+          aria-label="Runs"
+          data-leaving={exiting || undefined}
+          className={cn(
+            'fixed right-6 bottom-6 z-30 w-[min(360px,calc(100vw-48px))] transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-opacity motion-reduce:duration-120',
+            entering && 'starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0',
+            'data-leaving:pointer-events-none data-leaving:translate-y-2 data-leaving:opacity-0 data-leaving:duration-150 motion-reduce:data-leaving:translate-y-0 motion-reduce:data-leaving:duration-120',
+          )}
+        >
+          <Flip instant={instant}>
+            {/* The panel's surface: scaled from its bottom when the panel grows or shrinks, so its height never animates. */}
             <div
-              data-flip="header"
-              className={cn(
-                'relative z-10 flex h-[38px] items-center gap-2 bg-bg',
-                open ? 'rounded-t-[7px] border-b border-border pr-1.5 pl-3' : 'rounded-[7px]',
-              )}
-            >
-              {open ? (
-                <>
-                  <h2 className="text-body font-medium text-fg">Runs</h2>
-                  <span className="text-caption text-fg-tertiary tabular-nums">{runs.length}</span>
-                  <Button variant="ghost" size="sm" className="ml-auto w-7 px-0" aria-label="Fold the runs" aria-expanded onClick={toggle}>
-                    <ChevronDownIcon aria-hidden />
-                  </Button>
-                </>
-              ) : (
-                summary && (
-                  <button
-                    type="button"
-                    aria-expanded={false}
-                    aria-label={`${summary.text}. Show the runs`}
-                    className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[7px] pr-2.5 pl-3 text-left hover:bg-bg-muted"
-                    onClick={toggle}
-                  >
-                    <StatusMark mark={summary.mark} />
-                    <span className="min-w-0 flex-1 truncate text-body text-fg-secondary tabular-nums">{summary.text}</span>
-                    <ChevronUpIcon aria-hidden className="size-4 shrink-0 text-fg-tertiary" />
-                  </button>
-                )
-              )}
-            </div>
-            {showBody && (
+              data-flip="surface"
+              data-flip-scale=""
+              aria-hidden
+              className="pointer-events-none absolute inset-0 origin-bottom rounded-md border border-border bg-bg shadow-layer"
+            />
+            <div ref={surface} className="relative p-px">
               <div
-                ref={body}
-                data-closing={!open || undefined}
+                data-flip="header"
                 className={cn(
-                  'relative z-0 max-h-[calc(50vh-42px)] transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-opacity motion-reduce:duration-120',
-                  !instant && 'starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0',
-                  'data-closing:pointer-events-none data-closing:absolute data-closing:inset-x-px data-closing:bottom-px data-closing:translate-y-2 data-closing:opacity-0 data-closing:duration-150 motion-reduce:data-closing:translate-y-0 motion-reduce:data-closing:duration-120',
-                  instant && 'transition-none',
+                  'relative z-10 flex h-[38px] items-center gap-2 bg-bg',
+                  open ? 'rounded-t-[7px] border-b border-border pr-1.5 pl-3' : 'rounded-[7px]',
                 )}
               >
-                <ol>
-                  {shownRows.map(({ run, leaving }, index) => (
-                    <RunRow
-                      key={run.id}
-                      run={run}
-                      names={names}
-                      bundles={bundles}
-                      now={now}
-                      leaving={leaving}
-                      // Rows that came with the body come in with it: one entrance per container.
-                      enter={bodyWas.current && !panel.seen.has(run.id)}
-                      first={index === 0}
-                      last={index === shownRows.length - 1}
-                      layer={shownRows.length - index}
-                      onReview={(stage) => void review(run, stage)}
-                      onOpen={(match) => (match.kind === 'item' && onOpen ? onOpen(match.item, run) : setOpened(match))}
-                    />
-                  ))}
-                </ol>
-                {error && (
-                  <Notice tone="failed" className="m-2">
-                    Couldn’t open the approval: {error}
-                  </Notice>
+                {open ? (
+                  <>
+                    <h2 className="text-body font-medium text-fg">Runs</h2>
+                    <span className="text-caption text-fg-tertiary tabular-nums">{runs.length}</span>
+                    <Button variant="ghost" size="sm" className="ml-auto w-7 px-0" aria-label="Fold the runs" aria-expanded onClick={toggle}>
+                      <ChevronDownIcon aria-hidden />
+                    </Button>
+                  </>
+                ) : (
+                  summary && (
+                    <button
+                      type="button"
+                      aria-expanded={false}
+                      aria-label={`${summary.text}. Show the runs`}
+                      className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[7px] pr-2.5 pl-3 text-left hover:bg-bg-muted"
+                      onClick={toggle}
+                    >
+                      <StatusMark mark={summary.mark} />
+                      <span className="min-w-0 flex-1 truncate text-body text-fg-secondary tabular-nums">{summary.text}</span>
+                      <ChevronUpIcon aria-hidden className="size-4 shrink-0 text-fg-tertiary" />
+                    </button>
+                  )
                 )}
               </div>
-            )}
-          </div>
-        </Flip>
-      </div>
+              {showBody && (
+                <div
+                  ref={body}
+                  data-closing={!open || undefined}
+                  className={cn(
+                    'relative z-0 max-h-[calc(50vh-42px)] transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-opacity motion-reduce:duration-120',
+                    !instant && 'starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0',
+                    'data-closing:pointer-events-none data-closing:absolute data-closing:inset-x-px data-closing:bottom-px data-closing:translate-y-2 data-closing:opacity-0 data-closing:duration-150 motion-reduce:data-closing:translate-y-0 motion-reduce:data-closing:duration-120',
+                    instant && 'transition-none',
+                  )}
+                >
+                  <ol>
+                    {shownRows.map(({ run, leaving }, index) => (
+                      <RunRow
+                        key={run.id}
+                        run={run}
+                        names={names}
+                        bundles={bundles}
+                        now={now}
+                        leaving={leaving}
+                        // Rows that came with the body come in with it: one entrance per container.
+                        enter={bodyWas.current && !panel.seen.has(run.id)}
+                        first={index === 0}
+                        last={index === shownRows.length - 1}
+                        layer={shownRows.length - index}
+                        onReview={(stage) => void review(run, stage)}
+                        onOpen={(match) => (match.kind === 'item' && onOpen ? onOpen(match.item, run) : setOpened(match))}
+                      />
+                    ))}
+                  </ol>
+                  {error && (
+                    <Notice tone="failed" className="m-2">
+                      Couldn’t open the approval: {error}
+                    </Notice>
+                  )}
+                </div>
+              )}
+            </div>
+          </Flip>
+        </div>
+      )}
       {sheet}
     </>
   );
