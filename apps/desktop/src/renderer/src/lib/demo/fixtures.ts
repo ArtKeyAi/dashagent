@@ -162,7 +162,7 @@ export function agentsFixture(mode: FixtureMode, now: number): AgentInfo[] {
         name: 'Claude Code',
         version: '2.1.332-nightly.20261124.a9f3c2e1',
         path: 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Local\\Programs\\claude-code\\versions\\2.1.332-nightly.20261124.a9f3c2e1\\claude.exe',
-        auth: { state: 'signedIn', method: 'claude.ai organization (SSO)', plan: 'team premium, annual, 1,284 seats' },
+        auth: { state: 'signedIn', method: 'oauth_token', plan: 'team premium, annual, 1,284 seats' },
         usage: {
           windows: [
             { id: 'five_hour', label: '5-hour limit', usedPercent: 100, resetsAt: now + 47 * minute },

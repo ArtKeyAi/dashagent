@@ -59,19 +59,25 @@ export function describeAgent(agent: AgentInfo, download: DownloadProgress | nul
   };
 }
 
-/** Sign-in methods in the words their owners use. OpenCode's "providers" says nothing the row doesn't already show. */
+/**
+ * Sign-in methods the adapters report, in plain words: Claude Code's `claude auth status` (`oauth_token` is a long-lived
+ * token, such as one from `claude setup-token`) and Codex's account types. OpenCode's "providers" and "keys" say nothing
+ * the row doesn't already show. An id not listed here is left out rather than shown raw.
+ */
 const methodNames: Record<string, string | null> = {
-  chatgpt: 'ChatGPT',
   'claude.ai': 'claude.ai',
-  'api key': 'API key',
+  oauth_token: 'Sign-in token',
   api_key: 'API key',
+  chatgpt: 'ChatGPT',
+  'api key': 'API key',
+  'amazon bedrock': 'Amazon Bedrock',
   providers: null,
   keys: null,
 };
 
 function planDetail(auth: AgentAuth): string | null {
   const plan = auth.plan ? auth.plan.charAt(0).toUpperCase() + auth.plan.slice(1) : null;
-  const method = auth.method && auth.method in methodNames ? methodNames[auth.method] : auth.method;
+  const method = auth.method && Object.hasOwn(methodNames, auth.method) ? methodNames[auth.method] : null;
   return [plan, method].filter(Boolean).join(' · ') || null;
 }
 
