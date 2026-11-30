@@ -219,6 +219,11 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
       "Opens the app's Agents panel for the user, at a run and one of its agents (stepId from runs_get's steps, or orchestrator) when given: there they read what it says live and approve or answer what it waits for.",
   },
   {
+    method: 'welcome.show',
+    description:
+      "Opens the app's Getting started page for the user: what Dashagent does, the steps to a first run (choose an agent, import a suite, run it) with what's done, and the words the app uses.",
+  },
+  {
     method: 'runs.transcript',
     description:
       "Reads what one agent of a run said and did so far (stepId from runs_get's steps, or orchestrator for the run's coordinator): its text, thinking, tool calls and requests, oldest first. To tell the user what an agent is doing; activity_show opens it for them.",

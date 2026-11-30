@@ -161,6 +161,11 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
       return [{ suiteId: 'seostdo1', image: `data:image/svg+xml,${encodeURIComponent(svg)}` }];
     },
     'app.openSuiteWindow': async () => ({}),
+    // The chat's welcome_show: the app opens its Welcome page.
+    'welcome.show': async () => {
+      emit({ name: 'welcome.show', payload: {} });
+      return {};
+    },
     'app.openMainWindow': async () => ({}),
     // M6d: More → Export suite. The worst case's suite has a file over 5 MB, which stops the export.
     'files.pickSave': async ({ name }: { name: string }) => {

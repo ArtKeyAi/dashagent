@@ -240,6 +240,11 @@ export function createService({
       context.emit({ name: 'activity.show', payload: { runId: runId ?? null, stepId: stepId ?? null } });
       return {};
     },
+    // The app opens its Welcome page; from the chat, this only asks it to.
+    'welcome.show': () => {
+      context.emit({ name: 'welcome.show', payload: {} });
+      return {};
+    },
   };
   handlers = all;
   const dispatch = createDispatcher(orchestratorApi, all);

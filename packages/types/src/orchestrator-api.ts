@@ -437,6 +437,8 @@ export const orchestratorApi = {
   'activity.list': { params: none, result: z.array(ActivityItem) },
   /** Opens the app's Agents panel, at a run (and its step) when given. The app answers the `activity.show` event. */
   'activity.show': { params: z.object({ runId: RunId.optional(), stepId: z.string().min(1).optional() }), result: none },
+  /** Opens the app's Welcome page (Getting started). The app answers the `welcome.show` event. */
+  'welcome.show': { params: none, result: none },
   /**
    * What an agent of a run said and did: the step's agent events so far (text, thinking, tools, requests), oldest
    * first, with text joined. `orchestrator` is the run's coordinator. Live ones follow as `runs.event`.
@@ -497,6 +499,8 @@ export const orchestratorEvents = {
   'activity.changed': z.array(ActivityItem),
   /** Open the Agents panel (`activity.show`, from the chat or a dashboard), at a run and step when given. */
   'activity.show': z.object({ runId: RunId.nullable(), stepId: z.string().nullable() }),
+  /** Open the Welcome page (`welcome.show`, from the chat). */
+  'welcome.show': z.object({}),
   /** A chat now holds another conversation (`chat.switch`, `chat.reset`): open it again. */
   'chat.switched': z.object({ chatId: ChatId }),
   /** A dashboard's build or edit job changed. */

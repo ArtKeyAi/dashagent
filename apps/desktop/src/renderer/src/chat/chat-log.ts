@@ -300,6 +300,7 @@ const appTitles: Record<string, string> = {
   'runs.estimate': 'Estimate a run’s cost',
   'activity.list': 'List working agents',
   'activity.show': 'Open the Agents panel',
+  'welcome.show': 'Open Getting started',
   'runs.transcript': 'Read an agent’s messages',
   'chat.sessions': 'List conversations',
   'chat.switch': 'Switch conversation',

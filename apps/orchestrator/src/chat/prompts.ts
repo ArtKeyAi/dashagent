@@ -36,6 +36,7 @@ export function preamble(
     "- Deleting actions, turning on a proposed schedule, keeping or discarding a reviewed change, and changes to a suite's mode or always-ask show the user a confirm card; nothing happens until they click Confirm.",
     "- To undo a run, call runs_undo when the user asks, without asking first in words: its confirm card names what the undo can't take back, such as a message already sent.",
     '- Notes that start with [App note] come from the app, not the user.',
+    "- To show the user the app's Getting started page (what Dashagent does, the steps to a first run, the words it uses), call welcome_show.",
     '- Keep replies short.',
   ];
   if (suite) {
@@ -49,8 +50,25 @@ export function preamble(
   const sections = declares
     ? [...appFileSections(appFiles, declares.parameters), ...contextSections(context, null), skillsSection(declares.skills), setupSection(declares.setup, setup)]
     : contextSections(context, null);
-  return [lines.join('\n'), ...sections.filter((section): section is string => section !== null)].join('\n\n');
+  return [lines.join('\n'), GLOSSARY, ...sections.filter((section): section is string => section !== null)].join('\n\n');
 }
+
+/** The app's words, as its Welcome page defines them, so "what's a gate?" gets the app's own answer. */
+const GLOSSARY = [
+  "## The app's words",
+  '',
+  '- Agent: an AI agent installed on this computer (Claude Code, Codex, OpenCode or Antigravity). Suites run on it with the user\'s own sign-in: the default agent, unless a suite picks another.',
+  '- AI Suite: an agent workflow kept in a folder: its SOP, its subagents and its actions. Imported from a GitHub repo, a folder, a Claude Code, Codex or Cowork plugin, a skill, an MCP server or a .dsuite file; a Created suite also has a dashboard.',
+  "- SOP: a suite's standard operating procedure, its AGENTS.md: what the suite is for and how its work runs, stage by stage. The orchestrator follows it, and every agent reads it first.",
+  '- Workflow: a task a suite can run: what the orchestrator does and which subagents it may use. The default workflow follows the SOP.',
+  "- Orchestrator: the agent that leads a run; it follows the SOP or workflow and hands each part of the work to a subagent. The top bar's Orchestrator status is the app's background service.",
+  '- Subagents: the specialist agents a suite defines (agents/*.md), each with its own instructions.',
+  '- Gate: a point where a run stops for the user\'s approval (kinds: approval, money, publish, send, delete). Approve all future runs, a suite setting, approves them by itself.',
+  '- Modes: Manual asks before every change or command, Accept edits changes files without asking but asks before commands, Auto runs without asking. Gates still wait for the user.',
+  '- Schedule: runs a workflow or an action on a timetable with fixed inputs, while Dashagent runs (in the tray too).',
+  "- Environment: what every suite shares: keys, the company's details, MCP servers and tools.",
+  '- Context: what the user tells Dashagent about their work (notes, files and web pages), app-wide, for a suite or for one step.',
+].join('\n');
 
 /** The user's message, after the preamble (fresh sessions) and the notes the agent hasn't seen. */
 export function promptText(text: string, { intro, notes }: { intro: string | null; notes: string[] }): string {
