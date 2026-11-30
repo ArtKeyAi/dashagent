@@ -521,6 +521,25 @@ describe('chat, M6: schedules, rules, outcomes and reviewed edits', () => {
     await service.closeAll();
   });
 
+  it("tells the agent when a schedule's runs will stop at its agents' prompts, unless it approves everything", async () => {
+    dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
+    const suite = { id: 'pipe0001', name: 'Notes', folder: dataDir, settings: { mode: 'manual', autoApprove: false, agentId: null } };
+    let saved: object = { ...mine, target };
+    const fake = fakeContext(dataDir, fakeAdapter().adapter, { 'suites.get': () => suite, 'schedules.create': () => saved, 'schedules.update': () => saved });
+    const service = createChatService(fake.context);
+    await service['chat.send']({ chatId: 'app', text: 'Write my notes every day at 9' });
+    await fake.idle();
+
+    const created = await fake.tool('schedules_create').run({ suiteId: 'pipe0001', target, cron: '0 9 * * *' }, signal);
+    expect(created).toMatchObject({ id: 'sch00002', message: expect.stringContaining('"Notes" is in Manual mode, so each run of this schedule stops at every change or command until they allow it') });
+    // Approve everything answers those prompts, and an action never has them.
+    saved = { ...mine, target, preApproved: true, approveAll: true };
+    expect(await fake.tool('schedules_update').run({ scheduleId: 'sch00002', skipApproval: true, approveAll: true }, signal)).not.toHaveProperty('message');
+    saved = { ...mine, target: { kind: 'action', name: 'publish', inputs: {}, record: null } };
+    expect(await fake.tool('schedules_update').run({ scheduleId: 'sch00002', cron: '0 10 * * *' }, signal)).not.toHaveProperty('message');
+    await service.closeAll();
+  });
+
   it('shows a review card for a chat edit and for a chat change job, instead of applying them', async () => {
     dataDir = mkdtempSync(join(tmpdir(), 'dashagent-chat-'));
     const review = { id: 'rev00001', suiteId: 'pipe0001', source: 'edit', summary: 'Removed the ideas agent', files: [{ path: 'suite.yaml', change: 'modified' }], at: 1, state: 'pending', changeId: null, safety: [] };
