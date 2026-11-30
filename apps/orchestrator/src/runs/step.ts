@@ -326,10 +326,18 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
     kit.emitRun(record);
   };
 
+  // The run's own id for each agent request, so its card, the live stream and the transcript name it alike.
+  const runIds = new Map<string, string>();
+  const runIdOf = (agentRequestId: string) => {
+    const id = runIds.get(agentRequestId) ?? ownId();
+    runIds.set(agentRequestId, id);
+    return id;
+  };
+
   const off = session.onEvent((event) => {
     if (event.type === 'permission' && isOwnTool(event.toolName)) return;
     noteEdits(state, event, cwd, record.suiteId);
-    const shown = scrub(event, secrets);
+    const shown = scrub('requestId' in event ? { ...event, requestId: runIdOf(event.requestId) } : event, secrets);
     transcript.add(shown);
     context.emit({ name: 'runs.event', payload: { runId: record.id, suiteId: record.suiteId, event: { type: 'agent', stepId, event: shown } } });
     // Text after a tool call is a new message (Codex sends one per message, with no line break between them),
@@ -360,15 +368,15 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
           session.answer(requestId, { type: 'permission', decision: 'allow' }).catch(() => {
             // The request was withdrawn (the turn ended or was stopped): nothing to answer.
           });
-          noteAllowed(kit, record, { requestId: ownId(), target: `tool:${toolName}`, title, detail }, secrets);
+          noteAllowed(kit, record, { requestId: runIdOf(requestId), target: `tool:${toolName}`, title, detail }, secrets);
           break;
         }
-        track({ type: 'permission', requestId: ownId(), stepId, toolName, kind: toolKind, title, detail, paths }, requestId);
+        track({ type: 'permission', requestId: runIdOf(requestId), stepId, toolName, kind: toolKind, title, detail, paths }, requestId);
         break;
       }
       // A question always waits for the user, even with "Approve everything": its answer is the user's own words.
       case 'question':
-        track({ type: 'question', requestId: ownId(), stepId, questions: event.questions }, event.requestId);
+        track({ type: 'question', requestId: runIdOf(event.requestId), stepId, questions: event.questions }, event.requestId);
         break;
       case 'requestCancelled':
         dropRequest(event.requestId);

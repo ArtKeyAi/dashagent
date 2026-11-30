@@ -174,7 +174,8 @@ function withActions(scripts: ReviewScript[], suite: Suite): ReviewScript[] {
   return scripts.map((script) => {
     if ((script.kind !== 'script' && script.kind !== 'bin') || !script.kept) return script;
     const action = runs.get(script.path);
-    if (action) return { ...script, action };
+    // An action declares its script (the build rewrote the texts' runs of it to the action, so they no longer name it).
+    if (action) return { ...script, action, declared: true };
     // A `bin/` file with no extension stays a command on the agents' PATH: run by itself it needs a shebang, which Windows ignores.
     if (NOT_AN_ACTION.test(script.path) || !ACTION_SCRIPT.test(script.path)) return script;
     const made = scriptAction(script.path, taken);

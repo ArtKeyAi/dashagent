@@ -430,7 +430,8 @@ function RunDetail({ runId, wanted, seq, enter }: { runId: RunId; wanted: string
           <div className="px-4 pt-4 pb-6">
             <RunCard runId={runId} variant="panel" initial={run ?? undefined} />
           </div>
-          {run && stepId && (
+          {/* An action's run is a script or an MCP tool: no agent, so no transcript. */}
+          {run && stepId && run.kind !== 'action' && (
             <RunTranscript run={run} stepId={stepId} onPick={(next) => setPicked({ seq, stepId: next })} onChange={follow} />
           )}
         </div>

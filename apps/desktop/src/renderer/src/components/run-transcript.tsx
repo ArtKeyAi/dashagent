@@ -13,7 +13,8 @@ export const ORCHESTRATOR = 'orchestrator';
 
 /** The agents of a run whose messages can be read: its orchestrator, then each step. An action's run has no orchestrator. */
 export function runAgents(run: RunInfo): Array<{ id: string; title: string }> {
-  const steps = run.steps.map((step) => ({ id: step.id, title: step.title }));
+  // A subagent's step is named by the agent ("researcher"); its title is the agent's description.
+  const steps = run.steps.map((step) => ({ id: step.id, title: run.kind === 'action' ? step.title : step.id }));
   return run.kind === 'action' ? steps : [{ id: ORCHESTRATOR, title: 'Orchestrator' }, ...steps];
 }
 

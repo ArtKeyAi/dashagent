@@ -143,6 +143,9 @@ function RunView({
   const cost = usageParts(run.usage)[1];
   const pendingGates = run.status === 'waiting' ? run.gates.filter((gate) => gate.state === 'pending') : [];
   const titleOf = (stepId: string) => run.steps.find((step) => step.id === stepId)?.title ?? stepId;
+  // Who asks: "Codex (researcher)", named by the subagent (a step's title is its description), or the orchestrator.
+  const askerOf = (stepId: string) =>
+    stepId === 'orchestrator' ? `${agentName} (the orchestrator)` : run.kind === 'action' ? `${agentName}, in “${titleOf(stepId)}”,` : `${agentName} (${stepId})`;
   // A step's "Waiting for your approval" brings its card into view (an action's gate isn't under its step's id: the first card).
   const showCard = (stepId: string) => {
     const children = [...(cards.current?.children ?? [])] as HTMLElement[];
@@ -260,7 +263,7 @@ function RunView({
                   <PermissionCard
                     className={flat}
                     request={request}
-                    agentName={`${agentName}, in “${titleOf(request.stepId)}”,`}
+                    agentName={askerOf(request.stepId)}
                     state={ui.state as PermissionState}
                     note={ui.note}
                     error={ui.error}
@@ -280,7 +283,7 @@ function RunView({
                 <QuestionCard
                   className={flat}
                   questions={request.questions}
-                  agentName={agentName}
+                  agentName={askerOf(request.stepId)}
                   state={ui.state as QuestionState}
                   answers={ui.answers}
                   error={ui.error}

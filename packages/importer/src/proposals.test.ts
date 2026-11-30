@@ -195,7 +195,7 @@ describe('the importer on a project whose scripts run through uv, python -m, npm
 
   it('offers each kept script no action runs as one in the review, and says which action runs the others', () => {
     const scripts = new Map(project.result.review.scripts.map((script) => [script.path, script]));
-    expect(scripts.get('scripts/fetch.py')).toMatchObject({ action: 'fetch' });
+    expect(scripts.get('scripts/fetch.py')).toMatchObject({ action: 'fetch', declared: true });
     expect(scripts.get('scripts/backfill.py')?.newAction).toEqual({ name: 'backfill', title: 'Backfill', quick: false, gate: null });
     expect(scripts.get('scripts/notes.py')?.newAction).toMatchObject({ name: 'notes' });
     expect(scripts.get('scripts/__init__.py')?.newAction ?? null).toBeNull();
