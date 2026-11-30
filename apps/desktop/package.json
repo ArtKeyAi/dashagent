@@ -43,6 +43,7 @@
     "clsx": "2.1.1",
     "electron": "45.5.0",
     "electron-builder": "26.18.0",
+    "electron-updater": "6.8.11",
     "electron-vite": "6.0.0",
     "lucide-react": "1.79.0",
     "motion": "14.12.0",
