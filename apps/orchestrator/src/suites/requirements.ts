@@ -5,6 +5,7 @@ import { checkInputs, loadSuite, type Suite } from '@dashagent/suite';
 import { RpcError, ToolId, type AgentId, type McpServer, type SuiteDeclares, type RequirementFix, type RequirementItem, type ToolCheck } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import { transportKeys } from '../env/mcp-test';
+import { findBash } from '../env/bash';
 import { checkTools } from '../env/tools';
 import { findPackages, type PackageState } from './deps';
 import { boundKey, linkedServer, readSetup, type SetupFile } from './setup';
@@ -217,6 +218,7 @@ export interface ConnectDeps {
 export const requirementChecks = {
   checkTools,
   onPath: (name: string) => findOnPath(name).length > 0,
+  bash: () => findBash(),
   toolsCacheMs: 10_000,
 };
 
@@ -231,6 +233,7 @@ function sharedTools(): Promise<ToolCheck[]> {
 
 const AGENT_CLIS: Record<string, AgentId> = { claude: 'claude', codex: 'codex', opencode: 'opencode', agy: 'antigravity', antigravity: 'antigravity' };
 const NODE_TOOLS = new Set(['npm', 'npx']);
+const SHELLS = new Set(['bash', 'sh']);
 
 /**
  * Checks the declared tools: M2's shared tools (`npm` and `npx` as Node.js), the agent CLIs through the agents registry,
@@ -258,6 +261,11 @@ async function toolStates(context: ServiceContext, names: string[]): Promise<(na
       const { registry } = context;
       const detection = registry.detection(agent) ?? (await registry.rescan(agent).catch(() => null), registry.detection(agent));
       states.set(name, { found: !!detection?.installed, title: AGENT_NAMES[agent], install: null });
+      continue;
+    }
+    // `.sh` scripts run with bash, found where the action runner finds it (Git for Windows' bash on Windows).
+    if (SHELLS.has(name.toLowerCase())) {
+      states.set(name, { found: requirementChecks.bash() !== null, title: name.toLowerCase() === 'bash' ? 'Bash' : `${name} (Bash)`, install: null });
       continue;
     }
     states.set(name, { found: requirementChecks.onPath(name), title: name, install: null });

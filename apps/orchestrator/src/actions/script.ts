@@ -6,6 +6,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { childEnv, findOnPath, killTree } from '@dashagent/agents';
 import { actionPathProblem, parseActionOutput, parseRecordsOut, parseResultLine, type CollectionSpec, type RecordChange } from '@dashagent/suite';
 import { scrub, type Secrets } from '../dashboards/secrets';
+import { findBash } from '../env/bash';
 import { binPath } from '../suites/launch';
 import { isInside } from '../paths';
 
@@ -115,8 +116,11 @@ export function scriptCommand(file: string, args: string[], env: Record<string, 
             args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file, ...args],
           }
         : { ...plain, file: onPath('pwsh', env), args: ['-NoProfile', '-NonInteractive', '-File', file, ...args] };
-    case '.sh':
-      return { ...plain, file: onPath('bash', env), args: [file, ...args] };
+    case '.sh': {
+      const bash = findBash({ env });
+      if (!bash) throw new Error(process.platform === 'win32' ? "bash isn't installed (Git for Windows brings it)." : "bash isn't installed (it isn't on PATH).");
+      return { ...plain, file: bash, args: [file, ...args] };
+    }
     case '.cmd':
     case '.bat':
       if (process.platform !== 'win32') throw new Error(`${ext} files run on Windows only.`);

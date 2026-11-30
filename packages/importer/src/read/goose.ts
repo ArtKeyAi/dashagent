@@ -49,7 +49,7 @@ export async function readGoose(bag: Bag, entry: string): Promise<{ meta: Plugin
     }
     const onFailure = asString(retry.on_failure);
     if (onFailure) addScript(bag, { path: entry, kind: 'shellStep', runs: onFailure, when: 'when a check fails', detail: 'retry.on_failure' });
-    addTool(bag, 'sh');
+    addTool(bag, 'bash');
     note(bag, "Goose's retry checks (shell commands that re-run the recipe on failure) have no equivalent; they aren't kept.");
   }
   if (isRecord(recipe.response)) note(bag, 'The recipe asks for structured output (response.json_schema); the step instructions mention it.');

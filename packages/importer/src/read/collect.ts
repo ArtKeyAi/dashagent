@@ -113,11 +113,11 @@ export function addDomainFromUrl(bag: Bag, url: string, foundIn: string, why: st
   }
 }
 
-/** Programs the suite needs, from the first word of a command. */
+/** Programs the suite needs, from the first word of a command. `sh` is bash: the app runs shell scripts with bash (Git Bash on Windows). */
 const TOOL_NAMES: Record<string, string> = {
   node: 'node', npx: 'node', npm: 'node', pnpm: 'node', python: 'python', python3: 'python', py: 'python', pip: 'python',
   uv: 'uv', uvx: 'uv', bun: 'bun', bunx: 'bun', deno: 'deno', docker: 'docker', podman: 'podman', git: 'git', gh: 'gh',
-  curl: 'curl', wget: 'wget', bash: 'bash', sh: 'sh', zsh: 'zsh', pwsh: 'pwsh', powershell: 'powershell', jq: 'jq',
+  curl: 'curl', wget: 'wget', bash: 'bash', sh: 'bash', zsh: 'zsh', pwsh: 'pwsh', powershell: 'powershell', jq: 'jq',
   go: 'go', ruby: 'ruby', ffmpeg: 'ffmpeg', make: 'make', java: 'java', cargo: 'cargo',
 };
 
@@ -146,7 +146,7 @@ export function keep(bag: Bag, from: string, to: string = from): void {
 }
 
 const INTERPRETERS: Record<string, string> = {
-  py: 'python', js: 'node', mjs: 'node', cjs: 'node', ts: 'node', sh: 'sh', bash: 'bash', ps1: 'powershell -File',
+  py: 'python', js: 'node', mjs: 'node', cjs: 'node', ts: 'node', sh: 'bash', bash: 'bash', ps1: 'powershell -File',
   rb: 'ruby', pl: 'perl',
 };
 

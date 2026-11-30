@@ -46,7 +46,7 @@
         { "id": "context_file", "type": "longText", "required": true, "from": "file / user_prompt (Goose substitutes the file's contents; we ask for the text)" }
       ],
       "setup": [],
-      "requirements": { "tools": ["node", "sh"] },
+      "requirements": { "tools": ["node", "bash"] },
       "skipped": [],
       "secretsRemoved": [],
       "dropped": [
