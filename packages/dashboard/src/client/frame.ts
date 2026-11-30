@@ -24,24 +24,32 @@ export function hostKey(
 ): FrameKey | null {
   if (event.defaultPrevented || event.repeat || event.altKey || event.shiftKey) return null;
   const mod = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  if (event.key === 'Escape') return !mod && !event.ctrlKey && !event.metaKey && !layer && !isTyping(event.target) ? 'Escape' : null;
+  const key = event.key.toLowerCase();
+  // Escape, E (the request box) and F (Full window) only when the frame has no use for them: no modifier, no open
+  // dialog or menu, and not typing in a field.
+  if (event.key === 'Escape' || key === 'e' || key === 'f') {
+    if (event.ctrlKey || event.metaKey || layer || isTyping(event.target)) return null;
+    return event.key === 'Escape' ? 'Escape' : (key as 'e' | 'f');
+  }
   if (!mod) return null;
   // Ctrl/Cmd+1–6 switch the app's pages (6: Context, M6c), Ctrl/Cmd+, opens its Settings (M6).
   if (['1', '2', '3', '4', '5', '6', ','].includes(event.key)) return `Mod+${event.key}` as FrameKey;
-  // Ctrl/Cmd+B expands or narrows the app's sidebar rail.
-  if (event.key.toLowerCase() === 'b') return 'Mod+b';
+  // Ctrl/Cmd+B expands or narrows the app's sidebar rail; Ctrl/Cmd+J shows or hides its Agents panel.
+  if (key === 'b') return 'Mod+b';
+  if (key === 'j') return 'Mod+j';
   if (event.key === 'Enter') return 'Mod+Enter';
   return null;
 }
 
 /**
- * Passes the host's shortcuts (Escape, Ctrl/Cmd+1–6, Ctrl/Cmd+B, Ctrl/Cmd+comma, Ctrl/Cmd+Enter) out of the frame, so they work while it has
- * focus. Runs after the dashboard's own handlers (it listens on `window`, bubbling), so a dashboard that handles one
- * of these keys calls `preventDefault()` and keeps it.
+ * Passes the host's shortcuts (Escape, E, F, Ctrl/Cmd+1–6, Ctrl/Cmd+B, Ctrl/Cmd+J, Ctrl/Cmd+comma, Ctrl/Cmd+Enter) out
+ * of the frame, so they work while it has focus. Runs after the dashboard's own handlers (it listens on `window`,
+ * bubbling), so a dashboard that handles one of these keys calls `preventDefault()` and keeps it.
  */
 export function forwardKeys(send: (message: KeyMessage) => void): () => void {
   const onKey = (event: KeyboardEvent) => {
-    const key = hostKey(event, MAC, event.key === 'Escape' && layerOpen());
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+    const key = hostKey(event, MAC, plain && layerOpen());
     if (!key) return;
     event.preventDefault();
     send({ type: 'key', key });

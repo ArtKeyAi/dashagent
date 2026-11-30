@@ -90,6 +90,12 @@ describe('host keys', () => {
     expect(hostKey(key({ key: '6', ctrlKey: true }), false, false)).toBe('Mod+6'); // M6c: Context
     expect(hostKey(key({ key: '7', ctrlKey: true }), false, false)).toBeNull();
     expect(hostKey(key({ key: 'b', ctrlKey: true }), false, false)).toBe('Mod+b'); // the sidebar rail
+    expect(hostKey(key({ key: 'j', metaKey: true }), true, false)).toBe('Mod+j'); // the Agents panel
+    expect(hostKey(key({ key: 'e' }), false, false)).toBe('e'); // the request box
+    expect(hostKey(key({ key: 'F' }), false, false)).toBe('f'); // Full window, with Caps Lock on
+    expect(hostKey(key({ key: 'e' }), false, true)).toBeNull(); // a menu in the frame owns it
+    expect(hostKey(key({ key: 'f', ctrlKey: true }), false, false)).toBeNull();
+    expect(hostKey(key({ key: 'f', shiftKey: true }), false, false)).toBeNull();
     expect(hostKey(key({ key: 'Enter', ctrlKey: true, defaultPrevented: true }), false, false)).toBeNull();
     expect(hostKey(key({ key: 'r' }), false, false)).toBeNull();
   });
