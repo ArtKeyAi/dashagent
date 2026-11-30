@@ -1,0 +1,541 @@
+{
+ "note": "OpenCode 2.3.2, sealed profile, read live 2026-11-30: keys for every preset plus lmstudio, ollama and custom-acme in the config. Trimmed to the fields the adapter reads.",
+ "providers": {
+  "data": [
+   {
+    "id": "zai",
+    "name": "Z.AI"
+   },
+   {
+    "id": "opencode-go",
+    "name": "OpenCode Go"
+   },
+   {
+    "id": "anthropic",
+    "name": "Anthropic"
+   },
+   {
+    "id": "zhipuai",
+    "name": "Zhipu AI"
+   },
+   {
+    "id": "opencode",
+    "name": "OpenCode"
+   },
+   {
+    "id": "lmstudio",
+    "name": "LM Studio"
+   },
+   {
+    "id": "ollama",
+    "name": "Ollama"
+   },
+   {
+    "id": "custom-acme",
+    "name": "Acme"
+   }
+  ]
+ },
+ "models": {
+  "data": [
+   {
+    "id": "gpt-6.2-sol",
+    "modelID": "gpt-6.2-sol",
+    "providerID": "opencode",
+    "name": "GPT-6.2 Sol",
+    "family": "gpt-sol",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [
+     {
+      "input": 2,
+      "output": 10
+     }
+    ],
+    "limit": {
+     "context": 1050000
+    },
+    "variants": [
+     {
+      "id": "low"
+     },
+     {
+      "id": "medium"
+     },
+     {
+      "id": "high"
+     },
+     {
+      "id": "xhigh"
+     },
+     {
+      "id": "max"
+     }
+    ]
+   },
+   {
+    "id": "gpt-6.2-astra",
+    "modelID": "gpt-6.2-astra",
+    "providerID": "opencode",
+    "name": "GPT-6.2 Astra",
+    "family": "gpt-astra",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [
+     {
+      "input": 8,
+      "output": 40
+     }
+    ],
+    "limit": {
+     "context": 1050000
+    },
+    "variants": [
+     {
+      "id": "low"
+     },
+     {
+      "id": "medium"
+     },
+     {
+      "id": "high"
+     },
+     {
+      "id": "xhigh"
+     },
+     {
+      "id": "max"
+     }
+    ]
+   },
+   {
+    "id": "qwen4-max",
+    "modelID": "qwen4-max",
+    "providerID": "opencode-go",
+    "name": "Qwen4 Max",
+    "family": "qwen4-max",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [
+     {
+      "input": 1.5,
+      "output": 4.5
+     }
+    ],
+    "limit": {
+     "context": 1000000
+    },
+    "variants": [
+     {
+      "id": "none"
+     },
+     {
+      "id": "low"
+     },
+     {
+      "id": "high"
+     },
+     {
+      "id": "xhigh"
+     }
+    ]
+   },
+   {
+    "id": "claude-fable-5-2",
+    "modelID": "claude-fable-5-2",
+    "providerID": "anthropic",
+    "name": "Claude Fable 5.2",
+    "family": "claude-fable",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [
+     {
+      "input": 8,
+      "output": 40
+     }
+    ],
+    "limit": {
+     "context": 1000000
+    },
+    "variants": [
+     {
+      "id": "low"
+     },
+     {
+      "id": "medium"
+     },
+     {
+      "id": "high"
+     },
+     {
+      "id": "xhigh"
+     },
+     {
+      "id": "max"
+     }
+    ]
+   },
+   {
+    "id": "claude-fable-5-2-fast",
+    "modelID": "claude-fable-5-2",
+    "providerID": "anthropic",
+    "name": "Claude Fable 5.2 Fast",
+    "family": "claude-fable",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [
+     {
+      "input": 16,
+      "output": 80
+     }
+    ],
+    "limit": {
+     "context": 1000000
+    },
+    "variants": [
+     {
+      "id": "low"
+     },
+     {
+      "id": "medium"
+     },
+     {
+      "id": "high"
+     },
+     {
+      "id": "xhigh"
+     },
+     {
+      "id": "max"
+     }
+    ]
+   },
+   {
+    "id": "hy4",
+    "modelID": "hy4",
+    "providerID": "opencode-go",
+    "name": "Hy4",
+    "family": "Hy",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [
+     {
+      "input": 0.834,
+      "output": 2.501
+     }
+    ],
+    "limit": {
+     "context": 1048576
+    },
+    "variants": [
+     {
+      "id": "none"
+     },
+     {
+      "id": "high"
+     }
+    ]
+   },
+   {
+    "id": "kimi-k3.1-pro",
+    "modelID": "kimi-k3.1-pro",
+    "providerID": "opencode-go",
+    "name": "Kimi K3.1 Pro",
+    "family": "kimi-k3",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [
+     {
+      "input": 2,
+      "output": 10
+     }
+    ],
+    "limit": {
+     "context": 1048576
+    },
+    "variants": [
+     {
+      "id": "low"
+     },
+     {
+      "id": "high"
+     },
+     {
+      "id": "max"
+     }
+    ]
+   },
+   {
+    "id": "glm-5.3-flashx",
+    "modelID": "glm-5.3-flashx",
+    "providerID": "zai",
+    "name": "GLM-5.3-FlashX",
+    "family": "glm-flash",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [
+     {
+      "input": 0.37,
+      "output": 1.25
+     }
+    ],
+    "limit": {
+     "context": 1000000
+    },
+    "variants": [
+     {
+      "id": "low"
+     },
+     {
+      "id": "high"
+     },
+     {
+      "id": "max"
+     }
+    ]
+   },
+   {
+    "id": "glm-5.3-flashx",
+    "modelID": "glm-5.3-flashx",
+    "providerID": "zhipuai",
+    "name": "GLM-5.3-FlashX",
+    "family": "glm-flash",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [
+     {
+      "input": 0.29879,
+      "output": 1.04577
+     }
+    ],
+    "limit": {
+     "context": 1000000
+    },
+    "variants": [
+     {
+      "id": "low"
+     },
+     {
+      "id": "high"
+     },
+     {
+      "id": "max"
+     }
+    ]
+   },
+   {
+    "id": "glm-5.3-flash",
+    "modelID": "glm-5.3-flash",
+    "providerID": "zai",
+    "name": "GLM-5.3-Flash",
+    "family": "glm-flash",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [
+     {
+      "input": 0.15,
+      "output": 0.5
+     }
+    ],
+    "limit": {
+     "context": 1000000
+    },
+    "variants": [
+     {
+      "id": "low"
+     },
+     {
+      "id": "high"
+     },
+     {
+      "id": "max"
+     }
+    ]
+   },
+   {
+    "id": "openai/gpt-oss-20b",
+    "modelID": "openai/gpt-oss-20b",
+    "providerID": "lmstudio",
+    "name": "GPT OSS 20B",
+    "family": "gpt-oss",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [
+     {
+      "input": 0,
+      "output": 0
+     }
+    ],
+    "limit": {
+     "context": 131072
+    },
+    "variants": [
+     {
+      "id": "low"
+     },
+     {
+      "id": "medium"
+     },
+     {
+      "id": "high"
+     }
+    ]
+   },
+   {
+    "id": "qwen/qwen3-coder-30b",
+    "modelID": "qwen/qwen3-coder-30b",
+    "providerID": "lmstudio",
+    "name": "Qwen3 Coder 30B",
+    "family": "qwen",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [
+     {
+      "input": 0,
+      "output": 0
+     }
+    ],
+    "limit": {
+     "context": 262144
+    },
+    "variants": []
+   },
+   {
+    "id": "qwen/qwen3-30b-a3b-2507",
+    "modelID": "qwen/qwen3-30b-a3b-2507",
+    "providerID": "lmstudio",
+    "name": "Qwen3 30B A3B 2507",
+    "family": "qwen",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [
+     {
+      "input": 0,
+      "output": 0
+     }
+    ],
+    "limit": {
+     "context": 262144
+    },
+    "variants": []
+   },
+   {
+    "id": "qwen3-coder-30b",
+    "modelID": "qwen3-coder-30b",
+    "providerID": "lmstudio",
+    "name": "Qwen3 Coder",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [],
+    "limit": {
+     "context": 200000
+    },
+    "variants": [
+     {
+      "id": "low"
+     },
+     {
+      "id": "medium"
+     },
+     {
+      "id": "high"
+     }
+    ]
+   },
+   {
+    "id": "llama3.2",
+    "modelID": "llama3.2",
+    "providerID": "ollama",
+    "name": "llama3.2",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [],
+    "limit": {
+     "context": 200000
+    },
+    "variants": [
+     {
+      "id": "low"
+     },
+     {
+      "id": "medium"
+     },
+     {
+      "id": "high"
+     }
+    ]
+   },
+   {
+    "id": "acme-1",
+    "modelID": "acme-1",
+    "providerID": "custom-acme",
+    "name": "Acme One",
+    "enabled": true,
+    "status": "active",
+    "capabilities": {
+     "tools": true
+    },
+    "cost": [],
+    "limit": {
+     "context": 200000
+    },
+    "variants": [
+     {
+      "id": "low"
+     },
+     {
+      "id": "medium"
+     },
+     {
+      "id": "high"
+     }
+    ]
+   }
+  ]
+ }
+}

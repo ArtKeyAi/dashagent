@@ -119,7 +119,8 @@ export function formReply(fields: FormField[], answer: RequestAnswer): { answer:
   return { answer: reply };
 }
 
-export function createTranslator({ cwd }: { cwd: string }) {
+/** `providerNames`: each provider's name by id, so an error names it in the user's words ("OpenRouter"). */
+export function createTranslator({ cwd, providerNames = {} }: { cwd: string; providerNames?: Record<string, string> }) {
   let root: string | null = null;
   let provider: string | null = null;
   const tree = new Set<string>();
@@ -147,7 +148,7 @@ export function createTranslator({ cwd }: { cwd: string }) {
   function failed(data: EventData<'session.execution.failed'>, events: AgentEvent[]): void {
     const { type, message, status } = data.error;
     if (type === 'provider.auth') {
-      const who = provider ?? 'The model provider';
+      const who = provider ? (providerNames[provider] ?? provider) : 'The model provider';
       const text = `${who} rejected its sign-in or key${status ? ` (${status})` : ''}: ${message}`;
       events.push({ type: 'error', message: text });
       endTurn(events, 'failed', text);
@@ -287,7 +288,7 @@ export function createTranslator({ cwd }: { cwd: string }) {
       const event = parseEvent(raw);
       if (event.type === 'ignored') return step;
       if (event.type === 'malformed') {
-        step.events.push({ type: 'error', message: `OpenCode sent ${event.eventType ? `a "${event.eventType}" event` : 'an event'} the app couldn't read.` });
+        step.events.push({ type: 'error', message: `The model engine sent ${event.eventType ? `a "${event.eventType}" event` : 'an event'} the app couldn't read.` });
         return step;
       }
       if (inTree(event)) handle(event, step);

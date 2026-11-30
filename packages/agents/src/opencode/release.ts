@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import type { DownloadProgress } from '@dashagent/types';
 import { findOnPath, runCommand } from '../process';
 
-/** The pinned OpenCode release the app downloads when the user has no OpenCode of their own. */
+/** The pinned OpenCode release the app downloads as its model engine (a user-installed OpenCode is never used). */
 export const OPENCODE_VERSION = '2.3.2';
 
 export interface ReleaseAsset {
@@ -28,7 +28,7 @@ export const PINNED_ASSETS: Record<string, ReleaseAsset> = {
 
 export function pinnedAsset(platform: NodeJS.Platform, arch: string): ReleaseAsset {
   const asset = PINNED_ASSETS[`${platform}-${arch}`];
-  if (!asset) throw new Error(`There's no pinned OpenCode ${OPENCODE_VERSION} download for ${platform} on ${arch}.`);
+  if (!asset) throw new Error(`The model engine has no download for ${platform} on ${arch}.`);
   return asset;
 }
 
@@ -54,7 +54,7 @@ export async function verifyDownload(file: string, expected: string): Promise<vo
   const actual = await sha256File(file);
   if (actual !== expected.toLowerCase()) {
     await rm(file, { force: true });
-    throw new Error(`The OpenCode download didn't match its pinned checksum, so it was deleted (expected ${expected}, got ${actual}).`);
+    throw new Error(`The model engine's download didn't match its pinned checksum, so it was deleted (expected ${expected}, got ${actual}).`);
   }
 }
 
@@ -84,8 +84,10 @@ export async function installPrivate({ dataDir, onProgress, fetch: fetchImpl = f
     asset = pinnedAsset(platform, arch);
     await mkdir(join(root, 'download'), { recursive: true });
     report('downloading', 0);
-    const response = await fetchImpl(releaseUrl(asset));
-    if (!response.ok || !response.body) throw new Error(`GitHub answered ${response.status} for ${asset.name}.`);
+    const response = await fetchImpl(releaseUrl(asset)).catch((error: unknown) => {
+      throw new Error(`Couldn't download the model engine (${(error as Error).message}). Check the internet connection and try again.`);
+    });
+    if (!response.ok || !response.body) throw new Error(`The model engine's download failed: GitHub answered ${response.status}.`);
     let received = 0;
     let lastReport = 0;
     const body = Readable.fromWeb(response.body as import('node:stream/web').ReadableStream);
@@ -103,9 +105,9 @@ export async function installPrivate({ dataDir, onProgress, fetch: fetchImpl = f
     await rm(staging, { recursive: true, force: true });
     await mkdir(staging, { recursive: true });
     const unpacked = await runCommand(systemTar(platform), ['-xf', archive, '-C', staging], { timeoutMs: 300_000 });
-    if (unpacked.code !== 0) throw new Error(`Unpacking OpenCode failed: ${unpacked.stderr.trim() || `tar exit code ${unpacked.code}`}.`);
+    if (unpacked.code !== 0) throw new Error(`Unpacking the model engine failed: ${unpacked.stderr.trim() || `tar exit code ${unpacked.code}`}.`);
     const name = binaryName(platform);
-    if (!(await readdir(staging)).includes(name)) throw new Error(`The OpenCode archive has no ${name} at its root.`);
+    if (!(await readdir(staging)).includes(name)) throw new Error("The model engine's download has no program at its root.");
     if (platform !== 'win32') await chmod(join(staging, name), 0o755);
     await rm(target, { recursive: true, force: true });
     await rename(staging, target);

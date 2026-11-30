@@ -35,14 +35,14 @@ export async function startServer(file: string, { cwd, env }: { cwd: string; env
   try {
     base = await new Promise<string>((resolve, reject) => {
       // No terminal advice: the app's private copy isn't on PATH.
-      const timer = setTimeout(() => reject(startTimeout('OpenCode', START_TIMEOUT_MS, null)), START_TIMEOUT_MS);
+      const timer = setTimeout(() => reject(startTimeout('The model engine', START_TIMEOUT_MS, null)), START_TIMEOUT_MS);
       child.once('error', (error) => {
         clearTimeout(timer);
         reject(error);
       });
       void exited.then((code) => {
         clearTimeout(timer);
-        reject(new Error(tail.trim() || `OpenCode exited at start (exit code ${code}).`));
+        reject(new Error(tail.trim() || `The model engine exited at start (exit code ${code}).`));
       });
       readLines(child.stdout, (line) => {
         try {
@@ -79,7 +79,7 @@ export async function startServer(file: string, { cwd, env }: { cwd: string; env
     }
     if (!response.ok) {
       const parsed = ErrorBody.safeParse(json);
-      throw new Error(`OpenCode answered ${response.status} to ${method} ${path}${parsed.success ? `: ${parsed.data.message}` : '.'}`);
+      throw new Error(`The model engine answered ${response.status} to ${method} ${path}${parsed.success ? `: ${parsed.data.message}` : '.'}`);
     }
     return json;
   }
@@ -103,7 +103,7 @@ export async function startServer(file: string, { cwd, env }: { cwd: string; env
             try {
               onEvent(raw);
             } catch (error) {
-              console.error('[agents] OpenCode event handling failed:', error);
+              console.error('[agents] Model engine event handling failed:', error);
             }
           }
         }

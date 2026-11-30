@@ -1,33 +1,18 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import type { AgentSource } from '@dashagent/types';
+import { join } from 'node:path';
 import type { McpLaunch } from '../adapter';
 import { childEnv } from '../process';
 
-/** How each OpenCode launch profile is built (M2 spike, `docs/milestones/m2/opencode.md`). */
+/**
+ * How the engine (the app's private OpenCode) is launched: a sealed profile (M2 spike, `docs/milestones/m2/opencode.md`).
+ * M6f: a user-installed OpenCode is no longer used, so this is the only profile.
+ */
 
 /** Our own server, never the user's background service: stdio keeps it tied to us, port 0 avoids theirs. */
 export const SERVER_ARGS = ['serve', '--hostname', '127.0.0.1', '--stdio', '--port', '0'];
 
-/** Provider name, as the app stores it, to the variable OpenCode reads its key from. */
-export const PROVIDER_KEY_ENV: Record<string, string> = {
-  openrouter: 'OPENROUTER_API_KEY',
-  zai: 'ZHIPU_API_KEY',
-  openai: 'OPENAI_API_KEY',
-};
-
-export function providerKeyEnv(keys: Record<string, string>): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [provider, value] of Object.entries(keys)) {
-    const name = PROVIDER_KEY_ENV[provider];
-    if (name && value) env[name] = value;
-  }
-  return env;
-}
-
-/** App-owned folders per profile, kept short for Windows paths. */
-export function profileDirs(dataDir: string, source: AgentSource) {
-  const root = join(dataDir, 'opencode', source === 'user' ? 'u' : 'p');
+/** App-owned folders, kept short for Windows paths. */
+export function profileDirs(dataDir: string) {
+  const root = join(dataDir, 'opencode', 'p');
   return {
     root,
     xdgConfig: join(root, 'xdg'),
@@ -40,23 +25,16 @@ export function profileDirs(dataDir: string, source: AgentSource) {
   };
 }
 
-/**
- * The variables that make a profile. The user profile keeps the user's data folder (their sign-ins)
- * and moves only config; the private profile is sealed (M0 v8).
- */
-export function profileVars(source: AgentSource, dataDir: string, platform: NodeJS.Platform): Record<string, string> {
-  const dirs = profileDirs(dataDir, source);
-  const common = {
+/** The variables that seal the profile (M0 v8): every folder is the app's, and no catalog or free models are fetched. */
+export function profileVars(dataDir: string, platform: NodeJS.Platform): Record<string, string> {
+  const dirs = profileDirs(dataDir);
+  return {
     XDG_CONFIG_HOME: dirs.xdgConfig,
     // A test hook, but the only switch that keeps `~/.agents/skills` out; it moves nothing else.
     OPENCODE_TEST_HOME: dirs.home,
     OPENCODE_DISABLE_CLAUDE_CODE: '1',
     OPENCODE_DISABLE_PROJECT_CONFIG: '1',
     OPENCODE_DISABLE_AUTOUPDATE: '1',
-  };
-  if (source === 'user') return common;
-  return {
-    ...common,
     XDG_DATA_HOME: dirs.data,
     XDG_STATE_HOME: dirs.state,
     XDG_CACHE_HOME: dirs.cache,
@@ -67,7 +45,6 @@ export function profileVars(source: AgentSource, dataDir: string, platform: Node
 }
 
 export interface ServerEnvOptions {
-  source: AgentSource;
   dataDir: string;
   configDir: string;
   cwd: string;
@@ -79,11 +56,9 @@ export interface ServerEnvOptions {
   base?: NodeJS.ProcessEnv;
 }
 
-export function serverEnv({ source, dataDir, configDir, cwd, secrets, extra = {}, platform = process.platform, base }: ServerEnvOptions): Record<string, string> {
+export function serverEnv({ dataDir, configDir, cwd, secrets, extra = {}, platform = process.platform, base }: ServerEnvOptions): Record<string, string> {
   return childEnv({
-    // The user may have moved their own data, state or cache folder; their sign-ins live there.
-    allow: source === 'user' ? ['XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'] : [],
-    set: { ...extra, ...profileVars(source, dataDir, platform), OPENCODE_CONFIG_DIR: configDir, PWD: cwd, ...secrets },
+    set: { ...extra, ...profileVars(dataDir, platform), OPENCODE_CONFIG_DIR: configDir, PWD: cwd, ...secrets },
     base,
   });
 }
@@ -132,35 +107,3 @@ export function sessionConfig(mcpServers: McpLaunch[] = [], platform: NodeJS.Pla
     secrets,
   };
 }
-
-/**
- * The real binary behind an `opencode` found on PATH. A Bun global shim (`opencode.exe` beside
- * `opencode.bunx`) holds a UTF-16LE path ending in `"`, relative to the shim folder's parent.
- * An npm `.cmd` shim points into its own `node_modules`.
- */
-export function resolveUserBinary(hit: string, platform: NodeJS.Platform = process.platform): string | null {
-  if (/\.(cmd|bat)$/i.test(hit)) {
-    const real = join(dirname(hit), 'node_modules', '@opencode', 'cli', 'bin', 'opencode.exe');
-    return existsSync(real) ? real : null;
-  }
-  const bunx = hit.replace(/\.exe$/i, '.bunx');
-  if (platform === 'win32' && bunx !== hit && existsSync(bunx)) {
-    const text = readFileSync(bunx).toString('utf16le');
-    const end = text.indexOf('"');
-    if (end <= 0) return null;
-    const real = resolve(dirname(dirname(hit)), text.slice(0, end));
-    return existsSync(real) ? real : null;
-  }
-  try {
-    return realpathSync(hit);
-  } catch {
-    return null;
-  }
-}
-
-export function parseVersion(output: string): string | null {
-  return /(\d+\.\d+\.\d+)/.exec(output)?.[1] ?? null;
-}
-
-/** The server API this adapter speaks arrived in 2.x; 1.x is a different protocol. */
-export const isSupportedVersion = (version: string | null) => version !== null && version.split('.')[0] === '2';

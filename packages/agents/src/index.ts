@@ -6,6 +6,6 @@ export * from './limits';
 export { fixPath } from './login-path';
 export { createClaudeAdapter } from './claude';
 export { createCodexAdapter } from './codex';
-export { createOpenCodeAdapter } from './opencode';
+export { createOpenCodeAdapter, ENGINE_NAME, PROVIDER_PRESETS, presetOf, type ProviderPreset } from './opencode';
 export { createAntigravityAdapter } from './acp';
 export * from './routing';
