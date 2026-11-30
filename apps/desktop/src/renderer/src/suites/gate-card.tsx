@@ -2,6 +2,7 @@ import type { GateKind, GateState, RunInfo, SuiteDetail } from '@dashagent/types
 import { Ban, Check } from 'lucide-react';
 import { useId, useState } from 'react';
 import { cn, formatAgo, Input, LoadingButton, StatusDot } from '@dashagent/ui';
+import { Term } from '@/components/term';
 import { call, errorMessage } from '@/lib/data';
 import { describeEstimate, formatPrice, gateKindLabel } from './describe';
 
@@ -221,7 +222,8 @@ export function GateCard({
       </div>
       {approveAll && (
         <p id={consequenceId} className="mt-2 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
-          Every gate of {approveAll.suite.name} approves itself from now on, paying included, and scripts or tools changed since you reviewed them run too.
+          Every <Term word="gate">gate</Term> of {approveAll.suite.name} approves itself from now on, paying included, and scripts or tools
+          changed since you reviewed them run too.
         </p>
       )}
     </section>

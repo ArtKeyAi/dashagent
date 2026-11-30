@@ -2,6 +2,7 @@ import type { SuiteDetail, SuiteId, SuiteSummary } from '@dashagent/types';
 import { Import, Search, TriangleAlert, Workflow } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Button, EmptyState, formatAgo, Input, Kbd, Notice, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
+import { Term } from '@/components/term';
 import { ExportDialog } from '@/dashboards/export-dialog';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
@@ -134,9 +135,9 @@ export function SuiteList({
       <div className="flex min-h-full flex-col">
         {imports && <div className="px-6 pt-5">{imports}</div>}
         <div className="flex flex-1 items-center justify-center pb-16">
-          <EmptyState icon={Workflow} title="No suites yet" action={importButton(true)}>
-            A suite runs its SOP and actions on your own agents. Import one from a folder, a GitHub repo,
-            a plugin, a skill, an MCP server or a .dsuite file.
+          <EmptyState icon={Workflow} title="No AI Suites yet" action={importButton(true)}>
+            An AI Suite is an agent workflow, with its <Term word="sop">SOP</Term>, <Term word="subagent">subagents</Term> and
+            actions, that runs on your own agents. Import one from GitHub, a folder, a plugin, a skill or a .dsuite file.
           </EmptyState>
         </div>
       </div>
@@ -153,7 +154,8 @@ export function SuiteList({
     <div className="px-6 pt-5 pb-16">
       <header className="flex min-h-8 flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <p className="max-w-[640px] text-body text-fg-secondary">
-          Each suite runs its SOP and actions on your own agents. Open one to run it, or to talk to it in its chat.
+          Each <Term word="suite">suite</Term> runs its <Term word="sop">SOP</Term> and actions on your own agents. Open one to run
+          it, or to talk to it in its chat.
         </p>
         <div className="ml-auto">{importButton(false)}</div>
       </header>

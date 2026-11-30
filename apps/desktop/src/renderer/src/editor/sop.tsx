@@ -1,7 +1,8 @@
 import type { SuiteProblem } from '@dashagent/types';
 import { ChevronRight, FileText, SlidersHorizontal } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Button, cn, EmptyState, Notice, Segmented, Skeleton } from '@dashagent/ui';
+import { Term } from '@/components/term';
 import { call, errorMessage } from '@/lib/data';
 import { Code } from './code';
 import { useDirty, useEditor } from './context';
@@ -11,8 +12,13 @@ import { useDefinition } from './use-definition';
 
 type Doc = 'sop' | 'preferences';
 
-const about: Record<Doc, string> = {
-  sop: 'What this suite is for and how its work runs, stage by stage. The orchestrator follows it, and every agent reads it first.',
+const about: Record<Doc, ReactNode> = {
+  sop: (
+    <>
+      What this suite is for and how its work runs, stage by stage. The <Term word="orchestrator">orchestrator</Term> follows it, and
+      every agent reads it first.
+    </>
+  ),
   preferences: 'Plain sentences every agent follows. The parameter values above them stay with Parameters and aren’t shown here.',
 };
 

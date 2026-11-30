@@ -24,6 +24,7 @@ import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
 import { AboutSection } from './about-section';
+import { HelpSection } from './help-section';
 import { ModelsSettings } from './models-section';
 
 const quitKeys = platform === 'darwin' ? '⌘Q' : 'Ctrl+Q';
@@ -38,8 +39,9 @@ const themes: Array<{ value: AppTheme; label: string }> = [
 /**
  * The app's settings: which models do which work (M6b, from the orchestrator), then the app's own settings (M6), kept
  * by main rather than the orchestrator, so they answer while it's down: the theme, Start at login (off by default; only
- * the user turns it on), how Dashagent keeps running in the tray, and About. The chat has no tool for these: `app.*` is
- * main's, and the chat reaches only the orchestrator.
+ * the user turns it on), how Dashagent keeps running in the tray, Help (the Welcome page and the shortcuts) and About.
+ * The chat has no tool for these: `app.*` is main's, and the chat reaches only the orchestrator (it opens the Welcome
+ * page with `welcome.show`).
  */
 export function SettingsPage() {
   return (
@@ -204,6 +206,8 @@ function Settings() {
             </Notice>
           )}
         </section>
+
+        <HelpSection />
 
         <AboutSection />
       </div>

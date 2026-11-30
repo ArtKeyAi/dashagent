@@ -6,11 +6,12 @@ import { AgentsPanel } from '@/components/agents-panel';
 import { ProposalPopup } from '@/attention/proposal-popup';
 import { ChatPage } from '@/chat/chat-page';
 import { ContextPage } from '@/context/context-page';
-import { pages, RAIL_WIDTH, settingsPage, shortcutKey, Sidebar, SIDEBAR_WIDTH, type Page } from '@/components/sidebar';
+import { ShortcutsDialog } from '@/components/shortcuts-dialog';
+import { pages, RAIL_WIDTH, settingsPage, shortcutKey, Sidebar, SIDEBAR_WIDTH, welcomePage, type Page } from '@/components/sidebar';
 import { TopBar } from '@/components/top-bar';
 import { Button, cn, Kbd, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@dashagent/ui';
 import { EnvironmentPage } from '@/environment/environment-page';
-import { request } from '@/lib/api';
+import { listen, useDataMode } from '@/lib/data';
 import { whenLeaving } from '@/lib/leave-guard';
 import { followSuiteHash, onAppPage, showSuiteList, useSuiteRequest } from '@/lib/navigate';
 import { requestImport, useOpenDashboard } from '@/lib/rail';
@@ -19,29 +20,17 @@ import { useHotkey } from '@/lib/use-hotkey';
 import { SuitesPage } from '@/suites/suites-page';
 import { SchedulesPage } from '@/schedules/schedules-page';
 import { SettingsPage } from '@/settings/settings-page';
-
-// A per-install convenience: if storage is unavailable, the app simply opens on Agents again.
-const SEEN_AGENTS = 'dashagent.seenAgents';
-function seenAgents(): boolean {
-  try {
-    return localStorage.getItem(SEEN_AGENTS) === '1';
-  } catch {
-    return false;
-  }
-}
-function rememberSeenAgents(): void {
-  try {
-    localStorage.setItem(SEEN_AGENTS, '1');
-  } catch {
-    // Nothing to do: the first-run page shows again next time.
-  }
-}
+import { hideWelcome, rememberWelcome, seenWelcome, welcomeHidden } from '@/welcome/prefs';
+import { isSetUp, useSetup } from '@/welcome/use-setup';
+import { WelcomePage } from '@/welcome/welcome-page';
 
 /** The window: sidebar and top bar in `bg-subtle` around the work area in `bg` (DESIGN.md "The shell"). */
 export function App() {
-  // The first run opens on Agents, chosen before the first render so nothing flashes.
-  const [firstRun] = useState(() => !seenAgents());
-  const [page, setPage] = useState<Page>(firstRun ? 'agents' : 'suites');
+  // The first run opens on the Welcome page, chosen before the first render so nothing flashes.
+  const [firstRun] = useState(() => !seenWelcome());
+  const [page, setPage] = useState<Page>(firstRun ? 'welcome' : 'suites');
+  const setup = useSetup();
+  const [welcomeOff, setWelcomeOff] = useState(welcomeHidden);
   const navigated = useRef(false);
   const current = useRef(page);
   current.current = page;
@@ -65,6 +54,15 @@ export function App() {
   navigateRef.current = navigate;
   // M6b: another part of the app can ask for a page (a failed run's notice opens Environment).
   useEffect(() => onAppPage((next) => navigateRef.current(next)), []);
+  // The chat's `welcome.show` opens the Welcome page.
+  const dataMode = useDataMode();
+  useEffect(
+    () =>
+      listen((event) => {
+        if (event.name === 'welcome.show') navigateRef.current('welcome');
+      }),
+    [dataMode],
+  );
 
   // While a suite's dashboard is open, the sidebar narrows to its rail (DESIGN.md, "The rail"). Expanding it holds for
   // that dashboard only: opening one again, or another one, starts narrow, and other pages always have the full sidebar.
@@ -124,19 +122,17 @@ export function App() {
     }
   }, [column]);
 
-  // Later runs also open on Agents while no agent is ready to use.
+  // Later runs open on the Welcome page while no default agent is set; on Agents once the user hid Getting started.
+  const routed = useRef(firstRun);
   useEffect(() => {
-    if (firstRun) {
-      rememberSeenAgents();
-      return;
-    }
-    request('agents.list', {}).then(
-      (agents) => {
-        if (!navigated.current && !agents.some((agent) => agent.isDefault)) setPage('agents');
-      },
-      () => {},
-    );
+    if (firstRun) rememberWelcome();
   }, [firstRun]);
+  useEffect(() => {
+    if (routed.current || setup === null) return;
+    routed.current = true;
+    if (!navigated.current && setup.agent === null) setPage(welcomeOff ? 'agents' : 'welcome');
+  }, [setup]);
+  const showWelcome = page === 'welcome' || (setup !== null && !isSetUp(setup) && !welcomeOff);
 
   // Ctrl+1..6 (⌘ on macOS) switch pages; Ctrl+, opens Settings.
   useEffect(() => {
@@ -165,7 +161,7 @@ export function App() {
   }, [suiteRequest?.seq]);
 
   const [pageTitle, setPageTitle] = useTopBarSlot();
-  const title = pageTitle ?? [...pages, settingsPage].find((item) => item.id === page)?.label ?? '';
+  const title = pageTitle ?? [...pages, settingsPage, welcomePage].find((item) => item.id === page)?.label ?? '';
 
   return (
     <TooltipProvider delayDuration={500} skipDelayDuration={300}>
@@ -173,7 +169,19 @@ export function App() {
         className="grid h-full grid-rows-[44px_minmax(0,1fr)] overflow-hidden"
         style={{ gridTemplateColumns: `${column}px minmax(0,1fr)` }}
       >
-        <Sidebar page={page} onNavigate={(next) => choose(next, false)} rail={rail} hidden={full} instant={railInstant} onImport={requestImport} />
+        <Sidebar
+          page={page}
+          onNavigate={(next) => choose(next, false)}
+          rail={rail}
+          hidden={full}
+          instant={railInstant}
+          onImport={requestImport}
+          welcome={showWelcome}
+          onHideWelcome={() => {
+            hideWelcome();
+            setWelcomeOff(true);
+          }}
+        />
         {/* Above the sidebar, so they slide over its fading layer. */}
         <div ref={topRef} className="relative z-10 min-w-0 bg-bg-subtle">
           <TopBar
@@ -201,6 +209,7 @@ export function App() {
             {page === 'environment' && <EnvironmentPage />}
             {page === 'context' && <ContextPage />}
             {page === 'settings' && <SettingsPage />}
+            {page === 'welcome' && <WelcomePage setup={setup} onNavigate={navigate} />}
           </TopBarTitleProvider>
         </main>
       </div>
@@ -208,6 +217,8 @@ export function App() {
       <AgentsPanel />
       {/* Above every page: a dashboard's or an agent's schedule proposal, waiting for Turn on or Decline. */}
       <ProposalPopup />
+      {/* ? or Ctrl+/ (⌘/), Settings and the Welcome page. */}
+      <ShortcutsDialog />
     </TooltipProvider>
   );
 }

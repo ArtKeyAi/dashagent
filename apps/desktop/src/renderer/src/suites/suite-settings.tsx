@@ -17,6 +17,7 @@ import { Notice } from '@dashagent/ui';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@dashagent/ui';
 import { LoadingButton } from '@dashagent/ui';
 import { Switch } from '@dashagent/ui';
+import { Term } from '@/components/term';
 import { platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
 import { useInstant } from '@dashagent/ui';
@@ -138,7 +139,12 @@ export function SuiteSettings({
             <p className="text-caption text-fg-tertiary" aria-live="polite">
               {optimizing === 'sent'
                 ? 'The agent is writing suite.yaml in the chat. Its workflows appear once it loads.'
-                : 'This suite has no suite.yaml. Asks the agent to write one, so its inputs, workflows and gates are declared.'}
+                : (
+                  <>
+                    This suite has no suite.yaml. Asks the agent to write one, so its inputs, <Term word="workflow">workflows</Term> and
+                    gates are declared.
+                  </>
+                )}
             </p>
           </div>
         </Setting>
@@ -163,7 +169,8 @@ export function SuiteSettings({
           </span>
         </div>
         <p className="mt-1.5 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
-          {settings.autoApprove ? 'Every gate' : 'When it’s on, every gate'} of {suite.name} approves itself: paying, publishing, sending and deleting included. Scripts or tools changed since you reviewed them run too, and History lists each.
+          {settings.autoApprove ? 'Every' : 'When it’s on, every'} <Term word="gate">gate</Term> of {suite.name} approves itself: paying,
+          publishing, sending and deleting included. Scripts or tools changed since you reviewed them run too, and History lists each.
         </p>
         {settings.autoApprove && (
           <Notice icon={TriangleAlert} className="mt-2">

@@ -2,6 +2,7 @@ import type { AgentId, AgentInfo, DownloadProgress } from '@dashagent/types';
 import { RotateCw, SquareTerminal, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, formatAgo, Kbd, LoadingButton, Skeleton, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Term } from '@/components/term';
 import { ServiceDown } from '@/components/ui/service-down';
 import { call, errorMessage, listen, useServiceRunning } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
@@ -96,9 +97,14 @@ function Agents() {
     <div className="px-6 pt-5 pb-16">
       <header className="flex min-h-8 flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <p className="max-w-[640px] text-body text-fg-secondary">
-          {noneInstalled
-            ? 'No agents found on this computer yet. Install one, then sign in to run suites on it.'
-            : 'The agent CLIs on this computer. Suites run on your default agent.'}
+          {noneInstalled ? (
+            'No agents found on this computer yet. Install one, then sign in to run suites on it.'
+          ) : (
+            <>
+              The AI agents installed on this computer. Dashagent runs your <Term word="suite">suites</Term> on them with your own
+              sign-in: on your default agent, unless a suite picks another.
+            </>
+          )}
         </p>
         <div className="ml-auto flex items-center gap-3">
           {checkedAt > 0 && (

@@ -94,9 +94,10 @@ export function onSuiteList(listener: (instant: boolean) => void): () => void {
 
 /**
  * An app page another part of the app can ask for (M6b: a failed run's notice opens Environment; M6c: a suite's context
- * links to the app-wide one; the Agents panel opens the app chat an agent works in).
+ * links to the app-wide one; the Agents panel opens the app chat an agent works in; Settings and the shortcuts dialog
+ * open the Welcome page).
  */
-export type AppPage = 'environment' | 'agents' | 'settings' | 'context' | 'chat';
+export type AppPage = 'environment' | 'agents' | 'settings' | 'context' | 'chat' | 'welcome';
 
 const pageListeners = new Set<(page: AppPage) => void>();
 

@@ -36,14 +36,24 @@ export function useOpenDashboard(): SuiteId | null {
 }
 
 const importListeners = new Set<(instant: boolean) => void>();
+let pendingImport: { instant: boolean } | null = null;
 
-/** Asks the Suites page to open the import dialog, as its own Import button does. */
+/**
+ * Asks the Suites page to open the import dialog, as its own Import button does. Asked while the page isn't mounted
+ * (the Welcome page's Import), the request waits for it.
+ */
 export function requestImport(instant: boolean): void {
+  if (importListeners.size === 0) pendingImport = { instant };
   for (const listener of importListeners) listener(instant);
 }
 
-/** The Suites page listens with this; returns the cleanup. */
+/** The Suites page listens with this, and takes a waiting request at once; returns the cleanup. */
 export function onImportRequest(listener: (instant: boolean) => void): () => void {
   importListeners.add(listener);
+  if (pendingImport) {
+    const { instant } = pendingImport;
+    pendingImport = null;
+    listener(instant);
+  }
   return () => importListeners.delete(listener);
 }

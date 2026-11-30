@@ -1,9 +1,9 @@
-import { BookOpenText, CalendarClock, Layers, MessageSquare, Plus, Settings, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { BookOpenText, CalendarClock, Layers, ListChecks, MessageSquare, Plus, Settings, SquareTerminal, Workflow, X, type LucideIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { platform } from '@/lib/api';
 import { cn, Kbd, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 
-export type Page = 'suites' | 'schedules' | 'chat' | 'agents' | 'environment' | 'context' | 'settings';
+export type Page = 'suites' | 'schedules' | 'chat' | 'agents' | 'environment' | 'context' | 'settings' | 'welcome';
 
 /** The main pages, in order: Ctrl+1 to Ctrl+6 (⌘ on macOS). Context (M6c) comes last, so the earlier shortcuts keep their keys. */
 export const pages: Array<{ id: Page; label: string; icon: LucideIcon }> = [
@@ -17,6 +17,9 @@ export const pages: Array<{ id: Page; label: string; icon: LucideIcon }> = [
 
 /** The app's own settings sit at the bottom of the sidebar, apart from the pages: Ctrl+, (⌘, on macOS). */
 export const settingsPage = { id: 'settings' as const, label: 'Settings', icon: Settings };
+
+/** The Welcome page, above Settings while setup isn't finished. No Ctrl+number, so Ctrl+1–6 keep their pages. */
+export const welcomePage = { id: 'welcome' as const, label: 'Getting started', icon: ListChecks };
 
 export const shortcutKey = platform === 'darwin' ? '⌘' : 'Ctrl+';
 
@@ -37,6 +40,8 @@ export function Sidebar({
   hidden = false,
   instant,
   onImport,
+  welcome,
+  onHideWelcome,
 }: {
   page: Page;
   onNavigate: (page: Page) => void;
@@ -46,6 +51,9 @@ export function Sidebar({
   /** Switched from the keyboard: no fade. */
   instant: boolean;
   onImport: (fromKeyboard: boolean) => void;
+  /** Getting started shows in the full list (not the rail): while setup isn't finished and not hidden, or while open. */
+  welcome: boolean;
+  onHideWelcome: () => void;
 }) {
   const layer = cn(
     'absolute inset-y-0 left-0 flex flex-col',
@@ -62,7 +70,27 @@ export function Sidebar({
           {pages.map(({ id, label, icon }, index) => (
             <NavItem key={id} label={label} icon={icon} current={id === page} shortcut={`${shortcutKey}${index + 1}`} onClick={() => onNavigate(id)} />
           ))}
-          <div className="mt-auto">
+          <div className="mt-auto flex flex-col gap-0.5">
+            {welcome && (
+              <div className="group/welcome relative transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120">
+                <NavItem label={welcomePage.label} icon={welcomePage.icon} current={page === 'welcome'} onClick={() => onNavigate('welcome')} />
+                {page !== 'welcome' && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="Hide Getting started"
+                        onClick={onHideWelcome}
+                        className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-xs text-fg-tertiary opacity-0 transition-opacity duration-120 ease-out group-hover/welcome:opacity-100 hover:bg-bg-emphasis hover:text-fg focus-visible:opacity-100"
+                      >
+                        <X className="size-3.5" strokeWidth={1.75} aria-hidden />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="right">Hide from the sidebar. Settings → Help still opens it.</TooltipContent>
+                  </Tooltip>
+                )}
+              </div>
+            )}
             <NavItem
               label={settingsPage.label}
               icon={settingsPage.icon}
@@ -106,12 +134,12 @@ export function Sidebar({
   );
 }
 
-function NavItem({ label, icon: Icon, current, shortcut, onClick }: { label: string; icon: LucideIcon; current: boolean; shortcut: string; onClick: () => void }) {
+function NavItem({ label, icon: Icon, current, shortcut, onClick }: { label: string; icon: LucideIcon; current: boolean; shortcut?: string; onClick: () => void }) {
   return (
     <button
       type="button"
       aria-current={current ? 'page' : undefined}
-      title={`${label} (${shortcut})`}
+      title={shortcut ? `${label} (${shortcut})` : undefined}
       onClick={onClick}
       className={cn(
         'flex h-8 w-full items-center gap-2 rounded-sm px-2 text-body font-medium transition-colors duration-150 ease-out',
