@@ -14,12 +14,13 @@ import { StatusMark } from './status-mark';
 const columns = 'grid-cols-[minmax(0,1fr)_minmax(0,9.5rem)_minmax(0,9rem)]';
 
 /**
- * Every suite: its state, name, what it does, when it last ran and its mode. A row opens the suite. Imports
- * still open sit above the list; Import (I) is the page's primary action.
+ * Every suite: its state, name, what it does, when it last ran and its mode, with "Dashboard" before the mode when it
+ * was Created. A row opens the suite. Imports still open sit above the list; Import (I) is the page's primary action.
  */
 export function SuiteList({
   suites,
   waiting,
+  created,
   loadError,
   imports,
   now,
@@ -30,6 +31,8 @@ export function SuiteList({
   suites: SuiteSummary[] | null;
   /** Suites with anything waiting for the user (`attention.list`), whichever run it's in. */
   waiting: ReadonlySet<SuiteId>;
+  /** Suites with a dashboard (Created), as far as known yet. */
+  created: ReadonlySet<SuiteId>;
   loadError: string | null;
   /** The open imports' rows, or nothing. */
   imports: ReactNode;
@@ -79,7 +82,7 @@ export function SuiteList({
         <div className="flex flex-1 items-center justify-center pb-16">
           <EmptyState icon={Workflow} title="No suites yet" action={importButton(true)}>
             A suite runs its SOP and actions on your own agents. Import one from a folder, a GitHub repo,
-            a plugin, a skill or an MCP server.
+            a plugin, a skill, an MCP server or a .dsuite file.
           </EmptyState>
         </div>
       </div>
@@ -120,7 +123,7 @@ export function SuiteList({
       ) : (
         <ul aria-label="AI Suites" className={`${imports ? 'mt-2' : 'mt-4'} border-t border-border`}>
           {suites.map((suite) => (
-            <SuiteRow key={suite.id} suite={suite} waiting={waiting.has(suite.id)} now={now} onOpen={onOpen} />
+            <SuiteRow key={suite.id} suite={suite} waiting={waiting.has(suite.id)} created={created.has(suite.id)} now={now} onOpen={onOpen} />
           ))}
         </ul>
       )}
@@ -131,11 +134,13 @@ export function SuiteList({
 function SuiteRow({
   suite,
   waiting,
+  created,
   now,
   onOpen,
 }: {
   suite: SuiteSummary;
   waiting: boolean;
+  created: boolean;
   now: number;
   onOpen: (suite: SuiteSummary, instant: boolean) => void;
 }) {
@@ -170,7 +175,10 @@ function SuiteRow({
           <span className="block truncate text-fg-tertiary tabular-nums">
             {suite.lastRunAt ? `Ran ${formatAgo(suite.lastRunAt, now)}` : 'Never run'}
           </span>
-          <span className="block truncate text-fg-secondary">{modeLabel(suite.settings.mode)}</span>
+          <span className="block truncate text-fg-secondary">
+            {created && 'Dashboard · '}
+            {modeLabel(suite.settings.mode)}
+          </span>
         </span>
       </button>
     </li>
