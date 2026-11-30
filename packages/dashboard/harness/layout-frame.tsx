@@ -1,6 +1,7 @@
 // The frame side of the layout harness (`layout.html`, M6d task 8): a dashboard with many pages in the kit's sidebar
-// (a tab row with a More menu under 1100px), record tables with row actions, and a plain table of worst-case values
-// with a pinned column of row buttons. It imports only what a real dashboard may. `?page=<id>` opens on a page.
+// (a rail of icons under 1100px, or with `?icons=0` a tab row with a More menu), record tables with row actions, and a
+// plain table of worst-case values with a pinned column of row buttons. It imports only what a real dashboard may.
+// `?page=<id>` opens on a page.
 import '../src/kit.css';
 import {
   ActionButton,
@@ -16,6 +17,7 @@ import {
   RunPanel,
   Section,
   SettingsIcon,
+  StatusDot,
   Table,
   TrendingUpIcon,
   UsersIcon,
@@ -27,6 +29,7 @@ import { mount } from '../src/runtime';
 
 const query = new URLSearchParams(location.search);
 const worst = query.get('data') === 'worst';
+const icons = query.get('icons') !== '0';
 
 interface Contact {
   id: string;
@@ -159,8 +162,9 @@ function LayoutApp() {
         initial={query.get('page') ?? 'backlinks'}
         pages={[
           { id: 'home', title: 'Home', icon: <HomeIcon />, content: simple('Home', 'posts') },
-          { id: 'topics', title: 'Topics', icon: <LightbulbIcon />, content: <Topics /> },
-          { id: 'posts', title: worst ? 'Posts, drafts and everything in between' : 'Posts', icon: <NewspaperIcon />, content: simple('Posts', 'posts') },
+          // Without icons the narrow frame gets the tab row instead of the rail.
+          { id: 'topics', title: 'Topics', icon: icons ? <LightbulbIcon /> : undefined, content: <Topics /> },
+          { id: 'posts', title: worst ? 'Posts, drafts and everything in between' : 'Posts', icon: <NewspaperIcon />, content: simple('Posts', 'posts'), badge: <StatusDot tone="waiting" /> },
           { id: 'backlinks', title: 'Backlinks', icon: <LinkIcon />, content: <Backlinks /> },
           { id: 'rankings', title: 'Rankings', icon: <TrendingUpIcon />, content: simple('Rankings', 'rankings') },
           { id: 'performance', title: 'Performance', icon: <EyeIcon />, content: simple('Performance', 'posts') },

@@ -4,7 +4,8 @@ import type { ScenarioName } from './scenarios';
 
 /**
  * The layout harness's host page (`layout.html`, M6d task 8): the same frame handshake as `host.ts`, answered by the
- * fake host. `?data=demo|worst|empty|one`, `?page=<id>`, `?bare=1` (no bar, for screenshots at a given frame width).
+ * fake host. `?data=demo|worst|empty|one`, `?page=<id>`, `?icons=0` (pages without icons: the narrow frame's tab row),
+ * `?bare=1` (no bar, for screenshots at a given frame width).
  */
 
 const query = new URLSearchParams(location.search);
@@ -39,7 +40,7 @@ frame.addEventListener('load', () => {
   const hello: HelloMessage = { type: 'hello', version: PROTOCOL_VERSION, job: null, draft: null };
   frame.contentWindow?.postMessage(hello, '*', [channel.port2]);
 });
-frame.src = `layout-frame.html?${new URLSearchParams({ data, ...(query.get('page') ? { page: query.get('page')! } : {}) })}`;
+frame.src = `layout-frame.html?${new URLSearchParams({ data, ...(query.get('page') ? { page: query.get('page')! } : {}), ...(query.get('icons') ? { icons: query.get('icons')! } : {}) })}`;
 
 const select = document.getElementById('data') as HTMLSelectElement;
 select.value = data;

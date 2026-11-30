@@ -38,15 +38,16 @@ Advice, not a rule: nothing checks it, and a dashboard may break it when the fie
   or an id.
 - **Tables, documents, charts and detail sheets carry the page.** A row opens in a `Sheet`; a document reads in place
   in `DocumentView`; a number that changes gets a chart.
-- **No prompt boxes.** No "Ask anything" field, chat box or `NewTask` on a home or a field page: the host bar above
+- **No prompt boxes.** No "Ask anything" field, chat box or `NewTask` on a home or a field page: the app's bar above
   the frame already has Describe a change and Chat. A verb is a button.
 - **Approvals read as domain decisions, with their cost,** on the page where the decision is: "Ready to publish" on
   Posts, "Emails to send" on Accounts, with the waiting dot on that page in the sidebar.
 - **Agent plumbing** (runs, subagents, message threads, `RunFacts`, `Stages`, `History`) only if it helps someone,
   and then somewhere secondary: an Activity page in the sidebar's `secondary` group, or a sheet. The `RunPanel` already
   shows what runs, and the app's chat shows every run as a card.
-- **The host bar above the frame is the app's** (Dashboard, Describe a change, Approvals, History, Chat, More). Don't
-  rebuild it inside the frame. Everything under it is yours.
+- **The bar above the frame is the app's** (the suite's name and mode, Describe a change, Approvals, History, Chat,
+  More, and the app's own buttons). Don't rebuild it inside the frame, and don't add a second bar over your pages that
+  repeats the suite's name. Everything under it is yours.
 
 ## Files
 
@@ -104,11 +105,13 @@ export default function App() {
 }
 ```
 
-- `Pages` switches pages in place. `layout="sidebar"` (the SaaS layout) is a 184px list on the left that becomes a tab
-  row in frames under 1100px; the default is a tab row. `header={{ title, subtitle? }}` names the product. Each page
-  takes `icon` (a kit icon as an element), `badge` (state beside the title, such as the waiting dot), `hidden`, and
-  `group: 'secondary'` to sit at the sidebar's foot (settings, the agents' activity). `usePages().go(id)` shows another
-  page. Pages never change the frame's address.
+- `Pages` switches pages in place. `layout="sidebar"` (the SaaS layout) is a 184px list on the left that folds to a
+  48px rail of its icons in frames under 1100px (each name in a tooltip, the badge on the icon's corner), so give
+  every page an `icon`: a page without one turns the narrow frame's sidebar into a tab row across the top instead. The
+  default `layout` is a tab row. `header={{ title, subtitle? }}` names the product atop the wide sidebar (the rail
+  leaves it out). Each page takes `icon` (a kit icon as an element), `badge` (state beside the title, such as the
+  waiting dot), `hidden`, and `group: 'secondary'` to sit at the sidebar's foot (settings, the agents' activity).
+  `usePages().go(id)` shows another page. Pages never change the frame's address.
 - Each page is one `<Page title description actions>`: at most one primary action, in `actions`. Group content in
   `<Section title>`; `card` draws a bordered panel (cards never nest).
 
@@ -874,8 +877,12 @@ draft.
 - PDFs and other documents show as file rows with Open (the system's viewer); they can't be embedded.
 - Don't change `location` or navigate; `https://` links open in the user's browser (`<a href target="_blank">`).
 - No camera, microphone, notifications or other permission prompts.
-- Escape and Ctrl+1–6 belong to the app (Escape closes a `Sheet` first). If a page needs Ctrl+Enter itself (a form),
-  call `event.preventDefault()` in its handler.
+- These keys belong to the app, and the frame passes them on when the dashboard leaves them alone: Escape (closes the
+  app's side panel), E (Describe a change), F (Full window), Ctrl+1–6 (the app's pages), Ctrl+comma (Settings),
+  Ctrl+B (the sidebar), Ctrl+J (the Agents panel) and Ctrl+Enter; Cmd on macOS. Escape, E and F pass only when no
+  field has focus, no dialog, menu or listbox is open in the frame (Escape closes a `Sheet` first) and no other modifier
+  is held, so typing an "e" in a field never leaves it. Don't give a page its own shortcut on these keys; if a page
+  needs one itself (Ctrl+Enter in a form), call `event.preventDefault()` in its handler and it stays in the frame.
 
 ## Tailoring: the field's own product
 
