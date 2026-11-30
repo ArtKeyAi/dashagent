@@ -31,6 +31,7 @@ import { PendingReviews } from './review-card';
 import { RunTabSchedules } from '@/schedules/suite-schedules';
 import { isMissing } from '@/onboarding/describe';
 import { takeConnectRequest, takeRunRequest } from '@/onboarding/requests';
+import { takeSuiteSettings } from '@/lib/navigate';
 
 type Tab = 'run' | 'task' | 'data' | 'history' | 'setup' | 'settings';
 
@@ -68,7 +69,8 @@ export function ActionPanel({
   // Connect asked for from elsewhere (the review after Accept), or a run to start once Connect was done there.
   const [asked] = useState(() => takeConnectRequest(suite.id));
   const [runRequest, setRunRequest] = useState<{ fromKeyboard: boolean } | null>(() => (takeRunRequest(suite.id) ? { fromKeyboard: false } : null));
-  const [tab, setTab] = useState<Tab>((suite.needsSetup || asked) && setup.enabled ? 'setup' : 'run');
+  // The AI Suites list's row menu asks for Settings; otherwise Setup while something's missing, else Run.
+  const [tab, setTab] = useState<Tab>(() => (takeSuiteSettings(suite.id) ? 'settings' : (suite.needsSetup || asked) && setup.enabled ? 'setup' : 'run'));
   // Which Connect row to focus, and why it opened: a refused run lands on the first missing row.
   const [connectFocus, setConnectFocus] = useState<{ id: string | null; seq: number } | null>(asked ? { id: asked.focus, seq: 1 } : null);
   const [connectReason, setConnectReason] = useState<string | null>(asked?.reason ?? null);
