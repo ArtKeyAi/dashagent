@@ -17,8 +17,8 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     gate asks; empty states fit the state; the import dialog fits, checks a path inline, and says a damaged `.dsuite`
     plainly.
   - **Item 11, your decision** (in Accepted risks): a dashboard may approve any of its gates, money included, recorded
-    as the dashboard's; approve-all covers every gate, shows a badge on the run and logs each approval. **Open for you:**
-    a script or tool that changed on disk is still held for the safety card. Do you want that skipped too?
+    as the dashboard's; approve-all covers every gate, shows a badge on the run and logs each approval. Under Approve all, a script
+    or tool that changed on disk runs too, logged with its fingerprints (your "Skip it too").
   - **Low:** Settings has Appearance and About (Copy diagnostics holds no paths, names or keys); accessible names (two
     findings were wrong: those switches had names); a suite's own window has Open Dashagent and its own title; the
     Agents button is always there; plain words for the model, "fetch failed" and the Run tab.
@@ -651,8 +651,11 @@ mode that's approve even money and everything". It replaces M5b D11 for dashboar
     agent, not the dashboard's code);
   - a run that approves without asking shows a badge on its card ("Approves everything", "Approvals skipped",
     "Approves all gates"), and each automatic approval is logged and kept in the run for History;
-  - a script or tool that changed on disk is still held for the safety card: that's code changing underneath, not an
-    approval. Ask the user if they want that skipped too.
+  - **Changed code under Approve all** (your answer "Skip it too", 2026-11-30): a script action, MCP tool override, gated
+    subagent file or reserved MCP server that changed on disk since your review now runs too in a run under Approve all
+    ("Approve everything", or "Approve all future runs"). Each is logged with its old and new fingerprint and listed in
+    the run's History as "approved by Approve all". Outside Approve all, the hold is exactly as before. **What this
+    opens:** dashboard code or an agent that rewrites a script in the folder gets it run unreviewed in such a run.
 - **To tighten it later:** take `runs.decide` away from `dashboards.call` again, so a dashboard's Approve opens the
   app's approval sheet.
 

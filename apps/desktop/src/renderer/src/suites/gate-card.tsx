@@ -221,7 +221,7 @@ export function GateCard({
       </div>
       {approveAll && (
         <p id={consequenceId} className="mt-2 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
-          Every gate of {approveAll.suite.name} approves itself from now on, sends included. Changed actions still wait for you.
+          Every gate of {approveAll.suite.name} approves itself from now on, paying included, and scripts or tools changed since you reviewed them run too.
         </p>
       )}
     </section>

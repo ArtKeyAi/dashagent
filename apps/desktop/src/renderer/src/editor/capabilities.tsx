@@ -125,7 +125,7 @@ export function CapabilitiesSection() {
         <div className="mt-3 flex flex-col gap-1.5">
           {manual && <Notice icon={Hand}>Manual mode: every tool that only reads runs freely, and every other tool asks on every call.</Notice>}
           {suite.settings.autoApprove && (
-            <Notice icon={ShieldOff}>Approve all future runs is on: every gate below approves itself, and History says so. Changed actions still wait for you.</Notice>
+            <Notice icon={ShieldOff}>Approve all future runs is on: every gate below approves itself, and scripts or tools changed since you reviewed them run too. History lists each.</Notice>
           )}
         </div>
       )}

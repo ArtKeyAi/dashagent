@@ -193,7 +193,7 @@ function RunView({
           {/* Approving without asking shows plainly wherever the run does (the user's decision of 2026-11-30). */}
           {approvalBadge(run) && (
             <p className="mt-1.5">
-              <Badge title="Gates approve themselves in this run, paying, publishing, sending and deleting included. Changed actions still wait.">{approvalBadge(run)}</Badge>
+              <Badge title={approvalHint(run)}>{approvalBadge(run)}</Badge>
             </p>
           )}
           {!chat && run.record && (
@@ -446,6 +446,12 @@ function StepRow({
       </div>
     </li>
   );
+}
+
+/** The badge's tooltip: Approve all also runs changed scripts and tools (the user's "Skip it too", 2026-11-30). */
+function approvalHint(run: RunInfo): string {
+  const gates = 'Gates approve themselves in this run, paying, publishing, sending and deleting included.';
+  return run.preApproved?.all || run.autoApprove ? `${gates} Scripts or tools changed since you reviewed them run too; History lists each.` : `${gates} Changed scripts and tools still wait.`;
 }
 
 /** What the run approves without asking, when it does: "Approve everything", skipped approvals, or the suite's setting. */

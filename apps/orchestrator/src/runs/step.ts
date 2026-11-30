@@ -9,7 +9,7 @@ import { openProxy } from '../mcp-proxy';
 import type { Work } from '../routing';
 import { subagentWork } from '../routing/work';
 import { suiteLaunch } from '../suites/launch';
-import { effectiveFor } from '../suites/safety';
+import { effectiveForRun } from './approve-all';
 import { readSetup, type SetupFile } from '../suites/setup';
 import type { SuiteEntry } from '../suites/store';
 import { removeResult, saveResult } from './files';
@@ -254,7 +254,7 @@ async function runTurn(kit: RunKit, options: SessionOptions, route: RouteInfo): 
   kit.emitRun(record);
 
   const cwd = realpathSync.native(item.folder);
-  const effective = await effectiveFor(kit.dataDir, record.suiteId, suite);
+  const effective = await effectiveForRun(kit, record, suite);
   const reserved = { keys: effective.reservedKeys, servers: effective.reservedServers };
   const withheld = withheldFor(reserved, holder, options.cleared);
   const withhold = { keys: dashboardStarted(record) ? [...reserved.keys.keys()] : withheld.keys, servers: withheld.servers };

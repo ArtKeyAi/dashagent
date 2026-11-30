@@ -10,6 +10,7 @@ import { kitOf, nextCallGateId, noteAction, passGate } from '../runs/gates';
 import { trackCall, type Live, type RunKit } from '../runs/kit';
 import { createReentry } from '../runs/reentry';
 import { binPath, suiteLaunch } from '../suites/launch';
+import { effectiveForRun } from '../runs/approve-all';
 import { effectiveFor } from '../suites/safety';
 import { readSetup } from '../suites/setup';
 import { connectUpstream, toolFailure, type Upstream } from './upstream';
@@ -234,7 +235,7 @@ export async function openProxy(context: ServiceContext, options: ProxyOptions):
     if (!scopes) runScopes.set(context, (scopes = new Map()));
     scope = scopes.get(run.record.id);
     if (!scope) {
-      scope = newScope(context, { suiteId, suite, folder, run, effective: options.effective ?? (await effectiveFor(context.dataDir, suiteId, suite)) });
+      scope = newScope(context, { suiteId, suite, folder, run, effective: options.effective ?? (await effectiveForRun(run.kit, run.record, suite)) });
       scopes.set(run.record.id, scope);
     }
   } else {
