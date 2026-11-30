@@ -284,7 +284,7 @@ describe('market', () => {
     expect(started).toMatchObject({ market: { slug: 'sample', version: '1.0.0' }, source: { type: 'file' } });
     const ready = await settled(started.id);
     expect(ready.error).toBeNull();
-    expect(ready).toMatchObject({ status: 'ready', kind: 'suite', agentId: null, label: 'Marketplace · Sample suite 1.0.0' });
+    expect(ready).toMatchObject({ status: 'ready', kind: 'suite', agentId: null, label: 'Marketplace · Sample suite' });
     const suite = await call<SuiteDetail>('imports.accept', { importId: ready.id, mode: 'auto' });
     expect(suite.settings.mode).toBe('manual');
     expect(suite.source?.market).toEqual({ slug: 'sample', version: '1.0.0' });

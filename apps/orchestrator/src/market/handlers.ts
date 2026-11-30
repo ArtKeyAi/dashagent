@@ -129,7 +129,7 @@ export function createMarketService(
     if ((await installed()).some((item) => item.slug === slug)) throw new Error(`${page.name} is already installed here. Update it to get a newer version.`);
     const release = latestRelease(page.releases);
     const file = await downloadPackage(need(), { slug, release, reason: 'install', dir: downloads, trusted });
-    return startImport(file, { slug, version: release.version }, `Marketplace · ${page.name} ${release.version}`, null);
+    return startImport(file, { slug, version: release.version }, `Marketplace · ${page.name}`, null);
   }
 
   async function update({ suiteId }: { suiteId: string }): Promise<ImportInfo> {
@@ -141,7 +141,7 @@ export function createMarketService(
     const release = latestRelease(page.releases);
     if (compareVersions(release.version, origin.version) <= 0) throw new Error(`${page.name} is up to date (${origin.version}).`);
     const file = await downloadPackage(need(), { slug: origin.slug, release, reason: 'update', dir: downloads, trusted });
-    return startImport(file, { slug: origin.slug, version: release.version }, `Marketplace · ${page.name} ${release.version}`, suiteId);
+    return startImport(file, { slug: origin.slug, version: release.version }, `Marketplace · ${page.name}`, suiteId);
   }
 
   async function rate({ slug, stars, text }: { slug: string; stars: number; text: string }): Promise<MarketRating> {
