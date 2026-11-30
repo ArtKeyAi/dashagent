@@ -13,9 +13,11 @@ import type {
   RunStep,
   StartedBy,
   StepEstimate,
+  SuiteDetail,
   Usage,
   WorkflowInfo,
 } from '@dashagent/types';
+import { DEFAULT_WORKFLOW } from '@dashagent/types';
 import { formatCount, formatUsd, type StatusTone } from '@dashagent/ui';
 import { formatDuration } from '@/lib/format';
 import { formatUntil } from '@/schedules/describe';
@@ -282,6 +284,25 @@ export function taskTitle(instruction: string): string {
   const cut = first.slice(0, 80);
   const space = cut.lastIndexOf(' ');
   return `${(space > 40 ? cut.slice(0, space) : cut).replace(/[\s,.;:–-]+$/, '')}…`;
+}
+
+/**
+ * The Task tab's example instruction, made from the suite itself (M6e QA): two of its subagents by name, the one that
+ * asks first left for last, on its first text input's default. Without subagents, one of its saved workflows; null when
+ * there's nothing to make one from.
+ */
+export function taskExample(suite: Pick<SuiteDetail, 'agents' | 'workflows' | 'inputs' | 'declares'>): string | null {
+  const gated = new Set((suite.declares.agentPolicies ?? []).filter((policy) => policy.gate).map((policy) => policy.agent));
+  const free = suite.agents.map((agent) => agent.name).filter((name) => !gated.has(name));
+  const stop = suite.agents.find((agent) => gated.has(agent.name))?.name;
+  const topic = suite.inputs.find((field) => field.type === 'text' && typeof field.default === 'string' && field.default.trim().length > 0)?.default;
+  const about = typeof topic === 'string' && topic.trim().length <= 40 ? ` on “${topic.trim()}”` : '';
+  const before = stop ? `, and stop before ${stop}` : '';
+  if (free.length >= 2) return `For example: have ${free[0]} go first${about}, then ${free[1]}${before}.`;
+  if (free.length === 1) return `For example: have ${free[0]} take another pass${about}${before}.`;
+  const workflow = suite.workflows.find((item) => item.id !== DEFAULT_WORKFLOW);
+  if (workflow) return `For example: the same as “${workflow.title}”${about}, but stop before anything is published or sent.`;
+  return null;
 }
 
 /** The field that names a collection's rows: its key, else its first text field. */

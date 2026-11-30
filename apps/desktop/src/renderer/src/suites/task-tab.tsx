@@ -21,7 +21,7 @@ import {
 } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { platform } from '@/lib/api';
-import { gateKindLabel, taskTitle } from './describe';
+import { gateKindLabel, taskExample, taskTitle } from './describe';
 import { roleModelText } from '@/agents/models';
 import { useAgentList, useModels } from '@/agents/use-models';
 
@@ -149,7 +149,7 @@ export function TaskTab({
           value={instruction}
           disabled={starting}
           invalid={showErrors && Boolean(errors.instruction)}
-          placeholder="For example: write a post on cold brew ratios, have it edited, then pitch it to two backlinks."
+          placeholder={taskExample(suite) ?? undefined}
           aria-describedby={`${ids}-instruction-caption`}
           onChange={(event) => setInstruction(event.target.value)}
         />
