@@ -18,15 +18,15 @@ export function createMainWindow(hash?: string): BrowserWindow {
 
 /**
  * M6e: a suite's own window, the same page with `?suite=<id>`: it shows only that suite. Its title is the suite's name
- * (set by main), so the page's own title never replaces it.
+ * (set by main), so the page's own title never replaces it. It shows once its page is ready and `ready` settles.
  */
-export function createSuiteWindow(suiteId: string): BrowserWindow {
-  const window = createAppWindow({ query: { suite: suiteId } });
+export function createSuiteWindow(suiteId: string, ready: Promise<unknown>): BrowserWindow {
+  const window = createAppWindow({ query: { suite: suiteId }, ready });
   window.on('page-title-updated', (event) => event.preventDefault());
   return window;
 }
 
-function createAppWindow(place: { hash?: string; query?: Record<string, string> }): BrowserWindow {
+function createAppWindow(place: { hash?: string; query?: Record<string, string>; ready?: Promise<unknown> }): BrowserWindow {
   const { hash, query } = place;
   const isMac = process.platform === 'darwin';
   const colors = chromeColors();
@@ -68,7 +68,10 @@ function createAppWindow(place: { hash?: string; query?: Record<string, string> 
   nativeTheme.on('updated', onThemeChange);
   window.on('closed', () => nativeTheme.off('updated', onThemeChange));
 
-  window.once('ready-to-show', () => window.show());
+  const painted = new Promise<void>((resolve) => window.once('ready-to-show', () => resolve()));
+  void Promise.all([painted, place.ready]).then(() => {
+    if (!window.isDestroyed()) window.show();
+  });
 
   // The app is one page: never navigate it. Pop-ups (web links) are handled by guardDashboardWindow (main/dashboard.ts).
   window.webContents.on('will-navigate', (event) => event.preventDefault());

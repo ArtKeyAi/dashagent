@@ -189,7 +189,19 @@ export function createShortcuts(options: { dataDir: string }) {
     await Promise.all(['png', 'ico', 'icns'].map((type) => rm(join(iconsDir, `${suiteId}.${type}`), { force: true })));
   }
 
+  /**
+   * What a suite with shortcuts last looked like, read at once with no orchestrator: its window then has its name and
+   * icon before it first shows (a shortcut's cold start). Null for a suite with none, or whose icon files are gone.
+   */
+  function known(suiteId: SuiteId): { name: string; icon: SuiteIconFiles } | null {
+    const record = readRegistry()[suiteId];
+    const files = { png: join(iconsDir, `${suiteId}.png`), ico: join(iconsDir, `${suiteId}.ico`), icns: join(iconsDir, `${suiteId}.icns`) };
+    if (!record || !existsSync(files.ico) || !existsSync(files.png)) return null;
+    return { name: record.name, icon: { ...files, source: record.icon } };
+  }
+
   return {
+    known,
     icon: (suite: SuiteIconSource) => serial(() => icon(suite)),
     /** "Create desktop shortcut": both places, again, even where the user deleted one before. */
     create: (suite: SuiteIconSource) => serial(() => write(suite, ['desktop', 'menu'])),

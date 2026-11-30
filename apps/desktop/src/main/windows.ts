@@ -14,7 +14,16 @@ export type SuiteLook = { name: string; icon: SuiteIconFiles } | null;
  * The app's windows (M6e): the main window, and at most one window per suite. Every one of them is trusted with the
  * app API and gets every event; a dashboard frame inside them is neither.
  */
-export function createWindows(deps: { look: (suiteId: SuiteId) => Promise<SuiteLook>; relaunchCommand: (suiteId: SuiteId) => string }) {
+/** How long a suite's window waits for its name and icon before it shows anyway (with Dashagent's). */
+const DRESS_WAIT_MS = 3_000;
+
+export function createWindows(deps: {
+  /** The suite's current name and icon, from the orchestrator. */
+  look: (suiteId: SuiteId) => Promise<SuiteLook>;
+  /** What its shortcuts last recorded, read at once; null for a suite with none. */
+  known: (suiteId: SuiteId) => SuiteLook;
+  relaunchCommand: (suiteId: SuiteId) => string;
+}) {
   let main: BrowserWindow | null = null;
   const suites = new Map<SuiteId, BrowserWindow>();
   /** The name each suite window was last dressed with, so a rename re-dresses only that one. */
@@ -72,36 +81,58 @@ export function createWindows(deps: { look: (suiteId: SuiteId) => Promise<SuiteL
     });
   }
 
-  async function dress(suiteId: SuiteId, window: BrowserWindow): Promise<void> {
-    const look = await deps.look(suiteId).catch((error: unknown) => {
+  const fetchLook = (suiteId: SuiteId): Promise<SuiteLook> =>
+    deps.look(suiteId).catch((error: unknown) => {
       console.warn(`[main] Couldn't dress the window of suite ${suiteId}: ${(error as Error).message}`);
       return null;
     });
-    if (!look || window.isDestroyed()) return;
-    window.setTitle(displayName(look.name));
-    window.setIcon(nativeImage.createFromPath(process.platform === 'win32' ? look.icon.ico : look.icon.png));
+
+  /** The window's title and icon, and on Windows its taskbar identity. */
+  function dress(suiteId: SuiteId, window: BrowserWindow, look: SuiteLook): void {
+    if (window.isDestroyed()) return;
+    if (look) {
+      window.setTitle(displayName(look.name));
+      window.setIcon(nativeImage.createFromPath(process.platform === 'win32' ? look.icon.ico : look.icon.png));
+      dressed.set(suiteId, look.name);
+    }
     setDetails(suiteId, window, look);
-    dressed.set(suiteId, look.name);
   }
 
-  /** Opens the suite's own window, or brings it to the front. It takes the suite's name and icon once they're known. */
+  /**
+   * Opens the suite's own window, or brings it to the front. Windows names a taskbar button from the first
+   * `setAppDetails` before the window shows and never reads the name again (the M6e spike), so the window shows only
+   * once it's dressed: at once from what its shortcuts last recorded (a shortcut's cold start needs no orchestrator),
+   * else when the suite's look arrives, waiting at most `DRESS_WAIT_MS`. A later look still updates the title and icon.
+   */
   function showSuite(suiteId: SuiteId): void {
     const open = suites.get(suiteId);
     if (alive(open ?? null)) {
       front(open!);
       return;
     }
-    const window = createSuiteWindow(suiteId);
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => (release = resolve));
+    const window = createSuiteWindow(suiteId, ready);
     suites.set(suiteId, window);
-    // Before the window shows, so its taskbar button never starts in Dashagent's group.
-    setDetails(suiteId, window, null);
     watch(window);
     window.on('closed', () => {
       if (suites.get(suiteId) !== window) return;
       suites.delete(suiteId);
       dressed.delete(suiteId);
     });
-    void dress(suiteId, window);
+
+    let shown = false;
+    const show = (look: SuiteLook) => {
+      if (shown) return;
+      shown = true;
+      clearTimeout(timer);
+      dress(suiteId, window, look);
+      release();
+    };
+    const known = deps.known(suiteId);
+    const timer = known ? undefined : setTimeout(() => show(null), DRESS_WAIT_MS);
+    if (known) show(known);
+    void fetchLook(suiteId).then((look) => (shown ? look && dress(suiteId, window, look) : show(look)));
   }
 
   return {
@@ -120,7 +151,8 @@ export function createWindows(deps: { look: (suiteId: SuiteId) => Promise<SuiteL
     onSuites(list: ReadonlyArray<{ id: SuiteId; name: string }>): void {
       for (const suite of list) {
         const window = suites.get(suite.id);
-        if (alive(window ?? null) && dressed.get(suite.id) !== suite.name) void dress(suite.id, window!);
+        // The title and icon follow a rename; the taskbar button keeps the name it opened with (Windows reads it once).
+        if (alive(window ?? null) && dressed.get(suite.id) !== suite.name) void fetchLook(suite.id).then((look) => look && dress(suite.id, window!, look));
       }
     },
   };
