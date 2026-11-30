@@ -18,7 +18,8 @@ interface Running {
 }
 
 /**
- * Test sessions: one prompt in a fixed scratch folder per agent, on the agent's fast tier.
+ * Test sessions: one prompt in a fixed scratch folder per agent, on the model Settings → Models picks for quick
+ * summaries on that agent (its fastest, unless the user pinned another of its models).
  * Each one streams its events to the app and ends its agent process when the turn is over.
  */
 export function createSessions({
@@ -51,8 +52,13 @@ export function createSessions({
     await mkdir(cwd, { recursive: true });
     await rm(join(cwd, 'hello.txt'), { force: true });
 
-    const route = routing().on(agentId, { kind: 'test', tier: 'fast', wanted: agentId });
-    const session = await registry.adapter(agentId).start(detection, { cwd, mode, model: route.model, persist: false });
+    const route = routing().on(agentId, { kind: 'test', tier: 'fast', role: 'summary', wanted: agentId });
+    // As lean as the agent allows for a one-line task: no history, and no shell or web tools. For Claude Code that
+    // leaves out most of the tool definitions it sends with every step (its MCP servers, plugins and CLAUDE.md are off
+    // in every session); the other agents have nothing to leave out.
+    const session = await registry
+      .adapter(agentId)
+      .start(detection, { cwd, mode, model: route.model, persist: false, shell: false });
     const sessionId = randomUUID();
     running.set(sessionId, { agentId, session });
     const done = activity.start({ kind: 'test', agentId, suiteId: null, label: `Testing ${registry.info(agentId).name}`, modelLabel: route.modelLabel });
@@ -70,7 +76,7 @@ export function createSessions({
         emit({ name: 'session.event', payload: { sessionId, agentId, event: { type: 'error', message: (error as Error).message } } });
       })
       .finally(() => session.close());
-    return { sessionId };
+    return { sessionId, model: route.modelLabel };
   }
 
   return {

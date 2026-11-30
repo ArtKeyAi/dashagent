@@ -260,7 +260,10 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
 
     'session.start': async (params: { agentId: AgentId; mode: PermissionMode }) => {
       await sleep(250);
-      return { sessionId: sessions.start(params.agentId, params.mode) };
+      // The agent's quickest model, as Settings → Models picks for quick summaries when nothing is pinned on it.
+      const agent = find(params.agentId);
+      const model = agent.models.find((m) => m.id === agent.tiers?.fast) ?? [...agent.models].sort((a, b) => (a.strength ?? 2) - (b.strength ?? 2))[0];
+      return { sessionId: sessions.start(params.agentId, params.mode), model: model?.label ?? `${agent.name}'s default model` };
     },
     'session.answer': async ({ sessionId, requestId, answer }: { sessionId: string; requestId: string; answer: RequestAnswer }) => {
       await sleep(150);

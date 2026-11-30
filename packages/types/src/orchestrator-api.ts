@@ -125,7 +125,8 @@ export const orchestratorApi = {
   // Test sessions: a fixed, harmless prompt that shows streaming and the permission card.
   'session.start': {
     params: z.object({ agentId: AgentId, mode: PermissionMode, prompt: z.string().min(1).optional() }),
-    result: z.object({ sessionId: z.string() }),
+    /** `model`: the name of the model it runs on, the one Settings → Models picks for quick summaries on that agent. */
+    result: z.object({ sessionId: z.string(), model: z.string() }),
   },
   'session.answer': {
     params: z.object({ sessionId: z.string(), requestId: z.string(), answer: RequestAnswer }),
