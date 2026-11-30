@@ -4,6 +4,36 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **Linux fixes** (2026-11-30, from the Linux report: the AppImage, the tray, typed paths, the keyring, shortcuts, the
+  Import example and a test instance's autostart).
+  - **The AppImage opens on a stock Ubuntu 22.04 or 24.04.** It's built with the static AppImage runtime
+    (`toolsets.appimage: "1.0.3"` in `electron-builder.yml`), which needs no libfuse2. Its launcher turns Chromium's
+    sandbox off only where the system blocks user namespaces (Ubuntu 24.04), where the old one always did.
+    `README.md` gives the install steps: the deb for Ubuntu and Debian, the AppImage elsewhere, and the libfuse2 line
+    for an older AppImage.
+  - **No tray, no hidden app** (`tray-host.ts`): on GNOME, a tray means a StatusNotifier host on the session bus
+    (Ubuntu's AppIndicator extension). Without one, closing the last window quits, a start at login opens the window,
+    and Settings says so. Other desktops and systems keep the tray.
+  - **Typed paths** (`typedPath`): `~` is the home folder, and a relative path starts there, in Import, adding a suite
+    and export. This also affects macOS.
+  - **Keys** (`keys.keychain`, also a chat tool): the Keys page shows a failed notice with Check again when the system
+    keychain doesn't answer (on Linux, no keyring), with the library's reason.
+  - **Suite shortcuts on Linux:** the Desktop entry is marked trusted, so GNOME doesn't ask "Allow Launching?"; a suite
+    with an app-menu entry is its own app in the dock (its window takes `dashagent-suite-<id>` as WM_CLASS and
+    Wayland app id); a second "Create desktop shortcut" says "…is already on your Desktop and in the app menu".
+  - **Import's example path** is `~/path/to/folder` on macOS and Linux. **A test instance** never registers start at
+    login: on Linux its entry goes to `<data>/test-autostart`, and on Windows and macOS nothing is registered.
+  - **Checked live** in an Ubuntu 24.04 container on the packaged build (`linux-unpacked`, AppImage and deb built),
+    as test instances under Xvfb, each in its own session bus. 33 checks passed: plain GNOME (no tray, no keyring),
+    GNOME with an AppIndicator watcher, KDE, `--hidden` with and without a tray, a real gnome-keyring, and Wayland
+    app ids under headless sway.
+    - **The AppImage, as a normal user, with no libfuse2:** the old one exits with `error loading libfuse.so.2`; the
+      new one's window is up in 2 s with the sandbox on, and with user namespaces blocked it starts with
+      `--no-sandbox`.
+  - **Not checked:** a real GNOME Shell (the Desktop's Allow Launching and the dock were checked through the trusted
+    flag, WM_CLASS and app ids), KWallet, and the Windows and macOS builds (nothing there changed, except that a test
+    instance no longer registers a login item).
+
 - **Milestone M6e: a suite as its own desktop app is done** (2026-11-29 to 30, your request: "make the suit itself as a
   separate app in the desktop like a shortcut that opens this suit"). Plan and results: `docs/milestones/M6e.md`.
   - **Your installed Dashagent is build N** (`6480297`, all of `main`: M6e plus the Agents panel and chat
