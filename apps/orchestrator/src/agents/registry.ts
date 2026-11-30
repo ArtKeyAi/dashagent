@@ -10,6 +10,10 @@ import { watchAdapter, type TurnSpend } from './watch';
 /** Build order from build-plan 2.3: it also decides the default agent until the user picks one. */
 export const AGENT_ORDER: AgentId[] = ['claude', 'opencode', 'codex', 'antigravity'];
 
+/**
+ * Each step of a check (finding the agent, then reading it) ends here at the latest. The adapters' own limits end their
+ * processes sooner (an agent that doesn't start within 30 seconds); this one is the backstop.
+ */
 const INSPECT_TIMEOUT_MS = 60_000;
 
 interface AgentState {
@@ -19,15 +23,17 @@ interface AgentState {
   checkedAt: number;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     promise.finally(() => clearTimeout(timer)),
     new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`${what} took longer than ${ms / 1000} s.`)), ms);
+      timer = setTimeout(() => reject(new Error(message)), ms);
     }),
   ]);
 }
+
+const tooSlow = (name: string) => `${name} didn't answer within ${INSPECT_TIMEOUT_MS / 1000} seconds. Check again, or start it in a terminal to see why.`;
 
 const notInstalled: Detection = { installed: false, path: null, version: null, source: null };
 
@@ -41,6 +47,8 @@ export interface RegistryOptions {
 /** Finds each agent, checks its sign-in, usage and models, and turns that into the list the UI shows. */
 export function createRegistry(given: AgentAdapter[], settings: SettingsStore, emit: Emit, now = Date.now, { dataDir = '', env = process.env }: RegistryOptions = {}) {
   const states = new Map<AgentId, AgentState>();
+  /** The checks going now, one per agent at most, and when each started. */
+  const checking = new Map<AgentId, { since: number; done: Promise<void> }>();
   let scanning: Promise<AgentInfo[]> | null = null;
   // M6: plan windows per agent, for the usage guard and the Agents page: the newest of checks, session events and reads.
   const limits = createUsageCache(
@@ -51,7 +59,7 @@ export function createRegistry(given: AgentAdapter[], settings: SettingsStore, e
       if (!states.get(id)?.inspection) return (await rescan(id)).usage;
       const detection = states.get(id)?.detection;
       if (!item.readUsage || !detection?.installed) return null;
-      return withTimeout(item.readUsage(detection), INSPECT_TIMEOUT_MS, `Reading ${item.name}'s usage`);
+      return withTimeout(item.readUsage(detection), INSPECT_TIMEOUT_MS, tooSlow(item.name));
     },
     now,
     testUsage(env),
@@ -91,10 +99,8 @@ export function createRegistry(given: AgentAdapter[], settings: SettingsStore, e
   async function check(item: AgentAdapter): Promise<AgentState> {
     let detection = notInstalled;
     try {
-      detection = await withTimeout(item.detect(), INSPECT_TIMEOUT_MS, `Finding ${item.name}`);
-      const inspection = detection.installed
-        ? await withTimeout(item.inspect(detection), INSPECT_TIMEOUT_MS, `Checking ${item.name}`)
-        : null;
+      detection = await withTimeout(item.detect(), INSPECT_TIMEOUT_MS, tooSlow(item.name));
+      const inspection = detection.installed ? await withTimeout(item.inspect(detection), INSPECT_TIMEOUT_MS, tooSlow(item.name)) : null;
       return { detection, inspection, error: null, checkedAt: now() };
     } catch (error) {
       return { detection, inspection: null, error: (error as Error).message, checkedAt: now() };
@@ -105,11 +111,19 @@ export function createRegistry(given: AgentAdapter[], settings: SettingsStore, e
     return settings.get().tiers[item.id] ?? (state?.inspection ? item.defaultTiers(state.inspection.models) : null);
   }
 
-  /** The user's pick, or else the first signed-in agent in build order. */
+  /**
+   * The user's pick, or else the first signed-in agent in build order. None while an agent before it hasn't been
+   * checked yet, so the default doesn't change hands as the first checks come in.
+   */
   function defaultAgent(): AgentId | null {
     const chosen = settings.get().defaultAgent;
     if (chosen) return chosen;
-    return AGENT_ORDER.find((id) => states.get(id)?.inspection?.auth.state === 'signedIn') ?? null;
+    for (const id of AGENT_ORDER.filter((agent) => byId.has(agent))) {
+      const state = states.get(id);
+      if (!state) return null;
+      if (state.inspection?.auth.state === 'signedIn') return id;
+    }
+    return null;
   }
 
   function info(item: AgentAdapter): AgentInfo {
@@ -134,6 +148,7 @@ export function createRegistry(given: AgentAdapter[], settings: SettingsStore, e
       isDefault: defaultAgent() === item.id,
       error: state?.error ?? null,
       checkedAt: state?.checkedAt ?? 0,
+      checkingSince: checking.get(item.id)?.since ?? null,
     };
   }
 
@@ -147,28 +162,60 @@ export function createRegistry(given: AgentAdapter[], settings: SettingsStore, e
     return agents;
   }
 
-  /** Checks every agent at once. A scan already running is shared, not repeated. */
-  function scan(): Promise<AgentInfo[]> {
-    scanning ??= Promise.all(
-      adapters.map(async (item) => {
-        const state = await check(item);
+  /**
+   * Checks one agent, or joins its check going now; `again` waits for that one and then checks anew (something changed
+   * since it started: an install, a key). Each agent is checked on its own, so a slow one holds up no other: the list
+   * goes out again as each check ends.
+   */
+  function begin(item: AgentAdapter, again = false): Promise<void> {
+    const going = checking.get(item.id);
+    if (going) return again ? going.done.then(() => begin(item)) : going.done;
+    const done = check(item)
+      .then((state) => {
         states.set(item.id, state);
         limits.note(item.id, state.inspection?.usage ?? null);
-      }),
-    )
-      .then(changed)
+      })
+      .finally(() => {
+        checking.delete(item.id);
+        changed();
+      });
+    checking.set(item.id, { since: now(), done });
+    return done;
+  }
+
+  /**
+   * Checks every agent at once. A scan already running is shared, not repeated. The list goes out at once with the
+   * agents being checked marked (`checkingSince`), so a page shows them while they're checked.
+   */
+  function scan(): Promise<AgentInfo[]> {
+    scanning ??= Promise.all(adapters.map((item) => begin(item)))
+      .then(list)
       .finally(() => {
         scanning = null;
       });
+    changed();
     return scanning;
   }
 
   async function rescan(id: AgentId): Promise<AgentInfo> {
-    const state = await check(adapter(id));
-    states.set(id, state);
-    limits.note(id, state.inspection?.usage ?? null);
+    const done = begin(adapter(id), true);
     changed();
+    await done;
     return info(adapter(id));
+  }
+
+  /**
+   * The list once every agent has been checked at least once: the first check of each is waited for (and started if
+   * none is going), a later one isn't. Routing, a chat's agent and pages that need a checked list read this.
+   */
+  async function checked(): Promise<AgentInfo[]> {
+    const first = adapters.filter((item) => !states.has(item.id));
+    if (first.length === 0) return list();
+    const started = first.some((item) => !checking.has(item.id));
+    const done = first.map((item) => begin(item));
+    if (started) changed();
+    await Promise.all(done);
+    return list();
   }
 
   return {
@@ -176,8 +223,8 @@ export function createRegistry(given: AgentAdapter[], settings: SettingsStore, e
     scan,
     rescan,
     changed,
-    /** The cached list, scanning first if nothing has been checked yet (or waiting for the scan going now). */
-    list: () => scanning ?? (states.size === 0 ? scan() : Promise.resolve(list())),
+    /** The list as last checked, waiting only for agents never checked yet (`checked`). */
+    list: checked,
     info: (id: AgentId) => info(adapter(id)),
     /** M6b: the list as checked so far, without waiting (routing reads it on every pick). */
     current: list,

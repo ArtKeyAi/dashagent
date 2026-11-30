@@ -23,6 +23,8 @@ export function TestPanel({ agent, onClose }: { agent: AgentInfo; onClose: () =>
   const [phase, setPhase] = useState<Phase>('idle');
   const [log, setLog] = useState<SessionLog>(emptyLog);
   const [startError, setStartError] = useState<string | null>(null);
+  /** The name of the model the test runs on, once it has started. */
+  const [model, setModel] = useState<string | null>(null);
   const session = useRef<string | null>(null);
   // Events can arrive before `session.start` answers with the id; keep them until it does.
   const early = useRef<Map<string, AgentEvent[]> | null>(null);
@@ -67,7 +69,7 @@ export function TestPanel({ agent, onClose }: { agent: AgentInfo; onClose: () =>
     session.current = null;
     early.current = new Map();
     try {
-      const { sessionId } = await call('session.start', { agentId: agent.id, mode });
+      const { sessionId, model: started } = await call('session.start', { agentId: agent.id, mode });
       const buffered = early.current.get(sessionId) ?? [];
       // Closed while it was starting: nobody is left to answer its cards, so end it.
       if (unmounted.current) {
@@ -75,6 +77,7 @@ export function TestPanel({ agent, onClose }: { agent: AgentInfo; onClose: () =>
         return;
       }
       session.current = sessionId;
+      setModel(started);
       exited.current = buffered.some((event) => event.type === 'exit');
       setLog(buffered.reduce(applyEvent, emptyLog));
       setPhase('running');
@@ -144,8 +147,9 @@ export function TestPanel({ agent, onClose }: { agent: AgentInfo; onClose: () =>
         <div className="min-w-0">
           <h3 className="text-body font-medium text-fg">Test {agent.name}</h3>
           <p className="text-caption text-fg-secondary [overflow-wrap:anywhere]">
-            Asks it to create hello.txt in a scratch folder, on its quickest model
-            {log.model ? <span className="font-mono"> {log.model}</span> : null}.
+            Asks it to create hello.txt in a scratch folder, on {model ? <><span className="text-fg">{model}</span>, </> : null}
+            its model for quick summaries. Even this short test reads thousands of input tokens, mostly cached: the agent
+            sends its own instructions with every step.
           </p>
         </div>
         <Button variant="ghost" size="sm" className="w-7 px-0" aria-label="Close test" onClick={close}>

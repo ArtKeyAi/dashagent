@@ -1,6 +1,6 @@
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fixPath } from '@dashagent/agents';
+import { fixPath, killAll } from '@dashagent/agents';
 import type { EventMessage } from '@dashagent/types';
 import { createKeychain } from './keychain';
 import { createService } from './service';
@@ -9,6 +9,13 @@ import { connectToParent } from './transport';
 
 const exit = () => process.exit(0);
 const channel = connectToParent(exit);
+
+// Every agent process ends with the orchestrator, however it ends: after a shutdown, killed by the app or crashed. A
+// check, a test or a run cut short would otherwise keep going after the app quits (each agent has its own process
+// group on POSIX, and Windows never ends a process's children with it). The app's kill is SIGTERM on POSIX; on Windows
+// the app ends this whole process tree itself.
+process.on('exit', killAll);
+process.on('SIGTERM', () => process.exit(143));
 
 // The app passes its data folder. A bare `node` run (tests, later the server mode) falls back to a temp folder.
 const dataDir = process.env['DASHAGENT_DATA_DIR'] ?? join(tmpdir(), 'dashagent-orchestrator');

@@ -170,18 +170,22 @@ export function createChatService(
     return limit ? limitMessage(agentId ? registry.info(agentId).name : 'The agent', limit) : text;
   }
 
-  async function target(chat: Chat): Promise<Target> {
+  /**
+   * The chat's agent and mode. The default agent is known once the agents' first check ends: a turn waits for it, while
+   * opening a chat doesn't (`wait` false), so a slow agent never holds up the Chat page; the app names the default then.
+   */
+  async function target(chat: Chat, wait = true): Promise<Target> {
     if (!chat.suiteId) {
-      await registry.list();
+      if (wait) await registry.list();
       return { agentId: registry.defaultAgent(), mode: 'manual', suite: null };
     }
     const suite = (await call('suites.get', { suiteId: chat.suiteId })) as SuiteDetail;
-    if (!suite.settings.agentId) await registry.list();
+    if (!suite.settings.agentId && wait) await registry.list();
     return { agentId: suite.settings.agentId ?? registry.defaultAgent(), mode: suite.settings.mode, suite };
   }
 
   async function info(chat: Chat): Promise<ChatInfo> {
-    const { agentId, mode } = await target(chat);
+    const { agentId, mode } = await target(chat, false);
     return { id: chat.id, suiteId: chat.suiteId, agentId: chat.live?.agentId ?? agentId, mode, busy: chat.busy, items: chat.items };
   }
 

@@ -94,10 +94,26 @@ export function createContextService(
 
   // One write at a time per scope folder, so two adds never race for items.json.
   const queues = new Map<string, Promise<unknown>>();
+  /**
+   * Scope folders whose notes file holds a draft (`draft: true`, saved while the user types) that History hasn't
+   * recorded yet. The next save that isn't a draft (the field left, Ctrl+S) records them all as one change.
+   */
+  const drafted = new Set<string>();
   function serialized<T>(key: string, task: () => Promise<T>): Promise<T> {
     const run = (queues.get(key) ?? Promise.resolve()).then(task);
     queues.set(key, run.catch(() => undefined));
     return run;
+  }
+
+  /** The suite's checkpoints, with edits to the scope's files no checkpoint has yet committed (`files`, or all of them). */
+  async function checkpointsFor({ suite, relative, dir }: Resolved) {
+    if (!suite) return null;
+    const checkpoints = openCheckpoints({ dataDir: context.dataDir, suiteId: suite.id, folder: suite.folder });
+    await checkpoints.ensureRepo();
+    // So undoing this change keeps them. A draft of the notes isn't one: it's what this change records.
+    const files = drafted.has(dir) ? [CONTEXT_ITEMS_FILE] : [CONTEXT_NOTES_FILE, CONTEXT_ITEMS_FILE];
+    await checkpoints.commitPaths(files.map((path) => `${relative}/${path}`), 'Changes before the context change', { force: true });
+    return checkpoints;
   }
 
   /**
@@ -113,14 +129,10 @@ export function createContextService(
     const resolved = await resolve(scope);
     await serialized(resolved.dir, async () => {
       const { suite, relative } = resolved;
-      const checkpoints = suite && openCheckpoints({ dataDir: context.dataDir, suiteId: suite.id, folder: suite.folder });
+      const checkpoints = await checkpointsFor(resolved);
       const inFolder = (paths: string[]) => paths.map((path) => `${relative}/${path}`);
-      if (checkpoints) {
-        await checkpoints.ensureRepo();
-        // Edits to the scope's files that no checkpoint has yet are committed first, so undoing this change keeps them.
-        await checkpoints.commitPaths(inFolder([CONTEXT_NOTES_FILE, CONTEXT_ITEMS_FILE]), 'Changes before the context change', { force: true });
-      }
       const { paths, summary } = await change(resolved);
+      if (paths.includes(CONTEXT_NOTES_FILE)) drafted.delete(resolved.dir);
       if (!checkpoints || !suite) return;
       noteAppWrite(suite.id, inFolder(paths));
       // Forced: the context is versioned whatever the folder's own .gitignore says.
@@ -168,11 +180,25 @@ export function createContextService(
         return notes || items > 0 ? [{ agent: name, notes, items }] : [];
       });
     },
-    'context.setNotes'({ scope, notes }, origin: CallOrigin = HOST_ORIGIN) {
-      return write(scope, origin, ({ dir, label }) => {
-        writeNotes(dir, notes);
-        return { paths: [CONTEXT_NOTES_FILE], summary: notes.trim() ? `Changed the notes in ${label}` : `Cleared the notes in ${label}` };
+    async 'context.setNotes'({ scope, notes, draft }, origin: CallOrigin = HOST_ORIGIN) {
+      if (!draft) {
+        return write(scope, origin, ({ dir, label }) => {
+          writeNotes(dir, notes);
+          return { paths: [CONTEXT_NOTES_FILE], summary: notes.trim() ? `Changed the notes in ${label}` : `Cleared the notes in ${label}` };
+        });
+      }
+      // A draft goes to the file at once (agents read it from there), and into History with the save that ends it, so
+      // saving while the user types never floods History with one change per pause.
+      if (!mayWrite(origin)) throw new Error(ONLY_YOU_CONTEXT);
+      const resolved = await resolve(scope);
+      await serialized(resolved.dir, async () => {
+        if (!drafted.has(resolved.dir)) await checkpointsFor(resolved);
+        writeNotes(resolved.dir, notes);
+        drafted.add(resolved.dir);
+        if (resolved.suite) noteAppWrite(resolved.suite.id, [`${resolved.relative}/${CONTEXT_NOTES_FILE}`]);
       });
+      context.emit({ name: 'context.changed', payload: { scope } });
+      return info(resolved);
     },
     async 'context.addFile'({ scope, path }, origin: CallOrigin = HOST_ORIGIN) {
       if (!mayWrite(origin)) throw new Error(ONLY_YOU_CONTEXT);

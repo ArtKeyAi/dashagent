@@ -80,6 +80,7 @@ function agent(partial: Partial<AgentInfo> & Pick<AgentInfo, 'id' | 'name'>, now
     isDefault: false,
     error: null,
     checkedAt: now - 2 * minute,
+    checkingSince: null,
     ...partial,
   };
 }
@@ -202,7 +203,7 @@ export function agentsFixture(mode: FixtureMode, now: number): AgentInfo[] {
         path: 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\bin\\codex.js',
         auth: { state: 'unknown', method: null, plan: null },
         error:
-          'Checking Codex took longer than 60 s.\ncodex app-server exited with code 3221225477 (0xC0000005): thread \'main\' panicked at codex-rs/core/src/config.rs:412:17: failed to parse C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\.codex\\config.toml: TOML parse error at line 23, column 9: invalid type: string "on-request-or-maybe", expected one of `untrusted`, `on-failure`, `on-request`, `never`',
+          'Codex didn\'t answer within 60 seconds. Check again, or start it in a terminal to see why.\ncodex app-server exited with code 3221225477 (0xC0000005): thread \'main\' panicked at codex-rs/core/src/config.rs:412:17: failed to parse C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\.codex\\config.toml: TOML parse error at line 23, column 9: invalid type: string "on-request-or-maybe", expected one of `untrusted`, `on-failure`, `on-request`, `never`',
       },
       now,
     ),

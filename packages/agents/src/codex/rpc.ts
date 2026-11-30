@@ -17,6 +17,8 @@ export class RpcError extends Error {
     readonly method: string,
     readonly code: number,
     message: string,
+    /** No answer came within the request's time limit. */
+    readonly timedOut = false,
   ) {
     super(message);
   }
@@ -78,7 +80,7 @@ export function createRpcPeer(handlers: RpcHandlers): RpcPeer {
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           waiting.delete(id);
-          reject(new RpcError(method, -32000, `Codex didn't answer "${method}" in time.`));
+          reject(new RpcError(method, -32000, `Codex didn't answer "${method}" in time.`, true));
         }, timeoutMs);
         waiting.set(id, {
           method,

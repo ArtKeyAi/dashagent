@@ -191,13 +191,27 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
       firstList = false;
       return agents;
     },
+    // As the orchestrator does: every agent is checked on its own, the list goes out at once with each marked, and again
+    // as each check ends. In the worst case Codex is stuck: "Still checking…", then the start limit's words.
     'agents.scan': async () => {
-      await sleep(mode === 'worst' ? 2600 : 1300);
-      // A sign-in opened from the app counts as finished on the next check (the user came back from the terminal).
-      for (const id of signInLaunched) update(id, { auth: { state: 'signedIn', method: 'chatgpt', plan: 'free' } });
-      signInLaunched.clear();
-      agents = agents.map((a) => ({ ...a, checkedAt: Date.now() }));
-      return changed();
+      const since = Date.now();
+      agents = agents.map((a) => ({ ...a, checkingSince: a.checkingSince ?? since }));
+      changed();
+      await Promise.all(
+        agents.map(async ({ id }, index) => {
+          const stuck = mode === 'worst' && id === 'codex';
+          await sleep(stuck ? 12_000 : 700 + index * 400);
+          // A sign-in opened from the app counts as finished on the next check (the user came back from the terminal).
+          if (signInLaunched.delete(id)) update(id, { auth: { state: 'signedIn', method: 'chatgpt', plan: 'free' } });
+          update(id, {
+            checkingSince: null,
+            checkedAt: Date.now(),
+            ...(stuck ? { error: "Codex didn't start within 30 seconds. Try again, or run codex in a terminal to see why." } : {}),
+          });
+          changed();
+        }),
+      );
+      return agents;
     },
     'agents.install': async ({ agentId }: { agentId: AgentId }) => {
       await sleep(300);
@@ -265,7 +279,10 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
 
     'session.start': async (params: { agentId: AgentId; mode: PermissionMode }) => {
       await sleep(250);
-      return { sessionId: sessions.start(params.agentId, params.mode) };
+      // The agent's quickest model, as Settings → Models picks for quick summaries when nothing is pinned on it.
+      const agent = find(params.agentId);
+      const model = agent.models.find((m) => m.id === agent.tiers?.fast) ?? [...agent.models].sort((a, b) => (a.strength ?? 2) - (b.strength ?? 2))[0];
+      return { sessionId: sessions.start(params.agentId, params.mode), model: model?.label ?? `${agent.name}'s default model` };
     },
     'session.answer': async ({ sessionId, requestId, answer }: { sessionId: string; requestId: string; answer: RequestAnswer }) => {
       await sleep(150);

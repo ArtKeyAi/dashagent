@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import { readLines, spawnAgent, stopChild } from '../process';
+import { readLines, spawnAgent, startTimeout, stopChild } from '../process';
 import { SERVER_ARGS } from './launch';
 import { createSseParser, ErrorBody } from './protocol';
 
@@ -34,7 +34,8 @@ export async function startServer(file: string, { cwd, env }: { cwd: string; env
   let base: string;
   try {
     base = await new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('OpenCode didn\'t start in time.')), START_TIMEOUT_MS);
+      // No terminal advice: the app's private copy isn't on PATH.
+      const timer = setTimeout(() => reject(startTimeout('OpenCode', START_TIMEOUT_MS, null)), START_TIMEOUT_MS);
       child.once('error', (error) => {
         clearTimeout(timer);
         reject(error);

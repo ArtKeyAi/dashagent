@@ -1,6 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import { readLines, spawnAgent, stopChild } from '../process';
-import { createRpcPeer, type RpcHandlers, type RpcPeer } from './rpc';
+import { readLines, spawnAgent, startTimeout, stopChild } from '../process';
+import { createRpcPeer, RpcError, type RpcHandlers, type RpcPeer } from './rpc';
 
 /** One `codex app-server` process with its JSON-RPC peer, initialized and ready for requests. */
 
@@ -75,11 +75,15 @@ export async function openServer(file: string, { cwd, env, args }: ServerOptions
       child.once('error', reject);
     });
     await Promise.race([
-      rpc.request(
-        'initialize',
-        { clientInfo: { name: 'dashagent', title: 'Dashagent', version: '0.1.0' }, capabilities: { experimentalApi: false, requestAttestation: false } },
-        INIT_TIMEOUT_MS,
-      ),
+      rpc
+        .request(
+          'initialize',
+          { clientInfo: { name: 'dashagent', title: 'Dashagent', version: '0.1.0' }, capabilities: { experimentalApi: false, requestAttestation: false } },
+          INIT_TIMEOUT_MS,
+        )
+        .catch((error: unknown) => {
+          throw error instanceof RpcError && error.timedOut ? startTimeout('Codex', INIT_TIMEOUT_MS, 'codex') : error;
+        }),
       exited.then((code) => Promise.reject(new Error(server.stderrTail() || `Codex exited at start (exit code ${code}).`))),
     ]);
     rpc.notify('initialized', {});

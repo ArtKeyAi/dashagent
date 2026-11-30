@@ -1,9 +1,9 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { delimiter, extname, join } from 'node:path';
 import type { Readable } from 'node:stream';
 
-/** Process helpers shared by every adapter: a clean environment, no shell, and tree kills. */
+/** Process helpers shared by every adapter: a clean environment, no shell, tree kills, and one way to end them all. */
 
 /**
  * The variables an agent may inherit. Everything else (our own session's `CLAUDE_*`,
@@ -83,17 +83,46 @@ export interface SpawnOptions {
   env: Record<string, string>;
 }
 
+/**
+ * Every process `spawnAgent` and `runCommand` started that hasn't exited yet: sessions, checks, model listings and
+ * version reads alike, whoever started them. `killAll` ends them when the app quits.
+ */
+const running = new Set<ChildProcess>();
+
+function track<T extends ChildProcess>(child: T): T {
+  // A spawn that failed has no PID and never exits; it reports an `error` instead.
+  if (child.pid === undefined) return child;
+  running.add(child);
+  child.once('exit', () => running.delete(child));
+  return child;
+}
+
 /** Starts an agent with no shell and piped stdio. On POSIX it gets its own process group, for tree kills. */
 export function spawnAgent(file: string, args: string[], { cwd, env }: SpawnOptions): ChildProcessWithoutNullStreams {
   if (needsShell(file)) throw new Error(`Refusing to run a shell script as an agent: ${file}`);
-  return spawn(file, args, {
-    cwd,
-    env,
-    stdio: 'pipe',
-    shell: false,
-    windowsHide: true,
-    detached: process.platform !== 'win32',
-  });
+  return track(
+    spawn(file, args, {
+      cwd,
+      env,
+      stdio: 'pipe',
+      shell: false,
+      windowsHide: true,
+      detached: process.platform !== 'win32',
+    }),
+  );
+}
+
+/** POSIX: the process's group (`spawnAgent` makes one per agent), else the process alone. */
+function killGroup(pid: number): void {
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // Already gone.
+    }
+  }
 }
 
 /** Ends a process and everything it started. Only ever called with PIDs this app spawned. */
@@ -105,17 +134,32 @@ export function killTree(pid: number): Promise<void> {
       killer.once('error', () => resolve());
       return;
     }
-    try {
-      process.kill(-pid, 'SIGKILL');
-    } catch {
-      try {
-        process.kill(pid, 'SIGKILL');
-      } catch {
-        // Already gone.
-      }
-    }
+    killGroup(pid);
     resolve();
   });
+}
+
+/**
+ * Ends every agent process still running (`running`), each with everything it started. Synchronous, so it works on
+ * the way out (`process.on('exit')`), however the orchestrator ends: a shutdown, the app's kill, or a crash. Agents
+ * don't end with the orchestrator by themselves: on POSIX each has its own process group.
+ */
+export function killAll(): void {
+  const pids = [...running].flatMap((child) => (child.pid === undefined ? [] : [child.pid]));
+  running.clear();
+  if (pids.length === 0) return;
+  if (process.platform === 'win32') {
+    // One taskkill for them all; a PID that's already gone doesn't stop the rest.
+    spawnSync('taskkill', ['/T', '/F', ...pids.flatMap((pid) => ['/PID', String(pid)])], { windowsHide: true, stdio: 'ignore', timeout: 10_000 });
+    return;
+  }
+  for (const pid of pids) killGroup(pid);
+}
+
+/** Plain words for an agent that didn't come up in time, with what to try. `command` is what starts it in a terminal. */
+export function startTimeout(name: string, ms: number, command: string | null): Error {
+  const advice = command ? `Try again, or run ${command} in a terminal to see why.` : 'Try again in a moment.';
+  return new Error(`${name} didn't start within ${Math.round(ms / 1000)} seconds. ${advice}`);
 }
 
 /**
@@ -175,14 +219,16 @@ export function runCommand(
 ): Promise<CommandResult> {
   if (needsShell(file)) return Promise.reject(new Error(`Refusing to run a shell script: ${file}`));
   return new Promise((resolve, reject) => {
-    const child = spawn(file, args, {
-      cwd,
-      env: env ?? childEnv(),
-      stdio: 'pipe',
-      shell: false,
-      windowsHide: true,
-      detached: process.platform !== 'win32',
-    });
+    const child = track(
+      spawn(file, args, {
+        cwd,
+        env: env ?? childEnv(),
+        stdio: 'pipe',
+        shell: false,
+        windowsHide: true,
+        detached: process.platform !== 'win32',
+      }),
+    );
     let stdout = '';
     let stderr = '';
     let timedOut = false;

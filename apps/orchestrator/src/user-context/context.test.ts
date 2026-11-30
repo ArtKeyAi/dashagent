@@ -186,6 +186,26 @@ describe("a suite's context", () => {
     expect(readFileSync(join(folder, contextDir, 'files', 'b.md'), 'utf8')).toBe('Beta');
   }, 60_000);
 
+  it('writes notes saved while typing at once, and records them in History once, with the save that ends them', async () => {
+    const context = service();
+    await context('context.setNotes', { scope: suite, notes: 'For founders.' }, HOST);
+    // Edited by hand outside the app, then typed over: the hand edit stays its own checkpoint, outside History.
+    write(folder, { [join(contextDir, 'notes.md')]: 'For founders, by hand.' });
+    for (const notes of ['For', 'For founders and', 'For founders and investors.']) {
+      const saved = await context('context.setNotes', { scope: suite, notes, draft: true }, HOST);
+      expect(saved.notes).toBe(notes);
+    }
+    expect(readFileSync(join(folder, contextDir, 'notes.md'), 'utf8')).toContain('For founders and investors.');
+    expect(readChanges(dataDir, SUITE)).toHaveLength(1);
+
+    await context('context.setNotes', { scope: suite, notes: 'For founders and investors.' }, HOST);
+    const changes = readChanges(dataDir, SUITE);
+    expect(changes.map((change) => change.summary)).toEqual(["Changed the notes in the suite's context", "Changed the notes in the suite's context"]);
+    // Undoing it goes back to the hand edit, not to a draft.
+    await undoChange({ dataDir }, SUITE, openCheckpoints({ dataDir, suiteId: SUITE, folder }), changes[1]!.id, folder);
+    expect((await context('context.get', { scope: suite })).notes).toBe('For founders, by hand.');
+  }, 60_000);
+
   it("keeps a step's context to its subagent, and reports what a step gets against the budget", async () => {
     const context = service();
     await context('context.addFile', { scope: app, path: source('brand.md', 'x'.repeat(10)) }, HOST);
