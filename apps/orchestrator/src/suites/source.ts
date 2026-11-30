@@ -1,4 +1,4 @@
-import { ImportSource, SourceKind, type SuiteSource } from '@dashagent/types';
+import { ImportSource, MarketOrigin, SourceKind, type SuiteSource } from '@dashagent/types';
 import { z } from 'zod';
 
 /**
@@ -48,6 +48,8 @@ export const SourceRecord = z.object({
   sourceDir: z.string().nullable().optional(),
   /** The repo root above `sourceDir` (where `.gitignore` rules, outside files and project values are looked for). */
   repoRoot: z.string().nullable().optional(),
+  /** M8: installed from the marketplace: its slug and the version the folder holds. Its updates come from there. */
+  market: MarketOrigin.optional(),
   /** The latest update from source, while it can be undone. */
   update: z
     .object({
@@ -62,6 +64,8 @@ export const SourceRecord = z.object({
       previousImporter: z.number().int().nullable().optional(),
       previousOutside: z.array(OutsideRecord).nullable().optional(),
       previousDraft: z.unknown().optional(),
+      /** M8: the marketplace version before the update, so an undo says which version the folder holds again. */
+      previousMarket: MarketOrigin.nullable().optional(),
     })
     .nullable(),
 });
@@ -78,5 +82,6 @@ export function suiteSource(record: SourceRecord | undefined): SuiteSource | nul
     importedAt: record.importedAt,
     updatedAt: record.updatedAt,
     canUndoUpdate: record.update !== null,
+    market: record.market ?? null,
   };
 }

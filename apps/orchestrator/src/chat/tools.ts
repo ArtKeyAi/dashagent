@@ -691,7 +691,7 @@ const AGENT_RESULTS = new Set<Method>(['agents.list', 'agents.scan', 'agents.set
  * models (50 KB), and Claude Code refused the whole list ("exceeds maximum allowed tokens"). The chat gets model ids.
  */
 export function forChat(method: Method, result: unknown): unknown {
-  if (method === 'imports.get' || method === 'imports.choose' || method === 'imports.start' || method === 'imports.update') {
+  if (method === 'imports.get' || method === 'imports.choose' || method === 'imports.start' || method === 'imports.update' || method === 'market.install' || method === 'market.update') {
     return importForChat(result as ImportInfo);
   }
   if (method === 'imports.list') return (result as ImportInfo[]).map(importForChat);
@@ -753,7 +753,8 @@ export function chatTools(hooks: ChatToolHooks): BridgeTool[] {
     const result = await hooks.call(method, params);
     if (method === 'runs.start' || method === 'runs.task') hooks.runStarted((result as { id: string }).id);
     if ((method === 'actions.run' || method === 'schedules.runNow') && (result as { kind?: string }).kind === 'run') hooks.runStarted((result as { run: { id: string } }).run.id);
-    if (method === 'imports.start' || method === 'imports.update') return waitForImport(hooks.call, result as ImportInfo, hooks.importWaitMs ?? IMPORT_WAIT_MS);
+    // M8: a marketplace install or update is an import of the checked package, answered the same way.
+    if (method === 'imports.start' || method === 'imports.update' || method === 'market.install' || method === 'market.update') return waitForImport(hooks.call, result as ImportInfo, hooks.importWaitMs ?? IMPORT_WAIT_MS);
     if (EDIT_METHODS.has(method)) {
       hooks.jobStarted((result as EditJob).id);
       const ended = await waitForEdit(hooks.call, result as EditJob, hooks.editWaitMs ?? EDIT_WAIT_MS);

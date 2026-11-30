@@ -4,6 +4,23 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **M8: app updates, the marketplace and the server — in progress** (2026-11-30, your words: "lets build the updating
+  ( means sending updates to all os ) and the marketplace (the marketplace should look excellent ) they would both be
+  connected to the server so build the server backend for them too"). Plan: `docs/milestones/M8.md`.
+  - **Your answers (four dialogs):** Hono API + Next.js site, "something simple for now"; one VPS + R2, AWS later;
+    Apple + Azure Artifact Signing, but later; paid suites later; official and verified suites, categories, search,
+    publisher profiles, anonymous install counts, ratings and reviews from the app with no account; "only i can
+    publish for now"; suite updates notify and merge on click; app updates ask, then download in the background and
+    restart; AppImage and deb; privacy as proposed; the server in a separate private repo beside this one.
+  - **T0 is on `main`** (`d74aa08`, `49204ae`): the marketplace and update contract (`packages/types/src/market.ts`,
+    `updates.ts`), package signatures (Ed25519, `packages/importer/src/sign.ts`), a light `@dashagent/importer/dsuite`
+    entry for the server, and stubs (updater, marketplace handlers, chat tools with confirm cards, the Marketplace
+    page, Settings sections).
+  - **Running in parallel:** the server API (`Desktop\dashagent\server\api`, a local git repo, not on GitHub), the
+    updater (worktree `C:\Users\Yossuf\m8u`), the marketplace core (`m8o`) and its UI (`m8r`). The website follows the
+    API.
+  - **Nothing is bought, deployed or published.** Installing the update-test build waits for your yes, with Dashagent
+    quit.
 - **M6f: thinking levels and model providers** (2026-11-30, your words: "add a way to chose the models thinking and chose
   models and providers on opencode… remove opencode name completely and add the providers and make it able to add any
   open ai compatible provider", then "add opencode go to the providers"). Plan: `docs/milestones/M6f.md`. Built
