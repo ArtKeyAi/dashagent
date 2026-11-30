@@ -4,6 +4,35 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **M6f: thinking levels and model providers** (2026-11-30, your words: "add a way to chose the models thinking and chose
+  models and providers on opencode… remove opencode name completely and add the providers and make it able to add any
+  open ai compatible provider", then "add opencode go to the providers"). Plan: `docs/milestones/M6f.md`. Built
+  in three parallel worktrees on one contract, merged into `claude/zen-cerf-qwc80i`.
+  - **Your interview decided:** hide OpenCode fully (a private engine; your own OpenCode install is no longer used);
+    thinking beside every model pick; custom models run automatically with the strength you give them; presets
+    include the big API providers, the other well-known ones, OpenCode Go, and Ollama and LM Studio first, with search.
+  - **Thinking:** every model lists its levels once (Codex and Antigravity no longer list a model per level; picks
+    saved as `gpt-6-luna@low` still work). Claude Code gets `--effort`, Codex `model_reasoning_effort` and each turn's
+    `effort`, Antigravity its `thought_level`, providers the model variant. Automatic: fast work low; standard and
+    strong never below the model's default (a model that doesn't say keeps the agent's own on standard work, so a level
+    you set in Claude Code still holds). A level the model lacks is refused with the levels it has. The chat sets it
+    (`thinking` on models_set, models_suite_set, models_pin; `effort` on Create, dashboard changes and imports).
+  - **Model providers** (the Agents page's new section, `providers.*`, chat `providers_*`): 21 presets checked on the
+    real pinned engine (2.3.2): Ollama and LM Studio (local, no key), OpenCode Go, OpenRouter, Z.ai, OpenAI, Anthropic,
+    Google Gemini, DeepSeek, Mistral, xAI, Groq, OpenCode Zen, Together AI, Fireworks AI, Cerebras, Moonshot AI (Kimi),
+    Alibaba Cloud (Qwen), DeepInfra, Hugging Face, MiniMax. Any OpenAI-compatible endpoint: name, address, optional key,
+    Find models, a strength per model. Keys stay in the keychain and reach only the engine's process. Your old
+    OpenRouter, Z.ai and OpenAI links move over on the first start. The engine downloads on the first connect.
+  - **Routing:** a model you gave a strength runs automatically, even with paid fallback off (your strength is your
+    call); one without runs only where you pick it. Route lines read "GLM-5 on OpenRouter" and "Opus 5.5, high
+    thinking, on Claude Code".
+  - **Checked:** every package type-checks and the full suite passes; the engine's providers, custom-provider config,
+    variants and key headers live against stub servers; the screens in the browser demo (light, dark, worst case,
+    960px). **Not checked:** real keys against real providers, a real Ollama or LM Studio, Codex and Antigravity live,
+    Windows. That's the Windows done-check in the plan, on the next build (needs your go).
+  - **Follow-ups:** a subagent's shell saw provider keys once in four engine runs (the step that hides them races;
+    older than M6f); a suite key named like a connected preset's (`GROQ_API_KEY`) is shadowed by the preset's; suite
+    files can't carry a thinking level yet (an agent file's `effort:` becomes a tier, as before).
 - **Build O's second QA report: all 13 items fixed** (2026-11-30, your list starting "Nothing tells a new user what
   the app is for… (create a proper onboarding for the system)"). Four tasks ran in parallel worktrees, merged into
   `claude/zen-cerf-qwc80i`. Plan: `docs/milestones/qa-p.md`. Seen only in the browser demo and in tests, not yet in a
