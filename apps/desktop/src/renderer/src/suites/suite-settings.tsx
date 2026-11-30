@@ -3,15 +3,7 @@ import { AppWindow, Check, FileArchive, FolderOpen, ListTree, MonitorUp, Trash2,
 import { RadioGroup } from 'radix-ui';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Button } from '@dashagent/ui';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@dashagent/ui';
+import { AlertDialogTrigger } from '@dashagent/ui';
 import { Label } from '@dashagent/ui';
 import { Notice } from '@dashagent/ui';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@dashagent/ui';
@@ -23,6 +15,7 @@ import { call, errorMessage, listen } from '@/lib/data';
 import { useInstant } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
 import { modes } from './describe';
+import { RemoveSuiteDialog } from './remove-suite';
 import { SourceSection } from './source-section';
 import { ExportDialog } from '@/dashboards/export-dialog';
 import { RulesSection } from './learning';
@@ -407,81 +400,5 @@ function RemoveSuite({ suite, onRemoved }: { suite: SuiteDetail; onRemoved: () =
         </Button>
       </AlertDialogTrigger>
     </RemoveSuiteDialog>
-  );
-}
-
-/** "Remove *suite*?", the confirm behind Remove from Dashagent: here under Folder, and in the AI Suites list's row menu. */
-export function RemoveSuiteDialog({
-  suite,
-  open,
-  instant,
-  onOpenChange,
-  onEscape,
-  onRemoved,
-  children,
-}: {
-  suite: Pick<SuiteDetail, 'id' | 'name'>;
-  open: boolean;
-  instant: boolean;
-  onOpenChange: (open: boolean) => void;
-  onEscape?: () => void;
-  onRemoved: () => void;
-  /** Its trigger, when it has one. */
-  children?: ReactNode;
-}) {
-  const [removing, setRemoving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (open) setError(null);
-  }, [open]);
-
-  const remove = async () => {
-    setRemoving(true);
-    setError(null);
-    try {
-      await call('suites.remove', { suiteId: suite.id });
-      onOpenChange(false);
-      onRemoved();
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setRemoving(false);
-    }
-  };
-
-  return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      {children}
-      <AlertDialogContent instant={instant} onEscapeKeyDown={onEscape}>
-        <AlertDialogTitle>Remove {suite.name}?</AlertDialogTitle>
-        <AlertDialogDescription>
-          It leaves the AI Suites list. Its folder and every file in it stay on disk, so you can add it again later.
-        </AlertDialogDescription>
-        {error && (
-          <Notice tone="failed" className="mt-3">
-            Couldn't remove it: {error}
-          </Notice>
-        )}
-        <div className="mt-6 flex justify-end gap-2">
-          <AlertDialogCancel asChild>
-            <Button>Cancel</Button>
-          </AlertDialogCancel>
-          <AlertDialogAction asChild>
-            <LoadingButton
-              loading={removing}
-              className="text-status-failed"
-              onClick={(event) => {
-                event.preventDefault();
-                void remove();
-              }}
-            >
-              <Trash2 strokeWidth={1.75} aria-hidden />
-              Remove suite
-            </LoadingButton>
-          </AlertDialogAction>
-        </div>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 }
