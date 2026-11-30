@@ -81,7 +81,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   { method: 'runs.stop', description: 'Stops a run. A subagent turn that was running has no result; a resume carries on from what is done.' },
   { method: 'runs.resume', description: 'Continues a stopped or failed run: the orchestrator gets what happened earlier in the run and carries on.' },
   { method: 'runs.list', description: "Lists a suite's runs, newest first." },
-  { method: 'runs.get', description: 'Reads a run: status, steps, gates waiting for a decision, open requests, outputs, usage.' },
+  { method: 'runs.get', description: "Reads a run: status, steps, gates waiting for a decision, open requests, outputs, usage. usage.costUsd is what the tokens cost at API prices: on a subscription (Claude Max, ChatGPT Plus) it isn't charged but counts toward the plan's usage limits; on an API key it's what's charged." },
   { method: 'runs.answer', description: "Answers a permission or question request from a running step's agent. Only when the user tells you to: it is their decision. They can also answer the card directly." },
   {
     method: 'runs.decide',
@@ -94,7 +94,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
     description:
       "Undoes a suite's run that can be undone (only suiteId is needed; runId names one from runs_list): its changes to the folder and its record changes are reverted. Runs undo newest first: the one that can be undone is the newest that changed files or records (canUndo in runs_list), and a later run that changed nothing doesn't stand in the way. Nothing is undone while a run is going. The user confirms it on a card in the chat, which also names what the undo can't take back (a message sent, a post published), so don't ask first. When no run can be undone, it says why.",
   },
-  { method: 'runs.estimate', description: "The expected tokens, cost and time of each workflow's next run: the average of its last five finished runs." },
+  { method: 'runs.estimate', description: "The expected tokens, cost and time of each workflow's next run: the average of its last five completed runs, timed by the minutes each was going (not while stopped or the app was closed). The cost is at API prices: a subscription counts it toward the plan's usage limits instead of charging it." },
   {
     method: 'runs.outcome',
     description:

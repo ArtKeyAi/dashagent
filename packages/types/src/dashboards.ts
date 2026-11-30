@@ -245,7 +245,7 @@ export const dashboardSdk = {
     params: z.object({ runId: RunId, verdict: FeedbackVerdict, comment: z.string().max(4000).nullable() }),
     result: RunInfo,
   },
-  /** Undoes the suite's last run. */
+  /** Undoes the suite's run that can be undone (`canUndo`): the last one that changed files or records. */
   'runs.undo': { params: none, result: RunInfo },
   'runs.estimate': { params: z.object({ workflow: z.string().min(1).max(40).optional() }), result: z.array(StepEstimate) },
   /** Files the dashboard may read, optionally narrowed by a glob. M6d: with `fields`, each document's fields too. */
