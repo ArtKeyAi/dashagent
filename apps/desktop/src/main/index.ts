@@ -43,7 +43,7 @@ const suiteLook = async (suiteId: SuiteId) => {
   const suite = suites.find((item) => item.id === suiteId);
   return suite ? { name: suite.name, icon: await shortcuts.icon(suite) } : null;
 };
-const windows = createWindows({ look: suiteLook, relaunchCommand: windowsCommandLine });
+const windows = createWindows({ look: suiteLook, known: shortcuts.known, relaunchCommand: windowsCommandLine });
 /** Only a successful list that lacks the suite counts: a failed request never deletes its shortcuts. */
 const suiteGone = async (suiteId: SuiteId) => !(await orchestrator.request('suites.list', {})).some((suite) => suite.id === suiteId);
 const createSuiteShortcuts = async (suiteId: SuiteId) => shortcuts.create(await orchestrator.request('suites.get', { suiteId }));
