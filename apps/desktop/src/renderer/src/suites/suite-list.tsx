@@ -1,6 +1,6 @@
 import type { SuiteDetail, SuiteId, SuiteSummary } from '@dashagent/types';
 import { Import, Search, TriangleAlert, Workflow } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Badge, Button, EmptyState, formatAgo, Input, Kbd, Notice, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
 import { useMarketUpdate } from '@/market/store';
 import { Term } from '@/components/term';
@@ -60,14 +60,28 @@ export function SuiteList({
   const [exporting, setExporting] = useState<{ suite: SuiteDetail; open: boolean; instant: boolean } | null>(null);
   const [removing, setRemoving] = useState<{ suite: SuiteSummary; open: boolean; instant: boolean } | null>(null);
   const [failed, setFailed] = useState<{ id: SuiteId; text: string } | null>(null);
-  // Neither dialog has a trigger of its own, so focus goes back to the … button its menu was opened from.
+  // Neither dialog has a trigger of its own, so focus goes back to the … button its menu was opened from, unless its
+  // suite was removed.
   const returnTo = useRef<HTMLElement | null>(null);
+  const removed = useRef(false);
   const giveFocusBack = () => {
     const target = returnTo.current;
     requestAnimationFrame(() => {
-      if (target?.isConnected) target.focus();
+      if (!removed.current && target?.isConnected) target.focus();
     });
   };
+  // After a Remove, focus goes to the row that took its place, else the one before it, else Import, once the list no
+  // longer has the suite (`suites.changed` can arrive before or after `suites.remove` answers).
+  const [refocus, setRefocus] = useState<{ gone: SuiteId; to: SuiteId[] } | null>(null);
+  const importRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!refocus || !suites || suites.some((suite) => suite.id === refocus.gone)) return;
+    setRefocus(null);
+    requestAnimationFrame(() => {
+      const row = refocus.to.map((id) => document.querySelector<HTMLElement>(`[data-suite-row="${CSS.escape(id)}"]`)).find((node) => node !== null);
+      (row ?? importRef.current)?.focus();
+    });
+  }, [refocus, suites]);
 
   const showFilter = (suites?.length ?? 0) >= FILTER_FROM || query !== '';
   useHotkey(
@@ -82,6 +96,7 @@ export function SuiteList({
 
   const act = (suite: SuiteSummary, action: ListAction, instant: boolean, trigger: HTMLElement | null) => {
     returnTo.current = trigger;
+    removed.current = false;
     setFailed(null);
     if (action === 'settings') {
       requestSuiteSettings(suite.id);
@@ -101,7 +116,7 @@ export function SuiteList({
   const importButton = (inEmptyState: boolean) => (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="primary" onClick={(event) => onImport(event.detail === 0)}>
+        <Button ref={importRef} variant="primary" onClick={(event) => onImport(event.detail === 0)}>
           <Import strokeWidth={1.75} aria-hidden />
           Import
           {inEmptyState && (
@@ -271,8 +286,14 @@ export function SuiteList({
             giveFocusBack();
           }}
           onEscape={() => setRemoving((current) => current && { ...current, instant: true })}
-          // The list follows `suites.changed`.
-          onRemoved={() => {}}
+          // The list follows `suites.changed`; focus follows the list (`refocus`).
+          onRemoved={() => {
+            removed.current = true;
+            const list = shown ?? [];
+            const at = list.findIndex((suite) => suite.id === removing.suite.id);
+            const next = at < 0 ? [] : [list[at + 1], list[at - 1]].flatMap((suite) => (suite ? [suite.id] : []));
+            setRefocus({ gone: removing.suite.id, to: next });
+          }}
         />
       )}
     </div>
@@ -323,6 +344,7 @@ function SuiteRow({
       >
         <button
           type="button"
+          data-suite-row={suite.id}
           // A click from the keyboard (Enter or Space) has no pointer detail: it opens without animation.
           onClick={(event) => onOpen(suite, event.detail === 0)}
           className={`grid w-full ${columns} items-center gap-x-6 py-2.5 pr-16 pl-3 text-left`}
