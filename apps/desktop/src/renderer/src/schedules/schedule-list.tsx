@@ -26,15 +26,19 @@ import {
   useInstant,
 } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
-import { capitalize, lastText, nextText, proposerLabel, scheduleTone, whenText, workflowTitle } from './describe';
+import { capitalize, lastText, nextText, proposerLabel, runNowText, scheduleTone, whenText, workflowTitle } from './describe';
 import { useRowLabel } from './use-schedules';
 
-type Busy = 'switch' | 'accept' | 'decline' | 'skip' | 'remove' | null;
+type Busy = 'run' | 'switch' | 'accept' | 'decline' | 'skip' | 'remove' | null;
 
 /**
- * One schedule: its name, when it repeats and the next fire, what happened last, a switch and a menu (Edit, Remove).
- * Only state gets colour: a fire that couldn't start (red), a proposal or a paused Skip approval waiting for you
- * (amber). A healthy schedule has no dot; its switch says whether it's on.
+ * One schedule: its name, when it repeats and the next fire, what happened last, Run now, a switch and a menu (Edit,
+ * Remove). Only state gets colour: a fire that couldn't start (red), a proposal or a paused Skip approval waiting for
+ * you (amber). A healthy schedule has no dot; its switch says whether it's on.
+ *
+ * Run now (a quiet ghost, not on a proposal) starts the target once, as its next fire would; the timetable stays. Its
+ * result is a line under the row until the next click: the run it started, or why it didn't start, which is neutral
+ * (a run still going isn't a fault). Only a quick action that ran and failed is red.
  */
 export function ScheduleRow({
   schedule,
@@ -65,6 +69,8 @@ export function ScheduleRow({
 }) {
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Run now's result, until the next click. */
+  const [ran, setRan] = useState<{ text: string; failed: boolean } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const menu = useInstant();
   const tone = scheduleTone(schedule);
@@ -80,15 +86,35 @@ export function ScheduleRow({
   const several = (workflows?.length ?? 0) + (actions?.length ?? 0) > 1 || target.kind === 'action';
   const row = useRowLabel(schedule.suiteId, schedule.target.record, collections);
 
-  const act = async (kind: Exclude<Busy, null>, run: () => Promise<Schedule | null>) => {
+  const act = async (kind: Exclude<Busy, 'run' | null>, run: () => Promise<Schedule | null>) => {
     setBusy(kind);
     setError(null);
+    setRan(null);
     try {
       const next = await run();
       if (next) onChanged(next);
       else onRemoved(schedule.id);
     } catch (cause) {
       setError(errorMessage(cause));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // The row follows through `schedules.changed`: its last line becomes the run Run now started.
+  const runNow = async () => {
+    setBusy('run');
+    setError(null);
+    setRan(null);
+    try {
+      const result = await call('schedules.runNow', { scheduleId: schedule.id });
+      setRan(
+        result.kind === 'quick' && !result.ok
+          ? { text: `Couldn’t run it: ${result.error ?? 'the action failed.'}`, failed: true }
+          : { text: runNowText(result), failed: false },
+      );
+    } catch (cause) {
+      setRan({ text: `Not started: ${errorMessage(cause)}`, failed: false });
     } finally {
       setBusy(null);
     }
@@ -176,6 +202,11 @@ export function ScheduleRow({
             </LoadingButton>
           </div>
         )}
+        {ran && (
+          <Notice tone={ran.failed ? 'failed' : 'neutral'} className="mt-1.5">
+            {ran.text}
+          </Notice>
+        )}
         {error && (
           <Notice tone="failed" className="mt-1.5">
             {error}
@@ -184,6 +215,27 @@ export function ScheduleRow({
       </div>
 
       <div className="flex shrink-0 items-center gap-1 pt-0.5">
+        {schedule.proposal === null && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <LoadingButton
+                variant="ghost"
+                size="sm"
+                className="mr-1"
+                loading={busy === 'run'}
+                disabled={busy !== null && busy !== 'run'}
+                onClick={() => void runNow()}
+              >
+                Run now<span className="sr-only">: {schedule.title}</span>
+              </LoadingButton>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" align="end" className="max-w-64">
+              {skipping
+                ? 'Runs it once now, as its next fire would, with Skip approval: paying, publishing, sending and deleting go ahead without asking. Its timetable stays.'
+                : 'Runs it once now, as its next fire would. Its timetable stays.'}
+            </TooltipContent>
+          </Tooltip>
+        )}
         <Switch
           aria-label={on ? `Turn off “${schedule.title}”` : `Turn on “${schedule.title}”`}
           checked={on}

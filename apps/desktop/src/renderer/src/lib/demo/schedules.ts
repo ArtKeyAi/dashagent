@@ -1,5 +1,6 @@
 import type {
   ActionInfo,
+  ActionResult,
   AppEvent,
   AttentionItem,
   PendingReview,
@@ -265,6 +266,33 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
       const current = find(scheduleId);
       // Switching on a proposal accepts it.
       return update(scheduleId, { on, ...(on && current.proposal ? { proposal: null } : {}) });
+    },
+    // Run now: the target once, as the schedule, logged as a manual fire; refused while its last run goes or waits.
+    'schedules.runNow': async ({ scheduleId }: { scheduleId: string }): Promise<ActionResult> => {
+      await sleep(fixture === 'worst' ? 900 : 400);
+      const current = find(scheduleId);
+      if (current.proposal !== null) throw new Error('A proposed schedule runs once you turn it on.');
+      const runs = (await request('runs.list', { suiteId: current.suiteId }).catch(() => [])) as RunInfo[];
+      const last = runs.find((run) => run.id === current.lastRunId);
+      if (last?.held) throw new Error(`Run ${last.number} is held until the plan limit resets.`);
+      if (last?.status === 'waiting') throw new Error(`Run ${last.number} is still waiting for you.`);
+      if (last?.status === 'running') throw new Error(`Run ${last.number} is still going.`);
+      const { target } = current;
+      const logged = (runId: string | null) => [...current.events, event(Date.now(), 'fired', { runId, manual: true })].slice(-50);
+      if (target.kind === 'action') {
+        const summary = 'Checked 24 keywords: 3 moved up, 1 moved down.';
+        update(scheduleId, { problem: null, events: logged(null) });
+        return { kind: 'quick', ok: true, summary, output: null, records: 0, error: null };
+      }
+      const run = (await request('runs.start', {
+        suiteId: current.suiteId,
+        workflow: target.workflow === 'default' ? undefined : target.workflow,
+        inputs: target.inputs,
+        record: target.record ?? undefined,
+        startedBy: 'schedule',
+      })) as RunInfo;
+      update(scheduleId, { lastRunId: run.id, problem: null, events: logged(run.id) });
+      return { kind: 'run', run };
     },
     'schedules.remove': async ({ scheduleId }: { scheduleId: string }) => {
       await sleep(250);

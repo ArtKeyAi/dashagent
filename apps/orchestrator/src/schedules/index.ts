@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { CATCH_UP_MS, dueFires, fireAction, LATE_MS, MISSED_CAP, skipReason } from '@dashagent/suite';
-import { RpcError, Schedule, type ActionScheduleTarget, type RunInfo, type ScheduleEvent } from '@dashagent/types';
+import { RpcError, Schedule, type ActionResult, type RunInfo, type ScheduleEvent } from '@dashagent/types';
 import { callAction } from '../actions';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
@@ -30,6 +30,7 @@ import {
  * - **Missed** (decision 3): a fire more than 2 minutes late runs once, 60 s after start or wake (the latest one); the
  *   older ones are logged as `missed`, with a count.
  * - **No pile-up:** while the schedule's last run is still going, waiting or held, its fire is skipped.
+ * - **Run now** starts the target once as a fire does, logged as `fired` with `manual`; the timetable doesn't move.
  * - **Who may do what:** you (the app, or a chat turn you typed) make, change, switch on, accept and pre-approve. A
  *   dashboard (or a chat turn a dashboard started) proposes, pauses any, and removes only a dashboard's proposals. An
  *   agent in a run proposes through `schedule_propose`.
@@ -43,6 +44,7 @@ export type ScheduleMethods =
   | 'schedules.create'
   | 'schedules.update'
   | 'schedules.setOn'
+  | 'schedules.runNow'
   | 'schedules.remove'
   | 'schedules.accept'
   | 'schedules.decline'
@@ -209,9 +211,11 @@ export function createScheduleService(context: ServiceContext, now: () => number
 
   const event = (kind: ScheduleEvent['kind'], fields: Partial<ScheduleEvent> = {}): ScheduleEvent => ({ at: now(), kind, runId: null, count: null, reason: null, ...fields });
 
-  async function previousRun(runId: string | null): Promise<RunInfo | null> {
-    if (!runId) return null;
-    return context.call('runs.get', { runId }).catch(() => null);
+  /** The schedule's last run while it's still going, waiting for you or held, with why a fire skips (no pile-up). */
+  async function stillGoing(schedule: StoredSchedule): Promise<{ run: RunInfo; reason: string } | null> {
+    const previous = schedule.lastRunId ? await context.call('runs.get', { runId: schedule.lastRunId }).catch(() => null) : null;
+    const reason = skipReason(previous && { number: previous.number, status: previous.status, held: previous.held ?? null }, (time) => timeText(time, now()));
+    return previous && reason ? { run: previous, reason } : null;
   }
 
   /** Runs the schedule's target once for the fire at `at`, logging `missed` older fires first. */
@@ -223,10 +227,9 @@ export function createScheduleService(context: ServiceContext, now: () => number
         const next = { ...item, lastFireAt: at };
         return missed > 0 ? withEvent(next, event('missed', { count: missed })) : next;
       });
-      const previous = await previousRun(current.lastRunId);
-      const skip = skipReason(previous && { number: previous.number, status: previous.status, held: previous.held ?? null }, (time) => timeText(time, now()));
-      if (skip) {
-        updateSchedule(dataDir, current, (item) => withEvent(item, event('skipped', { runId: previous?.id ?? null, reason: skip })));
+      const busy = await stillGoing(current);
+      if (busy) {
+        updateSchedule(dataDir, current, (item) => withEvent(item, event('skipped', { runId: busy.run.id, reason: busy.reason })));
         return;
       }
       const skipApproval = await vouch(current);
@@ -237,32 +240,7 @@ export function createScheduleService(context: ServiceContext, now: () => number
         return;
       }
       try {
-        const target = current.target;
-        if (target.kind === 'action') {
-          await runScheduledAction(current, target, skipApproval);
-          return;
-        }
-        const run = await context.call(
-          'runs.start',
-          {
-            suiteId: current.suiteId,
-            workflow: target.workflow,
-            inputs: target.inputs,
-            ...(target.record ? { record: target.record } : {}),
-            // "Approve everything" rides only on a pre-approval the schedule still vouches for (its target unchanged).
-            ...(skipApproval ? { skipApproval, ...(current.approveAll ? { approveAll: true } : {}) } : {}),
-          },
-          { by: 'schedule', scheduleId: current.id, fromDashboard: current.createdBy !== 'you' },
-        );
-        // M6b: a run that held at once names the agent it holds on (a step's routed agent), else its first agent.
-        const reading = readingText(context.registry.limits.get(run.held?.agentId ?? run.agentId));
-        updateSchedule(dataDir, current, (item) => {
-          const fired = withEvent({ ...item, lastRunId: run.id, problem: null }, event('fired', { runId: run.id, reason: `Started under ${reading}.` }));
-          // A run that held at its start may log its hold before \`runs.start\` returns: keep "fired" before that "held",
-          // so the schedule's last event is still the hold.
-          const [held, firedEvent] = fired.events.slice(-2);
-          return held?.kind === 'held' && held.runId === run.id && firedEvent ? { ...fired, events: [...fired.events.slice(0, -2), firedEvent, held] } : fired;
-        });
+        await start(current, skipApproval, false);
       } catch (error) {
         const reason = (error as Error).message;
         updateSchedule(dataDir, current, (item) => withEvent({ ...item, problem: reason }, event('failed', { reason })));
@@ -280,28 +258,40 @@ export function createScheduleService(context: ServiceContext, now: () => number
   }
 
   /**
-   * An action's fire (M6d), through `callAction` like every caller's, as the schedule: a tracked action is a run that
-   * starts now, logged as fired with it; a quick one answers at once, fired with its summary, or failed with its error.
-   * A pre-approval the schedule still vouches for (`skipApproval`, its target unchanged) carries into a gated action's
-   * run, as it does into a workflow's, and "Approve everything" rides on it.
+   * Starts the schedule's target once, as the schedule, logged as fired (`manual`: by Run now). A workflow starts a run.
+   * An action (M6d) goes through `callAction` like every caller's: a tracked one is a run, a quick one answers at once,
+   * fired with its summary. A pre-approval the schedule still vouches for (`skipApproval`, its target unchanged) carries
+   * into the run, and "Approve everything" rides on it. Throws when nothing could start. A quick action that fails
+   * answers with its error: a fire logs it as failed, and Run now leaves it to the caller, who sees it.
    */
-  async function runScheduledAction(schedule: StoredSchedule, target: ActionScheduleTarget, skipApproval: boolean): Promise<void> {
+  async function start(schedule: StoredSchedule, skipApproval: boolean, manual: boolean): Promise<ActionResult> {
     const caller: CallOrigin = { by: 'schedule', scheduleId: schedule.id, fromDashboard: schedule.createdBy !== 'you' };
-    const result = await callAction(context, {
-      suiteId: schedule.suiteId,
-      name: target.name,
-      inputs: target.inputs,
-      record: target.record,
-      origin: 'schedule',
-      caller,
-      ...(skipApproval ? { skipApproval, ...(schedule.approveAll ? { approveAll: true } : {}) } : {}),
-    });
+    const approval = skipApproval ? { skipApproval, ...(schedule.approveAll ? { approveAll: true } : {}) } : {};
+    const fired = (fields: Partial<ScheduleEvent>) => event('fired', { ...fields, ...(manual ? { manual } : {}) });
+    const { target } = schedule;
+    if (target.kind === 'action') {
+      const result = await callAction(context, { suiteId: schedule.suiteId, name: target.name, inputs: target.inputs, record: target.record, origin: 'schedule', caller, ...approval });
+      if (result.kind === 'quick' && !result.ok && manual) return result;
+      updateSchedule(dataDir, schedule, (item) => {
+        if (result.kind === 'run') return withEvent({ ...item, lastRunId: result.run.id, problem: null }, fired({ runId: result.run.id }));
+        return result.ok
+          ? withEvent({ ...item, problem: null }, fired({ reason: result.summary }))
+          : withEvent({ ...item, problem: result.error }, event('failed', { reason: result.error }));
+      });
+      return result;
+    }
+    const params = { suiteId: schedule.suiteId, workflow: target.workflow, inputs: target.inputs, ...(target.record ? { record: target.record } : {}), ...approval };
+    const run = await context.call('runs.start', params, caller);
+    // M6b: a run that held at once names the agent it holds on (a step's routed agent), else its first agent.
+    const reading = readingText(context.registry.limits.get(run.held?.agentId ?? run.agentId));
     updateSchedule(dataDir, schedule, (item) => {
-      if (result.kind === 'run') return withEvent({ ...item, lastRunId: result.run.id, problem: null }, event('fired', { runId: result.run.id }));
-      return result.ok
-        ? withEvent({ ...item, problem: null }, event('fired', { reason: result.summary }))
-        : withEvent({ ...item, problem: result.error }, event('failed', { reason: result.error }));
+      const next = withEvent({ ...item, lastRunId: run.id, problem: null }, fired({ runId: run.id, reason: `Started under ${reading}.` }));
+      // A run that held at its start may log its hold before `runs.start` returns: keep "fired" before that "held", so
+      // the schedule's last event is still the hold.
+      const [held, firedEvent] = next.events.slice(-2);
+      return held?.kind === 'held' && held.runId === run.id && firedEvent ? { ...next, events: [...next.events.slice(0, -2), firedEvent, held] } : next;
     });
+    return { kind: 'run', run };
   }
 
   // ---- Held runs ----------------------------------------------------------------------------------
@@ -477,6 +467,28 @@ export function createScheduleService(context: ServiceContext, now: () => number
         on: false,
         ...(yours(origin) ? {} : { preApproved: false, preApprovalPaused: false, approvedHash: null, approveAll: false }),
       }));
+    },
+
+    'schedules.runNow': async ({ scheduleId }, origin: CallOrigin = HOST_ORIGIN) => {
+      mustBeYours(origin);
+      const schedule = findSchedule(dataDir, scheduleId);
+      if (schedule.proposal !== null) throw new Error('A proposed schedule runs once you turn it on.');
+      // Held like a fire, so a fire due meanwhile waits and then finds this run still going.
+      if (firing.has(scheduleId)) throw new Error('It is starting a run right now.');
+      firing.add(scheduleId);
+      try {
+        const busy = await stillGoing(schedule);
+        if (busy) throw new Error(busy.reason);
+        const skipApproval = await vouch(schedule);
+        // Its last fire and counting start stay as they are: the timetable doesn't move.
+        return await start(findSchedule(dataDir, scheduleId), skipApproval, true);
+      } finally {
+        firing.delete(scheduleId);
+        if (!closed) {
+          changed(schedule.suiteId);
+          plan();
+        }
+      }
     },
 
     'schedules.remove': async ({ scheduleId }, origin: CallOrigin = HOST_ORIGIN) => {

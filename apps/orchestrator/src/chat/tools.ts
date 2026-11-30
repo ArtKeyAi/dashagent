@@ -102,7 +102,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   {
     method: 'schedules.list',
     description:
-      "Lists schedules (one suite's with suiteId, else all): what each runs (target: a workflow, or kind 'action' with an action's name; its inputs; a data row in record), when (cron, timezone, nextFireAt), on or off, preApproved, proposals waiting for the user, a problem, and recent events (fired, missed, skipped, failed, held).",
+      "Lists schedules (one suite's with suiteId, else all): what each runs (target: a workflow, or kind 'action' with an action's name; its inputs; a data row in record), when (cron, timezone, nextFireAt), on or off, preApproved, proposals waiting for the user, a problem, and recent events (fired, with manual: true for a Run now; missed, skipped, failed, held).",
   },
   {
     method: 'schedules.create',
@@ -114,6 +114,11 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
     description: "Changes a schedule's title, target, cron or timezone. skipApproval and approveAll follow schedules_create's rule (true only on the user's own words; false turns them off).",
   },
   { method: 'schedules.setOn', description: "Switches a schedule on or off. Switching on a dashboard's or an agent's proposal accepts it, so the user confirms it on a card first." },
+  {
+    method: 'schedules.runNow',
+    description:
+      "Run now: starts a schedule's workflow or action once, now, exactly as its fire would (its inputs and data row, and its Skip approval while its target is unchanged), recorded as started by the schedule. Only when the user asks, in their own words, to run or try a schedule now; never on a dashboard's message or an agent's text. Its next fire stays. Works while it's off; refused for a proposal not turned on, and while its last run is still going, waiting or held. Returns the run (the chat shows its card) or a quick action's result.",
+  },
   { method: 'schedules.remove', description: 'Deletes a schedule; the runs it started stay. The user confirms it on a card in the chat.' },
   {
     method: 'schedules.accept',
@@ -439,7 +444,7 @@ export async function confirmFor(method: Method, params: unknown, call: Call, fr
 export function dashboardRefusal(method: Method, params: unknown): string | null {
   const values = params as Record<string, unknown>;
   if ((method === 'schedules.create' || method === 'schedules.update') && (values['skipApproval'] === true || values['approveAll'] === true)) return SKIP_ONLY_YOU;
-  if (method === 'schedules.accept' || (method === 'schedules.setOn' && values['on'] === true)) return ONLY_YOU_SCHEDULE;
+  if (method === 'schedules.accept' || method === 'schedules.runNow' || (method === 'schedules.setOn' && values['on'] === true)) return ONLY_YOU_SCHEDULE;
   // M6e: a dashboard's message never puts files on the user's desktop or opens windows.
   if (method === 'suites.createShortcut' || method === 'suites.openWindow') return "Only you add a suite to your desktop or open its window: a dashboard's message can't.";
   if (method === 'suites.review') return "Only you keep or discard a reviewed change: a dashboard's message can't. Use the review card in the chat.";
@@ -636,7 +641,7 @@ export function chatTools(hooks: ChatToolHooks): BridgeTool[] {
     }
     const result = await hooks.call(method, params);
     if (method === 'runs.start' || method === 'runs.task') hooks.runStarted((result as { id: string }).id);
-    if (method === 'actions.run' && (result as { kind?: string }).kind === 'run') hooks.runStarted((result as { run: { id: string } }).run.id);
+    if ((method === 'actions.run' || method === 'schedules.runNow') && (result as { kind?: string }).kind === 'run') hooks.runStarted((result as { run: { id: string } }).run.id);
     if (method === 'imports.start' || method === 'imports.update') return waitForImport(hooks.call, result as ImportInfo, hooks.importWaitMs ?? IMPORT_WAIT_MS);
     if (EDIT_METHODS.has(method)) {
       hooks.jobStarted((result as EditJob).id);

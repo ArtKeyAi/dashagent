@@ -1,4 +1,4 @@
-import type { RunInfo, Schedule, ScheduleCreator, ScheduleEvent, WorkflowInfo } from '@dashagent/types';
+import type { ActionResult, RunInfo, Schedule, ScheduleCreator, ScheduleEvent, WorkflowInfo } from '@dashagent/types';
 import { formatAgo, formatCount } from '@dashagent/ui';
 import { describeCron } from './cron';
 
@@ -73,8 +73,12 @@ export function eventText(event: ScheduleEvent, runs?: RunInfo[] | null, now = D
   const run = event.runId ? runs?.find((r) => r.id === event.runId) : undefined;
   const state = run ? (run.held ? 'held' : run.status === 'waiting' ? 'waiting for you' : run.status === 'running' ? 'running' : null) : null;
   switch (event.kind) {
-    case 'fired':
-      return run ? `Run ${run.number} started ${when}${state ? ` · ${state}` : ''}` : `Fired ${when}`;
+    case 'fired': {
+      // A Run now (`manual`) is yours, not the timetable's.
+      const by = event.manual ? ' by you' : '';
+      if (run) return `Run ${run.number} started${by} ${when}${state ? ` · ${state}` : ''}`;
+      return event.manual ? `Started by you ${when}` : `Fired ${when}`;
+    }
     case 'missed':
       return `Missed ${formatCount(event.count ?? 1)} ${event.count === 1 ? 'fire' : 'fires'} while Dashagent was off; the latest ran ${when}`;
     case 'skipped':
@@ -84,6 +88,14 @@ export function eventText(event: ScheduleEvent, runs?: RunInfo[] | null, now = D
     case 'held':
       return `Held ${when}${event.reason ? `: ${event.reason}` : ''}`;
   }
+}
+
+/** What Run now started, in one line: "Started run 4.", held for the plan limit, or a quick action's result line. */
+export function runNowText(result: ActionResult, now = Date.now()): string {
+  if (result.kind === 'quick') return result.summary ? `Done: ${result.summary}` : 'Done.';
+  const { number, held } = result.run;
+  if (!held) return `Started run ${number}.`;
+  return `Started run ${number}. It’s held until ${held.until ? formatUntil(held.until, now) : 'the plan limit resets'}.`;
 }
 
 /** The workflow's title, or its id when the suite no longer has it. */

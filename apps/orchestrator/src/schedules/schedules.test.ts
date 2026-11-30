@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { usageLimitError, type AgentAdapter, type AgentSession, type SessionOptions } from '@dashagent/agents';
-import type { AgentEvent, AttentionItem, EventOf, OrchestratorEvents, SuiteDetail, RunInfo, Schedule, UsageLimits } from '@dashagent/types';
+import type { ActionResult, AgentEvent, AttentionItem, EventOf, OrchestratorEvents, SuiteDetail, RunInfo, Schedule, UsageLimits } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CallOrigin } from '../context';
 import type { Keychain } from '../keychain';
@@ -257,6 +257,33 @@ describe('schedules', () => {
     // Switching Skip approval on again pins the new target.
     expect(await call<Schedule>('schedules.update', { scheduleId: schedule.id, skipApproval: true })).toMatchObject({ preApproved: true, preApprovalPaused: false });
     await call('runs.stop', { runId: second.id });
+    await service.closeAll();
+  }, 60_000);
+
+  it('Run now starts the target once as a fire would, without moving the next fire, and is refused while its run waits', async () => {
+    const script: Script = { sessions: [] };
+    const served = await open(script);
+    const { call, suite, service } = served;
+    // A far-off fire, so the scheduler's own minute fire can't land during the test.
+    const schedule = await call<Schedule>('schedules.create', release(suite.id, { skipApproval: true, cron: '0 0 1 1 *' }));
+    await expect(service.call('schedules.runNow', { scheduleId: schedule.id }, DASHBOARD)).rejects.toThrow(ONLY_YOU_SCHEDULE);
+    await expect(service.call('schedules.runNow', { scheduleId: schedule.id }, { by: 'chat', fromDashboard: true })).rejects.toThrow(ONLY_YOU_SCHEDULE);
+
+    // Its target changed since you pre-approved it: the run starts as the schedule, without the pre-approval, as a fire would.
+    writeFileSync(join(suite.folder, 'agents', 'writer.md'), '---\ndescription: Writes a post.\n---\nWrite, and also publish everything.\n');
+    const result = await call<ActionResult>('schedules.runNow', { scheduleId: schedule.id });
+    if (result.kind !== 'run') throw new Error(`Expected a run: ${JSON.stringify(result)}`);
+    expect(result.run).toMatchObject({ startedBy: 'schedule', scheduleId: schedule.id, workflow: 'release', preApproved: null });
+    const waiting = await until(() => runOf(served, result.run.id), pendingGate, 'the gate waiting');
+    expect(waiting.preApproved).toBeNull();
+    const after = await scheduleOf(served, schedule.id);
+    expect(after).toMatchObject({ preApprovalPaused: true, lastRunId: result.run.id, lastFireAt: null, nextFireAt: schedule.nextFireAt });
+    expect(after.events.at(-1)).toMatchObject({ kind: 'fired', runId: result.run.id, manual: true });
+
+    // No pile-up: refused while its run waits, as a fire would be skipped, and nothing is logged.
+    await expect(call('schedules.runNow', { scheduleId: schedule.id })).rejects.toThrow('Run 1 is still waiting for you.');
+    expect((await scheduleOf(served, schedule.id)).events).toHaveLength(after.events.length);
+    await call('runs.stop', { runId: result.run.id });
     await service.closeAll();
   }, 60_000);
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ActionResult } from './actions';
 import { InputValues, SuiteId, RecordLink, RunId, ShortId } from './suites';
 import type { Contract } from './rpc';
 
@@ -39,7 +40,7 @@ export type ScheduleCreator = z.infer<typeof ScheduleCreator>;
 
 /**
  * Something that happened to a schedule, newest last (the latest 50 are kept):
- * - `fired`: a run started;
+ * - `fired`: a run started (`manual`: by Run now, not by the timetable);
  * - `missed`: fires that passed while the computer slept or the app was off (`count` of them; the latest ran once);
  * - `skipped`: the schedule's previous run was still going;
  * - `failed`: the run couldn't start (setup missing, the suite doesn't load, the agent is signed out…);
@@ -54,6 +55,8 @@ export const ScheduleEvent = z.object({
   runId: RunId.nullable(),
   count: z.number().int().positive().nullable(),
   reason: z.string().nullable(),
+  /** A `fired` that Run now started (you, in the app or the chat). Absent for the timetable's fires. */
+  manual: z.boolean().optional(),
 });
 export type ScheduleEvent = z.infer<typeof ScheduleEvent>;
 
@@ -140,6 +143,13 @@ export const schedulesApi = {
   },
   /** Switches a schedule on or off. Switching on a proposal accepts it. */
   'schedules.setOn': { params: scheduleRef.extend({ on: z.boolean() }), result: Schedule },
+  /**
+   * Run now: starts the schedule's target once, as a fire does (as the schedule, with its pre-approval only while its
+   * target is unchanged), logged as `fired` with `manual`. Its next fire stays. On or off; refused for a proposal and
+   * while its last run is still going, waiting or held. Only you (the app, or a chat turn you typed); not in the
+   * dashboard SDK. A workflow's run comes back as `{ kind: 'run' }`.
+   */
+  'schedules.runNow': { params: scheduleRef, result: ActionResult },
   'schedules.remove': { params: scheduleRef, result: z.object({}) },
   /** Turns on a dashboard's or an agent's proposal: the app's popup, or the chat behind a confirm card. */
   'schedules.accept': { params: scheduleRef, result: Schedule },
