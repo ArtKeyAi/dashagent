@@ -1,6 +1,6 @@
 import { ComposerPrimitive } from '@assistant-ui/react';
 import { ArrowUp, Square } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@dashagent/ui';
 import { Kbd } from '@dashagent/ui';
 import { LoadingButton } from '@dashagent/ui';
@@ -13,14 +13,20 @@ type ComposerProps = {
   /** Why the user can't send right now, shown in place of the hint. Null when they can. */
   reason: ReactNode | null;
   placeholder: string;
+  /**
+   * Whether the box takes focus when it opens (and again when it's enabled, a run starts or the transcript jumps to
+   * the latest). Off on a suite's page, so its single-key shortcuts work; once the user has been in the box, it's on.
+   */
+  autoFocus: boolean;
 };
 
 /**
  * The message box: Enter sends, Shift+Enter starts a new line. While the agent works, Send becomes Stop (Escape).
  * New chat lives in the chat's header, with the conversations.
  */
-export function Composer({ busy, stopping, reason, placeholder }: ComposerProps) {
+export function Composer({ busy, stopping, reason, placeholder, autoFocus }: ComposerProps) {
   const disabled = reason !== null;
+  const [focusing, setFocusing] = useState(autoFocus);
   return (
     <ComposerPrimitive.Root
       data-chat-composer
@@ -31,7 +37,8 @@ export function Composer({ busy, stopping, reason, placeholder }: ComposerProps)
       )}
     >
       <ComposerPrimitive.Input
-        autoFocus
+        autoFocus={focusing}
+        onFocus={() => setFocusing(true)}
         rows={1}
         maxRows={12}
         maxLength={20000}

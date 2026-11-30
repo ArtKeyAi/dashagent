@@ -45,9 +45,11 @@ import { agentNames } from '@/suites/describe';
  * One chat: a suite's, or the app chat. Its transcript comes from the orchestrator (`chat.open`, then
  * `chat.event` and `chat.busy`); assistant-ui's external-store runtime renders it and drives the composer.
  * A chat holds one conversation at a time; the header switches to kept ones and starts new ones.
+ * `autoFocus` false: the message box doesn't take focus when the chat first opens (a suite's page, where the page's
+ * single-key shortcuts come first). A conversation opened from the chat itself (New chat, Ctrl+N, a switch) still does.
  */
-export function ChatThread({ chatId }: { chatId: ChatId }) {
-  return <Chat key={chatId} chatId={chatId} />;
+export function ChatThread({ chatId, autoFocus = true }: { chatId: ChatId; autoFocus?: boolean }) {
+  return <Chat key={chatId} chatId={chatId} autoFocus={autoFocus} />;
 }
 
 /** `generation` grows whenever another conversation opens, which remounts the runtime on a clean thread. */
@@ -58,7 +60,7 @@ type Note = { tone: 'failed' | 'neutral'; text: string };
 
 const agentsShortcut = `${platform === 'darwin' ? '⌘' : 'Ctrl+'}${pages.findIndex((page) => page.id === 'agents') + 1}`;
 
-function Chat({ chatId }: { chatId: ChatId }) {
+function Chat({ chatId, autoFocus }: { chatId: ChatId; autoFocus: boolean }) {
   const service = useServiceRunning();
   const [chat, setChat] = useState<Loaded | null>(null);
   const [busy, setBusy] = useState(false);
@@ -312,6 +314,8 @@ function Chat({ chatId }: { chatId: ChatId }) {
       <ChatActionsContext.Provider value={{ ...actions, agentName, openedAt: chat.openedAt, answers, recordsAnswers }}>
         <ChatRuntime
           key={chat.generation}
+          // The first conversation is generation 1; a later one was opened from the chat, so its box takes focus.
+          autoFocus={autoFocus || chat.generation > 1}
           log={chat.log}
           busy={busy}
           stopping={stopping}
@@ -328,6 +332,7 @@ function Chat({ chatId }: { chatId: ChatId }) {
 }
 
 type RuntimeProps = {
+  autoFocus: boolean;
   log: ChatMessage[];
   busy: boolean;
   stopping: boolean;
@@ -340,7 +345,7 @@ type RuntimeProps = {
 };
 
 /** The assistant-ui runtime over our transcript. Remounted when another conversation opens, so it starts clean. */
-function ChatRuntime({ log, busy, stopping, suite, reason, note, onSend, onSendError, onStop }: RuntimeProps) {
+function ChatRuntime({ autoFocus, log, busy, stopping, suite, reason, note, onSend, onSendError, onStop }: RuntimeProps) {
   // When the agent isn't working, its last turn can't still be running.
   const messages = useMemo(() => withBusy(log, busy), [log, busy]);
   const onNew = useCallback(
@@ -415,6 +420,7 @@ function ChatRuntime({ log, busy, stopping, suite, reason, note, onSend, onSendE
               </Notice>
             )}
             <Composer
+              autoFocus={autoFocus}
               busy={busy}
               stopping={stopping}
               reason={reason}

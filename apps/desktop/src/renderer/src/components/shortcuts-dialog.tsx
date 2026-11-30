@@ -52,6 +52,7 @@ const groups: Array<{ title: string; rows: Row[] }> = [
       { label: 'Run it, or open Setup while something is missing', keys: [['R']] },
       { label: 'Schedule it, with the inputs filled in', keys: [['S']] },
       { label: 'Edit the suite', keys: [['P']] },
+      { label: 'Write in its chat', keys: [['C']] },
       { label: 'Start a task, in the Task tab', keys: [[MOD, ENTER]] },
       { label: 'Connect what’s missing, or run, in Setup', keys: [[MOD, ENTER]] },
       { label: 'Back to AI Suites', keys: [['Esc']] },

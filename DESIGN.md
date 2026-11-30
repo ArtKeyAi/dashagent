@@ -412,6 +412,7 @@ No illustrations.
 - **Chat composer:**
   - Focus shows as a 1px `focus`-coloured border instead of the 2px ring, because the composer is focused nearly all the time.
   - Send is inverse only while there's text, so on a suite page it can sit beside the panel's Run.
+  - It takes focus when the chat is where the user went: the Chat page, a dashboard's Chat panel, New chat. A suite's page opens with focus on the page, so R, S and P work at once; C or a click puts focus in the composer.
 - **An empty state's primary button** may show its key inside it (`Kbd variant="inherit"`).
 - **Durations** use the compact form from `formatDuration` ("40s", "3m 12s").
 

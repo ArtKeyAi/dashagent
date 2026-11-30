@@ -110,6 +110,11 @@ export function SuiteView({
   // Created or not: the dashboard's status once known, else what the detail says (null while neither has loaded).
   const created = dashboard.info ? dashboard.info.status !== 'none' : (suite?.declares.hasDashboard ?? null);
 
+  // An Imported suite opens with focus on the page, so R, S and P work at once; C goes to its chat's message box.
+  useHotkey('c', () => document.querySelector<HTMLTextAreaElement>('[data-chat-composer] textarea')?.focus(), {
+    enabled: editing === null && created === false,
+  });
+
   // Escape: in a text field (the chat's composer, the request box) the first one only leaves the field, unless the
   // field used the key itself; dialogs and menus close first. Then an Imported suite goes back to the list. A Created
   // one is an app of its own: Escape closes its side panel (DashboardPage) and never leaves it, and a suite's own
@@ -317,7 +322,7 @@ export function SuiteView({
       )}
     >
       <section aria-label="Chat" className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-        <ChatThread chatId={suiteId} />
+        <ChatThread chatId={suiteId} autoFocus={false} />
       </section>
       <aside aria-label="Action panel" className="flex min-h-0 min-w-0 flex-col border-l border-border">
         {suite ? (
