@@ -1,5 +1,43 @@
 # Windows QA: build from `main` at `36b5ece` (2026-11-30)
 
+## Fixed the same day
+
+All fixes are on branch `claude/win-qa-f358b3`, on top of `main` at `fe9c05c`.
+
+- **Checks run:**
+  - every type-check passes;
+  - all 13 test tasks pass (orchestrator 320, importer 71, desktop 67, dashboard 91 and the rest). The one schedules
+    timing test that fails under full load passes alone, as tracking already notes;
+  - a new `win-unpacked` build was re-checked on Windows as a test instance with the same synthetic data.
+
+| Item | Fix | Re-checked on Windows |
+|---|---|---|
+| H1 | `cleared()` counts an automatic approval for a dashboard-started run too, as your decision says (`runs/gates.ts`) | Run 15, `publish` from the dashboard under Approve all: approved automatically, got its key, published |
+| M1 | the newest ended run is compared with HEAD, not its start checkpoint (`runs/view.ts`) | Undo run 18 left the rejected run 19 with no Undo |
+| M2 | a changed action runs under Approve all, logging its old and new fingerprint; outside Approve all it's still refused (`actions/index.ts`, `actions/tools.ts`) | Run 16 from the dashboard ("33f5f420eabe → 33c7cf4340c3, approved by Approve all") and run 17 from a schedule's Run now |
+| M3 | files a kept MCP server runs aren't listed as scripts, and every kept server is "declared" (`importer/src/review.ts`) | The seo import shows `.mcp.json` once; "1 script without an action" is the genuinely new `qa-tally.mjs` |
+| M4 | a suite page opens with focus on the page; C writes in its chat (`chat/composer.tsx`, `chat-thread.tsx`, `suite-view.tsx`) | Opening word-count: focus on the page, P opened the editor |
+| M5 | the subagent prompt says a command or edit needing approval is shown to the user and waits (`suite/src/run/prompt.ts`). The adapter and the run wiring were fine: the model never tried a tool | The same Manual task on Codex: research raised its own "Run a command" card, finished, and wrote the file |
+| Low 1 | the Keys empty state says to link a key in a suite's Setup | Code only (the empty state doesn't show once keys exist) |
+| Low 2 | the Agents panel shows "Import · word-count" (`imports/index.ts`, `session.ts`) | Seen |
+| Low 3 | A, H, C, P, `?` and Ctrl+/ reach the app from a dashboard frame (`dashboard/src/client/frame.ts`) | A, H, C and `?` pressed inside the SEO dashboard |
+| Low 4 | Suite name is capped at 100 characters with a counter, and schema limits read in plain words (`editor/*`) | `maxLength=100` |
+| Low 5 | an import warns when a suite with the same name exists | "You already have a suite named SEO studio…" and "…word-count…" |
+| Low 6 | provider and key models with no price read "Price unknown"; plan models keep "Plan" | qa-small-1 and qa-large-1 read "Price unknown", GPT-6-Luna "Plan" |
+| Low 7 | a suite's MCP server reads "Needs the key X" while a required key it reads is missing (`suites/requirements.ts`) | field-notes: "Library · Needs the key LIBRARY_API_KEY" |
+| Low 8 | action runs name no agent or mode, and titles use the body font | History: "Run 18 Check rankings" in the body font |
+| Low 12 | "The agent stopped without reporting a result, so Dashagent can't tell whether it finished. Try again, or pick another model." | Seen on a stub-model run |
+| Low 13 | after Remove, focus goes to the next row, else the previous one, else Import | Focus went to the next row |
+
+**Not changed:**
+- **Low 9:** quick actions leave no trace by design.
+- **Low 10:** running an action from the Run tab is a new feature.
+- **Low 11:** there's no app icon asset yet; that needs your icon.
+
+**Also seen during the re-check:**
+- After a key's value was deleted from the keychain outside the app, the Keys page still listed it ("Updated 5 hours ago").
+- A schedule's own pre-approval still pauses when its target changes. That's by design (`vouch` in `schedules/index.ts`).
+
 ## What was tested, and how
 
 - **Build:** `main` at `36b5ece` ("Tracking: M6f, thinking levels and model providers"), fetched clean into the

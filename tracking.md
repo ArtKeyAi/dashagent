@@ -4,6 +4,26 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **Windows QA of `36b5ece`: the bugs are fixed** (2026-11-30, the orchestrator's "test the app from another worktree
+  it needs windows testing", then your "fix the issues listed above"). Report and evidence: `qa/windows-qa-2026-11-30.md`
+  and `qa/screens/`, on branch `claude/win-qa-f358b3`. The branch is built on `main` at `fe9c05c`.
+  - **High:** a dashboard-started gated action under "Approve all future runs" was approved but ran without its keys.
+    Your 2026-11-30 decision now holds for it too (`runs/gates.ts` `cleared`).
+  - **Medium:**
+    - undoing an older run no longer makes a later no-change run undoable (`runs/view.ts`);
+    - a changed action runs under Approve all, with its fingerprints logged (`actions/index.ts`);
+    - an MCP server's own program isn't listed as a script (`importer/src/review.ts`);
+    - a suite page opens with focus on the page, so R, S and P work (C writes in the chat);
+    - a subagent's prompt says approvals are shown to the user. Codex's research subagent in Manual had given up
+      instead of asking.
+  - **Low:** dashboard frames pass A, H, C, P, `?` and Ctrl+/; the Suite name is capped at 100; a same-name import
+    note; "Price unknown" for provider models; "Needs the key X" on a suite's MCP server; action runs name no agent
+    and use the body font; the import's name in the Agents panel; focus after Remove; plainer error and Keys copy.
+  - **Checked:** every type-check and test passes (the known schedules timing flake passes alone). Each fix was seen on
+    a new `win-unpacked` as a test instance, with synthetic suites and Codex. Your data and installed app weren't
+    touched.
+  - **Left for you:** an app icon (none exists yet, so Windows uses Electron's); running an action from a suite's Run
+    tab (a feature); quick actions leaving no trace in the AI Suites list (by design).
 - **M8: app updates, the marketplace and the server — built and done-checked** (2026-11-30, your words: "lets build
   the updating ( means sending updates to all os ) and the marketplace (the marketplace should look excellent ) they
   would both be connected to the server so build the server backend for them too"). Plan: `docs/milestones/M8.md`;
