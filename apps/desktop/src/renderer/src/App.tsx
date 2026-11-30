@@ -13,6 +13,7 @@ import { Button, cn, Kbd, Tooltip, TooltipContent, TooltipProvider, TooltipTrigg
 import { EnvironmentPage } from '@/environment/environment-page';
 import { listen, useDataMode } from '@/lib/data';
 import { MarketPage } from '@/market/market-page';
+import { requestMarketSuite } from '@/market/store';
 import { whenLeaving } from '@/lib/leave-guard';
 import { followSuiteHash, onAppPage, showSuiteList, useSuiteRequest } from '@/lib/navigate';
 import { requestImport, useOpenDashboard } from '@/lib/rail';
@@ -61,6 +62,11 @@ export function App() {
     () =>
       listen((event) => {
         if (event.name === 'welcome.show') navigateRef.current('welcome');
+        // M8: a `dashagent://suite/<slug>` link shows that suite's marketplace page; nothing installs.
+        if (event.name === 'market.open') {
+          requestMarketSuite(event.payload.slug);
+          navigateRef.current('market');
+        }
       }),
     [dataMode],
   );
