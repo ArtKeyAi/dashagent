@@ -163,7 +163,7 @@ export function SuiteSettings({
           </span>
         </div>
         <p className="mt-1.5 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
-          {settings.autoApprove ? 'Every gate' : 'When it’s on, every gate'} of {suite.name} approves itself, sends included. Changed actions still wait for you.
+          {settings.autoApprove ? 'Every gate' : 'When it’s on, every gate'} of {suite.name} approves itself: paying, publishing, sending and deleting included. Changed actions still wait for you.
         </p>
         {settings.autoApprove && (
           <Notice icon={TriangleAlert} className="mt-2">

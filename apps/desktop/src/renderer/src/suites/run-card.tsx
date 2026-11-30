@@ -5,7 +5,7 @@ import { PermissionCard, type PermissionState } from '@dashagent/ui';
 import { QuestionCard, type QuestionState } from '@dashagent/ui';
 import { Skeleton } from '@dashagent/ui';
 import { Button } from '@dashagent/ui';
-import { Notice } from '@dashagent/ui';
+import { Badge, Notice } from '@dashagent/ui';
 import { LoadingButton, Spinner } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { openAppPage } from '@/lib/navigate';
@@ -188,7 +188,12 @@ function RunView({
             <p className="mt-0.5 text-caption text-fg-tertiary">
               {ranOn.join(', ')} · {modeLabel(run.mode)} · Started {formatAgo(run.startedAt, now)}
               {starter && ` ${starter}`}
-              {run.preApproved && (run.preApproved.all ? ' · Approved everything, by you' : ' · Approvals skipped')}
+            </p>
+          )}
+          {/* Approving without asking shows plainly wherever the run does (the user's decision of 2026-11-30). */}
+          {approvalBadge(run) && (
+            <p className="mt-1.5">
+              <Badge title="Gates approve themselves in this run, paying, publishing, sending and deleting included. Changed actions still wait.">{approvalBadge(run)}</Badge>
             </p>
           )}
           {!chat && run.record && (
@@ -441,4 +446,12 @@ function StepRow({
       </div>
     </li>
   );
+}
+
+/** What the run approves without asking, when it does: "Approve everything", skipped approvals, or the suite's setting. */
+function approvalBadge(run: RunInfo): string | null {
+  if (run.preApproved?.all) return 'Approves everything';
+  if (run.preApproved) return 'Approvals skipped';
+  if (run.autoApprove) return 'Approves all gates';
+  return null;
 }

@@ -165,6 +165,7 @@ export function createRunView({
       actions: record.actions ?? [],
       overlapped: (record.overlappedWith?.length ?? 0) > 0,
       preApproved: record.preApproved ?? null,
+      autoApprove: record.autoApprove === true,
       scheduleId: record.scheduleId ?? null,
       held: record.held ?? null,
       outcome: record.outcome ?? null,

@@ -105,7 +105,7 @@ export function ApprovalsSheet({
     <div ref={list} className="flex flex-col gap-4 px-4 pt-4 pb-8" onPointerDown={() => setMarked(null)}>
       {missing && <Notice>That approval was already answered, or its run ended.</Notice>}
       {suite.settings.autoApprove && (
-        <Notice icon={Stamp}>Approve all future runs is on: every new run of {suite.name} approves its gates itself. Change it in Settings.</Notice>
+        <Notice icon={Stamp}>Approve all future runs is on: every new run of {suite.name} approves its gates itself, paying, publishing, sending and deleting included. Change it in Settings.</Notice>
       )}
       {!leading && safetyCard}
       {empty ? (

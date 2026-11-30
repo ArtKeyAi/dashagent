@@ -549,6 +549,11 @@ export const RunInfo = z.object({
     })
     .nullable()
     .optional(),
+  /**
+   * The suite's "Approve all future runs" was on when it started: every gate approves itself, money, publish, send and
+   * delete included (each recorded as approved automatically). Changed actions still wait.
+   */
+  autoApprove: z.boolean().optional(),
   /** M6: the schedule that started it. */
   scheduleId: ShortId.nullable().optional(),
   /** M6: a scheduled run waiting for the agent's plan limit to reset. `until` is null when the agent gave no reset time. */
