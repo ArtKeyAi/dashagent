@@ -32,6 +32,7 @@ import { createLearningService } from './learning';
 import { createAttention } from './attention';
 import { createOutcomes } from './outcomes';
 import { createRouting, type Routing } from './routing';
+import { createProviders } from './providers';
 import { createSuggestionService } from './suggestions';
 import { createContextService } from './user-context';
 import { createMcpFind } from './env/find';
@@ -99,7 +100,18 @@ export function createService({
 
   const activity = createActivity(send, now);
   // Test sessions read the routing lazily: it needs the registry, which `createAgents` makes.
-  const agents = createAgents({ dataDir, settings, keychain, emit: send, activity, launchTerminal, adapters, routing: () => routing });
+  const agents = createAgents({
+    dataDir,
+    settings,
+    keychain,
+    emit: send,
+    activity,
+    launchTerminal,
+    adapters,
+    routing: () => routing,
+    // M6f: the engine's connect is a model provider's (bound late: `context` is made below).
+    connectProvider: (providerId, keyName) => context.call('providers.connect', { providerId, keyName }),
+  });
   // Dashagent's own MCP sign-in (OAuth): tokens in the keychain, the browser opened by the app.
   const mcpAuth = createMcpAuth({
     keychain,
@@ -184,6 +196,8 @@ export function createService({
   const { closeAll: closeContext, ...contextHandlers } = createContextService(context);
   // Connect round 2: an agent searches for a missing MCP server and proposes one ("Find it for me").
   const { closeAll: closeFinds, ...findHandlers } = createMcpFind({ context, probeSignIn: (url) => mcpAuth.detectSignIn(url) });
+  // M6f: model providers on the app's engine.
+  const providerHandlers = createProviders(context);
   const closeAll = async () => {
     // Schedules first, so nothing fires while the rest stops.
     await closeSchedules();
@@ -226,20 +240,7 @@ export function createService({
     ...connect.handlers,
     // Connect, round 2: placeholders until each task's handlers are wired in.
     ...findHandlers,
-    // M6f: model providers. Stubs until the providers service lands (docs/milestones/M6f.md, task B).
-    'providers.list': () => ({ engine: { installed: false, error: null }, providers: [] }),
-    'providers.connect': () => {
-      throw new Error('Model providers are not built yet.');
-    },
-    'providers.save': () => {
-      throw new Error('Model providers are not built yet.');
-    },
-    'providers.remove': () => {
-      throw new Error('Model providers are not built yet.');
-    },
-    'providers.discover': () => {
-      throw new Error('Model providers are not built yet.');
-    },
+    ...providerHandlers,
     ...agentImport.handlers,
     // M6d: stubs until each task lands (1: files and bundles, 2: actions, 3: capabilities, 7: export).
     ...createFileHandlers(context),

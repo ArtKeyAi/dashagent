@@ -33,7 +33,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
   ]);
 }
 
-const tooSlow = (name: string) => `${name} didn't answer within ${INSPECT_TIMEOUT_MS / 1000} seconds. Check again, or start it in a terminal to see why.`;
+const tooSlow = (item: AgentAdapter) =>
+  item.id === 'opencode'
+    ? `The model engine didn't answer within ${INSPECT_TIMEOUT_MS / 1000} seconds. Check again in a moment.`
+    : `${item.name} didn't answer within ${INSPECT_TIMEOUT_MS / 1000} seconds. Check again, or start it in a terminal to see why.`;
 
 const notInstalled: Detection = { installed: false, path: null, version: null, source: null };
 
@@ -59,7 +62,7 @@ export function createRegistry(given: AgentAdapter[], settings: SettingsStore, e
       if (!states.get(id)?.inspection) return (await rescan(id)).usage;
       const detection = states.get(id)?.detection;
       if (!item.readUsage || !detection?.installed) return null;
-      return withTimeout(item.readUsage(detection), INSPECT_TIMEOUT_MS, tooSlow(item.name));
+      return withTimeout(item.readUsage(detection), INSPECT_TIMEOUT_MS, tooSlow(item));
     },
     now,
     testUsage(env),
@@ -99,8 +102,8 @@ export function createRegistry(given: AgentAdapter[], settings: SettingsStore, e
   async function check(item: AgentAdapter): Promise<AgentState> {
     let detection = notInstalled;
     try {
-      detection = await withTimeout(item.detect(), INSPECT_TIMEOUT_MS, tooSlow(item.name));
-      const inspection = detection.installed ? await withTimeout(item.inspect(detection), INSPECT_TIMEOUT_MS, tooSlow(item.name)) : null;
+      detection = await withTimeout(item.detect(), INSPECT_TIMEOUT_MS, tooSlow(item));
+      const inspection = detection.installed ? await withTimeout(item.inspect(detection), INSPECT_TIMEOUT_MS, tooSlow(item)) : null;
       return { detection, inspection, error: null, checkedAt: now() };
     } catch (error) {
       return { detection, inspection: null, error: (error as Error).message, checkedAt: now() };
@@ -126,6 +129,13 @@ export function createRegistry(given: AgentAdapter[], settings: SettingsStore, e
     return null;
   }
 
+  /** Providers linked to a stored key: Codex's, or (M6f) the engine's model providers that have one. */
+  function connectionsOf(id: AgentId): AgentInfo['connections'] {
+    const current = settings.get();
+    if (id === 'opencode') return (current.modelProviders ?? []).flatMap(({ id: provider, keyName }) => (keyName ? [{ provider, keyName }] : []));
+    return current.providers.filter((link) => link.agentId === id).map(({ provider, keyName }) => ({ provider, keyName }));
+  }
+
   function info(item: AgentAdapter): AgentInfo {
     const state = states.get(item.id);
     const detection = state?.detection ?? notInstalled;
@@ -138,10 +148,7 @@ export function createRegistry(given: AgentAdapter[], settings: SettingsStore, e
       source: detection.source,
       auth: state?.inspection?.auth ?? { state: 'unknown', method: null, plan: null },
       providers: state?.inspection?.providers ?? [],
-      connections: settings
-        .get()
-        .providers.filter((link) => link.agentId === item.id)
-        .map(({ provider, keyName }) => ({ provider, keyName })),
+      connections: connectionsOf(item.id),
       usage: limits.get(item.id),
       models: state?.inspection?.models ?? [],
       tiers: tiersFor(item, state),

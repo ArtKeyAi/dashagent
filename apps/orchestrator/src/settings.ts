@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AgentId, CompanyBasics, KeyInfo, KeyName, McpServer, ModelPick, Role, RouteMove, Tiers } from '@dashagent/types';
+import { AgentId, CompanyBasics, EndpointModel, KeyInfo, KeyName, McpServer, ModelPick, ProviderId, Role, RouteMove, Tiers } from '@dashagent/types';
 import { z } from 'zod';
 
 /** M6b: smart model choosing's own settings. Every field is optional, so a `settings.json` from before M6b loads. */
@@ -21,18 +21,36 @@ export type RoutingSettings = z.infer<typeof RoutingSettings>;
 /** Paid fallback until you set it: off, with a $5 cap ready for when you switch it on. */
 export const DEFAULT_PAID = { on: false, capUsd: 5 } as const;
 
+/**
+ * M6f: a model provider the user connected (a preset, by its stored key) or saved (a local server or a custom
+ * OpenAI-compatible endpoint, with its models and their strengths). Names, URLs and key names only: no key value.
+ */
+export const SavedProvider = z.object({
+  id: ProviderId,
+  /** A custom provider's name; presets and local servers take theirs from the presets table. */
+  name: z.string().min(1).max(60).optional(),
+  /** A local or custom provider's base URL. */
+  baseUrl: z.string().optional(),
+  keyName: KeyName.nullable(),
+  /** A local or custom provider's models. */
+  models: z.array(EndpointModel).optional(),
+});
+export type SavedProvider = z.infer<typeof SavedProvider>;
+
 /** Everything the app remembers between runs, except key values (those live only in the keychain). */
 export const Settings = z.object({
   version: z.literal(1),
   defaultAgent: AgentId.nullable(),
   /** The model that fills each tier, per agent, once the user (or the first scan) has picked them. */
   tiers: z.partialRecord(AgentId, Tiers),
-  /** Model providers linked to a stored key by name: the private OpenCode's, or Codex on an API key. */
+  /** Codex on an API key, linked to a stored key by name. M6f: the engine's links moved to `modelProviders`. */
   providers: z.array(z.object({ agentId: AgentId, provider: z.string(), keyName: KeyName })),
   keys: z.array(KeyInfo),
   company: CompanyBasics,
   mcpServers: z.array(McpServer),
   routing: RoutingSettings.optional(),
+  /** M6f: the model providers on the app's engine. Absent before M6f. */
+  modelProviders: z.array(SavedProvider).optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 
