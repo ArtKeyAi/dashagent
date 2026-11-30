@@ -1,10 +1,11 @@
 import { existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { copySource, DsuiteError, findRepoRoot, readDsuite, scrubSecrets, type CopyReport } from '@dashagent/importer';
 import type { ImportSource } from '@dashagent/types';
 import { cloneGithub, parseGithubUrl } from './github';
 import type { Origin } from './outside';
+import { typedPath } from '../paths';
 import { removeTree } from '../remove-tree';
 
 /**
@@ -75,7 +76,7 @@ export async function fetchSource(
   };
   switch (source.type) {
     case 'folder': {
-      const path = resolve(source.path);
+      const path = typedPath(source.path);
       if (!existsSync(path) || !statSync(path).isDirectory()) throw new Error(`There is no folder at ${path}.`);
       say('Copying the folder into a safe copy.');
       const repoRoot = findRepoRoot(path, homedir());
@@ -83,7 +84,7 @@ export async function fetchSource(
       return done(copy, null, basename(path), { dir: path, repoRoot, sparse: false });
     }
     case 'file': {
-      const path = resolve(source.path);
+      const path = typedPath(source.path);
       if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`There is no file at ${path}.`);
       if (/\.dsuite$/i.test(path)) return fetchDsuite(path, folders, say, done);
       say('Copying the file into a safe copy.');

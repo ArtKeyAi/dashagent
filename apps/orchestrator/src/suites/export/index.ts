@@ -1,10 +1,11 @@
 import { existsSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { packDsuite } from '@dashagent/importer';
 import { loadSuite } from '@dashagent/suite';
 import type { ExportResult } from '@dashagent/types';
 import { version } from '../../../package.json';
 import type { ServiceContext } from '../../context';
+import { typedPath } from '../../paths';
 import { folderSlug } from '../store';
 
 /**
@@ -18,7 +19,7 @@ export async function exportSuite(ctx: ServiceContext, suiteId: string, includeD
   if (!loaded.ok) throw new Error(`The suite doesn't load, so it can't be exported: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
   const { zip, files } = await packDsuite(folder, loaded.suite, { includeData, appVersion: version, exportedAt: Date.now() });
 
-  const target = resolve(path);
+  const target = typedPath(path);
   const file =
     existsSync(target) && statSync(target).isDirectory()
       ? join(target, `${folderSlug(loaded.suite.name, () => false)}.dsuite`)
