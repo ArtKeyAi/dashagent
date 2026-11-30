@@ -3,6 +3,9 @@ import type { HandlerGroup } from '../handlers';
 import type { Keychain } from '../keychain';
 import type { SettingsStore } from '../settings';
 
+/** Read to check the keychain answers. Lowercase, so it can never be a stored key's name. */
+const KEYCHAIN_PROBE = 'dashagent-keychain-check';
+
 /** Which suites link each stored key, by key name. */
 export type KeyUses = () => Promise<Map<string, KeyUse[]>>;
 
@@ -15,7 +18,7 @@ export function createKeys(
   keychain: Keychain,
   keyUses: KeyUses = async () => new Map(),
   now: () => number = Date.now,
-): HandlerGroup<'keys.list' | 'keys.set' | 'keys.delete'> {
+): HandlerGroup<'keys.list' | 'keys.set' | 'keys.delete' | 'keys.keychain'> {
   return {
     'keys.list': async () => {
       const uses = await keyUses();
@@ -34,6 +37,14 @@ export function createKeys(
       await keychain.delete(name);
       await settings.update((current) => ({ ...current, keys: current.keys.filter((key) => key.name !== name) }));
       return {};
+    },
+    'keys.keychain': async () => {
+      try {
+        await keychain.get(KEYCHAIN_PROBE);
+        return { problem: null };
+      } catch (error) {
+        return { problem: (error as Error).message };
+      }
     },
   };
 }

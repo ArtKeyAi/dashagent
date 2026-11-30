@@ -603,6 +603,7 @@ Dashboards improve themselves, and every piece of work shows the model that ran 
   - "Left out" is grouped by reason.
   - **Switches carry their state in words beside them** ("Included" / "Left out").
 - **The Environment page:** an OAuth server shows Signed in / Not signed in with Sign in or Sign out, and "Used by" names the suites. Remove names them before it asks.
+- **Keys with no keychain** (Linux with no keyring): a failed notice above the list says keys can't be saved, read or deleted, and how to get a keyring, with the library's own reason in mono and Check again. The rows still show, since their names live in the settings file.
 - **Connect, round 2:**
   - **Connect everything** is the primary at the top when two or more rows can act. One confirm lists every step by name (links, values, servers from your agents' config with their file, searches, installs, sign-ins). Then each row shows its progress in place, and a summary line ends it ("N connected, M need you").
   - **Find it for me:**

@@ -57,6 +57,10 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
       'Lists stored keys by name and label, with usedBy: the suites whose setup links each one, and under which declared names. Key values never come back.',
   },
   { method: 'keys.delete', description: 'Deletes a stored key. The user confirms it in the chat first.' },
+  {
+    method: 'keys.keychain',
+    description: "Checks that the system keychain answers. A problem (on Linux, no keyring) means keys can't be saved, read or deleted, so suites that need them won't run, until the user installs or unlocks one.",
+  },
   { method: 'company.get', description: "Reads the user's company basics that suites use (name, website, description, country, currency, language)." },
   { method: 'company.set', description: 'Saves the company basics. Send every field.' },
   { method: 'mcp.list', description: 'Lists the MCP servers added to the app.' },

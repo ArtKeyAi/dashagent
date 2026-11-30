@@ -257,6 +257,15 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
       keys = keys.filter((k) => k.name !== name);
       return {};
     },
+    'keys.keychain': async () => {
+      await sleep(150);
+      return {
+        problem:
+          mode === 'worst'
+            ? 'Platform failure: DBus error: The name org.freedesktop.secrets was not provided by any .service files'
+            : null,
+      };
+    },
 
     'company.get': async () => {
       await sleep(300);
