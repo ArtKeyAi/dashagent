@@ -76,9 +76,10 @@ describe('model providers', () => {
       { id: 'zai', keyName: 'ZHIPU_API_KEY' },
       { id: 'ollama', keyName: null, models: [{ id: 'llama3.2', strength: null }] },
     ];
-    const engine = { installed: true, error: null, models: [{ id: 'zai/glm-5.3', label: 'GLM-5.3', description: null, provider: 'zai' }] } as unknown as AgentInfo;
+    const engine = { error: null, models: [{ id: 'zai/glm-5.3', label: 'GLM-5.3', description: null, provider: 'zai' }] } as unknown as AgentInfo;
     const state = providersState({
       saved,
+      installed: true,
       engine,
       downloadError: null,
       unreachable: new Map([['ollama', "Couldn't reach Ollama at http://127.0.0.1:11434. Is it running?"]]),

@@ -5,6 +5,8 @@ import { CUSTOM_PREFIX } from './saved';
 
 export interface StateInput {
   saved: SavedProvider[];
+  /** Whether the engine is downloaded. */
+  installed: boolean;
   /** The engine as the registry last checked it (agent `opencode`), or null before its first check. */
   engine: AgentInfo | null;
   /** Why the last download failed; null when fine. */
@@ -29,7 +31,7 @@ const missingKey = (keyName: string) => `The key ${keyName} isn't stored any mor
  * What the Model providers page and the chat see: local servers first, then presets (connected ones first, each group
  * in the table's order), then the user's custom providers in the order they were added.
  */
-export function providersState({ saved, engine, downloadError, unreachable, storedKeys }: StateInput): ProvidersState {
+export function providersState({ saved, installed, engine, downloadError, unreachable, storedKeys }: StateInput): ProvidersState {
   const find = (id: string) => saved.find((item) => item.id === id);
   const modelsOf = (id: string) => (engine?.models ?? []).filter((model) => model.provider === id);
   const keyError = (item: SavedProvider | undefined) => (item?.keyName && !storedKeys.has(item.keyName) ? missingKey(item.keyName) : null);
@@ -74,7 +76,7 @@ export function providersState({ saved, engine, downloadError, unreachable, stor
       }),
     );
   return {
-    engine: { installed: engine?.installed ?? false, error: downloadError ?? engine?.error ?? null },
+    engine: { installed, error: downloadError ?? engine?.error ?? null },
     providers: [...local, ...presets.filter((item) => item.connected), ...presets.filter((item) => !item.connected), ...custom],
   };
 }

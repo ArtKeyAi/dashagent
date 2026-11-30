@@ -49,8 +49,7 @@ export function createProviders(context: ServiceContext, { fetch: fetchImpl = fe
 
   function state(): ProvidersState {
     const engine = registry.current().find((agent) => agent.id === 'opencode') ?? null;
-    const current = providersState({ saved: saved(), engine, downloadError, unreachable, storedKeys: storedKeys() });
-    return { ...current, engine: { ...current.engine, installed: engineInstalled() } };
+    return providersState({ saved: saved(), installed: engineInstalled(), engine, downloadError, unreachable, storedKeys: storedKeys() });
   }
 
   function changed(): ProvidersState {
@@ -102,7 +101,11 @@ export function createProviders(context: ServiceContext, { fetch: fetchImpl = fe
   // The download's end comes as events; each engine check sends the providers again.
   context.on((event) => {
     if (event.name === 'agents.download' && event.payload.agentId === 'opencode') {
-      if (event.payload.state === 'done') {
+      // A download the page started itself (`agents.install`) counts too.
+      if (event.payload.state === 'downloading' && !downloading) {
+        downloading = true;
+        downloadError = null;
+      } else if (event.payload.state === 'done') {
         downloading = false;
         downloadError = null;
       } else if (event.payload.state === 'failed') {

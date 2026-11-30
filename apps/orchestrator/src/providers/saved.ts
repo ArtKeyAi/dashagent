@@ -35,6 +35,9 @@ export function migrateProviders(settings: Settings): Settings | null {
   };
 }
 
+/** A provider's name for the UI and run details ("GLM-5 on OpenRouter"): a preset's, else the user's own. */
+export const providerName = (saved: SavedProvider[], id: string): string => presetOf(id)?.name ?? saved.find((item) => item.id === id)?.name ?? id;
+
 /** The local servers and custom providers the engine writes into its config. */
 export function endpointsOf(saved: SavedProvider[]): ProviderEndpoint[] {
   return saved.flatMap((item): ProviderEndpoint[] => {
@@ -43,7 +46,7 @@ export function endpointsOf(saved: SavedProvider[]): ProviderEndpoint[] {
     const preset = presetOf(item.id);
     const baseUrl = item.baseUrl ?? preset?.baseUrl;
     if (!baseUrl) return [];
-    return [{ id: item.id, name: preset?.name ?? item.name ?? item.id, kind, baseUrl, models: item.models ?? [] }];
+    return [{ id: item.id, name: providerName(saved, item.id), kind, baseUrl, models: item.models ?? [] }];
   });
 }
 
