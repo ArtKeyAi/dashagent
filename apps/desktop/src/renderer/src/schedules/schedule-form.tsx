@@ -410,7 +410,7 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
                     hint={
                       editing?.preApproved && editing.preApprovalPaused && skip
                         ? 'Paused, because the workflow changed since you turned this on. Saving turns it back on for the workflow as it is now.'
-                        : 'Paying, publishing, sending and deleting go ahead without asking you. Each run records them as pre-approved by you.'
+                        : 'Gates go ahead without asking you, paying, publishing, sending and deleting included. Each run records them as pre-approved by you.'
                     }
                   />
                   <ToggleRow
@@ -422,7 +422,7 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
                       setAll(next);
                       if (next) setSkip(true);
                     }}
-                    hint="Every gate, money included, and the agents’ permission and script prompts go ahead without asking you."
+                    hint="Gates, the agents’ permission prompts and script prompts all go ahead without asking you, paying included."
                   />
                 </div>
               )}
