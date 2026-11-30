@@ -22,7 +22,7 @@ export const glossary = {
   orchestrator: {
     term: 'Orchestrator',
     definition:
-      'The agent that leads a run: it follows the SOP and hands each part of the work to a subagent. In the top bar, it’s the background service that runs them.',
+      'The agent that leads a run: it follows the SOP and hands each part of the work to a subagent.',
   },
   subagent: {
     term: 'Subagents',

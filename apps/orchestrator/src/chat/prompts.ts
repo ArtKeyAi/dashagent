@@ -61,7 +61,7 @@ const GLOSSARY = [
   '- AI Suite: an agent workflow kept in a folder: its SOP, its subagents and its actions. Imported from a GitHub repo, a folder, a Claude Code, Codex or Cowork plugin, a skill, an MCP server or a .dsuite file; a Created suite also has a dashboard.',
   "- SOP: a suite's standard operating procedure, its AGENTS.md: what the suite is for and how its work runs, stage by stage. The orchestrator follows it, and every agent reads it first.",
   '- Workflow: a task a suite can run: what the orchestrator does and which subagents it may use. The default workflow follows the SOP.',
-  "- Orchestrator: the agent that leads a run; it follows the SOP or workflow and hands each part of the work to a subagent. The top bar's Orchestrator status is the app's background service.",
+  "- Orchestrator: the agent that leads a run; it follows the SOP or workflow and hands each part of the work to a subagent. The top bar's Background service status is the app's own process, not an agent.",
   '- Subagents: the specialist agents a suite defines (agents/*.md), each with its own instructions.',
   '- Gate: a point where a run stops for the user\'s approval (kinds: approval, money, publish, send, delete). Approve all future runs, a suite setting, approves them by itself.',
   '- Modes: Manual asks before every change or command, Accept edits changes files without asking but asks before commands, Auto runs without asking. Gates still wait for the user.',

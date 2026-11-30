@@ -85,12 +85,12 @@ export function OrchestratorStatus() {
               >
                 <StatusDot tone={tone} pulse={state === 'running'} />
                 <StackedLabel labels={labels} current={label} />
-                <span className="sr-only">Orchestrator: {label}</span>
+                <span className="sr-only">Background service: {label}</span>
               </button>
             </PopoverTrigger>
           </TooltipTrigger>
           <TooltipContent side="bottom" align="end">
-            Orchestrator status
+            Background service status
           </TooltipContent>
         </Tooltip>
 
@@ -172,8 +172,8 @@ function StatusDetails({ status, label, tone, open, canRestart, restart, restart
 
   return (
     <div className="select-text">
-      <h2 className="text-body font-medium text-fg">Orchestrator</h2>
-      <p className="text-caption text-fg-tertiary">The background service that runs your suites.</p>
+      <h2 className="text-body font-medium text-fg">Background service</h2>
+      <p className="text-caption text-fg-tertiary">Runs your suites, schedules and chats.</p>
 
       <div className="mt-3 flex items-center gap-2 text-body">
         <StatusDot tone={tone} pulse={status.state === 'running'} />
