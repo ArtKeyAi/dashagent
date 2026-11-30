@@ -112,7 +112,8 @@ export function SuitePage({ slug, onName, onOpenPublisher }: { slug: string; onN
             </div>
           </div>
         </div>
-        <PrimaryAction page={page} onError={setActionError} />
+        {/* Once an install or update starts, the kept page is out of date: the next visit waits for a fresh one. */}
+        <PrimaryAction page={page} onError={setActionError} onStart={() => seenSuites.delete(seenKey)} />
       </header>
       {actionError && (
         <Notice tone="failed" className="mt-4 max-w-[720px] text-body">
@@ -227,7 +228,7 @@ export function SuitePage({ slug, onName, onOpenPublisher }: { slug: string; onN
  * The page's one primary: Install (I) for a suite not here, Update (U) when a newer version is listed, else a
  * secondary Open. The import's own review comes next, on the AI Suites page, so nothing is added from here.
  */
-function PrimaryAction({ page, onError }: { page: MarketSuitePage; onError: (error: string | null) => void }) {
+function PrimaryAction({ page, onError, onStart }: { page: MarketSuitePage; onError: (error: string | null) => void; onStart: () => void }) {
   const { suite, installed } = page;
   // The page's own answer is the freshest: a newer listed version than the one installed here.
   const update = installed && installed.version !== suite.version ? { latest: suite.version } : null;
@@ -237,6 +238,7 @@ function PrimaryAction({ page, onError }: { page: MarketSuitePage; onError: (err
     if (busy || (installed && !update)) return;
     setBusy(true);
     onError(null);
+    onStart();
     const request = installed ? call('market.update', { suiteId: installed.suiteId }) : call('market.install', { slug: suite.slug });
     request.then(
       (info) => {

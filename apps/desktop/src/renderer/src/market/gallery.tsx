@@ -61,7 +61,7 @@ export function Gallery({ name, screenshots }: { name: string; screenshots: Mark
           }}
         >
           <div className="flex h-11 items-center gap-3 border-b border-border pr-2 pl-4">
-            <DialogTitle className="min-w-0 flex-1 truncate text-body font-medium" dir="auto">
+            <DialogTitle className="min-w-0 flex-1 truncate text-left text-body font-medium" dir="auto">
               {name}
             </DialogTitle>
             {screenshots.length > 1 && (

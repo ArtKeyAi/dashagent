@@ -3,7 +3,7 @@ import { ChevronLeft, CloudOff, Import, Search, Store } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, cn, EmptyState, formatCount, Input, Kbd, LoadingButton, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 import { ServiceDown } from '@/components/ui/service-down';
-import { call, errorMessage, useServiceRunning } from '@/lib/data';
+import { call, errorMessage, useDataMode, useServiceRunning, type DataMode } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
 import { openAppPage } from '@/lib/navigate';
 import { requestImport } from '@/lib/rail';
@@ -32,10 +32,14 @@ export function MarketPage() {
 type View = { kind: 'suite'; slug: string } | { kind: 'publisher'; handle: string };
 const viewKey = (view: View) => (view.kind === 'suite' ? `suite:${view.slug}` : `publisher:${view.handle}`);
 
+/** The last home per data mode: coming back to the Marketplace shows it at once, laid out as it was, while it's read again. */
+const seenHomes = new Map<DataMode, MarketHome>();
+
 function Market() {
   const service = useServiceRunning();
+  const mode = useDataMode();
   const [setup, setSetup] = useState<MarketSetup | null>(null);
-  const [home, setHome] = useState<MarketHome | null>(null);
+  const [home, setHome] = useState<MarketHome | null>(() => seenHomes.get(mode) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -65,6 +69,7 @@ function Market() {
       putMarketSetup(next);
       if (next.serverUrl) {
         const loaded = await call('market.home', {});
+        seenHomes.set(mode, loaded);
         if (live) setHome(loaded);
       }
     })()
