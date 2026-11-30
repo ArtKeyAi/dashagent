@@ -8,6 +8,7 @@ import { transportKeys } from '../env/mcp-test';
 import { findBash } from '../env/bash';
 import { checkTools } from '../env/tools';
 import { findPackages, type PackageState } from './deps';
+import { bundledKeys } from './launch';
 import { boundKey, linkedServer, readSetup, type SetupFile } from './setup';
 import type { SuiteEntry } from './store';
 
@@ -75,8 +76,15 @@ export function checkRequirements(input: RequirementsInput): RequirementItem[] {
   for (const need of declares.requirements.mcp ?? []) {
     const id = `mcp:${need.name}`;
     const base: Base = { id, kind: 'mcp', name: need.name, title: need.title ?? need.name, why: need.why, required: need.required };
-    if (declares.mcpServers.some((server) => server.name === need.name)) {
-      add(base, null, []);
+    const bundled = declares.mcpServers.find((server) => server.name === need.name);
+    if (bundled) {
+      // The suite's own server starts only with the keys it reads (`suiteLaunch`); the key rows carry the fixes.
+      const keys = [...new Set(bundledKeys(bundled))].filter((name) => {
+        const key = declares.keys.find((item) => item.name === name);
+        const bound = boundKey(setup, name);
+        return key?.required === true && !skipped.has(`key:${name}`) && !(bound && storedKeys.includes(bound));
+      });
+      add(base, keys.length > 0 ? `Needs the key ${keys.join(', ')}` : null, []);
       continue;
     }
     const linkedId = linkedServer(setup, need.name);

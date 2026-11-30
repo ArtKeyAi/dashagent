@@ -124,7 +124,7 @@ export function reservedIn(declares: SuiteDeclares): Withhold {
 }
 
 /** The `${NAME}` references in a server's env or headers (the only places keys may go). */
-function serverKeys(server: SuiteMcpServer): string[] {
+export function bundledKeys(server: SuiteMcpServer): string[] {
   const values = server.type === 'stdio' ? Object.values(server.env) : Object.values(server.headers);
   return values.flatMap((value) => [...value.matchAll(REFERENCE)].map((match) => match[1]!));
 }
@@ -241,9 +241,9 @@ export async function suiteLaunch({
   const isSkipped = (key: string) => skipped.has(`key:${key}`);
   // A server whose key the user chose to run without is left out with it, like a skipped server.
   const servers = declares.mcpServers.filter(
-    (server) => !serversWithheld.has(server.name) && !skipped.has(`mcp:${server.name}`) && !serverKeys(server).some(isSkipped),
+    (server) => !serversWithheld.has(server.name) && !skipped.has(`mcp:${server.name}`) && !bundledKeys(server).some(isSkipped),
   );
-  const forServers = new Set(servers.flatMap(serverKeys));
+  const forServers = new Set(servers.flatMap(bundledKeys));
   for (const key of declares.keys) {
     if (isSkipped(key.name)) continue;
     const withheld = envWithheld.has(key.name);

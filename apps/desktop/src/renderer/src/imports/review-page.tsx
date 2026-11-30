@@ -1,5 +1,5 @@
 import type { AgentId, AgentInfo, ImportId, ImportInfo, ImportReview, PermissionMode, SuiteDetail } from '@dashagent/types';
-import { BookOpenText, Check, ChevronLeft, RotateCcw, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { BookOpenText, Check, ChevronLeft, Copy, RotateCcw, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Badge, Button, cn, EmptyState, formatCount, formatUsd, Kbd, LoadingButton, Notice, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
@@ -206,6 +206,25 @@ export function ReviewPage({
   );
 }
 
+/** True when one of your suites already has this name (case aside); false for null or while the list loads. */
+function useNameTaken(name: string | null): boolean {
+  const [taken, setTaken] = useState(false);
+  useEffect(() => {
+    setTaken(false);
+    if (name === null) return;
+    let live = true;
+    const wanted = name.trim().toLowerCase();
+    call('suites.list', {}).then(
+      (suites) => live && setTaken(suites.some((suite) => suite.name.trim().toLowerCase() === wanted)),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [name]);
+  return taken;
+}
+
 /** Keeps the shown import current: a discard from the chat, or a newer review. */
 function useFollow(importId: ImportId, onInfo: (info: ImportInfo) => void) {
   useEffect(
@@ -261,6 +280,8 @@ function Review({
   const [made, setMade] = useState<Set<string>>(() => new Set());
   const make = (path: string, on: boolean) => setMade((current) => toggled(current, path, on));
   const switchedOff = (review.outside ?? []).filter((file) => !included.has(file.to));
+  // An update keeps its suite; a new import with a name already taken adds a second suite of that name.
+  const nameTaken = useNameTaken(info.updateOf ? null : review.name);
 
   return (
     <div className="flex h-full min-h-0 flex-col transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120">
@@ -268,6 +289,12 @@ function Review({
         <article aria-label={`Review of ${review.name}`} className="px-6 pt-5 pb-16">
           <div className="max-w-[760px]">
             <Header info={info} review={review} onBack={onBack} />
+            {nameTaken && (
+              <Notice icon={Copy} className="mt-4">
+                You already have a suite named <span dir="auto">{review.name}</span>. This adds a second one: rename it after adding, or use Update
+                from source on the one you have.
+              </Notice>
+            )}
             {isDsuite(info) && <DsuiteCheck review={review} />}
             <Risks review={review} update={info.updateOf !== null} included={included} leftOut={leftOut} made={made} />
 
