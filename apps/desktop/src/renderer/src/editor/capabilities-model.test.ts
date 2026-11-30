@@ -1,7 +1,7 @@
 import type { CapabilityInfo } from '@dashagent/types';
 import type { CapabilityContext } from './capabilities-model';
 import { describe, expect, it } from 'vitest';
-import { capabilityGroups, gateWords, overrideInput, toolOf } from './capabilities-model';
+import { capabilityGroups, gateWhen, gateWords, overrideInput, toolOf } from './capabilities-model';
 
 const gate = (kind: 'approval' | 'money' | 'publish' | 'send' | 'delete') => ({ kind, label: null, cost: null });
 const list: CapabilityInfo[] = [
@@ -27,6 +27,11 @@ describe('the capabilities view', () => {
     expect(gateWords({ gate: gate('approval'), per: 'run' })).toBe('Asks once per run');
     expect(gateWords({ gate: gate('money'), per: 'run' })).toBe('Asks once per run: spends money');
     expect(gateWords({ gate: gate('send'), per: 'call' })).toBe('Asks every time: sends');
+    // The same kind asks at different times by what it is: a subagent before its first turn, an action on each call.
+    expect(gateWhen({ kind: 'agent', gate: gate('publish'), per: 'run' })).toBe('Before its first turn in each run');
+    expect(gateWhen({ kind: 'action', gate: gate('publish'), per: 'call' })).toBe('Before each call');
+    expect(gateWhen({ kind: 'tool', gate: gate('approval'), per: 'run' })).toBe('At its first call in each run');
+    expect(gateWhen({ kind: 'agent', gate: null, per: null })).toBeNull();
   });
 
   it('groups subagents, actions and each server, with sources for tools only and an empty server kept', () => {

@@ -1,31 +1,54 @@
 import type { CompanyBasics } from '@dashagent/types';
 import { Check, TriangleAlert } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import { Button, EmptyState, Field, formatCount, Input, Kbd, LoadingButton, Notice, Skeleton, Textarea } from '@dashagent/ui';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button, cn, EmptyState, Field, formatCount, Input, Notice, Skeleton, Textarea } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
 import { SectionHeader } from './section-header';
 
 const DESCRIPTION_MAX = 4000;
-const mod = platform === 'darwin' ? '⌘' : 'Ctrl';
+const saveKeys = platform === 'darwin' ? '⌘S' : 'Ctrl+S';
 
 type FieldName = keyof CompanyBasics;
+type Status = 'idle' | 'saving' | 'saved';
 
-/** Company basics every suite can read: name, website, what it does, country, currency and main language. */
+/** What a save sends: the one-line fields without stray spaces. */
+const cleaned = (basics: CompanyBasics): CompanyBasics => ({
+  ...basics,
+  name: basics.name.trim(),
+  website: basics.website.trim(),
+  country: basics.country.trim(),
+  currency: basics.currency.trim(),
+  language: basics.language.trim(),
+});
+const same = (a: CompanyBasics, b: CompanyBasics) => (Object.keys(a) as FieldName[]).every((key) => a[key] === b[key]);
+
+/**
+ * Company basics every suite can read: name, website, what it does, country, currency and main language. Like a
+ * scope's notes in Context, they save on their own: when a field loses focus, on Enter or with Ctrl+S (⌘S), and only
+ * when something changed, with a quiet "Saved". Leaving with a change unsaved (a tab or page switch unmounts without a
+ * blur) saves it on the way out, so nothing typed is lost. A save never rewrites the fields, so typing on in another
+ * field while one saves is never undone.
+ */
 export function CompanySection() {
-  const [saved, setSaved] = useState<CompanyBasics | null>(null);
   const [draft, setDraft] = useState<CompanyBasics | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [justSaved, setJustSaved] = useState(false);
+  // What the app holds; a draft that cleans up to something else is unsaved.
+  const saved = useRef<CompanyBasics | null>(null);
+  const latest = useRef(draft);
+  latest.current = draft;
+  const saving = useRef(false);
+  const mounted = useRef(true);
+  const form = useRef<HTMLFormElement>(null);
 
   const load = useCallback(() => {
     setLoadError(null);
     call('company.get', {}).then(
       (basics) => {
-        setSaved(basics);
+        saved.current = basics;
         setDraft(basics);
       },
       (cause: unknown) => setLoadError(errorMessage(cause)),
@@ -33,36 +56,53 @@ export function CompanySection() {
   }, []);
   useEffect(load, [load]);
 
-  const dirty = saved !== null && draft !== null && (Object.keys(saved) as FieldName[]).some((key) => saved[key] !== draft[key]);
-
-  const save = async () => {
-    if (!draft || !dirty || saving) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const result = await call('company.set', {
-        ...draft,
-        name: draft.name.trim(),
-        website: draft.website.trim(),
-        country: draft.country.trim(),
-        currency: draft.currency.trim(),
-        language: draft.language.trim(),
-      });
-      setSaved(result);
-      setDraft(result);
-      setJustSaved(true);
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setSaving(false);
+  const save = useCallback(async (): Promise<void> => {
+    const current = latest.current;
+    if (!current || !saved.current || saving.current) return;
+    const next = cleaned(current);
+    if (same(next, saved.current)) return;
+    saving.current = true;
+    if (mounted.current) {
+      setStatus('saving');
+      setError(null);
     }
-  };
-  useHotkey('s', () => void save(), { mod: true, enabled: dirty });
+    try {
+      saved.current = await call('company.set', next);
+      if (mounted.current) setStatus('saved');
+    } catch (cause) {
+      if (mounted.current) {
+        setError(errorMessage(cause));
+        setStatus('idle');
+      }
+      return;
+    } finally {
+      saving.current = false;
+    }
+    // Typed more while that save was on its way, then left the form or the page: save that too.
+    const after = latest.current;
+    const away = !mounted.current || !form.current?.contains(document.activeElement);
+    if (after && away && !same(cleaned(after), saved.current)) void save();
+  }, []);
 
-  const set = (key: FieldName) => (value: string) => {
-    setJustSaved(false);
-    setDraft((current) => (current ? { ...current, [key]: value } : current));
-  };
+  // Leaving with unsaved changes (a tab, a page, Ctrl+1–5) saves them.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      void save();
+    };
+  }, [save]);
+
+  // "Saved" fades after a moment.
+  useEffect(() => {
+    if (status !== 'saved') return;
+    const timer = window.setTimeout(() => setStatus('idle'), 2000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  useHotkey('s', () => void save(), { mod: true, enabled: draft !== null });
+
+  const set = (key: FieldName) => (value: string) => setDraft((current) => (current ? { ...current, [key]: value } : current));
 
   if (loadError) {
     return (
@@ -91,8 +131,11 @@ export function CompanySection() {
           ))}
         </div>
       ) : (
-        <form noValidate
+        <form
+          ref={form}
+          noValidate
           className="mt-6 flex max-w-[640px] flex-col gap-5"
+          onBlur={() => void save()}
           onSubmit={(event) => {
             event.preventDefault();
             void save();
@@ -148,30 +191,47 @@ export function CompanySection() {
             </Field>
           </div>
 
-          {error && <Notice tone="failed">Couldn't save: {error}</Notice>}
-          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-5">
-            <LoadingButton type="submit" variant="primary" loading={saving} disabled={!dirty}>
-              Save
-              <Kbd variant="inherit" className="ml-1">
-                {mod} S
-              </Kbd>
-            </LoadingButton>
-            {dirty && (
-              <Button variant="ghost" onClick={() => saved && setDraft(saved)} disabled={saving}>
-                Discard changes
-              </Button>
-            )}
-            <p role="status" className="text-caption text-fg-tertiary">
-              {justSaved && !dirty && (
-                <span className="appear inline-flex items-center gap-1.5">
-                  <Check className="size-3.5" strokeWidth={1.75} aria-hidden />
-                  Saved
-                </span>
+          {error && (
+            <Notice
+              tone="failed"
+              action={
+                <Button size="sm" onClick={() => void save()}>
+                  Try again
+                </Button>
+              }
+            >
+              Couldn't save: {error}
+            </Notice>
+          )}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-4">
+            <p className="text-caption text-fg-tertiary">Saves when you click away, or with {saveKeys}.</p>
+            {/* The status stays mounted so it can fade out; its words hold until the fade ends. */}
+            <p
+              role="status"
+              className={cn(
+                'inline-flex items-center gap-1.5 text-caption text-fg-secondary transition-opacity duration-180 ease-out motion-reduce:duration-120',
+                status === 'idle' ? 'opacity-0' : 'opacity-100',
               )}
+            >
+              <StatusText status={status} />
             </p>
           </div>
         </form>
       )}
     </section>
+  );
+}
+
+/** Keeps the last words while fading out, so "Saved" doesn't blank before it's gone. */
+function StatusText({ status }: { status: Status }) {
+  const last = useRef<Exclude<Status, 'idle'>>('saved');
+  if (status !== 'idle') last.current = status;
+  return last.current === 'saving' ? (
+    <>Saving…</>
+  ) : (
+    <>
+      <Check className="size-3.5" strokeWidth={1.75} aria-hidden />
+      Saved
+    </>
   );
 }

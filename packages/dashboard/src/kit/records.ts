@@ -2,7 +2,7 @@ import type { GateKind, InputField, InputValue, InputValues, RecordFields, Recor
 
 /** Pure helpers for record collections in dashboards (M5b): charts from a collection's history, inputs from a row. */
 
-/** The gate kinds a dashboard can't decide: the app's own approval sheet does (`showApproval`). */
+/** The gate kinds that always ask (money, publish, send, delete). A dashboard decides them only on the user's click. */
 export const ALWAYS_ASK_KINDS: readonly GateKind[] = ['money', 'publish', 'send', 'delete'];
 
 export const isAlwaysAskKind = (kind: GateKind) => ALWAYS_ASK_KINDS.includes(kind);

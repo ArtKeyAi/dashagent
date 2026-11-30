@@ -12,7 +12,7 @@ import { Button, cn, Kbd, Tooltip, TooltipContent, TooltipProvider, TooltipTrigg
 import { EnvironmentPage } from '@/environment/environment-page';
 import { request } from '@/lib/api';
 import { whenLeaving } from '@/lib/leave-guard';
-import { followSuiteHash, onAppPage, useSuiteRequest } from '@/lib/navigate';
+import { followSuiteHash, onAppPage, showSuiteList, useSuiteRequest } from '@/lib/navigate';
 import { requestImport, useOpenDashboard } from '@/lib/rail';
 import { TopBarTitleProvider, useTopBarSlot } from '@/lib/top-bar';
 import { useHotkey } from '@/lib/use-hotkey';
@@ -54,6 +54,12 @@ export function App() {
     };
     if (next === current.current) go();
     else whenLeaving(go);
+  };
+  // The sidebar and Ctrl+1–6: AI Suites while a suite is open goes back to its list, as the top bar's back button does.
+  // Opening a suite from elsewhere uses `navigate` alone, so it never lands on the list.
+  const choose = (next: Page, instant: boolean) => {
+    if (next === 'suites' && current.current === 'suites') whenLeaving(() => showSuiteList(instant));
+    else navigate(next);
   };
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
@@ -144,7 +150,7 @@ export function App() {
       const target = event.key === ',' ? settingsPage : pages[Number(event.key) - 1];
       if (!target) return;
       event.preventDefault();
-      navigate(target.id);
+      choose(target.id, true);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -167,7 +173,7 @@ export function App() {
         className="grid h-full grid-rows-[44px_minmax(0,1fr)] overflow-hidden"
         style={{ gridTemplateColumns: `${column}px minmax(0,1fr)` }}
       >
-        <Sidebar page={page} onNavigate={navigate} rail={rail} hidden={full} instant={railInstant} onImport={requestImport} />
+        <Sidebar page={page} onNavigate={(next) => choose(next, false)} rail={rail} hidden={full} instant={railInstant} onImport={requestImport} />
         {/* Above the sidebar, so they slide over its fading layer. */}
         <div ref={topRef} className="relative z-10 min-w-0 bg-bg-subtle">
           <TopBar

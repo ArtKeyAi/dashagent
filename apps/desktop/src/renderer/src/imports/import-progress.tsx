@@ -178,13 +178,17 @@ export function ImportProgress({
   );
 }
 
+/** A `.dsuite` file holds a suite already: it's checked and written, and never goes to an agent. */
+const isDsuite = (info: ImportInfo) => info.source.type === 'file' && /\.dsuite$/i.test(info.source.path);
+
 /** The stage a failed import stopped at: the last one seen working, or a guess from what it got to. */
 function useFailedStage(info: ImportInfo): StageId {
   const last = useRef<StageId | null>(null);
   if (info.status !== 'failed' && FLOW.includes(info.status) && info.status !== 'ready') last.current = info.status as StageId;
   if (last.current) return last.current;
   if (info.review || info.agentId) return 'importing';
-  if (info.kind) return 'importing';
+  // A suite needs no agent: once it was read, only writing it was left.
+  if (info.kind) return info.kind === 'suite' || isDsuite(info) ? 'building' : 'importing';
   return info.progress.length > 1 ? 'reading' : 'fetching';
 }
 
@@ -211,15 +215,20 @@ function stageStates(info: ImportInfo, failedAt: StageId, stages: StageId[]): Re
 function Stages({ info, failedAt }: { info: ImportInfo; failedAt: StageId }) {
   const update = info.updateOf !== null;
   const agent = info.agentId ? agentNames[info.agentId] : null;
+  const dsuite = isDsuite(info);
   const stages: Array<{ id: StageId; label: string; meta: string | null }> = [
-    { id: 'fetching', label: info.source.type === 'github' ? 'Fetch the repository' : 'Make a safe copy', meta: null },
-    { id: 'reading', label: update ? 'Compare with the last import' : 'Read the files', meta: null },
+    { id: 'fetching', label: dsuite ? 'Check the .dsuite file' : info.source.type === 'github' ? 'Fetch the repository' : 'Make a safe copy', meta: null },
+    { id: 'reading', label: update ? 'Compare with the last import' : dsuite ? 'Read the suite' : 'Read the files', meta: null },
     ...(info.choices.length > 0 ? [{ id: 'choosing' as const, label: 'Choose a plugin', meta: null }] : []),
-    {
-      id: 'importing',
-      label: info.kind === 'suite' ? 'No agent needed: it’s already a suite' : agent ? `Import with ${agent}` : 'Import with your default agent',
-      meta: agent ? (info.route?.modelLabel ?? null) : null,
-    },
+    ...(dsuite
+      ? []
+      : [
+          {
+            id: 'importing' as const,
+            label: info.kind === 'suite' ? 'No agent needed: it’s already a suite' : agent ? `Import with ${agent}` : 'Import with your default agent',
+            meta: agent ? (info.route?.modelLabel ?? null) : null,
+          },
+        ]),
     { id: 'building', label: update ? 'Merge with your edits' : 'Write the suite', meta: null },
   ];
   const states = stageStates(

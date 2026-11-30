@@ -781,6 +781,7 @@ function summaryOf(entry: Entry): SuiteSummary {
     state,
     lastRunAt: latest?.startedAt ?? null,
     problems: structuredClone(detail.problems),
+    hasDashboard: detail.declares.hasDashboard,
   };
 }
 
@@ -815,6 +816,7 @@ function suite(
     state: 'idle',
     lastRunAt: null,
     problems: [],
+    hasDashboard: declares?.hasDashboard ?? false,
     declares: {
       author: null,
       license: null,

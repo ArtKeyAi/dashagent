@@ -58,6 +58,12 @@ describe('checkDraft', () => {
     expect(check.warnings.join(' ')).toContain('aws (optional S3/R2 fallback)');
   });
 
+  it("points a required file named relative to a skill's folder at where the suite keeps it", () => {
+    const check = checkDraft({ ...base(), requirements: { files: ['scripts/check-headings.mjs', 'scripts/hello.mjs'] } }, summary);
+    if (!check.ok) throw new Error(check.problems.join('\n'));
+    expect(check.draft.requirements?.files).toEqual(['skills/house-style/scripts/check-headings.mjs', 'scripts/hello.mjs']);
+  });
+
   it('lists problems the agent can fix', () => {
     const check = checkDraft(
       {

@@ -82,8 +82,9 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
     taps.add(listener);
     return () => void taps.delete(listener);
   };
-  // M6: the app's own settings live in main; the demo keeps them in memory, off by default.
-  let appSettings = { startAtLogin: false, tray: true };
+  // M6: the app's own settings live in main; the demo keeps them in memory, off by default. Its theme is only stored:
+  // the page keeps following the system's.
+  let appSettings: { startAtLogin: boolean; theme: 'system' | 'light' | 'dark'; tray: boolean } = { startAtLogin: false, theme: 'system', tray: true };
   const shortcutsMade = new Set<string>();
 
   let agents = agentsFixture(fixture, startedAt);
@@ -116,11 +117,32 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
       await sleep(150);
       return { ...appSettings };
     },
-    'app.setSettings': async ({ startAtLogin }: { startAtLogin?: boolean }) => {
+    'app.setSettings': async ({ startAtLogin, theme }: { startAtLogin?: boolean; theme?: 'system' | 'light' | 'dark' }) => {
       await sleep(300);
-      if (mode === 'worst') throw new Error("Couldn't change the login item: Windows refused the change (access denied). Try again, or check Settings > Apps > Startup.");
+      if (mode === 'worst' && startAtLogin !== undefined) {
+        throw new Error("Couldn't change the login item: Windows refused the change (access denied). Try again, or check Settings > Apps > Startup.");
+      }
+      if (mode === 'worst') throw new Error("Couldn't save the settings: app-settings.json is read-only.");
       if (startAtLogin !== undefined) appSettings = { ...appSettings, startAtLogin };
+      if (theme !== undefined) appSettings = { ...appSettings, theme };
       return { ...appSettings };
+    },
+    // Settings → About. The worst case's folder is a long path under a long user name, which the diagnostics leave out.
+    'app.about': async () => {
+      await sleep(120);
+      return {
+        version: '0.1.0',
+        electron: '45.2.1',
+        chrome: '142.0.7444.59',
+        node: '22.20.0',
+        platform: 'win32',
+        arch: 'x64',
+        osVersion: '10.0.26200',
+        suitesFolder:
+          mode === 'worst'
+            ? 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\OneDrive - Uniwersytet Jagielloński w Krakowie\\Dokumenty\\Dashagent suites for every client project'
+            : 'C:\\Users\\you\\Dashagent',
+      };
     },
     // The demo never quits the app.
     'app.quit': async () => ({}),
@@ -131,6 +153,15 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
       const already = shortcutsMade.has(suiteId);
       shortcutsMade.add(suiteId);
       return { desktop: `C:\\Users\\you\\Desktop\\${suiteId}.lnk`, menu: `C:\\Users\\you\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\${suiteId}.lnk`, already };
+    },
+    // M6e: a suite's own icon.png. SEO studio ships one; the worst case's broken suite has one that doesn't decode.
+    'app.suiteIcons': async () => {
+      await sleep(40);
+      if (mode === 'worst') return [{ suiteId: 'wrst0002', image: 'data:image/png;base64,AAAA' }];
+      const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="4" y="4" width="56" height="56" rx="13" fill="#1F2A30"/>' +
+        '<path d="M16 42l10-10 8 6 14-16" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      return [{ suiteId: 'seostdo1', image: `data:image/svg+xml,${encodeURIComponent(svg)}` }];
     },
     'app.openSuiteWindow': async () => ({}),
     'app.openMainWindow': async () => ({}),

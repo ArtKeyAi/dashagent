@@ -144,6 +144,8 @@ export function AgentRow({ agent, display, download, primary, testing, onToggleT
           <LoadingButton
             variant={primary ? 'primary' : 'secondary'}
             size="sm"
+            // While it works the label gives way to the spinner, so the name is set here (and on the page's own buttons).
+            aria-label={actionLabel[display.action]}
             loading={busy === display.action || (display.action === 'recheck' && checking)}
             disabled={(busy !== null && busy !== display.action) || downloadActive}
             onClick={() => runAction(display.action!)}
@@ -265,19 +267,20 @@ function DownloadLine({ download }: { download: DownloadProgress }) {
   );
 }
 
-/** Plan windows: a quiet bar each, its percentage and when it resets. A full window turns its bar red. */
+/**
+ * Plan windows: a quiet bar each, its percentage and when it resets. A full window turns its bar red. Labels take the
+ * room they need ("Claude and GPT models: 5-hour limit"), and wrap rather than hide the window's name.
+ */
 function UsageList({ windows, now }: { windows: UsageWindow[]; now: number }) {
   return (
-    <dl className="grid grid-cols-[fit-content(11rem)_minmax(48px,160px)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-caption">
+    <dl className="grid grid-cols-[fit-content(15rem)_minmax(48px,160px)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-caption">
       {windows.map((window) => {
         const full = window.usedPercent >= 100;
         const percent = full ? 100 : Math.floor(window.usedPercent);
         const reset = formatReset(window.resetsAt, now);
         return (
           <div key={window.id} className="col-span-4 grid grid-cols-subgrid items-center">
-            <dt className="truncate text-fg-secondary" title={window.label}>
-              {window.label}
-            </dt>
+            <dt className="text-fg-secondary [overflow-wrap:anywhere]">{window.label}</dt>
             <dd>
               <Meter value={window.usedPercent / 100} failed={full} label={`${window.label}: ${percent}% used`} />
             </dd>

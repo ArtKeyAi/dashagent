@@ -90,10 +90,10 @@ export function runMark(run: RunInfo): Mark {
   return runMarks[run.status];
 }
 
-/** "Run 12" for a suite run, a task's own title, or an action's name. */
+/** "Run 12" for a suite run, a task's own title, or an action's title (its name from an older app). */
 export function runTitle(run: RunInfo): string {
   if (run.kind === 'suite') return `Run ${formatCount(run.number)}`;
-  if (run.kind === 'action') return run.action?.name ?? 'Action';
+  if (run.kind === 'action') return run.action?.title ?? run.action?.name ?? 'Action';
   // M5b: a task names itself; its first step is one of its subagents.
   return run.task?.title?.trim() || run.steps[0]?.title?.trim() || 'Agent task';
 }

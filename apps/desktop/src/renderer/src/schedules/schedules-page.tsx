@@ -13,7 +13,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@dashagent/ui';
+import { pages } from '@/components/sidebar';
 import { ServiceDown } from '@/components/ui/service-down';
+import { platform } from '@/lib/api';
 import { call, errorMessage, listen, useServiceRunning } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
 import { openSuite } from '@/lib/navigate';
@@ -23,7 +25,13 @@ import { ScheduleForm, type ScheduleDraft } from './schedule-form';
 import { ScheduleRow } from './schedule-list';
 import { usePausedAll, useSchedules } from './use-schedules';
 
-/** The Schedules page (M6): every schedule across the suites, grouped by suite, with Pause all and New schedule (N). */
+/** The sidebar's shortcut to AI Suites, where suites are imported: Ctrl and 1, or ⌘ and 1. */
+const suitesKeys = [platform === 'darwin' ? '⌘' : 'Ctrl', String(pages.findIndex((page) => page.id === 'suites') + 1)];
+
+/**
+ * The Schedules page (M6): every schedule across the suites, grouped by suite, with Pause all and New schedule (N).
+ * With no suite that can run, there's nothing to schedule: it says where suites come from instead of offering a form.
+ */
 export function SchedulesPage() {
   return (
     <DataScope>
@@ -40,8 +48,10 @@ function Schedules() {
   const [pauseError, setPauseError] = useState<string | null>(null);
   const [form, setForm] = useState<{ draft: ScheduleDraft; instant: boolean } | null>(null);
   const suites = useSuites(schedules);
+  // Unknown while the list loads (or if it can't be read): the form says so itself then.
+  const canSchedule = suites.summaries === null || suites.summaries.some((suite) => suite.problems.length === 0);
   const create = (instant: boolean) => setForm({ draft: { kind: 'new' }, instant });
-  useHotkey('n', () => create(true), { enabled: form === null && service.running });
+  useHotkey('n', () => create(true), { enabled: form === null && service.running && canSchedule });
 
   const groups = useMemo(() => {
     const bySuite = new Map<SuiteId, Schedule[]>();
@@ -73,7 +83,7 @@ function Schedules() {
   const newButton = (inEmptyState: boolean) => (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="primary" onClick={(event) => create(event.detail === 0)}>
+        <Button variant="primary" disabled={!canSchedule} onClick={(event) => create(event.detail === 0)}>
           <Plus strokeWidth={1.75} aria-hidden />
           New schedule
           {inEmptyState && (
@@ -84,12 +94,13 @@ function Schedules() {
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" align={inEmptyState ? 'center' : 'end'} className="flex items-center gap-2">
-        Run a workflow on a timetable <Kbd variant="inverse">N</Kbd>
+        Run a workflow or an action on a timetable <Kbd variant="inverse">N</Kbd>
       </TooltipContent>
     </Tooltip>
   );
 
-  if (!schedules) {
+  // With no schedules, what the page offers depends on the suites, so it waits for them too and never swaps its state.
+  if (!schedules || (schedules.length === 0 && suites.loading)) {
     return error ? (
       <EmptyState icon={TriangleAlert} title="Couldn’t load the schedules" action={<Button onClick={retry}>Try again</Button>}>
         {error}
@@ -109,12 +120,37 @@ function Schedules() {
     );
   }
 
+  if (schedules.length === 0 && !canSchedule) {
+    const none = suites.summaries?.length === 0;
+    return (
+      <div className="flex min-h-full items-center justify-center pb-16">
+        <EmptyState
+          icon={CalendarClock}
+          title={none ? 'No suites to schedule yet' : 'No suite can run yet'}
+          action={
+            <p className="flex items-center gap-1.5 text-caption text-fg-tertiary">
+              Open AI Suites
+              {suitesKeys.map((key) => (
+                <Kbd key={key}>{key}</Kbd>
+              ))}
+            </p>
+          }
+        >
+          {none
+            ? 'A schedule runs a suite’s workflow or action on a timetable, such as a rankings check every morning. Import a suite in AI Suites first, then schedule it here.'
+            : 'A schedule runs a suite’s workflow or action on a timetable. Each of your suites has a problem to fix before it can run: AI Suites says what.'}
+        </EmptyState>
+      </div>
+    );
+  }
+
   if (schedules.length === 0) {
     return (
       <div className="flex min-h-full items-center justify-center pb-16">
         <EmptyState icon={CalendarClock} title="No schedules yet" action={newButton(true)}>
-          A schedule runs one of a suite’s workflows on a timetable, such as a rankings check every morning. It fires with the window
-          closed too, from the tray. You can also choose Schedule… beside Run in any suite.
+          A schedule runs one of a suite’s workflows or actions on a timetable, such as a rankings check every morning. It fires with
+          the window closed too, from the tray. You can also make one from a suite: Schedule… beside Run, or More → Schedules on its
+          dashboard.
         </EmptyState>
         {formEl}
       </div>
@@ -164,6 +200,7 @@ function Schedules() {
                 schedule={schedule}
                 pausedAll={paused === true}
                 workflows={suites.details.get(schedule.suiteId)?.workflows ?? null}
+                actions={suites.details.get(schedule.suiteId)?.declares.actions}
                 collections={suites.details.get(schedule.suiteId)?.declares.collections}
                 showWorkflow
                 onEdit={(s, instant) => setForm({ draft: { kind: 'edit', schedule: s }, instant })}
@@ -179,12 +216,16 @@ function Schedules() {
   );
 }
 
-/** The suites' names, and the details of those with schedules (for workflow and collection titles). */
+/**
+ * The suites' names, and the details of those with schedules (for workflow, action and collection titles). `loading`
+ * holds until the list is read or fails.
+ */
 function useSuites(schedules: Schedule[] | null) {
   const [summaries, setSummaries] = useState<SuiteSummary[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [details, setDetails] = useState(new Map<SuiteId, SuiteDetail>());
   useEffect(() => {
-    const load = () => void call('suites.list', {}).then(setSummaries, () => {});
+    const load = () => void call('suites.list', {}).then(setSummaries, () => setFailed(true));
     load();
     return listen((event) => {
       if (event.name === 'suites.changed') setSummaries(event.payload);
@@ -204,5 +245,5 @@ function useSuites(schedules: Schedule[] | null) {
       live = false;
     };
   }, [ids]);
-  return { summaries, details };
+  return { summaries, details, loading: summaries === null && !failed };
 }

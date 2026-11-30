@@ -34,6 +34,76 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     flag, WM_CLASS and app ids), KWallet, and the Windows and macOS builds (nothing there changed, except that a test
     instance no longer registers a login item).
 
+- **Build P is installed and checked** (2026-11-30, your "Yes, build and install", relayed by the orchestrator session).
+  - **Build P** is `main` at `8d3498a`, built in the clean worktree `C:\Users\Yossuf\dbo`. The installer is 174,617,631
+    bytes, sha256 `b60194cdd1cc3ebdd0f9bbe0ab09152ca7df40e03282403f4297f1ec58d2a262`.
+  - **The M6d session installed it at 13:01,** before it ran out of context, so no second install was run. The M6e
+    session's hash check confirms both the files (`app.asar` `919f7fe7…7b11`, `Dashagent.exe` and all 5 orchestrator
+    files match the build) and your data (below).
+  - **Your data is kept:** all 12 files in `%APPDATA%\Dashagent` hash the same as before build N, the 25 folders match,
+    and `~\Dashagent\blog` has its 592 files.
+  - **Checked on the installed app** as a test instance with synthetic suites only (`dashagent-m6e-test\run4`):
+    - **Theme:** System, Light and Dark reach the main window, a suite's own window and both dashboard frames; System
+      follows Windows (light here); the suite window's own controls draw dark;
+    - **The merged top bar,** in the main window and a suite window: the bar drags, every control in it is clickable,
+      and the controls end before the window controls (1136 px against 1144 px);
+    - **The AI Suites list:** a suite's `icon.png` loads as its image, the others show their letter on their colour, and
+      the filter appears with 7 suites;
+    - **Copy diagnostics** writes to the clipboard ("Copied"): versions, the system and the installed agents, with no
+      paths, suite names, emails or keys. Your clipboard text was put back afterwards;
+    - **The dashboard kit:** under 1100 px the kit's sidebar folds to a 48 px icon rail, and no idle run panel shows;
+    - **QA spot checks:** Escape in a suite window closes History, then stays on the dashboard; Company saves when you
+      switch page or tab straight after typing; an action (`rank-check`) schedules, and Run now starts "run 1", started
+      by the schedule; a single skill's import (on Codex, about 50 s) runs `skills/word-count/scripts/count.py`, with
+      every required file under `skills/word-count/`.
+  - **One note for the importer:** Codex's draft declared the skill's template `skills/word-count/assets/report.md` as
+    an output; outputs count as data, so an export without data would leave the template out.
+  - **The M6d session's checks** (its own test instance in `C:\Users\Yossuf\dashagent-p-test`, synthetic suites only)
+    passed the same theme, bar, icon, clipboard and rail checks, and: E, F, Ctrl+B, Ctrl+J, Escape and Ctrl+1 pressed
+    inside a dashboard frame; the kit's run panel shows a waiting gate with Review, which opens the approval sheet on it;
+    the row menu's Settings opens a suite on its Settings tab; Import stays off while the dialog is empty; Run now
+    ("Started run 2"); "Couldn't reach the page" for an unreachable web page. **It found three things, fixed on `main`
+    (they need build Q):**
+    - **Item 11 was only half built:** on a dashboard, Approve on a publish, send, money or delete gate was still turned
+      away by the app ("Approve this in the app's approval sheet.") and opened the sheet, though the orchestrator
+      allows it. Fixed in `b4748fe`: the app passes it on, and the demo host and the kit's harness do the same.
+    - **Action runs were titled by their name** ("publish", "rank-check") in History, the run card, the approval sheet
+      and the kit's runs list, while the run panel said "Publish a post". Fixed in `b4748fe` and `80fa976`: they show
+      the action's title.
+    - **The approval sheet's marked gate:** its 2px ring sat 2px from the "Run 1" line; it now has 8px of room.
+    - `main` at `e208daa` passes every type-check, the production build and every test (orchestrator 45 files) on a
+      clean checkout. **Ready for build Q;** installing it needs your go, with Dashagent quit first. None of the three
+      fixes has been seen on screen yet: that's build Q's check.
+  - **Nothing is left running:** the M6d test instance (pid 37356) was stopped, its own process tree only, and no
+    Dashagent.exe runs.
+- **Build O's QA report: all 19 issues fixed, and the suggestions built** (2026-11-30, your words: "fix this issues"
+  for Antigravity's `qa-report.md`, then "Yes, do them" and "Keep the colours"). `main` at `b46645f` passes every
+  type-check, the production build and every test (orchestrator 45 files) on a clean checkout. **Ready for build P**;
+  installing it needs your go, with Dashagent quit first.
+  - **High:** a single skill's import keeps its own paths (the draft check maps them; `IMPORTER_VERSION` 4, so an
+    imported suite's next "Update from source" runs the import agent again); Company saves on its own; schedules can
+    run actions, and a pre-approved schedule now carries its pre-approval into a gated action; Edit suite's default
+    workflow shows the suite's name; AI Suites (and Ctrl+1) goes back to the list; Escape never leaves a dashboard.
+  - **Medium:** what waits comes first on a suite's Run tab; no idle run panel on dashboards; no stuck More tooltip, and
+    notices no longer cover the rail; Edit suite and Context only in More on a dashboard; full key names and when each
+    gate asks; empty states fit the state; the import dialog fits, checks a path inline, and says a damaged `.dsuite`
+    plainly.
+  - **Item 11, your decision** (in Accepted risks): a dashboard may approve any of its gates, money included, recorded
+    as the dashboard's; approve-all covers every gate, shows a badge on the run and logs each approval. Under Approve all, a script
+    or tool that changed on disk runs too, logged with its fingerprints (your "Skip it too").
+  - **Low:** Settings has Appearance and About (Copy diagnostics holds no paths, names or keys); accessible names (two
+    findings were wrong: those switches had names); a suite's own window has Open Dashagent and its own title; the
+    Agents button is always there; plain words for the model, "fetch failed" and the Run tab.
+  - **Suggestions:** one top bar on dashboards and suite windows; the dashboard kit's narrow sidebar folds to an icon
+    rail (no third bar); E, F and Ctrl+J reach the host from a dashboard; the AI Suites list has each suite's icon (its
+    identity colour, your "Keep the colours"), a row menu and search from 6 suites; Run now on every schedule;
+    the chat's suggestions fit the app, a suite with no runs, and a dashboard. "Try a sample suite" wasn't built (no
+    public starter repos).
+  - **Checked in Electron on build P** (above): the theme reaching every window, the merged bar's drag regions and
+    window controls, `app.suiteIcons`, the clipboard, and the dashboard kit's changes.
+  - **Follow-ups:** with many waiting items and agents at work, the dashboard bar gets tight at 1024px (a compact
+    waiting and Agents button would help); after Remove in the AI Suites list, focus falls to the page; the list's
+    filter clears when you open a suite.
 - **Milestone M6e: a suite as its own desktop app is done** (2026-11-29 to 30, your request: "make the suit itself as a
   separate app in the desktop like a shortcut that opens this suit"). Plan and results: `docs/milestones/M6e.md`.
   - **Your installed Dashagent is build N** (`6480297`, all of `main`: M6e plus the Agents panel and chat
@@ -639,6 +709,27 @@ After M0 (2026-11-25):
 
 Risks accepted on purpose. Older ones stay under Decisions (M2's OpenCode shell keys, M3's MCP keys in one Claude session).
 
+**Your decision of 2026-11-30 (after the build O QA report):** "it should be able to approve anything / add approve all
+mode that's approve even money and everything". It replaces M5b D11 for dashboards and restores your M5 rule below.
+- **A suite's dashboard may approve or reject any of its gates:** money, publish, send, delete and approval. Its code
+  can do it with no click of yours. Each decision is recorded in the run as made from that suite's dashboard.
+- **Approve all approves every gate, money included:** "Approve everything" and skipped approvals for one run, and
+  "Approve all future runs" for a suite.
+- **What still guards it:**
+  - only you turn approve-all on: in the app, or in your own words in the chat. Dashboard code, an agent, or a chat turn
+    a dashboard's message started can't;
+  - a chat turn a dashboard's message started still can't approve a money, publish, send or delete gate (that's an
+    agent, not the dashboard's code);
+  - a run that approves without asking shows a badge on its card ("Approves everything", "Approvals skipped",
+    "Approves all gates"), and each automatic approval is logged and kept in the run for History;
+  - **Changed code under Approve all** (your answer "Skip it too", 2026-11-30): a script action, MCP tool override, gated
+    subagent file or reserved MCP server that changed on disk since your review now runs too in a run under Approve all
+    ("Approve everything", or "Approve all future runs"). Each is logged with its old and new fingerprint and listed in
+    the run's History as "approved by Approve all". Outside Approve all, the hold is exactly as before. **What this
+    opens:** dashboard code or an agent that rewrites a script in the folder gets it run unreviewed in such a run.
+- **To tighten it later:** take `runs.decide` away from `dashboards.call` again, so a dashboard's Approve opens the
+  app's approval sheet.
+
 **From your M6d interview (2026-11-29).** You chose both, overriding the orchestrator session's constraints 4 and 6
 (`docs/milestones/M6d.md`):
 - **Quick actions can change or delete files with no trace and no undo, and an ungated action never asks, even in Manual
@@ -668,7 +759,7 @@ Risks accepted on purpose. Older ones stay under Decisions (M2's OpenCode shell 
   - **To tighten it later:** have the import agent propose each tool's class and confirm it in the review, with new
     tools gated until marked. Or ignore `readOnlyHint` for servers from outside the app's own Connect.
 
-**Narrowed overnight by the orchestrator in M5b (2026-11-26); the user to confirm or restore:**
+**Narrowed overnight by the orchestrator in M5b (2026-11-26); superseded by your decision of 2026-11-30 above:**
 - **Your M5 decision 5 ("any message from a dashboard may approve") now covers only `approval`-kind gates and step permission and question cards.**
   - A dashboard's Approve on a money, publish, send or delete gate opens the app's approval sheet, and your click there decides.
   - A chat turn that a dashboard message started can't approve such a gate.

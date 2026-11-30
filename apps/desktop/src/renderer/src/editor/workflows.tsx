@@ -40,11 +40,22 @@ interface Draft {
   fields: WorkflowFields;
 }
 
-const draftOf = (workflow: WorkflowInfo): Draft => ({ id: workflow.id, fields: workflowFields(workflow) });
+type SuiteText = { name: string; description: string | null };
+
+/**
+ * A workflow's fields. The default workflow's title and description are the suite's own name and description, which is
+ * what `workflow.set` writes for it; its listed title ("Run the SOP") is never one to save.
+ */
+function fieldsOf(workflow: WorkflowInfo, suite: SuiteText): WorkflowFields {
+  const fields = workflowFields(workflow);
+  return workflow.id === DEFAULT_WORKFLOW ? { ...fields, title: suite.name, description: suite.description ?? '' } : fields;
+}
+
+const draftOf = (workflow: WorkflowInfo, suite: SuiteText): Draft => ({ id: workflow.id, fields: fieldsOf(workflow, suite) });
 
 /** What the draft would send: none when it matches what's saved. */
-function opsOf(original: WorkflowInfo | null, draft: Draft): EditOp[] {
-  const changes = workflowChanges(draft.id, original ? workflowFields(original) : null, draft.fields);
+function opsOf(original: WorkflowInfo | null, suite: SuiteText, draft: Draft): EditOp[] {
+  const changes = workflowChanges(draft.id, original ? fieldsOf(original, suite) : null, draft.fields);
   return changes ? [{ op: 'workflow.set', id: draft.id, workflow: changes }] : [];
 }
 
@@ -148,8 +159,11 @@ export function WorkflowsSection() {
 }
 
 function WorkflowEditor({ original, initial, onDiscardNew }: { original: WorkflowInfo | null; initial: Draft | null; onDiscardNew?: () => void }) {
-  const { save, saving, go } = useEditor();
-  const fresh = useMemo(() => (original ? draftOf(original) : initial!), [original, initial]);
+  const { suite, save, saving, go } = useEditor();
+  const fresh = useMemo(
+    () => (original ? draftOf(original, { name: suite.name, description: suite.description }) : initial!),
+    [original, initial, suite.name, suite.description],
+  );
   const [draft, setDraft] = useState<Draft>(fresh);
   const [base, setBase] = useState(fresh);
   // A save reads the suite again: the draft starts over from what was saved.
@@ -160,7 +174,7 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
   const [problems, setProblems] = useState<SuiteProblem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
-  const ops = useMemo(() => opsOf(original, draft), [original, draft]);
+  const ops = useMemo(() => opsOf(original, { name: suite.name, description: suite.description }, draft), [original, suite.name, suite.description, draft]);
   const isNew = original === null;
   const dirty = isNew || ops.length > 0;
   useDirty('workflow', dirty);
@@ -195,12 +209,12 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
       <Detail>
         <header className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="line-clamp-2 text-title text-fg [overflow-wrap:anywhere]" title={fields.title}>
-              {fields.title || 'Untitled workflow'}
+            <h2 className="line-clamp-2 text-title text-fg [overflow-wrap:anywhere]" title={isDefault ? original?.title : fields.title}>
+              {isDefault ? original?.title : fields.title || 'Untitled workflow'}
             </h2>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-fg-tertiary">
               <span className="font-mono">{draft.id}</span>
-              {isDefault && <span>The suite’s own workflow: its title is the suite’s name.</span>}
+              {isDefault && <span>The suite’s own workflow. Its name and description below are the suite’s.</span>}
               {isNew && <span>Not saved yet</span>}
             </p>
           </div>
@@ -221,7 +235,7 @@ function WorkflowEditor({ original, initial, onDiscardNew }: { original: Workflo
         )}
         {!isDefault && <TaskFields draft={draft} setFields={setFields} tried={tried} instructionsProblem={instructionsProblem} />}
 
-        <Group title="Details">
+        <Group title={isDefault ? 'Suite' : 'Details'} aside={isDefault ? <span className="text-caption text-fg-tertiary">Shown in AI Suites and on the suite</span> : undefined}>
           <div className="flex flex-col gap-4">
             <Field id="workflow-title" label={isDefault ? 'Suite name' : 'Title'} error={tried ? titleProblem : null}>
               <Input id="workflow-title" value={fields.title} invalid={tried && titleProblem !== null} onChange={(event) => setFields({ title: event.target.value })} />

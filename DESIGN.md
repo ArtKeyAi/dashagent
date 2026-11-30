@@ -263,6 +263,7 @@ components:
 
 ### Named Rules
 **The Only Colour Rule.** If an element has no state, it has no hue. Decoration, emphasis, links, selection and focus are all greyscale.
+- **One exception, a suite's icon tile** (the user's decision of 2026-11-30, "Keep the colours"): a suite without its own `icon.png` shows its initial in white on one of eight muted identity colours, the same colour as its desktop and taskbar icon (M6e), so the AI Suites list matches the taskbar. The colour lives on that tile only: never on text, borders, states or anything else. Everywhere else the rule holds.
 
 **The One Red Thing Rule.** Status colour marks the item, never the region. A failed run gets a red dot and a red icon, not a red card, red heading and red button.
 
@@ -415,7 +416,7 @@ No illustrations.
 - **Durations** use the compact form from `formatDuration` ("40s", "3m 12s").
 
 ### Agents panel and conversations (added after M6e)
-- **The top bar's right group:** the orchestrator status shows only when it isn't simply running (starting for over 2.5 s, stopping, stopped or failed, with Restart); then "N waiting"; then the agents button at the end ("N agents working" with the running dot, or "Agents" when only something waits).
+- **The top bar's right group:** the orchestrator status shows only when it isn't simply running (starting for over 2.5 s, stopping, stopped or failed, with Restart); then "N waiting"; then the agents button at the end, always there: "N agents working" with the running dot, else a quiet "Agents".
 - **The Agents panel** slides in from the right under the top bar (Ctrl+J, the agents button, or the chat's `activity.show`), 400px, in the dashboard side panel's look and motion. It's an `aside`, not a dialog: the page beside it stays usable. X, Ctrl+J and Escape close it.
   - **The list:** "Waiting for you" first (each gate or agent request with its suite and a "Review" or "Answer" word), then "Working" (each agent with its kind, "model on agent" and a ticking duration). Every row opens where it belongs: a run in the panel, a chat in its page.
   - **A run:** its run card first, so gates, permissions and questions are answered there (approval stays the user's click), then a transcript of one agent at a time, with a sticky picker of the orchestrator and each step. A waiting run opens on its cards; a working run follows the stream while the reader stays at the bottom.
@@ -432,17 +433,19 @@ No illustrations.
 
 ### Dashboards (added in M5)
 A Created suite opens on its dashboard: a sandboxed frame that fills the work area. The host draws only what the frame can't. These are the departures from the rules above.
-- **Two bars:**
-  - the top bar keeps the way back, the name and the mode;
-  - a 44px host bar under it, in `bg` with a 1px bottom `border`, holds "Dashboard", the request box, History, Chat and a More menu (Settings, Reload dashboard, Open folder).
-  - Its left edge lines up with the frame's 24px page padding.
+- **One bar** (after build O's QA, the user's "Yes, do them"): on a Created dashboard, the window's top bar is the dashboard's bar, one 44px bar in `bg-subtle` that drags the window.
+  - **Left:** the rail toggle and Full window (in a suite's own window, Open Dashagent as a 28px ghost icon), the way back, the name (body strong, truncates) and the mode badge. During a rebuild, a spinner and "Rebuilding" follow the badge; the name's tooltip says when the dashboard was built. There's no "Dashboard" label.
+  - **Middle:** the request box, centred on the bar's content (the window controls excluded) while it can, up to 560px. It keeps 240px off-centre, then gives way. Its done, stopped and failed notes and its progress sit on `bg`.
+  - **Right:** Approvals, History, Chat and More (Edit suite and Context are in More), then 16px, then the orchestrator status, the waiting list and Agents.
+  - **Giving way:** the labels become icons (names in tooltips) when they'd leave the box under 260px; a long name keeps at most 120px, and 64px once the box would be under 160px. Nothing spills over the title or the buttons.
+  - **Motion:** the bar is set from the suite's first frame, so the name never moves when the dashboard arrives; its parts fade in with the page (opacity, 180ms; none from the keyboard).
 - **The frame never resizes for host UI.** Anything the host adds over a dashboard floats instead of pushing it:
-  - **The side panel** (Chat, History or Settings: one panel, three views) is 400px wide, at most the width less 96px. It sits under the host bar and slides in from the right over the frame: transform, 240ms in, 180ms out.
+  - **The side panel** (Chat, History or Settings: one panel, three views) is 400px wide, at most the width less 96px. It sits under the top bar and slides in from the right over the frame: transform, 240ms in, 180ms out.
     - It's a floating layer, so it gets the layer shadow and a 1px left `border`.
     - It isn't modal: the dashboard stays usable beside it.
-    - It closes with its X, its toggle, or Escape. Escape closes it before Escape goes back.
-  - **Notices** stack at the bottom left, at most 440px wide, as floating cards (layer shadow). They cover a failed build, a Create that fell back to the template, and the frame's own errors. Each can be dismissed. A failed build comes back when the problems change.
-  - **A rebuild** shows as a 2px indeterminate line along the frame's top edge, in `fg-tertiary`, plus "Rebuilding" beside "Dashboard". It has no hue.
+    - It closes with its X, its toggle, or Escape. With no panel open, Escape does nothing there: Escape never leaves a dashboard (a field still blurs first).
+  - **Notices** stack at the bottom left, at most 440px wide, as floating cards (layer shadow). They cover a failed build, a Create that fell back to the template, the frame's own errors, and the desktop-shortcut and "Exported" notices from More. Each can be dismissed. A failed build comes back when the problems change.
+  - **A rebuild** shows as a 2px indeterminate line along the frame's top edge, in `fg-tertiary`, plus "Rebuilding" after the mode badge in the top bar. It has no hue.
 - **The request box** is an input with a pencil icon and the `E` hint ("Describe a change…"). Enter sends it.
   - While any edit job works, the box becomes the job in place: the running dot, what it's doing, the latest progress line, the elapsed time and Stop. The whole log opens in a popover.
   - When a job ends, a one-line note takes the box's place: done with a check, stopped in grey, failed with the red dot. The done and stopped notes fade back to the box after 5s.
@@ -462,7 +465,9 @@ A Created suite opens on its dashboard: a sandboxed frame that fills the work ar
 
 ### Suite dashboards are SaaS apps (M6b)
 The rule for everything inside a dashboard frame: **real SaaS, invisible agents** (`docs/product.md` 6.5, as decided in M6b). A dashboard reads as a product for its field, not as an agent workflow runner.
-- **The host bar is the only fixed chrome** (the user's M6b decision): Dashboard, the "Describe a change…" box, Approvals, History, Chat and More, exactly as above.
+- **The top bar is the only fixed chrome** (the user's M6b decision, merged into one bar after build O): the way back and the name, the "Describe a change…" box, Approvals, History, Chat and More, exactly as above.
+- **Shortcuts on a dashboard page:** Escape, E, F, Ctrl+1–6, Ctrl+comma, Ctrl+B, Ctrl+J and Ctrl+Enter work everywhere: the frame passes them on when nothing in it uses them. E and F also need no field focused, no layer open, no modifier, and not a select. H, C, A and P work while the app has focus.
+- **The kit's layout** (Pages, `layout="sidebar"`): in a frame under 1100px the sidebar folds to a 48px rail of 32px icon squares, the current one in `bg-emphasis`, each name in a tooltip on the right and the badge on the icon's corner. The product header shows from 1100px. A page without an icon gets the tab row with More instead.
   - There's no host Activity drawer and no "Under the hood" view.
   - Everything inside the frame is the dashboard's own and fully customisable, to full SaaS grade.
   - Subagents, scripts and raw files stay one click away through More → Edit suite, and runs through the Agents panel and History (M6d: a dashboard's History lists its Changes first, then its last ten runs, with Undo on the latest).
@@ -522,10 +527,11 @@ A suite is now a library with saved workflows, ad-hoc tasks and record collectio
   - **The approval sheet** is a fourth view of the 400px side panel.
     - It holds the "Safety settings changed" card, then each pending gate under a one-line run header, as the run card's own gate card.
     - **Departure:** several gate cards each carry a primary Approve. Each card is its own decision, like rows in a list, and only one is ever read at a time.
-  - **When the dashboard asks** (its Approve on a money, publish, send or delete gate, or `approvals.show`):
+  - **When the dashboard asks** (`approvals.show`, such as its run panel's Review):
     - the sheet opens with that gate first, above the safety card;
-    - the gate is marked with the 2px focus ring, and its group (never its Approve) takes focus, so a key meant for the dashboard can't approve anything;
-    - the frame's call fails with "Approve this in the app's approval sheet."
+    - the gate is marked with the 2px focus ring, and its group (never its Approve) takes focus, so a key meant for the dashboard can't approve anything.
+  - **A dashboard's own Approve** decides any of its gates in the frame (the user's decision of 2026-11-30); the run records it as decided from the dashboard.
+  - **A run that approves without asking** carries a badge on its run card: "Approves everything", "Approvals skipped" or "Approves all gates".
   - A gate decided in the sheet folds to its one-line decided form in place, so nothing moves under the pointer.
 - **"Safety settings changed":**
   - a card with the waiting dot, the line "Gated steps and new key domains wait until you confirm.", and each change as its name over a Before and After grid, folded after four;
@@ -540,6 +546,10 @@ Suites now run on a timetable, learn from the user's words and can be edited wit
   - **Departure:** the schedule form is a modal: several fields and one save, and nothing else should change under it.
   - A row shows the repeat in words ("Every weekday at 09:00"), the next fire, the last event and a switch. A custom cron is mono.
   - A paused pre-approval is a neutral line with "Skip approval again", not a colour: nothing is broken.
+  - **Runs** picks a workflow or an action, in two groups with caption labels, with the picked one's inputs.
+  - **Run now** (after build O): a 28px ghost before a row's switch, not on proposals, with no confirm; its spinner keeps its width. Its tooltip says it runs once as the next fire would and the timetable stays. What it started ("Started run 4.") takes the row's last line; why it didn't ("Not started: Run 3 is still going.") is a neutral line under the row until the next click. Red only for a quick action that ran and failed. In history it reads "Run 4 started by you".
+  - **With no suite that can run,** the page has no New schedule; its empty state points to AI Suites with its shortcut.
+  - **Skip approval** reads "Gates go ahead without asking you, paying, publishing, sending and deleting included." Approve everything adds the agents' permission and script prompts. The same words on the Run form, the Task tab and the schedule form.
 - **The proposal popup:**
   - a floating card, oldest first, with Turn on (primary), Decline and Later.
   - **Departure:** while it shows, there are two primaries on screen: its own and the page's. It's a separate layer and its own decision, like the approval sheet's cards.
@@ -637,7 +647,7 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
 - **Words:** "AI Suite" in the sidebar, page titles, headings and first mentions ("Import an AI Suite"), and "suite" in running text and on buttons ("Add suite", "Edit suite", "Export suite"). "Create pipeline" is now "Create dashboard".
 - **The run panel** (the kit's `RunPanel`, inside the frame):
   - **Where:** a floating layer at the bottom right of the dashboard frame, 24px in from its edges, 360px wide (at most the frame's width less 48px), with the layer shadow and a 1px `border`.
-  - **Idle,** it's one 40px line: "Nothing running" in `fg-tertiary`, with no dot, because nothing has a state.
+  - **Idle, it isn't there:** it shows only while runs go and for the minute after they end, so it never covers a page that has nothing running.
   - **When a run starts,** the line opens into the panel: a 40px header ("Runs", the count, and a fold button), then one row per run. Folded while runs go, the line reads "2 running" with the running dot, or "1 waiting for you" with the waiting dot when a run needs the user. The open panel is at most half the frame's height and scrolls inside.
   - **Each run is a row,** with a 1px `border` between rows:
     - the title on one line in body strong, the workflow or action and then the row it came from ("Write post · Best running shoes"), truncated at the end with the full text on hover, and the elapsed time at the end in caption, with tabular figures;
@@ -647,7 +657,7 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
     - a failed run: the failed dot on the stage that stopped it, and the error's first line in `fg-secondary`. That's its one red thing.
   - **Finished runs** stay for one minute, then leave.
   - **No primary:** nothing in the panel uses the inverse fill. The dashboard keeps the screen's one primary, and Approve lives in the approval sheet.
-  - **It never covers the last table row.** The page keeps bottom padding of the panel's height plus 24px: 64px for the line, more while the panel is open. The padding changes at once, never animated.
+  - **It never covers the last table row.** While it shows, the page keeps bottom padding of the panel's height plus 24px (`--run-panel-space`); idle, none. The padding changes at once, never animated.
   - **Host layers** (notices at the bottom left, the suggestion bar in the centre, the side panel from the right) float above the frame, so they sit over the panel while they show.
   - **Runs survive page switches and reloads** (`useActiveRuns`), so the panel never empties and refills while the user moves between pages.
   - **Motion:**
@@ -683,6 +693,7 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
   - **Motion:** an inline result rises 4px with opacity in 180ms and leaves in 140ms. Reduced motion: opacity only.
 - **Capabilities** (a section of the editor):
   - **What it lists:** everything in the suite that can act, in three groups: Subagents, Actions, and MCP tools grouped by server. Each row has the name, one line of what it does in caption, and its gate in words: "Never asks", "Asks once per run", "Asks every time: sends". There's no colour, because nothing waits yet.
+  - **When each gate asks** shows in caption under it: "Before its first turn in each run" (a subagent), "Before each call" (an action, or a tool that asks every call) or "At its first call in each run". Reserved keys sit on their own wrapping line, in full.
   - **Where a tool's class comes from** shows in caption under its gate: "From the server's hints", "No hints from the server" or "Your override".
   - **An override** is a select at the row's end, with option rows and the check at the end: Only reads, Needs your approval, Spends money, Publishes, Sends a message, Deletes. Saving one is a safety change, so it ends in the editor's save confirm ("Save and confirm").
   - **A reserved server or tool** says "Only *owner*" in caption.
@@ -692,7 +703,7 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
   - the waiting dot, then what the tool will do: the manifest's label in the field's words, or else the tool and its server in mono ("send_email · crm");
   - its arguments as the quiet key-value list, folded after six rows;
   - how often it asks, in caption: "Asks every time it sends", or "Approving covers this tool for the rest of the run".
-  - **Buttons:** Reject (secondary) and Approve (primary) at the bottom right, as on every gate card. **Approve all future runs** is a secondary at the start of the same row, never the primary, with one line under the row in caption and `fg-tertiary` that states the consequence: "Every gate of *suite* approves itself from now on, sends included. Changed actions still wait for you." It approves this call too.
+  - **Buttons:** Reject (secondary) and Approve (primary) at the bottom right, as on every gate card. **Approve all future runs** is a secondary at the start of the same row, never the primary, with one line under the row in caption and `fg-tertiary` that states the consequence: "Every gate of *suite* approves itself from now on, paying included, and scripts or tools changed since you reviewed them run too." It approves this call too.
   - **A call the agent repeats** while it waits attaches to the same card. The card never duplicates, and its time doesn't restart.
   - **Decided,** it folds to its one line: "Approved by you", or in later runs "Approved automatically (your setting)", in `fg-secondary` with no hue.
 - **"Approve all future runs" in the suite's settings** is a switch that replaces "Always ask", with its state in words beside it and the same one-line consequence under it. While it's on, Capabilities and the approval sheet each carry one neutral line that says so.
@@ -723,6 +734,13 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
   - **It lists what was removed:** "Removed 5 suites made for an older Dashagent, with their runs and schedules: blog, blog-2, sales and 2 more." The full list shows on hover.
   - **An X** (a 28px ghost) dismisses it for good. It fades out in 150ms, and the list below moves up with a transform, 200ms ease-out. Reduced motion: opacity only.
 
+### After build O's QA (2026-11-30)
+- **Settings:** Appearance (Theme: System, Light or Dark) applies to every window and dashboard; the app follows the OS until it's set. About shows the version and the suites folder, and Copy diagnostics copies versions and states only (no paths, names or keys).
+- **Environment → Company** saves on its own: on blur, Enter or Ctrl+S, with a quiet Saved. No Save button.
+- **A suite's Run tab:** what waits for the user comes first, the Safety settings changed card, then the run while it waits ("Run N is waiting for you. Show run N" when another run is the one waiting). A run that has waited stays above the form until it ends.
+- **The Agents page:** plan-window labels wrap instead of truncating.
+- **The import dialog** stays at the top position its tallest view would be centred at, and the shorter view fits its content, so a view change moves only the bottom edge. Import waits for a source; a missing path is said under the field.
+
 ### A suite as its own app (added in M6e)
 - **Full window** gives a dashboard the whole window: the sidebar's column goes to 0.
   - **The toggle** is a 28px ghost button after the rail toggle, before the title: Maximize2, then Minimize2 ("Show the sidebar"). `F` does the same on a dashboard. While it's on, the rail toggle hides, and Ctrl+B does nothing.
@@ -733,6 +751,12 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
   - **The title** is the suite's own, with no "Back to AI Suites", and Escape doesn't leave it. On Windows it has its own taskbar button and icon.
   - **What only the main window shows** (another suite from the waiting list, an app page) opens there.
   - **A removed suite** shows the empty state "This suite was removed", with "Open Dashagent" as its primary.
+  - **Open Dashagent** is a labelled button in the bar before Create, and a 28px ghost icon on a dashboard. The page title is the suite's name, and the name and mode show on a dashboard too.
+- **The AI Suites list:**
+  - each row starts with the suite's icon at 24px, `rounded.sm`, no border: its `icon.png`, else its initial on its identity colour (the Only Colour Rule's one exception);
+  - a Created suite's meta reads "Dashboard · *mode*" in caption;
+  - **row menu:** a 28px ghost `…` in reserved space at the row's end, shown on hover, keyboard focus or while open; right-click opens the same menu. It holds Open in its own window, Create desktop shortcut | Export suite, Settings | Remove from Dashagent. Red appears only on Remove's confirm. An export's notice shows above the list;
+  - **from 6 suites,** a 320px filter above the list searches name and description, with Ctrl+F (⌘F) shown in the field. Escape clears it, then leaves it; no match shows one line and Clear filter.
 - **The actions:** "Open in its own window" (AppWindow) and "Create desktop shortcut" (MonitorUp), together between Export suite and Open folder in More, and as two secondary buttons in the suite's settings ("On your desktop"). In a suite's own window, the first reads "Open in Dashagent".
 - **The result** is a notice at the bottom left (Notices, above): a check and "Blog is on your Desktop and in the Start menu.", with "It opens in its own window." in caption. When every shortcut was already there, it reads "Blog is already on your Desktop…", so a second click visibly answers. A failure has the red dot and names the reason. It leaves after 8s, never while hovered.
 - **On Linux,** a suite with an app-menu entry is its own app in the dock (its window takes the entry's id), and its Desktop entry is trusted, so GNOME doesn't ask "Allow Launching?".

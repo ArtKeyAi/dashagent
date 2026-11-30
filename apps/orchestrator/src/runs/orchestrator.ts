@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { scrub } from '../dashboards/secrets';
 import { skippedNames } from '../suites/requirements';
-import { effectiveFor } from '../suites/safety';
+import { effectiveForRun } from './approve-all';
 import { readSetup } from '../suites/setup';
 import type { SuiteEntry } from '../suites/store';
 import { orchestratorWork, subagentWork } from '../routing/work';
@@ -188,7 +188,7 @@ export async function driveOrchestrator(
     // What the orchestrator sends is saved and passed on without stored key values, like every agent's text.
     const message = scrub(sent, await kit.secrets.forSuite(record.suiteId));
     const target = `agent:${agent}`;
-    const effective = await effectiveFor(kit.dataDir, record.suiteId, suite);
+    const effective = await effectiveForRun(kit, record, suite);
     const refusal = ownerRefusal(effective, agent);
     if (refusal) return { status: 'refused', agent, message: refusal };
     const gate = effective.gate(target);
@@ -262,7 +262,7 @@ export async function driveOrchestrator(
   // The run's bundle item, for "Done: …; first missing: …".
   const bundled = await runItem(suite, { inputs: record.inputs, row });
 
-  const effective = await effectiveFor(kit.dataDir, record.suiteId, suite);
+  const effective = await effectiveForRun(kit, record, suite);
   const gateText = (key: string) => {
     const gate = effective.gate(key);
     return gate ? `${gate.kind}${gate.label ? `, ${gate.label}` : ''}` : null;

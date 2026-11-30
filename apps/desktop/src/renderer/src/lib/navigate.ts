@@ -39,7 +39,23 @@ export function useSuiteRequest(): SuiteRequest | null {
   );
 }
 
-const SUITE_HASH = /^#suite=([a-z0-9]{8})$/;
+let settingsFor: SuiteId | null = null;
+
+/**
+ * Asks the suite opening next to show its settings (the AI Suites list's row menu): an Imported suite's Settings tab,
+ * or a Created one's settings panel. Its page takes the request once, as it mounts.
+ */
+export function requestSuiteSettings(suiteId: SuiteId): void {
+  settingsFor = suiteId;
+}
+
+export function takeSuiteSettings(suiteId: SuiteId): boolean {
+  if (settingsFor !== suiteId) return false;
+  settingsFor = null;
+  return true;
+}
+
+const SUITE_HASH =/^#suite=([a-z0-9]{8})$/;
 
 /**
  * Main opens the window on a suite with `#suite=<id>` (the tray menu, a notification): on a new window at load,
@@ -58,6 +74,22 @@ export function followSuiteHash(): () => void {
   read();
   window.addEventListener('hashchange', read);
   return () => window.removeEventListener('hashchange', read);
+}
+
+const listListeners = new Set<(instant: boolean) => void>();
+
+/**
+ * Asks the Suites page for its list, as its back button does: the sidebar's AI Suites, or Ctrl+1, while a suite or an
+ * import's review is open. App calls it after any unsaved editor draft was dealt with.
+ */
+export function showSuiteList(instant: boolean): void {
+  for (const listener of listListeners) listener(instant);
+}
+
+/** The Suites page listens with this; returns the cleanup. */
+export function onSuiteList(listener: (instant: boolean) => void): () => void {
+  listListeners.add(listener);
+  return () => listListeners.delete(listener);
 }
 
 /**

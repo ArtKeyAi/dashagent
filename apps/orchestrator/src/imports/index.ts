@@ -47,7 +47,7 @@ import { writeJsonAtomic } from '../runs/files';
 import { detectionOf } from '../runs/kit';
 import type { Work } from '../routing';
 import { linkAndClear } from './connect';
-import { fetchSource, scrubbedSource, sourceLabel, type FetchDeps } from './fetch';
+import { fetchSource, localSourceProblem, scrubbedSource, sourceLabel, type FetchDeps } from './fetch';
 import { gatherOutside, sameOutside, type Origin, type Outside } from './outside';
 import { projectEntries, runImportSession, type ProjectMcp } from './session';
 import { applyUpdate, planUpdate } from './update';
@@ -451,6 +451,9 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
   }
 
   async function start(params: { source: ImportSource; agentId?: AgentId | null; tier?: Tier; model?: string }): Promise<ImportInfo> {
+    // A mistyped path is said at once, where it was typed, and leaves no failed import behind.
+    const problem = localSourceProblem(params.source);
+    if (problem) throw new Error(problem);
     const job = newJob(params.source, { updateOf: null, label: sourceLabel(params.source), tier: params.tier ?? DEFAULT_IMPORT_TIER, plugin: null });
     launch(job, { wanted: params.agentId, model: params.model }, params.source);
     return job.info;

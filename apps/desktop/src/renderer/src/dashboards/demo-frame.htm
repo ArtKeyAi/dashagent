@@ -306,14 +306,18 @@
           }
         });
 
-        // Escape and Ctrl/⌘+1–3 belong to the app: pass them on.
+        // The app's keys, as the runtime passes them on: Escape, E and F when not typing, Ctrl/⌘+1–6, B and J.
         window.addEventListener('keydown', function (event) {
-          if (!port) return;
+          if (!port || event.defaultPrevented || event.repeat || event.altKey || event.shiftKey) return;
           var mod = event.ctrlKey || event.metaKey;
-          if (event.key === 'Escape' && !mod) port.postMessage({ type: 'key', key: 'Escape' });
-          else if (mod && /^[1-3]$/.test(event.key)) {
+          var key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+          var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable;
+          if (!mod && !typing && (key === 'Escape' || key === 'e' || key === 'f')) {
             event.preventDefault();
-            port.postMessage({ type: 'key', key: 'Mod+' + event.key });
+            port.postMessage({ type: 'key', key: key });
+          } else if (mod && /^[1-6bj]$/.test(key)) {
+            event.preventDefault();
+            port.postMessage({ type: 'key', key: 'Mod+' + key });
           }
         });
 

@@ -20,12 +20,14 @@ export function parseFrameMessage(raw: unknown): FrameMessage | null {
 }
 
 /**
- * The app shortcut a frame key stands for, re-dispatched on the window so the app's own handlers run: Escape (back)
- * Ctrl/⌘+1–6 (pages; 6 is Context, M6c) and Ctrl/⌘+B (the sidebar rail). Other protocol keys are ignored here.
+ * The app shortcut a frame key stands for, re-dispatched on the window so the app's own handlers run: Escape (closes
+ * the dashboard's side panel; it never leaves the dashboard), E (the request box), F (Full window), Ctrl/⌘+1–6 (pages;
+ * 6 is Context, M6c), Ctrl/⌘+comma (Settings), Ctrl/⌘+B (the sidebar rail) and Ctrl/⌘+J (the Agents panel). Other
+ * protocol keys are ignored here.
  */
 export function keyEventFor(key: FrameKey, mac: boolean): KeyboardEventInit | null {
-  if (key === 'Escape') return { key: 'Escape' };
-  const pressed = /^Mod\+([1-6,b])$/.exec(key)?.[1];
+  if (key === 'Escape' || key === 'e' || key === 'f') return { key };
+  const pressed = /^Mod\+([1-6,bj])$/.exec(key)?.[1];
   if (!pressed) return null;
   return { key: pressed, ctrlKey: !mac, metaKey: mac };
 }

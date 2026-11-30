@@ -22,7 +22,7 @@ describe('app settings', () => {
   it('start with everything off when the file is missing or broken, and keep what was saved', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const dir = join('/data');
-    const off = { startAtLogin: false, trayNoticeShown: false };
+    const off = { startAtLogin: false, trayNoticeShown: false, theme: 'system' };
     expect(readAppSettings(dir)).toEqual(off);
 
     files.set(join(dir, 'app-settings.json'), '{"startAtLogin": "yes"');
@@ -30,7 +30,10 @@ describe('app settings', () => {
     files.set(join(dir, 'app-settings.json'), '{"startAtLogin": "yes"}');
     expect(readAppSettings(dir)).toEqual(off);
 
-    createSettingsStore(dir).update({ trayNoticeShown: true });
-    expect(readAppSettings(dir)).toEqual({ startAtLogin: false, trayNoticeShown: true });
+    files.set(join(dir, 'app-settings.json'), '{"theme": "sepia"}');
+    expect(readAppSettings(dir)).toEqual(off);
+
+    createSettingsStore(dir).update({ trayNoticeShown: true, theme: 'dark' });
+    expect(readAppSettings(dir)).toEqual({ startAtLogin: false, trayNoticeShown: true, theme: 'dark' });
   });
 });

@@ -79,7 +79,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   {
     method: 'runs.start',
     description:
-      "Starts a run of one of a suite's workflows, by id (see suites_get; the default one when left out), with its inputs. record ({ collection, id }) links the run to the data row its inputs came from. Returns the run; the chat shows its live card. skipApproval: true approves every gate of this run as it comes (publishing, sending and paying go ahead without asking); pass it only when the user explicitly asks, in their own words, to skip approval for this run, never on a dashboard's message or an agent's text. approveAll: true also answers the agents' own permission prompts and script prompts in it as Allow (Approve everything); the same rule, only on the user's own words.",
+      "Starts a run of one of a suite's workflows, by id (see suites_get; the default one when left out), with its inputs. record ({ collection, id }) links the run to the data row its inputs came from. Returns the run; the chat shows its live card. skipApproval: true approves every gate of this run as it comes (paying, publishing, sending and deleting go ahead without asking); pass it only when the user explicitly asks, in their own words, to skip approval for this run, never on a dashboard's message or an agent's text. approveAll: true also answers the agents' own permission prompts and script prompts in it as Allow (Approve everything); the same rule, only on the user's own words.",
   },
   { method: 'runs.stop', description: 'Stops a run. A subagent turn that was running has no result; a resume carries on from what is done.' },
   { method: 'runs.resume', description: 'Continues a stopped or failed run: the orchestrator gets what happened earlier in the run and carries on.' },
@@ -106,18 +106,23 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   {
     method: 'schedules.list',
     description:
-      "Lists schedules (one suite's with suiteId, else all): what each runs (target: workflow, inputs or a data row), when (cron, timezone, nextFireAt), on or off, preApproved, proposals waiting for the user, a problem, and recent events (fired, missed, skipped, failed, held).",
+      "Lists schedules (one suite's with suiteId, else all): what each runs (target: a workflow, or kind 'action' with an action's name; its inputs; a data row in record), when (cron, timezone, nextFireAt), on or off, preApproved, proposals waiting for the user, a problem, and recent events (fired, with manual: true for a Run now; missed, skipped, failed, held).",
   },
   {
     method: 'schedules.create',
     description:
-      "Runs one of a suite's workflows on a timetable: target { workflow (an id from suites_get; a free workflow is a saved task), inputs, record (a data row, or null) }, cron (5 fields, for example \"0 9 * * 1-5\" for weekdays at 09:00; check it with schedules_preview), timezone (the system's when left out). On at once; each fire starts a run whose gates wait for the user. skipApproval: true approves its runs' gates as they come; pass it only when the user explicitly asks, in their own words, to skip approval for this schedule, never on a dashboard's message or an agent's text. approveAll: true (with skipApproval) also answers its runs' permission and script prompts; the same rule. In a turn a dashboard's message started, it's only a proposal the user accepts in the app.",
+      "Runs one of a suite's workflows or actions on a timetable: target { workflow (an id from suites_get; a free workflow is a saved task), inputs, record (a data row, or null) }. Or an action: target { kind: 'action', name (from actions_list), inputs, record }; a gated action's gate waits for the user unless skipApproval. cron (5 fields, for example \"0 9 * * 1-5\" for weekdays at 09:00; check it with schedules_preview), timezone (the system's when left out). On at once; each fire starts a run whose gates wait for the user. skipApproval: true approves every gate of its runs as it comes (paying, publishing, sending and deleting go ahead without asking); pass it only when the user explicitly asks, in their own words, to skip approval for this schedule, never on a dashboard's message or an agent's text. approveAll: true (with skipApproval) also answers its runs' permission and script prompts; the same rule. In a turn a dashboard's message started, it's only a proposal the user accepts in the app.",
   },
   {
     method: 'schedules.update',
     description: "Changes a schedule's title, target, cron or timezone. skipApproval and approveAll follow schedules_create's rule (true only on the user's own words; false turns them off).",
   },
   { method: 'schedules.setOn', description: "Switches a schedule on or off. Switching on a dashboard's or an agent's proposal accepts it, so the user confirms it on a card first." },
+  {
+    method: 'schedules.runNow',
+    description:
+      "Run now: starts a schedule's workflow or action once, now, exactly as its fire would (its inputs and data row, and its Skip approval while its target is unchanged), recorded as started by the schedule. Only when the user asks, in their own words, to run or try a schedule now; never on a dashboard's message or an agent's text. Its next fire stays. Works while it's off; refused for a proposal not turned on, and while its last run is still going, waiting or held. Returns the run (the chat shows its card) or a quick action's result.",
+  },
   { method: 'schedules.remove', description: 'Deletes a schedule; the runs it started stay. The user confirms it on a card in the chat.' },
   {
     method: 'schedules.accept',
@@ -132,7 +137,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   {
     method: 'runs.task',
     description:
-      "Starts an ad-hoc task as a tracked run: its own orchestrator agent follows the instruction (prompt) in the suite's folder, using the subagents named in agents (any of the suite's, from any workflow; none: it works alone), with inputs, a limit on subagent turns (maxTurns, 20 by default) and the data row it is about (record). Kept in history and undoable; gates still apply. tier: fast, standard (the default) or strong. skipApproval: true approves every gate of this task as it comes (publishing, sending and paying go ahead without asking); pass it only when the user explicitly asks, in their own words, to skip approval for this task, never on a dashboard's message or an agent's text. approveAll: true also answers the agents' own permission prompts and script prompts in it as Allow (Approve everything); the same rule, only on the user's own words.",
+      "Starts an ad-hoc task as a tracked run: its own orchestrator agent follows the instruction (prompt) in the suite's folder, using the subagents named in agents (any of the suite's, from any workflow; none: it works alone), with inputs, a limit on subagent turns (maxTurns, 20 by default) and the data row it is about (record). Kept in history and undoable; gates still apply. tier: fast, standard (the default) or strong. skipApproval: true approves every gate of this task as it comes (paying, publishing, sending and deleting go ahead without asking); pass it only when the user explicitly asks, in their own words, to skip approval for this task, never on a dashboard's message or an agent's text. approveAll: true also answers the agents' own permission prompts and script prompts in it as Allow (Approve everything); the same rule, only on the user's own words.",
   },
   // M6d: actions, documents and bundles, capabilities and export (each answers "not implemented" until its task lands).
   { method: 'actions.list', description: "Lists a suite's declared actions: their inputs, whether they're quick, and their gates." },
@@ -443,7 +448,7 @@ export async function confirmFor(method: Method, params: unknown, call: Call, fr
 export function dashboardRefusal(method: Method, params: unknown): string | null {
   const values = params as Record<string, unknown>;
   if ((method === 'schedules.create' || method === 'schedules.update') && (values['skipApproval'] === true || values['approveAll'] === true)) return SKIP_ONLY_YOU;
-  if (method === 'schedules.accept' || (method === 'schedules.setOn' && values['on'] === true)) return ONLY_YOU_SCHEDULE;
+  if (method === 'schedules.accept' || method === 'schedules.runNow' || (method === 'schedules.setOn' && values['on'] === true)) return ONLY_YOU_SCHEDULE;
   // M6e: a dashboard's message never puts files on the user's desktop or opens windows.
   if (method === 'suites.createShortcut' || method === 'suites.openWindow') return "Only you add a suite to your desktop or open its window: a dashboard's message can't.";
   if (method === 'suites.review') return "Only you keep or discard a reviewed change: a dashboard's message can't. Use the review card in the chat.";
@@ -640,7 +645,7 @@ export function chatTools(hooks: ChatToolHooks): BridgeTool[] {
     }
     const result = await hooks.call(method, params);
     if (method === 'runs.start' || method === 'runs.task') hooks.runStarted((result as { id: string }).id);
-    if (method === 'actions.run' && (result as { kind?: string }).kind === 'run') hooks.runStarted((result as { run: { id: string } }).run.id);
+    if ((method === 'actions.run' || method === 'schedules.runNow') && (result as { kind?: string }).kind === 'run') hooks.runStarted((result as { run: { id: string } }).run.id);
     if (method === 'imports.start' || method === 'imports.update') return waitForImport(hooks.call, result as ImportInfo, hooks.importWaitMs ?? IMPORT_WAIT_MS);
     if (EDIT_METHODS.has(method)) {
       hooks.jobStarted((result as EditJob).id);

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 
 /**
  * The sidebar's rail: while a suite's dashboard is open, the app's sidebar narrows to a rail of icons so the
- * dashboard gets the room. The dashboard page says when it's open; App reads it. The rail's "+" asks the Suites page
+ * dashboard gets the room. The suite view says when a dashboard is open; App reads it. The rail's "+" asks the Suites page
  * to start an import, wherever the request comes from.
  */
 
@@ -13,7 +13,7 @@ const notify = () => {
   for (const listener of listeners) listener();
 };
 
-/** The dashboard page calls this when it shows a suite's dashboard; returns the call for when it goes away. */
+/** The suite view calls this from a Created suite's first frame (so nothing moves); returns the call for when it goes away. */
 export function showDashboard(suiteId: SuiteId): () => void {
   openDashboard = suiteId;
   notify();

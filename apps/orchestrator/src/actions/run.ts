@@ -6,7 +6,7 @@ import type { InputValues, RecordFields } from '@dashagent/types';
 import { scrub, type Secrets } from '../dashboards/secrets';
 import { callUpstreamTool } from '../mcp-proxy';
 import type { SuiteEntry } from '../suites/store';
-import { effectiveFor } from '../suites/safety';
+import { effectiveForRun } from '../runs/approve-all';
 import { readSetup } from '../suites/setup';
 import { oneStepVersion, removeResult, runDir, saveResult } from '../runs/files';
 import { approvesAll, askCard, cleared, nextCallGateId, noteAction, noteAllowed, passGate } from '../runs/gates';
@@ -58,7 +58,7 @@ async function invoke(kit: RunKit, record: RunRecord, state: Live, first: Suite,
   const target = actionTarget(name);
   const found = (suite: Suite) => suite.actions.find((action) => action.name === name) ?? null;
   if (!found(first)) return refused(`The action "${name}" isn't in the suite any more.`);
-  let effective = await effectiveFor(kit.dataDir, record.suiteId, first);
+  let effective = await effectiveForRun(kit, record, first);
   if (effective.changedActions.has(name)) return refused(ACTION_CHANGED);
   const spec = effective.gate(target);
 
@@ -86,7 +86,7 @@ async function invoke(kit: RunKit, record: RunRecord, state: Live, first: Suite,
   const suite = fresh.suite;
   const action = found(suite);
   if (!action) return refused(`The action "${name}" isn't in the suite any more.`);
-  effective = await effectiveFor(kit.dataDir, record.suiteId, suite);
+  effective = await effectiveForRun(kit, record, suite);
   if (effective.changedActions.has(name)) return refused(ACTION_CHANGED);
 
   const secrets = await kit.secrets.forSuite(record.suiteId);

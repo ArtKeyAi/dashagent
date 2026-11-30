@@ -78,8 +78,9 @@ export async function fetchPage(url: string, options: { fetch?: Fetch; timeoutMs
       headers: { accept: 'text/html,application/xhtml+xml,text/plain,text/markdown;q=0.9,*/*;q=0.1', 'user-agent': 'Dashagent' },
     });
   } catch (error) {
-    const reason = (error as Error).name === 'TimeoutError' ? `it didn't answer within ${Math.round(timeoutMs / 1000)} seconds` : (error as Error).message;
-    throw new Error(`Couldn't fetch the page: ${reason}.`);
+    if ((error as Error).name === 'TimeoutError') throw new Error(`Couldn't fetch the page: it didn't answer within ${Math.round(timeoutMs / 1000)} seconds.`);
+    // Node's fetch says only "fetch failed"; the reason (DNS, refused, TLS) is in its cause. The user gets plain words.
+    throw new Error("Couldn't reach the page. Check the address and your internet connection, then try again.", { cause: error });
   }
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});

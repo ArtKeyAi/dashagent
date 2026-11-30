@@ -1,4 +1,4 @@
-import type { AppSettings } from '@dashagent/types';
+import type { AppSettings, AppTheme } from '@dashagent/types';
 import { Power } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import {
@@ -11,21 +11,35 @@ import {
   AlertDialogTrigger,
   Button,
   Notice,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
   Switch,
+  useInstant,
 } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
+import { AboutSection } from './about-section';
 import { ModelsSettings } from './models-section';
 
 const quitKeys = platform === 'darwin' ? '⌘Q' : 'Ctrl+Q';
 const signIn = platform === 'win32' ? 'sign in to Windows' : platform === 'darwin' ? 'log in to your Mac' : 'log in';
 
+const themes: Array<{ value: AppTheme; label: string }> = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
+
 /**
  * The app's settings: which models do which work (M6b, from the orchestrator), then the app's own settings (M6), kept
- * by main rather than the orchestrator, so they answer while it's down: Start at login (off by default; only the user
- * turns it on), and how Dashagent keeps running in the tray. A desktop with no tray (plain GNOME) quits on close instead.
+ * by main rather than the orchestrator, so they answer while it's down: the theme, Start at login (off by default; only
+ * the user turns it on), how Dashagent keeps running in the tray (a desktop with no tray, plain GNOME, quits on close
+ * instead), and About. The chat has no tool for these: `app.*` is main's, and the chat reaches only the orchestrator.
  */
 export function SettingsPage() {
   return (
@@ -37,10 +51,12 @@ export function SettingsPage() {
 
 function Settings() {
   const loginId = useId();
+  const themeId = useId();
+  const themeMenu = useInstant();
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState<keyof AppSettings | null>(null);
+  const [error, setError] = useState<{ setting: keyof AppSettings; message: string } | null>(null);
   const [quitError, setQuitError] = useState<string | null>(null);
 
   const load = () => {
@@ -49,19 +65,19 @@ function Settings() {
   };
   useEffect(load, []);
 
-  const setStartAtLogin = async (startAtLogin: boolean) => {
-    setSaving(true);
+  const change = async <K extends keyof AppSettings>(setting: K, value: AppSettings[K]) => {
+    setSaving(setting);
     setError(null);
-    // The switch moves at once; a refusal puts it back.
+    // The control moves at once; a refusal puts it back. Main applies a theme to every window as it saves it.
     const before = settings;
-    setSettings((current) => (current ? { ...current, startAtLogin } : current));
+    setSettings((current) => (current ? { ...current, [setting]: value } : current));
     try {
-      setSettings(await call('app.setSettings', { startAtLogin }));
+      setSettings(await call('app.setSettings', { [setting]: value } as Partial<AppSettings>));
     } catch (cause) {
       setSettings(before);
-      setError(errorMessage(cause));
+      setError({ setting, message: errorMessage(cause) });
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   };
 
@@ -77,6 +93,50 @@ function Settings() {
     <div className="px-6 pt-5 pb-16">
       <div className="flex max-w-[640px] flex-col gap-10">
         <ModelsSettings />
+        <section aria-labelledby={`${themeId}-appearance`}>
+          <h2 id={`${themeId}-appearance`} className="text-title-sm text-fg">
+            Appearance
+          </h2>
+          <p className="mt-0.5 text-body text-fg-secondary">How Dashagent looks, in every window and dashboard.</p>
+
+          <div className="mt-5 flex items-start justify-between gap-6 border-t border-border pt-4">
+            <div className="min-w-0">
+              <label htmlFor={themeId} className="text-body font-medium text-fg">
+                Theme
+              </label>
+              <p id={`${themeId}-hint`} className="mt-0.5 text-caption text-fg-secondary">
+                System follows your computer’s light or dark setting.
+              </p>
+            </div>
+            {settings ? (
+              <Select value={settings.theme} onValueChange={(next) => next !== settings.theme && void change('theme', next as AppTheme)}>
+                <SelectTrigger id={themeId} aria-describedby={`${themeId}-hint`} className="w-36 shrink-0" {...themeMenu.trigger}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent instant={themeMenu.instant} {...themeMenu.content}>
+                  {themes.map((theme) => (
+                    <SelectItem key={theme.value} value={theme.value}>
+                      {theme.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Skeleton className="h-8 w-36 shrink-0" />
+            )}
+          </div>
+          {loadError && (
+            <Notice tone="failed" className="mt-3" action={<Button size="sm" onClick={load}>Try again</Button>}>
+              Couldn’t read the settings: {loadError}
+            </Notice>
+          )}
+          {error?.setting === 'theme' && (
+            <Notice tone="failed" className="mt-3">
+              Couldn’t change the theme: {error.message}
+            </Notice>
+          )}
+        </section>
+
         <section aria-labelledby={`${loginId}-background`}>
           <h2 id={`${loginId}-background`} className="text-title-sm text-fg">
             In the background
@@ -102,21 +162,16 @@ function Settings() {
                 aria-describedby={`${loginId}-hint`}
                 className="mt-1"
                 checked={settings.startAtLogin}
-                disabled={saving}
-                onCheckedChange={(next) => void setStartAtLogin(next)}
+                disabled={saving === 'startAtLogin'}
+                onCheckedChange={(next) => void change('startAtLogin', next)}
               />
             ) : (
               <Skeleton className="mt-1 h-4 w-7" />
             )}
           </div>
-          {loadError && (
-            <Notice tone="failed" className="mt-3" action={<Button size="sm" onClick={load}>Try again</Button>}>
-              Couldn’t read the settings: {loadError}
-            </Notice>
-          )}
-          {error && (
+          {error?.setting === 'startAtLogin' && (
             <Notice tone="failed" className="mt-3">
-              Couldn’t change Start at login: {error}
+              Couldn’t change Start at login: {error.message}
             </Notice>
           )}
 
@@ -154,6 +209,8 @@ function Settings() {
             </Notice>
           )}
         </section>
+
+        <AboutSection />
       </div>
     </div>
   );

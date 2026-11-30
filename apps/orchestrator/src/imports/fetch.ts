@@ -53,6 +53,24 @@ export function sourceLabel(source: ImportSource): string {
   }
 }
 
+/**
+ * What's wrong with a folder or file source on this computer, in words, or null. Checked before an import starts (so a
+ * mistyped path makes no import) and again when it fetches (an update or a retry, after the path may have gone).
+ */
+export function localSourceProblem(source: ImportSource): string | null {
+  if (source.type !== 'folder' && source.type !== 'file') return null;
+  const path = typedPath(source.path);
+  let isFolder: boolean;
+  try {
+    isFolder = statSync(path).isDirectory();
+  } catch {
+    return `There's no ${source.type} at ${path}.`;
+  }
+  if (source.type === 'folder' && !isFolder) return `${path} is a file, not a folder.`;
+  if (source.type === 'file' && isFolder) return `${path} is a folder, not a file.`;
+  return null;
+}
+
 /** Pasted text with its literal secrets replaced, so the raw text is never stored or shown. */
 export function scrubbedSource(source: ImportSource): ImportSource {
   if (source.type !== 'mcpConfig') return source;
@@ -74,10 +92,11 @@ export async function fetchSource(
     if (copy.secretsRemoved.length > 0) say(`Replaced ${count(copy.secretsRemoved.length, 'secret')} with a key reference.`);
     return { copy, dir: folders.copy, ref, name, origin, dsuite };
   };
+  const problem = localSourceProblem(source);
+  if (problem) throw new Error(problem);
   switch (source.type) {
     case 'folder': {
       const path = typedPath(source.path);
-      if (!existsSync(path) || !statSync(path).isDirectory()) throw new Error(`There is no folder at ${path}.`);
       say('Copying the folder into a safe copy.');
       const repoRoot = findRepoRoot(path, homedir());
       const copy = await copySource({ type: 'folder', path }, folders.copy, undefined, { gitignoreRoot: repoRoot ?? path });
@@ -85,7 +104,6 @@ export async function fetchSource(
     }
     case 'file': {
       const path = typedPath(source.path);
-      if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`There is no file at ${path}.`);
       if (/\.dsuite$/i.test(path)) return fetchDsuite(path, folders, say, done);
       say('Copying the file into a safe copy.');
       return done(await copySource({ type: 'file', path }, folders.copy), null, fileName(path));
@@ -134,7 +152,8 @@ async function fetchDsuite(
   removeTree(folders.clone);
   try {
     const manifest = await readDsuite(path, folders.clone).catch((error: unknown) => {
-      throw new Error(error instanceof DsuiteError ? `This .dsuite file can't be imported: ${error.message}` : (error as Error).message);
+      if (!(error instanceof DsuiteError)) throw error;
+      throw new Error(error.damaged ? error.message : `This .dsuite file can't be imported: ${error.message}`);
     });
     say(`Every file matches its hash (${count(Object.keys(manifest.files).length, 'file')}${manifest.includeData ? ', with its data' : ''}).`);
     const copy = await copySource({ type: 'folder', path: folders.clone }, folders.copy, undefined, { dsuite: true });

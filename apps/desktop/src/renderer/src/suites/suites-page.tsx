@@ -12,7 +12,7 @@ import { DataScope } from '@/lib/data-scope';
 import { useHotkey } from '@/lib/use-hotkey';
 import { cn } from '@dashagent/ui';
 import { useWaitingSuites } from '@/attention/use-attention';
-import { doneSuiteRequest, useSuiteRequest } from '@/lib/navigate';
+import { doneSuiteRequest, onSuiteList, useSuiteRequest } from '@/lib/navigate';
 import { onImportRequest } from '@/lib/rail';
 import { whenLeaving } from '@/lib/leave-guard';
 import { LegacyNotice } from './legacy-notice';
@@ -83,6 +83,18 @@ function Suites() {
     setListInstant(instant);
     setOpen(null);
   }, []);
+
+  // The sidebar's AI Suites (or Ctrl+1) while a suite or a review is open: back to the list. App asked about an
+  // editor's unsaved draft first.
+  useEffect(
+    () =>
+      onSuiteList((instant) => {
+        setListInstant(instant);
+        closeReview();
+        setOpen(null);
+      }),
+    [closeReview],
+  );
 
   // Back from a review returns to where it was opened: the list, or the suite an update came from.
   const leaveReview = useCallback(

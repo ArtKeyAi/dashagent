@@ -114,13 +114,20 @@ export function preApprove(kit: RunKit, record: RunRecord, gate: GateRecord): bo
   if (gate.state !== 'pending') return false;
   if (record.preApproved) {
     Object.assign(gate, { state: 'approved', decidedAt: kit.now(), byDashboard: false, decidedBy: 'preapproved' });
+    logApproved(record, gate, 'approvals skipped for this run');
     return true;
   }
   if (record.autoApprove) {
     Object.assign(gate, { state: 'approved', comment: AUTO_APPROVED, decidedAt: kit.now(), byDashboard: false, decidedBy: 'auto' });
+    logApproved(record, gate, 'Approve all future runs');
     return true;
   }
   return false;
+}
+
+/** Every gate approved without a click goes in the log too (the run's record keeps it for History). */
+function logApproved(record: RunRecord, gate: GateRecord, why: string): void {
+  console.log(`[orchestrator] Approved automatically (${why}): the ${gate.spec.kind} gate ${gate.stepId} of run ${record.id}.`);
 }
 
 /**

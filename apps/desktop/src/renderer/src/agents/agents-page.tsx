@@ -108,7 +108,8 @@ function Agents() {
           )}
           <Tooltip>
             <TooltipTrigger asChild>
-              <LoadingButton size="sm" onClick={() => void scan()} loading={scanning}>
+              {/* The label gives way to the spinner while it checks, so the name is set here. */}
+              <LoadingButton size="sm" aria-label="Check again" onClick={() => void scan()} loading={scanning}>
                 <RotateCw strokeWidth={1.75} aria-hidden />
                 Check again
               </LoadingButton>
@@ -125,7 +126,7 @@ function Agents() {
           icon={TriangleAlert}
           title="Couldn't check your agents"
           action={
-            <LoadingButton onClick={() => void scan()} loading={scanning}>
+            <LoadingButton aria-label="Try again" onClick={() => void scan()} loading={scanning}>
               Try again
             </LoadingButton>
           }

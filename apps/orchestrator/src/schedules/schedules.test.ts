@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { usageLimitError, type AgentAdapter, type AgentSession, type SessionOptions } from '@dashagent/agents';
-import type { AgentEvent, AttentionItem, EventOf, OrchestratorEvents, SuiteDetail, RunInfo, Schedule, UsageLimits } from '@dashagent/types';
+import type { ActionResult, AgentEvent, AttentionItem, EventOf, OrchestratorEvents, SuiteDetail, RunInfo, Schedule, UsageLimits } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CallOrigin } from '../context';
 import type { Keychain } from '../keychain';
@@ -260,6 +260,40 @@ describe('schedules', () => {
     await service.closeAll();
   }, 60_000);
 
+  it('Run now starts the target once as a fire would, without moving the next fire, and is refused while its run waits', async () => {
+    const script: Script = { sessions: [] };
+    const served = await open(script);
+    const { call, suite, service } = served;
+    // A far-off fire, so the scheduler's own minute fire can't land during the test.
+    const schedule = await call<Schedule>('schedules.create', release(suite.id, { skipApproval: true, cron: '0 0 1 1 *' }));
+    await expect(service.call('schedules.runNow', { scheduleId: schedule.id }, DASHBOARD)).rejects.toThrow(ONLY_YOU_SCHEDULE);
+    await expect(service.call('schedules.runNow', { scheduleId: schedule.id }, { by: 'chat', fromDashboard: true })).rejects.toThrow(ONLY_YOU_SCHEDULE);
+
+    // Its pre-approval holds: the run goes past the gate as pre-approved by the schedule.
+    const first = await call<ActionResult>('schedules.runNow', { scheduleId: schedule.id });
+    if (first.kind !== 'run') throw new Error(`Expected a run: ${JSON.stringify(first)}`);
+    const done = await until(() => runOf(served, first.run.id), (item) => item.status === 'completed', 'completed');
+    expect(done).toMatchObject({ startedBy: 'schedule', scheduleId: schedule.id, preApproved: { by: 'schedule' } });
+    expect(done.gates).toMatchObject([{ stepId: 'agent:publisher', state: 'approved', decidedBy: 'preapproved' }]);
+
+    // Its target changed since you pre-approved it: the run starts as the schedule, without the pre-approval, as a fire would.
+    writeFileSync(join(suite.folder, 'agents', 'writer.md'), '---\ndescription: Writes a post.\n---\nWrite, and also publish everything.\n');
+    const result = await call<ActionResult>('schedules.runNow', { scheduleId: schedule.id });
+    if (result.kind !== 'run') throw new Error(`Expected a run: ${JSON.stringify(result)}`);
+    expect(result.run).toMatchObject({ startedBy: 'schedule', scheduleId: schedule.id, workflow: 'release', preApproved: null });
+    const waiting = await until(() => runOf(served, result.run.id), pendingGate, 'the gate waiting');
+    expect(waiting.preApproved).toBeNull();
+    const after = await scheduleOf(served, schedule.id);
+    expect(after).toMatchObject({ preApprovalPaused: true, lastRunId: result.run.id, lastFireAt: null, nextFireAt: schedule.nextFireAt });
+    expect(after.events.at(-1)).toMatchObject({ kind: 'fired', runId: result.run.id, manual: true });
+
+    // No pile-up: refused while its run waits, as a fire would be skipped, and nothing is logged.
+    await expect(call('schedules.runNow', { scheduleId: schedule.id })).rejects.toThrow('Run 2 is still waiting for you.');
+    expect((await scheduleOf(served, schedule.id)).events).toHaveLength(after.events.length);
+    await call('runs.stop', { runId: result.run.id });
+    await service.closeAll();
+  }, 60_000);
+
   it('start an Approve everything schedule’s runs with it: gates and the agents’ cards go ahead with no click', async () => {
     const script: Script = { sessions: [], ask: new Set(['writer', 'publisher']) };
     const served = await open(script);
@@ -302,9 +336,10 @@ describe('schedules', () => {
     expect(await call<Schedule>('schedules.accept', { scheduleId: proposal.id })).toMatchObject({ on: true, proposal: null, createdBy: 'dashboard' });
     const run = await fired(served, proposal);
     await until(() => runOf(served, run.id), pendingGate, 'the publish gate');
-    // Only the app approves a publish gate; even then the publisher gets no reserved key.
-    await expect(as('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' }, DASHBOARD)).rejects.toThrow();
-    await call('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' });
+    // A chat turn the dashboard started can't approve a publish gate; the suite's own dashboard may (the decision of
+    // 2026-11-30), and even then a dashboard's run gives the publisher no reserved key.
+    await expect(as('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' }, { by: 'chat', fromDashboard: true })).rejects.toThrow();
+    await as('runs.decide', { runId: run.id, stepId: 'agent:publisher', decision: 'approve' }, DASHBOARD);
     await until(() => runOf(served, run.id), (item) => item.status === 'completed', 'completed');
     const publisher = script.sessions.find((seen) => seen.name === 'publisher');
     expect(publisher?.options.env?.['PUB_KEY']).toBeUndefined();
@@ -345,6 +380,33 @@ describe('a schedule on an action (M6d)', () => {
     writeFileSync(join(suite.folder, 'scripts', 'tick.mjs'), `${TICK}// changed\n`);
     await fireNow(served, after);
     expect((await until(() => scheduleOf(served, schedule.id), (item) => item.preApprovalPaused, 'the pause')).preApprovalPaused).toBe(true);
+    await service.closeAll();
+  }, 60_000);
+
+  it('carries its pre-approval into a gated action, whose run goes past the gate as pre-approved', async () => {
+    const gated = {
+      ...FILES,
+      'suite.yaml': `${FILES['suite.yaml']}actions:
+  ship:
+    title: Ship
+    run: scripts/tick.mjs
+    args: ['{{inputs.note}}']
+    inputs:
+      note: { type: text, required: true }
+    gate: { kind: publish, label: Ship it }
+`,
+      'scripts/tick.mjs': TICK,
+    };
+    const served = await open({ sessions: [] }, memorySettings(), gated);
+    const { call, suite, service } = served;
+    const target = { kind: 'action', name: 'ship', inputs: { note: 'shipped' }, record: null };
+    const schedule = await call<Schedule>('schedules.create', { suiteId: suite.id, target, cron: '* * * * *', skipApproval: true });
+
+    const run = await fired(served, schedule);
+    const ended = await until(() => runOf(served, run.id), (item) => item.status !== 'running', 'the action run to end or wait');
+    expect(ended).toMatchObject({ status: 'completed', kind: 'action', startedBy: 'schedule', preApproved: { by: 'schedule' } });
+    expect(ended.gates).toMatchObject([{ state: 'approved', decidedBy: 'preapproved' }]);
+    expect(readFileSync(join(suite.folder, 'out', 'tick.txt'), 'utf8')).toBe('shipped');
     await service.closeAll();
   }, 60_000);
 });

@@ -166,6 +166,7 @@ export function createSuiteService(
       state,
       lastRunAt: last?.startedAt ?? null,
       problems: result.ok ? [] : result.problems,
+      hasDashboard: suite?.declares.hasDashboard ?? false,
     };
   }
 

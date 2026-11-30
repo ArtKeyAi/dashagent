@@ -6,7 +6,7 @@ import { runTitle, startedByLabel } from '@/suites/describe';
 import { DecidedGate, GateCard } from '@/suites/gate-card';
 import { SafetyCard } from '@/suites/safety-card';
 
-/** A gate the sheet should open on: the frame asked (`approvals.show`), or its decide was turned away. */
+/** A gate the sheet should open on: the frame asked (`approvals.show`). */
 export interface ApprovalFocus {
   runId: RunId;
   stepId: string;
@@ -24,8 +24,8 @@ export function pendingGates(runs: RunInfo[] | null): Item[] {
 
 /**
  * The approval sheet of a Created suite (M5b D11): the "Safety settings changed" card when there is one, then every
- * pending gate across the suite's runs, each the run card's own gate card. A click here is the user's decision; a
- * dashboard can't decide money, publish, send or delete gates, so its Approve opens this sheet on the gate instead.
+ * pending gate across the suite's runs, each the run card's own gate card. A click here is the user's decision; the
+ * dashboard's run panel opens this sheet on a gate with its Review (`approvals.show`).
  * The gate it opens on comes first and is marked, but never gets keyboard focus on its buttons: the dashboard chooses
  * when the sheet opens, and a key the user meant for the dashboard mustn't approve anything. A gate decided here folds
  * to one line in its place, so the list doesn't jump under the pointer.
@@ -105,7 +105,7 @@ export function ApprovalsSheet({
     <div ref={list} className="flex flex-col gap-4 px-4 pt-4 pb-8" onPointerDown={() => setMarked(null)}>
       {missing && <Notice>That approval was already answered, or its run ended.</Notice>}
       {suite.settings.autoApprove && (
-        <Notice icon={Stamp}>Approve all future runs is on: every new run of {suite.name} approves its gates itself. Change it in Settings.</Notice>
+        <Notice icon={Stamp}>Approve all future runs is on: every new run of {suite.name} approves its gates itself, paying, publishing, sending and deleting included. Change it in Settings.</Notice>
       )}
       {!leading && safetyCard}
       {empty ? (
@@ -127,7 +127,8 @@ export function ApprovalsSheet({
                 data-gate={key}
                 tabIndex={-1}
                 aria-label={`Run ${item.run.number}`}
-                className={cn('flex min-w-0 flex-col gap-1.5 rounded-md', marked === key ? 'outline-2 outline-offset-2 outline-focus' : 'outline-none')}
+                // The ring sits 8px out from the run line and the card (padding paid back by the margin, so nothing moves).
+                className={cn('-m-2 flex min-w-0 flex-col gap-1.5 rounded-lg p-2', marked === key ? 'outline-2 outline-focus' : 'outline-none')}
               >
                 <p className="flex min-w-0 items-baseline gap-1.5 text-caption text-fg-tertiary">
                   <span className="shrink-0 font-medium text-fg-secondary tabular-nums">Run {item.run.number}</span>

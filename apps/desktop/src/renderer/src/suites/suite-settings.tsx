@@ -163,7 +163,7 @@ export function SuiteSettings({
           </span>
         </div>
         <p className="mt-1.5 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
-          {settings.autoApprove ? 'Every gate' : 'When it’s on, every gate'} of {suite.name} approves itself, sends included. Changed actions still wait for you.
+          {settings.autoApprove ? 'Every gate' : 'When it’s on, every gate'} of {suite.name} approves itself: paying, publishing, sending and deleting included. Scripts or tools changed since you reviewed them run too, and History lists each.
         </p>
         {settings.autoApprove && (
           <Notice icon={TriangleAlert} className="mt-2">
@@ -390,16 +390,51 @@ function inheritedLabel(key: Role | 'all', picks: NonNullable<Settings['models']
 
 function RemoveSuite({ suite, onRemoved }: { suite: SuiteDetail; onRemoved: () => void }) {
   const [open, setOpen] = useState(false);
+  const instant = useInstant();
+  return (
+    <RemoveSuiteDialog suite={suite} open={open} instant={instant.instant} onOpenChange={setOpen} onEscape={() => instant.setInstant(true)} onRemoved={onRemoved}>
+      <AlertDialogTrigger asChild>
+        <Button size="sm" className="text-status-failed" {...instant.trigger}>
+          <Trash2 strokeWidth={1.75} aria-hidden />
+          Remove from Dashagent
+        </Button>
+      </AlertDialogTrigger>
+    </RemoveSuiteDialog>
+  );
+}
+
+/** "Remove *suite*?", the confirm behind Remove from Dashagent: here under Folder, and in the AI Suites list's row menu. */
+export function RemoveSuiteDialog({
+  suite,
+  open,
+  instant,
+  onOpenChange,
+  onEscape,
+  onRemoved,
+  children,
+}: {
+  suite: Pick<SuiteDetail, 'id' | 'name'>;
+  open: boolean;
+  instant: boolean;
+  onOpenChange: (open: boolean) => void;
+  onEscape?: () => void;
+  onRemoved: () => void;
+  /** Its trigger, when it has one. */
+  children?: ReactNode;
+}) {
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const instant = useInstant();
+
+  useEffect(() => {
+    if (open) setError(null);
+  }, [open]);
 
   const remove = async () => {
     setRemoving(true);
     setError(null);
     try {
       await call('suites.remove', { suiteId: suite.id });
-      setOpen(false);
+      onOpenChange(false);
       onRemoved();
     } catch (cause) {
       setError(errorMessage(cause));
@@ -409,20 +444,9 @@ function RemoveSuite({ suite, onRemoved }: { suite: SuiteDetail; onRemoved: () =
   };
 
   return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) setError(null);
-      }}
-    >
-      <AlertDialogTrigger asChild>
-        <Button size="sm" className="text-status-failed" {...instant.trigger}>
-          <Trash2 strokeWidth={1.75} aria-hidden />
-          Remove from Dashagent
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent instant={instant.instant} onEscapeKeyDown={() => instant.setInstant(true)}>
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      {children}
+      <AlertDialogContent instant={instant} onEscapeKeyDown={onEscape}>
         <AlertDialogTitle>Remove {suite.name}?</AlertDialogTitle>
         <AlertDialogDescription>
           It leaves the AI Suites list. Its folder and every file in it stay on disk, so you can add it again later.

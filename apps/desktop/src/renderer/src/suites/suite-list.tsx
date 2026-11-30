@@ -1,21 +1,33 @@
-import type { SuiteId, SuiteSummary } from '@dashagent/types';
-import { Import, TriangleAlert, Workflow } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { Skeleton } from '@dashagent/ui';
-import { Button } from '@dashagent/ui';
-import { EmptyState } from '@dashagent/ui';
-import { Kbd } from '@dashagent/ui';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
-import { formatAgo } from '@dashagent/ui';
+import type { SuiteDetail, SuiteId, SuiteSummary } from '@dashagent/types';
+import { Import, Search, TriangleAlert, Workflow } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { Button, EmptyState, formatAgo, Input, Kbd, Notice, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
+import { ExportDialog } from '@/dashboards/export-dialog';
+import { platform } from '@/lib/api';
+import { call, errorMessage } from '@/lib/data';
+import { requestSuiteSettings } from '@/lib/navigate';
+import { useHotkey } from '@/lib/use-hotkey';
+import { useDesktopActions } from './desktop-actions';
 import { modeLabel, suiteMark } from './describe';
 import { StatusMark } from './status-mark';
+import { SuiteIcon, useSuiteImages } from './suite-icon';
+import { SuiteMenu, type SuiteAction } from './suite-menu';
+import { RemoveSuiteDialog } from './suite-settings';
 
-// Name, state, and when it last ran over its mode: two quiet columns leave the name the room at 960px.
+// Name, state, and when it last ran over its mode: two quiet columns leave the name the room at 960px. The row's …
+// button sits in room kept for it at the end, so nothing moves when it shows.
 const columns = 'grid-cols-[minmax(0,1fr)_minmax(0,9.5rem)_minmax(0,9rem)]';
+/** From this many suites, a filter sits above the list. */
+const FILTER_FROM = 6;
+const findKey = platform === 'darwin' ? '⌘F' : 'Ctrl F';
+
+type ListAction = Exclude<SuiteAction, 'window' | 'shortcut'>;
 
 /**
- * Every suite: its state, name, what it does, when it last ran and its mode. A row opens the suite. Imports
- * still open sit above the list; Import (I) is the page's primary action.
+ * Every suite: its icon, state, name, what it does, when it last ran and its mode, with "Dashboard" before the mode when
+ * it was Created. A row opens the suite; its menu (…, or a right-click) has the suite's window, shortcut, export,
+ * settings and remove. From six suites a filter (Ctrl+F) sits above them. Imports still open sit above the list;
+ * Import (I) is the page's primary action.
  */
 export function SuiteList({
   suites,
@@ -38,6 +50,51 @@ export function SuiteList({
   onOpen: (suite: SuiteSummary, instant: boolean) => void;
   onRetry: () => void;
 }) {
+  const images = useSuiteImages(suites);
+  const [query, setQuery] = useState('');
+  const filter = useRef<HTMLInputElement>(null);
+  const [menuFor, setMenuFor] = useState<SuiteId | null>(null);
+  // Both dialogs stay mounted once used: Export's notice outlives it, and each closes with its own animation.
+  const [exporting, setExporting] = useState<{ suite: SuiteDetail; open: boolean; instant: boolean } | null>(null);
+  const [removing, setRemoving] = useState<{ suite: SuiteSummary; open: boolean; instant: boolean } | null>(null);
+  const [failed, setFailed] = useState<{ id: SuiteId; text: string } | null>(null);
+  // Neither dialog has a trigger of its own, so focus goes back to the … button its menu was opened from.
+  const returnTo = useRef<HTMLElement | null>(null);
+  const giveFocusBack = () => {
+    const target = returnTo.current;
+    requestAnimationFrame(() => {
+      if (target?.isConnected) target.focus();
+    });
+  };
+
+  const showFilter = (suites?.length ?? 0) >= FILTER_FROM || query !== '';
+  useHotkey(
+    'f',
+    () => {
+      if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"]')) return;
+      filter.current?.focus();
+      filter.current?.select();
+    },
+    { mod: true, enabled: showFilter },
+  );
+
+  const act = (suite: SuiteSummary, action: ListAction, instant: boolean, trigger: HTMLElement | null) => {
+    returnTo.current = trigger;
+    setFailed(null);
+    if (action === 'settings') {
+      requestSuiteSettings(suite.id);
+      onOpen(suite, instant);
+    } else if (action === 'remove') {
+      setRemoving({ suite, open: true, instant });
+    } else {
+      // The export names what "my data" covers, from the suite's detail.
+      call('suites.get', { suiteId: suite.id }).then(
+        (detail) => setExporting({ suite: detail, open: true, instant }),
+        (cause: unknown) => setFailed({ id: suite.id, text: `Couldn’t read ${suite.name} to export it: ${errorMessage(cause)}` }),
+      );
+    }
+  };
+
   // The empty state's button shows its key inside it (DESIGN.md); the header's keeps it in the tooltip.
   const importButton = (inEmptyState: boolean) => (
     <Tooltip>
@@ -79,12 +136,18 @@ export function SuiteList({
         <div className="flex flex-1 items-center justify-center pb-16">
           <EmptyState icon={Workflow} title="No suites yet" action={importButton(true)}>
             A suite runs its SOP and actions on your own agents. Import one from a folder, a GitHub repo,
-            a plugin, a skill or an MCP server.
+            a plugin, a skill, an MCP server or a .dsuite file.
           </EmptyState>
         </div>
       </div>
     );
   }
+
+  const needle = query.trim().toLocaleLowerCase();
+  const shown = needle
+    ? suites?.filter((suite) => suite.name.toLocaleLowerCase().includes(needle) || (suite.description ?? '').toLocaleLowerCase().includes(needle))
+    : suites;
+  const listTop = showFilter ? 'mt-3' : imports ? 'mt-2' : 'mt-4';
 
   return (
     <div className="px-6 pt-5 pb-16">
@@ -101,13 +164,56 @@ export function SuiteList({
         </>
       )}
 
-      {suites === null ? (
-        <ul aria-label="Loading suites" aria-busy className={`${imports ? 'mt-2' : 'mt-4'} border-t border-border`}>
+      {showFilter && (
+        <div className={`relative w-full max-w-[320px] ${imports ? 'mt-2' : 'mt-5'}`}>
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
+          <Input
+            ref={filter}
+            aria-label="Filter suites"
+            placeholder="Filter by name or description"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return;
+              // The first Escape clears the filter, the next leaves the field.
+              event.preventDefault();
+              if (query) setQuery('');
+              else event.currentTarget.blur();
+            }}
+            className="pr-14 pl-8"
+          />
+          {!query && (
+            <Kbd aria-hidden className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2">
+              {findKey}
+            </Kbd>
+          )}
+        </div>
+      )}
+
+      {/* Mounted above the list, so an export's inline notice shows here, not past the last row. */}
+      {exporting && (
+        <ExportDialog
+          key={exporting.suite.id}
+          suite={exporting.suite}
+          open={exporting.open}
+          instant={exporting.instant}
+          onOpenChange={(open) => {
+            if (open) return;
+            setExporting((current) => current && { ...current, open: false });
+            giveFocusBack();
+          }}
+        />
+      )}
+      {!shown ? (
+        <ul aria-label="Loading suites" aria-busy className={`${listTop} border-t border-border`}>
           {[0, 1, 2, 3].map((row) => (
-            <li key={row} className={`grid ${columns} items-center gap-x-6 border-b border-border py-3`}>
-              <div className="flex flex-col gap-1.5 py-0.5">
-                <Skeleton className="h-3.5 w-36" />
-                <Skeleton className="h-3 w-56 max-w-full" />
+            <li key={row} className={`grid ${columns} items-center gap-x-6 border-b border-border py-3 pr-13`}>
+              <div className="flex items-center gap-3">
+                <Skeleton className="size-6 shrink-0 rounded-sm" />
+                <div className="flex min-w-0 flex-col gap-1.5 py-0.5">
+                  <Skeleton className="h-3.5 w-36" />
+                  <Skeleton className="h-3 w-56 max-w-full" />
+                </div>
               </div>
               <Skeleton className="h-3.5 w-20" />
               <div className="flex flex-col gap-1.5 py-0.5">
@@ -117,12 +223,52 @@ export function SuiteList({
             </li>
           ))}
         </ul>
+      ) : shown.length === 0 ? (
+        <div className={`${listTop} flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-6`}>
+          <p className="min-w-0 text-body text-fg-secondary [overflow-wrap:anywhere]">No suite’s name or description has “{query.trim()}”.</p>
+          <Button
+            size="sm"
+            onClick={() => {
+              setQuery('');
+              filter.current?.focus();
+            }}
+          >
+            Clear filter
+          </Button>
+        </div>
       ) : (
-        <ul aria-label="AI Suites" className={`${imports ? 'mt-2' : 'mt-4'} border-t border-border`}>
-          {suites.map((suite) => (
-            <SuiteRow key={suite.id} suite={suite} waiting={waiting.has(suite.id)} now={now} onOpen={onOpen} />
+        <ul aria-label="AI Suites" className={`${listTop} border-t border-border`}>
+          {shown.map((suite) => (
+            <SuiteRow
+              key={suite.id}
+              suite={suite}
+              waiting={waiting.has(suite.id)}
+              image={images.get(suite.id) ?? null}
+              now={now}
+              menuOpen={menuFor === suite.id}
+              failed={failed?.id === suite.id ? failed.text : null}
+              onMenu={(open) => setMenuFor((current) => (open ? suite.id : current === suite.id ? null : current))}
+              onOpen={onOpen}
+              onAction={(action, instant, trigger) => act(suite, action, instant, trigger)}
+            />
           ))}
         </ul>
+      )}
+
+      {removing && (
+        <RemoveSuiteDialog
+          suite={removing.suite}
+          open={removing.open}
+          instant={removing.instant}
+          onOpenChange={(open) => {
+            if (open) return;
+            setRemoving((current) => current && { ...current, open: false });
+            giveFocusBack();
+          }}
+          onEscape={() => setRemoving((current) => current && { ...current, instant: true })}
+          // The list follows `suites.changed`.
+          onRemoved={() => {}}
+        />
       )}
     </div>
   );
@@ -131,14 +277,28 @@ export function SuiteList({
 function SuiteRow({
   suite,
   waiting,
+  image,
   now,
+  menuOpen,
+  failed,
+  onMenu,
   onOpen,
+  onAction,
 }: {
   suite: SuiteSummary;
   waiting: boolean;
+  image: string | null;
   now: number;
+  menuOpen: boolean;
+  /** Why the row's last action couldn't start. */
+  failed: string | null;
+  onMenu: (open: boolean) => void;
   onOpen: (suite: SuiteSummary, instant: boolean) => void;
+  onAction: (action: ListAction, instant: boolean, trigger: HTMLElement | null) => void;
 }) {
+  const desktop = useDesktopActions(suite);
+  const instant = useInstant();
+  const trigger = useRef<HTMLButtonElement>(null);
   const mark = suiteMark(suite, waiting);
   const problem = suite.problems[0];
   const detail = problem
@@ -146,33 +306,67 @@ function SuiteRow({
     : suite.description;
   return (
     <li className="border-b border-border">
-      <button
-        type="button"
-        // A click from the keyboard (Enter or Space) has no pointer detail: it opens without animation.
-        onClick={(event) => onOpen(suite, event.detail === 0)}
-        className={`-mx-3 grid w-[calc(100%+24px)] ${columns} items-center gap-x-6 px-3 py-2.5 text-left transition-colors duration-120 ease-out hover:bg-bg-muted`}
+      <div
+        className="group relative -mx-3 transition-colors duration-120 ease-out hover:bg-bg-muted has-[[data-state=open]]:bg-bg-muted"
+        onContextMenu={(event) => {
+          event.preventDefault();
+          instant.setInstant(false);
+          onMenu(true);
+        }}
       >
-        <span className="min-w-0">
-          <span className="block truncate text-body font-medium text-fg" title={suite.name}>
-            {suite.name}
-          </span>
-          {detail && (
-            <span className="block truncate text-caption text-fg-tertiary" title={detail}>
-              {detail}
+        <button
+          type="button"
+          // A click from the keyboard (Enter or Space) has no pointer detail: it opens without animation.
+          onClick={(event) => onOpen(suite, event.detail === 0)}
+          className={`grid w-full ${columns} items-center gap-x-6 py-2.5 pr-16 pl-3 text-left`}
+        >
+          <span className="flex min-w-0 items-center gap-3">
+            <SuiteIcon suite={suite} image={image} />
+            <span className="min-w-0">
+              <span className="block truncate text-body font-medium text-fg" title={suite.name}>
+                {suite.name}
+              </span>
+              {detail && (
+                <span className="block truncate text-caption text-fg-tertiary" title={detail}>
+                  {detail}
+                </span>
+              )}
             </span>
-          )}
-        </span>
-        <span className="flex min-w-0 items-center gap-2 text-body text-fg-secondary">
-          <StatusMark mark={mark} />
-          <span className="truncate">{mark.label}</span>
-        </span>
-        <span className="min-w-0 text-caption">
-          <span className="block truncate text-fg-tertiary tabular-nums">
-            {suite.lastRunAt ? `Ran ${formatAgo(suite.lastRunAt, now)}` : 'Never run'}
           </span>
-          <span className="block truncate text-fg-secondary">{modeLabel(suite.settings.mode)}</span>
-        </span>
-      </button>
+          <span className="flex min-w-0 items-center gap-2 text-body text-fg-secondary">
+            <StatusMark mark={mark} />
+            <span className="truncate">{mark.label}</span>
+          </span>
+          <span className="min-w-0 text-caption">
+            <span className="block truncate text-fg-tertiary tabular-nums">
+              {suite.lastRunAt ? `Ran ${formatAgo(suite.lastRunAt, now)}` : 'Never run'}
+            </span>
+            <span className="block truncate text-fg-secondary">
+              {suite.hasDashboard && 'Dashboard · '}
+              {modeLabel(suite.settings.mode)}
+            </span>
+          </span>
+        </button>
+        <SuiteMenu
+          name={suite.name}
+          open={menuOpen}
+          instant={instant}
+          windowLabel={desktop.openWindowLabel}
+          triggerRef={trigger}
+          onOpenChange={onMenu}
+          onAction={(action) => {
+            if (action === 'window') desktop.openWindow();
+            else if (action === 'shortcut') desktop.createShortcut();
+            else onAction(action, instant.instant, trigger.current);
+          }}
+        />
+      </div>
+      {desktop.notice && <div className="pb-2.5">{desktop.notice}</div>}
+      {failed && (
+        <Notice tone="failed" className="pb-2.5">
+          {failed}
+        </Notice>
+      )}
     </li>
   );
 }

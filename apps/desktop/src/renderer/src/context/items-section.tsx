@@ -18,7 +18,7 @@ import {
 } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
-import { budgetText, checkUrl, itemDelivery, itemIcon, overText, PICK_TITLE, siteOf } from './describe';
+import { budgetText, checkUrl, itemDelivery, itemIcon, overText, pageFetchError, PICK_TITLE, siteOf } from './describe';
 
 type Action = 'refresh' | 'remove';
 
@@ -84,7 +84,11 @@ export function ItemsSection({
     try {
       apply(await call(kind === 'refresh' ? 'context.refreshPage' : 'context.remove', { scope, itemId: item.id }));
     } catch (cause) {
-      setRowError({ itemId: item.id, message: `${kind === 'refresh' ? 'Couldn’t fetch it again' : 'Couldn’t remove it'}: ${errorMessage(cause)}` });
+      const message = errorMessage(cause);
+      const plain = pageFetchError(message);
+      // "Couldn't reach the page…" is a sentence of its own; other reasons follow what didn't happen.
+      const text = kind === 'remove' ? `Couldn’t remove it: ${message}` : plain !== message ? plain : `Couldn’t fetch it again: ${message}`;
+      setRowError({ itemId: item.id, message: text });
     } finally {
       setBusy(({ [item.id]: _, ...rest }) => rest);
     }
@@ -321,7 +325,7 @@ function PageForm({
     try {
       onAdded(await call('context.addPage', { scope, url: checked.url }));
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(pageFetchError(errorMessage(cause)));
       setFetching(false);
       inputRef.current?.focus();
     }

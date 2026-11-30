@@ -1,12 +1,12 @@
 import type { SuiteDetail, SuiteId, SuiteSummary } from '@dashagent/types';
 import { BookOpenText, ChevronLeft, Pencil, TriangleAlert } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChatThread } from '@/chat/chat-thread';
 import { SuiteContextSheet } from '@/context/context-sheet';
 import { CreateSuite } from '@/dashboards/create-suite';
 import { DashboardPage } from '@/dashboards/dashboard-page';
 import { useDashboard } from '@/dashboards/use-dashboard';
-import { Badge, Skeleton } from '@dashagent/ui';
+import { Badge, formatAgo, Skeleton, Spinner } from '@dashagent/ui';
 import { Button } from '@dashagent/ui';
 import { EmptyState } from '@dashagent/ui';
 import { Kbd } from '@dashagent/ui';
@@ -17,6 +17,7 @@ import { call, errorMessage, listen } from '@/lib/data';
 import { useTopBarTitle } from '@/lib/top-bar';
 import { useHotkey } from '@/lib/use-hotkey';
 import { whenLeaving } from '@/lib/leave-guard';
+import { showDashboard } from '@/lib/rail';
 import { windowSuite } from '@/lib/suite-window';
 import type { Focus } from '@/editor/context';
 import { cn } from '@dashagent/ui';
@@ -33,7 +34,8 @@ const watched = (p: SuiteSummary) => JSON.stringify([p.name, p.description, p.fo
  * A suite open. Imported: its chat in the middle and the action panel on the right, which offers Create. Created
  * (M5): its dashboard fills the work area. The page keys on the dashboard's live status, not on the detail's
  * `hasDashboard`, so Create and its undo switch it at once. The top bar shows the way back, the suite's name and its
- * mode. Escape goes back to the list.
+ * mode; on a Created suite it's the dashboard's bar as well (DashboardPage). Escape goes back to the list from an
+ * Imported suite only.
  */
 export function SuiteView({
   suiteId,
@@ -105,12 +107,16 @@ export function SuiteView({
     [suiteId, onBack],
   );
 
-  // Escape goes back to the list. In a text field (the chat's composer) the first Escape only leaves the field, unless
-  // the field used the key itself; dialogs and menus close first.
-  // While the editor is open, it owns Escape (back to the suite, after asking about unsaved edits).
-  // A suite's own window (M6e) has no list to go back to.
+  // Created or not: the dashboard's status once known, else what the detail says (null while neither has loaded).
+  const created = dashboard.info ? dashboard.info.status !== 'none' : (suite?.declares.hasDashboard ?? null);
+
+  // Escape: in a text field (the chat's composer, the request box) the first one only leaves the field, unless the
+  // field used the key itself; dialogs and menus close first. Then an Imported suite goes back to the list. A Created
+  // one is an app of its own: Escape closes its side panel (DashboardPage) and never leaves it, and a suite's own
+  // window (M6e) has no list to go back to. While the editor is open, it owns Escape (back to the suite, after asking
+  // about unsaved edits).
   useEffect(() => {
-    if (editing || standalone) return;
+    if (editing) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]')) return;
@@ -119,14 +125,18 @@ export function SuiteView({
         target.blur();
         return;
       }
-      onBack(true);
+      if (created !== true && !standalone) onBack(true);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onBack, editing]);
+  }, [onBack, editing, created, standalone]);
 
-  // Created or not: the dashboard's status once known, else what the detail says (null while neither has loaded).
-  const created = dashboard.info ? dashboard.info.status !== 'none' : (suite?.declares.hasDashboard ?? null);
+  // While its dashboard shows, or is about to (the list says it has one and the page is still loading), the app's
+  // sidebar narrows to its rail and the top bar becomes the dashboard's bar (DashboardPage). Before paint, and from the
+  // first frame, so the name and the app's buttons don't move when the dashboard arrives.
+  const dashboardShown =
+    editing === null && (created === true ? suite !== null || !error : created === null && !error && summary?.hasDashboard === true);
+  useLayoutEffect(() => (dashboardShown ? showDashboard(suiteId) : undefined), [dashboardShown, suiteId]);
 
   // Create and its undo change what the folder declares (parameters, the dashboard): read the detail again, and let
   // the new page settle in rather than appear.
@@ -142,10 +152,16 @@ export function SuiteView({
 
   const name = suite?.name ?? summary?.name ?? '';
   const hasDetail = suite !== null;
-  // M6c: a suite without a dashboard reaches its context from the top bar (a Created one: More → Context).
+  // M6c: a suite without a dashboard reaches Edit suite and its context from the top bar. A Created one has them under
+  // More, where Context opens in its side panel.
   const [contextOpen, setContextOpen] = useState<{ instant: boolean } | null>(null);
+  const topBarActions = hasDetail && created === false;
   const mode = suite?.settings.mode ?? summary?.settings.mode ?? null;
   const isEditing = editing !== null;
+  // A Created suite's bar is its dashboard's too (DashboardPage): a rebuild shows beside the name, and the name's
+  // tooltip says when the dashboard was built.
+  const rebuilding = created === true && dashboard.info?.status === 'building' && Boolean(dashboard.info.buildId);
+  const builtAt = created === true ? (dashboard.info?.builtAt ?? null) : null;
   const title = useMemo(
     () =>
       isEditing ? (
@@ -190,15 +206,36 @@ export function SuiteView({
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom" align="start" className="flex items-center gap-2">
-                Back to AI Suites <Kbd variant="inverse">Esc</Kbd>
+                Back to AI Suites {created !== true && <Kbd variant="inverse">Esc</Kbd>}
               </TooltipContent>
             </Tooltip>
           )}
-          <h1 className="min-w-0 truncate text-body font-medium text-fg" title={name}>
-            {name}
-          </h1>
+          {/* In a dashboard's centred bar a long name truncates before the request box gives way (`data-bar-shrink`), and
+              it's out of the window's drag region there so its tooltip, the way to read it in full, shows. */}
+          {builtAt !== null ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <h1 data-bar-shrink className="no-drag min-w-0 truncate text-body font-medium text-fg">
+                  {name}
+                </h1>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" align="start" className="max-w-80 [overflow-wrap:anywhere]">
+                <BuiltAgo name={name} at={builtAt} />
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <h1 data-bar-shrink className={cn('min-w-0 truncate text-body font-medium text-fg', created === true && 'no-drag')} title={name}>
+              {name}
+            </h1>
+          )}
           {mode && <Badge>{modeLabel(mode)}</Badge>}
-          {hasDetail && (
+          {rebuilding && (
+            <span className="flex shrink-0 items-center gap-1.5 text-caption text-fg-tertiary transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120">
+              <Spinner />
+              Rebuilding
+            </span>
+          )}
+          {topBarActions && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="sm" className="ml-1 shrink-0" onClick={(event) => openEditor(event.detail === 0)}>
@@ -211,7 +248,7 @@ export function SuiteView({
               </TooltipContent>
             </Tooltip>
           )}
-          {hasDetail && (
+          {topBarActions && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="sm" className="shrink-0" onClick={(event) => setContextOpen({ instant: event.detail === 0 })}>
@@ -224,7 +261,7 @@ export function SuiteView({
           )}
         </div>
       ),
-    [name, mode, onBack, isEditing, hasDetail, openEditor, closeEditor, standalone],
+    [name, mode, onBack, isEditing, topBarActions, created, openEditor, closeEditor, standalone, rebuilding, builtAt],
   );
   useTopBarTitle(title);
 
@@ -241,7 +278,7 @@ export function SuiteView({
   // Nothing to show until we know which page this is; both answers come quickly, so no skeleton flashes.
   if (created === null && !error) return null;
 
-  // The top bar's Context opens this on both pages (a Created one also has More → Context in its side panel).
+  // The top bar's Context opens this, on the Imported page only (it has no side panel).
   const contextDialog = suite && (
     <Dialog open={contextOpen !== null} onOpenChange={(open) => !open && setContextOpen(null)}>
       <DialogContent
@@ -261,17 +298,14 @@ export function SuiteView({
   if (created && (suite || !error)) {
     if (!suite) return null;
     return (
-      <>
-        <DashboardPage
-          suite={suite}
-          onSuite={setSuite}
-          dashboard={dashboard}
-          onRemoved={() => onBack(false)}
-          instant={instant && !switched}
-          onEdit={(fromKeyboard) => openEditor(fromKeyboard)}
-        />
-        {contextDialog}
-      </>
+      <DashboardPage
+        suite={suite}
+        onSuite={setSuite}
+        dashboard={dashboard}
+        onRemoved={() => onBack(false)}
+        instant={instant && !switched}
+        onEdit={(fromKeyboard) => openEditor(fromKeyboard)}
+      />
     );
   }
 
@@ -312,6 +346,15 @@ export function SuiteView({
       </aside>
       {contextDialog}
     </div>
+  );
+}
+
+/** The suite's name and when its dashboard was built, read when the tooltip opens so "ago" is current. */
+function BuiltAgo({ name, at }: { name: string; at: number }) {
+  return (
+    <>
+      {name} · built {formatAgo(at)}
+    </>
   );
 }
 

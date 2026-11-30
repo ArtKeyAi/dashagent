@@ -315,7 +315,7 @@ export function TaskTab({
               Skip approvals for this run
             </label>
             <p id={`${ids}-skip-hint`} className="text-caption text-fg-tertiary">
-              Gated actions, such as publishing and sending, go ahead without asking you.
+              Gates go ahead without asking you, paying, publishing, sending and deleting included.
             </p>
           </div>
           <Switch

@@ -300,6 +300,8 @@ export const SuiteSummary = z.object({
   lastRunAt: z.number().nullable(),
   /** Why the folder doesn't load as a suite. A suite with problems can't run. */
   problems: z.array(SuiteProblem),
+  /** True when the folder has a `dashboard/` (Created), as `declares.hasDashboard` says. */
+  hasDashboard: z.boolean(),
 });
 export type SuiteSummary = z.infer<typeof SuiteSummary>;
 
@@ -522,8 +524,8 @@ export const RunInfo = z.object({
   /** M5b, all optional so older producers stay valid. The workflow a suite run follows. */
   workflow: z.string().nullable().optional(),
   task: RunTask.nullable().optional(),
-  /** M6d: a tracked action's run: the action's name (its inputs are the run's). */
-  action: z.object({ name: z.string() }).nullable().optional(),
+  /** M6d: a tracked action's run: the action's name and title (its inputs are the run's). */
+  action: z.object({ name: z.string(), title: z.string().optional() }).nullable().optional(),
   /** The data row the run was started from. */
   record: RecordLink.nullable().optional(),
   startedBy: StartedBy.nullable().optional(),
@@ -549,6 +551,12 @@ export const RunInfo = z.object({
     })
     .nullable()
     .optional(),
+  /**
+   * The suite's "Approve all future runs" was on when it started: every gate approves itself, money, publish, send and
+   * delete included (each recorded as approved automatically). Scripts and tools changed since your review run too,
+   * each logged (your "Skip it too", 2026-11-30).
+   */
+  autoApprove: z.boolean().optional(),
   /** M6: the schedule that started it. */
   scheduleId: ShortId.nullable().optional(),
   /** M6: a scheduled run waiting for the agent's plan limit to reset. `until` is null when the agent gave no reset time. */

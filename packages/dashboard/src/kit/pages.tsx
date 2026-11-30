@@ -1,4 +1,17 @@
-import { cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Tabs, TabsContent, TabsList, TabsTrigger } from '@dashagent/ui';
+import {
+  cn,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@dashagent/ui';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ErrorBoundary } from './boundary';
 import { ChevronDownIcon } from './icons';
@@ -64,8 +77,9 @@ function onArrows(event: KeyboardEvent<HTMLElement>) {
 }
 
 /**
- * The sidebar's pages as a tab row, for a frame under 1100px (M6d): the same items in a row, and the ones that don't
- * fit in a More menu at the row's end. An invisible copy of the row measures each item, so the split never jumps.
+ * The sidebar's pages as a tab row, for a frame under 1100px when a page has no icon to fold to (M6d): the same items
+ * in a row, and the ones that don't fit in a More menu at the row's end. An invisible copy of the row measures each
+ * item, so the split never jumps.
  */
 function TabRow({ pages, current, go, header }: { pages: PageEntry[]; current: string; go: (id: string) => void; header?: ReactNode }) {
   const row = useRef<HTMLDivElement>(null);
@@ -155,10 +169,12 @@ function TabRow({ pages, current, go, header }: { pages: PageEntry[]; current: s
 }
 
 /**
- * A dashboard's pages, switched in place: a tab row on top, or a sidebar on the left (`layout="sidebar"`, 184px, which
- * turns into a tab row with a More menu in frames under 1100px). `header` names the product atop the sidebar (or
- * before the tabs). Pages in the `secondary` group sit at the sidebar's foot, like Settings in any SaaS app. It's state
- * only and never changes the frame's address; switching is instant because it's frequent. Arrow keys move between tabs.
+ * A dashboard's pages, switched in place: a tab row on top, or a sidebar on the left (`layout="sidebar"`, 184px). In a
+ * frame under 1100px the sidebar folds to a 48px rail of its icons, each with its name in a tooltip, so the frame gets
+ * no second bar under the app's; if a page has no icon it becomes a tab row with a More menu instead. `header` names
+ * the product atop the sidebar (or before the tabs), and the rail leaves it out: the app's bar names the suite. Pages in
+ * the `secondary` group sit at the sidebar's foot, like Settings in any SaaS app. It's state only and never changes the
+ * frame's address; switching is instant because it's frequent. Arrow keys move between tabs.
  */
 export function Pages({
   pages,
@@ -214,25 +230,58 @@ export function Pages({
     </div>
   );
 
-  const item = (page: PageEntry) => (
-    <button key={page.id} type="button" aria-current={page.id === current ? 'page' : undefined} onClick={() => go(page.id)} className={itemClass(page.id === current)}>
-      <ItemLabel page={page} wide />
-    </button>
-  );
-
   const sidebar = layout === 'sidebar' && (navigable || header);
-  // The narrow frame's bar: the sidebar's pages as a tab row, or just the product's name when there's one page.
-  const narrowBar = navigable ? <TabRow pages={visible} current={current} go={go} header={title} /> : <div className="min-[1100px]:hidden">{tabs}</div>;
+  // Under 1100px the sidebar folds to its icons when every page has one; otherwise its pages become a tab row.
+  const rail = sidebar && navigable && visible.every((page) => page.icon);
+
+  const item = (page: PageEntry) => {
+    const button = (
+      <button
+        key={page.id}
+        type="button"
+        aria-current={page.id === current ? 'page' : undefined}
+        aria-label={rail ? page.title : undefined}
+        onClick={() => go(page.id)}
+        className={cn(itemClass(page.id === current), rail && 'relative max-[1100px]:justify-center max-[1100px]:px-0')}
+      >
+        {page.icon}
+        <span className={cn('min-w-0 flex-1 truncate', rail && 'max-[1100px]:hidden')} title={page.title}>
+          {page.title}
+        </span>
+        {/* On the rail, the badge sits on the icon's corner. */}
+        {page.badge && <span className={cn('flex shrink-0', rail && 'max-[1100px]:absolute max-[1100px]:top-1 max-[1100px]:right-1')}>{page.badge}</span>}
+      </button>
+    );
+    if (!rail) return button;
+    return (
+      <Tooltip key={page.id}>
+        <TooltipTrigger asChild>{button}</TooltipTrigger>
+        <TooltipContent side="right" className="min-[1100px]:hidden">
+          {page.title}
+        </TooltipContent>
+      </Tooltip>
+    );
+  };
+
+  // The narrow frame's bar, only when the sidebar can't fold to a rail: its pages as a tab row. With one page there's
+  // nothing to switch, and the app's bar already names the suite.
+  const narrowBar = navigable && !rail ? <TabRow pages={visible} current={current} go={go} header={title} /> : null;
 
   return (
     <PagesContext.Provider value={{ current, go }}>
       <Tabs value={current} onValueChange={go} orientation={layout === 'sidebar' ? 'vertical' : 'horizontal'} className="min-h-screen">
         {layout === 'tabs' ? (navigable || header) && tabs : sidebar && narrowBar}
-        <div className={cn(sidebar && 'min-[1100px]:flex')}>
+        <div className={cn(sidebar && (rail ? 'flex' : 'min-[1100px]:flex'))}>
           {sidebar && (
-            <nav aria-label="Pages" className="sticky top-0 hidden h-screen w-[184px] shrink-0 flex-col border-r border-border bg-bg-subtle min-[1100px]:flex">
+            <nav
+              aria-label="Pages"
+              className={cn(
+                'sticky top-0 h-screen shrink-0 flex-col border-r border-border bg-bg-subtle',
+                rail ? 'flex w-12 min-[1100px]:w-[184px]' : 'hidden w-[184px] min-[1100px]:flex',
+              )}
+            >
               {header && (
-                <div className="shrink-0 px-4 pt-4 pb-2">
+                <div className="hidden shrink-0 px-4 pt-4 pb-2 min-[1100px]:block">
                   <p className="truncate text-body font-medium text-fg" title={header.title}>
                     {header.title}
                   </p>

@@ -1,7 +1,7 @@
 import type { SuiteId, SuiteShortcuts } from '@dashagent/types';
 import { Check, X } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Button, StatusDot } from '@dashagent/ui';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Button, cn, StatusDot } from '@dashagent/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { windowSuite } from '@/lib/suite-window';
@@ -18,12 +18,13 @@ type Notice = { kind: 'done'; name: string; result: SuiteShortcuts } | { kind: '
 
 /**
  * M6e: a suite as its own app. "Create desktop shortcut" puts it on the Desktop and in the Start menu; "Open in its own
- * window" opens it apart from Dashagent (in that window, "Open in Dashagent" goes back to the main one). The result
- * shows as a floating notice, like an export's.
+ * window" opens it apart from Dashagent (in that window, "Open in Dashagent" goes back to the main one). The result is
+ * a notice the caller places: under the buttons in Settings, or `floating` in a dashboard's notice stack.
  */
-export function useDesktopActions(suite: { id: SuiteId; name: string }) {
+export function useDesktopActions(suite: { id: SuiteId; name: string }, { floating = false }: { floating?: boolean } = {}) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const inOwnWindow = windowSuite === suite.id;
+  const close = useCallback(() => setNotice(null), []);
 
   const createShortcut = async () => {
     setNotice(null);
@@ -45,18 +46,22 @@ export function useDesktopActions(suite: { id: SuiteId; name: string }) {
     openWindow,
     /** The menu label for `openWindow`. */
     openWindowLabel: inOwnWindow ? 'Open in Dashagent' : 'Open in its own window',
-    notice: notice && <DesktopNotice notice={notice} onClose={() => setNotice(null)} />,
+    notice: notice && <DesktopNotice notice={notice} floating={floating} onClose={close} />,
   };
 }
 
-/** Bottom left, at most 440px (DESIGN.md "Notices"). It leaves after 8 s, never while hovered. */
-function DesktopNotice({ notice, onClose }: { notice: Notice; onClose: () => void }) {
+/**
+ * Floating, it's a card in the dashboard's notice stack (bottom left of the dashboard, DESIGN.md "Notices"), so it covers
+ * neither the app's sidebar nor its bars, and it leaves after 8 s, never while hovered. Inline, under the buttons that
+ * made it, it's flat and stays until dismissed, so nothing below it moves on its own.
+ */
+function DesktopNotice({ notice, floating, onClose }: { notice: Notice; floating: boolean; onClose: () => void }) {
   const [hovered, setHovered] = useState(false);
   useEffect(() => {
-    if (hovered) return;
+    if (!floating || hovered) return;
     const timer = setTimeout(onClose, 8_000);
     return () => clearTimeout(timer);
-  }, [hovered, onClose]);
+  }, [floating, hovered, onClose]);
 
   let body: ReactNode;
   if (notice.kind === 'done') {
@@ -83,7 +88,12 @@ function DesktopNotice({ notice, onClose }: { notice: Notice; onClose: () => voi
       role={notice.kind === 'failed' ? 'alert' : 'status'}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
-      className="fixed bottom-6 left-6 z-40 flex w-[min(440px,calc(100vw-48px))] items-start gap-2 rounded-md border border-border bg-bg p-3 shadow-layer transition-[opacity,translate] duration-200 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0"
+      className={cn(
+        'flex min-w-0 items-start gap-2 rounded-md border border-border bg-bg p-3',
+        floating
+          ? 'shadow-layer transition-[opacity,translate] duration-200 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0'
+          : 'appear mt-2',
+      )}
     >
       {body}
       <Button variant="ghost" size="sm" aria-label="Dismiss" className="-my-1 w-7 shrink-0 px-0" onClick={onClose}>

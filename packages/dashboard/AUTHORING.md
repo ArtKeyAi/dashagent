@@ -38,15 +38,16 @@ Advice, not a rule: nothing checks it, and a dashboard may break it when the fie
   or an id.
 - **Tables, documents, charts and detail sheets carry the page.** A row opens in a `Sheet`; a document reads in place
   in `DocumentView`; a number that changes gets a chart.
-- **No prompt boxes.** No "Ask anything" field, chat box or `NewTask` on a home or a field page: the host bar above
+- **No prompt boxes.** No "Ask anything" field, chat box or `NewTask` on a home or a field page: the app's bar above
   the frame already has Describe a change and Chat. A verb is a button.
 - **Approvals read as domain decisions, with their cost,** on the page where the decision is: "Ready to publish" on
   Posts, "Emails to send" on Accounts, with the waiting dot on that page in the sidebar.
 - **Agent plumbing** (runs, subagents, message threads, `RunFacts`, `Stages`, `History`) only if it helps someone,
   and then somewhere secondary: an Activity page in the sidebar's `secondary` group, or a sheet. The `RunPanel` already
   shows what runs, and the app's chat shows every run as a card.
-- **The host bar above the frame is the app's** (Dashboard, Describe a change, Approvals, History, Chat, More). Don't
-  rebuild it inside the frame. Everything under it is yours.
+- **The bar above the frame is the app's** (the suite's name and mode, Describe a change, Approvals, History, Chat,
+  More, and the app's own buttons). Don't rebuild it inside the frame, and don't add a second bar over your pages that
+  repeats the suite's name. Everything under it is yours.
 
 ## Files
 
@@ -104,21 +105,24 @@ export default function App() {
 }
 ```
 
-- `Pages` switches pages in place. `layout="sidebar"` (the SaaS layout) is a 184px list on the left that becomes a tab
-  row in frames under 1100px; the default is a tab row. `header={{ title, subtitle? }}` names the product. Each page
-  takes `icon` (a kit icon as an element), `badge` (state beside the title, such as the waiting dot), `hidden`, and
-  `group: 'secondary'` to sit at the sidebar's foot (settings, the agents' activity). `usePages().go(id)` shows another
-  page. Pages never change the frame's address.
+- `Pages` switches pages in place. `layout="sidebar"` (the SaaS layout) is a 184px list on the left that folds to a
+  48px rail of its icons in frames under 1100px (each name in a tooltip, the badge on the icon's corner), so give
+  every page an `icon`: a page without one turns the narrow frame's sidebar into a tab row across the top instead. The
+  default `layout` is a tab row. `header={{ title, subtitle? }}` names the product atop the wide sidebar (the rail
+  leaves it out). Each page takes `icon` (a kit icon as an element), `badge` (state beside the title, such as the
+  waiting dot), `hidden`, and `group: 'secondary'` to sit at the sidebar's foot (settings, the agents' activity).
+  `usePages().go(id)` shows another page. Pages never change the frame's address.
 - Each page is one `<Page title description actions>`: at most one primary action, in `actions`. Group content in
   `<Section title>`; `card` draws a bordered panel (cards never nest).
 
 ## Runs in progress: the RunPanel
 
-`<RunPanel />` goes in `App.tsx`, beside `<Pages>`, once. It's a floating panel at the bottom right of the frame: one
-quiet line when nothing runs, and while runs go, each with its title (the workflow or action, and the row it came
-from), its stages (the subagents' turns), a waiting approval with Review, and at the end a link to its output. It keeps
-its runs across page switches and reloads, and every `Page` keeps room under it, so it never covers the last table
-row. `<RunPanel />` with no props works; its props only put things in the field's words:
+`<RunPanel />` goes in `App.tsx`, beside `<Pages>`, once. It's a floating panel at the bottom right of the frame that
+shows only while runs go and for a minute after they end (nothing shows while nothing runs): each run with its title
+(the workflow or action, and the row it came from), its stages (the subagents' turns), a waiting approval with Review,
+and at the end a link to its output. It keeps its runs across page switches and reloads, and while it shows, every
+`Page` keeps room under it, so it never covers the last table row. `<RunPanel />` with no props works; its props only
+put things in the field's words:
 
 - `labels`: stage names by subagent or action, `{ writer: 'Writing the draft', 'check-post': 'Checking the post' }`,
   when their descriptions don't say it well;
@@ -231,8 +235,8 @@ needs none.
 - **`runAction(name, inputs?, { record? })`** from your own handlers resolves with `{ kind: 'quick', ok, summary,
   output, error }` or `{ kind: 'run', run }`. `useActions()` lists them (`name`, `title`, `description`, `inputs`,
   `quick`, `gate`).
-- **Your clicks never ask:** an ungated action runs at once, in any mode. A gated one waits at its gate, and the user
-  decides it in the app's approval sheet. The kit never adds "Are you sure?".
+- **Your clicks never ask:** an ungated action runs at once, in any mode. A gated one waits at its gate, decided on the
+  page (`GateCard`, `decide`) or in the app's approval sheet. The kit never adds "Are you sure?".
 
 ## Connected workflows
 
@@ -338,7 +342,7 @@ with `Notice tone="failed"`). Runs they start appear in `useRuns` and the `RunPa
 | `stopRun({ runId })`, `resumeRun({ runId })` | A resumed run continues where it stopped (a bundle item from its first missing part) |
 | `undoLastRun()` | Puts back the files the last run changed (not what it sent or published) |
 | `showApproval({ runId, stepId })` | Opens the app's approval sheet on a gate; the user's click there decides it |
-| `decide({ runId, stepId, decision, comment? })` | Decides an `approval` gate only. Refused for money, publish, send and delete gates |
+| `decide({ runId, stepId, decision, comment? })` | Decides any of the suite's waiting gates, money, publish, send and delete included; the run records it as the dashboard's |
 | `upsertRecord({ collection, id?, fields })`, `deleteRecord({ collection, id })` | Changes rows; kept in each row's history, by the dashboard |
 | `answer({ runId, requestId, answer })` | Answers an agent's permission or question request |
 | `feedback({ runId, verdict, comment? })`, `recordOutcome({ runId, values })` | The user's verdict on a run; how it turned out (`outcomes:` fields) |
@@ -366,8 +370,8 @@ with `Notice tone="failed"`). Runs they start appear in `useRuns` and the `RunPa
 - `RunPanel labels? outputs? onOpen?` (Runs in progress, above).
 - `TextDiff before after mode? label?`: before and after text, word by word, for redlines and edited copy. Grey, never
   red and green.
-- `GateCard run gate stepTitle`: one waiting gate as a decision card; a money, publish, send or delete gate's button
-  opens the app's approval sheet. `Approvals` lists everything that waits.
+- `GateCard run gate stepTitle`: one waiting gate as a decision card, with Approve and Reject for any gate kind.
+  `Approvals` lists everything that waits.
 - `Schedules workflow? propose?`, `ProposeScheduleButton workflow? cron? title? inputs?`, `Parameters`, `ChangeHistory`,
   `Feedback runId`, `RunProblem run` (a failed run said plainly, with Try again).
 - **Agent plumbing**, for an Activity page or a sheet if at all: `TaskButton title prompt agents?`, `Stages runId?`,
@@ -793,9 +797,11 @@ dashboard proposes one; the app asks the user, and it runs only after they accep
 - **Say gates in the field's words:** a gate's `label` ("Publish the post on the blog", "Send the email to the
   contact") is what the approval card and the `RunPanel` show. Show a waiting gate on the page where the decision is,
   with its cost ("Publish the post · $0.10 per post"), and the waiting dot on that page in the sidebar.
-- **A dashboard can't approve a money, publish, send or delete gate.** `decide` refuses it, and so does a chat turn a
-  dashboard started. Use `showApproval({ runId, stepId })` (or `GateCard`, `Approvals`, the `RunPanel`'s Review): the
-  app opens its own sheet and the user's click decides. "Approve all future runs" is the user's setting, in the app only.
+- **A dashboard may approve any of its gates** (the user's decision of 2026-11-30): money, publish, send, delete and
+  approval, through `decide` or `GateCard`. The run records each decision as made from the dashboard. Approve only on
+  the user's click: never call `decide` on your own. A chat turn a dashboard started still can't decide a money,
+  publish, send or delete gate. `showApproval({ runId, stepId })` (and the `RunPanel`'s Review) opens the app's own
+  sheet instead. "Approve all future runs" is the user's setting, in the app only: a dashboard can't turn it on.
 - **Safety settings** (gates, actions, reserved keys and MCP servers, tool overrides, domains, a gated subagent's file)
   are pinned: a change waits for the user's confirmation in the app. Don't change them to build a dashboard.
 - Reserved keys and MCP servers (`keys:` and `mcp:` on a gated action or subagent) reach only their owner after its
@@ -871,8 +877,12 @@ draft.
 - PDFs and other documents show as file rows with Open (the system's viewer); they can't be embedded.
 - Don't change `location` or navigate; `https://` links open in the user's browser (`<a href target="_blank">`).
 - No camera, microphone, notifications or other permission prompts.
-- Escape and Ctrl+1–6 belong to the app (Escape closes a `Sheet` first). If a page needs Ctrl+Enter itself (a form),
-  call `event.preventDefault()` in its handler.
+- These keys belong to the app, and the frame passes them on when the dashboard leaves them alone: Escape (closes the
+  app's side panel), E (Describe a change), F (Full window), Ctrl+1–6 (the app's pages), Ctrl+comma (Settings),
+  Ctrl+B (the sidebar), Ctrl+J (the Agents panel) and Ctrl+Enter; Cmd on macOS. Escape, E and F pass only when no
+  field has focus, no dialog, menu or listbox is open in the frame (Escape closes a `Sheet` first) and no other modifier
+  is held, so typing an "e" in a field never leaves it. Don't give a page its own shortcut on these keys; if a page
+  needs one itself (Ctrl+Enter in a form), call `event.preventDefault()` in its handler and it stays in the frame.
 
 ## Tailoring: the field's own product
 
@@ -901,7 +911,7 @@ field**, built from its collections, documents, bundles, workflows, actions and 
 - Every page handles loading, error and empty, with real wording.
 - Long names, many rows and huge numbers still fit: `min-w-0` on flex children, `truncate` or `line-clamp-*` with a
   `title`, formatted numbers.
-- One primary button per page; nothing calls `decide` for a money, publish, send or delete gate.
+- One primary button per page; `decide` runs only on the user's click, never on its own.
 - `suite.yaml` still loads if you changed it; you added workflows or collections, not actions, gates, keys or domains.
   `agents/*.md`, skills and AGENTS.md's generated section are as they were.
 - Only `react`, `@dashagent/dashboard` and relative imports.
