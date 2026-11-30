@@ -261,6 +261,7 @@ export function subagentPrompt(options: {
   const { suite, agent, inputs, fields, row, thread, message, tools, item, setup = {}, skipped, appFiles, context, otherRuns } = options;
   const sections = [
     `You are the subagent "${agent.name}" in a task of the suite "${suite.name}". Work only inside the current folder. An orchestrator sends you messages, and your reply goes back to it.`,
+    'Do the work with your own tools. When a command or a file edit needs approval, run it anyway: the app shows it to the user and your turn waits for the answer. Only a declined request means you can\'t do it.',
     ...othersSection(otherRuns),
   ];
   if (suite.rules) sections.push(`${RULES_HEADING}\n\n${suite.rules.trim()}`);
