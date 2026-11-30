@@ -4,23 +4,39 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **M8: app updates, the marketplace and the server — in progress** (2026-11-30, your words: "lets build the updating
-  ( means sending updates to all os ) and the marketplace (the marketplace should look excellent ) they would both be
-  connected to the server so build the server backend for them too"). Plan: `docs/milestones/M8.md`.
+- **M8: app updates, the marketplace and the server — built and done-checked** (2026-11-30, your words: "lets build
+  the updating ( means sending updates to all os ) and the marketplace (the marketplace should look excellent ) they
+  would both be connected to the server so build the server backend for them too"). Plan: `docs/milestones/M8.md`;
+  results: `docs/milestones/m8/donecheck.md` (every row filled; screens in `m8/screens`).
   - **Your answers (four dialogs):** Hono API + Next.js site, "something simple for now"; one VPS + R2, AWS later;
     Apple + Azure Artifact Signing, but later; paid suites later; official and verified suites, categories, search,
     publisher profiles, anonymous install counts, ratings and reviews from the app with no account; "only i can
     publish for now"; suite updates notify and merge on click; app updates ask, then download in the background and
     restart; AppImage and deb; privacy as proposed; the server in a separate private repo beside this one.
-  - **T0 is on `main`** (`d74aa08`, `49204ae`): the marketplace and update contract (`packages/types/src/market.ts`,
-    `updates.ts`), package signatures (Ed25519, `packages/importer/src/sign.ts`), a light `@dashagent/importer/dsuite`
-    entry for the server, and stubs (updater, marketplace handlers, chat tools with confirm cards, the Marketplace
-    page, Settings sections).
-  - **Running in parallel:** the server API (`Desktop\dashagent\server\api`, a local git repo, not on GitHub), the
-    updater (worktree `C:\Users\Yossuf\m8u`), the marketplace core (`m8o`) and its UI (`m8r`). The website follows the
-    API.
-  - **Nothing is bought, deployed or published.** Installing the update-test build waits for your yes, with Dashagent
-    quit.
+  - **In the app (`main`):** the updater (electron-updater, ask then download, "Restart to update", stable and beta,
+    staged rollout, macOS opens the `.dmg` until it has a Developer ID; signing in CI turns on with secrets); the
+    Marketplace page, a suite's page, Publish, Settings → Publishing, update badges and `dashagent://suite/<slug>`;
+    the marketplace core (install and update check the Ed25519 signature and the hash, then the import review in
+    Manual; per-suite rating keys; Publish leaves out data and suite context and stops on secrets); chat tools with
+    confirm cards for publish, rate, new publisher, update download, update settings and restart.
+  - **The private server** (`Desktop\dashagent\server`, a local git repo with no remote): `api/` (Hono, SQLite through
+    Drizzle, a folder or R2/S3, the update feed in electron-builder's layout, the public and admin APIs, release and
+    admin scripts) and `site/` (Next.js: home, browse, suite, publisher and download pages; no cookies, no analytics).
+  - **Done-check (Windows):** a separate "Dashagent Update Test" app (your "Yes, when it's ready") updated itself
+    0.9.0 → 0.9.1 from the UI and 0.9.1 → 0.9.2 through the chat's methods, from a local server; beta and staged
+    rollout behaved; no cookie or id reached the server and no IP was logged. A suite published from one test instance
+    showed in the app and on the site and installed on a second through the review; a tampered or unknown-key package
+    was refused; the 1.0.1 update merged with the second instance's own edit; a rating showed and could be hidden; one
+    real chat turn searched the marketplace. Your Dashagent data hash the same (1,642 files) and its keychain has no
+    new entry. **CI:** green on all three systems, with the update self-test (macOS: check only, the `.dmg` link).
+  - **Fixed during M8:** a security review found Publish would have shipped the suite's context, a spoofable rate-limit
+    key behind a proxy, a release build trusting an env server and test keys, and chat actions without cards: all
+    fixed. The done-check found the orchestrator labelling itself 0.1.0 and the Publish result floating in a tall
+    dialog: fixed (`886b45a`, and the dialog fix not yet seen on screen).
+  - **Left installed:** "Dashagent Update Test" 0.9.2, for you to try or remove (Settings → Apps).
+  - **Yours to decide:** see "Questions" in the M8 summary: licences pulled in by `electron-updater` (BlueOak-1.0.0,
+    Python-2.0) and Next.js (`caniuse-lite`, CC-BY-4.0); a domain, VPS and R2 before anything is deployed; signing
+    when you want it; a GitHub repo for the server. Nothing is bought, deployed or published.
 - **M6f: thinking levels and model providers** (2026-11-30, your words: "add a way to chose the models thinking and chose
   models and providers on opencode… remove opencode name completely and add the providers and make it able to add any
   open ai compatible provider", then "add opencode go to the providers"). Plan: `docs/milestones/M6f.md`. Built
