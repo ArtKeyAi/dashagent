@@ -4,7 +4,7 @@ import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { MarketError } from '@dashagent/types';
 import type { z } from 'zod';
-import { version } from '../../package.json';
+import { appVersion } from '../app-version';
 
 /**
  * The marketplace server's HTTP API (`MARKET_HTTP`). Requests carry only `User-Agent: Dashagent/<version> (<os>)`: no
@@ -72,7 +72,7 @@ export interface MarketClient {
 }
 
 export function createMarketClient(url: string): MarketClient {
-  const userAgent = `Dashagent/${version} (${process.platform})`;
+  const userAgent = `Dashagent/${appVersion()} (${process.platform})`;
 
   async function request({ method, path }: Endpoint, body: object | FormData | undefined, options: Options): Promise<Response> {
     const headers: Record<string, string> = { 'user-agent': userAgent, accept: 'application/json' };

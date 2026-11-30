@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { packDsuite } from '@dashagent/importer';
 import { loadSuite } from '@dashagent/suite';
 import type { ExportResult } from '@dashagent/types';
-import { version } from '../../../package.json';
+import { appVersion } from '../../app-version';
 import type { ServiceContext } from '../../context';
 import { typedPath } from '../../paths';
 import { folderSlug } from '../store';
@@ -18,7 +18,7 @@ export async function exportSuite(ctx: ServiceContext, suiteId: string, includeD
   const { folder } = await ctx.call('suites.get', { suiteId });
   const loaded = await loadSuite(folder);
   if (!loaded.ok) throw new Error(`The suite doesn't load, so it can't be exported: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
-  const { zip, files } = await packDsuite(folder, loaded.suite, { includeData, context, appVersion: version, exportedAt: Date.now() });
+  const { zip, files } = await packDsuite(folder, loaded.suite, { includeData, context, appVersion: appVersion(), exportedAt: Date.now() });
 
   const target = typedPath(path);
   const file =

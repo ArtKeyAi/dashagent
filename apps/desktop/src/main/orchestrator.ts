@@ -102,6 +102,8 @@ export function createOrchestrator(
       env: {
         ...process.env,
         DASHAGENT_DATA_DIR: app.getPath('userData'),
+        // M8: the installed app's version, for the marketplace's User-Agent and a `.dsuite`'s `appVersion`.
+        DASHAGENT_APP_VERSION: app.getVersion(),
         DASHAGENT_SUITES_DIR: suitesDir(),
         // esbuild compiles dashboards (M5); its binary sits next to the bundle. Read when the bundle loads.
         ESBUILD_BINARY_PATH: join(dirname(path), process.platform === 'win32' ? 'esbuild.exe' : 'esbuild'),
