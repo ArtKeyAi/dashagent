@@ -10,15 +10,11 @@ import {
   type QuestionState,
 } from '@dashagent/ui';
 import { useId, useState, type ReactNode } from 'react';
-import { answer, decide, showApproval } from '../../react/actions';
+import { answer, decide } from '../../react/actions';
 import { useApprovals } from '../../react/hooks';
 import type { Approval } from '../../react/live';
 import { agentNames, describeEstimate, formatPrice, gateKindLabel, runTitle } from '../format';
-import { isAlwaysAskKind } from '../records';
 import { errorMessage } from './util';
-
-/** What an always-ask gate does, as the subject of a sentence. */
-const inAppNouns: Record<GateState['spec']['kind'], string> = { approval: 'This', money: 'Spending money', publish: 'Publishing', send: 'Sending', delete: 'Deleting' };
 
 type RequestUi = { state: PermissionState | QuestionState; error?: string | null; note?: string; answers?: Record<string, string> };
 
@@ -93,30 +89,15 @@ export function Approvals({ empty }: { empty?: ReactNode }) {
 
 /**
  * A step waiting for approval before it starts: what it does, the price the suite declares for it, and the agent
- * usage to expect. Approve runs the step; Reject ends the run, with the comment as the reason. Money, publish, send
- * and delete gates are decided in the app, not by a dashboard: their card's one button, Approve in the app, opens the
- * app's approval sheet (`showApproval`), where the user's click decides.
+ * usage to expect. Approve runs the step; Reject ends the run, with the comment as the reason. Any gate kind, money,
+ * publish, send and delete included (the user's decision of 2026-11-30); the run records it as decided from the dashboard.
  */
 export function GateCard({ run, gate, stepTitle, className }: { run: RunInfo; gate: GateState; stepTitle: string; className?: string }) {
   const titleId = useId();
   const commentId = useId();
   const [comment, setComment] = useState('');
-  const [sending, setSending] = useState<'approve' | 'reject' | 'show' | null>(null);
+  const [sending, setSending] = useState<'approve' | 'reject' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const inApp = isAlwaysAskKind(gate.spec.kind);
-
-  const show = async () => {
-    setSending('show');
-    setError(null);
-    try {
-      await showApproval({ runId: run.id, stepId: gate.stepId });
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setSending(null);
-    }
-  };
-
   const send = async (decision: 'approve' | 'reject') => {
     setSending(decision);
     setError(null);
@@ -151,21 +132,19 @@ export function GateCard({ run, gate, stepTitle, className }: { run: RunInfo; ga
         <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{describeEstimate(gate.estimate)}</dd>
       </dl>
 
-      {!inApp && (
-        <div className="mt-3">
-          <label htmlFor={commentId} className="sr-only">
-            Comment, sent with your decision
-          </label>
-          <Input
-            id={commentId}
-            value={comment}
-            disabled={sending !== null}
-            maxLength={4000}
-            placeholder="Add a comment (optional)"
-            onChange={(event) => setComment(event.target.value)}
-          />
-        </div>
-      )}
+      <div className="mt-3">
+        <label htmlFor={commentId} className="sr-only">
+          Comment, sent with your decision
+        </label>
+        <Input
+          id={commentId}
+          value={comment}
+          disabled={sending !== null}
+          maxLength={4000}
+          placeholder="Add a comment (optional)"
+          onChange={(event) => setComment(event.target.value)}
+        />
+      </div>
       <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
         {error && (
           <p role="alert" className="mr-auto min-w-0 flex-1 basis-full text-caption text-fg-secondary [overflow-wrap:anywhere]">
@@ -173,25 +152,12 @@ export function GateCard({ run, gate, stepTitle, className }: { run: RunInfo; ga
             {error}
           </p>
         )}
-        {inApp ? (
-          <>
-            <p className="mr-auto min-w-0 flex-1 basis-48 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
-              {inAppNouns[gate.spec.kind]} is approved in the app, in its own approval sheet.
-            </p>
-            <LoadingButton variant="primary" loading={sending === 'show'} onClick={() => void show()}>
-              Approve in the app
-            </LoadingButton>
-          </>
-        ) : (
-          <>
-            <LoadingButton loading={sending === 'reject'} disabled={sending === 'approve'} onClick={() => void send('reject')}>
-              Reject
-            </LoadingButton>
-            <LoadingButton variant="primary" loading={sending === 'approve'} disabled={sending === 'reject'} onClick={() => void send('approve')}>
-              Approve
-            </LoadingButton>
-          </>
-        )}
+        <LoadingButton loading={sending === 'reject'} disabled={sending === 'approve'} onClick={() => void send('reject')}>
+          Reject
+        </LoadingButton>
+        <LoadingButton variant="primary" loading={sending === 'approve'} disabled={sending === 'reject'} onClick={() => void send('approve')}>
+          Approve
+        </LoadingButton>
       </div>
     </section>
   );
