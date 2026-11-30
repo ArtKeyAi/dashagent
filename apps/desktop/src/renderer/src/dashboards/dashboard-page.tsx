@@ -93,8 +93,8 @@ export function DashboardPage({
   const [panelInstant, setPanelInstant] = useState(false);
   // M6d: More → Export suite, opened by pointer or from the keyboard.
   const [exporting, setExporting] = useState<{ instant: boolean } | null>(null);
-  // M6e: More → Open in its own window, and Create desktop shortcut.
-  const desktop = useDesktopActions(suite);
+  // M6e: More → Open in its own window, and Create desktop shortcut. Its notice floats with the page's others.
+  const desktop = useDesktopActions(suite, { floating: true });
   const bar = useCenteredBar();
   const [chatOpened, setChatOpened] = useState(false);
   const [reloads, setReloads] = useState(0);
@@ -138,7 +138,8 @@ export function DashboardPage({
   useHotkey('c', () => toggle('chat', true));
   useHotkey('e', () => editRef.current?.focus());
 
-  // Escape closes the panel before the page's own Escape goes back. Text fields and open layers keep it first.
+  // Escape closes the panel. Text fields and open layers keep it first. With no panel open it does nothing here: a
+  // dashboard is an app of its own, so Escape never leaves it (SuiteView).
   useEffect(() => {
     if (!panel) return;
     const onKey = (event: KeyboardEvent) => {
@@ -217,7 +218,6 @@ export function DashboardPage({
             desktop={desktop}
           />
           <ExportDialog suite={suite} open={exporting !== null} instant={exporting?.instant} onOpenChange={(next) => !next && setExporting(null)} />
-          {desktop.notice}
         </div>
       </header>
 
@@ -272,17 +272,21 @@ export function DashboardPage({
         {/* Clicks inside the frame never reach this document, so an open menu or popover gets this to close on. */}
         {Object.values(layers).some(Boolean) && <div aria-hidden className="absolute inset-0 z-10" />}
 
-        {ready && !broken && info && (
-          <Notices lift={info.buildId && barHeight ? barHeight + 8 : 0}>
-            {info.status === 'failed' && info.buildId && <BuildFailedNotice suite={suite} info={info} />}
-            <FellBackNotice suite={suite} info={info} onDescribe={() => editRef.current?.focus()} />
-            {frameError && <FrameErrorNotice suite={suite} info={info} error={frameError} onDismiss={() => setFrameError(null)} />}
-            <RunFailedNotice runs={runs} />
+        {/* More works on every state of the page, so the stack is there for its notice even before the dashboard is. */}
+        <Notices lift={ready && !broken && info?.buildId && barHeight ? barHeight + 8 : 0}>
+          {ready && !broken && info && (
+            <>
+              {info.status === 'failed' && info.buildId && <BuildFailedNotice suite={suite} info={info} />}
+              <FellBackNotice suite={suite} info={info} onDescribe={() => editRef.current?.focus()} />
+              {frameError && <FrameErrorNotice suite={suite} info={info} error={frameError} onDismiss={() => setFrameError(null)} />}
+              <RunFailedNotice runs={runs} />
 
-            <SuggestionNotices flow={suggestions} />
-            <LearningNotices suiteId={suite.id} learning={learning} />
-          </Notices>
-        )}
+              <SuggestionNotices flow={suggestions} />
+              <LearningNotices suiteId={suite.id} learning={learning} />
+            </>
+          )}
+          {desktop.notice}
+        </Notices>
 
         {ready && !broken && info?.buildId && (
           <SuggestionBar
@@ -454,9 +458,13 @@ function PageMenu({
 }) {
   const instant = useInstant();
   const [error, setError] = useState<string | null>(null);
+  // The menu gives focus back to its button as it closes. That focus doesn't bring the tooltip back over what the choice
+  // opened (the side panel's header and X); hovering or tabbing to the button still shows it.
+  const [tooltip, setTooltip] = useState(false);
+  const returning = useRef(false);
   return (
     <DropdownMenu onOpenChange={onLayer}>
-      <Tooltip>
+      <Tooltip open={tooltip} onOpenChange={(next) => setTooltip(next && !returning.current)}>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
@@ -474,7 +482,18 @@ function PageMenu({
           {error ? `Couldn’t open the folder: ${error}` : 'Edit suite, context, settings, schedules, reload, export, desktop shortcut and folder'}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent instant={instant.instant} align="end" {...instant.content}>
+      <DropdownMenuContent
+        instant={instant.instant}
+        align="end"
+        {...instant.content}
+        onCloseAutoFocus={() => {
+          // Runs just before Radix focuses the button, in the same task.
+          returning.current = true;
+          window.setTimeout(() => {
+            returning.current = false;
+          });
+        }}
+      >
         <DropdownMenuItem onSelect={() => onEdit(instant.instant)}>
           <Pencil strokeWidth={1.75} aria-hidden />
           Edit suite
@@ -514,7 +533,11 @@ function PageMenu({
         <DropdownMenuItem
           onSelect={() => {
             setError(null);
-            void call('files.open', { path: folder }).catch((cause: unknown) => setError(errorMessage(cause)));
+            void call('files.open', { path: folder }).catch((cause: unknown) => {
+              // The tooltip is where the reason shows; nothing else opened, so it covers nothing.
+              setError(errorMessage(cause));
+              setTooltip(true);
+            });
           }}
         >
           <FolderOpen strokeWidth={1.75} aria-hidden />
