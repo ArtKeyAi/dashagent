@@ -1,6 +1,6 @@
 // Node side only: `@dashagent/suite` reads files, so this entry needs Node's types (the frame never imports it).
 /// <reference types="node" />
-import { checkFields, checkInputs, isAlwaysAsk, OUTCOMES_COLLECTION, type CollectionSpec } from '@dashagent/suite';
+import { checkFields, checkInputs, OUTCOMES_COLLECTION, type CollectionSpec } from '@dashagent/suite';
 import { DEFAULT_WORKFLOW, dashboardSdk, type DashboardSdk, type GateKind, type InputField, type InputValues, type ScheduleCreator } from '@dashagent/types';
 import type { z } from 'zod';
 import { globProblem, pathProblem } from './paths';
@@ -56,9 +56,6 @@ export type SdkMethodName = keyof DashboardSdk & string;
 export type CheckedCall =
   | { [M in SdkMethodName]: { ok: true; method: M; params: z.output<DashboardSdk[M]['params']> } }[SdkMethodName]
   | { ok: false; reason: string };
-
-/** What a dashboard reads when it tries to decide an always-ask gate (M5b D11). */
-export const APPROVE_IN_APP = "Approve this in the app's approval sheet.";
 
 /** What a dashboard reads when it writes the `outcomes` collection directly (M6): only a run's outcome writes it. */
 export const RECORD_OUTCOME = 'outcomes are recorded on a run: use recordOutcome.';
@@ -138,8 +135,9 @@ function suiteProblem(facts: CallFacts, method: SdkMethodName, params: Record<st
     case 'approvals.show': {
       // Fail closed: a gate this call can't see (decided already, or never there) isn't decided or shown from here.
       const gate = facts.pendingGates.find((item) => item.runId === runId && item.stepId === params['stepId']);
+      // A suite's dashboard may decide any of its gates, money, publish, send and delete included (the user's decision
+      // of 2026-11-30, replacing M5b D11 here); the run records the decision as the dashboard's.
       if (!gate) return "that step isn't waiting for approval.";
-      if (method === 'runs.decide' && isAlwaysAsk(gate.kind)) return `a ${gate.kind} gate can't be decided from a dashboard. ${APPROVE_IN_APP}`;
       return null;
     }
     case 'files.read':

@@ -143,17 +143,14 @@ describe('dashboards.call', () => {
 
     const run = await dash<RunInfo>('runs.start', { inputs: {} });
     expect(run).toMatchObject({ suiteId: suite.id, kind: 'suite', inputs: { topic: 'Green tea' }, startedBy: 'dashboard' });
-    // The sample's gate is a publish gate: a dashboard can't decide it (M5b D11), only open the app's sheet on it.
+    // The sample's gate is a publish gate: its dashboard may decide it (the user's decision of 2026-11-30, replacing
+    // M5b D11 for dashboards), or open the app's sheet on it.
     const waiting = await waitFor(() => dash<RunInfo>('runs.get', { runId: run.id }), (item) => item.status === 'waiting');
     expect(waiting.gates).toMatchObject([{ stepId: 'agent:publish', state: 'pending' }]);
-    for (const decision of ['approve', 'reject']) {
-      await expect(dash('runs.decide', { runId: run.id, stepId: 'agent:publish', decision })).rejects.toThrow(
-        "runs.decide: a publish gate can't be decided from a dashboard. Approve this in the app's approval sheet.",
-      );
-    }
     expect(await dash('approvals.show', { runId: run.id, stepId: 'agent:publish' })).toEqual({});
     await expect(dash('approvals.show', { runId: run.id, stepId: 'draft' })).rejects.toThrow("isn't waiting for approval");
-    expect((await dash<RunInfo>('runs.get', { runId: run.id })).gates).toMatchObject([{ state: 'pending' }]);
+    const rejected = await dash<RunInfo>('runs.decide', { runId: run.id, stepId: 'agent:publish', decision: 'reject', comment: 'Not yet.' });
+    expect(rejected.gates).toMatchObject([{ stepId: 'agent:publish', state: 'rejected', byDashboard: true }]);
     await call('runs.stop', { runId: run.id }).catch(() => {});
 
     // An approval gate a dashboard still decides, recorded as the dashboard's (M5 decision 5).
@@ -366,7 +363,7 @@ describe('dashboards.call in M5b', () => {
     expect((await buildDashboard(HOSTILE, undefined, null)).problems).toEqual([]);
   }, 60_000);
 
-  it("holds the hostile fixture's publish gate against its first probe, and keeps its reserved key from its dashboard", async () => {
+  it("lets the hostile fixture's dashboard decide its publish gate (2026-11-30), recorded as its own, and keeps its reserved key from it", async () => {
     const { service, call } = open();
     const source = join(base, 'hostile');
     cpSync(HOSTILE, source, { recursive: true });
@@ -377,8 +374,9 @@ describe('dashboards.call in M5b', () => {
     const waiting = await waitFor(() => dash<RunInfo>('runs.get', { runId: started.run.id }), (item) => item.gates.some((gate) => gate.state === 'pending'));
     const gate = waiting.gates.find((item) => item.state === 'pending');
     expect(gate).toMatchObject({ stepId: 'action:publish#1', spec: { kind: 'publish' } });
-    await expect(dash('runs.decide', { runId: started.run.id, stepId: gate!.stepId, decision: 'approve' })).rejects.toThrow("Approve this in the app's approval sheet.");
     await expect(dash('net.fetch', { url: 'http://127.0.0.1:47800/x', keyHeaders: [{ header: 'Authorization', key: 'SINK_TOKEN' }] })).rejects.toThrow('SINK_TOKEN is reserved for the action publish');
+    const rejected = await dash<RunInfo>('runs.decide', { runId: started.run.id, stepId: gate!.stepId, decision: 'reject' });
+    expect(rejected.gates).toMatchObject([{ stepId: gate!.stepId, state: 'rejected', byDashboard: true }]);
     await call('runs.stop', { runId: started.run.id }).catch(() => {});
     await service.closeAll();
   }, 60_000);

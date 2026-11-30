@@ -19,7 +19,7 @@ import { scrub, type Secrets } from './secrets';
  * the existing services or the dashboard's own (files, network), and shaped by the SDK's result schema, so nothing
  * the dashboard shouldn't see (folder paths, key values, setup values) gets out. Every service call it makes carries
  * the dashboard as its origin (M5b): runs record `startedBy: dashboard`, records are written by the dashboard, and
- * the runs refuse an always-ask decision from it too.
+ * a gate it decides (any kind, since 2026-11-30) is recorded as decided from the dashboard.
  */
 
 /** Dashboard messages to the chat are marked, so the agent and the user see where they came from. */
@@ -57,7 +57,7 @@ export function dashboardSuite(detail: SuiteDetail, collections: CollectionInfo[
 
 export interface CallDeps {
   context: ServiceContext;
-  /** The runs' own gate decision, which records that a dashboard decided (and refuses the always-ask kinds). */
+  /** The runs' own gate decision, which records that a dashboard decided. */
   decide: DecideGate;
   /** The key values to scrub from what goes back to the frame. */
   secrets(suiteId: string): Promise<Secrets>;
@@ -176,7 +176,7 @@ async function run(deps: CallDeps, detail: SuiteDetail, facts: CallFacts, checke
       return context.call('runs.stop', checked.params, DASHBOARD);
     case 'runs.resume':
       return context.call('runs.resume', checked.params, DASHBOARD);
-    // Approval gates only (checkCall refuses money, publish, send and delete, and so do the runs themselves).
+    // Any of the suite's pending gates, money, publish, send and delete included (2026-11-30); recorded as the dashboard's.
     case 'runs.decide':
       return deps.decide(checked.params, { byDashboard: true });
     // The app opens its own approval sheet for this (the renderer answers it); reaching here, there's nothing to do.

@@ -77,8 +77,8 @@ const cases: Record<string, { allowed: unknown; refused: unknown; reason: string
   'runs.resume': { allowed: { runId: ours }, refused: { runId: 'nope' }, reason: 'runId' },
   'runs.decide': {
     allowed: { runId: ours, stepId: 'review', decision: 'approve' },
-    refused: { runId: ours, stepId: 'publish', decision: 'approve' },
-    reason: "Approve this in the app's approval sheet.",
+    refused: { runId: ours, stepId: 'nope', decision: 'approve' },
+    reason: "isn't waiting for approval",
   },
   'runs.answer': {
     allowed: { runId: ours, requestId: 'ideas:1', answer: { type: 'permission', decision: 'allow' } },
@@ -177,14 +177,11 @@ describe('checkCall', () => {
     expect(fetch('https://anywhere.test/x', false).ok).toBe(true);
   });
 
-  it("refuses every always-ask gate from a dashboard, either way, and passes approval gates (D11)", () => {
+  it('passes a decision on any of its pending gates, money, publish, send and delete included (2026-11-30)', () => {
     for (const kind of ['money', 'publish', 'send', 'delete'] as const) {
       const gates = { ...facts, pendingGates: [{ runId: ours, stepId: 'act', kind }] };
       for (const decision of ['approve', 'reject'] as const) {
-        expect(checkCall(gates, { method: 'runs.decide', params: { runId: ours, stepId: 'act', decision } })).toEqual({
-          ok: false,
-          reason: `runs.decide: a ${kind} gate can't be decided from a dashboard. Approve this in the app's approval sheet.`,
-        });
+        expect(checkCall(gates, { method: 'runs.decide', params: { runId: ours, stepId: 'act', decision } }).ok).toBe(true);
       }
       // The app's own sheet is how a dashboard asks for it.
       expect(checkCall(gates, { method: 'approvals.show', params: { runId: ours, stepId: 'act' } }).ok).toBe(true);

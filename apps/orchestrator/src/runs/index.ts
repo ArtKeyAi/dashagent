@@ -372,14 +372,15 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
   }
 
   /**
-   * Decides a gate. Money, publish, send and delete gates can't be decided by a dashboard, nor by a chat turn a
-   * dashboard's message started (D11): those are a click in the app's approval sheet or the user's words in the chat.
+   * Decides a gate. A suite's own dashboard may decide any of its gates, money, publish, send and delete included
+   * (the user's decision of 2026-11-30, replacing M5b D11 for dashboards), recorded as the dashboard's. A chat turn a
+   * dashboard's message started still can't decide those kinds (D11): that's an agent, not the dashboard's code.
    */
   async function decide(params: DecideParams, origin: CallOrigin = HOST_ORIGIN): Promise<RunInfo> {
     const record = history.findRun(params.runId);
     const gate = record.gates.find((item) => item.stepId === params.stepId);
     if (!gate || gate.state !== 'pending') throw new Error("That step isn't waiting for approval.");
-    if (isAlwaysAsk(gate.spec.kind) && (origin.by === 'dashboard' || origin.fromDashboard)) throw new Error(APPROVE_IN_APP);
+    if (isAlwaysAsk(gate.spec.kind) && origin.fromDashboard && origin.by !== 'dashboard') throw new Error(APPROVE_IN_APP);
     const decision = params.decision === 'approve' ? 'approved' : 'rejected';
     Object.assign(gate, { state: decision, comment: params.comment?.trim() || null, decidedAt: now(), byDashboard: origin.by === 'dashboard', decidedBy: origin.by });
     const reason = `Rejected at "${gate.spec.label ?? params.stepId}"${gate.comment ? `: ${gate.comment.replace(/[.!?]+$/, '')}` : ''}.`;

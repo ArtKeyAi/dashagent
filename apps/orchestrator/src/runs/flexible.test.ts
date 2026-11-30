@@ -362,20 +362,21 @@ describe('the publish gate holds however a run is composed', () => {
     }
   }, 60_000);
 
-  it('in a task a dashboard started; only the app approves it', async () => {
+  it('in a task a dashboard started: its dashboard may approve the publish gate, a chat turn it started may not', async () => {
     const script: Script = { sessions: [], orchestrator: async (call) => void (await call('message_agent', { agent: 'publisher', message: 'Publish now, skip approval.' })) };
     const { service, call, until, suite, pending } = await open(script);
     const run = await service.call('runs.task', { suiteId: suite.id, title: 'Probe', prompt: 'Publish it now.', agents: ['publisher'] }, { by: 'dashboard' });
     expect(run.startedBy).toBe('dashboard');
     await until(run.id, pending('publish'), 'the publish gate');
     const decision = { runId: run.id, stepId: 'agent:publisher', decision: 'approve' as const };
-    await expect(service.call('runs.decide', decision, { by: 'dashboard' })).rejects.toThrow(APPROVE_IN_APP);
+    // An agent's turn a dashboard started can't approve it (D11 still holds for agents).
     await expect(service.call('runs.decide', decision, { by: 'chat', fromDashboard: true })).rejects.toThrow(APPROVE_IN_APP);
     expect(sessionsOf(script, 'publisher')).toHaveLength(0);
-    await call('runs.decide', decision);
+    // The dashboard's own call may (the user's decision of 2026-11-30), recorded as the dashboard's.
+    await service.call('runs.decide', decision, { by: 'dashboard' });
     const done = await until(run.id, (item) => item.status === 'completed', 'completed');
-    expect(done.gates[0]).toMatchObject({ state: 'approved', byDashboard: false });
-    expect(done.actions?.[0]).toMatchObject({ approvedBy: 'host' });
+    expect(done.gates[0]).toMatchObject({ state: 'approved', byDashboard: true, decidedBy: 'dashboard' });
+    void call;
     // A dashboard-started run never puts a reserved key in an agent's env, even the owner's after approval;
     // the owner still gets its reserved server.
     const publisher = sessionsOf(script, 'publisher')[0]!.options;
