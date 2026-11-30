@@ -4,6 +4,7 @@ import { createSettingsStore } from './app-settings';
 import { createBackground, type Background } from './background';
 import { dashboardHandlers, registerDashboardScheme, startDashboards } from './dashboard';
 import { fileHandlers, suitesDir } from './files';
+import { createIconImages } from './icon-render';
 import { appUserModelId, isTestInstance } from './identity';
 import { forwardHandlers, registerApi } from './ipc';
 import { HIDDEN_ARG, setStartAtLogin, startsHidden } from './login';
@@ -56,8 +57,13 @@ const answerDesktop = async ({ requestId, suiteId, action }: SuiteDesktopRequest
   }
   await orchestrator.request('system.desktopDone', { requestId, ...answer }).catch(() => {});
 };
+/** The AI Suites list's icons, from the suites as main last heard them (before any window does). */
+const iconImages = createIconImages();
+let latestSuites: readonly SuiteSummary[] | null = null;
+const suiteIcons = async () => iconImages(latestSuites ?? (await orchestrator.request('suites.list', {})));
 /** On every `suites.changed`, and once each time the orchestrator starts (a `suite.yaml` renamed by hand meanwhile). */
 const followSuites = (suites: readonly SuiteSummary[]) => {
+  latestSuites = suites;
   windows.onSuites(suites);
   shortcuts.sync(suites, suiteGone).catch((error: unknown) => console.warn(`[main] Keeping shortcuts in sync failed: ${(error as Error).message}`));
 };
@@ -137,6 +143,7 @@ if (!app.requestSingleInstanceLock()) {
           app.quit();
           return {};
         },
+        'app.suiteIcons': () => suiteIcons(),
         'app.createShortcut': ({ suiteId }) => createSuiteShortcuts(suiteId),
         'app.openSuiteWindow': ({ suiteId }) => {
           windows.showSuite(suiteId);

@@ -54,6 +54,10 @@ export const AppAbout = z.object({
 });
 export type AppAbout = z.infer<typeof AppAbout>;
 
+/** A suite's own `icon.png` (M6e), as a small PNG data URL for the AI Suites list. */
+export const SuiteIconImage = z.object({ suiteId: SuiteId, image: z.string() });
+export type SuiteIconImage = z.infer<typeof SuiteIconImage>;
+
 export const appApi = {
   'app.settings': { params: z.object({}), result: AppSettings },
   /** M6e: puts the suite on the Desktop and in the Start menu (an app-menu entry on Linux, `~/Applications` on macOS). */
@@ -64,6 +68,8 @@ export const appApi = {
   'app.openMainWindow': { params: z.object({ suiteId: SuiteId.optional() }), result: z.object({}) },
   'app.setSettings': { params: z.object({ startAtLogin: z.boolean().optional(), theme: AppTheme.optional() }), result: AppSettings },
   'app.about': { params: z.object({}), result: AppAbout },
+  /** The suites that ship their own `icon.png`, each as a small image. The others show their initial (M6e). */
+  'app.suiteIcons': { params: z.object({}), result: z.array(SuiteIconImage) },
   /** Quits Dashagent: closing the window only hides it in the tray (M6). */
   'app.quit': { params: z.object({}), result: z.object({}) },
   'orchestrator.status': { params: z.object({}), result: OrchestratorStatus },

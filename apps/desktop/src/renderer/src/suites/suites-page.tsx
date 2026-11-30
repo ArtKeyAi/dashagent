@@ -1,5 +1,5 @@
 import type { ImportInfo, SuiteDetail, SuiteId, SuiteSummary } from '@dashagent/types';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ServiceDown } from '@/components/ui/service-down';
 import { isOpen } from '@/imports/describe';
 import { ImportDialog } from '@/imports/import-dialog';
@@ -78,7 +78,6 @@ function Suites() {
   }, [asked?.seq]);
   // Any waiting run counts, not only the latest (M6 attention).
   const waiting = useWaitingSuites();
-  const created = useCreatedSuites(suites);
 
   const back = useCallback((instant: boolean) => {
     setListInstant(instant);
@@ -138,7 +137,6 @@ function Suites() {
         <SuiteList
           suites={suites}
           waiting={waiting}
-          created={created}
           loadError={loadError}
           imports={openImports.length > 0 ? <ImportRows imports={openImports} suites={suites} now={now} onOpen={openImport} /> : null}
           now={now}
@@ -156,37 +154,6 @@ function Suites() {
       <ImportDialog state={dialog} onOpenChange={setDialogOpen} onReady={(info) => flow.review(info.id)} />
     </ImportFlowProvider>
   );
-}
-
-/**
- * The suites with a dashboard (Created), for the list's "Dashboard". A summary doesn't say, so each suite's detail is
- * read once; `dashboards.changed` then follows a Create or its undo, and is newer than any detail still on its way.
- */
-function useCreatedSuites(suites: SuiteSummary[] | null): ReadonlySet<SuiteId> {
-  const [known, setKnown] = useState<ReadonlyMap<SuiteId, boolean>>(() => new Map());
-  const asked = useRef(new Set<SuiteId>());
-  useEffect(
-    () =>
-      listen((event) => {
-        if (event.name !== 'dashboards.changed') return;
-        const { suiteId, status } = event.payload;
-        const on = status !== 'none';
-        setKnown((current) => (current.get(suiteId) === on ? current : new Map(current).set(suiteId, on)));
-      }),
-    [],
-  );
-  useEffect(() => {
-    for (const suite of suites ?? []) {
-      if (asked.current.has(suite.id)) continue;
-      asked.current.add(suite.id);
-      call('suites.get', { suiteId: suite.id }).then(
-        (detail) => setKnown((current) => (current.has(detail.id) ? current : new Map(current).set(detail.id, detail.declares.hasDashboard))),
-        // Asked again with the next list.
-        () => asked.current.delete(suite.id),
-      );
-    }
-  }, [suites]);
-  return useMemo(() => new Set([...known].filter(([, on]) => on).map(([id]) => id)), [known]);
 }
 
 /** The current time, refreshed every 30 seconds, for "Ran 5 minutes ago". */

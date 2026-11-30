@@ -12,6 +12,7 @@ import type {
   InputValues,
   SuiteChange,
   SuiteDetail,
+  SuiteSummary,
   RunInfo,
   Tier,
 } from '@dashagent/types';
@@ -91,6 +92,16 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
     emit({ name: 'dashboards.changed', payload: info });
     emit({ name: 'dashboards.frame', payload: { suiteId, event: { type: 'job', job: info.job } } });
   };
+
+  // A summary's `hasDashboard` follows `created`: the suites below this layer don't know about dashboards. Their
+  // `suites.changed` is sent again corrected (in the same task, so the page renders only the corrected one), and a
+  // Create or its undo sends the list, as the orchestrator does.
+  const marked = <T extends SuiteSummary>(summary: T): T => ({ ...summary, hasDashboard: dashes.get(summary.id)?.created ?? false });
+  context.tap((event) => {
+    if (event.name !== 'suites.changed' || event.payload.every((summary) => marked(summary).hasDashboard === summary.hasDashboard)) return;
+    emit({ name: 'suites.changed', payload: event.payload.map(marked) });
+  });
+  const listChanged = () => void base<SuiteSummary[]>('suites.list', {}).then((list) => emit({ name: 'suites.changed', payload: list.map(marked) }));
 
   // ---- Edit jobs ----
 
@@ -190,6 +201,7 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
       dash.created = true;
       dash.fields = newsletterParameters();
       dash.values = { tone: 'Friendly', length: 300, signOff: 'Until next week' };
+      listChanged();
     }
     if (job.kind === 'parameters') {
       finish(suiteId, dash, { status: 'done', changeId: change.id, usage: change.usage });
@@ -248,6 +260,7 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
     target.undone = true;
     if (target.kind === 'create') {
       Object.assign(dash, { created: false, status: 'none', buildId: null, builtAt: null, problems: [], fields: [], values: {} });
+      listChanged();
     } else if (target.kind !== 'parameters') {
       dash.status = 'ready';
       dash.buildId = `b${++builds}`;
@@ -338,8 +351,9 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
     'suites.get': async ({ suiteId }: { suiteId: string }) => {
       const p = await detail(suiteId);
       const dash = dashOf(suiteId);
-      return { ...p, declares: { ...p.declares, hasDashboard: dash.created, parameters: structuredClone(dash.fields) } };
+      return { ...p, hasDashboard: dash.created, declares: { ...p.declares, hasDashboard: dash.created, parameters: structuredClone(dash.fields) } };
     },
+    'suites.list': async (params: unknown) => (await base<SuiteSummary[]>('suites.list', params)).map(marked),
     'imports.get': async (params: { importId: string }) => {
       const info = await base<ImportInfo>('imports.get', params);
       // A folder that already holds a suite, and the seeded ready import, carry their own dashboard/.

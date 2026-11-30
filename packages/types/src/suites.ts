@@ -300,6 +300,8 @@ export const SuiteSummary = z.object({
   lastRunAt: z.number().nullable(),
   /** Why the folder doesn't load as a suite. A suite with problems can't run. */
   problems: z.array(SuiteProblem),
+  /** True when the folder has a `dashboard/` (Created), as `declares.hasDashboard` says. */
+  hasDashboard: z.boolean(),
 });
 export type SuiteSummary = z.infer<typeof SuiteSummary>;
 

@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { SuiteId } from '@dashagent/types';
+import type { SuiteIconImage, SuiteId } from '@dashagent/types';
 import { BrowserWindow, nativeImage, type NativeImage } from 'electron';
 import { dibEntry, encodeIcns, encodeIco, ICO_SIZES, iconColour, iconLetter, letterIconPage } from './suite-icon';
 
@@ -51,6 +51,29 @@ function loadOwnIcon(folder: string): NativeImage | null {
   const side = Math.min(width, height);
   const square = width === height ? image : image.crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side });
   return side === 256 ? square : square.resize({ width: 256, height: 256, quality: 'best' });
+}
+
+/** The pixel size of the images the AI Suites list shows at 24px: enough for a 250% display. */
+const LIST_ICON_SIZE = 64;
+
+/**
+ * The suites' own icons for the AI Suites list, as small PNG data URLs. Suites without one are left out: the list
+ * draws their initial itself. Each image is read again only when its file changes.
+ */
+export function createIconImages() {
+  const known = new Map<SuiteId, { source: string; image: string | null }>();
+  return (suites: readonly SuiteIconSource[]): SuiteIconImage[] =>
+    suites.flatMap((suite) => {
+      const source = iconSource(suite);
+      let entry = known.get(suite.id);
+      if (entry?.source !== source) {
+        const own = source.startsWith('file:') ? loadOwnIcon(suite.folder) : null;
+        const image = own && `data:image/png;base64,${own.resize({ width: LIST_ICON_SIZE, height: LIST_ICON_SIZE, quality: 'best' }).toPNG().toString('base64')}`;
+        entry = { source, image };
+        known.set(suite.id, entry);
+      }
+      return entry.image ? [{ suiteId: suite.id, image: entry.image }] : [];
+    });
 }
 
 /**

@@ -151,6 +151,15 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
       if (mode === 'worst') throw new Error("Windows didn't write C:\\Users\\you\\Desktop\\A very long suite name that keeps going.lnk (access denied).");
       return { desktop: `C:\\Users\\you\\Desktop\\${suiteId}.lnk`, menu: `C:\\Users\\you\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\${suiteId}.lnk` };
     },
+    // M6e: a suite's own icon.png. SEO studio ships one; the worst case's broken suite has one that doesn't decode.
+    'app.suiteIcons': async () => {
+      await sleep(40);
+      if (mode === 'worst') return [{ suiteId: 'wrst0002', image: 'data:image/png;base64,AAAA' }];
+      const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="4" y="4" width="56" height="56" rx="13" fill="#1F2A30"/>' +
+        '<path d="M16 42l10-10 8 6 14-16" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      return [{ suiteId: 'seostdo1', image: `data:image/svg+xml,${encodeURIComponent(svg)}` }];
+    },
     'app.openSuiteWindow': async () => ({}),
     'app.openMainWindow': async () => ({}),
     // M6d: More → Export suite. The worst case's suite has a file over 5 MB, which stops the export.
