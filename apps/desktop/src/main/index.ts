@@ -14,6 +14,7 @@ import { createOrchestrator } from './orchestrator';
 import { createShortcuts, windowsCommandLine } from './shortcuts';
 import { suiteFromArgv } from './suite-launch';
 import { hasTray } from './tray-host';
+import { createUpdater } from './updater';
 import { createWindows } from './windows';
 
 let background: Background | null = null;
@@ -82,9 +83,12 @@ const orchestrator = createOrchestrator(
     if (event.name === 'mcp.openUrl') openSignInUrl(event.payload.url);
     if (event.name === 'suites.changed') followSuites(event.payload);
     if (event.name === 'suites.desktop') void answerDesktop(event.payload);
+    if (event.name === 'app.updateRequest') void updater.answer(event.payload);
     windows.broadcast(event);
   },
 );
+// M8: Dashagent's own updates. The UI calls main; the chat asks through the orchestrator (`app.updateRequest`).
+const updater = createUpdater({ request: (method, params) => orchestrator.request(method, params as never), broadcast: (event) => windows.broadcast(event) });
 
 // One instance only: a second launch opens the first one's window instead of starting a second orchestrator. A second
 // launch with --hidden (start at login while it already runs) changes nothing; one with --suite=<id> (a suite's
@@ -157,6 +161,7 @@ if (!app.requestSingleInstanceLock()) {
           windows.showMain(suiteId);
           return {};
         },
+        ...updater.handlers,
         ...fileHandlers(windows.focused),
         ...dashboardHandlers(),
         ...forwardHandlers((method, params) => orchestrator.request(method, params as never)),
@@ -170,6 +175,7 @@ if (!app.requestSingleInstanceLock()) {
     else if (!startsHidden(process.argv)) windows.showMain();
     else void hasTray().then((shown) => !shown && windows.all().length === 0 && windows.showMain());
     void orchestrator.start();
+    updater.start();
 
     app.on('activate', () => {
       if (windows.all().length === 0) windows.showMain();

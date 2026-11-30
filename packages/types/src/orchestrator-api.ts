@@ -64,6 +64,8 @@ import { capabilitiesApi } from './capabilities';
 import { exportApi } from './export';
 import { desktopApi, SuiteDesktopRequest } from './desktop';
 import { providersApi, ProvidersChanged } from './providers';
+import { marketApi, marketEvents } from './market';
+import { updatesApi, UpdateRequest } from './updates';
 import { DashboardFrameEvent, DashboardInfo, EditJob, SuiteChange, SuiteParameters } from './dashboards';
 import type { Contract, EventContract } from './rpc';
 
@@ -480,6 +482,9 @@ export const orchestratorApi = {
   ...desktopApi,
   // M6f: model providers (local servers, presets and custom OpenAI-compatible endpoints) on the app's own engine.
   ...providersApi,
+  // M8: the marketplace, and the chat's way to the app's own updates (done by main).
+  ...marketApi,
+  ...updatesApi,
 
   // Safety settings (M5b): gates and reservations are pinned. Confirming is the app's own click: never a chat tool or a dashboard call.
   'suites.safety': { params: suite, result: SafetyState },
@@ -542,5 +547,8 @@ export const orchestratorEvents = {
   'files.changed': FilesChanged,
   /** M6e: asks main for a suite's shortcut or window; main answers with `system.desktopDone`. */
   'suites.desktop': SuiteDesktopRequest,
+  ...marketEvents,
+  /** M8: asks main for one app-update action (from the chat); main answers with `system.updateDone`. */
+  'app.updateRequest': UpdateRequest,
 } satisfies EventContract;
 export type OrchestratorEvents = typeof orchestratorEvents;

@@ -164,6 +164,36 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
       "Makes the suite its own app on the user's desktop: a shortcut on the Desktop and in the Start menu (an app-menu entry on Linux, ~/Applications on macOS) that opens it in a window of its own. Returns where the shortcuts went. Doing it again rewrites them.",
   },
   { method: 'suites.openWindow', description: 'Opens the suite in a window of its own, without the Dashagent sidebar, or brings that window to the front.' },
+  // M8: the marketplace. Installing opens the import review; nothing is added until the user accepts it there.
+  { method: 'market.setup', description: 'Says whether this build has a marketplace server, and whether this machine can publish (admin token stored, signing key made and trusted).' },
+  { method: 'market.home', description: "The marketplace's home: featured, official, newest and popular suites, and the categories." },
+  { method: 'market.search', description: 'Searches the marketplace: q (words), category, publisher, badge (official or verified), sort (popular, rating, new, name), cursor for the next page.' },
+  { method: 'market.suite', description: "A marketplace suite's page: what it does, what it can do (keys, domains, gates, MCP servers), its releases, publisher and rating, and whether it is installed here." },
+  { method: 'market.reviews', description: "A marketplace suite's reviews, newest first." },
+  { method: 'market.publisher', description: "A publisher's profile (badge: official or verified) and their suites." },
+  {
+    method: 'market.install',
+    description:
+      "Installs a marketplace suite by slug: downloads it, checks its signature and every file's hash, then opens the import review. Nothing is added until the user accepts the review (imports_accept); it starts in Manual.",
+  },
+  { method: 'market.updates', description: 'Lists installed marketplace suites that have a newer version (refresh: check the server now).' },
+  { method: 'market.update', description: "Updates an installed marketplace suite: downloads the newer version and opens the update review, which merges it with the user's own changes." },
+  { method: 'market.rate', description: "Rates an installed marketplace suite, 1 to 5 stars with an optional review text. Rating again replaces it. Only on the user's own words." },
+  { method: 'market.publishPreview', description: "What publishing a suite would send: its name and version, the version listed now, its files and size, images that can be screenshots, and what stops it." },
+  { method: 'market.publishers', description: "The owner's marketplace publishers (handle, name, badge), for publishing. Needs publishing set up." },
+  { method: 'market.createPublisher', description: 'Creates a marketplace publisher profile (handle, name, bio, url, github, badge: official, verified or null). Needs publishing set up.' },
+  {
+    method: 'market.publish',
+    description:
+      'Publishes a suite to the marketplace: exports it without data, removes secrets, signs it on this computer and uploads it under slug and publisher, with its category, tagline, description, changelog and screenshots. It is public at once. The user confirms it in the chat first.',
+  },
+  { method: 'market.hideReview', description: 'Hides a review from a marketplace suite (the owner only). The user confirms it in the chat first.' },
+  // M8: Dashagent's own updates, done by main.
+  { method: 'updates.status', description: "Dashagent's own update status: current version, a newer version when one is found, download progress, and the settings (autoCheck, channel)." },
+  { method: 'updates.check', description: 'Checks for a newer Dashagent now. Nothing downloads until updates_download.' },
+  { method: 'updates.download', description: 'Downloads the newer Dashagent in the background (on macOS without signing, opens its download page instead).' },
+  { method: 'updates.install', description: 'Restarts Dashagent into the downloaded update. The user confirms it in the chat first; active runs are named.' },
+  { method: 'updates.setSettings', description: 'Turns automatic update checks on or off (autoCheck) and picks the channel (stable or beta).' },
   { method: 'suites.parameters', description: "Reads a suite's parameters: the fields from suite.yaml and their values from preferences.md." },
   {
     method: 'suites.changes',
@@ -472,6 +502,26 @@ export async function confirmFor(method: Method, params: unknown, call: Call, fr
       ].filter((change): change is string => change !== null);
       return changes.length ? { title: `Change the settings of "${current.name}"`, detail: changes.join('\n') } : null;
     }
+    case 'market.publish': {
+      const name = await suiteName(call, String(values['suiteId']));
+      const preview = (await call('market.publishPreview', { suiteId: values['suiteId'] }).catch(() => null)) as { version: string | null; files: number } | null;
+      return {
+        title: `Publish ${name} to the marketplace`,
+        detail: [
+          `As ${String(values['slug'])}${preview?.version ? ` ${preview.version}` : ''}, by ${String(values['publisher'])}.`,
+          'Exported without your data, secrets removed, signed on this computer.',
+          'Anyone can see and install it once it is uploaded.',
+        ].join('\n'),
+      };
+    }
+    case 'market.hideReview':
+      return { title: 'Hide a marketplace review', detail: `Review ${String(values['reviewId'])} stops showing in the app and on the site.` };
+    case 'updates.install': {
+      const status = (await call('updates.status', {}).catch(() => null)) as { version: string | null } | null;
+      const busy = (await call('updates.restartCheck', {}).catch(() => null)) as { runs: number; imports: number } | null;
+      const active = busy && busy.runs + busy.imports > 0 ? `${busy.runs} run${busy.runs === 1 ? '' : 's'} and ${busy.imports} import${busy.imports === 1 ? '' : 's'} are active and will stop.` : null;
+      return { title: `Restart Dashagent to update${status?.version ? ` to ${status.version}` : ''}`, detail: active };
+    }
     default:
       return null;
   }
@@ -488,6 +538,11 @@ export function dashboardRefusal(method: Method, params: unknown): string | null
   // M6e: a dashboard's message never puts files on the user's desktop or opens windows.
   if (method === 'suites.createShortcut' || method === 'suites.openWindow') return "Only you add a suite to your desktop or open its window: a dashboard's message can't.";
   if (method === 'suites.review') return "Only you keep or discard a reviewed change: a dashboard's message can't. Use the review card in the chat.";
+  // M8: a dashboard's message never installs, publishes, rates or updates anything.
+  if (method.startsWith('market.') && !['market.setup', 'market.home', 'market.search', 'market.suite', 'market.reviews', 'market.publisher', 'market.updates'].includes(method)) {
+    return "Only you install, update, rate or publish marketplace suites: a dashboard's message can't.";
+  }
+  if (method.startsWith('updates.') && method !== 'updates.status') return "Only you check for, download or install Dashagent's updates: a dashboard's message can't.";
   return null;
 }
 

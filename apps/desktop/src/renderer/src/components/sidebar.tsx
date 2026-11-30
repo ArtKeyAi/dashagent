@@ -1,11 +1,15 @@
-import { BookOpenText, CalendarClock, Layers, ListChecks, MessageSquare, Plus, Settings, SquareTerminal, Workflow, X, type LucideIcon } from 'lucide-react';
+import { BookOpenText, CalendarClock, Layers, ListChecks, MessageSquare, Plus, Settings, SquareTerminal, Store, Workflow, X, type LucideIcon } from 'lucide-react';
+import { UpdateNotice } from '@/components/update-notice';
 import type { ReactElement } from 'react';
 import { platform } from '@/lib/api';
 import { cn, Kbd, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
 
-export type Page = 'suites' | 'schedules' | 'chat' | 'agents' | 'environment' | 'context' | 'settings' | 'welcome';
+export type Page = 'suites' | 'schedules' | 'chat' | 'agents' | 'environment' | 'context' | 'market' | 'settings' | 'welcome';
 
-/** The main pages, in order: Ctrl+1 to Ctrl+6 (⌘ on macOS). Context (M6c) comes last, so the earlier shortcuts keep their keys. */
+/**
+ * The main pages, in order: Ctrl+1 to Ctrl+7 (⌘ on macOS). Context (M6c) and the Marketplace (M8) come last, so the
+ * earlier shortcuts keep their keys.
+ */
 export const pages: Array<{ id: Page; label: string; icon: LucideIcon }> = [
   { id: 'suites', label: 'AI Suites', icon: Workflow },
   { id: 'schedules', label: 'Schedules', icon: CalendarClock },
@@ -13,6 +17,7 @@ export const pages: Array<{ id: Page; label: string; icon: LucideIcon }> = [
   { id: 'agents', label: 'Agents', icon: SquareTerminal },
   { id: 'environment', label: 'Environment', icon: Layers },
   { id: 'context', label: 'Context', icon: BookOpenText },
+  { id: 'market', label: 'Marketplace', icon: Store },
 ];
 
 /** The app's own settings sit at the bottom of the sidebar, apart from the pages: Ctrl+, (⌘, on macOS). */
@@ -91,6 +96,7 @@ export function Sidebar({
                 )}
               </div>
             )}
+            <UpdateNotice rail={false} />
             <NavItem
               label={settingsPage.label}
               icon={settingsPage.icon}
@@ -120,6 +126,7 @@ export function Sidebar({
             <RailItem key={id} label={label} icon={icon} current={id === page} shortcut={`${shortcutKey}${index + 1}`} onClick={() => onNavigate(id)} />
           ))}
           <div className="mt-auto">
+            <UpdateNotice rail />
             <RailItem
               label={settingsPage.label}
               icon={settingsPage.icon}

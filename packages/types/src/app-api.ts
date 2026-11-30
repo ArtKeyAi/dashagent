@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { orchestratorApi, orchestratorEvents, SystemInfo } from './orchestrator-api';
 import { SuiteId, ShortId } from './suites';
 import { SuiteShortcuts } from './desktop';
+import { updatesAppApi, UpdateStatus } from './updates';
 import type { Contract, EventContract, EventOf } from './rpc';
 
 /** What the UI can ask the app. The UI reaches the orchestrator only through this API. */
@@ -20,7 +21,7 @@ export const OrchestratorStatus = z.object({
 });
 export type OrchestratorStatus = z.infer<typeof OrchestratorStatus>;
 
-const { 'system.shutdown': _shutdown, 'system.info': _info, 'system.resumed': _resumed, 'system.desktopDone': _desktopDone, ...forwarded } = orchestratorApi;
+const { 'system.shutdown': _shutdown, 'system.info': _info, 'system.resumed': _resumed, 'system.desktopDone': _desktopDone, 'system.updateDone': _updateDone, ...forwarded } = orchestratorApi;
 
 /** The orchestrator methods main forwards unchanged, checked against the same schema on both edges. */
 export const forwardedApi = forwarded satisfies Contract;
@@ -74,6 +75,8 @@ export const appApi = {
   'app.suiteIcons': { params: z.object({}), result: z.array(SuiteIconImage) },
   /** Quits Dashagent: closing the window only hides it in the tray (M6). */
   'app.quit': { params: z.object({}), result: z.object({}) },
+  // M8: Dashagent's own updates, run by main.
+  ...updatesAppApi,
   'orchestrator.status': { params: z.object({}), result: OrchestratorStatus },
   'orchestrator.restart': { params: z.object({}), result: OrchestratorStatus },
   /** Opens a file or folder with the system's app. Only paths inside the suites folder. */
@@ -109,6 +112,8 @@ export type AppApi = typeof appApi;
 
 export const appEvents = {
   'orchestrator.status': OrchestratorStatus,
+  /** M8: the app's update status changed (a check, the download's progress, ready to restart). */
+  'app.updates': UpdateStatus,
   ...orchestratorEvents,
 } satisfies EventContract;
 export type AppEvent = EventOf<typeof appEvents>;

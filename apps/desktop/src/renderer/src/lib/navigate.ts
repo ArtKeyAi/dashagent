@@ -97,7 +97,7 @@ export function onSuiteList(listener: (instant: boolean) => void): () => void {
  * links to the app-wide one; the Agents panel opens the app chat an agent works in; Settings and the shortcuts dialog
  * open the Welcome page).
  */
-export type AppPage = 'environment' | 'agents' | 'settings' | 'context' | 'chat' | 'welcome';
+export type AppPage = 'environment' | 'agents' | 'settings' | 'context' | 'chat' | 'welcome' | 'market';
 
 const pageListeners = new Set<(page: AppPage) => void>();
 
