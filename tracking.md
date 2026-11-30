@@ -17,15 +17,21 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - Full window (a button and `F`) in the main window;
     - the icon is the suite's `icon.png` (`.dsuite` already carries it), else its initial on a muted colour;
     - renames rename the shortcuts, removal deletes them, and a shortcut you deleted stays deleted.
-  - **Done-check part A passes** on build L's `win-unpacked` (`f1cb2d8`) as a test instance, all ten items
-    (`docs/milestones/m6e/donecheck.md`). One Codex chat turn ran; no Claude Code session. Your real Desktop and Start
-    menu are unchanged.
+  - **Done-check part A** ran on build L's `win-unpacked` (`f1cb2d8`) as a test instance
+    (`docs/milestones/m6e/donecheck.md`). Nine items passed; one Codex chat turn ran, and no Claude Code session.
+    - **Item 4 failed:** each suite window had its own taskbar button, but all were named "Dashagent". Windows names a
+      button once, before the window shows, and the app gave a placeholder first.
+    - **Fixed** (`74bacdd`, `a70a297`): a suite window shows only once it has its name and icon.
+    - **On build M:** items 2 to 4 and 9 pass again; the buttons read "Field journal" and "Sales desk", with their icons.
+    - Your real Desktop and Start menu are unchanged.
   - **Tests:** 832 of 833 pass; the one schedules timing test failed under load and passes alone. CI is green on
     `4d98e33`.
-  - **Build L** is `f1cb2d8` (installer 174,586,936 bytes, sha256 `cc5f13d2…d5b8`). **Part B waits for your yes to
-    install,** with Dashagent quit first.
-  - **For you, once installed:** make a shortcut for one of your suites. The taskbar button should then carry the
-    suite's name and icon (a test instance can't show that), and you can pin it.
+  - **Build M** is `a70a297` (installer 174,590,035 bytes, sha256 `8987f4d8…e48e`). Besides M6e, it carries the other
+    session's commits since build K: Connect's blocking rows first, the PATH and script-to-action fixes, the centred
+    request box, and stubs for the Agents panel that nothing calls yet. **Part B waits for your yes to install,** with
+    Dashagent quit first.
+  - **For you, once installed:** make a shortcut for one of your suites, open it, and pin its taskbar button. That's
+    the first run of the real Desktop and Start menu path (a test instance only writes to its own folders).
 - **Fixes after build K** (2026-11-29, your report: "in linux it didn't capture any installed agent except agy", "the
   onboarding should show the things that is blocking the continue first", "it didn't create actions even when there
   was scripts").
