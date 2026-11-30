@@ -268,7 +268,7 @@ function keptSeed(worst: boolean): Array<{ id: string; items: ChatItem[] }> {
   if (!worst) {
     return [
       keptConversation(now - 2 * 3600_000, ['Which of my agents are ready to run suites?', 'Make Codex the default']),
-      keptConversation(now - 26 * 3600_000, ['Run the sample suite with the topic “matcha”']),
+      keptConversation(now - 26 * 3600_000, ['Run Weekly newsletter with the topic “matcha”']),
       keptConversation(now - 9 * 86400_000, ['Add my OpenAI key', 'Now check that it works', 'Thanks']),
     ];
   }
