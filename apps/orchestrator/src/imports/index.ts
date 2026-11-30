@@ -34,7 +34,7 @@ import {
 } from '@dashagent/types';
 import { actionInfo, loadSuite, parseManifest, setTopLevelBlock } from '@dashagent/suite';
 import { z } from 'zod';
-import type { ServiceContext } from '../context';
+import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { UPSTREAM_REF, UndoConflictError, openCheckpoints } from '../suites/checkpoints';
 import type { SuiteInternals } from '../suites';
@@ -466,11 +466,11 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     return job.info;
   }
 
-  async function update(params: { suiteId: string; agentId?: AgentId | null; tier?: Tier; model?: string; effort?: string | null }): Promise<ImportInfo> {
+  async function update(params: { suiteId: string; agentId?: AgentId | null; tier?: Tier; model?: string; effort?: string | null }, origin?: CallOrigin): Promise<ImportInfo> {
     const item = suites.entry(params.suiteId);
     if (!item.source) throw new Error("This suite wasn't imported, so there's no source to update it from.");
     // M8: a marketplace suite's source is the marketplace: its newer version is downloaded and checked there.
-    if (item.source.market) return context.call('market.update', { suiteId: item.id });
+    if (item.source.market) return context.call('market.update', { suiteId: item.id }, origin);
     checkNoUpdateOpen(item.id);
     const job = newJob(item.source.location, { updateOf: item.id, label: sourceLabel(item.source.location), tier: params.tier ?? DEFAULT_IMPORT_TIER, plugin: item.source.plugin });
     launch(job, {

@@ -19,7 +19,7 @@ import {
   type MarketUpdate,
 } from '@dashagent/types';
 import { z } from 'zod';
-import type { ServiceContext } from '../context';
+import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import type { createImportService } from '../imports';
 import { removeTree } from '../remove-tree';
@@ -61,6 +61,11 @@ export interface MarketOptions {
 }
 
 const CHECK_EVERY_MS = 6 * 60 * 60_000;
+
+/** A dashboard (or a chat turn its message started) never installs, updates, rates, publishes or sets up publishing. */
+function onlyYou(origin: CallOrigin | undefined): void {
+  if (origin && (origin.by === 'dashboard' || origin.fromDashboard)) throw new Error("Only you install, update, rate or publish marketplace suites: a dashboard's message can't.");
+}
 
 /**
  * M8: the marketplace (T4a). Browsing reads the server's public API; install and update download a package, check its
@@ -183,7 +188,8 @@ export function createMarketService(
 
   return {
     'market.setup': () => readSetup(context.keychain, serverUrl, trusted),
-    'market.setSetup': async (change) => {
+    'market.setSetup': async (change, origin?: CallOrigin) => {
+      onlyYou(origin);
       need();
       await writeSetup(context.keychain, change);
       return readSetup(context.keychain, serverUrl, trusted);
@@ -198,7 +204,10 @@ export function createMarketService(
     'market.reviews': ({ slug, cursor }) => need().json(endpoint(MARKET_HTTP.reviews, { slug }, { cursor }), MarketReviewList),
     'market.publisher': ({ handle }) => need().json(endpoint(MARKET_HTTP.publisher, { handle }), MarketPublisherPage),
     'market.media': async ({ id }) => ({ dataUrl: await mediaDataUrl(need(), join(dir, 'media'), id) }),
-    'market.install': install,
+    'market.install': (params, origin?: CallOrigin) => {
+      onlyYou(origin);
+      return install(params);
+    },
     'market.updates': async ({ refresh }) => {
       need();
       if (refresh || !index) return check();
@@ -206,13 +215,26 @@ export function createMarketService(
       announce(updates, false);
       return updates;
     },
-    'market.update': update,
-    'market.rate': rate,
+    'market.update': (params, origin?: CallOrigin) => {
+      onlyYou(origin);
+      return update(params);
+    },
+    'market.rate': (params, origin?: CallOrigin) => {
+      onlyYou(origin);
+      return rate(params);
+    },
     'market.publishPreview': ({ suiteId }) => publishPreview(publishDeps(), suiteId),
     'market.publishers': async () => need().json(endpoint(MARKET_HTTP.publishers), z.array(MarketPublisher), undefined, { token: await token() }),
-    'market.createPublisher': async (input) => need().json(endpoint(MARKET_HTTP.createPublisher), MarketPublisher, input, { token: await token() }),
-    'market.publish': (params) => publishSuite(publishDeps(), params),
-    'market.hideReview': async ({ reviewId }) => {
+    'market.createPublisher': async (input, origin?: CallOrigin) => {
+      onlyYou(origin);
+      return need().json(endpoint(MARKET_HTTP.createPublisher), MarketPublisher, input, { token: await token() });
+    },
+    'market.publish': (params, origin?: CallOrigin) => {
+      onlyYou(origin);
+      return publishSuite(publishDeps(), params);
+    },
+    'market.hideReview': async ({ reviewId }, origin?: CallOrigin) => {
+      onlyYou(origin);
       await need().json(endpoint(MARKET_HTTP.hideReview, { id: reviewId }), z.unknown(), undefined, { token: await token() });
       return {};
     },

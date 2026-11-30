@@ -239,6 +239,9 @@ describe('market', () => {
     expect(await call('market.setup', {})).toEqual({ serverUrl: null, token: false, signingKey: null, trusted: false });
     await expect(call('market.home', {})).rejects.toThrow("The marketplace isn't set up in this build.");
     await expect(call('market.install', { slug: 'sample' })).rejects.toThrow("The marketplace isn't set up in this build.");
+    // The services refuse a dashboard's install or publish too, whatever the chat's tools do.
+    await expect(service.call('market.install', { slug: 'sample' }, { by: 'dashboard' })).rejects.toThrow('Only you install');
+    await expect(service.call('market.rate', { slug: 'sample', stars: 5, text: '' }, { by: 'chat', fromDashboard: true })).rejects.toThrow('Only you install');
     await service.closeAll();
   });
 
