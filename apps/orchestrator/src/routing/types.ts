@@ -33,6 +33,8 @@ export interface Work {
   wantedBy?: 'request' | 'suite';
   /** A model the user picked for this job: used as is. */
   model?: string | null;
+  /** M6f: the thinking level picked with `model` (one of its levels); null or absent: Automatic. */
+  effort?: string | null;
   /** The step or subagent, for its own pin. */
   target?: ModelTarget;
   /** M6b: what role inference reads when nothing declares a role (a task's title and instruction, a free workflow's). */

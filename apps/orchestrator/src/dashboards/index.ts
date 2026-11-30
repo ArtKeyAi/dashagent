@@ -160,9 +160,10 @@ export function createDashboardService(
   if (options.retireOnStart ?? true) setImmediate(() => void retireOldDashboards(context, internals));
 
   return {
-    'suites.create': ({ suiteId, agentId, tier, model }, origin?: CallOrigin) => startEdit('create', { suiteId, agentId, tier, model, by: authorOf(origin) }),
-    'dashboards.change': ({ suiteId, request, agentId, tier, model }, origin?: CallOrigin) =>
-      startEdit('dashboard', { suiteId, request, agentId, tier, model, by: authorOf(origin) }),
+    'suites.create': ({ suiteId, agentId, tier, model, effort }, origin?: CallOrigin) =>
+      startEdit('create', { suiteId, agentId, tier, model, effort, by: authorOf(origin) }),
+    'dashboards.change': ({ suiteId, request, agentId, tier, model, effort }, origin?: CallOrigin) =>
+      startEdit('dashboard', { suiteId, request, agentId, tier, model, effort, by: authorOf(origin) }),
     'suites.setParameters': ({ suiteId, values, agentId, tier }, origin?: CallOrigin) =>
       startEdit('parameters', { suiteId, values, agentId, tier, by: authorOf(origin) }),
     async 'dashboards.stop'({ suiteId }) {

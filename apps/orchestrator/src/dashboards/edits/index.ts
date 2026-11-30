@@ -128,6 +128,8 @@ interface StartParams {
   tier?: Tier;
   /** M6b: a model you picked for this job, used as is. */
   model?: string;
+  /** M6f: the thinking level picked with it; absent or null: Automatic. */
+  effort?: string | null;
   values?: InputValues;
   /** Who asked, for the change record (M6). */
   by: ChangeAuthor;
@@ -317,6 +319,7 @@ export function createEdits({ context, internals, compiler, classes, timeoutMs =
       wanted: params.agentId ?? detail.settings.agentId,
       wantedBy: params.agentId ? 'request' : 'suite',
       model: params.model ?? null,
+      effort: params.effort ?? null,
     };
     const route = await context.routing.pick(routed);
     // Checked again after the awaits, so two starts can't both pass.

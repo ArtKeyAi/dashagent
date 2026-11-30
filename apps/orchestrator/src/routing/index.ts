@@ -131,7 +131,7 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
     const found = ((): NonNullable<RouteRequest['pin']> | null => {
       if (work.model) {
         const agentId = only ?? work.wanted ?? registry.defaultAgent();
-        return agentId ? { agentId, model: work.model, by: 'request' } : null;
+        return agentId ? { agentId, model: work.model, effort: work.effort ?? null, by: 'request' } : null;
       }
       if (work.suiteId) {
         const pins = readPins(dataDir, work.suiteId);
@@ -212,7 +212,7 @@ export function createRouting({ registry, settings, dataDir, emit, now = Date.no
     const role = work.role ?? roleOf(work, work.suite ?? null);
     const name = nameOf(agentId);
     const modelLabel = model ? labelOf(agentId, model) : `${name}${agentWords(name).s} default model`;
-    return { agentId, model, modelLabel, effort: null, role, reason, movedFrom: null, pinned: !!work.model };
+    return { agentId, model, modelLabel, effort: work.model ? (work.effort ?? null) : null, role, reason, movedFrom: null, pinned: !!work.model };
   }
 
   function on(agentId: AgentId, work: Work): RouteInfo {

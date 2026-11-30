@@ -136,7 +136,7 @@ interface Prepared {
 const JobFile = z.object({ version: z.literal(1), info: ImportInfo, data: JobData });
 
 /** The agent and model an import was asked to use, if any. */
-type Want = Pick<Work, 'wanted' | 'wantedBy' | 'model' | 'suiteId'>;
+type Want = Pick<Work, 'wanted' | 'wantedBy' | 'model' | 'effort' | 'suiteId'>;
 
 interface Job {
   info: ImportInfo;
@@ -451,16 +451,16 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
       });
   }
 
-  async function start(params: { source: ImportSource; agentId?: AgentId | null; tier?: Tier; model?: string }): Promise<ImportInfo> {
+  async function start(params: { source: ImportSource; agentId?: AgentId | null; tier?: Tier; model?: string; effort?: string | null }): Promise<ImportInfo> {
     // A mistyped path is said at once, where it was typed, and leaves no failed import behind.
     const problem = localSourceProblem(params.source);
     if (problem) throw new Error(problem);
     const job = newJob(params.source, { updateOf: null, label: sourceLabel(params.source), tier: params.tier ?? DEFAULT_IMPORT_TIER, plugin: null });
-    launch(job, { wanted: params.agentId, model: params.model }, params.source);
+    launch(job, { wanted: params.agentId, model: params.model, effort: params.effort ?? null }, params.source);
     return job.info;
   }
 
-  async function update(params: { suiteId: string; agentId?: AgentId | null; tier?: Tier; model?: string }): Promise<ImportInfo> {
+  async function update(params: { suiteId: string; agentId?: AgentId | null; tier?: Tier; model?: string; effort?: string | null }): Promise<ImportInfo> {
     const item = suites.entry(params.suiteId);
     if (!item.source) throw new Error("This suite wasn't imported, so there's no source to update it from.");
     const busy = [...jobs.values()].find((job) => job.info.updateOf === item.id && (UNFINISHED.has(job.info.status) || job.info.status === 'ready'));
@@ -470,6 +470,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
       wanted: params.agentId ?? item.settings.agentId,
       wantedBy: params.agentId ? 'request' : 'suite',
       model: params.model,
+      effort: params.effort ?? null,
       suiteId: item.id,
     });
     return job.info;

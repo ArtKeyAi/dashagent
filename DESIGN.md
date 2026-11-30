@@ -781,6 +781,21 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
 - **On Linux,** a suite with an app-menu entry is its own app in the dock (its window takes the entry's id), and its Desktop entry is trusted, so GNOME doesn't ask "Allow Launching?".
 - **The icon** (outside the app, so it's the one place with a hue that isn't a status): the suite's `icon.png`, else its initial in white, semibold, on a rounded square in one of eight muted colours, picked from the suite's id. None of them is purple.
 
+### Model providers and thinking (added in M6f)
+- **No "OpenCode" on screen.** The app's engine (agent `opencode`) is "Model providers" wherever an agent name shows, and only where no model is known; a provider's model reads "GLM-5 on OpenRouter". Provider brands keep their names (OpenCode Go, OpenCode Zen), and the user's own OpenCode config, imported in Connect, is named as it is. A wording test fails on any other visible "OpenCode".
+- **The Model providers section** sits 48px below the agents on the Agents page, in the agents' three columns:
+  - a title-small heading (with the Default badge when the providers are the default agent) and one line, then a toolbar: the 320px search on the left (Ctrl+F or ⌘F; Escape clears, then leaves), "Use as default" and "Add a provider" (N) on the right;
+  - groups "On this computer" (Ollama, LM Studio, always first), "Providers" (connected first) and "Your endpoints", labelled like the suites list. More than 10 presets fold to 8 with "Show all N providers"; the search filters at once;
+  - **a row's status:** "Connected · N models" with the key name in mono, "Not connected", "Not set up", or "Not running" with the reason as grey detail. A provider the user set up that fails gets the red dot ("Couldn't connect", "Couldn't reach it") with the reason in a grey notice under the row;
+  - **actions:** ghost on ordinary rows; fixing a failure is secondary. Disconnect, Remove (with a confirm), Change key, Models and Get a key sit in the row's … menu;
+  - **the engine's first download** shows a meter, "Getting model providers ready"; a failure is a red notice with Try again.
+  - **The page's one primary** goes to the first choice that moves the user on: a signed-in agent's Use, then "Use as default" once a provider is connected, then the first Install or Sign in.
+- **The endpoint form** (Add a provider, a local server's Set up, a custom one's Edit) is a 600px dialog: name, base URL (mono, checked when the field is left), an optional stored key, then the models with Find models. Each model row has its name and id, a strength (Fast, Standard, Strong, or Only when picked, the default) and remove; a filter shows from 10 models; the footer says "N models, M used automatically". Ctrl+Enter saves. A local server opens it with its address filled in and no key.
+- **The thinking control** sits with every model pick (Settings → Models, a suite's settings, a subagent in the editor, Create and Import again): a ghost "Thinking · High" aligned with the picker's text, or a "Thinking" field in the labelled choosers. It offers Automatic first ("Set by the work it does"), then only the model's levels, weakest first, and notes the model's default. It's hidden for an Automatic model and for a model without levels, and fades in with `.appear`. A new model keeps the level when it offers it.
+- **Level words:** None, Minimal, Low, Medium, High, Extra high (`xhigh`), Max, Ultra; anything else capitalised.
+- **Thinking in model lines:** "Opus 5.5, high thinking, on Claude Code" ("no thinking" for none); a run step's line is "…, high thinking, on Claude Code · Writing · why". No level is shown when the agent's own default runs.
+- **Automatic thinking:** fast work thinks low; standard and strong work never think less than the model's default (medium and high are the aims), and a model that doesn't say its default keeps the agent's own on standard work.
+
 ### Browser surfaces
 These are part of the design, not leftovers:
 - text selection uses `selection`;
