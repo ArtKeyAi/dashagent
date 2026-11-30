@@ -115,8 +115,6 @@ function Agents() {
   const recommended = testing || firstChecks ? null : recommendedAgent(agents ?? [], displays);
   const checkedAt = agents?.reduce((latest, agent) => Math.max(latest, agent.checkedAt), 0) ?? 0;
   const noneInstalled = !firstChecks && clis !== null && clis.length > 0 && clis.every((agent) => !agent.installed);
-  // With no default set and no agent row to act on, the providers' Use is the step forward.
-  const providersPrimary = !firstChecks && !testing && recommended === null && !(agents ?? []).some((agent) => agent.isDefault);
 
   if (!service.running) {
     return <ServiceDown service={service}>Dashagent checks your agents and model providers through it. Restart it to see them again.</ServiceDown>;
@@ -201,15 +199,14 @@ function Agents() {
             </ul>
           </>
         )}
-        {agents !== null && (
-          <ProvidersSection
-            engine={engine}
-            download={downloads.get('opencode') ?? null}
-            primary={providersPrimary}
-            checks={checks}
-            onAgents={setAgents}
-          />
-        )}
+        {/* The providers load alongside the agents' first check, not after it. */}
+        <ProvidersSection
+          engine={engine}
+          download={downloads.get('opencode') ?? null}
+          primary={recommended === 'opencode'}
+          checks={checks}
+          onAgents={setAgents}
+        />
       </div>
     </div>
   );

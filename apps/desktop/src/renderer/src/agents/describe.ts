@@ -1,5 +1,6 @@
 import type { AgentAuth, AgentId, AgentInfo, DownloadProgress } from '@dashagent/types';
 import { type StatusTone } from '@dashagent/ui';
+import { canPickOn } from './models';
 
 /** The one primary action an agent row offers in its current state. */
 export type RowAction = 'install' | 'signIn' | 'connect' | 'use' | 'recheck';
@@ -72,12 +73,18 @@ function planDetail(auth: AgentAuth): string | null {
 }
 
 /**
- * Without a default agent, the first row that can move the user forward gets the screen's one primary button. The
- * model providers' engine has no row of its own: its section offers Use instead.
+ * Without a default agent, the screen's one primary button goes to the first choice that's ready to use: a signed-in
+ * agent, then the model providers once one is connected (their section's Use; the engine has no row), then the first
+ * agent that can be installed or signed in.
  */
 export function recommendedAgent(agents: AgentInfo[], displays: Map<AgentId, AgentDisplay>): AgentId | null {
   if (agents.some((agent) => agent.isDefault)) return null;
-  return agents.find((agent) => agent.id !== 'opencode' && displays.get(agent.id)?.action !== 'recheck' && displays.get(agent.id)?.action)?.id ?? null;
+  const clis = agents.filter((agent) => agent.id !== 'opencode');
+  const usable = clis.find((agent) => displays.get(agent.id)?.action === 'use');
+  if (usable) return usable.id;
+  const engine = agents.find((agent) => agent.id === 'opencode');
+  if (engine && canPickOn(engine)) return 'opencode';
+  return clis.find((agent) => displays.get(agent.id)?.action !== 'recheck' && displays.get(agent.id)?.action)?.id ?? null;
 }
 
 /** Which providers each agent can be connected to with a stored key. */

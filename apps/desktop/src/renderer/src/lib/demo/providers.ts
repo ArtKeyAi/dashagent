@@ -335,7 +335,7 @@ export function providersDemo(
     }) as Handler,
     'providers.save': (async ({ provider: input }: { provider: EndpointProviderInput }) => {
       await sleep(600);
-      if (worst) throw new Error('Couldn’t write the engine’s settings: EPERM: operation not permitted, rename settings.json.tmp. Another program may have the file open.');
+      if (worst) throw new Error('Couldn’t write the providers’ settings: EPERM: operation not permitted, rename settings.json.tmp. Another program may have the file open.');
       await ensureEngine();
       const existing = input.id ? state.providers.find((provider) => provider.id === input.id) : undefined;
       if (existing) {

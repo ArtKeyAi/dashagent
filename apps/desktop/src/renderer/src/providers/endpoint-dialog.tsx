@@ -237,7 +237,7 @@ function EndpointForm({
 
       <div className="mt-4 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto border-t border-border px-6 py-5">
         {!local && (
-          <Field id="endpoint-name" label="Name" hint="How its models read: “Qwen 3 on Team gateway”." error={tried ? nameError : null}>
+          <Field id="endpoint-name" label="Name" hint={`How its models read: “Qwen 3 on ${trimmedName || 'Team gateway'}”.`} error={tried ? nameError : null}>
             <Input
               id="endpoint-name"
               autoFocus={!provider}
