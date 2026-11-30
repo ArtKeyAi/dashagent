@@ -285,14 +285,16 @@ export type RunGroup = 'workflow' | 'task' | 'action';
 export const runGroup = (run: Pick<RunInfo, 'kind'>): RunGroup => (run.kind === 'task' ? 'task' : run.kind === 'action' ? 'action' : 'workflow');
 
 /**
- * What a run did, in a few words: a task's title, an action's name, or its workflow's title. Null for a run of a
- * suite that has only its default workflow, where there's nothing to tell apart.
+ * What a run did, in a few words: a task's title, an action's title, or its workflow's title. Null for a run of a
+ * suite that has only its default workflow, where there's nothing to tell apart. `code`: the text is a raw name or id
+ * (an action without a title, a workflow that's gone), shown in mono; a title is prose.
  */
-export function runTitle(run: RunInfo, workflows: WorkflowInfo[] | null | undefined): { group: RunGroup; text: string } | null {
-  if (run.kind === 'task' && run.task) return { group: 'task', text: run.task.title };
-  if (run.kind === 'action' && run.action) return { group: 'action', text: run.action.title ?? run.action.name };
+export function runTitle(run: RunInfo, workflows: WorkflowInfo[] | null | undefined): { group: RunGroup; text: string; code: boolean } | null {
+  if (run.kind === 'task' && run.task) return { group: 'task', text: run.task.title, code: false };
+  if (run.kind === 'action' && run.action) return { group: 'action', text: run.action.title ?? run.action.name, code: !run.action.title };
   if (!run.workflow || !workflows || workflows.length < 2) return null;
-  return { group: 'workflow', text: workflows.find((w) => w.id === run.workflow)?.title ?? run.workflow };
+  const title = workflows.find((w) => w.id === run.workflow)?.title;
+  return { group: 'workflow', text: title ?? run.workflow, code: title === undefined };
 }
 
 export const groupLabels: Record<RunGroup, string> = { workflow: 'Workflow', task: 'Task', action: 'Action' };
