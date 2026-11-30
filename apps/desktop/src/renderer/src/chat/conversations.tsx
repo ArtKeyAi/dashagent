@@ -51,8 +51,8 @@ export function ChatHeader({ chatId, title, ready, busy, hasContent, pending, ve
     <header className="shrink-0 border-b border-border">
       {/* The column of the transcript below: the buttons' labels line up with its 24px edges. */}
       <div className="mx-auto flex h-11 max-w-[688px] items-center justify-between gap-2 px-4">
-        <Conversations chatId={chatId} title={title} ready={ready} busy={busy} switching={pending === 'switch'} version={version} onSwitch={onSwitch} />
-        <NewChat ready={ready} busy={busy} hasContent={hasContent} resetting={pending === 'reset'} onReset={onReset} />
+        <Conversations chatId={chatId} title={title} ready={ready} busy={busy} pending={pending} version={version} onSwitch={onSwitch} />
+        <NewChat ready={ready} busy={busy} hasContent={hasContent} pending={pending} onReset={onReset} />
       </div>
     </header>
   );
@@ -63,7 +63,7 @@ function Conversations({
   title,
   ready,
   busy,
-  switching,
+  pending,
   version,
   onSwitch,
 }: {
@@ -71,7 +71,7 @@ function Conversations({
   title: string | null | undefined;
   ready: boolean;
   busy: boolean;
-  switching: boolean;
+  pending: Pending;
   version: number;
   onSwitch: (sessionId: string) => void;
 }) {
@@ -109,7 +109,7 @@ function Conversations({
       <DropdownMenuTrigger asChild disabled={!ready}>
         <Button variant="ghost" size="sm" className="min-w-0 shrink justify-start text-fg" aria-label={`${label}. Switch conversation`} {...trigger}>
           {title === undefined ? <Skeleton className="h-3.5 w-28" /> : <span className="truncate">{label}</span>}
-          {switching ? <Spinner className="text-fg-tertiary" /> : <ChevronDown className="text-fg-tertiary" strokeWidth={1.75} aria-hidden />}
+          {pending === 'switch' ? <Spinner className="text-fg-tertiary" /> : <ChevronDown className="text-fg-tertiary" strokeWidth={1.75} aria-hidden />}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -144,7 +144,13 @@ function Conversations({
         ) : (
           <>
             {sessions.map((session) => (
-              <SessionItem key={session.id} session={session} disabled={busy && !session.current} onSelect={() => !session.current && onSwitch(session.id)} />
+              // One switch or new chat at a time.
+              <SessionItem
+                key={session.id}
+                session={session}
+                disabled={(busy || pending !== null) && !session.current}
+                onSelect={() => !session.current && onSwitch(session.id)}
+              />
             ))}
             {sessions.length < 2 && (
               <p className="px-2 pt-1 pb-1.5 text-caption text-fg-tertiary">Conversations you leave for a new chat are kept here.</p>
@@ -183,8 +189,9 @@ function when(at: number): string {
 }
 
 /** Starts a new conversation. The open one is kept in the list, so there's nothing to confirm. */
-function NewChat({ ready, busy, hasContent, resetting, onReset }: { ready: boolean; busy: boolean; hasContent: boolean; resetting: boolean; onReset: () => void }) {
-  const disabled = !ready || busy || (!hasContent && !resetting);
+function NewChat({ ready, busy, hasContent, pending, onReset }: { ready: boolean; busy: boolean; hasContent: boolean; pending: Pending; onReset: () => void }) {
+  const resetting = pending === 'reset';
+  const disabled = !ready || busy || pending === 'switch' || (!hasContent && !resetting);
   const why = !ready ? null : busy ? 'Stop the agent first' : !hasContent && !resetting ? 'This chat is already new' : null;
   const button = (
     <LoadingButton variant="ghost" size="sm" className="w-7 px-0" aria-label="New chat" loading={resetting} disabled={disabled} onClick={onReset}>
