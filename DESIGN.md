@@ -734,7 +734,8 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
   - **What only the main window shows** (another suite from the waiting list, an app page) opens there.
   - **A removed suite** shows the empty state "This suite was removed", with "Open Dashagent" as its primary.
 - **The actions:** "Open in its own window" (AppWindow) and "Create desktop shortcut" (MonitorUp), together between Export suite and Open folder in More, and as two secondary buttons in the suite's settings ("On your desktop"). In a suite's own window, the first reads "Open in Dashagent".
-- **The result** is a notice at the bottom left (Notices, above): a check and "Blog is on your Desktop and in the Start menu.", with "It opens in its own window." in caption. A failure has the red dot and names the reason. It leaves after 8s, never while hovered.
+- **The result** is a notice at the bottom left (Notices, above): a check and "Blog is on your Desktop and in the Start menu.", with "It opens in its own window." in caption. When every shortcut was already there, it reads "Blog is already on your Desktop…", so a second click visibly answers. A failure has the red dot and names the reason. It leaves after 8s, never while hovered.
+- **On Linux,** a suite with an app-menu entry is its own app in the dock (its window takes the entry's id), and its Desktop entry is trusted, so GNOME doesn't ask "Allow Launching?".
 - **The icon** (outside the app, so it's the one place with a hue that isn't a status): the suite's `icon.png`, else its initial in white, semibold, on a rounded square in one of eight muted colours, picked from the suite's id. None of them is purple.
 
 ### Browser surfaces

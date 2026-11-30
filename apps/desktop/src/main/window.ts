@@ -18,12 +18,32 @@ export function createMainWindow(hash?: string): BrowserWindow {
 
 /**
  * M6e: a suite's own window, the same page with `?suite=<id>`: it shows only that suite. Its title is the suite's name
- * (set by main), so the page's own title never replaces it. It shows once its page is ready and `ready` settles.
+ * (set by main), so the page's own title never replaces it. It shows once its page is ready and `ready` settles. On
+ * Linux, `linuxAppId` makes it its own app in the dock (`asLinuxApp`).
  */
-export function createSuiteWindow(suiteId: string, ready: Promise<unknown>): BrowserWindow {
-  const window = createAppWindow({ query: { suite: suiteId }, ready });
+export function createSuiteWindow(suiteId: string, ready: Promise<unknown>, linuxAppId: string | null = null): BrowserWindow {
+  const make = () => createAppWindow({ query: { suite: suiteId }, ready });
+  const window = linuxAppId ? asLinuxApp(linuxAppId, make) : make();
   window.on('page-title-updated', (event) => event.preventDefault());
   return window;
+}
+
+/**
+ * Linux docks group windows by WM_CLASS (X11) or app id (Wayland). Electron takes both when it makes a window: the
+ * class from the app's name, the app id from CHROME_DESKTOP. So for that moment only, they're the desktop entry's id.
+ */
+function asLinuxApp(id: string, make: () => BrowserWindow): BrowserWindow {
+  const name = app.getName();
+  const desktop = process.env['CHROME_DESKTOP'];
+  app.setName(id);
+  process.env['CHROME_DESKTOP'] = `${id}.desktop`;
+  try {
+    return make();
+  } finally {
+    app.setName(name);
+    if (desktop === undefined) delete process.env['CHROME_DESKTOP'];
+    else process.env['CHROME_DESKTOP'] = desktop;
+  }
 }
 
 function createAppWindow(place: { hash?: string; query?: Record<string, string>; ready?: Promise<unknown> }): BrowserWindow {

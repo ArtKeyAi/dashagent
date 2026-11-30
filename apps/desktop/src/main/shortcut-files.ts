@@ -50,6 +50,14 @@ export function freeName(base: string, suiteId: SuiteId, taken: (name: string) =
 /** A desktop entry's string value: one line, with backslashes escaped (freedesktop Desktop Entry spec). */
 const entryValue = (text: string) => text.replace(CONTROL, ' ').replace(/\\/g, '\\\\');
 
+/**
+ * Linux: a suite's desktop entry id, named by its id so a rename rewrites the entry in place. Its window takes the same
+ * id as its WM_CLASS and Wayland app id, which docks match to the entry.
+ */
+export function suiteDesktopId(suiteId: SuiteId): string {
+  return `dashagent-suite-${suiteId}`;
+}
+
 /** Linux: the desktop entry. `exec` is the quoted executable (`desktopExecArg`); the suite argument is added here. */
 export function suiteDesktopEntry(options: { suiteId: SuiteId; name: string; exec: string; icon: string }): string {
   return [
@@ -61,6 +69,7 @@ export function suiteDesktopEntry(options: { suiteId: SuiteId; name: string; exe
     `Icon=${entryValue(options.icon)}`,
     'Terminal=false',
     'Categories=Office;',
+    `StartupWMClass=${suiteDesktopId(options.suiteId)}`,
     `X-Dashagent-Suite=${options.suiteId}`,
     '',
   ].join('\n');

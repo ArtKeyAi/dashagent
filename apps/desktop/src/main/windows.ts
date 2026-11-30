@@ -23,6 +23,8 @@ export function createWindows(deps: {
   /** What its shortcuts last recorded, read at once; null for a suite with none. */
   known: (suiteId: SuiteId) => SuiteLook;
   relaunchCommand: (suiteId: SuiteId) => string;
+  /** Linux: the id that makes the suite's window its own app in the dock, or null. */
+  linuxAppId: (suiteId: SuiteId) => string | null;
 }) {
   let main: BrowserWindow | null = null;
   const suites = new Map<SuiteId, BrowserWindow>();
@@ -112,7 +114,7 @@ export function createWindows(deps: {
     }
     let release!: () => void;
     const ready = new Promise<void>((resolve) => (release = resolve));
-    const window = createSuiteWindow(suiteId, ready);
+    const window = createSuiteWindow(suiteId, ready, deps.linuxAppId(suiteId));
     suites.set(suiteId, window);
     watch(window);
     window.on('closed', () => {

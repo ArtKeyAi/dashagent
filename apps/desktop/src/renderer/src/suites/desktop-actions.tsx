@@ -64,7 +64,8 @@ function DesktopNotice({ notice, onClose }: { notice: Notice; onClose: () => voi
       <>
         <Check className="mt-0.5 size-4 shrink-0 text-fg-secondary" strokeWidth={1.75} aria-hidden />
         <p className="min-w-0 flex-1 text-body text-fg [overflow-wrap:anywhere]">
-          {notice.name} is {placesText(notice.result)}.
+          {notice.name} is {notice.result.already ? 'already ' : ''}
+          {placesText(notice.result)}.
           <span className="block text-caption text-fg-tertiary">It opens in its own window.</span>
         </p>
       </>
