@@ -303,7 +303,8 @@ function Chat({ chatId }: { chatId: ChatId }) {
     // named as the checks come in is the one a turn runs on.
     const agentId = chat.info.agentId ?? agents?.find((candidate) => candidate.isDefault)?.id ?? null;
     const agent = agents?.find((candidate) => candidate.id === agentId) ?? null;
-    const agentName = agentId ? agentNames[agentId] : 'The agent';
+    // The engine behind the model providers asks as "The model" ("The model wants to run…").
+    const agentName = agentId === 'opencode' ? 'The model' : agentId ? agentNames[agentId] : 'The agent';
     const firstChecks = agents === null || agents.some((candidate) => candidate.checkedAt === 0);
     const reason = composerReason(service, { ...chat.info, agentId }, agent, firstChecks);
 

@@ -50,7 +50,7 @@ export function ConnectProvider({
         {switching ? `${provider.name}’s key` : `Connect ${provider.name}`}
       </h2>
       <p className="text-caption text-fg-secondary [overflow-wrap:anywhere]">
-        {provider.description ? `${provider.description}. ` : ''}Its models join your pickers, named “on {provider.name}”.
+        {provider.description ? `${provider.description}. ` : ''}Once connected, its models show in every model picker.
       </p>
       {provider.keyUrl && /^https:\/\//.test(provider.keyUrl) && (
         <a

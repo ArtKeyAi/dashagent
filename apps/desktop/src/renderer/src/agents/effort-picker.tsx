@@ -72,7 +72,7 @@ export function EffortPicker({
         </SelectItem>
         <SelectSeparator />
         {efforts.map((effort) => (
-          <SelectItem key={effort} value={effort} description={effort === model.defaultEffort ? `${model.label}’s default` : undefined}>
+          <SelectItem key={effort} value={effort} description={effort === model.defaultEffort ? 'The model’s default' : undefined}>
             {effortName(effort)}
           </SelectItem>
         ))}

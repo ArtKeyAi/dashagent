@@ -119,7 +119,7 @@ function Agents() {
   const providersPrimary = !firstChecks && !testing && recommended === null && !(agents ?? []).some((agent) => agent.isDefault);
 
   if (!service.running) {
-    return <ServiceDown service={service}>Dashagent checks your agents through it. Restart it to see them again.</ServiceDown>;
+    return <ServiceDown service={service}>Dashagent checks your agents and model providers through it. Restart it to see them again.</ServiceDown>;
   }
 
   return (

@@ -101,7 +101,7 @@ function SourcePicker({
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState<'text' | 'folder' | 'file' | null>(null);
-  const defaultAgent = useDefaultAgentName();
+  const reader = useDefaultReader();
 
   const start = async (source: ImportSource, via: 'text' | 'folder' | 'file', fromKeyboard: boolean) => {
     setStarting(via);
@@ -206,8 +206,8 @@ function SourcePicker({
       </div>
 
       <div className="flex items-center justify-between gap-3 border-t border-border px-6 py-4">
-        <p className="min-w-0 truncate text-caption text-fg-tertiary" title={defaultAgent ?? undefined}>
-          {defaultAgent ? `Your default agent, ${defaultAgent}, reads it.` : ''}
+        <p className="min-w-0 truncate text-caption text-fg-tertiary" title={reader ?? undefined}>
+          {reader ?? ''}
         </p>
         <div className="flex shrink-0 gap-2">
           <Button onClick={onClose}>Cancel</Button>
@@ -229,15 +229,16 @@ function SourcePicker({
   );
 }
 
-/** The default agent's name, for "Your default agent, Claude Code, reads it." Null while unknown or unset. */
-function useDefaultAgentName(): string | null {
+/** Who reads an import: "Your default agent, Claude Code, reads it." Null while unknown or unset. */
+function useDefaultReader(): string | null {
   const [name, setName] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     call('agents.list', {}).then(
       (agents) => {
         const agent = agents.find((candidate) => candidate.isDefault);
-        if (live) setName(agent ? agentNames[agent.id] : null);
+        if (!live || !agent) return;
+        setName(agent.id === 'opencode' ? 'A model from your providers reads it.' : `Your default agent, ${agentNames[agent.id]}, reads it.`);
       },
       () => {},
     );

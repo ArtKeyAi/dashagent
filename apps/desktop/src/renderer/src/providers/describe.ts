@@ -21,7 +21,7 @@ export interface ProviderDisplay {
   /** A failure of something the user set up: shown under the row, with the red dot. */
   problem: string | null;
   action: ProviderAction | null;
-  /** A working row's action is quiet (ghost); one that moves it forward is a secondary button. */
+  /** A row's action is quiet (ghost), so a long list of options stays calm; fixing a failure is a secondary button. */
   quiet: boolean;
 }
 
@@ -55,9 +55,9 @@ export function describeProvider(provider: ProviderInfo): ProviderDisplay {
   }
   if (provider.kind === 'local') {
     // A server the user never set up isn't a failure: "Not running" says why it can't be set up yet.
-    return { tone: 'idle', label: provider.error ? 'Not running' : 'Not set up', detail: provider.error, problem: null, action: 'setUp', quiet: false };
+    return { tone: 'idle', label: provider.error ? 'Not running' : 'Not set up', detail: provider.error, problem: null, action: 'setUp', quiet: true };
   }
-  return { tone: 'idle', label: 'Not connected', detail: null, problem: null, action: preset ? 'connect' : 'edit', quiet: false };
+  return { tone: 'idle', label: 'Not connected', detail: null, problem: null, action: preset ? 'connect' : 'edit', quiet: true };
 }
 
 export const groupOrder: ProviderKind[] = ['local', 'preset', 'custom'];

@@ -14,7 +14,8 @@ export function suggestedKeyName(name: string): string {
 
 /**
  * Which stored key something uses: one from the keychain, a new one added inline, or (when `optional`) none. A key's
- * value is never shown back. The default is the key already linked, else the one named for it, else the first.
+ * value is never shown back. The default is the key already linked, else the one named for it, else none (optional) or
+ * a new one: never an unrelated key that happens to be stored.
  */
 export function useKeyChoice({ suggested, linked, optional = false, label }: { suggested: string; linked: string | null; optional?: boolean; label: string }) {
   const [keys, setKeys] = useState<KeyInfo[] | null>(null);
@@ -33,7 +34,7 @@ export function useKeyChoice({ suggested, linked, optional = false, label }: { s
     setChoice(
       (linked && keys.some((key) => key.name === linked) ? linked : null) ??
         keys.find((key) => key.name === suggested)?.name ??
-        (optional ? NO_KEY : (keys[0]?.name ?? NEW_KEY)),
+        (optional ? NO_KEY : NEW_KEY),
     );
   }, [keys, suggested, linked, optional]);
 

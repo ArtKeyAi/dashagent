@@ -80,7 +80,10 @@ export function ModelPicker({
   const selected = value ? encodePick(value) : AUTO;
 
   const groups = useMemo(() => {
-    const pickable = (agents ?? []).filter((agent) => canPickOn(agent) && (!only || agent.id === only));
+    // The agent CLIs first, then the model providers, one group each.
+    const pickable = (agents ?? [])
+      .filter((agent) => canPickOn(agent) && (!only || agent.id === only))
+      .sort((a, b) => Number(a.id === 'opencode') - Number(b.id === 'opencode'));
     const result: Group[] = [];
     for (const agent of pickable) {
       for (const model of agent.models) {

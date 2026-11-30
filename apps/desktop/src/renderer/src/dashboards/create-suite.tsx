@@ -22,7 +22,7 @@ import { call, errorMessage } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
 import { EffortPicker } from '@/agents/effort-picker';
 import { ModelPicker } from '@/agents/model-picker';
-import { modelOf, modelOn, pickName, placeName, thinkingPhrase } from '@/agents/models';
+import { modelOf, modelOn, pickName, placeName } from '@/agents/models';
 import { agentNames } from '@/suites/describe';
 import { useAgentList, useModels } from '@/agents/use-models';
 import { useNow } from '@/suites/use-runs';
@@ -195,20 +195,20 @@ export const useAgents = useAgentList;
  * What the chooser's button says: the agent the job will run on (the one picked, else the suite's own, else the app's
  * default), and the model when one is picked.
  */
-function describeChoice(choice: CreateChoice, agents: AgentInfo[] | null, suiteAgent: AgentId | null): { agent: string; model: string | null } {
+function describeChoice(choice: CreateChoice, agents: AgentInfo[] | null, suiteAgent: AgentId | null): { agent: string; model: string | null; full: string } {
   const agentId = agentOfChoice(choice, agents, suiteAgent);
-  if (!agentId) return { agent: 'Default agent', model: null };
-  if (!choice.model) return { agent: agentNames[agentId], model: null };
-  // A model of the model providers reads by its provider ("GLM-5 · OpenRouter"), with its thinking level when picked.
-  const name = pickName({ agentId, model: choice.model }, agents);
-  return { agent: name.agent, model: choice.effort ? `${name.model}, ${thinkingPhrase(choice.effort)}` : name.model };
+  if (!agentId) return { agent: 'Default agent', model: null, full: 'Default agent' };
+  if (!choice.model) return { agent: agentNames[agentId], model: null, full: agentNames[agentId] };
+  // A model of the model providers reads by its provider ("OpenRouter · GLM-5"); the thinking level is in the title.
+  const name = pickName({ agentId, model: choice.model, ...(choice.effort ? { effort: choice.effort } : {}) }, agents);
+  return { agent: name.agent, model: name.model, full: name.text };
 }
 
 /** The agent's name gives way first in a narrow panel; the model, the part just chosen, always shows whole. */
 function ChoiceLabel({ choice, agents, suiteAgent }: { choice: CreateChoice; agents: AgentInfo[] | null; suiteAgent: AgentId | null }) {
-  const { agent, model } = describeChoice(choice, agents, suiteAgent);
+  const { agent, model, full } = describeChoice(choice, agents, suiteAgent);
   return (
-    <span className="flex min-w-0 items-baseline" title={model ? `${model} on ${agent}` : agent}>
+    <span className="flex min-w-0 items-baseline" title={full}>
       <span className="truncate">{agent}</span>
       {model && <span className="max-w-[60%] shrink-0 truncate whitespace-pre"> · {model}</span>}
     </span>

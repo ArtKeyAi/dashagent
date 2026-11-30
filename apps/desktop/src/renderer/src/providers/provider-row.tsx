@@ -220,7 +220,8 @@ export function ProviderRow({
 
       {(display.problem || error) && (
         <div className="col-span-3 mt-3 flex min-w-0 flex-col gap-2">
-          {display.problem && <Notice tone="failed">{display.problem}</Notice>}
+          {/* The status dot already carries the red (the One Red Thing Rule): the reason reads in grey. */}
+          {display.problem && <Notice>{display.problem}</Notice>}
           {error && <Notice tone="failed">{error}</Notice>}
         </div>
       )}
