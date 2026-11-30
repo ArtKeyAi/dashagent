@@ -172,7 +172,7 @@ function FeaturedTile({ suite, root, onOpen }: { suite: MarketSuiteCard; root: R
               src={url}
               alt=""
               draggable={false}
-              className="absolute inset-0 size-full object-cover object-top transition-[opacity,scale] duration-240 ease-out group-hover:scale-[1.015] starting:opacity-0 motion-reduce:transition-opacity motion-reduce:group-hover:scale-100"
+              className="absolute inset-0 size-full object-cover object-top transition-opacity duration-180 ease-out starting:opacity-0"
             />
           )}
         </span>

@@ -38,7 +38,7 @@ export function Gallery({ name, screenshots }: { name: string; screenshots: Mark
               onClick={(event) => show(index, event.detail === 0)}
               className="group block w-full overflow-hidden rounded-md border border-border bg-bg-subtle transition-colors duration-120 ease-out hover:border-border-strong"
             >
-              <Shot id={shot.id} className="aspect-[16/10] transition-transform duration-240 ease-out group-hover:scale-[1.02] motion-reduce:group-hover:scale-100" />
+              <Shot id={shot.id} className="aspect-[16/10]" />
             </button>
             <p dir="auto" className="mt-1.5 line-clamp-2 min-h-4 text-caption text-fg-tertiary" title={shot.caption}>
               {shot.caption}
