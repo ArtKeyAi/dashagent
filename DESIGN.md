@@ -740,6 +740,25 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
 - **The Agents page:** plan-window labels wrap instead of truncating.
 - **The import dialog** stays at the top position its tallest view would be centred at, and the shorter view fits its content, so a view change moves only the bottom edge. Import waits for a source; a missing path is said under the field.
 
+### Getting started and the app's words (after build O's second QA, 2026-11-30)
+- **The Welcome page** opens on the first run, and on later starts while no default agent is set (unless the user hid Getting started; then Agents). It's a page in the work area, not a modal.
+  - **Layout:** a display title, left-aligned, at most 640px wide; two sentences on what Dashagent does; then "Three steps to a first run"; then "Words you'll see".
+  - **The checklist** is rows split by 1px borders, never cards and never numbered: a 14px status mark (the idle dot, or the green check once done), a body-strong title over a body line, and the action at the right. Choose an agent (A), Import an AI Suite (I), Run it (R).
+  - **One primary:** the first step not done has the screen's primary button, with its key inside. A done step's button fades out in place (opacity, 180ms; 120ms under reduced motion), so the text never reflows. With every step done, "Go to AI Suites" becomes the primary.
+  - **Live:** steps follow `agents.changed` and `suites.changed`.
+  - **Below:** a ghost "Skip for now" beside a ghost Keyboard shortcuts button; "Words you'll see" is a two-column list split by 1px borders.
+- **Getting started in the sidebar** sits above Settings, with no Ctrl+number, while setup isn't finished and the user hasn't hidden it (an X on hover or focus). It isn't in the rail. Settings → Help has Show the welcome and Show shortcuts; the chat opens it with `welcome_show`.
+- **Term:** one of the app's words (AI Suite, SOP, workflow, orchestrator, subagents, gates, modes…) on its first appearance on a screen gets a dotted underline (`fg-tertiary`, `fg` on hover, 3px offset) and its one-line definition in a tooltip, at most 280px, on hover or keyboard focus. Never inside a button, link or label. The definitions live in one place (`lib/glossary.ts`); the chat's prompt carries the same words.
+- **Orchestrator** means only the agent that leads a run. The top bar's process status is "Background service".
+- **The keyboard shortcuts dialog** (`?` with no field focused, Ctrl+/ or ⌘/, Settings → Help, the Welcome page): about 760px wide, two columns of groups, each key in its own Kbd with "or" between alternatives, and a footer link to Getting started. Opened from the keyboard it appears at once. Every row matches the code.
+- **A figure with an explanation** (a dollar cost: the API price, which a subscription counts toward its usage limits and an API key is charged) uses Term's underline and tooltip. It's on the run card's cost, the Run tab's estimate and a gate's Agent usage, never on a declared price, which is a real charge.
+- **Undo, or why not:** runs undo newest first. A run that changed nothing neither offers Undo nor blocks an earlier run. When a finished run can't be undone, one caption line in `fg-tertiary` where Undo was gives the reason, with "Show run N" when another run can be.
+- **Run times** count only the time a run was going, or waiting for the user while the app was open. Estimates use only completed runs.
+- **The two approval switches** (Run tab, Task tab, schedule form) each say what still waits: Skip approvals lets gates through while permission and script prompts still ask; Approve everything includes it and allows every prompt, and only questions wait.
+- **A confirm that removes something** says, with counts, everything that goes with it and what stays, and opens once those counts are known (Remove a suite: its schedules, run history and shortcuts; its folder stays).
+- **Text that points somewhere** names a place that exists in every window it shows in.
+- **A schedule whose runs would stop at the agents' prompts** (its suite is in Manual or Accept edits, without Approve everything) gets a neutral notice with Hourglass in its form, offering one fix (Approve everything). It never blocks the save.
+
 ### A suite as its own app (added in M6e)
 - **Full window** gives a dashboard the whole window: the sidebar's column goes to 0.
   - **The toggle** is a 28px ghost button after the rail toggle, before the title: Maximize2, then Minimize2 ("Show the sidebar"). `F` does the same on a dashboard. While it's on, the rail toggle hides, and Ctrl+B does nothing.
