@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { childEnv, readLines } from './process';
+import { childEnv, killAll, readLines, spawnAgent } from './process';
 
 describe('childEnv', () => {
   it('keeps only allowed names, drops our own session variables, and lets set values win', () => {
@@ -39,5 +40,38 @@ describe('readLines', () => {
     stream.end('{"c":3}');
     await ended;
     expect(lines).toEqual(['{"a":1}', '{"b":2}', '{"c":3}']);
+  });
+});
+
+/** Running, not just listed: a killed process nobody reaped (a container's init may not) is a zombie, and gone. */
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    return stat.slice(stat.lastIndexOf(')') + 2)[0] !== 'Z';
+  } catch {
+    return true;
+  }
+}
+
+describe('killAll', () => {
+  it('ends every agent process still running, with what each one started', async () => {
+    const script = [
+      "const c = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });",
+      'console.log(c.pid);',
+      'setInterval(() => {}, 1000);',
+    ].join(' ');
+    const child = spawnAgent(process.execPath, ['-e', script], { cwd: process.cwd(), env: childEnv() });
+    const grandchild = await new Promise<number>((resolve) => readLines(child.stdout, (line) => resolve(Number(line))));
+    const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+    expect(alive(grandchild)).toBe(true);
+
+    killAll();
+    await exited;
+    await expect.poll(() => alive(grandchild)).toBe(false);
   });
 });

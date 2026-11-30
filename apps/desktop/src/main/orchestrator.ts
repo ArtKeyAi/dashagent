@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
@@ -32,6 +33,21 @@ function entryPath(): string {
   return app.isPackaged
     ? join(process.resourcesPath, 'orchestrator', 'index.mjs')
     : join(app.getAppPath(), '..', 'orchestrator', 'dist', 'index.mjs');
+}
+
+/**
+ * Ends the orchestrator and every agent it started. On POSIX `kill` sends SIGTERM, and the orchestrator ends its agents
+ * on the way out. On Windows `kill` would end it alone, leaving its agents running, so its whole tree goes.
+ */
+function kill(proc: UtilityProcess): void {
+  if (process.platform !== 'win32' || proc.pid === undefined) {
+    proc.kill();
+    return;
+  }
+  const killer = spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+  // Whatever happened to its tree, the orchestrator itself must end: a quit waits for it.
+  killer.once('exit', (code) => code !== 0 && proc.kill());
+  killer.once('error', () => proc.kill());
 }
 
 function forwardOutput(stream: NodeJS.ReadableStream | null, log: (line: string) => void): void {
@@ -133,7 +149,7 @@ export function createOrchestrator(
     } catch (error) {
       if (child === proc) {
         setStatus({ state: 'failed', info: null, error: (error as Error).message });
-        proc.kill();
+        kill(proc);
       }
     }
     return status;
@@ -160,7 +176,7 @@ export function createOrchestrator(
     clearTimeout(timer);
     if (timedOut) {
       console.warn('[main] The orchestrator did not exit in time; killing it.');
-      proc.kill();
+      kill(proc);
       await exited;
     }
     return status;
