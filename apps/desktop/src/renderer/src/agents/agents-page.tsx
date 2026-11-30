@@ -26,13 +26,19 @@ function Agents() {
   const [downloads, setDownloads] = useState<ReadonlyMap<AgentId, DownloadProgress>>(new Map());
   const [testing, setTesting] = useState<AgentId | null>(null);
   const [awaitingReturn, setAwaitingReturn] = useState(false);
-  const scanned = useRef(false);
+  /** Set once a newer list than `agents.list`'s arrived (an event or a scan), which a late answer must not replace. */
+  const fresh = useRef(false);
   const now = useMinuteClock();
 
+  // Each agent is checked on its own: the list arrives at once with the agents being checked marked, then again as each
+  // check ends, so one slow agent never holds up the page.
   useEffect(
     () =>
       listen((event) => {
-        if (event.name === 'agents.changed') setAgents(event.payload);
+        if (event.name === 'agents.changed') {
+          fresh.current = true;
+          setAgents(event.payload);
+        }
         if (event.name === 'agents.download') {
           setDownloads((current) => new Map(current).set(event.payload.agentId, event.payload));
         }
@@ -44,7 +50,7 @@ function Agents() {
     setScanning(true);
     try {
       const list = await call('agents.scan', {});
-      scanned.current = true;
+      fresh.current = true;
       setAgents(list);
       setLoadError(null);
     } catch (error) {
@@ -54,16 +60,17 @@ function Agents() {
     }
   }, []);
 
-  // On open: the last known list at once, then a fresh check. A late list never overwrites a newer scan.
+  // On open: the last known list at once (the scan sends it too, with each agent marked), then a fresh check. A late
+  // list never overwrites a newer one.
   useEffect(() => {
     if (!service.running) return;
     let cancelled = false;
     call('agents.list', {}).then(
       (list) => {
-        if (!cancelled && !scanned.current) setAgents(list);
+        if (!cancelled && !fresh.current) setAgents(list);
       },
       (error: unknown) => {
-        if (!cancelled && !scanned.current) setLoadError(errorMessage(error));
+        if (!cancelled && !fresh.current) setLoadError(errorMessage(error));
       },
     );
     void scan();
@@ -84,9 +91,11 @@ function Agents() {
     () => new Map((agents ?? []).map((agent) => [agent.id, describeAgent(agent, downloads.get(agent.id) ?? null)])),
     [agents, downloads],
   );
-  const recommended = testing ? null : recommendedAgent(agents ?? [], displays);
+  // Nothing is said about agents not checked yet: no primary action and no "none found" until each first check ends.
+  const firstChecks = agents?.some((agent) => agent.checkedAt === 0) ?? true;
+  const recommended = testing || firstChecks ? null : recommendedAgent(agents ?? [], displays);
   const checkedAt = agents?.reduce((latest, agent) => Math.max(latest, agent.checkedAt), 0) ?? 0;
-  const noneInstalled = agents !== null && agents.length > 0 && agents.every((agent) => !agent.installed);
+  const noneInstalled = !firstChecks && agents !== null && agents.length > 0 && agents.every((agent) => !agent.installed);
 
   if (!service.running) {
     return <ServiceDown service={service}>Dashagent checks your agents through it. Restart it to see them again.</ServiceDown>;

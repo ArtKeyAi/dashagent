@@ -14,7 +14,7 @@ import {
 import type { AgentEvent, AgentId, PermissionMode, RequestAnswer } from '@dashagent/types';
 import type { AgentSession, McpLaunch, SessionOptions } from '../adapter';
 import { createEmitter } from '../emitter';
-import { readLines, spawnAgent, stopChild } from '../process';
+import { readLines, spawnAgent, startTimeout, stopChild } from '../process';
 import { configShows, modelWrites, readConfig } from './models';
 import { autoAllows } from './modes';
 import { createTranslator, promptFailure, turnEndEvents, type PermissionAsk } from './translate';
@@ -23,6 +23,8 @@ import { createTranslator, promptFailure, turnEndEvents, type PermissionAsk } fr
 export interface AcpAgent {
   id: AgentId;
   name: string;
+  /** What starts it in a terminal, for the advice when it doesn't start. */
+  command: string;
   /** Writes any app-owned files a launch needs, and returns its arguments and environment. */
   launch(mode: PermissionMode, env: Record<string, string>): Promise<{ args: string[]; env: Record<string, string> }>;
   /** True when one process can serve both modes (the same settings profile). */
@@ -242,7 +244,7 @@ export async function startAcpSession(file: string, agent: AcpAgent, options: Se
   const startedModel = () => options.model ?? (reply as { models?: { currentModelId?: string } } | null)?.models?.currentModelId ?? null;
 
   try {
-    current = await withTimeout(launch(mode), START_TIMEOUT_MS, `${agent.name} didn't start in time.`);
+    current = await withTimeout(launch(mode), START_TIMEOUT_MS, startTimeout(agent.name, START_TIMEOUT_MS, agent.command).message);
     await withTimeout(open(current, options.resumeId ?? null), START_TIMEOUT_MS, `${agent.name} didn't open a session in time.`);
   } catch (error) {
     const started = latest as Running | null;
@@ -268,7 +270,7 @@ export async function startAcpSession(file: string, agent: AcpAgent, options: Se
     await old.exited;
     mode = next;
     try {
-      current = await withTimeout(launch(next), START_TIMEOUT_MS, `${agent.name} didn't start in time.`);
+      current = await withTimeout(launch(next), START_TIMEOUT_MS, startTimeout(agent.name, START_TIMEOUT_MS, agent.command).message);
       // A session with no turn yet isn't stored, so it can't be resumed: open a fresh one instead.
       await withTimeout(open(current, hadTurn ? sessionId : null), START_TIMEOUT_MS, `${agent.name} didn't reopen the session in time.`);
       if (!hadTurn) emit({ type: 'started', sessionId, model: startedModel() });

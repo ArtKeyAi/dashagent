@@ -299,9 +299,13 @@ function Chat({ chatId }: { chatId: ChatId }) {
       return <ChatLayout loading />;
     }
 
-    const agent = agents?.find((candidate) => candidate.id === chat.info.agentId) ?? null;
-    const agentName = agent?.name ?? (chat.info.agentId ? agentNames[chat.info.agentId] : null) ?? 'The agent';
-    const reason = composerReason(service, chat.info, agent);
+    // Opening a chat doesn't wait for the agents' first check, so its agent may be unknown then: the default agent
+    // named as the checks come in is the one a turn runs on.
+    const agentId = chat.info.agentId ?? agents?.find((candidate) => candidate.isDefault)?.id ?? null;
+    const agent = agents?.find((candidate) => candidate.id === agentId) ?? null;
+    const agentName = agent?.name ?? (agentId ? agentNames[agentId] : null) ?? 'The agent';
+    const firstChecks = agents === null || agents.some((candidate) => candidate.checkedAt === 0);
+    const reason = composerReason(service, { ...chat.info, agentId }, agent, firstChecks);
 
     return (
       <ChatActionsContext.Provider value={{ ...actions, agentName, openedAt: chat.openedAt, answers, recordsAnswers }}>
@@ -538,11 +542,12 @@ function useAgents(running: boolean): AgentInfo[] | null {
   return agents;
 }
 
-/** Why the user can't send right now, or null when they can. */
+/** Why the user can't send right now, or null when they can. `firstChecks`: the agents' first check is still going. */
 function composerReason(
   service: ReturnType<typeof useServiceRunning>,
   info: Omit<ChatInfo, 'items'>,
   agent: AgentInfo | null,
+  firstChecks: boolean,
 ): ReactNode | null {
   if (!service.running) {
     return (
@@ -554,6 +559,7 @@ function composerReason(
       </span>
     );
   }
+  if (!info.agentId && firstChecks) return 'Checking your agents…';
   if (!info.agentId) return `No agent is set up for this chat yet. Choose one on the Agents page (${agentsShortcut}).`;
   if (agent && !agent.installed) return `${agent.name} isn't installed. Set it up on the Agents page (${agentsShortcut}).`;
   if (agent && agent.auth.state === 'signedOut' && agent.connections.length === 0) {

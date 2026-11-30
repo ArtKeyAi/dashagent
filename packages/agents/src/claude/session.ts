@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { AgentEvent, PermissionMode, RequestAnswer } from '@dashagent/types';
 import type { AgentSession, SessionOptions } from '../adapter';
 import { createEmitter } from '../emitter';
-import { readLines, spawnAgent, stopChild } from '../process';
+import { readLines, spawnAgent, startTimeout, stopChild } from '../process';
 import { initModels, type InitModel } from './account';
 import { claudeEnv, launch } from './launch';
 import { cliMode, modeProblem } from './modes';
@@ -116,13 +116,14 @@ export async function startClaudeSession(file: string, options: SessionOptions):
       child.once('spawn', resolve);
       child.once('error', reject);
     });
+    // The start's limit fires first, in plain words; `initialize`'s own (a protocol message) is longer.
     const init = await withTimeout(
       Promise.race([
-        control({ subtype: 'initialize', hooks: null }, INIT_TIMEOUT_MS),
+        control({ subtype: 'initialize', hooks: null }, INIT_TIMEOUT_MS + CONTROL_TIMEOUT_MS),
         exited.then((code) => Promise.reject(new Error(stderrTail.trim() || `Claude Code exited at start (exit code ${code}).`))),
       ]),
       INIT_TIMEOUT_MS,
-      'Claude Code didn\'t start in time.',
+      startTimeout('Claude Code', INIT_TIMEOUT_MS, 'claude').message,
     );
     models = initModels(init);
   } catch (error) {

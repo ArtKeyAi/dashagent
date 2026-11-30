@@ -156,6 +156,12 @@ export function killAll(): void {
   for (const pid of pids) killGroup(pid);
 }
 
+/** Plain words for an agent that didn't come up in time, with what to try. `command` is what starts it in a terminal. */
+export function startTimeout(name: string, ms: number, command: string | null): Error {
+  const advice = command ? `Try again, or run ${command} in a terminal to see why.` : 'Try again in a moment.';
+  return new Error(`${name} didn't start within ${Math.round(ms / 1000)} seconds. ${advice}`);
+}
+
 /**
  * Stops a child gently, then firmly: close stdin (every supported agent exits on EOF),
  * wait up to `graceMs`, then kill its tree.

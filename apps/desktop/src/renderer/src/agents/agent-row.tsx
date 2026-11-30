@@ -1,7 +1,7 @@
 import type { AgentInfo, DownloadProgress, TerminalLaunch, UsageWindow } from '@dashagent/types';
 import { Ellipsis, KeyRound, Play, RotateCw, SlidersHorizontal, SquareTerminal } from 'lucide-react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Badge, Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, formatBytes, formatReset, LoadingButton, Meter, Notice, Popover, PopoverContent, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { ConnectForm } from './connect-form';
@@ -11,6 +11,9 @@ import { AgentModels } from './agent-models';
 
 type Panel = 'models' | 'connect';
 type RowNotice = { kind: 'terminal'; launch: TerminalLaunch; what: string } | { kind: 'error'; message: string };
+
+/** A check that takes longer than this says so: "Still checking…". */
+const STILL_CHECKING_MS = 5_000;
 
 type AgentRowProps = {
   agent: AgentInfo;
@@ -86,7 +89,15 @@ export function AgentRow({ agent, display, download, primary, testing, onToggleT
     pendingPanel.current = next;
   };
 
-  const status = checking ? { tone: 'idle' as const, label: 'Checking', detail: display.detail } : display;
+  // A check going on in the background (`checkingSince`) or the row's own. Until its first check ends, nothing about
+  // the agent is known: the row says it's checking and offers nothing yet.
+  const stillChecking = useStillChecking(agent.checkingSince);
+  const firstCheck = agent.checkedAt === 0 && agent.checkingSince !== null;
+  const status =
+    checking || agent.checkingSince !== null
+      ? { tone: 'idle' as const, label: stillChecking ? 'Still checking…' : 'Checking…', detail: firstCheck ? null : display.detail }
+      : display;
+  const action = firstCheck ? null : display.action;
   // Only OpenCode has two sources: the user's own install or the app's private copy.
   const source = agent.id !== 'opencode' ? null : agent.source === 'user' ? 'Your OpenCode' : agent.source === 'private' ? 'Private copy' : null;
   const meta = [agent.version, source]
@@ -140,17 +151,17 @@ export function AgentRow({ agent, display, download, primary, testing, onToggleT
             Test
           </Button>
         )}
-        {display.action && (
+        {action && (
           <LoadingButton
             variant={primary ? 'primary' : 'secondary'}
             size="sm"
             // While it works the label gives way to the spinner, so the name is set here (and on the page's own buttons).
-            aria-label={actionLabel[display.action]}
-            loading={busy === display.action || (display.action === 'recheck' && checking)}
-            disabled={(busy !== null && busy !== display.action) || downloadActive}
-            onClick={() => runAction(display.action!)}
+            aria-label={actionLabel[action]}
+            loading={busy === action || (action === 'recheck' && (checking || agent.checkingSince !== null))}
+            disabled={(busy !== null && busy !== action) || downloadActive}
+            onClick={() => runAction(action)}
           >
-            {actionLabel[display.action]}
+            {actionLabel[action]}
           </LoadingButton>
         )}
 
@@ -183,7 +194,7 @@ export function AgentRow({ agent, display, download, primary, testing, onToggleT
                     pendingPanel.current = null;
                   }}
                 >
-                  <DropdownMenuItem disabled={checking} onSelect={() => void recheck()}>
+                  <DropdownMenuItem disabled={checking || agent.checkingSince !== null} onSelect={() => void recheck()}>
                     <RotateCw strokeWidth={1.75} />
                     Check again
                   </DropdownMenuItem>
@@ -245,6 +256,20 @@ export function AgentRow({ agent, display, download, primary, testing, onToggleT
       {testing && <TestPanel agent={agent} onClose={onToggleTest} />}
     </li>
   );
+}
+
+/** True once the check that started at `since` has gone on for `STILL_CHECKING_MS`. */
+function useStillChecking(since: number | null): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (since === null) return;
+    const left = since + STILL_CHECKING_MS - Date.now();
+    setSlow(left <= 0);
+    if (left <= 0) return;
+    const timer = setTimeout(() => setSlow(true), left);
+    return () => clearTimeout(timer);
+  }, [since]);
+  return since !== null && slow;
 }
 
 function DownloadLine({ download }: { download: DownloadProgress }) {

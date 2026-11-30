@@ -135,7 +135,10 @@ export const AgentInfo = z.object({
   isDefault: z.boolean(),
   /** Why the last check failed, if it did. */
   error: z.string().nullable(),
+  /** When the last check ended; 0 before the first one. */
   checkedAt: z.number(),
+  /** When the check going now started; null when none is. The rest is the last check's (nothing before the first). */
+  checkingSince: z.number().nullable(),
 });
 export type AgentInfo = z.infer<typeof AgentInfo>;
 

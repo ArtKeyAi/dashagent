@@ -58,6 +58,7 @@ export function antigravityAgent(dirs: AgyDirs): AcpAgent {
   return {
     id: 'antigravity',
     name: 'Antigravity',
+    command: 'agy',
 
     async launch(mode: PermissionMode, env: Record<string, string>) {
       const settingsDir = join(dirs.gemini, 'antigravity-cli');
