@@ -348,6 +348,33 @@ describe('a schedule on an action (M6d)', () => {
     expect((await until(() => scheduleOf(served, schedule.id), (item) => item.preApprovalPaused, 'the pause')).preApprovalPaused).toBe(true);
     await service.closeAll();
   }, 60_000);
+
+  it('carries its pre-approval into a gated action, whose run goes past the gate as pre-approved', async () => {
+    const gated = {
+      ...FILES,
+      'suite.yaml': `${FILES['suite.yaml']}actions:
+  ship:
+    title: Ship
+    run: scripts/tick.mjs
+    args: ['{{inputs.note}}']
+    inputs:
+      note: { type: text, required: true }
+    gate: { kind: publish, label: Ship it }
+`,
+      'scripts/tick.mjs': TICK,
+    };
+    const served = await open({ sessions: [] }, memorySettings(), gated);
+    const { call, suite, service } = served;
+    const target = { kind: 'action', name: 'ship', inputs: { note: 'shipped' }, record: null };
+    const schedule = await call<Schedule>('schedules.create', { suiteId: suite.id, target, cron: '* * * * *', skipApproval: true });
+
+    const run = await fired(served, schedule);
+    const ended = await until(() => runOf(served, run.id), (item) => item.status !== 'running', 'the action run to end or wait');
+    expect(ended).toMatchObject({ status: 'completed', kind: 'action', startedBy: 'schedule', preApproved: { by: 'schedule' } });
+    expect(ended.gates).toMatchObject([{ state: 'approved', decidedBy: 'preapproved' }]);
+    expect(readFileSync(join(suite.folder, 'out', 'tick.txt'), 'utf8')).toBe('shipped');
+    await service.closeAll();
+  }, 60_000);
 });
 
 describe('the usage guard', () => {
