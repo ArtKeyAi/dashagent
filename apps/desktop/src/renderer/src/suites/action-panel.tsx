@@ -46,9 +46,9 @@ const isTyping = (target: Element | null) =>
  * collections (M5b), and History and Settings sit behind tabs, so the panel stays calm. The form's values (per
  * workflow) and the picked run live here, above the tabs, so switching tabs keeps them. A suite that asks for keys or
  * setup fields gets a Setup tab, shown first while something required is missing (M4); Run waits for it.
- * What waits for the user comes first on Run, above the form: changed safety settings, then the shown run while it
- * waits (its gate, permission or question cards), or a line that shows the run that does. The footer sits under every
- * tab: "Create dashboard" (M5).
+ * What waits for the user comes first on Run, above the form: changed safety settings, then the shown run once it
+ * waits (its gate, permission or question cards) until it ends, or a line that shows the run that does. The footer
+ * sits under every tab: "Create dashboard" (M5).
  */
 export function ActionPanel({
   suite,
@@ -112,8 +112,12 @@ export function ActionPanel({
   const waiting = runs?.filter(waitsForYou) ?? [];
   const alsoWaiting = waiting.filter((run) => run.id !== shown?.id);
   const needsYou = waiting.length > 0 || safety.changes.length > 0;
-  // The shown run sits above the form while it waits for you, and goes back under it once you've answered.
-  const shownFirst = shown ? waitsForYou(shown) : false;
+  // The shown run comes above the form once it waits for you, and stays there while it goes on (a second gate doesn't
+  // move it again), so it moves back under the form once, when it ends.
+  const [firstId, setFirstId] = useState<RunId | null>(null);
+  const first = shown && isActive(shown) && (waitsForYou(shown) || shown.id === firstId) ? shown.id : null;
+  if (first !== firstId) setFirstId(first);
+  const shownFirst = first !== null;
 
   // Something new waits for you (a run at a gate or a question, or changed safety settings): it shows at the top of
   // Run, so bring the top into view if the panel is scrolled down, unless you're typing in it.
@@ -184,7 +188,7 @@ export function ActionPanel({
         </div>
       )}
       {/* A different run fades in, so picking one from history reads as a swap, not a jump. So does the run moving above
-          the form when it starts to wait, and back under it once answered. */}
+          the form when it starts to wait, and back under it when it ends. */}
       <div
         key={shown.id}
         className={cn('flex flex-col gap-6', !instantSwap && 'transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120')}

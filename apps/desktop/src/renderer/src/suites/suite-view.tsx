@@ -147,9 +147,11 @@ export function SuiteView({
   // More, where Context opens in its side panel.
   const [contextOpen, setContextOpen] = useState<{ instant: boolean } | null>(null);
   const topBarActions = hasDetail && created === false;
-  // In its own window a dashboard names itself, and the window's title is the suite's name: the bar keeps only "Open
-  // Dashagent" (SuiteWindow), so the name doesn't show twice.
-  const nameless = standalone && created === true;
+  // In its own window a dashboard on screen names itself, and the window's title is the suite's name: the bar keeps only
+  // "Open Dashagent" (SuiteWindow), so the name doesn't show twice. Before a build, or while problems or setup come
+  // first, the bar keeps the name.
+  const frameShown = Boolean(dashboard.info?.buildId) && (suite?.problems.length ?? 0) === 0 && !suite?.needsSetup;
+  const nameless = standalone && created === true && frameShown;
   const mode = suite?.settings.mode ?? summary?.settings.mode ?? null;
   const isEditing = editing !== null;
   const title = useMemo(
