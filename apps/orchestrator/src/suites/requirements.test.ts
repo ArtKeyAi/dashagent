@@ -106,6 +106,14 @@ describe('checkRequirements', () => {
     expect(row('mcp:archive')).toMatchObject({ state: 'met', fixes: [] });
   });
 
+  it("doesn't read the suite's own server as connected while a required key it reads isn't in the keychain", () => {
+    const withKeys: SuiteDeclares = { ...declares, mcpServers: [{ name: 'archive', type: 'http', url: 'https://archive.example.com/mcp', headers: { Authorization: 'Bearer ${BLOG_TOKEN}', 'X-Extra': '${EXTRA_KEY}' } }] };
+    const archive = (change: Partial<RequirementsInput> = {}) => checkRequirements(input({ declares: withKeys, ...change })).find((item) => item.id === 'mcp:archive')!;
+    // BLOG_TOKEN is linked to OLD_BLOG, which isn't stored; the optional EXTRA_KEY doesn't hold it.
+    expect(archive()).toMatchObject({ state: 'missing', detail: 'Needs the key BLOG_TOKEN', fixes: [{ action: 'skip' }] });
+    expect(archive({ storedKeys: ['EXA_API_KEY', 'NOTES', 'OLD_BLOG'] })).toMatchObject({ state: 'met', detail: null });
+  });
+
   it('meets an MCP need through a link once its server is signed in and its keys are stored, and refuses with one sentence while anything is missing', () => {
     const signedIn = servers.map((server) => (server.id === 's-seo' ? { ...server, signedIn: true, slots: [{ key: 'SEO_LOGIN', stored: true }] } : server));
     expect(checkRequirements(input({ servers: signedIn })).find((item) => item.id === 'mcp:dataforseo')?.state).toBe('met');
