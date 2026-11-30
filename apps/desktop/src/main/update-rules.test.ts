@@ -5,6 +5,7 @@ import {
   feedUrl,
   initialStatus,
   launchEnv,
+  mayUseTestServer,
   NO_SERVER,
   nextStatus,
   readFeed,
@@ -20,6 +21,14 @@ describe('server and feed', () => {
     expect(resolveServerUrl({ built: 'https://dash.example', override: 'http://127.0.0.1:9000/', overridable: true })).toBe('http://127.0.0.1:9000');
     expect(resolveServerUrl({ built: '', override: '  ', overridable: true })).toBeNull();
     expect(resolveServerUrl({ built: 'file:///etc', override: undefined, overridable: false })).toBeNull();
+  });
+
+  it('takes another server and test keys only in a development run, the update-test build or the self-test', () => {
+    const release = { packaged: true, updateTest: false, selfTest: false };
+    expect(mayUseTestServer(release)).toBe(false);
+    expect(mayUseTestServer({ ...release, packaged: false })).toBe(true);
+    expect(mayUseTestServer({ ...release, updateTest: true })).toBe(true);
+    expect(mayUseTestServer({ ...release, selfTest: true })).toBe(true);
   });
 
   it('has one folder per channel', () => {

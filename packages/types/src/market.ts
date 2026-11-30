@@ -406,7 +406,10 @@ export const marketApi = {
   /** The owner's publishers, for the Publish dialog. Needs the admin token. */
   'market.publishers': { params: z.object({}), result: z.array(MarketPublisher) },
   'market.createPublisher': { params: PublisherInput, result: MarketPublisher },
-  /** Exports without data, scrubs secrets, signs on this machine and uploads. The chat asks the user to confirm first. */
+  /**
+   * Exports without data or the suite's context, refuses when a file holds a secret (it never removes one), signs on
+   * this machine and uploads. The chat asks the user to confirm first.
+   */
   'market.publish': { params: PublishParams, result: PublishResult },
   /** The owner hides a review. Needs the admin token. */
   'market.hideReview': { params: z.object({ reviewId: z.string().regex(/^[0-9a-f]{24}$/) }), result: z.object({}) },

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { app } from 'electron';
 import { isTestInstance } from './identity';
-import { launchEnv, resolveServerUrl } from './update-rules';
+import { launchEnv, mayUseTestServer, resolveServerUrl } from './update-rules';
 
 /**
  * M8: how this build was made, and the environment fixed before anything else reads it. `index.ts` imports this
@@ -33,15 +33,20 @@ Object.assign(
   }),
 );
 
+/** A development run, the update-test build and the update self-test may take another server and test keys. */
+export function allowsTestServer(): boolean {
+  return mayUseTestServer({ packaged: app.isPackaged, updateTest: build.updateTest, selfTest: updateSelfTest });
+}
+
 /**
- * The server for updates and the marketplace, or null when this build has none. A test instance, the update-test
- * build and a development run may point elsewhere with `DASHAGENT_SERVER_URL`; a release build never does.
+ * The server for updates and the marketplace, or null when this build has none. Where `allowsTestServer`, it may point
+ * elsewhere with `DASHAGENT_SERVER_URL`; a release build never does, test instance or not.
  */
 export function serverUrl(): string | null {
   return resolveServerUrl({
     built: build.serverUrl,
     override: process.env['DASHAGENT_SERVER_URL'],
-    overridable: isTestInstance() || !app.isPackaged,
+    overridable: allowsTestServer(),
   });
 }
 

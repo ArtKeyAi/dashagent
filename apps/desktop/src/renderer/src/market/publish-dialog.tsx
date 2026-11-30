@@ -53,8 +53,8 @@ type Shot = { path: string; caption: string };
 
 /**
  * Publish to the marketplace (a suite's More menu), only on the owner's machine. It reads what would be sent
- * (`market.publishPreview`) and shows what stops it first; then the listing; then a summary of what happens (exported
- * without data, secrets checked, signed here, public at once); then the result with a link to the listing.
+ * (`market.publishPreview`) and shows what stops it first; then the listing; then a summary of what happens (leaves out
+ * your data and suite context, secrets checked, signed here, public at once); then the result with a link to the listing.
  */
 export function PublishDialog({ suiteId, open, instant, onOpenChange }: { suiteId: SuiteId; open: boolean; instant: boolean; onOpenChange: (open: boolean) => void }) {
   return (
@@ -543,10 +543,10 @@ function PublishForm({
   );
 }
 
-/** What publishing does, stated before the click: the user's data stays, secrets are checked, it's signed here and public at once. */
+/** What publishing does, stated before the click: the user's data and suite context stay, secrets are checked, it's signed here and public at once. */
 function Summary({ preview, keyId }: { preview: PublishPreview; keyId: string | null }) {
   const lines: ReactNode[] = [
-    <>Exported without your data: {formatCount(preview.files)} files, {formatBytes(preview.bytes)}.</>,
+    <>Leaves out your data and your suite context: {formatCount(preview.files)} files, {formatBytes(preview.bytes)}.</>,
     <>Checked for keys and secrets before anything leaves this computer.</>,
     <>
       Signed on this computer{keyId ? (

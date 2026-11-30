@@ -148,8 +148,8 @@ export function createMarketService(
     const client = need();
     const here = (await installed()).find((item) => item.slug === slug);
     if (!here) throw new Error('Only a suite installed here from the marketplace can be rated.');
-    // The rating key goes with ratings and nothing else.
-    const body: MarketRateRequest = { key: store.ratingKey(), stars, text, version: here.version };
+    // The rating key goes with ratings and nothing else, and differs for each suite.
+    const body: MarketRateRequest = { key: store.ratingKey(slug), stars, text, version: here.version };
     const rating = await client.json(endpoint(MARKET_HTTP.rate, { slug }), MarketRating, body);
     store.saveRating(slug, { stars, text });
     return rating;

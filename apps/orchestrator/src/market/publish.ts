@@ -15,6 +15,7 @@ import {
 } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import { removeTree } from '../remove-tree';
+import { exportSuite } from '../suites/export';
 import { endpoint, MarketHttpError, type MarketClient } from './client';
 import { imageType } from './media';
 import { compareVersions, latestRelease } from './packages';
@@ -22,9 +23,9 @@ import { adminToken, readSetup, signingKey } from './setup';
 import type { MarketStore } from './store';
 
 /**
- * Publish (only the owner): always exports without data (the export's own code), refuses when a text file holds a
- * secret (listing where; files are never changed), signs `{slug, version, sha256}` on this machine and uploads the
- * package, the listing and the screenshots to the admin API.
+ * Publish (only the owner): always exports without data and without the suite's context (the export's own code),
+ * refuses when a text file holds a secret (listing where; files are never changed), signs `{slug, version, sha256}` on
+ * this machine and uploads the package, the listing and the screenshots to the admin API.
  */
 
 const SCREENSHOT_BYTES = 2 * 1024 * 1024;
@@ -123,8 +124,8 @@ export async function publishSuite(deps: PublishDeps, params: PublishParams): Pr
   const work = join(deps.workDir, randomBytes(6).toString('hex'));
   mkdirSync(work, { recursive: true });
   try {
-    // The user's own Export, always without data: the same files a `.dsuite` holds.
-    const exported = await context.call('suites.export', { suiteId: params.suiteId, includeData: false, path: work });
+    // The user's own Export, always without data and without the suite's context: the files the preview counted.
+    const exported = await exportSuite(context, params.suiteId, false, work, false);
     const data = readFileSync(exported.path);
     const claim = { slug: listing.slug, version: version.data, sha256: createHash('sha256').update(data).digest('hex') };
     const signature = signPackage(claim, key.privateKey);
@@ -146,15 +147,15 @@ export async function publishSuite(deps: PublishDeps, params: PublishParams): Pr
   }
 }
 
-/** The files a package holds (as the export picks them), their size, and every literal secret in them. */
+/** The files a package holds (as Publish's export picks them), their size as packed, and every literal secret in them. */
 async function packageFiles(folder: string, suite: Suite): Promise<{ paths: string[]; bytes: number; secrets: string[] }> {
-  const paths = await dsuiteFiles(folder, suite, false);
+  const paths = await dsuiteFiles(folder, suite, false, false);
   let bytes = 0;
   const secrets: string[] = [];
   for (const path of paths) {
-    const data = readFileSync(join(folder, ...path.split('/')));
-    bytes += data.length;
-    for (const hit of safeBytes(path, data).secrets) secrets.push(`${path} (${hit.where}, ${hit.pattern})`);
+    const safe = safeBytes(path, readFileSync(join(folder, ...path.split('/'))));
+    bytes += safe.data.length;
+    for (const hit of safe.secrets) secrets.push(`${path} (${hit.where}, ${hit.pattern})`);
   }
   return { paths, bytes, secrets };
 }

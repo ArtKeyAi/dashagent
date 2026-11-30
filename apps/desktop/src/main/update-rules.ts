@@ -20,9 +20,17 @@ const NOTES_MAX = 20_000;
 const MESSAGE_MAX = 2_000;
 
 /**
- * The server this run talks to: the one built in, or `DASHAGENT_SERVER_URL` where an override is allowed (a test
- * instance, the update-test build, a development run, the update self-test). Null when there's none, or it isn't an
- * http(s) URL. No trailing slash.
+ * Whether this run may take another server (`DASHAGENT_SERVER_URL`) and test signing keys
+ * (`DASHAGENT_MARKET_TEST_KEYS`) from the environment: a development run, the update-test build or the update
+ * self-test. A release build never does, test instance or not.
+ */
+export function mayUseTestServer(options: { packaged: boolean; updateTest: boolean; selfTest: boolean }): boolean {
+  return !options.packaged || options.updateTest || options.selfTest;
+}
+
+/**
+ * The server this run talks to: the one built in, or `DASHAGENT_SERVER_URL` where an override is allowed
+ * (`mayUseTestServer`). Null when there's none, or it isn't an http(s) URL. No trailing slash.
  */
 export function resolveServerUrl(options: { built: string | undefined; override: string | undefined; overridable: boolean }): string | null {
   const override = options.overridable ? options.override?.trim() : '';

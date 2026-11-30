@@ -19,7 +19,7 @@ import {
 import { app, utilityProcess, type UtilityProcess } from 'electron';
 import { createRestartLimit } from './background';
 import { suitesDir } from './files';
-import { serverUrl } from './launch-env';
+import { allowsTestServer, serverUrl } from './launch-env';
 
 const STOP_TIMEOUT_MS = 2_000;
 const REQUEST_TIMEOUT_MS = 5_000;
@@ -110,6 +110,8 @@ export function createOrchestrator(
         // M8: the server for the marketplace, as main resolved it (empty when this build has none). Set after the
         // spread, so a release build never takes a stray one from the shell.
         DASHAGENT_SERVER_URL: serverUrl() ?? '',
+        // Test signing keys only where another server is allowed: a release build never trusts them.
+        DASHAGENT_MARKET_TEST_KEYS: allowsTestServer() ? (process.env['DASHAGENT_MARKET_TEST_KEYS'] ?? '') : '',
       },
     });
     const rpc = createRpcClient(orchestratorApi, (message) => proc.postMessage(message), {

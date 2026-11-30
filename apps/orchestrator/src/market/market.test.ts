@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -293,7 +293,7 @@ describe('market', () => {
     await service.closeAll();
   });
 
-  it('offers a newer version, merges it with a local edit, rates with one key sent only with ratings, and carries no ids', { timeout: 90_000 }, async () => {
+  it('offers a newer version, merges it with a local edit, rates with a per-suite key sent only with ratings, and carries no ids', { timeout: 90_000 }, async () => {
     const key = createSigningKey();
     list('sample', '1.0.0', await makePackage('1.0.0'), key);
     const { call, settled, service, events } = open(testEnv(key));
@@ -328,11 +328,12 @@ describe('market', () => {
     expect((await call<SuiteDetail>('suites.get', { suiteId: suite.id })).source?.market).toEqual({ slug: 'sample', version: '1.0.0' });
     expect(await call<MarketUpdate[]>('market.updates', {})).toEqual([expect.objectContaining({ latest: '1.0.1' })]);
 
-    // Ratings: one random key, made once, kept here, sent only with ratings.
+    // Ratings: one random key, made once and kept here, never sent; each suite's ratings send an HMAC of its slug.
     expect(await call('market.rate', { slug: 'sample', stars: 4, text: 'Useful.' })).toEqual({ average: 4.5, count: 2 });
     await call('market.rate', { slug: 'sample', stars: 5, text: '' });
-    const keyFile = join(base, 'app', 'data', 'market', 'rating-key');
-    const ratingKey = readFileSync(keyFile, 'utf8');
+    const machineKey = readFileSync(join(base, 'app', 'data', 'market', 'rating-key'), 'utf8');
+    expect(machineKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const ratingKey = createHmac('sha256', Buffer.from(machineKey, 'base64url')).update('sample').digest('base64url');
     expect(ratingKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const rated = server.seen.filter((request) => request.url === '/v1/suites/sample/ratings');
     expect(rated.map((request) => JSON.parse(request.body.toString('utf8')))).toEqual([
@@ -345,7 +346,9 @@ describe('market', () => {
       expect(request.headers['user-agent']).toMatch(/^Dashagent\/\d+\.\d+\.\d+ \(\w+\)$/);
       expect(request.headers.cookie).toBeUndefined();
       expect(request.headers.authorization).toBeUndefined();
-      if (!request.url.endsWith('/ratings')) expect(`${request.url}${JSON.stringify(request.headers)}${request.body.toString('latin1')}`).not.toContain(ratingKey);
+      const sent = `${request.url}${JSON.stringify(request.headers)}${request.body.toString('latin1')}`;
+      expect(sent).not.toContain(machineKey);
+      if (!request.url.endsWith('/ratings')) expect(sent).not.toContain(ratingKey);
     }
     await service.closeAll();
   });
@@ -364,7 +367,7 @@ describe('market', () => {
     await service.closeAll();
   });
 
-  it('publishes without data, refuses secrets, and signs what it uploads', { timeout: 60_000 }, async () => {
+  it('publishes without data or context, refuses secrets, and signs what it uploads', { timeout: 60_000 }, async () => {
     const key = createSigningKey();
     const keychain = memoryKeychain({ 'market:signing-key': key.privateKey });
     const { call, service } = open(testEnv(key), keychain);
@@ -377,6 +380,11 @@ describe('market', () => {
     const secret = `sk-ant-api03-${'Q'.repeat(30)}`;
     writeFileSync(join(folder, 'agents', 'helper.md'), `Use this: ${secret}\n`);
     const suite = await call<SuiteDetail>('suites.add', { path: folder });
+    // The suite's context: Export keeps it, Publish never sends it.
+    mkdirSync(join(suite.folder, '.dashagent', 'context'), { recursive: true });
+    writeFileSync(join(suite.folder, '.dashagent', 'context', 'notes.md'), 'My private notes.\n');
+    const exported = await call<{ path: string }>('suites.export', { suiteId: suite.id, includeData: false, path: join(base, 'exported') });
+    expect((await unpack(readFileSync(exported.path))).files).toContain('.dashagent/context/notes.md');
     const params = {
       suiteId: suite.id,
       slug: 'sample',
@@ -413,6 +421,7 @@ describe('market', () => {
     const { files } = await unpack(pkg);
     expect(files).toEqual(expect.arrayContaining(['suite.yaml', 'AGENTS.md', 'shots/one.png']));
     expect(files.some((path) => path.startsWith('notes/'))).toBe(false);
+    expect(files.filter((path) => path.startsWith('.dashagent/'))).toEqual([]);
     const signature = JSON.parse(String(sent!.form.get('signature')));
     expect(verifyPackage({ slug: 'sample', version: '1.0.0', sha256: sha256(pkg) }, signature, { [key.keyId]: key.publicKey })).toBe(true);
     expect(JSON.parse(String(sent!.form.get('listing')))).toMatchObject({ slug: 'sample', publisher: 'dashagent', captions: ['The notes'], credits: null });
@@ -423,6 +432,8 @@ describe('market', () => {
     preview = await call<PublishPreview>('market.publishPreview', { suiteId: suite.id });
     expect(preview.published).toMatchObject({ slug: 'sample', version: '1.0.0', listing: { tagline: 'Short notes about a topic.', publisher: 'dashagent' } });
     expect(preview.problems).toEqual(["Version 1.0.0 isn't higher than the listed 1.0.0. Raise version: in suite.yaml."]);
+    // The preview counts exactly what was uploaded.
+    expect(preview.files).toBe(files.length);
     await service.closeAll();
   });
 });
