@@ -41,8 +41,8 @@ sudo apt install libfuse2t64
 **Good to know on Linux:**
 
 - **The tray.** Closing the window keeps Dashagent running in the tray, so schedules still fire. Plain GNOME (Fedora,
-  Debian) shows no tray icons, so there closing the window quits Dashagent. Turn on the AppIndicator extension to keep
-  it running in the background. Ubuntu ships it.
+  Debian) shows no tray icons: Dashagent still keeps running when you close it, so open it again from the app menu,
+  and quit from its Settings. The AppIndicator extension adds the tray icon; Ubuntu ships it.
 - **Keys** are stored in your system keyring (GNOME Keyring or KWallet). Without one, keys can't be saved, and the
   Keys page says so.
 

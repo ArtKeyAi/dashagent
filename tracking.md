@@ -62,9 +62,10 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     sandbox off only where the system blocks user namespaces (Ubuntu 24.04), where the old one always did.
     `README.md` gives the install steps: the deb for Ubuntu and Debian, the AppImage elsewhere, and the libfuse2 line
     for an older AppImage.
-  - **No tray, no hidden app** (`tray-host.ts`): on GNOME, a tray means a StatusNotifier host on the session bus
-    (Ubuntu's AppIndicator extension). Without one, closing the last window quits, a start at login opens the window,
-    and Settings says so. Other desktops and systems keep the tray.
+  - **No tray** (`tray-host.ts`): on GNOME, a tray means a StatusNotifier host on the session bus (Ubuntu's
+    AppIndicator extension). Closing the window never quits (your call after testing, 2026-11-30: it stays running, as
+    with a tray); without a tray, the first close's notice says it keeps running in the background, to open it from
+    the app menu and quit from Settings, Settings says the same, and a start at login opens the window.
   - **Typed paths** (`typedPath`): `~` is the home folder, and a relative path starts there, in Import, adding a suite
     and export. This also affects macOS.
   - **Keys** (`keys.keychain`, also a chat tool): the Keys page shows a failed notice with Check again when the system
@@ -75,7 +76,8 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Import's example path** is `~/path/to/folder` on macOS and Linux. **A test instance** never registers start at
     login: on Linux its entry goes to `<data>/test-autostart`, and on Windows and macOS nothing is registered.
   - **Checked live** in an Ubuntu 24.04 container on the packaged build (`linux-unpacked`, AppImage and deb built),
-    as test instances under Xvfb, each in its own session bus. 33 checks passed: plain GNOME (no tray, no keyring),
+    as test instances under Xvfb, each in its own session bus. 33 checks passed (the no-tray close re-checked after
+    your change: it keeps running, says so once, and a second launch brings the window back): plain GNOME (no tray, no keyring),
     GNOME with an AppIndicator watcher, KDE, `--hidden` with and without a tray, a real gnome-keyring, and Wayland
     app ids under headless sway.
     - **The AppImage, as a normal user, with no libfuse2:** the old one exits with `error loading libfuse.so.2`; the
