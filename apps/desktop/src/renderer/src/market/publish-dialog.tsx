@@ -57,16 +57,18 @@ type Shot = { path: string; caption: string };
  * your data and suite context, secrets checked, signed here, public at once); then the result with a link to the listing.
  */
 export function PublishDialog({ suiteId, open, instant, onOpenChange }: { suiteId: SuiteId; open: boolean; instant: boolean; onOpenChange: (open: boolean) => void }) {
+  // The form keeps one height while it loads and scrolls inside; a short step (the result, "not set up") fits its text.
+  const [short, setShort] = useState(false);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent instant={instant} aria-describedby={undefined} className="h-[min(720px,calc(100vh-64px))] max-w-[640px]">
-        {open && <PublishBody suiteId={suiteId} onClose={() => onOpenChange(false)} />}
+      <DialogContent instant={instant} aria-describedby={undefined} className={cn('max-w-[640px]', !short && 'h-[min(720px,calc(100vh-64px))]')}>
+        {open && <PublishBody suiteId={suiteId} onClose={() => onOpenChange(false)} onShort={setShort} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function PublishBody({ suiteId, onClose }: { suiteId: SuiteId; onClose: () => void }) {
+function PublishBody({ suiteId, onClose, onShort }: { suiteId: SuiteId; onClose: () => void; onShort: (short: boolean) => void }) {
   const setup = useMarketSetup();
   const [preview, setPreview] = useState<PublishPreview | null>(null);
   const [publishers, setPublishers] = useState<MarketPublisher[] | null>(null);
@@ -89,6 +91,9 @@ function PublishBody({ suiteId, onClose }: { suiteId: SuiteId; onClose: () => vo
       live = false;
     };
   }, [suiteId, attempt]);
+
+  const short = state.step === 'done' || (setup ? !canPublish(setup) : false);
+  useEffect(() => onShort(short), [short, onShort]);
 
   if (setup && !canPublish(setup)) {
     return (
@@ -118,7 +123,7 @@ function PublishBody({ suiteId, onClose }: { suiteId: SuiteId; onClose: () => vo
   if (state.step === 'done') {
     return (
       <Shell title="Published" onClose={onClose}>
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-8 text-center">
+        <div className="flex flex-col items-center gap-3 px-6 pt-4 pb-8 text-center">
           <span className="flex size-10 items-center justify-center rounded-md bg-bg-muted">
             <Check className="size-5 text-fg" strokeWidth={1.75} aria-hidden />
           </span>
