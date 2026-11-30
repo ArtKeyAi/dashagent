@@ -23,7 +23,19 @@ extraResources:
   - from: ../orchestrator/node_modules/dugite/git
     to: git
 npmRebuild: false
-publish: null
+# M8: a generic feed, so the build writes the update files: latest*.yml, the blockmaps and resources/app-update.yml.
+# The app sets its real feed (<server>/updates/<channel>/) at run time, so this URL is only a placeholder, and nothing
+# is ever published from here (--publish never). `channel: latest` keeps the file names for a prerelease version too:
+# the stable and beta folders both use latest*.yml.
+publish:
+  provider: generic
+  url: https://updates.invalid/updates/stable
+  channel: latest
+# M8: dashagent://suite/<slug> links from the website. macOS reads this from Info.plist, and the deb's desktop entry
+# declares it; Windows and Linux register it at run time (never in a test instance or the update-test build).
+protocols:
+  - name: Dashagent
+    schemes: [dashagent]
 # The AppImage's static runtime needs no libfuse2, which Ubuntu 22.04 and later don't install (the old runtime failed
 # there with nothing on screen). Its launcher also turns Chromium's sandbox off only where the system blocks it
 # (Ubuntu 24.04's user-namespace rule), where the old one turned it off everywhere.
@@ -40,13 +52,20 @@ nsis:
   artifactName: ${productName}-Setup-${version}-${arch}.${ext}
 
 mac:
+  # The zip is what macOS updates download (Squirrel.Mac); the dmg is what people install.
   target:
     - target: dmg
       arch: [arm64]
-  # Unsigned until M7: an ad-hoc signature keeps the arm64 app launchable.
+    - target: zip
+      arch: [arm64]
+  # Unsigned until the Developer ID is bought: an ad-hoc signature keeps the arm64 app launchable, and the app offers the
+  # new .dmg as a download instead of updating itself. CI turns on the Developer ID, the hardened runtime with
+  # build/entitlements.mac.plist and notarization only when the signing secrets exist (.github/workflows/build.yml).
   identity: "-"
   hardenedRuntime: false
   category: public.app-category.developer-tools
+  # The zip's name; the dmg keeps its own.
+  artifactName: ${productName}-${version}-${arch}-mac.${ext}
 dmg:
   artifactName: ${productName}-${version}-${arch}.${ext}
 

@@ -19,6 +19,7 @@ import {
 import { app, utilityProcess, type UtilityProcess } from 'electron';
 import { createRestartLimit } from './background';
 import { suitesDir } from './files';
+import { serverUrl } from './launch-env';
 
 const STOP_TIMEOUT_MS = 2_000;
 const REQUEST_TIMEOUT_MS = 5_000;
@@ -106,6 +107,9 @@ export function createOrchestrator(
         ESBUILD_BINARY_PATH: join(dirname(path), process.platform === 'win32' ? 'esbuild.exe' : 'esbuild'),
         // M5b: the dashboard type check (native tsc plus the SDK's declarations), shipped with the dashboard runtime.
         ...(app.isPackaged ? { DASHAGENT_CHECK_TYPES: join(process.resourcesPath, 'dashboard', 'check-types') } : {}),
+        // M8: the server for the marketplace, as main resolved it (empty when this build has none). Set after the
+        // spread, so a release build never takes a stray one from the shell.
+        DASHAGENT_SERVER_URL: serverUrl() ?? '',
       },
     });
     const rpc = createRpcClient(orchestratorApi, (message) => proc.postMessage(message), {

@@ -15,6 +15,9 @@
         "^build",
         "@dashagent/orchestrator#build"
       ],
+      "env": [
+        "MAIN_VITE_*"
+      ],
       "outputs": [
         "out/**"
       ]
