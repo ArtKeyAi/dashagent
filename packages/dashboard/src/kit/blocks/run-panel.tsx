@@ -470,7 +470,8 @@ function RunRow({
               <span className="min-w-0 flex-1 truncate" title={stage.label === stage.mark.label ? stage.label : `${stage.label} · ${stage.mark.label}`}>
                 {stage.label}
               </span>
-              <span className="sr-only">{stage.mark.label}</span>
+              {/* Said once: a solo run's stage is named by its state ("Stopped"). */}
+              {stage.label !== stage.mark.label && <span className="sr-only">{stage.mark.label}</span>}
               {stage.gate && (
                 <Button size="sm" variant="secondary" className="-my-1 shrink-0" onClick={() => onReview(stage)}>
                   Review

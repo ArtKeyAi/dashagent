@@ -266,7 +266,8 @@ function StepRow({ step, run, activity, now }: { step: RunStep; run: RunInfo; ac
           </span>
           {parts.length > 0 && <span className="shrink-0 text-caption whitespace-nowrap text-fg-tertiary tabular-nums">{parts.join(' · ')}</span>}
         </div>
-        <span className="sr-only">{mark.label}</span>
+        {/* Said once: a stopped step's line already reads "Stopped". */}
+        {detail?.text !== mark.label && <span className="sr-only">{mark.label}</span>}
         {detail && (
           <p
             className={cn('min-w-0 text-caption [overflow-wrap:anywhere]', detail.tone, working ? 'line-clamp-1' : 'line-clamp-3')}

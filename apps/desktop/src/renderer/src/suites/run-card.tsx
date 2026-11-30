@@ -416,7 +416,8 @@ function StepRow({
             <span className="shrink-0 text-caption whitespace-nowrap text-fg-tertiary tabular-nums">{parts.join(' · ')}</span>
           )}
         </div>
-        <span className="sr-only">{mark.label}</span>
+        {/* Said once: a stopped step's line already reads "Stopped". */}
+        {detail?.text !== mark.label && <span className="sr-only">{mark.label}</span>}
         {detail && 'card' in detail ? (
           <button
             type="button"
