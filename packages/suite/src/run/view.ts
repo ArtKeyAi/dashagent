@@ -91,13 +91,12 @@ export function sumUsage(results: Iterable<StepResult>): Usage {
   return total;
 }
 
-/** Only the suite's latest run can be resumed or undone, and only while nothing runs it. */
-export function runFlags(record: RunRecord, latest: boolean, live: boolean): { canResume: boolean; canUndo: boolean } {
-  const idle = latest && !live;
-  return {
-    canResume: idle && (record.status === 'stopped' || record.status === 'failed'),
-    canUndo: idle && (record.status === 'completed' || record.status === 'failed' || record.status === 'stopped'),
-  };
+/**
+ * Only the suite's latest run can be resumed, and only while nothing runs it. (Which run can be undone is the
+ * orchestrator's to say, from its checkpoints: `undoState`.)
+ */
+export function runFlags(record: RunRecord, latest: boolean, live: boolean): { canResume: boolean } {
+  return { canResume: latest && !live && (record.status === 'stopped' || record.status === 'failed') };
 }
 
 /**

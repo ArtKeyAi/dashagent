@@ -27,6 +27,7 @@ import type {
   Usage,
   WorkflowInfo,
 } from '@dashagent/types';
+import { undoState } from '@dashagent/types';
 import type { DemoContext, Handler } from './backend';
 import { seoCollections, worstSeoCollections } from './records';
 
@@ -150,8 +151,13 @@ export function suitesDemo(context: DemoContext): Record<string, Handler> {
     lastSummaries = next;
     emit({ name: 'suites.changed', payload: summaries() });
   };
-  const emitRun = (run: RunInfo) => {
+  const sendRun = (run: RunInfo) =>
     emit({ name: 'runs.event', payload: { runId: run.id, suiteId: run.suiteId, event: { type: 'run', run: structuredClone(run) } } });
+  /** Sends the run, and every other run of its suite whose undo it changed (as the orchestrator does). */
+  const emitRun = (run: RunInfo) => {
+    const others = applyUndo(entryOf(run.suiteId)).filter((other) => other !== run);
+    sendRun(run);
+    others.forEach(sendRun);
     emitSuites();
   };
   const emitAgent = (run: RunInfo, stepId: string, event: AgentEvent) => {
@@ -338,9 +344,6 @@ export function suitesDemo(context: DemoContext): Record<string, Handler> {
       run.endedAt = Date.now();
       run.outputs = outputsOf(entry, run, entry.runs.length === 1);
       run.usage = total(run.steps);
-      for (const other of entry.runs) other.canUndo = false;
-      // D12, as the orchestrator does it: a run that overlapped another can still be undone, but only its records.
-      run.canUndo = true;
       entry.detail.lastRunAt = run.startedAt;
       idle(run);
       emitRun(run);
@@ -431,8 +434,6 @@ export function suitesDemo(context: DemoContext): Record<string, Handler> {
     run.status = 'completed';
     run.endedAt = Date.now();
     run.usage = total(run.steps);
-    for (const other of entry.runs) other.canUndo = false;
-    run.canUndo = true;
     idle(run);
     emitRun(run);
     emitSuites(true);
@@ -598,6 +599,7 @@ export function suitesDemo(context: DemoContext): Record<string, Handler> {
         }
       }
       run.status = 'running';
+      run.pausedMs = (run.pausedMs ?? 0) + (run.endedAt === null ? 0 : Math.max(0, Date.now() - run.endedAt));
       run.endedAt = null;
       run.error = null;
       run.canResume = false;
@@ -690,13 +692,13 @@ export function suitesDemo(context: DemoContext): Record<string, Handler> {
       emitRun(run);
       return structuredClone(run);
     },
-    'runs.undo': async ({ suiteId }) => {
+    'runs.undo': async ({ suiteId, runId }) => {
       await sleep(900);
       const entry = entryOf(suiteId);
-      const run = entry.runs[0];
-      if (!run?.canUndo) throw new Error('There is no run to undo. Only the last run can be undone, once it has finished.');
+      applyUndo(entry);
+      const run = runId ? entry.runs.find((r) => r.id === runId) : entry.runs.find((r) => r.canUndo);
+      if (!run?.canUndo) throw new Error((run && undoState(run, entry.runs).note) ?? 'No run of this suite has changes left to undo.');
       run.status = 'undone';
-      run.canUndo = false;
       // D12, as the orchestrator does it: an overlapped run's file changes can't be told apart, so only its records go.
       if (run.overlapped) run.error = `Run ${run.number} ran alongside another run, so its file changes can't be told apart and stay as they are. Its record changes were undone.`;
       else run.outputs = run.outputs.map((file) => (file.change === 'added' ? { ...file, exists: false } : file));
@@ -925,6 +927,23 @@ function newStep(spec: Turn): RunStep {
     endedAt: null,
     waitingFor: null,
   };
+}
+
+/**
+ * M6e QA, as the orchestrator does it: which run can be undone (`undoState`). The demo counts a completed run as having
+ * changed files, and a stopped or failed one by its outputs (none). Returns the runs whose `canUndo` changed.
+ */
+function applyUndo(entry: Entry): RunInfo[] {
+  for (const run of entry.runs) {
+    if (run.status === 'running' || run.status === 'waiting') continue;
+    run.madeChanges = run.status === 'completed' || run.status === 'undone' || run.outputs.length > 0;
+  }
+  return entry.runs.filter((run) => {
+    const canUndo = undoState(run, entry.runs).canUndo;
+    if (run.canUndo === canUndo) return false;
+    run.canUndo = canUndo;
+    return true;
+  });
 }
 
 function runId(entry: Entry, number: number): string {
@@ -1316,8 +1335,8 @@ function withGateEstimates(entry: Entry): Entry {
       };
     }
   }
+  applyUndo(entry);
   const latest = entry.runs[0];
-  if (latest?.status === 'completed') latest.canUndo = true;
   entry.detail.lastRunAt = latest?.startedAt ?? null;
   return entry;
 }

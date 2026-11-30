@@ -581,9 +581,55 @@ export const RunInfo = z.object({
   feedback: z.array(Feedback),
   error: z.string().nullable(),
   canResume: z.boolean(),
+  /** See `undoState`: at most one run of a suite can be undone at a time. */
   canUndo: z.boolean(),
+  /**
+   * M6e QA: time between its start and its last (re)start when it wasn't going: stopped before a resume, or the app
+   * closed. See `runElapsedMs`. Absent: none.
+   */
+  pausedMs: z.number().nonnegative().optional(),
+  /** M6e QA: it changed files or records in the suite's folder. Absent in older producers: treated as true. */
+  madeChanges: z.boolean().optional(),
 });
 export type RunInfo = z.infer<typeof RunInfo>;
+
+/** How long a run has been going: from its start to its end (or now), less its pauses, so a closed app never counts. */
+export function runElapsedMs(run: { startedAt: number; endedAt: number | null; pausedMs?: number | null }, now: number): number {
+  return Math.max(0, (run.endedAt ?? now) - run.startedAt - (run.pausedMs ?? 0));
+}
+
+/** What the undo rule reads of a run. An active run has the status `running` or `waiting`. */
+export type UndoFacts = Pick<RunInfo, 'number' | 'status' | 'overlapped' | 'madeChanges'>;
+
+const isGoing = (run: Pick<RunInfo, 'status'>) => run.status === 'running' || run.status === 'waiting';
+const runList = (numbers: number[]) => `${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)}`;
+
+/**
+ * Whether a finished run can be undone now, among all its suite's runs, and if not, why, in one line (M6e QA). Runs undo
+ * newest first, so a later run that changed files or records, and still stands, goes first; one that changed nothing
+ * doesn't stand in the way. An overlapped run's undo leaves its file changes (D12), so it still stands once undone.
+ * Nothing is undone while a run is going. `note` is null when there's nothing to say: the run is going or undone.
+ */
+export function undoState(run: UndoFacts, runs: readonly UndoFacts[]): { canUndo: boolean; note: string | null } {
+  if (isGoing(run) || run.status === 'undone') return { canUndo: false, note: null };
+  const going = runs.filter((other) => other.number !== run.number && isGoing(other)).sort((a, b) => b.number - a.number)[0];
+  if (going) return { canUndo: false, note: `Nothing can be undone while run ${going.number} is going.` };
+  if (run.madeChanges === false) return { canUndo: false, note: `Run ${run.number} changed no files or records, so there's nothing to undo.` };
+  const later = runs
+    .filter((other) => other.number > run.number && other.madeChanges !== false && (other.status !== 'undone' || other.overlapped))
+    .map((other) => other.number)
+    .sort((a, b) => a - b);
+  const kept = runs.find((other) => later.includes(other.number) && other.status === 'undone');
+  if (kept) {
+    return { canUndo: false, note: `Run ${run.number} can't be undone: run ${kept.number} ran alongside another run, and its file changes stayed when it was undone.` };
+  }
+  if (later.length === 1) return { canUndo: false, note: `Run ${later[0]} changed files or records after run ${run.number}. Undo run ${later[0]} first.` };
+  if (later.length > 1) {
+    const which = later.length <= 3 ? `Runs ${runList(later)}` : `${later.length} later runs`;
+    return { canUndo: false, note: `${which} changed files or records after run ${run.number}. Undo them first, newest first.` };
+  }
+  return { canUndo: true, note: null };
+}
 
 export const RunEvent = z.discriminatedUnion('type', [
   /** The run's state changed. Carries the whole run. */

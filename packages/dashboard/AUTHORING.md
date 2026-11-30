@@ -340,7 +340,7 @@ with `Notice tone="failed"`). Runs they start appear in `useRuns` and the `RunPa
 | `runAction(name, inputs?, { record? })` | Runs a declared action (Actions, above) |
 | `runTask({ title, prompt, tier?, agents?, inputs?, maxTurns?, record? })` | A one-off task for the orchestrator, with the subagents it may use (`TaskButton` in the kit). Prefer a workflow for anything the user starts often |
 | `stopRun({ runId })`, `resumeRun({ runId })` | A resumed run continues where it stopped (a bundle item from its first missing part) |
-| `undoLastRun()` | Puts back the files the last run changed (not what it sent or published) |
+| `undoLastRun()` | Undoes the run with `canUndo`, the last one that changed files: puts its files back (not what it sent or published) |
 | `showApproval({ runId, stepId })` | Opens the app's approval sheet on a gate; the user's click there decides it |
 | `decide({ runId, stepId, decision, comment? })` | Decides any of the suite's waiting gates, money, publish, send and delete included; the run records it as the dashboard's |
 | `upsertRecord({ collection, id?, fields })`, `deleteRecord({ collection, id })` | Changes rows; kept in each row's history, by the dashboard |

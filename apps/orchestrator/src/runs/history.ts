@@ -1,10 +1,12 @@
 import type { RunRecord, StepResult } from '@dashagent/suite';
 import type { RunMessage } from '@dashagent/types';
-import { appendMessage, readMessages, readResults, readRuns, saveRun } from './files';
+import { appendMessage, lastWriteAt, readMessages, readResults, readRuns, saveRun } from './files';
 
 /**
  * The runs the app knows, read from disk once and kept in memory: the records, their step results and messages. A run
- * left `running` by an app that closed is stopped when it's first read, unless the usage guard held it (M6).
+ * left `running` by an app that closed is stopped when it's first read, unless the usage guard held it (M6). M6e QA: it
+ * stopped going when the app closed (`endedAt`, stamped at shutdown, else its last write), so the closed time never
+ * counts; a run that goes on waiting (at a gate, or held) counts it as a pause.
  */
 export function createHistory({ dataDir, suiteIds, now }: { dataDir: string; suiteIds: () => string[]; now: () => number }) {
   const records = new Map<string, Map<string, RunRecord>>();
@@ -16,9 +18,11 @@ export function createHistory({ dataDir, suiteIds, now }: { dataDir: string; sui
     if (!runs) {
       runs = new Map();
       for (const record of readRuns(dataDir, suiteId)) {
-        // M6: a run the usage guard held stays `running`; the scheduler continues it.
-        if (record.status === 'running' && !record.held) {
-          Object.assign(record, { status: 'stopped', error: 'The app closed during this run.', endedAt: record.endedAt ?? now() });
+        if (record.status === 'running' || record.status === 'waiting') {
+          const left = record.endedAt ?? lastWriteAt(dataDir, suiteId, record.id) ?? now();
+          // M6: a run the usage guard held stays `running`; the scheduler continues it. A gate's wait survives too.
+          if (record.status === 'running' && !record.held) Object.assign(record, { status: 'stopped', error: 'The app closed during this run.', endedAt: left });
+          else Object.assign(record, { pausedMs: (record.pausedMs ?? 0) + Math.max(0, now() - left), endedAt: null });
           saveRun(dataDir, record);
         }
         runs.set(record.id, record);
@@ -47,6 +51,8 @@ export function createHistory({ dataDir, suiteIds, now }: { dataDir: string; sui
   return {
     runsOf,
     latest,
+    /** Every run read so far, of every suite. */
+    loaded: (): RunRecord[] => [...records.values()].flatMap((runs) => [...runs.values()]),
     findRun(runId: string): RunRecord {
       for (const suiteId of suiteIds()) {
         const record = runsOf(suiteId).get(runId);

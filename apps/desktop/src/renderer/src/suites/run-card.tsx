@@ -1,4 +1,4 @@
-import type { RequestAnswer, RunId, RunInfo, RunRequest, RunStep, WorkflowInfo } from '@dashagent/types';
+import { runElapsedMs, type RequestAnswer, type RunId, type RunInfo, type RunRequest, type RunStep, type WorkflowInfo } from '@dashagent/types';
 import { ArrowRightLeft, CircleAlert, CircleMinus, Hourglass, Play, Square } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { PermissionCard, type PermissionState } from '@dashagent/ui';
@@ -24,6 +24,7 @@ import { useNow, useRun } from './use-runs';
 import { useWorkflows } from './use-workflows';
 import { modelOn, roleInfo } from '@/agents/models';
 import { SaveTaskAsWorkflow } from './save-task';
+import { RunCost } from './run-cost';
 
 type Variant = 'panel' | 'chat';
 
@@ -111,7 +112,8 @@ function RunView({
   const cards = useRef<HTMLDivElement>(null);
   const agentName = agentNames[run.agentId];
   // M6b: each step picks its own agent, so the run names every agent its steps ran on.
-  const ranOn = [...new Set([run.agentId, ...run.steps.flatMap((step) => (step.route ? [step.route.agentId] : []))])].map((id) => agentNames[id]);
+  const ranOnIds = [...new Set([run.agentId, ...run.steps.flatMap((step) => (step.route ? [step.route.agentId] : []))])];
+  const ranOn = ranOnIds.map((id) => agentNames[id]);
   const mark = runMarkOf(run);
   const title = runTitle(run, useWorkflows(run.suiteId, workflows));
   const starter = startedByLabel(run.startedBy);
@@ -139,7 +141,7 @@ function RunView({
     }
   };
 
-  const elapsed = (run.endedAt ?? now) - run.startedAt;
+  const elapsed = runElapsedMs(run, now);
   const cost = usageParts(run.usage)[1];
   const pendingGates = run.status === 'waiting' ? run.gates.filter((gate) => gate.state === 'pending') : [];
   const titleOf = (stepId: string) => run.steps.find((step) => step.id === stepId)?.title ?? stepId;
@@ -171,7 +173,8 @@ function RunView({
             {cost && (
               <>
                 <span aria-hidden>·</span>
-                <span>{cost}</span>
+                {/* A dollar figure says what it means on the user's plan (M6e QA); a token count needs nothing. */}
+                {run.usage.costUsd !== null ? <RunCost agentIds={ranOnIds}>{cost}</RunCost> : <span>{cost}</span>}
               </>
             )}
           </p>
@@ -416,7 +419,8 @@ function StepRow({
             <span className="shrink-0 text-caption whitespace-nowrap text-fg-tertiary tabular-nums">{parts.join(' · ')}</span>
           )}
         </div>
-        <span className="sr-only">{mark.label}</span>
+        {/* Said once: a stopped step's line already reads "Stopped". */}
+        {detail?.text !== mark.label && <span className="sr-only">{mark.label}</span>}
         {detail && 'card' in detail ? (
           <button
             type="button"

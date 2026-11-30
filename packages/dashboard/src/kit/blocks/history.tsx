@@ -1,4 +1,4 @@
-import type { RunInfo, RunKind } from '@dashagent/types';
+import { runElapsedMs, type RunInfo, type RunKind } from '@dashagent/types';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -146,7 +146,7 @@ function HistoryRow({
 }) {
   const mark = runMark(run);
   const cost = usageParts(run.usage)[1];
-  const elapsed = (run.endedAt ?? now) - run.startedAt;
+  const elapsed = runElapsedMs(run, now);
   const note = feedbackNote(run);
   const body = (
     <>

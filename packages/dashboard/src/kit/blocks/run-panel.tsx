@@ -1,4 +1,4 @@
-import type { BundleItem, RunInfo } from '@dashagent/types';
+import { runElapsedMs, type BundleItem, type RunInfo } from '@dashagent/types';
 import { Button, cn, Notice } from '@dashagent/ui';
 import { Component, createRef, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { showApproval } from '../../react/actions';
@@ -432,7 +432,7 @@ function RunRow({
   // A failed run says why, as does a stopped one (a rejection reads as the decision it was).
   const failure = run.status === 'failed' || run.status === 'stopped' ? firstLine(run.steps.find((step) => step.status === 'failed')?.error ?? run.error) : null;
   const files = run.outputs.some((file) => file.exists);
-  const elapsed = formatDuration((run.endedAt ?? now) - run.startedAt);
+  const elapsed = formatDuration(runElapsedMs(run, now));
 
   return (
     <li
@@ -470,7 +470,8 @@ function RunRow({
               <span className="min-w-0 flex-1 truncate" title={stage.label === stage.mark.label ? stage.label : `${stage.label} · ${stage.mark.label}`}>
                 {stage.label}
               </span>
-              <span className="sr-only">{stage.mark.label}</span>
+              {/* Said once: a solo run's stage is named by its state ("Stopped"). */}
+              {stage.label !== stage.mark.label && <span className="sr-only">{stage.mark.label}</span>}
               {stage.gate && (
                 <Button size="sm" variant="secondary" className="-my-1 shrink-0" onClick={() => onReview(stage)}>
                   Review

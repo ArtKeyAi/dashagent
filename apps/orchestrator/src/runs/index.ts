@@ -93,10 +93,21 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
   const { info } = view;
   const waitForLearning = learningWaits(context);
 
+  /**
+   * M6e QA: a run that starts, ends or is undone can change which other run can be undone: those are sent too. A run
+   * that ends is going until its loop has wound down, so that waits.
+   */
+  const refreshUndo = (suiteId: string, record?: RunRecord) =>
+    void Promise.resolve(record && live.get(record.id)?.done)
+      .then(() => view.refreshUndo(suiteId))
+      .catch((error: unknown) => console.error(`[orchestrator] Couldn't update the runs' undo:`, error));
   const changed = (record: RunRecord, stateChange = false) => {
     saveRun(dataDir, record);
     view.emitRun(record);
-    if (stateChange) onStateChange();
+    if (stateChange) {
+      onStateChange();
+      refreshUndo(record.suiteId, record);
+    }
   };
   const finish: RunKit['finish'] = (record, status, error) => {
     Object.assign(record, { status, error, endedAt: now() });
@@ -165,7 +176,7 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
   function begin(item: SuiteEntry, fields: BeginFields, origin: CallOrigin = HOST_ORIGIN): RunRecord {
     const suiteId = item.id;
     notClosing();
-    if (undoing.has(suiteId)) throw new Error('The last run is being undone.');
+    if (undoing.has(suiteId)) throw new Error('A run of this suite is being undone.');
     const runs = history.runsOf(suiteId);
     const active = [...runs.values()].filter(isActive);
     const previous = history.latest(suiteId);
@@ -196,6 +207,7 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
     }
     runs.set(record.id, record);
     saveRun(dataDir, record);
+    refreshUndo(suiteId);
 
     launch(kit, record, async (checkpoints) => {
       // A stopped or failed run gets its one commit now, so runs never mix.
@@ -364,7 +376,9 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
     if (record.preApproved && !usersOwn(origin) && !schedulersOwn(origin, record)) delete record.preApproved;
     // A gate that was rejected asks again. The orchestrator's own approvals stay, so asking again gets the same answer.
     const gates = record.gates.filter((gate) => gate.state !== 'rejected' || gate.stepId.startsWith('approval-'));
-    Object.assign(record, { status: 'running', error: null, endedAt: null, gates });
+    // M6e QA: the time it stood stopped isn't part of its time.
+    const paused = record.endedAt === null ? 0 : Math.max(0, now() - record.endedAt);
+    Object.assign(record, { status: 'running', error: null, endedAt: null, gates, pausedMs: (record.pausedMs ?? 0) + paused });
     delete record.held;
     changed(record, true);
     launch(kit, record);
@@ -434,18 +448,30 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
   }
 
   /**
-   * Undoes the suite's last run: its commit is reverted. A run that overlapped another keeps its file changes (they
-   * can't be told apart) and loses only its record changes; the returned run's `error` says so.
+   * Undoes the suite's run that can be undone (`undoState`, M6e QA): the newest that changed files or records and still
+   * stands, while nothing is going. Its commit is reverted. A run that overlapped another keeps its file changes (they
+   * can't be told apart) and loses only its record changes; the returned run's `error` says so. `runId` is the run the
+   * user confirmed: anything else is refused, with the reason.
    */
-  async function undo({ suiteId }: { suiteId: string }): Promise<RunInfo> {
+  async function undo({ suiteId, runId }: { suiteId: string; runId?: string }): Promise<RunInfo> {
     const item = entry(suiteId);
-    const record = history.latest(suiteId);
-    if (!record) throw new Error('This suite has no runs to undo.');
-    if (record.status === 'undone') throw new Error(`Run ${record.number} is already undone.`);
-    if (isActive(record)) throw new Error(`Run ${record.number} is still going. Stop it first.`);
-    if (undoing.has(suiteId)) throw new Error('The last run is already being undone.');
+    if (undoing.has(suiteId)) throw new Error('A run of this suite is already being undone.');
+    // Held from here, so no run starts between the check and the undo.
     undoing.add(suiteId);
     try {
+      const runs = [...history.runsOf(suiteId).values()].sort((a, b) => b.number - a.number);
+      if (runs.length === 0) throw new Error('This suite has no runs to undo.');
+      const states = await view.undoStates(suiteId, { notes: true });
+      // Unnamed: the run that can be undone, else the newest that ended, for the reason none can.
+      const ended = runs.find((run) => !isActive(run) && run.status !== 'undone');
+      const record = runId ? runs.find((run) => run.id === runId) : (runs.find((run) => states.get(run.id)?.canUndo) ?? ended ?? runs[0]);
+      if (!record) throw new Error('That run is no longer in the app.');
+      const state = states.get(record.id);
+      if (!state?.canUndo) {
+        if (isActive(record)) throw new Error(`Run ${record.number} is still going. Stop it first.`);
+        if (record.status === 'undone') throw new Error(runId ? `Run ${record.number} is already undone.` : 'No run of this suite has changes left to undo.');
+        throw new Error(state?.note ?? `Run ${record.number} can't be undone.`);
+      }
       const checkpoints = checkpointsOf(dataDir, item);
       await checkpoints.ensureRepo();
       if (record.overlappedWith?.length) {
@@ -460,7 +486,8 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
         await records.changedAll(suiteId);
         return await info(record);
       }
-      if (!record.checkpoints.run && record.status !== 'completed') {
+      // The latest run's changes become its commit now; an earlier one's did when the next run began.
+      if (!record.checkpoints.run && record.status !== 'completed' && record.id === runs[0]?.id) {
         record.checkpoints.run = await checkpoints.checkpoint(`Run ${record.number}`);
       }
       if (record.checkpoints.run) {
@@ -490,8 +517,9 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
 
   async function list({ suiteId }: { suiteId: string }): Promise<RunInfo[]> {
     const suite = await view.suiteOf(suiteId);
+    const undo = await view.undoStates(suiteId);
     const runs = [...history.runsOf(suiteId).values()].sort((a, b) => b.number - a.number);
-    return Promise.all(runs.map((record) => info(record, suite)));
+    return Promise.all(runs.map((record) => info(record, suite, undo)));
   }
 
   /**
@@ -546,7 +574,10 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
         return readTranscript(dataDir, record.suiteId, record.id, stepId);
       },
     },
-    /** Ends every agent the runs started, for shutdown. Records stay as they are; startup labels them. */
+    /**
+     * Ends every agent the runs started, for shutdown. Records keep their status, for startup to label; M6e QA: each
+     * one still going or waiting notes when it stopped going, so the time the app is closed never counts.
+     */
     async closeAll(): Promise<void> {
       closing = true;
       const states = [...live.values()];
@@ -555,6 +586,12 @@ export function createRuns({ context, entry, suiteIds, records, onStateChange, n
         state.abort.abort();
       }
       await Promise.all(states.map((state) => state.done));
+      const at = now();
+      for (const record of history.loaded()) {
+        if (record.status !== 'running' && record.status !== 'waiting') continue;
+        record.endedAt = at;
+        saveRun(dataDir, record);
+      }
       await view.settled();
     },
   };

@@ -11,6 +11,7 @@ import { useHotkey } from '@/lib/use-hotkey';
 import { cn } from '@dashagent/ui';
 import { describeRunEstimate, formatPrice } from './describe';
 import { InputsForm } from './inputs-form';
+import { RunCost } from './run-cost';
 import { summarize, toValues, validate, type Draft } from './inputs';
 import { Chips } from './run-details';
 
@@ -21,8 +22,9 @@ const PRICES_SHOWN = 3;
  * the suite has run), what the next run should cost, and Run (R). Runs may overlap (M5b D12): while one is going,
  * Run stays available but turns secondary, so a waiting gate's Approve is the one primary, and its tooltip says that
  * overlapping runs can't be undone. R only starts a run when none is going, so a stray key never overlaps one.
- * "Skip approvals for this run" (off by default, and off again after each start) approves the run's gates as they come.
- * "Approve everything" turns it on too, and also answers the agents' permission prompts and script prompts.
+ * "Skip approvals for this run" (off by default, and off again after each start) approves the run's gates as they come;
+ * permission and script prompts still ask. "Approve everything" is the stronger choice: it turns Skip approvals on, and
+ * also allows the agents' permission prompts and script prompts. Each hint says what still waits (M6e QA).
  */
 export function RunForm({
   suite,
@@ -218,7 +220,7 @@ export function RunForm({
               Skip approvals for this run
             </label>
             <p id={`${skipId}-hint`} className="text-caption text-fg-tertiary">
-              Gates go ahead without asking you, paying, publishing, sending and deleting included.
+              Paying, publishing, sending and deleting go ahead without asking. Permission and script prompts still ask you.
             </p>
           </div>
           <Switch
@@ -239,7 +241,7 @@ export function RunForm({
               Approve everything
             </label>
             <p id={`${allId}-hint`} className="text-caption text-fg-tertiary">
-              Gates, the agents’ permission prompts and script prompts all go ahead without asking you.
+              Skips approvals, and also allows every permission and script prompt, changed scripts included. Only questions wait.
             </p>
           </div>
           <Switch
@@ -259,7 +261,11 @@ export function RunForm({
       {/* The estimate takes the panel's width; Schedule… and Run sit under it, Run last (M6). */}
       <div className="flex flex-col gap-3">
         <div className="min-w-0 text-caption tabular-nums">
-          {estimate.figure && <p className="text-fg [overflow-wrap:anywhere]">{estimate.figure}</p>}
+          {estimate.figure && (
+            <p className="text-fg [overflow-wrap:anywhere]">
+              {'priced' in estimate && estimate.priced ? <RunCost agentIds={suite.settings.agentId ? [suite.settings.agentId] : null}>{estimate.figure}</RunCost> : estimate.figure}
+            </p>
+          )}
           <p className="text-fg-secondary [overflow-wrap:anywhere]">{estimate.basis}</p>
           {prices.slice(0, PRICES_SHOWN).map((item) => (
             <p

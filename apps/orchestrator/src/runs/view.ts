@@ -15,18 +15,20 @@ import {
   type Suite,
   type RunRecord,
 } from '@dashagent/suite';
-import type { CostEstimate, RouteInfo, RunInfo, RunStep } from '@dashagent/types';
+import { undoState, type CostEstimate, type RouteInfo, type RunInfo, type RunStep, type UndoFacts } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import type { ChangedFile, Checkpoints } from '../suites/checkpoints';
 import type { SuiteEntry } from '../suites/store';
 import type { RoutedResult } from './files';
 import type { History } from './history';
-import { checkpointsOf, type Live } from './kit';
+import { checkpointsOf, runIsActive, type Live } from './kit';
 
 /** The latest messages a run shows (M5b), each cut to a length a card can show; the whole log stays on disk. */
 const MESSAGES_SHOWN = 200;
 const MESSAGE_SHOWN = 4_000;
 const clip = (text: string) => (text.length > MESSAGE_SHOWN ? `${text.slice(0, MESSAGE_SHOWN)}…` : text);
+
+export type UndoStates = Map<string, ReturnType<typeof undoState>>;
 
 /** How a run looks to the app (`RunInfo`), and sending it in order as it changes. */
 export function createRunView({
@@ -42,6 +44,8 @@ export function createRunView({
 }) {
   const changedCache = new Map<string, ChangedFile[]>();
   const emits = new Map<string, Promise<void>>();
+  /** Each run's `canUndo` as last built, so a change another run makes to it is sent (`refreshUndo`). */
+  const undoSent = new Map<string, boolean>();
 
   async function suiteOf(suiteId: string): Promise<Suite | null> {
     try {
@@ -78,7 +82,10 @@ export function createRunView({
     });
   }
 
-  /** Files the run changed: from its commit, or from the folder while it has none yet. */
+  /**
+   * Files the run changed: from its commit, or from the folder while it has none yet (the suite's latest run, or one
+   * going). Any other run without a commit changed nothing: its changes became its commit when the next run began.
+   */
   async function changedFiles(record: RunRecord, checkpoints: Checkpoints): Promise<ChangedFile[]> {
     const { before, run } = record.checkpoints;
     if (!before) return [];
@@ -88,15 +95,56 @@ export function createRunView({
         if (!changedCache.has(key)) changedCache.set(key, await checkpoints.changedFiles(before, run));
         return changedCache.get(key) ?? [];
       }
-      // Completed or undone with no commit: the run changed nothing.
       if (record.status === 'completed' || record.status === 'undone') return [];
+      if (history.latest(record.suiteId)?.id !== record.id && !runIsActive(live, record)) return [];
       return await checkpoints.pendingChanges(before);
     } catch {
       return [];
     }
   }
 
-  async function info(record: RunRecord, loaded?: Suite | null): Promise<RunInfo> {
+  /**
+   * Whether each run of the suite can be undone now, and why not (`undoState`, M6e QA). Only the files of the newest
+   * runs are read, down to the first that changed something and still stands, since every older run waits for it
+   * (`notes`: read them all, so each older run's note names every run before it). While a run is going nothing can be
+   * undone, so no files are read.
+   */
+  async function undoStates(suiteId: string, { notes = false } = {}): Promise<UndoStates> {
+    let item: SuiteEntry | null = null;
+    try {
+      item = entry(suiteId);
+    } catch {
+      item = null;
+    }
+    const records = [...history.runsOf(suiteId).values()].sort((a, b) => b.number - a.number);
+    let read = item !== null && !records.some((record) => runIsActive(live, record));
+    const facts = new Map<string, UndoFacts>();
+    for (const record of records) {
+      const fact: UndoFacts = {
+        number: record.number,
+        status: runIsActive(live, record) ? 'running' : record.status,
+        overlapped: (record.overlappedWith?.length ?? 0) > 0,
+        madeChanges: read && item ? (await changedFiles(record, checkpointsOf(context.dataDir, item))).length > 0 : true,
+      };
+      facts.set(record.id, fact);
+      if (!notes && fact.madeChanges && (fact.status !== 'undone' || fact.overlapped)) read = false;
+    }
+    const all = [...facts.values()];
+    // A suite that's gone can't be undone.
+    return new Map([...facts].map(([id, fact]) => [id, item ? undoState(fact, all) : { canUndo: false, note: null }]));
+  }
+
+  /** Sends the runs of the suite whose `canUndo` another run changed (it started, ended, or was undone). */
+  async function refreshUndo(suiteId: string): Promise<void> {
+    const states = await undoStates(suiteId);
+    for (const record of history.runsOf(suiteId).values()) {
+      const sent = undoSent.get(record.id);
+      if (sent !== undefined && sent !== states.get(record.id)?.canUndo) emitRun(record);
+    }
+  }
+
+  /** `undo`: the suite's undo states, when the caller already read them (a list). */
+  async function info(record: RunRecord, loaded?: Suite | null, undo?: UndoStates): Promise<RunInfo> {
     const suite = loaded === undefined ? await suiteOf(record.suiteId) : loaded;
     const state = live.get(record.id) ?? null;
     const done = history.resultsOf(record);
@@ -126,6 +174,8 @@ export function createRunView({
     const messages = history.messagesOf(record);
     const changed = item ? await changedFiles(record, checkpointsOf(context.dataDir, item)) : [];
     const folder = item?.folder ?? null;
+    const canUndo = (undo ?? (await undoStates(record.suiteId))).get(record.id)?.canUndo ?? false;
+    undoSent.set(record.id, canUndo);
 
     return {
       id: record.id,
@@ -138,6 +188,7 @@ export function createRunView({
       inputs: record.inputs,
       startedAt: record.startedAt,
       endedAt: record.endedAt,
+      pausedMs: record.pausedMs ?? 0,
       steps: withRoutes(record, runSteps(record, done, view, title), state),
       gates: record.gates.map((gate) => ({
         ...gate,
@@ -151,6 +202,8 @@ export function createRunView({
       feedback: record.feedback,
       error: record.error,
       ...runFlags(record, history.latest(record.suiteId)?.id === record.id, state !== null),
+      canUndo,
+      madeChanges: changed.length > 0,
       workflow: record.workflow ?? null,
       task: record.task
         ? { title: record.task.title, instruction: record.task.prompt, agents: record.task.agents ?? null, tier: record.task.tier, maxTurns: record.task.maxTurns ?? null }
@@ -188,6 +241,8 @@ export function createRunView({
     emitRun,
     estimateFor,
     suiteOf,
+    undoStates,
+    refreshUndo,
     /** Resolves once every run state queued so far has been sent. */
     settled: () => Promise.all(emits.values()).then(() => {}),
   };

@@ -1,4 +1,4 @@
-import type { DashboardSuite, GateState, RunId, RunInfo, RunStep } from '@dashagent/types';
+import { runElapsedMs, type DashboardSuite, type GateState, type RunId, type RunInfo, type RunStep } from '@dashagent/types';
 import { Button, cn, formatAgo, LoadingButton, Notice, Skeleton, Spinner } from '@dashagent/ui';
 import { useState } from 'react';
 import { resumeRun, stopRun } from '../../react/actions';
@@ -109,7 +109,7 @@ function RunStages({ run, activity, lead }: { run: RunInfo; activity: Readonly<R
   const [error, setError] = useState<string | null>(null);
   const mark = runMark(run);
   const cost = usageParts(run.usage)[1];
-  const elapsed = (run.endedAt ?? now) - run.startedAt;
+  const elapsed = runElapsedMs(run, now);
   const rejected = isRejected(run);
   // Gates that belong to no listed step (the orchestrator's own approvals, an action's or a tool's) still show once decided.
   const orphanGates = run.gates.filter((gate) => gate.state !== 'pending' && !run.steps.some((step) => step.id === gate.stepId));
@@ -266,7 +266,8 @@ function StepRow({ step, run, activity, now }: { step: RunStep; run: RunInfo; ac
           </span>
           {parts.length > 0 && <span className="shrink-0 text-caption whitespace-nowrap text-fg-tertiary tabular-nums">{parts.join(' · ')}</span>}
         </div>
-        <span className="sr-only">{mark.label}</span>
+        {/* Said once: a stopped step's line already reads "Stopped". */}
+        {detail?.text !== mark.label && <span className="sr-only">{mark.label}</span>}
         {detail && (
           <p
             className={cn('min-w-0 text-caption [overflow-wrap:anywhere]', detail.tone, working ? 'line-clamp-1' : 'line-clamp-3')}

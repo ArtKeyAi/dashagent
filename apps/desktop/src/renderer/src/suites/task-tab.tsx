@@ -21,7 +21,7 @@ import {
 } from '@dashagent/ui';
 import { call, errorMessage } from '@/lib/data';
 import { platform } from '@/lib/api';
-import { gateKindLabel, taskTitle } from './describe';
+import { gateKindLabel, taskExample, taskTitle } from './describe';
 import { roleModelText } from '@/agents/models';
 import { useAgentList, useModels } from '@/agents/use-models';
 
@@ -35,7 +35,7 @@ type Pair = { id: number; key: string; value: string };
  * alone), optional inputs and a turn limit. Start (Ctrl+Enter) calls `runs.task`; the run then shows in the Run tab like
  * any other. The task's title is the instruction's first line, so there's one box to fill, not two. "Skip approvals for
  * this run" (off by default, and off again after each start) approves the task's gates as they come; "Approve
- * everything" turns it on too, and also answers the agents' permission prompts and script prompts.
+ * everything", the stronger choice, turns it on too, and also allows the agents' permission prompts and script prompts.
  */
 export function TaskTab({
   suite,
@@ -149,7 +149,7 @@ export function TaskTab({
           value={instruction}
           disabled={starting}
           invalid={showErrors && Boolean(errors.instruction)}
-          placeholder="For example: write a post on cold brew ratios, have it edited, then pitch it to two backlinks."
+          placeholder={taskExample(suite) ?? undefined}
           aria-describedby={`${ids}-instruction-caption`}
           onChange={(event) => setInstruction(event.target.value)}
         />
@@ -315,7 +315,7 @@ export function TaskTab({
               Skip approvals for this run
             </label>
             <p id={`${ids}-skip-hint`} className="text-caption text-fg-tertiary">
-              Gates go ahead without asking you, paying, publishing, sending and deleting included.
+              Paying, publishing, sending and deleting go ahead without asking. Permission and script prompts still ask you.
             </p>
           </div>
           <Switch
@@ -336,7 +336,7 @@ export function TaskTab({
               Approve everything
             </label>
             <p id={`${ids}-all-hint`} className="text-caption text-fg-tertiary">
-              Gates, the agents’ permission prompts and script prompts all go ahead without asking you.
+              Skips approvals, and also allows every permission and script prompt, changed scripts included. Only questions wait.
             </p>
           </div>
           <Switch
@@ -359,9 +359,9 @@ export function TaskTab({
             {broken
               ? 'This suite doesn’t load, so it can’t run a task. Fix the problems on the Run tab first.'
               : all
-                ? `The orchestrator runs on ${runsOn}. Its gates and every permission prompt go ahead as they come, and history lists each one. Questions still wait for you.`
+                ? `The orchestrator runs on ${runsOn}. Its gates and every permission and script prompt go ahead as they come, and history lists each one. Questions still wait for you.`
                 : skip
-                  ? `The orchestrator runs on ${runsOn}. Its gates are approved as they come, and history marks them pre-approved by you.`
+                  ? `The orchestrator runs on ${runsOn}. Its gates are approved as they come, marked pre-approved by you in history; permission and script prompts still ask.`
                 : `The orchestrator runs on ${runsOn}. Gates still wait for you, whoever asks for them.`}
           </p>
           <Tooltip>

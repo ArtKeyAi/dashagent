@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { RunRecord, StepResult } from '@dashagent/suite';
 import { RouteInfo, RunMessage } from '@dashagent/types';
@@ -55,6 +55,27 @@ export function readRuns(dataDir: string, suiteId: string): RunRecord[] {
 
 export function saveRun(dataDir: string, record: RunRecord): void {
   writeJsonAtomic(join(runDir(dataDir, record.suiteId, record.id), 'run.json'), record);
+}
+
+/**
+ * M6e QA: the last time anything of the run was written (its record, results, messages or transcripts), for a run the
+ * app left without its shutdown: that's when it stopped going. Null when nothing is there.
+ */
+export function lastWriteAt(dataDir: string, suiteId: string, runId: string): number | null {
+  const dir = runDir(dataDir, suiteId, runId);
+  const files = [join(dir, 'run.json'), join(dir, 'messages.jsonl')];
+  for (const sub of ['steps', 'transcripts']) {
+    if (existsSync(join(dir, sub))) files.push(...readdirSync(join(dir, sub)).map((name) => join(dir, sub, name)));
+  }
+  let last: number | null = null;
+  for (const file of files) {
+    try {
+      last = Math.max(last ?? 0, statSync(file).mtimeMs);
+    } catch {
+      // Not there: nothing to read.
+    }
+  }
+  return last === null ? null : Math.floor(last);
 }
 
 export function readResults(dataDir: string, suiteId: string, runId: string): Map<string, StepResult> {

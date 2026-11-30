@@ -1,4 +1,4 @@
-import type { InputValues, RecordRow, RunId, RunInfo, Tier } from '@dashagent/types';
+import { runElapsedMs, type InputValues, type RecordRow, type RunId, type RunInfo, type Tier } from '@dashagent/types';
 import { cn, LoadingButton, Notice, type ButtonProps } from '@dashagent/ui';
 import { useRef, useState, type ReactNode } from 'react';
 import { runTask, showApproval } from '../../react/actions';
@@ -90,7 +90,7 @@ export function Started({ runId, compact = false }: { runId: RunId; compact?: bo
       <StatusMark mark={mark} />
       <span className="truncate" title={result ?? undefined}>
         {mark.label}
-        {!compact && ` · ${formatDuration((run.endedAt ?? now) - run.startedAt)}`}
+        {!compact && ` · ${formatDuration(runElapsedMs(run, now))}`}
         {!compact && result && !isActive(run) ? ` · ${result}` : ''}
       </span>
     </span>

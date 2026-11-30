@@ -28,7 +28,10 @@ export const stopRun = (options: SdkParams<'runs.stop'>) => runCall('runs.stop',
 
 export const resumeRun = (options: SdkParams<'runs.resume'>) => runCall('runs.resume', options);
 
-/** Undoes the suite's last run: puts back the files it changed. What it sent or published stays. */
+/**
+ * Undoes the suite's last run that changed files or records (the one with `canUndo`): puts back the files it changed.
+ * A later run that changed nothing doesn't stand in the way. What it sent or published stays.
+ */
 export const undoLastRun = (options: SdkParams<'runs.undo'> = {}) => runCall('runs.undo', options);
 
 /**
