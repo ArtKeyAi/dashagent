@@ -69,7 +69,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   { method: 'suites.list', description: 'Lists the suites, with their settings and the state of their latest run.' },
   { method: 'suites.get', description: "Reads a suite: its workflows (saved tasks; default runs the SOP in AGENTS.md), inputs, subagents, collections, declared actions and settings." },
   { method: 'suites.add', description: 'Adds a suite from a folder that already holds one (suite.yaml, AGENTS.md or agents/). The folder is copied into the suites folder.' },
-  { method: 'suites.remove', description: 'Removes a suite from the app; its folder stays on disk. The user confirms it in the chat first.' },
+  { method: 'suites.remove', description: 'Removes a suite from the app, with its schedules, run history and desktop shortcuts; its folder stays on disk. The user confirms it in the chat first.' },
   { method: 'suites.update', description: "Changes a suite's settings: mode, autoApprove (\"Approve all future runs\": every gate approves itself; only on the user's own words), agentId (null for the default agent). Changing mode or autoApprove needs the user's confirmation in the chat." },
   { method: 'suites.optimize', description: "Asks the suite's own chat to write a suite.yaml for a suite that has none." },
   {
@@ -305,6 +305,19 @@ async function undoDetail(call: Call, suiteId: string): Promise<string> {
   return done.length > 0 ? `${what} Already done, and not undone by this: ${done.join('; ')}.` : what;
 }
 
+/**
+ * What goes with a removed suite, in the app's words (its Remove confirm): its schedules, counted, its run history and
+ * the shortcuts Dashagent made for it. Its folder stays.
+ */
+async function removedDetail(call: Call, suiteId: string): Promise<string> {
+  const listed = (await call('schedules.list', { suiteId }).catch(() => null)) as Schedule[] | null;
+  const rest = 'Its folder and every file in it stay on disk, so you can add it again later.';
+  if (!Array.isArray(listed)) return `Its schedules, run history and any shortcuts you made for it are removed too. ${rest}`;
+  if (listed.length === 0) return `Its run history and any shortcuts you made for it are removed too. ${rest}`;
+  const these = listed.length === 1 ? 'Its schedule is' : `Its ${listed.length} schedules are`;
+  return `${these} removed too, with its run history and any shortcuts you made for it. ${rest}`;
+}
+
 async function suiteName(call: Call, suiteId: string): Promise<string> {
   try {
     return `"${((await call('suites.get', { suiteId })) as SuiteDetail).name}"`;
@@ -366,7 +379,7 @@ export async function confirmFor(method: Method, params: unknown, call: Call, fr
       return { title: `Remove the MCP server ${server?.name ?? String(values['id'])}`, detail };
     }
     case 'suites.remove':
-      return { title: `Remove the suite ${await suiteName(call, String(values['suiteId']))}`, detail: 'It leaves the app; its folder stays on disk.' };
+      return { title: `Remove the suite ${await suiteName(call, String(values['suiteId']))}`, detail: await removedDetail(call, String(values['suiteId'])) };
     case 'runs.undo':
       return { title: `Undo the last run of ${await suiteName(call, String(values['suiteId']))}`, detail: await undoDetail(call, String(values['suiteId'])) };
     case 'suites.undoChange': {

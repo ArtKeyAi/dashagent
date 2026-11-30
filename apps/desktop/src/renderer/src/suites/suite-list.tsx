@@ -12,7 +12,7 @@ import { modeLabel, suiteMark } from './describe';
 import { StatusMark } from './status-mark';
 import { SuiteIcon, useSuiteImages } from './suite-icon';
 import { SuiteMenu, type SuiteAction } from './suite-menu';
-import { RemoveSuiteDialog } from './suite-settings';
+import { RemoveSuiteDialog } from './remove-suite';
 
 // Name, state, and when it last ran over its mode: two quiet columns leave the name the room at 960px. The row's …
 // button sits in room kept for it at the end, so nothing moves when it shows.
@@ -257,6 +257,8 @@ export function SuiteList({
 
       {removing && (
         <RemoveSuiteDialog
+          // One per suite: it opens once that suite's schedules are read, never on another suite's count.
+          key={removing.suite.id}
           suite={removing.suite}
           open={removing.open}
           instant={removing.instant}

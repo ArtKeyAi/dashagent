@@ -215,7 +215,7 @@ export const orchestratorApi = {
   'suites.get': { params: suite, result: SuiteDetail },
   /** Copies a folder that already holds a suite into the suites folder (without its `.git`). */
   'suites.add': { params: z.object({ path: z.string().min(1) }), result: SuiteDetail },
-  /** Removes the suite from the app. Its folder stays on disk. */
+  /** Removes the suite from the app, with its schedules, run history and desktop shortcuts. Its folder stays on disk. */
   'suites.remove': { params: suite, result: none },
   'suites.update': {
     params: z.object({
