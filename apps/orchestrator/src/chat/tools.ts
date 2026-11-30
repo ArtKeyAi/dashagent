@@ -32,6 +32,7 @@ import { suggestionTools } from './suggestion-tools';
 import { requirementTools } from './requirements-tools';
 import { findTools } from './find-tools';
 import { contextTools } from './context-tools';
+import { providerTools } from './providers-tools';
 import { timeText } from '../usage/text';
 
 /** The chat's tools: the app's own methods over the bridge, with the chat's policy. */
@@ -45,11 +46,15 @@ export type Call = (method: Method, params: unknown) => Promise<unknown>;
  * `rules.learn` is the hand-written `rules_add`.
  */
 export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
-  { method: 'agents.list', description: 'Lists the agent CLIs the app runs (Claude Code, Codex, OpenCode, Antigravity): installed or not, sign-in, models, tiers and which is the default.' },
+  {
+    method: 'agents.list',
+    description:
+      'Lists the agents suites run on: the user\'s own CLIs (Claude Code, Codex, Antigravity), and "opencode", which is Model providers: the models of the providers connected in providers_list, run by the app\'s own engine (never call it OpenCode to the user). Each: installed or not, sign-in, models, tiers and which is the default.',
+  },
   { method: 'agents.scan', description: 'Checks every agent again (install, sign-in, usage, models) and returns the fresh list.' },
-  { method: 'agents.install', description: "Opens the agent's official installer in a visible terminal, where the user follows it. The user confirms it in the chat first." },
+  { method: 'agents.install', description: "Opens the agent's official installer in a visible terminal, where the user follows it; for \"opencode\" (Model providers) it downloads the app's model engine instead. The user confirms it in the chat first." },
   { method: 'agents.signIn', description: "Opens the agent's own sign-in in a visible terminal. The user signs in there; the app never signs in for them." },
-  { method: 'agents.connect', description: 'Links a model provider of an agent (the private OpenCode, or Codex on an API key) to a stored key, by the key\'s name. keyName null disconnects it.' },
+  { method: 'agents.connect', description: 'Links Codex to a stored OpenAI key (provider "openai"), by the key\'s name. keyName null disconnects it. Model providers connect with providers_connect.' },
   { method: 'agents.setDefault', description: "Makes an agent the app's default." },
   { method: 'agents.setTiers', description: "Sets an agent's strong, standard and fast models, by model id from agents_list." },
   { method: 'agents.usage', description: "Reads an agent's plan usage limits." },
@@ -452,6 +457,7 @@ export async function confirmFor(method: Method, params: unknown, call: Call, fr
         detail: "The update's changes to the suite's folder are reverted. Edits made since stay.",
       };
     case 'agents.install':
+      if (values['agentId'] === 'opencode') return { title: 'Download the model engine', detail: 'Downloads and checks the engine Model providers run on (about 120 MB).' };
       return { title: `Install ${String(values['agentId'])}`, detail: "Opens the agent's official installer in a terminal window." };
     case 'tools.install':
       return { title: `Install ${String(values['id'])}`, detail: "Opens the tool's installer in a terminal window." };
@@ -626,7 +632,7 @@ async function waitForImport(call: Call, info: ImportInfo, waitMs: number): Prom
 const AGENT_RESULTS = new Set<Method>(['agents.list', 'agents.scan', 'agents.setDefault', 'agents.connect', 'agents.setTiers']);
 
 /**
- * A result as the chat's agent gets it. Agent lists carry every model with its description: OpenCode alone listed 382
+ * A result as the chat's agent gets it. Agent lists carry every model with its description: the model providers alone listed 382
  * models (50 KB), and Claude Code refused the whole list ("exceeds maximum allowed tokens"). The chat gets model ids.
  */
 export function forChat(method: Method, result: unknown): unknown {
@@ -732,5 +738,5 @@ export function chatTools(hooks: ChatToolHooks): BridgeTool[] {
       return KEY_REPLY;
     },
   };
-  return [...generated, keysSet, rulesAdd, ...suggestionTools(hooks), ...modelTools(hooks), ...requirementTools(hooks), ...contextTools(hooks), ...findTools(hooks)];
+  return [...generated, keysSet, rulesAdd, ...suggestionTools(hooks), ...modelTools(hooks), ...requirementTools(hooks), ...contextTools(hooks), ...findTools(hooks), ...providerTools(hooks)];
 }

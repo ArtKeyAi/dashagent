@@ -16,7 +16,7 @@ import { rewriteVars } from './mcp';
  */
 
 export const HOOKS_RUN_NOTE =
-  'Hooks run on Claude Code and Codex, without asking, in every permission mode. They don\'t run on OpenCode or Antigravity.';
+  'Hooks run on Claude Code and Codex, without asking, in every permission mode. They don\'t run on Antigravity or your model providers.';
 
 /** Reads `{hooks: {Event: [...]}}` or a bare `{Event: [...]}` map. `kind` says where it came from, for the review. */
 export function addHooks(bag: Bag, value: unknown, file: string, kind: 'plugin hook' | 'project hook'): void {

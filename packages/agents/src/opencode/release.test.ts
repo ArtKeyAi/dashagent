@@ -15,7 +15,7 @@ describe('OpenCode release pin', () => {
     );
     for (const asset of Object.values(PINNED_ASSETS)) expect(sums.get(asset.name)).toBe(asset.sha256);
     expect(releaseUrl(pinnedAsset('win32', 'x64'))).toBe('https://github.com/anomalyco/opencode/releases/download/v2.3.2/opencode-windows-x64.zip');
-    expect(() => pinnedAsset('freebsd', 'x64')).toThrow(/no pinned OpenCode 2\.3\.2 download for freebsd on x64/);
+    expect(() => pinnedAsset('freebsd', 'x64')).toThrow(/no download for freebsd on x64/);
   });
 
   it('accepts a matching download and deletes a mismatched one', async () => {

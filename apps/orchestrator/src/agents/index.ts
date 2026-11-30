@@ -6,6 +6,7 @@ import type { Keychain } from '../keychain';
 import type { SettingsStore } from '../settings';
 import type { Routing } from '../routing';
 import type { LaunchTerminal } from '../terminal';
+import { endpointsOf, engineKeys, savedProviders } from '../providers/saved';
 import { createRegistry, type Registry } from './registry';
 import { createSessions } from './sessions';
 
@@ -35,6 +36,8 @@ export interface AgentsDeps {
   adapters?: (context: (agentId: AgentId) => AdapterContext) => AgentAdapter[];
   /** Routing, made once the registry exists: test sessions take their model from it. */
   routing: () => Routing;
+  /** M6f: `agents.connect` for the engine is a model provider's connect (`providers.connect`). */
+  connectProvider?: (providerId: string, keyName: string | null) => Promise<unknown>;
 }
 
 export function createAgents({
@@ -46,10 +49,13 @@ export function createAgents({
   launchTerminal,
   adapters = () => [],
   routing,
+  connectProvider,
 }: AgentsDeps): HandlerGroup<AgentMethods> & { closeAll(): Promise<void>; registry: Registry } {
   const context = (agentId: AgentId): AdapterContext => ({
     dataDir,
     async providerKeys() {
+      // M6f: the engine's keys are its model providers'.
+      if (agentId === 'opencode') return engineKeys(savedProviders(settings.get()), keychain);
       const keys: Record<string, string> = {};
       for (const { provider, keyName } of settings.get().providers.filter((item) => item.agentId === agentId)) {
         const value = await keychain.get(keyName);
@@ -57,6 +63,7 @@ export function createAgents({
       }
       return keys;
     },
+    ...(agentId === 'opencode' ? { endpoints: async () => endpointsOf(savedProviders(settings.get())) } : {}),
   });
   const registry = createRegistry(adapters(context), settings, emit, Date.now, { dataDir });
   // M6b: every agent is checked again at start. Routing needs each model's billing and strength from this version's
@@ -81,7 +88,7 @@ export function createAgents({
               payload: { agentId, state: 'failed', receivedBytes: 0, totalBytes: null, error: (error as Error).message },
             });
           });
-        return { started: true, command: `Download ${adapter.name}`, error: null };
+        return { started: true, command: agentId === 'opencode' ? 'Download the model engine' : `Download ${adapter.name}`, error: null };
       }
       const script = adapter.installScript(process.platform);
       if (!script) return { started: false, command: '', error: `${adapter.name} has no installer for this system.` };
@@ -89,6 +96,7 @@ export function createAgents({
     },
 
     'agents.signIn': async ({ agentId }) => {
+      if (agentId === 'opencode') return { started: false, command: '', error: 'Model providers connect with a key in the app, not a sign-in: connect one under Model providers.' };
       const adapter = registry.adapter(agentId);
       const detection = registry.detection(agentId);
       const script = detection?.installed ? adapter.signInScript(detection, process.platform) : null;
@@ -97,6 +105,11 @@ export function createAgents({
     },
 
     'agents.connect': async ({ agentId, provider, keyName }) => {
+      if (agentId === 'opencode') {
+        if (!connectProvider) throw new Error('Connect model providers under Model providers.');
+        await connectProvider(provider, keyName);
+        return registry.info(agentId);
+      }
       await settings.update((current) => ({
         ...current,
         providers: [

@@ -1,38 +1,39 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { AgentEvent, AgentSource, PermissionMode, RequestAnswer } from '@dashagent/types';
+import type { AgentEvent, PermissionMode, RequestAnswer } from '@dashagent/types';
 import type { AgentSession, SessionOptions } from '../adapter';
 import { createEmitter } from '../emitter';
-import { defaultModelId, splitModelId } from './catalog';
+import { connectedDefault, splitModelId } from './catalog';
 import { profileDirs, serverEnv, sessionConfig, shellEnv } from './launch';
 import { denies, modeRules, NO_SUBAGENTS, type PermissionRule } from './modes';
 import { AgentList, SessionInfo } from './protocol';
+import type { EngineSetup } from './providers';
 import { startServer, type OpenCodeServer } from './server';
 import { createTranslator, formReply, permissionReply } from './translate';
 
 const CONNECT_TIMEOUT_MS = 10_000;
 const TURN_STOP_TIMEOUT_MS = 20_000;
 const AGENT_POLLS = 20;
+const LOST_STREAM = 'Lost the event stream from the model engine.';
 
 export interface LaunchContext {
-  source: AgentSource;
   dataDir: string;
-  /** Provider keys as variables (private profile only). */
-  keyEnv: Record<string, string>;
-  /** Test seam: extra config merged into the session's `opencode.json` (for example a local stub provider). */
+  /** The connected providers: config for the local and custom ones, and every key as a variable. */
+  providers: EngineSetup;
+  /** Test seam: extra config merged into the session's `opencode.json`. */
   extraConfig?: Record<string, unknown>;
 }
 
 /** A server plus a per-session config folder, for one session or one inspection. Removes the folder on stop. */
 export async function launch(file: string, context: LaunchContext, options: Pick<SessionOptions, 'cwd' | 'env' | 'mcpServers'>) {
-  const dirs = profileDirs(context.dataDir, context.source);
+  const dirs = profileDirs(context.dataDir);
   const configDir = join(dirs.runs, randomBytes(4).toString('hex'));
   const { config, secrets: mcpSecrets } = sessionConfig(options.mcpServers);
   await Promise.all([dirs.xdgConfig, dirs.home, configDir].map((dir) => mkdir(dir, { recursive: true })));
-  await writeFile(join(configDir, 'opencode.json'), JSON.stringify({ ...config, ...context.extraConfig }, null, 2));
-  const secrets = { ...context.keyEnv, ...mcpSecrets };
-  const env = serverEnv({ source: context.source, dataDir: context.dataDir, configDir, cwd: options.cwd, secrets, extra: options.env });
+  await writeFile(join(configDir, 'opencode.json'), JSON.stringify({ ...config, ...context.providers.config, ...context.extraConfig }, null, 2));
+  const secrets = { ...context.providers.secrets, ...mcpSecrets };
+  const env = serverEnv({ dataDir: context.dataDir, configDir, cwd: options.cwd, secrets, extra: options.env });
   let server: OpenCodeServer;
   try {
     server = await startServer(file, { cwd: options.cwd, env });
@@ -65,7 +66,7 @@ async function buildAgentRules(server: OpenCodeServer, location: Record<string, 
 export async function startOpenCodeSession(file: string, context: LaunchContext, options: SessionOptions): Promise<AgentSession> {
   const { server, scrubbed, stop } = await launch(file, context, options);
   const emitter = createEmitter<AgentEvent>();
-  const translator = createTranslator({ cwd: options.cwd });
+  const translator = createTranslator({ cwd: options.cwd, providerNames: context.providers.names });
   // Events wait here until the caller has subscribed, so nothing is emitted before `start` resolves.
   let queue: AgentEvent[] | null = [];
   // Server events wait here until the root session id is known.
@@ -118,7 +119,7 @@ export async function startOpenCodeSession(file: string, context: LaunchContext,
       if (closing || server.child.exitCode !== null) return;
       // Without the stream no turn can be seen to end, so fail the open one rather than hang it.
       streamLost = true;
-      const message = 'Lost the event stream from OpenCode.';
+      const message = LOST_STREAM;
       emit({ type: 'error', message });
       for (const event of translator.abort(turn ? message : null)) emit(event);
       endTurn();
@@ -126,7 +127,7 @@ export async function startOpenCodeSession(file: string, context: LaunchContext,
   );
 
   void server.exited.then((code) => {
-    for (const event of translator.abort(turn ? server.stderrTail() || `OpenCode stopped (exit code ${code}).` : null)) emit(event);
+    for (const event of translator.abort(turn ? server.stderrTail() || `The model engine stopped (exit code ${code}).` : null)) emit(event);
     endTurn();
     emit({ type: 'exit', code });
     exitedCode = code;
@@ -136,13 +137,15 @@ export async function startOpenCodeSession(file: string, context: LaunchContext,
   const rulesFor = (next: PermissionMode) => modeRules(next, options.noSubagents ? [...agentDenies, NO_SUBAGENTS] : agentDenies);
 
   try {
-    await Promise.race([isConnected, new Promise((_, reject) => setTimeout(() => reject(new Error('OpenCode\'s event stream didn\'t open in time.')), CONNECT_TIMEOUT_MS))]);
+    await Promise.race([isConnected, new Promise((_, reject) => setTimeout(() => reject(new Error('The model engine\'s event stream didn\'t open in time.')), CONNECT_TIMEOUT_MS))]);
     const location = { 'location[directory]': options.cwd };
     agentDenies = denies(await buildAgentRules(server, location));
 
-    const modelId = options.model ?? defaultModelId(await server.request('GET', '/api/model/default', { query: location }));
-    const model = modelId ? splitModelId(modelId) : null;
-    if (!model) throw new Error(options.model ? `"${options.model}" isn't an OpenCode model id.` : 'OpenCode has no default model; pick one first.');
+    const modelId = options.model ?? connectedDefault(await server.request('GET', '/api/model/default', { query: location }), context.providers.connected);
+    const split = modelId ? splitModelId(modelId) : null;
+    if (!split) throw new Error(options.model ? `"${options.model}" isn't a model of your model providers.` : 'No model to run: connect a model provider first.');
+    // The variant is the model's thinking level; none leaves the model's own default.
+    const model = options.effort ? { ...split, variant: options.effort } : split;
 
     if (options.resumeId) {
       SessionInfo.parse(await server.request('GET', `/api/session/${options.resumeId}`));
@@ -177,7 +180,7 @@ export async function startOpenCodeSession(file: string, context: LaunchContext,
     await server.request('POST', `/api/session/${sessionId}/interrupt`);
     await Promise.race([
       current.ended,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('OpenCode didn\'t stop the turn in time.')), TURN_STOP_TIMEOUT_MS)),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('The model engine didn\'t stop the turn in time.')), TURN_STOP_TIMEOUT_MS)),
     ]);
   }
 
@@ -198,9 +201,9 @@ export async function startOpenCodeSession(file: string, context: LaunchContext,
     },
 
     async prompt(text) {
-      if (exitedCode !== undefined || closing) throw new Error('OpenCode has exited.');
-      if (streamLost) throw new Error('Lost the event stream from OpenCode.');
-      if (turn) throw new Error('OpenCode is still working on the last message.');
+      if (exitedCode !== undefined || closing) throw new Error('The model engine has exited.');
+      if (streamLost) throw new Error(LOST_STREAM);
+      if (turn) throw new Error('The model is still working on the last message.');
       let end!: () => void;
       const ended = new Promise<void>((resolve) => (end = resolve));
       turn = { ended, end };
@@ -239,7 +242,7 @@ export async function startOpenCodeSession(file: string, context: LaunchContext,
       closing ??= (async () => {
         await interrupt().catch(() => {});
         unsubscribe();
-        // A throwaway session we created is removed from the user's OpenCode history.
+        // A throwaway session we created is removed from the engine's history.
         if (options.persist === false && !options.resumeId && sessionId) {
           await server.request('DELETE', `/api/session/${sessionId}`).catch(() => {});
         }

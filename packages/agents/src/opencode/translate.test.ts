@@ -154,9 +154,9 @@ describe('OpenCode event translation', () => {
     const translator = createTranslator({ cwd: FIXTURE_CWD });
     translator.setRoot('ses_1', null);
     expect(translator.push({ type: 'permission.asked', data: { sessionID: 'ses_1' } }).events).toEqual([
-      { type: 'error', message: 'OpenCode sent a "permission.asked" event the app couldn\'t read.' },
+      { type: 'error', message: 'The model engine sent a "permission.asked" event the app couldn\'t read.' },
     ]);
-    expect(translator.push('not an event').events).toEqual([{ type: 'error', message: 'OpenCode sent an event the app couldn\'t read.' }]);
+    expect(translator.push('not an event').events).toEqual([{ type: 'error', message: 'The model engine sent an event the app couldn\'t read.' }]);
     expect(translator.push({ type: 'tui.toast.show', data: {} }).events).toEqual([]);
   });
 });

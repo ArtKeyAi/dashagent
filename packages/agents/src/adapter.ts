@@ -4,6 +4,7 @@ import type {
   AgentId,
   AgentSource,
   DownloadProgress,
+  EndpointModel,
   ModelInfo,
   PermissionMode,
   RequestAnswer,
@@ -130,4 +131,18 @@ export interface AdapterContext {
    * to the environment variable its agent reads, and never writes a key to a file or a log.
    */
   providerKeys(): Promise<Record<string, string>>;
+  /**
+   * M6f: the local and custom OpenAI-compatible providers the user saved, for the model engine (agent `opencode`)
+   * only. Their keys, when they have one, come from `providerKeys` under the same id.
+   */
+  endpoints?(): Promise<ProviderEndpoint[]>;
+}
+
+/** M6f: a local server or a custom OpenAI-compatible provider, with the models the user listed. */
+export interface ProviderEndpoint {
+  id: string;
+  name: string;
+  kind: 'local' | 'custom';
+  baseUrl: string;
+  models: EndpointModel[];
 }
