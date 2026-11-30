@@ -24,6 +24,11 @@ extraResources:
     to: git
 npmRebuild: false
 publish: null
+# The AppImage's static runtime needs no libfuse2, which Ubuntu 22.04 and later don't install (the old runtime failed
+# there with nothing on screen). Its launcher also turns Chromium's sandbox off only where the system blocks it
+# (Ubuntu 24.04's user-namespace rule), where the old one turned it off everywhere.
+toolsets:
+  appimage: "1.0.3"
 
 win:
   target:
