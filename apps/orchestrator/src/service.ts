@@ -21,7 +21,7 @@ import { createBridge, type Bridge } from './bridge';
 import { createChatService } from './chat';
 import { createDashboardService } from './dashboards';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from './context';
-import type { Emit, OrchestratorHandlers } from './handlers';
+import { notBuilt, type Emit, type OrchestratorHandlers } from './handlers';
 import { createImportService, type ImportServiceOptions } from './imports';
 import { createAgentImport, createConnect } from './imports/connect';
 import { agentHome } from './env/agent-config';
@@ -235,6 +235,14 @@ export function createService({
     // M6e: a suite's shortcut and its own window, done by main.
     ...createDesktopService({ emit: context.emit, check: (suiteId) => context.call('suites.get', { suiteId }) }),
     'activity.list': () => activity.list(),
+    // The app opens its Agents panel; from the chat or a dashboard, this only asks it to.
+    'activity.show': ({ runId, stepId }) => {
+      context.emit({ name: 'activity.show', payload: { runId: runId ?? null, stepId: stepId ?? null } });
+      return {};
+    },
+    'runs.transcript': () => notBuilt('runs.transcript'),
+    'chat.sessions': () => notBuilt('chat.sessions'),
+    'chat.switch': () => notBuilt('chat.switch'),
   };
   handlers = all;
   const dispatch = createDispatcher(orchestratorApi, all);

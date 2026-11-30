@@ -27,6 +27,7 @@ import {
 } from './environment';
 import {
   ActivityItem,
+  ChatSession,
   ChatAnswer,
   ChatId,
   ChatInfo,
@@ -377,6 +378,13 @@ export const orchestratorApi = {
   'chat.answer': { params: z.object({ chatId: ChatId, requestId: z.string(), answer: ChatAnswer }), result: none },
   /** Starts a new conversation. The old one is kept on disk. */
   'chat.reset': { params: chat, result: ChatInfo },
+  /** The chat's conversations: the current one first, then the ones kept from before, newest first. */
+  'chat.sessions': { params: chat, result: z.array(ChatSession) },
+  /**
+   * Opens a kept conversation (`chat.sessions`) in the chat, with its own agent session; the one open now is kept.
+   * While the chat's agent is working, it switches when the turn ends (`switched: false`). Then `chat.switched`.
+   */
+  'chat.switch': { params: z.object({ chatId: ChatId, sessionId: z.string().min(1) }), result: z.object({ switched: z.boolean() }) },
 
   // Dashboards and the app's own edits (M5). An edit job runs an agent on a staged copy and commits one change.
   /** "Create dashboard": adds the dashboard, the parameters, `rules.md` and `preferences.md`. Runs in the background. */
@@ -427,6 +435,16 @@ export const orchestratorApi = {
 
   // Agents at work, across steps, coordinators, chats and agent tests.
   'activity.list': { params: none, result: z.array(ActivityItem) },
+  /** Opens the app's Agents panel, at a run (and its step) when given. The app answers the `activity.show` event. */
+  'activity.show': { params: z.object({ runId: RunId.optional(), stepId: z.string().min(1).optional() }), result: none },
+  /**
+   * What an agent of a run said and did: the step's agent events so far (text, thinking, tools, requests), oldest
+   * first, with text joined. `orchestrator` is the run's coordinator. Live ones follow as `runs.event`.
+   */
+  'runs.transcript': {
+    params: z.object({ runId: RunId, stepId: z.string().min(1) }),
+    result: z.object({ events: z.array(AgentEvent), truncated: z.boolean() }),
+  },
 
   // Record collections (M5b).
   ...recordsApi,
@@ -477,6 +495,10 @@ export const orchestratorEvents = {
   /** The chat's agent started or finished a turn. */
   'chat.busy': z.object({ chatId: ChatId, busy: z.boolean() }),
   'activity.changed': z.array(ActivityItem),
+  /** Open the Agents panel (`activity.show`, from the chat or a dashboard), at a run and step when given. */
+  'activity.show': z.object({ runId: RunId.nullable(), stepId: z.string().nullable() }),
+  /** A chat now holds another conversation (`chat.switch`, `chat.reset`): open it again. */
+  'chat.switched': z.object({ chatId: ChatId }),
   /** A dashboard's build or edit job changed. */
   'dashboards.changed': DashboardInfo,
   /** Something for a suite's dashboard frame; the host forwards it into that frame only. */

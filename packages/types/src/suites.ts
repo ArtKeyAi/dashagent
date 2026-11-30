@@ -664,8 +664,25 @@ export const ActivityItem = z.object({
   /** M6b: the model's name ("Sonnet"), when known. */
   modelLabel: z.string().nullable().optional(),
   since: z.number(),
+  /** Where its messages live: a run's step (`orchestrator` for a run's coordinator; `runs.transcript`), or a chat. */
+  runId: RunId.nullable().optional(),
+  stepId: z.string().nullable().optional(),
+  chatId: ChatId.nullable().optional(),
 });
 export type ActivityItem = z.infer<typeof ActivityItem>;
+
+/** One conversation of a chat: the one open now (`current`), or one kept from before (`chat.sessions`). */
+export const ChatSession = z.object({
+  id: z.string(),
+  current: z.boolean(),
+  /** The first thing the user wrote, cut short; null for a conversation with nothing from the user yet. */
+  title: z.string().nullable(),
+  /** The last item's time, or when it started. */
+  at: z.number(),
+  /** How many messages the user sent in it. */
+  messages: z.number().int().nonnegative(),
+});
+export type ChatSession = z.infer<typeof ChatSession>;
 
 /** The `gateId` prefix of an action "Approve everything" allowed (a permission or script card, not a gate). */
 export const ALLOWED_ACTION_PREFIX = 'allow:';
