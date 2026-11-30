@@ -57,7 +57,7 @@ export function preamble(
 const GLOSSARY = [
   "## The app's words",
   '',
-  '- Agent: an AI agent installed on this computer (Claude Code, Codex, OpenCode or Antigravity). Suites run on it with the user\'s own sign-in: the default agent, unless a suite picks another.',
+  '- Agent: an AI agent installed on this computer (Claude Code, Codex or Antigravity), or the user\'s model providers (models on their own keys or local servers). Suites run on it with the user\'s own sign-in or key: the default agent, unless a suite picks another.',
   '- AI Suite: an agent workflow kept in a folder: its SOP, its subagents and its actions. Imported from a GitHub repo, a folder, a Claude Code, Codex or Cowork plugin, a skill, an MCP server or a .dsuite file; a Created suite also has a dashboard.',
   "- SOP: a suite's standard operating procedure, its AGENTS.md: what the suite is for and how its work runs, stage by stage. The orchestrator follows it, and every agent reads it first.",
   '- Workflow: a task a suite can run: what the orchestrator does and which subagents it may use. The default workflow follows the SOP.',

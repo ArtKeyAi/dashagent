@@ -66,7 +66,7 @@ export function toModelInfo(models: CodexModel[], billing?: 'plan' | 'key'): Mod
   const ordered = [...visible.filter((model) => model.isDefault), ...visible.filter((model) => !model.isDefault)];
   const entries = ordered.map((model) => {
     const family = familyFromId(model.id);
-    return { id: model.id, family, effort: null, price: familyPrice(family) };
+    return { id: model.id, family, price: familyPrice(family) };
   });
   const strengths = tierStrengths(entries, defaultTiers(ordered));
   return ordered.map((model, index) => {

@@ -1,5 +1,5 @@
 import type { ModelPrice, Tiers } from '@dashagent/types';
-import { cueStrength, effortRank } from './families';
+import { cueStrength } from './families';
 import { priceScore } from './prices';
 
 /** Strength is 1 (fast and cheap) to 3 (the strongest the agent offers). */
@@ -10,63 +10,49 @@ export const clampStrength = (value: number): Strength => (value <= 1 ? 1 : valu
 export interface TieredEntry {
   id: string;
   family: string;
-  effort: string | null;
   price: ModelPrice | null;
 }
 
 const TIER_STRENGTH: Record<keyof Tiers, Strength> = { fast: 1, standard: 2, strong: 3 };
-const NATURAL_EFFORT: Record<Strength, string> = { 1: 'low', 2: 'medium', 3: 'high' };
 
 /**
  * Strengths on an agent with a tier mapping (Claude Code, Codex, Antigravity), so they always agree with it:
- * - the adapter's own strong, standard and fast picks are 3, 2 and 1;
- * - a model of a pick's family takes the pick's strength (the family's highest pick wins) at the pick's effort, and
- *   one less for each effort step below it (Codex's `gpt-6-astra@medium` is 2 when `@high` is the strong pick);
+ * - the adapter's own strong, standard and fast picks are 3, 2 and 1 (a model that fills several tiers, as on Codex's
+ *   free plan, takes the highest: M6f lists each model once, at its strongest level);
+ * - a model of a pick's family takes the pick's strength (the family's highest pick wins);
  * - a family no pick names is placed by its price against the picks' (the family table's estimates): at or above the
  *   strong pick's → 3, at or below the fast pick's → 1, else (or unknown) 2; with no picks at all, by its name cue
- *   (`claude-opus` 3, `claude-haiku` 1, else 2). Its own effort steps count from high, medium or low.
+ *   (`claude-opus` 3, `claude-haiku` 1, else 2).
  */
 export function tierStrengths(entries: TieredEntry[], tiers: Tiers | null): Strength[] {
   const picks = new Map<string, Strength>();
-  const families = new Map<string, { strength: Strength; effort: string | null }>();
+  const families = new Map<string, Strength>();
   const pickPrice: Partial<Record<keyof Tiers, number>> = {};
+  // Weakest tier first, so a model's or a family's highest pick is the one that stays.
   for (const tier of ['fast', 'standard', 'strong'] as const) {
     const entry = tiers ? entries.find((item) => item.id === tiers[tier]) : undefined;
     if (!entry) continue;
     const strength = TIER_STRENGTH[tier];
     picks.set(entry.id, strength);
     pickPrice[tier] = priceScore(entry.price);
-    const known = families.get(entry.family);
-    if (!known || strength >= known.strength) families.set(entry.family, { strength, effort: entry.effort });
+    families.set(entry.family, strength);
   }
   const strongPrice = pickPrice.strong ?? Number.POSITIVE_INFINITY;
   const fastPrice = pickPrice.fast ?? Number.POSITIVE_INFINITY;
 
-  const familyOf = (entry: TieredEntry): { strength: Strength; effort: string | null } => {
+  const familyOf = (entry: TieredEntry): Strength => {
     const known = families.get(entry.family);
     if (known) return known;
     const price = priceScore(entry.price);
     // With no picks to compare against (the mapping is missing a model), the family's name cue decides.
     const noPicks = !Number.isFinite(strongPrice) && !Number.isFinite(fastPrice);
-    const strength: Strength = noPicks
-      ? (cueStrength(entry.family) ?? 2)
-      : !Number.isFinite(price)
-        ? 2
-        : Number.isFinite(strongPrice) && price >= strongPrice
-          ? 3
-          : Number.isFinite(fastPrice) && price <= fastPrice
-            ? 1
-            : 2;
-    return { strength, effort: NATURAL_EFFORT[strength] };
+    if (noPicks) return cueStrength(entry.family) ?? 2;
+    if (!Number.isFinite(price)) return 2;
+    if (Number.isFinite(strongPrice) && price >= strongPrice) return 3;
+    return Number.isFinite(fastPrice) && price <= fastPrice ? 1 : 2;
   };
 
-  return entries.map((entry) => {
-    const pick = picks.get(entry.id);
-    if (pick) return pick;
-    const family = familyOf(entry);
-    if (entry.effort === null || family.effort === null) return family.strength;
-    return clampStrength(family.strength - Math.max(0, effortRank(family.effort) - effortRank(entry.effort)));
-  });
+  return entries.map((entry) => picks.get(entry.id) ?? familyOf(entry));
 }
 
 export interface CatalogEntry {

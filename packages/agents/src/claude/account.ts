@@ -72,7 +72,7 @@ export function toModelInfo(models: InitModel[], billing?: 'plan'): ModelInfo[] 
   const listed = models.filter((model) => model.value !== 'default');
   const entries = listed.map((model) => {
     const family = familyOf(model);
-    return { id: model.value, family, effort: null, price: familyPrice(family) };
+    return { id: model.value, family, price: familyPrice(family) };
   });
   const strengths = tierStrengths(entries, defaultTiers(entries));
   return listed.map((model, index) => {

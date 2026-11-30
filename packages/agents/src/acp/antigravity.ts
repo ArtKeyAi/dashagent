@@ -97,7 +97,7 @@ export function defaultTiers(models: Array<Pick<ModelInfo, 'id'>>): Tiers | null
 export function antigravityModels(models: ModelInfo[]): ModelInfo[] {
   const entries = models.map((model) => {
     const family = familyFromId(model.id);
-    return { id: model.id, family, effort: null, price: familyPrice(family) };
+    return { id: model.id, family, price: familyPrice(family) };
   });
   const strengths = tierStrengths(entries, defaultTiers(models));
   return models.map((model, index) => ({
