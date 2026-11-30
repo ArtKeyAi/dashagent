@@ -1,6 +1,6 @@
 import type { SuiteDetail, RunId, RunInfo } from '@dashagent/types';
 import { Settings2 } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Skeleton } from '@dashagent/ui';
 import { Button } from '@dashagent/ui';
 import { Notice } from '@dashagent/ui';
@@ -11,7 +11,7 @@ import { formatCount } from '@dashagent/ui';
 import { cn } from '@dashagent/ui';
 import { dataCollections } from './data-collections';
 import { DataTab } from './data-tab';
-import { isActive } from './describe';
+import { isActive, isHeld } from './describe';
 import { initialDraft, validate, type Draft } from './inputs';
 import { SuiteProblems } from './suite-problems';
 import { SuiteSettings } from './suite-settings';
@@ -34,13 +34,21 @@ import { takeConnectRequest, takeRunRequest } from '@/onboarding/requests';
 
 type Tab = 'run' | 'task' | 'data' | 'history' | 'setup' | 'settings';
 
+/** Waiting for the user's click: a gate, a permission or a question. A run held for a plan limit waits for nobody. */
+const waitsForYou = (run: RunInfo) => run.status === 'waiting' && !isHeld(run);
+
+const isTyping = (target: Element | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
 /**
  * The 360px panel beside a suite's chat. Run holds the one primary action (Run, or a gate's Approve while one
  * waits), the current run, its outputs and feedback. Task starts an ad-hoc task, Data shows the suite's record
  * collections (M5b), and History and Settings sit behind tabs, so the panel stays calm. The form's values (per
  * workflow) and the picked run live here, above the tabs, so switching tabs keeps them. A suite that asks for keys or
  * setup fields gets a Setup tab, shown first while something required is missing (M4); Run waits for it.
- * The footer sits under every tab: "Create dashboard" (M5).
+ * What waits for the user comes first on Run, above the form: changed safety settings, then the shown run while it
+ * waits (its gate, permission or question cards), or a line that shows the run that does. The footer sits under every
+ * tab: "Create dashboard" (M5).
  */
 export function ActionPanel({
   suite,
@@ -101,9 +109,25 @@ export function ActionPanel({
   const shown = runs?.find((run) => run.id === picked) ?? latest;
   // Runs may overlap (D12): any of them can be going, or waiting for the user.
   const active = runs?.find(isActive) ?? null;
-  const waiting = runs?.filter((run) => run.status === 'waiting') ?? [];
+  const waiting = runs?.filter(waitsForYou) ?? [];
   const alsoWaiting = waiting.filter((run) => run.id !== shown?.id);
   const needsYou = waiting.length > 0 || safety.changes.length > 0;
+  // The shown run sits above the form while it waits for you, and goes back under it once you've answered.
+  const shownFirst = shown ? waitsForYou(shown) : false;
+
+  // Something new waits for you (a run at a gate or a question, or changed safety settings): it shows at the top of
+  // Run, so bring the top into view if the panel is scrolled down, unless you're typing in it.
+  const needs = [...waiting.map((run) => run.id), ...(safety.changes.length > 0 ? ['safety'] : [])];
+  const seenNeeds = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const before = seenNeeds.current;
+    seenNeeds.current = new Set(needs);
+    const node = scroller.current;
+    if (!before || !needs.some((key) => !before.has(key)) || tab !== 'run' || !node || node.scrollTop === 0) return;
+    if (node.contains(document.activeElement) && isTyping(document.activeElement)) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    node.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+  }, [needs.join()]);
   // Estimates change when a run finishes or the agent changes.
   const version = `${runs?.filter((run) => !isActive(run)).length ?? 0}-${suite.settings.agentId}-${suite.workflows.length}`;
   const estimates = useEstimate(suite.id, version);
@@ -125,6 +149,58 @@ export function ActionPanel({
     setInstantSwap(fromKeyboard);
     show('run');
   };
+
+  // "Run 7 is waiting for you": the way to a waiting run that isn't the one shown.
+  const waitingLine = (too: boolean) =>
+    alsoWaiting.length > 0 && (
+      <p className="flex items-center justify-between gap-3 text-caption text-fg-secondary tabular-nums">
+        <span className="flex min-w-0 items-center gap-2">
+          <StatusDot tone="waiting" />
+          <span className="min-w-0 truncate">
+            {alsoWaiting.length === 1
+              ? `Run ${alsoWaiting[0]!.number} is waiting for you${too ? ' too' : ''}.`
+              : `${formatCount(alsoWaiting.length)} ${too ? 'more ' : ''}runs are waiting for you.`}
+          </span>
+        </span>
+        <button type="button" onClick={(event) => pick(alsoWaiting[0]!, event.detail === 0)} className="shrink-0 text-fg underline underline-offset-2">
+          Show run {alsoWaiting[0]!.number}
+        </button>
+      </p>
+    );
+
+  const runBlock = shown && (
+    <div className={cn('flex flex-col gap-6', shownFirst ? 'border-b border-border pb-6' : 'border-t border-border pt-5')}>
+      {(shown !== latest || (shownFirst && alsoWaiting.length > 0)) && (
+        <div className="-mb-3 flex flex-col gap-1">
+          {shown !== latest && (
+            <p className="flex items-center justify-between gap-3 text-caption text-fg-tertiary">
+              An earlier run, from history.
+              <button type="button" onClick={() => setPicked(null)} className="shrink-0 text-fg underline underline-offset-2">
+                Show run {latest?.number}
+              </button>
+            </p>
+          )}
+          {shownFirst && waitingLine(true)}
+        </div>
+      )}
+      {/* A different run fades in, so picking one from history reads as a swap, not a jump. So does the run moving above
+          the form when it starts to wait, and back under it once answered. */}
+      <div
+        key={shown.id}
+        className={cn('flex flex-col gap-6', !instantSwap && 'transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120')}
+      >
+        <RunCard runId={shown.id} variant="panel" initial={shown} workflows={suite.workflows ?? null} />
+        <RunOutputs run={shown} folder={suite.folder} />
+        {!isActive(shown) && <RunFeedback run={shown} onRun={put} learning={learning.jobs.filter((job) => job.runId === shown.id)} />}
+        {!isActive(shown) && <RunOutcome run={shown} fields={suite.declares.outcomes ?? []} onRun={put} />}
+        {shown === latest && shown.canUndo && (
+          <div className="border-t border-border pt-4">
+            <UndoRun suiteId={suite.id} run={shown} onUndone={put} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <Tabs value={tab} onValueChange={(next) => show(next as Tab)} className="flex min-h-0 flex-1 flex-col">
@@ -194,6 +270,7 @@ export function ActionPanel({
             {safety.changes.length > 0 && (
               <SafetyCard suiteId={suite.id} changes={safety.changes} folder={suite.folder} onState={safety.setState} />
             )}
+            {shownFirst ? runBlock : waitingLine(false)}
             {broken ? (
               <SuiteProblems suite={suite} onSuite={onSuite} />
             ) : suite.needsSetup ? (
@@ -247,57 +324,11 @@ export function ActionPanel({
                 </div>
               )
             ) : shown ? (
-              <div className="flex flex-col gap-6 border-t border-border pt-5">
-                {(shown !== latest || alsoWaiting.length > 0) && (
-                  <div className="-mb-3 flex flex-col gap-1">
-                    {shown !== latest && (
-                      <p className="flex items-center justify-between gap-3 text-caption text-fg-tertiary">
-                        An earlier run, from history.
-                        <button type="button" onClick={() => setPicked(null)} className="shrink-0 text-fg underline underline-offset-2">
-                          Show run {latest?.number}
-                        </button>
-                      </p>
-                    )}
-                    {alsoWaiting.length > 0 && (
-                      <p className="flex items-center justify-between gap-3 text-caption text-fg-secondary tabular-nums">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <StatusDot tone="waiting" />
-                          <span className="min-w-0 truncate">
-                            {alsoWaiting.length === 1
-                              ? `Run ${alsoWaiting[0]!.number} is waiting for you too.`
-                              : `${formatCount(alsoWaiting.length)} more runs are waiting for you.`}
-                          </span>
-                        </span>
-                        <button type="button" onClick={(event) => pick(alsoWaiting[0]!, event.detail === 0)} className="shrink-0 text-fg underline underline-offset-2">
-                          Show run {alsoWaiting[0]!.number}
-                        </button>
-                      </p>
-                    )}
-                  </div>
-                )}
-                {/* A different run fades in, so picking one from history reads as a swap, not a jump. */}
-                <div
-                  key={shown.id}
-                  className={cn(
-                    'flex flex-col gap-6',
-                    !instantSwap && 'transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120',
-                  )}
-                >
-                  <RunCard runId={shown.id} variant="panel" initial={shown} workflows={suite.workflows ?? null} />
-                  <RunOutputs run={shown} folder={suite.folder} />
-                  {!isActive(shown) && <RunFeedback run={shown} onRun={put} learning={learning.jobs.filter((job) => job.runId === shown.id)} />}
-                  {!isActive(shown) && <RunOutcome run={shown} fields={suite.declares.outcomes ?? []} onRun={put} />}
-                  {shown === latest && shown.canUndo && (
-                    <div className="border-t border-border pt-4">
-                      <UndoRun suiteId={suite.id} run={shown} onUndone={put} />
-                    </div>
-                  )}
-                </div>
-              </div>
+              !shownFirst && runBlock
             ) : (
               !broken && (
                 <p className="border-t border-border pt-4 text-caption text-fg-tertiary">
-                  No runs yet. Each run shows its steps, approvals and outputs here, and in the chat.
+                  No runs yet. Each run shows here with its agents, approvals and outputs.
                 </p>
               )
             )}
