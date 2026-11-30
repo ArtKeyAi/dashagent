@@ -1,4 +1,5 @@
 import type {
+  ActionInfo,
   AppEvent,
   AttentionItem,
   PendingReview,
@@ -11,6 +12,7 @@ import type {
   ScheduleEvent,
   SchedulePreview,
   ScheduleTarget,
+  SuiteDefinition,
 } from '@dashagent/types';
 import type { DemoContext, Handler } from './backend';
 
@@ -174,6 +176,20 @@ export function schedulesDemo(context: DemoContext, _previous: Record<string, Ha
   });
 
   return {
+    // M6d: a suite's actions with their inputs (the schedule form picks one), from the editor demo's definition.
+    'actions.list': async ({ suiteId }: { suiteId: string }): Promise<ActionInfo[]> => {
+      const definition = (await request('suites.definition', { suiteId })) as SuiteDefinition;
+      return definition.actions.map((action) => ({
+        name: action.name,
+        title: action.title,
+        description: action.description,
+        kind: action.kind,
+        inputs: action.inputs,
+        quick: action.quick,
+        gate: action.gate,
+        ...(action.mcp ? { server: action.mcp.server, tool: action.mcp.tool } : {}),
+      }));
+    },
     'schedules.list': async ({ suiteId }: { suiteId?: string }) => {
       await sleep(fixture === 'worst' ? 500 : 180);
       return schedules.filter((s) => !suiteId || s.suiteId === suiteId).map(withNext);
@@ -481,6 +497,12 @@ function demoSchedules(now: number): Schedule[] {
       { workflow: 'outreach', inputs: { url: matcha, post: 'Matcha at home' }, record: { collection: 'backlinks', id: matcha } },
       { on: false, createdBy: 'dashboard', proposal: 'pending', createdAt: now - 30 * minute },
     ),
+    // M6d: an action on a schedule, with its own inputs.
+    schedule('sch00006', 'seostdo1', 'Morning rank check', '30 6 * * 1-5', { workflow: 'default' }, {
+      target: { kind: 'action', name: 'rank-check', inputs: { day: 1 }, record: null },
+      lastFireAt: now - 2 * hour,
+      events: [event(now - 2 * hour, 'fired')],
+    }),
     schedule('sch00011', 'nwslttr1', 'Weekly issue', '0 8 * * 4', { workflow: 'default', inputs: tea }, {
       lastFireAt: now - 6 * minute,
       lastRunId: 'nwsl0012',

@@ -49,6 +49,7 @@ export function RunTabSchedules({ suite, runs }: { suite: SuiteDetail; runs: Run
             pausedAll={paused === true}
             runs={runs}
             workflows={suite.workflows}
+            actions={suite.declares.actions}
             collections={suite.declares.collections}
             onEdit={(s, instant) => setEditing({ draft: { kind: 'edit', schedule: s }, instant })}
             onChanged={put}
@@ -144,6 +145,7 @@ export function SchedulesSheet({ suite, runs }: { suite: SuiteDetail; runs: RunI
             pausedAll={paused === true}
             runs={runs}
             workflows={suite.workflows}
+            actions={suite.declares.actions}
             collections={suite.declares.collections}
             showWorkflow
             onEdit={(s, instant) => setForm({ draft: { kind: 'edit', schedule: s }, instant })}

@@ -1,4 +1,4 @@
-import type { DeclaredCollection, RunInfo, Schedule, WorkflowInfo } from '@dashagent/types';
+import type { DeclaredAction, DeclaredCollection, RunInfo, Schedule, WorkflowInfo } from '@dashagent/types';
 import { Ellipsis, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -41,6 +41,7 @@ export function ScheduleRow({
   pausedAll,
   runs,
   workflows,
+  actions,
   collections,
   showWorkflow = false,
   onEdit,
@@ -52,9 +53,11 @@ export function ScheduleRow({
   /** The suite's runs, to say how the last fire's run went. */
   runs?: RunInfo[] | null;
   workflows?: WorkflowInfo[] | null;
+  /** The suite's actions, to name an action a schedule runs by its title. */
+  actions?: DeclaredAction[] | null;
   /** The suite's collections, to name a data row by its collection's title. */
   collections?: DeclaredCollection[] | null;
-  /** Name the workflow under the title (the Schedules page, where rows from many workflows mix). */
+  /** Name the workflow or action under the title (where rows from many workflows and actions mix). */
   showWorkflow?: boolean;
   onEdit: (schedule: Schedule, fromKeyboard: boolean) => void;
   onChanged: (schedule: Schedule) => void;
@@ -72,7 +75,9 @@ export function ScheduleRow({
   const skipping = schedule.preApproved && !schedule.preApprovalPaused;
   const on = schedule.on && schedule.proposal === null;
   const target = schedule.target;
-  const workflow = target.kind === 'action' ? target.name : workflowTitle(target.workflow, workflows);
+  const what = target.kind === 'action' ? (actions?.find((action) => action.name === target.name)?.title ?? target.name) : workflowTitle(target.workflow, workflows);
+  // Worth naming when the suite has more than one thing a schedule can run.
+  const several = (workflows?.length ?? 0) + (actions?.length ?? 0) > 1 || target.kind === 'action';
   const row = useRowLabel(schedule.suiteId, schedule.target.record, collections);
 
   const act = async (kind: Exclude<Busy, null>, run: () => Promise<Schedule | null>) => {
@@ -108,9 +113,9 @@ export function ScheduleRow({
             </Tooltip>
           )}
         </p>
-        {showWorkflow && (workflows?.length ?? 0) > 1 && workflow !== schedule.title && (
-          <p className="truncate text-caption text-fg-secondary" title={workflow}>
-            {target.kind !== 'action' && target.workflow === 'default' ? 'Runs the suite' : `Runs “${workflow}”`}
+        {showWorkflow && several && what !== schedule.title && (
+          <p className="truncate text-caption text-fg-secondary" title={what}>
+            {target.kind === 'action' ? `Runs the action “${what}”` : target.workflow === 'default' ? 'Runs the suite' : `Runs “${what}”`}
           </p>
         )}
         {row && (
@@ -159,7 +164,7 @@ export function ScheduleRow({
         )}
         {schedule.preApproved && schedule.preApprovalPaused && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p className="text-caption text-fg-secondary">Skip approval paused: the workflow changed.</p>
+            <p className="text-caption text-fg-secondary">Skip approval paused: {target.kind === 'action' ? 'the action' : 'the workflow'} changed.</p>
             <LoadingButton
               size="sm"
               loading={busy === 'skip'}

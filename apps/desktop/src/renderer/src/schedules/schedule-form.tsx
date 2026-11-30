@@ -1,5 +1,6 @@
 import {
   DEFAULT_WORKFLOW,
+  type ActionInfo,
   type DeclaredCollection,
   type InputField,
   type InputValues,
@@ -10,9 +11,10 @@ import {
   type RecordRow,
   type Schedule,
   type SchedulePreview,
+  type ScheduleTarget,
 } from '@dashagent/types';
 import { CalendarX2, ChevronRight } from 'lucide-react';
-import { ToggleGroup } from 'radix-ui';
+import { Select as SelectPrimitive, ToggleGroup } from 'radix-ui';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   Button,
@@ -33,7 +35,9 @@ import {
   Segmented,
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
   Skeleton,
@@ -43,6 +47,7 @@ import {
   TooltipTrigger,
   useInstant,
 } from '@dashagent/ui';
+import { pages } from '@/components/sidebar';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { leadField, recordValue } from '@/suites/describe';
@@ -67,14 +72,33 @@ export type ScheduleDraft =
 /** What fills the inputs: values set in the form, or a data row's fields. */
 type Source = 'inputs' | 'row';
 
+/** What a schedule runs, as the form holds it: a workflow by id or an action by name, which may share a word. */
+type TargetKey = `workflow:${string}` | `action:${string}`;
+
+const keyOf = (target: ScheduleTarget): TargetKey => (target.kind === 'action' ? `action:${target.name}` : `workflow:${target.workflow}`);
+
+function parseKey(key: TargetKey): { kind: 'workflow' | 'action'; id: string } {
+  const cut = key.indexOf(':');
+  return { kind: key.slice(0, cut) === 'action' ? 'action' : 'workflow', id: key.slice(cut + 1) };
+}
+
+/** What a new schedule starts on: the suite's first workflow, else its first action. */
+function firstTarget(suite: SuiteDetail, actions: ActionInfo[]): TargetKey {
+  const workflow = suite.workflows?.[0];
+  if (workflow) return `workflow:${workflow.id}`;
+  return actions[0] ? `action:${actions[0].name}` : `workflow:${DEFAULT_WORKFLOW}`;
+}
+
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const modKey = platform === 'darwin' ? '⌘' : 'Ctrl';
+/** The sidebar's shortcut to AI Suites, where suites are imported. */
+const suitesKeys = `${platform === 'darwin' ? '⌘' : 'Ctrl+'}${pages.findIndex((page) => page.id === 'suites') + 1}`;
 /** Monday first, as calendars here read. */
 const week = [1, 2, 3, 4, 5, 6, 0];
 
 /**
- * The schedule form, in a dialog: what runs (the suite, the workflow and its inputs, typed or filled from a data row
- * its runs are linked to), when (presets, each composed
+ * The schedule form, in a dialog: what runs (the suite, one of its workflows or actions and its inputs, typed or filled
+ * from a data row its runs are linked to), when (presets, each composed
  * into a 5-field cron, or a cron of your own), the next three fire times live from `schedules.preview`, Skip approval
  * (only on schedules you make) and On. Save is the dialog's primary action (Ctrl+Enter).
  */
@@ -117,8 +141,11 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
   const [suiteId, setSuiteId] = useState<SuiteId | null>(fixedSuite ?? null);
   const [suites, setSuites] = useState<SuiteSummary[] | null>(null);
   const [suite, setSuite] = useState<SuiteDetail | null>(null);
+  const [actions, setActions] = useState<ActionInfo[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [workflowId, setWorkflowId] = useState<string | null>((editing && editing.target.kind !== 'action' ? editing.target.workflow : undefined) ?? (draft.kind === 'new' ? (draft.workflow ?? null) : null));
+  // An edit keeps its own target, workflow or action; one carried in from the Run tab starts on its workflow.
+  const carried: TargetKey | null = editing ? keyOf(editing.target) : draft.kind === 'new' && draft.workflow ? `workflow:${draft.workflow}` : null;
+  const [targetKey, setTargetKey] = useState<TargetKey | null>(carried);
   const startInputs = editing?.target.inputs ?? (draft.kind === 'new' ? draft.inputs : undefined);
   const startRecord = editing?.target.record ?? (draft.kind === 'new' ? (draft.record ?? null) : null);
   // A row's fields fill the inputs when it's picked; a fire runs on the inputs saved here, linked to the row.
@@ -140,26 +167,32 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
   const [saveError, setSaveError] = useState<string | null>(null);
   const yours = !editing || editing.createdBy === 'you';
 
-  // The suites to pick from, when the form wasn't opened from one.
+  // The suites to pick from, when the form wasn't opened from one. Only those that load can run.
   useEffect(() => {
     if (fixedSuite) return;
-    call('suites.list', {}).then(
-      (list) => setSuites(list.filter((p) => p.problems.length === 0)),
-      (cause: unknown) => setLoadError(errorMessage(cause)),
-    );
+    call('suites.list', {}).then(setSuites, (cause: unknown) => setLoadError(errorMessage(cause)));
   }, [fixedSuite]);
+  const runnable = suites?.filter((p) => p.problems.length === 0) ?? null;
+  // Nothing to schedule: the form says where suites come from, and can't be saved.
+  const noSuites = !fixedSuite && runnable !== null && runnable.length === 0;
 
-  // The chosen suite's workflows and inputs.
+  // The chosen suite's workflows and actions, with their inputs.
   useEffect(() => {
     if (!suiteId) return;
     let live = true;
     setSuite(null);
-    call('suites.get', { suiteId }).then(
-      (detail) => {
+    setActions(null);
+    Promise.all([
+      call('suites.get', { suiteId }),
+      // A suite whose actions can't be listed still schedules its workflows.
+      call('actions.list', { suiteId }).catch((): ActionInfo[] => []),
+    ]).then(
+      ([detail, list]) => {
         if (!live) return;
         setSuite(detail);
+        setActions(list);
         setLoadError(null);
-        setWorkflowId((current) => current ?? detail.workflows?.[0]?.id ?? DEFAULT_WORKFLOW);
+        setTargetKey((current) => current ?? firstTarget(detail, list));
       },
       (cause: unknown) => live && setLoadError(errorMessage(cause)),
     );
@@ -169,19 +202,25 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
   }, [suiteId]);
 
   const workflows = suite?.workflows ?? [];
-  const workflow = workflows.find((w) => w.id === workflowId) ?? null;
-  const fieldsOf = (id: string | null): InputField[] => workflows.find((w) => w.id === id)?.inputs ?? suite?.inputs ?? [];
-  const fields = fieldsOf(workflowId);
-  const workflowName = workflow?.title ?? suite?.name ?? '';
-  const draftKey = workflowId ?? '';
-  const carriedWorkflow = (editing && editing.target.kind !== 'action' ? editing.target.workflow : undefined) ?? (draft.kind === 'new' ? draft.workflow : undefined);
-  // A workflow's inputs: its defaults, then what was carried in for it, then what was typed or filled here.
-  const draftOf = (id: string | null, current = edits): Draft => ({
-    ...initialDraft(fieldsOf(id)),
-    ...(id === carriedWorkflow && startInputs ? toDraft(startInputs) : {}),
-    ...current[id ?? ''],
+  const actionList = actions ?? [];
+  const picked = targetKey ? parseKey(targetKey) : null;
+  const workflow = picked?.kind === 'workflow' ? (workflows.find((w) => w.id === picked.id) ?? null) : null;
+  const action = picked?.kind === 'action' ? (actionList.find((a) => a.name === picked.id) ?? null) : null;
+  const fieldsOf = (key: TargetKey | null): InputField[] => {
+    const target = key ? parseKey(key) : null;
+    if (target?.kind === 'action') return actionList.find((a) => a.name === target.id)?.inputs ?? [];
+    return workflows.find((w) => w.id === target?.id)?.inputs ?? suite?.inputs ?? [];
+  };
+  const fields = fieldsOf(targetKey);
+  const targetName = action?.title ?? workflow?.title ?? (picked?.kind === 'action' ? picked.id : (suite?.name ?? ''));
+  const draftKey = targetKey ?? '';
+  // A target's inputs: its defaults, then what was carried in for it, then what was typed or filled here.
+  const draftOf = (key: TargetKey | null, current = edits): Draft => ({
+    ...initialDraft(fieldsOf(key)),
+    ...(key === carried && startInputs ? toDraft(startInputs) : {}),
+    ...current[key ?? ''],
   });
-  const inputs = draftOf(workflowId);
+  const inputs = draftOf(targetKey);
   const inputErrors = validate(fields, inputs);
 
   const collections = suite?.declares.collections ?? [];
@@ -194,19 +233,19 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
   const record: RecordLink | null = fromRow && chosenRow ? { collection: collection.name, id: chosenRow } : null;
   // Only picking a row (or a workflow while a row is chosen) fills the inputs, never opening the form, so a save that
   // changes something else keeps the inputs as they were.
-  const fill = (id: string | null, row: RecordRow) =>
-    setEdits((current) => ({ ...current, [id ?? '']: fillFromRow(fieldsOf(id), row.fields, draftOf(id, current)) }));
+  const fill = (key: TargetKey | null, row: RecordRow) =>
+    setEdits((current) => ({ ...current, [key ?? '']: fillFromRow(fieldsOf(key), row.fields, draftOf(key, current)) }));
   const pickRow = (row: RecordRow) => {
     if (collection) setCollectionName(collection.name);
     setRowId(row.id);
-    fill(workflowId, row);
+    fill(targetKey, row);
   };
-  const pickWorkflow = (id: string) => {
-    setWorkflowId(id);
+  const pickTarget = (key: TargetKey) => {
+    setTargetKey(key);
     const row = fromRow ? rows.list?.find((r) => r.id === chosenRow) : undefined;
-    if (row) fill(id, row);
+    if (row) fill(key, row);
   };
-  const name = title ?? workflowName;
+  const name = title ?? targetName;
   const cron = toCron(when);
   const preset = whenError(when);
   const preview = usePreview(preset ? '' : cron, editing?.timezone ?? zone);
@@ -221,14 +260,16 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
   const blocked = problems.suite || problems.name || problems.when || problems.inputs || problems.row || !suite;
 
   const save = async () => {
-    if (saving) return;
+    if (saving || noSuites) return;
     setShowErrors(true);
     if (problems.inputs) setInputsOpen(true);
     // A preview still on its way doesn't hold the save back: the orchestrator checks the cron itself.
     if (blocked || !suiteId) return;
     setSaving(true);
     setSaveError(null);
-    const target = { workflow: workflowId ?? DEFAULT_WORKFLOW, inputs: toValues(fields, inputs), record };
+    const values = toValues(fields, inputs);
+    const target: ScheduleTarget =
+      picked?.kind === 'action' ? { kind: 'action', name: picked.id, inputs: values, record } : { workflow: picked?.id ?? DEFAULT_WORKFLOW, inputs: values, record };
     try {
       let saved: Schedule;
       if (editing) {
@@ -260,7 +301,7 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
     }
   };
 
-  const heading = editing ? 'Edit schedule' : fixedSuite && workflowName ? `Schedule “${workflowName}”` : 'New schedule';
+  const heading = editing ? 'Edit schedule' : fixedSuite && targetName ? `Schedule “${targetName}”` : 'New schedule';
 
   return (
     <form
@@ -282,9 +323,9 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
         {loadError && <Notice tone="failed">Couldn’t load the suite: {loadError}</Notice>}
 
         {!fixedSuite && (
-          <SuitePicker id={`${id}-suite`} suites={suites} value={suiteId} error={showErrors ? problems.suite : null} onChange={(next) => {
+          <SuitePicker id={`${id}-suite`} suites={runnable} total={suites?.length ?? 0} value={suiteId} error={showErrors ? problems.suite : null} onChange={(next) => {
             setSuiteId(next);
-            setWorkflowId(null);
+            setTargetKey(null);
             setEdits({});
             setSource('inputs');
             setCollectionName(null);
@@ -292,104 +333,108 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
           }} />
         )}
 
-        {suite && workflows.length > 1 && (
-          <WorkflowSelect id={`${id}-workflow`} value={workflowId ?? workflows[0]!.id} workflows={workflows} onChange={pickWorkflow} />
-        )}
+        {!noSuites && (
+          <>
+            {suite && targetKey && (workflows.length + actionList.length > 1 || (!workflow && !action)) && (
+              <TargetSelect id={`${id}-target`} value={targetKey} workflows={workflows} actions={actionList} onChange={pickTarget} />
+            )}
 
-        <Field id={`${id}-name`} label="Name" error={showErrors ? problems.name : null} hint="Shown on the Schedules page and in each run.">
-          <Input id={`${id}-name`} value={name} maxLength={200} invalid={showErrors && Boolean(problems.name)} onChange={(event) => setTitle(event.target.value)} />
-        </Field>
+            <Field id={`${id}-name`} label="Name" error={showErrors ? problems.name : null} hint="Shown on the Schedules page and in each run.">
+              <Input id={`${id}-name`} value={name} maxLength={200} invalid={showErrors && Boolean(problems.name)} onChange={(event) => setTitle(event.target.value)} />
+            </Field>
 
-        {suite && collections.length > 0 && (
-          <RowSource
-            id={`${id}-source`}
-            source={source}
-            onSource={setSource}
-            collections={collections}
-            collection={collection}
-            onCollection={(name) => {
-              setCollectionName(name);
-              setRowId(null);
-            }}
-            rows={rows}
-            rowId={chosenRow}
-            onRow={pickRow}
-            error={showErrors ? problems.row : null}
-          />
-        )}
-
-        {suite && fields.length > 0 && (
-          <div className="min-w-0">
-            <button
-              type="button"
-              aria-expanded={inputsOpen}
-              onClick={() => setInputsOpen((open) => !open)}
-              className="-mx-2 flex h-8 w-[calc(100%+16px)] min-w-0 items-center gap-2 rounded-sm px-2 text-left transition-colors duration-120 ease-out hover:bg-bg-muted"
-            >
-              <ChevronRight
-                className={cn('size-4 shrink-0 text-fg-tertiary transition-transform duration-180 ease-out motion-reduce:transition-none', inputsOpen && 'rotate-90')}
-                strokeWidth={1.75}
-                aria-hidden
+            {suite && collections.length > 0 && (
+              <RowSource
+                id={`${id}-source`}
+                source={source}
+                onSource={setSource}
+                collections={collections}
+                collection={collection}
+                onCollection={(name) => {
+                  setCollectionName(name);
+                  setRowId(null);
+                }}
+                rows={rows}
+                rowId={chosenRow}
+                onRow={pickRow}
+                error={showErrors ? problems.row : null}
               />
-              <span className="shrink-0 text-label text-fg">Inputs</span>
-              {!inputsOpen && <span className="min-w-0 truncate text-caption text-fg-secondary">{summarize(fields, inputs)}</span>}
-            </button>
-            {inputsOpen && (
-              <div className="appear mt-2">
-                <InputsForm
-                  fields={fields}
-                  draft={inputs}
-                  errors={showErrors ? inputErrors : {}}
-                  disabled={saving}
-                  onChange={(field, value) => setEdits((current) => ({ ...current, [draftKey]: { ...inputs, [field]: value } }))}
-                />
+            )}
+
+            {suite && fields.length > 0 && (
+              <div className="min-w-0">
+                <button
+                  type="button"
+                  aria-expanded={inputsOpen}
+                  onClick={() => setInputsOpen((open) => !open)}
+                  className="-mx-2 flex h-8 w-[calc(100%+16px)] min-w-0 items-center gap-2 rounded-sm px-2 text-left transition-colors duration-120 ease-out hover:bg-bg-muted"
+                >
+                  <ChevronRight
+                    className={cn('size-4 shrink-0 text-fg-tertiary transition-transform duration-180 ease-out motion-reduce:transition-none', inputsOpen && 'rotate-90')}
+                    strokeWidth={1.75}
+                    aria-hidden
+                  />
+                  <span className="shrink-0 text-label text-fg">Inputs</span>
+                  {!inputsOpen && <span className="min-w-0 truncate text-caption text-fg-secondary">{summarize(fields, inputs)}</span>}
+                </button>
+                {inputsOpen && (
+                  <div className="appear mt-2">
+                    <InputsForm
+                      fields={fields}
+                      draft={inputs}
+                      errors={showErrors ? inputErrors : {}}
+                      disabled={saving}
+                      onChange={(field, value) => setEdits((current) => ({ ...current, [draftKey]: { ...inputs, [field]: value } }))}
+                    />
+                  </div>
+                )}
               </div>
             )}
-          </div>
-        )}
 
-        <WhenFields id={id} when={when} onChange={setWhen} error={showErrors || when.preset === 'cron' ? problems.when : preset} />
+            <WhenFields id={id} when={when} onChange={setWhen} error={showErrors || when.preset === 'cron' ? problems.when : preset} />
 
-        <NextFires preview={preview} timezone={editing?.timezone ?? zone} />
+            <NextFires preview={preview} timezone={editing?.timezone ?? zone} />
 
-        <div className="flex flex-col gap-4 border-t border-border pt-5">
-          {yours && (
-            <div className="flex flex-col gap-3">
-              <ToggleRow
-                id={`${id}-skip`}
-                label="Skip approval"
-                checked={skip}
-                disabled={saving}
-                onChange={(next) => {
-                  setSkip(next);
-                  if (!next) setAll(false);
-                }}
-                hint={
-                  editing?.preApproved && editing.preApprovalPaused && skip
-                    ? 'Paused, because the workflow changed since you turned this on. Saving turns it back on for the workflow as it is now.'
-                    : 'Its publish, send, pay and delete gates go ahead without asking. Each run records them as pre-approved by you.'
-                }
-              />
-              <ToggleRow
-                id={`${id}-all`}
-                label="Approve everything"
-                checked={all}
-                disabled={saving}
-                onChange={(next) => {
-                  setAll(next);
-                  if (next) setSkip(true);
-                }}
-                hint="Gates, the agents’ permission prompts and script prompts all go ahead without asking you."
-              />
+            <div className="flex flex-col gap-4 border-t border-border pt-5">
+              {yours && (
+                <div className="flex flex-col gap-3">
+                  <ToggleRow
+                    id={`${id}-skip`}
+                    label="Skip approval"
+                    checked={skip}
+                    disabled={saving}
+                    onChange={(next) => {
+                      setSkip(next);
+                      if (!next) setAll(false);
+                    }}
+                    hint={
+                      editing?.preApproved && editing.preApprovalPaused && skip
+                        ? 'Paused, because the workflow changed since you turned this on. Saving turns it back on for the workflow as it is now.'
+                        : 'Its publish, send, pay and delete gates go ahead without asking. Each run records them as pre-approved by you.'
+                    }
+                  />
+                  <ToggleRow
+                    id={`${id}-all`}
+                    label="Approve everything"
+                    checked={all}
+                    disabled={saving}
+                    onChange={(next) => {
+                      setAll(next);
+                      if (next) setSkip(true);
+                    }}
+                    hint="Gates, the agents’ permission prompts and script prompts all go ahead without asking you."
+                  />
+                </div>
+              )}
+              {!yours && (
+                <p className="text-caption text-fg-tertiary">Proposed by {editing?.createdBy === 'agent' ? 'an agent' : 'the dashboard'}, so its gates always wait for your approval.</p>
+              )}
+              <ToggleRow id={`${id}-on`} label="On" checked={on} disabled={saving} onChange={setOn} hint="Off keeps the schedule without firing it." />
             </div>
-          )}
-          {!yours && (
-            <p className="text-caption text-fg-tertiary">Proposed by {editing?.createdBy === 'agent' ? 'an agent' : 'the dashboard'}, so its gates always wait for your approval.</p>
-          )}
-          <ToggleRow id={`${id}-on`} label="On" checked={on} disabled={saving} onChange={setOn} hint="Off keeps the schedule without firing it." />
-        </div>
 
-        {saveError && <Notice tone="failed">Couldn’t save the schedule: {saveError}</Notice>}
+            {saveError && <Notice tone="failed">Couldn’t save the schedule: {saveError}</Notice>}
+          </>
+        )}
       </div>
 
       <footer className="flex items-center justify-end gap-2 border-t border-border px-6 py-4">
@@ -398,7 +443,7 @@ function FormBody({ draft, onClose, onSaved }: { draft: ScheduleDraft; onClose: 
         </Button>
         <Tooltip>
           <TooltipTrigger asChild>
-            <LoadingButton type="submit" variant="primary" loading={saving}>
+            <LoadingButton type="submit" variant="primary" loading={saving} disabled={noSuites}>
               Save schedule
             </LoadingButton>
           </TooltipTrigger>
@@ -596,20 +641,33 @@ function toDraft(values: InputValues): Draft {
   return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, typeof value === 'boolean' ? value : String(value)]));
 }
 
+/** The suites that can run. With none, it says why and where suites come from, instead of an empty list. */
 function SuitePicker({
   id,
   suites,
+  total,
   value,
   error,
   onChange,
 }: {
   id: string;
   suites: SuiteSummary[] | null;
+  /** Every suite, including those that don't load. */
+  total: number;
   value: SuiteId | null;
   error: string | null;
   onChange: (suiteId: SuiteId) => void;
 }) {
   const instant = useInstant();
+  if (suites?.length === 0) {
+    return (
+      <Notice icon={CalendarX2}>
+        {total === 0
+          ? `No suites to schedule yet. Import one in AI Suites (${suitesKeys}), then schedule its workflows and actions here.`
+          : `None of your suites can run yet: each has a problem to fix first. AI Suites (${suitesKeys}) says what.`}
+      </Notice>
+    );
+  }
   return (
     <Field id={id} label="Suite" error={error}>
       {suites === null ? (
@@ -617,7 +675,7 @@ function SuitePicker({
       ) : (
         <Select value={value ?? ''} onValueChange={onChange}>
           <SelectTrigger id={id} invalid={Boolean(error)} {...instant.trigger}>
-            <SelectValue placeholder={suites.length ? 'Choose a suite' : 'No suites can run yet'} />
+            <SelectValue placeholder="Choose a suite" />
           </SelectTrigger>
           <SelectContent instant={instant.instant} {...instant.content}>
             {suites.map((p) => (
@@ -632,35 +690,73 @@ function SuitePicker({
   );
 }
 
-function WorkflowSelect({
+/**
+ * What runs: one of the suite's workflows or one of its actions (M6d), in two groups when it has both. A target the
+ * suite no longer has stays listed, so an edit shows what it ran.
+ */
+function TargetSelect({
   id,
   value,
   workflows,
+  actions,
   onChange,
 }: {
   id: string;
-  value: string;
+  value: TargetKey;
   workflows: NonNullable<SuiteDetail['workflows']>;
-  onChange: (id: string) => void;
+  actions: ActionInfo[];
+  onChange: (key: TargetKey) => void;
 }) {
   const instant = useInstant();
+  const both = workflows.length > 0 && actions.length > 0;
+  const current = parseKey(value);
+  const picked = current.kind === 'action' ? actions.find((a) => a.name === current.id) : workflows.find((w) => w.id === current.id);
+  // The box shows a title only, and a workflow and an action can share one: with both kinds, the line under it says which.
+  const about = [both && picked ? (current.kind === 'action' ? 'Action' : 'Workflow') : null, picked?.description].filter(Boolean).join(' · ');
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <Label htmlFor={id}>Workflow</Label>
-      <Select value={value} onValueChange={onChange}>
+      <Label htmlFor={id}>Runs</Label>
+      <Select value={value} onValueChange={(next) => onChange(next as TargetKey)}>
         <SelectTrigger id={id} {...instant.trigger}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent instant={instant.instant} {...instant.content}>
-          {workflows.map((w) => (
-            <SelectItem key={w.id} value={w.id}>
-              {w.title}
+          {!picked && (
+            <SelectItem value={value} description="No longer in this suite">
+              {current.id}
             </SelectItem>
-          ))}
+          )}
+          {workflows.length > 0 && (
+            <SelectGroup>
+              {both && <GroupLabel>Workflows</GroupLabel>}
+              {workflows.map((w) => (
+                <SelectItem key={w.id} value={`workflow:${w.id}`}>
+                  {w.title}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          )}
+          {both && <SelectSeparator />}
+          {actions.length > 0 && (
+            <SelectGroup>
+              {both && <GroupLabel>Actions</GroupLabel>}
+              {actions.map((a) => (
+                <SelectItem key={a.name} value={`action:${a.name}`}>
+                  {a.title}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          )}
         </SelectContent>
       </Select>
+      {about && <p className="text-caption text-fg-tertiary [overflow-wrap:anywhere]">{about}</p>}
     </div>
   );
+}
+
+/** A group's name in a select's list: quiet, in caption, never a kicker. */
+function GroupLabel({ children }: { children: ReactNode }) {
+  return <SelectPrimitive.Label className="px-2 pt-1.5 pb-1 text-caption text-fg-tertiary">{children}</SelectPrimitive.Label>;
 }
 
 /** Repeats: a preset and its few values, or a cron. The composed cron shows under it, so the presets teach cron. */
