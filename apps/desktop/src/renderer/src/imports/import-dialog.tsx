@@ -37,10 +37,14 @@ export function ImportDialog({
 }) {
   return (
     <Dialog open={state.open} onOpenChange={(open) => onOpenChange(open)}>
+      {/*
+        The progress and MCP views fill a fixed height; the source picker fits its content. The top stays where the
+        tall views would be centred, so a view change only moves the bottom edge.
+      */}
       <DialogContent
         instant={state.instant}
         aria-describedby={undefined}
-        className="h-[min(560px,calc(100vh-64px))] max-w-[560px]"
+        className="mt-[max(32px,calc(50vh-280px))] mb-auto h-[min(560px,calc(100vh-64px))] max-w-[560px] [&:has([data-fit])]:h-fit"
         onEscapeKeyDown={() => onOpenChange(true, true)}
       >
         <ImportBody initial={state.following} instant={state.instant} onClose={() => onOpenChange(false)} onReady={onReady} />
@@ -133,7 +137,7 @@ function SourcePicker({
   };
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => submit(event, true)} noValidate>
+    <form data-fit className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => submit(event, true)} noValidate>
       <div className="px-6 pt-6">
         <DialogTitle>Import a workflow</DialogTitle>
         <DialogDescription className="mt-1">
@@ -184,7 +188,7 @@ function SourcePicker({
           </Button>
         </div>
 
-        <section aria-labelledby="import-kinds" className="mt-auto pt-8">
+        <section aria-labelledby="import-kinds" className="pt-8">
           <h3 id="import-kinds" className="text-label text-fg">
             What you can import
           </h3>
@@ -206,7 +210,7 @@ function SourcePicker({
             type="submit"
             variant="primary"
             loading={starting === 'text'}
-            disabled={starting !== null && starting !== 'text'}
+            disabled={!text.trim() || (starting !== null && starting !== 'text')}
             // A click has a pointer detail; Enter submits the form with none, and appears at once.
             onClick={(event) => {
               if (event.detail > 0) submit(event, false);

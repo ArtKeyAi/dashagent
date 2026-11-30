@@ -81,7 +81,7 @@ interface Overlay {
   previous: Omit<Overlay, 'previous'> | null;
 }
 
-type Scenario = 'plugin' | 'cowork' | 'suite' | 'skill' | 'mcp' | 'marketplace' | 'failed' | 'update' | 'upToDate' | 'blog' | 'dsuite';
+type Scenario = 'plugin' | 'cowork' | 'suite' | 'skill' | 'mcp' | 'marketplace' | 'failed' | 'damaged' | 'update' | 'upToDate' | 'blog' | 'dsuite';
 
 interface Job {
   info: ImportInfo;
@@ -204,6 +204,10 @@ export function importsDemo(
         publish(job);
         say(job, fetchLine(job.info.source));
         await pause(job, 1100 * slow);
+        if (scenario === 'damaged') {
+          set(job, { status: 'failed', endedAt: Date.now(), error: 'This .dsuite file is damaged, so nothing was added.' });
+          return;
+        }
         say(job, worst ? 'Copied 4,812 files into a safe copy. Left out 25, including 8 secrets.' : 'Copied 48 files into a safe copy. Left out 3.');
         await pause(job, 400);
         set(job, { status: 'reading' });
@@ -355,6 +359,10 @@ export function importsDemo(
     // ---- Imports ----
     'imports.start': async ({ source, agentId, tier }) => {
       await sleep(250);
+      // A mistyped path is refused at once (try "missing" in a path), and no import is made.
+      if ((source.type === 'folder' || source.type === 'file') && /missing|typo/i.test(source.path)) {
+        throw new Error(`There’s no ${source.type} at ${source.path}.`);
+      }
       if (source.type === 'github' && !/^https:\/\/github\.com\/[^/]+\/[^/]+/i.test(source.url)) {
         throw new Error('That isn’t a link to a GitHub repository. Use github.com/<owner>/<repo>, or a folder or file on this computer.');
       }
@@ -517,8 +525,8 @@ function labelOf(source: ImportSource): string {
 
 function scenarioOf(source: ImportSource): Scenario {
   const label = labelOf(source).toLowerCase();
-  // M6d: a .dsuite export: no agent reads it; "tampered" in its name fails the hash check.
-  if (source.type === 'file' && label.endsWith('.dsuite')) return /tamper|fail/.test(label) ? 'failed' : 'dsuite';
+  // M6d: a .dsuite export: no agent reads it; "tampered" in its name fails the hash check, "damaged" won't unzip.
+  if (source.type === 'file' && label.endsWith('.dsuite')) return /damage/.test(label) ? 'damaged' : /tamper|fail/.test(label) ? 'failed' : 'dsuite';
   if (/fail|private|missing/.test(label)) return 'failed';
   if (source.type === 'folder' && /blog|studio/.test(label)) return 'blog';
   if (source.type === 'mcpRegistry' || source.type === 'mcpConfig') return 'mcp';
@@ -554,6 +562,7 @@ function fetchLine(source: ImportSource): string {
     case 'folder':
       return 'Copying the folder into a safe copy. Nothing in it runs.';
     case 'file':
+      if (/\.dsuite$/i.test(source.path)) return 'Checking the .dsuite file.';
       return /\.(zip|plugin)$/i.test(source.path) ? 'Unpacking the archive into a safe copy.' : 'Copying the file into a safe copy.';
     case 'mcpRegistry':
       return `Looking up ${source.name} in the MCP Registry.`;

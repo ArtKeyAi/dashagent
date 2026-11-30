@@ -93,7 +93,7 @@ describe('.dsuite', () => {
     await expect(variant('missing.dsuite', (files) => delete files['agents/write.md'])).rejects.toThrow(/missing 1 file.*agents\/write\.md/);
     await expect(variant('slip.dsuite', (files) => (files['../outside.md'] = strToU8('x')))).rejects.toThrow(/unsafe path/);
     await expect(variant('bare.dsuite', (files) => delete files[DSUITE_MANIFEST])).rejects.toThrow(/no dashagent-suite\.json/);
-    await expect(readDsuite(await write(strToU8('not a zip'), 'text.dsuite'), join(work, 'out-text'))).rejects.toThrow(/isn't a \.dsuite file/);
+    await expect(readDsuite(await write(strToU8('not a zip'), 'text.dsuite'), join(work, 'out-text'))).rejects.toThrow(/^This \.dsuite file is damaged, so nothing was added\.$/);
   });
 
   it('refuses to export a file over 5 MB, naming it, since import would leave it out', async () => {

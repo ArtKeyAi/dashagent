@@ -361,6 +361,10 @@ describe('imports', () => {
 
     const missing = await settled((await call<ImportInfo>('imports.start', { source: { type: 'github', url: 'https://github.com/acme/nope' } })).id);
     expect(missing.status).toBe('failed');
+    // A mistyped path on this computer is refused at once, and leaves no failed import behind.
+    const before = (await call<ImportInfo[]>('imports.list', {})).length;
+    await expect(call('imports.start', { source: { type: 'folder', path: join(base, 'no-such-folder') } })).rejects.toThrow(/^There's no folder at /);
+    expect(await call<ImportInfo[]>('imports.list', {})).toHaveLength(before);
     for (const url of ['https://gitlab.com/a/b', 'https://user:pw@github.com/a/b', 'https://github.com/a/b/tree/-x', 'https://github.com/a/b/blob/main/../x', 'http://github.com/a/b']) {
       expect(() => parseGithubUrl(url), url).toThrow();
     }
@@ -717,7 +721,8 @@ describe('export and import (.dsuite)', () => {
     writeFileSync(tampered, zip);
     const refused = await settled((await call<ImportInfo>('imports.start', { source: { type: 'file', path: tampered } })).id);
     expect(refused.status).toBe('failed');
-    expect(refused.error).toMatch(/^This \.dsuite file can't be imported: /);
+    // The zip no longer inflates: said plainly, without the zip reader's words.
+    expect(refused.error).toBe('This .dsuite file is damaged, so nothing was added.');
     await service.closeAll();
   });
 });

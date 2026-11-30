@@ -20,7 +20,16 @@ export const DSUITE_FORMAT = 1;
 const MANIFEST_BYTES = 4 * 1024 * 1024;
 
 /** Export can't be made, or a `.dsuite` is refused. The message says why, in words. */
-export class DsuiteError extends Error {}
+export class DsuiteError extends Error {
+  /** The file won't unzip: the message is a whole sentence to show as it is, and the zip reader's own words are its cause. */
+  damaged = false;
+}
+
+function damagedError(cause: unknown): DsuiteError {
+  const error = new DsuiteError('This .dsuite file is damaged, so nothing was added.', { cause });
+  error.damaged = true;
+  return error;
+}
 
 /**
  * The files a `.dsuite` holds, relative to the folder: everything but what the safe copy skips (`.git`, keys, `.env`,
@@ -94,7 +103,7 @@ export async function readDsuite(file: string, dest: string): Promise<SuiteExpor
     });
   } catch (error) {
     if (error instanceof DsuiteError) throw error;
-    throw new DsuiteError(`This isn't a .dsuite file: ${(error as Error).message}.`);
+    throw damagedError(error);
   }
 
   const files = entries.filter((entry) => !(entry.name.endsWith('/') && entry.size === 0));
@@ -115,7 +124,7 @@ export async function readDsuite(file: string, dest: string): Promise<SuiteExpor
   try {
     unpacked = unzipSync(zip, { filter: (entry) => !(entry.name.endsWith('/') && entry.originalSize === 0) });
   } catch (error) {
-    throw new DsuiteError(`It's damaged: ${(error as Error).message}.`);
+    throw damagedError(error);
   }
   const raw = parseJson(new TextDecoder().decode(unpacked[DSUITE_MANIFEST]));
   const format = typeof raw === 'object' && raw !== null ? (raw as { format?: unknown }).format : undefined;
