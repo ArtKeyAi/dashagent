@@ -11,7 +11,7 @@ const clearWindowControls: CSSProperties = {
   paddingRight: 'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px)',
 };
 
-/** The integrated top bar over the work area: page title on the left; on the right, the orchestrator when it's in trouble, what waits for you, and agents at work. */
+/** The integrated top bar over the work area: page title on the left; on the right, the orchestrator when it's in trouble, what waits for you, and the Agents button. */
 export function TopBar({
   title,
   leading,
