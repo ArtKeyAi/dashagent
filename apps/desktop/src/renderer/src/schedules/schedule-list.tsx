@@ -36,9 +36,9 @@ type Busy = 'run' | 'switch' | 'accept' | 'decline' | 'skip' | 'remove' | null;
  * Remove). Only state gets colour: a fire that couldn't start (red), a proposal or a paused Skip approval waiting for
  * you (amber). A healthy schedule has no dot; its switch says whether it's on.
  *
- * Run now (a quiet ghost, not on a proposal) starts the target once, as its next fire would; the timetable stays. Its
- * result is a line under the row until the next click: the run it started, or why it didn't start, which is neutral
- * (a run still going isn't a fault). Only a quick action that ran and failed is red.
+ * Run now (a quiet ghost, not on a proposal) starts the target once, as its next fire would; the timetable stays. What
+ * it started ("Started run 4.") takes the last line's place; why it didn't start is a neutral line under the row (a run
+ * still going isn't a fault) until the next click. Only a quick action that ran and failed is red.
  */
 export function ScheduleRow({
   schedule,
@@ -69,8 +69,8 @@ export function ScheduleRow({
 }) {
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
-  /** Run now's result, until the next click. */
-  const [ran, setRan] = useState<{ text: string; failed: boolean } | null>(null);
+  /** Run now's result, until the next click. `started`: what the schedule's last event was then, and the run it started. */
+  const [ran, setRan] = useState<{ text: string; failed: boolean; started: { before: number | null; runId: string | null } | null } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const menu = useInstant();
   const tone = scheduleTone(schedule);
@@ -85,6 +85,9 @@ export function ScheduleRow({
   // Worth naming when the suite has more than one thing a schedule can run.
   const several = (workflows?.length ?? 0) + (actions?.length ?? 0) > 1 || target.kind === 'action';
   const row = useRowLabel(schedule.suiteId, schedule.target.record, collections);
+  const latest = schedule.events.at(-1);
+  // What Run now started stands in for the last line, until something else happens to the schedule (a hold, a fire).
+  const started = ran?.started ? (latest?.at ?? null) === ran.started.before || (latest?.manual === true && latest.runId === ran.started.runId) : false;
 
   const act = async (kind: Exclude<Busy, 'run' | null>, run: () => Promise<Schedule | null>) => {
     setBusy(kind);
@@ -101,8 +104,8 @@ export function ScheduleRow({
     }
   };
 
-  // The row follows through `schedules.changed`: its last line becomes the run Run now started.
   const runNow = async () => {
+    const before = latest?.at ?? null;
     setBusy('run');
     setError(null);
     setRan(null);
@@ -110,11 +113,11 @@ export function ScheduleRow({
       const result = await call('schedules.runNow', { scheduleId: schedule.id });
       setRan(
         result.kind === 'quick' && !result.ok
-          ? { text: `Couldn’t run it: ${result.error ?? 'the action failed.'}`, failed: true }
-          : { text: runNowText(result), failed: false },
+          ? { text: `Couldn’t run it: ${result.error ?? 'the action failed.'}`, failed: true, started: null }
+          : { text: runNowText(result), failed: false, started: { before, runId: result.kind === 'run' ? result.run.id : null } },
       );
     } catch (cause) {
-      setRan({ text: `Not started: ${errorMessage(cause)}`, failed: false });
+      setRan({ text: `Not started: ${errorMessage(cause)}`, failed: false, started: null });
     } finally {
       setBusy(null);
     }
@@ -175,7 +178,11 @@ export function ScheduleRow({
           </div>
         ) : (
           <>
-            {schedule.on && schedule.problem ? (
+            {started && ran ? (
+              <p role="status" className="appear line-clamp-2 text-caption text-fg-secondary [overflow-wrap:anywhere]">
+                {ran.text}
+              </p>
+            ) : schedule.on && schedule.problem ? (
               <p className="line-clamp-3 text-caption text-fg-secondary [overflow-wrap:anywhere]" title={schedule.problem}>
                 {schedule.problem}
               </p>
@@ -202,7 +209,7 @@ export function ScheduleRow({
             </LoadingButton>
           </div>
         )}
-        {ran && (
+        {ran && !ran.started && (
           <Notice tone={ran.failed ? 'failed' : 'neutral'} className="mt-1.5">
             {ran.text}
           </Notice>
