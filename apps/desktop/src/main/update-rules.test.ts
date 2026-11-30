@@ -92,8 +92,11 @@ describe('launch environment', () => {
       DASHAGENT_TEST_INSTANCE: '1',
       DASHAGENT_USER_DATA: join('A', UPDATE_TEST_FOLDER),
       DASHAGENT_SUITES_DIR: join('H', UPDATE_TEST_FOLDER),
+      DASHAGENT_KEYCHAIN_SERVICE: UPDATE_TEST_FOLDER,
     });
-    expect(launchEnv({ flavour: 'updatetest', selfTest: false, env: { DASHAGENT_USER_DATA: 'X', DASHAGENT_SUITES_DIR: 'Y' }, folders })).toEqual({ DASHAGENT_TEST_INSTANCE: '1' });
+    expect(
+      launchEnv({ flavour: 'updatetest', selfTest: false, env: { DASHAGENT_USER_DATA: 'X', DASHAGENT_SUITES_DIR: 'Y', DASHAGENT_KEYCHAIN_SERVICE: 'Z' }, folders }),
+    ).toEqual({ DASHAGENT_TEST_INSTANCE: '1' });
   });
 
   it('gives the self-test a fresh data folder, and leaves a normal build alone', () => {

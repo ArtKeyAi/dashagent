@@ -227,5 +227,7 @@ export function launchEnv(options: {
   // The self-test writes only to a fresh folder, even in the update-test build (whose data may be installed here).
   if (!env['DASHAGENT_USER_DATA']) set['DASHAGENT_USER_DATA'] = options.selfTest ? folders.temp() : join(folders.appData, UPDATE_TEST_FOLDER);
   if (!env['DASHAGENT_SUITES_DIR'] && options.flavour === 'updatetest') set['DASHAGENT_SUITES_DIR'] = join(folders.home, UPDATE_TEST_FOLDER);
+  // Its own keychain service too, so it never reads or writes the user's keys (the orchestrator's default is "Dashagent").
+  if (!env['DASHAGENT_KEYCHAIN_SERVICE']) set['DASHAGENT_KEYCHAIN_SERVICE'] = options.selfTest ? 'Dashagent Self-test' : UPDATE_TEST_FOLDER;
   return set;
 }
