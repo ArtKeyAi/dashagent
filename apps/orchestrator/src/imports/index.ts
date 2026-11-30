@@ -397,6 +397,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
           return runImportSession({
             context,
             label: job.info.id,
+            activityLabel: activityLabel(job.info),
             agentId: used.agentId,
             detection: await detectionOf(registry, used.agentId),
             model: used.model,
@@ -890,6 +891,12 @@ function kindWords(kind: ImportReview['kind']): string {
     archonWorkflow: 'an Archon workflow',
   };
   return words[kind];
+}
+
+/** The import as the Agents panel names it: a folder's or file's own name ("seo"), or a link without https://. */
+function activityLabel(info: ImportInfo): string {
+  if (info.source.type !== 'folder' && info.source.type !== 'file') return info.label.replace(/^https?:\/\//, '');
+  return info.label.split(/[\\/]/).filter(Boolean).pop() ?? info.label;
 }
 
 /**

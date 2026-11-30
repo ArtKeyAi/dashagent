@@ -32,7 +32,10 @@ const DENIED = 'Import sessions only read the source through the source_list and
 
 export interface ImportSessionOptions {
   context: ServiceContext;
+  /** The import's id, for the bridge. */
   label: string;
+  /** The source in words, for the Agents panel: "Import · seo". */
+  activityLabel: string;
   agentId: AgentId;
   detection: Detection;
   model: string | null;
@@ -189,7 +192,7 @@ export async function runImportSession(options: ImportSessionOptions): Promise<A
       mcpServers: [access.launch],
     });
     const live = session;
-    working = context.activity.start({ kind: 'import', agentId, suiteId: null, label: `Import · ${options.label}`, modelLabel: options.modelLabel ?? null });
+    working = context.activity.start({ kind: 'import', agentId, suiteId: null, label: `Import · ${options.activityLabel}`, modelLabel: options.modelLabel ?? null });
     let exited!: () => void;
     const exit = new Promise<void>((resolve) => (exited = resolve));
     const usage: Usage = { inputTokens: null, outputTokens: null, costUsd: null, durationMs: 0 };
