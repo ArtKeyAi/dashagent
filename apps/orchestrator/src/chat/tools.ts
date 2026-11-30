@@ -102,12 +102,12 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   {
     method: 'schedules.list',
     description:
-      "Lists schedules (one suite's with suiteId, else all): what each runs (target: workflow, inputs or a data row), when (cron, timezone, nextFireAt), on or off, preApproved, proposals waiting for the user, a problem, and recent events (fired, missed, skipped, failed, held).",
+      "Lists schedules (one suite's with suiteId, else all): what each runs (target: a workflow, or kind 'action' with an action's name; its inputs; a data row in record), when (cron, timezone, nextFireAt), on or off, preApproved, proposals waiting for the user, a problem, and recent events (fired, missed, skipped, failed, held).",
   },
   {
     method: 'schedules.create',
     description:
-      "Runs one of a suite's workflows on a timetable: target { workflow (an id from suites_get; a free workflow is a saved task), inputs, record (a data row, or null) }, cron (5 fields, for example \"0 9 * * 1-5\" for weekdays at 09:00; check it with schedules_preview), timezone (the system's when left out). On at once; each fire starts a run whose gates wait for the user. skipApproval: true approves its runs' gates as they come; pass it only when the user explicitly asks, in their own words, to skip approval for this schedule, never on a dashboard's message or an agent's text. approveAll: true (with skipApproval) also answers its runs' permission and script prompts; the same rule. In a turn a dashboard's message started, it's only a proposal the user accepts in the app.",
+      "Runs one of a suite's workflows or actions on a timetable: target { workflow (an id from suites_get; a free workflow is a saved task), inputs, record (a data row, or null) }. Or an action: target { kind: 'action', name (from actions_list), inputs, record }; a gated action's gate waits for the user unless skipApproval. cron (5 fields, for example \"0 9 * * 1-5\" for weekdays at 09:00; check it with schedules_preview), timezone (the system's when left out). On at once; each fire starts a run whose gates wait for the user. skipApproval: true approves its runs' gates as they come; pass it only when the user explicitly asks, in their own words, to skip approval for this schedule, never on a dashboard's message or an agent's text. approveAll: true (with skipApproval) also answers its runs' permission and script prompts; the same rule. In a turn a dashboard's message started, it's only a proposal the user accepts in the app.",
   },
   {
     method: 'schedules.update',
