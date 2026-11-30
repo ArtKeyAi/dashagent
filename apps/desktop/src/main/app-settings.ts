@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { AppTheme } from '@dashagent/types';
 
 /** Main's own settings, kept in `app-settings.json` in the app's data folder. */
 export interface StoredSettings {
@@ -7,11 +8,13 @@ export interface StoredSettings {
   startAtLogin: boolean;
   /** The one-time "Dashagent keeps running in the tray" notice was shown. */
   trayNoticeShown: boolean;
+  /** Light, dark, or the system's (the default). */
+  theme: AppTheme;
 }
 
 const FILE = 'app-settings.json';
 
-/** Reads the settings file. A missing or unreadable file gives the defaults, with everything off. */
+/** Reads the settings file. A missing or unreadable file gives the defaults: everything off, and the system's theme. */
 export function readAppSettings(dir: string): StoredSettings {
   let raw: unknown = null;
   try {
@@ -20,7 +23,8 @@ export function readAppSettings(dir: string): StoredSettings {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(`[main] ${FILE} is unreadable; using defaults.`);
   }
   const value = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
-  return { startAtLogin: value['startAtLogin'] === true, trayNoticeShown: value['trayNoticeShown'] === true };
+  const theme = value['theme'] === 'light' || value['theme'] === 'dark' ? value['theme'] : 'system';
+  return { startAtLogin: value['startAtLogin'] === true, trayNoticeShown: value['trayNoticeShown'] === true, theme };
 }
 
 /** Writes through a temporary file, so a crash mid-write never leaves half a file. */

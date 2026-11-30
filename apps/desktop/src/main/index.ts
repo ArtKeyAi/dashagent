@@ -3,7 +3,7 @@ import { app, nativeTheme } from 'electron';
 import { createSettingsStore } from './app-settings';
 import { createBackground, type Background } from './background';
 import { dashboardHandlers, registerDashboardScheme, startDashboards } from './dashboard';
-import { fileHandlers } from './files';
+import { fileHandlers, suitesDir } from './files';
 import { appUserModelId, isTestInstance } from './identity';
 import { forwardHandlers, registerApi } from './ipc';
 import { HIDDEN_ARG, setStartAtLogin, startsHidden } from './login';
@@ -23,11 +23,9 @@ let quitting = false;
 const modelId = appUserModelId({ platform: process.platform, packaged: app.isPackaged, test: isTestInstance() });
 if (modelId) app.setAppUserModelId(modelId);
 
-// Development only: DASHAGENT_THEME=light|dark overrides the OS theme, to check both themes.
-const devTheme = process.env['DASHAGENT_THEME'];
-if (!app.isPackaged && (devTheme === 'light' || devTheme === 'dark')) {
-  nativeTheme.themeSource = devTheme;
-}
+// Development only: DASHAGENT_THEME=light|dark overrides the theme chosen in Settings at start, to check both themes.
+const env = process.env['DASHAGENT_THEME'];
+const devTheme = !app.isPackaged && (env === 'light' || env === 'dark') ? env : null;
 
 // For checks against a fresh profile: DASHAGENT_USER_DATA points the app at an empty data folder.
 const userData = process.env['DASHAGENT_USER_DATA'];
@@ -87,12 +85,17 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   const settings = createSettingsStore(app.getPath('userData'));
+  // Before any window exists: a window reads its colours as it's made, and follows `nativeTheme` after that. The theme
+  // is app-wide, so every window and dashboard (through prefers-color-scheme) follows it.
+  nativeTheme.themeSource = devTheme ?? settings.get().theme;
 
   app.on('second-instance', (_event, argv) => {
     const suiteId = suiteFromArgv(argv);
     if (suiteId) windows.showSuite(suiteId);
     else if (!argv.includes(HIDDEN_ARG)) windows.showMain();
   });
+
+  const appSettings = () => ({ startAtLogin: settings.get().startAtLogin, theme: settings.get().theme });
 
   void app.whenReady().then(() => {
     background = createBackground({
@@ -106,15 +109,30 @@ if (!app.requestSingleInstanceLock()) {
       {
         'orchestrator.status': () => orchestrator.getStatus(),
         'orchestrator.restart': () => orchestrator.restart(),
-        'app.settings': () => ({ startAtLogin: settings.get().startAtLogin }),
+        'app.settings': () => appSettings(),
         // The only path that changes start at login: the user's own switch, or a chat turn they typed.
-        'app.setSettings': async ({ startAtLogin }) => {
+        'app.setSettings': async ({ startAtLogin, theme }) => {
           if (startAtLogin !== undefined) {
             await setStartAtLogin(startAtLogin);
             settings.update({ startAtLogin });
           }
-          return { startAtLogin: settings.get().startAtLogin };
+          // Saved first, so a failed write leaves the theme as it was.
+          if (theme !== undefined) {
+            settings.update({ theme });
+            nativeTheme.themeSource = theme;
+          }
+          return appSettings();
         },
+        'app.about': () => ({
+          version: app.getVersion(),
+          electron: process.versions.electron,
+          chrome: process.versions.chrome,
+          node: process.versions.node,
+          platform: process.platform,
+          arch: process.arch,
+          osVersion: process.getSystemVersion(),
+          suitesFolder: suitesDir(),
+        }),
         'app.quit': () => {
           app.quit();
           return {};

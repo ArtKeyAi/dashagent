@@ -26,12 +26,33 @@ const { 'system.shutdown': _shutdown, 'system.info': _info, 'system.resumed': _r
 export const forwardedApi = forwarded satisfies Contract;
 export type ForwardedApi = typeof forwardedApi;
 
+/** Light or dark: `system` follows the operating system's setting, the default. */
+export const AppTheme = z.enum(['system', 'light', 'dark']);
+export type AppTheme = z.infer<typeof AppTheme>;
+
 /** The app's own settings, kept by main (M6). */
 export const AppSettings = z.object({
   /** Off by default; only the user turns it on. Starts Dashagent in the tray at login. */
   startAtLogin: z.boolean(),
+  /** Applies to every window, suite windows and dashboards included. */
+  theme: AppTheme,
 });
 export type AppSettings = z.infer<typeof AppSettings>;
+
+/** Settings → About: what main knows about the app and where it runs. */
+export const AppAbout = z.object({
+  version: z.string(),
+  electron: z.string(),
+  chrome: z.string(),
+  node: z.string(),
+  platform: z.string(),
+  arch: z.string(),
+  /** The operating system's version, such as "10.0.26200". */
+  osVersion: z.string(),
+  /** Where suite folders live, an absolute path. Shown in About, never in the diagnostics. */
+  suitesFolder: z.string(),
+});
+export type AppAbout = z.infer<typeof AppAbout>;
 
 export const appApi = {
   'app.settings': { params: z.object({}), result: AppSettings },
@@ -41,7 +62,8 @@ export const appApi = {
   'app.openSuiteWindow': { params: z.object({ suiteId: SuiteId }), result: z.object({}) },
   /** M6e: shows Dashagent's main window, on a suite when given one (a suite window's "Open in Dashagent"). */
   'app.openMainWindow': { params: z.object({ suiteId: SuiteId.optional() }), result: z.object({}) },
-  'app.setSettings': { params: z.object({ startAtLogin: z.boolean().optional() }), result: AppSettings },
+  'app.setSettings': { params: z.object({ startAtLogin: z.boolean().optional(), theme: AppTheme.optional() }), result: AppSettings },
+  'app.about': { params: z.object({}), result: AppAbout },
   /** Quits Dashagent: closing the window only hides it in the tray (M6). */
   'app.quit': { params: z.object({}), result: z.object({}) },
   'orchestrator.status': { params: z.object({}), result: OrchestratorStatus },

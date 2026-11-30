@@ -82,8 +82,9 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
     taps.add(listener);
     return () => void taps.delete(listener);
   };
-  // M6: the app's own settings live in main; the demo keeps them in memory, off by default.
-  let appSettings = { startAtLogin: false };
+  // M6: the app's own settings live in main; the demo keeps them in memory, off by default. Its theme is only stored:
+  // the page keeps following the system's.
+  let appSettings: { startAtLogin: boolean; theme: 'system' | 'light' | 'dark' } = { startAtLogin: false, theme: 'system' };
 
   let agents = agentsFixture(fixture, startedAt);
   let keys = keysFixture(fixture, startedAt);
@@ -115,11 +116,32 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
       await sleep(150);
       return { ...appSettings };
     },
-    'app.setSettings': async ({ startAtLogin }: { startAtLogin?: boolean }) => {
+    'app.setSettings': async ({ startAtLogin, theme }: { startAtLogin?: boolean; theme?: 'system' | 'light' | 'dark' }) => {
       await sleep(300);
-      if (mode === 'worst') throw new Error("Couldn't change the login item: Windows refused the change (access denied). Try again, or check Settings > Apps > Startup.");
+      if (mode === 'worst' && startAtLogin !== undefined) {
+        throw new Error("Couldn't change the login item: Windows refused the change (access denied). Try again, or check Settings > Apps > Startup.");
+      }
+      if (mode === 'worst') throw new Error("Couldn't save the settings: app-settings.json is read-only.");
       if (startAtLogin !== undefined) appSettings = { ...appSettings, startAtLogin };
+      if (theme !== undefined) appSettings = { ...appSettings, theme };
       return { ...appSettings };
+    },
+    // Settings → About. The worst case's folder is a long path under a long user name, which the diagnostics leave out.
+    'app.about': async () => {
+      await sleep(120);
+      return {
+        version: '0.1.0',
+        electron: '45.2.1',
+        chrome: '142.0.7444.59',
+        node: '22.20.0',
+        platform: 'win32',
+        arch: 'x64',
+        osVersion: '10.0.26200',
+        suitesFolder:
+          mode === 'worst'
+            ? 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\OneDrive - Uniwersytet Jagielloński w Krakowie\\Dokumenty\\Dashagent suites for every client project'
+            : 'C:\\Users\\you\\Dashagent',
+      };
     },
     // The demo never quits the app.
     'app.quit': async () => ({}),
