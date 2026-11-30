@@ -190,6 +190,20 @@ export function SuiteList({
         </div>
       )}
 
+      {/* Mounted above the list, so an export's inline notice shows here, not past the last row. */}
+      {exporting && (
+        <ExportDialog
+          key={exporting.suite.id}
+          suite={exporting.suite}
+          open={exporting.open}
+          instant={exporting.instant}
+          onOpenChange={(open) => {
+            if (open) return;
+            setExporting((current) => current && { ...current, open: false });
+            giveFocusBack();
+          }}
+        />
+      )}
       {!shown ? (
         <ul aria-label="Loading suites" aria-busy className={`${listTop} border-t border-border`}>
           {[0, 1, 2, 3].map((row) => (
@@ -241,19 +255,6 @@ export function SuiteList({
         </ul>
       )}
 
-      {exporting && (
-        <ExportDialog
-          key={exporting.suite.id}
-          suite={exporting.suite}
-          open={exporting.open}
-          instant={exporting.instant}
-          onOpenChange={(open) => {
-            if (open) return;
-            setExporting((current) => current && { ...current, open: false });
-            giveFocusBack();
-          }}
-        />
-      )}
       {removing && (
         <RemoveSuiteDialog
           suite={removing.suite}
