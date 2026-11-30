@@ -11,6 +11,7 @@ import { ModelListReply } from '../codex/protocol';
 import { resultOf } from '../codex/test-fixtures';
 import { activeProviders, defaultModelId, defaultTiers as opencodeTiers, toModels } from '../opencode/catalog';
 import type { RouteAgent, RouteRequest } from './route';
+import { AGENT_NAMES } from './usage';
 
 /**
  * The four agents' model lists, built by each adapter's own code from its recorded fixtures (Claude's `initialize`,
@@ -52,8 +53,6 @@ export const models = {
 /** agy's recorded `/usage` reply, read with its models so each group's windows name them. */
 export const agyUsage = (): UsageWindow[] => parseUsage({ stdout: readUsageFixture(), stderr: '', code: 0 }, NOW, models.antigravity).usage?.windows ?? [];
 
-const NAMES: Record<AgentId, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' };
-
 /** Each adapter's own tier mapping, as the registry gives it. */
 const TIERS: Record<AgentId, (list: ModelInfo[]) => Tiers | null> = {
   claude: claudeTiers,
@@ -63,7 +62,7 @@ const TIERS: Record<AgentId, (list: ModelInfo[]) => Tiers | null> = {
 };
 
 export function agent(id: AgentId, list: ModelInfo[] = models[id], signedIn = true): RouteAgent {
-  return { id, name: NAMES[id], signedIn, models: list, tiers: TIERS[id](list) };
+  return { id, name: AGENT_NAMES[id], signedIn, models: list, tiers: TIERS[id](list) };
 }
 
 export const PAID_OFF: PaidFallback = { on: false, capUsd: 20, spentUsd: 0, month: '2026-11' };

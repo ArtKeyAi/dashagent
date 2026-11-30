@@ -18,6 +18,8 @@ describe('Codex mode mapping', () => {
       },
     });
     expect(threadParams({ cwd, mode: 'acceptEdits', model: 'm', effort: 'low', platform: 'win32' })).not.toHaveProperty('approvalPolicy');
+    // No level chosen: Codex's own default for the model runs.
+    expect(threadParams({ cwd, mode: 'manual', model: 'm', effort: null, platform: 'win32' }).config).not.toHaveProperty('model_reasoning_effort');
     const auto = threadParams({ cwd: '/home/user/Work', mode: 'auto', model: 'm', effort: 'low', platform: 'linux' });
     expect(auto).toMatchObject({ approvalPolicy: 'on-request', config: { projects: { '/home/user/Work': { trust_level: 'trusted' } } } });
     expect(Object.keys(auto.config.projects)).toHaveLength(1);

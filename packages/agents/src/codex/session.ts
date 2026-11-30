@@ -121,7 +121,7 @@ export async function startCodexSession(
 
   let threadId: string;
   let model: string;
-  let effort: string;
+  let effort: string | null;
   let ready: boolean;
   let problem: string | null;
   // Mode changes (and resumed threads, which keep their stored policy) are applied per turn.
@@ -138,7 +138,10 @@ export async function startCodexSession(
     const chosen =
       options.model ?? defaultModel(ModelListReply.parse(await server.rpc.request('model/list', { includeHidden: false, limit: 100 })).data);
     if (!chosen) throw new Error('Codex listed no models to run.');
-    ({ model, effort } = parseModel(chosen));
+    // An id from before M6f (`gpt-6-luna@low`) carries its level; the session's own level wins.
+    const parsed = parseModel(chosen);
+    model = parsed.model;
+    effort = options.effort ?? parsed.effort;
 
     mode = effectiveMode(options.mode, ready);
     if (mode !== options.mode) emit({ type: 'error', message: NO_SANDBOX_MESSAGE });
@@ -165,7 +168,7 @@ export async function startCodexSession(
   }
 
   if (problem) emit({ type: 'error', message: problem });
-  emit({ type: 'started', sessionId: threadId, model: `${model}@${effort}` });
+  emit({ type: 'started', sessionId: threadId, model });
 
   void server.exited.then((code) => {
     exited = true;
@@ -213,7 +216,7 @@ export async function startCodexSession(
         threadId,
         input: [{ type: 'text', text, text_elements: [] }],
         model,
-        effort,
+        ...(effort ? { effort } : {}),
         ...(overrides ? turnOverrides(mode) : {}),
       });
       const id = started.then((raw) => TurnReply.parse(raw).turn.id);

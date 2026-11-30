@@ -4,13 +4,30 @@ import { parseUsageLimit } from '../limits';
 /** Plan windows per agent, as routing reads them. */
 export type UsageByAgent = Partial<Record<AgentId, UsageWindow[] | null | undefined>>;
 
-/** The agents' names as their adapters give them, for reasons in plain words. */
+/**
+ * The agents' names in reasons, in plain words. Agent `opencode` is the engine behind the user's model providers and
+ * never shows by its own name (M6f): its work reads "Model providers".
+ */
 export const AGENT_NAMES: Readonly<Record<AgentId, string>> = {
   claude: 'Claude Code',
   codex: 'Codex',
-  opencode: 'OpenCode',
+  opencode: 'Model providers',
   antigravity: 'Antigravity',
 };
+
+/** Words that agree with an agent's name in a reason: "Codex isn't signed in", "Model providers aren't signed in". */
+export function agentWords(name: string) {
+  const many = name === AGENT_NAMES.opencode;
+  return {
+    isnt: many ? "aren't" : "isn't",
+    doesnt: many ? "don't" : "doesn't",
+    has: many ? 'have' : 'has',
+    it: many ? 'they' : 'it',
+    its: many ? 'their' : 'its',
+    /** The possessive ending: "Codex's", "Model providers'". */
+    s: many ? "'" : "'s",
+  };
+}
 
 /** A usage-limit failure stops an agent for this long when it gives no reset time. */
 export const LIMIT_WITHOUT_RESET_MS = 15 * 60_000;
@@ -75,9 +92,10 @@ export function limitedAgents({ usage, errors = [], now }: { usage: UsageByAgent
 
   for (const [agentId, windows] of Object.entries(usage) as Array<[AgentId, UsageWindow[] | null | undefined]>) {
     const name = AGENT_NAMES[agentId];
+    const words = agentWords(name);
     const used = (windows ?? []).filter((window) => exhausted(window, now));
     for (const window of used.filter((item) => !item.models)) {
-      add({ agentId, until: window.resetsAt, reason: `${name}'s ${windowWords(window)} is used up` });
+      add({ agentId, until: window.resetsAt, reason: `${name}${words.s} ${windowWords(window)} is used up` });
     }
     const groups = new Map<string, UsageWindow[]>();
     for (const window of windows ?? []) {
@@ -90,7 +108,7 @@ export function limitedAgents({ usage, errors = [], now }: { usage: UsageByAgent
       // Each group waits for its latest used-up window; the agent is free again when the first group is.
       const untils = blocked.map((group) => (group.some((window) => window.resetsAt === null) ? null : Math.max(...group.map((window) => window.resetsAt ?? 0))));
       const known = untils.filter((until): until is number => until !== null);
-      add({ agentId, until: known.length ? Math.min(...known) : null, reason: `${name}'s model groups are all used up` });
+      add({ agentId, until: known.length ? Math.min(...known) : null, reason: `${name}${words.s} model groups are all used up` });
     }
   }
 
@@ -98,7 +116,8 @@ export function limitedAgents({ usage, errors = [], now }: { usage: UsageByAgent
     const limit = parseUsageLimit(error);
     if (!limit) continue;
     const until = limit.resetsAt ?? at + LIMIT_WITHOUT_RESET_MS;
-    if (until > now) add({ agentId, until, reason: `${AGENT_NAMES[agentId]} hit its usage limit` });
+    const name = AGENT_NAMES[agentId];
+    if (until > now) add({ agentId, until, reason: `${name} hit ${agentWords(name).its} usage limit` });
   }
   return [...found.values()];
 }

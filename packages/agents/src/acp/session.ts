@@ -229,8 +229,9 @@ export async function startAcpSession(file: string, agent: AcpAgent, options: Se
     sessionId = resumeId ?? (reply as { sessionId: string }).sessionId;
     // A new or resumed session starts on the agent's default model and mode, so both are set every time.
     if (options.model) {
-      const writes = modelWrites(readConfig((reply as { configOptions?: unknown }).configOptions), options.model);
-      if (!writes) throw new Error(`${agent.name} doesn't offer the model ${options.model}.`);
+      const writes = modelWrites(readConfig((reply as { configOptions?: unknown }).configOptions), options.model, options.effort);
+      const at = options.effort ? ` at ${options.effort} thinking` : '';
+      if (!writes) throw new Error(`${agent.name} doesn't offer the model ${options.model}${at}.`);
       let config: unknown = null;
       for (const write of writes) {
         const result = await agentApi.request(methods.agent.session.setConfigOption, { sessionId, ...write });

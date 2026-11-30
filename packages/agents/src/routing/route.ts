@@ -11,10 +11,10 @@ import type {
   Tiers,
   UsageWindow,
 } from '@dashagent/types';
-import { billingOf, keysAllowed, pickHinted, pickModel, priced, strengthOf } from './pick';
+import { automatic, billingOf, effortFor, keysAllowed, pickHinted, pickModel, resolveModel, strengthOf } from './pick';
 import { ROLE_TARGET, ROLE_WORDS } from './roles';
 import { clampStrength, type Strength } from './strength';
-import { AGENT_NAMES, NUDGE_PERCENT, exhausted, usedPercent, windowKind, windowWords, windowsFor, type UsageByAgent } from './usage';
+import { AGENT_NAMES, NUDGE_PERCENT, agentWords, exhausted, usedPercent, windowKind, windowWords, windowsFor, type UsageByAgent } from './usage';
 
 /** One agent as routing sees it: its models carry strength, family, price and billing from its adapter. */
 export interface RouteAgent {
@@ -95,10 +95,11 @@ function limitOf(pool: Pool, agentId: AgentId): LimitedAgent | null {
 }
 
 function capabilityProblem(agent: RouteAgent, needs: RouteRequest['needs']): string | null {
-  if (needs?.hooks && agent.id !== 'claude' && agent.id !== 'codex') return `${agent.name} doesn't run hooks`;
+  const words = agentWords(agent.name);
+  if (needs?.hooks && agent.id !== 'claude' && agent.id !== 'codex') return `${agent.name} ${words.doesnt} run hooks`;
   if (needs?.autoMode && agent.id === 'claude' && needs.autoModeModels && agent.models.length) {
     const auto = new Set(needs.autoModeModels);
-    if (!agent.models.some((model) => auto.has(model.id))) return `${agent.name} has no model with auto mode`;
+    if (!agent.models.some((model) => auto.has(model.id))) return `${agent.name} ${words.has} no model with auto mode`;
   }
   return null;
 }
@@ -108,7 +109,7 @@ const blocked = (pool: Pool, agentId: AgentId, model: ModelInfo) => windowsFor(p
 
 /**
  * An agent's models that work may run on (never a pay-per-token model with no known price, which nothing could hold
- * under a cap):
+ * under a cap, nor a local or custom provider's model the user gave no strength: `automatic`):
  * - `own`: the agent the user chose (the suite's or the default): its free and plan models; its pay-per-token ones
  *   too when paid fallback is on and under its cap, or when it has no free or plan model at all (Codex on an API key).
  *   A mixed agent (OpenCode with OpenRouter beside Copilot) never uses its keys with paid fallback off, even when a
@@ -120,7 +121,7 @@ const blocked = (pool: Pool, agentId: AgentId, model: ModelInfo) => windowsFor(p
 function modelsOf(pool: Pool, agent: RouteAgent, which: Billing | 'own' | 'moving', { windows = true } = {}): ModelInfo[] {
   const auto = pool.needs?.autoMode && agent.id === 'claude' && pool.needs.autoModeModels ? new Set(pool.needs.autoModeModels) : null;
   const usable = agent.models.filter(
-    (model) => priced(model) && (!auto || auto.has(model.id)) && (!windows || !blocked(pool, agent.id, model)),
+    (model) => automatic(model) && (!auto || auto.has(model.id)) && (!windows || !blocked(pool, agent.id, model)),
   );
   if (which === 'own') return keysAllowed(agent.models, pool.paidOk) ? usable : usable.filter((model) => billingOf(model) !== 'key');
   if (which !== 'moving') return usable.filter((model) => billingOf(model) === which);
@@ -173,14 +174,17 @@ function usageNote(windows: UsageWindow[] | null | undefined): string {
 /** Why the chosen agent has no model for this work: its windows are used up, or it lists only unpriced pay-per-token ones. */
 function whyNoModel(pool: Pool, agent: RouteAgent): string {
   const window = (pool.usage[agent.id] ?? []).find((item) => exhausted(item, pool.now));
-  return window ? `${agent.name}'s ${windowWords(window)} is used up` : `${agent.name} has no model it can pick for this work`;
+  const words = agentWords(agent.name);
+  return window ? `${agent.name}${words.s} ${windowWords(window)} is used up` : `${agent.name} ${words.has} no model ${words.it} can pick for this work`;
 }
 
-function info(role: Role, agent: RouteAgent, model: ModelInfo | null, reason: string, movedFrom: AgentId | null): RouteInfo {
+/** The route to a model the router chose: it thinks at Automatic's level for the work's target strength. */
+function info(role: Role, target: Strength, agent: RouteAgent, model: ModelInfo | null, reason: string, movedFrom: AgentId | null): RouteInfo {
   return {
     agentId: agent.id,
     model: model?.id ?? null,
-    modelLabel: model?.label ?? `${agent.name}'s default model`,
+    modelLabel: model?.label ?? `${agent.name}${agentWords(agent.name).s} default model`,
+    effort: effortFor(model, target),
     role,
     reason,
     movedFrom,
@@ -188,16 +192,22 @@ function info(role: Role, agent: RouteAgent, model: ModelInfo | null, reason: st
   };
 }
 
+/**
+ * The route to the user's pick: its level when the model offers it, else Automatic's. An id saved before M6f
+ * (`gpt-6-luna@low`) runs as the model it names, at that level unless the pick names another.
+ */
 function routePin(req: RouteRequest, pin: NonNullable<RouteRequest['pin']>): RouteResult {
   const agent = req.agents.find((item) => item.id === pin.agentId);
   const where = pin.by === 'step' ? 'the model you pinned here' : pin.by === 'request' ? 'the model you chose' : 'your pick';
-  if (!agent) return { error: `${AGENT_NAMES[pin.agentId]} isn't installed, and ${where} runs there.` };
-  if (!agent.signedIn) return { error: `${agent.name} isn't signed in, and ${where} runs there.` };
-  const model = agent.models.find((item) => item.id === pin.model);
+  const name = agent?.name ?? AGENT_NAMES[pin.agentId];
+  if (!agent) return { error: `${name} ${agentWords(name).isnt} installed, and ${where} runs there.` };
+  if (!agent.signedIn) return { error: `${name} ${agentWords(name).isnt} signed in, and ${where} runs there.` };
+  const resolved = resolveModel(agent.models, pin.model);
   return {
     agentId: agent.id,
-    model: pin.model,
-    modelLabel: model?.label ?? pin.model,
+    model: resolved?.model.id ?? pin.model,
+    modelLabel: resolved?.model.label ?? pin.model,
+    effort: effortFor(resolved?.model, targetStrength(req.role, req.floor, req.cap), pin.effort ?? resolved?.effort),
     role: req.role,
     reason: pinReason(pin.by, req.role),
     movedFrom: null,
@@ -218,6 +228,7 @@ function routePin(req: RouteRequest, pin: NonNullable<RouteRequest['pin']>): Rou
  *    equals, free and plan models first, then the agent's tier pick for that strength, then the cheapest. Paid fallback
  *    governs only moves: on the agent the user chose, pay-per-token models are fine; work moving onto another agent
  *    lands on one only when paid fallback is on and under its cap. Windows at 100% skip only the models they limit.
+ * 6. **Thinking (M6f):** the pick's level when the model offers it, else Automatic's for the target (`autoEffort`).
  */
 export function route(req: RouteRequest): RouteResult {
   if (req.pin) return routePin(req, req.pin);
@@ -235,13 +246,14 @@ export function route(req: RouteRequest): RouteResult {
   };
   const elsewhere = (reason: string, from: AgentId | null, failure: string): RouteResult => {
     const other = bestOther(pool, from);
-    return other ? info(req.role, other.agent, other.model, reason, from) : { error: failure };
+    return other ? info(req.role, pool.target, other.agent, other.model, reason, from) : { error: failure };
   };
 
   const preferred = req.preferred ? (req.agents.find((agent) => agent.id === req.preferred) ?? null) : null;
   if (!req.preferred) return elsewhere('the best fit, with no default agent set', null, 'No signed-in agent can take this work.');
   const capability = preferred ? capabilityProblem(preferred, req.needs) : null;
-  const missing = !preferred ? `${AGENT_NAMES[req.preferred]} isn't installed` : !preferred.signedIn ? `${preferred.name} isn't signed in` : null;
+  const name = preferred?.name ?? AGENT_NAMES[req.preferred];
+  const missing = !preferred ? `${name} ${agentWords(name).isnt} installed` : !preferred.signedIn ? `${name} ${agentWords(name).isnt} signed in` : null;
   if (!preferred || missing || capability) {
     const problem = (capability ?? missing)!;
     if (!req.movable && !capability) return { error: `${problem}.` };
@@ -254,9 +266,9 @@ export function route(req: RouteRequest): RouteResult {
       const reason = `moved from ${preferred.name}${usageNote(req.usage[preferred.id])}`;
       const to = req.agents.find((agent) => agent.id === move.to);
       const model = to && canTake(pool, to) ? choose(pool, to, modelsOf(pool, to, 'moving')) : null;
-      if (to && model) return info(req.role, to, model, reason, preferred.id);
+      if (to && model) return info(req.role, pool.target, to, model, reason, preferred.id);
       const other = bestOther(pool, preferred.id);
-      if (other) return info(req.role, other.agent, other.model, reason, preferred.id);
+      if (other) return info(req.role, pool.target, other.agent, other.model, reason, preferred.id);
     }
   }
 
@@ -267,13 +279,13 @@ export function route(req: RouteRequest): RouteResult {
   if (req.movable && (limit || (preferred.models.length && !pick))) {
     const why = limit?.reason ?? whyNoModel(pool, preferred);
     const other = bestOther(pool, preferred.id);
-    if (other) return info(req.role, other.agent, other.model, why, preferred.id);
+    if (other) return info(req.role, pool.target, other.agent, other.model, why, preferred.id);
   }
-  if (pick || !preferred.models.length) return info(req.role, preferred, pick, reason, null);
+  if (pick || !preferred.models.length) return info(req.role, pool.target, preferred, pick, reason, null);
   // Nothing usable here: unmovable work, or nowhere else to go. Its windows don't stop it: the caller holds or fails on
   // the limit.
   const stay = choose(pool, preferred, modelsOf(pool, preferred, 'own', { windows: false }));
-  return stay ? info(req.role, preferred, stay, reason, null) : { error: `${whyNoModel(pool, preferred)}.` };
+  return stay ? info(req.role, pool.target, preferred, stay, reason, null) : { error: `${whyNoModel(pool, preferred)}.` };
 }
 
 export interface NudgeInput {

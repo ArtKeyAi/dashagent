@@ -16,10 +16,10 @@ describe('plan windows', () => {
 
   it('applies Antigravity\'s group windows only to their own models', () => {
     const usage = agyUsage();
-    expect(windowsFor(usage, 'claude-sonnet-5-5-high').map((item) => item.id)).toEqual(['3p-weekly', '3p-5h']);
-    expect(windowsFor(usage, 'gemini-3.8-flash-low').map((item) => item.id)).toEqual(['gemini-weekly', 'gemini-5h']);
-    expect(usedPercent(usage, 'gemini-4-neon-high')).toBe(2.3);
-    expect(usedPercent(usage, 'claude-opus-5-5-high')).toBe(0);
+    expect(windowsFor(usage, 'claude-sonnet-5-5').map((item) => item.id)).toEqual(['3p-weekly', '3p-5h']);
+    expect(windowsFor(usage, 'gemini-3.8-flash').map((item) => item.id)).toEqual(['gemini-weekly', 'gemini-5h']);
+    expect(usedPercent(usage, 'gemini-4-neon')).toBe(2.3);
+    expect(usedPercent(usage, 'claude-opus-5-5')).toBe(0);
   });
 });
 
@@ -38,7 +38,7 @@ describe('limitedAgents', () => {
     ];
     expect(limitedAgents({ usage: {}, errors, now: NOW })).toEqual([
       { agentId: 'codex', until: NOW + 2 * HOUR, reason: 'Codex hit its usage limit' },
-      { agentId: 'opencode', until: NOW + 10 * 60_000, reason: 'OpenCode hit its usage limit' },
+      { agentId: 'opencode', until: NOW + 10 * 60_000, reason: 'Model providers hit their usage limit' },
     ]);
   });
 

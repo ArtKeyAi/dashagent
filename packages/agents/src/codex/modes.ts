@@ -35,7 +35,8 @@ export interface ThreadOptions {
   cwd: string;
   mode: PermissionMode;
   model: string;
-  effort: string;
+  /** Null: Codex's own default for the model (or the user's `model_reasoning_effort`). */
+  effort: string | null;
   platform: NodeJS.Platform;
   /** Extra `config` entries, such as MCP servers. */
   config?: Record<string, unknown>;
@@ -48,7 +49,7 @@ export function threadParams({ cwd, mode, model, effort, platform, config = {} }
     approvalsReviewer: 'user',
     sandbox: 'workspace-write',
     ...(mode === 'auto' ? { approvalPolicy: 'on-request' } : {}),
-    config: { ...config, model_reasoning_effort: effort, projects: trustKeys(cwd, TRUST[mode], platform) },
+    config: { ...config, ...(effort ? { model_reasoning_effort: effort } : {}), projects: trustKeys(cwd, TRUST[mode], platform) },
   };
 }
 

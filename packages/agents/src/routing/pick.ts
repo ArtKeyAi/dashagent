@@ -11,16 +11,60 @@ export const strengthOf = (model: ModelInfo): Strength => clampStrength(model.st
 export const billingOf = (model: ModelInfo): 'plan' | 'key' | 'free' => model.billing ?? 'key';
 
 /**
- * A pay-per-token model with no known price (OpenRouter's routers) can't be held under a cap or estimated, so nothing
- * picks it automatically; only a pin reaches it.
+ * Whether automatic picks may use a model; a pin reaches any:
+ * - a model providers' model (`provider`) with no price runs automatically only when the user gave it a strength
+ *   (`auto`, a local or custom provider's model); its billing still counts (`key` only as paid fallback allows);
+ * - any other pay-per-token model with no known price (OpenRouter's routers) can't be held under a cap or estimated.
  */
-export const priced = (model: ModelInfo): boolean => billingOf(model) !== 'key' || Number.isFinite(modelPriceScore(model));
+export function automatic(model: ModelInfo): boolean {
+  if (model.auto) return true;
+  if (model.provider && !model.price) return false;
+  return billingOf(model) !== 'key' || Number.isFinite(modelPriceScore(model));
+}
+
+/**
+ * The listed model an id names, and its level: an id saved before M6f, when Codex and Antigravity listed one entry per
+ * thinking level (`gpt-6-luna@low`, `gemini-4-neon-high`), finds the model and the level (if the model still offers
+ * it). An id listed as is has no level. Null when the agent doesn't list it.
+ */
+export function resolveModel(models: ModelInfo[], id: string): { model: ModelInfo; effort: string | null } | null {
+  const exact = models.find((model) => model.id === id);
+  if (exact) return { model: exact, effort: null };
+  const { base, effort } = splitEffort(id);
+  const model = effort ? models.find((item) => item.id === base) : undefined;
+  return model ? { model, effort: effort && model.efforts?.includes(effort) ? effort : null } : null;
+}
+
+/** The level Automatic aims for at each strength: what Codex's and Antigravity's tiers ran at before M6f. */
+const AUTO_EFFORT: Record<Strength, string> = { 1: 'low', 2: 'medium', 3: 'high' };
+
+/**
+ * Automatic thinking (M6f), by the work's target strength: low for fast work, medium for standard, high for strong,
+ * when the model offers that level; else the model's own default (null: the agent's). Null when it has no levels.
+ */
+export function autoEffort(model: ModelInfo | null | undefined, target: Strength): string | null {
+  const efforts = model?.efforts ?? [];
+  if (efforts.includes(AUTO_EFFORT[target])) return AUTO_EFFORT[target];
+  return model?.defaultEffort && efforts.includes(model.defaultEffort) ? model.defaultEffort : null;
+}
+
+/** The level work runs at: the user's, when the model offers it (or isn't listed to tell), else Automatic's. */
+export function effortFor(model: ModelInfo | null | undefined, target: Strength, chosen?: string | null): string | null {
+  if (chosen && (!model || model.efforts?.includes(chosen))) return chosen;
+  return autoEffort(model, target);
+}
 
 /** The tier that names each strength in an agent's mapping. */
 const TIER_OF: Record<Strength, keyof Tiers> = { 3: 'strong', 2: 'standard', 1: 'fast' };
 
-/** True when the agent's tier mapping (the adapter's, or the user's `agents.setTiers`) names this model for its strength. */
-const tierPick = (model: ModelInfo, tiers: Tiers | null | undefined) => !!tiers && tiers[TIER_OF[strengthOf(model)]] === model.id;
+/**
+ * True when the agent's tier mapping (the adapter's, or the user's `agents.setTiers`) names this model for its strength.
+ * A tier saved before M6f may name a level too (`gpt-6-luna@low`): it names the model.
+ */
+function tierPick(model: ModelInfo, tiers: Tiers | null | undefined): boolean {
+  const id = tiers?.[TIER_OF[strengthOf(model)]];
+  return !!id && (id === model.id || splitEffort(id).base === model.id);
+}
 
 /**
  * The best of equally fitting models: free or plan before pay-per-token, then the one the agent's tier mapping names
@@ -129,7 +173,7 @@ export const keysAllowed = (models: ModelInfo[], paidOk: boolean): boolean => pa
  */
 export function roleDefaults(models: ModelInfo[], provider?: string, tiers?: Tiers | null, paidOk = false): Partial<Record<Role, string>> {
   const listed = provider ? models.filter((model) => model.id.startsWith(`${provider}/`)) : models;
-  const pool = listed.filter((model) => priced(model) && (keysAllowed(listed, paidOk) || billingOf(model) !== 'key'));
+  const pool = listed.filter((model) => automatic(model) && (keysAllowed(listed, paidOk) || billingOf(model) !== 'key'));
   const defaults: Partial<Record<Role, string>> = {};
   for (const role of Role.options) {
     const model = pickModel(pool, ROLE_TARGET[role], undefined, tiers);

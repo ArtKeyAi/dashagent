@@ -36,6 +36,9 @@ export const InitModel = z.object({
   displayName: z.string().optional(),
   description: z.string().optional(),
   supportsAutoMode: z.boolean().optional(),
+  /** M6f: the model takes `--effort`, at these levels (2.1.332: low, medium, high, xhigh, max; Opus 4.6 has no xhigh). */
+  supportsEffort: z.boolean().optional(),
+  supportedEffortLevels: z.array(z.string()).optional(),
 });
 export type InitModel = z.infer<typeof InitModel>;
 
@@ -62,7 +65,8 @@ function familyOf(model: InitModel): string {
 /**
  * `default` is an alias of another listed model, so it isn't offered on its own. Strength comes from the tier mapping
  * (opus 3, sonnet 2, haiku 1; other families by their estimated price), and the price is the family table's estimate:
- * on a plan, calls cost quota, not money.
+ * on a plan, calls cost quota, not money. M6f: `efforts` are the levels `--effort` takes for the model; `initialize`
+ * names no default level, so `defaultEffort` stays unset (Claude Code's own default runs without `--effort`).
  */
 export function toModelInfo(models: InitModel[], billing?: 'plan'): ModelInfo[] {
   const listed = models.filter((model) => model.value !== 'default');
@@ -82,6 +86,7 @@ export function toModelInfo(models: InitModel[], billing?: 'plan'): ModelInfo[] 
       price: entry.price,
       free: false,
       ...(billing ? { billing } : {}),
+      ...(model.supportsEffort && model.supportedEffortLevels?.length ? { efforts: model.supportedEffortLevels } : {}),
     };
   });
 }

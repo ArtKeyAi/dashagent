@@ -15,20 +15,28 @@ describe('Codex account, usage and models', () => {
     expect(usage).toEqual({ windows: [{ id: 'primary', label: '30-day', usedPercent: 2, resetsAt: 1797815361000, kind: 'other' }], checkedAt: 1 });
   });
 
-  it('lists each model at three efforts and picks tiers from the plan\'s list', () => {
+  it('lists each model once with the efforts Codex offers for it, and picks tiers from the plan\'s list', () => {
     const free = ModelListReply.parse(resultOf('account', 'model/list')).data;
     const models = toModelInfo(free);
-    expect(models.slice(0, 3).map((model) => model.id)).toEqual(['gpt-6-luna@low', 'gpt-6-luna@medium', 'gpt-6-luna@high']);
-    expect(models[0]).toMatchObject({ id: 'gpt-6-luna@low', label: 'GPT-6-Luna (low)', description: 'Fast and affordable model for easier tasks.' });
-    expect(defaultTiers(models)).toEqual({ strong: 'gpt-6-luna@high', standard: 'gpt-6-luna@medium', fast: 'gpt-6-luna@low' });
+    expect(models.map((model) => model.id)).toEqual(['gpt-6-luna', 'gpt-5.6-terra', 'gpt-5.6-luna']);
+    expect(models[0]).toMatchObject({
+      id: 'gpt-6-luna',
+      label: 'GPT-6-Luna',
+      description: 'Fast and affordable model for easier tasks.',
+      efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+      defaultEffort: 'medium',
+    });
+    expect(models[1]?.efforts).toEqual(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
+    expect(defaultTiers(models)).toEqual({ strong: 'gpt-6-luna', standard: 'gpt-6-luna', fast: 'gpt-6-luna' });
 
     const full = ModelListReply.parse(resultOf('signed-out', 'model/list')).data;
-    expect(defaultTiers(toModelInfo(full))).toEqual({ strong: 'gpt-6-astra@high', standard: 'gpt-6.1-sol@medium', fast: 'gpt-6-luna@low' });
-    expect(defaultModel(full)).toBe('gpt-6.1-sol@low');
+    expect(defaultTiers(toModelInfo(full))).toEqual({ strong: 'gpt-6-astra', standard: 'gpt-6.1-sol', fast: 'gpt-6-luna' });
+    expect(toModelInfo(full).find((model) => model.id === 'gpt-6.1-sol')?.defaultEffort).toBe('low');
+    expect(defaultModel(full)).toBe('gpt-6.1-sol');
   });
 
-  it('splits a model id into model and effort', () => {
+  it('still reads an id saved with its effort as model and effort', () => {
     expect(parseModel('gpt-6-luna@low')).toEqual({ model: 'gpt-6-luna', effort: 'low' });
-    expect(parseModel('gpt-6-luna')).toEqual({ model: 'gpt-6-luna', effort: 'medium' });
+    expect(parseModel('gpt-6-luna')).toEqual({ model: 'gpt-6-luna', effort: null });
   });
 });

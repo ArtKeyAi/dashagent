@@ -40,6 +40,10 @@ describe('Claude Code account', () => {
     expect(models.find((model) => model.id === 'haiku')).toMatchObject({ id: 'haiku', label: 'Haiku 5.5', description: 'Fastest for quick answers' });
     expect(models.some((model) => model.id === 'default')).toBe(false);
     expect(defaultTiers(models)).toEqual({ strong: 'opus', standard: 'sonnet', fast: 'haiku' });
+    // M6f: the levels `--effort` takes for each model; a model without effort has none to choose.
+    expect(models.find((model) => model.id === 'opus')?.efforts).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
+    expect(models.find((model) => model.id === 'claude-opus-4-6')?.efforts).toEqual(['low', 'medium', 'high', 'max']);
+    expect(models.find((model) => model.id === 'claude-haiku-4-5-20251001')?.efforts).toBeUndefined();
     expect(defaultTiers([])).toBeNull();
   });
 

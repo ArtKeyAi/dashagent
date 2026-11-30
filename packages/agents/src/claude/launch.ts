@@ -35,6 +35,8 @@ export function mcpConfig(servers: McpLaunch[] = []): { json: string; env: Recor
 export interface LaunchOptions {
   mode: PermissionMode;
   model: string | null;
+  /** M6f: one of the model's `supportedEffortLevels`; null or absent runs Claude Code's default. */
+  effort?: string | null;
   resumeId?: string;
   mcpServers?: McpLaunch[];
   hooks?: Record<string, unknown>;
@@ -59,7 +61,7 @@ export const FILE_TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'NotebookEdi
  * (undocumented) routes permission requests to us as `can_use_tool` control requests.
  * A suite's hooks go in through `--settings`, which still applies under `--setting-sources ""` (M4 runtime spike).
  */
-export function launch({ mode, model, resumeId, mcpServers, hooks, persist = true, shell = true, noSubagents = false }: LaunchOptions): { args: string[]; env: Record<string, string> } {
+export function launch({ mode, model, effort, resumeId, mcpServers, hooks, persist = true, shell = true, noSubagents = false }: LaunchOptions): { args: string[]; env: Record<string, string> } {
   const mcp = mcpConfig(mcpServers);
   const args = [
     '-p',
@@ -75,6 +77,8 @@ export function launch({ mode, model, resumeId, mcpServers, hooks, persist = tru
   ];
   if (hooks) args.push('--settings', JSON.stringify({ hooks }));
   if (model) args.push('--model', model);
+  // Every launch says the level, a resumed one too: a session has no other way to set it.
+  if (effort) args.push('--effort', effort);
   if (resumeId) args.push('--resume', resumeId);
   if (!persist) args.push('--no-session-persistence');
   // Claude Code runs read-only shell commands without asking, so a session that must not run commands has no shell.

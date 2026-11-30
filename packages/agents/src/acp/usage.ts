@@ -33,8 +33,9 @@ const WINDOW_KINDS: Record<string, UsageWindowKind> = { '5h': 'fiveHour', weekly
 
 /**
  * The ids of the models a group's windows limit. agy names them in the group's description ("Models within this group:
- * Gemini 4 Neon, …, Gemini 3.8 Flash"), and a model's label is that name plus its thinking level ("Gemini 4 Neon
- * (High)"). Undefined without the model list or the names: the window then limits the whole agent.
+ * Gemini 4 Neon, …, Gemini 3.8 Flash"): a model's label is that name ("Gemini 4 Neon"), or adds a note ("GPT-OSS 120B
+ * (Medium)"; before M6f, the thinking level). Undefined without the model list or the names: the window then limits
+ * the whole agent.
  */
 export function groupModels(description: string | null | undefined, models: ModelInfo[]): string[] | undefined {
   const listed = /models within this group:\s*(.+)$/i.exec(description ?? '')?.[1];

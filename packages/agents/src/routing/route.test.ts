@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentId, Role, RouteInfo } from '@dashagent/types';
-import { pickModel, roleDefaults } from './pick';
+import type { AgentId, ModelInfo, Role, RouteInfo } from '@dashagent/types';
+import { autoEffort, pickModel, roleDefaults } from './pick';
 import { route, type RouteRequest, type RouteResult } from './route';
 import { HOUR, NOW, PAID_OFF, agent, agyUsage, models, request, window } from './test-fixtures';
 import { limitedAgents } from './usage';
@@ -10,6 +10,8 @@ function routed(result: RouteResult): RouteInfo {
   return result;
 }
 const modelFor = (overrides: Partial<RouteRequest>) => routed(route(request(overrides))).model;
+/** "model at level", or the model alone when it runs at its agent's default level. */
+const thinking = (info: RouteInfo) => (info.effort ? `${info.model} at ${info.effort}` : info.model);
 const DAY = NOW + 24 * HOUR;
 const claudeAtWeekly = (usedPercent: number) => ({ claude: [window('fiveHour', 10), window('weekly', usedPercent)] });
 const claudeUsedUp = () => {
@@ -19,15 +21,15 @@ const claudeUsedUp = () => {
 
 describe('route: the model on one agent', () => {
   it.each<[string, AgentId, ReturnType<typeof agent>['models'], Record<'code' | 'writing' | 'extraction', string>]>([
-    ['Claude Code', 'claude', models.claude, { code: 'sonnet', writing: 'opus', extraction: 'haiku' }],
-    ['Codex (full plan)', 'codex', models.codex, { code: 'gpt-6.1-sol@medium', writing: 'gpt-6-astra@high', extraction: 'gpt-6-luna@low' }],
-    ['Codex (free plan)', 'codex', models.codexFree, { code: 'gpt-6-luna@medium', writing: 'gpt-6-luna@high', extraction: 'gpt-6-luna@low' }],
-    ['Antigravity', 'antigravity', models.antigravity, { code: 'gemini-4-argon-medium', writing: 'gemini-4-neon-high', extraction: 'gemini-3.8-flash-low' }],
+    ['Claude Code', 'claude', models.claude, { code: 'sonnet at medium', writing: 'opus at high', extraction: 'haiku at low' }],
+    ['Codex (full plan)', 'codex', models.codex, { code: 'gpt-6.1-sol at medium', writing: 'gpt-6-astra at high', extraction: 'gpt-6-luna at low' }],
+    ['Codex (free plan)', 'codex', models.codexFree, { code: 'gpt-6-luna at medium', writing: 'gpt-6-luna at high', extraction: 'gpt-6-luna at low' }],
+    ['Antigravity', 'antigravity', models.antigravity, { code: 'gemini-4-argon at medium', writing: 'gemini-4-neon at high', extraction: 'gemini-3.8-flash at low' }],
     ['OpenCode', 'opencode', models.opencode, { code: 'opencode/seaglass-alpha-free', writing: 'opencode-go/deepseek-v4-pro', extraction: 'opencode-go/hy4-flash-free' }],
-  ])('%s gives code, writing and extraction different models', (_, id, list, expected) => {
+  ])('%s gives code, writing and extraction different models and thinking', (_, id, list, expected) => {
     const agents = [agent(id, list)];
     const picks = (['code', 'writing', 'extraction'] as const).map((role) => routed(route(request({ role, preferred: id, agents }))));
-    expect(picks.map((pick) => pick.model)).toEqual([expected.code, expected.writing, expected.extraction]);
+    expect(picks.map(thinking)).toEqual([expected.code, expected.writing, expected.extraction]);
     expect(picks[0]).toMatchObject({ agentId: id, reason: 'your default agent', movedFrom: null, pinned: false });
   });
 
@@ -36,6 +38,7 @@ describe('route: the model on one agent', () => {
       agentId: 'claude',
       model: 'sonnet',
       modelLabel: 'Sonnet 5.5',
+      effort: 'medium',
       role: 'code',
       reason: "this suite's agent",
       movedFrom: null,
@@ -48,15 +51,15 @@ describe('route: the model on one agent', () => {
   it('prefers the adapter\'s own tier pick among equally fitting models, else the cheapest', () => {
     const noTiers = (id: AgentId) => [{ ...agent(id), tiers: null }];
     // Without the mapping, the cheapest strength-2 Codex model (Terra) and the cheapest strength-1 agy model (GPT-OSS) win.
-    expect(modelFor({ role: 'code', preferred: 'codex', agents: noTiers('codex') })).toBe('gpt-5.6-terra@medium');
-    expect(modelFor({ role: 'code', preferred: 'codex' })).toBe('gpt-6.1-sol@medium');
-    expect(modelFor({ role: 'general', preferred: 'codex' })).toBe('gpt-6.1-sol@medium');
+    expect(modelFor({ role: 'code', preferred: 'codex', agents: noTiers('codex') })).toBe('gpt-5.6-terra');
+    expect(modelFor({ role: 'code', preferred: 'codex' })).toBe('gpt-6.1-sol');
+    expect(modelFor({ role: 'general', preferred: 'codex' })).toBe('gpt-6.1-sol');
     expect(modelFor({ role: 'extraction', preferred: 'antigravity', agents: noTiers('antigravity') })).toBe('gpt-oss-120b-medium');
-    expect(modelFor({ role: 'extraction', preferred: 'antigravity' })).toBe('gemini-3.8-flash-low');
-    expect(modelFor({ role: 'code', preferred: 'antigravity' })).toBe('gemini-4-argon-medium');
-    // The user's own mapping (`agents.setTiers`) counts the same way.
+    expect(modelFor({ role: 'extraction', preferred: 'antigravity' })).toBe('gemini-3.8-flash');
+    expect(modelFor({ role: 'code', preferred: 'antigravity' })).toBe('gemini-4-argon');
+    // The user's own mapping (`agents.setTiers`) counts the same way, also one saved with levels before M6f.
     const mine = [{ ...agent('codex'), tiers: { strong: 'gpt-6-astra@high', standard: 'gpt-5.5@medium', fast: 'gpt-6-luna@low' } }];
-    expect(modelFor({ role: 'code', preferred: 'codex', agents: mine })).toBe('gpt-5.5@medium');
+    expect(modelFor({ role: 'code', preferred: 'codex', agents: mine })).toBe('gpt-5.5');
   });
 
   it('raises the strength to a `tier: strong` floor', () => {
@@ -72,10 +75,10 @@ describe('route: the model on one agent', () => {
   });
 
   it('uses a model hint the agent offers, else the nearest of its family and strength, never under the floor', () => {
-    expect(modelFor({ role: 'code', preferred: 'antigravity', modelHint: 'github-copilot/claude-sonnet-5.5' })).toBe('claude-sonnet-5-5-medium');
+    expect(modelFor({ role: 'code', preferred: 'antigravity', modelHint: 'github-copilot/claude-sonnet-5.5' })).toBe('claude-sonnet-5-5');
     expect(modelFor({ role: 'writing', modelHint: 'claude-sonnet-5-5' })).toBe('sonnet');
     // Codex doesn't offer GPT-6.2 Sol: the nearest Sol at its strength (2, from OpenCode's catalog).
-    expect(modelFor({ role: 'writing', preferred: 'codex', modelHint: 'github-copilot/gpt-6.2-sol' })).toBe('gpt-6.1-sol@medium');
+    expect(modelFor({ role: 'writing', preferred: 'codex', modelHint: 'github-copilot/gpt-6.2-sol' })).toBe('gpt-6.1-sol');
     expect(modelFor({ role: 'code', floor: 2, modelHint: 'haiku' })).toBe('sonnet');
   });
 
@@ -93,6 +96,7 @@ describe('route: picks, capabilities and limits', () => {
       agentId: 'claude',
       model: 'haiku',
       modelLabel: 'Haiku 5.5',
+      effort: 'high',
       role: 'writing',
       reason: 'the model you pinned here',
       movedFrom: null,
@@ -107,7 +111,7 @@ describe('route: picks, capabilities and limits', () => {
   it('keeps work with hooks on Claude Code or Codex', () => {
     expect(route(request({ role: 'code', preferred: 'opencode', needs: { hooks: true } }))).toMatchObject({
       agentId: 'claude',
-      reason: "OpenCode doesn't run hooks",
+      reason: "Model providers don't run hooks",
       movedFrom: 'opencode',
     });
     const { usage, limited } = claudeUsedUp();
@@ -120,7 +124,7 @@ describe('route: picks, capabilities and limits', () => {
     const moves = [{ from: 'claude' as const, to: 'antigravity' as const, until: DAY, acceptedAt: NOW }];
     expect(route(request({ role: 'code', usage, moves }))).toMatchObject({
       agentId: 'antigravity',
-      model: 'gemini-4-argon-medium',
+      model: 'gemini-4-argon',
       reason: 'moved from Claude Code (weekly 85%)',
       movedFrom: 'claude',
     });
@@ -132,7 +136,7 @@ describe('route: picks, capabilities and limits', () => {
     const { usage, limited } = claudeUsedUp();
     expect(route(request({ role: 'code', usage, limited }))).toMatchObject({
       agentId: 'codex',
-      model: 'gpt-6.1-sol@medium',
+      model: 'gpt-6.1-sol',
       reason: "Claude Code's weekly window is used up",
       movedFrom: 'claude',
     });
@@ -156,10 +160,11 @@ describe('route: picks, capabilities and limits', () => {
     const limited = limitedAgents({ usage, now: NOW });
     expect(route(request({ role: 'code', preferred: 'antigravity', usage, limited }))).toMatchObject({
       agentId: 'antigravity',
-      model: 'claude-sonnet-5-5-medium',
+      model: 'claude-sonnet-5-5',
+      effort: 'medium',
       movedFrom: null,
     });
-    expect(modelFor({ role: 'writing', preferred: 'antigravity', usage, limited })).toBe('claude-sonnet-5-5-high');
+    expect(thinking(routed(route(request({ role: 'writing', preferred: 'antigravity', usage, limited }))))).toBe('claude-sonnet-5-5 at high');
   });
 });
 
@@ -203,7 +208,7 @@ describe('route: paid fallback', () => {
     for (const movable of [false, true]) {
       expect(route(request({ role: 'general', preferred: 'codex', agents, movable }))).toMatchObject({
         agentId: 'codex',
-        model: 'gpt-6.1-sol@medium',
+        model: 'gpt-6.1-sol',
         reason: 'your default agent',
         movedFrom: null,
       });
@@ -213,7 +218,7 @@ describe('route: paid fallback', () => {
       agentId: 'opencode',
       model: 'openrouter/anthropic/claude-sonnet-5.5',
     });
-    expect(routed(route(request({ pin: { agentId: 'codex', model: 'gpt-6-astra@high', by: 'global' }, agents }))).model).toBe('gpt-6-astra@high');
+    expect(thinking(routed(route(request({ pin: { agentId: 'codex', model: 'gpt-6-astra', by: 'global' }, agents }))))).toBe('gpt-6-astra at medium');
   });
 
   it('never moves work onto a pay-per-token agent with paid fallback off', () => {
@@ -223,6 +228,49 @@ describe('route: paid fallback', () => {
     const moves = [{ from: 'claude' as const, to: 'codex' as const, until: DAY, acceptedAt: NOW }];
     expect(route(request({ role: 'code', usage: claudeAtWeekly(85), moves, agents }))).toMatchObject({ agentId: 'claude', movedFrom: null });
     expect(route(request({ role: 'code', usage, limited, agents, paid: { ...PAID_OFF, on: true } }))).toMatchObject({ agentId: 'codex', movedFrom: 'claude' });
+  });
+});
+
+describe('route: thinking (M6f)', () => {
+  const opus = models.claude.find((model) => model.id === 'opus')!;
+
+  it('thinks at low, medium or high by the target strength, else the model\'s default, never at a level it lacks', () => {
+    expect([1, 2, 3].map((target) => autoEffort(opus, target as 1 | 2 | 3))).toEqual(['low', 'medium', 'high']);
+    expect(autoEffort({ ...opus, efforts: ['minimal', 'high'], defaultEffort: 'minimal' }, 2)).toBe('minimal');
+    expect(autoEffort({ ...opus, efforts: ['thinking'] }, 1)).toBeNull();
+    expect(autoEffort({ ...opus, efforts: undefined }, 3)).toBeNull();
+  });
+
+  it("runs a pick at its own level, and reads a pick saved with its level before M6f", () => {
+    const pin = (model: string, effort?: string | null) => thinking(routed(route(request({ role: 'code', pin: { agentId: 'codex', model, effort, by: 'global' } }))));
+    expect(pin('gpt-6-astra', 'xhigh')).toBe('gpt-6-astra at xhigh');
+    expect(pin('gpt-6-luna@low')).toBe('gpt-6-luna at low');
+    expect(pin('gpt-6-luna@low', 'max')).toBe('gpt-6-luna at max');
+    // A level the model no longer offers is Automatic's.
+    expect(pin('gpt-6-luna', 'ultra')).toBe('gpt-6-luna at medium');
+    expect(thinking(routed(route(request({ pin: { agentId: 'antigravity', model: 'gemini-4-neon-high', by: 'suite' } }))))).toBe('gemini-4-neon at high');
+  });
+
+  it("picks a local or custom provider's model automatically only when the user gave it a strength", () => {
+    const local = (id: string, more: Partial<ModelInfo> = {}): ModelInfo => ({
+      id: `ollama/${id}`,
+      label: id,
+      description: null,
+      family: id,
+      strength: 2,
+      price: null,
+      free: true,
+      billing: 'free',
+      provider: 'ollama',
+      ...more,
+    });
+    const agents = (list: ModelInfo[]) => [agent('opencode', list)];
+    expect(route(request({ role: 'code', preferred: 'opencode', agents: agents([local('qwen')]) }))).toMatchObject({ error: expect.any(String) });
+    expect(modelFor({ role: 'code', preferred: 'opencode', agents: agents([local('qwen'), local('llama', { auto: true })]) })).toBe('ollama/llama');
+    // A key-billed one with a strength runs only while paid fallback is on, like any pay-per-token model.
+    const custom = [local('glm', { auto: true, billing: 'key', free: false, provider: 'custom-lab' }), local('qwen', { auto: true, strength: 1 })];
+    expect(modelFor({ role: 'code', preferred: 'opencode', agents: agents(custom) })).toBe('ollama/qwen');
+    expect(modelFor({ role: 'code', preferred: 'opencode', agents: agents(custom), paid: { ...PAID_OFF, on: true } })).toBe('ollama/glm');
   });
 });
 

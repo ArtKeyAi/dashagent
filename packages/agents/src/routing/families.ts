@@ -7,7 +7,10 @@
 /** Reasoning-effort words, lowest first. */
 const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 
-/** Codex ids end `@<effort>`; Antigravity ids end with a thinking level (`-low` … `-xhigh`). Other ids carry none. */
+/**
+ * Before M6f, Codex ids ended `@<effort>` and Antigravity ids with a thinking level (`-low` … `-xhigh`), one entry per
+ * level. Models are listed once now, but saved picks, tiers and suite hints may still carry such ids.
+ */
 const EFFORT_SUFFIX = /^(.+?)(?:@(\w+)|-(low|medium|high|xhigh))$/;
 
 /** A model id's base and its effort, if the id carries one. */

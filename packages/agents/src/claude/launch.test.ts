@@ -42,6 +42,12 @@ describe('Claude Code launch', () => {
     expect(launch({ mode: 'manual', model: null }).args).not.toContain('--model');
   });
 
+  it('passes the thinking level as --effort, on a resume too, and no --effort for the default', () => {
+    const { args } = launch({ mode: 'manual', model: 'opus', effort: 'xhigh', resumeId: 'abc' });
+    expect(args[args.indexOf('--effort') + 1]).toBe('xhigh');
+    expect(launch({ mode: 'manual', model: 'opus', effort: null }).args).not.toContain('--effort');
+  });
+
   it("passes a suite's hooks as --settings, and no settings without them", () => {
     const hooks = { PostToolUse: [{ matcher: 'Write', hooks: [{ type: 'command', command: 'node "C:/p/hooks/mark.js"', timeout: 30 }] }] };
     const { args } = launch({ mode: 'manual', model: null, hooks });

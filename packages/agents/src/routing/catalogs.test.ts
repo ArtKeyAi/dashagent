@@ -16,7 +16,6 @@ describe('adapter catalogs for routing', () => {
   it.each([
     ['claude', models.claude, claudeTiers],
     ['codex (full plan)', models.codex, codexTiers],
-    ['codex (free plan)', models.codexFree, codexTiers],
     ['antigravity', models.antigravity, agyTiers],
   ] as const)('%s: the adapter\'s strong, standard and fast picks are strength 3, 2 and 1', (_, list, tiers) => {
     const picks = tiers(list)!;
@@ -30,10 +29,10 @@ describe('adapter catalogs for routing', () => {
 
   it('names one model\'s family the same on every agent', () => {
     expect(byId(models.claude, 'sonnet')?.family).toBe('claude-sonnet');
-    expect(byId(models.antigravity, 'claude-sonnet-5-5-high')?.family).toBe('claude-sonnet');
+    expect(byId(models.antigravity, 'claude-sonnet-5-5')?.family).toBe('claude-sonnet');
     expect(byId(models.opencode, 'github-copilot/claude-sonnet-5.5')?.family).toBe('claude-sonnet');
-    expect(byId(models.codex, 'gpt-6-luna@low')?.family).toBe(byId(models.opencode, 'github-copilot/gpt-6-luna')?.family);
-    expect(byId(models.antigravity, 'gemini-4-argon-medium')?.family).toBe('gemini');
+    expect(byId(models.codex, 'gpt-6-luna')?.family).toBe(byId(models.opencode, 'github-copilot/gpt-6-luna')?.family);
+    expect(byId(models.antigravity, 'gemini-4-argon')?.family).toBe('gemini');
   });
 
   it.each([
