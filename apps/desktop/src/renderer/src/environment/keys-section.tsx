@@ -138,8 +138,8 @@ export function KeysSection({ draft, onDraftUsed }: { draft: string | null; onDr
             </Button>
           }
         >
-          Add a key for OpenRouter, OpenAI or any service an MCP server needs. Suites receive it by name, as an
-          environment variable.
+          Add a key for OpenRouter, OpenAI or any service an MCP server needs. Link it in a suite’s Setup and that
+          suite gets it by name, as an environment variable.
         </EmptyState>
       ) : (
         keys.length > 0 && (
