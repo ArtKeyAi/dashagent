@@ -271,6 +271,17 @@ describe('actions', () => {
     await service.closeAll();
   }, 60_000);
 
+  it('gives a dashboard-started gated action its reserved key under "Approve all future runs" (Windows QA H1)', async () => {
+    const { service, call, suite, get } = await open();
+    await call('suites.update', { suiteId: suite.id, autoApprove: true });
+    const result = await call<ActionResult>('dashboards.call', { suiteId: suite.id, method: 'actions.run', params: { name: 'publish', inputs: {} } });
+    if (result.kind !== 'run') throw new Error('Expected a tracked run.');
+    const done = await waitFor(() => get(result.run.id), (info) => info.status !== 'running' && info.status !== 'waiting');
+    expect(done).toMatchObject({ status: 'completed', startedBy: 'dashboard', gates: [{ stepId: 'action:publish#1', state: 'approved', decidedBy: 'auto' }] });
+    expect(done.steps[0]?.summary).toBe('token yes');
+    await service.closeAll();
+  }, 60_000);
+
   it('gives an agent each action as a tool with its schema, which answers with the result', async () => {
     const { service, suite, ctx } = await open();
     const loaded = await loadSuite(suite.folder);

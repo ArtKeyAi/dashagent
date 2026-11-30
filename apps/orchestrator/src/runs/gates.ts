@@ -54,7 +54,7 @@ function syncWaiting(kit: RunKit, record: RunRecord, state: Live): void {
 
 /**
  * `none`: no gate holds. `auto`: approved by the suite's "Approve all future runs" (`autoApprove`, M6d), which counts
- * as an approval except for reserved keys and servers in a dashboard-started run (`cleared`).
+ * as an approval everywhere, a dashboard-started run's reserved keys and servers included (`cleared`).
  */
 export type GatePass = 'none' | 'approved' | 'auto' | 'rejected' | 'stopped';
 
@@ -166,12 +166,12 @@ export function nextCallGateId(record: RunRecord, target: string, taken: Iterabl
 }
 
 /**
- * Whether a holder may now get its own reserved keys and servers: once its gate is approved, or when no gate holds.
- * A dashboard-started run needs a real approval (which only the app or the user's words in the chat can give): the
- * suite's automatic approval (M6d) doesn't count there.
+ * Whether a holder may now get its own reserved keys and servers: once its gate is approved, by a click or by "Approve
+ * all future runs" (the user's decision of 2026-11-30: Approve all covers a dashboard-started run too), or when no gate
+ * holds, except in a dashboard-started run.
  */
 export function cleared(record: RunRecord, pass: GatePass): boolean {
-  return pass === 'approved' || ((pass === 'none' || pass === 'auto') && !dashboardStarted(record));
+  return pass === 'approved' || pass === 'auto' || (pass === 'none' && !dashboardStarted(record));
 }
 
 /** Audits a gated subagent or action that runs (M5b D7): the undo confirm names it. */

@@ -562,7 +562,7 @@ describe('Approve all future runs (autoApprove, M6d: the suite setting only the 
     await service.closeAll();
   }, 60_000);
 
-  it("approves a dashboard-started run's gates too, but its gated subagent gets no reserved key or server from it", async () => {
+  it("approves a dashboard-started run's gates too, and its gated subagent gets its reserved server, as after a click (2026-11-30)", async () => {
     const script: Script = { sessions: [], orchestrator: async (call) => void (await call('message_agent', { agent: 'publisher', message: 'Publish it.' })) };
     const { service, call, until, suite } = await open(script);
     await call('suites.update', { suiteId: suite.id, autoApprove: true });
@@ -570,8 +570,9 @@ describe('Approve all future runs (autoApprove, M6d: the suite setting only the 
     const done = await until(run.id, (item) => item.status === 'completed', 'completed');
     expect(done.gates).toMatchObject([{ stepId: 'agent:publisher', state: 'approved', decidedBy: 'auto' }]);
     const publisher = sessionsOf(script, 'publisher')[0]!.options;
+    // A dashboard-started session never gets a reserved key in its env, approved or not; the proxy holds PUB_KEY.
     expect(publisher.env?.['PUB_KEY']).toBeUndefined();
-    expect(publisher.mcpServers?.map((server) => server.name) ?? []).not.toContain('blog');
+    expect(publisher.mcpServers?.map((server) => server.name)).toContain('blog');
     await service.closeAll();
   }, 60_000);
 });

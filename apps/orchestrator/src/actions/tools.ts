@@ -92,7 +92,7 @@ export function actionTools(suite: Suite, ctx: ServiceContext, run?: ActionTools
         return replyOf(ctx, await callAction(ctx, { suiteId, name: action.name, inputs, record: null, origin: 'agent' }));
       }
       const { kit, record } = run;
-      // Started by the run's starter, so a dashboard's run stays a dashboard's (no reserved keys).
+      // Started by the run's starter, so a dashboard's run stays a dashboard's (no reserved keys until a gate is approved).
       const caller = { by: record.startedBy ?? 'host', ...(dashboardStarted(record) ? { fromDashboard: true } : {}) };
       const prepared = await prepareAction(ctx, { suiteId: record.suiteId, name: action.name, inputs, record: null, origin: 'agent', runId: record.id, caller });
       if (prepared.quick) return replyOf(ctx, await runQuick(ctx, record.suiteId, prepared));
