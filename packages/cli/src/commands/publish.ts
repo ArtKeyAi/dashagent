@@ -1,7 +1,8 @@
 import type { Command } from '../command';
 import { SUBMISSIONS_REPO } from '../names';
 import { EXIT } from '../output';
-import { notBuilt } from './stub';
+import { publish } from '../publish';
+import { publishDeps } from '../publish/runner';
 
 export const publishCommand: Command = {
   name: 'publish',
@@ -23,11 +24,12 @@ export const publishCommand: Command = {
     slug: "The suite's marketplace slug.",
     pullRequest: "The pull request's URL once opened, else null.",
     steps: 'What it did, or would do, in order.',
+    problems: "What isn't ready, as in validate (the repo, the tag and the listing included).",
   },
   exits: {
     [EXIT.ok]: 'The pull request is open.',
     [EXIT.problems]: "Validate found errors, or the repo, tag or listing isn't ready.",
     [EXIT.waiting]: 'Prepared only: the author runs it again with --yes, or opens the printed link.',
   },
-  run: notBuilt('publish'),
+  run: (input) => publish(input, publishDeps.runner),
 };

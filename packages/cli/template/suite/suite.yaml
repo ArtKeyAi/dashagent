@@ -1,0 +1,51 @@
+# The AI Suite: what Dashagent imports, runs and shows. "npx dashagent docs reference" describes every key.
+# Synthetic: the sample leads in data/ are made up, and nothing here reaches a real service (the send action writes
+# its message to outbox/ instead of sending it).
+name: Starter
+description: Keeps a small sales pipeline. Qualifies new leads, scores them, and drafts follow-ups that wait for your approval.
+version: 0.1.0
+
+collections:
+  leads:
+    title: Leads
+    description: One row per company you're talking to.
+    key: company
+    fields:
+      company: { type: text, title: Company, required: true }
+      contact: { type: text, title: Contact }
+      stage: { type: choice, title: Stage, options: [new, qualified, contacted, won, lost], default: new }
+      value: { type: number, title: Deal value (USD) }
+      score: { type: number, title: Score }
+      notes: { type: longText, title: Notes }
+
+actions:
+  # Quick: runs at once, inline, and shows its result under the button. A quick action can't be gated.
+  score-leads:
+    title: Score leads
+    description: Scores every open lead from its stage and deal value, and saves the score on the lead.
+    run: scripts/score-leads.mjs
+    quick: true
+    timeout: 60
+  # Gated: waits for your approval before it runs, every time.
+  send-follow-up:
+    title: Send follow-up
+    description: Writes a follow-up to the lead and marks the lead contacted.
+    run: scripts/send-follow-up.mjs
+    args: ['{{inputs.company}}']
+    inputs:
+      company: { type: text, title: Company, required: true }
+    gate: { kind: send, label: Send the follow-up to the lead }
+    timeout: 60
+
+workflows:
+  # A saved task: the orchestrator follows these instructions. The default run is AGENTS.md, the SOP.
+  qualify:
+    title: Qualify new leads
+    description: Reads each new lead, notes whether it fits, and moves it to qualified or lost. Then scores them.
+    instructions: >-
+      For each lead in the leads collection whose stage is new, write one line in its notes on whether it fits (a
+      named contact and a deal value of at least 5,000 USD), and set its stage to qualified or lost. Then run the
+      score-leads action.
+
+# Files the actions write: not part of the package, like data/.
+outputs: [outbox/**]

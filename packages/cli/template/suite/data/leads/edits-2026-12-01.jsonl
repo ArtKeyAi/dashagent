@@ -1,0 +1,4 @@
+{"v":1,"at":1796112000000,"op":"upsert","id":"Northwind Traders","fields":{"company":"Northwind Traders","contact":"Ana Ruiz","stage":"new","value":12000,"notes":"Asked for pricing for 20 seats."},"by":{"kind":"user","runId":null,"stepId":null}}
+{"v":1,"at":1796115600000,"op":"upsert","id":"Contoso","fields":{"company":"Contoso","contact":"Ben Okafor","stage":"qualified","value":48000,"notes":"Two teams; wants a pilot in January."},"by":{"kind":"user","runId":null,"stepId":null}}
+{"v":1,"at":1796119200000,"op":"upsert","id":"Fabrikam","fields":{"company":"Fabrikam","stage":"new","value":3000},"by":{"kind":"user","runId":null,"stepId":null}}
+{"v":1,"at":1796122800000,"op":"upsert","id":"Tailspin Toys","fields":{"company":"Tailspin Toys","contact":"Mia Chen","stage":"won","value":9500,"notes":"Signed for one year."},"by":{"kind":"user","runId":null,"stepId":null}}

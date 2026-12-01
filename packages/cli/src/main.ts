@@ -3,14 +3,14 @@ import { COMMON_FLAGS, type Command, type Flag } from './command';
 import { COMMANDS } from './commands';
 import { CLI_NAME } from './names';
 import { CliError, EXIT, print, printError, type CommandResult } from './output';
+import { VERSION } from './version';
 
 /**
  * The entry: `dashagent <command> [arguments] [flags]`. Non-interactive: nothing ever waits for input. With `--json`
  * every outcome, an error included, is one JSON object on stdout.
  */
 
-declare const __CLI_VERSION__: string;
-export const VERSION = typeof __CLI_VERSION__ === 'string' ? __CLI_VERSION__ : '0.0.0-dev';
+export { VERSION };
 
 const flagLine = (name: string, flag: Flag) => `  --${name}${flag.value ? ` ${flag.value}` : ''}${flag.multiple ? ' (repeatable)' : ''}\n      ${flag.description}`;
 

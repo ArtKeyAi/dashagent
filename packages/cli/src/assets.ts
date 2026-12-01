@@ -17,8 +17,11 @@ import { CliError, EXIT } from './output';
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
+const bundled = existsSync(join(here, 'runtime'));
 /** `dist/` when bundled; from `src/` (the repo's tests), the built `dist/` beside it. */
-const dist = existsSync(join(here, 'runtime')) ? here : join(here, '..', 'dist');
+const dist = bundled ? here : join(here, '..', 'dist');
+/** The template and the skill: from `src/`, the package's own folders, so the tests never read a stale copy. */
+const own = bundled ? dist : join(here, '..');
 
 export const assets = {
   dist,
@@ -31,8 +34,8 @@ export const assets = {
   docs: join(dist, 'docs'),
   llms: join(dist, 'llms.txt'),
   llmsFull: join(dist, 'llms-full.txt'),
-  template: join(dist, 'template'),
-  skill: join(dist, 'skill'),
+  template: join(own, 'template'),
+  skill: join(own, 'skill'),
   examples: join(dist, 'examples'),
 };
 
