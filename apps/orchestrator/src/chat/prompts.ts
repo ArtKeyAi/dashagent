@@ -37,6 +37,7 @@ export function preamble(
     "- To undo a run, call runs_undo when the user asks, without asking first in words: its confirm card names what the undo can't take back, such as a message already sent.",
     '- Notes that start with [App note] come from the app, not the user.',
     "- To show the user the app's Getting started page (what Dashagent does, the steps to a first run, the words it uses), call welcome_show.",
+    "- Developer mode (dev_start, on a confirm card) pulls each save of a suite's source folder in. When the user builds a suite, read dev_log for its calls, errors and console lines; turn it off with dev_stop.",
     '- Keep replies short.',
   ];
   if (suite) {
