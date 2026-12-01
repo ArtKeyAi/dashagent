@@ -63,7 +63,9 @@ copyIf(join(packages, 'suite', 'examples'), join(dist, 'examples'));
 const writer = join(root, 'src', 'docs', 'write.ts');
 if (existsSync(writer)) {
   const out = join(dist, '.write-docs.mjs');
-  await build({ entryPoints: [writer], outfile: out, bundle: true, platform: 'node', format: 'esm', target: 'node22', external: ['esbuild', 'typescript'], logLevel: 'warning' });
+  // The same `require` as cli.mjs's banner: bundled CommonJS (yaml) requires Node's built-ins.
+  const banner = { js: "import { createRequire as __createRequire } from 'node:module';\nconst require = __createRequire(import.meta.url);" };
+  await build({ entryPoints: [writer], outfile: out, bundle: true, platform: 'node', format: 'esm', target: 'node22', external: ['esbuild', 'typescript'], banner, logLevel: 'warning' });
   await (await import(pathToFileURL(out).href)).writeDocs(dist);
   rmSync(out);
 }
