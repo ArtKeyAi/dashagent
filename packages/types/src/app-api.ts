@@ -117,6 +117,8 @@ export const appEvents = {
   'app.updates': UpdateStatus,
   /** M8: a `dashagent://suite/<slug>` link was opened (from the website): show that suite's marketplace page. Never installs. */
   'market.open': z.object({ slug: MarketSlug }),
+  /** M8b: a `dashagent://dev?folder=<path>` link (from `dashagent open`): asks the user first; nothing imports or watches until they confirm. */
+  'dev.open': z.object({ folder: z.string() }),
   ...orchestratorEvents,
 } satisfies EventContract;
 export type AppEvent = EventOf<typeof appEvents>;
