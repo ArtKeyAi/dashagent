@@ -60,8 +60,10 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Licences accepted** (2026-12-01, your words: "Yes, accept them"): BlueOak-1.0.0 (`sax`, `graceful-fs`) and
     Python-2.0 (`argparse`) through `electron-updater` in the app; CC-BY-4.0 (`caniuse-lite`) through Next.js in the
     site. Recorded in `stack-decisions.md` §7b.
-  - **Yours to decide:** a domain, VPS and R2 before anything is deployed; signing when you want it; a GitHub repo for
-    the server. Nothing is bought, deployed or published.
+  - **The server's repo** is on GitHub, private: `ArtKeyAi/dashagent-server` (2026-12-01, your words: "create and push
+    to a repo on artkey org"), with all 10 commits; no `.env`, data or keys are in it.
+  - **Yours to decide:** a domain, VPS and R2 before anything is deployed; signing when you want it. Nothing is
+    bought or deployed.
 - **M6f: thinking levels and model providers** (2026-11-30, your words: "add a way to chose the models thinking and chose
   models and providers on opencode… remove opencode name completely and add the providers and make it able to add any
   open ai compatible provider", then "add opencode go to the providers"). Plan: `docs/milestones/M6f.md`. Built
