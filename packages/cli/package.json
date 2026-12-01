@@ -28,6 +28,7 @@
     "@dashagent/suite": "workspace:*",
     "@dashagent/types": "workspace:*",
     "@types/node": "24.19.2",
+    "yaml": "2.9.1",
     "zod": "4.6.7"
   }
 }

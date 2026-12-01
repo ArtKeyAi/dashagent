@@ -1,6 +1,8 @@
 import type { Command } from '../command';
-import { EXIT } from '../output';
-import { notBuilt } from './stub';
+import { EXIT, type CommandResult } from '../output';
+import { problemLine, type Problem } from '../problems';
+import { findProject } from '../project';
+import { counts, validateSuite, type ValidateReport } from '../validate';
 
 export const validateCommand: Command = {
   name: 'validate',
@@ -22,5 +24,32 @@ export const validateCommand: Command = {
     [EXIT.problems]: 'At least one error.',
     [EXIT.environment]: 'No suite found, or the type checker is missing.',
   },
-  run: notBuilt('validate'),
+  async run({ positionals, flags, cwd }) {
+    const project = findProject(cwd, positionals[0]);
+    const report = await validateSuite(project, { dashboard: !flags['no-dashboard'] });
+    return validateResult(report);
+  },
 };
+
+/** The validate answer. */
+export function validateResult(report: ValidateReport): CommandResult {
+  const total = counts(report.problems);
+  return {
+    code: total.errors > 0 ? EXIT.problems : EXIT.ok,
+    data: { suite: report.suite, problems: report.problems, counts: total },
+    text: problemsText(report.suite, report.problems),
+  };
+}
+
+/** The findings as text, one per line, under a count. Pack and publish print it when validate stops them. */
+export function problemsText(suite: ValidateReport['suite'], problems: Problem[]): string {
+  const total = counts(problems);
+  const name = suite.name ? `${suite.name}${suite.version ? ` ${suite.version}` : ''}` : 'The suite';
+  const head =
+    problems.length === 0
+      ? `${name}: no problems. The app imports and builds it.`
+      : `${name}: ${plural(total.errors, 'error')}, ${plural(total.warnings, 'warning')}.`;
+  return [head, ...problems.map(problemLine), `(${suite.folder})`].join('\n');
+}
+
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
