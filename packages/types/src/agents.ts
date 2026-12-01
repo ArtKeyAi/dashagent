@@ -9,7 +9,9 @@ export type AgentId = z.infer<typeof AgentId>;
 export const PermissionMode = z.enum(['manual', 'acceptEdits', 'auto']);
 export type PermissionMode = z.infer<typeof PermissionMode>;
 
-export const Tier = z.enum(['strong', 'standard', 'fast']);
+export const Tier = z
+  .enum(['strong', 'standard', 'fast'])
+  .meta({ description: 'A model tier: `strong`, `standard` or `fast`. Each agent maps the tiers onto its own models.' });
 export type Tier = z.infer<typeof Tier>;
 
 export const Tiers = z.object({ strong: z.string(), standard: z.string(), fast: z.string() });
@@ -97,7 +99,9 @@ export type UsageWindow = z.infer<typeof UsageWindow>;
  * - `summary`: quick summaries;
  * - `general`: everything else (chats, orchestrators, coordinators).
  */
-export const Role = z.enum(['code', 'writing', 'extraction', 'summary', 'general']);
+export const Role = z
+  .enum(['code', 'writing', 'extraction', 'summary', 'general'])
+  .meta({ description: 'The kind of work, for choosing a model: `code`, `writing`, `extraction`, `summary` or `general`.' });
 export type Role = z.infer<typeof Role>;
 
 /**

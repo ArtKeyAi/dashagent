@@ -6,127 +6,116 @@ import { GateKind, RunKind, RunStatus } from './suites';
  * M8b: the developer log. `dashagent dev` and the app's developer mode write the same entries, one JSON object per line,
  * into the developer's project (`.dashagent-dev/dev-log.jsonl` and `.dashagent-dev/app-log.jsonl`), so the coding agent
  * there reads what happened. Params and results are short summaries, and the writers remove every key value before an
- * entry is written. `docs/dev-log.md` in the CLI package is generated from this file.
+ * entry is written. `docs/dev-log.md` in the CLI package is generated from this file: each entry's and field's
+ * `.meta()` description is its documentation.
  */
 
 export const DEV_LOG_VERSION = 1;
 /** The most characters a summary keeps (params, results, inputs). */
 export const DEV_LOG_SUMMARY = 500;
 
-/** Who wrote the entry: `dashagent dev`, or the app's developer mode. */
-export const DevLogSource = z.enum(['dev', 'app']);
+export const DevLogSource = z.enum(['dev', 'app']).meta({ description: "Who wrote it: `dev` (`dashagent dev`) or `app` (the app's developer mode)." });
 export type DevLogSource = z.infer<typeof DevLogSource>;
 
-const entry = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) =>
-  z.object({
-    v: z.literal(DEV_LOG_VERSION),
-    /** ISO 8601, UTC. */
-    t: z.string(),
-    source: DevLogSource,
-    type: z.literal(type),
-    ...shape,
-  });
+const entry = <T extends string, S extends z.ZodRawShape>(type: T, description: string, shape: S) =>
+  z
+    .object({
+      v: z.literal(DEV_LOG_VERSION).meta({ description: "The log format's version." }),
+      t: z.string().meta({ description: 'When it happened: ISO 8601, in UTC.' }),
+      source: DevLogSource,
+      type: z.literal(type).meta({ description: 'The entry type.' }),
+      ...shape,
+    })
+    .meta({ description });
 
-const summary = z.string().max(DEV_LOG_SUMMARY + 1);
+/** A value as JSON, cut to `DEV_LOG_SUMMARY` characters with a trailing "…". */
+const summary = (description: string) => z.string().max(DEV_LOG_SUMMARY + 1).meta({ description });
+const ms = z.number().nonnegative().meta({ description: 'How long it took, in milliseconds.' });
 
-/** The dashboard was compiled (and, in `dev` and `validate`, type-checked). */
-export const DevBuildEntry = entry('build', {
-  ok: z.boolean(),
-  ms: z.number().nonnegative(),
-  problems: z.array(BuildProblem),
-  warnings: z.array(BuildProblem),
+export const DevBuildEntry = entry('build', 'The dashboard was compiled (and, in `dev`, type-checked).', {
+  ok: z.boolean().meta({ description: 'Whether it built. After a failed build, the last good frame stays.' }),
+  ms,
+  problems: z.array(BuildProblem).meta({ description: 'What stopped the build, each file relative to the suite folder.' }),
+  warnings: z.array(BuildProblem).meta({ description: 'What built but needs a look, such as an unknown style class.' }),
 });
 
-/** The frame was loaded again: the first load, a save, another data choice, or a Reload click. */
-export const DevReloadEntry = entry('reload', {
-  reason: z.enum(['start', 'save', 'data', 'manual']),
-  /** The saved files, relative to the suite folder. */
-  files: z.array(z.string()),
+export const DevReloadEntry = entry('reload', 'The frame was loaded again.', {
+  reason: z
+    .enum(['start', 'save', 'data', 'manual'])
+    .meta({ description: 'Why: `start` (the first load), `save` (a file changed), `data` (another data choice) or `manual` (a Reload click).' }),
+  files: z.array(z.string()).meta({ description: 'The saved files, relative to the suite folder.' }),
 });
 
-/** One SDK call from the dashboard (`useRecords`, `runAction`, `netFetch`…), with its answer. */
-export const DevCallEntry = entry('call', {
-  method: z.string(),
-  params: summary,
-  ok: z.boolean(),
-  result: summary.nullable(),
-  error: z.string().nullable(),
-  ms: z.number().nonnegative(),
+export const DevCallEntry = entry('call', 'One SDK call from the dashboard (`useCollection`, `runAction`, `netFetch`…), with its answer.', {
+  method: z.string().meta({ description: 'The SDK method, such as `records.list`.' }),
+  params: summary('Its params, summarized.'),
+  ok: z.boolean().meta({ description: 'Whether it succeeded.' }),
+  result: summary('Its result, summarized.').nullable().meta({ description: 'Its result, summarized. Null when it failed.' }),
+  error: z.string().nullable().meta({ description: 'Why it failed, in words. Null when it succeeded.' }),
+  ms,
 });
 
-/** A `netFetch` request, made by the host for the dashboard. */
-export const DevNetEntry = entry('net', {
-  method: z.string(),
-  url: z.string(),
-  /** Null when it never got an answer (refused, timed out, failed). */
-  status: z.number().int().nullable(),
-  ms: z.number().nonnegative(),
-  /** The names of the keys sent as headers; never their values. */
-  keyHeaders: z.array(z.string()),
-  /** Why the host refused or dropped part of it, in words. */
-  refused: z.string().nullable(),
+export const DevNetEntry = entry('net', 'A `netFetch` request, made by the host for the dashboard.', {
+  method: z.string().meta({ description: 'The HTTP method.' }),
+  url: z.string().meta({ description: 'The address.' }),
+  status: z.number().int().nullable().meta({ description: 'The HTTP status. Null when it never got an answer: refused, timed out or failed.' }),
+  ms,
+  keyHeaders: z.array(z.string()).meta({ description: 'The names of the keys sent as headers; never their values.' }),
+  refused: z.string().nullable().meta({ description: 'Why the host refused it, or left a key header out, in words.' }),
 });
 
-/** A gate: waiting for a person's click, then approved or rejected. */
-export const DevGateEntry = entry('gate', {
-  /** What waits: `action:<name>`, or a run's step id. */
-  target: z.string(),
+export const DevGateEntry = entry('gate', "A gate: waiting for a person's click, then approved or rejected.", {
+  target: z.string().meta({ description: "What waits: `action:<name>`, or a run's step id." }),
   kind: GateKind,
-  label: z.string().nullable(),
-  state: z.enum(['waiting', 'approved', 'rejected']),
-  runId: z.string().nullable(),
+  label: z.string().nullable().meta({ description: "The gate's label from `suite.yaml`." }),
+  state: z.enum(['waiting', 'approved', 'rejected']).meta({ description: '`waiting` for a click, then `approved` or `rejected`.' }),
+  runId: z.string().nullable().meta({ description: 'The run it belongs to, when there is one.' }),
 });
 
-/** An action ran (a script in the suite folder, or one MCP tool in the app). */
-export const DevActionEntry = entry('action', {
-  name: z.string(),
-  inputs: summary,
-  ok: z.boolean(),
-  /** A script's exit code; null for an MCP tool or a script that never started. */
-  exitCode: z.number().int().nullable(),
-  ms: z.number().nonnegative(),
-  /** Its `RESULT:` line or last output line. */
-  summary: z.string().nullable(),
-  /** The end of its error output. */
-  stderr: z.string().nullable(),
-  /** Record changes it made. */
-  records: z.number().int().nonnegative(),
+export const DevActionEntry = entry('action', 'An action ran: a script in the suite folder, or one MCP tool in the app.', {
+  name: z.string().meta({ description: "The action's name." }),
+  inputs: summary('Its inputs, summarized.'),
+  ok: z.boolean().meta({ description: 'Whether it succeeded.' }),
+  exitCode: z.number().int().nullable().meta({ description: "A script's exit code. Null for an MCP tool, or a script that never started." }),
+  ms,
+  summary: z.string().nullable().meta({ description: 'Its `RESULT:` line, or its last line of output.' }),
+  stderr: z.string().nullable().meta({ description: 'The end of its error output.' }),
+  records: z.number().int().nonnegative().meta({ description: 'How many record changes it made.' }),
 });
 
-/** A run started or changed state. In `dev` every run but an action's is simulated: no agent runs. */
-export const DevRunEntry = entry('run', {
-  runId: z.string(),
-  kind: RunKind,
-  workflow: z.string().nullable(),
-  status: RunStatus,
-  simulated: z.boolean(),
+export const DevRunEntry = entry('run', "A run started or changed state. In `dev`, every run but an action's is simulated: no agent runs.", {
+  runId: z.string().meta({ description: "The run's id." }),
+  kind: RunKind.meta({ description: 'What runs: `suite` (a workflow), `task` (a one-off instruction) or `action`.' }),
+  workflow: z.string().nullable().meta({ description: "The workflow's id, for a suite run." }),
+  status: RunStatus.meta({ description: 'Its state.' }),
+  simulated: z.boolean().meta({ description: 'True when no agent ran (in `dev`).' }),
 });
 
-/** Something went wrong: in the frame (an uncaught error), in a call, in the build, or in the host itself. */
-export const DevErrorEntry = entry('error', {
-  where: z.enum(['frame', 'call', 'build', 'host']),
-  message: z.string(),
-  stack: z.string().nullable(),
-  /** The dashboard file and line, when known. */
-  file: z.string().nullable(),
-  line: z.number().int().nullable(),
+export const DevErrorEntry = entry('error', 'Something went wrong.', {
+  where: z
+    .enum(['frame', 'call', 'build', 'host'])
+    .meta({ description: 'Where: `frame` (an uncaught error in the dashboard), `call`, `build`, or `host` (the dev server or the app itself).' }),
+  message: z.string().meta({ description: 'What went wrong.' }),
+  stack: z.string().nullable().meta({ description: 'The stack, when there is one.' }),
+  file: z.string().nullable().meta({ description: 'The dashboard file, from the source map, when known.' }),
+  line: z.number().int().nullable().meta({ description: 'The line in that file, when known.' }),
 });
 
-/** A line the dashboard wrote to its console. */
-export const DevConsoleEntry = entry('console', {
-  level: z.enum(['debug', 'log', 'info', 'warn', 'error']),
-  message: summary,
+export const DevConsoleEntry = entry('console', 'A line the dashboard wrote to its console.', {
+  level: z.enum(['debug', 'log', 'info', 'warn', 'error']).meta({ description: 'The console method it used.' }),
+  message: summary('The line, summarized.'),
 });
 
-/** The app's developer mode pulled a save in: applied, or waiting in the import review for a click (and why). */
-export const DevPullEntry = entry('pull', {
-  files: z.array(z.string()),
-  applied: z.boolean(),
-  /** Why it waits for a click, such as "It adds the key MAIL_TOKEN". Null once applied. */
-  waiting: z.string().nullable(),
-  /** Why it failed, when it did. */
-  error: z.string().nullable(),
-});
+export const DevPullEntry = entry(
+  'pull',
+  "The app's developer mode pulled a save in: applied, or waiting in the import review for a person's click. Only the app writes it.",
+  {
+    files: z.array(z.string()).meta({ description: 'The saved files, relative to the suite folder.' }),
+    applied: z.boolean().meta({ description: 'Whether it applied by itself.' }),
+    waiting: z.string().nullable().meta({ description: 'Why it waits for a click, such as "It adds the key MAIL_TOKEN". Null once applied.' }),
+    error: z.string().nullable().meta({ description: 'Why it failed, when it did.' }),
+  },
+);
 
 export const DevLogEntry = z.discriminatedUnion('type', [
   DevBuildEntry,

@@ -12,10 +12,12 @@ export type SuiteId = z.infer<typeof SuiteId>;
 
 // ---- The suite as the app shows it -------------------------------------------------------
 
-export const InputType = z.enum(['text', 'longText', 'number', 'toggle', 'choice']);
+export const InputType = z.enum(['text', 'longText', 'number', 'toggle', 'choice']).meta({
+  description: "A field's type: `text` (one line), `longText` (several lines), `number`, `toggle` (on or off) or `choice` (one of its options).",
+});
 export type InputType = z.infer<typeof InputType>;
 
-export const InputValue = z.union([z.string(), z.number(), z.boolean()]);
+export const InputValue = z.union([z.string(), z.number(), z.boolean()]).meta({ description: "A field's value: text, a number, or true or false." });
 export type InputValue = z.infer<typeof InputValue>;
 export const InputValues = z.record(z.string(), InputValue);
 export type InputValues = z.infer<typeof InputValues>;
@@ -33,7 +35,9 @@ export const InputField = z.object({
 export type InputField = z.infer<typeof InputField>;
 
 /** Every gate waits for a decision, unless the suite approves automatically (`autoApprove`, M6d). */
-export const GateKind = z.enum(['approval', 'money', 'publish', 'send', 'delete']);
+export const GateKind = z.enum(['approval', 'money', 'publish', 'send', 'delete']).meta({
+  description: 'What a gate guards: `approval` (a plain check), `money` (it spends money), `publish`, `send` or `delete`.',
+});
 export type GateKind = z.infer<typeof GateKind>;
 
 /** The always-ask kinds (M5b): code in a dashboard can't decide them. */

@@ -17,7 +17,7 @@ import {
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml';
 import type { ZodError } from 'zod';
 import { mcpNeeds, readDeclares } from './declares';
-import { AgentFrontmatter, BUNDLE_KEY, frontmatterTier, Manifest, OUTCOMES_COLLECTION, type ManifestGate } from './manifest';
+import { AgentFrontmatter, BUNDLE_KEY, frontmatterTier, Manifest, NOT_ACTION_DIRS, OUTCOMES_COLLECTION, type ManifestGate } from './manifest';
 import { checkReservations } from './safety/reserve';
 
 /** Reads a suite folder into one validated value (M6d `suite.yaml` v2: actions, bundles, outputs, MCP, saved tasks). */
@@ -146,9 +146,6 @@ export type LoadResult = { ok: true; suite: Suite } | { ok: false; problems: Sui
 
 /** File names Windows reserves, with or without an extension. */
 export const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
-
-/** Folders an action can't run a file from: the app's own data, git, and the agents' native config. */
-const NOT_ACTION_DIRS = new Set(['.git', '.dashagent', '.claude', '.codex', '.opencode', '.agents', 'node_modules']);
 
 /** The one input a suite without inputs gets: what this run should do. */
 const REQUEST_INPUT: InputField = {

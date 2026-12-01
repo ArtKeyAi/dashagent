@@ -1,0 +1,1666 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "The suite's name, as people read it in the app.",
+      "examples": [
+        "SEO studio"
+      ]
+    },
+    "description": {
+      "description": "One sentence on what the suite does, shown under its name.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "version": {
+      "description": "The suite's own version.",
+      "examples": [
+        "1.2.0"
+      ],
+      "type": "string",
+      "maxLength": 40
+    },
+    "author": {
+      "description": "Who made it: a person, a company or a handle.",
+      "type": "string",
+      "maxLength": 200
+    },
+    "license": {
+      "description": "The suite's licence, as an SPDX id.",
+      "examples": [
+        "MIT"
+      ],
+      "type": "string",
+      "maxLength": 100
+    },
+    "minTier": {
+      "description": "The lowest model tier the suite was checked on.",
+      "type": "string",
+      "enum": [
+        "strong",
+        "standard",
+        "fast"
+      ]
+    },
+    "inputs": {
+      "description": "The default run's form: what people fill in before a run of the SOP (`AGENTS.md`). Without inputs, that run asks for a free-text request. Workflows and actions have their own `inputs`.",
+      "examples": [
+        {
+          "topic": {
+            "type": "text",
+            "title": "Topic",
+            "default": "Green tea",
+            "required": true
+          }
+        }
+      ],
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+        "patternErrorMessage": "Start with a letter; then letters, digits and _."
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "longText",
+              "number",
+              "toggle",
+              "choice"
+            ],
+            "description": "A field's type: `text` (one line), `longText` (several lines), `number`, `toggle` (on or off) or `choice` (one of its options)."
+          },
+          "title": {
+            "description": "The label people see. Default: the id.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "description": "A line of help under the field.",
+            "type": "string",
+            "maxLength": 500
+          },
+          "default": {
+            "description": "The value it starts with: a run uses it when no value is given, and a new row gets it.",
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "required": {
+            "description": "Whether it needs a value: a run doesn't start, and a new row isn't saved, without one.",
+            "default": false,
+            "type": "boolean"
+          },
+          "options": {
+            "description": "A choice's options, in the order people see them.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false,
+        "title": "Input field",
+        "description": "A typed field. The same shape serves a run's inputs, setup fields, parameters, outcomes, and a collection's fields.",
+        "x-rules": [
+          "A `choice` needs `options`; no other type has them.",
+          "`default` matches `type`: a number for `number`, true or false for `toggle`, text otherwise. A choice's default is one of its options."
+        ],
+        "examples": [
+          {
+            "type": "choice",
+            "title": "Status",
+            "options": [
+              "draft",
+              "published"
+            ],
+            "default": "draft"
+          }
+        ]
+      }
+    },
+    "keys": {
+      "description": "The keys the suite needs, by environment variable name. Agents and actions get each one as that variable, unless a gated action or subagent reserves it; then only its owner gets it, after its gate. A dashboard never reads a key: `netFetch` sends it as a header to a declared domain.",
+      "x-rules": [
+        "A key can't take a name the system sets (in any case): PATH, PATHEXT, HOME, USERPROFILE, APPDATA, LOCALAPPDATA, PROGRAMDATA, SYSTEMROOT, WINDIR, COMSPEC, TEMP, TMP, TMPDIR, SHELL, PWD, USER, USERNAME, LANG, NODE_OPTIONS, NODE_PATH.",
+        "A key named like an agent's own setting (starting with ANTHROPIC_, CLAUDE_, CLAUDECODE_, CODEX_, OPENCODE_, GEMINI_, AGY_, DASHAGENT_, OPENAI_, OPENROUTER_, ZHIPU_, GOOGLE_GENAI_, GOOGLE_CLOUD_ or XDG_, or GOOGLE_API_KEY) reaches the suite's MCP servers, never an agent's process."
+      ],
+      "examples": [
+        {
+          "PUBLISH_TOKEN": {
+            "title": "Publish token",
+            "description": "The blog's API token."
+          },
+          "SITE_URL": {
+            "title": "Site address",
+            "secret": false
+          }
+        }
+      ],
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+        "patternErrorMessage": "Use letters, digits and _, not starting with a digit."
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "description": "The label people see when they set it up. Default: its name.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "description": "What it's for and where to get one.",
+            "type": "string",
+            "maxLength": 500
+          },
+          "required": {
+            "description": "Whether a run needs it: a run doesn't start while a required key isn't set up.",
+            "default": true,
+            "type": "boolean"
+          },
+          "secret": {
+            "description": "`false` for a value that isn't secret, such as an address: runs and dashboards then show it unmasked.",
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "title": "Key",
+        "description": "A value the suite needs from the person: a secret such as an API key, or a setting such as an address. People set it up in the app, which keeps it in its keychain, never in the suite folder.",
+        "x-rules": [
+          "A key that a gated action or subagent reserves stays secret: leave out `secret: false`."
+        ],
+        "examples": [
+          {
+            "title": "Publish token",
+            "description": "The blog's API token, from its settings page.",
+            "required": false
+          }
+        ]
+      }
+    },
+    "domains": {
+      "description": "The hosts the suite talks to. A dashboard's `netFetch` sends key headers only to these, and reaches a private or loopback address only when it's listed. A domain added later gets no key headers until the person confirms it in the app.",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253,
+            "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*(:\\d{1,5})?$",
+            "patternErrorMessage": "Use a host name, such as api.example.com."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "host": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 253,
+                "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*(:\\d{1,5})?$",
+                "description": "The host name.",
+                "patternErrorMessage": "Use a host name, such as api.example.com."
+              },
+              "why": {
+                "description": "Why the suite talks to it.",
+                "type": "string",
+                "maxLength": 300
+              }
+            },
+            "required": [
+              "host"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "title": "Domain",
+        "description": "A host the suite talks to: its name, or `{ host, why }` to say why. `*.example.com` covers the subdomains, and `:port` limits it to one port.",
+        "examples": [
+          "api.example.com",
+          {
+            "host": "api.dataforseo.com",
+            "why": "Keyword volumes and rankings."
+          }
+        ]
+      }
+    },
+    "requirements": {
+      "type": "object",
+      "properties": {
+        "tools": {
+          "description": "Command-line tools that must be installed, such as `ffmpeg` or `chrome`.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        },
+        "gpu": {
+          "description": "Whether it needs a GPU: `none`, `helps` (it runs faster with one) or `required`.",
+          "default": "none",
+          "type": "string",
+          "enum": [
+            "none",
+            "helps",
+            "required"
+          ]
+        },
+        "notes": {
+          "description": "Anything else people should know before a run, in a sentence or two.",
+          "type": "string",
+          "maxLength": 1000
+        },
+        "files": {
+          "description": "Files the agents read that must be in the suite folder before a run, such as a style guide people add.",
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false,
+      "title": "Run requirements",
+      "description": "What a run needs on this computer and in the suite folder. The import review and setup show it.",
+      "examples": [
+        {
+          "tools": [
+            "ffmpeg"
+          ],
+          "gpu": "helps",
+          "notes": "Renders video locally."
+        }
+      ]
+    },
+    "setup": {
+      "description": "Fields asked once, when the suite is set up, such as the company's name or the site's address. Every agent sees the answers under \"Setup\".",
+      "examples": [
+        {
+          "site": {
+            "type": "text",
+            "title": "Site address",
+            "required": true
+          }
+        }
+      ],
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+        "patternErrorMessage": "Start with a letter; then letters, digits and _."
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "longText",
+              "number",
+              "toggle",
+              "choice"
+            ],
+            "description": "A field's type: `text` (one line), `longText` (several lines), `number`, `toggle` (on or off) or `choice` (one of its options)."
+          },
+          "title": {
+            "description": "The label people see. Default: the id.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "description": "A line of help under the field.",
+            "type": "string",
+            "maxLength": 500
+          },
+          "default": {
+            "description": "The value it starts with: a run uses it when no value is given, and a new row gets it.",
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "required": {
+            "description": "Whether it needs a value: a run doesn't start, and a new row isn't saved, without one.",
+            "default": false,
+            "type": "boolean"
+          },
+          "options": {
+            "description": "A choice's options, in the order people see them.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false,
+        "title": "Input field",
+        "description": "A typed field. The same shape serves a run's inputs, setup fields, parameters, outcomes, and a collection's fields.",
+        "x-rules": [
+          "A `choice` needs `options`; no other type has them.",
+          "`default` matches `type`: a number for `number`, true or false for `toggle`, text otherwise. A choice's default is one of its options."
+        ],
+        "examples": [
+          {
+            "type": "choice",
+            "title": "Status",
+            "options": [
+              "draft",
+              "published"
+            ],
+            "default": "draft"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "description": "Taste settings people change from the dashboard, such as a tone or a length. Their values live in `preferences.md`, which every agent follows.",
+      "examples": [
+        {
+          "tone": {
+            "type": "choice",
+            "title": "Tone",
+            "options": [
+              "practical",
+              "conversational"
+            ],
+            "default": "practical"
+          }
+        }
+      ],
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+        "patternErrorMessage": "Start with a letter; then letters, digits and _."
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "longText",
+              "number",
+              "toggle",
+              "choice"
+            ],
+            "description": "A field's type: `text` (one line), `longText` (several lines), `number`, `toggle` (on or off) or `choice` (one of its options)."
+          },
+          "title": {
+            "description": "The label people see. Default: the id.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "description": "A line of help under the field.",
+            "type": "string",
+            "maxLength": 500
+          },
+          "default": {
+            "description": "The value it starts with: a run uses it when no value is given, and a new row gets it.",
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "required": {
+            "description": "Whether it needs a value: a run doesn't start, and a new row isn't saved, without one.",
+            "default": false,
+            "type": "boolean"
+          },
+          "options": {
+            "description": "A choice's options, in the order people see them.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false,
+        "title": "Input field",
+        "description": "A typed field. The same shape serves a run's inputs, setup fields, parameters, outcomes, and a collection's fields.",
+        "x-rules": [
+          "A `choice` needs `options`; no other type has them.",
+          "`default` matches `type`: a number for `number`, true or false for `toggle`, text otherwise. A choice's default is one of its options."
+        ],
+        "examples": [
+          {
+            "type": "choice",
+            "title": "Status",
+            "options": [
+              "draft",
+              "published"
+            ],
+            "default": "draft"
+          }
+        ]
+      }
+    },
+    "workflows": {
+      "description": "Saved tasks, by id. The default run, the SOP in `AGENTS.md`, needs no entry here.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,39}$",
+        "patternErrorMessage": "Use lowercase letters, digits and -, starting with a letter."
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "description": "The button's label, in the field's words, such as \"Write a post\". Default: the id.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "description": "A line on what a run of it does.",
+            "type": "string",
+            "maxLength": 500
+          },
+          "inputs": {
+            "description": "Its form, by input id. Started from a row, the row's fields fill the inputs with the same ids.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+              "patternErrorMessage": "Start with a letter; then letters, digits and _."
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "longText",
+                    "number",
+                    "toggle",
+                    "choice"
+                  ],
+                  "description": "A field's type: `text` (one line), `longText` (several lines), `number`, `toggle` (on or off) or `choice` (one of its options)."
+                },
+                "title": {
+                  "description": "The label people see. Default: the id.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "description": {
+                  "description": "A line of help under the field.",
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "default": {
+                  "description": "The value it starts with: a run uses it when no value is given, and a new row gets it.",
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "required": {
+                  "description": "Whether it needs a value: a run doesn't start, and a new row isn't saved, without one.",
+                  "default": false,
+                  "type": "boolean"
+                },
+                "options": {
+                  "description": "A choice's options, in the order people see them.",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false,
+              "title": "Input field",
+              "description": "A typed field. The same shape serves a run's inputs, setup fields, parameters, outcomes, and a collection's fields.",
+              "x-rules": [
+                "A `choice` needs `options`; no other type has them.",
+                "`default` matches `type`: a number for `number`, true or false for `toggle`, text otherwise. A choice's default is one of its options."
+              ],
+              "examples": [
+                {
+                  "type": "choice",
+                  "title": "Status",
+                  "options": [
+                    "draft",
+                    "published"
+                  ],
+                  "default": "draft"
+                }
+              ]
+            }
+          },
+          "instructions": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000,
+            "description": "What the orchestrator does, in plain words: which subagents and actions it uses, in what order."
+          },
+          "agents": {
+            "description": "The subagents it may use, by file name (`agents/<name>.md`). Default: every subagent.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+              "patternErrorMessage": "Use letters, digits, - and _ (up to 64)."
+            }
+          },
+          "tier": {
+            "description": "The orchestrator's model tier.",
+            "type": "string",
+            "enum": [
+              "strong",
+              "standard",
+              "fast"
+            ]
+          },
+          "model": {
+            "description": "A model the orchestrator would like: a hint, used when the agent running it offers that model.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "maxTurns": {
+            "description": "The most subagent turns a run may take. Default: two per subagent, at least 20 and at most 100.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "instructions"
+        ],
+        "additionalProperties": false,
+        "title": "Workflow",
+        "description": "A saved task: the orchestrator runs its instructions and hands parts of the work to the subagents it may use (without subagents, it works alone with the suite's skills). People start it from the dashboard (`WorkflowButton`) or the chat, and a schedule can run it. A stopped run resumes where it stopped.",
+        "x-rules": [
+          "The id `default` is reserved: it is the SOP (`AGENTS.md`).",
+          "Every name in `agents` is a subagent file: `agents/<name>.md` exists."
+        ],
+        "examples": [
+          {
+            "title": "Write a post",
+            "description": "The writer drafts a post for a topic, the editor tightens it, then the publish action posts it.",
+            "inputs": {
+              "slug": {
+                "type": "text",
+                "title": "Topic slug",
+                "required": true
+              }
+            },
+            "instructions": "Have the writer draft posts/<slug>.md, then the editor tighten it. Then publish it with the publish action.",
+            "agents": [
+              "writer",
+              "editor"
+            ]
+          }
+        ]
+      }
+    },
+    "agents": {
+      "description": "Policies for the subagents in `agents/`, by file name: a gate, a tier, locks, the keys and MCP servers only one gets, and model hints.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+        "patternErrorMessage": "Use letters, digits, - and _ (up to 64)."
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "gate": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "approval",
+                  "money",
+                  "publish",
+                  "send",
+                  "delete"
+                ],
+                "description": "What a gate guards: `approval` (a plain check), `money` (it spends money), `publish`, `send` or `delete`."
+              },
+              "label": {
+                "description": "What waits, in the field's words, such as \"Publish the post on the blog\". The approval card shows it.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "cost": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The amount, in the currency below."
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$",
+                    "patternErrorMessage": "Use a three-letter currency code, such as USD."
+                  },
+                  "per": {
+                    "description": "What one price is for, such as `post` or `run`.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                },
+                "required": [
+                  "amount",
+                  "currency"
+                ],
+                "additionalProperties": false,
+                "title": "Price",
+                "description": "What the gated work costs, as the suite declares it. The approval card shows it, such as \"$0.10 per run\".",
+                "examples": [
+                  {
+                    "amount": 0.1,
+                    "currency": "USD",
+                    "per": "run"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "title": "Gate",
+            "description": "A point where a run stops for a person's decision before the gated work runs. People approve or reject it in the app, or on the dashboard where the decision is. Only a suite set to approve all future runs passes a gate by itself.",
+            "examples": [
+              {
+                "kind": "publish",
+                "label": "Publish the post on the blog",
+                "cost": {
+                  "amount": 0.1,
+                  "currency": "USD",
+                  "per": "post"
+                }
+              }
+            ]
+          },
+          "tier": {
+            "description": "The model tier it runs on, over its file's own `tier` or `model`.",
+            "type": "string",
+            "enum": [
+              "strong",
+              "standard",
+              "fast"
+            ]
+          },
+          "locks": {
+            "description": "Named locks, such as `gpu`. Across the app, one holder of a lock works at a time; the others wait.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "patternErrorMessage": "Use lowercase letters, digits and -."
+            }
+          },
+          "keys": {
+            "description": "Keys only this subagent gets, after its gate is approved. Every other process goes without them.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+              "patternErrorMessage": "Use letters, digits and _, not starting with a digit."
+            }
+          },
+          "mcp": {
+            "description": "MCP servers only this subagent gets, after its gate is approved: servers from `.mcp.json` or `mcp`.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "role": {
+            "description": "The kind of work it does, for choosing a model.",
+            "type": "string",
+            "enum": [
+              "code",
+              "writing",
+              "extraction",
+              "summary",
+              "general"
+            ]
+          },
+          "model": {
+            "description": "A model it would like: a hint, used when the agent running it offers that model.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "title": "Agent policy",
+        "description": "The policy for one subagent (`agents/<name>.md`) wherever it runs: in the SOP, a workflow or a task. With a `gate`, a run waits for a person's decision before the subagent's first turn.",
+        "x-rules": [
+          "The name is a subagent file: `agents/<name>.md` exists.",
+          "Its `keys` are declared under the top-level `keys`, and its `mcp` servers are in `.mcp.json` or under the top-level `mcp`.",
+          "Only a subagent with a `money`, `publish`, `send` or `delete` gate can reserve keys or MCP servers.",
+          "A key or MCP server has one owner: two actions or subagents can't reserve the same one."
+        ],
+        "examples": [
+          {
+            "gate": {
+              "kind": "publish",
+              "label": "Publish a post with the blog server"
+            },
+            "tier": "fast",
+            "keys": [
+              "BLOG_TOKEN"
+            ],
+            "mcp": [
+              "blog"
+            ]
+          }
+        ]
+      }
+    },
+    "actions": {
+      "description": "Typed commands, by name: a file or one MCP tool each, with their inputs, gates and reserved keys.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,39}$",
+        "patternErrorMessage": "Use lowercase letters, digits and -, starting with a letter."
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "description": "The button's label, in the field's words, such as \"Check rankings\". Default: the name.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "description": "A line on what it does.",
+            "type": "string",
+            "maxLength": 500
+          },
+          "run": {
+            "description": "The file it runs, in any language, relative to the suite folder. It gets `args`, the keys it may use as environment variables, and the rows of the collections in the files `DASHAGENT_RECORDS_IN` and `DASHAGENT_RECORDS_OUT` name.",
+            "type": "string",
+            "minLength": 1
+          },
+          "args": {
+            "description": "The file's arguments, in order. `{{inputs.<id>}}` stands for an input's value, and `{{record.<field>}}` for a field of the row it runs on.",
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          },
+          "mcp": {
+            "type": "object",
+            "properties": {
+              "server": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                "description": "The server, by the name agents see: one in `.mcp.json` or under `mcp`.",
+                "patternErrorMessage": "Use lowercase letters, digits, - and _, starting with a letter or digit."
+              },
+              "tool": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "The tool, without the `mcp__<server>__` prefix."
+              },
+              "args": {
+                "description": "The tool's arguments. String values may hold `{{inputs.<id>}}` and `{{record.<field>}}`.",
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "server",
+              "tool"
+            ],
+            "additionalProperties": false,
+            "title": "MCP tool call",
+            "description": "The one MCP tool an action calls, with its arguments.",
+            "examples": [
+              {
+                "server": "crm",
+                "tool": "search_accounts",
+                "args": {
+                  "query": "{{inputs.name}}"
+                }
+              }
+            ]
+          },
+          "inputs": {
+            "description": "Its form, by input id. Run from a row, the row's fields fill the inputs with the same ids.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+              "patternErrorMessage": "Start with a letter; then letters, digits and _."
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "longText",
+                    "number",
+                    "toggle",
+                    "choice"
+                  ],
+                  "description": "A field's type: `text` (one line), `longText` (several lines), `number`, `toggle` (on or off) or `choice` (one of its options)."
+                },
+                "title": {
+                  "description": "The label people see. Default: the id.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "description": {
+                  "description": "A line of help under the field.",
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "default": {
+                  "description": "The value it starts with: a run uses it when no value is given, and a new row gets it.",
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "required": {
+                  "description": "Whether it needs a value: a run doesn't start, and a new row isn't saved, without one.",
+                  "default": false,
+                  "type": "boolean"
+                },
+                "options": {
+                  "description": "A choice's options, in the order people see them.",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false,
+              "title": "Input field",
+              "description": "A typed field. The same shape serves a run's inputs, setup fields, parameters, outcomes, and a collection's fields.",
+              "x-rules": [
+                "A `choice` needs `options`; no other type has them.",
+                "`default` matches `type`: a number for `number`, true or false for `toggle`, text otherwise. A choice's default is one of its options."
+              ],
+              "examples": [
+                {
+                  "type": "choice",
+                  "title": "Status",
+                  "options": [
+                    "draft",
+                    "published"
+                  ],
+                  "default": "draft"
+                }
+              ]
+            }
+          },
+          "quick": {
+            "description": "`true` for an action that answers inline, such as a lookup: no checkpoint, no History entry and no trace.",
+            "default": false,
+            "type": "boolean"
+          },
+          "gate": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "approval",
+                  "money",
+                  "publish",
+                  "send",
+                  "delete"
+                ],
+                "description": "What a gate guards: `approval` (a plain check), `money` (it spends money), `publish`, `send` or `delete`."
+              },
+              "label": {
+                "description": "What waits, in the field's words, such as \"Publish the post on the blog\". The approval card shows it.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "cost": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "The amount, in the currency below."
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$",
+                    "patternErrorMessage": "Use a three-letter currency code, such as USD."
+                  },
+                  "per": {
+                    "description": "What one price is for, such as `post` or `run`.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                },
+                "required": [
+                  "amount",
+                  "currency"
+                ],
+                "additionalProperties": false,
+                "title": "Price",
+                "description": "What the gated work costs, as the suite declares it. The approval card shows it, such as \"$0.10 per run\".",
+                "examples": [
+                  {
+                    "amount": 0.1,
+                    "currency": "USD",
+                    "per": "run"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "title": "Gate",
+            "description": "A point where a run stops for a person's decision before the gated work runs. People approve or reject it in the app, or on the dashboard where the decision is. Only a suite set to approve all future runs passes a gate by itself.",
+            "examples": [
+              {
+                "kind": "publish",
+                "label": "Publish the post on the blog",
+                "cost": {
+                  "amount": 0.1,
+                  "currency": "USD",
+                  "per": "post"
+                }
+              }
+            ]
+          },
+          "keys": {
+            "description": "Keys only this action gets, after its gate is approved. Every other process goes without them.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+              "patternErrorMessage": "Use letters, digits and _, not starting with a digit."
+            }
+          },
+          "timeout": {
+            "description": "How long it may run, in seconds.",
+            "default": 600,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400
+          }
+        },
+        "additionalProperties": false,
+        "title": "Action",
+        "description": "A typed command that runs without a model: a file from the suite folder (`run`) or one MCP tool (`mcp`). The dashboard runs it (`ActionButton`, `runAction`), agents call it as the tool `action_<name>`, and a schedule can run it. A person's click runs an ungated action at once; with a `gate`, it waits for their decision. Every action but a quick one is a run, with a checkpoint, History and undo.",
+        "x-rules": [
+          "An action has exactly one of `run` (a file) or `mcp` (an MCP tool).",
+          "A quick action can't be gated.",
+          "`args` is only for an action that runs a file; an MCP action takes `mcp.args`.",
+          "`run` is a file in the suite folder, outside `.git`, `.dashagent`, `.claude`, `.codex`, `.opencode`, `.agents`, `node_modules`.",
+          "Every `{{inputs.<id>}}` in `args` or `mcp.args` names one of the action's inputs.",
+          "`mcp.server` is a server in `.mcp.json` or under the top-level `mcp`.",
+          "Its `keys` are declared under the top-level `keys`.",
+          "Only an action with a `money`, `publish`, `send` or `delete` gate can reserve keys.",
+          "A key has one owner: two actions or subagents can't reserve the same one."
+        ],
+        "examples": [
+          {
+            "title": "Publish post",
+            "run": "scripts/publish.mjs",
+            "args": [
+              "{{inputs.slug}}"
+            ],
+            "inputs": {
+              "slug": {
+                "type": "text",
+                "title": "Post",
+                "required": true
+              }
+            },
+            "gate": {
+              "kind": "publish",
+              "label": "Publish the post on the blog"
+            },
+            "keys": [
+              "PUBLISH_TOKEN"
+            ],
+            "timeout": 60
+          }
+        ]
+      }
+    },
+    "collections": {
+      "description": "Record collections, by name: the data the suite tracks, shared by the agents, actions, the chat and the dashboard.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,39}$",
+        "patternErrorMessage": "Use lowercase letters, digits and -, starting with a letter."
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "description": "The label people see, such as \"Backlinks\". Default: the name.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "description": "A line on what a row is.",
+            "type": "string",
+            "maxLength": 500
+          },
+          "key": {
+            "description": "The field whose value names a row, such as `slug` or `url`. Without it, the app makes ids.",
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+            "patternErrorMessage": "Start with a letter; then letters, digits and _."
+          },
+          "fields": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+              "patternErrorMessage": "Start with a letter; then letters, digits and _."
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "longText",
+                    "number",
+                    "toggle",
+                    "choice"
+                  ],
+                  "description": "A field's type: `text` (one line), `longText` (several lines), `number`, `toggle` (on or off) or `choice` (one of its options)."
+                },
+                "title": {
+                  "description": "The label people see. Default: the id.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "description": {
+                  "description": "A line of help under the field.",
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "default": {
+                  "description": "The value it starts with: a run uses it when no value is given, and a new row gets it.",
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                "required": {
+                  "description": "Whether it needs a value: a run doesn't start, and a new row isn't saved, without one.",
+                  "default": false,
+                  "type": "boolean"
+                },
+                "options": {
+                  "description": "A choice's options, in the order people see them.",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false,
+              "title": "Input field",
+              "description": "A typed field. The same shape serves a run's inputs, setup fields, parameters, outcomes, and a collection's fields.",
+              "x-rules": [
+                "A `choice` needs `options`; no other type has them.",
+                "`default` matches `type`: a number for `number`, true or false for `toggle`, text otherwise. A choice's default is one of its options."
+              ],
+              "examples": [
+                {
+                  "type": "choice",
+                  "title": "Status",
+                  "options": [
+                    "draft",
+                    "published"
+                  ],
+                  "default": "draft"
+                }
+              ]
+            },
+            "description": "The columns, by id. Writes are checked against their types; a new row gets the defaults and must have the required fields."
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "additionalProperties": false,
+        "title": "Collection",
+        "description": "Rows of typed fields that the agents (their `records_*` tools), actions (`DASHAGENT_RECORDS_IN` and `DASHAGENT_RECORDS_OUT`), the chat and the dashboard (`useCollection`, `upsertRecord`) all read and change. Every change is kept: who made it, in which run, from what to what.",
+        "x-rules": [
+          "The name `outcomes` is reserved for run outcomes.",
+          "`key` is one of `fields`.",
+          "A collection has at least one field."
+        ],
+        "examples": [
+          {
+            "title": "Backlinks",
+            "key": "url",
+            "fields": {
+              "url": {
+                "type": "text",
+                "title": "Page",
+                "required": true
+              },
+              "status": {
+                "type": "choice",
+                "title": "Status",
+                "options": [
+                  "found",
+                  "pitched",
+                  "live"
+                ],
+                "default": "found"
+              },
+              "rating": {
+                "type": "number",
+                "title": "Rating"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "outcomes": {
+      "description": "What people record on a run themselves, such as a reply or a signature. They're kept in the reserved collection `outcomes`, one row per run. Numbers that are measured, such as views, belong on a collection's fields instead.",
+      "examples": [
+        {
+          "replied": {
+            "type": "toggle",
+            "title": "Got a reply"
+          }
+        }
+      ],
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+        "patternErrorMessage": "Start with a letter; then letters, digits and _."
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "longText",
+              "number",
+              "toggle",
+              "choice"
+            ],
+            "description": "A field's type: `text` (one line), `longText` (several lines), `number`, `toggle` (on or off) or `choice` (one of its options)."
+          },
+          "title": {
+            "description": "The label people see. Default: the id.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "description": "A line of help under the field.",
+            "type": "string",
+            "maxLength": 500
+          },
+          "default": {
+            "description": "The value it starts with: a run uses it when no value is given, and a new row gets it.",
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "required": {
+            "description": "Whether it needs a value: a run doesn't start, and a new row isn't saved, without one.",
+            "default": false,
+            "type": "boolean"
+          },
+          "options": {
+            "description": "A choice's options, in the order people see them.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false,
+        "title": "Input field",
+        "description": "A typed field. The same shape serves a run's inputs, setup fields, parameters, outcomes, and a collection's fields.",
+        "x-rules": [
+          "A `choice` needs `options`; no other type has them.",
+          "`default` matches `type`: a number for `number`, true or false for `toggle`, text otherwise. A choice's default is one of its options."
+        ],
+        "examples": [
+          {
+            "type": "choice",
+            "title": "Status",
+            "options": [
+              "draft",
+              "published"
+            ],
+            "default": "draft"
+          }
+        ]
+      }
+    },
+    "mcp": {
+      "description": "The MCP servers the suite uses, by the name agents see, with per-tool overrides.",
+      "x-rules": [
+        "The name `dashagent` is reserved for the app's own tools."
+      ],
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "patternErrorMessage": "Use lowercase letters, digits, - and _, starting with a letter or digit."
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "description": "The label people see.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "why": {
+            "description": "What the agents use it for, shown at setup.",
+            "type": "string",
+            "maxLength": 300
+          },
+          "required": {
+            "description": "Whether a run needs it. A missing server that isn't required only warns.",
+            "default": true,
+            "type": "boolean"
+          },
+          "tools": {
+            "description": "Overrides of the server's own hints, by tool name (without the `mcp__<name>__` prefix). Without one, a tool the server marks read-only never asks, and any other tool waits for a person's approval.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "read"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "gate": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "approval",
+                            "money",
+                            "publish",
+                            "send",
+                            "delete"
+                          ],
+                          "description": "What a gate guards: `approval` (a plain check), `money` (it spends money), `publish`, `send` or `delete`."
+                        },
+                        "label": {
+                          "description": "What waits, in the field's words, such as \"Publish the post on the blog\". The approval card shows it.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "cost": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "number",
+                              "minimum": 0,
+                              "description": "The amount, in the currency below."
+                            },
+                            "currency": {
+                              "type": "string",
+                              "pattern": "^[A-Z]{3}$",
+                              "patternErrorMessage": "Use a three-letter currency code, such as USD."
+                            },
+                            "per": {
+                              "description": "What one price is for, such as `post` or `run`.",
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "amount",
+                            "currency"
+                          ],
+                          "additionalProperties": false,
+                          "title": "Price",
+                          "description": "What the gated work costs, as the suite declares it. The approval card shows it, such as \"$0.10 per run\".",
+                          "examples": [
+                            {
+                              "amount": 0.1,
+                              "currency": "USD",
+                              "per": "run"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false,
+                      "title": "Gate",
+                      "description": "A point where a run stops for a person's decision before the gated work runs. People approve or reject it in the app, or on the dashboard where the decision is. Only a suite set to approve all future runs passes a gate by itself.",
+                      "examples": [
+                        {
+                          "kind": "publish",
+                          "label": "Publish the post on the blog",
+                          "cost": {
+                            "amount": 0.1,
+                            "currency": "USD",
+                            "per": "post"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "gate"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "title": "Tool override",
+              "description": "`read` for a tool that never asks, or `{ gate }` for a tool that waits at that gate on every call.",
+              "examples": [
+                "read",
+                {
+                  "gate": {
+                    "kind": "send",
+                    "label": "Send an email"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "title": "MCP need",
+        "description": "An MCP server the suite uses. The suite's own `.mcp.json` server of the same name meets it, or a shared server people link at setup. Either way agents reach its tools as `mcp__<name>__<tool>`.",
+        "examples": [
+          {
+            "title": "Mail",
+            "why": "Reading threads and sending email.",
+            "tools": {
+              "send_email": {
+                "gate": {
+                  "kind": "send",
+                  "label": "Send an email"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "bundles": {
+      "description": "Folder bundles, by name: one folder per item, such as `posts/{slug}/`.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+        "patternErrorMessage": "Use lowercase letters, digits and - (up to 40)."
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "description": "The label people see, such as \"Posts\". Default: the name.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "description": "A line on what an item is.",
+            "type": "string",
+            "maxLength": 500
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The item folders, inside the suite folder, with one `{key}` segment that names the item, such as `posts/{slug}`."
+          },
+          "primary": {
+            "description": "The item's main document, shown first, relative to the item folder, such as `post.md`.",
+            "type": "string",
+            "minLength": 1
+          },
+          "meta": {
+            "description": "A JSON file merged over the main document's frontmatter, relative to the item folder. Default: `meta.json`, when there is one.",
+            "type": "string",
+            "minLength": 1
+          },
+          "collection": {
+            "description": "A collection whose key matches the items': an item's row is the one whose key is its `{key}` value.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,39}$",
+            "patternErrorMessage": "Use a collection name."
+          },
+          "parts": {
+            "description": "The files an item is made of, in order: hints for its progress and for resuming, never a list of steps.",
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The path, relative to the item folder; it may hold `*` and `**`."
+                    },
+                    "title": {
+                      "description": "Its label in the parts checklist. Default: the path.",
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "optional": {
+                      "description": "`true` when an item is complete without it.",
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "by": {
+                      "description": "The subagent that writes it (`agents/<name>.md`).",
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                      "patternErrorMessage": "Use letters, digits, - and _ (up to 64)."
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "title": "Bundle part",
+              "description": "One file of an item: its path relative to the item folder (it may hold `*` and `**`), or `{ file, title, optional, by }` to say more.",
+              "examples": [
+                "request.json",
+                {
+                  "file": "images/cover.jpg",
+                  "title": "Cover",
+                  "by": "visuals"
+                },
+                {
+                  "file": "images/fig-*.webp",
+                  "title": "Figures",
+                  "optional": true
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false,
+        "title": "Bundle",
+        "description": "One folder per item, such as a post with its research, draft and images. The dashboard lists the items with how many parts are done (`useBundles`, `BundleView`), and a run on an item starts at its first missing part.",
+        "x-rules": [
+          "`path` has exactly one `{key}` segment, and no other `{`, `}` or `*`.",
+          "`collection` is a declared collection.",
+          "A part's `by` is a subagent file: `agents/<by>.md` exists."
+        ],
+        "examples": [
+          {
+            "title": "Posts",
+            "path": "posts/{slug}",
+            "primary": "post.md",
+            "collection": "posts",
+            "parts": [
+              {
+                "file": "01-brief.json",
+                "title": "Brief",
+                "by": "brief"
+              },
+              {
+                "file": "post.md",
+                "title": "Post",
+                "by": "write"
+              },
+              {
+                "file": "images/cover.jpg",
+                "title": "Cover"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "outputs": {
+      "description": "Documents the suite writes outside any bundle, as paths that may hold `*` and `**`. Agents learn where files go from it, and the dashboard reads them.",
+      "examples": [
+        [
+          "reports/**",
+          "notes/**"
+        ]
+      ],
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "additionalProperties": false,
+  "title": "suite.yaml",
+  "description": "An AI Suite's manifest: its name, inputs, keys, actions, workflows, data and safety settings. It sits at the top of the suite folder. Unknown keys are errors, so a typo shows up with its line.",
+  "x-rules": [
+    "The suite has something to run: an `AGENTS.md` beside `suite.yaml`, or at least one workflow.",
+    "Every path is relative to the suite folder, with forward slashes; an absolute path or one with `..` is an error.",
+    "A parameter can't have the id of a setup field.",
+    "An MCP server in `.mcp.json` that uses a reserved key (as `${NAME}`) is reserved by the key's owner too."
+  ]
+}
