@@ -1,6 +1,37 @@
+import { spawn } from 'node:child_process';
 import type { Command } from '../command';
-import { EXIT } from '../output';
-import { notBuilt } from './stub';
+import { isDataChoice } from '../dev/scratch';
+import { startDevServer } from '../dev/server';
+import { CliError, EXIT } from '../output';
+import { findProject } from '../project';
+
+/** Opens a URL in the default browser, without waiting for it. */
+export function openInBrowser(url: string): void {
+  const [file, args] =
+    process.platform === 'win32' ? ['cmd.exe', ['/d', '/s', '/c', `start "" "${url}"`]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+  try {
+    const child = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: process.platform === 'win32' });
+    child.on('error', () => {});
+    child.unref();
+  } catch {
+    // The URL is printed anyway.
+  }
+}
+
+/** `--data`, checked: demo by default. */
+export function dataFlag(value: unknown) {
+  if (value === undefined) return 'demo' as const;
+  if (!isDataChoice(value)) throw new CliError(EXIT.usage, `--data is demo, empty or worst, not "${String(value)}".`, "Leave it out for the suite's own data.");
+  return value;
+}
+
+/** `--port`, checked. */
+export function portFlag(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new CliError(EXIT.usage, `--port must be a number from 1 to 65535, not "${String(value)}".`, 'Leave it out to take a free port from 5170.');
+  return port;
+}
 
 export const devCommand: Command = {
   name: 'dev',
@@ -15,5 +46,21 @@ export const devCommand: Command = {
   },
   output: { url: 'The page to open.', log: 'The dev log file, absolute.', pid: "The server's process id, to stop it." },
   exits: { [EXIT.ok]: 'Stopped.', [EXIT.environment]: 'No suite found, or the port is taken.' },
-  run: notBuilt('dev'),
+  async run({ positionals, flags, cwd }) {
+    if (positionals.length > 1) throw new CliError(EXIT.usage, `dev takes one folder, not ${positionals.length} arguments.`, 'Give the suite folder, or run it inside the project.');
+    const project = findProject(cwd, positionals[0]);
+    const server = await startDevServer({ project, data: dataFlag(flags['data']), port: portFlag(flags['port']), announce: true });
+    const stop = () => {
+      void server.close().finally(() => process.exit(EXIT.ok));
+    };
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+    if (process.platform !== 'win32') process.once('SIGHUP', stop);
+    if (flags['open']) openInBrowser(server.url);
+    return {
+      code: EXIT.ok,
+      data: { url: server.url, log: server.log, pid: process.pid },
+      text: [`Serving ${server.name()} at ${server.url}`, `Data: ${server.data()}. Log: ${server.log}`, 'Ctrl+C to stop.'].join('\n'),
+    };
+  },
 };
