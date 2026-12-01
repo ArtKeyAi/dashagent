@@ -40,10 +40,14 @@ export interface ShortcutResult {
 
 const REGISTRY_FILE = 'shortcuts.json';
 
+/** The program that starts Dashagent: the installed executable, or the AppImage file (its own path changes on update). */
+export function launchTarget(): string {
+  return process.platform === 'linux' && process.env['APPIMAGE'] ? process.env['APPIMAGE'] : process.execPath;
+}
+
 /** The app's start command for a suite: the installed executable (or AppImage), or Electron with the app in development. */
 export function launchCommand(suiteId: SuiteId): { target: string; args: string[] } {
-  const target = process.platform === 'linux' && process.env['APPIMAGE'] ? process.env['APPIMAGE'] : process.execPath;
-  return { target, args: [...(app.isPackaged ? [] : [app.getAppPath()]), suiteArg(suiteId)] };
+  return { target: launchTarget(), args: [...(app.isPackaged ? [] : [app.getAppPath()]), suiteArg(suiteId)] };
 }
 
 const winQuote = (arg: string) => (/[\s"]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg);
@@ -171,7 +175,7 @@ export function createShortcuts(options: { dataDir: string }) {
       if (dir) result[place] = await writeOne(suite, dir, icons, owned);
     }
     const files = [result.desktop, result.menu].filter((file): file is string => file !== null);
-    registry[suite.id] = { name: suite.name, files, icon: icons.source };
+    registry[suite.id] = { name: suite.name, files, icon: icons.source, target: launchTarget() };
     writeRegistry(registry);
     for (const old of before) if (!files.includes(old)) await rm(old, { recursive: true, force: true });
     return { ...result, already: files.length > 0 && files.every((file) => present.has(file)) };
@@ -223,13 +227,14 @@ export function createShortcuts(options: { dataDir: string }) {
     /** "Create desktop shortcut": both places, again, even where the user deleted one before. */
     create: (suite: SuiteIconSource) => serial(() => write(suite, ['desktop', 'menu'])),
     /**
-     * Follows `suites.changed`: a renamed suite or a new icon rewrites the shortcuts that still exist; a suite that's
-     * gone loses its shortcuts and icons once `isGone` confirms it, so a passing empty list never deletes anything.
+     * Follows `suites.changed` and each orchestrator start: a renamed suite, a new icon or a moved app (an AppImage after
+     * an update) rewrites the shortcuts that still exist; a suite that's gone loses its shortcuts and icons once
+     * `isGone` confirms it, so a passing empty list never deletes anything.
      */
     sync: (suites: readonly SuiteIconSource[], isGone: (suiteId: SuiteId) => Promise<boolean>) =>
       serial(async () => {
         const registry = readRegistry();
-        const plan = planSync(registry, suites, iconSource);
+        const plan = planSync(registry, suites, iconSource, launchTarget());
         for (const suiteId of plan.gone) if (await isGone(suiteId)) await remove(suiteId);
         for (const suiteId of plan.refresh) {
           const suite = suites.find((item) => item.id === suiteId)!;

@@ -135,7 +135,8 @@ function PublishBody({ suiteId, onClose }: { suiteId: SuiteId; onClose: () => vo
             {preview?.name} {state.result.version} is in the marketplace
           </p>
           <p className="max-w-[420px] text-body text-fg-secondary">
-            It’s public now, at <span className="font-mono text-[13px] text-fg">{state.result.slug}</span>. Installed copies see the update within six hours.
+            It’s public now, at <span className="font-mono text-[13px] text-fg">{state.result.slug}</span>.
+            {preview?.published && ' Installed copies see the update within six hours.'}
           </p>
         </div>
         <Footer>
@@ -436,7 +437,7 @@ function PublishForm({
           <p className="text-caption text-fg-tertiary">Markdown. Raw HTML and images in it are never shown; links open in the browser.</p>
         </div>
 
-        <Field id={`${id}-changelog`} label="What’s new" hint="Shown with this version on its page, and in the update review.">
+        <Field id={`${id}-changelog`} label="What’s new" hint="Shown with this version on its page.">
           <Textarea id={`${id}-changelog`} dir="auto" value={changelog} maxLength={5000} onChange={(event) => setChangelog(event.target.value)} className="min-h-20" />
         </Field>
 

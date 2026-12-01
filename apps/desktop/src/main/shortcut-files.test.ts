@@ -47,10 +47,11 @@ describe('desktop entries and macOS launchers', () => {
 });
 
 describe('keeping shortcuts in sync', () => {
+  const app = 'C:\\Users\\me\\AppData\\Local\\Programs\\Dashagent\\Dashagent.exe';
   const registry = parseRegistry({
-    abcd1234: { name: 'Blog', files: ['C:\\Users\\me\\Desktop\\Blog.lnk'], icon: 'letter:B:#2F6F5E' },
-    sale0002: { name: 'Sales', files: [], icon: 'letter:S:#3D5A80' },
-    gone0003: { name: 'Old', files: ['C:\\Users\\me\\Desktop\\Old.lnk'], icon: 'letter:O:#8A5A2B' },
+    abcd1234: { name: 'Blog', files: ['C:\\Users\\me\\Desktop\\Blog.lnk'], icon: 'letter:B:#2F6F5E', target: app },
+    sale0002: { name: 'Sales', files: [], icon: 'letter:S:#3D5A80', target: app },
+    gone0003: { name: 'Old', files: ['C:\\Users\\me\\Desktop\\Old.lnk'], icon: 'letter:O:#8A5A2B', target: app },
     '../evil': { name: 'x', files: ['C:\\Windows\\system32'], icon: '' },
     bad00004: { name: 1, files: 'nope', icon: '' },
   });
@@ -65,10 +66,22 @@ describe('keeping shortcuts in sync', () => {
       { id: 'sale0002', name: 'Sales' },
     ];
     const icon = (suite: { id: string; name: string }) => (suite.id === 'sale0002' ? 'file:120:1700000000' : `letter:${suite.name[0]}:#2F6F5E`);
-    expect(planSync(registry, suites, icon)).toEqual({ gone: ['gone0003'], refresh: ['abcd1234', 'sale0002'] });
-    expect(planSync(registry, [{ id: 'abcd1234', name: 'Blog' }, { id: 'sale0002', name: 'Sales' }, { id: 'gone0003', name: 'Old' }], (suite) => registry[suite.id]!.icon)).toEqual({
+    expect(planSync(registry, suites, icon, app)).toEqual({ gone: ['gone0003'], refresh: ['abcd1234', 'sale0002'] });
+    expect(planSync(registry, [{ id: 'abcd1234', name: 'Blog' }, { id: 'sale0002', name: 'Sales' }, { id: 'gone0003', name: 'Old' }], (suite) => registry[suite.id]!.icon, app)).toEqual({
       gone: [],
       refresh: [],
     });
+  });
+
+  it('refreshes every shortcut when the app moved, as an AppImage does on update, or when its program was never recorded', () => {
+    const linux = parseRegistry({
+      abcd1234: { name: 'Blog', files: ['/home/me/Desktop/dashagent-suite-abcd1234.desktop'], icon: 'i', target: '/home/me/Apps/Dashagent-1.0.0-x86_64.AppImage' },
+      sale0002: { name: 'Sales', files: ['/home/me/Desktop/dashagent-suite-sale0002.desktop'], icon: 'i' },
+    });
+    const suites = [
+      { id: 'abcd1234', name: 'Blog' },
+      { id: 'sale0002', name: 'Sales' },
+    ];
+    expect(planSync(linux, suites, () => 'i', '/home/me/Apps/Dashagent-1.0.1-x86_64.AppImage')).toEqual({ gone: [], refresh: ['abcd1234', 'sale0002'] });
   });
 });

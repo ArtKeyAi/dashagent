@@ -119,6 +119,11 @@ export interface ShortcutRecord {
   files: string[];
   /** What the icon was drawn from (`iconSource`), so a change redraws it. */
   icon: string;
+  /**
+   * The program the shortcuts start (`launchTarget`). An AppImage's changes when it updates (its file name holds the
+   * version) or is moved, and the shortcuts follow it. Absent in records written before it was kept.
+   */
+  target?: string;
 }
 
 export type ShortcutRegistry = Record<SuiteId, ShortcutRecord>;
@@ -129,26 +134,32 @@ export function parseRegistry(raw: unknown): ShortcutRegistry {
   if (typeof raw !== 'object' || raw === null) return registry;
   for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!SuiteId.safeParse(id).success || typeof value !== 'object' || value === null) continue;
-    const { name, files, icon } = value as Record<string, unknown>;
+    const { name, files, icon, target } = value as Record<string, unknown>;
     if (typeof name !== 'string' || typeof icon !== 'string' || !Array.isArray(files)) continue;
-    registry[id] = { name, icon, files: files.filter((file): file is string => typeof file === 'string') };
+    registry[id] = { name, icon, files: files.filter((file): file is string => typeof file === 'string'), ...(typeof target === 'string' ? { target } : {}) };
   }
   return registry;
 }
 
-/** What `suites.changed` asks of the shortcuts: suites that seem gone, and suites whose name or icon changed. */
+/** What `suites.changed` asks of the shortcuts: suites that seem gone, and suites whose name, icon or program changed. */
 export interface SyncPlan {
   gone: SuiteId[];
   refresh: SuiteId[];
 }
 
-export function planSync<S extends { id: SuiteId; name: string }>(registry: ShortcutRegistry, suites: readonly S[], iconSource: (suite: S) => string): SyncPlan {
+export function planSync<S extends { id: SuiteId; name: string }>(
+  registry: ShortcutRegistry,
+  suites: readonly S[],
+  iconSource: (suite: S) => string,
+  /** The program shortcuts start now (`launchTarget`). */
+  target: string,
+): SyncPlan {
   const byId = new Map(suites.map((suite) => [suite.id, suite]));
   const plan: SyncPlan = { gone: [], refresh: [] };
   for (const [id, record] of Object.entries(registry)) {
     const suite = byId.get(id);
     if (!suite) plan.gone.push(id);
-    else if (suite.name !== record.name || iconSource(suite) !== record.icon) plan.refresh.push(id);
+    else if (suite.name !== record.name || iconSource(suite) !== record.icon || record.target !== target) plan.refresh.push(id);
   }
   return plan;
 }

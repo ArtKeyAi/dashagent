@@ -134,7 +134,7 @@ export function marketDemo(context: DemoContext, _handlers: Record<string, Handl
     'market.setSetup': async ({ token, createSigningKey }: { token?: string | null; createSigningKey?: boolean }) => {
       await sleep(createSigningKey ? 900 : 500);
       if (token !== undefined) {
-        if (token !== null && worst) throw new Error('The server refused the token: 401 Unauthorized. Check that it matches DASHAGENT_ADMIN_TOKEN on the server.');
+        if (token !== null && worst) throw new Error('The server refused the token: 401 Unauthorized. Check that it matches ADMIN_TOKEN on the server.');
         setup = { ...setup, token: token !== null };
       }
       if (createSigningKey) {

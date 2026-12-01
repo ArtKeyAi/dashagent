@@ -12,13 +12,16 @@ const electron = vi.hoisted(() => ({
 }));
 const fs = vi.hoisted(() => ({
   mkdir: vi.fn(async () => undefined),
+  readFile: vi.fn(async (): Promise<string> => {
+    throw Object.assign(new Error('no entry'), { code: 'ENOENT' });
+  }),
   rm: vi.fn(async () => undefined),
   writeFile: vi.fn(async () => undefined),
 }));
 vi.mock('electron', () => electron);
 vi.mock('node:fs/promises', () => fs);
 
-const { desktopExecArg, setStartAtLogin, startsHidden } = await import('./login');
+const { autostartEntry, desktopExecArg, followAutostart, setStartAtLogin, startsHidden } = await import('./login');
 
 const realPlatform = process.platform;
 const setPlatform = (platform: NodeJS.Platform) => Object.defineProperty(process, 'platform', { value: platform });
@@ -58,6 +61,22 @@ describe('start at login', () => {
     await setStartAtLogin(false);
     expect(fs.rm).toHaveBeenCalledWith(file, { force: true });
     expect(electron.app.setLoginItemSettings).not.toHaveBeenCalled();
+  });
+
+  it('points an existing Linux entry at the AppImage after an update renamed it, keeping what the user changed', async () => {
+    setPlatform('linux');
+    const file = join('/home/me/.config', 'autostart', 'dashagent.desktop');
+    const old = autostartEntry('/home/me/Apps/Dashagent-1.0.0-x86_64.AppImage').replace('X-GNOME-Autostart-enabled=true', 'X-GNOME-Autostart-enabled=false');
+    fs.readFile.mockResolvedValueOnce(old);
+    vi.stubEnv('APPIMAGE', '/home/me/Apps/Dashagent-1.0.1-x86_64.AppImage');
+
+    await followAutostart();
+    expect(fs.writeFile).toHaveBeenCalledWith(file, old.replace('1.0.0', '1.0.1'));
+
+    // No entry (start at login is off): nothing is written.
+    fs.writeFile.mockClear();
+    await followAutostart();
+    expect(fs.writeFile).not.toHaveBeenCalled();
   });
 
   it('leaves the OS alone in a development run', async () => {

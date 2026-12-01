@@ -10,7 +10,7 @@ import { fileHandlers, suitesDir } from './files';
 import { createIconImages } from './icon-render';
 import { appUserModelId, isTestInstance } from './identity';
 import { forwardHandlers, registerApi } from './ipc';
-import { HIDDEN_ARG, setStartAtLogin, startsHidden } from './login';
+import { followAutostart, HIDDEN_ARG, setStartAtLogin, startsHidden } from './login';
 import { setAppMenu } from './menu';
 import { openSignInUrl } from './open-url';
 import { createOrchestrator } from './orchestrator';
@@ -41,6 +41,10 @@ if (userData) app.setPath('userData', userData);
 
 // Suite dashboards load from the dashboard: scheme (M5). Schemes must be registered before the app is ready.
 registerDashboardScheme();
+
+// No window spellchecks (`spellcheck: false`), yet on Linux each session still downloads a Hunspell dictionary from
+// Google at start. Off in every session, so nothing reaches a third party.
+app.on('session-created', (created) => created.setSpellCheckerEnabled(false));
 
 // M6e: a suite's shortcuts and icons, and the app's windows (the main one, and one per suite opened on its own).
 const shortcuts = createShortcuts({ dataDir: app.getPath('userData') });
@@ -224,6 +228,8 @@ if (updateSelfTest) {
     else void hasTray().then((shown) => !shown && windows.all().length === 0 && windows.showMain());
     void orchestrator.start();
     updates.start();
+    // An AppImage that updated or moved: start at login follows it (suite shortcuts follow in `shortcuts.sync`).
+    followAutostart().catch((error: unknown) => console.warn(`[main] Updating the autostart entry failed: ${(error as Error).message}`));
 
     // Windows and Linux register `dashagent://` at run time (macOS through Info.plist); a test instance and the
     // update-test build never do. `--` ends the switches, so a link can't pass any to Chromium.

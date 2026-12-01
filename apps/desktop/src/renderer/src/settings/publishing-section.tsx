@@ -115,7 +115,7 @@ export function PublishingSection() {
                 <p className="mt-0.5 text-caption text-fg-secondary">
                   {setup.token
                     ? 'Stored in your system’s keychain. It isn’t shown again; paste a new one to replace it.'
-                    : 'The server’s DASHAGENT_ADMIN_TOKEN. It goes straight to your system’s keychain.'}
+                    : 'The server’s ADMIN_TOKEN. It goes straight to your system’s keychain.'}
                 </p>
               </div>
               {setup.token && (

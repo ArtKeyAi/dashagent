@@ -4,6 +4,7 @@ import {
   DEFAULT_UPDATE_SETTINGS,
   feedUrl,
   initialStatus,
+  installErrorText,
   launchEnv,
   mayUseTestServer,
   NO_SERVER,
@@ -85,6 +86,14 @@ describe('status from updater events', () => {
     const failed = run([{ type: 'checking' }, { type: 'available', update }, { type: 'progress', percent: 10 }, { type: 'error', message: 'Broke' }]);
     expect(failed).toMatchObject({ phase: 'error', version: '0.9.1', message: 'Broke', percent: null, lastChecked: 1001 });
     expect(run([{ type: 'checking' }, { type: 'none' }])).toMatchObject({ phase: 'idle', version: null, lastChecked: 1001 });
+  });
+
+  it('stays ready when the install fails, so Restart tries again, and says why in words', () => {
+    const ready = run([{ type: 'checking' }, { type: 'available', update }, { type: 'downloaded' }]);
+    const message = installErrorText(new Error('Command pkexec exited with code 126'));
+    expect(message).toMatch(/needs your password/);
+    expect(nextStatus(ready, { type: 'installFailed', message }, 3000)).toMatchObject({ phase: 'ready', version: '0.9.1', percent: 100, message });
+    expect(installErrorText(new Error("EACCES: permission denied, unlink '/opt/Dashagent.AppImage'"))).toMatch(/can’t replace its own file/);
   });
 
   it('stays unsupported', () => {
