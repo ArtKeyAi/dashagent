@@ -7,6 +7,7 @@ import { IMPORTER_VERSION } from '@dashagent/importer';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { AgentEvent, ImportInfo, McpServer, SuiteDetail, SuiteSetup, RequestAnswer } from '@dashagent/types';
+import { DevLogEntry, type DevStatus } from '@dashagent/types';
 import { exec } from 'dugite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallOrigin } from '../context';
@@ -791,6 +792,178 @@ describe('the v2 draft through import_submit', () => {
     expect(manifest).toContain('run: helpers/publish.mjs');
     expect(manifest).toContain('kind: publish');
     expect(manifest).not.toContain('scripts/backfill.py');
+    await service.closeAll();
+  });
+});
+
+describe('developer mode (M8b)', () => {
+  const MANIFEST = [
+    'name: Dev notes',
+    'description: A tiny suite for developer mode.',
+    'keys:',
+    '  NOTES_TOKEN:',
+    '    title: Notes token',
+    '    required: false',
+    'actions:',
+    '  tidy:',
+    '    title: Tidy notes',
+    '    run: helpers/tidy.mjs',
+    '  publish:',
+    '    title: Publish notes',
+    '    run: helpers/publish.mjs',
+    '    gate: { kind: publish, label: Publish the notes }',
+    '',
+  ].join('\n');
+
+  /** A project made by `dashagent new`: the developer's files on top, the suite in `suite/`. */
+  function project(): string {
+    const top = join(base, 'proj');
+    const files: Record<string, string> = {
+      'package.json': '{ "private": true }\n',
+      'AGENTS.md': '# The project\nThe coding agent reads this; it is not part of the suite.\n',
+      'suite/suite.yaml': MANIFEST,
+      'suite/AGENTS.md': '# Dev notes\nWrite short notes.\n',
+      'suite/notes/readme.md': 'Notes go here.\n',
+      'suite/helpers/tidy.mjs': 'console.log("tidy");\n',
+      'suite/helpers/publish.mjs': 'console.log("publish");\n',
+    };
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(top, path, '..'), { recursive: true });
+      writeFileSync(join(top, path), text);
+    }
+    return join(top, 'suite');
+  }
+
+  type Pull = Extract<DevLogEntry, { type: 'pull' }>;
+
+  async function setUp(keychain: Keychain = noKeys) {
+    const script = newScript();
+    const opened = open(script, ['NOTES_TOKEN'], undefined, { keychain });
+    const { call, settled } = opened;
+    const source = project();
+    const ready = await settled((await call<ImportInfo>('imports.start', { source: { type: 'folder', path: source } })).id);
+    expect(ready).toMatchObject({ status: 'ready', kind: 'suite', agentId: null });
+    // Nothing from the project's top level: only the suite folder is imported.
+    expect(ready.review!.files.map((file) => file.path)).not.toContain('package.json');
+    const suite = await call<SuiteDetail>('imports.accept', { importId: ready.id, mode: 'auto' });
+    const status = await call<DevStatus>('dev.start', { suiteId: suite.id });
+    expect(status).toMatchObject({ available: true, on: true, folder: expect.stringContaining('suite'), logPath: join(base, 'proj', '.dashagent-dev', 'app-log.jsonl') });
+
+    const pulls = async () => (await call<{ entries: DevLogEntry[] }>('dev.log', { suiteId: suite.id, types: ['pull'], tail: 1000 })).entries as Pull[];
+    const idle = async () => {
+      for (let i = 0; i < 1500; i++) {
+        if (!(await call<DevStatus>('dev.status', { suiteId: suite.id })).pulling) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error('The pull never ended.');
+    };
+    /** Saves files in the source, pulls them in now, and returns the pull's log entry. */
+    const save = async (files: Record<string, string>): Promise<Pull> => {
+      // The watcher's own pull of the last save comes after its quiet period: let it end first.
+      await idle();
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      await idle();
+      const before = (await pulls()).length;
+      for (const [path, text] of Object.entries(files)) writeFileSync(join(source, path), text);
+      await call('dev.start', { suiteId: suite.id });
+      for (let i = 0; i < 2000; i++) {
+        const now = await pulls();
+        if (now.length > before) {
+          await idle();
+          return now[now.length - 1]!;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error('The save was never pulled in.');
+    };
+    const installed = (path: string) => readFileSync(join(suite.folder, path), 'utf8');
+    return { ...opened, script, source, suite, save, pulls, idle, installed };
+  }
+
+  it('applies a save with no safety change at once, in the suite mode, and lists no import', { timeout: 120_000 }, async () => {
+    const { call, service, script, save, suite, installed } = await setUp();
+    const pull = await save({ 'AGENTS.md': '# Dev notes\nWrite short, friendly notes.\n', 'notes/readme.md': 'Notes live here now.\n' });
+    expect(pull).toMatchObject({ applied: true, waiting: null, error: null });
+    expect(pull.files).toEqual(expect.arrayContaining(['AGENTS.md', 'notes/readme.md']));
+    expect(installed('AGENTS.md')).toContain('friendly');
+    expect((await call<SuiteDetail>('suites.get', { suiteId: suite.id })).settings.mode).toBe('auto');
+    expect((await call<ImportInfo[]>('imports.list', {})).filter((info) => info.updateOf === suite.id)).toEqual([]);
+    expect(script.prompts).toEqual([]);
+    await service.closeAll();
+  });
+
+  it('holds a save that adds a gate, a key or a domain, or edits an action script, in the review', { timeout: 240_000 }, async () => {
+    const { call, service, save, suite, source, installed, idle } = await setUp();
+    const manifest = installed('suite.yaml');
+    const cases: Array<[string, Record<string, string>, RegExp]> = [
+      ['a gate', { 'suite.yaml': MANIFEST.replace('    run: helpers/tidy.mjs\n', '    run: helpers/tidy.mjs\n    gate: { kind: approval }\n') }, /Gate on the action tidy/],
+      ['a key', { 'suite.yaml': MANIFEST.replace('keys:\n', 'keys:\n  MAIL_TOKEN:\n    title: Mail token\n') }, /The new key MAIL_TOKEN/],
+      ['a domain', { 'suite.yaml': `${MANIFEST}domains: [api.example.com]\n` }, /Key headers to api\.example\.com/],
+      ['a script edit', { 'helpers/tidy.mjs': 'console.log("tidy, and something else");\n' }, /The action tidy/],
+    ];
+    for (const [what, files, reason] of cases) {
+      const original = Object.fromEntries(Object.keys(files).map((path) => [path, readFileSync(join(source, path), 'utf8')]));
+      const pull = await save(files);
+      expect(pull, what).toMatchObject({ applied: false, error: null });
+      expect(pull.waiting, what).toMatch(reason);
+      const status = await call<DevStatus>('dev.status', { suiteId: suite.id });
+      expect(status.waiting?.reason, what).toMatch(reason);
+      const held = await call<ImportInfo>('imports.get', { importId: status.waiting!.importId });
+      expect(held, what).toMatchObject({ status: 'ready', updateOf: suite.id });
+      // The app lists it like any update now, and the suite folder is as it was.
+      expect((await call<ImportInfo[]>('imports.list', {})).map((info) => info.id), what).toContain(held.id);
+      expect(installed('suite.yaml'), what).toBe(manifest);
+      expect(installed('helpers/tidy.mjs'), what).toBe('console.log("tidy");\n');
+      for (const [path, text] of Object.entries(original)) writeFileSync(join(source, path), text);
+      await call('imports.discard', { importId: held.id });
+      await idle();
+      expect((await call<DevStatus>('dev.status', { suiteId: suite.id })).waiting, what).toBeNull();
+    }
+    await service.closeAll();
+  });
+
+  it('never starts an agent for a suite.yaml that does not load, and pulls the next good save', { timeout: 120_000 }, async () => {
+    const { call, service, script, save, suite, installed } = await setUp();
+    const manifest = installed('suite.yaml');
+    for (const broken of ['', 'name: [unclosed\n', 'just some words\n']) {
+      const pull = await save({ 'suite.yaml': broken });
+      expect(pull.applied).toBe(false);
+      expect(pull.error).toBeTruthy();
+      expect(installed('suite.yaml')).toBe(manifest);
+    }
+    expect(script.prompts).toEqual([]);
+    expect((await call<ImportInfo[]>('imports.list', {})).filter((info) => info.updateOf === suite.id)).toEqual([]);
+    const fixed = await save({ 'suite.yaml': MANIFEST.replace('A tiny suite', 'A small suite') });
+    expect(fixed.applied).toBe(true);
+    expect(installed('suite.yaml')).toContain('A small suite');
+    await service.closeAll();
+  });
+
+  it('writes log entries that parse and hold no key value', { timeout: 120_000 }, async () => {
+    const keychain: Keychain = { get: async (name) => (name === 'NOTES_TOKEN' ? CANARY : null), set: async () => {}, delete: async () => {} };
+    const { call, service, suite, idle } = await setUp(keychain);
+    await idle();
+    await call('dev.frameLog', { suiteId: suite.id, entry: { type: 'console', level: 'log', message: `token is ${CANARY} ${'x'.repeat(1900)}` } });
+    await call('dev.frameLog', { suiteId: suite.id, entry: { type: 'error', message: `Failed with ${CANARY}`, stack: `at ${CANARY}` } });
+    await call('dev.frameLog', { suiteId: suite.id, entry: { type: 'call', method: 'files.open', params: { path: `notes/${CANARY}.md` }, ok: true, error: null, ms: 3 } });
+    const path = join(base, 'proj', '.dashagent-dev', 'app-log.jsonl');
+    const read = () => (existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : []);
+    const frameTypes = (lines: string[]) => lines.map((line) => (JSON.parse(line) as DevLogEntry).type).filter((type) => ['console', 'error', 'call'].includes(type));
+    let lines = read();
+    for (let i = 0; i < 500 && frameTypes(lines).length < 3; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      lines = read();
+    }
+    const text = readFileSync(path, 'utf8');
+    expect(text).not.toContain(CANARY);
+    expect(text).toContain('[NOTES_TOKEN]');
+    for (const line of lines) expect(DevLogEntry.safeParse(JSON.parse(line)).success, line).toBe(true);
+    expect(frameTypes(lines).sort()).toEqual(['call', 'console', 'error']);
+    expect(lines.every((line) => (JSON.parse(line) as DevLogEntry).source === 'app')).toBe(true);
+    // Off: nothing more is written, and the suite stays as it is.
+    await call('dev.stop', { suiteId: suite.id });
+    await call('dev.frameLog', { suiteId: suite.id, entry: { type: 'console', level: 'log', message: 'after' } });
+    expect(readFileSync(path, 'utf8')).not.toContain('after');
     await service.closeAll();
   });
 });
