@@ -61,7 +61,7 @@ select { height: 28px; padding: 0 8px; border: 1px solid var(--border); border-r
 .overlay ul { margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .overlay li { padding: 6px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .overlay code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--fg-secondary); }
-.approval { position: fixed; right: 16px; bottom: 16px; width: min(360px, calc(100vw - 32px)); padding: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: var(--shadow-dialog); transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+.approval { position: fixed; left: 16px; bottom: 16px; width: min(360px, calc(100vw - 32px)); padding: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: var(--shadow-dialog); transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1); }
 .approval[hidden] { display: block; opacity: 0; transform: translateY(8px); pointer-events: none; visibility: hidden; }
 .approval.flash { outline: 2px solid var(--focus); outline-offset: 2px; }
 .approval-head { display: flex; align-items: center; gap: 8px; color: var(--fg-secondary); font-size: 13px; }

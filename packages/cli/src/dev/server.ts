@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { createReadStream, existsSync, readFileSync, rmSync, statSync, watch, writeFileSync, mkdirSync, type FSWatcher } from 'node:fs';
+import { createReadStream, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join } from 'node:path';
 import { pathProblem } from '@dashagent/dashboard/check';
@@ -45,6 +45,7 @@ const PORT_TRIES = 50;
 const BODY_LIMIT = 6_000_000;
 const SAVE_DEBOUNCE_MS = 150;
 const HEARTBEAT_MS = 25_000;
+const RECENT_PROBLEMS = 50;
 const TOKEN_HEADER = 'x-dashagent-token';
 
 export interface DevServerOptions {
@@ -279,6 +280,8 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   let version = 0;
   let port = 0;
   const clients = new Set<ServerResponse>();
+  /** The last problems, for a page that opens later. */
+  const recent: Array<{ at: number; text: string }> = [];
 
   const secrets = () => host?.secrets() ?? readKeys([]).secrets;
   const devLog = createDevLog(paths.devLog, { source: 'dev', secrets });
@@ -304,7 +307,11 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
               : entry.type === 'console' && entry.level === 'error'
                 ? `console.error: ${entry.message}`
                 : null;
-    if (problem) push({ kind: 'problem', at: Date.now(), text: summarize(problem) });
+    if (!problem) return;
+    const line = { at: Date.now(), text: summarize(problem) };
+    recent.push(line);
+    if (recent.length > RECENT_PROBLEMS) recent.shift();
+    push({ kind: 'problem', ...line });
   };
 
   const gatesChanged = (pending: PendingGate[]) => push({ kind: 'gates', gates: pending });
@@ -397,13 +404,17 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   const onSaves = () => {
     saveTimer = null;
-    const files = [...saved].map((path) => path.replaceAll('\\', '/')).sort();
+    const paths = [...saved].map((path) => path.replaceAll('\\', '/')).sort();
     saved = new Set();
+    // The log names files: saved ones, and removed ones the scratch copy had. Folders and editors' temp files aren't named.
+    const isFile = (root: string, path: string) => lstatSync(join(root, ...path.split('/')), { throwIfNoEntry: false })?.isFile() ?? false;
+    const files = paths.filter((path) => isFile(project.suite, path) || isFile(work, path));
     try {
-      for (const path of files) mirrorSave(project.suite, work, data, path);
+      for (const path of paths) mirrorSave(project.suite, work, data, path);
     } catch (error) {
       log({ type: 'error', where: 'host', message: `Couldn't copy a save into the scratch copy: ${(error as Error).message}`, stack: null, file: null, line: null });
     }
+    if (files.length === 0) return;
     if (files.some((path) => path === 'dashboard' || path.startsWith('dashboard/'))) void rebuild('save', files);
     else reload('save', files);
   };
@@ -464,7 +475,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     if (path === '/events') {
       if (!sameToken(url.searchParams.get('token'), apiToken)) return send(response, 403, 'text/plain; charset=utf-8', "This needs the dev page's token.");
       response.writeHead(200, { ...BASE_HEADERS, 'Content-Type': 'text/event-stream; charset=utf-8', Connection: 'keep-alive' });
-      response.write(`retry: 1000\n\ndata: ${JSON.stringify(scrub({ kind: 'state', data, build, gates: hostGates(), version }, secrets()))}\n\n`);
+      response.write(`retry: 1000\n\ndata: ${JSON.stringify(scrub({ kind: 'state', data, build, gates: hostGates(), version, problems: recent }, secrets()))}\n\n`);
       clients.add(response);
       request.on('close', () => clients.delete(response));
       return;

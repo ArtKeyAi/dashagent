@@ -90,10 +90,11 @@ function renderProblems(): void {
   );
 }
 
-function addProblem(text: string, at = Date.now()): void {
+/** A problem for the list; `since` is false for those from before this page opened (not this load's errors). */
+function addProblem(text: string, at = Date.now(), since = true): void {
   problems.unshift({ at, text });
   problems.length = Math.min(problems.length, MAX_PROBLEMS);
-  state.errors.push(text);
+  if (since) state.errors.push(text);
   renderProblems();
 }
 
@@ -268,6 +269,7 @@ events.onmessage = (event: MessageEvent<string>) => {
       renderGates(message['gates'] as Gate[]);
       dataSelect.value = message['data'] as string;
       if (started) return;
+      for (const problem of (message['problems'] as Array<{ at: number; text: string }> | undefined) ?? []) addProblem(problem.text, problem.at, false);
       started = true;
       // `?data=` (screenshot's choice) switches first; the server's reload then mounts the frame.
       const wanted = query.get('data');

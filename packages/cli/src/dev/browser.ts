@@ -1,8 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { removeFolder } from './scratch';
 
 /**
  * Edge or Chrome, already on the machine, driven headless over the DevTools protocol with Node's own WebSocket: no
@@ -104,6 +103,21 @@ const exited = (child: ChildProcess, ms: number) =>
     });
   });
 
+/**
+ * Removes the temporary profile. The browser's helper processes let go of their files a moment after it exits, so this
+ * tries for a few seconds; a profile still locked after that is left in the temp folder rather than failing the shot.
+ */
+async function removeProfile(profile: string): Promise<void> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    try {
+      rmSync(profile, { recursive: true, force: true });
+      return;
+    } catch {
+      await new Promise((done) => setTimeout(done, 250));
+    }
+  }
+}
+
 export async function launchBrowser(executable: string): Promise<Browser> {
   const profile = mkdtempSync(join(tmpdir(), 'dash-shot-'));
   const child = spawn(
@@ -134,7 +148,7 @@ export async function launchBrowser(executable: string): Promise<Browser> {
     }
     if (child.exitCode === null && child.signalCode === null) child.kill();
     await exited(child, 5000);
-    removeFolder(profile);
+    await removeProfile(profile);
   };
   try {
     const port = await new Promise<string>((resolve, reject) => {
