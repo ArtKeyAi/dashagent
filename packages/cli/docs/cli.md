@@ -291,6 +291,7 @@ JSON fields, besides `ok` and `command`:
 - `slug`: The suite's marketplace slug.
 - `pullRequest`: The pull request's URL once opened, else null.
 - `steps`: What it did, or would do, in order.
+- `problems`: What isn't ready, as in validate (the repo, the tag and the listing included).
 
 Exit codes:
 
@@ -322,6 +323,7 @@ Exit codes:
 
 - `0`: Printed.
 - `2`: No such topic.
+- `3`: This copy of the CLI doesn't have that file.
 
 ### `skill`
 
