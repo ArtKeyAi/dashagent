@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { dsuiteFiles, readDsuite } from '@dashagent/importer/dsuite';
-import { foldLogs, loadSuite } from '@dashagent/suite';
-import { afterEach, describe, expect, it } from 'vitest';
+import { foldLogs, loadSuite, parseRecordsOut, recordsInText } from '@dashagent/suite';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { assets } from '../assets';
 import { CliError, EXIT } from '../output';
@@ -18,7 +19,13 @@ import { openDeps } from './open';
 const hasSdk = existsSync(join(assets.sdk, 'tsconfig.check.json'));
 
 describe('new', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('writes the project, and the starting suite validates green', async () => {
+    // The default spec, whatever the environment sets.
+    vi.stubEnv('DASHAGENT_CLI_SPEC', '');
     const dir = tempDir();
     const made = await cli(['new', join(dir, 'demo'), '--no-install', '--name', 'Lead desk: "demo"']);
     expect(made.code).toBe(EXIT.ok);
@@ -45,13 +52,34 @@ describe('new', () => {
     if (hasSdk) expect(await cli(['validate', join(dir, 'demo')])).toMatchObject({ code: EXIT.ok, json: { problems: [] } });
   }, 60_000);
 
-  it("the starting suite's sample rows fold with no problems", async () => {
-    const loaded = await loadSuite(join(assets.template, 'suite'));
+  it("the starting suite's sample rows fold with no problems, and its two actions change them as the app expects", async () => {
+    const suite = join(tempDir(), 'suite');
+    cpSync(join(assets.template, 'suite'), suite, { recursive: true });
+    const loaded = await loadSuite(suite);
     if (!loaded.ok) throw new Error(JSON.stringify(loaded.problems));
+    const spec = loaded.suite.collections[0]!;
     const path = 'data/leads/edits-2026-12-01.jsonl';
-    const { rows, problems } = foldLogs(loaded.suite.collections[0]!, [{ path, text: readFileSync(join(assets.template, 'suite', path), 'utf8') }]);
+    const { rows, problems } = foldLogs(spec, [{ path, text: readFileSync(join(suite, path), 'utf8') }]);
     expect(problems).toEqual([]);
     expect(rows.length).toBeGreaterThanOrEqual(3);
+
+    const run = (script: string, args: string[] = []) => {
+      const records = join(suite, '..', `${script}.records`);
+      writeFileSync(`${records}.json`, recordsInText([{ name: 'leads', rows }]));
+      writeFileSync(`${records}.jsonl`, '');
+      const env = { ...process.env, DASHAGENT_RECORDS_IN: `${records}.json`, DASHAGENT_RECORDS_OUT: `${records}.jsonl` };
+      const stdout = execFileSync(process.execPath, [`scripts/${script}.mjs`, ...args], { cwd: suite, env, encoding: 'utf8' });
+      return { stdout, ...parseRecordsOut(readFileSync(`${records}.jsonl`, 'utf8'), [spec]) };
+    };
+    const scored = run('score-leads');
+    expect(scored.stdout).toMatch(/^RESULT: Scored \d+ open leads\.$/m);
+    expect(scored.problems).toEqual([]);
+    expect(scored.changes.length).toBeGreaterThan(0);
+    expect(scored.changes.every((change) => typeof change.fields?.['score'] === 'number')).toBe(true);
+    const sent = run('send-follow-up', ['Contoso']);
+    expect(sent.problems).toEqual([]);
+    expect(sent.changes).toEqual([{ collection: 'leads', op: 'upsert', id: 'Contoso', fields: { stage: 'contacted' } }]);
+    expect(readFileSync(join(suite, 'outbox', 'contoso.md'), 'utf8')).toContain('Contoso');
   });
 
   it('refuses a folder with files, a missing folder and an unknown example', async () => {
@@ -189,6 +217,7 @@ describe('publish', () => {
       const line = args.join(' ');
       if (program === 'git') {
         if (line === 'rev-parse --show-toplevel') return ok(`${root.replaceAll('\\', '/')}\n`);
+        if (line === 'rev-parse --show-prefix') return ok('suite/\n');
         if (line === 'remote get-url origin') return ok('git@github.com:example-author/tiny-suite.git\n');
         if (line.startsWith('rev-parse -q --verify refs/tags/v1.0.0')) return ok(`${commit}\n`);
         if (line.startsWith('ls-remote')) return ok(`${'d'.repeat(40)}\trefs/tags/v1.0.0\n${commit}\trefs/tags/v1.0.0^{}\n`);

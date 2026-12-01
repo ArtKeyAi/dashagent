@@ -21,8 +21,9 @@ import {
 const LIMIT = 1000;
 const CLOSED = new Set(['won', 'lost']);
 
-const value = (row: RecordRow) => (typeof row.fields.value === 'number' ? row.fields.value : 0);
-const sum = (rows: RecordRow[]) => rows.reduce((total, row) => total + value(row), 0);
+/** A lead's deal value, or null when it has none (shown as –, never $0). */
+const value = (row: RecordRow) => (typeof row.fields.value === 'number' ? row.fields.value : null);
+const sum = (rows: RecordRow[]) => rows.reduce((total, row) => total + (value(row) ?? 0), 0);
 
 /** A figure while it loads: the value's shape, so the row doesn't move when it arrives. */
 const loading = <Skeleton className="h-7 w-16" />;
@@ -97,7 +98,7 @@ export function Home() {
           search={{ fields: ['company', 'contact', 'notes'], placeholder: 'Search leads' }}
           filters={[{ field: 'stage' }]}
           details="sheet"
-          empty="No leads yet. Add one from a row's sheet, or let a run add them."
+          empty="No leads yet. Runs add them as they find companies to talk to."
         />
       </Section>
     </Page>

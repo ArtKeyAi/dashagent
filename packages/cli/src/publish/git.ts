@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import type { Problem } from '../problems';
 import { problem } from '../validate/problem';
@@ -59,13 +59,11 @@ export async function repoFacts(
       ),
     );
   }
-  const inRepo = relative(root, resolve(suite));
-  if (inRepo.startsWith('..') || isAbsolute(inRepo)) {
-    problems.push(notReady('.', "The suite folder isn't inside its git repo.", 'Keep the suite in the repo, then run publish again.'));
-    return done(null);
-  }
-  const path = inRepo.split(/[\\/]/).filter(Boolean).join('/');
-  const pathspec = path || '.';
+  // Git's own answer, so a path through a link, a junction or a short name can't make the suite look outside the repo.
+  const prefix = await git(['rev-parse', '--show-prefix']);
+  const path = prefix.stdout.trim().replace(/\/+$/, '');
+  // The suite's folder, without the developer kit's (validate writes it there in a single-level project).
+  const pathspec = [path || '.', `:(exclude)${path ? `${path}/` : ''}.dashagent-dev`];
   const tag = `v${version}`;
 
   const tagged = await git(['rev-parse', '-q', '--verify', `refs/tags/${tag}^{commit}`], root);
@@ -73,8 +71,8 @@ export async function repoFacts(
   if (!commit) {
     problems.push(notReady('suite.yaml', `The version ${version} isn't tagged: there's no tag ${tag}.`, `Commit the suite, then tag it: git tag ${tag} && git push origin ${tag}.`));
   } else {
-    const status = await git(['status', '--porcelain', '--', pathspec], root);
-    const changed = await git(['diff', '--name-only', commit, '--', pathspec], root);
+    const status = await git(['status', '--porcelain', '--', ...pathspec], root);
+    const changed = await git(['diff', '--name-only', commit, '--', ...pathspec], root);
     if (status.stdout.trim() || changed.stdout.trim()) {
       problems.push(
         notReady(
@@ -100,16 +98,17 @@ export async function repoFacts(
 
   const shots: string[] = [];
   if (screenshots.length > MAX_SCREENSHOTS) problems.push(notReady('.', `${screenshots.length} screenshots; a listing has up to ${MAX_SCREENSHOTS}.`, 'Pick the best eight.'));
+  const realRoot = real(root);
   for (const given of screenshots.slice(0, MAX_SCREENSHOTS)) {
     const full = resolve(cwd, given);
-    const at = relative(root, full);
-    const repoPath = at.split(/[\\/]/).join('/');
-    if (at.startsWith('..') || isAbsolute(at)) {
-      problems.push(notReady(given, `The screenshot ${given} isn't in the repo.`, 'Commit the image to the repo (a screenshots/ folder beside suite/ works), then tag the version.'));
+    if (!existsSync(full) || !statSync(full).isFile()) {
+      problems.push(notReady(given, `There's no screenshot at ${given}.`, 'Save it there (dashagent screenshot --out <path>), commit it and tag the version.'));
       continue;
     }
-    if (!existsSync(full) || !statSync(full).isFile()) {
-      problems.push(notReady(repoPath, `There's no screenshot at ${repoPath}.`, `Save it there (dashagent screenshot --out ${repoPath}), commit it and tag the version.`));
+    const at = relative(realRoot, real(full));
+    const repoPath = at.split(/[\\/]/).join('/');
+    if (!at || at.startsWith('..') || isAbsolute(at)) {
+      problems.push(notReady(given, `The screenshot ${given} isn't in the repo.`, 'Commit the image to the repo (a screenshots/ folder beside suite/ works), then tag the version.'));
       continue;
     }
     if (statSync(full).size > SCREENSHOT_BYTES) problems.push(notReady(repoPath, `The screenshot ${repoPath} is over 2 MB.`, 'Save it smaller: a 1280 px wide PNG or WebP is plenty.'));
@@ -120,6 +119,15 @@ export async function repoFacts(
     shots.push(repoPath);
   }
   return done(repo && commit ? { owner: repo.owner, name: repo.name, path, tag, commit } : null, shots);
+}
+
+/** The real path (links, junctions and short names resolved), as git reports its own. */
+function real(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return path;
+  }
 }
 
 /** The image type the bytes start with: PNG, JPEG or WebP, as the app's Publish accepts. */
