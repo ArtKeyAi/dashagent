@@ -23,9 +23,9 @@ import {
 import { ChatThread } from '@/chat/chat-thread';
 import { SuiteContextSheet } from '@/context/context-sheet';
 import { prefillComposer } from '@/chat/composer-prefill';
-import { call, errorMessage } from '@/lib/data';
+import { call, errorMessage, listen } from '@/lib/data';
 import { TopBarPortal } from '@/components/top-bar';
-import { openAppPage, takeSuiteSettings } from '@/lib/navigate';
+import { openAppPage, takeDevPanel, takeSuiteSettings } from '@/lib/navigate';
 import { useDesktopActions } from '@/suites/desktop-actions';
 import { useDevMode } from '@/suites/dev-mode';
 import { useHotkey } from '@/lib/use-hotkey';
@@ -93,7 +93,7 @@ export function DashboardPage({
   const { info, error: infoError, retry } = dashboard;
   const setup = useSuiteSetup(suite, onSuite);
   // The list's row menu → Settings opens the suite on its Settings panel.
-  const [panel, setPanel] = useState<Panel | null>(() => (takeSuiteSettings(suite.id) ? 'settings' : null));
+  const [panel, setPanel] = useState<Panel | null>(() => (takeSuiteSettings(suite.id) ? 'settings' : takeDevPanel(suite.id) ? 'dev' : null));
   const [panelInstant, setPanelInstant] = useState(false);
   // M6d: More → Export suite, opened by pointer or from the keyboard.
   const [exporting, setExporting] = useState<{ instant: boolean } | null>(null);
@@ -142,6 +142,15 @@ export function DashboardPage({
   useHotkey('h', () => toggle('history', true));
   useHotkey('c', () => toggle('chat', true));
   useHotkey('e', () => editRef.current?.focus());
+
+  // The chat's `dev.show` while this dashboard is open (App asked for the panel just before).
+  useEffect(
+    () =>
+      listen((event) => {
+        if (event.name === 'dev.show' && event.payload.suiteId === suite.id && takeDevPanel(suite.id)) open('dev', false);
+      }),
+    [suite.id],
+  );
 
   // Turned off (here, in Settings or from the chat): its panel closes. A turn-on that failed stays open with its reason.
   const wasOn = useRef(devOn);

@@ -55,6 +55,19 @@ export function takeSuiteSettings(suiteId: SuiteId): boolean {
   return true;
 }
 
+let devFor: SuiteId | null = null;
+
+/** M8b: asks the suite's dashboard to open its Developer panel (the chat's `dev.show`), now or as it mounts. */
+export function requestDevPanel(suiteId: SuiteId): void {
+  devFor = suiteId;
+}
+
+export function takeDevPanel(suiteId: SuiteId): boolean {
+  if (devFor !== suiteId) return false;
+  devFor = null;
+  return true;
+}
+
 const SUITE_HASH =/^#suite=([a-z0-9]{8})$/;
 
 /**

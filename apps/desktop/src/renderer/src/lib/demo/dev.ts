@@ -111,6 +111,11 @@ export function devDemo(context: DemoContext, _handlers: Record<string, Handler>
       const all = logOf(suiteId).filter((item) => !types?.length || types.includes(item.type));
       return { path: status(suiteId).logPath, entries: all.slice(-tail) };
     },
+    'dev.show': async ({ suiteId }: { suiteId: string }) => {
+      if (!on.has(suiteId)) throw new Error('Developer mode is off for this suite. Turn it on first (dev_start).');
+      emit({ name: 'dev.show', payload: { suiteId } });
+      return {};
+    },
     'dev.frameLog': async () => ({}),
     'dev.openFolder': async ({ folder }: { folder: string }) => {
       await sleep(400);

@@ -15,7 +15,7 @@ import { listen, useDataMode } from '@/lib/data';
 import { MarketPage } from '@/market/market-page';
 import { requestMarketSuite } from '@/market/store';
 import { whenLeaving } from '@/lib/leave-guard';
-import { followSuiteHash, onAppPage, showSuiteList, useSuiteRequest } from '@/lib/navigate';
+import { followSuiteHash, onAppPage, openSuite, requestDevPanel, showSuiteList, useSuiteRequest } from '@/lib/navigate';
 import { requestImport, useOpenDashboard } from '@/lib/rail';
 import { TopBarTitleProvider, useTopBarSlot } from '@/lib/top-bar';
 import { useHotkey } from '@/lib/use-hotkey';
@@ -67,6 +67,11 @@ export function App() {
         if (event.name === 'market.open') {
           requestMarketSuite(event.payload.slug);
           navigateRef.current('market');
+        }
+        // M8b: the chat's `dev.show` opens the suite's dashboard on its Developer panel.
+        if (event.name === 'dev.show') {
+          requestDevPanel(event.payload.suiteId);
+          openSuite(event.payload.suiteId);
         }
       }),
     [dataMode],
