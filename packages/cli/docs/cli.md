@@ -70,6 +70,7 @@ JSON fields, besides `ok` and `command`:
 - `suite`: The suite folder inside it.
 - `files`: Every file written, relative to the project.
 - `installed`: Whether npm install ran and succeeded.
+- `instructions`: The project's AGENTS.md, absolute: a coding agent reads it before anything else (the loop, the rules, the safety model, done).
 - `next`: The commands to run next.
 
 Exit codes:

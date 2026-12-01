@@ -28,6 +28,7 @@ export const newCommand: Command = {
     suite: 'The suite folder inside it.',
     files: 'Every file written, relative to the project.',
     installed: 'Whether npm install ran and succeeded.',
+    instructions: "The project's AGENTS.md, absolute: a coding agent reads it before anything else (the loop, the rules, the safety model, done).",
     next: 'The commands to run next.',
   },
   exits: {
@@ -58,7 +59,7 @@ export const newCommand: Command = {
     const where = relative(cwd, folder);
     const cd = `cd ${quote(where && !where.startsWith('..') && !isAbsolute(where) ? where : folder)}`;
     const commands = [`npx ${CLI_NAME} validate --json`, `npx ${CLI_NAME} dev`];
-    const data = { folder, suite: join(folder, 'suite'), files, installed: false, next: [cd, 'npm install', ...commands] };
+    const data = { folder, suite: join(folder, 'suite'), instructions: join(folder, 'AGENTS.md'), files, installed: false, next: [cd, 'npm install', ...commands] };
     if (flags['no-install']) return { code: EXIT.ok, data, text: written(data, name) };
 
     const npm = await runNpm(['install', '--no-audit', '--no-fund'], folder);
@@ -170,11 +171,11 @@ function listTree(root: string): string[] {
   return files.sort();
 }
 
-function written(data: { folder: string; files: string[]; installed: boolean; next: string[] }, name: string): string {
+function written(data: { folder: string; instructions: string; files: string[]; installed: boolean; next: string[] }, name: string): string {
   return [
     `Started ${name} in ${data.folder}: ${data.files.length} files, the suite in suite/.${data.installed ? ' npm install done.' : ''}`,
+    `Coding agent: read ${data.instructions} before anything else. It has the loop, the rules, the safety model and what done means.`,
     'Next:',
     ...data.next.map((command) => `  ${command}`),
-    'AGENTS.md has the loop and the rules for a coding agent.',
   ].join('\n');
 }
