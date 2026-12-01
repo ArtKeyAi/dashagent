@@ -11,7 +11,7 @@ import type { ServiceContext } from '../context';
 
 export const DEBOUNCE_MS = 300;
 /** Folders whose changes nobody reads: big, generated or the app's own. */
-const IGNORED = new Set(['.git', 'node_modules', '.dashagent']);
+const IGNORED = new Set(['.git', 'node_modules', '.dashagent', '.dashagent-dev']);
 /** The most paths one event names; the hooks read everything again anyway. */
 const MAX_PATHS = 200;
 
@@ -52,7 +52,7 @@ export function createBatcher(flush: (paths: string[]) => void, ms = DEBOUNCE_MS
   };
 }
 
-interface Watched {
+export interface Watched {
   folder: string;
   close(): void;
 }
@@ -65,7 +65,7 @@ interface Watched {
 const isFolder = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 
 /** One folder's watcher, or null when it can't be watched (it's gone, say). `gone` runs once if it disappears. */
-function watchFolder(folder: string, changed: (paths: string[]) => void, gone: () => void): Watched | null {
+export function watchFolder(folder: string, changed: (paths: string[]) => void, gone: () => void): Watched | null {
   const batch = createBatcher(changed);
   let watcher: FSWatcher;
   const close = () => {

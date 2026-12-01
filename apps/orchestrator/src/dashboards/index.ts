@@ -1,4 +1,4 @@
-import { type Compiler, existingPath, readParameters } from '@dashagent/host';
+import { type Compiler, existingPath, readParameters, summarize } from '@dashagent/host';
 import type { ChangeAuthor, EditJob, SuiteChange, SuiteDetail } from '@dashagent/types';
 import { listChanges, recordChange, undoChange, type NewChange } from '../changes';
 import type { CallOrigin, ServiceContext } from '../context';
@@ -16,6 +16,7 @@ import { createSecrets } from './secrets';
 import { yieldSuggestions } from '../suggestions';
 import { draftBundle } from '../suggestions/store';
 import { ONLY_YOU_CONTEXT } from '../user-context';
+import type { DevHooks } from '../devmode/log';
 
 /**
  * Dashboards, parameters, the changes API (M5 task 5; the history itself is `../changes`) and the edit jobs that make
@@ -64,6 +65,26 @@ export interface DashboardServiceOptions {
   writeDelayMs?: number;
   /** M6b: remove old-template dashboards once at start (default on; a test that drives the removal itself turns it off). */
   retireOnStart?: boolean;
+  /** M8b: the developer log, for suites in developer mode: each SDK call and `net.fetch`. */
+  dev?: DevHooks;
+}
+
+/**
+ * M8b: a suite in developer mode logs each SDK call with its answer or error, timed. Refusals (`checkCall`) included:
+ * they're thrown before the call's own scrub, so the log takes the key values out itself.
+ */
+async function logCall(dev: DevHooks | undefined, request: { suiteId: string; method: string; params: unknown }, call: () => Promise<unknown>): Promise<unknown> {
+  if (!dev?.active(request.suiteId)) return call();
+  const started = performance.now();
+  const ms = () => Math.round(performance.now() - started);
+  try {
+    const result = await call();
+    dev.write(request.suiteId, (clean) => ({ type: 'call', method: request.method, params: summarize(clean(request.params ?? {})), ok: true, result: summarize(clean(result ?? null)), error: null, ms: ms() }));
+    return result;
+  } catch (error) {
+    dev.write(request.suiteId, (clean) => ({ type: 'call', method: request.method, params: summarize(clean(request.params ?? {})), ok: false, result: null, error: clean((error as Error).message), ms: ms() }));
+    throw error;
+  }
 }
 
 /** A "Dashboard edits" change's summary: the paths, the first few by name. */
@@ -186,22 +207,25 @@ export function createDashboardService(
       return { path: existingPath((await detail(suiteId)).folder, path) };
     },
     'dashboards.call': (request) =>
-      dashboardCall(
-        {
-          context,
-          decide: options.runs.decide,
-          secrets: (suiteId) => secrets.forSuite(suiteId),
-          filesChanged: (suiteId, path) => {
-            const relative = path.replaceAll('\\', '/');
-            // The app's own write: the chat's after-turn sweep leaves it alone.
-            noteAppWrite(suiteId, [relative]);
-            writes.add(suiteId, relative);
-            frames.send(suiteId, { type: 'changed', what: 'files' });
-            // suite.yaml may now differ from the pinned safety settings: the app reads them again and shows its card.
-            if (relative.toLowerCase() === 'suite.yaml') emitSuites();
+      logCall(options.dev, request, () =>
+        dashboardCall(
+          {
+            context,
+            decide: options.runs.decide,
+            dev: options.dev,
+            secrets: (suiteId) => secrets.forSuite(suiteId),
+            filesChanged: (suiteId, path) => {
+              const relative = path.replaceAll('\\', '/');
+              // The app's own write: the chat's after-turn sweep leaves it alone.
+              noteAppWrite(suiteId, [relative]);
+              writes.add(suiteId, relative);
+              frames.send(suiteId, { type: 'changed', what: 'files' });
+              // suite.yaml may now differ from the pinned safety settings: the app reads them again and shows its card.
+              if (relative.toLowerCase() === 'suite.yaml') emitSuites();
+            },
           },
-        },
-        request,
+          request,
+        ),
       ),
     async 'suites.parameters'({ suiteId }) {
       const suite = await detail(suiteId);
