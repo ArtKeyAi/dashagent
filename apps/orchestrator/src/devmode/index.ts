@@ -144,7 +144,17 @@ export function createDevMode({
       case 'applied':
         entry.waiting = null;
         entry.applied = { at: Date.now(), files: outcome.files.length > 0 ? outcome.files : files };
-        logs.write(entry.suiteId, { type: 'pull', files: entry.applied.files, applied: true, waiting: null, error: null });
+        // A clash keeps the app's version of the file, so the save of it didn't land: the coding agent must hear it.
+        logs.write(entry.suiteId, {
+          type: 'pull',
+          files: entry.applied.files,
+          applied: true,
+          waiting: null,
+          error:
+            outcome.clashes.length > 0
+              ? `Kept the app's own version of ${outcome.clashes.join(', ')}: ${outcome.clashes.length === 1 ? 'it' : 'they'} changed in the app too (a run or an edit there), so your save of ${outcome.clashes.length === 1 ? 'it' : 'them'} wasn't pulled in. Merge by hand, or undo the app's change in History, then save again.`
+              : null,
+        });
         break;
       case 'waiting':
         entry.waiting = { importId: outcome.importId, reason: outcome.reason };

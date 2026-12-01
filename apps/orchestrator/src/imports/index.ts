@@ -162,7 +162,8 @@ interface Job {
 /** M8b: how developer mode's pull of a save ended. */
 export type PullOutcome =
   | { kind: 'unchanged' }
-  | { kind: 'applied'; files: string[] }
+  /** `clashes`: files changed in the app's copy too, where the app's version was kept. */
+  | { kind: 'applied'; files: string[]; clashes: string[] }
   | { kind: 'waiting'; importId: string; reason: string }
   | { kind: 'failed'; error: string }
   /** A run of the suite is going, or an update of it is open: pull again once it ends. */
@@ -555,7 +556,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
         await settle(job, () => acceptUpdate(job, { mode: item.settings.mode }, true));
         jobs.delete(job.info.id);
         removeTree(dirOf(job.info.id));
-        return { kind: 'applied', files };
+        return { kind: 'applied', files, clashes: merge?.clashes ?? [] };
       }
     } catch (error) {
       if (!(error instanceof HeldError)) {
