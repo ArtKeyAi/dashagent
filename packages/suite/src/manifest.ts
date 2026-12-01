@@ -71,7 +71,7 @@ const ManifestInput = z
 const ManifestPrice = z
   .strictObject({
     amount: z.number().nonnegative().meta({ description: 'The amount, in the currency below.' }),
-    currency: z.string().regex(/^[A-Z]{3}$/, 'Use a three-letter currency code, such as USD.'),
+    currency: z.string().regex(/^[A-Z]{3}$/, 'Use a three-letter currency code, such as USD.').meta({ description: 'The currency, such as `USD` or `EUR`.' }),
     per: z.string().min(1).max(60).optional().meta({ description: 'What one price is for, such as `post` or `run`.' }),
   })
   .meta({
@@ -278,7 +278,7 @@ const ManifestAction = z
     description: z.string().max(500).optional().meta({ description: 'A line on what it does.' }),
     run: RelativePath.optional().meta({
       description:
-        'The file it runs, in any language, relative to the suite folder. It gets `args`, the keys it may use as environment variables, and the rows of the collections in the files `DASHAGENT_RECORDS_IN` and `DASHAGENT_RECORDS_OUT` name.',
+        "The file it runs, in any language, relative to the suite folder. It gets `args` and, as environment variables, the keys it may use. It reads the collections' rows from the JSON file `DASHAGENT_RECORDS_IN` names, and appends its changes, one JSON line each, to the file `DASHAGENT_RECORDS_OUT` names.",
     }),
     args: z
       .array(z.string().max(2000))

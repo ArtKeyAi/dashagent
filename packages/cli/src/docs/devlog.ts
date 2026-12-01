@@ -31,7 +31,7 @@ export function devLogDoc(): string {
     `- \`${devLog}\`: written by \`${CLI_NAME} dev\` (\`source: "dev"\`). Read it with \`${CLI_NAME} log\`.`,
     `- \`${appLog}\`: written by the app's developer mode (\`source: "app"\`). Read it with \`${CLI_NAME} log --app\`.`,
     '',
-    `\`${DEV_DIR}/\` sits at the top of the project, beside \`package.json\`, never inside the suite folder, and it's git-ignored. Each log keeps its last ${DEV_LOG_MAX_LINES.toLocaleString('en-US')} lines.`,
+    `\`${DEV_DIR}/\` sits at the top of the project, beside \`package.json\` (for a suite with no project around it, in the suite folder). An import never takes it into a suite, and a project from \`${CLI_NAME} new\` keeps it out of git. Each log keeps its last ${DEV_LOG_MAX_LINES.toLocaleString('en-US')} lines.`,
     '',
     `- **No key values, ever.** Writers replace every key's value before a line is written; \`net\` entries name the keys sent, never their values.`,
     `- **Summaries:** params, results, inputs and console lines are JSON cut to ${DEV_LOG_SUMMARY} characters, ending in "…" when cut.`,

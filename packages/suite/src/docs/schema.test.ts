@@ -38,6 +38,22 @@ describe('suite.schema.json', () => {
     }
   });
 
+  it('describes every key', () => {
+    const missing: string[] = [];
+    const visit = (node: unknown, path: string): void => {
+      if (Array.isArray(node)) return node.forEach((item) => visit(item, path));
+      if (typeof node !== 'object' || node === null) return;
+      const { properties, examples: _, ...rest } = node as JsonSchema;
+      for (const [key, child] of Object.entries((properties ?? {}) as Record<string, JsonSchema>)) {
+        if (typeof child['description'] !== 'string' || !child['description']) missing.push(`${path}.${key}`);
+        visit(child, `${path}.${key}`);
+      }
+      for (const [key, child] of Object.entries(rest)) visit(child, key === 'additionalProperties' ? `${path}.<name>` : path);
+    };
+    visit(schema, '');
+    expect(missing).toEqual([]);
+  });
+
   it('has examples that pass their own part of the schema', () => {
     let checked = 0;
     const visit = (node: unknown): void => {

@@ -568,7 +568,7 @@ A typed command that runs without a model: a file from the suite folder (`run`) 
 - **`description`** · optional · text, up to 500 characters  
   A line on what it does.
 - **`run`** · optional · text, not empty  
-  The file it runs, in any language, relative to the suite folder. It gets `args`, the keys it may use as environment variables, and the rows of the collections in the files `DASHAGENT_RECORDS_IN` and `DASHAGENT_RECORDS_OUT` name.
+  The file it runs, in any language, relative to the suite folder. It gets `args` and, as environment variables, the keys it may use. It reads the collections' rows from the JSON file `DASHAGENT_RECORDS_IN` names, and appends its changes, one JSON line each, to the file `DASHAGENT_RECORDS_OUT` names.
 - **`args`** · optional · list of text, up to 50  
   The file's arguments, in order. `{{inputs.<id>}}` stands for an input's value, and `{{record.<field>}}` for a field of the row it runs on.
 - **`mcp`** · optional · [MCP tool call](#mcp-tool-call)
@@ -852,6 +852,7 @@ What the gated work costs, as the suite declares it. The approval card shows it,
 - **`amount`** · required · number, 0 or more  
   The amount, in the currency below.
 - **`currency`** · required · text  
+  The currency, such as `USD` or `EUR`.  
   Format: use a three-letter currency code, such as USD.
 - **`per`** · optional · text, 1–60 characters  
   What one price is for, such as `post` or `run`.

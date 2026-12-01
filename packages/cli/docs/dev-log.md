@@ -7,7 +7,7 @@
 - `.dashagent-dev/dev-log.jsonl`: written by `dashagent dev` (`source: "dev"`). Read it with `dashagent log`.
 - `.dashagent-dev/app-log.jsonl`: written by the app's developer mode (`source: "app"`). Read it with `dashagent log --app`.
 
-`.dashagent-dev/` sits at the top of the project, beside `package.json`, never inside the suite folder, and it's git-ignored. Each log keeps its last 5,000 lines.
+`.dashagent-dev/` sits at the top of the project, beside `package.json` (for a suite with no project around it, in the suite folder). An import never takes it into a suite, and a project from `dashagent new` keeps it out of git. Each log keeps its last 5,000 lines.
 
 - **No key values, ever.** Writers replace every key's value before a line is written; `net` entries name the keys sent, never their values.
 - **Summaries:** params, results, inputs and console lines are JSON cut to 500 characters, ending in "…" when cut.

@@ -685,6 +685,7 @@
                   "currency": {
                     "type": "string",
                     "pattern": "^[A-Z]{3}$",
+                    "description": "The currency, such as `USD` or `EUR`.",
                     "patternErrorMessage": "Use a three-letter currency code, such as USD."
                   },
                   "per": {
@@ -831,7 +832,7 @@
             "maxLength": 500
           },
           "run": {
-            "description": "The file it runs, in any language, relative to the suite folder. It gets `args`, the keys it may use as environment variables, and the rows of the collections in the files `DASHAGENT_RECORDS_IN` and `DASHAGENT_RECORDS_OUT` name.",
+            "description": "The file it runs, in any language, relative to the suite folder. It gets `args` and, as environment variables, the keys it may use. It reads the collections' rows from the JSON file `DASHAGENT_RECORDS_IN` names, and appends its changes, one JSON line each, to the file `DASHAGENT_RECORDS_OUT` names.",
             "type": "string",
             "minLength": 1
           },
@@ -1000,6 +1001,7 @@
                   "currency": {
                     "type": "string",
                     "pattern": "^[A-Z]{3}$",
+                    "description": "The currency, such as `USD` or `EUR`.",
                     "patternErrorMessage": "Use a three-letter currency code, such as USD."
                   },
                   "per": {
@@ -1413,6 +1415,7 @@
                             "currency": {
                               "type": "string",
                               "pattern": "^[A-Z]{3}$",
+                              "description": "The currency, such as `USD` or `EUR`.",
                               "patternErrorMessage": "Use a three-letter currency code, such as USD."
                             },
                             "per": {
