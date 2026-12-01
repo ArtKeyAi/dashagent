@@ -37,18 +37,30 @@ function damagedError(cause: unknown): DsuiteError {
  * (import regenerates them) and the data (`dataPaths`) unless `includeData`. A file over 5 MB refuses the export, naming it.
  */
 export async function dsuiteFiles(folder: string, suite: Pick<Suite, 'bundles' | 'outputs' | 'collections'>, includeData: boolean, context = true): Promise<string[]> {
+  const { files, big } = await dsuiteCandidates(folder, suite, includeData, context);
+  // Import would leave such a file out, so export refuses rather than drop it unseen.
+  if (big.length > 0) throw new DsuiteError(`A .dsuite holds files up to 5 MB each, and ${count(big.length, 'file')} ${big.length === 1 ? 'is' : 'are'} bigger: ${shown(big.map((file) => file.path))}.`);
+  return files;
+}
+
+/** The files `dsuiteFiles` picks, and the ones it refuses for being over 5 MB with their size (M8b: `dashagent validate`). */
+export async function dsuiteCandidates(
+  folder: string,
+  suite: Pick<Suite, 'bundles' | 'outputs' | 'collections'>,
+  includeData: boolean,
+  context = true,
+): Promise<{ files: string[]; big: Array<{ path: string; bytes: number }> }> {
   const data = dataPaths(suite).map(globRegExp);
-  const picked: string[] = [];
-  const big: string[] = [];
+  const files: string[] = [];
+  const big: Array<{ path: string; bytes: number }> = [];
   for (const path of await listFiles(folder)) {
     if (path === DSUITE_MANIFEST || skipReason(path, false, context) || NATIVE_CONFIG.test(path)) continue;
     if (!includeData && data.some((glob) => glob.test(path))) continue;
-    if ((await stat(join(folder, ...path.split('/')))).size > COPY_LIMITS.maxFileBytes) big.push(path);
-    else picked.push(path);
+    const bytes = (await stat(join(folder, ...path.split('/')))).size;
+    if (bytes > COPY_LIMITS.maxFileBytes) big.push({ path, bytes });
+    else files.push(path);
   }
-  // Import would leave such a file out, so export refuses rather than drop it unseen.
-  if (big.length > 0) throw new DsuiteError(`A .dsuite holds files up to 5 MB each, and ${count(big.length, 'file')} ${big.length === 1 ? 'is' : 'are'} bigger: ${shown(big)}.`);
-  return picked;
+  return { files, big };
 }
 
 /** Packs a suite folder into a `.dsuite`'s bytes. Text files go in as the safe copy keeps them (no literal secrets). */
