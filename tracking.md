@@ -4,7 +4,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **M8b: the suite developer kit, built for AI-driven development: in progress** (2026-12-01, your words through the
+- **M8b: the suite developer kit, built for AI-driven development: built and done-checked** (2026-12-01, your words through the
   orchestrator: "run session to build those and make sure its ai developing focused"). Plan: `docs/milestones/M8b.md`.
   - **Your answers (two dialogs):**
     - npm names: "do it with any name now", so it's `dashagent`, kept in one file for a rename;
@@ -41,7 +41,17 @@ A running log of progress and decisions. Newest entries at the bottom of the log
       bugs. 83 turns, 14 min, $2.93.
     - **Turn 2:** it found a seeded bug through `dev`'s log and fixed it. 17 turns, 50 s, $0.32.
     - Two kit bugs it hit are fixed (`42452ca`).
-    - **Waiting:** importing the result into a test instance (a fresh `win-unpacked` is built) needs your yes.
+    - **Test instance** (the orchestrator session's go-ahead for you: a `win-unpacked` installs nothing):
+      - the AI's suite imported with no agent, showing only its 11 files;
+      - its dashboard showed, the script action ran, and the gate waited and was rejected;
+      - developer mode pulled a save in and reloaded in about 3 s;
+      - a new key waited in the review, and a broken `suite.yaml` started no agent;
+      - `dashagent log --app` read the app's log, and the `dashagent://dev` link asked first;
+      - your Dashagent data, app, link registration and keychain names are identical before and after.
+  - **For the five suite sessions:**
+    - the shared test app is at `suites\_app\win-unpacked` (from `7ab7a46`), with `start-test-instance.ps1` and a
+      README;
+    - the CLI tarball is restaged at `packages/cli/out/dashagent-0.1.0.tgz`.
   - **Before any npm publish, your yes is needed for:**
     - the package itself;
     - the `yaml` dependency's ISC licence, now bundled into an npm package (`stack-decisions.md` §7b accepts ISC only
