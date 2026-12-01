@@ -1,6 +1,7 @@
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { actionFile, executeScript, readCollectionFiles, scrub, type Secrets } from '@dashagent/host';
 import {
   checkInputs,
   foldLogs,
@@ -18,15 +19,13 @@ import {
 } from '@dashagent/suite';
 import type { ActionOrigin, ActionResult, InputValues, RecordFields, RecordLink } from '@dashagent/types';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
-import { createSecrets, scrub, type Secrets, type SecretsCache } from '../dashboards/secrets';
+import { createSecrets, type SecretsCache } from '../dashboards/secrets';
 import { callUpstreamTool } from '../mcp-proxy';
 import { outcomesSpec } from '../records';
-import { readCollectionFiles } from '../records/files';
 import { declaredKeyValues } from '../runs/keys';
 import { watchWrites } from '../runs/writes';
 import { effectiveFor } from '../suites/safety';
 import { readSetup } from '../suites/setup';
-import { actionFile, executeScript } from './script';
 
 /**
  * M6d actions: one code path, `callAction`, serves the dashboard (`actions.run`), every agent session (the bridge

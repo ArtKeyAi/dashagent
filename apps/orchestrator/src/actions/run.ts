@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { actionFile, executeScript, scrub, type Secrets } from '@dashagent/host';
 import { loadSuite, ONE_STEP_ID, renderArgs, renderValue, withheldFor, type RunRecord, type StepResult, type Suite, type SuiteAction } from '@dashagent/suite';
 import type { InputValues, RecordFields } from '@dashagent/types';
-import { scrub, type Secrets } from '../dashboards/secrets';
 import { callUpstreamTool } from '../mcp-proxy';
 import type { SuiteEntry } from '../suites/store';
 import { effectiveForRun } from '../runs/approve-all';
@@ -16,7 +16,6 @@ import type { RunOutcome } from '../runs/loop';
 import { otherRunsOf } from '../runs/others';
 import { watchWrites } from '../runs/writes';
 import { ACTION_CHANGED, actionTarget, recordsInput, startedByAgent, toolOutput } from './index';
-import { actionFile, executeScript } from './script';
 
 /**
  * Tracked actions (M6d). Each goes, in order, through its pinned hash, its gate (`action:<name>#<k>`), Manual's card when

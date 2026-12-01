@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { buildDashboard, type Compiler, findTypeChecker, listFiles, readParameters, shown, typeCheckDashboard, type TypeChecker } from '@dashagent/host';
 import {
   APP_CONTEXT_DIR,
   checkInputs,
@@ -28,17 +29,13 @@ import { shortId } from '../../suites/store';
 import { writeJsonAtomic } from '../../runs/files';
 import { detectionOf, problemText } from '../../runs/kit';
 import type { Work } from '../../routing';
-import { buildDashboard, type Compiler } from '../build';
-import { listFiles } from '../files';
 import type { DashboardInternals } from '../index';
-import { readParameters } from '../parameters';
 import { authoring, templateFiles } from '@dashagent/dashboard/assets';
 import { editPrompt, type EditFacts } from './prompt';
 import { EditStopped, runEditSession, type EditSessionOptions, type Submission } from './session';
 import { applyChanges, changedSince, fileBytes, stagedChanges, stageSuite, type Snapshot } from './staging';
 import { isTailored, skillsNamed, tailoringNudge } from './tailoring';
 import { dashboardMetafile, dashboardSources, unusedFiles } from './unused';
-import { findTypeChecker, shown, typeCheckDashboard, type TypeChecker } from './typecheck';
 
 /**
  * Edit jobs (M5 task 6): Create, a dashboard change and a parameter save run on one engine. The suite is copied to

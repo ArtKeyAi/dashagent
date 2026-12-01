@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import type { McpLaunch } from '@dashagent/agents';
-import { agentControlled, BIN_DIR, HOOKS_FILE } from '@dashagent/suite';
+import { binPath } from '@dashagent/host';
+import { agentControlled, HOOKS_FILE } from '@dashagent/suite';
 import type { McpServer, SuiteDeclares, SuiteMcpServer } from '@dashagent/types';
 import { BRIDGE_NAME } from '../bridge';
 import { resolveServer, transportKeys } from '../env/mcp-test';
@@ -96,13 +97,6 @@ export function sessionHooks(file: unknown, folder: string): Record<string, unkn
     if (kept.length > 0) hooks[event] = kept;
   }
   return Object.keys(hooks).length > 0 ? hooks : null;
-}
-
-/** PATH with the suite's `bin/` first. Windows may spell the inherited variable `Path`; every adapter replaces any spelling. */
-export function binPath(folder: string, base: NodeJS.ProcessEnv = process.env): string {
-  const inherited = Object.entries(base).find(([name]) => name.toUpperCase() === 'PATH')?.[1];
-  const bin = join(folder, BIN_DIR);
-  return inherited ? `${bin}${delimiter}${inherited}` : bin;
 }
 
 /** What a session must not get (M5b D8): reserved keys left out of its environment, reserved MCP servers left out. */

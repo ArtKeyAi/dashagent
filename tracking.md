@@ -4,6 +4,32 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **M8b: the suite developer kit, built for AI-driven development: in progress** (2026-12-01, your words through the
+  orchestrator: "run session to build those and make sure its ai developing focused"). Plan: `docs/milestones/M8b.md`.
+  - **Your answers (two dialogs):**
+    - npm names: "do it with any name now", so it's `dashagent`, kept in one file for a rename;
+    - the docs live in the repo and ship in the package;
+    - `publish` opens a PR to a private `ArtKeyAi/awesome-suites` repo that a maintainer adds, "untill we build the
+      signin";
+    - CLI only, no MCP server;
+    - the app's developer mode pulls in each save;
+    - in `dev`, gates wait for a person's click and keys are placeholders;
+    - Claude Code runs the done-check.
+  - **One npm package, not two:** the SDK's types ship inside `dashagent`, as the exact declarations the app's type check
+    uses (a separate `@dashagent/dashboard` package would hold the same files). Dashboards still import
+    `@dashagent/dashboard`.
+  - **T0 (done):**
+    - `@dashagent/host` takes the folder side of a suite out of the orchestrator (build, type check, files, records,
+      `net.fetch`, scripts, the dev log writer), with no behaviour change;
+    - the dev log's schema (`packages/types/src/devlog.ts`);
+    - the CLI's command table, output and exit codes (`packages/cli`);
+    - the frame's dev-only `console` message;
+    - the importer skips `.dashagent-dev/`.
+  - **Before any npm publish, your yes is needed for:**
+    - the package itself;
+    - the `yaml` dependency's ISC licence, now bundled into an npm package (`stack-decisions.md` §7b accepts ISC only
+      for `which` and `semver`).
+
 - **Windows QA of `36b5ece`: the bugs are fixed** (2026-11-30, the orchestrator's "test the app from another worktree
   it needs windows testing", then your "fix the issues listed above"). Report and evidence: `qa/windows-qa-2026-11-30.md`
   and `qa/screens/`, on branch `claude/win-qa-f358b3`. The branch is built on `main` at `fe9c05c`.

@@ -1,3 +1,4 @@
+import { type Compiler, existingPath, readParameters } from '@dashagent/host';
 import type { ChangeAuthor, EditJob, SuiteChange, SuiteDetail } from '@dashagent/types';
 import { listChanges, recordChange, undoChange, type NewChange } from '../changes';
 import type { CallOrigin, ServiceContext } from '../context';
@@ -6,12 +7,10 @@ import type { HandlerGroup } from '../handlers';
 import { openCheckpoints, type Checkpoints } from '../suites/checkpoints';
 import { noteAppWrite } from '../suites/edit/app-writes';
 import { createWriteBatch, DASHBOARD_WRITE_DELAY_MS } from '../suites/edit/batch';
-import { createBuilds, type Builds, type Compiler } from './build';
+import { createBuilds, type Builds } from './build';
 import { dashboardCall } from './call';
 import { createEdits } from './edits';
 import { createFrames } from './events';
-import { existingPath } from './files';
-import { readParameters } from './parameters';
 import { retireOldDashboards } from './retire';
 import { createSecrets } from './secrets';
 import { yieldSuggestions } from '../suggestions';

@@ -1,3 +1,4 @@
+import { scrub } from '@dashagent/host';
 import {
   defaultTurns,
   orchestratorPrompt,
@@ -15,7 +16,6 @@ import {
 import type { InputField, Tier } from '@dashagent/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
-import { scrub } from '../dashboards/secrets';
 import { skippedNames } from '../suites/requirements';
 import { effectiveForRun } from './approve-all';
 import { readSetup } from '../suites/setup';

@@ -2,6 +2,7 @@ import type { DashboardFrameEvent } from '@dashagent/types';
 import {
   HelloMessage,
   HostMessage,
+  type ConsoleMessage,
   type ErrorMessage,
   type KeyMessage,
   type ReadyMessage,
@@ -28,7 +29,7 @@ export interface Connection {
   call<M extends SdkMethod>(method: M, params: SdkParams<M>): Promise<SdkResult<M>>;
   /** Every event the host forwards, in order. Returns the unsubscribe. */
   onEvent(listener: EventListener): () => void;
-  send(message: KeyMessage | ReadyMessage | ErrorMessage): void;
+  send(message: KeyMessage | ReadyMessage | ErrorMessage | ConsoleMessage): void;
   close(): void;
 }
 

@@ -1,5 +1,5 @@
 # Local-only docs (product, plans, research)
-docs/
+/docs/
 
 # Local Claude Code settings
 .claude/settings.local.json

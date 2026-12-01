@@ -1,11 +1,11 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { AGENT_NAMES, findOnPath } from '@dashagent/agents';
+import { findBash } from '@dashagent/host';
 import { checkInputs, loadSuite, type Suite } from '@dashagent/suite';
 import { RpcError, ToolId, type AgentId, type McpServer, type SuiteDeclares, type RequirementFix, type RequirementItem, type ToolCheck } from '@dashagent/types';
 import type { ServiceContext } from '../context';
 import { transportKeys } from '../env/mcp-test';
-import { findBash } from '../env/bash';
 import { checkTools } from '../env/tools';
 import { findPackages, type PackageState } from './deps';
 import { bundledKeys } from './launch';

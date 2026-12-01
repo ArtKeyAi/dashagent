@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathProblem } from '@dashagent/dashboard/check';
+import { resolvePath } from '@dashagent/host';
 import type { ChangedPath } from '@dashagent/types';
-import { resolvePath } from '../files';
 
 /**
  * An edit job's copy of the suite (M5 "Edit jobs"): what's copied out, and which of its files the agent changed.

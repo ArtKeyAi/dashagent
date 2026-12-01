@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import type { AgentSession } from '@dashagent/agents';
+import { scrub } from '@dashagent/host';
 import { parseResultLine, stepVersion, withheldFor, type EffectiveSafety, type Holder, type Suite, type RunRecord, type StepResult } from '@dashagent/suite';
 import type { AgentEvent, RouteInfo } from '@dashagent/types';
 import { allowBridgeTools, allowTools, isBridgeTool, type BridgeTool } from '../bridge';
-import { scrub } from '../dashboards/secrets';
 import { openProxy } from '../mcp-proxy';
 import type { Work } from '../routing';
 import { subagentWork } from '../routing/work';

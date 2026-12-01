@@ -1,0 +1,22 @@
+{
+  "name": "@dashagent/host",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@dashagent/agents": "workspace:*",
+    "@dashagent/dashboard": "workspace:*",
+    "@dashagent/suite": "workspace:*",
+    "@dashagent/types": "workspace:*",
+    "esbuild": "0.28.2"
+  }
+}

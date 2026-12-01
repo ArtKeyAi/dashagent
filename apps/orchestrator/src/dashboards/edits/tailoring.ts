@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { CODE_FILE } from '@dashagent/host';
 import type { Suite } from '@dashagent/suite';
 import type { SafetyChange } from '@dashagent/types';
 import { templateFiles } from '@dashagent/dashboard/assets';
-import { CODE_FILE } from '../build-check';
 
 /**
  * Create tailors (M5b, from M5's tier test): on the default tier, Create mostly kept the template. Its first submit is

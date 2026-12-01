@@ -1,14 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, extname, join } from 'node:path';
+import { delimiter, dirname, extname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { childEnv, findOnPath, killTree } from '@dashagent/agents';
-import { actionPathProblem, parseActionOutput, parseRecordsOut, parseResultLine, type CollectionSpec, type RecordChange } from '@dashagent/suite';
-import { scrub, type Secrets } from '../dashboards/secrets';
-import { findBash } from '../env/bash';
-import { binPath } from '../suites/launch';
-import { isInside } from '../paths';
+import { actionPathProblem, BIN_DIR, parseActionOutput, parseRecordsOut, parseResultLine, type CollectionSpec, type RecordChange } from '@dashagent/suite';
+import { findBash } from './bash';
+import { isInside } from './files';
+import { scrub, type Secrets } from './scrub';
 
 /**
  * The script executor (M5; M6d: every script action's): runs one file from the suite folder with no agent and no
@@ -128,6 +127,13 @@ export function scriptCommand(file: string, args: string[], env: Record<string, 
     default:
       return { ...plain, file, args };
   }
+}
+
+/** PATH with the suite's `bin/` first. Windows may spell the inherited variable `Path`; every adapter replaces any spelling. */
+export function binPath(folder: string, base: NodeJS.ProcessEnv = process.env): string {
+  const inherited = Object.entries(base).find(([name]) => name.toUpperCase() === 'PATH')?.[1];
+  const bin = join(folder, BIN_DIR);
+  return inherited ? `${bin}${delimiter}${inherited}` : bin;
 }
 
 /** A script's environment: the allowed system variables, the suite's keys, UTF-8 for Python, and `bin/` first on PATH. */

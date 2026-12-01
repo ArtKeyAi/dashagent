@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { findTypeChecker } from '@dashagent/host';
 import type { AgentEvent, DashboardInfo, EditJob, PendingReview, SuiteChange, SuiteDetail } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createService } from '../../service';
@@ -19,7 +20,6 @@ import { LIST_LIMIT, READ_CHUNK, READ_FILE_LIMIT, readingTools } from './reading
 import { editPolicy, progressLine } from './session';
 import { homelessSkills } from './tailoring';
 import { unusedFiles } from './unused';
-import { findTypeChecker } from './typecheck';
 
 const SAMPLE = fileURLToPath(new URL('../../../../../packages/suite/examples/sample', import.meta.url));
 const SEO = fileURLToPath(new URL('../../../../../packages/suite/examples/seo', import.meta.url));

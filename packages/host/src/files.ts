@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { globRegExp, pathProblem, type PathUse } from '@dashagent/dashboard/check';
+import { isDocument, readDocument } from '@dashagent/suite';
 import { DASHBOARD_FILE_LIMIT, type DashboardFile } from '@dashagent/types';
-import { isInside } from '../paths';
 
 /**
  * A dashboard's files (M5 `files.*`): anything inside its suite folder, nothing outside. Each path passes the
@@ -15,6 +15,19 @@ import { isInside } from '../paths';
 const SKIPPED = new Set(['.git', 'node_modules', '.venv', '__pycache__']);
 /** The most files one `files.list` returns. */
 export const FILE_LIST_LIMIT = 5000;
+/** What `files.list` with `fields` reads of each document: enough for its frontmatter. */
+const FIELDS_BYTES = 16_000;
+/** Documents read at once, so a big folder doesn't open thousands of files together. */
+const PARALLEL = 16;
+
+const samePrefix = (path: string, root: string) =>
+  process.platform === 'win32' ? path.toLowerCase().startsWith(root.toLowerCase()) : path.startsWith(root);
+
+/** True when `path` (real) is `folder` (real) or inside it. */
+export function isInside(folder: string, path: string): boolean {
+  const root = folder.endsWith(sep) ? folder : `${folder}${sep}`;
+  return samePrefix(`${path}${sep}`, root);
+}
 
 /**
  * The absolute path a dashboard path names, after every check. For a path that doesn't exist yet (a write), its
@@ -134,4 +147,26 @@ export function deleteFile(folder: string, path: string): void {
   if (!stats) throw new Error(`There is no "${path}" in the suite folder.`);
   if (!stats.isFile()) throw new Error(`"${path}" isn't a file; only files can be deleted.`);
   rmSync(full);
+}
+
+/**
+ * A dashboard's `files.list` with `fields: true`: each document's fields added (frontmatter, then `meta.json`). Other
+ * files, and a document that can't be read just now, come back as they were.
+ */
+export async function withFields(folder: string, files: DashboardFile[]): Promise<DashboardFile[]> {
+  const result = [...files];
+  for (let start = 0; start < files.length; start += PARALLEL) {
+    await Promise.all(
+      files.slice(start, start + PARALLEL).map(async (file, offset) => {
+        if (!isDocument(file.path)) return;
+        try {
+          const { fields } = await readDocument(folder, file.path, FIELDS_BYTES);
+          result[start + offset] = { ...file, fields };
+        } catch {
+          // Gone or half-written meanwhile: listed without fields.
+        }
+      }),
+    );
+  }
+  return result;
 }

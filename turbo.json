@@ -50,6 +50,17 @@
       "dependsOn": [
         "build"
       ]
+    },
+    "@dashagent/host#test": {
+      "dependsOn": [
+        "^typecheck",
+        "^build"
+      ]
+    },
+    "@dashagent/cli#test": {
+      "dependsOn": [
+        "build"
+      ]
     }
   }
 }

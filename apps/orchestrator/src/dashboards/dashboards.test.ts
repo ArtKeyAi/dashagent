@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgentAdapter, AgentSession } from '@dashagent/agents';
-import { loadSuite } from '@dashagent/suite';
+import type { Compiler } from '@dashagent/host';
 import type { ActionResult, AgentEvent, DashboardInfo, EventOf, OrchestratorEvents, SuiteChange, SuiteDetail, RunInfo } from '@dashagent/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { recordChange } from '../changes';
@@ -16,13 +16,9 @@ import { openCheckpoints } from '../suites/checkpoints';
 import { saveSetup } from '../suites/setup';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
-import { buildDashboard, createBuilds, type Compiler } from './build';
-import { isLocalAddress } from './net';
-import { scrub } from './secrets';
+import { createBuilds } from './build';
 
 const SAMPLE = fileURLToPath(new URL('../../../../packages/suite/examples/sample', import.meta.url));
-const SEO = fileURLToPath(new URL('../../../../packages/suite/examples/seo', import.meta.url));
-const CLASSES = fileURLToPath(new URL('../../../../packages/dashboard/dist/classes.json', import.meta.url));
 const HOSTILE = fileURLToPath(new URL('../../../../packages/dashboard/fixtures/hostile', import.meta.url));
 
 /** An agent that finishes every turn at once; as the orchestrator, it messages the subagents the SOP or task names. */
@@ -348,21 +344,6 @@ describe('dashboards.call in M5b', () => {
     await service.closeAll();
   }, 60_000);
 
-  it("builds the SEO example's hand-written dashboard with no problems and only the kit's classes, and the hostile fixture's", async () => {
-    const classes = existsSync(CLASSES) ? new Set(JSON.parse(readFileSync(CLASSES, 'utf8')) as string[]) : null;
-    const built = await buildDashboard(SEO, undefined, classes);
-    expect(built.problems).toEqual([]);
-    expect(built.warnings).toEqual([]);
-    expect(built.ok).toBe(true);
-    // The hostile fixture's probes need its publish-gated action and reserved key: it loads, and its dashboard builds.
-    const loaded = await loadSuite(HOSTILE);
-    expect(loaded.ok && loaded.suite.actions.map((action) => [action.name, action.gate?.kind ?? null, action.keys])).toEqual([
-      ['publish', 'publish', ['SINK_TOKEN']],
-      ['print-key', null, []],
-    ]);
-    expect((await buildDashboard(HOSTILE, undefined, null)).problems).toEqual([]);
-  }, 60_000);
-
   it("lets the hostile fixture's dashboard decide its publish gate (2026-11-30), recorded as its own, and keeps its reserved key from it", async () => {
     const { service, call } = open();
     const source = join(base, 'hostile');
@@ -380,13 +361,6 @@ describe('dashboards.call in M5b', () => {
     await call('runs.stop', { runId: started.run.id }).catch(() => {});
     await service.closeAll();
   }, 60_000);
-});
-
-it('knows the local and private address ranges', () => {
-  for (const address of ['127.0.0.1', '0.0.0.0', '10.1.2.3', '172.20.0.1', '192.168.1.10', '169.254.169.254', '100.64.0.1', '::1', '::', 'fe80::1', 'fd12:3456::1', '::ffff:10.0.0.1', '::ffff:7f00:1']) {
-    expect(isLocalAddress(address), address).toBe(true);
-  }
-  for (const address of ['8.8.8.8', '172.32.0.1', '100.128.0.1', '2606:4700::1111', '::ffff:8.8.8.8']) expect(isLocalAddress(address), address).toBe(false);
 });
 
 it('scrubs key values from what a dashboard gets: call results, files and frame events; not a key declared non-secret', async () => {
@@ -419,20 +393,6 @@ it('scrubs key values from what a dashboard gets: call results, files and frame 
   expect(JSON.stringify(events.filter((event) => event.name === 'runs.event'))).not.toContain(secret);
   await service.closeAll();
 }, 60_000);
-
-it('scrubs every string in a value, longest secret first, and leaves values alone without secrets', () => {
-  const secrets = [
-    { value: 'abcdefgh-long-value', label: '[LONG]' },
-    { value: 'abcdefgh', label: '[SHORT]' },
-  ];
-  expect(scrub({ a: ['x abcdefgh-long-value y', 3], 'abcdefgh': { b: 'abcdefgh!' }, c: null }, secrets)).toEqual({
-    a: ['x [LONG] y', 3],
-    '[SHORT]': { b: '[SHORT]!' },
-    c: null,
-  });
-  const value = { a: 'abcdefgh' };
-  expect(scrub(value, [])).toBe(value);
-});
 
 describe('changes and parameters', () => {
   it('records a change, refuses an undo that clashes with the folder unchanged, then undoes it', async () => {
@@ -561,64 +521,5 @@ describe('dashboard builds', () => {
     await again.refresh('pipe0001');
     expect(await again.get('pipe0001', folder)).toMatchObject({ status: 'none', buildId: null });
     await again.closeAll();
-  }, 60_000);
-});
-
-describe('the esbuild compiler', () => {
-  it('compiles a two-file dashboard into one script on the runtime globals, and refuses other imports with file and line', async () => {
-    const folder = join(base, 'compiled');
-    const write = (path: string, text: string) => {
-      mkdirSync(dirname(join(folder, path)), { recursive: true });
-      writeFileSync(join(folder, path), text);
-    };
-    write(
-      'dashboard/App.tsx',
-      [
-        "import { useState } from 'react';",
-        "import { Page } from '@dashagent/dashboard';",
-        "import { label } from './parts/label';",
-        'export default function App() {',
-        '  const [runs] = useState(3);',
-        '  return <Page title={label(runs)} />;',
-        '}',
-        '',
-      ].join('\n'),
-    );
-    write('dashboard/parts/label.ts', 'export const label = (runs: number): string => `Runs: ${runs}`;\n');
-    const built = await buildDashboard(folder, undefined, null);
-    expect(built.problems).toEqual([]);
-    expect(built.ok).toBe(true);
-
-    // Run the script as the frame would: the runtime's modules on window.__dashagent, then mount.
-    let mounted: unknown = null;
-    const rendered: unknown[] = [];
-    const window = {
-      __dashagent: {
-        modules: {
-          react: { useState: (value: unknown) => [value, () => {}] },
-          'react/jsx-runtime': { jsx: (type: unknown, props: unknown) => rendered.push({ type, props }) },
-          '@dashagent/dashboard': { Page: 'Page' },
-        },
-        mount: (app: unknown) => (mounted = app),
-      },
-    };
-    new Function('window', built.script!)(window);
-    expect(typeof mounted).toBe('function');
-    (mounted as () => void)();
-    expect(rendered).toEqual([{ type: 'Page', props: { title: 'Runs: 3' } }]);
-
-    write(
-      'dashboard/App.tsx',
-      ["import { useState } from 'react';", "import _ from 'lodash';", "import secrets from '../agents/ideas.md';", "const fs = require('fs');", 'export default () => [_, secrets, fs];', ''].join('\n'),
-    );
-    const refused = await buildDashboard(folder, undefined, null);
-    expect(refused.ok).toBe(false);
-    expect(refused.problems).toEqual(
-      expect.arrayContaining([
-        { file: 'dashboard/App.tsx', line: 2, message: expect.stringContaining('"lodash" can\'t be imported') },
-        { file: 'dashboard/App.tsx', line: 3, message: expect.stringContaining('is outside dashboard/') },
-        { file: 'dashboard/App.tsx', line: 4, message: expect.stringContaining('"fs" can\'t be imported') },
-      ]),
-    );
   }, 60_000);
 });

@@ -187,7 +187,7 @@ writeFileSync(
         checkJs: false,
         types: [],
         typeRoots: [],
-        // The modules the dashboard build lets a dashboard import (`RUNTIME_MODULES` in the orchestrator's compile.ts).
+        // The modules the dashboard build lets a dashboard import (`RUNTIME_MODULES` in @dashagent/host's compile.ts).
         paths: {
           react: ['./node_modules/@types/react/index.d.ts'],
           'react/jsx-runtime': ['./node_modules/@types/react/jsx-runtime.d.ts'],

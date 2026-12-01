@@ -1,7 +1,7 @@
 import { delimiter, join } from 'node:path';
 import { NO_DECLARES } from '@dashagent/suite';
 import { describe, expect, it } from 'vitest';
-import { binPath, suiteLaunch, resolveMcpServers, sessionHooks } from './launch';
+import { suiteLaunch, resolveMcpServers, sessionHooks } from './launch';
 
 const FOLDER = join('C:', 'pipes', 'demo');
 
@@ -120,10 +120,6 @@ describe('suiteLaunch', () => {
     // The servers (for the proxy) still get their keys; the agent gets only the key no server reads.
     expect(launch.mcpServers.map((server) => (server.type === 'stdio' ? server.env['TOKEN'] : server.headers['authorization']))).toEqual(['crm-value', 'Bearer linked-value']);
     expect(launch.env).toEqual({ FREE_KEY: 'free-value' });
-  });
-
-  it('puts bin/ alone on PATH when nothing is inherited', () => {
-    expect(binPath(FOLDER, {})).toBe(join(FOLDER, 'bin'));
   });
 });
 

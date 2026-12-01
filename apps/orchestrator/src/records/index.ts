@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { appendLog, readCollectionFiles, runLogFiles } from '@dashagent/host';
 import {
   checkFields,
   editsLogPath,
@@ -32,7 +33,6 @@ import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { SuiteEntry } from '../suites/store';
-import { appendLog, readCollectionFiles, runLogFiles } from './files';
 
 /**
  * The records service (M5b D7): `records.*` over the pure records module. A collection's rows are the fold of its logs

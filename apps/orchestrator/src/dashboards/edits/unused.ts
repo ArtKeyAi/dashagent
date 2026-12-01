@@ -1,13 +1,11 @@
 import { extname } from 'node:path';
 import * as esbuild from 'esbuild';
-import { readSources } from '../build';
-import { CODE_FILE, DASHBOARD_ENTRY } from '../build-check';
-import { resolveImport } from '../compile';
+import { CODE_FILE, DASHBOARD_ENTRY, readSources, resolveImport } from '@dashagent/host';
 
 /**
  * M6d: after a Create builds, the dashboard files the build never reached are deleted, so a Create leaves no unused
  * template pages behind. What the build reached comes from esbuild's metafile, over the same import policy as the
- * dashboard compiler (`compile.ts`); the runtime's modules are left out.
+ * dashboard compiler (`@dashagent/host`'s `compile.ts`); the runtime's modules are left out.
  */
 
 const LOADERS: Record<string, esbuild.Loader> = { '.tsx': 'tsx', '.ts': 'ts', '.jsx': 'jsx', '.js': 'js', '.mjs': 'js', '.json': 'json' };

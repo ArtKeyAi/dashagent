@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findOnPath } from '@dashagent/agents';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { actionFile, runScript, scriptEnv } from './script';
+import { actionFile, binPath, runScript, scriptEnv } from './script';
 
 /** The script executor with each interpreter that's on this machine, in a folder whose path has a space. */
 
@@ -51,4 +51,9 @@ describe('script interpreters', () => {
     expect(failed).toMatchObject({ ok: false, code: 1, summary: 'half done', error: 'Exited with code 1: no input file' });
     expect(failed.log).toContain('no input file');
   });
+});
+
+it('puts bin/ alone on PATH when nothing is inherited', () => {
+  const folder = join('C:', 'pipes', 'demo');
+  expect(binPath(folder, {})).toBe(join(folder, 'bin'));
 });

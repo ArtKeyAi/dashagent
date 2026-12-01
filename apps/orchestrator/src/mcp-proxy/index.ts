@@ -1,15 +1,15 @@
 import { createHash } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import type { McpLaunch } from '@dashagent/agents';
+import { binPath, scrub } from '@dashagent/host';
 import { classifyTool, loadSuite, toolOverride, type EffectiveSafety, type McpToolDescription, type RunRecord, type Suite, type ToolClass } from '@dashagent/suite';
 import type { AgentId } from '@dashagent/types';
 import { agentToolName, type BridgeAccess, type BridgeTool, type ToolResult } from '../bridge';
 import type { ServiceContext } from '../context';
-import { scrub } from '../dashboards/secrets';
 import { kitOf, nextCallGateId, noteAction, passGate } from '../runs/gates';
 import { trackCall, type Live, type RunKit } from '../runs/kit';
 import { createReentry } from '../runs/reentry';
-import { binPath, suiteLaunch } from '../suites/launch';
+import { suiteLaunch } from '../suites/launch';
 import { effectiveForRun } from '../runs/approve-all';
 import { effectiveFor } from '../suites/safety';
 import { readSetup } from '../suites/setup';

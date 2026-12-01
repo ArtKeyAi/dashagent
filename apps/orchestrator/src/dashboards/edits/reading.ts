@@ -1,9 +1,9 @@
 import { readFileSync, statSync } from 'node:fs';
 import { globProblem } from '@dashagent/dashboard/check';
+import { existingPath, listFiles } from '@dashagent/host';
 import type { ToolKind } from '@dashagent/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../../bridge';
-import { existingPath, listFiles } from '../files';
 
 /**
  * M6d: an edit session's own tools for reading its staging folder, `read_file` and `list_files`. The session refuses

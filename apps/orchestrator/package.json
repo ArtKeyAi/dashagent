@@ -13,6 +13,7 @@
   "dependencies": {
     "@dashagent/agents": "workspace:*",
     "@dashagent/dashboard": "workspace:*",
+    "@dashagent/host": "workspace:*",
     "@dashagent/importer": "workspace:*",
     "@dashagent/suite": "workspace:*",
     "@dashagent/types": "workspace:*",

@@ -24,3 +24,4 @@ export * from './desktop';
 export * from './providers';
 export * from './market';
 export * from './updates';
+export * from './devlog';

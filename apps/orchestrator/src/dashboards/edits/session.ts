@@ -1,12 +1,12 @@
 import { statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import type { AgentSession, Detection } from '@dashagent/agents';
+import { isInside } from '@dashagent/host';
 import { Manifest } from '@dashagent/suite';
 import { SuggestionSaves, type AgentEvent, type AgentId, type BuildProblem, type EditKind, type RequestAnswer, type ToolKind, type Usage } from '@dashagent/types';
 import { z } from 'zod';
 import { agentToolName, inputSchema, isBridgeTool, type BridgeTool } from '../../bridge';
 import type { ServiceContext } from '../../context';
-import { isInside } from '../../paths';
 import { readingTools } from './reading';
 
 /**

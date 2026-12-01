@@ -68,6 +68,8 @@ const SKIP_DIRS: Record<string, string> = {
   '.gnupg': 'GnuPG folder',
   // M6c: Dashagent's own folder (a suite's context). A source never brings one: only you write it, in the app.
   '.dashagent': "Dashagent's own folder",
+  // M8b: the developer kit's folder (dev logs, a scratch copy, keys for `dashagent dev`). Never part of a suite.
+  '.dashagent-dev': "the developer kit's folder",
 };
 const CREDENTIAL_FILES = new Set(['.npmrc', '.netrc', '_netrc', '.pypirc', '.git-credentials', 'auth.json', '.credentials.json']);
 

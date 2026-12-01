@@ -48,6 +48,8 @@ export const HelloMessage = z.object({
    * `Suggested` marks the drafted parts only then. Absent or null: the dashboard's own build.
    */
   draft: z.object({ suggestionId: z.string(), title: z.string() }).nullable().optional(),
+  /** M8b: a developer is watching (`dashagent dev`, or the app's developer mode): the frame also sends its console. */
+  dev: z.boolean().optional(),
 });
 export type HelloMessage = z.infer<typeof HelloMessage>;
 
@@ -126,8 +128,16 @@ export const ErrorMessage = z.object({
 });
 export type ErrorMessage = z.infer<typeof ErrorMessage>;
 
+/** M8b: a line the dashboard wrote to its console. Sent only when `hello.dev` is set, for the developer's log. */
+export const ConsoleMessage = z.object({
+  type: z.literal('console'),
+  level: z.enum(['debug', 'log', 'info', 'warn', 'error']),
+  message: z.string().max(2000),
+});
+export type ConsoleMessage = z.infer<typeof ConsoleMessage>;
+
 /** What the frame sends over the port. */
-export const FrameMessage = z.discriminatedUnion('type', [CallMessage, KeyMessage, ReadyMessage, ErrorMessage]);
+export const FrameMessage = z.discriminatedUnion('type', [CallMessage, KeyMessage, ReadyMessage, ErrorMessage, ConsoleMessage]);
 export type FrameMessage = z.infer<typeof FrameMessage>;
 
 // ---- Helpers -----------------------------------------------------------------------------------

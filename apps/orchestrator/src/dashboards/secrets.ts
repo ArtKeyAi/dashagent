@@ -1,3 +1,4 @@
+import { NO_SECRETS, type Secrets } from '@dashagent/host';
 import type { ServiceContext } from '../context';
 import { readPinned } from '../suites/safety';
 import { readSetup } from '../suites/setup';
@@ -5,36 +6,14 @@ import { readSetup } from '../suites/setup';
 /**
  * Keeps key values out of everything a dashboard frame receives (M5 review). Steps, tasks and scripts get the
  * suite's keys as environment variables, and a dashboard may write and run any script, so a value can reach a step's
- * summary, its stream, a file or the chat. Every `dashboards.call` result and every frame event is scrubbed: each stored
- * key's value (8 characters or more) becomes `[NAME]`. An encoded or split copy still gets through (an accepted risk).
- * A value the suite declares `secret: false` (an address) is left as it is.
+ * summary, its stream, a file or the chat. Every `dashboards.call` result and every frame event is scrubbed
+ * (`scrub` in `@dashagent/host`): each stored key's value (8 characters or more) becomes `[NAME]`. An encoded or split
+ * copy still gets through (an accepted risk). A value the suite declares `secret: false` (an address) is left as it is.
  */
 
-/** Values to replace, longest first, with what replaces each. */
-export type Secrets = ReadonlyArray<{ value: string; label: string }>;
-
-export const NO_SECRETS: Secrets = [];
 const MIN_LENGTH = 8;
 /** Key changes send no event, so the values are read again after this long. */
 const TTL_MS = 30_000;
-
-function scrubText(text: string, secrets: Secrets): string {
-  let out = text;
-  for (const { value, label } of secrets) if (out.includes(value)) out = out.split(value).join(label);
-  return out;
-}
-
-/** The value with every secret replaced, walking strings, arrays and plain objects (keys included). Untouched without secrets. */
-export function scrub<T>(value: T, secrets: Secrets): T {
-  if (secrets.length === 0) return value;
-  const walk = (item: unknown): unknown => {
-    if (typeof item === 'string') return scrubText(item, secrets);
-    if (Array.isArray(item)) return item.map(walk);
-    if (item && typeof item === 'object') return Object.fromEntries(Object.entries(item).map(([key, entry]) => [scrubText(key, secrets), walk(entry)]));
-    return item;
-  };
-  return walk(value) as T;
-}
 
 /**
  * The stored keys' values, cached for the whole app. Each suite's secrets name a value by the declared key it's bound

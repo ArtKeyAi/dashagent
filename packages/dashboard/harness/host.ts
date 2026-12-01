@@ -67,7 +67,8 @@ frame.addEventListener('load', () => {
     if (m.type === 'ready') log('Dashboard ready');
     else if (m.type === 'key') log(`Key for the host: ${m.key}`);
     else if (m.type === 'error') log(`Dashboard error: ${m.message}`, true);
-    else {
+    else if (m.type === 'console') console.info(`[frame] ${m.message}`);
+    else if (m.type === 'call') {
       if (!isSdkMethod(m.method)) {
         send({ type: 'result', id: m.id, ok: false, error: { message: `Unknown method: ${m.method}` } });
         return;

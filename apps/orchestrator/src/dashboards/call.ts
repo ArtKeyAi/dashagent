@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkCall, type CallFacts, type CheckedCall } from '@dashagent/dashboard/check';
+import { deleteFile, forDashboard, listFiles, netFetch, readText, scrub, type Secrets, withFields, writeText } from '@dashagent/host';
 import { loadSuite } from '@dashagent/suite';
 import { dashboardSdk, RpcError, type CollectionInfo, type DashboardSuite, type SuiteDetail } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
@@ -9,10 +10,6 @@ import { outcomesSpec } from '../records';
 import { readSetup } from '../suites/setup';
 import type { DecideGate } from '../runs';
 import { declaredKeyValues } from '../runs/keys';
-import { withFields } from '../files';
-import { deleteFile, forDashboard, listFiles, readText, writeText } from './files';
-import { netFetch } from './net';
-import { scrub, type Secrets } from './secrets';
 
 /**
  * `dashboards.call` (M5 "The message path"): a frame's SDK call, checked with `checkCall` against its suite, run on

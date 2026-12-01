@@ -330,6 +330,9 @@ importers:
       '@dashagent/dashboard':
         specifier: workspace:*
         version: link:../../packages/dashboard
+      '@dashagent/host':
+        specifier: workspace:*
+        version: link:../../packages/host
       '@dashagent/importer':
         specifier: workspace:*
         version: link:../../packages/importer
@@ -373,6 +376,37 @@ importers:
       '@dashagent/types':
         specifier: workspace:*
         version: link:../types
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
+  packages/cli:
+    dependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+    devDependencies:
+      '@dashagent/dashboard':
+        specifier: workspace:*
+        version: link:../dashboard
+      '@dashagent/host':
+        specifier: workspace:*
+        version: link:../host
+      '@dashagent/importer':
+        specifier: workspace:*
+        version: link:../importer
+      '@dashagent/suite':
+        specifier: workspace:*
+        version: link:../suite
+      '@dashagent/types':
+        specifier: workspace:*
+        version: link:../types
+      '@types/node':
+        specifier: 24.19.2
+        version: 24.19.2
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -428,6 +462,24 @@ importers:
       vite:
         specifier: 8.3.8
         version: 8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+
+  packages/host:
+    dependencies:
+      '@dashagent/agents':
+        specifier: workspace:*
+        version: link:../agents
+      '@dashagent/dashboard':
+        specifier: workspace:*
+        version: link:../dashboard
+      '@dashagent/suite':
+        specifier: workspace:*
+        version: link:../suite
+      '@dashagent/types':
+        specifier: workspace:*
+        version: link:../types
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
 
   packages/importer:
     dependencies:

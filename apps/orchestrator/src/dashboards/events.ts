@@ -1,6 +1,7 @@
+import { scrub } from '@dashagent/host';
 import type { DashboardFrameEvent, SuiteSummary } from '@dashagent/types';
 import type { ServiceContext } from '../context';
-import { scrub, type SecretsCache } from './secrets';
+import type { SecretsCache } from './secrets';
 
 /**
  * The events a suite's dashboard frame gets (`dashboards.frame`), shaped from the orchestrator's own: its runs

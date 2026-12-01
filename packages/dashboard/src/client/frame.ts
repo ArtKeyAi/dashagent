@@ -1,4 +1,4 @@
-import type { ErrorMessage, FrameKey, KeyMessage } from '../protocol';
+import type { ConsoleMessage, ErrorMessage, FrameKey, KeyMessage } from '../protocol';
 
 /**
  * The frame's own wiring: which keys go to the host, uncaught errors, and preview URLs. Browser only.
@@ -121,6 +121,39 @@ export function catchErrors() {
       for (const item of queue.splice(0)) next(item);
     },
   };
+}
+
+const CONSOLE_LEVELS = ['debug', 'log', 'info', 'warn', 'error'] as const;
+/** At most this many console lines a second reach the host; a render loop's logging can't flood it. */
+const CONSOLE_PER_SECOND = 50;
+
+const consoleText = (value: unknown): string => {
+  if (typeof value === 'string') return value;
+  if (value instanceof Error) return value.stack ?? value.message;
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return String(value);
+  }
+};
+
+/**
+ * M8b: sends the dashboard's console lines to the host, for the developer's log, while still writing them to the
+ * console. Only when the host's `hello` asks for it (`dev`).
+ */
+export function forwardConsole(send: (message: ConsoleMessage) => void) {
+  let second = 0;
+  let count = 0;
+  for (const level of CONSOLE_LEVELS) {
+    const original = console[level].bind(console);
+    console[level] = (...args: unknown[]) => {
+      original(...args);
+      const now = Math.floor(Date.now() / 1000);
+      if (now !== second) [second, count] = [now, 0];
+      if (++count > CONSOLE_PER_SECOND) return;
+      send({ type: 'console', level, message: args.map(consoleText).join(' ').slice(0, 2000) });
+    };
+  }
 }
 
 /**

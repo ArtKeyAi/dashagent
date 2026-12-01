@@ -1,0 +1,33 @@
+{
+  "name": "@dashagent/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Build AI Suites for Dashagent with your own coding agent: new, validate, dev, screenshot, pack and publish.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "dashagent": "./dist/cli.mjs"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "stage": "node scripts/stage.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  },
+  "devDependencies": {
+    "@dashagent/dashboard": "workspace:*",
+    "@dashagent/host": "workspace:*",
+    "@dashagent/importer": "workspace:*",
+    "@dashagent/suite": "workspace:*",
+    "@dashagent/types": "workspace:*",
+    "@types/node": "24.19.2",
+    "zod": "4.6.7"
+  }
+}

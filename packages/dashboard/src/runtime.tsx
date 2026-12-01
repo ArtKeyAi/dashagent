@@ -5,7 +5,7 @@ import * as React from 'react';
 import { useEffect, type ComponentType } from 'react';
 import * as jsxRuntime from 'react/jsx-runtime';
 import * as ReactDOMClient from 'react-dom/client';
-import { catchErrors, connect, forwardKeys, trackModality, type Connection } from './client';
+import { catchErrors, connect, forwardConsole, forwardKeys, trackModality, type Connection } from './client';
 import * as dashboard from './index';
 import { ErrorBoundary } from './kit/boundary';
 import { AlertIcon } from './kit/icons';
@@ -119,6 +119,7 @@ connecting.then(
     connection = connected;
     errors.attach((message) => connected.send(message));
     forwardKeys((message) => connected.send(message));
+    if (connected.hello.dev) forwardConsole((message) => connected.send(message));
     render();
   },
   (cause: unknown) => {
