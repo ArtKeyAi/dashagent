@@ -18,17 +18,34 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **One npm package, not two:** the SDK's types ship inside `dashagent`, as the exact declarations the app's type check
     uses (a separate `@dashagent/dashboard` package would hold the same files). Dashboards still import
     `@dashagent/dashboard`.
-  - **T0 (done):**
-    - `@dashagent/host` takes the folder side of a suite out of the orchestrator (build, type check, files, records,
-      `net.fetch`, scripts, the dev log writer), with no behaviour change;
-    - the dev log's schema (`packages/types/src/devlog.ts`);
-    - the CLI's command table, output and exit codes (`packages/cli`);
-    - the frame's dev-only `console` message;
-    - the importer skips `.dashagent-dev/`.
+  - **Built and on `main` (T0–T6, `4bc6688`…`42452ca`):**
+    - **`@dashagent/host`:** the folder side of a suite (dashboard build and type check, files, records, `net.fetch`,
+      scripts, the dev log writer), moved out of the orchestrator with no behaviour change;
+    - **the `suite.yaml` reference and JSON Schema** (`packages/suite/REFERENCE.md`, `suite.schema.json`), generated
+      from descriptions in the zod manifest, with a drift test;
+    - **the CLI** (`packages/cli`): `new`, `validate`, `dev`, `log`, `screenshot`, `run`, `open`, `pack`, `publish`,
+      `docs` and `skill add`. Each takes `--json`, has stable exit codes, and gives problems with the file, line and
+      fix;
+    - **the template** (developer files at the top, the suite in `suite/`), the `dashagent-suite` skill,
+      `llms.txt`/`llms-full.txt` and the first-suite guide;
+    - **the app's developer mode:** a save is pulled in and the dashboard reloads (about 1.2 s); gate, key, domain,
+      MCP and script changes wait in the review; a Developer panel and `.dashagent-dev/app-log.jsonl`;
+      `dashagent://dev` asks first; chat tools `dev_*`.
+  - **`ArtKeyAi/awesome-suites`:** created **private** (your words), with the README, the submission format and a check
+    on each PR. `dashagent publish --yes` hasn't opened a real PR yet.
+  - **The package:** `pnpm --filter @dashagent/cli stage` packs `dashagent-0.1.0.tgz` (1.3 MB). Installed outside the
+    repo on Node 22.16: `new`, `validate`, `dev`, `screenshot`, `log`, `run` and `pack` all work. Not published.
+  - **AI done-check (`docs/milestones/m8b/donecheck.md`):**
+    - **Turn 1:** Claude Code, in an empty folder with only the CLI, built a support-desk suite: a collection, a
+      quick action, a gated action, a workflow and four pages. `validate` ended green, and it fixed four of its own
+      bugs. 83 turns, 14 min, $2.93.
+    - **Turn 2:** it found a seeded bug through `dev`'s log and fixed it. 17 turns, 50 s, $0.32.
+    - Two kit bugs it hit are fixed (`42452ca`).
+    - **Waiting:** importing the result into a test instance (a fresh `win-unpacked` is built) needs your yes.
   - **Before any npm publish, your yes is needed for:**
     - the package itself;
     - the `yaml` dependency's ISC licence, now bundled into an npm package (`stack-decisions.md` §7b accepts ISC only
-      for `which` and `semver`).
+      for `which` and `semver`; `lucide-react`, ISC, was already in the app).
 
 - **Windows QA of `36b5ece`: the bugs are fixed** (2026-11-30, the orchestrator's "test the app from another worktree
   it needs windows testing", then your "fix the issues listed above"). Report and evidence: `qa/windows-qa-2026-11-30.md`
