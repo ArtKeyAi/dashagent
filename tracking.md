@@ -60,8 +60,18 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Licences accepted** (2026-12-01, your words: "Yes, accept them"): BlueOak-1.0.0 (`sax`, `graceful-fs`) and
     Python-2.0 (`argparse`) through `electron-updater` in the app; CC-BY-4.0 (`caniuse-lite`) through Next.js in the
     site. Recorded in `stack-decisions.md` §7b.
-  - **The server's repo** is on GitHub, private: `ArtKeyAi/dashagent-server` (2026-12-01, your words: "create and push
-    to a repo on artkey org"), with all 10 commits; no `.env`, data or keys are in it.
+  - **The server's repo** is on GitHub: `ArtKeyAi/dashagent-server` (2026-12-01, your words: "create and push to a repo
+    on artkey org"), with all 10 commits. **It was public for about 9 hours.** The org's audit log:
+    - 05:10:07 UTC: created **private** by the M8 session's `gh repo create --private`;
+    - 05:50:39: a collaborator invitation from a web browser, signed in as your account;
+    - 05:52:06: **private → public**, from that same browser and account (GitHub then turned on its public-repo scans);
+    - 15:00:18: back to private, by the orchestrator session's `gh` (it read the repo as public).
+    - **What was exposed:** the server's code and its commit metadata, including the author email (a personal Gmail
+      address). No secret: the real admin token (git-ignored `api/.env`), the dev signing key (`api/.data`) and the
+      test instances' keys are in no commit; the tests' fake admin token is a placeholder; GitHub's secret scan raised
+      no alert. Nothing needs rotating.
+    - **GitHub's scans while public:** one Dependabot alert (medium, `esbuild`'s dev server, a development-only
+      dependency) and one CodeQL alert, which can't be read while the repo is private without Code Security.
   - **Yours to decide:** a domain, VPS and R2 before anything is deployed; signing when you want it. Nothing is
     bought or deployed.
 - **M6f: thinking levels and model providers** (2026-11-30, your words: "add a way to chose the models thinking and chose
