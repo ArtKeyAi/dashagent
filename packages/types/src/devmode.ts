@@ -57,6 +57,8 @@ export const devApi = {
     params: z.object({ suiteId: SuiteId, types: z.array(DevLogTypeName).optional(), tail: z.number().int().min(1).max(1000).optional() }),
     result: z.object({ path: z.string().nullable(), entries: z.array(DevLogEntry) }),
   },
+  /** Opens the Developer panel on the suite's dashboard in the app (the chat's way there). Developer mode must be on. */
+  'dev.show': { params: suite, result: z.object({}) },
   /** The renderer's part of the log (a frame in developer mode). Ignored while developer mode is off. App only. */
   'dev.frameLog': { params: z.object({ suiteId: SuiteId, entry: DevFrameLog }), result: z.object({}) },
   /**
@@ -74,4 +76,6 @@ export const devEvents = {
   'dev.changed': DevStatus,
   /** A new log entry, as written (key values removed). */
   'dev.entry': z.object({ suiteId: SuiteId, entry: DevLogEntry }),
+  /** Open the Developer panel on this suite's dashboard (`dev.show`, from the chat). */
+  'dev.show': z.object({ suiteId: SuiteId }),
 };

@@ -19,12 +19,14 @@ import { watchSource } from './watch';
  * a run is going or an update waits in the review, are pulled in together once it ends.
  */
 
-export type DevMethods = 'dev.status' | 'dev.start' | 'dev.stop' | 'dev.log' | 'dev.frameLog' | 'dev.openFolder';
+export type DevMethods = 'dev.status' | 'dev.start' | 'dev.stop' | 'dev.log' | 'dev.show' | 'dev.frameLog' | 'dev.openFolder';
 
 const ONLY_YOU = "Only you turn on developer mode: a dashboard or a dashboard's message can't.";
 const NOT_A_FOLDER = 'Developer mode needs a suite imported from a folder on this computer.';
 /** A build that ends this soon after a pull applied counts as that save's reload. */
 const RELOAD_WINDOW_MS = 60_000;
+/** How soon a pull that found another one still on its way tries again (that one ends without telling anyone). */
+const RETRY_MS = 1_000;
 
 interface Watching {
   suiteId: string;
@@ -38,6 +40,8 @@ interface Watching {
   waiting: DevStatus['waiting'];
   /** The last applied pull, for the build that follows it. */
   applied: { at: number; files: string[] } | null;
+  /** A build that ended during the pull, logged once the pull is. */
+  after: (() => void) | null;
 }
 
 const devFile = (dataDir: string, suiteId: string) => join(dataDir, 'suites', suiteId, 'dev.json');
@@ -67,8 +71,10 @@ export function createDevMode({
   const opening = new Set<string>();
   /** What was logged of each run so far: its status and each gate's state. */
   const runs = new Map<string, { status: string; gates: Map<string, string> }>();
-  /** When each suite's dashboard build started. */
-  const building = new Map<string, number>();
+  /** Each suite's dashboard as last seen: its build, its status, and when the build going now started. */
+  const builds = new Map<string, { buildId: string | null | undefined; status: string | undefined; started: number | null }>();
+  /** Pulls going now, which closing waits for: a merge or an apply is never cut off. */
+  const inflight = new Set<Promise<void>>();
   let closed = false;
 
   function sourceOf(suiteId: string): string | null {
@@ -104,8 +110,13 @@ export function createDevMode({
     return ready ? { importId: ready.id, reason: 'An update of this suite waits in the review' } : null;
   }
 
-  async function pull(entry: Watching): Promise<void> {
+  function pull(entry: Watching): void {
     if (entry.pulling || closed) return;
+    const running = pullOnce(entry).finally(() => inflight.delete(running));
+    inflight.add(running);
+  }
+
+  async function pullOnce(entry: Watching): Promise<void> {
     entry.pulling = true;
     entry.again = false;
     entry.blocked = null;
@@ -124,7 +135,11 @@ export function createDevMode({
       case 'busy':
         for (const file of files) entry.saved.add(file);
         entry.blocked = outcome.why;
-        if (outcome.why === 'open') entry.waiting = await readyUpdate(entry.suiteId).catch(() => null);
+        if (outcome.why === 'open') {
+          entry.waiting = await readyUpdate(entry.suiteId).catch(() => null);
+          // No update waits for a click: one is still on its way (a pull from before a quick off and on). Look again soon.
+          if (!entry.waiting) setTimeout(() => unblock(entry.suiteId, 'open'), RETRY_MS).unref?.();
+        }
         break;
       case 'applied':
         entry.waiting = null;
@@ -142,8 +157,11 @@ export function createDevMode({
       case 'unchanged':
         break;
     }
+    const after = entry.after;
+    entry.after = null;
+    after?.();
     changed(entry.suiteId);
-    if (entry.again && entry.blocked === null) void pull(entry);
+    if (entry.again && entry.blocked === null) pull(entry);
   }
 
   function queue(suiteId: string, files: string[]): void {
@@ -151,7 +169,7 @@ export function createDevMode({
     if (!entry) return;
     for (const file of files) entry.saved.add(file);
     if (entry.pulling || entry.blocked) entry.again = true;
-    else void pull(entry);
+    else pull(entry);
   }
 
   /** What stopped a pull has ended: pull what was saved meanwhile. */
@@ -160,7 +178,7 @@ export function createDevMode({
     if (!entry || entry.blocked !== why) return;
     entry.blocked = null;
     if (why === 'open') entry.waiting = null;
-    if (entry.again || entry.saved.size > 0) void pull(entry);
+    if (entry.again || entry.saved.size > 0) pull(entry);
     else changed(suiteId);
   }
 
@@ -178,11 +196,11 @@ export function createDevMode({
         stop(suiteId, false);
       },
     );
-    const entry: Watching = { suiteId, close: () => watcher?.close(), pulling: false, saved: new Set(), again: false, blocked: null, waiting: null, applied: null };
+    const entry: Watching = { suiteId, close: () => watcher?.close(), pulling: false, saved: new Set(), again: false, blocked: null, waiting: null, applied: null, after: null };
     watching.set(suiteId, entry);
     if (!watcher) logs.write(suiteId, { type: 'error', where: 'host', message: `Couldn't watch ${folder}: saves aren't pulled in.`, stack: null, file: null, line: null });
     // Saves made while it was off (or the app was closed) come in at once.
-    void pull(entry);
+    pull(entry);
   }
 
   function stop(suiteId: string, forget: boolean): void {
@@ -241,21 +259,39 @@ export function createDevMode({
     if (ended) runs.delete(run.id);
   }
 
+  /**
+   * A build ended: after `building`, or with another build id (one from the cache never says `building`). A new build
+   * id is a new frame, so it's a reload too.
+   */
   function onBuild(info: DashboardInfo): void {
     const { suiteId } = info;
+    const seen = builds.get(suiteId) ?? { buildId: undefined, status: undefined, started: null };
+    builds.set(suiteId, seen);
     if (info.status === 'building') {
-      if (!building.has(suiteId)) building.set(suiteId, Date.now());
+      seen.started ??= Date.now();
+      seen.status = info.status;
       return;
     }
-    const started = building.get(suiteId);
-    building.delete(suiteId);
-    if (started === undefined || !logs.active(suiteId) || (info.status !== 'ready' && info.status !== 'failed')) return;
-    logs.write(suiteId, { type: 'build', ok: info.status === 'ready', ms: Date.now() - started, problems: info.problems, warnings: info.warnings });
+    const previous = seen.buildId;
+    const newBuild = previous !== undefined && info.buildId !== previous;
+    const ended = (seen.status === 'building' || newBuild) && (info.status === 'ready' || info.status === 'failed');
+    const started = seen.started;
+    Object.assign(seen, { buildId: info.buildId, status: info.status, started: null });
+    if (!ended || !logs.active(suiteId)) return;
+    const ms = started === null ? 0 : Date.now() - started;
     const entry = watching.get(suiteId);
-    if (info.status === 'ready' && entry?.applied && Date.now() - entry.applied.at < RELOAD_WINDOW_MS) {
-      logs.write(suiteId, { type: 'reload', reason: 'save', files: entry.applied.files });
-      entry.applied = null;
-    }
+    const write = () => {
+      logs.write(suiteId, { type: 'build', ok: info.status === 'ready', ms, problems: info.problems, warnings: info.warnings });
+      if (info.status !== 'ready' || info.buildId === null || info.buildId === previous) return;
+      const applied = entry?.applied && Date.now() - entry.applied.at < RELOAD_WINDOW_MS ? entry.applied : null;
+      // A first build seen with no save before it is the dashboard opening, not a reload.
+      if (previous === undefined && !applied) return;
+      if (entry) entry.applied = null;
+      logs.write(suiteId, { type: 'reload', reason: 'save', files: applied?.files ?? [] });
+    };
+    // The dashboard rebuilds as soon as the pull writes its files: it's logged after the pull, with the pull's files.
+    if (entry?.pulling) entry.after = write;
+    else write();
   }
 
   const off = context.on((event) => {
@@ -314,6 +350,12 @@ export function createDevMode({
       stop(suiteId, true);
       return status(suiteId);
     },
+    // The chat's way to the Developer panel: the app opens it on the suite's dashboard.
+    'dev.show': ({ suiteId }) => {
+      if (!watching.has(suiteId)) throw new Error(`Developer mode is off for this suite. ${sourceOf(suiteId) ? 'Turn it on first (dev_start).' : NOT_A_FOLDER}`);
+      context.emit({ name: 'dev.show', payload: { suiteId } });
+      return {};
+    },
     'dev.log': ({ suiteId, types, tail }) => {
       const { logPath } = status(suiteId);
       return { path: logPath, entries: logs.read(suiteId, logPath, types, tail) };
@@ -364,11 +406,13 @@ export function createDevMode({
         }
       }
     },
-    close(): void {
+    /** Stops watching, then waits for the pulls going now (an import's own close stops what can stop). */
+    async close(): Promise<void> {
       closed = true;
       off();
       for (const entry of watching.values()) entry.close();
       watching.clear();
+      await Promise.allSettled([...inflight]);
     },
   };
 }

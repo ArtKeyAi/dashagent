@@ -215,8 +215,7 @@ export function createService({
     await closeSchedules();
     closeMarket();
     folders.close();
-    devmode.close();
-    await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), closeSuggestions(), closeContext(), closeFinds(), imports.closeAll(), closeSuites(), closeAgents()]);
+    await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), closeSuggestions(), closeContext(), closeFinds(), imports.closeAll(), devmode.close(), closeSuites(), closeAgents()]);
     await bridge?.then((started) => started.stop()).catch(() => {});
   };
 

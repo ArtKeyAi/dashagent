@@ -313,6 +313,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
       "Turns on developer mode for a suite imported from a folder on this computer: the app watches that folder and pulls each save in, and the dashboard reloads. A save that changes gates, keys, domains, an action or its script, or MCP servers waits in the import review for the user's click. The user confirms it in the chat first.",
   },
   { method: 'dev.stop', description: 'Turns developer mode off for a suite: the app stops watching its folder and writing its log. The suite stays as it is.' },
+  { method: 'dev.show', description: "Opens the Developer panel on the suite's dashboard in the app, where the user sees the log live. Developer mode must be on." },
   { method: 'dev.status', description: "Says whether a suite can use developer mode, whether it's on, the folder it watches, its log file, and a save waiting in the review." },
   {
     method: 'dev.log',
