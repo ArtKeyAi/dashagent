@@ -8,9 +8,12 @@ import { FrameMessage, PROTOCOL_VERSION, type FrameKey, type HelloMessage, type 
 
 export type { HostMessage };
 
-/** The hello that carries a frame's port: the suite's edit job, and the suggestion whose draft it runs (M6b), if any. */
-export function hello(job: EditJob | null, draft: HelloMessage['draft'] = null): HelloMessage {
-  return { type: 'hello', version: PROTOCOL_VERSION, job, draft: draft ?? null };
+/**
+ * The hello that carries a frame's port: the suite's edit job, the suggestion whose draft it runs (M6b), if any, and
+ * (M8b) whether the suite is in developer mode, so the frame sends its console too.
+ */
+export function hello(job: EditJob | null, draft: HelloMessage['draft'] = null, dev = false): HelloMessage {
+  return { type: 'hello', version: PROTOCOL_VERSION, job, draft: draft ?? null, ...(dev ? { dev: true } : {}) };
 }
 
 /** A message from a frame's port, or null for anything that isn't exactly one of the protocol's shapes. */

@@ -20,6 +20,7 @@ import { requestImport, useOpenDashboard } from '@/lib/rail';
 import { TopBarTitleProvider, useTopBarSlot } from '@/lib/top-bar';
 import { useHotkey } from '@/lib/use-hotkey';
 import { SuitesPage } from '@/suites/suites-page';
+import { DevLinkConfirm } from '@/suites/dev-link';
 import { SchedulesPage } from '@/schedules/schedules-page';
 import { SettingsPage } from '@/settings/settings-page';
 import { hideWelcome, rememberWelcome, seenWelcome, welcomeHidden } from '@/welcome/prefs';
@@ -227,6 +228,8 @@ export function App() {
       <ProposalPopup />
       {/* ? or Ctrl+/ (⌘/), Settings and the Welcome page. */}
       <ShortcutsDialog />
+      {/* M8b: a dashagent://dev link asks first; nothing is imported or watched until Confirm. */}
+      <DevLinkConfirm />
     </TooltipProvider>
   );
 }

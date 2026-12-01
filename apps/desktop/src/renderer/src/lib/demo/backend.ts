@@ -37,6 +37,7 @@ import { contextDemo } from './context';
 import { providersDemo } from './providers';
 import { marketDemo } from './market';
 import { updatesDemo } from './updates';
+import { devDemo } from './dev';
 
 /**
  * Development only: an in-memory stand-in for the orchestrator, so every state of the Agents and Environment
@@ -415,6 +416,8 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
   // M8: the marketplace and Dashagent's own updates.
   Object.assign(handlers, marketDemo(context, { ...handlers }));
   Object.assign(handlers, updatesDemo(context, { ...handlers }));
+  // M8b: developer mode.
+  Object.assign(handlers, devDemo(context, { ...handlers }));
 
   async function request(method: string, params: unknown): Promise<unknown> {
     const handler = handlers[method];

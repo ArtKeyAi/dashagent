@@ -1,5 +1,5 @@
 import type { BuildProblem, DashboardInfo, SuiteDetail, RunId, RunInfo } from '@dashagent/types';
-import { AppWindow, BookOpenText, CalendarClock, Ellipsis, FileArchive, FolderOpen, History, Info, MessageSquare, MonitorUp, Pencil, RotateCw, Settings2, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { AppWindow, BookOpenText, CalendarClock, Ellipsis, FileArchive, FolderOpen, History, Info, MessageSquare, MonitorUp, Pencil, RotateCw, Settings2, SquareTerminal, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
@@ -27,6 +27,7 @@ import { call, errorMessage } from '@/lib/data';
 import { TopBarPortal } from '@/components/top-bar';
 import { openAppPage, takeSuiteSettings } from '@/lib/navigate';
 import { useDesktopActions } from '@/suites/desktop-actions';
+import { useDevMode } from '@/suites/dev-mode';
 import { useHotkey } from '@/lib/use-hotkey';
 import { isActive, needsSetup } from '@/suites/describe';
 import { SuiteProblems } from '@/suites/suite-problems';
@@ -42,6 +43,7 @@ import { ChangesView } from './changes-view';
 import { RunsSection } from './runs-section';
 import { choiceParams, CreateOptions, useAgents, type CreateChoice } from './create-suite';
 import { DashboardFrame, type FrameError, type FrameHost } from './dashboard-frame';
+import { DevPanel } from './dev-panel';
 import { fixRequest, problemPlace, runtimeFixRequest } from './describe';
 import { EditBox } from './edit-box';
 import { ExportDialog } from './export-dialog';
@@ -50,7 +52,7 @@ import { SuggestionBar } from './suggestion-bar';
 import { adjustText, useSuggestionFlow, type SuggestionFlow, type SuggestionNotice } from './suggestion-state';
 import type { DashboardState } from './use-dashboard';
 
-type Panel = 'approvals' | 'chat' | 'history' | 'settings' | 'schedules' | 'context';
+type Panel = 'approvals' | 'chat' | 'history' | 'settings' | 'schedules' | 'context' | 'dev';
 
 const panelTitles: Record<Panel, string> = {
   approvals: 'Approvals',
@@ -59,6 +61,7 @@ const panelTitles: Record<Panel, string> = {
   settings: 'Settings',
   schedules: 'Schedules',
   context: 'Context',
+  dev: 'Developer',
 };
 
 /**
@@ -110,6 +113,9 @@ export function DashboardPage({
   // M6b: suggested updates. While one waits, the frame runs its draft and the bar floats over the frame.
   const suggestions = useSuggestionFlow(suite.id, info?.buildId ?? null);
   const [barHeight, setBarHeight] = useState(0);
+  // M8b: developer mode, for a suite imported from a folder on this computer. Its panel and bar button show while it's on.
+  const dev = useDevMode(suite.id);
+  const devOn = dev.status?.on ?? false;
 
   const open = (next: Panel | null, fromKeyboard: boolean) => {
     setPanelInstant(fromKeyboard);
@@ -136,6 +142,13 @@ export function DashboardPage({
   useHotkey('h', () => toggle('history', true));
   useHotkey('c', () => toggle('chat', true));
   useHotkey('e', () => editRef.current?.focus());
+
+  // Turned off (here, in Settings or from the chat): its panel closes. A turn-on that failed stays open with its reason.
+  const wasOn = useRef(devOn);
+  useEffect(() => {
+    if (wasOn.current && !devOn && panel === 'dev') setPanel(null);
+    wasOn.current = devOn;
+  }, [devOn, panel]);
 
   // Escape closes the panel. Text fields and open layers keep it first. With no panel open it does nothing here: a
   // dashboard is an app of its own, so Escape never leaves it (SuiteView).
@@ -187,6 +200,15 @@ export function DashboardPage({
           <ApprovalsButton count={approvals} gates={pending.length} safety={safety.changes.length > 0} active={panel === 'approvals'} onClick={toggleApprovals} />
           <PanelButton icon={History} label="History" shortcut="H" active={panel === 'history'} onClick={(kb) => toggle('history', kb)} />
           <PanelButton icon={MessageSquare} label="Chat" shortcut="C" active={panel === 'chat'} onClick={(kb) => toggle('chat', kb)} />
+          {devOn && (
+            <PanelButton
+              icon={SquareTerminal}
+              label="Developer"
+              active={panel === 'dev'}
+              waiting={dev.status?.waiting != null}
+              onClick={(kb) => toggle('dev', kb)}
+            />
+          )}
           <PageMenu
             suite={suite}
             settingsOpen={panel === 'settings' || panel === 'schedules' || panel === 'context'}
@@ -202,6 +224,11 @@ export function DashboardPage({
             onLayer={layer('menu')}
             onExport={(kb) => setExporting({ instant: kb })}
             desktop={desktop}
+            dev={dev.status?.available ? { on: devOn } : null}
+            onDev={(kb) => {
+              if (!devOn) void dev.set(true);
+              open('dev', kb);
+            }}
           />
         </div>
       </TopBarPortal>
@@ -232,7 +259,9 @@ export function DashboardPage({
             key={suite.id}
             suiteId={suite.id}
             draft={suggestions.shown}
-            version={`${suggestions.shown?.version ?? info.buildId}-${reloads}`}
+            // Developer mode reaches a frame in its hello, so switching it loads the frame again.
+            version={`${suggestions.shown?.version ?? info.buildId}-${reloads}-${devOn ? 'dev' : ''}`}
+            dev={devOn}
             job={job}
             title={`${suite.name} dashboard`}
             host={host}
@@ -333,6 +362,7 @@ export function DashboardPage({
               <SuiteContextSheet suite={suite} />
             </div>
           )}
+          {panel === 'dev' && <DevPanel suiteId={suite.id} status={dev.status} busy={dev.busy} error={dev.error} onTurnOff={() => void dev.set(false)} />}
         </SidePanel>
       </div>
     </div>
@@ -349,12 +379,15 @@ function PanelButton({
   label,
   shortcut,
   active,
+  waiting = false,
   onClick,
 }: {
   icon: LucideIcon;
   label: string;
-  shortcut: string;
+  shortcut?: string;
   active: boolean;
+  /** Something in it waits for the user (Developer: a save in the review): the waiting dot. */
+  waiting?: boolean;
   onClick: (fromKeyboard: boolean) => void;
 }) {
   return (
@@ -372,10 +405,12 @@ function PanelButton({
           <span data-bar-label className={compactLabel}>
             {label}
           </span>
+          {waiting && <StatusDot tone="waiting" className="transition-opacity duration-180 ease-out starting:opacity-0 motion-reduce:duration-120" />}
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" className="flex items-center gap-2">
-        {active ? `Close ${label.toLowerCase()}` : `Open ${label.toLowerCase()}`} <Kbd variant="inverse">{shortcut}</Kbd>
+        {waiting ? `${label}: a save waits for your review` : active ? `Close ${label.toLowerCase()}` : `Open ${label.toLowerCase()}`}
+        {shortcut && <Kbd variant="inverse">{shortcut}</Kbd>}
       </TooltipContent>
     </Tooltip>
   );
@@ -442,6 +477,8 @@ function PageMenu({
   onLayer,
   onExport,
   desktop,
+  dev,
+  onDev,
 }: {
   suite: Pick<SuiteDetail, 'id' | 'name'>;
   settingsOpen: boolean;
@@ -454,6 +491,9 @@ function PageMenu({
   onLayer: (open: boolean) => void;
   onExport: (fromKeyboard: boolean) => void;
   desktop: Pick<ReturnType<typeof useDesktopActions>, 'createShortcut' | 'openWindow' | 'openWindowLabel'>;
+  /** M8b: developer mode, for a suite imported from a folder; null for any other. */
+  dev: { on: boolean } | null;
+  onDev: (fromKeyboard: boolean) => void;
 }) {
   const instant = useInstant();
   const [error, setError] = useState<string | null>(null);
@@ -522,6 +562,12 @@ function PageMenu({
           <FileArchive strokeWidth={1.75} aria-hidden />
           Export suite
         </DropdownMenuItem>
+        {dev && (
+          <DropdownMenuItem onSelect={() => onDev(instant.instant)}>
+            <SquareTerminal strokeWidth={1.75} aria-hidden />
+            {dev.on ? 'Developer panel' : 'Turn on developer mode'}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={desktop.openWindow}>
           <AppWindow strokeWidth={1.75} aria-hidden />
@@ -553,7 +599,7 @@ function PageMenu({
   );
 }
 
-/** The right-hand panel: Approvals, Chat, History, Settings, Schedules or Context. It slides over the dashboard, so the frame keeps its size. */
+/** The right-hand panel: Approvals, Chat, History, Settings, Schedules, Context or Developer. It slides over the dashboard, so the frame keeps its size. */
 function SidePanel({
   panel,
   instant,
