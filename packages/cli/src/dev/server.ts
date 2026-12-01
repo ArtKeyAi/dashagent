@@ -590,7 +590,21 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   }, HEARTBEAT_MS);
   heartbeat.unref();
 
-  await useData(data, 'start');
+  try {
+    await useData(data, 'start');
+  } catch (error) {
+    // A start that fails (the scratch folder in use, say) closes what it opened, so the command can exit.
+    clearInterval(heartbeat);
+    watcher?.close();
+    // useData may have made a host before it failed; TypeScript can't see that assignment from here.
+    (host as DevHost | null)?.dispose();
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
+    stopCompiler();
+    throw error;
+  }
 
   let closed = false;
   return {

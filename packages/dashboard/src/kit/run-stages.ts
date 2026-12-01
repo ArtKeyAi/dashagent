@@ -40,10 +40,14 @@ export function readable(id: string): string {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : id;
 }
 
-/** A row's key or an input as words: a URL without its scheme, a slug (`best-running-shoes`) as words, anything else as it is. */
+/**
+ * A row's key or an input as words: a URL without its scheme, a lowercase slug of words (`best-running-shoes`) as
+ * words, anything else as it is. A code (`T-1004`, `inv-2024-001`) has at most one part with letters, so it stays.
+ */
 export function readableKey(key: string): string {
   if (/^https?:\/\//i.test(key)) return key.replace(/^https?:\/\//i, '').replace(/\/$/, '');
-  return /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/i.test(key) ? readable(key) : key;
+  const slug = /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(key) && key.split(/[-_]/).filter((part) => /[a-z]/.test(part)).length >= 2;
+  return slug ? readable(key) : key;
 }
 
 /** A description as a label: its first line, without the closing period. */

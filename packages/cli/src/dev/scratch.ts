@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { editsLogPath, listBundle, loadSuite, logLine, type Suite } from '@dashagent/suite';
 import type { RecordAuthor } from '@dashagent/types';
 import { DEV_DIR } from '../names';
+import { CliError, EXIT } from '../output';
 import { worstRows } from './worst';
 
 /**
@@ -30,7 +31,17 @@ export function workFolder(workRoot: string, data: DataChoice): string {
 
 /** Removes a folder, retrying while Windows still holds a file in it (an antivirus scan, a script just ended). */
 export function removeFolder(path: string): void {
-  rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  try {
+    rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'EBUSY' && code !== 'EPERM' && code !== 'ENOTEMPTY') throw error;
+    throw new CliError(
+      EXIT.environment,
+      `${path} is in use (${code}), so dev couldn't make a fresh copy of the suite there.`,
+      `Close what has a folder under ${DEV_DIR}/work open: a shell whose current folder is inside it counts (cd out of it), and so does an editor or a running script. Then run the command again.`,
+    );
+  }
 }
 
 /** Copies the suite folder into a fresh scratch folder for the data choice, and returns its path. */

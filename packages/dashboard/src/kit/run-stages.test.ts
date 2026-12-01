@@ -1,6 +1,6 @@
 import type { BundleItem, GateState, RunInfo, RunStep } from '@dashagent/types';
 import { describe, expect, it } from 'vitest';
-import { itemWord, outputItem, runHeading, runStages, shownDone, type RunNames } from './run-stages';
+import { itemWord, outputItem, readableKey, runHeading, runStages, shownDone, type RunNames } from './run-stages';
 
 function step(agent: string, status: RunStep['status'], id = agent, startedAt: number | null = null): RunStep {
   return { id, agent, title: agent, status, summary: null, error: null, usage: null, startedAt, endedAt: null, waitingFor: null };
@@ -113,5 +113,15 @@ describe('the output link', () => {
 
   it("names an item by its bundle's title in the singular, else by the bundle's name", () => {
     expect(['Posts', 'Case studies', 'Boxes', 'FAQs', ''].map((title) => itemWord(title, 'blog-posts'))).toEqual(['post', 'case study', 'box', 'FAQ', 'blog post']);
+  });
+});
+
+describe('a row key as words', () => {
+  it('reads a slug of words as words, and leaves a code or a name as it is', () => {
+    expect(readableKey('best-running-shoes')).toBe('Best running shoes');
+    expect(readableKey('T-1004')).toBe('T-1004');
+    expect(readableKey('inv-2024-001')).toBe('inv-2024-001');
+    expect(readableKey('Acme Corp')).toBe('Acme Corp');
+    expect(readableKey('https://example.com/')).toBe('example.com');
   });
 });
