@@ -1,11 +1,11 @@
 // First: it fixes the environment (the update-test build, the update self-test) before any other module reads it.
 import { mayRegisterProtocol, updateSelfTest } from './launch-env';
-import type { MarketSlug, SuiteDesktopRequest, SuiteId, SuiteShortcuts, SuiteSummary } from '@dashagent/types';
+import type { SuiteDesktopRequest, SuiteId, SuiteShortcuts, SuiteSummary } from '@dashagent/types';
 import { app, nativeTheme } from 'electron';
 import { createSettingsStore } from './app-settings';
 import { createBackground, type Background } from './background';
 import { dashboardHandlers, registerDashboardScheme, startDashboards } from './dashboard';
-import { DEEP_LINK_SCHEME, deepLinkFromArgv, parseDeepLink } from './deep-link';
+import { DEEP_LINK_SCHEME, deepLinkFromArgv, parseDeepLink, type DeepLink } from './deep-link';
 import { fileHandlers, suitesDir } from './files';
 import { createIconImages } from './icon-render';
 import { appUserModelId, isTestInstance } from './identity';
@@ -95,22 +95,24 @@ const orchestrator = createOrchestrator(
 // orchestrator (`app.updateRequest`).
 let updater: Updater | null = null;
 
-// M8: a `dashagent://suite/<slug>` link (from the website) shows the main window on that suite's marketplace page. A
-// window that is still loading gets it once its page is up. Nothing installs from a link.
-let pendingLink: MarketSlug | null = null;
-const openMarket = (slug: MarketSlug) => {
+// M8: a `dashagent://suite/<slug>` link (from the website) shows the main window on that suite's marketplace page. M8b:
+// a `dashagent://dev?folder=` link (from `dashagent open`) asks the user whether to open that folder in developer
+// mode. A window that is still loading gets it once its page is up. Nothing installs, imports or watches from a link.
+let pendingLink: DeepLink | null = null;
+const openLink = (link: DeepLink) => {
   windows.showMain();
   const main = windows.all()[0];
-  const send = () => windows.broadcast({ name: 'market.open', payload: { slug } });
+  const send = () =>
+    windows.broadcast(link.kind === 'market' ? { name: 'market.open', payload: { slug: link.slug } } : { name: 'dev.open', payload: { folder: link.folder } });
   if (main?.webContents.isLoading()) main.webContents.once('did-finish-load', () => setTimeout(send, 1_000));
   else send();
 };
 // macOS sends links as `open-url`, from the first launch on, so it listens before the app is ready.
 app.on('open-url', (event, url) => {
   event.preventDefault();
-  const slug = parseDeepLink(url);
-  if (slug && app.isReady()) openMarket(slug);
-  else if (slug) pendingLink = slug;
+  const link = parseDeepLink(url);
+  if (link && app.isReady()) openLink(link);
+  else if (link) pendingLink = link;
 });
 
 // Quit and the update's restart both wait for the orchestrator to stop, so it never outlives the app.
@@ -150,7 +152,7 @@ if (updateSelfTest) {
   app.on('second-instance', (_event, argv) => {
     const link = deepLinkFromArgv(argv);
     const suiteId = suiteFromArgv(argv);
-    if (link) openMarket(link);
+    if (link) openLink(link);
     else if (suiteId) windows.showSuite(suiteId);
     else if (!argv.includes(HIDDEN_ARG)) windows.showMain();
   });
@@ -231,7 +233,7 @@ if (updateSelfTest) {
     else if (mayRegisterProtocol() && process.platform === 'linux') app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME);
     const link = pendingLink ?? deepLinkFromArgv(process.argv);
     pendingLink = null;
-    if (link) openMarket(link);
+    if (link) openLink(link);
 
     app.on('activate', () => {
       if (windows.all().length === 0) windows.showMain();
