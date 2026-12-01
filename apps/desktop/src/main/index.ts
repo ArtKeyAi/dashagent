@@ -43,8 +43,9 @@ if (userData) app.setPath('userData', userData);
 registerDashboardScheme();
 
 // No window spellchecks (`spellcheck: false`), yet on Linux each session still downloads a Hunspell dictionary from
-// Google at start. Off in every session, so nothing reaches a third party.
-app.on('session-created', (created) => created.setSpellCheckerEnabled(false));
+// Google at start, even with the spellchecker turned off. With no languages there's nothing to download (a no-op on
+// macOS), so nothing reaches a third party.
+app.on('session-created', (created) => created.setSpellCheckerLanguages([]));
 
 // M6e: a suite's shortcuts and icons, and the app's windows (the main one, and one per suite opened on its own).
 const shortcuts = createShortcuts({ dataDir: app.getPath('userData') });
