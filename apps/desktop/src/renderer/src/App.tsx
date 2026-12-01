@@ -15,11 +15,12 @@ import { listen, useDataMode } from '@/lib/data';
 import { MarketPage } from '@/market/market-page';
 import { requestMarketSuite } from '@/market/store';
 import { whenLeaving } from '@/lib/leave-guard';
-import { followSuiteHash, onAppPage, showSuiteList, useSuiteRequest } from '@/lib/navigate';
+import { followSuiteHash, onAppPage, openSuite, requestDevPanel, showSuiteList, useSuiteRequest } from '@/lib/navigate';
 import { requestImport, useOpenDashboard } from '@/lib/rail';
 import { TopBarTitleProvider, useTopBarSlot } from '@/lib/top-bar';
 import { useHotkey } from '@/lib/use-hotkey';
 import { SuitesPage } from '@/suites/suites-page';
+import { DevLinkConfirm } from '@/suites/dev-link';
 import { SchedulesPage } from '@/schedules/schedules-page';
 import { SettingsPage } from '@/settings/settings-page';
 import { hideWelcome, rememberWelcome, seenWelcome, welcomeHidden } from '@/welcome/prefs';
@@ -66,6 +67,11 @@ export function App() {
         if (event.name === 'market.open') {
           requestMarketSuite(event.payload.slug);
           navigateRef.current('market');
+        }
+        // M8b: the chat's `dev.show` opens the suite's dashboard on its Developer panel.
+        if (event.name === 'dev.show') {
+          requestDevPanel(event.payload.suiteId);
+          openSuite(event.payload.suiteId);
         }
       }),
     [dataMode],
@@ -227,6 +233,8 @@ export function App() {
       <ProposalPopup />
       {/* ? or Ctrl+/ (⌘/), Settings and the Welcome page. */}
       <ShortcutsDialog />
+      {/* M8b: a dashagent://dev link asks first; nothing is imported or watched until Confirm. */}
+      <DevLinkConfirm />
     </TooltipProvider>
   );
 }

@@ -1,10 +1,11 @@
 import type { SuiteDetail, SuiteSource } from '@dashagent/types';
 import { RefreshCw, Undo2 } from 'lucide-react';
 import { useState } from 'react';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, formatAgo, LoadingButton, Notice, useInstant } from '@dashagent/ui';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, formatAgo, LoadingButton, Notice, Switch, useInstant } from '@dashagent/ui';
 import { sourceKindLabel } from '@/imports/describe';
 import { useImportFlow } from '@/imports/import-flow';
 import { call, errorMessage } from '@/lib/data';
+import { useDevMode } from './dev-mode';
 
 /**
  * Where an imported suite came from (Settings tab): kind, place, commit and dates. "Update from source" runs the
@@ -98,7 +99,46 @@ export function SourceSection({
           {error}
         </Notice>
       )}
+      <DeveloperMode suiteId={suite.id} />
     </section>
+  );
+}
+
+/**
+ * M8b: developer mode, for a suite imported from a folder on this computer: each save in that folder is pulled in and
+ * the dashboard reloads. Nothing shows for any other source.
+ */
+function DeveloperMode({ suiteId }: { suiteId: SuiteDetail['id'] }) {
+  const { status, busy, error, set } = useDevMode(suiteId);
+  if (!status?.available) return null;
+  return (
+    <div className="mt-5" aria-busy={busy || undefined}>
+      <div className="flex items-start justify-between gap-4">
+        <label htmlFor="suite-dev-mode" className="text-label text-fg">
+          Developer mode
+        </label>
+        <span className="flex shrink-0 items-center gap-2">
+          <span className="w-6 text-right text-caption text-fg-secondary" aria-hidden>
+            {status.on ? 'On' : 'Off'}
+          </span>
+          <Switch id="suite-dev-mode" className="mt-0.5" checked={status.on} disabled={busy} onCheckedChange={(on) => void set(on)} />
+        </span>
+      </div>
+      <p className="mt-1.5 text-caption text-fg-tertiary [overflow-wrap:anywhere]">
+        Pulls in each save in <span className="font-mono">{status.folder}</span> and reloads the dashboard. A save that changes gates, keys,
+        domains, actions or MCP servers waits in the review for your click.
+      </p>
+      {status.on && status.logPath && (
+        <p className="mt-1 truncate font-mono text-caption text-fg-tertiary select-text" title={status.logPath}>
+          {status.logPath}
+        </p>
+      )}
+      {error && (
+        <Notice tone="failed" className="mt-2">
+          Couldn’t {status.on ? 'turn it off' : 'turn it on'}: {error}
+        </Notice>
+      )}
+    </div>
   );
 }
 

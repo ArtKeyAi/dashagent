@@ -66,6 +66,7 @@ import { desktopApi, SuiteDesktopRequest } from './desktop';
 import { providersApi, ProvidersChanged } from './providers';
 import { marketApi, marketEvents } from './market';
 import { updatesApi, UpdateRequest } from './updates';
+import { devApi, devEvents } from './devmode';
 import { DashboardFrameEvent, DashboardInfo, EditJob, SuiteChange, SuiteParameters } from './dashboards';
 import type { Contract, EventContract } from './rpc';
 
@@ -485,6 +486,8 @@ export const orchestratorApi = {
   // M8: the marketplace, and the chat's way to the app's own updates (done by main).
   ...marketApi,
   ...updatesApi,
+  // M8b: developer mode, for a suite imported from a folder on this computer.
+  ...devApi,
 
   // Safety settings (M5b): gates and reservations are pinned. Confirming is the app's own click: never a chat tool or a dashboard call.
   'suites.safety': { params: suite, result: SafetyState },
@@ -550,5 +553,6 @@ export const orchestratorEvents = {
   ...marketEvents,
   /** M8: asks main for one app-update action (from the chat); main answers with `system.updateDone`. */
   'app.updateRequest': UpdateRequest,
+  ...devEvents,
 } satisfies EventContract;
 export type OrchestratorEvents = typeof orchestratorEvents;

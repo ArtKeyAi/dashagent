@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import {
   archonChoices,
   detectSource,
@@ -38,6 +38,8 @@ import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { UPSTREAM_REF, UndoConflictError, openCheckpoints } from '../suites/checkpoints';
 import type { SuiteInternals } from '../suites';
+import type { SuiteEntry } from '../suites/store';
+import { holdReason } from '../devmode/hold';
 import { noteAppWrite } from '../suites/edit/app-writes';
 import { pinSafety } from '../suites/safety';
 import { boundKey, linkedServer, readSetup } from '../suites/setup';
@@ -115,6 +117,8 @@ const JobData = z.object({
     .optional(),
   /** M8: an install or update from the marketplace (the package was checked before the import started). */
   market: MarketOrigin.optional(),
+  /** M8b: developer mode pulling a save in: a suite folder only, never an agent. */
+  dev: z.boolean().optional(),
 });
 type JobData = z.infer<typeof JobData>;
 
@@ -148,7 +152,27 @@ interface Job {
   choose: ((plugin: string) => void) | null;
   running: Promise<void>;
   accepting: boolean;
+  /**
+   * M8b: a developer-mode pull, which the app hears of only once it waits in the review for a click. Every other
+   * outcome (applied, unchanged, failed) is gone at once, so the imports list doesn't fill up with saves.
+   */
+  quiet: boolean;
 }
+
+/** M8b: how developer mode's pull of a save ended. */
+export type PullOutcome =
+  | { kind: 'unchanged' }
+  | { kind: 'applied'; files: string[] }
+  | { kind: 'waiting'; importId: string; reason: string }
+  | { kind: 'failed'; error: string }
+  /** A run of the suite is going, or an update of it is open: pull again once it ends. */
+  | { kind: 'busy'; why: 'run' | 'open' };
+
+/** The update applied by itself would change what the user confirms: it waits in the review instead. */
+class HeldError extends Error {}
+
+/** Folders a scratch merge leaves out: dependencies and caches never change what the suite declares. */
+const SCRATCH_SKIPPED = new Set(['node_modules', '.venv', '__pycache__']);
 
 export interface ImportServiceOptions {
   context: ServiceContext;
@@ -185,7 +209,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
   function set(job: Job, change: Partial<ImportInfo>): void {
     job.info = { ...job.info, ...change };
     save(job);
-    context.emit({ name: 'imports.changed', payload: job.info });
+    if (!job.quiet) context.emit({ name: 'imports.changed', payload: job.info });
   }
   const say = (job: Job, line: string) => set(job, { progress: [...job.info.progress, line].slice(-200) });
   const fail = (job: Job, error: string) => set(job, { status: 'failed', error, endedAt: now() });
@@ -200,11 +224,13 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
       } catch {
         parsed = null;
       }
-      if (!parsed || (parsed.info.endedAt !== null && now() - parsed.info.endedAt > KEEP_MS)) {
+      // A developer-mode pull is kept only while it waits for a click.
+      const stale = parsed?.data.dev === true && parsed.info.status !== 'ready';
+      if (!parsed || stale || (parsed.info.endedAt !== null && now() - parsed.info.endedAt > KEEP_MS)) {
         removeTree(dirOf(id));
         continue;
       }
-      const job: Job = { info: parsed.info, data: parsed.data, abort: new AbortController(), choose: null, running: Promise.resolve(), accepting: false };
+      const job: Job = { info: parsed.info, data: parsed.data, abort: new AbortController(), choose: null, running: Promise.resolve(), accepting: false, quiet: false };
       if (UNFINISHED.has(job.info.status)) {
         job.info = { ...job.info, status: 'failed', error: 'The app restarted during the import.', endedAt: now() };
         save(job);
@@ -219,7 +245,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     return job;
   }
 
-  function newJob(source: ImportSource, extra: { updateOf: string | null; label: string; tier: Tier; plugin: string | null; market?: MarketOrigin }): Job {
+  function newJob(source: ImportSource, extra: { updateOf: string | null; label: string; tier: Tier; plugin: string | null; market?: MarketOrigin; dev?: boolean }): Job {
     const id = shortId((candidate) => jobs.has(candidate) || existsSync(dirOf(candidate)));
     const location = scrubbedSource(source);
     const info: ImportInfo = {
@@ -243,11 +269,12 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     };
     const job: Job = {
       info,
-      data: { location, root: null, hash: null, ref: null, plugin: extra.plugin, ...(extra.market ? { market: extra.market } : {}) },
+      data: { location, root: null, hash: null, ref: null, plugin: extra.plugin, ...(extra.market ? { market: extra.market } : {}), ...(extra.dev ? { dev: true } : {}) },
       abort: new AbortController(),
       choose: null,
       running: Promise.resolve(),
       accepting: false,
+      quiet: extra.dev === true,
     };
     jobs.set(id, job);
     mkdirSync(dirOf(id), { recursive: true });
@@ -288,6 +315,12 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     let detection: Detection = detected.detection;
     // A `.dsuite` holds an exported suite and nothing else: it never goes to an import agent.
     if (fetched.dsuite && detection.kind !== 'suite') throw new Error("This .dsuite file doesn't hold a Dashagent suite that loads.");
+    // M8b: nor does a developer-mode save. A suite.yaml caught mid-save (empty, missing, unparseable) would read as an
+    // agent project; it waits for the next save instead.
+    if (job.data.dev && detection.kind !== 'suite') {
+      const notes = detection.notes.length > 0 ? ` ${detection.notes.join(' ')}` : '';
+      throw new Error(`suite.yaml doesn't load as a Dashagent suite, so the save wasn't pulled in and no agent was started.${notes}`);
+    }
     let root = dirs.copy;
     let market: ReadOptions['market'];
     let copy: CopyReport = fetched.copy;
@@ -484,9 +517,79 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     return job.info;
   }
 
+  const openUpdate = (suiteId: string) =>
+    [...jobs.values()].find((job) => job.info.updateOf === suiteId && (UNFINISHED.has(job.info.status) || job.info.status === 'ready'));
+
   function checkNoUpdateOpen(suiteId: string): void {
-    const busy = [...jobs.values()].find((job) => job.info.updateOf === suiteId && (UNFINISHED.has(job.info.status) || job.info.status === 'ready'));
-    if (busy) throw new Error('An update of this suite is already open. Accept or discard it first.');
+    if (openUpdate(suiteId)) throw new Error('An update of this suite is already open. Accept or discard it first.');
+  }
+
+  /**
+   * M8b: developer mode pulls a save of a suite's source folder in: the update job with no agent (a folder holding a
+   * suite only). With nothing that needs the user's click (`holdReason`, on a scratch merge), it applies by itself in the
+   * suite's own mode; otherwise it waits in the import review, as any update does. Unchanged and failed pulls leave nothing.
+   */
+  async function pullIn(suiteId: string): Promise<PullOutcome> {
+    const item = suites.entry(suiteId);
+    const record = item.source;
+    if (!record?.sourceDir || record.market) return { kind: 'failed', error: "This suite wasn't imported from a folder on this computer." };
+    if (suites.isActive(item.id)) return { kind: 'busy', why: 'run' };
+    if (openUpdate(item.id)) return { kind: 'busy', why: 'open' };
+    const job = newJob(record.location, { updateOf: item.id, label: sourceLabel(record.location), tier: DEFAULT_IMPORT_TIER, plugin: record.plugin, dev: true });
+    launch(job, { wanted: null, suiteId: item.id });
+    await job.running;
+    const forget = async () => {
+      if (jobs.has(job.info.id)) await discard({ importId: job.info.id }).catch(() => {});
+    };
+    if (job.info.status !== 'ready') {
+      const { status, error } = job.info;
+      await forget();
+      return status === 'upToDate' ? { kind: 'unchanged' } : { kind: 'failed', error: error ?? 'The save could not be pulled in.' };
+    }
+    const merge = job.info.review?.merge;
+    const files = merge ? [...merge.updated, ...merge.added, ...merge.removed].sort() : [];
+    let reason: string | null;
+    try {
+      reason = await mergedHold(job, item);
+      if (!reason) {
+        await settle(job, () => acceptUpdate(job, { mode: item.settings.mode }, true));
+        jobs.delete(job.info.id);
+        removeTree(dirOf(job.info.id));
+        return { kind: 'applied', files };
+      }
+    } catch (error) {
+      if (!(error instanceof HeldError)) {
+        await forget();
+        return { kind: 'failed', error: (error as Error).message };
+      }
+      reason = error.message;
+    }
+    // It waits for the user's click: from now on the app lists it like any update.
+    job.quiet = false;
+    set(job, {});
+    return { kind: 'waiting', importId: job.info.id, reason };
+  }
+
+  /** Why the update would wait for a click, judged on the suite as the merge would leave it (in a scratch copy). */
+  async function mergedHold(job: Job, item: SuiteEntry): Promise<string | null> {
+    const record = item.source!;
+    const dirs = folders(job.info.id);
+    const merged = join(dirOf(job.info.id), 'dm');
+    const scratch = `${dirs.scratch}-dm`;
+    removeTree(merged);
+    cpSync(item.folder, merged, { recursive: true, filter: (from) => !SCRATCH_SKIPPED.has(basename(from)) });
+    try {
+      const checkpoints = openCheckpoints({ dataDir, suiteId: item.id, folder: item.folder });
+      const isGenerated = generatedCheck(record.generated, job.info.review!);
+      const options = { dataDir, checkpoints, folder: merged, stage: dirs.stage, upstream: record.upstream, isGenerated, scratch };
+      await applyUpdate({ ...options, plan: await planUpdate(options), previousGenerated: record.generated });
+      const after = await loadSuite(merged);
+      if (!after.ok) throw new Error(`The merged suite doesn't load: ${after.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
+      const before = await loadSuite(item.folder);
+      return await holdReason(dataDir, item.id, before.ok ? before.suite : null, after.suite);
+    } finally {
+      for (const dir of [merged, scratch, `${scratch}-rs`]) removeTree(dir);
+    }
   }
 
   /**
@@ -542,14 +645,20 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     const job = jobOf(params.importId);
     if (job.info.status !== 'ready' || !job.info.review) throw new Error('Only a ready import can be accepted.');
     if (job.accepting) throw new Error('This import is already being accepted.');
+    // M8: a suite from the marketplace starts in Manual, whatever the caller asked.
+    const suiteId = await settle(job, () => (job.info.updateOf ? acceptUpdate(job, params) : acceptNew(job, job.data.market ? { ...params, mode: 'manual' } : params)));
+    return suites.detail(suiteId);
+  }
+
+  /** Accepts a ready job with `apply`, then marks it accepted and clears its working folders. */
+  async function settle(job: Job, apply: () => Promise<string>): Promise<string> {
     job.accepting = true;
     try {
-      // M8: a suite from the marketplace starts in Manual, whatever the caller asked.
-      const suiteId = job.info.updateOf ? await acceptUpdate(job, params) : await acceptNew(job, job.data.market ? { ...params, mode: 'manual' } : params);
+      const suiteId = await apply();
       set(job, { status: 'accepted', suiteId, endedAt: now() });
       for (const dir of ['src', 'p', 'w', 'stage', 'm', 'outside', 'r']) removeTree(join(dirOf(job.info.id), dir));
       rmSync(builtFile(job.info.id), { force: true });
-      return suites.detail(suiteId);
+      return suiteId;
     } finally {
       job.accepting = false;
     }
@@ -647,12 +756,12 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
    * by a project `.mcp.json` entry to that entry, added to the app as a shared server (with key slots, never values).
    * Same-named shared servers aren't linked here: onboarding offers them. Runs before the safety pin, which reads links.
    */
-  async function linkAccepted(job: Job, suiteId: string, review: ImportReview, leaveOut: readonly string[]): Promise<void> {
+  async function linkAccepted(job: Job, suiteId: string, review: ImportReview, leaveOut: readonly string[], addServers = true): Promise<void> {
     const setup = readSetup(dataDir, suiteId);
     const stored = storedKeys();
     const keys = Object.fromEntries(review.keys.filter((key) => stored.includes(key.name) && boundKey(setup, key.name) === null).map((key) => [key.name, key.name]));
     const mcp: Record<string, string> = {};
-    for (const need of review.mcpNeeds ?? []) {
+    for (const need of addServers ? (review.mcpNeeds ?? []) : []) {
       if (need.metBy !== 'source' || leaveOut.includes(need.name)) continue;
       const servers = context.settings.get().mcpServers;
       const linked = linkedServer(setup, need.name);
@@ -709,11 +818,16 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     }
   }
 
-  async function acceptUpdate(job: Job, params: { mode: PermissionMode; include?: string[]; leaveOut?: string[] }): Promise<string> {
+  /**
+   * `auto` (M8b, developer mode): applied without the user's click, so it pins nothing and adds no MCP server. If the
+   * merged folder would need a click after all (the folder changed since the scratch merge), the update is taken back.
+   */
+  async function acceptUpdate(job: Job, params: { mode: PermissionMode; include?: string[]; leaveOut?: string[] }, auto = false): Promise<string> {
     const item = suites.entry(job.info.updateOf!);
     const record = item.source;
     if (!record) throw new Error("This suite wasn't imported, so it can't be updated.");
     if (suites.isActive(item.id)) throw new Error('A run of this suite is still going. Stop it first.');
+    const before = auto ? await loadSuite(item.folder) : null;
     const prepared = await prepareStage(job, params);
     const dirs = folders(job.info.id);
     const checkpoints = openCheckpoints({ dataDir, suiteId: item.id, folder: item.folder });
@@ -733,9 +847,17 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
       if (commit) await checkpoints.undo(commit, 'Undo update from source (the merge did not load)');
       throw new Error(`The merged suite doesn't load, so the update was undone: ${merged.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
     }
-    await linkAccepted(job, item.id, prepared.review, params.leaveOut ?? []);
-    // The accepted update review is what the user saw: its gates and reservations are pinned (M5b D10).
-    await pinSafety(dataDir, item.id, merged.suite, now());
+    if (auto) {
+      const reason = await holdReason(dataDir, item.id, before?.ok ? before.suite : null, merged.suite);
+      if (reason) {
+        if (commit) await checkpoints.undo(commit, 'Undo update from source (it waits for your review)');
+        throw new HeldError(reason);
+      }
+    }
+    await linkAccepted(job, item.id, prepared.review, params.leaveOut ?? [], !auto);
+    // The accepted update review is what the user saw: its gates and reservations are pinned (M5b D10). An automatic
+    // update changed none of them, so there is nothing to pin.
+    if (!auto) await pinSafety(dataDir, item.id, merged.suite, now());
     const upstream = await checkpoints.snapshot(dirs.stage, record.upstream, 'Import snapshot');
     await checkpoints.setRef(UPSTREAM_REF, upstream);
     suites.setSource(item.id, {
@@ -824,7 +946,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     // The session closes (its process tree ends) before its folder goes, or Windows keeps it busy.
     await job.running;
     job.info = { ...job.info, status: 'discarded', endedAt: job.info.endedAt ?? now() };
-    context.emit({ name: 'imports.changed', payload: job.info });
+    if (!job.quiet) context.emit({ name: 'imports.changed', payload: job.info });
     jobs.delete(importId);
     removeTree(dirOf(importId));
     return {};
@@ -837,6 +959,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     'imports.get': ({ importId }) => jobOf(importId).info,
     'imports.list': () =>
       [...jobs.values()]
+        .filter((job) => !job.quiet)
         .map((job) => job.info)
         .filter((info) => info.status !== 'discarded')
         .sort((a, b) => b.startedAt - a.startedAt),
@@ -850,6 +973,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     handlers,
     startMarket,
     marketOrigin,
+    pullIn,
     async closeAll(): Promise<void> {
       for (const job of jobs.values()) job.abort.abort();
       await Promise.allSettled([...jobs.values()].map((job) => job.running));

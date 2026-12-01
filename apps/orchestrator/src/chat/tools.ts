@@ -306,6 +306,20 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
       "Accepts a ready import in a permission mode (manual unless the user asks otherwise): the suite joins the app, or the update is applied. makeActions: the paths of review scripts with a newAction the user wants as actions. The user confirms it in the chat when the review lists scripts, hooks, MCP commands or keys, or the mode isn't manual.",
   },
   { method: 'imports.discard', description: 'Stops an import, or throws a ready one away.' },
+  // M8b: developer mode (dev.frameLog is the app's own; dev.openFolder follows a link the user confirms).
+  {
+    method: 'dev.start',
+    description:
+      "Turns on developer mode for a suite imported from a folder on this computer: the app watches that folder and pulls each save in, and the dashboard reloads. A save that changes gates, keys, domains, an action or its script, or MCP servers waits in the import review for the user's click. The user confirms it in the chat first.",
+  },
+  { method: 'dev.stop', description: 'Turns developer mode off for a suite: the app stops watching its folder and writing its log. The suite stays as it is.' },
+  { method: 'dev.show', description: "Opens the Developer panel on the suite's dashboard in the app, where the user sees the log live. Developer mode must be on." },
+  { method: 'dev.status', description: "Says whether a suite can use developer mode, whether it's on, the folder it watches, its log file, and a save waiting in the review." },
+  {
+    method: 'dev.log',
+    description:
+      "The developer log's last entries (tail, default 200), newest last, optionally of some types: call, net, gate, action, run, pull, build, reload, error, console. Key values are already taken out.",
+  },
   { method: 'suites.setup', description: "Reads a suite's setup: its onboarding fields with their values, and its keys with the stored key each is bound to." },
   {
     method: 'suites.setSetup',
@@ -491,6 +505,16 @@ export async function confirmFor(method: Method, params: unknown, call: Call, fr
     }
     case 'imports.accept':
       return acceptCard(call, String(values['importId']), values['mode'] as PermissionMode, Array.isArray(values['makeActions']) ? values['makeActions'].map(String) : []);
+    case 'dev.start': {
+      const status = (await call('dev.status', { suiteId: values['suiteId'] }).catch(() => null)) as { folder: string | null } | null;
+      return {
+        title: `Turn on developer mode for ${await suiteName(call, String(values['suiteId']))}`,
+        detail: [
+          status?.folder ? `Watches ${status.folder} and applies each save to the suite.` : 'Watches its source folder and applies each save to the suite.',
+          'A save that changes gates, keys, domains, actions or MCP servers waits in the import review for your click.',
+        ].join('\n'),
+      };
+    }
     case 'suites.undoUpdate':
       return {
         title: `Undo the update from source of ${await suiteName(call, String(values['suiteId']))}`,
@@ -586,6 +610,8 @@ export function dashboardRefusal(method: Method, params: unknown): string | null
   if (method.startsWith('market.') && !['market.setup', 'market.home', 'market.search', 'market.suite', 'market.reviews', 'market.publisher', 'market.updates'].includes(method)) {
     return "Only you install, update, rate or publish marketplace suites: a dashboard's message can't.";
   }
+  // M8b: developer mode applies a folder's saves, so only the user turns it on.
+  if (method === 'dev.start') return "Only you turn on developer mode: a dashboard's message can't.";
   if (method.startsWith('updates.') && method !== 'updates.status') return "Only you check for, download or install Dashagent's updates: a dashboard's message can't.";
   return null;
 }

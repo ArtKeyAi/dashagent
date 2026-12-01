@@ -25,3 +25,4 @@ export * from './providers';
 export * from './market';
 export * from './updates';
 export * from './devlog';
+export * from './devmode';

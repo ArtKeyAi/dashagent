@@ -1,4 +1,4 @@
-import { RpcError, type EditJob, type SuiteId, type RunId } from '@dashagent/types';
+import { RpcError, type DevFrameLog, type EditJob, type SuiteId, type RunId } from '@dashagent/types';
 import { parseCall, type SdkMethod } from '@dashagent/dashboard/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { Button, cn, Spinner } from '@dashagent/ui';
@@ -55,10 +55,13 @@ export function DashboardFrame({
   title,
   host,
   onError,
+  dev = false,
 }: {
   suiteId: SuiteId;
   /** M6b: the suggestion whose draft to run instead of the dashboard's own build, or null. */
   draft: FrameDraft | null;
+  /** M8b: the suite is in developer mode: frames get `hello.dev`, and their console, errors and own calls go to its log. */
+  dev?: boolean;
   /** Changes when the frame should load again: a new build id (the draft's, while one shows), or Reload. */
   version: string;
   /** The suite's edit job, handed to each frame with its port. */
@@ -89,6 +92,8 @@ export function DashboardFrame({
   // Read through a ref by each call, so a new host object never reconnects a frame's port.
   const hostRef = useRef(host);
   hostRef.current = host;
+  const devRef = useRef(dev);
+  devRef.current = dev;
   const suggestionId = draft?.suggestionId ?? null;
 
   // Main mints a token per mount: one for the dashboard's own build, one per draft shown. A mount that answers after
@@ -200,6 +205,7 @@ export function DashboardFrame({
           current={index === frames.length - 1}
           jobRef={jobRef}
           hostRef={hostRef}
+          devRef={devRef}
           ports={ports.current}
           onReady={() => show(frame.key)}
           onError={(error) => failed(frame, error)}
@@ -260,6 +266,7 @@ function FrameView({
   current,
   jobRef,
   hostRef,
+  devRef,
   ports,
   onReady,
   onError,
@@ -274,6 +281,7 @@ function FrameView({
   current: boolean;
   jobRef: { current: EditJob | null };
   hostRef: { current: FrameHost };
+  devRef: { current: boolean };
   ports: Set<MessagePort>;
   onReady: () => void;
   onError: (error: FrameError) => void;
@@ -311,7 +319,7 @@ function FrameView({
             reply(target, { type: 'result', id: message.id, ok: false, error: { message: checked.message } });
             return;
           }
-          relay(suiteId, checked.method, checked.params, hostRef.current).then(
+          relay(suiteId, checked.method, checked.params, hostRef.current, devRef.current).then(
             (result) => reply(target, { type: 'result', id: message.id, ok: true, result }),
             (cause: unknown) => {
               // A run refused for something missing opens Connect in the app, and the dashboard says nothing was spent.
@@ -333,6 +341,10 @@ function FrameView({
           return;
         case 'error':
           latest.current.onError({ message: message.message, stack: message.stack, componentStack: message.componentStack ?? null });
+          if (devRef.current) devLog(suiteId, { type: 'error', message: message.message, stack: message.stack });
+          return;
+        case 'console':
+          if (devRef.current) devLog(suiteId, { type: 'console', level: message.level, message: message.message });
           return;
       }
     };
@@ -357,7 +369,7 @@ function FrameView({
       port.onmessage = onMessage(port);
       ports.add(port);
       // The frame's origin is opaque (sandboxed without same-origin), so '*' is the only target that reaches it.
-      iframe.contentWindow?.postMessage(hello(jobRef.current, draftRef.current), '*', [channel.port2]);
+      iframe.contentWindow?.postMessage(hello(jobRef.current, draftRef.current, devRef.current), '*', [channel.port2]);
       window.clearTimeout(readyTimer);
       readyTimer = window.setTimeout(markReady, READY_TIMEOUT);
     };
@@ -371,7 +383,7 @@ function FrameView({
         port.close();
       }
     };
-  }, [suiteId, ports, jobRef, hostRef]);
+  }, [suiteId, ports, jobRef, hostRef, devRef]);
 
   return (
     <iframe
@@ -399,17 +411,34 @@ function FrameView({
  * answers `{}`. Everything else goes to the orchestrator as it is, `runs.decide` on any of the suite's gates included
  * (the user's decision of 2026-11-30): the orchestrator checks the gate and records it as decided from the dashboard.
  */
-async function relay(suiteId: SuiteId, method: SdkMethod, params: unknown, host: FrameHost): Promise<unknown> {
-  if (method === 'files.open' || method === 'files.reveal') {
-    const { path } = params as { path: string };
-    const resolved = await call('dashboards.filePath', { suiteId, path });
-    await call(method, { path: resolved.path });
-    return {};
+async function relay(suiteId: SuiteId, method: SdkMethod, params: unknown, host: FrameHost, dev: boolean): Promise<unknown> {
+  if (method === 'files.open' || method === 'files.reveal' || method === 'approvals.show') {
+    const started = performance.now();
+    try {
+      await answerHere(suiteId, method, params, host);
+      if (dev) devLog(suiteId, { type: 'call', method, params, ok: true, error: null, ms: Math.round(performance.now() - started) });
+      return {};
+    } catch (cause) {
+      if (dev) devLog(suiteId, { type: 'call', method, params, ok: false, error: errorMessage(cause).slice(0, 4000), ms: Math.round(performance.now() - started) });
+      throw cause;
+    }
   }
+  return call('dashboards.call', { suiteId, method, params });
+}
+
+/** The calls the app answers itself, never the orchestrator (which logs every other call in developer mode). */
+async function answerHere(suiteId: SuiteId, method: 'files.open' | 'files.reveal' | 'approvals.show', params: unknown, host: FrameHost): Promise<void> {
   if (method === 'approvals.show') {
     const { runId, stepId } = params as { runId: RunId; stepId: string };
     host.openApprovals({ runId, stepId });
-    return {};
+    return;
   }
-  return call('dashboards.call', { suiteId, method, params });
+  const { path } = params as { path: string };
+  const resolved = await call('dashboards.filePath', { suiteId, path });
+  await call(method, { path: resolved.path });
+}
+
+/** M8b: one line for the suite's developer log. A log line never breaks the dashboard. */
+function devLog(suiteId: SuiteId, entry: DevFrameLog): void {
+  void call('dev.frameLog', { suiteId, entry }).catch(() => {});
 }

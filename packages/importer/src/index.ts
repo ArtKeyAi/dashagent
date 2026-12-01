@@ -30,6 +30,7 @@
  * Dashagent suite (no agent).
  */
 
+export { ignoredOnDisk } from './gitignore';
 export { copySource, skipReason, safeBytes, CopyError, COPY_LIMITS, type CopyInput, type CopyLimits, type CopyOptions, type CopyReport } from './copy';
 export { dsuiteFiles, packDsuite, readDsuite, DsuiteError, DSUITE_MANIFEST } from './dsuite';
 export { scrubSecrets, type SecretHit } from './secrets';

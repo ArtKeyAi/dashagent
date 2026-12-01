@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkCall, type CallFacts, type CheckedCall } from '@dashagent/dashboard/check';
-import { deleteFile, forDashboard, listFiles, netFetch, readText, scrub, type Secrets, withFields, writeText } from '@dashagent/host';
+import { deleteFile, forDashboard, listFiles, netEntry, netFetch, readText, scrub, type Secrets, withFields, writeText } from '@dashagent/host';
 import { loadSuite } from '@dashagent/suite';
 import { dashboardSdk, RpcError, type CollectionInfo, type DashboardSuite, type SuiteDetail } from '@dashagent/types';
 import type { CallOrigin, ServiceContext } from '../context';
@@ -10,6 +10,7 @@ import { outcomesSpec } from '../records';
 import { readSetup } from '../suites/setup';
 import type { DecideGate } from '../runs';
 import { declaredKeyValues } from '../runs/keys';
+import type { DevHooks } from '../devmode/log';
 
 /**
  * `dashboards.call` (M5 "The message path"): a frame's SDK call, checked with `checkCall` against its suite, run on
@@ -60,6 +61,8 @@ export interface CallDeps {
   secrets(suiteId: string): Promise<Secrets>;
   /** A file the dashboard wrote or deleted (its path in the folder): its frame lists files again. */
   filesChanged(suiteId: string, path: string): void;
+  /** M8b: the developer log, which takes each `net.fetch` while the suite is in developer mode. */
+  dev?: DevHooks;
 }
 
 type Request = { suiteId: string; method: string; params: unknown };
@@ -137,7 +140,12 @@ export async function dashboardCall(deps: CallDeps, request: Request): Promise<u
   await ensurePinned(context.dataDir, detail);
   const facts = await callFacts(context, detail, request);
   const checked = checkCall(facts, { method: request.method, params: request.params });
-  if (!checked.ok) throw new Error(checked.reason);
+  if (!checked.ok) {
+    // M8b: a refused `net.fetch` is a network entry too, with why it was refused.
+    const fetch = request.method === 'net.fetch' ? dashboardSdk['net.fetch'].params.safeParse(request.params) : null;
+    if (fetch?.success) deps.dev?.write(suiteId, netEntry(fetch.data, { error: checked.reason }, 0));
+    throw new Error(checked.reason);
+  }
   // Everything that goes back to the frame, results and errors alike, is scrubbed of key values.
   const secrets = await deps.secrets(suiteId);
   try {
@@ -219,7 +227,16 @@ async function run(deps: CallDeps, detail: SuiteDetail, facts: CallFacts, checke
       const named = new Set((checked.params.keyHeaders ?? []).map((header) => header.key));
       const declared = detail.declares.keys.filter((key) => named.has(key.name) && !Object.hasOwn(facts.reservedKeys, key.name));
       const { values } = await declaredKeyValues({ keys: declared }, readSetup(context.dataDir, suiteId), context.keychain);
-      return netFetch(checked.params, values, facts.domains, facts.keyDomains);
+      const started = performance.now();
+      const ms = () => Math.round(performance.now() - started);
+      try {
+        const response = await netFetch(checked.params, values, facts.domains, facts.keyDomains);
+        deps.dev?.write(suiteId, netEntry(checked.params, { status: response.status }, ms()));
+        return response;
+      } catch (error) {
+        deps.dev?.write(suiteId, netEntry(checked.params, { error: (error as Error).message }, ms()));
+        throw error;
+      }
     }
     case 'files.open':
     case 'files.reveal':

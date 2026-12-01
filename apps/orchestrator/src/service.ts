@@ -49,6 +49,8 @@ import { createDesktopService } from './suites/desktop';
 import { createMarketService, type MarketOptions } from './market/handlers';
 import { createUpdatesHandlers } from './updates/handlers';
 import { cleanupLegacy, legacyNotice } from './suites/legacy';
+import { createDevMode } from './devmode';
+import { createDevLogs } from './devmode/log';
 
 export interface ServiceOptions {
   /** Called after the shutdown request has been answered and every agent has stopped. */
@@ -191,7 +193,10 @@ export function createService({
   // MCP servers from the agents' own config, read on the user's click (a test instance reads DASHAGENT_AGENT_HOME only).
   const agentImport = createAgentImport({ context, suites: internals, homeDir: agentHome(), detectSignIn: (url) => mcpAuth.detectSignIn(url) });
   const { closeAll: closeChats, ...chatHandlers } = createChatService(context);
-  const { closeAll: closeDashboards, ...dashboardHandlers } = createDashboardService(context, { runs: { decide: internals.decide }, retireOnStart });
+  // M8b: developer mode's log, which the dashboards' calls write to while a suite is in developer mode.
+  const devLogs = createDevLogs(context);
+  const { closeAll: closeDashboards, ...dashboardHandlers } = createDashboardService(context, { runs: { decide: internals.decide }, retireOnStart, dev: devLogs });
+  const devmode = createDevMode({ context, suites: internals, pullIn: imports.pullIn, logs: devLogs });
   // M6: schedules, the learning loop, what waits for you, outcomes and editing.
   const { closeAll: closeSchedules, ...scheduleHandlers } = createScheduleService(context);
   const { closeAll: closeLearning, ...learningHandlers } = createLearningService(context);
@@ -210,7 +215,7 @@ export function createService({
     await closeSchedules();
     closeMarket();
     folders.close();
-    await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), closeSuggestions(), closeContext(), closeFinds(), imports.closeAll(), closeSuites(), closeAgents()]);
+    await Promise.all([closeChats(), closeDashboards(), closeLearning(), closeEditing(), closeSuggestions(), closeContext(), closeFinds(), imports.closeAll(), devmode.close(), closeSuites(), closeAgents()]);
     await bridge?.then((started) => started.stop()).catch(() => {});
   };
 
@@ -260,6 +265,8 @@ export function createService({
     // M8: the marketplace (T4a) and the chat's way to the app's own updates (T3).
     ...marketHandlers,
     ...createUpdatesHandlers(context),
+    // M8b: developer mode.
+    ...devmode.handlers,
     'activity.list': () => activity.list(),
     // The app opens its Agents panel; from the chat or a dashboard, this only asks it to.
     'activity.show': ({ runId, stepId }) => {
@@ -276,6 +283,8 @@ export function createService({
   const dispatch = createDispatcher(orchestratorApi, all);
   // M6d: the suites' folders, watched so the dashboards' file hooks refresh while a run writes (needs the handlers).
   const folders = watchSuiteFolders(context);
+  // M8b: developer mode comes back on for the suites that had it on (it pulls in what was saved meanwhile).
+  devmode.resume();
 
   // `call` runs a method in-process with a caller's origin (the app's own requests through `dispatch` are the host's).
   return { dispatch, closeAll, call: context.call };
