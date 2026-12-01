@@ -776,10 +776,12 @@ A workflow or an action can run on a timetable, with the window closed. **Only t
 dashboard proposes one; the app asks the user, and it runs only after they accept.
 
 - `proposeSchedule({ title: 'Check views every day', target: { kind: 'action', name: 'check-views', inputs: {} }, cron:
-  '0 9 * * *' })`, or for a workflow `target: { workflow: 'weekly-review' }`; or the kit's `ProposeScheduleButton`.
-  `cron` has five fields: minute, hour, day of month, month, day of week (`0 9 * * 1-5` is weekdays at 09:00).
-- Read them with `useSchedules()` (or show `Schedules`). Check for one on the same target first, so a second click
-  doesn't stack proposals.
+  '0 9 * * *' })`, or for a workflow `target: { workflow: 'weekly-review' }`; or the kit's `ProposeScheduleButton`
+  (`action="check-views"` or `workflow="weekly-review"`). `cron` has five fields: minute, hour, day of month, month,
+  day of week (`0 9 * * 1-5` is weekdays at 09:00).
+- A scheduled action runs its script or tool with no agent turn; prefer one over a workflow that only runs an action.
+- Read them with `useSchedules()` (or show `Schedules`, or `<Schedules action="check-views" />` for one action's).
+  Check for one on the same target first, so a second click doesn't stack proposals.
 
 ## Outcomes: measured and recorded
 

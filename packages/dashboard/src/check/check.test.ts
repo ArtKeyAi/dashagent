@@ -241,6 +241,16 @@ describe('checkCall', () => {
       ok: false,
       reason: 'schedules.propose: this suite has no collection "posts".',
     });
+    // M8b: an action target, as AUTHORING.md documents it: the action must be declared, and its inputs fit it.
+    expect(checkCall(facts, { method: 'schedules.propose', params: { target: { kind: 'action', name: 'check-links', inputs: {}, record: null }, cron: '0 9 * * *' } })).toEqual({
+      ok: true,
+      method: 'schedules.propose',
+      params: { target: { kind: 'action', name: 'check-links', inputs: { fast: false }, record: null }, cron: '0 9 * * *' },
+    });
+    expect(checkCall(facts, { method: 'schedules.propose', params: { target: { kind: 'action', name: 'rank-check', inputs: {}, record: null }, cron: '0 9 * * *' } })).toMatchObject({
+      ok: false,
+      reason: 'schedules.propose: this suite has no action "rank-check".',
+    });
     // Pause any of this suite's; remove only what a dashboard proposed; another suite's schedule is out of reach.
     expect(checkCall(facts, { method: 'schedules.pause', params: { scheduleId: 'abcd1234' } }).ok).toBe(true);
     expect(checkCall(facts, { method: 'schedules.remove', params: { scheduleId: 'mine0001' } })).toEqual({

@@ -1,4 +1,4 @@
-import type { InputValues, RunInfo, Schedule, WorkflowInfo } from '@dashagent/types';
+import type { InputField, InputValues, RunInfo, Schedule, WorkflowInfo } from '@dashagent/types';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,6 +31,7 @@ import {
 } from '@dashagent/ui';
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { pauseSchedule, proposeSchedule, removeSchedule } from '../../react/actions';
+import { useActions } from '../../react/actions-run';
 import { useSuite, useRuns, useSchedules } from '../../react/hooks';
 import { ClockIcon, XIcon } from '../icons';
 import { cronOf, dayName, lastText, presets, scheduleState, whenError, whenOf, whenText, type Preset, type When } from '../schedule';
@@ -57,14 +58,33 @@ const workflowTitle = (id: string, workflows: readonly WorkflowInfo[] | undefine
   return workflows ? 'A workflow that no longer exists' : id;
 };
 
+/** What a proposal can run: a workflow, or (M8b) an action, with the fields of its inputs. */
+interface Choice {
+  kind: 'workflow' | 'action';
+  id: string;
+  title: string;
+  fields: InputField[];
+}
+
 /**
- * The suite's schedules (or one workflow's, with `workflow`): when each runs, its next fire or why it doesn't, and
- * what happened last. Pause switches one off; Remove takes away one this dashboard proposed. Propose opens a small
- * form (the workflow, when, and the workflow's inputs).
+ * The suite's schedules (or one workflow's, with `workflow`, or one action's, with `action`): when each runs, its next
+ * fire or why it doesn't, and what happened last. Pause switches one off; Remove takes away one this dashboard
+ * proposed. Propose opens a small form (the workflow or action, when, and its inputs).
  */
-export function Schedules({ workflow, propose = true }: { workflow?: string; /** Show Propose. Default on. */ propose?: boolean }) {
+export function Schedules({
+  workflow,
+  action,
+  propose = true,
+}: {
+  workflow?: string;
+  /** An action's name: only its schedules, and Propose schedules that action. */
+  action?: string;
+  /** Show Propose. Default on. */
+  propose?: boolean;
+}) {
   const schedules = useSchedules();
   const suite = useSuite().data;
+  const actionTitle = useActions().data?.find((item) => item.name === action)?.title ?? action;
   const runs = useRuns().data;
   // Rows already there on the first load don't animate in; one proposed later does.
   const seen = useRef<Set<string> | null>(null);
@@ -87,14 +107,24 @@ export function Schedules({ workflow, propose = true }: { workflow?: string; /**
   }
 
   // What waits for you first (a proposal, one that can't fire), declined proposals last.
-  const shown = schedules.data.filter((schedule) => !workflow || (schedule.target.kind !== 'action' && schedule.target.workflow === workflow)).sort((a, b) => rank(a) - rank(b));
-  const proposeButton = propose && <ProposeScheduleButton workflow={workflow} />;
+  const shown = schedules.data
+    .filter((schedule) =>
+      action !== undefined
+        ? schedule.target.kind === 'action' && schedule.target.name === action
+        : !workflow || (schedule.target.kind !== 'action' && schedule.target.workflow === workflow),
+    )
+    .sort((a, b) => rank(a) - rank(b));
+  const proposeButton = propose && <ProposeScheduleButton workflow={workflow} action={action} />;
 
   if (shown.length === 0) {
     return (
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <p className="min-w-0 flex-1 basis-60 text-body text-fg-secondary text-pretty">
-          {workflow ? `${workflowTitle(workflow, suite?.workflows)} doesn't run on a schedule yet.` : 'Nothing runs on a schedule yet.'}
+          {action !== undefined
+            ? `${actionTitle} doesn't run on a schedule yet.`
+            : workflow
+              ? `${workflowTitle(workflow, suite?.workflows)} doesn't run on a schedule yet.`
+              : 'Nothing runs on a schedule yet.'}
           {proposeButton && ' Propose one, and the app asks you to turn it on.'}
         </p>
         {proposeButton}
@@ -243,11 +273,13 @@ function RemoveButton({ schedule, title, onError }: { schedule: Schedule; title:
 }
 
 /**
- * Propose a schedule: opens a small form with the workflow (fixed with `workflow`), when it runs (a preset, or any
- * cron) and the workflow's inputs, starting from `cron` and `inputs`. The app asks you to turn the proposal on.
+ * Propose a schedule: opens a small form with the workflow (fixed with `workflow`) or the action (with `action`), when
+ * it runs (a preset, or any cron) and its inputs, starting from `cron` and `inputs`. The app asks you to turn the
+ * proposal on. An action on a schedule runs its script or tool with no agent turn.
  */
 export function ProposeScheduleButton({
   workflow,
+  action,
   cron = '0 9 * * *',
   title,
   inputs,
@@ -256,13 +288,15 @@ export function ProposeScheduleButton({
   size = 'sm',
   onProposed,
 }: {
-  /** The workflow's id. Without it, the form offers every workflow. */
+  /** The workflow's id. Without it (and without `action`), the form offers every workflow. */
   workflow?: string;
+  /** An action's name: the schedule runs that action. */
+  action?: string;
   /** Where the form starts, such as `0 9 * * *` (every day at 09:00, the default). */
   cron?: string;
-  /** The schedule's name. Defaults to the workflow's title. */
+  /** The schedule's name. Defaults to the workflow's or action's title. */
   title?: string;
-  /** Fixed input values for the workflow. */
+  /** Fixed input values for the workflow or action. */
   inputs?: InputValues;
   children?: ReactNode;
   variant?: ButtonProps['variant'];
@@ -270,11 +304,25 @@ export function ProposeScheduleButton({
   onProposed?: (schedule: Schedule) => void;
 }) {
   const suite = useSuite().data;
+  const actions = useActions().data;
   const instant = useInstant();
   const [open, setOpen] = useState(false);
-  const workflows = suite?.workflows ?? [];
-  const missing = workflow !== undefined && suite !== undefined && !workflows.some((item) => item.id === workflow);
-  const why = !suite ? 'Loading the suite' : missing ? `This suite has no workflow “${workflow}”.` : workflows.length === 0 ? 'This suite has no workflows.' : null;
+  const choices: Choice[] =
+    action !== undefined
+      ? (actions ?? []).filter((item) => item.name === action).map((item) => ({ kind: 'action', id: item.name, title: item.title, fields: item.inputs }))
+      : (suite?.workflows ?? []).map((item) => ({ kind: 'workflow', id: item.id, title: item.title, fields: item.inputs }));
+  const loading = !suite || (action !== undefined && !actions);
+  const why = loading
+    ? 'Loading the suite'
+    : action !== undefined
+      ? choices.length === 0
+        ? `This suite has no action “${action}”.`
+        : null
+      : workflow !== undefined && !choices.some((item) => item.id === workflow)
+        ? `This suite has no workflow “${workflow}”.`
+        : choices.length === 0
+          ? 'This suite has no workflows.'
+          : null;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -301,8 +349,8 @@ export function ProposeScheduleButton({
       >
         {suite && !why && (
           <ProposeForm
-            workflows={workflows}
-            fixed={workflow}
+            choices={choices}
+            fixed={action ?? workflow}
             cron={cron}
             title={title}
             inputs={inputs}
@@ -319,7 +367,7 @@ export function ProposeScheduleButton({
 }
 
 function ProposeForm({
-  workflows,
+  choices,
   fixed,
   cron,
   title,
@@ -327,7 +375,7 @@ function ProposeForm({
   onDone,
   onKeyboard,
 }: {
-  workflows: readonly WorkflowInfo[];
+  choices: readonly Choice[];
   fixed: string | undefined;
   cron: string;
   title: string | undefined;
@@ -338,15 +386,16 @@ function ProposeForm({
   const formId = useId();
   const instant = useInstant();
   const form = useRef<HTMLDivElement>(null);
-  const [workflowId, setWorkflowId] = useState(fixed ?? workflows[0]!.id);
+  const [choiceId, setChoiceId] = useState(fixed ?? choices[0]!.id);
   const [when, setWhen] = useState<When>(() => whenOf(cron));
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [showErrors, setShowErrors] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const chosen = workflows.find((item) => item.id === workflowId) ?? workflows[0]!;
-  const fields = chosen.inputs;
+  const chosen = choices.find((item) => item.id === choiceId) ?? choices[0]!;
+  const fields = chosen.fields;
+  const kindLabel = chosen.kind === 'action' ? 'Action' : 'Workflow';
   const draft = drafts[chosen.id] ?? draftOf(fields, inputs);
   const errors = validate(fields, draft);
   const timing = whenError(when);
@@ -362,7 +411,9 @@ function ProposeForm({
     setSending(true);
     setError(null);
     try {
-      onDone(await proposeSchedule({ ...(title ? { title } : {}), target: { workflow: chosen.id, inputs: toValues(fields, draft) }, cron: cronOf(when) }));
+      const inputs = toValues(fields, draft);
+      const target = chosen.kind === 'action' ? { kind: 'action' as const, name: chosen.id, inputs } : { workflow: chosen.id, inputs };
+      onDone(await proposeSchedule({ ...(title ? { title } : {}), target, cron: cronOf(when) }));
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -389,18 +440,18 @@ function ProposeForm({
       <div className="mt-4 flex flex-col gap-4">
         {fixed ? (
           <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-label text-fg">Workflow</span>
+            <span className="text-label text-fg">{kindLabel}</span>
             <p className="text-body text-fg [overflow-wrap:anywhere]">{chosen.title}</p>
           </div>
         ) : (
           <div className="flex min-w-0 flex-col gap-1.5">
-            <Label htmlFor={`${formId}-workflow`}>Workflow</Label>
-            <Select value={chosen.id} disabled={sending} onValueChange={setWorkflowId}>
+            <Label htmlFor={`${formId}-workflow`}>{kindLabel}</Label>
+            <Select value={chosen.id} disabled={sending} onValueChange={setChoiceId}>
               <SelectTrigger id={`${formId}-workflow`} {...instant.trigger}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent instant={instant.instant} {...instant.content}>
-                {workflows.map((item) => (
+                {choices.map((item) => (
                   <SelectItem key={item.id} value={item.id}>
                     {item.title}
                   </SelectItem>

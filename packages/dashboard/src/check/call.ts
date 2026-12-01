@@ -90,10 +90,19 @@ function suiteProblem(facts: CallFacts, method: SdkMethodName, params: Record<st
     case 'runs.start':
       return startProblem(facts, params);
     case 'schedules.propose': {
-      // M6: a proposal names a workflow that exists, with inputs that fit it (checked like a run's).
-      const target = params['target'] as { workflow: string; inputs: InputValues; record: { collection: string } | null };
+      // M6: a proposal names a workflow that exists, or (M6d) a declared action, with inputs that fit it (checked like
+      // a run's, or like actions.run's).
+      const target = params['target'] as { kind?: 'action' | 'workflow'; name?: string; inputs: InputValues; record: { collection: string } | null };
       if (target.record && !facts.collections.some((collection) => collection.name === target.record!.collection)) {
         return `this suite has no collection ${quoted(target.record.collection)}.`;
+      }
+      if (target.kind === 'action') {
+        const action = facts.actions.find((item) => item.name === target.name);
+        if (!action) return `this suite has no action ${quoted(target.name ?? '')}.`;
+        const checked = checkInputs(action.inputs, target.inputs);
+        if (!checked.ok) return checked.problems.map((problem) => problem.message).join(' ');
+        target.inputs = checked.values;
+        return null;
       }
       return startProblem(facts, target as unknown as Record<string, unknown>);
     }

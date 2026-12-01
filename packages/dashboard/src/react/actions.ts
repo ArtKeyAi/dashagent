@@ -76,16 +76,22 @@ export async function recordOutcome(options: SdkParams<'outcomes.set'>): Promise
 
 // ---- Schedules ---------------------------------------------------------------------------------
 
+/** What a proposed schedule runs: a workflow (`workflow`), or an action (`kind: 'action'`, `name`). */
+export type ProposedTarget =
+  | { kind?: 'workflow'; workflow: string; inputs?: InputValues; record?: RecordLink | null }
+  | { kind: 'action'; name: string; inputs?: InputValues; record?: RecordLink | null };
+
 /**
- * Proposes a schedule (M6): `target.workflow` runs at the times `cron` gives (5 fields, such as `0 9 * * *` for every
- * day at 09:00), with `target.inputs` (checked like a run's) or a data row (`target.record`). It stays off until you
- * turn it on in the app, which asks you at once; a dashboard can't switch one on or skip its approvals.
+ * Proposes a schedule (M6): its target runs at the times `cron` gives (5 fields, such as `0 9 * * *` for every day at
+ * 09:00). The target is a workflow (`{ workflow }`) or an action (`{ kind: 'action', name }`), with `inputs` (checked
+ * like a run's) or a data row (`record`). It stays off until you turn it on in the app, which asks you at once; a
+ * dashboard can't switch one on or skip its approvals.
  */
-export async function proposeSchedule({
-  target: { workflow, inputs = {}, record = null },
-  ...options
-}: Omit<SdkParams<'schedules.propose'>, 'target'> & { target: { workflow: string; inputs?: InputValues; record?: RecordLink | null } }): Promise<Schedule> {
-  const schedule = await call('schedules.propose', { ...options, target: { workflow, inputs, record } });
+export async function proposeSchedule({ target, ...options }: Omit<SdkParams<'schedules.propose'>, 'target'> & { target: ProposedTarget }): Promise<Schedule> {
+  const inputs = target.inputs ?? {};
+  const record = target.record ?? null;
+  const full = target.kind === 'action' ? { kind: 'action' as const, name: target.name, inputs, record } : { workflow: target.workflow, inputs, record };
+  const schedule = await call('schedules.propose', { ...options, target: full });
   current().store.invalidate('schedules');
   return schedule;
 }
