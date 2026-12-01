@@ -110,9 +110,11 @@ export async function executeAction({
       const skipped = [...result.problems];
       for (const change of result.changes) {
         try {
-          if (change.op === 'delete') await records.write(change.collection, { op: 'delete', id: change.id as string }, by, run);
-          else await records.write(change.collection, { op: 'upsert', id: change.id, fields: change.fields ?? {} }, by, run);
-          applied.push({ collection: change.collection, op: change.op, id: change.id ?? null });
+          const row =
+            change.op === 'delete'
+              ? await records.write(change.collection, { op: 'delete', id: change.id as string }, by, run)
+              : await records.write(change.collection, { op: 'upsert', id: change.id, fields: change.fields ?? {} }, by, run);
+          applied.push({ collection: change.collection, op: change.op, id: row?.id ?? change.id ?? null });
         } catch (cause) {
           skipped.push(`${change.collection}${change.id ? ` ${change.id}` : ''}: ${(cause as Error).message}`);
         }

@@ -4,7 +4,8 @@ import type { Secrets } from '@dashagent/host';
 /**
  * Key values for `dev` and `run`. Each declared key gets `dev-placeholder-<NAME>`, so a script can't reach a real
  * service by accident; a real value comes only from `.dashagent-dev/keys.env` (KEY=value lines), which the developer
- * writes. Every value, placeholder or real, is a secret: it never reaches the log or the frame.
+ * writes. Every value of a secret key (all but `secret: false`), placeholder or real, and every value in keys.env is
+ * kept out of the log and the frame.
  */
 
 export interface DevKeys {
@@ -37,10 +38,17 @@ export function parseKeysEnv(text: string): Record<string, string> {
   return values;
 }
 
-export function devKeys(declared: readonly string[], written: Record<string, string>): DevKeys {
+/** A declared key: its name, and whether its value is secret (`secret: false` in suite.yaml shows it). */
+export interface KeyName {
+  name: string;
+  secret?: boolean;
+}
+
+export function devKeys(declared: readonly KeyName[], written: Record<string, string>): DevKeys {
+  const shown = new Set(declared.filter((key) => key.secret === false).map((key) => key.name));
   const values: Record<string, string> = {};
   const real: string[] = [];
-  for (const name of declared) {
+  for (const { name } of declared) {
     const value = written[name];
     if (value) {
       values[name] = value;
@@ -51,13 +59,13 @@ export function devKeys(declared: readonly string[], written: Record<string, str
   }
   // Values written for keys the suite doesn't declare are secrets too: they're the developer's.
   const all = new Map<string, string>();
-  for (const [name, value] of [...Object.entries(written), ...Object.entries(values)]) if (value.length >= MIN_SECRET) all.set(value, `[${name}]`);
+  for (const [name, value] of [...Object.entries(written), ...Object.entries(values)]) if (value.length >= MIN_SECRET && !shown.has(name)) all.set(value, `[${name}]`);
   const secrets = [...all].map(([value, label]) => ({ value, label })).sort((a, b) => b.value.length - a.value.length);
   return { values, secrets, real };
 }
 
 /** Reads keys.env again only when it changed. */
-export function keysReader(file: string): (declared: readonly string[]) => DevKeys {
+export function keysReader(file: string): (declared: readonly KeyName[]) => DevKeys {
   let cache: { stamp: string; declared: string; keys: DevKeys } | null = null;
   return (declared) => {
     let stamp = 'none';
@@ -69,7 +77,7 @@ export function keysReader(file: string): (declared: readonly string[]) => DevKe
     } catch {
       // Unreadable: placeholders.
     }
-    const names = declared.join('\n');
+    const names = JSON.stringify(declared);
     if (cache && cache.stamp === stamp && cache.declared === names) return cache.keys;
     let written: Record<string, string> = {};
     try {

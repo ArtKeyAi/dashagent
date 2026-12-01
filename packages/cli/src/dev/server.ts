@@ -322,7 +322,9 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   async function buildOnce(reason: 'start' | 'save' | 'data', files: string[]): Promise<void> {
     const started = Date.now();
     const folder = work;
-    const [built, typed] = await Promise.all([buildDashboard(folder, esbuildCompiler, classes), typeCheckDashboard(folder, paths.check, { checker })]);
+    // No dashboard/ folder: the build says so, and there's nothing to type-check.
+    const typing = existsSync(join(folder, 'dashboard')) ? typeCheckDashboard(folder, paths.check, { checker }) : Promise.resolve({ problems: [], unavailable: null });
+    const [built, typed] = await Promise.all([buildDashboard(folder, esbuildCompiler, classes), typing]);
     const typeProblems = shown(typed.problems);
     const warnings = [...built.warnings, ...(typed.unavailable ? [{ file: 'dashboard/', line: null, message: `The type check didn't run: ${typed.unavailable}.` }] : [])];
     const problems = [...built.problems, ...typeProblems];
