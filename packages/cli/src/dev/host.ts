@@ -15,7 +15,7 @@ import {
 } from '@dashagent/suite';
 import { dashboardSdk, type DashboardFrameEvent, type DevLogInput, type InputValues, type RecordLink } from '@dashagent/types';
 import { executeAction, prepareAction, safetyOf, type ActionOutcome, type PreparedAction } from './actions';
-import type { DevKeys, KeyName } from './keys';
+import type { DevKeys } from './keys';
 import { createDevRecords, outcomesSpec } from './records';
 import { createRuns, DEV_SUITE_ID, type PendingGate } from './runs';
 import { createSimulated } from './simulated';
@@ -31,7 +31,7 @@ export interface DevHostOptions {
   /** The scratch copy. */
   folder: string;
   /** Key values for the declared keys (placeholders unless keys.env sets them). */
-  keys: (declared: readonly KeyName[]) => DevKeys;
+  keys: (declared: readonly string[]) => DevKeys;
   log: (entry: DevLogInput) => void;
   /** An event for the frame. */
   emit: (event: DashboardFrameEvent) => void;
@@ -51,7 +51,7 @@ export function createDevHost(options: DevHostOptions) {
   const { folder, log, emit } = options;
   const pace = options.pace ?? 600;
   let suite: Suite | null = null;
-  let declared: KeyName[] = [];
+  let declared: string[] = [];
 
   const specsOf = (loaded: Suite): CollectionSpec[] => {
     const outcomes = loaded.declares.outcomes ?? [];
@@ -77,7 +77,7 @@ export function createDevHost(options: DevHostOptions) {
     const loaded = await loadSuite(folder);
     if (!loaded.ok) throw new Error(`The suite doesn't load: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`);
     suite = loaded.suite;
-    declared = suite.declares.keys.map(({ name, secret }) => ({ name, secret }));
+    declared = suite.declares.keys.map((key) => key.name);
     return suite;
   }
 
@@ -90,7 +90,7 @@ export function createDevHost(options: DevHostOptions) {
     return {
       inputs: loaded.inputs,
       parameters: loaded.declares.parameters,
-      keys: declared.map((key) => key.name),
+      keys: declared,
       domains: loaded.declares.domains.map((domain) => domain.host),
       actions: loaded.actions.map(({ name, inputs }) => ({ name, inputs })),
       bundles: loaded.bundles.map((bundle) => bundle.name),
@@ -159,7 +159,7 @@ export function createDevHost(options: DevHostOptions) {
           needsSetup: false,
           inputs: loaded.inputs,
           parameters: loaded.declares.parameters,
-          keys: declared.map((key) => key.name),
+          keys: declared,
           workflows: loaded.workflows.map(workflowInfo),
           agents: loaded.agents.map(({ name, description }) => ({ name, description })),
           collections: records.collections(),

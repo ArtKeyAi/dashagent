@@ -196,7 +196,7 @@ export const screenshotCommand: Command = {
 
     // The running dev server, unless it shows other data: then a short-lived one of its own, so the developer's page
     // keeps its data choice.
-    const running = runningServer(project);
+    const running = await runningServer(project);
     let own: DevServer | null = null;
     let base: string;
     let shownData: string;

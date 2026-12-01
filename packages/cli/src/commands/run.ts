@@ -70,7 +70,7 @@ export const runCommand: Command = {
 
     // The running dev server's scratch copy when it shows the same data (it mirrors every save); else a fresh one, so
     // the action is the one in the suite folder now.
-    const running = runningServer(project);
+    const running = await runningServer(project);
     const work = running && running.data === data ? workFolder(paths.work, data) : await makeScratch(project.suite, paths.work, data);
     const loaded = await loadSuite(work);
     if (!loaded.ok) {

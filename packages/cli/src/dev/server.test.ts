@@ -1,9 +1,11 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DevLogEntry } from '@dashagent/types';
 import { removeFolder } from './scratch';
-import { startDevServer, type DevServer } from './server';
-import { fixtureSuite } from './test-fixture';
+import { runningServer, startDevServer, type DevServer } from './server';
+import { fixtureSuite, until } from './test-fixture';
 
 /** One request with exactly these headers (fetch can't set Host). */
 function call(port: number, method: string, path: string, headers: Record<string, string>, body?: unknown): Promise<{ status: number; text: string }> {
@@ -24,10 +26,11 @@ describe('the dev server', () => {
   let server: DevServer;
   let token: string;
   let own: string;
+  const project = () => ({ root: folder, suite: folder, dev: join(folder, '.dashagent-dev') });
 
   beforeAll(async () => {
     folder = fixtureSuite();
-    server = await startDevServer({ project: { root: folder, suite: folder, dev: join(folder, '.dashagent-dev') }, data: 'demo', watch: false, pace: 1 });
+    server = await startDevServer({ project: project(), data: 'demo', watch: false, announce: true, pace: 1 });
     own = `127.0.0.1:${server.port}`;
     const page = await call(server.port, 'GET', '/', { Host: own });
     token = (JSON.parse(/<script type="application\/json" id="dev-config">(.*?)<\/script>/s.exec(page.text)![1]!) as { token: string }).token;
@@ -56,5 +59,52 @@ describe('the dev server', () => {
     expect(page.status).toBe(403);
     expect(page.text).not.toContain(token);
     expect((await call(server.port, 'GET', '/events', { Host: own })).status).toBe(403);
+    // A token of the right length in characters but not in bytes is refused, not a crash.
+    expect((await call(server.port, 'POST', '/call', { Host: own, 'X-Dashagent-Token': 'é'.repeat(token.length) }, list)).status).toBe(403);
+  });
+
+  const post = async (path: string, body: unknown) =>
+    JSON.parse((await call(server.port, 'POST', path, { Host: own, Origin: `http://${own}`, 'X-Dashagent-Token': token }, body)).text) as { ok: boolean; result?: any; error?: { message: string } };
+
+  it('runs a gated action once a person approves it with POST /gate', async () => {
+    const started = await post('/call', { method: 'actions.run', params: { name: 'ship', inputs: {} } });
+    const runId = started.result.run.id as string;
+    const status = async () => (await post('/call', { method: 'runs.get', params: { runId } })).result.status as string;
+    await until(async () => (await status()) === 'waiting');
+    expect((await post('/gate', { runId, stepId: 'action:ship#1', decision: 'approve' })).ok).toBe(true);
+    await until(async () => (await status()) === 'completed');
+  });
+
+  it('serves the frame its files, with Range, and only inside the suite', async () => {
+    const whole = await call(server.port, 'GET', '/frame/none/files/notes/hello/note.md', { Host: own });
+    expect(whole.status).toBe(404);
+    const html = (await call(server.port, 'GET', '/', { Host: own })).text;
+    const frame = /"frameUrl":"([^"]+)index\.html"/.exec(html)![1]!;
+    const file = await call(server.port, 'GET', `${frame}files/notes/hello/note.md`, { Host: own });
+    expect(file.text).toContain('The first note.');
+    expect((await call(server.port, 'GET', `${frame}files/notes/hello/note.md`, { Host: own, Range: 'bytes=0-2' })).text).toBe('---');
+    expect((await call(server.port, 'GET', `${frame}files/..%2fsecret.txt`, { Host: own })).status).toBe(400);
+  });
+
+  it('logs what the page relays, in entries that all parse', async () => {
+    await post('/log', { type: 'error', message: 'boom', stack: 'Error: boom', componentStack: null });
+    await post('/log', { type: 'console', level: 'warn', message: 'careful' });
+    await post('/log', { type: 'reload' });
+    const lines = readFileSync(join(folder, '.dashagent-dev', 'dev-log.jsonl'), 'utf8').trim().split('\n');
+    const types = new Set(lines.map((line) => DevLogEntry.parse(JSON.parse(line)).type));
+    for (const type of ['build', 'reload', 'call', 'error', 'console', 'gate', 'action', 'run']) expect(types).toContain(type);
+  });
+
+  it('switches the data choice for the page', async () => {
+    expect((await post('/data', { data: 'empty' })).ok).toBe(true);
+    expect((await post('/call', list)).result.total).toBe(0);
+  });
+
+  it('says where it runs without its token, and stops cleanly', async () => {
+    const file = join(folder, '.dashagent-dev', 'server.json');
+    expect(readFileSync(file, 'utf8')).not.toContain(token);
+    expect(await runningServer(project())).toMatchObject({ port: server.port, pid: process.pid, data: 'empty' });
+    await server.close();
+    expect(existsSync(file)).toBe(false);
   });
 });

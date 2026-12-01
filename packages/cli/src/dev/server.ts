@@ -123,8 +123,9 @@ export function contentTypeFor(path: string): string {
 }
 
 const sameToken = (given: unknown, token: string) => {
-  if (typeof given !== 'string' || given.length !== token.length) return false;
-  return timingSafeEqual(Buffer.from(given), Buffer.from(token));
+  if (typeof given !== 'string') return false;
+  const bytes = Buffer.from(given);
+  return bytes.length === token.length && timingSafeEqual(bytes, Buffer.from(token));
 };
 
 /** The hosts this server answers to: its own address, by IP or by name. */
@@ -250,13 +251,20 @@ function listen(server: Server, port: number): Promise<boolean> {
 }
 
 /** The running server's address from `server.json`, when its process is still alive. */
-export function runningServer(project: Project): ServerInfo | null {
-  const file = devPaths(project).server;
+export async function runningServer(project: Project): Promise<ServerInfo | null> {
+  let info: ServerInfo;
   try {
-    const info = JSON.parse(readFileSync(file, 'utf8')) as ServerInfo;
+    info = JSON.parse(readFileSync(devPaths(project).server, 'utf8')) as ServerInfo;
     if (typeof info.url !== 'string' || typeof info.pid !== 'number') return null;
-    process.kill(info.pid, 0);
-    return info;
+  } catch {
+    return null;
+  }
+  // A server killed outright leaves its file behind, and its port may be another program's now: it must answer as itself.
+  try {
+    const response = await fetch(new URL('health', info.url), { signal: AbortSignal.timeout(1500) });
+    const health = (await response.json()) as { pid?: unknown; data?: unknown };
+    if (health.pid !== info.pid || !isDataChoice(health.data)) return null;
+    return { ...info, data: health.data };
   } catch {
     return null;
   }
@@ -470,6 +478,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
       const html = pageHtml({ token: apiToken, frameUrl: `/frame/${frameToken}/index.html`, name, data, build, gates: hostGates() });
       return send(response, 200, 'text/html; charset=utf-8', html, { 'Content-Security-Policy': PAGE_CSP, 'X-Frame-Options': 'DENY' });
     }
+    if (path === '/health') return sendJson(response, 200, { ok: true, pid: process.pid, data });
     if (path === '/page.js') return sendAsset(response, assets.devPage, 'text/javascript; charset=utf-8');
     if (path === '/kit.css') return sendAsset(response, assets.kitCss, 'text/css; charset=utf-8');
     if (path === '/events') {
@@ -528,6 +537,15 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   }
 
   const server = createServer((request, response) => {
+    try {
+      handle(request, response);
+    } catch (error) {
+      if (!response.headersSent) send(response, 400, 'text/plain; charset=utf-8', `Bad request: ${(error as Error).message}`);
+      else response.destroy();
+    }
+  });
+
+  function handle(request: IncomingMessage, response: ServerResponse): void {
     const method = request.method ?? 'GET';
     const hostHeader = request.headers.host;
     const refused = refusal({ method, host: hostHeader, origin: request.headers.origin, token: request.headers[TOKEN_HEADER] }, port, apiToken);
@@ -547,7 +565,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
         (result) => sendJson(response, 200, { ok: true, ...(result as object) }),
         (error: Error & { status?: number }) => sendJson(response, error.status ?? 200, { ok: false, error: { message: scrub(error.message, secrets()) } }),
       );
-  });
+  }
 
   // ---- Start ----------------------------------------------------------------------------------------------------
   const ports = options.port !== undefined ? [options.port] : Array.from({ length: PORT_TRIES }, (_, index) => FIRST_PORT + index);
