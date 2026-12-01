@@ -171,12 +171,12 @@ Uses the running dev server, or starts a short-lived one. Drives Edge or Chrome 
 
 Flags:
 
-- `--page <id>`: The page's id in App.tsx's pages list. Default: the first.
+- `--page <id>`: The page's id in App.tsx's pages list (or its title). Default: the first.
 - `--data <choice>`: demo, empty or worst.
 - `--width <px>`: Default 1280.
 - `--height <px>`: Default 800.
 - `--theme <theme>`: light (default) or dark.
-- `--out <file>`: Default: .dashagent-dev/screenshots/<page>-<data>.png.
+- `--out <file>`: Default: .dashagent-dev/screenshots/<page>-<data>.png (<page>-<data>-dark.png for the dark theme).
 
 JSON fields, besides `ok` and `command`:
 
@@ -188,6 +188,7 @@ Exit codes:
 
 - `0`: Saved.
 - `1`: Saved, but the dashboard logged errors.
+- `2`: A bad flag, or no page with that id.
 - `3`: No Edge or Chrome found, or the dashboard never got ready.
 
 ### `run`
@@ -216,7 +217,8 @@ Exit codes:
 
 - `0`: The action succeeded.
 - `1`: The action failed (see result.error).
-- `2`: No such action, or a bad input.
+- `2`: No such action, a bad input, or an MCP action (those run in the app).
+- `3`: No suite found, or it doesn't load.
 - `4`: The action is gated: run it from the dev page, where a person approves it.
 
 ### `open`
