@@ -241,9 +241,11 @@ export function Table<T>({
                 {columns.map((column) => {
                   const content = column.render ? column.render(row) : show(field(row, column.key));
                   if (column.sticky) {
+                    // The cell is as wide as its content (`w-px`), and a truncating label reports no least width, so a
+                    // button would shrink to its icon. A box as wide as its content (up to 20rem) keeps the label.
                     return (
                       <td key={column.key} className={cn('h-9 px-3 py-2 text-right align-top', pin(selected))}>
-                        {content}
+                        <div className="ml-auto w-max max-w-80">{content}</div>
                       </td>
                     );
                   }
