@@ -57,9 +57,11 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     (`f4e541b`…`64cc69f`). Background checks no longer reach the server while nothing is installed from it
     (`97542fd`). A `dashagent://suite/<slug>` link opened the listing on Windows. CI is green on `64cc69f`.
   - **Left installed:** "Dashagent Update Test" 0.9.2, for you to try or remove (Settings → Apps).
-  - **Yours to decide:** see "Questions" in the M8 summary: licences pulled in by `electron-updater` (BlueOak-1.0.0,
-    Python-2.0) and Next.js (`caniuse-lite`, CC-BY-4.0); a domain, VPS and R2 before anything is deployed; signing
-    when you want it; a GitHub repo for the server. Nothing is bought, deployed or published.
+  - **Licences accepted** (2026-12-01, your words: "Yes, accept them"): BlueOak-1.0.0 (`sax`, `graceful-fs`) and
+    Python-2.0 (`argparse`) through `electron-updater` in the app; CC-BY-4.0 (`caniuse-lite`) through Next.js in the
+    site. Recorded in `stack-decisions.md` §7b.
+  - **Yours to decide:** a domain, VPS and R2 before anything is deployed; signing when you want it; a GitHub repo for
+    the server. Nothing is bought, deployed or published.
 - **M6f: thinking levels and model providers** (2026-11-30, your words: "add a way to chose the models thinking and chose
   models and providers on opencode… remove opencode name completely and add the providers and make it able to add any
   open ai compatible provider", then "add opencode go to the providers"). Plan: `docs/milestones/M6f.md`. Built
