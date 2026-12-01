@@ -80,7 +80,7 @@ function shows(example: Example): string[] {
   return [
     ...parts.filter(([, items]) => items.length > 0).map(([label, items]) => `- **${label}:** ${items.join(', ')}`),
     `- **Dashboard:** ${example.dashboard ? 'yes, in `dashboard/`' : 'none'}`,
-    ...(manifest ? [] : ['- **No `suite.yaml`:** a folder suite, run by its SOP (`AGENTS.md`) and its subagents alone.']),
+    ...(manifest ? [] : ['- **No `suite.yaml`:** a plain agent folder (an SOP and subagents). The app reads such a folder with its import agent, so `validate` reports it and `new --example` leaves it out; it shows what an imported agent project looks like.']),
   ];
 }
 

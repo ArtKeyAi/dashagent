@@ -59,7 +59,7 @@ Writes AGENTS.md and CLAUDE.md for the coding agent, the "dashagent-suite" skill
 Flags:
 
 - `--name <name>`: The suite's name, as people read it. Default: from the folder's name.
-- `--example <name>`: Start from a worked example instead: seo, sales, blog, sample or sample-coordinator.
+- `--example <name>`: Start from a worked example instead: seo, sales, blog or sample.
 - `--no-install`: Don't run npm install.
 - `--no-skill`: Don't write the skill into .claude/skills and .agents/skills.
 - `--cli <spec>`: The devDependency spec for this CLI, such as file:../dashagent-0.1.0.tgz. Default: this CLI's version.

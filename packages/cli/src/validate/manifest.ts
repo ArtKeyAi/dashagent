@@ -134,6 +134,16 @@ const RULES: Rule[] = [
     check: 'manifest',
     fix: (m) => `Rename "${m[2]}": ${NAME_RULES[m[1]!] ?? 'the name breaks the naming rule for this list.'} ${SEE_REFERENCE}`,
   },
+  {
+    match: /^([\w.-]+): Invalid option: expected one of (.+)$/,
+    check: 'manifest',
+    fix: (m) => `Set ${m[1]} to one of: ${m[2]!.split('|').map((option) => option.replace(/^"|"$/g, '')).join(', ')}.`,
+  },
+  {
+    match: /^([\w.-]*):? ?Unrecognized keys?: (.+)$/,
+    check: 'manifest',
+    fix: (m) => `Remove ${m[2]} or fix its spelling${m[1] ? ` under ${m[1]}` : ''}: unknown keys are errors. ${SEE_REFERENCE}`,
+  },
   { match: /^([\w.-]+): /, check: 'manifest', fix: (m) => `Fix the value of ${m[1]} as the message says. ${SEE_REFERENCE}` },
 ];
 

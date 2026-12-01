@@ -14,6 +14,15 @@ suite/                 the AI Suite: suite.yaml, AGENTS.md (the SOP), scripts/, 
 .dashagent-dev/        the dev log, the app's log and scratch files (git-ignored; never edit)
 ```
 
+## Start here
+
+1. If `node_modules/` is missing, run `npm install` (it installs the `dashagent` CLI this project uses).
+2. Read `suite/suite.yaml` and `suite/AGENTS.md`: what the suite keeps, what it can do, and how its runs work.
+3. Before you change `suite.yaml`, read the keys you touch in `npx dashagent docs reference`. Before you change the
+   dashboard, read `npx dashagent docs authoring` (the SDK, the kit, the page pattern and the style rules): a
+   dashboard is the field's own product, not a generic admin page.
+4. Run `npx dashagent validate --json` once, so you start from green.
+
 ## The loop
 
 Every command is non-interactive, takes `--json` (one JSON object on stdout) and ends with a stable exit code: 0 ok,

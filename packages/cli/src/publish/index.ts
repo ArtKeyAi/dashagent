@@ -85,7 +85,7 @@ export async function publish({ positionals, flags, cwd }: CommandInput, run: Ru
   const title = `Add ${suite.name} ${version.data}`;
   const byHand = `https://github.com/${target}/new/main?filename=${encodeURIComponent(file)}&value=${encodeURIComponent(text)}`;
   const plan = [
-    `Fork ${target} to your GitHub account (or use your fork).`,
+    `Fork ${target} to your GitHub account (or, if you can push to it, branch there directly).`,
     `Create the branch ${branch} in the fork, from ${target}'s default branch.`,
     `Add ${file} on it: the submission below.`,
     `Open a pull request to ${target}: "${title}".`,
@@ -141,7 +141,10 @@ function prBody(submission: Submission): string {
   ].join('\n');
 }
 
-/** The pull request, through the GitHub CLI: fork, branch, file, pull request. Every call goes through `run`. */
+/**
+ * The pull request, through the GitHub CLI: a branch (in the submissions repo itself when the author can push to it,
+ * such as a maintainer; else in their fork), the file, the pull request. Every call goes through `run`.
+ */
 async function openPullRequest(
   run: Runner,
   cwd: string,
@@ -157,9 +160,11 @@ async function openPullRequest(
   if (!login.ok || !login.out) return fail("couldn't read your GitHub login", login.err);
   const upstream = await gh(['api', `repos/${target}`, '--jq', '.default_branch']);
   if (!upstream.ok || !upstream.out) return fail(`couldn't read ${target}`, upstream.err);
+  const push = await gh(['api', `repos/${target}`, '--jq', '.permissions.push']);
+  const direct = push.ok && push.out === 'true';
   const base = await gh(['api', `repos/${target}/git/ref/heads/${upstream.out}`, '--jq', '.object.sha']);
   if (!base.ok || !base.out) return fail(`couldn't read ${target}'s ${upstream.out} branch`, base.err);
-  const fork = await gh(['api', '-X', 'POST', `repos/${target}/forks`, '--jq', '.full_name']);
+  const fork = direct ? { ok: true, out: target, err: '' } : await gh(['api', '-X', 'POST', `repos/${target}/forks`, '--jq', '.full_name']);
   if (!fork.ok || !fork.out) return fail(`couldn't fork ${target}`, fork.err);
 
   // A new fork takes a few seconds to exist: the branch is retried until it does.
@@ -186,7 +191,7 @@ async function openPullRequest(
   ]);
   if (!put.ok) return fail(`couldn't add ${file} in ${fork.out}`, put.err);
 
-  const pr = await gh(['pr', 'create', '--repo', target, '--base', upstream.out, '--head', `${login.out}:${branch}`, '--title', title, '--body', body]);
+  const pr = await gh(['pr', 'create', '--repo', target, '--base', upstream.out, '--head', direct ? branch : `${login.out}:${branch}`, '--title', title, '--body', body]);
   const url = /https:\/\/github\.com\/\S+\/pull\/\d+/.exec(`${pr.out}\n${pr.err}`)?.[0];
   if (url && (pr.ok || /already exists/i.test(pr.err))) return { url };
   return fail("couldn't open the pull request", pr.err);

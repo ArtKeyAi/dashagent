@@ -18,7 +18,7 @@ export const newCommand: Command = {
     'Writes AGENTS.md and CLAUDE.md for the coding agent, the "dashagent-suite" skill in .claude/skills and .agents/skills, package.json, tsconfig.json, .vscode settings for suite.yaml completion, and a starting suite in suite/ (one collection, one quick action, one gated action, one workflow, a dashboard). Then runs npm install, unless --no-install. Refuses a folder that already has files.',
   flags: {
     name: { type: 'string', value: '<name>', description: "The suite's name, as people read it. Default: from the folder's name." },
-    example: { type: 'string', value: '<name>', description: 'Start from a worked example instead: seo, sales, blog, sample or sample-coordinator.' },
+    example: { type: 'string', value: '<name>', description: 'Start from a worked example instead: seo, sales, blog or sample.' },
     'no-install': { type: 'boolean', description: "Don't run npm install." },
     'no-skill': { type: 'boolean', description: "Don't write the skill into .claude/skills and .agents/skills." },
     cli: { type: 'string', value: '<spec>', description: "The devDependency spec for this CLI, such as file:../dashagent-0.1.0.tgz. Default: this CLI's version." },
@@ -78,11 +78,11 @@ export const newCommand: Command = {
   },
 };
 
-/** The worked examples this CLI carries. */
+/** The worked examples a project can start from: those with a suite.yaml (one without would need the app's import agent). */
 function examples(): string[] {
   if (!existsSync(assets.examples)) return [];
   return readdirSync(assets.examples, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
+    .filter((entry) => entry.isDirectory() && existsSync(join(assets.examples, entry.name, 'suite.yaml')))
     .map((entry) => entry.name)
     .sort();
 }
@@ -96,8 +96,11 @@ function nameFrom(folder: string): string {
 const quote = (path: string) => (/[\s"'&|;<>()$`]/.test(path) ? `"${path}"` : path);
 
 const NAME_TOKEN = /__SUITE_NAME__/g;
-/** Saved as `gitignore` in the package (npm drops `.gitignore` files from packages) and renamed here. */
-const RENAMED: Record<string, string> = { gitignore: '.gitignore' };
+/**
+ * Saved under other names in the package and renamed here: npm drops `.gitignore` files from packages, and an
+ * `AGENTS.md` or `CLAUDE.md` would load as instructions for any agent working on this repo's template folder.
+ */
+const RENAMED: Record<string, string> = { gitignore: '.gitignore', 'AGENTS.template.md': 'AGENTS.md', 'CLAUDE.template.md': 'CLAUDE.md' };
 
 /**
  * The project's files: the template's top (AGENTS.md, CLAUDE.md, README.md, .gitignore, .vscode), the generated
