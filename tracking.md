@@ -4,6 +4,28 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **Linux QA of updating and the marketplace: done, 4 bugs fixed** (2026-12-01, your words: "test the updating and
+  marketplace on linux", then "clone this repo too its the backend"). Report: `qa/linux-qa-2026-12-01.md`, screens in
+  `qa/screens/linux/`, on branch `claude/funny-hypatia-884m9w`. Run on Ubuntu 24.04 as a non-root user with GNOME
+  Keyring, against the real `dashagent-server` (`5e60440`) on 127.0.0.1.
+  - **Fixed:**
+    - **High:** after an AppImage updates itself, its file name changes with the version, and start at login and every
+      suite shortcut pointed at the deleted old file. They now follow it at the next start (and repair installs made
+      before the fix).
+    - **Medium:**
+      - a deb install refused for want of a password now keeps the update ready with a plain reason, and Restart tries
+        again;
+      - the deb no longer installs on quit, which would have asked for a root password;
+      - Linux no longer downloads a spellcheck dictionary from Google at start.
+    - **Low:** the Publishing hint names the server's `ADMIN_TOKEN`; Publish's copy no longer promises the changelog in
+      the update review, or "installed copies" on a first release.
+  - **Worked:** the update self-test; AppImage and deb updates from the UI (differential: 237 KB of 195 MB), beta,
+    staged rollout, install on quit, no ids or cookies. Browse, search, install through the review, publish from the
+    keyring, a second instance's update merged with its own edit, ratings and hiding, tampered and unknown-key packages
+    refused, `dashagent://` links from the deb. The server's 14 tests and its site's production build also passed.
+  - **Yours to decide (server repo, not changed here):** commit pnpm 12's lockfile section (frozen installs fail), a
+    `--rollout` option for `pnpm release`, and the site's small copy fixes (it still names Gemini CLI). See the report.
+  - **Checked:** every type-check and test passes; the self-test passes on the fixed build.
 - **Windows QA of `36b5ece`: the bugs are fixed** (2026-11-30, the orchestrator's "test the app from another worktree
   it needs windows testing", then your "fix the issues listed above"). Report and evidence: `qa/windows-qa-2026-11-30.md`
   and `qa/screens/`, on branch `claude/win-qa-f358b3`. The branch is built on `main` at `fe9c05c`.
