@@ -129,8 +129,31 @@ const RULES: Rule[] = [
   { match: /^This JSON is invalid/, check: 'files', fix: () => 'Fix the JSON syntax in this file.' },
   { match: /^Frontmatter:/, check: 'files', fix: () => 'Fix the YAML frontmatter between the --- lines at the top of the file.' },
   { match: /^An action runs either a file/, check: 'actions', fix: () => 'Give the action run: (a script) or mcp: (one MCP tool), not both.' },
+  {
+    match: /^(?:[\w.-]+\.)?([\w-]+)\.([^.:]+): Invalid key in record/,
+    check: 'manifest',
+    fix: (m) => `Rename "${m[2]}": ${NAME_RULES[m[1]!] ?? 'the name breaks the naming rule for this list.'} ${SEE_REFERENCE}`,
+  },
   { match: /^([\w.-]+): /, check: 'manifest', fix: (m) => `Fix the value of ${m[1]} as the message says. ${SEE_REFERENCE}` },
 ];
+
+/** The naming rule of each named list in `suite.yaml` (zod reports a bad name only as "Invalid key in record"). */
+const SLUG_RULE = 'use lowercase letters, digits and -, starting with a letter (up to 40).';
+const FIELD_RULE = 'ids start with a letter, then letters, digits and _ (no -).';
+const NAME_RULES: Record<string, string> = {
+  actions: `action names ${SLUG_RULE}`,
+  collections: `collection names ${SLUG_RULE}`,
+  workflows: `workflow ids ${SLUG_RULE}`,
+  bundles: 'bundle names use lowercase letters, digits and - (up to 40).',
+  keys: 'key names use letters, digits and _, not starting with a digit, and not a name the system uses (PATH, HOME, TEMP…).',
+  agents: 'subagent names use letters, digits, - and _ (up to 64), as in agents/<name>.md.',
+  mcp: 'MCP server names use lowercase letters, digits, - and _; "dashagent" is the app\'s own.',
+  inputs: `input ${FIELD_RULE}`,
+  fields: `field ${FIELD_RULE}`,
+  setup: `setup field ${FIELD_RULE}`,
+  parameters: `parameter ${FIELD_RULE}`,
+  outcomes: `outcome ${FIELD_RULE}`,
+};
 
 function escape(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
