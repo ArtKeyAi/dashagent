@@ -32,6 +32,10 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **The five suites:** renamed, the CLI reinstalled from `packages/cli/out/halfdesk-0.1.0.tgz`, `validate` green,
     repacked and committed in each suite's repo (not pushed). All five import with no problems on the renamed app,
     and their dashboards build. The shared test app `suites\_app` is rebuilt from `460d83f`.
+  - **The CLI package:** a side chat's `cd60655` keeps local dev folders out of the tarball (one had shipped a
+    `.dashagent-dev` with a full local path) and refreshed the suites' lockfiles. `halfdesk` is free on npm, and
+    `npm publish --dry-run` is clean (`halfdesk@0.1.0`, 1,018 files, 1.4 MB). You approved publishing it ("ok lets publish
+    it under the new name"), with `yaml`'s ISC licence (`stack-decisions.md` §7b); not published yet.
   - **Server:** `7f34ac4` on `ArtKeyAi/halfdesk-server`. `awesome-suites`'s text: `5e1d477`.
   - **Left:** the install on your PC (quit Dashagent first), then `Desktop\dashagent\rename-to-halfdesk.ps1` once no
     session works in that folder. The separate "Dashagent Update Test" app is still installed; remove it in Settings →
