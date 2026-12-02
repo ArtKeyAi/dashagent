@@ -4,7 +4,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
-- **Renamed to Halfdesk: built and checked; the install and the folder rename are left** (2026-12-02, your words
+- **Renamed to Halfdesk: installed on your PC; the npm publish and the folder rename are left** (2026-12-02, your words
   through the orchestrator: "rename everything to Halfdesk this in the new name instead of dashagent").
   - **Your answers:** both GitHub repos renamed (`ArtKeyAi/halfdesk`, `ArtKeyAi/halfdesk-server`; GitHub redirects
     the old names), with their visibility unchanged: `halfdesk` was and is public, `halfdesk-server` private.
@@ -37,11 +37,21 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     `npm publish --dry-run` is clean (`halfdesk@0.1.0`, 1,018 files, 1.4 MB). You approved publishing it ("ok lets publish
     it under the new name"), with `yaml`'s ISC licence (`stack-decisions.md` §7b); not published yet.
   - **Server:** `7f34ac4` on `ArtKeyAi/halfdesk-server`. `awesome-suites`'s text: `5e1d477`.
-  - **Left:** the install on your PC (quit Dashagent first), then `Desktop\dashagent\rename-to-halfdesk.ps1` once no
+  - **Installed** (your words through the orchestrator: "Quit it, install now"). `main` at `ea6ff1f`: the pre-flight
+    found an agent's log link in your data that a copy would have pointed back into the old folder, so links stay
+    behind now. The installer is 174,931,370 bytes, sha256 `b7813b1a…099e`, and was installed silently (exit 0).
+    - Dashagent's own uninstaller ran: its program folder, uninstall entry and shortcuts are gone.
+    - The first start, from the Start menu, copied your data, your six suite folders (`blog` and the five) and all 8
+      keychain entries. The app lists the same five suites Dashagent did; `blog` was a folder Dashagent didn't list
+      either.
+    - `halfdesk://` and `dashagent://` both open Halfdesk.
+    - The backup is byte-identical before and after: `%APPDATA%\Dashagent` (3,385 files), `~\Dashagent` (1,998
+      files) and the 8 `Dashagent` keychain entries.
+  - **Left:** the npm publish (your yes in the rename session), then `Desktop\dashagent\rename-to-halfdesk.ps1` once no
     session works in that folder. The separate "Dashagent Update Test" app is still installed; remove it in Settings →
     Apps if you like.
 
-- **Latest build installed** (2026-12-02, your words: "install the last version for me from dashagent"). `main` is at
+- **Latest build installed** (superseded by the Halfdesk install above; 2026-12-02, your words: "install the last version for me from dashagent"). `main` is at
   `12b808d`, with the M8 updates and marketplace, the M8b developer kit, and the three kit fixes from the five suites.
   The installer is 175,460,169 bytes, sha256 `3776ebd1…7f63`. It was installed silently (`/S`, exit 0) with no
   Halfdesk running. Its `app.asar` matches the build, and the 12 app-data files hash the same as before. The five
