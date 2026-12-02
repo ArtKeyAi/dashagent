@@ -193,6 +193,8 @@ writeFileSync(
           'react/jsx-runtime': ['./node_modules/@types/react/jsx-runtime.d.ts'],
           ...(existsSync(join(modules, '@types', 'react-dom', 'client.d.ts')) ? { 'react-dom/client': ['./node_modules/@types/react-dom/client.d.ts'] } : {}),
           '@halfdesk/dashboard': ['./node_modules/@halfdesk/dashboard/src/index.d.ts'],
+          // Its name before the rename to Halfdesk, which older dashboards import.
+          '@dashagent/dashboard': ['./node_modules/@halfdesk/dashboard/src/index.d.ts'],
         },
       },
     },

@@ -11,6 +11,12 @@ import { launchEnv, mayUseTestServer, resolveServerUrl } from './update-rules';
  * orchestrator inherits the same.
  */
 
+// Before the rename to Halfdesk these variables were DASHAGENT_*. A script that still sets the old names (a test
+// instance's own folders, above all) gets the same run, never one on the user's real data.
+for (const [name, value] of Object.entries(process.env)) {
+  if (name.startsWith('DASHAGENT_') && value !== undefined) process.env[`HALFDESK_${name.slice('DASHAGENT_'.length)}`] ??= value;
+}
+
 /** electron-vite writes these from the build's environment (`MAIN_VITE_*`). */
 export const build = {
   serverUrl: import.meta.env.MAIN_VITE_SERVER_URL ?? '',

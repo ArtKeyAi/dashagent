@@ -1,6 +1,6 @@
 # AGENTS.md
 
-[Name] (working name) is an open-source desktop app that imports agent workflows as AI Suites and runs them on the user's own agents.
+Halfdesk (called Dashagent until December 2026) is an open-source desktop app that imports agent workflows as AI Suites and runs them on the user's own agents.
 - What it is: `docs/product.md`
 - What to build next (milestones M0 to M8): `docs/build-plan.md`
 - Which libraries to use: `docs/stack-decisions.md`

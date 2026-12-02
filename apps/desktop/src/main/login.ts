@@ -38,6 +38,13 @@ export async function setStartAtLogin(on: boolean): Promise<void> {
   app.setLoginItemSettings({ openAtLogin: on, args: [HIDDEN_ARG] });
 }
 
+/** Removes the start-at-login entry Dashagent (Halfdesk's name until December 2026) made for its own executable. */
+export async function forgetDashagentLoginItem(): Promise<void> {
+  if (!app.isPackaged || isTestInstance()) return;
+  if (process.platform === 'win32') app.setLoginItemSettings({ openAtLogin: false, name: 'app.dashagent.desktop', args: [HIDDEN_ARG] });
+  if (process.platform === 'linux') await rm(join(app.getPath('appData'), 'autostart', 'dashagent.desktop'), { force: true });
+}
+
 async function writeAutostart(on: boolean): Promise<void> {
   // `appData` is $XDG_CONFIG_HOME, or ~/.config.
   const dir = isTestInstance() ? join(app.getPath('userData'), 'test-autostart') : join(app.getPath('appData'), 'autostart');

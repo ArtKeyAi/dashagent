@@ -6,9 +6,10 @@
 const SEEN = 'halfdesk.seenWelcome';
 const HIDDEN = 'halfdesk.hideWelcome';
 
+/** Also under the key's name from before the rename to Halfdesk (`dashagent.`). */
 function read(key: string): boolean {
   try {
-    return localStorage.getItem(key) === '1';
+    return localStorage.getItem(key) === '1' || localStorage.getItem(key.replace(/^halfdesk\./, 'dashagent.')) === '1';
   } catch {
     return false;
   }

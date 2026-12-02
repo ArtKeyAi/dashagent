@@ -33,9 +33,10 @@ publish:
   channel: latest
 # M8: halfdesk://suite/<slug> links from the website. macOS reads this from Info.plist, and the deb's desktop entry
 # declares it; Windows and Linux register it at run time (never in a test instance or the update-test build).
+# `dashagent`: links from before the rename to Halfdesk still open it.
 protocols:
   - name: Halfdesk
-    schemes: [halfdesk]
+    schemes: [halfdesk, dashagent]
 # The AppImage's static runtime needs no libfuse2, which Ubuntu 22.04 and later don't install (the old runtime failed
 # there with nothing on screen). Its launcher also turns Chromium's sandbox off only where the system blocks it
 # (Ubuntu 24.04's user-namespace rule), where the old one turned it off everywhere.

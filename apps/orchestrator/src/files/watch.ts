@@ -11,7 +11,8 @@ import type { ServiceContext } from '../context';
 
 export const DEBOUNCE_MS = 300;
 /** Folders whose changes nobody reads: big, generated or the app's own. */
-const IGNORED = new Set(['.git', 'node_modules', '.halfdesk', '.halfdesk-dev']);
+// `.dashagent` and `.dashagent-dev`: the same folders from before the rename to Halfdesk.
+const IGNORED = new Set(['.git', 'node_modules', '.halfdesk', '.halfdesk-dev', '.dashagent', '.dashagent-dev']);
 /** The most paths one event names; the hooks read everything again anyway. */
 const MAX_PATHS = 200;
 

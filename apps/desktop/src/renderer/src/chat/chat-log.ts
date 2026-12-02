@@ -334,11 +334,12 @@ const appTitles: Record<string, string> = {
 
 /**
  * Recognises a call to the app's bridge, however the agent names it: `mcp__halfdesk__runs_start` (Claude Code),
- * `halfdesk_runs_start`, `halfdesk.runs_start` or `halfdesk/runs_start`.
+ * `halfdesk_runs_start`, `halfdesk.runs_start` or `halfdesk/runs_start`. Chats saved before the rename to Halfdesk name
+ * it `dashagent`.
  */
 export function appAction(name: string): AppAction | null {
   // Tool names are lower snake case (`agents_sign_in` for `agents.signIn`).
-  const match = /^(?:mcp__)?halfdesk(?:__|[_./:])([a-z]+)_([A-Za-z_]+)$/.exec(name.trim());
+  const match = /^(?:mcp__)?(?:halfdesk|dashagent)(?:__|[_./:])([a-z]+)_([A-Za-z_]+)$/.exec(name.trim());
   if (!match) return null;
   const [, area, snake] = match as unknown as [string, string, string];
   const verb = snake.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());

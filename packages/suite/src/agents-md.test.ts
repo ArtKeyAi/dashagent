@@ -42,6 +42,14 @@ describe('writeGenerated', () => {
     expect(writeGenerated(written, suite)).toBe(written);
   });
 
+  it('rewrites a section written before the rename to Halfdesk in place, with the new markers', async () => {
+    const { suite } = await blog();
+    const written = writeGenerated('# SOP\n\n<!-- dashagent:generated -->\nstale\n<!-- /dashagent:generated -->\n', suite);
+    expect(written.startsWith(`# SOP\n\n${GENERATED_START}\n## This suite`)).toBe(true);
+    expect(written).not.toMatch(/stale|dashagent/);
+    expect(written.split(GENERATED_START)).toHaveLength(2);
+  });
+
   it('never lets a stray start marker in the prose swallow what follows it', async () => {
     const { suite } = await blog();
     const text = `Intro\n${GENERATED_END}\nkept\n${GENERATED_START}\nkept too\n`;

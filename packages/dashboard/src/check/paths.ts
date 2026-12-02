@@ -10,9 +10,9 @@ export const GENERATED_PATHS = ['CLAUDE.md', 'opencode.jsonc', '.claude/', '.cod
 /**
  * The app's own folder (M6c: the suite's and its steps' context). Only you change it, in the app or the chat behind a
  * confirm card, so dashboards may read it but never write it, and edit jobs (Create, Describe a change, suggestions)
- * neither copy nor change it: they get the context in their prompt.
+ * neither copy nor change it: they get the context in their prompt. `.dashagent/` is its name from before the rename.
  */
-export const APP_OWNED_PATHS = ['.halfdesk/'] as const;
+export const APP_OWNED_PATHS = ['.halfdesk/', '.dashagent/'] as const;
 
 /** File names Windows reserves, with or without an extension. */
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;

@@ -5,6 +5,11 @@ import type { Suite } from './load';
 export const GENERATED_START = '<!-- halfdesk:generated -->';
 export const GENERATED_END = '<!-- /halfdesk:generated -->';
 
+/** AGENTS.md with the markers it had before the rename to Halfdesk (`dashagent:generated`) written as today's. */
+export function withCurrentMarkers(text: string): string {
+  return text.replaceAll('<!-- dashagent:generated -->', GENERATED_START).replaceAll('<!-- /dashagent:generated -->', GENERATED_END);
+}
+
 /** Manifest text on one line, so it can't break the list or close the section early. */
 const line = (text: string) => text.replace(/\s+/g, ' ').trim().replaceAll('<!--', '<! --').replaceAll('-->', '-- >');
 const code = (text: string) => `\`${text.replaceAll('`', "'")}\``;
@@ -96,7 +101,8 @@ function generatedLines(suite: Suite): string[] {
  * between the markers, so the prose around it never changes. With no section yet, it's appended at the end. The last
  * start marker counts, so a stray marker in the prose never swallows the text after it.
  */
-export function writeGenerated(agentsMd: string, suite: Suite): string {
+export function writeGenerated(written: string, suite: Suite): string {
+  const agentsMd = withCurrentMarkers(written);
   const eol = agentsMd.includes('\r\n') ? '\r\n' : '\n';
   const block = [GENERATED_START, ...generatedLines(suite), GENERATED_END].join(eol);
   const start = agentsMd.lastIndexOf(GENERATED_START);

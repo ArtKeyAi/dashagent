@@ -13,7 +13,7 @@ import { globRegExp } from './glob';
  */
 
 /** Folders an item's file walk skips: big, generated or the app's own. */
-const SKIPPED = new Set(['.git', 'node_modules', '.halfdesk', '.venv', '__pycache__']);
+const SKIPPED = new Set(['.git', 'node_modules', '.halfdesk', '.dashagent', '.venv', '__pycache__']);
 /** The most files one item lists. */
 const ITEM_FILES = 2000;
 /** What a list reads of each primary document: enough for its frontmatter and first heading. */

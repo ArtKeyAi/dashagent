@@ -6,9 +6,10 @@ import { call, listen } from '@/lib/data';
 
 const DISMISSED = 'halfdesk.legacyNotice.dismissed';
 
+/** A dismissal from before the rename to Halfdesk counts too, with the notice's text renamed. */
 function dismissedText(): string | null {
   try {
-    return localStorage.getItem(DISMISSED);
+    return localStorage.getItem(DISMISSED) ?? localStorage.getItem('dashagent.legacyNotice.dismissed')?.replaceAll('Dashagent', 'Halfdesk') ?? null;
   } catch {
     return null;
   }

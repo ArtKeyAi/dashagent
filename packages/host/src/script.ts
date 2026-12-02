@@ -338,7 +338,13 @@ export async function executeScript(exec: ActionExec): Promise<ActionExecResult>
       args,
       env: scriptEnv({
         folder,
-        keys: { ...exec.env, ...(files ? { HALFDESK_RECORDS_IN: files.in, HALFDESK_RECORDS_OUT: files.out } : {}), HALFDESK_OUTPUT: outputFile },
+        // The DASHAGENT_ names too: scripts written before the rename to Halfdesk read those.
+        keys: {
+          ...exec.env,
+          ...(files ? { HALFDESK_RECORDS_IN: files.in, HALFDESK_RECORDS_OUT: files.out, DASHAGENT_RECORDS_IN: files.in, DASHAGENT_RECORDS_OUT: files.out } : {}),
+          HALFDESK_OUTPUT: outputFile,
+          DASHAGENT_OUTPUT: outputFile,
+        },
         hasBin: exec.hasBin,
       }),
       logFile,

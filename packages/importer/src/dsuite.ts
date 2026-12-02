@@ -16,6 +16,14 @@ import { NATIVE_CONFIG } from './read/suite';
  */
 
 export const DSUITE_MANIFEST = 'halfdesk-suite.json';
+/** A `.dsuite` exported before the rename to Halfdesk: its manifest's name, and its context under `.dashagent/`. */
+export const LEGACY_DSUITE_MANIFEST = 'dashagent-suite.json';
+const LEGACY_DIR = '.dashagent/';
+
+/** Where a file of the `.dsuite` goes in the folder: an old export's `.dashagent/context/**` lands in `.halfdesk/`. */
+export function unpackedPath(path: string): string {
+  return path.startsWith(LEGACY_DIR) ? `.halfdesk/${path.slice(LEGACY_DIR.length)}` : path;
+}
 export const DSUITE_FORMAT = 1;
 const MANIFEST_BYTES = 4 * 1024 * 1024;
 
@@ -127,11 +135,12 @@ export async function readDsuite(file: string, dest: string): Promise<SuiteExpor
     if (unsafe) throw new DsuiteError(`It holds an unsafe path (${unsafe}): ${name}.`);
     if (seen.has(name.toLowerCase())) throw new DsuiteError(`It holds ${name} twice.`);
     seen.add(name.toLowerCase());
-    if (size > (name === DSUITE_MANIFEST ? MANIFEST_BYTES : COPY_LIMITS.maxFileBytes)) throw new DsuiteError(`${name} is too big for a .dsuite file.`);
+    if (size > (name === DSUITE_MANIFEST || name === LEGACY_DSUITE_MANIFEST ? MANIFEST_BYTES : COPY_LIMITS.maxFileBytes)) throw new DsuiteError(`${name} is too big for a .dsuite file.`);
     total += size;
   }
   if (total > COPY_LIMITS.maxBytes) throw new DsuiteError('The .dsuite file unpacks to over 200 MB.');
-  if (!seen.has(DSUITE_MANIFEST)) throw new DsuiteError(`It has no ${DSUITE_MANIFEST}, so it wasn't made by Halfdesk's Export.`);
+  const manifestName = seen.has(DSUITE_MANIFEST) ? DSUITE_MANIFEST : seen.has(LEGACY_DSUITE_MANIFEST) ? LEGACY_DSUITE_MANIFEST : null;
+  if (!manifestName) throw new DsuiteError(`It has no ${DSUITE_MANIFEST}, so it wasn't made by Halfdesk's Export.`);
 
   let unpacked: Record<string, Uint8Array>;
   try {
@@ -139,19 +148,19 @@ export async function readDsuite(file: string, dest: string): Promise<SuiteExpor
   } catch (error) {
     throw damagedError(error);
   }
-  const raw = parseJson(new TextDecoder().decode(unpacked[DSUITE_MANIFEST]));
+  const raw = parseJson(new TextDecoder().decode(unpacked[manifestName]));
   const format = typeof raw === 'object' && raw !== null ? (raw as { format?: unknown }).format : undefined;
   if (typeof format === 'number' && format > DSUITE_FORMAT) throw new DsuiteError(`It was made by a newer Halfdesk (format ${format}). Update Halfdesk and import it again.`);
   const parsed = SuiteExportManifest.safeParse(raw);
-  if (!parsed.success) throw new DsuiteError(`Its ${DSUITE_MANIFEST} is invalid.`);
+  if (!parsed.success) throw new DsuiteError(`Its ${manifestName} is invalid.`);
   const manifest = parsed.data;
 
   const listed = Object.keys(manifest.files);
   for (const path of listed) {
     const unsafe = unsafePath(path);
-    if (unsafe || path === DSUITE_MANIFEST) throw new DsuiteError(`Its manifest lists an unsafe path: ${path}.`);
+    if (unsafe || path === manifestName) throw new DsuiteError(`Its manifest lists an unsafe path: ${path}.`);
   }
-  const extra = Object.keys(unpacked).filter((name) => name !== DSUITE_MANIFEST && !(name in manifest.files));
+  const extra = Object.keys(unpacked).filter((name) => name !== manifestName && !(name in manifest.files));
   if (extra.length > 0) throw new DsuiteError(`It holds ${count(extra.length, 'file')} its manifest doesn't list: ${shown(extra)}.`);
   const missing = listed.filter((path) => !(path in unpacked));
   if (missing.length > 0) throw new DsuiteError(`It's missing ${count(missing.length, 'file')} its manifest lists: ${shown(missing)}.`);
@@ -160,7 +169,7 @@ export async function readDsuite(file: string, dest: string): Promise<SuiteExpor
 
   if (existsSync(dest) && (await readdir(dest)).length > 0) throw new DsuiteError(`${dest} is not empty.`);
   for (const path of listed) {
-    const target = join(dest, ...path.split('/'));
+    const target = join(dest, ...unpackedPath(path).split('/'));
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, unpacked[path]!, { flag: 'wx' });
   }

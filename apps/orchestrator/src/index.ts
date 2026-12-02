@@ -2,7 +2,8 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fixPath, killAll } from '@halfdesk/agents';
 import type { EventMessage } from '@halfdesk/types';
-import { createKeychain } from './keychain';
+import { createKeychain, keychainEntries } from './keychain';
+import { copyDashagentKeys } from './legacy-keys';
 import { createService } from './service';
 import { openSettings } from './settings';
 import { connectToParent } from './transport';
@@ -22,16 +23,24 @@ const dataDir = process.env['HALFDESK_DATA_DIR'] ?? join(tmpdir(), 'halfdesk-orc
 // The app passes the same folder main uses for `files.*`.
 const suitesDir = process.env['HALFDESK_SUITES_DIR'] ?? join(homedir(), 'Halfdesk');
 
+const keychain = createKeychain(process.env['HALFDESK_KEYCHAIN_SERVICE'] ?? 'Halfdesk');
+
+/** Once, after the app's first start copied Dashagent's folders: its keys too, before any suite needs one. */
+const legacyKeys = copyDashagentKeys(dataDir, keychain, keychainEntries).then(
+  (copied) => copied !== null && console.log(`[orchestrator] Copied ${copied} keychain entries from Dashagent.`),
+  (error: unknown) => console.error(`[orchestrator] Copying Dashagent's keychain entries failed; the next start tries again: ${(error as Error).message}`),
+);
+
 // On macOS and Linux, PATH comes from the login shell before anything looks for an agent (an app started from a menu
 // inherits a short one).
-const service = Promise.all([openSettings(dataDir), fixPath()]).then(([settings]) =>
+const service = Promise.all([openSettings(dataDir), fixPath(), legacyKeys]).then(([settings]) =>
   createService({
     onShutdown: exit,
     emit: (event) => channel.send({ type: 'event', name: event.name, payload: event.payload } satisfies EventMessage),
     dataDir,
     suitesDir,
     settings,
-    keychain: createKeychain(process.env['HALFDESK_KEYCHAIN_SERVICE'] ?? 'Halfdesk'),
+    keychain,
   }),
 );
 

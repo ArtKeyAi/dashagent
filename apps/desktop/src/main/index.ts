@@ -1,5 +1,5 @@
 // First: it fixes the environment (the update-test build, the update self-test) before any other module reads it.
-import { mayRegisterProtocol, updateSelfTest } from './launch-env';
+import { build, mayRegisterProtocol, updateSelfTest } from './launch-env';
 import type { SuiteDesktopRequest, SuiteId, SuiteShortcuts, SuiteSummary } from '@halfdesk/types';
 import { app, nativeTheme } from 'electron';
 import { createSettingsStore } from './app-settings';
@@ -10,8 +10,9 @@ import { fileHandlers, suitesDir } from './files';
 import { createIconImages } from './icon-render';
 import { appUserModelId, isTestInstance } from './identity';
 import { forwardHandlers, registerApi } from './ipc';
-import { HIDDEN_ARG, setStartAtLogin, startsHidden } from './login';
+import { forgetDashagentLoginItem, HIDDEN_ARG, setStartAtLogin, startsHidden } from './login';
 import { setAppMenu } from './menu';
+import { migrateFromDashagent, migrationPlan, type MigrationRecord } from './migrate';
 import { openSignInUrl } from './open-url';
 import { createOrchestrator } from './orchestrator';
 import { createShortcuts, windowsCommandLine } from './shortcuts';
@@ -38,6 +39,33 @@ const devTheme = !app.isPackaged && (env === 'light' || env === 'dark') ? env : 
 // For checks against a fresh profile: HALFDESK_USER_DATA points the app at an empty data folder.
 const userData = process.env['HALFDESK_USER_DATA'];
 if (userData) app.setPath('userData', userData);
+
+/**
+ * Halfdesk was called Dashagent until December 2026. Its first installed start copies Dashagent's data and suites
+ * folders over, once, before anything reads or writes the new ones; the old folders stay as a backup (migrate.ts).
+ */
+function moveFromDashagent(): MigrationRecord | null {
+  const plan = migrationPlan({
+    packaged: app.isPackaged,
+    test: isTestInstance(),
+    updateTest: build.updateTest,
+    selfTest: updateSelfTest,
+    env: process.env,
+    home: app.getPath('home'),
+    appData: app.getPath('appData'),
+    to: { data: app.getPath('userData'), suites: suitesDir(), keychain: process.env['HALFDESK_KEYCHAIN_SERVICE'] ?? 'Halfdesk' },
+  });
+  if (!plan) return null;
+  try {
+    const record = migrateFromDashagent(plan);
+    if (record) console.log(`[main] Copied Dashagent's folders: data ${record.data ? 'yes' : 'no'}, suites ${record.suites.copied.join(', ') || 'none'}.`);
+    return record;
+  } catch (error) {
+    console.error(`[main] Copying Dashagent's folders failed; the next start tries again: ${(error as Error).message}`);
+    return null;
+  }
+}
+const migration = moveFromDashagent();
 
 // Suite dashboards load from the dashboard: scheme (M5). Schemes must be registered before the app is ready.
 registerDashboardScheme();
@@ -128,6 +156,8 @@ if (updateSelfTest) {
   app.quit();
 } else {
   const settings = createSettingsStore(app.getPath('userData'));
+  // Dashagent's start at login started its own executable, which is gone: Halfdesk's takes its place.
+  if (migration?.data && settings.get().startAtLogin) void setStartAtLogin(true).then(forgetDashagentLoginItem, () => {});
   updater = createUpdater({
     request: (method, params) => orchestrator.request(method, params as never),
     broadcast: (event) => windows.broadcast(event),

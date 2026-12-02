@@ -96,6 +96,22 @@ describe('.dsuite', () => {
     await expect(readDsuite(await write(strToU8('not a zip'), 'text.dsuite'), join(work, 'out-text'))).rejects.toThrow(/^This \.dsuite file is damaged, so nothing was added\.$/);
   });
 
+  it("reads one exported before the rename to Halfdesk: dashagent-suite.json, with the context in .dashagent/", async () => {
+    const legacy: Record<string, Uint8Array> = {};
+    for (const [name, data] of Object.entries(unzipSync(await pack(false)))) {
+      if (name === DSUITE_MANIFEST) {
+        const manifest = JSON.parse(new TextDecoder().decode(data)) as { files: Record<string, string> };
+        manifest.files = Object.fromEntries(Object.entries(manifest.files).map(([path, hash]) => [path.replace(/^\.halfdesk\//, '.dashagent/'), hash]));
+        legacy['dashagent-suite.json'] = strToU8(JSON.stringify(manifest));
+      } else {
+        legacy[name.replace(/^\.halfdesk\//, '.dashagent/')] = data;
+      }
+    }
+    const unpacked = join(work, 'legacy');
+    await readDsuite(await write(zipSync(legacy), 'legacy.dsuite'), unpacked);
+    expect(readFileSync(join(unpacked, '.halfdesk', 'context', 'notes.md'), 'utf8')).toBe('The blog is for founders.');
+  });
+
   it('refuses to export a file over 5 MB, naming it, since import would leave it out', async () => {
     const big = join(folder, 'posts', 'how-to-x', 'hero.png');
     writeFileSync(big, Buffer.alloc(5 * 1024 * 1024 + 1));
