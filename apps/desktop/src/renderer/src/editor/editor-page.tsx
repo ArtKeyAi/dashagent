@@ -191,7 +191,7 @@ export default function EditorPage({
             {section === 'changes' && (
               <div className="h-full min-h-0 overflow-y-auto">
                 <div className={cn('max-w-[760px] px-2 pt-2 pb-12')}>
-                  <PendingReviews suiteId={suite.id} className="mx-4 mt-3 mb-2 border-b border-border pb-5" />
+                  <PendingReviews suiteId={suite.id} preview={false} className="mx-4 mt-3 mb-2 border-b border-border pb-5" />
                   <ChangesView suiteId={suite.id} version="editor" now={Date.now()} wide onUndone={() => void refresh()} />
                 </div>
               </div>

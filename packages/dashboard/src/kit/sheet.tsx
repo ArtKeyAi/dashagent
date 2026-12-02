@@ -1,6 +1,7 @@
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Kbd, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { useRef, useState, type ReactNode } from 'react';
 import { XIcon } from './icons';
+import { useViewState } from './kept';
 
 /** The runtime marks how the user last acted (`data-modality` on `<html>`); keyboard actions don't animate. */
 const fromKeyboard = () => typeof document !== 'undefined' && document.documentElement.dataset['modality'] === 'keyboard';
@@ -37,6 +38,9 @@ export function Sheet({
     setWas(open);
     setInstant(fromKeyboard());
   }
+  // A sheet with a text title that was open before the frame reloaded opens again (`view.ts`). A record's sheet,
+  // whose title comes with the record it shows, can't: its own state picks the record.
+  useViewState(typeof title === 'string' && title ? `sheet|${title}` : null, open ? 'open' : 'closed', () => onOpenChange(true), (saved) => saved === 'open');
   // What had focus before it opened (a row, a button) gets it back. Radix would hand it to a Dialog trigger, and a
   // sheet opened from a table row has none.
   const opener = useRef<HTMLElement | null>(null);

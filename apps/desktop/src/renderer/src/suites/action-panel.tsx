@@ -359,7 +359,7 @@ export function ActionPanel({
         )}
 
         <TabsContent value="history" className="outline-none">
-          <PendingReviews suiteId={suite.id} className="border-b border-border px-4 pt-4 pb-5" />
+          <PendingReviews suiteId={suite.id} preview={false} className="border-b border-border px-4 pt-4 pb-5" />
           {runs ? (
             <RunHistory runs={runs} shownId={shown?.id ?? null} workflows={suite.workflows ?? null} onPick={pick} />
           ) : (

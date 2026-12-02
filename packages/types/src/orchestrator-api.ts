@@ -420,8 +420,16 @@ export const orchestratorApi = {
   },
   /** Stops the suite's running edit job; nothing it did is kept. */
   'dashboards.stop': { params: suite, result: none },
-  /** The current build's script, for main to serve into the frame. */
-  'dashboards.bundle': { params: suite.extend({ suggestionId: ShortId.optional() }), result: z.object({ buildId: z.string(), script: z.string() }) },
+  /** The current build's script, for main to serve into the frame; a suggestion's draft, or a waiting change's preview. */
+  'dashboards.bundle': {
+    params: suite.extend({ suggestionId: ShortId.optional(), reviewId: ShortId.optional() }),
+    result: z.object({ buildId: z.string(), script: z.string() }),
+  },
+  /**
+   * Shows a dashboard change waiting for review in the app (the chat's way there): the frame runs its proposed version
+   * with Keep, Discard and Back to current. Null goes back to the current dashboard.
+   */
+  'dashboards.preview': { params: suite.extend({ reviewId: ShortId.nullable() }), result: none },
   /** A file inside the suite folder, as an absolute path, for main to serve or open. Refused outside the folder. */
   'dashboards.filePath': {
     params: z.object({ suiteId: SuiteId, path: z.string().min(1).max(500) }),
@@ -528,6 +536,8 @@ export const orchestratorEvents = {
   'chat.switched': z.object({ chatId: ChatId }),
   /** A dashboard's build or edit job changed. */
   'dashboards.changed': DashboardInfo,
+  /** Show a waiting change's preview on the suite's dashboard, or (null) go back to the current one (`dashboards.preview`). */
+  'dashboards.preview': z.object({ suiteId: SuiteId, reviewId: ShortId.nullable() }),
   /** Something for a suite's dashboard frame; the host forwards it into that frame only. */
   'dashboards.frame': z.object({ suiteId: SuiteId, event: DashboardFrameEvent }),
   /** A collection's rows changed (M5b). */

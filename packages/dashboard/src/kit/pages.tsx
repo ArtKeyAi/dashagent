@@ -12,9 +12,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@halfdesk/ui';
-import { createContext, useContext, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ErrorBoundary } from './boundary';
 import { ChevronDownIcon } from './icons';
+import { view } from './view';
 
 export interface PageEntry {
   /** Stable id, for `usePages().go(id)`. */
@@ -42,6 +43,11 @@ export function usePages() {
   const pages = useContext(PagesContext);
   if (!pages) throw new Error('usePages() works inside <Pages>.');
   return pages;
+}
+
+/** The id of the page a control is on, or '' outside `<Pages>`: the frame's view files tabs and sheets under it. */
+export function usePageId(): string {
+  return useContext(PagesContext)?.current ?? '';
 }
 
 /** A navigation item's look, in the sidebar and in the narrow frame's tab row: 32px, a 16px icon, the current one filled. */
@@ -174,7 +180,7 @@ function TabRow({ pages, current, go, header }: { pages: PageEntry[]; current: s
  * no second bar under the app's; if a page has no icon it becomes a tab row with a More menu instead. `header` names
  * the product atop the sidebar (or before the tabs), and the rail leaves it out: the app's bar names the suite. Pages in
  * the `secondary` group sit at the sidebar's foot, like Settings in any SaaS app. It's state only and never changes the
- * frame's address; switching is instant because it's frequent. Arrow keys move between tabs.
+ * frame's address; switching is instant because it's frequent. Arrow keys move between tabs. A reload of the frame keeps the page (`view.ts`).
  */
 export function Pages({
   pages,
@@ -193,9 +199,12 @@ export function Pages({
   const primary = shown.filter((page) => page.group !== 'secondary');
   const secondary = shown.filter((page) => page.group === 'secondary');
   const visible = [...primary, ...secondary];
-  const [chosen, setChosen] = useState(initial ?? visible[0]?.id ?? '');
+  // After a reload (a new build, Keep, a preview) it opens on the page the user was on, if that page is still there.
+  const first = useRef(initial ?? visible[0]?.id ?? '').current;
+  const [chosen, setChosen] = useState(() => view.take('page', first, true) ?? first);
   const current = visible.some((page) => page.id === chosen) ? chosen : (visible[0]?.id ?? '');
   const navigable = visible.length > 1;
+  useEffect(() => view.note('page', { start: first, now: current }), [first, current]);
 
   const go = (id: string) => {
     if (id === current) return;

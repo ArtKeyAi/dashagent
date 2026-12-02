@@ -1,6 +1,6 @@
 import { isDeclined, type BuildProblem, type DashboardInfo, type SuiteDetail, type RunId, type RunInfo } from '@halfdesk/types';
 import { AppWindow, BookOpenText, CalendarClock, Ellipsis, FileArchive, FolderOpen, History, Info, MessageSquare, MonitorUp, Pencil, Plug, RotateCw, Settings2, SquareTerminal, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   Button,
   cn,
@@ -26,7 +26,7 @@ import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { prefillComposer } from '@/chat/composer-prefill';
 import { call, errorMessage, listen } from '@/lib/data';
 import { TopBarPortal } from '@/components/top-bar';
-import { openAppPage, takeDevPanel, takeSuiteSettings } from '@/lib/navigate';
+import { doneReviewRequest, openAppPage, takeDevPanel, takeSuiteSettings, useReviewRequest } from '@/lib/navigate';
 import { hideAgents, useAgentsPanel } from '@/lib/agents-panel';
 import { useDesktopActions } from '@/suites/desktop-actions';
 import { useDevMode } from '@/suites/dev-mode';
@@ -45,6 +45,8 @@ import { ChangesView } from './changes-view';
 import { RunsSection } from './runs-section';
 import { choiceParams, CreateOptions, useAgents, type CreateChoice } from './create-suite';
 import { DashboardFrame, type FrameError, type FrameHost } from './dashboard-frame';
+import { PreviewBar } from './preview-bar';
+import { useReviewPreview } from './review-preview';
 import { DevPanel } from './dev-panel';
 import { fixRequest, problemPlace, runtimeFixRequest } from './describe';
 import { EditBox } from './edit-box';
@@ -74,6 +76,10 @@ const panelTitles: Record<Panel, string> = {
  * the user's click here can decide: every pending gate across the runs, and a "Safety settings changed" card. Build
  * problems, a Create that fell back and the frame's own errors float at the bottom left, for the same reason. While
  * setup is missing, the Setup form comes first.
+ *
+ * A chat change waiting for Keep or Discard can be previewed: the frame runs its proposed version, with the preview bar
+ * at the bottom. The waiting list, Approvals, a review card and the chat ask for it (`showReview`), or for the
+ * change's card, which opens the chat on it (History when this suite's chat doesn't hold it).
  */
 export function DashboardPage({
   suite,
@@ -111,10 +117,13 @@ export function DashboardPage({
   const safety = useSafety(suite.id);
   const learning = useLearning(suite.id);
   const pending = pendingGates(runs);
-  const approvals = pending.length + (safety.changes.length > 0 ? 1 : 0);
+  // Chat changes waiting for Keep or Discard, and the one the frame previews.
+  const preview = useReviewPreview(suite.id, info?.buildId ?? null);
+  const approvals = pending.length + preview.pending.length + (safety.changes.length > 0 ? 1 : 0);
   // M6b: suggested updates. While one waits, the frame runs its draft and the bar floats over the frame.
   const suggestions = useSuggestionFlow(suite.id, info?.buildId ?? null);
-  const [barHeight, setBarHeight] = useState(0);
+  const [barHeights, setBarHeights] = useState({ suggestion: 0, preview: 0 });
+  const barHeight = Math.max(barHeights.suggestion, barHeights.preview);
   // M8b: developer mode, for a suite imported from a folder on this computer. Its panel and bar button show while it's on.
   const dev = useDevMode(suite.id);
   const devOn = dev.status?.on ?? false;
@@ -145,6 +154,55 @@ export function DashboardPage({
     openConnect: () => open('settings', false),
   };
   const layer = (name: string) => (isOpen: boolean) => setLayers((current) => (current[name] === isOpen ? current : { ...current, [name]: isOpen }));
+
+  // A change's card asked for: found in the side panel, scrolled to and marked; History when the chat doesn't hold it.
+  const panelRef = useRef<HTMLElement>(null);
+  const [reveal, setReveal] = useState<{ reviewId: string; where: 'chat' | 'history' } | null>(null);
+  useEffect(() => {
+    if (!reveal) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      const card = panelRef.current?.querySelector<HTMLElement>(`[data-review-id="${CSS.escape(reveal.reviewId)}"]`);
+      if (card && card.getClientRects().length > 0) {
+        window.clearInterval(timer);
+        markCard(card);
+        setReveal(null);
+        return;
+      }
+      // The chat loads its history first; past that, the card isn't in it.
+      if (++tries < REVEAL_TRIES) return;
+      window.clearInterval(timer);
+      if (reveal.where === 'chat') {
+        open('history', false);
+        setReveal({ reviewId: reveal.reviewId, where: 'history' });
+      } else {
+        setReveal(null);
+      }
+    }, REVEAL_EVERY);
+    return () => window.clearInterval(timer);
+  }, [reveal]);
+
+  const showCard = (reviewId: string) => {
+    open('chat', false);
+    setReveal({ reviewId, where: 'chat' });
+  };
+
+  const request = useReviewRequest(suite.id);
+  useEffect(() => {
+    if (!request) return;
+    doneReviewRequest(request);
+    const { reviewId, show } = request;
+    if (!reviewId) {
+      preview.back();
+      return;
+    }
+    if (show === 'card') {
+      showCard(reviewId);
+      return;
+    }
+    // The preview takes the whole frame, so the side panel closes. A change that can't be previewed shows its card.
+    void preview.start(reviewId).then((started) => (started ? open(null, false) : showCard(reviewId)));
+  }, [request]);
 
   useHotkey('a', () => toggleApprovals(true));
   useHotkey('h', () => toggle('history', true));
@@ -214,7 +272,14 @@ export function DashboardPage({
       </TopBarPortal>
       <TopBarPortal slot="actions">
         <div className={cn('flex items-center gap-0.5', !instant && barEnter)}>
-          <ApprovalsButton count={approvals} gates={pending.length} safety={safety.changes.length > 0} active={panel === 'approvals'} onClick={toggleApprovals} />
+          <ApprovalsButton
+            count={approvals}
+            gates={pending.length}
+            reviews={preview.pending.length}
+            safety={safety.changes.length > 0}
+            active={panel === 'approvals'}
+            onClick={toggleApprovals}
+          />
           <PanelButton icon={History} label="History" shortcut="H" active={panel === 'history'} onClick={(kb) => toggle('history', kb)} />
           <PanelButton icon={MessageSquare} label="Chat" shortcut="C" active={panel === 'chat'} onClick={(kb) => toggle('chat', kb)} />
           {devOn && (
@@ -278,15 +343,22 @@ export function DashboardPage({
             key={suite.id}
             suiteId={suite.id}
             draft={suggestions.shown}
-            // Developer mode reaches a frame in its hello, so switching it loads the frame again.
-            version={`${suggestions.shown?.version ?? info.buildId}-${reloads}-${devOn ? 'dev' : ''}`}
+            reviewId={preview.shown}
+            // Developer mode reaches a frame in its hello, so switching it loads the frame again. A preview is laid over
+            // the dashboard's build, so a new build rebuilds it.
+            version={`${preview.shown ? `review-${preview.shown}-${info.buildId}` : (suggestions.shown?.version ?? info.buildId)}-${reloads}-${devOn ? 'dev' : ''}`}
             dev={devOn}
             job={job}
             title={`${suite.name} dashboard`}
             host={host}
-            onError={(error, draft) => {
-              // A suggestion's draft that breaks is set aside with its own notice; the dashboard's own errors keep theirs.
-              if (draft && suggestions.fail(draft, error.message)) return;
+            onError={(error, origin) => {
+              // A preview's problem shows in its bar. A suggestion's draft that breaks is set aside with its own notice.
+              // The dashboard's own errors keep theirs.
+              if (origin.reviewId) {
+                preview.fail(origin.reviewId, { message: error.message, loaded: origin.loaded });
+                return;
+              }
+              if (origin.draft && suggestions.fail(origin.draft, error.message)) return;
               setFrameError((current) => ({ ...error, count: current?.message === error.message ? current.count + 1 : 1 }));
             }}
           />
@@ -326,9 +398,10 @@ export function DashboardPage({
         {ready && !broken && info?.buildId && (
           <SuggestionBar
             flow={suggestions}
+            hidden={preview.previewed !== null}
             panelOpen={panel !== null}
             panelInstant={panelInstant}
-            onHeight={setBarHeight}
+            onHeight={(height) => setBarHeights((current) => ({ ...current, suggestion: height }))}
             onAdjust={(suggestion, fromKeyboard) => {
               // The chat opens with the message started; the user says what to change, and the chat agent revises it.
               prefillComposer(suite.id, adjustText(suggestion.title), { suggestionId: suggestion.id });
@@ -336,13 +409,22 @@ export function DashboardPage({
             }}
           />
         )}
+        {ready && !broken && info?.buildId && (
+          <PreviewBar
+            preview={preview}
+            panelOpen={panel !== null}
+            panelInstant={panelInstant}
+            onHeight={(height) => setBarHeights((current) => ({ ...current, preview: height }))}
+          />
+        )}
 
-        <SidePanel panel={panel} instant={panelInstant} onClose={(kb) => open(null, kb)}>
+        <SidePanel panel={panel} instant={panelInstant} onClose={(kb) => open(null, kb)} panelRef={panelRef}>
           {panel === 'approvals' && (
             <div className="min-h-0 flex-1 overflow-y-auto">
               <ApprovalsSheet
                 suite={suite}
                 runs={runs}
+                reviews={preview.pending}
                 onRun={put}
                 focus={focus}
                 safetyChanges={safety.changes}
@@ -386,6 +468,27 @@ export function DashboardPage({
       </div>
     </div>
   );
+}
+
+/** How often, and how many times, the side panel is searched for a change's card while its list loads (about 2s). */
+const REVEAL_EVERY = 150;
+const REVEAL_TRIES = 14;
+
+/**
+ * Brings a change's card into view in its panel and marks it like a gate the Approvals sheet opens on, until the next
+ * click. It takes focus without its buttons, so a key the user meant for something else can't keep or discard it.
+ */
+function markCard(card: HTMLElement): void {
+  let scroller = card.parentElement;
+  while (scroller && !(/(auto|scroll)/.test(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight)) scroller = scroller.parentElement;
+  if (scroller) {
+    const top = scroller.scrollTop + card.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    scroller.scrollTo({ top, behavior: still ? 'auto' : 'smooth' });
+  }
+  card.dataset['marked'] = '';
+  card.focus({ preventScroll: true });
+  window.addEventListener('pointerdown', () => delete card.dataset['marked'], { once: true, capture: true });
 }
 
 /** The page's parts of the top bar settle in with the page (DESIGN.md: state changes, 180ms). */
@@ -442,17 +545,23 @@ function PanelButton({
 function ApprovalsButton({
   count,
   gates,
+  reviews,
   safety,
   active,
   onClick,
 }: {
   count: number;
   gates: number;
+  /** Chat changes waiting for Keep or Discard. */
+  reviews: number;
   safety: boolean;
   active: boolean;
   onClick: (fromKeyboard: boolean) => void;
 }) {
-  const what = [gates > 0 && (gates === 1 ? '1 gate' : `${gates} gates`), safety && 'a safety change'].filter(Boolean).join(' and ');
+  const parts = [gates > 0 && (gates === 1 ? '1 gate' : `${gates} gates`), reviews > 0 && (reviews === 1 ? '1 change' : `${reviews} changes`), safety && 'a safety change'].filter(
+    (part): part is string => Boolean(part),
+  );
+  const what = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -632,11 +741,13 @@ function SidePanel({
   panel,
   instant,
   onClose,
+  panelRef,
   children,
 }: {
   panel: Panel | null;
   instant: boolean;
   onClose: (fromKeyboard: boolean) => void;
+  panelRef: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
   // The title stays while the panel slides out.
@@ -646,6 +757,7 @@ function SidePanel({
   }, [panel]);
   return (
     <aside
+      ref={panelRef}
       aria-label={panelTitles[panel ?? title]}
       inert={!panel || undefined}
       data-instant={instant || undefined}

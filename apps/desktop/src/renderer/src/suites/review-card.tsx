@@ -1,8 +1,9 @@
-import type { ChangedPath, FileDiff, PendingReview, SuiteId, SuiteSummary } from '@halfdesk/types';
-import { ChevronRight, FileMinus, FilePen, FilePlus, ShieldAlert } from 'lucide-react';
+import { isDashboardReview, type ChangedPath, type FileDiff, type PendingReview, type SuiteId, type SuiteSummary } from '@halfdesk/types';
+import { ChevronRight, Eye, FileMinus, FilePen, FilePlus, ShieldAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { cn, formatAgo, formatCount, LoadingButton, Notice, Skeleton, Spinner } from '@halfdesk/ui';
+import { Button, cn, formatAgo, formatCount, LoadingButton, Notice, Skeleton, Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { call, errorMessage, listen } from '@/lib/data';
+import { showReview } from '@/lib/navigate';
 import type { Mark } from './describe';
 import { diffCounts, foldUnchanged, lineDiff, type DiffRow } from './line-diff';
 import { StatusMark } from './status-mark';
@@ -31,17 +32,21 @@ const changeLabels = { added: 'Added', modified: 'Changed', deleted: 'Deleted' }
  * A chat edit waiting for Keep or Discard (M6): what it does, the files it touches, each file's before and after
  * (fetched on the first open), and Keep (primary) or Discard. Nothing reaches a run before Keep. Gate-related changes
  * say they still wait for "Safety settings changed" in the app. Once decided, it says so and its buttons go.
+ * A change to the dashboard has Preview: the suite's dashboard runs the proposed version first (`showReview`).
  * Exported for the editor page's Changes view; `onReview` gets the decided review.
  */
 export function ReviewCard({
   review,
   variant = 'panel',
+  preview = true,
   onReview,
   className,
 }: {
   review: PendingReview;
   /** `chat` frames it as a card in the transcript. */
   variant?: 'chat' | 'panel';
+  /** False where the dashboard can't show it (the editor). */
+  preview?: boolean;
   onReview?: (review: PendingReview) => void;
   className?: string;
 }) {
@@ -78,7 +83,14 @@ export function ReviewCard({
   return (
     <section
       aria-label="Chat edit to review"
-      className={cn('min-w-0 select-text', variant === 'chat' ? 'rounded-md border border-border bg-bg p-4' : '', className)}
+      // The dashboard page finds it here to scroll to and mark (the waiting list's row); `data-marked` until a click.
+      data-review-id={review.id}
+      tabIndex={-1}
+      className={cn(
+        'min-w-0 outline-none outline-offset-2 select-text data-marked:outline-2 data-marked:outline-focus',
+        variant === 'chat' ? 'rounded-md border border-border bg-bg p-4' : 'rounded-xs',
+        className,
+      )}
     >
       <p className="flex items-center gap-1.5 text-caption text-fg-secondary tabular-nums">
         <StatusMark mark={mark} className="mr-0.5" />
@@ -127,6 +139,19 @@ export function ReviewCard({
       )}
       {pending ? (
         <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+          {preview && isDashboardReview(review) && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" className="mr-auto" disabled={busy !== null} onClick={() => showReview(review.suiteId, review.id, 'preview')}>
+                  <Eye strokeWidth={1.75} aria-hidden />
+                  Preview
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" align="start" className="max-w-64">
+                Shows the dashboard with this change, before you keep it.
+              </TooltipContent>
+            </Tooltip>
+          )}
           <LoadingButton loading={busy === 'discard'} disabled={busy === 'keep'} onClick={() => void decide(false)}>
             Discard
           </LoadingButton>
@@ -346,7 +371,7 @@ export function LiveReviewCard({ reviewId, suiteId, className }: { reviewId: str
 }
 
 /** The chat edits still waiting for Keep or Discard, at the top of History. Nothing when there are none. */
-export function PendingReviews({ suiteId, className }: { suiteId: SuiteId; className?: string }) {
+export function PendingReviews({ suiteId, preview = true, className }: { suiteId: SuiteId; preview?: boolean; className?: string }) {
   const [reviews, setReviews] = useState<PendingReview[]>([]);
   useEffect(() => {
     let live = true;
@@ -371,6 +396,7 @@ export function PendingReviews({ suiteId, className }: { suiteId: SuiteId; class
           key={review.id}
           review={review}
           variant="chat"
+          preview={preview}
           onReview={(next) => setReviews((current) => (next.state === 'pending' ? current.map((r) => (r.id === next.id ? next : r)) : current.filter((r) => r.id !== next.id)))}
         />
       ))}

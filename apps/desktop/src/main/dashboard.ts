@@ -11,7 +11,8 @@ import { fileResponse } from './dashboard-files';
  * - `/index.html`: a shell page that loads the runtime, its CSS, then the suite's compiled dashboard;
  * - `/_app/runtime.js` and `/_app/kit.css`: the runtime we ship (React, the SDK, the kit);
  * - `/_app/app.js`: the current build, from the orchestrator, cached by build id. A token mounted with a suggestion
- *   (M6b) serves that suggestion's draft build instead (`dashboards.bundle { suggestionId }`);
+ *   (M6b) serves that suggestion's draft build instead (`dashboards.bundle { suggestionId }`), and one mounted with a
+ *   waiting chat change its preview (`dashboards.bundle { reviewId }`);
  * - `/files/<path>`: a file inside the suite folder, once the orchestrator approves the path, as data only, with Range.
  * Every response carries a strict CSP for its token: scripts only from that token's `_app/`, data from anywhere on the
  * network (the user's decision), no frames, workers or forms. The guards stop a dashboard frame from navigating,
@@ -27,12 +28,13 @@ type DashboardRequest = <M extends 'dashboards.bundle' | 'dashboards.filePath'>(
 ) => Promise<Result<OrchestratorApi, M>>;
 
 /**
- * What a token's frame shows: a suite's dashboard, or (M6b) a suggested update's draft of it. A draft is served
- * under its own token, so its build never reaches the dashboard's frame or the other way round.
+ * What a token's frame shows: a suite's dashboard, (M6b) a suggested update's draft of it, or a waiting chat change's
+ * preview. Each is served under its own token, so its build never reaches another's frame.
  */
 interface Mount {
   suiteId: SuiteId;
   suggestionId: string | null;
+  reviewId: string | null;
 }
 
 /** token → what its frame shows, for every frame the UI mounted and hasn't unmounted. */
@@ -41,8 +43,12 @@ const mounts = new Map<string, Mount>();
 const builds = new Map<string, { buildId: string; script: string }>();
 let orchestrator: DashboardRequest | null = null;
 
-const buildKey = (mount: Mount) => `${mount.suiteId}:${mount.suggestionId ?? ''}`;
-const bundleParams = (mount: Mount) => ({ suiteId: mount.suiteId, ...(mount.suggestionId ? { suggestionId: mount.suggestionId } : {}) });
+const buildKey = (mount: Mount) => `${mount.suiteId}:${mount.suggestionId ?? ''}:${mount.reviewId ?? ''}`;
+const bundleParams = (mount: Mount) => ({
+  suiteId: mount.suiteId,
+  ...(mount.suggestionId ? { suggestionId: mount.suggestionId } : {}),
+  ...(mount.reviewId ? { reviewId: mount.reviewId } : {}),
+});
 
 /** Must run before `app` is ready: Electron fixes scheme privileges at start-up. */
 export function registerDashboardScheme(): void {
@@ -64,10 +70,10 @@ export function startDashboards(request: DashboardRequest): void {
 
 export function dashboardHandlers(): Pick<Handlers<AppApi>, 'dashboards.mount' | 'dashboards.unmount'> {
   return {
-    'dashboards.mount': ({ suiteId, suggestionId }) => {
+    'dashboards.mount': ({ suiteId, suggestionId, reviewId }) => {
       if (!orchestrator) throw new Error('Dashboards are not started yet.');
       const token = randomBytes(16).toString('hex');
-      mounts.set(token, { suiteId, suggestionId: suggestionId ?? null });
+      mounts.set(token, { suiteId, suggestionId: suggestionId ?? null, reviewId: reviewId ?? null });
       return { url: `${DASHBOARD_SCHEME}://${token}/index.html` };
     },
     'dashboards.unmount': ({ url }) => {

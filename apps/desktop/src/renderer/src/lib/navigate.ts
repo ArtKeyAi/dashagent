@@ -39,6 +39,48 @@ export function useSuiteRequest(): SuiteRequest | null {
   );
 }
 
+/**
+ * A waiting chat change to show on its suite's dashboard (the waiting list, Approvals, a review card, the chat's
+ * `dashboards.preview`): `preview` runs its proposed version in the frame, `card` opens the chat on its card (History
+ * when this suite's chat doesn't hold it), and a null `reviewId` goes back to the current dashboard. The suite's
+ * dashboard page takes it, now or as it mounts.
+ */
+export interface ReviewRequest {
+  suiteId: SuiteId;
+  reviewId: string | null;
+  show: 'preview' | 'card';
+  seq: number;
+}
+
+let reviewRequest: ReviewRequest | null = null;
+const reviewListeners = new Set<() => void>();
+const notifyReview = () => {
+  for (const listener of reviewListeners) listener();
+};
+
+export function showReview(suiteId: SuiteId, reviewId: string | null, show: ReviewRequest['show'] = 'preview'): void {
+  reviewRequest = { suiteId, reviewId, show, seq: ++seq };
+  notifyReview();
+  if (reviewId) openSuite(suiteId);
+}
+
+export function doneReviewRequest(request: ReviewRequest): void {
+  if (reviewRequest?.seq !== request.seq) return;
+  reviewRequest = null;
+  notifyReview();
+}
+
+export function useReviewRequest(suiteId: SuiteId): ReviewRequest | null {
+  const request = useSyncExternalStore(
+    (listener) => {
+      reviewListeners.add(listener);
+      return () => reviewListeners.delete(listener);
+    },
+    () => reviewRequest,
+  );
+  return request?.suiteId === suiteId ? request : null;
+}
+
 let settingsFor: SuiteId | null = null;
 
 /**

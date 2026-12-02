@@ -145,6 +145,9 @@ export const PendingReview = z.object({
 });
 export type PendingReview = z.infer<typeof PendingReview>;
 
+/** A review that changes the suite's dashboard: the frame can run its proposed version before Keep (a preview). */
+export const isDashboardReview = (review: Pick<PendingReview, 'files'>): boolean => review.files.some((file) => file.path.startsWith('dashboard/'));
+
 export const EditResult = z.discriminatedUnion('status', [
   z.object({ status: z.literal('applied'), change: SuiteChange }),
   /**

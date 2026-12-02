@@ -9,6 +9,7 @@ import {
   type SdkMethod,
   type SdkParams,
   type SdkResult,
+  type ViewMessage,
 } from '../protocol';
 import { createCalls } from './calls';
 
@@ -29,7 +30,7 @@ export interface Connection {
   call<M extends SdkMethod>(method: M, params: SdkParams<M>): Promise<SdkResult<M>>;
   /** Every event the host forwards, in order. Returns the unsubscribe. */
   onEvent(listener: EventListener): () => void;
-  send(message: KeyMessage | ReadyMessage | ErrorMessage | ConsoleMessage): void;
+  send(message: KeyMessage | ReadyMessage | ErrorMessage | ConsoleMessage | ViewMessage): void;
   close(): void;
 }
 

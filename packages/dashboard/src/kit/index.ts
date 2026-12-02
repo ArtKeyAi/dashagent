@@ -3,6 +3,7 @@ export { Grid, Metric, Metrics, Page, Section, Stack } from './layout';
 export { Table, type Column } from './table';
 export { Markdown } from './markdown';
 export { Pages, usePages, type PageEntry } from './pages';
+export { Segmented, Tabs } from './kept';
 export { StatusMark } from './status-mark';
 export { ErrorBoundary } from './boundary';
 export { Sheet } from './sheet';

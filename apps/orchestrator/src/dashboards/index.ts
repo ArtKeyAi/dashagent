@@ -1,5 +1,5 @@
 import { type Compiler, existingPath, readParameters, summarize } from '@halfdesk/host';
-import type { ChangeAuthor, EditJob, SuiteChange, SuiteDetail } from '@halfdesk/types';
+import { isDashboardReview, type ChangeAuthor, type EditJob, type SuiteChange, type SuiteDetail } from '@halfdesk/types';
 import { listChanges, recordChange, undoChange, type NewChange } from '../changes';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { DecideGate } from '../runs';
@@ -7,6 +7,8 @@ import type { HandlerGroup } from '../handlers';
 import { openCheckpoints, type Checkpoints } from '../suites/checkpoints';
 import { noteAppWrite } from '../suites/edit/app-writes';
 import { createWriteBatch, DASHBOARD_WRITE_DELAY_MS } from '../suites/edit/batch';
+import { previewBundle } from '../suites/edit/preview';
+import { findReview } from '../suites/edit/reviews';
 import { createBuilds, type Builds } from './build';
 import { dashboardCall } from './call';
 import { createEdits } from './edits';
@@ -29,6 +31,7 @@ export type DashboardMethods =
   | 'dashboards.change'
   | 'dashboards.stop'
   | 'dashboards.bundle'
+  | 'dashboards.preview'
   | 'dashboards.filePath'
   | 'dashboards.call'
   | 'suites.parameters'
@@ -108,6 +111,11 @@ export function createDashboardService(
   });
 
   const detail = (suiteId: string) => context.call('suites.get', { suiteId });
+  const reviewOf = (suiteId: string, reviewId: string) => {
+    const review = findReview(dataDir, reviewId);
+    if (!review || review.suiteId !== suiteId) throw new Error(`There is no change ${reviewId} waiting for this suite.`);
+    return review;
+  };
   const secrets = createSecrets(context);
   const frames = createFrames(context, secrets);
 
@@ -196,12 +204,24 @@ export function createDashboardService(
       inUse.add(suiteId);
       return builds.get(suiteId, folder);
     },
-    async 'dashboards.bundle'({ suiteId, suggestionId }) {
+    async 'dashboards.bundle'({ suiteId, suggestionId, reviewId }) {
       const { folder } = await detail(suiteId);
       // M6b: a waiting suggestion's draft, built into its own folder.
       if (suggestionId) return draftBundle(dataDir, suiteId, suggestionId);
+      // A waiting chat change's preview: its files over the dashboard, built into the review's folder.
+      if (reviewId) return previewBundle(dataDir, reviewOf(suiteId, reviewId), folder, options.compiler);
       inUse.add(suiteId);
       return builds.bundle(suiteId, folder);
+    },
+    async 'dashboards.preview'({ suiteId, reviewId }) {
+      await detail(suiteId);
+      if (reviewId) {
+        const review = reviewOf(suiteId, reviewId);
+        if (review.state !== 'pending') throw new Error(`This change was ${review.state} already, so there's nothing to preview.`);
+        if (!isDashboardReview(review)) throw new Error("This change doesn't touch the dashboard, so there's nothing to preview. Its card in the chat lists its files.");
+      }
+      context.emit({ name: 'dashboards.preview', payload: { suiteId, reviewId } });
+      return {};
     },
     async 'dashboards.filePath'({ suiteId, path }) {
       return { path: existingPath((await detail(suiteId)).folder, path) };

@@ -28,6 +28,8 @@ export const AttentionItem = z.object({
   /** True when it came from a scheduled run or a schedule. */
   scheduled: z.boolean(),
   since: z.number(),
+  /** A `review`'s id, and whether it changes the dashboard (then it can be previewed). */
+  review: z.object({ id: ShortId, dashboard: z.boolean() }).nullable().optional(),
 });
 export type AttentionItem = z.infer<typeof AttentionItem>;
 

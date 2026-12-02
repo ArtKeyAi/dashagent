@@ -15,7 +15,7 @@ import { listen, useDataMode } from '@/lib/data';
 import { MarketPage } from '@/market/market-page';
 import { requestMarketSuite } from '@/market/store';
 import { whenLeaving } from '@/lib/leave-guard';
-import { followSuiteHash, onAppPage, openSuite, requestDevPanel, showSuiteList, useSuiteRequest } from '@/lib/navigate';
+import { followSuiteHash, onAppPage, openSuite, requestDevPanel, showReview, showSuiteList, useSuiteRequest } from '@/lib/navigate';
 import { requestImport, useOpenDashboard } from '@/lib/rail';
 import { TopBarTitleProvider, useTopBarSlot } from '@/lib/top-bar';
 import { useHotkey } from '@/lib/use-hotkey';
@@ -73,6 +73,8 @@ export function App() {
           requestDevPanel(event.payload.suiteId);
           openSuite(event.payload.suiteId);
         }
+        // The chat's `dashboards.preview` shows a waiting change on its suite's dashboard (null: back to the current one).
+        if (event.name === 'dashboards.preview') showReview(event.payload.suiteId, event.payload.reviewId);
       }),
     [dataMode],
   );

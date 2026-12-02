@@ -1,5 +1,5 @@
 import { DashboardFrameEvent, type EditJob } from '@halfdesk/types';
-import { FrameMessage, PROTOCOL_VERSION, type FrameKey, type HelloMessage, type HostMessage } from '@halfdesk/dashboard/protocol';
+import { FrameMessage, PROTOCOL_VERSION, type FrameKey, type FrameView, type HelloMessage, type HostMessage } from '@halfdesk/dashboard/protocol';
 
 /**
  * The host's side of the frame wire (`@halfdesk/dashboard/protocol`): the hello that carries the port, what a frame
@@ -9,11 +9,12 @@ import { FrameMessage, PROTOCOL_VERSION, type FrameKey, type HelloMessage, type 
 export type { HostMessage };
 
 /**
- * The hello that carries a frame's port: the suite's edit job, the suggestion whose draft it runs (M6b), if any, and
- * (M8b) whether the suite is in developer mode, so the frame sends its console too.
+ * The hello that carries a frame's port: the suite's edit job, the suggestion whose draft it runs (M6b), if any,
+ * (M8b) whether the suite is in developer mode, so the frame sends its console too, and where the user was in the
+ * frame it replaces, so it opens there.
  */
-export function hello(job: EditJob | null, draft: HelloMessage['draft'] = null, dev = false): HelloMessage {
-  return { type: 'hello', version: PROTOCOL_VERSION, job, draft: draft ?? null, ...(dev ? { dev: true } : {}) };
+export function hello(job: EditJob | null, draft: HelloMessage['draft'] = null, dev = false, view?: FrameView): HelloMessage {
+  return { type: 'hello', version: PROTOCOL_VERSION, job, draft: draft ?? null, ...(dev ? { dev: true } : {}), ...(view ? { view } : {}) };
 }
 
 /** A message from a frame's port, or null for anything that isn't exactly one of the protocol's shapes. */

@@ -112,6 +112,10 @@ export default function App() {
   leaves it out). Each page takes `icon` (a kit icon as an element), `badge` (state beside the title, such as the
   waiting dot), `hidden`, and `group: 'secondary'` to sit at the sidebar's foot (settings, the agents' activity).
   `usePages().go(id)` shows another page. Pages never change the frame's address.
+- The frame reloads when the dashboard rebuilds (a change kept, a preview, Reload), and it opens where the user was:
+  the page, the tab of each `Tabs`, the choice of each `Segmented`, and a `Sheet` with a text title. Use these from
+  the kit rather than your own tab buttons, so the user never lands back on the first page. A record's sheet, whose
+  title comes with the record, opens closed.
 - Each page is one `<Page title description actions>`: at most one primary action, in `actions`. Group content in
   `<Section title>`; `card` draws a bordered panel (cards never nest).
 

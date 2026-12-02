@@ -1,9 +1,10 @@
-import type { GateState, SuiteDetail, RunId, RunInfo, SafetyChange, SafetyState } from '@halfdesk/types';
+import type { GateState, PendingReview, SuiteDetail, RunId, RunInfo, SafetyChange, SafetyState } from '@halfdesk/types';
 import { Stamp } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { cn, EmptyState, formatAgo, Notice } from '@halfdesk/ui';
 import { runTitle, startedByLabel } from '@/suites/describe';
 import { DecidedGate, GateCard } from '@/suites/gate-card';
+import { ReviewCard } from '@/suites/review-card';
 import { SafetyCard } from '@/suites/safety-card';
 
 /** A gate the sheet should open on: the frame asked (`approvals.show`). */
@@ -23,8 +24,9 @@ export function pendingGates(runs: RunInfo[] | null): Item[] {
 }
 
 /**
- * The approval sheet of a Created suite (M5b D11): the "Safety settings changed" card when there is one, then every
- * pending gate across the suite's runs, each the run card's own gate card. A click here is the user's decision; the
+ * The approval sheet of a Created suite (M5b D11): the "Safety settings changed" card when there is one, the chat
+ * changes waiting for Keep or Discard (with Preview for a dashboard change), then every pending gate across the
+ * suite's runs, each the run card's own gate card. A click here is the user's decision; the
  * dashboard's run panel opens this sheet on a gate with its Review (`approvals.show`).
  * The gate it opens on comes first and is marked, but never gets keyboard focus on its buttons: the dashboard chooses
  * when the sheet opens, and a key the user meant for the dashboard mustn't approve anything. A gate decided here folds
@@ -33,6 +35,7 @@ export function pendingGates(runs: RunInfo[] | null): Item[] {
 export function ApprovalsSheet({
   suite,
   runs,
+  reviews,
   onRun,
   focus,
   safetyChanges,
@@ -41,6 +44,8 @@ export function ApprovalsSheet({
 }: {
   suite: SuiteDetail;
   runs: RunInfo[] | null;
+  /** Chat changes waiting for Keep or Discard; one decided here leaves with the next list. */
+  reviews: PendingReview[];
   onRun: (run: RunInfo) => void;
   focus: ApprovalFocus | null;
   safetyChanges: SafetyChange[];
@@ -91,7 +96,7 @@ export function ApprovalsSheet({
     onRun(next);
   };
 
-  const empty = order.length === 0 && safetyChanges.length === 0;
+  const empty = order.length === 0 && safetyChanges.length === 0 && reviews.length === 0;
   // Step questions and the script cards are answered on the dashboard itself; the sheet only counts them.
   const openRequests = (runs ?? []).reduce((total, run) => total + run.requests.length, 0);
   // The gate the dashboard asked about leads, above the safety card, so the sheet opens on it without scrolling. It
@@ -108,11 +113,14 @@ export function ApprovalsSheet({
         <Notice icon={Stamp}>Approve all future runs is on: every new run of {suite.name} approves its gates itself, paying, publishing, sending and deleting included. Change it in Settings.</Notice>
       )}
       {!leading && safetyCard}
+      {reviews.map((review) => (
+        <ReviewCard key={review.id} review={review} variant="chat" />
+      ))}
       {empty ? (
         <EmptyState icon={Stamp} title={openRequests > 0 ? 'No gates wait for you' : 'Nothing waits for you'} className="px-2">
           {openRequests > 0
             ? `${openRequests === 1 ? 'One agent asks' : `${openRequests} agents ask`} a question or before running something; answer on the dashboard.`
-            : 'Gates that need your click show here, from every run of this suite. The dashboard’s approve buttons open this sheet.'}
+            : 'Gates and chat changes that need your click show here, from every run of this suite. The dashboard’s approve buttons open this sheet.'}
         </EmptyState>
       ) : (
         order.map((key, index) => {

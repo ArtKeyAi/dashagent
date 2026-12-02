@@ -230,6 +230,11 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
     description: 'Keeps (keep: true, applied as one change with undo) or discards a change waiting for review, when the user asks. They confirm it on a card; they can also click Keep or Discard on the review card itself.',
   },
   {
+    method: 'dashboards.preview',
+    description:
+      "Shows a change waiting for review on the suite's dashboard in the app (\"show me the change\"): the dashboard runs the proposed version, with Keep, Discard and Back to current, and nothing is kept yet. Only for a change to dashboard/ files. reviewId from suites_reviews; null goes back to the current dashboard.",
+  },
+  {
     method: 'suites.create',
     description:
       "\"Create dashboard\": gives the suite its own dashboard, its parameters, rules.md and preferences.md, as one change that can be undone. An agent tailors the dashboard on a copy and the app checks it. Answers when it's done, or after about 100 s with \"still working\" (then call dashboards_get).",
@@ -335,7 +340,8 @@ export const IMPORT_WAIT_MS = 100_000;
 export const EDIT_WAIT_MS = 100_000;
 const EDIT_METHODS = new Set<Method>(['suites.create', 'dashboards.change', 'suites.setParameters']);
 /** What the agent hears when its change waits for the user's review. */
-export const REVIEW_REPLY = 'Not applied yet: it waits on a review card in the chat until the user keeps or discards it.';
+export const REVIEW_REPLY =
+  'Not applied yet: it waits on a review card in the chat until the user keeps or discards it. A dashboard change can be seen first with dashboards_preview.';
 
 /** Waits for an edit job to end, up to `waitMs`, and answers with it. */
 async function waitForEdit(call: Call, job: EditJob, waitMs: number): Promise<{ job: EditJob; message?: string }> {

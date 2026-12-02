@@ -564,6 +564,18 @@ Suites now run on a timetable, learn from the user's words and can be edited wit
   - a learning job in progress is a quiet line under Feedback, not a floating card;
   - **departure:** notices also float inside the action panel (M5 had them only over a dashboard).
 - **Review cards** (a chat edit waiting for Keep or Discard): the state and time on one line, then the summary, the files and a diff folded at 80 rows.
+  - A change to the dashboard has **Preview** (ghost, Eye icon) at the start of its buttons, before Discard and Keep.
+  - **The preview bar** (QA fix, 2026-12-02): Preview runs the proposed version in the frame, and the suggestion bar's
+    floating layer takes its place: the waiting dot, "Previewing a change: *summary*", "This is the proposed version.
+    Nothing is kept until you click Keep.", then Back to current (ghost), Discard (secondary) and Keep (primary). It
+    moves like the suggestion bar; the frame cross-fades into the preview and back (180ms). Keep holds the preview on
+    screen until the new build arrives. A preview that doesn't build says "Couldn't preview" with the failed dot.
+  - **In the waiting list and Approvals** a chat change is decided in place: its summary, "Dashboard change · *suite*",
+    then Preview (ghost) on the left and Discard (ghost) and Keep (secondary, 28px) on the right. The row itself opens
+    the change's card in the suite's chat (History when the chat doesn't hold it), scrolled to and marked with the
+    focus outline until the next click, like a gate the Approvals sheet opens on.
+  - **A reload keeps the user's place:** a frame that reloads (a new build, Keep, a preview, Back) opens on the same
+    page, tab and sheet, never on the dashboard's first page.
   - **Departure:** a diff's added and removed lines are grey tints, not hues: they aren't states.
 - **The editor page** (P, or "Edit suite"):
   - **departure:** its own 44px section bar, the dashboard host bar's shape without the request box, with sections on 1–6;

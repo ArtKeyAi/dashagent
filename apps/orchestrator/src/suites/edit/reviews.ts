@@ -28,6 +28,8 @@ const StoredReview = z.object({ version: z.literal(1), review: PendingReview });
 
 export const reviewsDir = (dataDir: string, suiteId: string) => join(dataDir, 'suites', suiteId, 'reviews');
 const reviewFile = (dir: string) => join(dir, 'review.json');
+/** A waiting change's preview build (`./preview.ts`), in its own folder; it goes once the review is decided. */
+export const previewDir = (dataDir: string, review: Pick<PendingReview, 'id' | 'suiteId'>) => join(reviewsDir(dataDir, review.suiteId), review.id, 'preview');
 const sideFile = (dir: string, side: 'before' | 'after', path: string) => join(dir, side, ...path.split('/'));
 
 /** The edit's files as History lists them, from their bytes; unchanged files are left out. */
@@ -124,11 +126,12 @@ export function reviewDiff(dataDir: string, review: PendingReview): FileDiff[] {
   return reviewFiles(dataDir, review).map((file) => fileDiff(file.path, file.change, file.before, file.after));
 }
 
-/** Records Keep or Discard, drops decided reviews past the latest 20, and tells the app. */
+/** Records Keep or Discard, removes its preview, drops decided reviews past the latest 20, and tells the app. */
 export function decideReview({ dataDir, emit }: ReviewDeps, review: PendingReview, state: 'kept' | 'discarded', changeId: string | null): PendingReview {
   const decided: PendingReview = { ...review, state, changeId };
   const root = reviewsDir(dataDir, review.suiteId);
   writeJsonAtomic(reviewFile(join(root, review.id)), { version: 1, review: decided } satisfies z.infer<typeof StoredReview>);
+  rmSync(previewDir(dataDir, review), { recursive: true, force: true, maxRetries: 3 });
   const old = allReviews(dataDir, review.suiteId)
     .filter((item) => item.state !== 'pending')
     .sort((a, b) => b.at - a.at)

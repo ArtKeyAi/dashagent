@@ -1,5 +1,5 @@
 import { RpcError, type DevFrameLog, type EditJob, type SuiteId, type RunId } from '@halfdesk/types';
-import { isBenignError, parseCall, type SdkMethod } from '@halfdesk/dashboard/protocol';
+import { isBenignError, parseCall, type FrameView as FrameViewState, type SdkMethod } from '@halfdesk/dashboard/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { Button, cn, Spinner } from '@halfdesk/ui';
 import { platform } from '@/lib/api';
@@ -14,6 +14,13 @@ export interface FrameError {
   componentStack: string | null;
 }
 
+/** Which frame an error came from: a suggestion's draft, a waiting change's preview (`loaded` false: it didn't mount), or neither. */
+export interface FrameOrigin {
+  draft: FrameDraft | null;
+  reviewId: string | null;
+  loaded: boolean;
+}
+
 /** What the host lends the relay: its approval sheet (M5b D11). */
 export interface FrameHost {
   openApprovals: (target: { runId: RunId; stepId: string }) => void;
@@ -26,12 +33,13 @@ const READY_TIMEOUT = 2500;
 /** The cross-fade between an old build and a new one (DESIGN.md: state changes, 180ms). */
 const FADE = 180;
 
-/** A frame on screen or on its way: the mounted URL it loads, and the suggestion whose draft it runs (M6b), if any. */
+/** A frame on screen or on its way: the mounted URL it loads, and the draft (M6b) or change preview it runs, if any. */
 interface Frame {
   key: number;
   src: string;
   url: string;
   draft: FrameDraft | null;
+  reviewId: string | null;
   shown: boolean;
 }
 
@@ -46,10 +54,15 @@ interface Frame {
  * the old one goes, so the dashboard never flashes empty or shifts. A suggested update's draft (M6b) is the same move:
  * main mounts the draft under its own token, the draft's frame fades in over the dashboard, and back again on Discard.
  * Each frame keeps its token until it has faded out. Mount it with `key={suiteId}`: it doesn't follow a new suite.
+ * A waiting chat change's preview is the same move again, under its own token, and wins over a draft.
+ *
+ * Every new frame opens where the user was in the one before (its page, tabs and open sheet): the newest frame reports
+ * its view, and the next frame's hello carries it back.
  */
 export function DashboardFrame({
   suiteId,
-  draft,
+  draft: suggested,
+  reviewId,
   version,
   job,
   title,
@@ -60,6 +73,8 @@ export function DashboardFrame({
   suiteId: SuiteId;
   /** M6b: the suggestion whose draft to run instead of the dashboard's own build, or null. */
   draft: FrameDraft | null;
+  /** A waiting chat change whose proposed version to run instead (its preview), or null. It wins over a draft. */
+  reviewId: string | null;
   /** M8b: the suite is in developer mode: frames get `hello.dev`, and their console, errors and own calls go to its log. */
   dev?: boolean;
   /** Changes when the frame should load again: a new build id (the draft's, while one shows), or Reload. */
@@ -68,10 +83,11 @@ export function DashboardFrame({
   job: EditJob | null;
   title: string;
   host: FrameHost;
-  /** An error the frame reported, with the draft it was running (null for the dashboard's own build). */
-  onError: (error: FrameError, draft: FrameDraft | null) => void;
+  /** An error the frame reported, with what it was running. */
+  onError: (error: FrameError, origin: FrameOrigin) => void;
 }) {
-  const [target, setTarget] = useState<{ url: string; draft: FrameDraft | null } | null>(null);
+  const draft = reviewId ? null : suggested;
+  const [target, setTarget] = useState<{ url: string; draft: FrameDraft | null; reviewId: string | null } | null>(null);
   const [mountError, setMountError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [frames, setFrames] = useState<Frame[]>([]);
@@ -89,6 +105,10 @@ export function DashboardFrame({
   onErrorRef.current = onError;
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  const reviewRef = useRef(reviewId);
+  reviewRef.current = reviewId;
+  // Where the user is in the newest frame, for the next one's hello.
+  const viewRef = useRef<FrameViewState | undefined>(undefined);
   // Read through a ref by each call, so a new host object never reconnects a frame's port.
   const hostRef = useRef(host);
   hostRef.current = host;
@@ -101,39 +121,42 @@ export function DashboardFrame({
   useEffect(() => {
     let live = true;
     setMountError(null);
-    call('dashboards.mount', { suiteId, ...(suggestionId ? { suggestionId } : {}) }).then(
+    call('dashboards.mount', { suiteId, ...(suggestionId ? { suggestionId } : {}), ...(reviewId ? { reviewId } : {}) }).then(
       (result) => {
         if (!live) {
           void call('dashboards.unmount', { url: result.url }).catch(() => {});
           return;
         }
         mounted.current.add(result.url);
-        setTarget({ url: result.url, draft: draftRef.current });
+        setTarget({ url: result.url, draft: draftRef.current, reviewId: reviewRef.current });
       },
       (cause: unknown) => {
         if (!live) return;
-        // A draft that can't be mounted counts as a draft that broke; the dashboard's own build says so in place.
-        if (draftRef.current) onErrorRef.current({ message: errorMessage(cause), stack: null, componentStack: null }, draftRef.current);
+        // A draft or a preview that can't be mounted counts as one that broke, and the shown frame stays; the
+        // dashboard's own build says so in place.
+        const error = { message: errorMessage(cause), stack: null, componentStack: null };
+        if (reviewRef.current) onErrorRef.current(error, { draft: null, reviewId: reviewRef.current, loaded: false });
+        else if (draftRef.current) onErrorRef.current(error, { draft: draftRef.current, reviewId: null, loaded: false });
         else setMountError(errorMessage(cause));
       },
     );
     return () => {
       live = false;
     };
-  }, [suiteId, suggestionId, attempt]);
+  }, [suiteId, suggestionId, reviewId, attempt]);
 
   // Each new version is a new frame on top, hidden until it's ready. The shown frame stays under it; one still on its
   // way is dropped, so stepping quickly never leaves the area empty.
   useEffect(() => {
-    if (!target || (target.draft?.suggestionId ?? null) !== suggestionId) return;
+    if (!target || (target.draft?.suggestionId ?? null) !== suggestionId || target.reviewId !== reviewId) return;
     counter.current += 1;
     const key = counter.current;
     setBroken(false);
     setFrames((current) => [
       ...current.filter((frame) => frame.shown).slice(-1),
-      { key, src: versioned(target.url, key), url: target.url, draft: target.draft, shown: false },
+      { key, src: versioned(target.url, key), url: target.url, draft: target.draft, reviewId: target.reviewId, shown: false },
     ]);
-  }, [target, suggestionId, version, retries]);
+  }, [target, suggestionId, reviewId, version, retries]);
 
   // A token is forgotten once no frame uses it and it isn't the one to show; all of them when the page goes.
   useEffect(() => {
@@ -173,7 +196,7 @@ export function DashboardFrame({
   const failed = (frame: Frame, error: FrameError) => {
     // A draft that breaks before it showed never fades in: the page moves on, and this frame goes.
     if (frame.draft && !frame.shown) setFrames((current) => current.filter((other) => other.key !== frame.key));
-    onErrorRef.current(error, frame.draft);
+    onErrorRef.current(error, { draft: frame.draft, reviewId: frame.reviewId, loaded: true });
   };
 
   if (mountError) {
@@ -197,7 +220,7 @@ export function DashboardFrame({
         <FrameView
           key={frame.key}
           src={frame.src}
-          title={frame.draft ? `${title}, running the suggested update “${frame.draft.title}”` : title}
+          title={frame.reviewId ? `${title}, previewing a change` : frame.draft ? `${title}, running the suggested update “${frame.draft.title}”` : title}
           suiteId={suiteId}
           draft={frame.draft}
           shown={frame.shown}
@@ -206,6 +229,7 @@ export function DashboardFrame({
           jobRef={jobRef}
           hostRef={hostRef}
           devRef={devRef}
+          viewRef={viewRef}
           ports={ports.current}
           onReady={() => show(frame.key)}
           onError={(error) => failed(frame, error)}
@@ -267,6 +291,7 @@ function FrameView({
   jobRef,
   hostRef,
   devRef,
+  viewRef,
   ports,
   onReady,
   onError,
@@ -282,14 +307,16 @@ function FrameView({
   jobRef: { current: EditJob | null };
   hostRef: { current: FrameHost };
   devRef: { current: boolean };
+  /** Where the user is: the newest frame keeps it current, and each frame's hello carries it. */
+  viewRef: { current: FrameViewState | undefined };
   ports: Set<MessagePort>;
   onReady: () => void;
   onError: (error: FrameError) => void;
   onBroken: () => void;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  const latest = useRef({ onReady, onError, onBroken });
-  latest.current = { onReady, onError, onBroken };
+  const latest = useRef({ onReady, onError, onBroken, current });
+  latest.current = { onReady, onError, onBroken, current };
   const draftRef = useRef(draft);
 
   useEffect(() => {
@@ -348,6 +375,10 @@ function FrameView({
         case 'console':
           if (devRef.current) devLog(suiteId, { type: 'console', level: message.level, message: message.message });
           return;
+        case 'view':
+          // Only the newest frame takes input, so only its view counts.
+          if (latest.current.current) viewRef.current = message.view;
+          return;
       }
     };
 
@@ -371,7 +402,7 @@ function FrameView({
       port.onmessage = onMessage(port);
       ports.add(port);
       // The frame's origin is opaque (sandboxed without same-origin), so '*' is the only target that reaches it.
-      iframe.contentWindow?.postMessage(hello(jobRef.current, draftRef.current, devRef.current), '*', [channel.port2]);
+      iframe.contentWindow?.postMessage(hello(jobRef.current, draftRef.current, devRef.current, viewRef.current), '*', [channel.port2]);
       window.clearTimeout(readyTimer);
       readyTimer = window.setTimeout(markReady, READY_TIMEOUT);
     };
@@ -385,7 +416,7 @@ function FrameView({
         port.close();
       }
     };
-  }, [suiteId, ports, jobRef, hostRef, devRef]);
+  }, [suiteId, ports, jobRef, hostRef, devRef, viewRef]);
 
   return (
     <iframe

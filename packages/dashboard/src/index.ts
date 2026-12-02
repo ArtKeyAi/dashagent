@@ -77,6 +77,7 @@ export { DashboardError, fileUrl } from './client';
 export * from './kit';
 
 // ---- The app's primitives (DESIGN.md), for a dashboard's own views -------------------------------
+// `Tabs` and `Segmented` come from the kit: they keep the user's choice across a reload of the frame.
 export {
   AlertDialog,
   AlertDialogAction,
@@ -118,7 +119,6 @@ export {
   PopoverContent,
   PopoverTrigger,
   QuestionCard,
-  Segmented,
   Select,
   SelectContent,
   SelectItem,
@@ -128,7 +128,6 @@ export {
   Spinner,
   StatusDot,
   Switch,
-  Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,

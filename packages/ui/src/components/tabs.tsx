@@ -17,12 +17,14 @@ export function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsP
         'flex h-8 items-center gap-2 rounded-sm px-2.5 text-body font-medium whitespace-nowrap text-fg-secondary hover:bg-bg-muted hover:text-fg data-[state=active]:bg-bg-emphasis data-[state=active]:text-fg [&_svg]:size-4 [&_svg]:shrink-0',
         className,
       )}
+      // The dashboard kit's Tabs finds a tab by its value (a tab kept across a reload must still exist).
+      data-value={props.value}
       {...props}
     />
   );
 }
 
-type SegmentedProps<T extends string> = {
+export type SegmentedProps<T extends string> = {
   value: T;
   onValueChange: (value: T) => void;
   options: Array<{ value: T; label: string }>;

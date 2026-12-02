@@ -1,4 +1,4 @@
-import type { AttentionItem, RunInfo } from '@halfdesk/types';
+import { isDashboardReview, type AttentionItem, type RunInfo } from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { readRuns } from '../runs/files';
@@ -128,7 +128,18 @@ export function createAttention(context: ServiceContext, now: () => number = Dat
         .filter((review) => review.state === 'pending')
         .map((review): AttentionItem => {
           const id = `review:${review.id}`;
-          return { id, kind: 'review', suiteId, suiteName: '', title: review.summary, runId: null, scheduleId: null, scheduled: false, since: since(id, review.at) };
+          return {
+            id,
+            kind: 'review',
+            suiteId,
+            suiteName: '',
+            title: review.summary,
+            runId: null,
+            scheduleId: null,
+            scheduled: false,
+            since: since(id, review.at),
+            review: { id: review.id, dashboard: isDashboardReview(review) },
+          };
         }),
     );
   }

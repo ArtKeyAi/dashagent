@@ -9,6 +9,7 @@ import { catchErrors, connect, forwardConsole, forwardKeys, trackModality, type 
 import * as dashboard from './index';
 import { ErrorBoundary } from './kit/boundary';
 import { AlertIcon } from './kit/icons';
+import { view } from './kit/view';
 import { DashboardProvider } from './react';
 
 /**
@@ -120,6 +121,8 @@ connecting.then(
     errors.attach((message) => connected.send(message));
     forwardKeys((message) => connected.send(message));
     if (connected.hello.dev) forwardConsole((message) => connected.send(message));
+    // Where the user was in the frame this one replaces; the kit's pages, tabs and sheets open there.
+    view.start(connected.hello.view, (next) => connected.send({ type: 'view', view: next }));
     render();
   },
   (cause: unknown) => {

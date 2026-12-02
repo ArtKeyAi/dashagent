@@ -105,7 +105,7 @@ export const appApi = {
     result: z.object({ path: z.string().nullable() }),
   },
   /** Mounts a suite's dashboard: a `dashboard://<token>/` URL that serves only that suite's dashboard. */
-  'dashboards.mount': { params: z.object({ suiteId: SuiteId, suggestionId: ShortId.optional() }), result: z.object({ url: z.string() }) },
+  'dashboards.mount': { params: z.object({ suiteId: SuiteId, suggestionId: ShortId.optional(), reviewId: ShortId.optional() }), result: z.object({ url: z.string() }) },
   /** Forgets a mounted dashboard's token. */
   'dashboards.unmount': { params: z.object({ url: z.string() }), result: z.object({}) },
   ...forwardedApi,

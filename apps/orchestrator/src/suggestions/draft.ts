@@ -26,8 +26,8 @@ export function dashboardSource(folder: string): string | null {
 
 const same = (a: Buffer | null, b: Buffer | null) => (a === null ? b === null : b !== null && a.equals(b));
 
-/** Copies `dashboard/` (links left out) into `<to>/dashboard`, then writes the draft's files over it. */
-function lay(folder: string, to: string, files: readonly DraftFile[]): void {
+/** Copies `dashboard/` (links left out) into `<to>/dashboard`, then writes the draft's files over it (a waiting chat change's preview too). */
+export function layDashboard(folder: string, to: string, files: ReadonlyArray<Pick<DraftFile, 'path' | 'after'>>): void {
   const from = join(folder, DASHBOARD_DIR);
   if (existsSync(from)) cpSync(from, join(to, DASHBOARD_DIR), { recursive: true, filter: (source) => !lstatSync(source).isSymbolicLink() });
   mkdirSync(join(to, DASHBOARD_DIR), { recursive: true });
@@ -60,13 +60,13 @@ export async function checkDraft(folder: string, files: readonly DraftFile[], sc
   const draft = join(scratch, 'draft');
   const current = join(scratch, 'current');
   try {
-    lay(folder, draft, files);
+    layDashboard(folder, draft, files);
     const sources = readSources(draft, esbuildCompiler.id);
     const built = await buildDashboard(draft);
     const checker = findTypeChecker();
     let fresh: BuildProblem[] = [];
     if (checker && built.ok) {
-      lay(folder, current, []);
+      layDashboard(folder, current, []);
       const before = new Set((await typeCheckDashboard(current, join(scratch, 'check-current'), { checker })).problems.map(problemKey));
       fresh = (await typeCheckDashboard(draft, join(scratch, 'check-draft'), { checker })).problems.filter((problem) => !before.has(problemKey(problem)));
     }
