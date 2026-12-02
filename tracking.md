@@ -63,11 +63,11 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - **Old `.dsuite` files no longer import.** The only ones on the PC are the server's local dev seed packages
       (`server\api\.data`, not in git). To refresh them, delete that folder, start the server with `pnpm dev`, then run
       `pnpm seed`.
-    - **The CLI:** restaged without the fallbacks; the five suites' lockfiles were refreshed (`validate` green) and
-      committed.
-  - **Left:** the npm publish (your yes in the rename session), then `Desktop\dashagent\rename-to-halfdesk.ps1` once no
-    session works in that folder. The separate "Dashagent Update Test" app is still installed; remove it in Settings →
-    Apps if you like.
+  - **npm:** you published `halfdesk@0.1.0` yourself from the earlier tarball, which still has the fallbacks. npm
+    takes each version once, so the CLI without them is `0.1.1`: staged as `packages/cli/out/halfdesk-0.1.1.tgz`, the
+    five suites' devDependency moved to it (`validate` green), and not published yet (it needs your yes and your 2FA).
+  - **Left:** publishing `halfdesk@0.1.1`, then `Desktop\dashagent\rename-to-halfdesk.ps1` once no session works in
+    that folder. The separate "Dashagent Update Test" app is still installed; remove it in Settings → Apps if you like.
 
 - **Latest build installed** (superseded by the Halfdesk install above; 2026-12-02, your words: "install the last version for me from dashagent"). `main` is at
   `12b808d`, with the M8 updates and marketplace, the M8b developer kit, and the three kit fixes from the five suites.
