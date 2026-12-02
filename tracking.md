@@ -4,6 +4,39 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **Renamed to Halfdesk: built and checked; the install and the folder rename are left** (2026-12-02, your words
+  through the orchestrator: "rename everything to Halfdesk this in the new name instead of dashagent").
+  - **Your answers:** both GitHub repos renamed (`ArtKeyAi/halfdesk`, `ArtKeyAi/halfdesk-server`; GitHub redirects
+    the old names), with their visibility unchanged: `halfdesk` was and is public, `halfdesk-server` private.
+    Existing data moves over once and the old copies stay as a backup; `.dsuite` stays; the local folder is renamed
+    last, by a script.
+  - **On `main`:** `fee6f2f` (the rename, 851 files: `@halfdesk/*`, `HALFDESK_*`, `app.halfdesk.desktop`,
+    `halfdesk://`, the `halfdesk` CLI, `.halfdesk/` and `.halfdesk-dev/`, the docs) and `460d83f` (the move and the
+    old names).
+  - **The move from Dashagent** (`apps/desktop/src/main/migrate.ts`, `apps/orchestrator/src/legacy-keys.ts`): the
+    first start of an installed Halfdesk copies `%APPDATA%\Dashagent` and `~\Dashagent` over, repoints the paths
+    stored in them, renames each suite's `.dashagent` to `.halfdesk`, rewrites M6e's suite shortcuts to start
+    Halfdesk, moves start at login, and copies the `Dashagent` keychain entries to `Halfdesk` once. The old folders and
+    entries stay as they are. `migrated-from-dashagent.json` in the data folder says what was copied. Never in a
+    development run, a test instance (unless pointed at a seed with `HALFDESK_MIGRATE_FROM`) or the update tests.
+  - **The installer** runs Dashagent's own uninstaller silently, keeping its data (`apps/desktop/build/installer.nsh`).
+  - **Old names that still work:** `dashagent://` links; `.dsuite` files with `dashagent-suite.json` and
+    `.dashagent/context`; dashboards importing `@dashagent/dashboard`; scripts reading `DASHAGENT_RECORDS_*` and
+    `DASHAGENT_OUTPUT`; AGENTS.md's old `dashagent:generated` markers; saved chats' `mcp__dashagent__*` names;
+    `DASHAGENT_*` launch variables; `.dashagent-dev/keys.env`.
+  - **Checked:** type-check and every test pass (the orchestrator's with two workers: with more, this PC ran out of
+    memory), the build, and CI on the renamed repo (`460d83f`). A test instance migrated a seed made by the old
+    Dashagent test app (synthetic data): the suite, its context note, the key, the theme, the welcome flag and the
+    shortcuts (now starting `Halfdesk.exe`) arrived, and the seed was byte-identical afterwards. An old `.dsuite`
+    imports, and its dashboard builds.
+  - **The five suites:** renamed, the CLI reinstalled from `packages/cli/out/halfdesk-0.1.0.tgz`, `validate` green,
+    repacked and committed in each suite's repo (not pushed). All five import with no problems on the renamed app,
+    and their dashboards build. The shared test app `suites\_app` is rebuilt from `460d83f`.
+  - **Server:** `7f34ac4` on `ArtKeyAi/halfdesk-server`. `awesome-suites`'s text: `5e1d477`.
+  - **Left:** the install on your PC (quit Dashagent first), then `Desktop\dashagentename-to-halfdesk.ps1` once no
+    session works in that folder. The separate "Dashagent Update Test" app is still installed; remove it in Settings →
+    Apps if you like.
+
 - **Latest build installed** (2026-12-02, your words: "install the last version for me from dashagent"). `main` is at
   `12b808d`, with the M8 updates and marketplace, the M8b developer kit, and the three kit fixes from the five suites.
   The installer is 175,460,169 bytes, sha256 `3776ebd1…7f63`. It was installed silently (`/S`, exit 0) with no
