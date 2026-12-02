@@ -1,4 +1,4 @@
-import type { AttentionItem, SuiteId } from '@dashagent/types';
+import type { AttentionItem, SuiteId } from '@halfdesk/types';
 import { useEffect, useMemo, useState } from 'react';
 import { call, listen, useDataMode } from '@/lib/data';
 

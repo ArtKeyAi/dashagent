@@ -1,6 +1,6 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { join, posix, relative } from 'node:path';
-import { copySource, fileHashes, findOutside, listFiles, treeHash, type OutsideCandidate, type SourceSummary } from '@dashagent/importer';
+import { copySource, fileHashes, findOutside, listFiles, treeHash, type OutsideCandidate, type SourceSummary } from '@halfdesk/importer';
 import type { OutsideRecord } from '../suites/source';
 import { checkoutMore, repoPaths } from './github';
 

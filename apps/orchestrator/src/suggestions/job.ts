@@ -1,10 +1,10 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { buildDashboard, esbuildCompiler, findTypeChecker, readSources, typeCheckDashboard } from '@dashagent/host';
-import { DASHBOARD_DIR } from '@dashagent/suite';
-import type { BuildProblem, SuiteDetail, RouteInfo, SuggestionSaves, Usage } from '@dashagent/types';
-import { authoring } from '@dashagent/dashboard/assets';
+import { buildDashboard, esbuildCompiler, findTypeChecker, readSources, typeCheckDashboard } from '@halfdesk/host';
+import { DASHBOARD_DIR } from '@halfdesk/suite';
+import type { BuildProblem, SuiteDetail, RouteInfo, SuggestionSaves, Usage } from '@halfdesk/types';
+import { authoring } from '@halfdesk/dashboard/assets';
 import type { ServiceContext } from '../context';
 import { checkStage, problemKey, type StageTypes } from '../dashboards/edits';
 import { runEditSession } from '../dashboards/edits/session';

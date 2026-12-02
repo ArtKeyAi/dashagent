@@ -1,7 +1,7 @@
-import type { InputField, InputValues, KeyInfo, SuiteDetail, SuiteSetup } from '@dashagent/types';
+import type { InputField, InputValues, KeyInfo, SuiteDetail, SuiteSetup } from '@halfdesk/types';
 import { Check, Play } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, LoadingButton, Notice, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Button, LoadingButton, Notice, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
 import { Connect } from '@/onboarding/connect';

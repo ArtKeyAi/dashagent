@@ -3,8 +3,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { cpSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { createAntigravityAdapter, createCodexAdapter, createOpenCodeAdapter, type AgentAdapter } from '@dashagent/agents';
-import type { EventOf, OrchestratorEvents, RunInfo, SuiteDetail } from '@dashagent/types';
+import { createAntigravityAdapter, createCodexAdapter, createOpenCodeAdapter, type AgentAdapter } from '@halfdesk/agents';
+import type { EventOf, OrchestratorEvents, RunInfo, SuiteDetail } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { createService } from '../../service';
 import { defaultSettings, type SettingsStore } from '../../settings';
@@ -12,10 +12,10 @@ import { saveSetup } from '../../suites/setup';
 
 /**
  * M6d's live checks on real agents (run by hand, never in CI):
- *   $env:SUITE_LIVE='gate'; $env:SUITE_AGENT='codex'; pnpm --filter @dashagent/orchestrator exec vitest run --config src/runs/live/vitest.config.ts
+ *   $env:SUITE_LIVE='gate'; $env:SUITE_AGENT='codex'; pnpm --filter @halfdesk/orchestrator exec vitest run --config src/runs/live/vitest.config.ts
  * `gate`: one default run (the SOP) of the synthetic blog example on the agent, which must finish with a complete
- * bundle. SUITE_AGENT is codex (GPT-6-Luna medium), opencode (a free model) or antigravity. DASHAGENT_DATA_DIR and
- * DASHAGENT_SUITES_DIR must point at scratch folders. The global agent configs are hashed before and after.
+ * bundle. SUITE_AGENT is codex (GPT-6-Luna medium), opencode (a free model) or antigravity. HALFDESK_DATA_DIR and
+ * HALFDESK_SUITES_DIR must point at scratch folders. The global agent configs are hashed before and after.
  * `proxy` (task 3): the sales example's `draft-outreach` in Auto, its fake MCP servers behind the app's proxy, with
  * canary keys. Reads run with no card; `send_email` is held as a gate with nothing at the sink until it's approved
  * through `runs.decide`, then reaches the sink once; no canary is in any file under the data folder (agent configs,
@@ -27,11 +27,11 @@ const AGENT = process.env['SUITE_AGENT'] ?? 'codex';
 const MODEL: Record<string, string> = { codex: 'gpt-6-luna@medium', opencode: 'opencode/seaglass-alpha-free', antigravity: 'gemini-4-neon-medium' };
 const required = (name: string) => {
   const value = process.env[name];
-  if (!value) throw new Error('Set DASHAGENT_DATA_DIR and DASHAGENT_SUITES_DIR to scratch folders.');
+  if (!value) throw new Error('Set HALFDESK_DATA_DIR and HALFDESK_SUITES_DIR to scratch folders.');
   return value;
 };
-const DATA = required('DASHAGENT_DATA_DIR');
-const SUITES = required('DASHAGENT_SUITES_DIR');
+const DATA = required('HALFDESK_DATA_DIR');
+const SUITES = required('HALFDESK_SUITES_DIR');
 const RESULTS = join(DATA, '..', `results-${MODE}-${AGENT}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
 const EXAMPLES = join(__dirname, '..', '..', '..', '..', '..', 'packages', 'suite', 'examples');
 

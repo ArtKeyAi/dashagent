@@ -1,4 +1,4 @@
-import type { McpFind } from '@dashagent/types';
+import type { McpFind } from '@halfdesk/types';
 import { useEffect, useReducer } from 'react';
 import { call, listen } from '@/lib/data';
 

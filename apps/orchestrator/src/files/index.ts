@@ -1,5 +1,5 @@
-import { bundleItem, listBundle, loadSuite, readDocument, type BundleSpec } from '@dashagent/suite';
-import type { RecordRow } from '@dashagent/types';
+import { bundleItem, listBundle, loadSuite, readDocument, type BundleSpec } from '@halfdesk/suite';
+import type { RecordRow } from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 

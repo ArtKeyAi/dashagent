@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { AgentEvent, PermissionMode, RequestAnswer } from '@dashagent/types';
+import type { AgentEvent, PermissionMode, RequestAnswer } from '@halfdesk/types';
 import type { AgentSession, SessionOptions } from '../adapter';
 import { createEmitter } from '../emitter';
 import { readLines, spawnAgent, startTimeout, stopChild } from '../process';

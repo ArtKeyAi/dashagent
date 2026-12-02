@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
-import { detectSource } from '@dashagent/importer';
-import { summarize } from '@dashagent/host';
-import type { DashboardInfo, DevStatus, RunInfo } from '@dashagent/types';
+import { detectSource } from '@halfdesk/importer';
+import { summarize } from '@halfdesk/host';
+import type { DashboardInfo, DevStatus, RunInfo } from '@halfdesk/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import type { PullOutcome } from '../imports';
@@ -67,7 +67,7 @@ export function createDevMode({
 }) {
   const { dataDir, suitesDir } = context;
   const watching = new Map<string, Watching>();
-  /** Imports started from a `dashagent://dev` link: developer mode goes on once each is accepted. */
+  /** Imports started from a `halfdesk://dev` link: developer mode goes on once each is accepted. */
   const opening = new Set<string>();
   /** What was logged of each run so far: its status and each gate's state. */
   const runs = new Map<string, { status: string; gates: Map<string, string> }>();
@@ -384,7 +384,7 @@ export function createDevMode({
     async 'dev.openFolder'({ folder }, origin?: CallOrigin) {
       if (origin && origin.by !== 'host') throw new Error('Only the app opens a folder in developer mode, after you confirm it.');
       if (!isAbsolute(folder)) throw new Error(`${folder} isn't a full path.`);
-      // `dashagent open` in a project gives its top folder: the suite is in `suite/`, as the CLI finds it.
+      // `halfdesk open` in a project gives its top folder: the suite is in `suite/`, as the CLI finds it.
       const nested = join(folder, 'suite');
       const target = !existsSync(join(folder, 'suite.yaml')) && existsSync(join(nested, 'suite.yaml')) ? nested : folder;
       const installed = await suiteFrom(target);

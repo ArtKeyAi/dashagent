@@ -1,4 +1,4 @@
-import type { GateState, OutputFile, RunInfo, RunStep } from '@dashagent/types';
+import type { GateState, OutputFile, RunInfo, RunStep } from '@halfdesk/types';
 import { writeFile, writeNextPart } from './bundles';
 import type { createFakeHost } from './fake-host';
 import { demoAgents, worstAgents } from './records';

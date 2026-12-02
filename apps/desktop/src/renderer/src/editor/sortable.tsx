@@ -1,7 +1,7 @@
 import { GripVertical } from 'lucide-react';
 import { Reorder, useAnimate, useDragControls, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { cn, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { cn, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { moved } from './ops';
 
 /**

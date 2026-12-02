@@ -1,6 +1,6 @@
-import { createDevLog } from '@dashagent/host';
-import { loadSuite } from '@dashagent/suite';
-import type { InputValues, RecordLink } from '@dashagent/types';
+import { createDevLog } from '@halfdesk/host';
+import { loadSuite } from '@halfdesk/suite';
+import type { InputValues, RecordLink } from '@halfdesk/types';
 import type { Command } from '../command';
 import { MCP_FIX, MCP_IN_APP } from '../dev/actions';
 import { createDevHost } from '../dev/host';
@@ -39,9 +39,9 @@ function recordOf(value: unknown): RecordLink | undefined {
 export const runCommand: Command = {
   name: 'run',
   summary: "Run one of the suite's actions on the dev data, without a page.",
-  usage: 'dashagent run <action> [folder] [--input <id>=<value>]... [--record <collection>/<id>] [--data demo|empty|worst]',
+  usage: 'halfdesk run <action> [folder] [--input <id>=<value>]... [--record <collection>/<id>] [--data demo|empty|worst]',
   details:
-    "Runs a script action the way the app does (its args, inputs, keys and the DASHAGENT_RECORDS_* files) in the scratch copy, and prints its result and record changes. Keys are placeholders unless set in .dashagent-dev/keys.env. A gated action isn't run: start it from the dev page, where a person approves it. MCP actions run only in the app.",
+    "Runs a script action the way the app does (its args, inputs, keys and the HALFDESK_RECORDS_* files) in the scratch copy, and prints its result and record changes. Keys are placeholders unless set in .halfdesk-dev/keys.env. A gated action isn't run: start it from the dev page, where a person approves it. MCP actions run only in the app.",
   flags: {
     input: { type: 'string', multiple: true, value: '<id>=<value>', description: 'An input value; repeat for more.' },
     record: { type: 'string', value: '<collection>/<id>', description: 'The row the action runs on ({{record.*}} in its args).' },
@@ -61,7 +61,7 @@ export const runCommand: Command = {
   },
   async run({ positionals, flags, cwd }) {
     const [name, folder, ...rest] = positionals;
-    if (!name) throw new CliError(EXIT.usage, 'Name the action to run.', 'dashagent run <action> [folder]: the actions are under actions: in suite.yaml.');
+    if (!name) throw new CliError(EXIT.usage, 'Name the action to run.', 'halfdesk run <action> [folder]: the actions are under actions: in suite.yaml.');
     if (rest.length > 0) throw new CliError(EXIT.usage, `run takes an action and a folder, not ${positionals.length} arguments.`, 'Pass inputs with --input <id>=<value>.');
     const project = findProject(cwd, folder);
     const paths = devPaths(project);
@@ -74,7 +74,7 @@ export const runCommand: Command = {
     const work = running && running.data === data ? workFolder(paths.work, data) : await makeScratch(project.suite, paths.work, data);
     const loaded = await loadSuite(work);
     if (!loaded.ok) {
-      throw new CliError(EXIT.environment, `The suite doesn't load: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`, 'Run "dashagent validate" and fix what it reports.');
+      throw new CliError(EXIT.environment, `The suite doesn't load: ${loaded.problems.map((problem) => `${problem.file}: ${problem.message}`).join(' ')}`, 'Run "halfdesk validate" and fix what it reports.');
     }
     const action = loaded.suite.actions.find((item) => item.name === name);
     if (!action) {
@@ -98,7 +98,7 @@ export const runCommand: Command = {
         throw new CliError(
           EXIT.waiting,
           `The action "${name}" is gated (${gate.kind}${gate.label ? `: ${gate.label}` : ''}), so it waits for a person.`,
-          'Start it from the dev page (dashagent dev), where its approval sheet waits for a click. No command approves it.',
+          'Start it from the dev page (halfdesk dev), where its approval sheet waits for a click. No command approves it.',
         );
       }
       const outcome = await host.execute(prepared.suite, prepared.prepared);

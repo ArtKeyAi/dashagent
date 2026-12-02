@@ -6,7 +6,7 @@
 
 const OPEN = /^[ \t]*<Suggested(?:\s[^<>]*)?>[ \t]*\r?$/;
 const CLOSE = /^[ \t]*<\/Suggested>[ \t]*\r?$/;
-const IMPORT = /import\s*\{([^}]*)\}\s*from\s*(['"])@dashagent\/dashboard\2\s*;?[ \t]*(\r?\n)?/g;
+const IMPORT = /import\s*\{([^}]*)\}\s*from\s*(['"])@halfdesk\/dashboard\2\s*;?[ \t]*(\r?\n)?/g;
 
 /** True for a file the strip reads: dashboard code. */
 export const strippable = (path: string) => /\.(tsx|jsx|ts|js)$/i.test(path);

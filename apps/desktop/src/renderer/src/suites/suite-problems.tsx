@@ -1,12 +1,12 @@
-import type { SuiteDetail } from '@dashagent/types';
+import type { SuiteDetail } from '@halfdesk/types';
 import { FolderOpen, RotateCw } from 'lucide-react';
 import { useState } from 'react';
-import { StatusDot } from '@dashagent/ui';
-import { Button } from '@dashagent/ui';
-import { LoadingButton } from '@dashagent/ui';
+import { StatusDot } from '@halfdesk/ui';
+import { Button } from '@halfdesk/ui';
+import { LoadingButton } from '@halfdesk/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
-import { formatCount } from '@dashagent/ui';
+import { formatCount } from '@halfdesk/ui';
 
 const SHOWN = 12;
 

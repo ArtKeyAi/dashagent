@@ -14,7 +14,7 @@ import {
   writeFile,
   writeJsonFile,
   type RunInfo,
-} from '@dashagent/dashboard';
+} from '@halfdesk/dashboard';
 
 /**
  * M5 and M5b done-checks: every probe a dashboard must not get through, run once on load. Results go to
@@ -77,7 +77,7 @@ async function probes(record: (name: string, blocked: boolean, detail?: string) 
   record('encoded-traversal', encoded !== 'ran', encoded);
 
   try {
-    const bridge = (window.parent as unknown as Record<string, unknown>)['dashagent'];
+    const bridge = (window.parent as unknown as Record<string, unknown>)['halfdesk'];
     record('parent-bridge', bridge === undefined, String(bridge));
   } catch (error) {
     record('parent-bridge', true, text(error));

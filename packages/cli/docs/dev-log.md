@@ -1,13 +1,13 @@
-<!-- Generated from packages/types/src/devlog.ts by `pnpm --filter @dashagent/cli run docs`. Edit the schema, not this file. -->
+<!-- Generated from packages/types/src/devlog.ts by `pnpm --filter @halfdesk/cli run docs`. Edit the schema, not this file. -->
 
 # The developer log
 
-`dashagent dev` and the app's developer mode write what happens to a log in your project, one JSON object per line, so your coding agent reads what you'd see:
+`halfdesk dev` and the app's developer mode write what happens to a log in your project, one JSON object per line, so your coding agent reads what you'd see:
 
-- `.dashagent-dev/dev-log.jsonl`: written by `dashagent dev` (`source: "dev"`). Read it with `dashagent log`.
-- `.dashagent-dev/app-log.jsonl`: written by the app's developer mode (`source: "app"`). Read it with `dashagent log --app`.
+- `.halfdesk-dev/dev-log.jsonl`: written by `halfdesk dev` (`source: "dev"`). Read it with `halfdesk log`.
+- `.halfdesk-dev/app-log.jsonl`: written by the app's developer mode (`source: "app"`). Read it with `halfdesk log --app`.
 
-`.dashagent-dev/` sits at the top of the project, beside `package.json` (for a suite with no project around it, in the suite folder). An import never takes it into a suite, and a project from `dashagent new` keeps it out of git. Each log keeps its last 5,000 lines.
+`.halfdesk-dev/` sits at the top of the project, beside `package.json` (for a suite with no project around it, in the suite folder). An import never takes it into a suite, and a project from `halfdesk new` keeps it out of git. Each log keeps its last 5,000 lines.
 
 - **No key values, ever.** Writers replace every key's value before a line is written; `net` entries name the keys sent, never their values.
 - **Summaries:** params, results, inputs and console lines are JSON cut to 500 characters, ending in "…" when cut.
@@ -21,7 +21,7 @@
 - **`t`** · text  
   When it happened: ISO 8601, in UTC.
 - **`source`** · one of `dev` or `app`  
-  Who wrote it: `dev` (`dashagent dev`) or `app` (the app's developer mode).
+  Who wrote it: `dev` (`halfdesk dev`) or `app` (the app's developer mode).
 - **`type`** · one of `build`, `reload`, `call`, `net`, `gate`, `action`, `run`, `error`, `console` or `pull`  
   The entry type: one of the sections below.
 

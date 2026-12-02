@@ -1,4 +1,4 @@
-import type { AgentEvent, ChatItem, DashboardFrameEvent, GateState, RunId, RunInfo, RunRequest } from '@dashagent/types';
+import type { AgentEvent, ChatItem, DashboardFrameEvent, GateState, RunId, RunInfo, RunRequest } from '@halfdesk/types';
 
 /**
  * Runs as the dashboard sees them, folded from fetches and the host's events. Plain functions over immutable data.

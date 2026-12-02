@@ -9,7 +9,7 @@ import {
   type Handlers,
   type MethodName,
   type ResponseMessage,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { ipcMain, type BrowserWindow, type WebContents } from 'electron';
 
 /** Answers the renderer's requests. Every request is checked against the app API before it runs. */

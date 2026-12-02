@@ -1,8 +1,8 @@
 import { useAui } from '@assistant-ui/react';
-import type { ChangedPath, FileDiff, SuiteId, Suggestion } from '@dashagent/types';
+import type { ChangedPath, FileDiff, SuiteId, Suggestion } from '@halfdesk/types';
 import { ChevronRight, FileMinus, FilePen, FilePlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Button, cn, formatAgo, formatCount, LoadingButton, Notice, Skeleton, Spinner } from '@dashagent/ui';
+import { Button, cn, formatAgo, formatCount, LoadingButton, Notice, Skeleton, Spinner } from '@halfdesk/ui';
 import { adjustText, useSuggestions } from '@/dashboards/suggestion-state';
 import { call, errorMessage } from '@/lib/data';
 import type { Mark } from '@/suites/describe';

@@ -1,4 +1,4 @@
-import type { RunInfo, StepEstimate } from '@dashagent/types';
+import type { RunInfo, StepEstimate } from '@halfdesk/types';
 import {
   Kbd,
   LoadingButton,
@@ -10,7 +10,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { startRun } from '../../react/actions';
 import { useEstimate, useSuite, useRuns } from '../../react/hooks';

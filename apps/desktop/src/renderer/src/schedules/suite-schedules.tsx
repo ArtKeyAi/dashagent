@@ -1,7 +1,7 @@
-import type { SuiteDetail, RunInfo } from '@dashagent/types';
+import type { SuiteDetail, RunInfo } from '@halfdesk/types';
 import { CalendarClock, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Button, EmptyState, formatCount, Kbd, Notice, Skeleton } from '@dashagent/ui';
+import { Button, EmptyState, formatCount, Kbd, Notice, Skeleton } from '@halfdesk/ui';
 import { useHotkey } from '@/lib/use-hotkey';
 import { scheduleRank } from './describe';
 import { ScheduleForm, type ScheduleDraft } from './schedule-form';

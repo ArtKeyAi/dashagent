@@ -1,4 +1,4 @@
-import { agentWords } from '@dashagent/agents';
+import { agentWords } from '@halfdesk/agents';
 
 /** How routing words what it chose (M6b "What shows"). */
 

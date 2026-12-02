@@ -1,11 +1,11 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import type { AppApi, Handlers } from '@dashagent/types';
+import type { AppApi, Handlers } from '@halfdesk/types';
 import { app, dialog, shell, type BrowserWindow } from 'electron';
 
 /** Where suite folders live. The orchestrator gets the same folder through its environment. */
 export function suitesDir(): string {
-  return process.env['DASHAGENT_SUITES_DIR'] ?? join(app.getPath('home'), 'Dashagent');
+  return process.env['HALFDESK_SUITES_DIR'] ?? join(app.getPath('home'), 'Halfdesk');
 }
 
 /** Files the user picked in a save dialog (an export): `files.reveal` may show them wherever they are. */

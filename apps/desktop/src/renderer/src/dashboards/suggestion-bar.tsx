@@ -1,7 +1,7 @@
-import type { Suggestion } from '@dashagent/types';
+import type { Suggestion } from '@halfdesk/types';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, cn, formatCount, LoadingButton, Spinner, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Button, cn, formatCount, LoadingButton, Spinner, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import type { SuggestionFlow } from './suggestion-state';
 
 /** The side panel's width (`dashboard-page.tsx`: 400px, at most the width less 96px). */

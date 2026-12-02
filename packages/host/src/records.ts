@@ -1,7 +1,7 @@
 import { appendFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, type Stats } from 'node:fs';
 import { join } from 'node:path';
-import { isLogPath, snapshotLines, type CollectionSpec, type LogFile } from '@dashagent/suite';
-import type { RecordProblem } from '@dashagent/types';
+import { isLogPath, snapshotLines, type CollectionSpec, type LogFile } from '@halfdesk/suite';
+import type { RecordProblem } from '@halfdesk/types';
 import { isInside } from './files';
 
 /**

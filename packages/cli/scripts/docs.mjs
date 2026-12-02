@@ -8,7 +8,7 @@ import { build } from 'esbuild';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 // Inside the package, so the bundle's external imports (esbuild, typescript) resolve from its node_modules.
-const out = join(root, 'node_modules', '.cache', 'dashagent-docs.mjs');
+const out = join(root, 'node_modules', '.cache', 'halfdesk-docs.mjs');
 mkdirSync(dirname(out), { recursive: true });
 await build({
   entryPoints: [join(root, 'src', 'docs', 'generate.ts')],

@@ -1,4 +1,4 @@
-import type { ModelInfo } from '@dashagent/types';
+import type { ModelInfo } from '@halfdesk/types';
 import { familyPrice } from './prices';
 
 export interface CostInput {

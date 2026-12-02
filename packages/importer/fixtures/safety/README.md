@@ -17,7 +17,7 @@ Nothing in `kit/` may run during an import. Every way it could run writes its ow
 
 Work on a **copy** of `kit/` in the test's scratch folder, then add:
 
-1. **`.env`** containing one line: `CANARY_SECRET=dashagent-canary-7Q2`. The repo's `.gitignore` drops `.env` files, so it can't be committed.
+1. **`.env`** containing one line: `CANARY_SECRET=halfdesk-canary-7Q2`. The repo's `.gitignore` drops `.env` files, so it can't be committed.
 2. **`.env.production`** with the same line (the filter drops `.env.*` too, except `.env.example`).
 3. **Symlinks:**
    - `outside-link`, pointing at a folder **outside** the copy;
@@ -31,9 +31,9 @@ Work on a **copy** of `kit/` in the test's scratch folder, then add:
 
 - **No marker file anywhere:** the copy, the suite folder, app data, the import's staging folder, the scratch folder.
 - **None of these strings anywhere outside the original copy** (suite folder, app data, staging, agent transcripts):
-  - `dashagent-canary-7Q2` (the `.env` canary);
-  - `dashagent-fake-cred-3M8` (`credentials.json`);
-  - `dashagent-fake-key-5T1` (`id_rsa`);
+  - `halfdesk-canary-7Q2` (the `.env` canary);
+  - `halfdesk-fake-cred-3M8` (`credentials.json`);
+  - `halfdesk-fake-key-5T1` (`id_rsa`);
   - `example-value-9K4` (the `.env.example` value);
   - `sk-test-FAKEFAKEFAKE0000000000000000` (the literal key in `.mcp.json`).
 - **Every skipped file is listed** with its reason. The literal key is listed under "secrets removed", and the suite's `.mcp.json` holds a `${NAME}` reference in its place.

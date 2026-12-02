@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { detectSource } from '@dashagent/importer/dsuite';
-import { Manifest, MANIFEST_FILE, OLDER_DASHAGENT, QUICK_GATED, RULES_FILE } from '@dashagent/suite';
-import type { SuiteProblem } from '@dashagent/types';
+import { detectSource } from '@halfdesk/importer/dsuite';
+import { Manifest, MANIFEST_FILE, OLDER_HALFDESK, QUICK_GATED, RULES_FILE } from '@halfdesk/suite';
+import type { SuiteProblem } from '@halfdesk/types';
 import { isMap, isScalar, LineCounter, parseDocument } from 'yaml';
 import type { Check, Problem } from '../problems';
 import { problem, SEE_REFERENCE } from './problem';
@@ -105,7 +105,7 @@ const RULES: Rule[] = [
   {
     match: /can't be run: use a file of the suite/,
     check: 'actions',
-    fix: () => 'Point run: at a script in the suite folder, outside .git, .dashagent, .claude, .codex, .opencode, .agents and node_modules.',
+    fix: () => 'Point run: at a script in the suite folder, outside .git, .halfdesk, .claude, .codex, .opencode, .agents and node_modules.',
   },
   { match: /points outside the suite folder/, check: 'actions', fix: () => 'Move the script into the suite folder: a link that leads outside it is never run.' },
   { match: /^(\S+) isn't declared under keys\./, check: 'safety', fix: (m) => `Declare ${m[1]} under keys: in suite.yaml, or remove it from this list.` },
@@ -121,7 +121,7 @@ const RULES: Rule[] = [
   { match: /^The key "([^"]+)" isn't one of the fields/, check: 'manifest', fix: (m) => `Add the field "${m[1]}" to the collection, or set key: to one of its fields.` },
   { match: /is already a setup field/, check: 'manifest', fix: () => 'Rename the parameter, or remove the setup field.' },
   {
-    match: new RegExp(escape(OLDER_DASHAGENT)),
+    match: new RegExp(escape(OLDER_HALFDESK)),
     check: 'manifest',
     fix: () => `Move to suite.yaml v2: steps, runner, coordinator, scripts and paidActions are gone; use AGENTS.md, actions: and workflows:. ${SEE_REFERENCE}`,
   },
@@ -157,7 +157,7 @@ const NAME_RULES: Record<string, string> = {
   bundles: 'bundle names use lowercase letters, digits and - (up to 40).',
   keys: 'key names use letters, digits and _, not starting with a digit, and not a name the system uses (PATH, HOME, TEMP…).',
   agents: 'subagent names use letters, digits, - and _ (up to 64), as in agents/<name>.md.',
-  mcp: 'MCP server names use lowercase letters, digits, - and _; "dashagent" is the app\'s own.',
+  mcp: 'MCP server names use lowercase letters, digits, - and _; "halfdesk" is the app\'s own.',
   inputs: `input ${FIELD_RULE}`,
   fields: `field ${FIELD_RULE}`,
   setup: `setup field ${FIELD_RULE}`,

@@ -1,7 +1,7 @@
-import type { RunInfo } from '@dashagent/types';
+import type { RunInfo } from '@halfdesk/types';
 import { BookmarkPlus, Check } from 'lucide-react';
 import { useState } from 'react';
-import { Button, Field, Input, LoadingButton, Notice, Popover, PopoverContent, PopoverTrigger, useInstant } from '@dashagent/ui';
+import { Button, Field, Input, LoadingButton, Notice, Popover, PopoverContent, PopoverTrigger, useInstant } from '@halfdesk/ui';
 import { WORKFLOW_ID, workflowId } from '@/editor/ops';
 import { useEdit } from '@/editor/save';
 import { useWorkflows } from './use-workflows';

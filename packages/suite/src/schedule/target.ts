@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ScheduleTarget } from '@dashagent/types';
+import type { ScheduleTarget } from '@halfdesk/types';
 import type { Suite } from '../load';
 import { fingerprintOf, type SafetySettings } from '../safety';
 

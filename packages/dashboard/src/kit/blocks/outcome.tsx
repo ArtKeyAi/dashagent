@@ -1,5 +1,5 @@
-import type { InputField, OutcomeValues, RunId } from '@dashagent/types';
-import { Button, LoadingButton, Notice } from '@dashagent/ui';
+import type { InputField, OutcomeValues, RunId } from '@halfdesk/types';
+import { Button, LoadingButton, Notice } from '@halfdesk/ui';
 import { useId, useState, type KeyboardEvent } from 'react';
 import { recordOutcome } from '../../react/actions';
 import { useOutcomes } from '../../react/hooks';

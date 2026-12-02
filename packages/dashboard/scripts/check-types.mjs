@@ -1,9 +1,9 @@
 // The dashboard type check's files (M5b task 7, `docs/milestones/m5b/check.md`), written to `dist/check-types/`:
-// - `node_modules/`: the declarations of `@dashagent/dashboard`, `@dashagent/ui` and `@dashagent/types` (emitted from
+// - `node_modules/`: the declarations of `@halfdesk/dashboard`, `@halfdesk/ui` and `@halfdesk/types` (emitted from
 //   their sources), plus the `.d.ts` closure of every third-party package they reach, with licence files.
 //   `lucide-react` (2.5 MB of declarations) becomes a `LucideIcon` stub when only that type is used;
 // - `tsconfig.check.json`: the check's options, with `paths` that let a dashboard import only `react`,
-//   `react/jsx-runtime` and `@dashagent/dashboard`. The orchestrator's check extends it;
+//   `react/jsx-runtime` and `@halfdesk/dashboard`. The orchestrator's check extends it;
 // - `tsc/`: this platform's native TypeScript compiler (`tsc` or `tsc.exe`) and the `lib.*.d.ts` files it needs.
 // Run after `build.mjs`, which empties `dist/`. Ends by type-checking the template with `skipLibCheck: false`, so an
 // incomplete declaration set fails the build instead of turning types into `any`.
@@ -53,7 +53,7 @@ for (const name of SDK) {
   );
   const { code, output } = tsc(config);
   // 2 means errors with the files written; the repo's own type check reports those errors.
-  if (code !== 0 && code !== 2) throw new Error(`Emitting @dashagent/${name}'s declarations failed:\n${output}`);
+  if (code !== 0 && code !== 2) throw new Error(`Emitting @halfdesk/${name}'s declarations failed:\n${output}`);
 }
 
 let files = 0;
@@ -82,18 +82,18 @@ let lucideOther = false;
 
 for (const name of SDK) {
   const from = join(work, 'emit', name);
-  const to = join(modules, '@dashagent', name);
+  const to = join(modules, '@halfdesk', name);
   cpSync(from, to, { recursive: true });
-  writeFileSync(join(to, 'package.json'), JSON.stringify({ name: `@dashagent/${name}`, types: './src/index.d.ts' }));
+  writeFileSync(join(to, 'package.json'), JSON.stringify({ name: `@halfdesk/${name}`, types: './src/index.d.ts' }));
   walk(to, (file) => {
-    counted(file, `@dashagent/${name}`);
+    counted(file, `@halfdesk/${name}`);
     if (!file.endsWith('.d.ts')) return;
     const text = readFileSync(file, 'utf8');
     let lucideImports = 0;
     for (const match of text.matchAll(IMPORT)) {
       const specifier = match[1];
       const pkg = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0];
-      if (!pkg.startsWith('@dashagent/') && !bareImports.has(pkg)) bareImports.set(pkg, join(packages, name));
+      if (!pkg.startsWith('@halfdesk/') && !bareImports.has(pkg)) bareImports.set(pkg, join(packages, name));
       if (specifier === 'lucide-react') lucideImports += 1;
       else if (pkg === 'lucide-react') lucideOther = true;
     }
@@ -187,12 +187,12 @@ writeFileSync(
         checkJs: false,
         types: [],
         typeRoots: [],
-        // The modules the dashboard build lets a dashboard import (`RUNTIME_MODULES` in @dashagent/host's compile.ts).
+        // The modules the dashboard build lets a dashboard import (`RUNTIME_MODULES` in @halfdesk/host's compile.ts).
         paths: {
           react: ['./node_modules/@types/react/index.d.ts'],
           'react/jsx-runtime': ['./node_modules/@types/react/jsx-runtime.d.ts'],
           ...(existsSync(join(modules, '@types', 'react-dom', 'client.d.ts')) ? { 'react-dom/client': ['./node_modules/@types/react-dom/client.d.ts'] } : {}),
-          '@dashagent/dashboard': ['./node_modules/@dashagent/dashboard/src/index.d.ts'],
+          '@halfdesk/dashboard': ['./node_modules/@halfdesk/dashboard/src/index.d.ts'],
         },
       },
     },

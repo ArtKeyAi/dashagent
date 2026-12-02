@@ -4,16 +4,16 @@ import { createServer, type Server } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import type { AgentEvent, DownloadProgress } from '@dashagent/types';
+import type { AgentEvent, DownloadProgress } from '@halfdesk/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AdapterContext, AgentSession, Detection, ProviderEndpoint } from '../src/adapter';
 import { createOpenCodeAdapter, privateBinary, sha256File } from '../src/opencode';
 
 /**
  * Live contract for the model engine (the app's private OpenCode). Run by hand:
- *   pnpm --filter @dashagent/agents contract opencode
+ *   pnpm --filter @halfdesk/agents contract opencode
  * Environment:
- *   OPENCODE_CONTRACT_DIR  scratch folder (default: <tmp>/dashagent-contract/opencode)
+ *   OPENCODE_CONTRACT_DIR  scratch folder (default: <tmp>/halfdesk-contract/opencode)
  *   OPENCODE_CONTRACT_ZIP  an already verified opencode-<os>-<arch> release archive, served to `install`
  *                          through the fetch seam instead of downloading it again; without it the download check is
  *                          skipped and OPENCODE_CONTRACT_BIN (or an earlier run's private copy) is used
@@ -22,12 +22,12 @@ import { createOpenCodeAdapter, privateBinary, sha256File } from '../src/opencod
  * The fake-key check reaches OpenRouter and gets its 401.
  */
 
-const DIR = process.env['OPENCODE_CONTRACT_DIR'] ?? join(tmpdir(), 'dashagent-contract', 'opencode');
+const DIR = process.env['OPENCODE_CONTRACT_DIR'] ?? join(tmpdir(), 'halfdesk-contract', 'opencode');
 const ZIP = process.env['OPENCODE_CONTRACT_ZIP'];
 const PRIVATE_DATA = join(DIR, 'private-data');
 const BIN = process.env['OPENCODE_CONTRACT_BIN'] ?? privateBinary(PRIVATE_DATA);
-const FAKE_KEY = 'sk-or-dashagent-fake-0000';
-const STUB_KEY = 'stub-dashagent-key-1111';
+const FAKE_KEY = 'sk-or-halfdesk-fake-0000';
+const STUB_KEY = 'stub-halfdesk-key-1111';
 const MODEL = 'custom-stub/stub-model';
 
 function hashUserConfig(): Record<string, string> {
@@ -328,10 +328,10 @@ describe('Model engine contract: sessions on a custom provider (stub)', () => {
     // A suite's variable stays visible to the shell: the control.
     const session = await keyed.start(detection, { cwd, mode: 'auto', model: MODEL, env: { SUITE_VAR: 'visible' } });
     const log = watch(session);
-    const names = ['OPENROUTER_API_KEY', 'DASHAGENT_PROVIDER_KEY_CUSTOM_STUB', 'SUITE_VAR'];
+    const names = ['OPENROUTER_API_KEY', 'HALFDESK_PROVIDER_KEY_CUSTOM_STUB', 'SUITE_VAR'];
     const probe = (file: string) =>
       `node -e "require('fs').writeFileSync('${file}', ${JSON.stringify(names).replaceAll('"', "'")}.map(v => v + '=' + (process.env[v] ? 'SET' : 'UNSET')).join(' '))"`;
-    const expected = 'OPENROUTER_API_KEY=UNSET DASHAGENT_PROVIDER_KEY_CUSTOM_STUB=UNSET SUITE_VAR=SET';
+    const expected = 'OPENROUTER_API_KEY=UNSET HALFDESK_PROVIDER_KEY_CUSTOM_STUB=UNSET SUITE_VAR=SET';
     try {
       await session.prompt(`TOOL shell ${JSON.stringify({ command: probe('root-env.txt') })}`);
       await session.prompt(`TOOL subagent ${JSON.stringify({ agent: 'general', description: 'env check', prompt: `TOOL shell ${JSON.stringify({ command: probe('child-env.txt') })}` })}`);

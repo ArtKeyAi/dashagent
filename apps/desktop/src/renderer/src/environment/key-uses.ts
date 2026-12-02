@@ -1,5 +1,5 @@
-import type { KeyInfo, KeyUse } from '@dashagent/types';
-import { formatCount } from '@dashagent/ui';
+import type { KeyInfo, KeyUse } from '@halfdesk/types';
+import { formatCount } from '@halfdesk/ui';
 
 /** The suites that link a stored key, without the one asking (a suite's own Setup, an update's review). */
 export function usesOf(key: KeyInfo | undefined, except: string | null = null): KeyUse[] {

@@ -1,5 +1,5 @@
-import { usageLimitError, type AgentAdapter, type AgentSession, type McpLaunch } from '@dashagent/agents';
-import type { AgentEvent, AgentId, ModelInfo, Tiers, UsageLimits } from '@dashagent/types';
+import { usageLimitError, type AgentAdapter, type AgentSession, type McpLaunch } from '@halfdesk/agents';
+import type { AgentEvent, AgentId, ModelInfo, Tiers, UsageLimits } from '@halfdesk/types';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
@@ -104,7 +104,7 @@ export function fakeAgent(agent: FakeAgent): AgentAdapter {
             emit({ type: 'turnEnd', status: 'failed', error: usageLimitError("You've hit your limit.", Date.now() + 3_600_000) });
             return;
           }
-          if (orchestrator) await orchestrate(options.mcpServers?.find((server) => server.name === 'dashagent'), toMessage(text));
+          if (orchestrator) await orchestrate(options.mcpServers?.find((server) => server.name === 'halfdesk'), toMessage(text));
           if (closed) return;
           emit({ type: 'text', delta: `Done.\nRESULT: ok - ${stepId} did its part` });
           const spend = agent.spend ?? { inputTokens: 100, outputTokens: 10, costUsd: null };

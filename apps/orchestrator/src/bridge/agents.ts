@@ -1,12 +1,12 @@
-import type { AgentSession } from '@dashagent/agents';
-import type { AgentId } from '@dashagent/types';
+import type { AgentSession } from '@halfdesk/agents';
+import type { AgentId } from '@halfdesk/types';
 import { BRIDGE_NAME } from './server';
 
 /**
  * How each agent names a bridge tool in its `permission` and `tool` events (bridge spike, `docs/milestones/m3/bridge.md`).
  * The orchestrator answers the agents' own permission requests for bridge tools, because the bridge applies its own
  * policy. Only the session's own tools match exactly, so another MCP server's tool is never answered this way, as long
- * as no other server passed to a session is named `dashagent` (callers must refuse that name).
+ * as no other server passed to a session is named `halfdesk` (callers must refuse that name).
  */
 const PREFIX: Record<AgentId, (server: string) => string> = {
   claude: (server) => `mcp__${server}__`,

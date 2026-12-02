@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { DOC_TOPICS } from '../assets';
 import { writeDocs } from './write';
 
-const dist = mkdtempSync(join(tmpdir(), 'dashagent-docs-'));
+const dist = mkdtempSync(join(tmpdir(), 'halfdesk-docs-'));
 afterAll(() => rmSync(dist, { recursive: true, force: true }));
 
 describe('writeDocs', () => {
@@ -24,7 +24,7 @@ describe('writeDocs', () => {
     }
 
     const index = readFileSync(join(dist, 'llms.txt'), 'utf8');
-    expect(index).toMatch(/^# dashagent\n\n> .+\n/);
+    expect(index).toMatch(/^# halfdesk\n\n> .+\n/);
     expect(index).toContain('\n## Docs\n');
     expect(index).toContain('\n## Optional\n');
     for (const file of Object.values(DOC_TOPICS)) expect(index).toContain(`](docs/${file}): `);

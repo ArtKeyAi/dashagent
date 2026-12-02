@@ -1,4 +1,4 @@
-import type { DevLogEntry, DevLogInput, DevStatus } from '@dashagent/types';
+import type { DevLogEntry, DevLogInput, DevStatus } from '@halfdesk/types';
 import type { DemoContext, Handler } from './backend';
 
 /**
@@ -41,7 +41,7 @@ function worstLog(): DevLogEntry[] {
     (i) => ({ type: 'gate', target: `send-localized-pitches-to-every-market-and-device-${i}`, kind: 'money', label: i % 2 ? null : 'Bezahle die Übersetzung aller Pitches in 14 Sprachen · ¥ 1,234,567', state: (['waiting', 'approved', 'rejected'] as const)[i % 3]!, runId: 'run99999' }),
     (i) => ({ type: 'action', name: 'send-localized-pitches-with-tracking-and-attachments', inputs: `{"markets":[${'"de-at",'.repeat(30)}"ja-jp"]}`.slice(0, 501), ok: i % 2 === 0, exitCode: i % 2 === 0 ? 0 : 137, ms: 600_000, summary: i % 2 === 0 ? '日本語のピッチを 14 件送信しました' : null, stderr: i % 2 === 0 ? null : `Killed\n${'Error: socket hang up at TLSSocket.onConnectEnd (node:_tls_wrap:1727:19)\n'.repeat(20)}`, records: 9_999 }),
     () => ({ type: 'run', runId: 'run99999', kind: 'suite', workflow: 'refresh-every-market-and-device-in-every-language-and-check-rankings', status: 'failed', simulated: false }),
-    (i) => ({ type: 'pull', files: Array.from({ length: 60 }, (_, n) => `dashboard/pages/very/deep/folder/structure/component-${n}-${i}.tsx`), applied: i % 2 === 0, waiting: null, error: i % 2 === 0 ? null : `suite.yaml doesn't load as a Dashagent suite, so the save wasn't pulled in and no agent was started. ${long}` }),
+    (i) => ({ type: 'pull', files: Array.from({ length: 60 }, (_, n) => `dashboard/pages/very/deep/folder/structure/component-${n}-${i}.tsx`), applied: i % 2 === 0, waiting: null, error: i % 2 === 0 ? null : `suite.yaml doesn't load as a Halfdesk suite, so the save wasn't pulled in and no agent was started. ${long}` }),
     () => ({ type: 'build', ok: false, ms: 59_999, problems: Array.from({ length: 40 }, (_, n) => ({ file: `dashboard/pages/${long.slice(0, 40)}-${n}.tsx`, line: n * 10, message: `Type 'string | undefined' is not assignable to type 'string'. ${'Very long explanation. '.repeat(6)}` })), warnings: [{ file: 'dashboard/app.tsx', line: null, message: 'Unknown class: bg-purple-500' }] }),
     () => ({ type: 'error', where: 'frame', message: `RangeError: Maximum call stack size exceeded ${long}`, stack: Array.from({ length: 200 }, (_, n) => `    at recurse (pages/rankings.tsx:${n}:1)`).join('\n'), file: 'dashboard/pages/rankings.tsx', line: 99_999 }),
     (i) => ({ type: 'console', level: (['debug', 'log', 'info', 'warn', 'error'] as const)[i % 5]!, message: `${'مرحبا بالعالم '.repeat(10)} ${long}`.slice(0, 501) }),
@@ -65,7 +65,7 @@ export function devDemo(context: DemoContext, _handlers: Record<string, Handler>
     available: true,
     on: on.has(suiteId),
     folder: folderOf(suiteId),
-    logPath: `${folderOf(suiteId).replace(/\\suite$/, '')}\\.dashagent-dev\\app-log.jsonl`,
+    logPath: `${folderOf(suiteId).replace(/\\suite$/, '')}\\.halfdesk-dev\\app-log.jsonl`,
     waiting:
       on.has(suiteId) && worst && suiteId === 'wrst0003'
         ? {
@@ -75,8 +75,8 @@ export function devDemo(context: DemoContext, _handlers: Record<string, Handler>
         : null,
     pulling: false,
   });
-  // No `dashagent://` link reaches a browser: `dashagentDemoDevLink(folder)` in the console shows the link's confirm.
-  (globalThis as { dashagentDemoDevLink?: (folder?: string) => void }).dashagentDemoDevLink = (folder = worst ? LONG_FOLDER : FOLDER) =>
+  // No `halfdesk://` link reaches a browser: `halfdeskDemoDevLink(folder)` in the console shows the link's confirm.
+  (globalThis as { halfdeskDemoDevLink?: (folder?: string) => void }).halfdeskDemoDevLink = (folder = worst ? LONG_FOLDER : FOLDER) =>
     emit({ name: 'dev.open', payload: { folder } });
   const add = (suiteId: string, input: DevLogInput) => {
     const item = entry(0, input);

@@ -1,4 +1,4 @@
-import { SuggestionSignal } from '@dashagent/types';
+import { SuggestionSignal } from '@halfdesk/types';
 import { z } from 'zod';
 import { RuleMerge } from './feedback';
 import { overlap, type Detected } from './signal';

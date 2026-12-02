@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 import { removeTree } from './remove-tree';
 
 it('deletes a folder that holds read-only files, as git writes its packs', () => {
-  const root = mkdtempSync(join(tmpdir(), 'dashagent-remove-'));
+  const root = mkdtempSync(join(tmpdir(), 'halfdesk-remove-'));
   mkdirSync(join(root, '.git', 'objects', 'pack'), { recursive: true });
   const pack = join(root, '.git', 'objects', 'pack', 'pack-1.pack');
   writeFileSync(pack, 'x');

@@ -1,6 +1,6 @@
 import { ListChecks, X } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Kbd } from '@dashagent/ui';
+import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Kbd } from '@halfdesk/ui';
 import { pages, settingsPage } from '@/components/sidebar';
 import { platform } from '@/lib/api';
 import { openAppPage } from '@/lib/navigate';

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { SuggestionSignal } from '@dashagent/types';
+import type { SuggestionSignal } from '@halfdesk/types';
 
 /**
  * Suggested dashboard updates (M6b): the signals code notices before any prompt is spent. Each detector is a pure

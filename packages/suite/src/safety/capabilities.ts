@@ -1,4 +1,4 @@
-import type { CapabilityInfo, McpNeed } from '@dashagent/types';
+import type { CapabilityInfo, McpNeed } from '@halfdesk/types';
 import type { Suite } from '../load';
 import { classifyTool, toolSource, type McpToolDescription } from './tools';
 

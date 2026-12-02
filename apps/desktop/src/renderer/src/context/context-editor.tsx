@@ -1,5 +1,5 @@
-import type { ContextScope } from '@dashagent/types';
-import { Button, Notice, Skeleton } from '@dashagent/ui';
+import type { ContextScope } from '@halfdesk/types';
+import { Button, Notice, Skeleton } from '@halfdesk/ui';
 import { ItemsSection } from './items-section';
 import { NotesField } from './notes-field';
 import { scopeKey, useContextInfo } from './use-context';

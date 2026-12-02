@@ -5,14 +5,14 @@ import {
   createOpenCodeAdapter,
   type AdapterContext,
   type AgentAdapter,
-} from '@dashagent/agents';
+} from '@halfdesk/agents';
 import {
   createDispatcher,
   orchestratorApi,
   type AgentId,
   type EventOf,
   type OrchestratorEvents,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { version } from '../package.json';
 import { createAgents } from './agents';
 import { createEnvironment } from './env';
@@ -119,7 +119,7 @@ export function createService({
     // M6f: the engine's connect is a model provider's (bound late: `context` is made below).
     connectProvider: (providerId, keyName) => context.call('providers.connect', { providerId, keyName }),
   });
-  // Dashagent's own MCP sign-in (OAuth): tokens in the keychain, the browser opened by the app.
+  // Halfdesk's own MCP sign-in (OAuth): tokens in the keychain, the browser opened by the app.
   const mcpAuth = createMcpAuth({
     keychain,
     settings,
@@ -190,7 +190,7 @@ export function createService({
   // M8: the marketplace hands checked packages to the import review.
   const { closeAll: closeMarket, ...marketHandlers } = createMarketService(context, imports, marketOptions);
   const connect: ReturnType<typeof createConnect> | null = createConnect({ context, suites: internals });
-  // MCP servers from the agents' own config, read on the user's click (a test instance reads DASHAGENT_AGENT_HOME only).
+  // MCP servers from the agents' own config, read on the user's click (a test instance reads HALFDESK_AGENT_HOME only).
   const agentImport = createAgentImport({ context, suites: internals, homeDir: agentHome(), detectSignIn: (url) => mcpAuth.detectSignIn(url) });
   const { closeAll: closeChats, ...chatHandlers } = createChatService(context);
   // M8b: developer mode's log, which the dashboards' calls write to while a suite is in developer mode.

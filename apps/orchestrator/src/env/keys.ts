@@ -1,10 +1,10 @@
-import type { KeyUse } from '@dashagent/types';
+import type { KeyUse } from '@halfdesk/types';
 import type { HandlerGroup } from '../handlers';
 import type { Keychain } from '../keychain';
 import type { SettingsStore } from '../settings';
 
 /** Read to check the keychain answers. Lowercase, so it can never be a stored key's name. */
-const KEYCHAIN_PROBE = 'dashagent-keychain-check';
+const KEYCHAIN_PROBE = 'halfdesk-keychain-check';
 
 /** Which suites link each stored key, by key name. */
 export type KeyUses = () => Promise<Map<string, KeyUse[]>>;

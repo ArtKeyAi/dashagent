@@ -1,4 +1,4 @@
-import { NO_SECRETS, type Secrets } from '@dashagent/host';
+import { NO_SECRETS, type Secrets } from '@halfdesk/host';
 import type { ServiceContext } from '../context';
 import { readPinned } from '../suites/safety';
 import { readSetup } from '../suites/setup';
@@ -7,7 +7,7 @@ import { readSetup } from '../suites/setup';
  * Keeps key values out of everything a dashboard frame receives (M5 review). Steps, tasks and scripts get the
  * suite's keys as environment variables, and a dashboard may write and run any script, so a value can reach a step's
  * summary, its stream, a file or the chat. Every `dashboards.call` result and every frame event is scrubbed
- * (`scrub` in `@dashagent/host`): each stored key's value (8 characters or more) becomes `[NAME]`. An encoded or split
+ * (`scrub` in `@halfdesk/host`): each stored key's value (8 characters or more) becomes `[NAME]`. An encoded or split
  * copy still gets through (an accepted risk). A value the suite declares `secret: false` (an address) is left as it is.
  */
 

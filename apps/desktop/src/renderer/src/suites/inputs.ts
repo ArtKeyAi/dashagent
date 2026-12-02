@@ -1,4 +1,4 @@
-import type { InputField, InputValues, RecordFields } from '@dashagent/types';
+import type { InputField, InputValues, RecordFields } from '@halfdesk/types';
 
 /** The run form's values while the user edits them: numbers stay text until the run starts. */
 export type Draft = Record<string, string | boolean>;

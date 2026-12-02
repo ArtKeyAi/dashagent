@@ -1,12 +1,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { suiteJsonSchema, suiteReference } from '@dashagent/suite/docs';
+import { suiteJsonSchema, suiteReference } from '@halfdesk/suite/docs';
 import { COMMANDS } from '../commands';
 import { cliDoc } from './cli';
 import { devLogDoc } from './devlog';
 
 /**
- * The generated docs kept in git, by path from `packages/`. `pnpm --filter @dashagent/cli run docs` writes them
+ * The generated docs kept in git, by path from `packages/`. `pnpm --filter @halfdesk/cli run docs` writes them
  * (`scripts/docs.mjs`), and a test fails when a committed copy differs. `packages` is passed in because the script
  * runs this from a bundle somewhere else.
  */

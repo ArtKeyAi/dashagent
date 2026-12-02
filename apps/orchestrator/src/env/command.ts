@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
-import { findOnPath } from '@dashagent/agents';
+import { findOnPath } from '@halfdesk/agents';
 
 /** A command resolved to a real executable that runs without a shell. */
 export interface Executable {

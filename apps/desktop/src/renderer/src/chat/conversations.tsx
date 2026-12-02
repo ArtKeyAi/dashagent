@@ -1,4 +1,4 @@
-import type { ChatId, ChatSession } from '@dashagent/types';
+import type { ChatId, ChatSession } from '@halfdesk/types';
 import { Check, ChevronDown, RotateCw, SquarePen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -17,7 +17,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 

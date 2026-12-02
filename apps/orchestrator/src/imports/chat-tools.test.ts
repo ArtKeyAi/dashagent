@@ -1,4 +1,4 @@
-import type { ImportInfo, ImportReview } from '@dashagent/types';
+import type { ImportInfo, ImportReview } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { confirmFor, importForChat } from '../chat/tools';
 

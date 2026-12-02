@@ -1,4 +1,4 @@
-import type { AgentInfo, DownloadProgress, ProviderInfo } from '@dashagent/types';
+import type { AgentInfo, DownloadProgress, ProviderInfo } from '@halfdesk/types';
 import { ChevronDown, ChevronUp, Plus, Search } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
@@ -14,7 +14,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
@@ -122,7 +122,7 @@ export function ProvidersSection({
         </h2>
         <p className="mt-0.5 text-body text-fg-secondary">
           Run suites on models from a provider, with your own key, or on models running on this computer.
-          {state && !engineReady && !downloading && !engineError && ' The first connect downloads what Dashagent needs to run them.'}
+          {state && !engineReady && !downloading && !engineError && ' The first connect downloads what Halfdesk needs to run them.'}
         </p>
       </div>
 

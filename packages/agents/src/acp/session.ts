@@ -11,7 +11,7 @@ import {
   type McpServer,
   type RequestPermissionResponse,
 } from '@agentclientprotocol/sdk';
-import type { AgentEvent, AgentId, PermissionMode, RequestAnswer } from '@dashagent/types';
+import type { AgentEvent, AgentId, PermissionMode, RequestAnswer } from '@halfdesk/types';
 import type { AgentSession, McpLaunch, SessionOptions } from '../adapter';
 import { createEmitter } from '../emitter';
 import { readLines, spawnAgent, startTimeout, stopChild } from '../process';
@@ -174,7 +174,7 @@ export async function startAcpSession(file: string, agent: AcpAgent, options: Se
     readLines(child.stderr, (line) => {
       stderrTail = `${stderrTail}\n${line}`.slice(-1_000);
     });
-    const app = client({ name: 'dashagent' })
+    const app = client({ name: 'halfdesk' })
       .onNotification(methods.client.session.update, (raw: unknown) => raw, ({ params }) => {
         for (const event of translator.update(params)) emit(event);
       })
@@ -209,7 +209,7 @@ export async function startAcpSession(file: string, agent: AcpAgent, options: Se
         protocolVersion: PROTOCOL_VERSION,
         // The client serves no files or terminals: agy ignores them, and gating happens through permissions.
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-        clientInfo: { name: 'dashagent', version: '0.1.0' },
+        clientInfo: { name: 'halfdesk', version: '0.1.0' },
       }),
       exitedEarly,
     ]);

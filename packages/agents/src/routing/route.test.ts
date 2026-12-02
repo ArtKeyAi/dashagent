@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentId, ModelInfo, Role, RouteInfo } from '@dashagent/types';
+import type { AgentId, ModelInfo, Role, RouteInfo } from '@halfdesk/types';
 import { autoEffort, pickModel, roleDefaults } from './pick';
 import { route, type RouteRequest, type RouteResult } from './route';
 import { HOUR, NOW, PAID_OFF, agent, agyUsage, models, request, window } from './test-fixtures';

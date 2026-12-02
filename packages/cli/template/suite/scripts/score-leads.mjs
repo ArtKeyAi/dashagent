@@ -1,12 +1,12 @@
 // Scores every open lead: `node scripts/score-leads.mjs`, the quick action score-leads. The app names two files in the
-// environment: DASHAGENT_RECORDS_IN (JSON: the rows of each collection) and DASHAGENT_RECORDS_OUT (JSONL: the changes
+// environment: HALFDESK_RECORDS_IN (JSON: the rows of each collection) and HALFDESK_RECORDS_OUT (JSONL: the changes
 // this script makes, one per line). No network and no keys: it only does arithmetic on the rows.
 import { appendFileSync, readFileSync } from 'node:fs';
 
-const input = process.env.DASHAGENT_RECORDS_IN;
-const out = process.env.DASHAGENT_RECORDS_OUT;
+const input = process.env.HALFDESK_RECORDS_IN;
+const out = process.env.HALFDESK_RECORDS_OUT;
 if (!input || !out) {
-  console.error("DASHAGENT_RECORDS_IN or DASHAGENT_RECORDS_OUT isn't set: run this from the app, or with \"npx dashagent run score-leads\".");
+  console.error("HALFDESK_RECORDS_IN or HALFDESK_RECORDS_OUT isn't set: run this from the app, or with \"npx halfdesk run score-leads\".");
   process.exit(1);
 }
 

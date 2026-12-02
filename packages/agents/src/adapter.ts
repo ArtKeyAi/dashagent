@@ -10,7 +10,7 @@ import type {
   RequestAnswer,
   Tiers,
   UsageLimits,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 
 /** The one interface every agent sits behind. Nothing outside an adapter knows an agent's protocol. */
 

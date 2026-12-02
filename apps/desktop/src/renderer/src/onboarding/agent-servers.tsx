@@ -1,8 +1,8 @@
-import type { AgentServerMatch, ConfigAgent, RequirementItem } from '@dashagent/types';
+import type { AgentServerMatch, ConfigAgent, RequirementItem } from '@halfdesk/types';
 import { Check } from 'lucide-react';
 import { Checkbox } from 'radix-ui';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, cn, LoadingButton, Notice, plural, Skeleton } from '@dashagent/ui';
+import { Button, cn, LoadingButton, Notice, plural, Skeleton } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { agentConfigWords, agentNames, sentence } from './describe';
 
@@ -100,7 +100,7 @@ export function AgentServers({
     <div className="flex min-w-0 flex-col gap-2">
       {intro && (
         <p className="text-caption text-fg-secondary [overflow-wrap:anywhere]">
-          Dashagent read only the server names in {agentConfigWords(agent)}, never sign-in or token files. Importing reads the values once and keeps them in
+          Halfdesk read only the server names in {agentConfigWords(agent)}, never sign-in or token files. Importing reads the values once and keeps them in
           your keychain.
         </p>
       )}
@@ -144,7 +144,7 @@ export function AgentServers({
                     </span>
                     <span className="block text-caption text-fg-tertiary [overflow-wrap:anywhere]" title={match.slots.join(', ') || undefined}>
                       {match.signIn ? (
-                        `Signs in with Dashagent’s own sign-in; nothing is read from ${agentNames[match.agent]}`
+                        `Signs in with Halfdesk’s own sign-in; nothing is read from ${agentNames[match.agent]}`
                       ) : match.slots.length > 0 ? (
                         <>
                           Keeps{' '}

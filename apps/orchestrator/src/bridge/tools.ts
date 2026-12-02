@@ -1,4 +1,4 @@
-import type { Contract, MethodName } from '@dashagent/types';
+import type { Contract, MethodName } from '@halfdesk/types';
 import { z } from 'zod';
 
 /** The tool layer of the bridge: what a session's agent can list and call. No network here. */

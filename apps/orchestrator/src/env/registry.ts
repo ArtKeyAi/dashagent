@@ -1,4 +1,4 @@
-import { McpInstallOption, RegistryEntry, type BoundValue, type McpVariable } from '@dashagent/types';
+import { McpInstallOption, RegistryEntry, type BoundValue, type McpVariable } from '@halfdesk/types';
 import { z } from 'zod';
 
 /**

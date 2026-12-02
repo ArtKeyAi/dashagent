@@ -1,4 +1,4 @@
-import { DEFAULT_WORKFLOW, type EditOp, type SuiteProblem, type WorkflowInfo } from '@dashagent/types';
+import { DEFAULT_WORKFLOW, type EditOp, type SuiteProblem, type WorkflowInfo } from '@halfdesk/types';
 import { Check, FileCode2, Trash2, Workflow as WorkflowIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -25,7 +25,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { useHotkey } from '@/lib/use-hotkey';
 import { Term } from '@/components/term';
 import { Code } from './code';

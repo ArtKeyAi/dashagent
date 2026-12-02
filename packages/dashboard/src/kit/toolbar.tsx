@@ -1,4 +1,4 @@
-import { cn, Input } from '@dashagent/ui';
+import { cn, Input } from '@halfdesk/ui';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { SearchIcon, XIcon } from './icons';
 

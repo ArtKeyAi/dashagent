@@ -1,4 +1,4 @@
-import type { AgentInfo, ModelInfo, ProviderInfo } from '@dashagent/types';
+import type { AgentInfo, ModelInfo, ProviderInfo } from '@halfdesk/types';
 
 /**
  * Model providers by name (M6f). The app's own engine (agent `opencode`) never shows by name: its models read

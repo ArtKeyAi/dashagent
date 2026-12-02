@@ -1,5 +1,5 @@
 import { mkdir } from 'node:fs/promises';
-import type { ModelInfo } from '@dashagent/types';
+import type { ModelInfo } from '@halfdesk/types';
 import type { AdapterContext, AgentAdapter, Detection, Inspection } from '../adapter';
 import { runCommand, type CommandResult } from '../process';
 import { invokeScript } from '../terminal';

@@ -1,11 +1,11 @@
-import type { ImportInfo, ImportReview, ImportSource, ImportStatus, InputField, ReviewMcpNeed, ReviewScript, SourceKind } from '@dashagent/types';
-import { plural } from '@dashagent/ui';
+import type { ImportInfo, ImportReview, ImportSource, ImportStatus, InputField, ReviewMcpNeed, ReviewScript, SourceKind } from '@halfdesk/types';
+import { plural } from '@halfdesk/ui';
 import type { Mark } from '@/suites/describe';
 
 /** How imports read in the UI. Wording only: every fact comes from the API. */
 
 const kinds: Record<SourceKind, string> = {
-  suite: 'Dashagent suite',
+  suite: 'Halfdesk suite',
   agentProject: 'Agent project',
   claudePlugin: 'Claude Code plugin',
   claudeMarketplace: 'Claude Code marketplace',

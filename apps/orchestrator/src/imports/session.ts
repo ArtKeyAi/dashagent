@@ -1,4 +1,4 @@
-import type { AgentSession, Detection } from '@dashagent/agents';
+import type { AgentSession, Detection } from '@halfdesk/agents';
 import {
   draftJsonSchema,
   finishImport,
@@ -11,8 +11,8 @@ import {
   type FinishResult,
   type SourceMcpEntry,
   type SourceSummary,
-} from '@dashagent/importer';
-import type { AgentEvent, AgentId, RequestAnswer, Usage } from '@dashagent/types';
+} from '@halfdesk/importer';
+import type { AgentEvent, AgentId, RequestAnswer, Usage } from '@halfdesk/types';
 import { z } from 'zod';
 import { inputSchema, isBridgeTool, type BridgeTool } from '../bridge';
 import type { ServiceContext } from '../context';

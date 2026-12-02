@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AgentId, CompanyBasics, EndpointModel, KeyInfo, KeyName, McpServer, ModelPick, ProviderId, Role, RouteMove, Tiers } from '@dashagent/types';
+import { AgentId, CompanyBasics, EndpointModel, KeyInfo, KeyName, McpServer, ModelPick, ProviderId, Role, RouteMove, Tiers } from '@halfdesk/types';
 import { z } from 'zod';
 
 /** M6b: smart model choosing's own settings. Every field is optional, so a `settings.json` from before M6b loads. */

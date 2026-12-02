@@ -112,7 +112,7 @@ export const httpsFetcher: Fetcher = (url, signal) =>
   new Promise((resolve, reject) => {
     const req = request(
       url,
-      { method: 'GET', headers: { accept: ACCEPT, 'accept-encoding': 'gzip, deflate, br', 'user-agent': 'Dashagent' }, lookup: guardedLookup as LookupFunction, signal, agent: false },
+      { method: 'GET', headers: { accept: ACCEPT, 'accept-encoding': 'gzip, deflate, br', 'user-agent': 'Halfdesk' }, lookup: guardedLookup as LookupFunction, signal, agent: false },
       (res) => {
         const encoding = one(res.headers['content-encoding'])?.toLowerCase() ?? '';
         const decoder = encoding === 'gzip' ? createGunzip() : encoding === 'deflate' ? createInflate() : encoding === 'br' ? createBrotliDecompress() : null;

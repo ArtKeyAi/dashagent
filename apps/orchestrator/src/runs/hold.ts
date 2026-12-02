@@ -1,6 +1,6 @@
-import { parseUsageLimit } from '@dashagent/agents';
-import { usageHold, type RunRecord } from '@dashagent/suite';
-import type { AgentId } from '@dashagent/types';
+import { parseUsageLimit } from '@halfdesk/agents';
+import { usageHold, type RunRecord } from '@halfdesk/suite';
+import type { AgentId } from '@halfdesk/types';
 import { readingText, limitMessage, usedUpReason } from '../usage/text';
 import type { Live, RunKit } from './kit';
 

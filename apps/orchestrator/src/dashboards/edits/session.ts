@@ -1,9 +1,9 @@
 import { statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import type { AgentSession, Detection } from '@dashagent/agents';
-import { isInside } from '@dashagent/host';
-import { Manifest } from '@dashagent/suite';
-import { SuggestionSaves, type AgentEvent, type AgentId, type BuildProblem, type EditKind, type RequestAnswer, type ToolKind, type Usage } from '@dashagent/types';
+import type { AgentSession, Detection } from '@halfdesk/agents';
+import { isInside } from '@halfdesk/host';
+import { Manifest } from '@halfdesk/suite';
+import { SuggestionSaves, type AgentEvent, type AgentId, type BuildProblem, type EditKind, type RequestAnswer, type ToolKind, type Usage } from '@halfdesk/types';
 import { z } from 'zod';
 import { agentToolName, inputSchema, isBridgeTool, type BridgeTool } from '../../bridge';
 import type { ServiceContext } from '../../context';
@@ -340,8 +340,8 @@ const AGENTS = ['claude', 'codex', 'opencode', 'antigravity'] as const;
 const BRIDGE_TOOLS = ['dashboard_check', 'edit_submit', 'suggestion_submit', 'suggestion_none', 'read_file', 'list_files'] as const;
 
 /**
- * Which of the edit job's bridge tools a name is, under any agent's naming (M3's bridge table): `mcp__dashagent__x`
- * (Claude Code), `dashagent.x` (Codex), `dashagent_x` (OpenCode), `mcp_dashagent_x` (Antigravity). Null otherwise.
+ * Which of the edit job's bridge tools a name is, under any agent's naming (M3's bridge table): `mcp__halfdesk__x`
+ * (Claude Code), `halfdesk.x` (Codex), `halfdesk_x` (OpenCode), `mcp_halfdesk_x` (Antigravity). Null otherwise.
  */
 function bridgeToolName(name: string): (typeof BRIDGE_TOOLS)[number] | null {
   return BRIDGE_TOOLS.find((tool) => AGENTS.some((agent) => name === agentToolName(agent, tool))) ?? null;

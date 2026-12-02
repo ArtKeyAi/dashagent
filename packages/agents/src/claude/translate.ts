@@ -1,4 +1,4 @@
-import type { AgentEvent, Question, ToolKind } from '@dashagent/types';
+import type { AgentEvent, Question, ToolKind } from '@halfdesk/types';
 import { usageLimitError } from '../limits';
 import { usageFromRateLimit } from './account';
 import {

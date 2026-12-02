@@ -1,4 +1,4 @@
-import { keyIdOf, type TrustedKeys } from '@dashagent/importer';
+import { keyIdOf, type TrustedKeys } from '@halfdesk/importer';
 import { z } from 'zod';
 
 /**
@@ -14,17 +14,17 @@ export const OFFICIAL_KEYS: TrustedKeys = {};
 const TestKeys = z.record(z.string().regex(/^[0-9a-f]{16}$/), z.string().max(100));
 
 /**
- * The official keys, plus `DASHAGENT_MARKET_TEST_KEYS` (JSON `{keyId: publicKey}`) in a test instance
- * (`DASHAGENT_TEST_INSTANCE=1`) only. A test key whose id isn't its own is ignored.
+ * The official keys, plus `HALFDESK_MARKET_TEST_KEYS` (JSON `{keyId: publicKey}`) in a test instance
+ * (`HALFDESK_TEST_INSTANCE=1`) only. A test key whose id isn't its own is ignored.
  */
 export function trustedKeys(env: NodeJS.ProcessEnv): TrustedKeys {
-  const raw = env['DASHAGENT_MARKET_TEST_KEYS'];
-  if (env['DASHAGENT_TEST_INSTANCE'] !== '1' || !raw) return OFFICIAL_KEYS;
+  const raw = env['HALFDESK_MARKET_TEST_KEYS'];
+  if (env['HALFDESK_TEST_INSTANCE'] !== '1' || !raw) return OFFICIAL_KEYS;
   let parsed: Record<string, string>;
   try {
     parsed = TestKeys.parse(JSON.parse(raw));
   } catch {
-    console.error('[orchestrator] DASHAGENT_MARKET_TEST_KEYS is not {keyId: publicKey} JSON; ignored.');
+    console.error('[orchestrator] HALFDESK_MARKET_TEST_KEYS is not {keyId: publicKey} JSON; ignored.');
     return OFFICIAL_KEYS;
   }
   const test = Object.fromEntries(Object.entries(parsed).filter(([keyId, publicKey]) => keyIdOf(publicKey) === keyId));

@@ -1,5 +1,5 @@
 import type {
-  GateSpec, AgentEvent, CollectionInfo, InputField, InputValue, RecordAuthor, RecordFields, RecordHistoryEntry, RecordRow, RunMessage, WorkflowInfo } from '@dashagent/types';
+  GateSpec, AgentEvent, CollectionInfo, InputField, InputValue, RecordAuthor, RecordFields, RecordHistoryEntry, RecordRow, RunMessage, WorkflowInfo } from '@halfdesk/types';
 
 /**
  * The harness's record collections, workflows and subagents (M5b), shaped like the SEO example

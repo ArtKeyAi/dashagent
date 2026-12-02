@@ -1,4 +1,4 @@
-import type { InputField, InputValue, InputValues } from '@dashagent/types';
+import type { InputField, InputValue, InputValues } from '@halfdesk/types';
 
 export type InputCheck = { ok: true; values: InputValues } | { ok: false; problems: Array<{ id: string; message: string }> };
 

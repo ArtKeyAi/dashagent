@@ -3,10 +3,10 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgentAdapter, AgentSession, McpLaunch } from '@dashagent/agents';
-import { findTypeChecker } from '@dashagent/host';
-import { shapeOf } from '@dashagent/suite';
-import type { ActionResult, ActivityItem, AgentEvent, ChatInfo, DashboardInfo, EditJob, EditResult, EventOf, FileDiff, OrchestratorEvents, RunInfo, SuiteChange, SuiteDetail, Suggestion } from '@dashagent/types';
+import type { AgentAdapter, AgentSession, McpLaunch } from '@halfdesk/agents';
+import { findTypeChecker } from '@halfdesk/host';
+import { shapeOf } from '@halfdesk/suite';
+import type { ActionResult, ActivityItem, AgentEvent, ChatInfo, DashboardInfo, EditJob, EditResult, EventOf, FileDiff, OrchestratorEvents, RunInfo, SuiteChange, SuiteDetail, Suggestion } from '@halfdesk/types';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -39,7 +39,7 @@ export default function App() {
       <section>
         <Notes />
       </section>
-      <footer>Made with Dashagent</footer>
+      <footer>Made with Halfdesk</footer>
     </main>
   );
 }
@@ -134,7 +134,7 @@ const keywordsPage: Behaviour = async ({ cwd, tool }) => {
   write(cwd, 'suite/dashboard/Keywords.tsx', 'export function Keywords() {\n  return <section>Keywords</section>;\n}\n');
   edit(cwd, 'suite/dashboard/App.tsx', (text) =>
     text
-      .replace("import { Notes } from './Notes';\n", "import { Notes } from './Notes';\nimport { Keywords } from './Keywords';\nimport { Suggested } from '@dashagent/dashboard';\n")
+      .replace("import { Notes } from './Notes';\n", "import { Notes } from './Notes';\nimport { Keywords } from './Keywords';\nimport { Suggested } from '@halfdesk/dashboard';\n")
       .replace('        <Home />\n', '        <Home />\n        <Suggested note="Keywords">\n          <Keywords />\n        </Suggested>\n'),
   );
   await tool('dashboard_check', {});
@@ -142,7 +142,7 @@ const keywordsPage: Behaviour = async ({ cwd, tool }) => {
 };
 /** The suggestion for a new rankings collection: a footer line. */
 const rankingsFooter: Behaviour = async ({ cwd, tool }) => {
-  edit(cwd, 'suite/dashboard/App.tsx', (text) => text.replace('<footer>Made with Dashagent</footer>', '<footer>Rankings are tracked</footer>'));
+  edit(cwd, 'suite/dashboard/App.tsx', (text) => text.replace('<footer>Made with Halfdesk</footer>', '<footer>Rankings are tracked</footer>'));
   await tool('suggestion_submit', { title: 'Rankings note', why: 'Says the rankings are tracked.', saves: 'clicks' });
 };
 const byCollection: Behaviour = (agent) => (agent.text.includes('(rankings)') ? rankingsFooter(agent) : keywordsPage(agent));
@@ -160,11 +160,11 @@ const typeChecker = findTypeChecker();
 let base: string;
 beforeAll(() => {
   Object.assign(suggestionTiming, { gatherMs: 50, startMs: 3_600_000 });
-  process.env['DASHAGENT_CHECK_TYPES'] = join(tmpdir(), 'dashagent-no-type-check');
+  process.env['HALFDESK_CHECK_TYPES'] = join(tmpdir(), 'halfdesk-no-type-check');
 });
 afterAll(() => {
   Object.assign(suggestionTiming, timing);
-  delete process.env['DASHAGENT_CHECK_TYPES'];
+  delete process.env['HALFDESK_CHECK_TYPES'];
 });
 
 let service: ReturnType<typeof createService> | null = null;
@@ -252,7 +252,7 @@ describe('suggested dashboard updates', () => {
       // M6d: it reads through the bridge, since commands are refused.
       expect(agent.text).toContain('with `read_file`');
       expect(agent.text).toContain('`list_files`');
-      expect(await agent.tool('read_file', { path: 'suite/dashboard/App.tsx' })).toContain('<footer>Made with Dashagent</footer>');
+      expect(await agent.tool('read_file', { path: 'suite/dashboard/App.tsx' })).toContain('<footer>Made with Halfdesk</footer>');
       await keywordsPage(agent);
     };
     await addCollection('keywords');
@@ -479,7 +479,7 @@ describe('suggested dashboard updates', () => {
       write(
         cwd,
         'suite/dashboard/Notes.tsx',
-        "import { Suggested } from '@dashagent/dashboard';\n\nexport function Notes() {\n  return (\n    <Suggested note=\"Keywords\">\n      <p>The latest notes.</p>\n      <p>Keywords: none yet.</p>\n    </Suggested>\n  );\n}\n",
+        "import { Suggested } from '@halfdesk/dashboard';\n\nexport function Notes() {\n  return (\n    <Suggested note=\"Keywords\">\n      <p>The latest notes.</p>\n      <p>Keywords: none yet.</p>\n    </Suggested>\n  );\n}\n",
       );
       await tool('suggestion_submit', { title: 'Keywords line', why: 'Shows the keywords under the notes.', saves: 'data' });
     };
@@ -538,14 +538,14 @@ describe("a draft's check", () => {
   it.skipIf(!typeChecker)("reports the draft's own type problems, not the ones the dashboard already has", async () => {
     const folder = join(base, 'typed');
     write(folder, 'dashboard/App.tsx', "const old: number = 'already wrong';\n\nexport default function App() {\n  return <div>{old}</div>;\n}\n");
-    const saved = process.env['DASHAGENT_CHECK_TYPES'];
-    delete process.env['DASHAGENT_CHECK_TYPES'];
+    const saved = process.env['HALFDESK_CHECK_TYPES'];
+    delete process.env['HALFDESK_CHECK_TYPES'];
     try {
       const checked = await checkDraft(folder, [{ path: 'dashboard/Extra.tsx', change: 'added', base: null, after: Buffer.from('export const extra: string = 1;\n') }], join(base, 'scratch'));
       expect(checked.problems.map((problem) => problem.file)).toEqual(['dashboard/Extra.tsx']);
       expect(checked.script).toContain('already wrong');
     } finally {
-      process.env['DASHAGENT_CHECK_TYPES'] = saved;
+      process.env['HALFDESK_CHECK_TYPES'] = saved;
     }
   }, 60_000);
 });

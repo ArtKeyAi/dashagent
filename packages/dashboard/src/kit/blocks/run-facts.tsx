@@ -1,5 +1,5 @@
-import type { RunId, RunInfo } from '@dashagent/types';
-import { formatAgo, formatCount, Skeleton } from '@dashagent/ui';
+import type { RunId, RunInfo } from '@halfdesk/types';
+import { formatAgo, formatCount, Skeleton } from '@halfdesk/ui';
 import { useSuite, useRun } from '../../react/hooks';
 import { stepTitle } from '../../react/live';
 import { gateKindLabel, heldReason, heldUntil, isHeld, startedByLabels, usageParts } from '../format';

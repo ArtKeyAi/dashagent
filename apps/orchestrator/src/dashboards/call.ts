@@ -1,9 +1,9 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkCall, type CallFacts, type CheckedCall } from '@dashagent/dashboard/check';
-import { deleteFile, forDashboard, listFiles, netEntry, netFetch, readText, scrub, type Secrets, withFields, writeText } from '@dashagent/host';
-import { loadSuite } from '@dashagent/suite';
-import { dashboardSdk, RpcError, type CollectionInfo, type DashboardSuite, type SuiteDetail } from '@dashagent/types';
+import { checkCall, type CallFacts, type CheckedCall } from '@halfdesk/dashboard/check';
+import { deleteFile, forDashboard, listFiles, netEntry, netFetch, readText, scrub, type Secrets, withFields, writeText } from '@halfdesk/host';
+import { loadSuite } from '@halfdesk/suite';
+import { dashboardSdk, RpcError, type CollectionInfo, type DashboardSuite, type SuiteDetail } from '@halfdesk/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import { effectiveFor, pinSafety, safetyFile } from '../suites/safety';
 import { outcomesSpec } from '../records';

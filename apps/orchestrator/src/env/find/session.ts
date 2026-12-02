@@ -1,5 +1,5 @@
-import type { AgentSession, Detection } from '@dashagent/agents';
-import type { AgentEvent, AgentId, McpNeed, McpProposal, RegistryEntry, RequestAnswer } from '@dashagent/types';
+import type { AgentSession, Detection } from '@halfdesk/agents';
+import type { AgentEvent, AgentId, McpNeed, McpProposal, RegistryEntry, RequestAnswer } from '@halfdesk/types';
 import { z } from 'zod';
 import { inputSchema, isBridgeTool, type BridgeTool } from '../../bridge';
 import type { ServiceContext } from '../../context';

@@ -1,5 +1,5 @@
-import { type Compiler, existingPath, readParameters, summarize } from '@dashagent/host';
-import type { ChangeAuthor, EditJob, SuiteChange, SuiteDetail } from '@dashagent/types';
+import { type Compiler, existingPath, readParameters, summarize } from '@halfdesk/host';
+import type { ChangeAuthor, EditJob, SuiteChange, SuiteDetail } from '@halfdesk/types';
 import { listChanges, recordChange, undoChange, type NewChange } from '../changes';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { DecideGate } from '../runs';

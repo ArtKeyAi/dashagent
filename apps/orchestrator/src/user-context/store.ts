@@ -1,8 +1,8 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
-import { skipReason } from '@dashagent/importer';
-import { CONTEXT_FILES_DIR, CONTEXT_ITEMS_FILE, CONTEXT_NOTES_FILE, readContextItems, type StoredContextItem } from '@dashagent/suite';
-import type { ContextItem } from '@dashagent/types';
+import { skipReason } from '@halfdesk/importer';
+import { CONTEXT_FILES_DIR, CONTEXT_ITEMS_FILE, CONTEXT_NOTES_FILE, readContextItems, type StoredContextItem } from '@halfdesk/suite';
+import type { ContextItem } from '@halfdesk/types';
 import { shortId } from '../suites/store';
 import { writeJsonAtomic } from '../runs/files';
 

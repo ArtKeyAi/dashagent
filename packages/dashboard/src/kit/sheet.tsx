@@ -1,4 +1,4 @@
-import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Kbd, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Kbd, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { useRef, useState, type ReactNode } from 'react';
 import { XIcon } from './icons';
 

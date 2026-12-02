@@ -1,4 +1,4 @@
-import type { InputField, RecordAuthor, RecordFields } from '@dashagent/types';
+import type { InputField, RecordAuthor, RecordFields } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import {
   checkFields,

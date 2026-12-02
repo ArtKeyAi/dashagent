@@ -1,26 +1,26 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { createDevLog, NO_SECRETS, scrub, type DevLog, type Secrets } from '@dashagent/host';
-import { DEV_LOG_VERSION, DevLogEntry, type DevLogInput, type DevLogType } from '@dashagent/types';
+import { createDevLog, NO_SECRETS, scrub, type DevLog, type Secrets } from '@halfdesk/host';
+import { DEV_LOG_VERSION, DevLogEntry, type DevLogInput, type DevLogType } from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 import { createSecrets } from '../dashboards/secrets';
 import { isInside } from '../env/source-values';
 
 /**
  * M8b: the app's developer log, one per suite in developer mode, written into the developer's project
- * (`<project>/.dashagent-dev/app-log.jsonl`) so the coding agent there reads what the app saw. Every entry has the
+ * (`<project>/.halfdesk-dev/app-log.jsonl`) so the coding agent there reads what the app saw. Every entry has the
  * stored key values taken out before it's written or sent to the app (`dev.entry`); a summary is cut only after that,
  * so a cut can't leave part of a key behind.
  */
 
-const DEV_DIR = '.dashagent-dev';
+const DEV_DIR = '.halfdesk-dev';
 const LOG_FILE = 'app-log.jsonl';
 /** The entries kept in memory per suite, for `dev.log` and the Developer panel. */
 const KEPT = 1000;
 
 /**
- * The developer's project for a source folder, as `dashagent` finds it: the parent of a folder named `suite` that sits
- * in a project (`package.json`, `CLAUDE.md` or `.dashagent-dev/` beside it), else the folder itself.
+ * The developer's project for a source folder, as `halfdesk` finds it: the parent of a folder named `suite` that sits
+ * in a project (`package.json`, `CLAUDE.md` or `.halfdesk-dev/` beside it), else the folder itself.
  */
 export function projectOf(sourceDir: string): string {
   const parent = dirname(sourceDir);

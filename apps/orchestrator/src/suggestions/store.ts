@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DashboardShape, emptySuggestState, SuggestState } from '@dashagent/suite';
-import { ChangedPath, Suggestion } from '@dashagent/types';
+import { DashboardShape, emptySuggestState, SuggestState } from '@halfdesk/suite';
+import { ChangedPath, Suggestion } from '@halfdesk/types';
 import { z } from 'zod';
 import { writeJsonAtomic } from '../runs/files';
 

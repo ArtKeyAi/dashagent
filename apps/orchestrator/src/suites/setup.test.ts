@@ -2,8 +2,8 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NO_DECLARES } from '@dashagent/suite';
-import type { KeyInfo, SuiteDeclares, SuiteDetail } from '@dashagent/types';
+import { NO_DECLARES } from '@halfdesk/suite';
+import type { KeyInfo, SuiteDeclares, SuiteDetail } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Keychain } from '../keychain';
 import { createService } from '../service';

@@ -1,8 +1,8 @@
 import { TextMessagePartProvider } from '@assistant-ui/react';
-import type { UpdateStatus } from '@dashagent/types';
+import type { UpdateStatus } from '@halfdesk/types';
 import { ExternalLink } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Kbd, LoadingButton, Meter, StatusDot } from '@dashagent/ui';
+import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Kbd, LoadingButton, Meter, StatusDot } from '@halfdesk/ui';
 import { MarkdownText } from '@/chat/markdown';
 import { platform } from '@/lib/api';
 import { useHotkey } from '@/lib/use-hotkey';
@@ -50,7 +50,7 @@ export function UpdateDialog({ status }: { status: UpdateStatus | null }) {
           </>
         ) : (
           <>
-            <DialogTitle className="tabular-nums [overflow-wrap:anywhere]">{status?.version ? `Dashagent ${status.version}` : 'Dashagent updates'}</DialogTitle>
+            <DialogTitle className="tabular-nums [overflow-wrap:anywhere]">{status?.version ? `Halfdesk ${status.version}` : 'Halfdesk updates'}</DialogTitle>
             <DialogDescription className="mt-1 [overflow-wrap:anywhere]">{status ? describe(status) : 'Reading the update status…'}</DialogDescription>
             {status?.version && <Notes notes={status.notes} />}
             {status?.phase === 'downloading' && <Progress status={status} />}
@@ -101,12 +101,12 @@ function describe(status: UpdateStatus): string {
   switch (status.phase) {
     case 'available':
       return status.manualUrl
-        ? `You have ${status.currentVersion}. This Mac can’t install updates by itself yet, so Download opens the new version in your browser: open it and move Dashagent to Applications.${size}`
+        ? `You have ${status.currentVersion}. This Mac can’t install updates by itself yet, so Download opens the new version in your browser: open it and move Halfdesk to Applications.${size}`
         : `You have ${status.currentVersion}.${size} It downloads in the background, and nothing changes until you restart.`;
     case 'downloading':
       return 'Downloading in the background. You can close this and keep working.';
     case 'ready':
-      return 'Downloaded and checked. Restart Dashagent to finish; it opens again by itself.';
+      return 'Downloaded and checked. Restart Halfdesk to finish; it opens again by itself.';
     case 'checking':
       return 'Checking for a new version…';
     case 'idle':

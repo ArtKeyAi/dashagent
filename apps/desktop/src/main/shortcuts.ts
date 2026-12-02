@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { chmod, copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import type { SuiteId } from '@dashagent/types';
+import type { SuiteId } from '@halfdesk/types';
 import { app, shell } from 'electron';
 import { iconSource, renderSuiteIcon, type SuiteIconFiles, type SuiteIconSource } from './icon-render';
 import { isTestInstance, suiteAppUserModelId } from './identity';
@@ -23,9 +23,9 @@ import {
 import { suiteArg } from './suite-launch';
 
 /**
- * M6e: a suite's shortcuts and icons. A shortcut starts Dashagent with `--suite=<id>`. `shortcuts.json` in the app data
- * records every file Dashagent wrote, by suite, and only those are ever rewritten or removed: a file of the same name
- * that Dashagent didn't make is left alone, and a shortcut the user deleted stays deleted.
+ * M6e: a suite's shortcuts and icons. A shortcut starts Halfdesk with `--suite=<id>`. `shortcuts.json` in the app data
+ * records every file Halfdesk wrote, by suite, and only those are ever rewritten or removed: a file of the same name
+ * that Halfdesk didn't make is left alone, and a shortcut the user deleted stays deleted.
  */
 
 export type Place = 'desktop' | 'menu';
@@ -121,7 +121,7 @@ export function createShortcuts(options: { dataDir: string }) {
       const written = shell.writeShortcutLink(path, existsSync(path) ? 'replace' : 'create', {
         target,
         args: args.map(winQuote).join(' '),
-        description: `Opens ${displayName(suite.name)} in Dashagent`,
+        description: `Opens ${displayName(suite.name)} in Halfdesk`,
         icon: icons.ico,
         iconIndex: 0,
         appUserModelId: suiteAppUserModelId(suite.id),
@@ -135,7 +135,7 @@ export function createShortcuts(options: { dataDir: string }) {
       const contents = join(bundle, 'Contents');
       await mkdir(join(contents, 'MacOS'), { recursive: true });
       await mkdir(join(contents, 'Resources'), { recursive: true });
-      // The running app's bundle: …/Dashagent.app/Contents/MacOS/Dashagent.
+      // The running app's bundle: …/Halfdesk.app/Contents/MacOS/Halfdesk.
       const appBundle = resolve(process.execPath, '..', '..', '..');
       await writeFile(join(contents, 'Info.plist'), macInfoPlist({ name: suite.name, bundleId: suiteAppUserModelId(suite.id) }));
       await writeFile(join(contents, 'MacOS', 'launcher'), macLauncherScript(appBundle, suite.id));
@@ -208,7 +208,7 @@ export function createShortcuts(options: { dataDir: string }) {
 
   /**
    * Linux: the id a suite's window takes (`suiteDesktopId`) while its app-menu entry exists, so docks show it as its own
-   * app with its name and icon. Without one, its window stays with Dashagent's rather than show a generic icon.
+   * app with its name and icon. Without one, its window stays with Halfdesk's rather than show a generic icon.
    */
   function linuxAppId(suiteId: SuiteId): string | null {
     const menu = folders().menu;

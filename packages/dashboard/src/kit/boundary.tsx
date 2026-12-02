@@ -1,4 +1,4 @@
-import { Button, EmptyState } from '@dashagent/ui';
+import { Button, EmptyState } from '@halfdesk/ui';
 import { Component, type ReactNode } from 'react';
 import { AlertIcon } from './icons';
 

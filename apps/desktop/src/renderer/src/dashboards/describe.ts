@@ -1,4 +1,4 @@
-import type { BuildProblem, ChangeKind, EditJob, EditKind, SuiteChange } from '@dashagent/types';
+import type { BuildProblem, ChangeKind, EditJob, EditKind, SuiteChange } from '@halfdesk/types';
 
 /** How dashboards, edit jobs and changes read in the UI. Wording only: every fact comes from the API. */
 

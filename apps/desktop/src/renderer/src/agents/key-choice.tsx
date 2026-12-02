@@ -1,6 +1,6 @@
-import { KeyName, type KeyInfo } from '@dashagent/types';
+import { KeyName, type KeyInfo } from '@halfdesk/types';
 import { useEffect, useState } from 'react';
-import { Field, Input, Notice, Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue, Spinner, useInstant } from '@dashagent/ui';
+import { Field, Input, Notice, Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue, Spinner, useInstant } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 
 const NEW_KEY = '__new__';

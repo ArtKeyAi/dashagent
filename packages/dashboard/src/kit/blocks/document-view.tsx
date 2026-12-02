@@ -1,5 +1,5 @@
-import type { DocumentInfo } from '@dashagent/types';
-import { Button, Notice, Skeleton } from '@dashagent/ui';
+import type { DocumentInfo } from '@halfdesk/types';
+import { Button, Notice, Skeleton } from '@halfdesk/ui';
 import { useState } from 'react';
 import { fileUrl } from '../../client/frame';
 import { revealFile } from '../../react/actions';

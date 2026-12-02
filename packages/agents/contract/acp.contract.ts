@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { AgentEvent, PermissionMode, RequestAnswer } from '@dashagent/types';
+import type { AgentEvent, PermissionMode, RequestAnswer } from '@halfdesk/types';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentSession, Detection } from '../src/adapter';
 import { createAntigravityAdapter } from '../src/acp';
@@ -11,14 +11,14 @@ import { isInside } from '../src/acp/paths';
 
 /**
  * Live contract for the Antigravity adapter (agy over ACP), driven the way the orchestrator drives it.
- * Spends 8 prompts on Gemini 3.8 Flash Low. Runs in `DASHAGENT_CONTRACT_DIR` (default: a folder under
+ * Spends 8 prompts on Gemini 3.8 Flash Low. Runs in `HALFDESK_CONTRACT_DIR` (default: a folder under
  * APPDATA), which must be outside the system temp folder: agy 1.5.15 didn't ask before writes outside
  * the session folder when they were under %TEMP%.
  * The folder is kept after the run, so one check can be rerun with `-t`; delete it when done.
  */
 
 const MODEL = 'gemini-3.8-flash-low';
-const ROOT = join(process.env['DASHAGENT_CONTRACT_DIR'] ?? join(process.env['APPDATA'] ?? join(homedir(), '.local', 'share'), 'dashagent-contract'), 'agy');
+const ROOT = join(process.env['HALFDESK_CONTRACT_DIR'] ?? join(process.env['APPDATA'] ?? join(homedir(), '.local', 'share'), 'halfdesk-contract'), 'agy');
 const WORK = join(ROOT, 'work');
 const OUTSIDE = join(ROOT, 'outside');
 const GLOBALS = [join(homedir(), '.gemini', 'antigravity-cli', 'settings.json'), join(homedir(), '.gemini', 'config', 'mcp_config.json')];

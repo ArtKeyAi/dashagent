@@ -1,6 +1,6 @@
 {
-  "fixture": "dashagent-suite",
-  "about": "A folder that already holds a Dashagent AI Suite (suite.yaml v2 plus every M4 key). It imports without the agent: safe copy, review, accept.",
+  "fixture": "halfdesk-suite",
+  "about": "A folder that already holds a Halfdesk AI Suite (suite.yaml v2 plus every M4 key). It imports without the agent: safe copy, review, accept.",
   "cases": [
     {
       "source": "tea-notes",

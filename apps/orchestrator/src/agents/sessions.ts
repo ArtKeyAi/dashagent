@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { AgentSession } from '@dashagent/agents';
-import type { AgentId, PermissionMode, RequestAnswer } from '@dashagent/types';
+import type { AgentSession } from '@halfdesk/agents';
+import type { AgentId, PermissionMode, RequestAnswer } from '@halfdesk/types';
 import type { Activity } from '../activity';
 import type { Emit } from '../handlers';
 import type { Routing } from '../routing';

@@ -1,5 +1,5 @@
-import type { AgentAuth, AgentId, AgentInfo, DownloadProgress } from '@dashagent/types';
-import { type StatusTone } from '@dashagent/ui';
+import type { AgentAuth, AgentId, AgentInfo, DownloadProgress } from '@halfdesk/types';
+import { type StatusTone } from '@halfdesk/ui';
 import { canPickOn } from './models';
 
 /** The one primary action an agent row offers in its current state. */

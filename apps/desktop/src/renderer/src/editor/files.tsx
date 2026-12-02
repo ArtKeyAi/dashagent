@@ -1,4 +1,4 @@
-import type { EditableFile, SuiteProblem } from '@dashagent/types';
+import type { EditableFile, SuiteProblem } from '@halfdesk/types';
 import { ChevronRight, File, FileCode2, FilePlus, Folder, FolderOpen, Lock, PenLine, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
@@ -25,7 +25,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
 import { Code } from './code';

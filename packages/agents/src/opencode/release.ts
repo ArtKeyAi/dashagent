@@ -4,7 +4,7 @@ import { chmod, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { DownloadProgress } from '@dashagent/types';
+import type { DownloadProgress } from '@halfdesk/types';
 import { findOnPath, runCommand } from '../process';
 
 /** The pinned OpenCode release the app downloads as its model engine (a user-installed OpenCode is never used). */

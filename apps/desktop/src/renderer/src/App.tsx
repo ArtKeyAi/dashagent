@@ -1,4 +1,4 @@
-import type { SuiteId } from '@dashagent/types';
+import type { SuiteId } from '@halfdesk/types';
 import { Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AgentsPage } from '@/agents/agents-page';
@@ -9,7 +9,7 @@ import { ContextPage } from '@/context/context-page';
 import { ShortcutsDialog } from '@/components/shortcuts-dialog';
 import { pages, RAIL_WIDTH, settingsPage, shortcutKey, Sidebar, SIDEBAR_WIDTH, welcomePage, type Page } from '@/components/sidebar';
 import { TopBar } from '@/components/top-bar';
-import { Button, cn, Kbd, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@dashagent/ui';
+import { Button, cn, Kbd, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@halfdesk/ui';
 import { EnvironmentPage } from '@/environment/environment-page';
 import { listen, useDataMode } from '@/lib/data';
 import { MarketPage } from '@/market/market-page';
@@ -63,7 +63,7 @@ export function App() {
     () =>
       listen((event) => {
         if (event.name === 'welcome.show') navigateRef.current('welcome');
-        // M8: a `dashagent://suite/<slug>` link shows that suite's marketplace page; nothing installs.
+        // M8: a `halfdesk://suite/<slug>` link shows that suite's marketplace page; nothing installs.
         if (event.name === 'market.open') {
           requestMarketSuite(event.payload.slug);
           navigateRef.current('market');
@@ -233,7 +233,7 @@ export function App() {
       <ProposalPopup />
       {/* ? or Ctrl+/ (⌘/), Settings and the Welcome page. */}
       <ShortcutsDialog />
-      {/* M8b: a dashagent://dev link asks first; nothing is imported or watched until Confirm. */}
+      {/* M8b: a halfdesk://dev link asks first; nothing is imported or watched until Confirm. */}
       <DevLinkConfirm />
     </TooltipProvider>
   );

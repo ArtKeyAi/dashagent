@@ -1,4 +1,4 @@
-import type { SuiteMcpServer } from '@dashagent/types';
+import type { SuiteMcpServer } from '@halfdesk/types';
 import { z } from 'zod';
 import { asString, isRecord } from '../files';
 import { keyName, PLUGIN_VARS, RESERVED_ENV } from '../names';
@@ -57,7 +57,7 @@ export interface McpInput {
 export function addMcpServer(bag: Bag, input: McpInput): SuiteMcpServer | null {
   const { name, raw, file } = input;
   const rewrite = (text: string) => normalizeRefs(rewriteVars(text, { goose: input.goose }));
-  if (name.toLowerCase() === 'dashagent') {
+  if (name.toLowerCase() === 'halfdesk') {
     note(bag, `The MCP server "${name}" in ${file} was left out: that name is reserved for the app's own tools.`);
     return null;
   }
@@ -138,7 +138,7 @@ export function addMcpServer(bag: Bag, input: McpInput): SuiteMcpServer | null {
     note(
       bag,
       `The MCP server "${name}" uses ${lineRefs.map((ref) => `\${${ref}}`).join(', ')} in its ${server.type === 'stdio' ? 'command line' : 'URL'}. ` +
-        'Dashagent passes keys only through env and headers, so it was left out; add it by hand if you need it.',
+        'Halfdesk passes keys only through env and headers, so it was left out; add it by hand if you need it.',
     );
     return null;
   }

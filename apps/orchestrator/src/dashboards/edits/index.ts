@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { buildDashboard, type Compiler, findTypeChecker, listFiles, readParameters, shown, typeCheckDashboard, type TypeChecker } from '@dashagent/host';
+import { buildDashboard, type Compiler, findTypeChecker, listFiles, readParameters, shown, typeCheckDashboard, type TypeChecker } from '@halfdesk/host';
 import {
   APP_CONTEXT_DIR,
   checkInputs,
@@ -19,8 +19,8 @@ import {
   writeGenerated,
   type SafetySettings,
   type Suite,
-} from '@dashagent/suite';
-import { EditJob, type AgentId, type BuildProblem, type ChangeAuthor, type EditKind, type InputValues, type SuiteDetail, type RouteInfo, type Tier, type Usage } from '@dashagent/types';
+} from '@halfdesk/suite';
+import { EditJob, type AgentId, type BuildProblem, type ChangeAuthor, type EditKind, type InputValues, type SuiteDetail, type RouteInfo, type Tier, type Usage } from '@halfdesk/types';
 import type { ServiceContext } from '../../context';
 import { noteAppWrite } from '../../suites/edit/app-writes';
 import { createReview } from '../../suites/edit/reviews';
@@ -30,7 +30,7 @@ import { writeJsonAtomic } from '../../runs/files';
 import { detectionOf, problemText } from '../../runs/kit';
 import type { Work } from '../../routing';
 import type { DashboardInternals } from '../index';
-import { authoring, templateFiles } from '@dashagent/dashboard/assets';
+import { authoring, templateFiles } from '@halfdesk/dashboard/assets';
 import { editPrompt, type EditFacts } from './prompt';
 import { EditStopped, runEditSession, type EditSessionOptions, type Submission } from './session';
 import { applyChanges, changedSince, fileBytes, stagedChanges, stageSuite, type Snapshot } from './staging';

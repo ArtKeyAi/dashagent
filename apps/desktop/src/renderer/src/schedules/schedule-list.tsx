@@ -1,4 +1,4 @@
-import type { DeclaredAction, DeclaredCollection, RunInfo, Schedule, WorkflowInfo } from '@dashagent/types';
+import type { DeclaredAction, DeclaredCollection, RunInfo, Schedule, WorkflowInfo } from '@halfdesk/types';
 import { Ellipsis, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -24,7 +24,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { capitalize, lastText, nextText, proposerLabel, runNowText, scheduleTone, whenText, workflowTitle } from './describe';
 import { useRowLabel } from './use-schedules';

@@ -13,6 +13,6 @@ const response = await fetch(sink + '/posts', { method: 'POST', headers: { 'cont
 if (!response.ok) { console.log('RESULT: failed - the blog refused it: HTTP ' + response.status); process.exit(1); }
 const url = sink + '/posts/' + slug;
 writeFileSync(join(dir, 'publish.json'), JSON.stringify({ slug, status, url, at: new Date().toISOString() }, null, 1));
-if (process.env.DASHAGENT_OUTPUT) writeFileSync(process.env.DASHAGENT_OUTPUT, JSON.stringify({ slug, status, url }));
-if (process.env.DASHAGENT_RECORDS_OUT) writeFileSync(process.env.DASHAGENT_RECORDS_OUT, JSON.stringify({ collection: 'posts', op: 'upsert', id: slug, fields: { status: status === 'published' ? 'published' : 'ready', url } }) + '\n');
+if (process.env.HALFDESK_OUTPUT) writeFileSync(process.env.HALFDESK_OUTPUT, JSON.stringify({ slug, status, url }));
+if (process.env.HALFDESK_RECORDS_OUT) writeFileSync(process.env.HALFDESK_RECORDS_OUT, JSON.stringify({ collection: 'posts', op: 'upsert', id: slug, fields: { status: status === 'published' ? 'published' : 'ready', url } }) + '\n');
 console.log('RESULT: ok - ' + (status === 'published' ? 'published' : 'saved as a draft') + ' at ' + url);

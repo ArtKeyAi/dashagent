@@ -1,7 +1,7 @@
-import type { SuiteDetail, SuiteSource } from '@dashagent/types';
+import type { SuiteDetail, SuiteSource } from '@halfdesk/types';
 import { RefreshCw, Undo2 } from 'lucide-react';
 import { useState } from 'react';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, formatAgo, LoadingButton, Notice, Switch, useInstant } from '@dashagent/ui';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, formatAgo, LoadingButton, Notice, Switch, useInstant } from '@halfdesk/ui';
 import { sourceKindLabel } from '@/imports/describe';
 import { useImportFlow } from '@/imports/import-flow';
 import { call, errorMessage } from '@/lib/data';

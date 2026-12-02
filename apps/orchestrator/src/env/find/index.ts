@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { McpFind, McpNeed, McpServer, SuiteDetail, SuiteSetup } from '@dashagent/types';
+import type { McpFind, McpNeed, McpServer, SuiteDetail, SuiteSetup } from '@halfdesk/types';
 import type { CallOrigin, ServiceContext } from '../../context';
 import type { HandlerGroup } from '../../handlers';
 import { linkSetup, saveSetup } from '../../suites/setup';
@@ -25,7 +25,7 @@ export type McpFindMethods = 'mcp.find' | 'mcp.findGet' | 'mcp.findAccept' | 'mc
 
 export interface McpFindDeps {
   context: Pick<ServiceContext, 'dataDir' | 'settings' | 'emit' | 'call' | 'routing' | 'registry' | 'bridge' | 'activity'>;
-  /** True when an HTTP MCP URL offers Dashagent's sign-in (`mcp.probe`). */
+  /** True when an HTTP MCP URL offers Halfdesk's sign-in (`mcp.probe`). */
   probeSignIn(url: string): Promise<boolean>;
   /** Tests: a fake MCP Registry and web. Without it, the registry uses fetch and pages node's https. */
   fetch?: typeof fetch;

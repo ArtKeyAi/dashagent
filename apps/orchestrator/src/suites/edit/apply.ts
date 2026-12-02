@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { resolvePath } from '@dashagent/host';
-import { loadSuite, RULES_FILE, safetyChanges, scheduleTargetHash, writeGenerated, type SafetySettings } from '@dashagent/suite';
-import type { AgentId, ChangeAuthor, ChangeKind, SuiteChange, SuiteProblem, SafetyChange, Schedule } from '@dashagent/types';
+import { resolvePath } from '@halfdesk/host';
+import { loadSuite, RULES_FILE, safetyChanges, scheduleTargetHash, writeGenerated, type SafetySettings } from '@halfdesk/suite';
+import type { AgentId, ChangeAuthor, ChangeKind, SuiteChange, SuiteProblem, SafetyChange, Schedule } from '@halfdesk/types';
 import { CHANGE_KINDS, recordChange, type ChangeDeps } from '../../changes';
 import { jobFile } from '../../dashboards/edits';
 import { fileBytes, stageSuite, writeFiles } from '../../dashboards/edits/staging';

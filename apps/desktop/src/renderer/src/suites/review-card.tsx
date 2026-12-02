@@ -1,7 +1,7 @@
-import type { ChangedPath, FileDiff, PendingReview, SuiteId, SuiteSummary } from '@dashagent/types';
+import type { ChangedPath, FileDiff, PendingReview, SuiteId, SuiteSummary } from '@halfdesk/types';
 import { ChevronRight, FileMinus, FilePen, FilePlus, ShieldAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { cn, formatAgo, formatCount, LoadingButton, Notice, Skeleton, Spinner } from '@dashagent/ui';
+import { cn, formatAgo, formatCount, LoadingButton, Notice, Skeleton, Spinner } from '@halfdesk/ui';
 import { call, errorMessage, listen } from '@/lib/data';
 import type { Mark } from './describe';
 import { diffCounts, foldUnchanged, lineDiff, type DiffRow } from './line-diff';

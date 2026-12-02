@@ -4,8 +4,8 @@
 # Local Claude Code settings
 .claude/settings.local.json
 
-# The developer kit's folder (dashagent validate and dev write it beside a suite)
-.dashagent-dev/
+# The developer kit's folder (halfdesk validate and dev write it beside a suite)
+.halfdesk-dev/
 
 # Dependencies and build output
 node_modules/

@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MANIFEST_FILE, SUITE_CONTEXT_DIR, RULES_FILE, LEARNED_RULES_FILE, PREFERENCES_FILE } from '@dashagent/suite';
-import type { PendingReview } from '@dashagent/types';
+import { MANIFEST_FILE, SUITE_CONTEXT_DIR, RULES_FILE, LEARNED_RULES_FILE, PREFERENCES_FILE } from '@halfdesk/suite';
+import type { PendingReview } from '@halfdesk/types';
 import type { ServiceContext } from '../../context';
 import { STAGE_FILE_LIMIT, writeFiles } from '../../dashboards/edits/staging';
 import { gitBlobId } from '../checkpoints';

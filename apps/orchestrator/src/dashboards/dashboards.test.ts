@@ -5,9 +5,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgentAdapter, AgentSession } from '@dashagent/agents';
-import type { Compiler } from '@dashagent/host';
-import type { ActionResult, AgentEvent, DashboardInfo, EventOf, OrchestratorEvents, SuiteChange, SuiteDetail, RunInfo } from '@dashagent/types';
+import type { AgentAdapter, AgentSession } from '@halfdesk/agents';
+import type { Compiler } from '@halfdesk/host';
+import type { ActionResult, AgentEvent, DashboardInfo, EventOf, OrchestratorEvents, SuiteChange, SuiteDetail, RunInfo } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { recordChange } from '../changes';
 import type { Keychain } from '../keychain';
@@ -41,7 +41,7 @@ const quickAdapter: AgentAdapter = {
         return () => listeners.delete(listener);
       },
       async prompt(text) {
-        if (text.startsWith('You are the orchestrator')) await orchestrate(options.mcpServers?.find((server) => server.name === 'dashagent'), namedInOrder(text));
+        if (text.startsWith('You are the orchestrator')) await orchestrate(options.mcpServers?.find((server) => server.name === 'halfdesk'), namedInOrder(text));
         // The scrub check's task prints the key it was given.
         const key = text.includes('Print the key.') ? options.env?.['SEO_API_KEY'] : undefined;
         emit({ type: 'text', delta: key ? `RESULT: ok - the key is ${key} at ${options.env?.['SINK_URL']}` : 'RESULT: ok - done' });
@@ -444,8 +444,8 @@ describe('context from a dashboard (M6c)', () => {
     const suite = await addSuite(call);
     const scope = { kind: 'suite', suiteId: suite.id };
     await call('context.setNotes', { scope, notes: 'We sell shared lessons for AI agents.' });
-    const notes = join(suite.folder, '.dashagent', 'context', 'notes.md');
-    const write = { suiteId: suite.id, method: 'files.write', params: { path: '.dashagent/context/notes.md', text: 'Planted.' } };
+    const notes = join(suite.folder, '.halfdesk', 'context', 'notes.md');
+    const write = { suiteId: suite.id, method: 'files.write', params: { path: '.halfdesk/context/notes.md', text: 'Planted.' } };
     await expect(call('dashboards.call', write)).rejects.toThrow("the app's own folder");
     await expect(call('dashboards.call', { suiteId: suite.id, method: 'changes.undo', params: {} })).rejects.toThrow('Only you change context');
     expect(readFileSync(notes, 'utf8').trim()).toBe('We sell shared lessons for AI agents.');
@@ -488,7 +488,7 @@ describe('dashboard builds', () => {
     const emitted: DashboardInfo[] = [];
     const builds = createBuilds({ dataDir: join(base, 'data'), emit: (info) => emitted.push(info), compiler, classes: new Set(['stack']), debounceMs: 50 });
 
-    write('dashboard/App.tsx', "import { Page } from '@dashagent/dashboard';\nimport { Chart } from './parts/Chart';\nexport default () => <div className=\"stack fancy\" />;\n");
+    write('dashboard/App.tsx', "import { Page } from '@halfdesk/dashboard';\nimport { Chart } from './parts/Chart';\nexport default () => <div className=\"stack fancy\" />;\n");
     write('dashboard/parts/Chart.tsx', "import React from 'react';\nexport const Chart = () => null;\n");
     const ready = await builds.get('pipe0001', folder);
     expect(ready).toMatchObject({ status: 'ready', problems: [], warnings: [{ file: 'dashboard/App.tsx', line: 3, message: expect.stringContaining('fancy') }] });
@@ -504,7 +504,7 @@ describe('dashboard builds', () => {
     expect((await builds.bundle('pipe0001', folder)).buildId).toBe(first.buildId);
 
     // Going back to the first sources is a cache hit: no compile, from a fresh start too.
-    write('dashboard/App.tsx', "import { Page } from '@dashagent/dashboard';\nimport { Chart } from './parts/Chart';\nexport default () => <div className=\"stack fancy\" />;\n");
+    write('dashboard/App.tsx', "import { Page } from '@halfdesk/dashboard';\nimport { Chart } from './parts/Chart';\nexport default () => <div className=\"stack fancy\" />;\n");
     await builds.closeAll();
     const again = createBuilds({ dataDir: join(base, 'data'), emit: () => {}, compiler, debounceMs: 50 });
     const before = compiles;

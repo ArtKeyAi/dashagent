@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { ContextInfo, ContextScope, EventOf, OrchestratorApi, OrchestratorEvents, Params, Result } from '@dashagent/types';
+import type { ContextInfo, ContextScope, EventOf, OrchestratorApi, OrchestratorEvents, Params, Result } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { listChanges, readChanges, undoChange } from '../changes';
 import { contextTools } from '../chat/context-tools';
@@ -65,7 +65,7 @@ function service() {
 
 const app: ContextScope = { kind: 'app' };
 const suite: ContextScope = { kind: 'suite', suiteId: SUITE };
-const contextDir = join('.dashagent', 'context');
+const contextDir = join('.halfdesk', 'context');
 
 describe('HTML to text', () => {
   it('keeps the title, headings, paragraphs and lists, and drops scripts, styles and the page chrome', () => {
@@ -147,7 +147,7 @@ describe('the context store', () => {
 
 describe("a suite's context", () => {
   it('records each write as a change, undoes an older one alone, and is versioned whatever the .gitignore says', async () => {
-    write(folder, { '.gitignore': '.dashagent/\n*.md\n' });
+    write(folder, { '.gitignore': '.halfdesk/\n*.md\n' });
     const context = service();
     const a = await context('context.addFile', { scope: suite, path: source('a.md', 'Alpha') }, HOST);
     const b = await context('context.addFile', { scope: suite, path: source('b.md', 'Beta') }, CHAT);
@@ -158,7 +158,7 @@ describe("a suite's context", () => {
       ['context', 'chat', "Added b.md to the suite's context"],
       ['context', 'you', "Changed the notes in the suite's context"],
     ]);
-    expect(changes[0]!.files.map((file) => file.path).sort()).toEqual(['.dashagent/context/files/a.md', '.dashagent/context/items.json']);
+    expect(changes[0]!.files.map((file) => file.path).sort()).toEqual(['.halfdesk/context/files/a.md', '.halfdesk/context/items.json']);
 
     const checkpoints = openCheckpoints({ dataDir, suiteId: SUITE, folder });
     events.length = 0;
@@ -227,13 +227,13 @@ describe("a suite's context", () => {
     await context('context.setNotes', { scope: suite, notes: 'Keep me.' }, HOST);
     await context('context.addFile', { scope: { kind: 'step', suiteId: SUITE, agent: 'draft' }, path: source('outline.md', 'Outline') }, HOST);
 
-    // The source changed AGENTS.md; the new build has no .dashagent folder, as no build does.
+    // The source changed AGENTS.md; the new build has no .halfdesk folder, as no build does.
     const stage = join(base, 'stage');
     cpSync(SAMPLE, stage, { recursive: true });
     writeFileSync(join(stage, 'AGENTS.md'), '# Changed upstream\n');
     const options = { dataDir, checkpoints, folder, stage, upstream, isGenerated: () => false, scratch: join(base, 'scratch') };
     const plan = await planUpdate(options);
-    expect(plan.steps.filter((step) => step.path.startsWith('.dashagent/')).map((step) => step.action)).toEqual(['keepOurs', 'keepOurs', 'keepOurs']);
+    expect(plan.steps.filter((step) => step.path.startsWith('.halfdesk/')).map((step) => step.action)).toEqual(['keepOurs', 'keepOurs', 'keepOurs']);
     await applyUpdate({ ...options, plan, previousGenerated: [] });
     expect(readFileSync(join(folder, 'AGENTS.md'), 'utf8')).toBe('# Changed upstream\n');
     expect(readFileSync(join(folder, contextDir, 'notes.md'), 'utf8')).toBe('Keep me.');

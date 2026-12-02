@@ -1,13 +1,13 @@
-import type { AgentServerMatch, RequirementFix, RequirementItem } from '@dashagent/types';
+import type { AgentServerMatch, RequirementFix, RequirementItem } from '@halfdesk/types';
 import { Check } from 'lucide-react';
 import { Checkbox } from 'radix-ui';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Button, cn, Notice } from '@dashagent/ui';
+import { Button, cn, Notice } from '@halfdesk/ui';
 import { agentNames } from './describe';
 
 /**
  * Connect everything (Connect round 2, decision 12): one confirm that names every step, then the steps in the plan's
- * order. Each open row takes one step, its first fix that can run without the user: link from Dashagent, import from
+ * order. Each open row takes one step, its first fix that can run without the user: link from Halfdesk, import from
  * the source project, import from an agent's config (only when a server found there fills every key), Find it for me, install
  * dependencies, or sign in.
  */
@@ -124,7 +124,7 @@ export function ConnectConfirm({
       </div>
       <ol aria-label="What happens" className="mt-3 border-t border-border">
         {plan.shared.length > 0 && (
-          <Step title="Link from Dashagent" note="Nothing is copied: a new value on the Environment page reaches this suite too.">
+          <Step title="Link from Halfdesk" note="Nothing is copied: a new value on the Environment page reaches this suite too.">
             {plan.shared.map((item) => (
               <Name key={item.id} title={item.title} detail={item.kind === 'key' ? item.name : null} />
             ))}
@@ -140,7 +140,7 @@ export function ConnectConfirm({
         {(plan.agents.length > 0 || plan.agentsError) && (
           <Step
             title="Import from your agents’ MCP config"
-            note="Dashagent read only the server names just now, never sign-in or token files. Values go straight to your keychain."
+            note="Halfdesk read only the server names just now, never sign-in or token files. Values go straight to your keychain."
           >
             {plan.agents.map(({ item, match }) => (
               <Name key={item.id} title={match.name} detail={match.file} aside={`${agentNames[match.agent]}, for ${item.title}`} />

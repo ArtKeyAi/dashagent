@@ -1,4 +1,4 @@
-import { childEnv, killTree, type McpLaunch } from '@dashagent/agents';
+import { childEnv, killTree, type McpLaunch } from '@halfdesk/agents';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -32,7 +32,7 @@ function secretsOf(launch: McpLaunch): string[] {
 }
 
 export async function connectUpstream(launch: McpLaunch, cwd: string, env: Record<string, string> = {}): Promise<Upstream> {
-  const client = new Client({ name: 'dashagent', version });
+  const client = new Client({ name: 'halfdesk', version });
   const secrets = secretsOf(launch);
   const clean = (text: string) => secrets.reduce((out, secret) => out.replaceAll(secret, '***'), text);
   let stdio: StdioClientTransport | null = null;

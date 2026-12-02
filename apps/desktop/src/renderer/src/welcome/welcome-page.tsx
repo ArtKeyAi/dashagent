@@ -1,6 +1,6 @@
 import { ArrowRight, Check, Import, Keyboard, ServerOff, SquareTerminal, type LucideIcon } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
-import { Button, cn, formatAgo, Kbd, LoadingButton, Notice } from '@dashagent/ui';
+import { Button, cn, formatAgo, Kbd, LoadingButton, Notice } from '@halfdesk/ui';
 import { shortcutKey } from '@/components/sidebar';
 import { openShortcuts } from '@/components/shortcuts-dialog';
 import { Term } from '@/components/term';
@@ -22,7 +22,7 @@ interface Step {
 }
 
 /**
- * The Welcome page (first run, and later while setup isn't finished): what Dashagent does, three steps to a first run
+ * The Welcome page (first run, and later while setup isn't finished): what Halfdesk does, three steps to a first run
  * with their live state, and the words the app uses. The first step not done carries the screen's one primary button.
  */
 export function WelcomePage({ setup, onNavigate }: { setup: Setup | null; onNavigate: (page: 'agents' | 'suites') => void }) {
@@ -49,9 +49,9 @@ function Welcome({ setup, onNavigate }: { setup: Setup | null; onNavigate: (page
   return (
     <div className="px-6 pt-10 pb-16">
       <div className="max-w-[640px]">
-        <h1 className="text-display text-balance text-fg">Welcome to Dashagent</h1>
+        <h1 className="text-display text-balance text-fg">Welcome to Halfdesk</h1>
         <p className="mt-3 text-body text-pretty text-fg-secondary">
-          Dashagent brings agent workflows in as{' '}
+          Halfdesk brings agent workflows in as{' '}
           <Term word="suite">AI Suites</Term>, from a GitHub repo, a folder, a Claude Code, Codex or Cowork plugin, or a .dsuite file. It
           runs them on the agents already on this computer, with your own sign-in.
         </p>

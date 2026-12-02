@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
-import { hostMatches } from '@dashagent/dashboard/check';
-import { DASHBOARD_FILE_LIMIT, type Params, type Result, type DashboardSdk } from '@dashagent/types';
+import { hostMatches } from '@halfdesk/dashboard/check';
+import { DASHBOARD_FILE_LIMIT, type Params, type Result, type DashboardSdk } from '@halfdesk/types';
 
 /**
  * `net.fetch` (M5): an HTTP request made by the orchestrator for a dashboard. It puts the suite's keys into the

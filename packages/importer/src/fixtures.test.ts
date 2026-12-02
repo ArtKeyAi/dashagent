@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-import { ImportReview } from '@dashagent/types';
+import { ImportReview } from '@halfdesk/types';
 import { afterAll, describe, expect, it } from 'vitest';
 import { cleanTemps, FIXTURES, importCase, type FixtureCase, type Imported } from './test-helpers';
 

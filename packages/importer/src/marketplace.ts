@@ -1,4 +1,4 @@
-import type { MarketplaceChoice } from '@dashagent/types';
+import type { MarketplaceChoice } from '@halfdesk/types';
 import { archonWorkflows } from './detect';
 import { asString, isRecord, parseJson, readText, staysInside, toPosix } from './files';
 import { parseYaml } from './frontmatter';

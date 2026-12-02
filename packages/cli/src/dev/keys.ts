@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import type { Secrets } from '@dashagent/host';
+import type { Secrets } from '@halfdesk/host';
 
 /**
  * Key values for `dev` and `run`. Each declared key gets `dev-placeholder-<NAME>`, so a script can't reach a real
- * service by accident; a real value comes only from `.dashagent-dev/keys.env` (KEY=value lines), which the developer
+ * service by accident; a real value comes only from `.halfdesk-dev/keys.env` (KEY=value lines), which the developer
  * writes. Every value, placeholder or real, is kept out of the log and the frame.
  */
 

@@ -1,4 +1,4 @@
-import { MarketCategory, MarketSlug, MarketVersion } from '@dashagent/types';
+import { MarketCategory, MarketSlug, MarketVersion } from '@halfdesk/types';
 import { stringify } from 'yaml';
 import { z } from 'zod';
 
@@ -40,5 +40,5 @@ export type Submission = z.infer<typeof Submission>;
 
 /** The file's text: a comment line, then the submission as YAML. */
 export function submissionYaml(submission: Submission): string {
-  return `# A suite submitted with "dashagent publish". A maintainer reviews it and publishes it to the marketplace.\n${stringify(submission, { lineWidth: 0 })}`;
+  return `# A suite submitted with "halfdesk publish". A maintainer reviews it and publishes it to the marketplace.\n${stringify(submission, { lineWidth: 0 })}`;
 }

@@ -1,6 +1,6 @@
-import type { AgentSession, Detection } from '@dashagent/agents';
-import type { RunRecord, StepResult } from '@dashagent/suite';
-import type { AgentId, SuiteProblem, RequestAnswer, RouteInfo, RunRequest } from '@dashagent/types';
+import type { AgentSession, Detection } from '@halfdesk/agents';
+import type { RunRecord, StepResult } from '@halfdesk/suite';
+import type { AgentId, SuiteProblem, RequestAnswer, RouteInfo, RunRequest } from '@halfdesk/types';
 import type { Registry } from '../agents/registry';
 import type { ServiceContext } from '../context';
 import type { SecretsCache } from '../dashboards/secrets';

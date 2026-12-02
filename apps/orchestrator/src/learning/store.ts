@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { LearningJob } from '@dashagent/types';
+import { LearningJob } from '@halfdesk/types';
 import { z } from 'zod';
 import { writeJsonAtomic } from '../runs/files';
 

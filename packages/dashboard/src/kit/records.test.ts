@@ -1,4 +1,4 @@
-import type { InputField, RecordHistoryEntry } from '@dashagent/types';
+import type { InputField, RecordHistoryEntry } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { inputsFromRecord, seriesFromHistory } from './records';
 

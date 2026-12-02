@@ -1,4 +1,4 @@
-import type { InputValue, InputValues, RecordRow, RunInfo } from '@dashagent/types';
+import type { InputValue, InputValues, RecordRow, RunInfo } from '@halfdesk/types';
 import {
   cn,
   Kbd,
@@ -12,7 +12,7 @@ import {
   TooltipTrigger,
   useInstant,
   type ButtonProps,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { startRun } from '../../react/actions';
 import { useSuite } from '../../react/hooks';

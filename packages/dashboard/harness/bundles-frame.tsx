@@ -1,7 +1,7 @@
 // The frame side of the bundles harness (`bundles.html`): the real runtime, then one page with BundleView, or with
 // DocumentView when `?doc=<path>` names a file. It imports only what a real dashboard may.
 import '../src/kit.css';
-import { BundleView, DocumentView, Page } from '@dashagent/dashboard';
+import { BundleView, DocumentView, Page } from '@halfdesk/dashboard';
 import { mount } from '../src/runtime';
 
 const query = new URLSearchParams(location.search);

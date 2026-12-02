@@ -1,5 +1,5 @@
 {
-  "name": "@dashagent/dashboard",
+  "name": "@halfdesk/dashboard",
   "version": "0.1.0",
   "private": true,
   "license": "Apache-2.0",
@@ -19,9 +19,9 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@dashagent/suite": "workspace:*",
-    "@dashagent/types": "workspace:*",
-    "@dashagent/ui": "workspace:*",
+    "@halfdesk/suite": "workspace:*",
+    "@halfdesk/types": "workspace:*",
+    "@halfdesk/ui": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",

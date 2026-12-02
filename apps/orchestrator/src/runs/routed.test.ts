@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { AgentAdapter } from '@dashagent/agents';
-import type { EventOf, ModelPreviewItem, ModelsState, OrchestratorEvents, SuiteDetail, RouteInfo, RunInfo } from '@dashagent/types';
+import type { AgentAdapter } from '@halfdesk/agents';
+import type { EventOf, ModelPreviewItem, ModelsState, OrchestratorEvents, SuiteDetail, RouteInfo, RunInfo } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CallOrigin } from '../context';
 import type { Keychain } from '../keychain';
@@ -267,9 +267,9 @@ describe('routing in runs (M6b)', () => {
     const seen: FakeTurn[] = [];
     const { claude, codex } = twoAgents(seen);
     const resetsAt = Date.now() + 5 * HOUR;
-    const saved = { instance: process.env['DASHAGENT_TEST_INSTANCE'], usage: process.env['DASHAGENT_TEST_USAGE'] };
-    process.env['DASHAGENT_TEST_INSTANCE'] = '1';
-    process.env['DASHAGENT_TEST_USAGE'] = JSON.stringify({ claude: weekly(100, resetsAt).windows });
+    const saved = { instance: process.env['HALFDESK_TEST_INSTANCE'], usage: process.env['HALFDESK_TEST_USAGE'] };
+    process.env['HALFDESK_TEST_INSTANCE'] = '1';
+    process.env['HALFDESK_TEST_USAGE'] = JSON.stringify({ claude: weekly(100, resetsAt).windows });
     try {
       const { service, call, until, add, start } = open([claude, codex]);
       const suite = await add();
@@ -291,7 +291,7 @@ describe('routing in runs (M6b)', () => {
       expect(seen.map((turn) => turn.agentId)).toEqual(['codex', 'codex', 'codex']);
       await service.closeAll();
     } finally {
-      for (const [key, value] of [['DASHAGENT_TEST_INSTANCE', saved.instance], ['DASHAGENT_TEST_USAGE', saved.usage]] as const) {
+      for (const [key, value] of [['HALFDESK_TEST_INSTANCE', saved.instance], ['HALFDESK_TEST_USAGE', saved.usage]] as const) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }

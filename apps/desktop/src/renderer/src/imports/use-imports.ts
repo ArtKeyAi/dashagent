@@ -1,4 +1,4 @@
-import type { ImportId, ImportInfo, ImportStatus } from '@dashagent/types';
+import type { ImportId, ImportInfo, ImportStatus } from '@halfdesk/types';
 import { useEffect, useState } from 'react';
 import { call, errorMessage, listen } from '@/lib/data';
 

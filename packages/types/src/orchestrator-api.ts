@@ -174,7 +174,7 @@ export const orchestratorApi = {
   'mcp.remove': { params: z.object({ id: z.string() }), result: none },
   'mcp.test': { params: z.object({ id: z.string() }), result: McpTestResult },
   /**
-   * Starts Dashagent's own sign-in to an `oauth` server: a loopback listener on 127.0.0.1 and the authorization URL,
+   * Starts Halfdesk's own sign-in to an `oauth` server: a loopback listener on 127.0.0.1 and the authorization URL,
    * which the app opens in the system browser (`mcp.openUrl`). The result comes as `mcp.changed` (signed in or not).
    */
   'mcp.signIn': { params: z.object({ id: z.string() }), result: z.object({ url: z.string() }) },
@@ -188,7 +188,7 @@ export const orchestratorApi = {
   /** Starts an agent search for a suite's MCP need ("Find it for me"); follow it with `mcp.findChanged`. */
   'mcp.find': { params: z.object({ suiteId: SuiteId, need: z.string().min(1).max(64) }), result: McpFind },
   'mcp.findGet': { params: z.object({ findId: z.string() }), result: McpFind },
-  /** Adds the proposed server to Dashagent and links it to the need. An HTTP server that offers sign-in is added as `oauth`. */
+  /** Adds the proposed server to Halfdesk and links it to the need. An HTTP server that offers sign-in is added as `oauth`. */
   'mcp.findAccept': { params: z.object({ findId: z.string() }), result: z.object({ server: McpServer, setup: SuiteSetup }) },
   'mcp.findDiscard': { params: z.object({ findId: z.string() }), result: none },
 
@@ -199,13 +199,13 @@ export const orchestratorApi = {
    * never read.
    */
   'env.agentServers': { params: z.object({ suiteId: SuiteId, agent: ConfigAgent.optional() }), result: z.array(AgentServerMatch) },
-  /** Adds the chosen servers from the agents' config to Dashagent, their values straight to the keychain, and links them. */
+  /** Adds the chosen servers from the agents' config to Halfdesk, their values straight to the keychain, and links them. */
   'env.importFromAgents': {
     params: z.object({ suiteId: SuiteId, items: z.array(z.object({ agent: ConfigAgent, name: z.string(), need: z.string() })).min(1) }),
     result: z.object({ imported: z.array(z.string()), missing: z.array(z.string()), setup: SuiteSetup }),
   },
-  /** Links every missing MCP need and key to a same-named shared server or stored key ("Import from Dashagent"). */
-  'env.importFromDashagent': { params: z.object({ suiteId: SuiteId }), result: SuiteSetup },
+  /** Links every missing MCP need and key to a same-named shared server or stored key ("Import from Halfdesk"). */
+  'env.importFromHalfdesk': { params: z.object({ suiteId: SuiteId }), result: SuiteSetup },
   /**
    * Reads, on this call only, the values the named requirements need from the source project's `.env` and
    * `.mcp.json` (the folder the suite was imported from, up to its repo root), stores them in the keychain and
@@ -220,7 +220,7 @@ export const orchestratorApi = {
   'tools.check': { params: none, result: z.array(ToolCheck) },
   'tools.install': { params: z.object({ id: ToolId }), result: TerminalLaunch },
 
-  // Suites (M3). Each lives in its own folder under the suites folder (~/Dashagent).
+  // Suites (M3). Each lives in its own folder under the suites folder (~/Halfdesk).
   'suites.list': { params: none, result: z.array(SuiteSummary) },
   'suites.get': { params: suite, result: SuiteDetail },
   /** Copies a folder that already holds a suite into the suites folder (without its `.git`). */

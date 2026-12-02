@@ -1,7 +1,7 @@
-import type { McpServer, McpTestResult } from '@dashagent/types';
+import type { McpServer, McpTestResult } from '@halfdesk/types';
 import { Check, ChevronRight, KeyRound, LogIn, Plus, Server, Trash2, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, cn, EmptyState, Kbd, LoadingButton, Notice, plural, Skeleton, Spinner, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, cn, EmptyState, Kbd, LoadingButton, Notice, plural, Skeleton, Spinner, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@halfdesk/ui';
 import { call, errorMessage, listen } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
 import { describeTransport, missingKey } from './bindings';

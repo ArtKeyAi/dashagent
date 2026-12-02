@@ -10,7 +10,7 @@ describe('the generated docs kept in git', () => {
     for (const [path, text] of Object.entries(generatedDocs(packages))) {
       const file = join(packages, path);
       const committed = existsSync(file) ? readFileSync(file, 'utf8').replaceAll('\r\n', '\n') : null;
-      expect(committed === text, `packages/${path} is out of date: run "pnpm --filter @dashagent/cli run docs" and commit it.`).toBe(true);
+      expect(committed === text, `packages/${path} is out of date: run "pnpm --filter @halfdesk/cli run docs" and commit it.`).toBe(true);
     }
   });
 });

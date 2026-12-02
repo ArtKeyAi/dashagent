@@ -1,5 +1,5 @@
 import { posix, win32 } from 'node:path';
-import type { PermissionMode } from '@dashagent/types';
+import type { PermissionMode } from '@halfdesk/types';
 import type { ThreadReply } from './protocol';
 
 /**

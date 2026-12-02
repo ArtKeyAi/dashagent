@@ -1,7 +1,7 @@
-import type { ProviderInfo, ProvidersState } from '@dashagent/types';
+import type { ProviderInfo, ProvidersState } from '@halfdesk/types';
 import { ArrowUpRight } from 'lucide-react';
 import { useState } from 'react';
-import { Button, LoadingButton, Notice } from '@dashagent/ui';
+import { Button, LoadingButton, Notice } from '@halfdesk/ui';
 import { KeyFields, suggestedKeyName, useKeyChoice } from '@/agents/key-choice';
 import { call, errorMessage } from '@/lib/data';
 
@@ -70,7 +70,7 @@ export function ConnectProvider({
       </div>
 
       {!engineReady && !error && (
-        <p className="mt-3 text-caption text-fg-tertiary">The first connect downloads what Dashagent needs to run providers. It takes a minute or so.</p>
+        <p className="mt-3 text-caption text-fg-tertiary">The first connect downloads what Halfdesk needs to run providers. It takes a minute or so.</p>
       )}
       {error && (
         <Notice tone="failed" className="mt-3">

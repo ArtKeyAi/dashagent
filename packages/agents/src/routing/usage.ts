@@ -1,4 +1,4 @@
-import type { AgentId, LimitedAgent, UsageWindow, UsageWindowKind } from '@dashagent/types';
+import type { AgentId, LimitedAgent, UsageWindow, UsageWindowKind } from '@halfdesk/types';
 import { parseUsageLimit } from '../limits';
 
 /** Plan windows per agent, as routing reads them. */
@@ -33,7 +33,7 @@ export function agentWords(name: string) {
 /** A usage-limit failure stops an agent for this long when it gives no reset time. */
 export const LIMIT_WITHOUT_RESET_MS = 15 * 60_000;
 
-/** At this share of a 5-hour or weekly window, Dashagent suggests moving movable work. */
+/** At this share of a 5-hour or weekly window, Halfdesk suggests moving movable work. */
 export const NUDGE_PERCENT = 80;
 
 /** A window's kind. Readings from before M6b have none: Claude's ids and the labels still tell. */

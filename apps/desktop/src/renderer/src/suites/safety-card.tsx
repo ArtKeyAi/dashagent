@@ -1,7 +1,7 @@
-import type { SuiteId, SafetyChange, SafetyState } from '@dashagent/types';
+import type { SuiteId, SafetyChange, SafetyState } from '@halfdesk/types';
 import { FolderOpen } from 'lucide-react';
 import { useCallback, useEffect, useId, useState } from 'react';
-import { Button, cn, formatCount, LoadingButton, Notice, StatusDot } from '@dashagent/ui';
+import { Button, cn, formatCount, LoadingButton, Notice, StatusDot } from '@halfdesk/ui';
 import { call, errorMessage, listen } from '@/lib/data';
 
 /** Changes listed before "Show all". */

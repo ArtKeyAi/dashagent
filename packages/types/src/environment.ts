@@ -77,7 +77,7 @@ export const McpServer = z.object({
   registryName: z.string().nullable(),
   transport: McpTransport,
   addedAt: z.number(),
-  /** `oauth`: an HTTP server you sign in to in the browser (Dashagent's own sign-in, tokens in the keychain). Absent means none. */
+  /** `oauth`: an HTTP server you sign in to in the browser (Halfdesk's own sign-in, tokens in the keychain). Absent means none. */
   auth: z.enum(['none', 'oauth']).optional(),
   /** For an `oauth` server: whether a sign-in is stored. Only `mcp.list` fills it. */
   signedIn: z.boolean().optional(),
@@ -172,10 +172,10 @@ export const AgentServerMatch = z.object({
   type: z.enum(['stdio', 'http']),
   target: z.string(),
   slots: z.array(z.string()),
-  /** True when it's an HTTP server with no stored credential that asks for a sign-in: Dashagent signs in itself. */
+  /** True when it's an HTTP server with no stored credential that asks for a sign-in: Halfdesk signs in itself. */
   signIn: z.boolean(),
   /**
-   * False when importing it leaves a key empty: its config has no value Dashagent can read for a slot (one only its
+   * False when importing it leaves a key empty: its config has no value Halfdesk can read for a slot (one only its
    * agent fills, such as a Claude plugin's `${user_config.api_key}`). Absent reads as true.
    */
   complete: z.boolean().optional(),
@@ -203,7 +203,7 @@ export const McpProposal = z.object({
   /** With slots as `{ key }` bindings or `{{key:NAME}}` placeholders, never values. */
   transport: McpTransport,
   slots: z.array(McpProposalSlot),
-  /** Code probed it: an HTTP server that offers Dashagent's sign-in, so no key is needed. */
+  /** Code probed it: an HTTP server that offers Halfdesk's sign-in, so no key is needed. */
   signIn: z.boolean(),
   /** True when it runs a command on this computer (stdio). */
   runsLocally: z.boolean(),

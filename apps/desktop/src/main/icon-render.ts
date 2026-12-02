@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { SuiteIconImage, SuiteId } from '@dashagent/types';
+import type { SuiteIconImage, SuiteId } from '@halfdesk/types';
 import { BrowserWindow, nativeImage, type NativeImage } from 'electron';
 import { dibEntry, encodeIcns, encodeIco, ICO_SIZES, iconColour, iconLetter, letterIconPage } from './suite-icon';
 

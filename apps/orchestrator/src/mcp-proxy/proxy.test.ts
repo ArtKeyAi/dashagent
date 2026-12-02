@@ -3,9 +3,9 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
-import { loadSuite } from '@dashagent/suite';
-import type { AgentEvent, CapabilityInfo, RequestAnswer, RunInfo, SuiteDetail } from '@dashagent/types';
+import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@halfdesk/agents';
+import { loadSuite } from '@halfdesk/suite';
+import type { AgentEvent, CapabilityInfo, RequestAnswer, RunInfo, SuiteDetail } from '@halfdesk/types';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -71,7 +71,7 @@ function fakeAdapter(script: Script): AgentAdapter {
         },
         async prompt() {
           emitEvent({ type: 'started', sessionId: null, model: options.model });
-          const servers = (options.mcpServers ?? []).filter((server) => server.name !== 'dashagent');
+          const servers = (options.mcpServers ?? []).filter((server) => server.name !== 'halfdesk');
           const clients = await Promise.all(servers.map(async (server) => [server.name, await proxied(server)] as const));
           const ask = (event: AgentEvent) =>
             new Promise<RequestAnswer>((done) => {
@@ -241,7 +241,7 @@ describe('the MCP proxy', () => {
     expect(sinkCalls).toEqual([{ server: 'mail', tool: 'send_email', args: EMAIL }]);
     expect(done.gates.map((gate) => `${gate.stepId}:${gate.state}`)).toEqual(['mcp:mail/send_email#1:approved']);
     // The agent's config: the proxy's endpoints on 127.0.0.1 under each server's own name, and no key value.
-    const servers = (script.sessions[0]!.mcpServers ?? []).filter((item) => item.name !== 'dashagent');
+    const servers = (script.sessions[0]!.mcpServers ?? []).filter((item) => item.name !== 'halfdesk');
     expect(servers.map((item) => item.name).sort()).toEqual(['crm', 'mail', 'notes']);
     for (const item of servers) expect(item).toMatchObject({ type: 'http', url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/mcp\//) });
     const config = JSON.stringify(servers);
@@ -299,7 +299,7 @@ describe('the MCP proxy', () => {
     const { call, until, suite, context } = await open(script, files);
     const run = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: { request: 'Nothing.' } });
     await until(run.id, (item) => item.status === 'completed', 'completed');
-    expect((script.sessions[0]!.mcpServers ?? []).map((item) => item.name).sort()).toEqual(['crm', 'dashagent', 'notes']);
+    expect((script.sessions[0]!.mcpServers ?? []).map((item) => item.name).sort()).toEqual(['crm', 'halfdesk', 'notes']);
 
     await expect(callUpstreamTool(context, suite.id, 'mail', 'list_threads', { with: 'dana@acme.test' })).rejects.toThrow('reserved for agent mailer');
     const read = (await callUpstreamTool(context, suite.id, 'crm', 'get_deal', { name: 'Globex renewal' })) as { content: Array<{ text: string }> };

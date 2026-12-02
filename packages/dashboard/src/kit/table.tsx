@@ -1,4 +1,4 @@
-import { Button, cn, formatCount, Skeleton } from '@dashagent/ui';
+import { Button, cn, formatCount, Skeleton } from '@halfdesk/ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDownIcon, ChevronUpIcon } from './icons';
 

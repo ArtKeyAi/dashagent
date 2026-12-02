@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
-import { globProblem } from '@dashagent/dashboard/check';
-import { existingPath, listFiles } from '@dashagent/host';
-import type { ToolKind } from '@dashagent/types';
+import { globProblem } from '@halfdesk/dashboard/check';
+import { existingPath, listFiles } from '@halfdesk/host';
+import type { ToolKind } from '@halfdesk/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../../bridge';
 

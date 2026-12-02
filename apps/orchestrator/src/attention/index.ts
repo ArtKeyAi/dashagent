@@ -1,4 +1,4 @@
-import type { AttentionItem, RunInfo } from '@dashagent/types';
+import type { AttentionItem, RunInfo } from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { readRuns } from '../runs/files';

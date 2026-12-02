@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { usageLimitError, type AgentAdapter, type AgentSession, type SessionOptions } from '@dashagent/agents';
-import type { ActionResult, AgentEvent, AttentionItem, EventOf, OrchestratorEvents, SuiteDetail, RunInfo, Schedule, UsageLimits } from '@dashagent/types';
+import { usageLimitError, type AgentAdapter, type AgentSession, type SessionOptions } from '@halfdesk/agents';
+import type { ActionResult, AgentEvent, AttentionItem, EventOf, OrchestratorEvents, SuiteDetail, RunInfo, Schedule, UsageLimits } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CallOrigin } from '../context';
 import type { Keychain } from '../keychain';
@@ -72,7 +72,7 @@ function fakeAdapter(script: Script): AgentAdapter {
             await reply;
           }
           // Messages the subagents the rules or the task name, in order.
-          if (name === 'orchestrator') await orchestrate(options.mcpServers?.find((server) => server.name === 'dashagent'), namedInOrder(text));
+          if (name === 'orchestrator') await orchestrate(options.mcpServers?.find((server) => server.name === 'halfdesk'), namedInOrder(text));
           emit({ type: 'text', delta: `${name} did it.\nRESULT: ok - ${name} done` });
           emit({ type: 'turnEnd', status: 'completed', error: null });
         },

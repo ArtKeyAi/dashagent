@@ -2,12 +2,12 @@ import { createWriteStream, rmSync } from 'node:fs';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
-import { MarketError } from '@dashagent/types';
+import { MarketError } from '@halfdesk/types';
 import type { z } from 'zod';
 import { appVersion } from '../app-version';
 
 /**
- * The marketplace server's HTTP API (`MARKET_HTTP`). Requests carry only `User-Agent: Dashagent/<version> (<os>)`: no
+ * The marketplace server's HTTP API (`MARKET_HTTP`). Requests carry only `User-Agent: Halfdesk/<version> (<os>)`: no
  * ids and no cookies (the admin calls add the owner's token). Every answer is checked with the contract's schema
  * before anything reads it.
  */
@@ -16,9 +16,9 @@ export const NOT_SET_UP = "The marketplace isn't set up in this build.";
 const JSON_BYTES = 8 * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
 
-/** The build's server URL (`DASHAGENT_SERVER_URL`), or null when it has none or it isn't an http(s) URL. */
+/** The build's server URL (`HALFDESK_SERVER_URL`), or null when it has none or it isn't an http(s) URL. */
 export function serverUrlOf(env: NodeJS.ProcessEnv): string | null {
-  const raw = env['DASHAGENT_SERVER_URL']?.trim();
+  const raw = env['HALFDESK_SERVER_URL']?.trim();
   if (!raw) return null;
   try {
     const url = new URL(raw);
@@ -72,7 +72,7 @@ export interface MarketClient {
 }
 
 export function createMarketClient(url: string): MarketClient {
-  const userAgent = `Dashagent/${appVersion()} (${process.platform})`;
+  const userAgent = `Halfdesk/${appVersion()} (${process.platform})`;
 
   async function request({ method, path }: Endpoint, body: object | FormData | undefined, options: Options): Promise<Response> {
     const headers: Record<string, string> = { 'user-agent': userAgent, accept: 'application/json' };
@@ -117,7 +117,7 @@ export function createMarketClient(url: string): MarketClient {
         parsed = undefined;
       }
       const checked = schema.safeParse(parsed);
-      if (!checked.success) throw new Error("The marketplace sent an answer this version of Dashagent can't read.");
+      if (!checked.success) throw new Error("The marketplace sent an answer this version of Halfdesk can't read.");
       return checked.data;
     },
     async bytes(to, maxBytes, options = {}) {

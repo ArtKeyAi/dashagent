@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { cn } from '@dashagent/ui';
+import { cn } from '@halfdesk/ui';
 import type { CodeEditorProps } from './code-editor';
 
 export type { CodeProblem } from './code-editor';

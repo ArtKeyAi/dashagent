@@ -1,13 +1,13 @@
 import { copyFileSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { editsLogPath, listBundle, loadSuite, logLine, type Suite } from '@dashagent/suite';
-import type { RecordAuthor } from '@dashagent/types';
+import { editsLogPath, listBundle, loadSuite, logLine, type Suite } from '@halfdesk/suite';
+import type { RecordAuthor } from '@halfdesk/types';
 import { DEV_DIR } from '../names';
 import { CliError, EXIT } from '../output';
 import { worstRows } from './worst';
 
 /**
- * The scratch copy `dev` and `run` work on: `.dashagent-dev/work/<data>/`, a copy of the suite folder, so nothing a
+ * The scratch copy `dev` and `run` work on: `.halfdesk-dev/work/<data>/`, a copy of the suite folder, so nothing a
  * click or an action does changes the developer's files. `demo` keeps the suite's own data; `empty` removes the
  * collections' data and the bundles' items; `worst` then writes rows generated from the field types.
  */
@@ -63,7 +63,7 @@ export async function makeScratch(suiteDir: string, workRoot: string, data: Data
 
 /**
  * Copies a folder's files and folders, skipping SKIPPED and links. Not cpSync: it refuses a copy into a folder inside
- * the source, which is where a single-level suite keeps .dashagent-dev.
+ * the source, which is where a single-level suite keeps .halfdesk-dev.
  */
 function copyTree(from: string, to: string): void {
   mkdirSync(to, { recursive: true });

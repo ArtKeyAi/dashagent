@@ -1,4 +1,4 @@
-import type { SuiteChange } from '@dashagent/types';
+import type { SuiteChange } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { ruleNotice, runtimeFixRequest, undoQuestion } from './describe';
 

@@ -1,4 +1,4 @@
-import type { DeclaredCollection, SuiteDeclares } from '@dashagent/types';
+import type { DeclaredCollection, SuiteDeclares } from '@halfdesk/types';
 
 /** The reserved collection a suite's recorded outcomes live in (M6): one row per run, its id the run's id. */
 export const OUTCOMES_COLLECTION = 'outcomes';

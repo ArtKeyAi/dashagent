@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AgentAuth, ModelInfo, Tiers, UsageLimits, UsageWindow, UsageWindowKind } from '@dashagent/types';
+import type { AgentAuth, ModelInfo, Tiers, UsageLimits, UsageWindow, UsageWindowKind } from '@halfdesk/types';
 import { familyFromId } from '../routing/families';
 import { familyPrice } from '../routing/prices';
 import { tierStrengths } from '../routing/strength';

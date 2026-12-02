@@ -3,7 +3,7 @@
    at our build time (`build.mjs`); no CSS compiler ships, so a class that isn't compiled here has no effect. Nothing is
    scanned automatically: only the sources named below. */
 @import 'tailwindcss' source(none);
-@import '@dashagent/ui/styles.css';
+@import '@halfdesk/ui/styles.css';
 @import './utilities.css';
 
 @source './';

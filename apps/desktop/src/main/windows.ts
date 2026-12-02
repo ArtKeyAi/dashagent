@@ -1,4 +1,4 @@
-import type { AppEvent, SuiteId } from '@dashagent/types';
+import type { AppEvent, SuiteId } from '@halfdesk/types';
 import { app, BrowserWindow, nativeImage, type Input, type WebContents } from 'electron';
 import { guardDashboardWindow } from './dashboard';
 import type { SuiteIconFiles } from './icon-render';
@@ -14,7 +14,7 @@ export type SuiteLook = { name: string; icon: SuiteIconFiles } | null;
  * The app's windows (M6e): the main window, and at most one window per suite. Every one of them is trusted with the
  * app API and gets every event; a dashboard frame inside them is neither.
  */
-/** How long a suite's window waits for its name and icon before it shows anyway (with Dashagent's). */
+/** How long a suite's window waits for its name and icon before it shows anyway (with Halfdesk's). */
 const DRESS_WAIT_MS = 3_000;
 
 export function createWindows(deps: {
@@ -78,7 +78,7 @@ export function createWindows(deps: {
     window.setAppDetails({
       appId: suiteAppUserModelId(suiteId),
       relaunchCommand: deps.relaunchCommand(suiteId),
-      relaunchDisplayName: look ? displayName(look.name) : 'Dashagent',
+      relaunchDisplayName: look ? displayName(look.name) : 'Halfdesk',
       ...(look ? { appIconPath: look.icon.ico, appIconIndex: 0 } : {}),
     });
   }

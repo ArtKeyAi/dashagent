@@ -1,4 +1,4 @@
-import type { RecordRow, RunInfo, RunStep } from '@dashagent/types';
+import type { RecordRow, RunInfo, RunStep } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { rowRun } from './blocks/records';
 import { needsSetup } from './blocks/run-problem';

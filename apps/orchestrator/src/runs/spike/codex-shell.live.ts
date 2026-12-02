@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { createCodexAdapter } from '@dashagent/agents';
+import { createCodexAdapter } from '@halfdesk/agents';
 import { fileCommandRefusal } from '../../../../../packages/agents/src/codex/powershell';
-import type { AgentEvent } from '@dashagent/types';
+import type { AgentEvent } from '@halfdesk/types';
 import { expect, it } from 'vitest';
 
 /**
@@ -12,10 +12,10 @@ import { expect, it } from 'vitest';
  * reruns that kind of turn once (one cheap prompt, `persist: false`) in a scratch folder and records every tool
  * event and every permission request. Each command that ran with no request is then checked against M4's classifier
  * (`fileCommandRefusal`): a command it would refuse, run without a card, is the bug to fix. Run by hand only:
- *   $env:SPIKE_PROMPT='1'; pnpm --filter @dashagent/orchestrator exec vitest run --config src/runs/spike/vitest.config.ts codex-shell
+ *   $env:SPIKE_PROMPT='1'; pnpm --filter @halfdesk/orchestrator exec vitest run --config src/runs/spike/vitest.config.ts codex-shell
  */
 
-const ROOT = join(homedir(), 'dashagent-m5b-test', 'item7');
+const ROOT = join(homedir(), 'halfdesk-m5b-test', 'item7');
 const WORK = join(ROOT, 'work');
 const LOG = join(ROOT, 'events.jsonl');
 const CONFIGS = [join(homedir(), '.codex', 'config.toml'), join(homedir(), '.claude', 'settings.json')];

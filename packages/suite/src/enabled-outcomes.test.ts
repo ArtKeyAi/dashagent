@@ -10,7 +10,7 @@ import { RunRecord } from './run/records';
 const temps: string[] = [];
 
 async function folderWith(yaml: string[]): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'dashagent-m6-format-'));
+  const dir = await mkdtemp(join(tmpdir(), 'halfdesk-m6-format-'));
   temps.push(dir);
   await mkdir(join(dir, 'agents'));
   for (const name of ['writer', 'editor', 'outreach']) await writeFile(join(dir, 'agents', `${name}.md`), `---\ndescription: The ${name}.\n---\nDo the work.\n`);

@@ -1,5 +1,5 @@
-import type { RunInfo, Schedule, ScheduleEvent } from '@dashagent/types';
-import { formatAgo, formatCount } from '@dashagent/ui';
+import type { RunInfo, Schedule, ScheduleEvent } from '@halfdesk/types';
+import { formatAgo, formatCount } from '@halfdesk/ui';
 
 /**
  * Schedules in the kit (M6): the Propose form's presets, each stored as a 5-field cron, and how a schedule reads

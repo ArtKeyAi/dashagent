@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createReadStream, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join } from 'node:path';
-import { pathProblem } from '@dashagent/dashboard/check';
+import { pathProblem } from '@halfdesk/dashboard/check';
 import {
   buildDashboard,
   CHECK_CONFIG,
@@ -15,9 +15,9 @@ import {
   summarize,
   typeCheckDashboard,
   type TypeChecker,
-} from '@dashagent/host';
-import { loadSuite } from '@dashagent/suite';
-import type { BuildProblem, DevLogInput } from '@dashagent/types';
+} from '@halfdesk/host';
+import { loadSuite } from '@halfdesk/suite';
+import type { BuildProblem, DevLogInput } from '@halfdesk/types';
 import { assets, findTsc } from '../assets';
 import { CliError, EXIT } from '../output';
 import { devPaths, type Project } from '../project';
@@ -28,7 +28,7 @@ import type { PendingGate } from './runs';
 import { isDataChoice, isSkipped, makeScratch, mirrorSave, type DataChoice } from './scratch';
 
 /**
- * `dashagent dev`'s server: `node:http` on 127.0.0.1 only. Routes:
+ * `halfdesk dev`'s server: `node:http` on 127.0.0.1 only. Routes:
  * - `GET /`: the dev page (`?bare=1` hides its bar, for screenshots; `?data=` switches the data once loaded);
  * - `GET /page.js`, `/kit.css`: the page's script and the app's tokens;
  * - `GET /frame/<frame token>/index.html`, `_app/runtime.js|kit.css|app.js`, `files/<path>`: the frame, served as the
@@ -46,14 +46,14 @@ const BODY_LIMIT = 6_000_000;
 const SAVE_DEBOUNCE_MS = 150;
 const HEARTBEAT_MS = 25_000;
 const RECENT_PROBLEMS = 50;
-const TOKEN_HEADER = 'x-dashagent-token';
+const TOKEN_HEADER = 'x-halfdesk-token';
 
 export interface DevServerOptions {
   project: Project;
   data: DataChoice;
   /** An exact port; without it, the first free one from 5170. */
   port?: number;
-  /** Writes `.dashagent-dev/server.json` so `screenshot` and `run` find it (the long-running `dev` does). */
+  /** Writes `.halfdesk-dev/server.json` so `screenshot` and `run` find it (the long-running `dev` does). */
   announce?: boolean;
   /** Watches the suite folder for saves (off for a short-lived server). */
   watch?: boolean;
@@ -497,7 +497,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   const hostGates = () => host?.pending() ?? [];
 
   function sendAsset(response: ServerResponse, file: string, type: string, headers: Record<string, string> = {}): void {
-    if (!existsSync(file)) return send(response, 404, 'text/plain; charset=utf-8', `${file} is missing: build the CLI (pnpm --filter @dashagent/cli build).`);
+    if (!existsSync(file)) return send(response, 404, 'text/plain; charset=utf-8', `${file} is missing: build the CLI (pnpm --filter @halfdesk/cli build).`);
     send(response, 200, type, readFileSync(file), headers);
   }
 
@@ -582,7 +582,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     throw new CliError(
       EXIT.environment,
       options.port !== undefined ? `Port ${options.port} is taken.` : `No free port from ${FIRST_PORT} to ${FIRST_PORT + PORT_TRIES - 1}.`,
-      options.port !== undefined ? 'Give another --port, or leave it out to take a free one.' : 'Stop another dashagent dev, or give a --port.',
+      options.port !== undefined ? 'Give another --port, or leave it out to take a free one.' : 'Stop another halfdesk dev, or give a --port.',
     );
   }
   const heartbeat = setInterval(() => {

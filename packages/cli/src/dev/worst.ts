@@ -1,5 +1,5 @@
-import type { CollectionSpec } from '@dashagent/suite';
-import type { InputField, RecordFields } from '@dashagent/types';
+import type { CollectionSpec } from '@halfdesk/suite';
+import type { InputField, RecordFields } from '@halfdesk/types';
 
 /**
  * The `worst` data choice: rows generated from each collection's field types, to break a layout before a person does.

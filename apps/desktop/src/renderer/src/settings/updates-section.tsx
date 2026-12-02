@@ -1,4 +1,4 @@
-import type { UpdateChannel, UpdateSettings, UpdateStatus } from '@dashagent/types';
+import type { UpdateChannel, UpdateSettings, UpdateStatus } from '@halfdesk/types';
 import { useId, useState } from 'react';
 import {
   Button,
@@ -15,7 +15,7 @@ import {
   StatusDot,
   Switch,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { errorMessage } from '@/lib/data';
 import { changeUpdateSettings, checkForUpdates, downloadSize, openUpdateDialog, restartToUpdate, useUpdateStatus } from '@/lib/updates';
 
@@ -52,7 +52,7 @@ export function UpdatesSection() {
         Updates
       </h2>
       {status ? (
-        <p className="mt-0.5 text-body text-fg-secondary tabular-nums">Dashagent {status.currentVersion}</p>
+        <p className="mt-0.5 text-body text-fg-secondary tabular-nums">Halfdesk {status.currentVersion}</p>
       ) : (
         <Skeleton className="mt-1.5 h-3.5 w-28" />
       )}
@@ -68,7 +68,7 @@ export function UpdatesSection() {
             Check automatically
           </label>
           <p id={`${id}-auto-hint`} className="mt-0.5 text-caption text-fg-secondary">
-            Looks for a new version 30 seconds after Dashagent starts, then every 4 hours. Nothing downloads until you choose to. A check sends only the version,
+            Looks for a new version 30 seconds after Halfdesk starts, then every 4 hours. Nothing downloads until you choose to. A check sends only the version,
             your system and the channel.
           </p>
         </div>
@@ -154,7 +154,7 @@ function standing(status: UpdateStatus): { title: string; detail: string | null 
     case 'downloading':
       return { title: `Downloading ${status.version}`, detail: `${status.percent ?? 0}%${status.bytes ? ` of ${downloadSize(status.bytes)}` : ''}` };
     case 'ready':
-      return { title: `Version ${status.version} is ready`, detail: 'Restart Dashagent to finish. It opens again by itself.' };
+      return { title: `Version ${status.version} is ready`, detail: 'Restart Halfdesk to finish. It opens again by itself.' };
     case 'error':
       return { title: status.version ? `Version ${status.version} didn’t download` : 'Couldn’t check for updates', detail: status.message };
   }

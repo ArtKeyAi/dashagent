@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
-import { actionInfo, workflowInfo, type Suite } from '@dashagent/suite';
-import type { ImportReview, ReviewFile, ReviewMcpNeed, ReviewScript } from '@dashagent/types';
+import { actionInfo, workflowInfo, type Suite } from '@halfdesk/suite';
+import type { ImportReview, ReviewFile, ReviewMcpNeed, ReviewScript } from '@halfdesk/types';
 import type { TextRewrite } from './build';
 import type { CopyReport } from './copy';
 import type { Draft } from './draft';
@@ -218,10 +218,10 @@ function v2Notes(suite: Suite, rewrites: TextRewrite[]): string[] {
   return notes;
 }
 
-/** A `.dsuite` brings `.dashagent/context`, which agents read as yours: worth a look before accepting. */
+/** A `.dsuite` brings `.halfdesk/context`, which agents read as yours: worth a look before accepting. */
 function contextNote(files: ReviewFile[]): string[] {
-  const context = files.filter((file) => file.path.startsWith('.dashagent/context/')).length;
-  return context > 0 ? [`It brings ${context} context file${context === 1 ? '' : 's'} (.dashagent/context). Agents read context as yours: check ${context === 1 ? 'it' : 'them'} in Files.`] : [];
+  const context = files.filter((file) => file.path.startsWith('.halfdesk/context/')).length;
+  return context > 0 ? [`It brings ${context} context file${context === 1 ? '' : 's'} (.halfdesk/context). Agents read context as yours: check ${context === 1 ? 'it' : 'them'} in Files.`] : [];
 }
 
 /** Where a source file landed in the suite, or null when it wasn't kept. */

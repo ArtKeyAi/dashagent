@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ModelPick, ModelTarget } from '@dashagent/types';
+import { ModelPick, ModelTarget } from '@halfdesk/types';
 import { z } from 'zod';
 import { SuiteEntry } from '../suites/store';
 import { writeJsonAtomic } from '../runs/files';

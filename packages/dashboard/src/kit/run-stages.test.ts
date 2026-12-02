@@ -1,4 +1,4 @@
-import type { BundleItem, GateState, RunInfo, RunStep } from '@dashagent/types';
+import type { BundleItem, GateState, RunInfo, RunStep } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { itemWord, outputItem, readableKey, runHeading, runStages, shownDone, type RunNames } from './run-stages';
 

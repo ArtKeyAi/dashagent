@@ -1,4 +1,4 @@
-import { ToolId, type AgentServerMatch, type KeyInfo, type McpFind, type McpServer, type RequirementFix, type RequirementItem } from '@dashagent/types';
+import { ToolId, type AgentServerMatch, type KeyInfo, type McpFind, type McpServer, type RequirementFix, type RequirementItem } from '@halfdesk/types';
 import { Check, ChevronDown, CircleCheck, Info, Play } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import {
@@ -19,7 +19,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { ManualServerDialog } from '@/environment/manual-server-dialog';
 import { RegistryDialog } from '@/environment/registry-dialog';
 import { platform } from '@/lib/api';
@@ -91,7 +91,7 @@ function newRun(): RunToken {
  * checklist is open (see `orderRows`), so one that's met shows its check where it is.
  *
  * Each row has one state, one action from its first fix (the others under its menu) and a quiet "Run without it"; a
- * skipped row says so with Undo. When Dashagent, the source project or the agents' own config already has some of it,
+ * skipped row says so with Undo. When Halfdesk, the source project or the agents' own config already has some of it,
  * a banner offers to import it first. A row changes only from the orchestrator's answer, in place.
  *
  * Round 2 adds "Look in Claude Code" (the agents' MCP config, names first), "Find it for me" (an agent search and its
@@ -244,7 +244,7 @@ export function Connect({
           : canConnectAll && !ready
             ? 'connect-all'
             : sharedRows.length > 0
-              ? 'offer-dashagent'
+              ? 'offer-halfdesk'
               : sourceRows.length > 0
                 ? 'offer-source'
                 : agentRows.length > 0
@@ -314,7 +314,7 @@ export function Connect({
     switch (fix.action) {
       case 'useShared':
         return act(item, fix.action, async () => {
-          if (!fix.target) throw new Error('Nothing in Dashagent to link.');
+          if (!fix.target) throw new Error('Nothing in Halfdesk to link.');
           await data.save(item.kind === 'mcp' ? { mcp: { [item.name]: fix.target } } : { keys: { [item.name]: fix.target } });
           if (item.kind === 'key') void loadKeys();
         });
@@ -335,7 +335,7 @@ export function Connect({
               : ToolId.safeParse(fix.target ?? item.name).success
                 ? await call('tools.install', { id: ToolId.parse(fix.target ?? item.name) })
                 : null;
-          if (!launch) throw new Error(`Dashagent has no installer for ${item.title}. Install it yourself, then come back: this list checks again.`);
+          if (!launch) throw new Error(`Halfdesk has no installer for ${item.title}. Install it yourself, then come back: this list checks again.`);
           if (!launch.started) throw new Error(launch.error ?? 'The terminal didn’t open.');
           mark('note', item.id, `A terminal opened and runs ${launch.command}. Come back when it’s done.`);
         });
@@ -427,18 +427,18 @@ export function Connect({
     });
   };
 
-  const importFromDashagent = async () => {
+  const importFromHalfdesk = async () => {
     if (offerBusy) return;
-    setOfferBusy('dashagent');
+    setOfferBusy('halfdesk');
     setOfferNote(null);
     const before = sharedRows.length;
     try {
-      await call('env.importFromDashagent', { suiteId });
+      await call('env.importFromHalfdesk', { suiteId });
       await data.settle();
       void loadKeys();
-      setOfferNote({ text: `Linked ${before === 1 ? 'it' : 'them'} from Dashagent. A new value on the Environment page reaches this suite too.`, failed: false });
+      setOfferNote({ text: `Linked ${before === 1 ? 'it' : 'them'} from Halfdesk. A new value on the Environment page reaches this suite too.`, failed: false });
     } catch (cause) {
-      setOfferNote({ text: `Couldn’t import from Dashagent: ${errorMessage(cause)}`, failed: true });
+      setOfferNote({ text: `Couldn’t import from Halfdesk: ${errorMessage(cause)}`, failed: true });
     } finally {
       setOfferBusy(null);
     }
@@ -503,7 +503,7 @@ export function Connect({
     }
   };
 
-  /** Add: the proposal joins Dashagent and is linked. One that offers sign-in goes straight into it; else its keys. */
+  /** Add: the proposal joins Halfdesk and is linked. One that offers sign-in goes straight into it; else its keys. */
   const acceptFind = (item: RequirementItem, find: McpFind) =>
     onFind(item, find.proposal?.signIn ? 'signIn' : 'add', async () => {
       const { server } = await call('mcp.findAccept', { findId: find.id });
@@ -617,9 +617,9 @@ export function Connect({
 
     try {
       if (plan.shared.length > 0 && !token.stopped) {
-        setRunning('Linking from Dashagent');
-        say(plan.shared, 'Linking from Dashagent');
-        await call('env.importFromDashagent', { suiteId }).catch((cause: unknown) => failed(plan.shared, cause));
+        setRunning('Linking from Halfdesk');
+        say(plan.shared, 'Linking from Halfdesk');
+        await call('env.importFromHalfdesk', { suiteId }).catch((cause: unknown) => failed(plan.shared, cause));
         say(plan.shared, null);
       }
       if (plan.source.length > 0 && !token.stopped) {
@@ -860,7 +860,7 @@ export function Connect({
           busy={offerBusy}
           confirming={confirmingSource}
           agentsOpen={agentsOpen !== null}
-          onDashagent={() => void importFromDashagent()}
+          onHalfdesk={() => void importFromHalfdesk()}
           onSource={() => setConfirmingSource(true)}
           onConfirm={() => void confirmSource()}
           onCancel={() => setConfirmingSource(false)}
@@ -1544,7 +1544,7 @@ function SourceConfirm({ item, primary, onConfirm, onCancel }: { item: Requireme
   return (
     <div className="mt-3 rounded-sm border border-border bg-bg-subtle px-3 py-2.5">
       <p className="text-caption text-fg-secondary [overflow-wrap:anywhere]">
-        Dashagent reads what <span className="text-fg">{item.title}</span> (<span className="font-mono">{item.name}</span>) needs from the project’s{' '}
+        Halfdesk reads what <span className="text-fg">{item.title}</span> (<span className="font-mono">{item.name}</span>) needs from the project’s{' '}
         <span className="font-mono text-fg">.env</span> and <span className="font-mono text-fg">.mcp.json</span>, once,{' '}
         {again ? 'and replaces the value in your keychain with it' : 'and keeps it in your keychain'}. Values are never shown.
       </p>

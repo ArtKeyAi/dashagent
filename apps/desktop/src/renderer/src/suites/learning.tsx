@@ -1,7 +1,7 @@
-import type { LearningJob, SuiteId, RulesInfo } from '@dashagent/types';
+import type { LearningJob, SuiteId, RulesInfo } from '@halfdesk/types';
 import { Check, Info, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
-import { Button, cn, formatCount, LoadingButton, Notice, Spinner, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Button, cn, formatCount, LoadingButton, Notice, Spinner, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { call, errorMessage, listen } from '@/lib/data';
 import { ruleNotice } from '@/dashboards/describe';
 

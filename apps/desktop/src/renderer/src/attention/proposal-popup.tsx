@@ -1,7 +1,7 @@
-import type { AttentionItem, SuiteDetail, Schedule } from '@dashagent/types';
+import type { AttentionItem, SuiteDetail, Schedule } from '@halfdesk/types';
 import { X } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Button, cn, formatAgo, formatCount, LoadingButton, Notice, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Button, cn, formatAgo, formatCount, LoadingButton, Notice, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { call, errorMessage, listen, useDataMode } from '@/lib/data';
 import { summarize, type Draft } from '@/suites/inputs';
 import { capitalize, formatFire, whenText, workflowTitle } from '@/schedules/describe';

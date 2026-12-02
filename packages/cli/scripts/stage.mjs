@@ -18,7 +18,7 @@ const out = join(root, 'out');
 const own = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const name = /export const CLI_NAME = '([^']+)'/.exec(readFileSync(join(root, 'src', 'names.ts'), 'utf8'))?.[1];
 if (!name) throw new Error("Couldn't read CLI_NAME from src/names.ts.");
-if (!existsSync(join(root, 'dist', 'cli.mjs'))) throw new Error('dist/ is missing: run the build first (pnpm --filter @dashagent/cli build).');
+if (!existsSync(join(root, 'dist', 'cli.mjs'))) throw new Error('dist/ is missing: run the build first (pnpm --filter @halfdesk/cli build).');
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -36,7 +36,7 @@ const manifest = {
   engines: own.engines,
   dependencies: own.dependencies,
   files: ['dist', 'README.md', 'LICENSE', 'THIRD_PARTY_LICENSES.md'],
-  keywords: ['dashagent', 'ai-suite', 'agents', 'cli', 'dashboard', 'claude-code', 'codex', 'opencode'],
+  keywords: ['halfdesk', 'ai-suite', 'agents', 'cli', 'dashboard', 'claude-code', 'codex', 'opencode'],
 };
 writeFileSync(join(out, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
@@ -55,18 +55,18 @@ for (const { entry, platform, external } of entries) {
     if (at < 0) continue;
     const parts = input.slice(at + 'node_modules/'.length).split('/');
     const pkg = parts[0].startsWith('@') ? `${parts[0]}/${parts[1]}` : parts[0];
-    if (pkg.startsWith('@dashagent/')) continue;
+    if (pkg.startsWith('@halfdesk/')) continue;
     const folder = join(repo, input.slice(0, at + 'node_modules/'.length), ...pkg.split('/')).split('/').join(sep);
     if (!packages.has(pkg)) packages.set(pkg, folder);
   }
 }
 // runtime.js is Vite's build, which reaches packages esbuild's walk above doesn't (react-markdown and its remark and
 // micromark family): add the dashboard package's whole production tree. A notice too many is harmless.
-const tree = spawnSync('pnpm', ['--filter', '@dashagent/dashboard', 'list', '--prod', '--depth', 'Infinity', '--json'], { cwd: repo, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 64 * 1024 * 1024 });
+const tree = spawnSync('pnpm', ['--filter', '@halfdesk/dashboard', 'list', '--prod', '--depth', 'Infinity', '--json'], { cwd: repo, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 64 * 1024 * 1024 });
 if (tree.status !== 0) throw new Error(`pnpm list failed:\n${tree.stderr}`);
 const walk = (dependencies) => {
   for (const [pkg, info] of Object.entries(dependencies ?? {})) {
-    if (!pkg.startsWith('@dashagent/') && info.path && !packages.has(pkg)) packages.set(pkg, info.path);
+    if (!pkg.startsWith('@halfdesk/') && info.path && !packages.has(pkg)) packages.set(pkg, info.path);
     walk(info.dependencies);
   }
 };

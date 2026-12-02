@@ -1,5 +1,5 @@
-import { usageLimitError, type AgentSession } from '@dashagent/agents';
-import type { AgentEvent, EventOf, OrchestratorEvents, RouteInfo } from '@dashagent/types';
+import { usageLimitError, type AgentSession } from '@halfdesk/agents';
+import type { AgentEvent, EventOf, OrchestratorEvents, RouteInfo } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { createRegistry } from '../agents/registry';
 import { watchSession } from '../agents/watch';

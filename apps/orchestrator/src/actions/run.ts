@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { actionFile, executeScript, scrub, type Secrets } from '@dashagent/host';
-import { loadSuite, ONE_STEP_ID, renderArgs, renderValue, withheldFor, type RunRecord, type StepResult, type Suite, type SuiteAction } from '@dashagent/suite';
-import type { InputValues, RecordFields } from '@dashagent/types';
+import { actionFile, executeScript, scrub, type Secrets } from '@halfdesk/host';
+import { loadSuite, ONE_STEP_ID, renderArgs, renderValue, withheldFor, type RunRecord, type StepResult, type Suite, type SuiteAction } from '@halfdesk/suite';
+import type { InputValues, RecordFields } from '@halfdesk/types';
 import { callUpstreamTool } from '../mcp-proxy';
 import type { SuiteEntry } from '../suites/store';
 import { effectiveForRun } from '../runs/approve-all';
@@ -152,7 +152,7 @@ async function runTrackedScript(
       folder,
       file,
       args: renderArgs(action.args, call.inputs, call.fields),
-      env: { ...keys.values, DASHAGENT_OTHER_RUNS: othersFile },
+      env: { ...keys.values, HALFDESK_OTHER_RUNS: othersFile },
       hasBin: suite.declares.hasBin,
       records: recordsInput(folder, suite),
       dir,

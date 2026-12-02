@@ -1,4 +1,4 @@
-import type { ActionInfo, BundleItem, GateState, InputValues, RunInfo, RunStep, WorkflowInfo } from '@dashagent/types';
+import type { ActionInfo, BundleItem, GateState, InputValues, RunInfo, RunStep, WorkflowInfo } from '@halfdesk/types';
 import { isActive } from '../react/live';
 import { isHeld, runMark, stepNeedsYou, type Mark } from './format';
 

@@ -1,4 +1,4 @@
-import type { SuiteDetail } from '@dashagent/types';
+import type { SuiteDetail } from '@halfdesk/types';
 import { Trash2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -11,13 +11,13 @@ import {
   Button,
   LoadingButton,
   Notice,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { useSchedules } from '@/schedules/use-schedules';
 
 /**
  * What goes with a removed suite, in the chat's words too (`suites.remove`'s card): its schedules (counted; null when
- * they couldn't be read), its run history and the shortcuts Dashagent made for it. Its folder stays.
+ * they couldn't be read), its run history and the shortcuts Halfdesk made for it. Its folder stays.
  */
 function removedText(schedules: number | null): string {
   const rest = 'Its folder and every file in it stay on disk, so you can add it again later.';
@@ -28,7 +28,7 @@ function removedText(schedules: number | null): string {
 }
 
 /**
- * "Remove *suite*?", the confirm behind Remove from Dashagent: in the suite's settings, under Folder, and in the AI
+ * "Remove *suite*?", the confirm behind Remove from Halfdesk: in the suite's settings, under Folder, and in the AI
  * Suites list's row menu. It opens once the suite's schedules are read, so their count never changes the text under you.
  */
 export function RemoveSuiteDialog({

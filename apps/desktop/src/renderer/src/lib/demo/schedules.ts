@@ -14,7 +14,7 @@ import type {
   SchedulePreview,
   ScheduleTarget,
   SuiteDefinition,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import type { DemoContext, Handler } from './backend';
 
 /**

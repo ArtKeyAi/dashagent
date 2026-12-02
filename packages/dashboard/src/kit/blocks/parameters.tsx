@@ -1,5 +1,5 @@
-import type { EditJob, SuiteChange } from '@dashagent/types';
-import { Button, EmptyState, Kbd, LoadingButton, Meter, Notice, plural, Skeleton, Spinner } from '@dashagent/ui';
+import type { EditJob, SuiteChange } from '@halfdesk/types';
+import { Button, EmptyState, Kbd, LoadingButton, Meter, Notice, plural, Skeleton, Spinner } from '@halfdesk/ui';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { saveParameters } from '../../react/actions';
 import { useChanges, useJob, useParameters } from '../../react/hooks';

@@ -14,7 +14,7 @@ export const NOT_IMPORTED = 'agent config: not imported';
 export const REPLACED = "replaced by the suite's own file";
 
 const PLUGIN_MANIFEST = /^(\.claude-plugin|\.codex-plugin)\//;
-/** Config of agents Dashagent doesn't run, which readProject notes as not imported. */
+/** Config of agents Halfdesk doesn't run, which readProject notes as not imported. */
 const OTHER_AGENT_CONFIG = /^(\.cursor|\.gemini|\.windsurf|\.github\/plugin)\/|^CLAUDE\.local\.md$/;
 /** Files the build writes, or the suite owns at run time: a source file there would be taken for the suite's own. */
 const SUITE_OWNED = /^(suite\.yaml|AGENTS\.md|\.mcp\.json|hooks\/hooks\.json|rules\.md|preferences\.md)$|^dashboard\/|^agents\/[^/]+\.md$/i;
@@ -52,7 +52,7 @@ export function keptTarget(keepList: readonly KeptPath[], path: string): string 
   return null;
 }
 
-/** What a Dashagent suite source leaves out: its agent-native files (the reader keeps everything else). */
+/** What a Halfdesk suite source leaves out: its agent-native files (the reader keeps everything else). */
 export function suiteLeftOut(bag: Bag): LeftOut[] {
   return [...bag.files].sort().filter((path) => !covered(bag, path)).map((path) => ({ path, reason: REGENERATED }));
 }

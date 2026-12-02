@@ -1,4 +1,4 @@
-import { scrubSecrets } from '@dashagent/importer';
+import { scrubSecrets } from '@halfdesk/importer';
 import {
   KEY_PLACEHOLDER,
   KeyName,
@@ -9,7 +9,7 @@ import {
   type McpNeed,
   type McpTransport,
   type RegistryEntry,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { z } from 'zod';
 import { BRIDGE_NAME } from '../../bridge';
 import { urlProblem, type Lookup } from './fetch';

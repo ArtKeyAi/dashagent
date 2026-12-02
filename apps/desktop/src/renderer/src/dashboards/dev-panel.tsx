@@ -1,14 +1,14 @@
-import type { DevLogEntry, DevLogType, DevStatus, SuiteId } from '@dashagent/types';
+import type { DevLogEntry, DevLogType, DevStatus, SuiteId } from '@halfdesk/types';
 import { ChevronRight, SquareTerminal } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Button, cn, EmptyState, LoadingButton, Notice, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, StatusDot } from '@dashagent/ui';
+import { Button, cn, EmptyState, LoadingButton, Notice, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, StatusDot } from '@halfdesk/ui';
 import { useImportFlow } from '@/imports/import-flow';
 import { call, errorMessage } from '@/lib/data';
 import { useDevLog, type ShownEntry } from '@/suites/dev-mode';
 
 /**
  * M8b: the Developer panel, a view of the dashboard's side panel while developer mode is on. It shows the developer
- * log as the app writes it into the project (`.dashagent-dev/app-log.jsonl`): the dashboard's calls, network requests,
+ * log as the app writes it into the project (`.halfdesk-dev/app-log.jsonl`): the dashboard's calls, network requests,
  * gates, actions, runs, each pulled-in save and its build, frame errors and console lines. Newest at the bottom, and it
  * follows new entries while you're at the bottom. Clear only clears the view; the file keeps everything.
  */

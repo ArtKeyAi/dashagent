@@ -1,8 +1,8 @@
-import { KeyName, type KeyInfo, type McpServer, type RegistryEntry } from '@dashagent/types';
+import { KeyName, type KeyInfo, type McpServer, type RegistryEntry } from '@halfdesk/types';
 import { ArrowLeft, Check, LogIn, Search, SearchX, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input, LoadingButton, Notice, Skeleton, Spinner } from '@dashagent/ui';
+import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input, LoadingButton, Notice, Skeleton, Spinner } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { BindingField } from './binding-field';
 import {
@@ -523,7 +523,7 @@ function Configure({
               <div className="appear flex flex-col gap-1">
                 <span className="text-label text-fg">Sign-in</span>
                 <p className="text-body text-fg-secondary [overflow-wrap:anywhere]">
-                  {entry.title ?? name} offers its own sign-in, so no key is stored. Dashagent adds it and opens the sign-in page in your browser.
+                  {entry.title ?? name} offers its own sign-in, so no key is stored. Halfdesk adds it and opens the sign-in page in your browser.
                 </p>
                 {option.variables.some((variable) => variable.secret) && (
                   <button

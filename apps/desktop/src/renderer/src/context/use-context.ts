@@ -1,4 +1,4 @@
-import type { ContextInfo, ContextScope, SuiteId, StepContextSummary } from '@dashagent/types';
+import type { ContextInfo, ContextScope, SuiteId, StepContextSummary } from '@halfdesk/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { call, errorMessage, listen } from '@/lib/data';
 

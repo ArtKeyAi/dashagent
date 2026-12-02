@@ -26,8 +26,8 @@ import type {
   Tier,
   Usage,
   WorkflowInfo,
-} from '@dashagent/types';
-import { undoState } from '@dashagent/types';
+} from '@halfdesk/types';
+import { undoState } from '@halfdesk/types';
 import type { DemoContext, Handler } from './backend';
 import { seoCollections, worstSeoCollections } from './records';
 
@@ -68,7 +68,7 @@ type Handlers = { [M in Method]: (params: Params<AppApi, M>) => Promise<Result<A
 const minute = 60_000;
 const hour = 60 * minute;
 const day = 24 * hour;
-const home = 'C:\\Users\\you\\Dashagent';
+const home = 'C:\\Users\\you\\Halfdesk';
 
 /** A subagent turn the demo's orchestrator takes, in order: the demo's own script, since suites list no steps. */
 interface Turn {
@@ -133,7 +133,7 @@ export function suitesDemo(context: DemoContext): Record<string, Handler> {
 
   const entryOf = (suiteId: string): Entry => {
     const entry = entries.find((e) => e.detail.id === suiteId);
-    if (!entry) throw new Error('That suite was removed from Dashagent.');
+    if (!entry) throw new Error('That suite was removed from Halfdesk.');
     return entry;
   };
   const runOf = (runId: string): { entry: Entry; run: RunInfo } => {

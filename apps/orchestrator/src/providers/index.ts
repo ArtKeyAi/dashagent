@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
-import { presetOf, privateBinary, PROVIDER_PRESETS } from '@dashagent/agents';
-import type { EndpointModel, ProvidersState } from '@dashagent/types';
+import { presetOf, privateBinary, PROVIDER_PRESETS } from '@halfdesk/agents';
+import type { EndpointModel, ProvidersState } from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import type { SavedProvider } from '../settings';

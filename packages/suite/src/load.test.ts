@@ -10,7 +10,7 @@ const examples = join(import.meta.dirname, '..', 'examples');
 const temps: string[] = [];
 
 async function copyOf(example: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'dashagent-suite-'));
+  const dir = await mkdtemp(join(tmpdir(), 'halfdesk-suite-'));
   temps.push(dir);
   await cp(join(examples, example), dir, { recursive: true });
   return dir;
@@ -145,7 +145,7 @@ describe('loadSuite', () => {
   });
 
   it('refuses a folder that is not a suite', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dashagent-suite-'));
+    const dir = await mkdtemp(join(tmpdir(), 'halfdesk-suite-'));
     temps.push(dir);
     const result = await loadSuite(dir);
     expect(result.ok).toBe(false);
@@ -190,7 +190,7 @@ describe('manifest rules', () => {
       { name: 'archive', title: null, why: null, tools: {}, required: false },
     ]);
 
-    const bad = parseManifest(['name: X', 'mcp:', '  Dash Agent: {}', '  dashagent: {}'].join('\n'));
+    const bad = parseManifest(['name: X', 'mcp:', '  Dash Agent: {}', '  halfdesk: {}'].join('\n'));
     expect(bad.ok).toBe(false);
     if (bad.ok) return;
     expect(bad.problems.map((problem) => problem.line)).toEqual([3, 4]);

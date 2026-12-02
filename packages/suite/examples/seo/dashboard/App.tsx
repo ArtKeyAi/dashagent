@@ -12,7 +12,7 @@ import {
   useApprovals,
   useSuite,
   type Approval,
-} from '@dashagent/dashboard';
+} from '@halfdesk/dashboard';
 import { Activity } from './pages/Activity';
 import { Backlinks } from './pages/Backlinks';
 import { Home } from './pages/Home';

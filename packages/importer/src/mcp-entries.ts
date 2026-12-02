@@ -1,4 +1,4 @@
-import { McpTransport, type BoundValue } from '@dashagent/types';
+import { McpTransport, type BoundValue } from '@halfdesk/types';
 import { asString, isRecord, parseJson } from './files';
 import { keyName, PLUGIN_VARS } from './names';
 import { scrubSecrets } from './secrets';

@@ -1,4 +1,4 @@
-import { GateCard, Section, useApprovals, type GateKind } from '@dashagent/dashboard';
+import { GateCard, Section, useApprovals, type GateKind } from '@halfdesk/dashboard';
 
 /**
  * The decisions waiting on this page's work, as the field says them: a post to publish on Posts, a pitch to send on

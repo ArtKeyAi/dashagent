@@ -1,4 +1,4 @@
-import type { AgentInfo, EndpointModel, EndpointProviderInput, ModelInfo, ProviderInfo, ProvidersState, Tier } from '@dashagent/types';
+import type { AgentInfo, EndpointModel, EndpointProviderInput, ModelInfo, ProviderInfo, ProvidersState, Tier } from '@halfdesk/types';
 import type { DemoContext, Handler } from './backend';
 
 /**

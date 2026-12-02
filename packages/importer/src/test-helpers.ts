@@ -16,7 +16,7 @@ export const FIXTURES = join(import.meta.dirname, '..', 'fixtures');
 const temps: string[] = [];
 
 export async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'dashagent-importer-'));
+  const dir = await mkdtemp(join(tmpdir(), 'halfdesk-importer-'));
   temps.push(dir);
   return dir;
 }

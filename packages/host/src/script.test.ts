@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findOnPath } from '@dashagent/agents';
+import { findOnPath } from '@halfdesk/agents';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { actionFile, binPath, runScript, scriptEnv } from './script';
 

@@ -1,8 +1,8 @@
-import type { RestartCheck, UpdateSettings, UpdateStatus } from '@dashagent/types';
+import type { RestartCheck, UpdateSettings, UpdateStatus } from '@halfdesk/types';
 import type { DemoContext, Handler } from './backend';
 
 /**
- * Development only: Dashagent's own updates (M8), in memory, walking every phase. Demo: 0.9.1 is available with short
+ * Development only: Halfdesk's own updates (M8), in memory, walking every phase. Demo: 0.9.1 is available with short
  * notes; Download runs for a few seconds, then Restart asks first (2 runs and 1 import are going), and Restart anyway
  * "installs" it. Worst: a long prerelease version, very long notes, a 3.4 GB download that fails at 63% with a long
  * error, then Try again. Empty: a build without a server (`unsupported`).
@@ -26,7 +26,7 @@ ${Array.from({ length: 40 }, (_, index) => `- Change ${index + 1}: ${'a fairly l
 | A very long column heading that keeps going | ${'x'.repeat(120)} | done |
 
 \`\`\`
-${'C:\\Users\\someone-with-a-very-long-name\\AppData\\Local\\Programs\\Dashagent\\resources\\orchestrator\\'.repeat(3)}
+${'C:\\Users\\someone-with-a-very-long-name\\AppData\\Local\\Programs\\Halfdesk\\resources\\orchestrator\\'.repeat(3)}
 \`\`\`
 
 <script>alert('raw HTML is never rendered')</script> <img src="https://example.com/tracker.png" alt="tracker">
@@ -34,7 +34,7 @@ ${'C:\\Users\\someone-with-a-very-long-name\\AppData\\Local\\Programs\\Dashagent
 ${'Unbrokenwordthatgoesonandonwithoutanyspaceatallsoitmustwrapsomewhere'.repeat(6)}`;
 
 const LONG_ERROR =
-  'Couldn’t reach the update server. Check your connection and try again. net::ERR_CONNECTION_RESET while reading https://updates.example.com/updates/beta/Dashagent-Setup-10.12.3-beta.27-x64.exe (attempt 3 of 3, after 1,284,931,072 of 3,650,722,201 bytes) '.repeat(
+  'Couldn’t reach the update server. Check your connection and try again. net::ERR_CONNECTION_RESET while reading https://updates.example.com/updates/beta/Halfdesk-Setup-10.12.3-beta.27-x64.exe (attempt 3 of 3, after 1,284,931,072 of 3,650,722,201 bytes) '.repeat(
     3,
   );
 

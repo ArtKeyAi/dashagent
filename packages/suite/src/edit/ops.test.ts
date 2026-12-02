@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { EditOp } from '@dashagent/types';
+import type { EditOp } from '@halfdesk/types';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadSuite, type Suite } from '../load';
 import { applyOps, pathsToRead, SOP_MARKERS, sopProse, withAgentFields, withProse, type EditSource, type TaskSource } from './ops';
@@ -167,7 +167,7 @@ describe('M6d: the SOP, actions, bundles, outputs and tool overrides', () => {
     '',
   ].join('\n');
   const FILES: Record<string, string> = {
-    'AGENTS.md': '# Blog\n\nWrite posts.\n\n<!-- dashagent:generated -->\nold section\n<!-- /dashagent:generated -->\n\n## After\n\nMore prose.\n',
+    'AGENTS.md': '# Blog\n\nWrite posts.\n\n<!-- halfdesk:generated -->\nold section\n<!-- /halfdesk:generated -->\n\n## After\n\nMore prose.\n',
     'helpers/check.mjs': 'console.log("{}")\n',
     'helpers/publish.mjs': 'console.log("{}")\n',
     '.mcp.json': '{ "mcpServers": { "mail": { "command": "node", "args": ["mail.mjs"] } } }\n',
@@ -204,9 +204,9 @@ describe('M6d: the SOP, actions, bundles, outputs and tool overrides', () => {
     // Unchanged prose writes the file back byte for byte.
     expect(ok([{ op: 'sop.set', text: sopProse(agents) }]).writes.get('AGENTS.md')).toBe(agents);
     // A section at the end stays at the end when you add to the prose.
-    const atEnd = '# Notes\n\nShort.\n\n<!-- dashagent:generated -->\nx\n<!-- /dashagent:generated -->\n';
-    expect(withProse(atEnd, '# Notes\n\nShort.\nAnd clear.\n')).toBe('# Notes\n\nShort.\nAnd clear.\n\n<!-- dashagent:generated -->\nx\n<!-- /dashagent:generated -->\n');
-    expect(run([{ op: 'sop.set', text: 'Hi <!-- dashagent:generated -->' }])).toMatchObject({ ok: false, problems: [{ file: 'AGENTS.md', message: SOP_MARKERS }] });
+    const atEnd = '# Notes\n\nShort.\n\n<!-- halfdesk:generated -->\nx\n<!-- /halfdesk:generated -->\n';
+    expect(withProse(atEnd, '# Notes\n\nShort.\nAnd clear.\n')).toBe('# Notes\n\nShort.\nAnd clear.\n\n<!-- halfdesk:generated -->\nx\n<!-- /halfdesk:generated -->\n');
+    expect(run([{ op: 'sop.set', text: 'Hi <!-- halfdesk:generated -->' }])).toMatchObject({ ok: false, problems: [{ file: 'AGENTS.md', message: SOP_MARKERS }] });
   });
 
   it('adds, changes and removes actions; a new one needs run or mcp', async () => {

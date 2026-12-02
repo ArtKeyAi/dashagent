@@ -1,6 +1,6 @@
 // Sends a backlink pitch: `node scripts/send.mjs <page url>`. It posts to the test sink at SINK_URL with SEND_TOKEN,
 // which only this script gets, after its send gate, with pitches/<host>.md when there is one. Then it marks the
-// backlink pitched in the `backlinks` collection through DASHAGENT_RECORDS_OUT.
+// backlink pitched in the `backlinks` collection through HALFDESK_RECORDS_OUT.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 
 function fail(message) {
@@ -36,8 +36,8 @@ try {
 }
 if (!response.ok) fail(`The sink refused the pitch: HTTP ${response.status}.`);
 
-if (process.env.DASHAGENT_RECORDS_OUT) {
+if (process.env.HALFDESK_RECORDS_OUT) {
   const line = { collection: 'backlinks', op: 'upsert', fields: { url, status: 'pitched' } };
-  appendFileSync(process.env.DASHAGENT_RECORDS_OUT, `${JSON.stringify(line)}\n`);
+  appendFileSync(process.env.HALFDESK_RECORDS_OUT, `${JSON.stringify(line)}\n`);
 }
 console.log(`Sent the pitch for ${url}${pitch ? '' : ' (no pitch file, so a short default)'}.`);

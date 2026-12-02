@@ -1,4 +1,4 @@
-import type { PermissionMode } from '@dashagent/types';
+import type { PermissionMode } from '@halfdesk/types';
 import type { McpLaunch } from '../adapter';
 import { childEnv } from '../process';
 import { cliMode } from './modes';
@@ -8,7 +8,7 @@ import { cliMode } from './modes';
 /**
  * The session's MCP servers as a `--mcp-config` value; with `--strict-mcp-config`, nothing else loads.
  * Env and header values are often keys, and the process list shows the command line, so each one goes
- * into a `DASHAGENT_MCP_<n>` variable instead, named in the config as `${DASHAGENT_MCP_<n>}`.
+ * into a `HALFDESK_MCP_<n>` variable instead, named in the config as `${HALFDESK_MCP_<n>}`.
  * Claude Code expands those itself (checked on 2.1.332 for stdio env and http headers).
  */
 export function mcpConfig(servers: McpLaunch[] = []): { json: string; env: Record<string, string> } {
@@ -16,7 +16,7 @@ export function mcpConfig(servers: McpLaunch[] = []): { json: string; env: Recor
   const byReference = (values: Record<string, string>) =>
     Object.fromEntries(
       Object.entries(values).map(([key, value]) => {
-        const name = `DASHAGENT_MCP_${Object.keys(env).length + 1}`;
+        const name = `HALFDESK_MCP_${Object.keys(env).length + 1}`;
         env[name] = value;
         return [key, '${' + name + '}'];
       }),

@@ -7,7 +7,7 @@ import type {
   ModelInfo,
   RegistryEntry,
   ToolCheck,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 
 /**
  * Development-only data for the Agents and Environment pages. "Demo" is a believable first week;
@@ -116,7 +116,7 @@ export function agentsFixture(mode: FixtureMode, now: number): AgentInfo[] {
           id: 'opencode',
           name: 'OpenCode',
           version: '2.3.2',
-          path: 'C:\\Users\\you\\AppData\\Roaming\\Dashagent\\opencode\\2.3.2\\opencode.exe',
+          path: 'C:\\Users\\you\\AppData\\Roaming\\Halfdesk\\opencode\\2.3.2\\opencode.exe',
           source: 'private',
           auth: { state: 'unknown', method: null, plan: null },
         },
@@ -174,7 +174,7 @@ export function agentsFixture(mode: FixtureMode, now: number): AgentInfo[] {
         id: 'opencode',
         name: 'OpenCode',
         version: '2.3.2',
-        path: 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\opencode\\2.3.2\\opencode.exe',
+        path: 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Halfdesk\\opencode\\2.3.2\\opencode.exe',
         source: 'private',
         auth: { state: 'unknown', method: null, plan: null },
         providers: [],

@@ -11,7 +11,7 @@ import {
   useApprovals,
   useSuite,
   type PageEntry,
-} from '@dashagent/dashboard';
+} from '@halfdesk/dashboard';
 import { Home } from './pages/Home';
 
 /** How the work is done and when it runs on its own: the parameters (when the suite has some) and the schedules. */
@@ -33,7 +33,7 @@ function Settings() {
 
 /**
  * The dashboard's entry: the pages in a sidebar, the product's name on top, and the run panel over every page. Add a
- * page with a file under pages/ and an entry in `pages` below. Imports: only react, @dashagent/dashboard and files
+ * page with a file under pages/ and an entry in `pages` below. Imports: only react, @halfdesk/dashboard and files
  * under dashboard/.
  */
 export default function App() {

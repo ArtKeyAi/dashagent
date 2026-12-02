@@ -4,16 +4,16 @@ import { DEV_DIR } from './names';
 import { CliError, EXIT } from './output';
 
 /**
- * Where things are. A project made by `dashagent new` has two levels: the developer's files at the top and the suite in
+ * Where things are. A project made by `halfdesk new` has two levels: the developer's files at the top and the suite in
  * `suite/`. A folder that is itself a suite (a single level) works too; then the project is the suite folder.
  */
 
 export interface Project {
-  /** The developer's folder: `AGENTS.md` for the coding agent, `package.json`, `.dashagent-dev/`. */
+  /** The developer's folder: `AGENTS.md` for the coding agent, `package.json`, `.halfdesk-dev/`. */
   root: string;
   /** The AI Suite: `suite.yaml`, its SOP, `dashboard/`… What's validated, packed and imported. */
   suite: string;
-  /** `<root>/.dashagent-dev`: the dev logs, the scratch copy, the type check's config. */
+  /** `<root>/.halfdesk-dev`: the dev logs, the scratch copy, the type check's config. */
   dev: string;
 }
 
@@ -38,19 +38,19 @@ export function findProject(cwd: string, given?: string): Project {
     if (!isDir(folder)) throw new CliError(EXIT.environment, `There's no folder ${folder}.`, 'Give the suite folder, or run the command inside the project.');
     if (existsSync(join(folder, SUITE_DIR, 'suite.yaml'))) return projectOf(join(folder, SUITE_DIR));
     if (isSuite(folder)) return projectOf(folder);
-    throw new CliError(EXIT.environment, `${folder} isn't an AI Suite: it has no suite.yaml, AGENTS.md or agents folder.`, 'Run "dashagent new <folder>" to start one, or give the folder that holds suite.yaml.');
+    throw new CliError(EXIT.environment, `${folder} isn't an AI Suite: it has no suite.yaml, AGENTS.md or agents folder.`, 'Run "halfdesk new <folder>" to start one, or give the folder that holds suite.yaml.');
   }
   for (let folder = resolve(cwd); ; folder = dirname(folder)) {
     if (existsSync(join(folder, SUITE_DIR, 'suite.yaml'))) return projectOf(join(folder, SUITE_DIR));
     if (existsSync(join(folder, 'suite.yaml'))) return projectOf(folder);
     if (dirname(folder) === folder) break;
   }
-  throw new CliError(EXIT.environment, `No AI Suite here: no suite.yaml in ${resolve(cwd)} or above it, or in a suite/ folder.`, 'Run "dashagent new <folder>" to start one, or give the suite folder as an argument.');
+  throw new CliError(EXIT.environment, `No AI Suite here: no suite.yaml in ${resolve(cwd)} or above it, or in a suite/ folder.`, 'Run "halfdesk new <folder>" to start one, or give the suite folder as an argument.');
 }
 
-/** Files the kit writes in a project, all under `.dashagent-dev/` (git-ignored by the template). */
+/** Files the kit writes in a project, all under `.halfdesk-dev/` (git-ignored by the template). */
 export const devPaths = (project: Project) => ({
-  /** `dashagent dev`'s log. */
+  /** `halfdesk dev`'s log. */
   devLog: join(project.dev, 'dev-log.jsonl'),
   /** The app's developer-mode log. */
   appLog: join(project.dev, 'app-log.jsonl'),

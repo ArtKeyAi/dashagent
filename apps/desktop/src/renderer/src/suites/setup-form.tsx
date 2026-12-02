@@ -1,10 +1,10 @@
-import type { InputField } from '@dashagent/types';
+import type { InputField } from '@halfdesk/types';
 // The form alone: `@rjsf/core`'s index also exports a test registry that imports `@rjsf/validator-ajv8`, which isn't
 // installed (and couldn't run under the CSP anyway).
 import Form, { type FormProps } from '@rjsf/core/lib/components/Form.js';
 import type { FieldTemplateProps, ObjectFieldTemplateProps, RegistryWidgetsType, WidgetProps } from '@rjsf/utils';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Field, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea, useInstant } from '@dashagent/ui';
+import { Field, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea, useInstant } from '@halfdesk/ui';
 import { setupSchema, setupValidator, type SetupData } from './setup-schema';
 
 /**

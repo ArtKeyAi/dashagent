@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MarketSlug, PublishListing } from '@dashagent/types';
+import { MarketSlug, PublishListing } from '@halfdesk/types';
 import { z } from 'zod';
 import { writeJsonAtomic } from '../runs/files';
 

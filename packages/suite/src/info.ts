@@ -1,4 +1,4 @@
-import type { ActionInfo, WorkflowInfo } from '@dashagent/types';
+import type { ActionInfo, WorkflowInfo } from '@halfdesk/types';
 import type { SuiteAction, Workflow } from './load';
 
 /** A loaded workflow and action as the app's API shows them (M6d). */

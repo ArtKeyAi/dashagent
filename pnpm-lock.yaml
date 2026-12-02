@@ -249,13 +249,13 @@ importers:
       '@codemirror/view':
         specifier: 6.43.15
         version: 6.43.15
-      '@dashagent/dashboard':
+      '@halfdesk/dashboard':
         specifier: workspace:*
         version: link:../../packages/dashboard
-      '@dashagent/types':
+      '@halfdesk/types':
         specifier: workspace:*
         version: link:../../packages/types
-      '@dashagent/ui':
+      '@halfdesk/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       '@rjsf/core':
@@ -324,22 +324,22 @@ importers:
 
   apps/orchestrator:
     dependencies:
-      '@dashagent/agents':
+      '@halfdesk/agents':
         specifier: workspace:*
         version: link:../../packages/agents
-      '@dashagent/dashboard':
+      '@halfdesk/dashboard':
         specifier: workspace:*
         version: link:../../packages/dashboard
-      '@dashagent/host':
+      '@halfdesk/host':
         specifier: workspace:*
         version: link:../../packages/host
-      '@dashagent/importer':
+      '@halfdesk/importer':
         specifier: workspace:*
         version: link:../../packages/importer
-      '@dashagent/suite':
+      '@halfdesk/suite':
         specifier: workspace:*
         version: link:../../packages/suite
-      '@dashagent/types':
+      '@halfdesk/types':
         specifier: workspace:*
         version: link:../../packages/types
       '@modelcontextprotocol/sdk':
@@ -373,7 +373,7 @@ importers:
       '@agentclientprotocol/sdk':
         specifier: 2.9.1
         version: 2.9.1(zod@4.6.7)
-      '@dashagent/types':
+      '@halfdesk/types':
         specifier: workspace:*
         version: link:../types
       zod:
@@ -389,19 +389,19 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
     devDependencies:
-      '@dashagent/dashboard':
+      '@halfdesk/dashboard':
         specifier: workspace:*
         version: link:../dashboard
-      '@dashagent/host':
+      '@halfdesk/host':
         specifier: workspace:*
         version: link:../host
-      '@dashagent/importer':
+      '@halfdesk/importer':
         specifier: workspace:*
         version: link:../importer
-      '@dashagent/suite':
+      '@halfdesk/suite':
         specifier: workspace:*
         version: link:../suite
-      '@dashagent/types':
+      '@halfdesk/types':
         specifier: workspace:*
         version: link:../types
       '@types/node':
@@ -416,13 +416,13 @@ importers:
 
   packages/dashboard:
     dependencies:
-      '@dashagent/suite':
+      '@halfdesk/suite':
         specifier: workspace:*
         version: link:../suite
-      '@dashagent/types':
+      '@halfdesk/types':
         specifier: workspace:*
         version: link:../types
-      '@dashagent/ui':
+      '@halfdesk/ui':
         specifier: workspace:*
         version: link:../ui
       react:
@@ -468,16 +468,16 @@ importers:
 
   packages/host:
     dependencies:
-      '@dashagent/agents':
+      '@halfdesk/agents':
         specifier: workspace:*
         version: link:../agents
-      '@dashagent/dashboard':
+      '@halfdesk/dashboard':
         specifier: workspace:*
         version: link:../dashboard
-      '@dashagent/suite':
+      '@halfdesk/suite':
         specifier: workspace:*
         version: link:../suite
-      '@dashagent/types':
+      '@halfdesk/types':
         specifier: workspace:*
         version: link:../types
       esbuild:
@@ -486,10 +486,10 @@ importers:
 
   packages/importer:
     dependencies:
-      '@dashagent/suite':
+      '@halfdesk/suite':
         specifier: workspace:*
         version: link:../suite
-      '@dashagent/types':
+      '@halfdesk/types':
         specifier: workspace:*
         version: link:../types
       fflate:
@@ -514,7 +514,7 @@ importers:
 
   packages/suite:
     dependencies:
-      '@dashagent/types':
+      '@halfdesk/types':
         specifier: workspace:*
         version: link:../types
       yaml:

@@ -1,4 +1,4 @@
-import type { AgentId, AgentInfo, Effort, ModelInfo, ModelPick, ModelsState, SuiteSettings, Role, RouteInfo } from '@dashagent/types';
+import type { AgentId, AgentInfo, Effort, ModelInfo, ModelPick, ModelsState, SuiteSettings, Role, RouteInfo } from '@halfdesk/types';
 import { providerName, providerOf } from '@/providers/names';
 import { agentNames } from '@/suites/describe';
 

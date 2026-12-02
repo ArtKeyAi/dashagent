@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { openTranscript, readTranscript } from './transcript';
 
-const dataDir = mkdtempSync(join(tmpdir(), 'dashagent-transcript-'));
+const dataDir = mkdtempSync(join(tmpdir(), 'halfdesk-transcript-'));
 afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
 
 describe('run transcripts', () => {

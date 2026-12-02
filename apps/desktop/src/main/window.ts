@@ -52,7 +52,7 @@ function createAppWindow(place: { hash?: string; query?: Record<string, string>;
   const colors = chromeColors();
 
   const window = new BrowserWindow({
-    title: 'Dashagent',
+    title: 'Halfdesk',
     width: 1280,
     height: 800,
     minWidth: 960,

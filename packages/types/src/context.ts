@@ -3,7 +3,7 @@ import { SuiteId, ShortId } from './suites';
 import type { Contract } from './rpc';
 
 /**
- * Context (M6c): what you tell Dashagent about your work, given to the agents as reference. Three scopes:
+ * Context (M6c): what you tell Halfdesk about your work, given to the agents as reference. Three scopes:
  * - `app`: shared by every suite's steps, tasks and coordinators, both chats and the dashboard builder;
  * - `suite`: every step, task, coordinator and chat of one suite;
  * - `step`: one subagent of a suite, in whatever workflow or task runs it.

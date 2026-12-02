@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AgentInfo, EventOf, OrchestratorEvents } from '@dashagent/types';
+import type { AgentInfo, EventOf, OrchestratorEvents } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import type { ServiceContext } from '../context';
 import { defaultSettings, type Settings, type SettingsStore } from '../settings';

@@ -1,4 +1,4 @@
-import type { DeclaredCollection, InputField } from '@dashagent/types';
+import type { DeclaredCollection, InputField } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { dataCollections } from './data-collections';
 

@@ -1,4 +1,4 @@
-import type { SuiteId } from '@dashagent/types';
+import type { SuiteId } from '@halfdesk/types';
 
 /**
  * Asks a suite's page to show Connect, or to start a run, from somewhere that isn't on that page yet: the review

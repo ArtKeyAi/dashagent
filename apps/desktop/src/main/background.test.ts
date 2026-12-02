@@ -1,4 +1,4 @@
-import type { AttentionItem } from '@dashagent/types';
+import type { AttentionItem } from '@halfdesk/types';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({}));
@@ -22,15 +22,15 @@ describe('background', () => {
       menu.map((entry) => (entry.type === 'separator' ? '-' : `${entry.label}${entry.enabled === false ? ' (off)' : ''}`));
 
     expect(labels(trayMenu({ waiting: [], schedulesPaused: null }, actions))).toEqual([
-      'Open Dashagent',
+      'Open Halfdesk',
       '-',
       'Pause all schedules (off)',
       '-',
-      'Quit Dashagent',
+      'Quit Halfdesk',
     ]);
 
     const menu = trayMenu({ waiting, schedulesPaused: true }, actions);
-    expect(labels(menu)).toEqual(['Open Dashagent', '2 waiting for you', '-', 'Resume schedules', '-', 'Quit Dashagent']);
+    expect(labels(menu)).toEqual(['Open Halfdesk', '2 waiting for you', '-', 'Resume schedules', '-', 'Quit Halfdesk']);
     (menu[1]!.click as () => void)();
     (menu[3]!.click as () => void)();
     expect(actions.openItem).toHaveBeenCalledWith(waiting[0]);

@@ -12,7 +12,7 @@ const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.ch
 
 /** The tiny page the browser shows when it comes back. No external assets. */
 export function page(message: string): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Dashagent</title><style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 system-ui,sans-serif}p{margin:0 24px;max-width:36em}</style></head><body><p>${escape(message)}</p></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Halfdesk</title><style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 system-ui,sans-serif}p{margin:0 24px;max-width:36em}</style></head><body><p>${escape(message)}</p></body></html>`;
 }
 
 /**
@@ -29,10 +29,10 @@ export async function openLoopback(state: string, onCallback: (query: URLSearchP
       res.end(page(message), then);
     };
     if (used || req.method !== 'GET' || url.pathname !== '/callback') return send(404, 'Not found.');
-    if (url.searchParams.get('state') !== state) return send(400, "This sign-in link doesn't match. Start the sign-in again from Dashagent.");
+    if (url.searchParams.get('state') !== state) return send(400, "This sign-in link doesn't match. Start the sign-in again from Halfdesk.");
     used = true;
     void onCallback(url.searchParams)
-      .catch(() => "The sign-in didn't finish. Try again from Dashagent.")
+      .catch(() => "The sign-in didn't finish. Try again from Halfdesk.")
       .then((message) => send(200, message, close));
   });
   const close = () => {

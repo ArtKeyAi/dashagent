@@ -1,4 +1,4 @@
-import type { SuiteDetail, Suggestion, SuggestionSignal } from '@dashagent/types';
+import type { SuiteDetail, Suggestion, SuggestionSignal } from '@halfdesk/types';
 
 /** What the suggestion job's agent is told (M6b "Suggested dashboard updates"). Pure. */
 
@@ -27,7 +27,7 @@ function signalsSection(signals: readonly SuggestionSignal[]): string {
 }
 
 const MARKS = [
-  '- Wrap each new or changed block in `<Suggested note="a few words">` and `</Suggested>`, each tag on a line of its own, and import `Suggested` from `@dashagent/dashboard`. While the user decides, the dashboard runs your draft with those parts marked; Accept removes the wrapper lines.',
+  '- Wrap each new or changed block in `<Suggested note="a few words">` and `</Suggested>`, each tag on a line of its own, and import `Suggested` from `@halfdesk/dashboard`. While the user decides, the dashboard runs your draft with those parts marked; Accept removes the wrapper lines.',
   '- A wrapper must not be the only thing a `return (…)` gives back around two or more siblings: removing its lines must leave valid code (wrap a single element, or put the siblings in a fragment inside it).',
 ];
 
@@ -36,7 +36,7 @@ const RULES = [
   '',
   '- Change only files under suite/dashboard/. A change anywhere else (suite.yaml, agents, scripts, data) is refused.',
   '- Read files with the `read_file` tool and list them with `list_files`; edit them with your own file-editing tool. Commands are refused, so run none.',
-  '- The dashboard imports only `react`, `@dashagent/dashboard` and its own files under suite/dashboard/ (relative imports).',
+  '- The dashboard imports only `react`, `@halfdesk/dashboard` and its own files under suite/dashboard/ (relative imports).',
   '- A suite has no steps: its verbs are workflows (`WorkflowButton`) and actions (`ActionButton`). Keep `<RunPanel />` in App.tsx, and put no prompt box on any page.',
   "- Keep everything else as it is: the pages, their order and names, the layout and the user's own edits.",
   '- When your edits are done, call `dashboard_check`. It builds and type-checks the dashboard. Fix what it reports and call it again until it reports no problems.',
@@ -50,7 +50,7 @@ export interface SuggestionPromptFacts {
 
 /** A fresh suggestion from signals. */
 export function suggestionPrompt({ detail, signals }: SuggestionPromptFacts): string {
-  const intro = `You may suggest an update to the dashboard of the Dashagent suite "${detail.name}", which is in ./suite. First read AUTHORING.md in this folder with \`read_file\`, to its end (a long file comes in parts): it explains how dashboards are written, the SDK and the kit. Then read suite/dashboard/ (\`list_files\` lists it).`;
+  const intro = `You may suggest an update to the dashboard of the Halfdesk suite "${detail.name}", which is in ./suite. First read AUTHORING.md in this folder with \`read_file\`, to its end (a long file comes in parts): it explains how dashboards are written, the SDK and the kit. Then read suite/dashboard/ (\`list_files\` lists it).`;
   const job = [
     '## Your job: suggest one update, only if it is worth it',
     '',
@@ -64,7 +64,7 @@ export function suggestionPrompt({ detail, signals }: SuggestionPromptFacts): st
 
 /** Adjust in chat: the user's request about a waiting suggestion, on its draft. */
 export function revisionPrompt({ detail, suggestion, request }: { detail: SuggestionPromptFacts['detail']; suggestion: Pick<Suggestion, 'title' | 'why' | 'signals'>; request: string }): string {
-  const intro = `You are revising a suggested update to the dashboard of the Dashagent suite "${detail.name}", which is in ./suite. First read AUTHORING.md in this folder with \`read_file\`, to its end (a long file comes in parts): it explains how dashboards are written, the SDK and the kit. The draft is already in suite/dashboard/: its new and changed parts are wrapped in \`<Suggested>\`.`;
+  const intro = `You are revising a suggested update to the dashboard of the Halfdesk suite "${detail.name}", which is in ./suite. First read AUTHORING.md in this folder with \`read_file\`, to its end (a long file comes in parts): it explains how dashboards are written, the SDK and the kit. The draft is already in suite/dashboard/: its new and changed parts are wrapped in \`<Suggested>\`.`;
   const job = [
     '## Your job: change the draft as the user asks',
     '',

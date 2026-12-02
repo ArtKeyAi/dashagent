@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
-import type { AgentEvent, PermissionMode, RequestAnswer } from '@dashagent/types';
+import type { AgentEvent, PermissionMode, RequestAnswer } from '@halfdesk/types';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentSession, Detection } from '../src/adapter';
 import { createClaudeAdapter } from '../src/claude';
@@ -12,13 +12,13 @@ import { startClaudeSession } from '../src/claude/session';
 
 /**
  * Live contract for the Claude Code adapter, driven the way the orchestrator drives it. Spends about
- * 10 prompts on `haiku`. Runs in `DASHAGENT_CONTRACT_DIR` (default: the system temp folder), never in the repo.
+ * 10 prompts on `haiku`. Runs in `HALFDESK_CONTRACT_DIR` (default: the system temp folder), never in the repo.
  * Every permission is denied unless the check allows it: file writes inside the scratch folder, and
  * one `echo` redirect into a file there.
  */
 
 const MODEL = 'haiku';
-const ROOT = join(process.env['DASHAGENT_CONTRACT_DIR'] ?? join(tmpdir(), 'dashagent-contract'), 'claude');
+const ROOT = join(process.env['HALFDESK_CONTRACT_DIR'] ?? join(tmpdir(), 'halfdesk-contract'), 'claude');
 const WORK = join(ROOT, 'work');
 const SETTINGS = join(homedir(), '.claude', 'settings.json');
 
@@ -197,7 +197,7 @@ describe('Claude Code adapter, live', () => {
 
   it('passes MCP env and header values through variables, without a prompt', async () => {
     // Each server names itself after what it received: SET (the test value), LITERAL (unexpanded) or UNSET.
-    const token = `dashagent-test-${randomBytes(8).toString('hex')}`;
+    const token = `halfdesk-test-${randomBytes(8).toString('hex')}`;
     const state = `(v) => v === undefined || v === '' ? 'UNSET' : v.includes('\${') ? 'LITERAL' : v === ${JSON.stringify(token)} ? 'SET' : 'OTHER'`;
     const echo = file('mcp-echo.cjs');
     writeFileSync(

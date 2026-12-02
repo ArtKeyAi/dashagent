@@ -1,5 +1,5 @@
 {
-  "name": "@dashagent/importer",
+  "name": "@halfdesk/importer",
   "version": "0.1.0",
   "private": true,
   "license": "Apache-2.0",
@@ -14,8 +14,8 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@dashagent/suite": "workspace:*",
-    "@dashagent/types": "workspace:*",
+    "@halfdesk/suite": "workspace:*",
+    "@halfdesk/types": "workspace:*",
     "fflate": "0.8.3",
     "rulesync": "43.13.0",
     "smol-toml": "1.9.1",

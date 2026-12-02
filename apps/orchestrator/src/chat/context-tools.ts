@@ -1,6 +1,6 @@
 import { lstatSync } from 'node:fs';
 import { basename, isAbsolute } from 'node:path';
-import { CONTEXT_NOTES_LIMIT, SuiteId, ShortId, type ContextInfo, type ContextScope } from '@dashagent/types';
+import { CONTEXT_NOTES_LIMIT, SuiteId, ShortId, type ContextInfo, type ContextScope } from '@halfdesk/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { ONLY_YOU_CONTEXT } from '../user-context';
@@ -82,7 +82,7 @@ export function contextTools(hooks: ChatToolHooks): BridgeTool[] {
     {
       name: 'context_get',
       description:
-        "Reads a context: the user's notes, and the files and web pages in it (name, size, text or not, when fetched), with sent: how much file and page text a step there gets inline against the budget, and the items left out of it. Context is what the user tells Dashagent about their work; steps, tasks and chats get it in their instructions.",
+        "Reads a context: the user's notes, and the files and web pages in it (name, size, text or not, when fetched), with sent: how much file and page text a step there gets inline against the budget, and the items left out of it. Context is what the user tells Halfdesk about their work; steps, tasks and chats get it in their instructions.",
       inputSchema: inputSchema(Where),
       async run(args) {
         return hooks.call('context.get', { scope: scopeOf(parse(Where, 'context_get', args)) });

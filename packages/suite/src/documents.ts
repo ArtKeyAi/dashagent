@@ -1,7 +1,7 @@
 import { realpathSync, statSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
-import { DASHBOARD_FILE_LIMIT, type DocumentInfo } from '@dashagent/types';
+import { DASHBOARD_FILE_LIMIT, type DocumentInfo } from '@halfdesk/types';
 import { isMap, parseDocument } from 'yaml';
 import { splitFrontMatter } from './run/app-files';
 

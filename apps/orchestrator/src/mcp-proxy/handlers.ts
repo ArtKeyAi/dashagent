@@ -1,5 +1,5 @@
-import { capabilities, loadSuite } from '@dashagent/suite';
-import type { CapabilityInfo } from '@dashagent/types';
+import { capabilities, loadSuite } from '@halfdesk/suite';
+import type { CapabilityInfo } from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { listedTools } from '.';

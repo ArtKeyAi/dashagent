@@ -1,4 +1,4 @@
-import type { EventOf, Handlers, OrchestratorApi, OrchestratorEvents } from '@dashagent/types';
+import type { EventOf, Handlers, OrchestratorApi, OrchestratorEvents } from '@halfdesk/types';
 
 /** Handler groups: each area of the orchestrator answers its own slice of the API. */
 export type OrchestratorHandlers = Handlers<OrchestratorApi>;

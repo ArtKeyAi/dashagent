@@ -26,7 +26,7 @@ function suite(change: (input: ShapeInput) => void = () => {}): ShapeInput {
   return input;
 }
 
-const SOURCE = `import { RecordTable, RunButton } from '@dashagent/dashboard';
+const SOURCE = `import { RecordTable, RunButton } from '@halfdesk/dashboard';
 export default function App() {
   return <><RecordTable collection="posts" /><RunButton workflow="write-post" /><p>replied</p></>;
 }`;
@@ -222,7 +222,7 @@ describe('dedupe', () => {
 describe("Accept's strip", () => {
   it('removes the wrapper lines and the import nothing else uses', () => {
     const draft = [
-      "import { Pages, Suggested } from '@dashagent/dashboard';",
+      "import { Pages, Suggested } from '@halfdesk/dashboard';",
       '',
       'export default function App() {',
       '  return (',
@@ -236,13 +236,13 @@ describe("Accept's strip", () => {
     ].join('\n');
     const { text, removed } = stripSuggested(draft);
     expect(removed).toBe(2);
-    expect(text).toBe(["import { Pages } from '@dashagent/dashboard';", '', 'export default function App() {', '  return (', '    <Pages>', '        <Keywords />', '    </Pages>', '  );', '}'].join('\n'));
-    expect(stripSuggested("import { Suggested } from '@dashagent/dashboard';\nconst a = (\n  <Suggested>\n    <b />\n  </Suggested>\n);\n").text).toBe('const a = (\n    <b />\n);\n');
+    expect(text).toBe(["import { Pages } from '@halfdesk/dashboard';", '', 'export default function App() {', '  return (', '    <Pages>', '        <Keywords />', '    </Pages>', '  );', '}'].join('\n'));
+    expect(stripSuggested("import { Suggested } from '@halfdesk/dashboard';\nconst a = (\n  <Suggested>\n    <b />\n  </Suggested>\n);\n").text).toBe('const a = (\n    <b />\n);\n');
   });
 
   it('keeps the import while an inline wrapper still uses it, and leaves files without wrappers alone', () => {
-    const inline = "import { Suggested } from '@dashagent/dashboard';\nconst a = <Suggested><b /></Suggested>;\nconst c = (\n  <Suggested>\n    <d />\n  </Suggested>\n);\n";
-    expect(stripSuggested(inline).text).toBe("import { Suggested } from '@dashagent/dashboard';\nconst a = <Suggested><b /></Suggested>;\nconst c = (\n    <d />\n);\n");
+    const inline = "import { Suggested } from '@halfdesk/dashboard';\nconst a = <Suggested><b /></Suggested>;\nconst c = (\n  <Suggested>\n    <d />\n  </Suggested>\n);\n";
+    expect(stripSuggested(inline).text).toBe("import { Suggested } from '@halfdesk/dashboard';\nconst a = <Suggested><b /></Suggested>;\nconst c = (\n    <d />\n);\n");
     expect(stripSuggested('const a = 1;\n')).toEqual({ text: 'const a = 1;\n', removed: 0 });
   });
 });

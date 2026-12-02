@@ -1,6 +1,6 @@
 // Builds what every dashboard frame loads, once, at our build time (M5 frame spike §5–6):
 // - dist/runtime.js: React, the JSX runtime, react-dom/client and this package, as one minified IIFE that sets
-//   `window.__dashagent` (src/runtime.tsx);
+//   `window.__halfdesk` (src/runtime.tsx);
 // - dist/kit.css: Tailwind with the app's tokens, the kit's and the template's classes and the fixed utility set;
 // - dist/classes.json: every class kit.css defines, for the dashboard build's "unknown class" warning.
 // A plain Node script: no shell, so it runs the same on Windows.
@@ -32,7 +32,7 @@ await build({
     emptyOutDir: false,
     target: 'es2022',
     minify: true,
-    lib: { entry: join(root, 'src/runtime.tsx'), formats: ['iife'], name: '__dashagentRuntime', fileName: () => 'runtime.js' },
+    lib: { entry: join(root, 'src/runtime.tsx'), formats: ['iife'], name: '__halfdeskRuntime', fileName: () => 'runtime.js' },
   },
 });
 

@@ -1,6 +1,6 @@
 import { statSync, watch, type FSWatcher } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import type { SuiteSummary } from '@dashagent/types';
+import type { SuiteSummary } from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 
 /**
@@ -11,7 +11,7 @@ import type { ServiceContext } from '../context';
 
 export const DEBOUNCE_MS = 300;
 /** Folders whose changes nobody reads: big, generated or the app's own. */
-const IGNORED = new Set(['.git', 'node_modules', '.dashagent', '.dashagent-dev']);
+const IGNORED = new Set(['.git', 'node_modules', '.halfdesk', '.halfdesk-dev']);
 /** The most paths one event names; the hooks read everything again anyway. */
 const MAX_PATHS = 200;
 

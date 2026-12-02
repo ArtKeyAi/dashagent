@@ -1,5 +1,5 @@
-import type { BundleDetail, BundlePart, DashboardFile } from '@dashagent/types';
-import { Button, cn, Dialog, DialogContent, DialogTitle, EmptyState, formatAgo, formatBytes, Notice, plural, Skeleton, StatusDot } from '@dashagent/ui';
+import type { BundleDetail, BundlePart, DashboardFile } from '@halfdesk/types';
+import { Button, cn, Dialog, DialogContent, DialogTitle, EmptyState, formatAgo, formatBytes, Notice, plural, Skeleton, StatusDot } from '@halfdesk/ui';
 import { useState } from 'react';
 import { fileUrl } from '../../client/frame';
 import { openFile } from '../../react/actions';

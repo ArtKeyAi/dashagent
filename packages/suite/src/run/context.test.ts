@@ -53,12 +53,12 @@ describe('the context budget', () => {
       suite: {
         notes: 'Suite notes.',
         items: [
-          entry('brief.md', 50, '.dashagent/context/files/brief.md'),
-          entry('long.md', 30, '.dashagent/context/files/long.md'),
-          entry('scan.pdf', 999, '.dashagent/context/files/scan.pdf', { text: null }),
+          entry('brief.md', 50, '.halfdesk/context/files/brief.md'),
+          entry('long.md', 30, '.halfdesk/context/files/long.md'),
+          entry('scan.pdf', 999, '.halfdesk/context/files/scan.pdf', { text: null }),
         ],
       },
-      steps: { writer: { notes: 'Writer notes.', items: [entry('voice.md', 40, '.dashagent/context/steps/writer/files/voice.md')] } },
+      steps: { writer: { notes: 'Writer notes.', items: [entry('voice.md', 40, '.halfdesk/context/steps/writer/files/voice.md')] } },
     };
     const plan = planContext(context, 'writer', 100);
     expect(plan.inline.map((item) => item.entry.name)).toEqual(['voice.md', 'brief.md', 'app-small.md']);
@@ -70,8 +70,8 @@ describe('the context budget', () => {
     const [section] = contextSections(context, 'writer', 100);
     expect(section!.indexOf('App notes.')).toBeLessThan(section!.indexOf('Suite notes.'));
     expect(section!.indexOf('Suite notes.')).toBeLessThan(section!.indexOf('Writer notes.'));
-    expect(section).toContain('- .dashagent/context/files/long.md: a file from this suite\'s context, too long to include here');
-    expect(section).toContain("- .dashagent/context/files/scan.pdf: a PDF from this suite's context");
+    expect(section).toContain('- .halfdesk/context/files/long.md: a file from this suite\'s context, too long to include here');
+    expect(section).toContain("- .halfdesk/context/files/scan.pdf: a PDF from this suite's context");
     expect(section).toContain("didn't fit: app-big.md.");
 
     // Nothing fits: notes still go in.
@@ -105,22 +105,22 @@ describe('context in the prompts', () => {
     const appDir = temp();
     write(appDir, { 'notes.md': 'We sell green tea.', 'items.json': items(stored('aaaaaaaa', 'brand.md')), 'files/brand.md': 'Calm, plain words.' });
     write(folder, {
-      '.dashagent/context/notes.md': 'The blog is for founders.',
-      '.dashagent/context/items.json': items(
+      '.halfdesk/context/notes.md': 'The blog is for founders.',
+      '.halfdesk/context/items.json': items(
         stored('bbbbbbbb', 'brief.md'),
         // Not a file in files/: skipped, never read.
         stored('cccccccc', 'x', { file: 'files/../../AGENTS.md' }),
         // Missing on disk: skipped.
         stored('dddddddd', 'gone.md'),
       ),
-      '.dashagent/context/files/brief.md': 'Three posts a week.',
-      '.dashagent/context/steps/ideas/notes.md': 'IDEAS-ONLY note.',
-      '.dashagent/context/steps/draft/notes.md': 'DRAFT-ONLY note.',
-      '.dashagent/context/steps/draft/items.json': items(stored('eeeeeeee', 'outline.md')),
-      '.dashagent/context/steps/draft/files/outline.md': 'DRAFT-ONLY outline.',
+      '.halfdesk/context/files/brief.md': 'Three posts a week.',
+      '.halfdesk/context/steps/ideas/notes.md': 'IDEAS-ONLY note.',
+      '.halfdesk/context/steps/draft/notes.md': 'DRAFT-ONLY note.',
+      '.halfdesk/context/steps/draft/items.json': items(stored('eeeeeeee', 'outline.md')),
+      '.halfdesk/context/steps/draft/files/outline.md': 'DRAFT-ONLY outline.',
     });
     const context = readPromptContext({ appDir, folder });
-    expect(context.suite?.items.map((item) => item.path)).toEqual(['.dashagent/context/files/brief.md']);
+    expect(context.suite?.items.map((item) => item.path)).toEqual(['.halfdesk/context/files/brief.md']);
     expect(Object.keys(context.steps).sort()).toEqual(['draft', 'ideas']);
 
     const promptFor = (name: string) =>

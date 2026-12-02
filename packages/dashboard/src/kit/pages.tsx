@@ -11,7 +11,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ErrorBoundary } from './boundary';
 import { ChevronDownIcon } from './icons';

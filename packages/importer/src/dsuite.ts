@@ -1,21 +1,21 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { dataPaths, type Suite } from '@dashagent/suite';
-import { SuiteExportManifest } from '@dashagent/types';
+import { dataPaths, type Suite } from '@halfdesk/suite';
+import { SuiteExportManifest } from '@halfdesk/types';
 import { unzipSync, zipSync } from 'fflate';
 import { COPY_LIMITS, safeBytes, skipReason } from './copy';
 import { listFiles, parseJson, sha256, unsafePath } from './files';
 import { NATIVE_CONFIG } from './read/suite';
 
 /**
- * A `.dsuite` file (M6d export and import): one zip holding a suite's definition, `.dashagent/context/**` and, when
- * asked, its data, plus `dashagent-suite.json` with every file's sha256. Export picks files the way the import's safe
+ * A `.dsuite` file (M6d export and import): one zip holding a suite's definition, `.halfdesk/context/**` and, when
+ * asked, its data, plus `halfdesk-suite.json` with every file's sha256. Export picks files the way the import's safe
  * copy filters them, so a clean export passes that filter unchanged. Import checks every hash on the raw bytes and
  * refuses an extra or missing file before anything else reads it.
  */
 
-export const DSUITE_MANIFEST = 'dashagent-suite.json';
+export const DSUITE_MANIFEST = 'halfdesk-suite.json';
 export const DSUITE_FORMAT = 1;
 const MANIFEST_BYTES = 4 * 1024 * 1024;
 
@@ -33,7 +33,7 @@ function damagedError(cause: unknown): DsuiteError {
 
 /**
  * The files a `.dsuite` holds, relative to the folder: everything but what the safe copy skips (`.git`, keys, `.env`,
- * credentials, `.dashagent` except its context, and the context too unless `context`), the agents' native copies
+ * credentials, `.halfdesk` except its context, and the context too unless `context`), the agents' native copies
  * (import regenerates them) and the data (`dataPaths`) unless `includeData`. A file over 5 MB refuses the export, naming it.
  */
 export async function dsuiteFiles(folder: string, suite: Pick<Suite, 'bundles' | 'outputs' | 'collections'>, includeData: boolean, context = true): Promise<string[]> {
@@ -43,7 +43,7 @@ export async function dsuiteFiles(folder: string, suite: Pick<Suite, 'bundles' |
   return files;
 }
 
-/** The files `dsuiteFiles` picks, and the ones it refuses for being over 5 MB with their size (M8b: `dashagent validate`). */
+/** The files `dsuiteFiles` picks, and the ones it refuses for being over 5 MB with their size (M8b: `halfdesk validate`). */
 export async function dsuiteCandidates(
   folder: string,
   suite: Pick<Suite, 'bundles' | 'outputs' | 'collections'>,
@@ -67,7 +67,7 @@ export async function dsuiteCandidates(
 export async function packDsuite(
   folder: string,
   suite: Pick<Suite, 'name' | 'bundles' | 'outputs' | 'collections'>,
-  /** `context: false` leaves out `.dashagent/context/**` too (Publish). */
+  /** `context: false` leaves out `.halfdesk/context/**` too (Publish). */
   options: { includeData: boolean; context?: boolean; appVersion: string; exportedAt: number },
 ): Promise<{ zip: Uint8Array; files: number }> {
   const paths = await dsuiteFiles(folder, suite, options.includeData, options.context);
@@ -95,7 +95,7 @@ export async function packDsuite(
 }
 
 /**
- * Unpacks a `.dsuite` into `dest` (an empty folder) after checking it: a zip with `dashagent-suite.json` of format 1,
+ * Unpacks a `.dsuite` into `dest` (an empty folder) after checking it: a zip with `halfdesk-suite.json` of format 1,
  * every entry a safe path listed there exactly once, nothing listed missing, and every file matching its sha256.
  * Throws a `DsuiteError` with the reason otherwise. Sizes are checked before anything inflates.
  */
@@ -131,7 +131,7 @@ export async function readDsuite(file: string, dest: string): Promise<SuiteExpor
     total += size;
   }
   if (total > COPY_LIMITS.maxBytes) throw new DsuiteError('The .dsuite file unpacks to over 200 MB.');
-  if (!seen.has(DSUITE_MANIFEST)) throw new DsuiteError(`It has no ${DSUITE_MANIFEST}, so it wasn't made by Dashagent's Export.`);
+  if (!seen.has(DSUITE_MANIFEST)) throw new DsuiteError(`It has no ${DSUITE_MANIFEST}, so it wasn't made by Halfdesk's Export.`);
 
   let unpacked: Record<string, Uint8Array>;
   try {
@@ -141,7 +141,7 @@ export async function readDsuite(file: string, dest: string): Promise<SuiteExpor
   }
   const raw = parseJson(new TextDecoder().decode(unpacked[DSUITE_MANIFEST]));
   const format = typeof raw === 'object' && raw !== null ? (raw as { format?: unknown }).format : undefined;
-  if (typeof format === 'number' && format > DSUITE_FORMAT) throw new DsuiteError(`It was made by a newer Dashagent (format ${format}). Update Dashagent and import it again.`);
+  if (typeof format === 'number' && format > DSUITE_FORMAT) throw new DsuiteError(`It was made by a newer Halfdesk (format ${format}). Update Halfdesk and import it again.`);
   const parsed = SuiteExportManifest.safeParse(raw);
   if (!parsed.success) throw new DsuiteError(`Its ${DSUITE_MANIFEST} is invalid.`);
   const manifest = parsed.data;
@@ -171,7 +171,7 @@ const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const shown = (paths: string[]) => `${paths.slice(0, 5).join(', ')}${paths.length > 5 ? ', …' : ''}`;
 
 /**
- * A data glob as a RegExp, by the same rules as `@dashagent/suite`'s bundle parts (`*` within a folder, `**` across
+ * A data glob as a RegExp, by the same rules as `@halfdesk/suite`'s bundle parts (`*` within a folder, `**` across
  * folders, any case). Its own `globRegExp` isn't exported.
  */
 function globRegExp(glob: string): RegExp {

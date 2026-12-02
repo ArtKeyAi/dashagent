@@ -10,8 +10,8 @@ import {
   type AgentAdapter,
   type AgentSession,
   type Detection,
-} from '@dashagent/agents';
-import type { AgentEvent, AgentId, PermissionMode, RequestAnswer } from '@dashagent/types';
+} from '@halfdesk/agents';
+import type { AgentEvent, AgentId, PermissionMode, RequestAnswer } from '@halfdesk/types';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { allowBridgeTools, createBridge, inputSchema, isBridgeTool, type Bridge, type BridgeAccess, type BridgeTool } from '../../bridge';
@@ -33,7 +33,7 @@ const PROMPT = process.env['SPIKE_PROMPT'] === '1';
 const REENTRY = process.env['SPIKE_REENTRY'] !== '0';
 /** `both`: echo-a then echo-b (3 prompts). `reentry`: echo-a only, its first two calls answered "still working" after 200 ms (2 prompts). */
 const SCENARIO = process.env['SPIKE_SCENARIO'] ?? 'both';
-const ROOT = join(homedir(), 'dashagent-m5b-test', 'spike');
+const ROOT = join(homedir(), 'halfdesk-m5b-test', 'spike');
 const RUN = `${MODE}-${MODE === 'roundtrip' ? SCENARIO : AGENT}-${new Date().toISOString().replace(/[:.]/g, '-')}${PROMPT ? '' : '-preflight'}`;
 const WORK = join(ROOT, 'work');
 const RAW = join(ROOT, 'raw', RUN);
@@ -488,7 +488,7 @@ function messagingTools(adapter: AgentAdapter, detection: Detection, calls: Tool
 }
 
 const ORCHESTRATOR_PROMPT = [
-  'You are the orchestrator of a task in the Dashagent app. You reach your subagents only through the message_agent tool of the "dashagent" MCP server: each call sends one message to one subagent and returns its reply. If it answers that the subagent is still working, call message_agent again with the same agent. Do not read files, run commands or use any other tool.',
+  'You are the orchestrator of a task in the Halfdesk app. You reach your subagents only through the message_agent tool of the "halfdesk" MCP server: each call sends one message to one subagent and returns its reply. If it answers that the subagent is still working, call message_agent again with the same agent. Do not read files, run commands or use any other tool.',
   '',
   'Subagents: echo-a, echo-b.',
   '',

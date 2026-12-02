@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fireable, MERGES_KEPT, outdateSignals, recordKeys, retryable, setStatus, shapeOf, strippable, stripSuggested, type Detected, type KeyStatus, type SuggestState } from '@dashagent/suite';
-import type { EventOf, OrchestratorEvents, SuiteDetail, RunStatus, Suggestion } from '@dashagent/types';
+import { fireable, MERGES_KEPT, outdateSignals, recordKeys, retryable, setStatus, shapeOf, strippable, stripSuggested, type Detected, type KeyStatus, type SuggestState } from '@halfdesk/suite';
+import type { EventOf, OrchestratorEvents, SuiteDetail, RunStatus, Suggestion } from '@halfdesk/types';
 import { fileDiff, readChanges } from '../changes';
 import type { CallOrigin, ServiceContext } from '../context';
 import { EditStopped } from '../dashboards/edits/session';

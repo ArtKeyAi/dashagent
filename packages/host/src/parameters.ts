@@ -1,5 +1,5 @@
-import { parameterValues, readAppFiles } from '@dashagent/suite';
-import type { InputField, SuiteParameters } from '@dashagent/types';
+import { parameterValues, readAppFiles } from '@halfdesk/suite';
+import type { InputField, SuiteParameters } from '@halfdesk/types';
 
 /**
  * Parameters (M5): the fields come from `suite.yaml`'s `parameters:`, the values from `preferences.md`'s front

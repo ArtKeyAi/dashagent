@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { ImportReview } from '@dashagent/types';
+import { ImportReview } from '@halfdesk/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SWITCHED_OFF } from './build';
 import { copySource, type CopyReport } from './copy';

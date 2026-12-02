@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
-import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
-import { loadSuite, SOP_INSTRUCTION } from '@dashagent/suite';
+import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@halfdesk/agents';
+import { loadSuite, SOP_INSTRUCTION } from '@halfdesk/suite';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { dashboardSdk, type AgentEvent, type AgentId, type SuiteDetail, type RecordHistoryEntry, type RequestAnswer, type RunInfo, type SafetyState, type StepEstimate } from '@dashagent/types';
+import { dashboardSdk, type AgentEvent, type AgentId, type SuiteDetail, type RecordHistoryEntry, type RequestAnswer, type RunInfo, type SafetyState, type StepEstimate } from '@halfdesk/types';
 import { exec } from 'dugite';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -110,7 +110,7 @@ function fakeAdapter(script: Script, id: AgentId = 'claude'): AgentAdapter {
           const turn = script.sessions.filter((seen) => seen.role === role).length;
           script.sessions.push({ role, name, options, text });
           emit({ type: 'started', sessionId: null, model: options.model });
-          const bridge = options.mcpServers?.find((server) => server.name === 'dashagent');
+          const bridge = options.mcpServers?.find((server) => server.name === 'halfdesk');
           return new Promise<void>((resolve) => {
             endTurn = resolve;
             if (script.hang?.has(name)) return;
@@ -235,12 +235,12 @@ const YAML = [
 
 const RANK = [
   "import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';",
-  "const rows = JSON.parse(readFileSync(process.env.DASHAGENT_RECORDS_IN, 'utf8'));",
+  "const rows = JSON.parse(readFileSync(process.env.HALFDESK_RECORDS_IN, 'utf8'));",
   "const topic = process.argv[process.argv.indexOf('--topic') + 1];",
   "mkdirSync('out', { recursive: true });",
   "writeFileSync('out/rank-' + topic + '.txt', 'ranked\\n');",
-  "appendFileSync(process.env.DASHAGENT_RECORDS_OUT, JSON.stringify({ collection: 'posts', op: 'upsert', fields: { slug: topic, status: 'live' } }) + '\\n');",
-  "appendFileSync(process.env.DASHAGENT_RECORDS_OUT, JSON.stringify({ collection: 'posts', op: 'upsert', fields: { slug: 'x', rank: 3 } }) + '\\n');",
+  "appendFileSync(process.env.HALFDESK_RECORDS_OUT, JSON.stringify({ collection: 'posts', op: 'upsert', fields: { slug: topic, status: 'live' } }) + '\\n');",
+  "appendFileSync(process.env.HALFDESK_RECORDS_OUT, JSON.stringify({ collection: 'posts', op: 'upsert', fields: { slug: 'x', rank: 3 } }) + '\\n');",
   "console.log('saw ' + rows.posts.length + ' posts');",
   "console.log('RESULT: ok - ranked ' + topic);",
   '',
@@ -260,7 +260,7 @@ const FILES: Record<string, string> = {
   'scripts/others.mjs': [
     "import { copyFileSync, mkdirSync } from 'node:fs';",
     "mkdirSync('out', { recursive: true });",
-    "copyFileSync(process.env.DASHAGENT_OTHER_RUNS, 'out/others.json');",
+    "copyFileSync(process.env.HALFDESK_OTHER_RUNS, 'out/others.json');",
     "console.log('RESULT: ok - copied');",
     '',
   ].join('\n'),

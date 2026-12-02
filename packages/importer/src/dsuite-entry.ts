@@ -1,5 +1,5 @@
 /**
- * M8: the light entry the marketplace server imports (`@dashagent/importer/dsuite`): reading and checking a `.dsuite`,
+ * M8: the light entry the marketplace server imports (`@halfdesk/importer/dsuite`): reading and checking a `.dsuite`,
  * the package signatures and a package's listing facts, without the import agent's dependencies. M8b: the CLI imports
  * only this entry too (detection, the safe copy's filters, the package limits), which keeps rulesync out of its bundle.
  */

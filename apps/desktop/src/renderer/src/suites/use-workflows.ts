@@ -1,4 +1,4 @@
-import type { SuiteId, WorkflowInfo } from '@dashagent/types';
+import type { SuiteId, WorkflowInfo } from '@halfdesk/types';
 import { useEffect, useState } from 'react';
 import { call, listen } from '@/lib/data';
 

@@ -1,4 +1,4 @@
-import type { Tier } from '@dashagent/types';
+import type { Tier } from '@halfdesk/types';
 
 /** Names the suite format accepts, made from whatever the source called things. */
 

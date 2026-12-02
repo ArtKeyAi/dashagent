@@ -1,7 +1,7 @@
-import type { BoundValue, KeyInfo, McpServer, McpTransport } from '@dashagent/types';
+import type { BoundValue, KeyInfo, McpServer, McpTransport } from '@halfdesk/types';
 import { Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input, LoadingButton, Notice, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from '@dashagent/ui';
+import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input, LoadingButton, Notice, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 
 const SERVER_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;

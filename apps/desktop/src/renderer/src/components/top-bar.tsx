@@ -5,7 +5,7 @@ import { AgentActivity } from '@/components/agent-activity';
 import { OrchestratorStatus } from '@/components/orchestrator-status';
 import { platform } from '@/lib/api';
 import { useOpenDashboard } from '@/lib/rail';
-import { cn } from '@dashagent/ui';
+import { cn } from '@halfdesk/ui';
 
 // On Windows and Linux the OS draws the window controls over the right end of the bar. The Window Controls Overlay
 // env() values give the free area; without an overlay (macOS) they fall back to the full width, so nothing is reserved.

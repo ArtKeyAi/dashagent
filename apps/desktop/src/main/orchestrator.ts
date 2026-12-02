@@ -15,7 +15,7 @@ import {
   type Params,
   type Result,
   type RpcClient,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { app, utilityProcess, type UtilityProcess } from 'electron';
 import { createRestartLimit } from './background';
 import { suitesDir } from './files';
@@ -97,23 +97,23 @@ export function createOrchestrator(
 
     setStatus({ state: 'starting', info: null, error: null });
     const proc = utilityProcess.fork(path, [], {
-      serviceName: 'Dashagent Orchestrator',
+      serviceName: 'Halfdesk Orchestrator',
       stdio: 'pipe',
       env: {
         ...process.env,
-        DASHAGENT_DATA_DIR: app.getPath('userData'),
+        HALFDESK_DATA_DIR: app.getPath('userData'),
         // M8: the installed app's version, for the marketplace's User-Agent and a `.dsuite`'s `appVersion`.
-        DASHAGENT_APP_VERSION: app.getVersion(),
-        DASHAGENT_SUITES_DIR: suitesDir(),
+        HALFDESK_APP_VERSION: app.getVersion(),
+        HALFDESK_SUITES_DIR: suitesDir(),
         // esbuild compiles dashboards (M5); its binary sits next to the bundle. Read when the bundle loads.
         ESBUILD_BINARY_PATH: join(dirname(path), process.platform === 'win32' ? 'esbuild.exe' : 'esbuild'),
         // M5b: the dashboard type check (native tsc plus the SDK's declarations), shipped with the dashboard runtime.
-        ...(app.isPackaged ? { DASHAGENT_CHECK_TYPES: join(process.resourcesPath, 'dashboard', 'check-types') } : {}),
+        ...(app.isPackaged ? { HALFDESK_CHECK_TYPES: join(process.resourcesPath, 'dashboard', 'check-types') } : {}),
         // M8: the server for the marketplace, as main resolved it (empty when this build has none). Set after the
         // spread, so a release build never takes a stray one from the shell.
-        DASHAGENT_SERVER_URL: serverUrl() ?? '',
+        HALFDESK_SERVER_URL: serverUrl() ?? '',
         // Test signing keys only where another server is allowed: a release build never trusts them.
-        DASHAGENT_MARKET_TEST_KEYS: allowsTestServer() ? (process.env['DASHAGENT_MARKET_TEST_KEYS'] ?? '') : '',
+        HALFDESK_MARKET_TEST_KEYS: allowsTestServer() ? (process.env['HALFDESK_MARKET_TEST_KEYS'] ?? '') : '',
       },
     });
     const rpc = createRpcClient(orchestratorApi, (message) => proc.postMessage(message), {

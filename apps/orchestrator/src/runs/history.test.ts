@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { RunRecord } from '@dashagent/suite';
-import { runElapsedMs } from '@dashagent/types';
+import type { RunRecord } from '@halfdesk/suite';
+import { runElapsedMs } from '@halfdesk/types';
 import { expect, it } from 'vitest';
 import { runDir, saveRun } from './files';
 import { createHistory } from './history';

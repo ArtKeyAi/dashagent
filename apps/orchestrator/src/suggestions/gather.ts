@@ -13,8 +13,8 @@ import {
   type MeasuredField,
   type SuggestState,
   type UserMessage,
-} from '@dashagent/suite';
-import { ChatItem, type SuiteDetail } from '@dashagent/types';
+} from '@halfdesk/suite';
+import { ChatItem, type SuiteDetail } from '@halfdesk/types';
 import { chatFolder } from '../chat/store';
 import type { ServiceContext } from '../context';
 import { readRuns } from '../runs/files';

@@ -1,4 +1,4 @@
-import type { ActionInfo, ActionResult, InputValues } from '@dashagent/types';
+import type { ActionInfo, ActionResult, InputValues } from '@halfdesk/types';
 
 /**
  * M6d's actions for the harness: the fake suite's declared actions, and what a quick one answers. A tracked one is a

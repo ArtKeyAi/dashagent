@@ -1,5 +1,5 @@
-import type { ActionResult, RunInfo, Schedule, ScheduleCreator, ScheduleEvent, WorkflowInfo } from '@dashagent/types';
-import { formatAgo, formatCount } from '@dashagent/ui';
+import type { ActionResult, RunInfo, Schedule, ScheduleCreator, ScheduleEvent, WorkflowInfo } from '@halfdesk/types';
+import { formatAgo, formatCount } from '@halfdesk/ui';
 import { describeCron } from './cron';
 
 /** How schedules read in the UI. Wording only: the fire times and events come from the orchestrator. */
@@ -80,7 +80,7 @@ export function eventText(event: ScheduleEvent, runs?: RunInfo[] | null, now = D
       return event.manual ? `Started by you ${when}` : `Fired ${when}`;
     }
     case 'missed':
-      return `Missed ${formatCount(event.count ?? 1)} ${event.count === 1 ? 'fire' : 'fires'} while Dashagent was off; the latest ran ${when}`;
+      return `Missed ${formatCount(event.count ?? 1)} ${event.count === 1 ? 'fire' : 'fires'} while Halfdesk was off; the latest ran ${when}`;
     case 'skipped':
       return `Skipped ${when}${event.reason ? `: ${event.reason}` : ''}`;
     case 'failed':

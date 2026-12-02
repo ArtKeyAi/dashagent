@@ -1,4 +1,4 @@
-import type { CapabilityInfo } from '@dashagent/types';
+import type { CapabilityInfo } from '@halfdesk/types';
 import type { CapabilityContext } from './capabilities-model';
 import { describe, expect, it } from 'vitest';
 import { capabilityGroups, gateWhen, gateWords, overrideInput, toolOf } from './capabilities-model';

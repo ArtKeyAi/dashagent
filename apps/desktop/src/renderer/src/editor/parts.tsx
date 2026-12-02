@@ -1,8 +1,8 @@
-import type { GateKind, GateSpec, SuiteProblem } from '@dashagent/types';
+import type { GateKind, GateSpec, SuiteProblem } from '@halfdesk/types';
 import { Plus, ShieldCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
-import { Badge, Button, cn, Kbd, LoadingButton, Notice, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Badge, Button, cn, Kbd, LoadingButton, Notice, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { platform } from '@/lib/api';
 import { useHotkey } from '@/lib/use-hotkey';
 import { formatPrice } from '@/suites/describe';

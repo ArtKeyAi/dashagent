@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { McpFind } from '@dashagent/types';
+import { McpFind } from '@halfdesk/types';
 import { z } from 'zod';
 import { writeJsonAtomic } from '../../runs/files';
 

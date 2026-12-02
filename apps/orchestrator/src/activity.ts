@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { ActivityItem } from '@dashagent/types';
+import type { ActivityItem } from '@halfdesk/types';
 import type { Emit } from './handlers';
 
 /** Every agent the app has working right now: steps, coordinators, chats in a turn, agent tests. Feeds the top bar's counter. */

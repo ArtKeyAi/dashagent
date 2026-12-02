@@ -15,7 +15,7 @@ import {
   placeholder as placeholderText,
 } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
-import { cn } from '@dashagent/ui';
+import { cn } from '@halfdesk/ui';
 import { codeHighlight, codeTheme } from './code-theme';
 import { loadLanguage } from './languages';
 import type { LanguageId } from './ops';

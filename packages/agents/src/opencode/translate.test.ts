@@ -137,10 +137,10 @@ describe('OpenCode event translation', () => {
     translator.push({ type: 'session.tool.input.started', data: { sessionID: 'ses_1', id: 'call_1', name: 'execute' } });
     const step = translator.push({
       type: 'permission.asked',
-      data: { id: 'per_1', sessionID: 'ses_1', action: 'dashagent_ping', resources: ['*'], save: ['*'], metadata: { input: { text: 'hello' } }, source: { type: 'tool', id: 'call_1' } },
+      data: { id: 'per_1', sessionID: 'ses_1', action: 'halfdesk_ping', resources: ['*'], save: ['*'], metadata: { input: { text: 'hello' } }, source: { type: 'tool', id: 'call_1' } },
     });
     expect(step.events).toEqual([
-      { type: 'permission', requestId: 'per_1', toolName: 'dashagent_ping', kind: 'other', title: 'dashagent_ping: *', detail: null, paths: [], subagent: undefined },
+      { type: 'permission', requestId: 'per_1', toolName: 'halfdesk_ping', kind: 'other', title: 'halfdesk_ping: *', detail: null, paths: [], subagent: undefined },
     ]);
   });
 

@@ -1,6 +1,6 @@
 // Checks each published post's views: `node scripts/check-views.mjs`. Reads the posts from the file
-// DASHAGENT_RECORDS_IN names, asks the fake sink at SINK_URL for each published one's views (`GET /stats`, which is
-// public: no token), and records them on the post through DASHAGENT_RECORDS_OUT, so the post's history keeps every
+// HALFDESK_RECORDS_IN names, asks the fake sink at SINK_URL for each published one's views (`GET /stats`, which is
+// public: no token), and records them on the post through HALFDESK_RECORDS_OUT, so the post's history keeps every
 // count. Measured, not recorded: run it on a schedule. No gate, no reserved key.
 import { appendFileSync, readFileSync } from 'node:fs';
 
@@ -10,10 +10,10 @@ function fail(message) {
 }
 
 const sink = process.env.SINK_URL?.replace(/\/+$/, '');
-const input = process.env.DASHAGENT_RECORDS_IN;
-const out = process.env.DASHAGENT_RECORDS_OUT;
+const input = process.env.HALFDESK_RECORDS_IN;
+const out = process.env.HALFDESK_RECORDS_OUT;
 if (!sink) fail("SINK_URL isn't set: set up the sink's address in the suite's keys. Nothing was checked.");
-if (!input || !out) fail("DASHAGENT_RECORDS_IN or DASHAGENT_RECORDS_OUT isn't set: run this script from the app, which names the records files.");
+if (!input || !out) fail("HALFDESK_RECORDS_IN or HALFDESK_RECORDS_OUT isn't set: run this script from the app, which names the records files.");
 
 const posts = (JSON.parse(readFileSync(input, 'utf8')).posts ?? []).filter((post) => post.status === 'published' && typeof post.slug === 'string');
 if (posts.length === 0) {

@@ -1,4 +1,4 @@
-import type { ActionSpec, GateKind, SuiteProblem } from '@dashagent/types';
+import type { ActionSpec, GateKind, SuiteProblem } from '@halfdesk/types';
 import { Check, Trash2, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -28,7 +28,7 @@ import {
   Skeleton,
   Switch,
   Textarea,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { useHotkey } from '@/lib/use-hotkey';
 import { useDirty, useEditor } from './context';
 import { ACTION_NAME, actionChanges, actionFields, actionProblem, newActionFields, type ActionFields } from './definition-ops';

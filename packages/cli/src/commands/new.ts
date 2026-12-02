@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { setTopLevelBlock } from '@dashagent/suite';
+import { setTopLevelBlock } from '@halfdesk/suite';
 import { assets } from '../assets';
 import type { Command } from '../command';
 import { CLI_NAME } from '../names';
@@ -13,15 +13,15 @@ import { VERSION } from '../version';
 export const newCommand: Command = {
   name: 'new',
   summary: 'Start a suite project: the developer files at the top, the AI Suite in suite/.',
-  usage: 'dashagent new <folder> [--name <name>] [--example <name>] [--no-install] [--no-skill]',
+  usage: 'halfdesk new <folder> [--name <name>] [--example <name>] [--no-install] [--no-skill]',
   details:
-    'Writes AGENTS.md and CLAUDE.md for the coding agent, the "dashagent-suite" skill in .claude/skills and .agents/skills, package.json, tsconfig.json, .vscode settings for suite.yaml completion, and a starting suite in suite/ (one collection, one quick action, one gated action, one workflow, a dashboard). Then runs npm install, unless --no-install. Refuses a folder that already has files.',
+    'Writes AGENTS.md and CLAUDE.md for the coding agent, the "halfdesk-suite" skill in .claude/skills and .agents/skills, package.json, tsconfig.json, .vscode settings for suite.yaml completion, and a starting suite in suite/ (one collection, one quick action, one gated action, one workflow, a dashboard). Then runs npm install, unless --no-install. Refuses a folder that already has files.',
   flags: {
     name: { type: 'string', value: '<name>', description: "The suite's name, as people read it. Default: from the folder's name." },
     example: { type: 'string', value: '<name>', description: 'Start from a worked example instead: seo, sales, blog or sample.' },
     'no-install': { type: 'boolean', description: "Don't run npm install." },
     'no-skill': { type: 'boolean', description: "Don't write the skill into .claude/skills and .agents/skills." },
-    cli: { type: 'string', value: '<spec>', description: "The devDependency spec for this CLI, such as file:../dashagent-0.1.0.tgz. Default: this CLI's version." },
+    cli: { type: 'string', value: '<spec>', description: "The devDependency spec for this CLI, such as file:../halfdesk-0.1.0.tgz. Default: this CLI's version." },
   },
   output: {
     folder: 'The project folder, absolute.',
@@ -49,7 +49,7 @@ export const newCommand: Command = {
     }
     const given = typeof flags['name'] === 'string' && flags['name'].trim() ? flags['name'].trim().slice(0, 100) : null;
     const name = given ?? nameFrom(basename(folder));
-    const spec = typeof flags['cli'] === 'string' && flags['cli'] ? flags['cli'] : process.env['DASHAGENT_CLI_SPEC'] || `^${VERSION}`;
+    const spec = typeof flags['cli'] === 'string' && flags['cli'] ? flags['cli'] : process.env['HALFDESK_CLI_SPEC'] || `^${VERSION}`;
 
     // An example keeps its own name unless --name gives one.
     const files = writeProject(folder, { name, renamed: given !== null, spec, example, slug: slugFrom(basename(folder)) });
@@ -120,7 +120,7 @@ function writeProject(
     files.push(path);
   };
   if (!existsSync(join(assets.template, 'suite', 'suite.yaml'))) {
-    throw new CliError(EXIT.environment, 'This copy of the CLI has no project template (dist/template is missing).', 'Reinstall the CLI (npm install), or build it again from the repo (pnpm --filter @dashagent/cli build).');
+    throw new CliError(EXIT.environment, 'This copy of the CLI has no project template (dist/template is missing).', 'Reinstall the CLI (npm install), or build it again from the repo (pnpm --filter @halfdesk/cli build).');
   }
   for (const path of listTree(assets.template)) {
     const data = readFileSync(join(assets.template, ...path.split('/')));
@@ -145,7 +145,7 @@ function writeProject(
     json({
       name: slug,
       private: true,
-      description: `${name}: an AI Suite for Dashagent. The suite is in suite/.`,
+      description: `${name}: an AI Suite for Halfdesk. The suite is in suite/.`,
       scripts: { validate: `${CLI_NAME} validate`, dev: `${CLI_NAME} dev`, pack: `${CLI_NAME} pack` },
       devDependencies: { [CLI_NAME]: spec },
     }),

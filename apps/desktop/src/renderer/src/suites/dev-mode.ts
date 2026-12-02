@@ -1,4 +1,4 @@
-import type { DevLogEntry, DevStatus, SuiteId } from '@dashagent/types';
+import type { DevLogEntry, DevStatus, SuiteId } from '@halfdesk/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { call, errorMessage, listen, useDataMode } from '@/lib/data';
 

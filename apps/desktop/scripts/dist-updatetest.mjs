@@ -1,9 +1,9 @@
-// M8: builds the update-test flavour of Dashagent for the Windows done-check, so updating is tried without touching the
+// M8: builds the update-test flavour of Halfdesk for the Windows done-check, so updating is tried without touching the
 // user's own install: its own name, app id, exe, install folder, data and suites folders, test-instance mode built in,
-// the local server http://127.0.0.1:8787, and no dashagent:// registration. It needs no environment variables to
+// the local server http://127.0.0.1:8787, and no halfdesk:// registration. It needs no environment variables to
 // stay apart, because the installer's relaunch after an update may drop them.
 //
-//   pnpm --filter @dashagent/desktop dist:updatetest -- --version 0.9.1 [--server http://127.0.0.1:8787]
+//   pnpm --filter @halfdesk/desktop dist:updatetest -- --version 0.9.1 [--server http://127.0.0.1:8787]
 //
 // The installer and its latest.yml land in apps/desktop/release/updatetest/<version>/. Nothing is installed or
 // published.
@@ -33,21 +33,21 @@ const env = { ...process.env, MAIN_VITE_FLAVOUR: 'updatetest', MAIN_VITE_SERVER_
 const turbo = spawnSync('pnpm', ['exec', 'turbo', 'run', 'build'], { cwd: root, env, stdio: 'inherit', shell: process.platform === 'win32' });
 if (turbo.status !== 0) process.exit(turbo.status ?? 1);
 
-const name = 'Dashagent Update Test';
+const name = 'Halfdesk Update Test';
 await build({
   projectDir: desktop,
   publish: 'never',
   config: {
     productName: name,
     // The id a test instance's windows and toasts carry (identity.ts), so the installed shortcut matches it.
-    appId: 'app.dashagent.desktop.test',
-    extraMetadata: { name: 'dashagent-update-test', productName: name, version },
+    appId: 'app.halfdesk.desktop.test',
+    extraMetadata: { name: 'halfdesk-update-test', productName: name, version },
     directories: { output: `release/updatetest/${version}` },
     // No spaces in what the feed lists.
-    nsis: { artifactName: 'Dashagent-Update-Test-Setup-${version}-${arch}.${ext}' },
-    linux: { executableName: 'dashagent-update-test', artifactName: 'Dashagent-Update-Test-${version}-${arch}.${ext}' },
-    mac: { artifactName: 'Dashagent-Update-Test-${version}-${arch}-mac.${ext}' },
-    dmg: { artifactName: 'Dashagent-Update-Test-${version}-${arch}.${ext}' },
+    nsis: { artifactName: 'Halfdesk-Update-Test-Setup-${version}-${arch}.${ext}' },
+    linux: { executableName: 'halfdesk-update-test', artifactName: 'Halfdesk-Update-Test-${version}-${arch}.${ext}' },
+    mac: { artifactName: 'Halfdesk-Update-Test-${version}-${arch}-mac.${ext}' },
+    dmg: { artifactName: 'Halfdesk-Update-Test-${version}-${arch}.${ext}' },
     // `protocols` stays: the NSIS installer doesn't register it (main does at run time, never in this build). A macOS
     // or Linux build of this flavour would still declare it in Info.plist or the deb's desktop entry.
   },

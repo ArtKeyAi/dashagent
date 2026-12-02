@@ -1,11 +1,11 @@
 // First: it fixes the environment (the update-test build, the update self-test) before any other module reads it.
 import { mayRegisterProtocol, updateSelfTest } from './launch-env';
-import type { SuiteDesktopRequest, SuiteId, SuiteShortcuts, SuiteSummary } from '@dashagent/types';
+import type { SuiteDesktopRequest, SuiteId, SuiteShortcuts, SuiteSummary } from '@halfdesk/types';
 import { app, nativeTheme } from 'electron';
 import { createSettingsStore } from './app-settings';
 import { createBackground, type Background } from './background';
 import { dashboardHandlers, registerDashboardScheme, startDashboards } from './dashboard';
-import { DEEP_LINK_SCHEME, deepLinkFromArgv, parseDeepLink, type DeepLink } from './deep-link';
+import { DEEP_LINK_SCHEMES, deepLinkFromArgv, parseDeepLink, type DeepLink } from './deep-link';
 import { fileHandlers, suitesDir } from './files';
 import { createIconImages } from './icon-render';
 import { appUserModelId, isTestInstance } from './identity';
@@ -26,17 +26,17 @@ let background: Background | null = null;
 let quitting = false;
 
 // Windows ties notifications to the installed Start-menu shortcut through this id (electron-builder's appId). A
-// development run keeps Electron's own, and a done-check instance (DASHAGENT_TEST_INSTANCE=1) takes an id no shortcut
+// development run keeps Electron's own, and a done-check instance (HALFDESK_TEST_INSTANCE=1) takes an id no shortcut
 // carries, so a toast clicked after either exits can't launch the installed app on the user's real data (M6b).
 const modelId = appUserModelId({ platform: process.platform, packaged: app.isPackaged, test: isTestInstance() });
 if (modelId) app.setAppUserModelId(modelId);
 
-// Development only: DASHAGENT_THEME=light|dark overrides the theme chosen in Settings at start, to check both themes.
-const env = process.env['DASHAGENT_THEME'];
+// Development only: HALFDESK_THEME=light|dark overrides the theme chosen in Settings at start, to check both themes.
+const env = process.env['HALFDESK_THEME'];
 const devTheme = !app.isPackaged && (env === 'light' || env === 'dark') ? env : null;
 
-// For checks against a fresh profile: DASHAGENT_USER_DATA points the app at an empty data folder.
-const userData = process.env['DASHAGENT_USER_DATA'];
+// For checks against a fresh profile: HALFDESK_USER_DATA points the app at an empty data folder.
+const userData = process.env['HALFDESK_USER_DATA'];
 if (userData) app.setPath('userData', userData);
 
 // Suite dashboards load from the dashboard: scheme (M5). Schemes must be registered before the app is ready.
@@ -91,12 +91,12 @@ const orchestrator = createOrchestrator(
     windows.broadcast(event);
   },
 );
-// M8: Dashagent's own updates (made once the settings are read). The UI calls main; the chat asks through the
+// M8: Halfdesk's own updates (made once the settings are read). The UI calls main; the chat asks through the
 // orchestrator (`app.updateRequest`).
 let updater: Updater | null = null;
 
-// M8: a `dashagent://suite/<slug>` link (from the website) shows the main window on that suite's marketplace page. M8b:
-// a `dashagent://dev?folder=` link (from `dashagent open`) asks the user whether to open that folder in developer
+// M8: a `halfdesk://suite/<slug>` link (from the website) shows the main window on that suite's marketplace page. M8b:
+// a `halfdesk://dev?folder=` link (from `halfdesk open`) asks the user whether to open that folder in developer
 // mode. A window that is still loading gets it once its page is up. Nothing installs, imports or watches from a link.
 let pendingLink: DeepLink | null = null;
 const openLink = (link: DeepLink) => {
@@ -218,7 +218,7 @@ if (updateSelfTest) {
       },
       windows.isTrusted,
     );
-    // A suite's shortcut starts Dashagent with only that suite's window; the main window stays in the tray. A desktop
+    // A suite's shortcut starts Halfdesk with only that suite's window; the main window stays in the tray. A desktop
     // with no tray (plain GNOME) would leave a start at login with nothing on screen, so it opens the window.
     const launchSuite = suiteFromArgv(process.argv);
     if (launchSuite) windows.showSuite(launchSuite);
@@ -227,10 +227,12 @@ if (updateSelfTest) {
     void orchestrator.start();
     updates.start();
 
-    // Windows and Linux register `dashagent://` at run time (macOS through Info.plist); a test instance and the
-    // update-test build never do. `--` ends the switches, so a link can't pass any to Chromium.
-    if (mayRegisterProtocol() && process.platform === 'win32') app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME, process.execPath, ['--']);
-    else if (mayRegisterProtocol() && process.platform === 'linux') app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME);
+    // Windows and Linux register `halfdesk://`, and the old `dashagent://`, at run time (macOS through Info.plist); a
+    // test instance and the update-test build never do. `--` ends the switches, so a link can't pass any to Chromium.
+    for (const scheme of DEEP_LINK_SCHEMES) {
+      if (mayRegisterProtocol() && process.platform === 'win32') app.setAsDefaultProtocolClient(scheme, process.execPath, ['--']);
+      else if (mayRegisterProtocol() && process.platform === 'linux') app.setAsDefaultProtocolClient(scheme);
+    }
     const link = pendingLink ?? deepLinkFromArgv(process.argv);
     pendingLink = null;
     if (link) openLink(link);
@@ -240,7 +242,7 @@ if (updateSelfTest) {
     });
   });
 
-  // Closing the window keeps Dashagent running (M6), with the orchestrator, on every desktop: in the tray, or in the
+  // Closing the window keeps Halfdesk running (M6), with the orchestrator, on every desktop: in the tray, or in the
   // background where there's none (plain GNOME), reached again from the app menu. The listener must stay: with none,
   // Electron quits. The first close says so once, and where to find it.
   app.on('window-all-closed', () => {

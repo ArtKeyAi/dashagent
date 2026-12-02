@@ -1,4 +1,4 @@
-import type { EditOp, SuiteDetail } from '@dashagent/types';
+import type { EditOp, SuiteDetail } from '@halfdesk/types';
 import { createContext, useContext, useEffect } from 'react';
 import type { SaveResult } from './save';
 

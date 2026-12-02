@@ -1,4 +1,4 @@
-import type { ChangeKind, SuiteChange } from '@dashagent/types';
+import type { ChangeKind, SuiteChange } from '@halfdesk/types';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,7 +16,7 @@ import {
   plural,
   Skeleton,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { useState } from 'react';
 import { undoChange } from '../../react/actions';
 import { useChanges } from '../../react/hooks';

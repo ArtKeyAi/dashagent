@@ -132,7 +132,7 @@ describe('the SEO example', () => {
     const ranks = new Map<string, number[]>();
     for (const day of [1, 2, 3]) {
       const out = join(temp, `day-${day}.jsonl`);
-      const result = await runNode(join(SEO, 'scripts', 'rank-check.mjs'), ['--day', String(day)], SEO, { DASHAGENT_RECORDS_OUT: out });
+      const result = await runNode(join(SEO, 'scripts', 'rank-check.mjs'), ['--day', String(day)], SEO, { HALFDESK_RECORDS_OUT: out });
       expect(result.code, result.stderr).toBe(0);
       expect(result.stdout.trim().split('\n').at(-1)).toBe(`Ranked 5 keywords for day ${day}.`);
       const parsed = parseRecordsOut(readFileSync(out, 'utf8'), suite.collections);
@@ -147,7 +147,7 @@ describe('the SEO example', () => {
     expect(ranks.size).toBe(5);
     for (const [keyword, values] of ranks) expect(new Set(values).size, keyword).toBe(3);
 
-    const missing = await runNode(join(SEO, 'scripts', 'rank-check.mjs'), [], SEO, { DASHAGENT_RECORDS_OUT: join(temp, 'none.jsonl') });
+    const missing = await runNode(join(SEO, 'scripts', 'rank-check.mjs'), [], SEO, { HALFDESK_RECORDS_OUT: join(temp, 'none.jsonl') });
     expect(missing.code).toBe(1);
     expect(missing.stderr).toContain('--day');
   }, 20_000);
@@ -171,7 +171,7 @@ describe('the SEO example', () => {
       expect(lines()).toEqual([]);
 
       const out = join(temp, 'out.jsonl');
-      const published = await runNode(publish, ['posts/cold-brew.md'], folder, { SINK_URL: url!, PUBLISH_TOKEN: token, DASHAGENT_RECORDS_OUT: out });
+      const published = await runNode(publish, ['posts/cold-brew.md'], folder, { SINK_URL: url!, PUBLISH_TOKEN: token, HALFDESK_RECORDS_OUT: out });
       expect(published.code, published.stderr).toBe(0);
       expect(published.stdout).toContain('Published "Cold brew at home"');
       expect(lines()).toMatchObject([{ method: 'POST', path: '/publish', token: 'publish' }]);
@@ -207,7 +207,7 @@ describe('the SEO example', () => {
       );
       const check = async (day: number) => {
         const out = join(temp, `views-${day}.jsonl`);
-        const result = await runNode(join(SEO, 'scripts', 'check-views.mjs'), [], SEO, { SINK_URL: url!, DASHAGENT_RECORDS_IN: input, DASHAGENT_RECORDS_OUT: out });
+        const result = await runNode(join(SEO, 'scripts', 'check-views.mjs'), [], SEO, { SINK_URL: url!, HALFDESK_RECORDS_IN: input, HALFDESK_RECORDS_OUT: out });
         expect(result.code, result.stderr).toBe(0);
         expect(result.stdout.trim().split('\n').at(-1)).toBe('Checked the views of 2 posts.');
         const parsed = parseRecordsOut(readFileSync(out, 'utf8'), suite.collections);
@@ -224,7 +224,7 @@ describe('the SEO example', () => {
       expect(lines).toHaveLength(4);
       for (const line of lines) expect(line).toMatchObject({ method: 'GET', path: '/stats', token: null });
 
-      const unset = await runNode(join(SEO, 'scripts', 'check-views.mjs'), [], SEO, { DASHAGENT_RECORDS_IN: input, DASHAGENT_RECORDS_OUT: join(temp, 'none.jsonl') });
+      const unset = await runNode(join(SEO, 'scripts', 'check-views.mjs'), [], SEO, { HALFDESK_RECORDS_IN: input, HALFDESK_RECORDS_OUT: join(temp, 'none.jsonl') });
       expect(unset.code).toBe(1);
       expect(unset.stderr).toContain("SINK_URL isn't set");
     } finally {

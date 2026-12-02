@@ -1,5 +1,5 @@
-import type { DashboardFile } from '@dashagent/types';
-import { Button, EmptyState, formatAgo, formatBytes, formatCount, Notice, Skeleton } from '@dashagent/ui';
+import type { DashboardFile } from '@halfdesk/types';
+import { Button, EmptyState, formatAgo, formatBytes, formatCount, Notice, Skeleton } from '@halfdesk/ui';
 import { useMemo, useState, type ReactNode } from 'react';
 import { fileUrl } from '../../client/frame';
 import { openFile, revealFile } from '../../react/actions';

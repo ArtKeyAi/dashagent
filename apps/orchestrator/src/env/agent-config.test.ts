@@ -2,7 +2,7 @@ import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathS
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgentServerMatch, ConfigAgent, EventOf, McpServer, OrchestratorEvents, SuiteDetail, SuiteSetup, RequirementItem } from '@dashagent/types';
+import type { AgentServerMatch, ConfigAgent, EventOf, McpServer, OrchestratorEvents, SuiteDetail, SuiteSetup, RequirementItem } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallOrigin } from '../context';
 import { createAgentImport } from '../imports/connect';
@@ -250,8 +250,8 @@ describe('readAgentServers', () => {
   it('reads one agent only when asked, and nothing in a test instance without a fake home', () => {
     expect(readAgentServers(home, 'codex', { env: ENV, fs }).map((server) => server.name)).toEqual(['search', 'notes2']);
     expect(openedFiles()).toEqual(['.codex/config.toml']);
-    expect(agentHome({ DASHAGENT_TEST_INSTANCE: '1', DASHAGENT_AGENT_HOME: home })).toBe(home);
-    expect(agentHome({ DASHAGENT_TEST_INSTANCE: '1' })).toBeNull();
+    expect(agentHome({ HALFDESK_TEST_INSTANCE: '1', HALFDESK_AGENT_HOME: home })).toBe(home);
+    expect(agentHome({ HALFDESK_TEST_INSTANCE: '1' })).toBeNull();
   });
 });
 

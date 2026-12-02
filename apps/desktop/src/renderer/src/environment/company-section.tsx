@@ -1,7 +1,7 @@
-import type { CompanyBasics } from '@dashagent/types';
+import type { CompanyBasics } from '@halfdesk/types';
 import { Check, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, cn, EmptyState, Field, formatCount, Input, Notice, Skeleton, Textarea } from '@dashagent/ui';
+import { Button, cn, EmptyState, Field, formatCount, Input, Notice, Skeleton, Textarea } from '@halfdesk/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';

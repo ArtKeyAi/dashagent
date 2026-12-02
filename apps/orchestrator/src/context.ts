@@ -1,4 +1,4 @@
-import type { EventOf, MethodName, OrchestratorApi, OrchestratorEvents, Params, Result } from '@dashagent/types';
+import type { EventOf, MethodName, OrchestratorApi, OrchestratorEvents, Params, Result } from '@halfdesk/types';
 import type { Activity } from './activity';
 import type { Registry } from './agents/registry';
 import type { Bridge } from './bridge';
@@ -28,7 +28,7 @@ export const HOST_ORIGIN: CallOrigin = { by: 'host' };
 /** What the M3 services (suites and runs, chats) get from the orchestrator. */
 export interface ServiceContext {
   dataDir: string;
-  /** Where suite folders live (`~/Dashagent`, or `DASHAGENT_SUITES_DIR`). */
+  /** Where suite folders live (`~/Halfdesk`, or `HALFDESK_SUITES_DIR`). */
   suitesDir: string;
   settings: SettingsStore;
   keychain: Keychain;

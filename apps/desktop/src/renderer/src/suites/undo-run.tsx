@@ -1,8 +1,8 @@
-import { ALLOWED_ACTION_PREFIX, undoState } from '@dashagent/types';
-import type { SuiteId, RunInfo } from '@dashagent/types';
+import { ALLOWED_ACTION_PREFIX, undoState } from '@halfdesk/types';
+import type { SuiteId, RunInfo } from '@halfdesk/types';
 import { Undo2 } from 'lucide-react';
 import { useState } from 'react';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, cn, LoadingButton, Notice, useInstant } from '@dashagent/ui';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Button, cn, LoadingButton, Notice, useInstant } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 
 /**

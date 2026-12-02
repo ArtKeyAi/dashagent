@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 /**
  * Live contract checks against the agent CLIs installed on this machine. Run by hand
- * (`pnpm --filter @dashagent/agents contract <agent>`), never in CI: they spend real prompts.
+ * (`pnpm --filter @halfdesk/agents contract <agent>`), never in CI: they spend real prompts.
  */
 export default defineConfig({
   test: {

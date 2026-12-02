@@ -1,4 +1,4 @@
-import type { SuiteDetail, SuiteId, SuiteSummary, Schedule } from '@dashagent/types';
+import type { SuiteDetail, SuiteId, SuiteSummary, Schedule } from '@halfdesk/types';
 import { CalendarClock, Pause, Play, Plus, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -12,7 +12,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { pages } from '@/components/sidebar';
 import { ServiceDown } from '@/components/ui/service-down';
 import { Term } from '@/components/term';

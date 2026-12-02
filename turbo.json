@@ -10,10 +10,10 @@
         "out/**"
       ]
     },
-    "@dashagent/desktop#build": {
+    "@halfdesk/desktop#build": {
       "dependsOn": [
         "^build",
-        "@dashagent/orchestrator#build"
+        "@halfdesk/orchestrator#build"
       ],
       "env": [
         "MAIN_VITE_*"
@@ -36,28 +36,28 @@
       "cache": false,
       "persistent": true
     },
-    "@dashagent/desktop#dev": {
+    "@halfdesk/desktop#dev": {
       "dependsOn": [
-        "@dashagent/orchestrator#build"
+        "@halfdesk/orchestrator#build"
       ],
       "cache": false,
       "persistent": true,
       "passThroughEnv": [
-        "DASHAGENT_THEME"
+        "HALFDESK_THEME"
       ]
     },
-    "@dashagent/orchestrator#test": {
+    "@halfdesk/orchestrator#test": {
       "dependsOn": [
         "build"
       ]
     },
-    "@dashagent/host#test": {
+    "@halfdesk/host#test": {
       "dependsOn": [
         "^typecheck",
         "^build"
       ]
     },
-    "@dashagent/cli#test": {
+    "@halfdesk/cli#test": {
       "dependsOn": [
         "build"
       ]

@@ -34,11 +34,11 @@ export type AppTheme = z.infer<typeof AppTheme>;
 
 /** The app's own settings, kept by main (M6). */
 export const AppSettings = z.object({
-  /** Off by default; only the user turns it on. Starts Dashagent in the tray at login. */
+  /** Off by default; only the user turns it on. Starts Halfdesk in the tray at login. */
   startAtLogin: z.boolean(),
   /** Applies to every window, suite windows and dashboards included. */
   theme: AppTheme,
-  /** False on a desktop that shows no tray icons (plain GNOME): closing the window keeps Dashagent running with no icon. */
+  /** False on a desktop that shows no tray icons (plain GNOME): closing the window keeps Halfdesk running with no icon. */
   tray: z.boolean(),
 });
 export type AppSettings = z.infer<typeof AppSettings>;
@@ -68,15 +68,15 @@ export const appApi = {
   'app.createShortcut': { params: z.object({ suiteId: SuiteId }), result: SuiteShortcuts },
   /** M6e: opens the suite in a window of its own, or brings that window to the front. */
   'app.openSuiteWindow': { params: z.object({ suiteId: SuiteId }), result: z.object({}) },
-  /** M6e: shows Dashagent's main window, on a suite when given one (a suite window's "Open in Dashagent"). */
+  /** M6e: shows Halfdesk's main window, on a suite when given one (a suite window's "Open in Halfdesk"). */
   'app.openMainWindow': { params: z.object({ suiteId: SuiteId.optional() }), result: z.object({}) },
   'app.setSettings': { params: z.object({ startAtLogin: z.boolean().optional(), theme: AppTheme.optional() }), result: AppSettings },
   'app.about': { params: z.object({}), result: AppAbout },
   /** The suites that ship their own `icon.png`, each as a small image. The others show their initial (M6e). */
   'app.suiteIcons': { params: z.object({}), result: z.array(SuiteIconImage) },
-  /** Quits Dashagent: closing the window only hides it in the tray (M6). */
+  /** Quits Halfdesk: closing the window only hides it in the tray (M6). */
   'app.quit': { params: z.object({}), result: z.object({}) },
-  // M8: Dashagent's own updates, run by main.
+  // M8: Halfdesk's own updates, run by main.
   ...updatesAppApi,
   'orchestrator.status': { params: z.object({}), result: OrchestratorStatus },
   'orchestrator.restart': { params: z.object({}), result: OrchestratorStatus },
@@ -115,9 +115,9 @@ export const appEvents = {
   'orchestrator.status': OrchestratorStatus,
   /** M8: the app's update status changed (a check, the download's progress, ready to restart). */
   'app.updates': UpdateStatus,
-  /** M8: a `dashagent://suite/<slug>` link was opened (from the website): show that suite's marketplace page. Never installs. */
+  /** M8: a `halfdesk://suite/<slug>` link was opened (from the website): show that suite's marketplace page. Never installs. */
   'market.open': z.object({ slug: MarketSlug }),
-  /** M8b: a `dashagent://dev?folder=<path>` link (from `dashagent open`): asks the user first; nothing imports or watches until they confirm. */
+  /** M8b: a `halfdesk://dev?folder=<path>` link (from `halfdesk open`): asks the user first; nothing imports or watches until they confirm. */
   'dev.open': z.object({ folder: z.string() }),
   ...orchestratorEvents,
 } satisfies EventContract;

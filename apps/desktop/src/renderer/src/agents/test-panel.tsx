@@ -1,7 +1,7 @@
-import type { AgentEvent, AgentInfo, PermissionMode } from '@dashagent/types';
+import type { AgentEvent, AgentInfo, PermissionMode } from '@halfdesk/types';
 import { X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Button, LoadingButton, Notice, PermissionCard, QuestionCard, Segmented, Spinner } from '@dashagent/ui';
+import { Button, LoadingButton, Notice, PermissionCard, QuestionCard, Segmented, Spinner } from '@halfdesk/ui';
 import { TranscriptItem, TurnEnd } from '@/components/transcript';
 import { call, errorMessage, listen } from '@/lib/data';
 import { applyEvent, emptyLog, hasPendingRequest, markRequest, type LogItem, type SessionLog } from './session-log';

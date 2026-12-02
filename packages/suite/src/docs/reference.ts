@@ -245,7 +245,7 @@ export function suiteReference(fuller: FullerExample): string {
   const required = requiredOf(schema);
   const sections = collectSections(schema);
   const lines = [
-    '<!-- Generated from packages/suite/src/manifest.ts by `pnpm --filter @dashagent/cli run docs`. Edit the source, not this file. -->',
+    '<!-- Generated from packages/suite/src/manifest.ts by `pnpm --filter @halfdesk/cli run docs`. Edit the source, not this file. -->',
     '',
     '# suite.yaml reference',
     '',

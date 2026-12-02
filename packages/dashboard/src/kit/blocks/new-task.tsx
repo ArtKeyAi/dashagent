@@ -1,5 +1,5 @@
-import type { RunId, RunInfo, Tier } from '@dashagent/types';
-import { Button, cn, Field, Input, Kbd, Label, LoadingButton, Notice, Skeleton, Textarea } from '@dashagent/ui';
+import type { RunId, RunInfo, Tier } from '@halfdesk/types';
+import { Button, cn, Field, Input, Kbd, Label, LoadingButton, Notice, Skeleton, Textarea } from '@halfdesk/ui';
 import { useEffect, useId, useState, type KeyboardEvent } from 'react';
 import { runTask } from '../../react/actions';
 import { useSuite } from '../../react/hooks';

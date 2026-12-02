@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AgentAuth, ModelInfo, UsageLimits, UsageWindow, UsageWindowKind } from '@dashagent/types';
+import type { AgentAuth, ModelInfo, UsageLimits, UsageWindow, UsageWindowKind } from '@halfdesk/types';
 import type { CommandResult } from '../process';
 
 /** Sign-in and plan windows from `agy -p /usage --output-format json`, which answers without a model turn. */

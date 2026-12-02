@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { McpLaunch } from '@dashagent/agents';
+import type { McpLaunch } from '@halfdesk/agents';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from '@modelcontextprotocol/sdk/types.js';
@@ -17,12 +17,12 @@ import { callTool, listTools, type BridgeTool } from './tools';
  */
 
 /** The MCP server name every agent sees. Agents build tool names from it (see `agents.ts`). */
-export const BRIDGE_NAME = 'dashagent';
+export const BRIDGE_NAME = 'halfdesk';
 
 export interface BridgeContext {
   /** Names the session in the bridge's log, for example `chat:app`. Never the token. */
   label: string;
-  /** The MCP server name the agent sees: the app's own (`dashagent`) by default, or a proxied upstream's own name. */
+  /** The MCP server name the agent sees: the app's own (`halfdesk`) by default, or a proxied upstream's own name. */
   name?: string;
   tools: BridgeTool[];
   /** M6d: when given, the tools come from it each time they're listed or called (a proxied upstream lists its own). */

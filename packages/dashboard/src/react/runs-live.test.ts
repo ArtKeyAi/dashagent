@@ -1,4 +1,4 @@
-import type { DashboardFrameEvent, RunInfo } from '@dashagent/types';
+import type { DashboardFrameEvent, RunInfo } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import type { Connection } from '../client';
 import { createDashboard } from './dashboard';

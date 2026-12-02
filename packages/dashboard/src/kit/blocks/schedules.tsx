@@ -1,4 +1,4 @@
-import type { InputField, InputValues, RunInfo, Schedule, WorkflowInfo } from '@dashagent/types';
+import type { InputField, InputValues, RunInfo, Schedule, WorkflowInfo } from '@halfdesk/types';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,7 +28,7 @@ import {
   TooltipTrigger,
   useInstant,
   type ButtonProps,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { pauseSchedule, proposeSchedule, removeSchedule } from '../../react/actions';
 import { useActions } from '../../react/actions-run';

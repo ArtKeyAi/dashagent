@@ -2,11 +2,11 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { defaultTurns, loadSuite, OLDER_DASHAGENT, parseManifest, STEPS_GONE } from './load';
+import { defaultTurns, loadSuite, OLDER_HALFDESK, parseManifest, STEPS_GONE } from './load';
 import { BUNDLE_PATTERN_PROBLEM, QUICK_GATED } from './manifest';
 
 /**
- * M6d `suite.yaml` v2: saved tasks, actions, bundles, outputs and MCP needs; the "older Dashagent" problem for the
+ * M6d `suite.yaml` v2: saved tasks, actions, bundles, outputs and MCP needs; the "older Halfdesk" problem for the
  * removed keys; and the loader's checks. M5b's policies, collections and reservations still hold.
  */
 
@@ -14,7 +14,7 @@ const examples = join(import.meta.dirname, '..', 'examples');
 const temps: string[] = [];
 
 async function folderWith(files: Record<string, string>): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'dashagent-workflows-'));
+  const dir = await mkdtemp(join(tmpdir(), 'halfdesk-workflows-'));
   temps.push(dir);
   for (const [path, text] of Object.entries(files)) {
     await mkdir(join(dir, path, '..'), { recursive: true });
@@ -130,23 +130,23 @@ describe('suite.yaml v2 (M6d)', () => {
     expect([0, 3, 10, 12, 30, 50, 80].map(defaultTurns)).toEqual([20, 20, 20, 24, 60, 100, 100]);
   });
 
-  it('gives a manifest with a removed key one "older Dashagent" problem on that key, and says steps are gone for steps', () => {
+  it('gives a manifest with a removed key one "older Halfdesk" problem on that key, and says steps are gone for steps', () => {
     const steps = parseManifest(['name: Old', 'inputs: { topic: { type: text } }', 'steps:', '  - agent: writer', 'scripts: { a: { run: scripts/a.mjs } }'].join('\n'));
-    expect(steps).toEqual({ ok: false, problems: [{ file: 'suite.yaml', line: 3, message: `${OLDER_DASHAGENT} ${STEPS_GONE}` }] });
+    expect(steps).toEqual({ ok: false, problems: [{ file: 'suite.yaml', line: 3, message: `${OLDER_HALFDESK} ${STEPS_GONE}` }] });
 
     const runner = parseManifest(['name: Old', 'runner: coordinator'].join('\n'));
-    expect(runner).toEqual({ ok: false, problems: [{ file: 'suite.yaml', line: 2, message: OLDER_DASHAGENT }] });
+    expect(runner).toEqual({ ok: false, problems: [{ file: 'suite.yaml', line: 2, message: OLDER_HALFDESK }] });
 
     const nested = parseManifest(['name: Old', 'workflows:', '  track:', '    title: Track', '    steps: [ { agent: writer } ]'].join('\n'));
-    expect(nested).toEqual({ ok: false, problems: [{ file: 'suite.yaml', line: 5, message: `${OLDER_DASHAGENT} ${STEPS_GONE}` }] });
+    expect(nested).toEqual({ ok: false, problems: [{ file: 'suite.yaml', line: 5, message: `${OLDER_HALFDESK} ${STEPS_GONE}` }] });
 
     const needs = parseManifest(['name: Old', 'requirements:', '  mcp: { seo: { title: SEO } }'].join('\n'));
-    expect(needs).toEqual({ ok: false, problems: [{ file: 'suite.yaml', line: 3, message: OLDER_DASHAGENT }] });
+    expect(needs).toEqual({ ok: false, problems: [{ file: 'suite.yaml', line: 3, message: OLDER_HALFDESK }] });
   });
 
   it('refuses a folder that has only pipeline.yaml, with the same problem', async () => {
     const result = await loadSuite(await folderWith({ ...library, 'pipeline.yaml': 'name: Old\nsteps: [ { agent: writer } ]\n' }));
-    expect(result).toEqual({ ok: false, name: expect.any(String), problems: [{ file: 'pipeline.yaml', line: null, message: OLDER_DASHAGENT }] });
+    expect(result).toEqual({ ok: false, name: expect.any(String), problems: [{ file: 'pipeline.yaml', line: null, message: OLDER_HALFDESK }] });
   });
 
   it('refuses a quick action with a gate, and an action that runs both a file and a tool', async () => {
@@ -244,8 +244,8 @@ describe('suite.yaml v2 (M6d)', () => {
       if (!loaded.ok) throw new Error(`${name}: ${JSON.stringify(loaded.problems)}`);
       expect(loaded.suite.workflows[0]).toMatchObject({ id: 'default', instructions: null });
     }
-    const fixture = join(import.meta.dirname, '..', '..', 'importer', 'fixtures', 'dashagent-suite', 'tea-notes');
-    const copy = await mkdtemp(join(tmpdir(), 'dashagent-workflows-'));
+    const fixture = join(import.meta.dirname, '..', '..', 'importer', 'fixtures', 'halfdesk-suite', 'tea-notes');
+    const copy = await mkdtemp(join(tmpdir(), 'halfdesk-workflows-'));
     temps.push(copy);
     await cp(fixture, copy, { recursive: true });
     const tea = await loadSuite(copy);

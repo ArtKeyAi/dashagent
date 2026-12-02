@@ -1,5 +1,5 @@
-import { AgentName, Manifest, WINDOWS_RESERVED } from '@dashagent/suite';
-import { GateKind, GpuNeed, InputType, InputValue, Tier } from '@dashagent/types';
+import { AgentName, Manifest, WINDOWS_RESERVED } from '@halfdesk/suite';
+import { GateKind, GpuNeed, InputType, InputValue, Tier } from '@halfdesk/types';
 import { z } from 'zod';
 import { isRecord, toPosix } from './files';
 import { oldPaths, outsideWording, pathMap, rewriteOutside } from './paths';

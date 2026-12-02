@@ -3,16 +3,16 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
+import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@halfdesk/agents';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { findTypeChecker } from '@dashagent/host';
-import type { AgentEvent, DashboardInfo, EditJob, PendingReview, SuiteChange, SuiteDetail } from '@dashagent/types';
+import { findTypeChecker } from '@halfdesk/host';
+import type { AgentEvent, DashboardInfo, EditJob, PendingReview, SuiteChange, SuiteDetail } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createService } from '../../service';
 import { defaultSettings, type SettingsStore } from '../../settings';
-import { authoring, templateFiles } from '@dashagent/dashboard/assets';
-import { GENERATED_END, GENERATED_START } from '@dashagent/suite';
+import { authoring, templateFiles } from '@halfdesk/dashboard/assets';
+import { GENERATED_END, GENERATED_START } from '@halfdesk/suite';
 import { safetyFile } from '../../suites/safety';
 import { APP_CLOSED, jobFile, POINTER_LINE } from './index';
 import { editPrompt, type EditFacts } from './prompt';
@@ -176,7 +176,7 @@ function appWith(name: string): string {
     .replace(importAt, `${importAt}\nimport { ${name} } from './pages/${name}';`)
     .replace(pagesAt, `${pagesAt}    { id: '${name.toLowerCase()}', title: '${name}', content: <${name} /> },\n`);
 }
-const TOPICS_PAGE = "import { Page } from '@dashagent/dashboard';\nexport function Topics() {\n  return <Page title=\"Topics\">Topics come here.</Page>;\n}\n";
+const TOPICS_PAGE = "import { Page } from '@halfdesk/dashboard';\nexport function Topics() {\n  return <Page title=\"Topics\">Topics come here.</Page>;\n}\n";
 const checker = findTypeChecker();
 
 describe('Create', () => {
@@ -334,7 +334,7 @@ describe('Create', () => {
   it.skipIf(!checker)("type-checks the dashboard: M5's useFile bug blocks the submit with its file and line", async () => {
     const answers: unknown[] = [];
     const notes = (body: string) =>
-      `import { Button, Page, useFile } from '@dashagent/dashboard';\nexport function Notes() {\n  const file = useFile('notes.md');\n${body}\n}\n`;
+      `import { Button, Page, useFile } from '@halfdesk/dashboard';\nexport function Notes() {\n  const file = useFile('notes.md');\n${body}\n}\n`;
     const { service, call, settled } = open(async ({ cwd, tool }) => {
       write(cwd, 'suite/dashboard/App.tsx', appWith('Notes'));
       write(
@@ -431,7 +431,7 @@ it("accepts a Create that declares its field's collections, with AUTHORING.md's 
     .map((chunk) => [chunk.slice(0, chunk.indexOf('.tsx')), chunk.slice(chunk.indexOf('\n') + 1)] as const);
   expect(pages.map(([name]) => name)).toEqual(['Home', 'Contracts', 'Playbook', 'Redlines']);
   const app = [
-    "import { Pages, RunPanel } from '@dashagent/dashboard';",
+    "import { Pages, RunPanel } from '@halfdesk/dashboard';",
     ...pages.map(([name]) => `import { ${name} } from './pages/${name}';`),
     'export default function App() {',
     `  return <><Pages layout="sidebar" pages={[${pages.map(([name]) => `{ id: '${name.toLowerCase()}', title: '${name}', content: <${name} /> }`).join(', ')}]} /><RunPanel /></>;`,
@@ -653,7 +653,7 @@ it('denies commands and anything outside the staging folder', () => {
   const codex = (toolName: string, kind: 'edit' | 'other' | 'execute', paths: string[]) =>
     editPolicy('codex', { type: 'permission', requestId: 'r', toolName, kind, title: 't', detail: null, paths }, [{ name: 'read_file' }], root);
   expect(codex('apply_patch', 'edit', [join(root, 'suite', 'dashboard', 'App.tsx')])).toMatchObject({ decision: 'allow' });
-  expect(codex('dashagent.read_file', 'other', [])).toMatchObject({ decision: 'allow' });
+  expect(codex('halfdesk.read_file', 'other', [])).toMatchObject({ decision: 'allow' });
   expect(codex('shell', 'execute', [])).toMatchObject({ decision: 'deny' });
 });
 
@@ -712,7 +712,7 @@ it('caps what read_file and list_files return: a long file in parts of whole lin
 });
 
 it('shows the agent’s tool calls as short plain lines, with paths from the staged suite', () => {
-  const root = mkdtempSync(join(tmpdir(), 'dashagent-progress-'));
+  const root = mkdtempSync(join(tmpdir(), 'halfdesk-progress-'));
   mkdirSync(join(root, 'suite', 'dashboard'), { recursive: true });
   writeFileSync(join(root, 'suite', 'dashboard', 'App.tsx'), '');
   const line = (name: string, kind: 'read' | 'edit' | 'search' | 'other', title: string) => progressLine({ name, kind, title }, root);
@@ -721,15 +721,15 @@ it('shows the agent’s tool calls as short plain lines, with paths from the sta
   expect(line('Read', 'read', './suite')).toBe('Looking through the files');
   expect(line('Glob', 'search', 'suite/**/*')).toBe('Looking through the files');
   expect(line('Write', 'edit', 'suite/dashboard/pages/Notes.tsx')).toBe('Editing dashboard/pages/Notes.tsx');
-  expect(line('ToolSearch', 'other', 'select:mcp__dashagent__dashboard_check,mcp__dashagent__edit_submit')).toBeNull();
+  expect(line('ToolSearch', 'other', 'select:mcp__halfdesk__dashboard_check,mcp__halfdesk__edit_submit')).toBeNull();
   // The bridge tools under each agent's naming: Claude Code, Codex, OpenCode, Antigravity.
-  for (const prefix of ['mcp__dashagent__', 'dashagent.', 'dashagent_', 'mcp_dashagent_']) {
+  for (const prefix of ['mcp__halfdesk__', 'halfdesk.', 'halfdesk_', 'mcp_halfdesk_']) {
     expect(line(`${prefix}dashboard_check`, 'other', '')).toBe('Checking the dashboard');
     expect(line(`${prefix}edit_submit`, 'other', '')).toBe('Finishing');
   }
-  expect(line('execute', 'other', 'await dashagent.dashboard_check()')).toBeNull();
+  expect(line('execute', 'other', 'await halfdesk.dashboard_check()')).toBeNull();
   // read_file and list_files say what they read themselves.
-  expect(line('dashagent.read_file', 'other', 'dashagent: read_file')).toBeNull();
+  expect(line('halfdesk.read_file', 'other', 'halfdesk: read_file')).toBeNull();
   rmSync(root, { recursive: true, force: true });
 });
 

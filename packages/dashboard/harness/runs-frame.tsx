@@ -16,7 +16,7 @@ import {
   useBundles,
   usePages,
   WorkflowButton,
-} from '@dashagent/dashboard';
+} from '@halfdesk/dashboard';
 import { useEffect } from 'react';
 import { mount } from '../src/runtime';
 

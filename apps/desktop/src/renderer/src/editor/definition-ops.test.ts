@@ -1,4 +1,4 @@
-import type { ActionSpec } from '@dashagent/types';
+import type { ActionSpec } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { actionChanges, actionFields, actionProblem, bundleProblem, newActionFields, newBundleFields } from './definition-ops';
 

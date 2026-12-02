@@ -9,8 +9,8 @@ import type {
   PermissionMode,
   RequestAnswer,
   ToolCheck,
-} from '@dashagent/types';
-import { RpcError } from '@dashagent/types';
+} from '@halfdesk/types';
+import { RpcError } from '@halfdesk/types';
 import type { DataMode } from '../data';
 import {
   agentsFixture,
@@ -144,8 +144,8 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
         osVersion: '10.0.26200',
         suitesFolder:
           mode === 'worst'
-            ? 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\OneDrive - Uniwersytet Jagielloński w Krakowie\\Dokumenty\\Dashagent suites for every client project'
-            : 'C:\\Users\\you\\Dashagent',
+            ? 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\OneDrive - Uniwersytet Jagielloński w Krakowie\\Dokumenty\\Halfdesk suites for every client project'
+            : 'C:\\Users\\you\\Halfdesk',
       };
     },
     // The demo never quits the app.
@@ -413,7 +413,7 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
   Object.assign(handlers, onboardingDemo(context, { ...handlers }));
   // M6c: context for the agents. It wraps the import demo's file picker for its own title.
   Object.assign(handlers, contextDemo(context, { ...handlers }));
-  // M8: the marketplace and Dashagent's own updates.
+  // M8: the marketplace and Halfdesk's own updates.
   Object.assign(handlers, marketDemo(context, { ...handlers }));
   Object.assign(handlers, updatesDemo(context, { ...handlers }));
   // M8b: developer mode.
@@ -443,9 +443,9 @@ function createBackend(mode: Exclude<DataMode, 'live'>): DemoBackend {
         // M6d: the old suites' cleanup, as the first start of the build reports it.
         legacyNotice:
           mode === 'worst'
-            ? 'Removed 41 suites made for an older Dashagent, with their runs, checkpoints, schedules and dashboard builds: blog, blog-2, sales, sample-suite, sample-suite-coordinator and 36 more. Their folders stay on disk.'
+            ? 'Removed 41 suites made for an older Halfdesk, with their runs, checkpoints, schedules and dashboard builds: blog, blog-2, sales, sample-suite, sample-suite-coordinator and 36 more. Their folders stay on disk.'
             : mode === 'demo'
-              ? 'Removed 5 suites made for an older Dashagent, with their runs and schedules: blog, blog-2, sales and 2 more.'
+              ? 'Removed 5 suites made for an older Halfdesk, with their runs and schedules: blog, blog-2, sales and 2 more.'
               : null,
       },
       error: null,
@@ -580,7 +580,7 @@ const demoScript: Script = async ({ send, wait, pause, stream, mode, model }) =>
       kind: 'edit',
       title: 'Write hello.txt',
       detail: 'Create hello.txt containing "ok"',
-      paths: ['C:\\Users\\you\\AppData\\Roaming\\Dashagent\\test\\claude\\hello.txt'],
+      paths: ['C:\\Users\\you\\AppData\\Roaming\\Halfdesk\\test\\claude\\hello.txt'],
     });
     const answer = await wait('p1');
     allowed = answer.type === 'permission' && answer.decision === 'allow';
@@ -605,7 +605,7 @@ const worstScript: Script = async ({ send, wait, pause, stream, model }) => {
     requestId: 'q1',
     questions: [
       {
-        question: 'Which file name should I use for the test file in C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\test\\claude?',
+        question: 'Which file name should I use for the test file in C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Halfdesk\\test\\claude?',
         header: 'File name',
         multiSelect: false,
         options: [
@@ -628,9 +628,9 @@ const worstScript: Script = async ({ send, wait, pause, stream, model }) => {
   });
   await wait('q1');
   await stream(
-    'Reading the folder first. C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\test\\claude\\very-long-folder-name-without-any-spaces-that-keeps-going-and-going\\hello.txt',
+    'Reading the folder first. C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Halfdesk\\test\\claude\\very-long-folder-name-without-any-spaces-that-keeps-going-and-going\\hello.txt',
   );
-  send({ type: 'tool', id: 't0', name: 'Read', kind: 'read', title: 'Read C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\test\\claude', status: 'done' });
+  send({ type: 'tool', id: 't0', name: 'Read', kind: 'read', title: 'Read C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Halfdesk\\test\\claude', status: 'done' });
   send({ type: 'tool', id: 't2', name: 'mcp__northwind_warehouse__query_reporting_warehouse_with_row_level_security', kind: 'other', title: 'mcp__northwind_warehouse__query_reporting_warehouse_with_row_level_security', status: 'failed' });
   send({ type: 'tool', id: 't1', name: 'Bash', kind: 'execute', title: 'Run a PowerShell command', status: 'running' });
   send({
@@ -640,8 +640,8 @@ const worstScript: Script = async ({ send, wait, pause, stream, model }) => {
     kind: 'execute',
     title: 'Run a PowerShell command that writes the file and then lists the whole folder, recursively, with sizes',
     detail:
-      'Set-Content -Path "C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\test\\claude\\hello.txt" -Value "ok" -Encoding utf8NoBOM; Get-ChildItem -Recurse -Force "C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent" | Select-Object FullName,Length,LastWriteTime | Format-Table -AutoSize\n<script>alert(1)</script> &amp; **not bold**',
-    paths: Array.from({ length: 9 }, (_, i) => `C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\test\\claude\\folder-${i}\\file-${i}.txt`),
+      'Set-Content -Path "C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Halfdesk\\test\\claude\\hello.txt" -Value "ok" -Encoding utf8NoBOM; Get-ChildItem -Recurse -Force "C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Halfdesk" | Select-Object FullName,Length,LastWriteTime | Format-Table -AutoSize\n<script>alert(1)</script> &amp; **not bold**',
+    paths: Array.from({ length: 9 }, (_, i) => `C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Halfdesk\\test\\claude\\folder-${i}\\file-${i}.txt`),
   });
   const answer = await wait('p1');
   const allowed = answer.type === 'permission' && answer.decision === 'allow';

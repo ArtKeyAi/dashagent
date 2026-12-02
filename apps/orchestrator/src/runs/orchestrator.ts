@@ -1,4 +1,4 @@
-import { scrub } from '@dashagent/host';
+import { scrub } from '@halfdesk/host';
 import {
   defaultTurns,
   orchestratorPrompt,
@@ -12,8 +12,8 @@ import {
   type RunRecord,
   type StepResult,
   type Workflow,
-} from '@dashagent/suite';
-import type { InputField, Tier } from '@dashagent/types';
+} from '@halfdesk/suite';
+import type { InputField, Tier } from '@halfdesk/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { skippedNames } from '../suites/requirements';

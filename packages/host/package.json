@@ -1,5 +1,5 @@
 {
-  "name": "@dashagent/host",
+  "name": "@halfdesk/host",
   "version": "0.1.0",
   "private": true,
   "license": "Apache-2.0",
@@ -13,10 +13,10 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@dashagent/agents": "workspace:*",
-    "@dashagent/dashboard": "workspace:*",
-    "@dashagent/suite": "workspace:*",
-    "@dashagent/types": "workspace:*",
+    "@halfdesk/agents": "workspace:*",
+    "@halfdesk/dashboard": "workspace:*",
+    "@halfdesk/suite": "workspace:*",
+    "@halfdesk/types": "workspace:*",
     "esbuild": "0.28.2"
   }
 }

@@ -1,6 +1,6 @@
-import type { ContextInfo, ContextItem, ContextScope, StepContextSummary } from '@dashagent/types';
+import type { ContextInfo, ContextItem, ContextScope, StepContextSummary } from '@halfdesk/types';
 import { File, FileImage, FileText, Globe, type LucideIcon } from 'lucide-react';
-import { formatBytes } from '@dashagent/ui';
+import { formatBytes } from '@halfdesk/ui';
 
 /** The file picker's title. The demo data answers this title with a file worth adding to context. */
 export const PICK_TITLE = 'Add a file to context';

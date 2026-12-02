@@ -2,7 +2,7 @@ import { BookOpenText, CalendarClock, Layers, ListChecks, MessageSquare, Plus, S
 import { UpdateNotice } from '@/components/update-notice';
 import type { ReactElement } from 'react';
 import { platform } from '@/lib/api';
-import { cn, Kbd, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { cn, Kbd, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 
 export type Page = 'suites' | 'schedules' | 'chat' | 'agents' | 'environment' | 'context' | 'market' | 'settings' | 'welcome';
 
@@ -69,7 +69,7 @@ export function Sidebar({
       <div className={cn(layer, rail || hidden ? 'pointer-events-none opacity-0' : 'opacity-100')} style={{ width: SIDEBAR_WIDTH }} inert={rail || hidden}>
         {/* On macOS the traffic lights sit at the left of this row. */}
         <div className={cn('drag flex h-11 shrink-0 items-center pr-4', platform === 'darwin' ? 'pl-20' : 'pl-4')}>
-          <span className="text-body font-semibold tracking-[-0.01em] text-fg">Dashagent</span>
+          <span className="text-body font-semibold tracking-[-0.01em] text-fg">Halfdesk</span>
         </div>
         <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-0.5 px-2 pt-2 pb-2">
           {pages.map(({ id, label, icon }, index) => (

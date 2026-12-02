@@ -1,4 +1,4 @@
-# The AI Suite: what Dashagent imports, runs and shows. "npx dashagent docs reference" describes every key.
+# The AI Suite: what Halfdesk imports, runs and shows. "npx halfdesk docs reference" describes every key.
 # Synthetic: the sample leads in data/ are made up, and nothing here reaches a real service (the send action writes
 # its message to outbox/ instead of sending it).
 name: Starter

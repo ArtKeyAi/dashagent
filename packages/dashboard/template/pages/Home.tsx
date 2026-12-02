@@ -19,7 +19,7 @@ import {
   type CollectionInfo,
   type SuiteInfo,
   type WorkflowInfo,
-} from '@dashagent/dashboard';
+} from '@halfdesk/dashboard';
 
 /** The reserved collection of recorded outcomes: data, not a section of its own. */
 const OUTCOMES = 'outcomes';

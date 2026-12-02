@@ -1,5 +1,5 @@
-import { runElapsedMs, type InputValues, type RecordRow, type RunId, type RunInfo, type Tier } from '@dashagent/types';
-import { cn, LoadingButton, Notice, type ButtonProps } from '@dashagent/ui';
+import { runElapsedMs, type InputValues, type RecordRow, type RunId, type RunInfo, type Tier } from '@halfdesk/types';
+import { cn, LoadingButton, Notice, type ButtonProps } from '@halfdesk/ui';
 import { useRef, useState, type ReactNode } from 'react';
 import { runTask, showApproval } from '../../react/actions';
 import { useNow, useRun, useSuite } from '../../react/hooks';

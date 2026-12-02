@@ -1,7 +1,7 @@
-import type { MarketSetup } from '@dashagent/types';
+import type { MarketSetup } from '@halfdesk/types';
 import { Check, Copy, Info, KeyRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Button, cn, Input, LoadingButton, Notice, Skeleton } from '@dashagent/ui';
+import { Button, cn, Input, LoadingButton, Notice, Skeleton } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { putMarketSetup } from '@/market/store';
 
@@ -79,7 +79,7 @@ export function PublishingSection() {
           <Skeleton className="h-8 w-36 rounded-sm" />
         </div>
       ) : !setup.serverUrl ? (
-        <Row title="Not set up in this build" hint="This copy of Dashagent was built without a marketplace server, so there’s nowhere to publish to." />
+        <Row title="Not set up in this build" hint="This copy of Halfdesk was built without a marketplace server, so there’s nowhere to publish to." />
       ) : !open ? (
         <Row
           title="Not set up on this computer"
@@ -115,7 +115,7 @@ export function PublishingSection() {
                 <p className="mt-0.5 text-caption text-fg-secondary">
                   {setup.token
                     ? 'Stored in your system’s keychain. It isn’t shown again; paste a new one to replace it.'
-                    : 'The server’s DASHAGENT_ADMIN_TOKEN. It goes straight to your system’s keychain.'}
+                    : 'The server’s HALFDESK_ADMIN_TOKEN. It goes straight to your system’s keychain.'}
                 </p>
               </div>
               {setup.token && (
@@ -205,7 +205,7 @@ export function PublishingSection() {
                     <span>
                       Not trusted by this build yet. The app trusts only public keys built into it: add this one to{' '}
                       <span className="font-mono">OFFICIAL_KEYS</span> and build again, or, in a test instance only, to{' '}
-                      <span className="font-mono">DASHAGENT_MARKET_TEST_KEYS</span>. Until then, installs refuse what it signs.
+                      <span className="font-mono">HALFDESK_MARKET_TEST_KEYS</span>. Until then, installs refuse what it signs.
                     </span>
                   </>
                 )}

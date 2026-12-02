@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { NO_DECLARES } from '@dashagent/suite';
-import type { SuiteDeclares } from '@dashagent/types';
+import { NO_DECLARES } from '@halfdesk/suite';
+import type { SuiteDeclares } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { findPackages, installDepsScript } from './deps';
 import { checkRequirements, refuseMissing, type RequirementsInput, type SharedServerState } from './requirements';

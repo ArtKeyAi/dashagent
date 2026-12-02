@@ -29,7 +29,7 @@ export const ActionResult = z.discriminatedUnion('kind', [
     ok: z.boolean(),
     /** Its `RESULT:` line, if any. */
     summary: z.string().nullable(),
-    /** Its JSON output (`DASHAGENT_OUTPUT`, or the whole of stdout), or an MCP tool's structured content. */
+    /** Its JSON output (`HALFDESK_OUTPUT`, or the whole of stdout), or an MCP tool's structured content. */
     output: z.unknown(),
     /** Record changes it made. */
     records: z.number().int().nonnegative(),

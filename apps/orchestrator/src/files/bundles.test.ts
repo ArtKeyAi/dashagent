@@ -2,7 +2,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { BundleDetail, BundleItem, SuiteDetail } from '@dashagent/types';
+import type { BundleDetail, BundleItem, SuiteDetail } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';

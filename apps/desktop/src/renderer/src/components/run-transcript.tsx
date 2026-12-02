@@ -1,7 +1,7 @@
-import type { AgentEvent, RunId, RunInfo } from '@dashagent/types';
+import type { AgentEvent, RunId, RunInfo } from '@halfdesk/types';
 import { CircleMinus, Hand, MessageCircleQuestion } from 'lucide-react';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Spinner, StatusDot, useInstant } from '@dashagent/ui';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Spinner, StatusDot, useInstant } from '@halfdesk/ui';
 import { applyEvent, emptyLog, type SessionLog } from '@/agents/session-log';
 import { TranscriptItem, type RequestItem } from '@/components/transcript';
 import { call, errorMessage, listen } from '@/lib/data';

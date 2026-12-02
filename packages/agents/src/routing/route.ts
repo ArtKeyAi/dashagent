@@ -10,7 +10,7 @@ import type {
   RouteNudge,
   Tiers,
   UsageWindow,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { automatic, billingOf, effortFor, keysAllowed, pickHinted, pickModel, resolveModel, strengthOf, unmetered } from './pick';
 import { ROLE_TARGET, ROLE_WORDS } from './roles';
 import { clampStrength, type Strength } from './strength';

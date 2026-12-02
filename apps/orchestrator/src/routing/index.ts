@@ -15,8 +15,8 @@ import {
   type RouteAgent,
   type RouteRequest,
   type UsageByAgent,
-} from '@dashagent/agents';
-import { loadSuite, SOP_INSTRUCTION, type Suite } from '@dashagent/suite';
+} from '@halfdesk/agents';
+import { loadSuite, SOP_INSTRUCTION, type Suite } from '@halfdesk/suite';
 import {
   DEFAULT_WORKFLOW,
   Role,
@@ -31,7 +31,7 @@ import {
   type RouteMove,
   type RouteNudge,
   type Tier,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import type { Registry } from '../agents/registry';
 import type { Emit, HandlerGroup } from '../handlers';
 import { detectionOf, problemText } from '../runs/kit';

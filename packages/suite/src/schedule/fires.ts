@@ -1,4 +1,4 @@
-import type { RunStatus, UsageLimits, UsageWindow } from '@dashagent/types';
+import type { RunStatus, UsageLimits, UsageWindow } from '@halfdesk/types';
 
 /**
  * When schedules fire (M6), as pure functions. Next fire times come from a stepper (`next(from)`: the first fire

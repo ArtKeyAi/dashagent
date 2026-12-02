@@ -11,7 +11,7 @@ import type {
   RecordRow,
   SafetyChange,
   SafetyState,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import type { DemoContext, Handler } from './backend';
 
 /**

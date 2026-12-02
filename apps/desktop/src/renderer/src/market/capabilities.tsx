@@ -1,7 +1,7 @@
-import type { GateKind, MarketPermissions, Tier } from '@dashagent/types';
+import type { GateKind, MarketPermissions, Tier } from '@halfdesk/types';
 import { Cpu, Globe, Hand, KeyRound, MousePointerClick, Server, Wrench, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { formatCount } from '@dashagent/ui';
+import { formatCount } from '@halfdesk/ui';
 
 const gateWords: Record<GateKind, string> = {
   money: 'Spends money',
@@ -74,7 +74,7 @@ export function Capabilities({ permissions }: { permissions: MarketPermissions }
             </Group>
           )}
           {mcpServers.length > 0 && (
-            <Group icon={Server} title="Connects to MCP servers" note="Tools it calls through Dashagent, which can ask you before each call.">
+            <Group icon={Server} title="Connects to MCP servers" note="Tools it calls through Halfdesk, which can ask you before each call.">
               <Folded items={mcpServers} render={(server) => <li key={server} className="min-w-0 text-fg [overflow-wrap:anywhere]">{server}</li>} />
             </Group>
           )}

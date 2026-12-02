@@ -1,7 +1,7 @@
-import type { AgentInfo, AppAbout, OrchestratorStatus } from '@dashagent/types';
+import type { AgentInfo, AppAbout, OrchestratorStatus } from '@halfdesk/types';
 import { Check, Copy } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Button, cn, Notice, Skeleton } from '@dashagent/ui';
+import { Button, cn, Notice, Skeleton } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { diagnosticsText } from './diagnostics';
 
@@ -48,7 +48,7 @@ export function AboutSection() {
         About
       </h2>
       {about ? (
-        <p className="mt-0.5 text-body text-fg-secondary tabular-nums">Dashagent {about.version}</p>
+        <p className="mt-0.5 text-body text-fg-secondary tabular-nums">Halfdesk {about.version}</p>
       ) : (
         !loadError && <Skeleton className="mt-1.5 h-3.5 w-28" />
       )}

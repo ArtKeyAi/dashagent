@@ -1,7 +1,7 @@
-import type { ActivityItem, RunId, RunInfo, SuiteId } from '@dashagent/types';
+import type { ActivityItem, RunId, RunInfo, SuiteId } from '@halfdesk/types';
 import { ArrowLeft, ArrowUpRight, ChevronRight, SquareTerminal, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, cn, EmptyState, formatAgo, formatCount, Kbd, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Button, cn, EmptyState, formatAgo, formatCount, Kbd, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { defaultAgent, RunTranscript } from '@/components/run-transcript';
 import { gateStep, useActivity, useWaitingRuns } from '@/components/use-activity';
 import { hideAgents, showAgents, toggleAgents, useAgentsPanel } from '@/lib/agents-panel';

@@ -1,4 +1,4 @@
-import type { RunInfo } from '@dashagent/types';
+import type { RunInfo } from '@halfdesk/types';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_RUNS } from './dashboard';
 import { useDashboard, type Resource } from './hooks';

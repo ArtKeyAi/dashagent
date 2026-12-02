@@ -1,7 +1,7 @@
-import type { MarketScreenshot } from '@dashagent/types';
+import type { MarketScreenshot } from '@halfdesk/types';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useRef, useState, type CSSProperties } from 'react';
-import { Button, cn, Dialog, DialogContent, DialogTitle, formatCount, Kbd } from '@dashagent/ui';
+import { Button, cn, Dialog, DialogContent, DialogTitle, formatCount, Kbd } from '@halfdesk/ui';
 import { useMedia } from './store';
 
 /**

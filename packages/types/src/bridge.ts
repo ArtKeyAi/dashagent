@@ -5,12 +5,12 @@ import type { ResponseMessage } from './protocol';
 
 /** IPC channel names between preload and main. */
 export const ipcChannels = {
-  request: 'dashagent:request',
-  event: 'dashagent:event',
+  request: 'halfdesk:request',
+  event: 'halfdesk:event',
 } as const;
 
-/** What the preload exposes to the renderer as `window.dashagent`. */
-export interface DashagentBridge {
+/** What the preload exposes to the renderer as `window.halfdesk`. */
+export interface HalfdeskBridge {
   invoke(method: string, params: unknown): Promise<ResponseMessage>;
   onEvent(listener: (event: AppEvent) => void): () => void;
   readonly platform: string;

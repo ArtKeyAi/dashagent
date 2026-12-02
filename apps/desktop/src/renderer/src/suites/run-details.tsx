@@ -1,8 +1,8 @@
-import { ALLOWED_ACTION_PREFIX } from '@dashagent/types';
-import type { GatedAction, RunInfo } from '@dashagent/types';
+import { ALLOWED_ACTION_PREFIX } from '@halfdesk/types';
+import type { GatedAction, RunInfo } from '@halfdesk/types';
 import { Check, Layers } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Badge, cn, formatAgo, formatCount, Meter, Notice } from '@dashagent/ui';
+import { Badge, cn, formatAgo, formatCount, Meter, Notice } from '@halfdesk/ui';
 import { actionTarget, approvedByLabel, gateKindLabel, isActive } from './describe';
 
 /**

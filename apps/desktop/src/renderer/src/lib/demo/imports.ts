@@ -23,7 +23,7 @@ import type {
   ReviewScript,
   Tier,
   WorkflowInfo,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import type { DemoContext, Handler } from './backend';
 
 /**
@@ -248,7 +248,7 @@ export function importsDemo(
         }
         await pause(job, 600);
       } else {
-        say(job, scenario === 'dsuite' ? 'Every file matches its hash in dashagent-suite.json.' : 'It already holds a Dashagent suite, so no agent is needed.');
+        say(job, scenario === 'dsuite' ? 'Every file matches its hash in halfdesk-suite.json.' : 'It already holds a Halfdesk suite, so no agent is needed.');
       }
 
       set(job, { status: 'building' });
@@ -418,14 +418,14 @@ export function importsDemo(
       // The worst case's blog review accepts, so its Connect can be checked; the investor update still fails.
       if (worst && !review.mcpNeeds) {
         throw new Error(
-          "Couldn't write the suite folder: EPERM: operation not permitted, rename 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Dashagent\\.staging\\imp00001' -> 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Dashagent\\wisniewska-kowalczyk-quarterly-investor-update'. Another program (often an antivirus scan or a synced folder) has a file open. Close it and accept again.",
+          "Couldn't write the suite folder: EPERM: operation not permitted, rename 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Halfdesk\\.staging\\imp00001' -> 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Halfdesk\\wisniewska-kowalczyk-quarterly-investor-update'. Another program (often an antivirus scan or a synced folder) has a file open. Close it and accept again.",
         );
       }
       let suiteId: string;
       if (job.info.updateOf) {
         suiteId = job.info.updateOf;
         const overlay = overlays.get(suiteId);
-        if (!overlay?.source) throw new Error('That suite was removed from Dashagent.');
+        if (!overlay?.source) throw new Error('That suite was removed from Halfdesk.');
         const { previous: _previous, ...before } = overlay;
         overlay.previous = structuredClone(before);
         overlay.source = { ...overlay.source, updatedAt: Date.now(), canUndoUpdate: true, ref: 'f0e1d2c' };
@@ -574,7 +574,7 @@ function fetchLine(source: ImportSource): string {
 function readLine(scenario: Scenario, worst: boolean): string {
   switch (scenario) {
     case 'suite':
-      return 'Found suite.yaml: a Dashagent suite with 3 agents.';
+      return 'Found suite.yaml: a Halfdesk suite with 3 agents.';
     case 'skill':
       return 'Found SKILL.md: a single skill.';
     case 'mcp':
@@ -645,7 +645,7 @@ function failure(source: ImportSource, worst: boolean): string {
   if (source.type === 'github') {
     return 'GitHub answered 404: the repository is private or doesn’t exist. Private repos aren’t supported: clone it yourself, then import the folder.';
   }
-  return 'That folder has no workflow Dashagent can read: no suite.yaml, plugin.json, AGENTS.md, agents folder, recipe or workflow file. Pick the folder that holds them.';
+  return 'That folder has no workflow Halfdesk can read: no suite.yaml, plugin.json, AGENTS.md, agents folder, recipe or workflow file. Pick the folder that holds them.';
 }
 
 function marketplaceChoices(worst: boolean): MarketplaceChoice[] {
@@ -1119,7 +1119,7 @@ function sampleSuiteReview(): ImportReview {
       ['agents/draft.md', 'copied', 388],
       ['agents/publish.md', 'copied', 402],
     ]),
-    notes: ['This folder already held a Dashagent suite, so it was imported as it is, without an agent.'],
+    notes: ['This folder already held a Halfdesk suite, so it was imported as it is, without an agent.'],
   });
 }
 
@@ -1208,7 +1208,7 @@ function updateReview(name: string, agents: string[], declares: SuiteDeclares, w
 }
 
 function worstReview(): ImportReview {
-  const longPath = 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\suites\\wisniewska-kowalczyk-quarterly-investor-update';
+  const longPath = 'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Halfdesk\\suites\\wisniewska-kowalczyk-quarterly-investor-update';
   const hugeCommand = `powershell -NoProfile -ExecutionPolicy Bypass -Command "& { $ErrorActionPreference = 'Stop'; Get-ChildItem -Recurse -Force '${longPath}' | Where-Object { $_.Length -gt 0 } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination ('\\\\fileserver.northwind.internal\\board\\Q4\\' + $_.Name) -Force }; Invoke-RestMethod -Method Post -Uri 'https://hooks.northwind.example.com/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX' -Body (@{ text = 'Board pack copied' } | ConvertTo-Json) -ContentType 'application/json' }"`;
   const events = ['PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Stop', 'SessionStart', 'Notification', 'SubagentStop'];
   const titles = [
@@ -1362,7 +1362,7 @@ function needsOf(needs: ReviewMcpNeed[]) {
 }
 
 /**
- * The blog (suite `ispkj7tx`'s shape, with made-up content): four MCP needs (DataForSEO already in Dashagent, Exa
+ * The blog (suite `ispkj7tx`'s shape, with made-up content): four MCP needs (DataForSEO already in Halfdesk, Exa
  * in the project's `.mcp.json`, TinyFish signed in with OAuth, bhived optional), its own `blog` server, a SerpAPI entry
  * that must be added by hand, helpers and skills from the folder above, and every reason a file was left out.
  */
@@ -1370,8 +1370,8 @@ function needsOf(needs: ReviewMcpNeed[]) {
 function dsuiteReview(worst: boolean): ImportReview {
   const blog = blogReview();
   const context = worst
-    ? Array.from({ length: 24 }, (_, i) => `.dashagent/context/suite/files/${i === 3 ? 'brand-voice-and-tone-guidelines-for-every-market-and-channel-v14-final-approved.md' : `notes-${i + 1}.md`}`)
-    : ['.dashagent/context/suite/notes.md', '.dashagent/context/suite/files/house-style.md', '.dashagent/context/agents/draft/notes.md'];
+    ? Array.from({ length: 24 }, (_, i) => `.halfdesk/context/suite/files/${i === 3 ? 'brand-voice-and-tone-guidelines-for-every-market-and-channel-v14-final-approved.md' : `notes-${i + 1}.md`}`)
+    : ['.halfdesk/context/suite/notes.md', '.halfdesk/context/suite/files/house-style.md', '.halfdesk/context/agents/draft/notes.md'];
   const data = worst ? Array.from({ length: 180 }, (_, i) => `posts/post-${i + 1}/post.md`) : ['posts/best-running-shoes/post.md', 'posts/best-running-shoes/meta.json'];
   const paths = ['suite.yaml', 'AGENTS.md', ...blog.agents.map((agent) => `agents/${agent.name}.md`), 'helpers/blog-check.mjs', 'helpers/blog-publish.mjs', 'dashboard/App.tsx', ...context, ...data];
   return {
@@ -1385,7 +1385,7 @@ function dsuiteReview(worst: boolean): ImportReview {
     skipped: [],
     // A .dsuite holds the suite's own files only: nothing comes from outside its folder.
     outside: [],
-    notes: [`It brings ${context.length} context files (.dashagent/context). Agents read context as yours: check them in Files.`],
+    notes: [`It brings ${context.length} context files (.halfdesk/context). Agents read context as yours: check them in Files.`],
   };
 }
 

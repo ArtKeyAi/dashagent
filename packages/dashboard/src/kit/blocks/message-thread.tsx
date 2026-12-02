@@ -1,5 +1,5 @@
-import type { RunId, RunMessage } from '@dashagent/types';
-import { Button, cn, formatAgo, Skeleton } from '@dashagent/ui';
+import type { RunId, RunMessage } from '@halfdesk/types';
+import { Button, cn, formatAgo, Skeleton } from '@halfdesk/ui';
 import { useState } from 'react';
 import { useRun } from '../../react/hooks';
 import { ChevronRightIcon } from '../icons';

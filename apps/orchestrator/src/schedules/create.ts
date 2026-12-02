@@ -1,5 +1,5 @@
-import { checkInputs, loadSuite, scheduleTargetHash, type Suite } from '@dashagent/suite';
-import { DEFAULT_WORKFLOW, type ScheduleCreator, type ScheduleTarget } from '@dashagent/types';
+import { checkInputs, loadSuite, scheduleTargetHash, type Suite } from '@halfdesk/suite';
+import { DEFAULT_WORKFLOW, type ScheduleCreator, type ScheduleTarget } from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 import { currentSafety } from '../suites/safety';
 import { shortId } from '../suites/store';

@@ -1,4 +1,4 @@
-import type { CapabilityInfo, GateKind, McpServerSpec, McpToolOverride, ToolOverrideInput } from '@dashagent/types';
+import type { CapabilityInfo, GateKind, McpServerSpec, McpToolOverride, ToolOverrideInput } from '@halfdesk/types';
 
 /**
  * The Capabilities section's view (M6d): `suites.capabilities` grouped into subagents, actions and each MCP server's

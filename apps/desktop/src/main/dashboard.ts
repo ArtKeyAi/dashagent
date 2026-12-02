@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { AppApi, Handlers, OrchestratorApi, Params, SuiteId, Result } from '@dashagent/types';
+import type { AppApi, Handlers, OrchestratorApi, Params, SuiteId, Result } from '@halfdesk/types';
 import { app, protocol, session, shell, type BrowserWindow, type WebFrameMain } from 'electron';
 import { fileResponse } from './dashboard-files';
 

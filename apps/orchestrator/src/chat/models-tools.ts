@@ -1,4 +1,4 @@
-import { AGENT_NAMES, agentWords, presetOf } from '@dashagent/agents';
+import { AGENT_NAMES, agentWords, presetOf } from '@halfdesk/agents';
 import {
   AgentId,
   Effort,
@@ -11,7 +11,7 @@ import {
   type ModelsState,
   type RouteInfo,
   type SuiteDetail,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { timeText } from '../usage/text';

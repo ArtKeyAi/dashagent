@@ -1,9 +1,9 @@
-import type { BundleDetail, BundleItem, BundlePart, DashboardFile, DocumentInfo } from '@dashagent/types';
+import type { BundleDetail, BundleItem, BundlePart, DashboardFile, DocumentInfo } from '@halfdesk/types';
 import { globRegExp } from '../src/check/paths';
 
 /**
  * M6d's bundles for the harness (`bundles.html`): a blog's post folders held in memory, and the fake host's
- * `documents.get`, `bundles.list` and `bundles.get` over them, worked out the way `@dashagent/suite` does it on disk
+ * `documents.get`, `bundles.list` and `bundles.get` over them, worked out the way `@halfdesk/suite` does it on disk
  * (parts by glob, done out of required parts, the first missing one as next, the title from the fields). "worst"
  * feeds BundleView break-ui data: long names, missing fields, an item with no parts and one with forty.
  */

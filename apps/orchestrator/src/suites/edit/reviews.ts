@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { ChangedPath, PendingReview, type FileDiff, type SafetyChange } from '@dashagent/types';
+import { ChangedPath, PendingReview, type FileDiff, type SafetyChange } from '@halfdesk/types';
 import { z } from 'zod';
 import { fileDiff } from '../../changes';
 import type { Emit } from '../../handlers';

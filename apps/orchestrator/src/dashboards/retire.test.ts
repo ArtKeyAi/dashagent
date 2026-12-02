@@ -3,8 +3,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { SuiteChange, SuiteDetail } from '@dashagent/types';
-import { templateFiles } from '@dashagent/dashboard/assets';
+import type { SuiteChange, SuiteDetail } from '@halfdesk/types';
+import { templateFiles } from '@halfdesk/dashboard/assets';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createService } from '../service';
 import { defaultSettings, type SettingsStore } from '../settings';
@@ -14,7 +14,7 @@ const SAMPLE = fileURLToPath(new URL('../../../../packages/suite/examples/sample
 const SEO = fileURLToPath(new URL('../../../../packages/suite/examples/seo', import.meta.url));
 
 /** The App.tsx every Create wrote before M6b (the generic template, as of `327e31f`). */
-const OLD_APP = `import { Pages, StatusDot, useApprovals, useSuite } from '@dashagent/dashboard';
+const OLD_APP = `import { Pages, StatusDot, useApprovals, useSuite } from '@halfdesk/dashboard';
 import { DataPage } from './pages/Data';
 import { HistoryPage } from './pages/History';
 import { OutputsPage } from './pages/Outputs';
@@ -39,7 +39,7 @@ export default function App() {
 `;
 /** A Create that kept the template's pages and added one of its own still counts as old. */
 const OLD_TAILORED = OLD_APP.replace("{ id: 'outputs',", "{ id: 'backlinks', title: 'Backlinks', content: <Backlinks /> },\n        { id: 'outputs',");
-const OLD_PAGE = "import { Page } from '@dashagent/dashboard';\nexport function Overview() {\n  return <Page title=\"Overview\">Runs</Page>;\n}\n";
+const OLD_PAGE = "import { Page } from '@halfdesk/dashboard';\nexport function Overview() {\n  return <Page title=\"Overview\">Runs</Page>;\n}\n";
 
 function memorySettings(): SettingsStore {
   let current = defaultSettings();

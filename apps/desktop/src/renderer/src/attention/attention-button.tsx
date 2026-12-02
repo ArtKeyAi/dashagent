@@ -1,7 +1,7 @@
-import type { AttentionItem, AttentionKind, RouteNudge } from '@dashagent/types';
+import type { AttentionItem, AttentionKind, RouteNudge } from '@halfdesk/types';
 import { CalendarClock, Check, FileDiff, MessageCircleQuestion, ShieldAlert, Stamp, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { cn, formatAgo, formatCount, LoadingButton, Popover, PopoverContent, PopoverTrigger, StatusDot, useInstant } from '@dashagent/ui';
+import { cn, formatAgo, formatCount, LoadingButton, Popover, PopoverContent, PopoverTrigger, StatusDot, useInstant } from '@halfdesk/ui';
 import { useModels } from '@/agents/use-models';
 import { gateStep } from '@/components/use-activity';
 import { showAgents } from '@/lib/agents-panel';

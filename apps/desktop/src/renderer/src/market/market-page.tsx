@@ -1,7 +1,7 @@
-import type { MarketHome, MarketSetup } from '@dashagent/types';
+import type { MarketHome, MarketSetup } from '@halfdesk/types';
 import { ChevronLeft, CloudOff, Import, Search, Store } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Button, cn, EmptyState, formatCount, Input, Kbd, LoadingButton, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Button, cn, EmptyState, formatCount, Input, Kbd, LoadingButton, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { ServiceDown } from '@/components/ui/service-down';
 import { call, errorMessage, useDataMode, useServiceRunning, type DataMode } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
@@ -18,7 +18,7 @@ import { SuitePage } from './suite-page';
 /**
  * The Marketplace page (M8, Ctrl+7): the home (search, categories, featured, Official, Popular, New), search and
  * browse results, a suite's page and a publisher's page. Suites and publishers open over the home like a stack: the
- * top bar's back button or Escape returns to where the user was, scroll position included. A `dashagent://suite/<slug>`
+ * top bar's back button or Escape returns to where the user was, scroll position included. A `halfdesk://suite/<slug>`
  * link opens a suite's page here; it never installs anything.
  */
 export function MarketPage() {
@@ -212,7 +212,7 @@ function Market() {
             </Button>
           }
         >
-          This copy of Dashagent was built without a marketplace server, so there’s nothing to browse. You can still import
+          This copy of Halfdesk was built without a marketplace server, so there’s nothing to browse. You can still import
           suites from GitHub, a folder or a .dsuite file.
         </EmptyState>
       </div>
@@ -254,7 +254,7 @@ function Market() {
       <div ref={root} hidden={top !== null} className="px-6 pt-5 pb-16">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <p className="max-w-[640px] text-body text-fg-secondary">
-            AI Suites from Dashagent and publishers it has checked. Every package is signed, and nothing is added until
+            AI Suites from Halfdesk and publishers it has checked. Every package is signed, and nothing is added until
             you’ve reviewed it.
           </p>
           {/* Until the totals come, a bar of their width holds the line, so the row wraps as it will when they arrive. */}
@@ -319,7 +319,7 @@ function Market() {
           ) : home ? (
             home.totals.suites === 0 ? (
               <EmptyState icon={Store} title="Nothing listed yet">
-                The marketplace has no suites yet. Suites from Dashagent and checked publishers show here as they’re published.
+                The marketplace has no suites yet. Suites from Halfdesk and checked publishers show here as they’re published.
               </EmptyState>
             ) : (
               <HomeSections

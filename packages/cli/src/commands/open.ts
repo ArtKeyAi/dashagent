@@ -7,8 +7,8 @@ import { runProcess, type Ran } from '../spawn';
 export const openCommand: Command = {
   name: 'open',
   summary: `Open the suite in ${APP_NAME} with developer mode: each save is pulled in and the dashboard reloads.`,
-  usage: 'dashagent open [folder]',
-  details: `Sends a dashagent://dev link to the installed app, which asks the person to confirm. The first time, the app imports the folder through its review. Then developer mode pulls each save in; a change to gates, keys, domains or MCP servers waits in the app's review for a click. The app writes what the person sees to .dashagent-dev/app-log.jsonl (read it with "dashagent log --app").`,
+  usage: 'halfdesk open [folder]',
+  details: `Sends a halfdesk://dev link to the installed app, which asks the person to confirm. The first time, the app imports the folder through its review. Then developer mode pulls each save in; a change to gates, keys, domains or MCP servers waits in the app's review for a click. The app writes what the person sees to .halfdesk-dev/app-log.jsonl (read it with "halfdesk log --app").`,
   flags: {},
   output: { link: 'The link sent.', log: "The app's log file, absolute." },
   exits: { [EXIT.ok]: 'Sent to the app.', [EXIT.environment]: `${APP_NAME} isn't installed, or no suite found.` },
@@ -24,12 +24,12 @@ export const openCommand: Command = {
     return {
       code: EXIT.ok,
       data: { link, log },
-      text: `Sent ${link} to ${APP_NAME}: confirm it there. What the app shows is logged to ${log} ("dashagent log --app").`,
+      text: `Sent ${link} to ${APP_NAME}: confirm it there. What the app shows is logged to ${log} ("halfdesk log --app").`,
     };
   },
 };
 
-/** `dashagent://dev?folder=<the suite folder, absolute>`. */
+/** `halfdesk://dev?folder=<the suite folder, absolute>`. */
 export const devLink = (folder: string) => `${DEEP_LINK_SCHEME}://dev?folder=${encodeURIComponent(folder)}`;
 
 /** Hands a link to the system, which opens the app registered for its scheme. */

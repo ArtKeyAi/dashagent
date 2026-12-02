@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { GateSpec, McpNeed, SuiteMcpServer, SafetyChange } from '@dashagent/types';
+import type { GateSpec, McpNeed, SuiteMcpServer, SafetyChange } from '@halfdesk/types';
 import type { Suite } from '../load';
 import { gateFor, mergeGates, targetKey, type GateTarget } from './gates';
 import { reservations } from './reserve';

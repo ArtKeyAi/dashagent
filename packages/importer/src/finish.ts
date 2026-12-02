@@ -1,4 +1,4 @@
-import type { ImportReview } from '@dashagent/types';
+import type { ImportReview } from '@halfdesk/types';
 import { buildSuite, included, type BuildResult } from './build';
 import type { CopyReport } from './copy';
 import { checkDraft, type Draft, type DraftCheck } from './draft';
@@ -13,7 +13,7 @@ export type FinishResult =
 
 /**
  * Checks a draft, builds the suite into `stage` and makes the review: the last three steps of an import.
- * For a Dashagent suite source, pass `summary.baseline` as the draft (no import agent).
+ * For a Halfdesk suite source, pass `summary.baseline` as the draft (no import agent).
  */
 export async function finishImport(input: {
   summary: SourceSummary;
@@ -32,7 +32,7 @@ export async function finishImport(input: {
   /** Entries from a project `.mcp.json` above the folder (`projectMcpEntries`). */
   sourceMcp?: SourceMcpEntry[];
 }): Promise<FinishResult> {
-  // A Dashagent suite already loads and is copied as it is: the draft schema's limits don't apply to it.
+  // A Halfdesk suite already loads and is copied as it is: the draft schema's limits don't apply to it.
   const check: DraftCheck =
     input.summary.kind === 'suite'
       ? {

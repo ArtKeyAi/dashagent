@@ -1,4 +1,4 @@
-import type { AgentPolicy, GateSpec, SuiteDeclares, SuiteMcpServer } from '@dashagent/types';
+import type { AgentPolicy, GateSpec, SuiteDeclares, SuiteMcpServer } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import type { AgentFile, Suite, SuiteAction } from '../load';
 import { gateFor, mergeGates, targetKey } from './gates';

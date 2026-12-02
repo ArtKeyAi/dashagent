@@ -1,7 +1,7 @@
-import type { KeyInfo, SuiteSetup } from '@dashagent/types';
+import type { KeyInfo, SuiteSetup } from '@halfdesk/types';
 import { Check, KeyRound } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
-import { Button, Combobox, Input, LoadingButton, Notice, plural, Spinner, type ComboboxOption } from '@dashagent/ui';
+import { Button, Combobox, Input, LoadingButton, Notice, plural, Spinner, type ComboboxOption } from '@halfdesk/ui';
 import { allNames, suiteNames, usesOf } from '@/environment/key-uses';
 import { call, errorMessage } from '@/lib/data';
 import { freeKeyName, keyNameFor } from './setup-schema';

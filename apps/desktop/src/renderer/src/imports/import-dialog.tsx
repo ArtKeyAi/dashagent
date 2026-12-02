@@ -1,10 +1,10 @@
-import type { ImportInfo, ImportSource } from '@dashagent/types';
+import type { ImportInfo, ImportSource } from '@halfdesk/types';
 import { File, FolderOpen, Server } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Button } from '@dashagent/ui';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dashagent/ui';
-import { Input } from '@dashagent/ui';
-import { LoadingButton } from '@dashagent/ui';
+import { Button } from '@halfdesk/ui';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@halfdesk/ui';
+import { Input } from '@halfdesk/ui';
+import { LoadingButton } from '@halfdesk/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { agentNames } from '@/suites/describe';
@@ -24,7 +24,7 @@ const SUPPORTED = [
   'Claude Code, Codex and Cowork plugins, and their marketplaces',
   'A single skill or MCP server',
   'Goose recipes and Archon workflows',
-  'A .dsuite file exported from Dashagent',
+  'A .dsuite file exported from Halfdesk',
 ];
 
 /**

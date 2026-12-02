@@ -1,4 +1,4 @@
-import { loadSuite, type Suite } from '@dashagent/suite';
+import { loadSuite, type Suite } from '@halfdesk/suite';
 import type { Draft } from '../draft';
 import { listFiles } from '../files';
 import { addDomain, addKey, keep, newBag, note, type Bag } from './collect';
@@ -10,10 +10,10 @@ import { readSkill, skillFolders } from './parts';
 export const NATIVE_CONFIG = /^(\.claude|\.codex|\.opencode|\.agents)\/|^(opencode\.jsonc?|CLAUDE\.md)$/;
 
 /**
- * A folder that already holds a Dashagent suite: its own files are the draft (no import agent). Everything is
+ * A folder that already holds a Halfdesk suite: its own files are the draft (no import agent). Everything is
  * kept as it is, except agent-native config, which the build regenerates.
  */
-export async function readDashagent(bag: Bag): Promise<{ meta: PluginMeta; draft: Draft; suite: Suite }> {
+export async function readHalfdesk(bag: Bag): Promise<{ meta: PluginMeta; draft: Draft; suite: Suite }> {
   const result = await loadSuite(bag.root);
   if (!result.ok) throw new Error(`The suite doesn't load: ${result.problems.map((problem) => problem.message).join(' ')}`);
   const { suite } = result;
@@ -29,7 +29,7 @@ export async function readDashagent(bag: Bag): Promise<{ meta: PluginMeta; draft
       model: null,
       body: agent.body,
       file: agent.file,
-      harness: 'dashagent',
+      harness: 'halfdesk',
     });
   }
   for (const folder of skillFolders(bag, 'skills')) await readSkill(bag, folder);
@@ -93,7 +93,7 @@ export async function readDashagent(bag: Bag): Promise<{ meta: PluginMeta; draft
  * drafts were). Agents carry their instructions, so it holds on its own against any source.
  */
 export async function draftFromSuite(folder: string): Promise<Draft> {
-  const { draft, suite } = await readDashagent(newBag(folder, await listFiles(folder)));
+  const { draft, suite } = await readHalfdesk(newBag(folder, await listFiles(folder)));
   return {
     ...draft,
     agents: suite.agents.map((agent) => ({

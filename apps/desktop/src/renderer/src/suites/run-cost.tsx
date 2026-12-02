@@ -1,6 +1,6 @@
-import type { AgentId, AgentInfo } from '@dashagent/types';
+import type { AgentId, AgentInfo } from '@halfdesk/types';
 import { useRef, useState, type ReactNode } from 'react';
-import { cn, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { cn, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { explained } from '@/components/term';
 import { call } from '@/lib/data';
 import { costMeaning } from './describe';

@@ -1,7 +1,7 @@
-import type { AgentId, AgentInfo, DownloadProgress } from '@dashagent/types';
+import type { AgentId, AgentInfo, DownloadProgress } from '@halfdesk/types';
 import { RotateCw, SquareTerminal, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, EmptyState, formatAgo, Kbd, LoadingButton, Skeleton, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Button, EmptyState, formatAgo, Kbd, LoadingButton, Skeleton, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { Term } from '@/components/term';
 import { ServiceDown } from '@/components/ui/service-down';
 import { call, errorMessage, listen, useServiceRunning } from '@/lib/data';
@@ -117,7 +117,7 @@ function Agents() {
   const noneInstalled = !firstChecks && clis !== null && clis.length > 0 && clis.every((agent) => !agent.installed);
 
   if (!service.running) {
-    return <ServiceDown service={service}>Dashagent checks your agents and model providers through it. Restart it to see them again.</ServiceDown>;
+    return <ServiceDown service={service}>Halfdesk checks your agents and model providers through it. Restart it to see them again.</ServiceDown>;
   }
 
   return (
@@ -128,7 +128,7 @@ function Agents() {
             'No agents found on this computer yet. Install one and sign in, or connect a model provider below.'
           ) : (
             <>
-              Dashagent runs your <Term word="suite">suites</Term> on the AI agents installed on this computer, with your own sign-in,
+              Halfdesk runs your <Term word="suite">suites</Term> on the AI agents installed on this computer, with your own sign-in,
               or on models from the providers below: on your default, unless a suite picks another.
             </>
           )}
@@ -172,7 +172,7 @@ function Agents() {
           <SkeletonList />
         ) : clis.length === 0 ? (
           <EmptyState icon={SquareTerminal} title="No agents in this build" className="col-span-3">
-            This build of Dashagent has no agent adapters, so there is nothing to check.
+            This build of Halfdesk has no agent adapters, so there is nothing to check.
           </EmptyState>
         ) : (
           <>

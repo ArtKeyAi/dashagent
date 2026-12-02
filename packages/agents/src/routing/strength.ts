@@ -1,4 +1,4 @@
-import type { ModelPrice, Tiers } from '@dashagent/types';
+import type { ModelPrice, Tiers } from '@halfdesk/types';
 import { cueStrength } from './families';
 import { priceScore } from './prices';
 

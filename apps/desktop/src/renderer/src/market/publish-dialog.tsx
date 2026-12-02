@@ -8,7 +8,7 @@ import {
   type PublishPreview,
   type PublishResult,
   type SuiteId,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { Check, ImagePlus, Lock, Plus, Settings, X } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import {
@@ -37,7 +37,7 @@ import {
   StatusDot,
   Textarea,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { Sortable } from '@/editor/sortable';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
@@ -333,7 +333,7 @@ function PublishForm({
         <Field
           id={`${id}-slug`}
           label="Address"
-          hint={preview.published ? 'Set at the first publish; it never changes.' : `dashagent://suite/${slug || '…'} · Chosen once, and it never changes.`}
+          hint={preview.published ? 'Set at the first publish; it never changes.' : `halfdesk://suite/${slug || '…'} · Chosen once, and it never changes.`}
           error={tried ? slugError : null}
         >
           <div className="relative">
@@ -649,7 +649,7 @@ function NewPublisher({ onCreated }: { onCreated: (publisher: MarketPublisher) =
           <Input id={`${id}-github`} value={github} maxLength={39} placeholder="user or organisation" onChange={(event) => setGithub(event.target.value)} />
         </Field>
       </div>
-      <Field id={`${id}-badge`} label="Badge" hint={badge === 'official' ? 'Dashagent’s own suites.' : badge === 'verified' ? 'Only for an author whose identity you checked; you publish for them, with credit.' : 'No badge.'}>
+      <Field id={`${id}-badge`} label="Badge" hint={badge === 'official' ? 'Halfdesk’s own suites.' : badge === 'verified' ? 'Only for an author whose identity you checked; you publish for them, with credit.' : 'No badge.'}>
         <Select value={badge} onValueChange={(value) => setBadge(value as 'none' | PublisherBadge)}>
           <SelectTrigger id={`${id}-badge`} className="sm:w-56" {...badgeMenu.trigger}>
             <SelectValue />

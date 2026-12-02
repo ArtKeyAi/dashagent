@@ -54,14 +54,14 @@ describe('the feed answer', () => {
       { version: '0.9.0', note: null },
     ],
     files: [
-      { url: 'Dashagent-0.9.1-arm64-mac.zip', size: 100 },
-      { url: 'Dashagent-0.9.1-arm64.dmg', size: 120 },
+      { url: 'Halfdesk-0.9.1-arm64-mac.zip', size: 100 },
+      { url: 'Halfdesk-0.9.1-arm64.dmg', size: 120 },
     ],
   };
 
   it('offers the .dmg on a Mac without a Developer ID, from the feed itself', () => {
     const found = readFeed(answer, { feed: 'http://127.0.0.1:8787/updates/stable/', kind: '.dmg', manual: true, arch: 'arm64' });
-    expect(found).toEqual({ version: '0.9.1', notes: '## 0.9.1\n\nFaster runs.', bytes: 120, manualUrl: 'http://127.0.0.1:8787/updates/stable/Dashagent-0.9.1-arm64.dmg' });
+    expect(found).toEqual({ version: '0.9.1', notes: '## 0.9.1\n\nFaster runs.', bytes: 120, manualUrl: 'http://127.0.0.1:8787/updates/stable/Halfdesk-0.9.1-arm64.dmg' });
   });
 
   it('never sends the browser to plain http elsewhere', () => {
@@ -98,18 +98,18 @@ describe('launch environment', () => {
 
   it('isolates the update-test build with no variables of its own, and lets the environment win', () => {
     expect(launchEnv({ flavour: 'updatetest', selfTest: false, env: {}, folders })).toEqual({
-      DASHAGENT_TEST_INSTANCE: '1',
-      DASHAGENT_USER_DATA: join('A', UPDATE_TEST_FOLDER),
-      DASHAGENT_SUITES_DIR: join('H', UPDATE_TEST_FOLDER),
-      DASHAGENT_KEYCHAIN_SERVICE: UPDATE_TEST_FOLDER,
+      HALFDESK_TEST_INSTANCE: '1',
+      HALFDESK_USER_DATA: join('A', UPDATE_TEST_FOLDER),
+      HALFDESK_SUITES_DIR: join('H', UPDATE_TEST_FOLDER),
+      HALFDESK_KEYCHAIN_SERVICE: UPDATE_TEST_FOLDER,
     });
     expect(
-      launchEnv({ flavour: 'updatetest', selfTest: false, env: { DASHAGENT_USER_DATA: 'X', DASHAGENT_SUITES_DIR: 'Y', DASHAGENT_KEYCHAIN_SERVICE: 'Z' }, folders }),
-    ).toEqual({ DASHAGENT_TEST_INSTANCE: '1' });
+      launchEnv({ flavour: 'updatetest', selfTest: false, env: { HALFDESK_USER_DATA: 'X', HALFDESK_SUITES_DIR: 'Y', HALFDESK_KEYCHAIN_SERVICE: 'Z' }, folders }),
+    ).toEqual({ HALFDESK_TEST_INSTANCE: '1' });
   });
 
   it('gives the self-test a fresh data folder, and leaves a normal build alone', () => {
-    expect(launchEnv({ flavour: 'updatetest', selfTest: true, env: {}, folders })).toMatchObject({ DASHAGENT_TEST_INSTANCE: '1', DASHAGENT_USER_DATA: 'T' });
+    expect(launchEnv({ flavour: 'updatetest', selfTest: true, env: {}, folders })).toMatchObject({ HALFDESK_TEST_INSTANCE: '1', HALFDESK_USER_DATA: 'T' });
     expect(launchEnv({ flavour: undefined, selfTest: false, env: {}, folders })).toEqual({});
   });
 });

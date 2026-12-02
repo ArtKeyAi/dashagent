@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { AgentEvent } from '@dashagent/types';
+import type { AgentEvent } from '@halfdesk/types';
 import type { Reply, Translator } from './translate';
 
 /**

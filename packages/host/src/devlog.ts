@@ -1,10 +1,10 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { DEV_LOG_SUMMARY, DEV_LOG_VERSION, DevLogEntry, type DashboardSdk, type DevLogInput, type DevLogSource, type Params } from '@dashagent/types';
+import { DEV_LOG_SUMMARY, DEV_LOG_VERSION, DevLogEntry, type DashboardSdk, type DevLogInput, type DevLogSource, type Params } from '@halfdesk/types';
 import { scrub, type Secrets } from './scrub';
 
 /**
- * M8b: the developer log's writer, shared by `dashagent dev` and the app's developer mode. One JSON object per line;
+ * M8b: the developer log's writer, shared by `halfdesk dev` and the app's developer mode. One JSON object per line;
  * every key value is replaced by its label before a line is written, and the file keeps its last `maxLines` lines.
  * Writing never throws: a log must not break what it watches.
  */

@@ -49,7 +49,7 @@ export interface CopyOptions {
   gitignoreRoot?: string;
   /**
    * M6d: an unpacked `.dsuite` (its hashes already checked). No `.gitignore` applies, so verified data stays, and
-   * `.dashagent/context/**` passes the filter: the one part of `.dashagent/` that travels.
+   * `.halfdesk/context/**` passes the filter: the one part of `.halfdesk/` that travels.
    */
   dsuite?: boolean;
 }
@@ -66,16 +66,16 @@ const SKIP_DIRS: Record<string, string> = {
   '.ssh': 'SSH folder',
   '.aws': 'AWS credentials folder',
   '.gnupg': 'GnuPG folder',
-  // M6c: Dashagent's own folder (a suite's context). A source never brings one: only you write it, in the app.
-  '.dashagent': "Dashagent's own folder",
-  // M8b: the developer kit's folder (dev logs, a scratch copy, keys for `dashagent dev`). Never part of a suite.
-  '.dashagent-dev': "the developer kit's folder",
+  // M6c: Halfdesk's own folder (a suite's context). A source never brings one: only you write it, in the app.
+  '.halfdesk': "Halfdesk's own folder",
+  // M8b: the developer kit's folder (dev logs, a scratch copy, keys for `halfdesk dev`). Never part of a suite.
+  '.halfdesk-dev': "the developer kit's folder",
 };
 const CREDENTIAL_FILES = new Set(['.npmrc', '.netrc', '_netrc', '.pypirc', '.git-credentials', 'auth.json', '.credentials.json']);
 
 /**
  * Why a file or folder is left out by name, or null. Matched the way Windows stores names (any case, no trailing dot).
- * `context` lets `.dashagent/context/**` through (a `.dsuite`'s, and an export's).
+ * `context` lets `.halfdesk/context/**` through (a `.dsuite`'s, and an export's).
  */
 export function skipReason(path: string, isDir: boolean, context = false): string | null {
   const unsafe = unsafePath(path);
@@ -83,7 +83,7 @@ export function skipReason(path: string, isDir: boolean, context = false): strin
   const parts = toPosix(path).split('/').map((part) => part.replace(/[. ]+$/, '').toLowerCase());
   for (const [index, part] of parts.entries()) {
     const dir = isDir || index < parts.length - 1;
-    if (context && index === 0 && part === '.dashagent' && (parts[1] === 'context' || (isDir && parts.length === 1))) continue;
+    if (context && index === 0 && part === '.halfdesk' && (parts[1] === 'context' || (isDir && parts.length === 1))) continue;
     if (dir && SKIP_DIRS[part]) return SKIP_DIRS[part]!;
   }
   if (isDir) return null;
@@ -144,7 +144,7 @@ async function copyItem(item: { path: string; to: string }, writer: Writer, opti
 // ---- the writer: one filter for every way in --------------------------------------------------------
 
 interface Writer {
-  /** `.dashagent/context/**` passes (a `.dsuite`). */
+  /** `.halfdesk/context/**` passes (a `.dsuite`). */
   context: boolean;
   add(path: string, data: Uint8Array, mode: number): Promise<void>;
   skip(path: string, reason: string): void;

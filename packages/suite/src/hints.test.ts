@@ -9,7 +9,7 @@ import { loadSuite } from './load';
 const temps: string[] = [];
 
 async function folderWith(yaml: string[], agents: Record<string, string> = {}): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'dashagent-m6b-hints-'));
+  const dir = await mkdtemp(join(tmpdir(), 'halfdesk-m6b-hints-'));
   temps.push(dir);
   await mkdir(join(dir, 'agents'));
   await writeFile(join(dir, 'AGENTS.md'), '# Hints\n');

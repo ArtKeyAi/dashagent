@@ -1,4 +1,4 @@
-import type { RunInfo, RunStep } from '@dashagent/types';
+import type { RunInfo, RunStep } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { formatMoney, heldUntil, runMark, stepMark } from './format';
 

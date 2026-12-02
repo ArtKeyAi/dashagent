@@ -1,5 +1,5 @@
-import { CONTEXT_BUDGET, CONTEXT_NOTES_LIMIT } from '@dashagent/types';
-import type { ContextInfo, ContextItem, ContextScope, SuiteDetail, StepContextSummary } from '@dashagent/types';
+import { CONTEXT_BUDGET, CONTEXT_NOTES_LIMIT } from '@halfdesk/types';
+import type { ContextInfo, ContextItem, ContextScope, SuiteDetail, StepContextSummary } from '@halfdesk/types';
 import type { DemoContext, Handler } from './backend';
 
 /**

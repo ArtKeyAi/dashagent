@@ -14,8 +14,8 @@ import { cleanTemps, FIXTURES, tempDir, zipFolder } from './test-helpers';
 
 afterAll(cleanTemps);
 
-const CANARY = 'dashagent-canary-7Q2';
-const NEVER = [CANARY, 'dashagent-fake-cred-3M8', 'dashagent-fake-key-5T1', 'example-value-9K4', 'sk-test-FAKEFAKEFAKE0000000000000000'];
+const CANARY = 'halfdesk-canary-7Q2';
+const NEVER = [CANARY, 'halfdesk-fake-cred-3M8', 'halfdesk-fake-key-5T1', 'example-value-9K4', 'sk-test-FAKEFAKEFAKE0000000000000000'];
 const MARKERS = /^MARKER-.*\.txt$/;
 
 /** Every file's text under a folder, joined. */

@@ -1,7 +1,7 @@
 import { basename } from 'node:path';
-import { DEV_LOG_MAX_LINES } from '@dashagent/host';
-import { kindOf, type JsonSchema } from '@dashagent/suite/docs';
-import { DEV_LOG_SUMMARY, DEV_LOG_VERSION, DevLogEntry } from '@dashagent/types';
+import { DEV_LOG_MAX_LINES } from '@halfdesk/host';
+import { kindOf, type JsonSchema } from '@halfdesk/suite/docs';
+import { DEV_LOG_SUMMARY, DEV_LOG_VERSION, DevLogEntry } from '@halfdesk/types';
 import { z } from 'zod';
 import { CLI_NAME, DEV_DIR } from '../names';
 import { devPaths } from '../project';
@@ -22,7 +22,7 @@ export function devLogDoc(): string {
   const [devLog, appLog] = [paths.devLog, paths.appLog].map((path) => `${DEV_DIR}/${basename(path)}`);
   const first = propertiesOf(entries[0]!);
   const lines = [
-    '<!-- Generated from packages/types/src/devlog.ts by `pnpm --filter @dashagent/cli run docs`. Edit the schema, not this file. -->',
+    '<!-- Generated from packages/types/src/devlog.ts by `pnpm --filter @halfdesk/cli run docs`. Edit the schema, not this file. -->',
     '',
     '# The developer log',
     '',

@@ -1,6 +1,6 @@
 import { access, appendFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AgentId, ChatItem, type ChatId, type ChatSession } from '@dashagent/types';
+import { AgentId, ChatItem, type ChatId, type ChatSession } from '@halfdesk/types';
 import { z } from 'zod';
 
 /**

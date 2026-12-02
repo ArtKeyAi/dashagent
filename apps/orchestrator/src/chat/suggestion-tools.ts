@@ -1,4 +1,4 @@
-import { SuiteId, ShortId, type FileDiff, type Suggestion } from '@dashagent/types';
+import { SuiteId, ShortId, type FileDiff, type Suggestion } from '@halfdesk/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { ONLY_YOU_SUGGESTION } from '../suggestions';

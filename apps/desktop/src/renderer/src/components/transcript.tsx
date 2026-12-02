@@ -1,7 +1,7 @@
-import type { ToolKind } from '@dashagent/types';
+import type { ToolKind } from '@halfdesk/types';
 import { Ban, Check, CircleCheck, CircleHelp, CircleMinus, FileText, Globe, Pencil, Search, SquareTerminal, Wrench, X, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { cn, formatCount, formatUsd, Notice, Spinner, StatusDot } from '@dashagent/ui';
+import { cn, formatCount, formatUsd, Notice, Spinner, StatusDot } from '@halfdesk/ui';
 import type { LogItem, SessionLog } from '@/agents/session-log';
 
 /**

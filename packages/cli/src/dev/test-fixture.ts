@@ -53,12 +53,12 @@ workflows:
   'notes/hello/note.md': '---\ntitle: Hello\n---\nThe first note.\n',
   'scripts/tally.mjs': `import { appendFileSync, readFileSync } from 'node:fs';
 const name = process.argv[2];
-const rows = JSON.parse(readFileSync(process.env.DASHAGENT_RECORDS_IN, 'utf8')).items ?? [];
-appendFileSync(process.env.DASHAGENT_RECORDS_OUT, JSON.stringify({ collection: 'items', op: 'upsert', id: name, fields: { name, count: rows.length } }) + '\\n');
+const rows = JSON.parse(readFileSync(process.env.HALFDESK_RECORDS_IN, 'utf8')).items ?? [];
+appendFileSync(process.env.HALFDESK_RECORDS_OUT, JSON.stringify({ collection: 'items', op: 'upsert', id: name, fields: { name, count: rows.length } }) + '\\n');
 console.log('RESULT: ok - tallied ' + name + ' with ' + process.env.API_TOKEN);
 `,
   'scripts/ship.mjs': `import { appendFileSync } from 'node:fs';
-appendFileSync(process.env.DASHAGENT_RECORDS_OUT, JSON.stringify({ collection: 'items', op: 'upsert', id: 'shipped', fields: { name: 'shipped', done: true } }) + '\\n');
+appendFileSync(process.env.HALFDESK_RECORDS_OUT, JSON.stringify({ collection: 'items', op: 'upsert', id: 'shipped', fields: { name: 'shipped', done: true } }) + '\\n');
 console.log('RESULT: ok - shipped ' + (process.env.SHIP_TOKEN ? 'with its token' : 'without its token'));
 `,
 };

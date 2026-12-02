@@ -1,6 +1,6 @@
-import type { RunInfo, SuiteId, WorkflowInfo } from '@dashagent/types';
+import type { RunInfo, SuiteId, WorkflowInfo } from '@halfdesk/types';
 import { useId } from 'react';
-import { Button, cn, formatAgo, formatCount, Notice, Skeleton } from '@dashagent/ui';
+import { Button, cn, formatAgo, formatCount, Notice, Skeleton } from '@halfdesk/ui';
 import { heldUntil, isHeld, runMarkOf, runTitle, startedByLabel } from '@/suites/describe';
 import { StatusMark } from '@/suites/status-mark';
 import { UndoRun } from '@/suites/undo-run';

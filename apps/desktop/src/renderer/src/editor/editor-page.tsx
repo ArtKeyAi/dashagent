@@ -1,4 +1,4 @@
-import type { PendingReview, SuiteDetail } from '@dashagent/types';
+import type { PendingReview, SuiteDetail } from '@halfdesk/types';
 import { FolderOpen } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -18,7 +18,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { ChangesView } from '@/dashboards/changes-view';
 import { call, listen } from '@/lib/data';
 import { setLeaveGuard } from '@/lib/leave-guard';

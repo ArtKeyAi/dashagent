@@ -1,4 +1,4 @@
-import type { CollectionInfo, SuiteId, RecordHistoryEntry, RecordProblem, RecordRow } from '@dashagent/types';
+import type { CollectionInfo, SuiteId, RecordHistoryEntry, RecordProblem, RecordRow } from '@halfdesk/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { call, errorMessage, listen } from '@/lib/data';
 

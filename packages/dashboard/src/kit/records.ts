@@ -1,4 +1,4 @@
-import type { GateKind, InputField, InputValue, InputValues, RecordFields, RecordHistoryEntry } from '@dashagent/types';
+import type { GateKind, InputField, InputValue, InputValues, RecordFields, RecordHistoryEntry } from '@halfdesk/types';
 
 /** Pure helpers for record collections in dashboards (M5b): charts from a collection's history, inputs from a row. */
 

@@ -1,4 +1,4 @@
-import type { PermissionMode } from '@dashagent/types';
+import type { PermissionMode } from '@halfdesk/types';
 import type { InitModel } from './account';
 
 /** Our three modes as Claude Code's `--permission-mode` / `set_permission_mode` values. */

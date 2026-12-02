@@ -1,8 +1,8 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
-import { findOnPath, runCommand } from '@dashagent/agents';
-import { ToolId, type ToolCheck } from '@dashagent/types';
+import { findOnPath, runCommand } from '@halfdesk/agents';
+import { ToolId, type ToolCheck } from '@halfdesk/types';
 import type { HandlerGroup } from '../handlers';
 import type { LaunchTerminal } from '../terminal';
 

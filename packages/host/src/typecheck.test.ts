@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { templateFiles } from '@dashagent/dashboard/assets';
+import { templateFiles } from '@halfdesk/dashboard/assets';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { findTypeChecker, parseTscOutput, typeCheckDashboard } from './typecheck';
 
 /** M5's strong-tier mistake (`m5b/check.md`): `useFile()`'s shape, in render and in a click handler. */
-const NOTES_PAGE = `import { Button, Page, useFile } from '@dashagent/dashboard';
+const NOTES_PAGE = `import { Button, Page, useFile } from '@halfdesk/dashboard';
 
 export function NotesPage() {
   const file = useFile('notes.md');
@@ -63,7 +63,7 @@ it('reports itself unavailable without a checker, and blocks nothing', async () 
     problems: [],
     unavailable: expect.stringContaining("isn't installed"),
   });
-  expect(findTypeChecker({ DASHAGENT_CHECK_TYPES: join(base, 'nowhere') })).toBeNull();
+  expect(findTypeChecker({ HALFDESK_CHECK_TYPES: join(base, 'nowhere') })).toBeNull();
 });
 
 const checker = findTypeChecker();

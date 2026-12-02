@@ -6,7 +6,7 @@ import { KEY_VARIABLE, codexEnv, launchArgs, mcpConfig, resolveCodex } from './l
 import { ConfigReadReply } from './protocol';
 
 const userHome = { home: null, apiKey: null };
-const keyHome = { home: 'C:\\Users\\user\\AppData\\Roaming\\Dashagent\\codex', apiKey: 'sk-test' };
+const keyHome = { home: 'C:\\Users\\user\\AppData\\Roaming\\Halfdesk\\codex', apiKey: 'sk-test' };
 let temp: string | null = null;
 afterEach(() => {
   if (temp) rmSync(temp, { recursive: true, force: true });
@@ -25,9 +25,9 @@ describe('Codex launch', () => {
     expect(user).not.toContain('model_provider');
     expect(user).not.toContain('windows.sandbox');
     const keyed = launchArgs(keyHome, 'win32').join(' ');
-    expect(keyed).toContain(`model_providers.dashagent.env_key="${KEY_VARIABLE}"`);
-    expect(keyed).toContain('model_providers.dashagent.stream_max_retries=0');
-    expect(keyed).toContain('model_provider="dashagent"');
+    expect(keyed).toContain(`model_providers.halfdesk.env_key="${KEY_VARIABLE}"`);
+    expect(keyed).toContain('model_providers.halfdesk.stream_max_retries=0');
+    expect(keyed).toContain('model_provider="halfdesk"');
     expect(keyed).toContain('windows.sandbox="unelevated"');
     expect(keyed).not.toContain('sk-test');
     expect(launchArgs(keyHome, 'darwin').join(' ')).not.toContain('windows.sandbox');

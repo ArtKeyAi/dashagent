@@ -13,7 +13,7 @@ import {
   type SuiteProblem,
   type Role,
   type Tier,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml';
 import type { ZodError } from 'zod';
 import { mcpNeeds, readDeclares } from './declares';
@@ -29,7 +29,7 @@ export const RULES_FILE = 'AGENTS.md';
 export const AGENTS_DIR = 'agents';
 
 /** M6d: a manifest that uses removed keys (steps, scripts, a runner…) or a folder with only `pipeline.yaml`. */
-export const OLDER_DASHAGENT = 'Made for an older Dashagent: remove this AI Suite and import it again.';
+export const OLDER_HALFDESK = 'Made for an older Halfdesk: remove this AI Suite and import it again.';
 export const STEPS_GONE = 'Steps are gone; the orchestrator runs AGENTS.md.';
 
 export interface AgentFile {
@@ -168,7 +168,7 @@ export async function loadSuite(folder: string): Promise<LoadResult> {
 
   if (manifestText === null) {
     if (existsSync(join(folder, LEGACY_MANIFEST_FILE))) {
-      return { ok: false, name: fallbackName, problems: [{ file: LEGACY_MANIFEST_FILE, line: null, message: OLDER_DASHAGENT }] };
+      return { ok: false, name: fallbackName, problems: [{ file: LEGACY_MANIFEST_FILE, line: null, message: OLDER_HALFDESK }] };
     }
     if (rules === null && agents.length === 0) {
       return {
@@ -477,7 +477,7 @@ function removedKeyProblem(value: unknown, lineOf: LineOf): SuiteProblem | null 
   const first = found[0];
   if (!first) return null;
   const steps = found.some((path) => path.at(-1) === 'steps');
-  return { file: MANIFEST_FILE, line: lineOf(first), message: steps ? `${OLDER_DASHAGENT} ${STEPS_GONE}` : OLDER_DASHAGENT };
+  return { file: MANIFEST_FILE, line: lineOf(first), message: steps ? `${OLDER_HALFDESK} ${STEPS_GONE}` : OLDER_HALFDESK };
 }
 
 export function parseManifest(text: string): ManifestResult {

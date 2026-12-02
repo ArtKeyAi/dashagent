@@ -75,7 +75,7 @@ export async function fetchPage(url: string, options: { fetch?: Fetch; timeoutMs
     response = await get(address, {
       redirect: 'follow',
       signal: AbortSignal.timeout(timeoutMs),
-      headers: { accept: 'text/html,application/xhtml+xml,text/plain,text/markdown;q=0.9,*/*;q=0.1', 'user-agent': 'Dashagent' },
+      headers: { accept: 'text/html,application/xhtml+xml,text/plain,text/markdown;q=0.9,*/*;q=0.1', 'user-agent': 'Halfdesk' },
     });
   } catch (error) {
     if ((error as Error).name === 'TimeoutError') throw new Error(`Couldn't fetch the page: it didn't answer within ${Math.round(timeoutMs / 1000)} seconds.`);

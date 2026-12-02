@@ -1,4 +1,4 @@
-import type { AgentServerMatch, RequirementFix, RequirementItem } from '@dashagent/types';
+import type { AgentServerMatch, RequirementFix, RequirementItem } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { planConnect, stepFor } from './connect-all';
 

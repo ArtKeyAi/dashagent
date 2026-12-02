@@ -1,4 +1,4 @@
-import { RecordId, type InputField, type InputValue, type RecordFields } from '@dashagent/types';
+import { RecordId, type InputField, type InputValue, type RecordFields } from '@halfdesk/types';
 
 /** A collection as the loader declares it. `key` names the field whose value is a row's id, or null when the app makes ids. */
 export interface CollectionSpec {

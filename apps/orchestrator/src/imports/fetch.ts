@@ -1,8 +1,8 @@
 import { existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { copySource, DsuiteError, findRepoRoot, readDsuite, scrubSecrets, type CopyReport } from '@dashagent/importer';
-import type { ImportSource } from '@dashagent/types';
+import { copySource, DsuiteError, findRepoRoot, readDsuite, scrubSecrets, type CopyReport } from '@halfdesk/importer';
+import type { ImportSource } from '@halfdesk/types';
 import { cloneGithub, parseGithubUrl } from './github';
 import type { Origin } from './outside';
 import { typedPath } from '../paths';
@@ -140,7 +140,7 @@ export async function fetchSource(
 
 /**
  * A `.dsuite` file (M6d): unpacked into the clone folder only once every hash matches and no file is extra or missing,
- * then through the same safe copy as any folder (no `.gitignore`; `.dashagent/context` passes). Its name is the suite's.
+ * then through the same safe copy as any folder (no `.gitignore`; `.halfdesk/context` passes). Its name is the suite's.
  */
 async function fetchDsuite(
   path: string,

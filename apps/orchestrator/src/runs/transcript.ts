@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { AgentEvent } from '@dashagent/types';
+import { AgentEvent } from '@halfdesk/types';
 import { runDir } from './files';
 
 /**

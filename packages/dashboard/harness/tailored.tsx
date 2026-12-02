@@ -22,7 +22,7 @@ import {
   useJsonFile,
   useSuite,
   type PageEntry,
-} from '@dashagent/dashboard';
+} from '@halfdesk/dashboard';
 
 /**
  * What a tailored dashboard looks like: a page the agent added for this suite first (Backlinks over time, reading

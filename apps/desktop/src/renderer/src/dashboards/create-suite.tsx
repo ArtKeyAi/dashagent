@@ -1,4 +1,4 @@
-import type { AgentId, AgentInfo, EditJob, SuiteDetail, SuiteSettings, Tier } from '@dashagent/types';
+import type { AgentId, AgentInfo, EditJob, SuiteDetail, SuiteSettings, Tier } from '@halfdesk/types';
 import { ChevronDown, LayoutDashboard } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import {
@@ -17,7 +17,7 @@ import {
   SelectValue,
   StatusDot,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
 import { EffortPicker } from '@/agents/effort-picker';

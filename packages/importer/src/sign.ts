@@ -1,6 +1,6 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import type { MarketSignature } from '@dashagent/types';
+import type { MarketSignature } from '@halfdesk/types';
 
 /**
  * M8: marketplace package signatures. The publisher signs on their own machine (the private key stays in its
@@ -9,7 +9,7 @@ import type { MarketSignature } from '@dashagent/types';
  * swapped for another suite's or an older version's. Ed25519 through Node's own crypto: no dependency.
  */
 
-const CONTEXT = 'dashagent-suite/1';
+const CONTEXT = 'halfdesk-suite/1';
 
 export interface PackageClaim {
   slug: string;

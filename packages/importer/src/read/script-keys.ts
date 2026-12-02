@@ -1,4 +1,4 @@
-import { EnvName } from '@dashagent/suite';
+import { EnvName } from '@halfdesk/suite';
 import { PLUGIN_VARS, RESERVED_ENV } from '../names';
 
 /**
@@ -30,7 +30,7 @@ export function scriptKeyNames(text: string): string[] {
     for (const match of text.matchAll(pattern)) {
       const name = match[1]!;
       if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(name)) continue;
-      if (RESERVED_ENV.has(name) || PLUGIN_VARS.has(name) || RUNTIME.has(name) || name.startsWith('CLAUDE_') || name.startsWith('DASHAGENT_')) continue;
+      if (RESERVED_ENV.has(name) || PLUGIN_VARS.has(name) || RUNTIME.has(name) || name.startsWith('CLAUDE_') || name.startsWith('HALFDESK_')) continue;
       if (!EnvName.safeParse(name).success) continue;
       names.add(name);
     }

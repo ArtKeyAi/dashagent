@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { COPY_LIMITS, sha256File, verifyPackage, type TrustedKeys } from '@dashagent/importer';
-import { MARKET_HTTP, type MarketIndex, type MarketInstalled, type MarketRelease, type MarketUpdate } from '@dashagent/types';
+import { COPY_LIMITS, sha256File, verifyPackage, type TrustedKeys } from '@halfdesk/importer';
+import { MARKET_HTTP, type MarketIndex, type MarketInstalled, type MarketRelease, type MarketUpdate } from '@halfdesk/types';
 import { endpoint, TooBigError, type MarketClient } from './client';
 
 /**

@@ -1,7 +1,7 @@
-import type { ImportId } from '@dashagent/types';
+import type { ImportId } from '@halfdesk/types';
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Notice, Skeleton } from '@dashagent/ui';
+import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Notice, Skeleton } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 
 type Loaded = { path: string; text: string; truncated: boolean };

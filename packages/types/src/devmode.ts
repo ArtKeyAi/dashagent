@@ -20,7 +20,7 @@ export const DevStatus = z.object({
   on: z.boolean(),
   /** The source folder; null when the suite didn't come from a folder. */
   folder: z.string().nullable(),
-  /** The app's log: `<project>/.dashagent-dev/app-log.jsonl`. Null when not available. */
+  /** The app's log: `<project>/.halfdesk-dev/app-log.jsonl`. Null when not available. */
   logPath: z.string().nullable(),
   /** A save waiting in the import review for the user's click, and why. */
   waiting: z.object({ importId: ImportId, reason: z.string() }).nullable(),
@@ -62,7 +62,7 @@ export const devApi = {
   /** The renderer's part of the log (a frame in developer mode). Ignored while developer mode is off. App only. */
   'dev.frameLog': { params: z.object({ suiteId: SuiteId, entry: DevFrameLog }), result: z.object({}) },
   /**
-   * The `dashagent://dev?folder=` link, after the user's confirm: developer mode on the installed suite whose source is
+   * The `halfdesk://dev?folder=` link, after the user's confirm: developer mode on the installed suite whose source is
    * that folder, or an import of it (the review first) that turns developer mode on once accepted.
    */
   'dev.openFolder': {

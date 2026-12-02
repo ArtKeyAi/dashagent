@@ -1,4 +1,4 @@
-import { Kbd, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Kbd, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { toggleAgentsPanel } from '@/components/agents-panel';
 import { shortcutKey } from '@/components/sidebar';
 import { useActivity } from '@/components/use-activity';

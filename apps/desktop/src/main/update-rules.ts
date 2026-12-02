@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import type { UpdateChannel, UpdateSettings, UpdateStatus } from '@dashagent/types';
+import type { UpdateChannel, UpdateSettings, UpdateStatus } from '@halfdesk/types';
 
 /**
  * M8: the updater's rules, kept free of Electron so they can be tested: which server a run talks to, the feed's URL,
@@ -12,7 +12,7 @@ export const CHECK_EVERY_MS = 4 * 60 * 60_000;
 
 export const NO_SERVER = "Updates and the marketplace aren't set up in this build.";
 export const DEV_RUN = "A development run doesn't update itself.";
-export const LINUX_UNPACKED = "This copy of Dashagent can't update itself. Get the new version from the website.";
+export const LINUX_UNPACKED = "This copy of Halfdesk can't update itself. Get the new version from the website.";
 
 export const DEFAULT_UPDATE_SETTINGS: UpdateSettings = { autoCheck: true, channel: 'stable' };
 
@@ -20,8 +20,8 @@ const NOTES_MAX = 20_000;
 const MESSAGE_MAX = 2_000;
 
 /**
- * Whether this run may take another server (`DASHAGENT_SERVER_URL`) and test signing keys
- * (`DASHAGENT_MARKET_TEST_KEYS`) from the environment: a development run, the update-test build or the update
+ * Whether this run may take another server (`HALFDESK_SERVER_URL`) and test signing keys
+ * (`HALFDESK_MARKET_TEST_KEYS`) from the environment: a development run, the update-test build or the update
  * self-test. A release build never does, test instance or not.
  */
 export function mayUseTestServer(options: { packaged: boolean; updateTest: boolean; selfTest: boolean }): boolean {
@@ -29,7 +29,7 @@ export function mayUseTestServer(options: { packaged: boolean; updateTest: boole
 }
 
 /**
- * The server this run talks to: the one built in, or `DASHAGENT_SERVER_URL` where an override is allowed
+ * The server this run talks to: the one built in, or `HALFDESK_SERVER_URL` where an override is allowed
  * (`mayUseTestServer`). Null when there's none, or it isn't an http(s) URL. No trailing slash.
  */
 export function resolveServerUrl(options: { built: string | undefined; override: string | undefined; overridable: boolean }): string | null {
@@ -56,7 +56,7 @@ export function feedUrl(server: string, channel: UpdateChannel): string {
 export function unsupportedReason(options: {
   server: string | null;
   packaged: boolean;
-  /** A development run with `DASHAGENT_SERVER_URL` set: it checks and downloads, but never installs. */
+  /** A development run with `HALFDESK_SERVER_URL` set: it checks and downloads, but never installs. */
   devOverride: boolean;
   platform: NodeJS.Platform;
   /** Linux: running as an AppImage or from the deb package. */
@@ -216,7 +216,7 @@ export function checkWouldInterrupt(status: UpdateStatus): boolean {
 }
 
 /** The update-test build's own folders, and its built-in test-instance mode. The environment still wins. */
-export const UPDATE_TEST_FOLDER = 'Dashagent Update Test';
+export const UPDATE_TEST_FOLDER = 'Halfdesk Update Test';
 
 /**
  * Environment fixed at start, before anything reads it, so the update-test build needs no variables of its own (the
@@ -231,11 +231,11 @@ export function launchEnv(options: {
   const set: Record<string, string> = {};
   const { env, folders } = options;
   if (options.flavour !== 'updatetest' && !options.selfTest) return set;
-  set['DASHAGENT_TEST_INSTANCE'] = '1';
+  set['HALFDESK_TEST_INSTANCE'] = '1';
   // The self-test writes only to a fresh folder, even in the update-test build (whose data may be installed here).
-  if (!env['DASHAGENT_USER_DATA']) set['DASHAGENT_USER_DATA'] = options.selfTest ? folders.temp() : join(folders.appData, UPDATE_TEST_FOLDER);
-  if (!env['DASHAGENT_SUITES_DIR'] && options.flavour === 'updatetest') set['DASHAGENT_SUITES_DIR'] = join(folders.home, UPDATE_TEST_FOLDER);
-  // Its own keychain service too, so it never reads or writes the user's keys (the orchestrator's default is "Dashagent").
-  if (!env['DASHAGENT_KEYCHAIN_SERVICE']) set['DASHAGENT_KEYCHAIN_SERVICE'] = options.selfTest ? 'Dashagent Self-test' : UPDATE_TEST_FOLDER;
+  if (!env['HALFDESK_USER_DATA']) set['HALFDESK_USER_DATA'] = options.selfTest ? folders.temp() : join(folders.appData, UPDATE_TEST_FOLDER);
+  if (!env['HALFDESK_SUITES_DIR'] && options.flavour === 'updatetest') set['HALFDESK_SUITES_DIR'] = join(folders.home, UPDATE_TEST_FOLDER);
+  // Its own keychain service too, so it never reads or writes the user's keys (the orchestrator's default is "Halfdesk").
+  if (!env['HALFDESK_KEYCHAIN_SERVICE']) set['HALFDESK_KEYCHAIN_SERVICE'] = options.selfTest ? 'Halfdesk Self-test' : UPDATE_TEST_FOLDER;
   return set;
 }

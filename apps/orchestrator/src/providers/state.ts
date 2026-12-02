@@ -1,5 +1,5 @@
-import { PROVIDER_PRESETS, type ProviderPreset } from '@dashagent/agents';
-import type { AgentInfo, ProviderInfo, ProvidersState } from '@dashagent/types';
+import { PROVIDER_PRESETS, type ProviderPreset } from '@halfdesk/agents';
+import type { AgentInfo, ProviderInfo, ProvidersState } from '@halfdesk/types';
 import type { SavedProvider } from '../settings';
 import { CUSTOM_PREFIX } from './saved';
 

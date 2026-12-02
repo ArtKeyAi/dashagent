@@ -8,8 +8,8 @@ import {
   readContextItems,
   STEP_CONTEXT_DIR,
   type StoredContextItem,
-} from '@dashagent/suite';
-import type { ChangedPath, ContextScope } from '@dashagent/types';
+} from '@halfdesk/suite';
+import type { ChangedPath, ContextScope } from '@halfdesk/types';
 import { UndoConflictError, type Checkpoints } from '../suites/checkpoints';
 import { freeFile, saveItems } from './store';
 

@@ -1,8 +1,8 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AgentAdapter, Inspection } from '@dashagent/agents';
-import type { AgentInfo, EventOf, OrchestratorEvents } from '@dashagent/types';
+import type { AgentAdapter, Inspection } from '@halfdesk/agents';
+import type { AgentInfo, EventOf, OrchestratorEvents } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { createActivity } from '../activity';
 import { createRouting, type Routing } from '../routing';
@@ -69,7 +69,7 @@ describe('agents', () => {
     const registry = createRegistry([fakeAgent(claude)], settings, emit);
     const routing: Routing = createRouting({ registry, settings, dataDir: '', emit });
     await registry.list();
-    const dataDir = mkdtempSync(join(tmpdir(), 'dashagent-test-'));
+    const dataDir = mkdtempSync(join(tmpdir(), 'halfdesk-test-'));
     const sessions = createSessions({ registry, routing: () => routing, dataDir, emit, activity: createActivity(emit) });
 
     expect(await sessions.start({ agentId: 'claude', mode: 'manual' })).toMatchObject({ model: 'HAIKU' });

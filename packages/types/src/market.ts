@@ -64,14 +64,14 @@ export const MARKET_CATEGORY_TITLES: Record<MarketCategory, string> = {
 };
 
 /**
- * On a publisher, shown on each of their suites. `official`: Dashagent's own. `verified`: an outside author whose
+ * On a publisher, shown on each of their suites. `official`: Halfdesk's own. `verified`: an outside author whose
  * identity the owner checked, published on their behalf with credit. Null: neither.
  */
 export const PublisherBadge = z.enum(['official', 'verified']);
 export type PublisherBadge = z.infer<typeof PublisherBadge>;
 
 /**
- * Ed25519 over `signedMessage(slug, version, sha256)` (`@dashagent/importer`'s `sign.ts`), made on the publisher's
+ * Ed25519 over `signedMessage(slug, version, sha256)` (`@halfdesk/importer`'s `sign.ts`), made on the publisher's
  * machine. `keyId` is the first 16 hex characters of the sha256 of the raw public key.
  */
 export const MarketSignature = z.object({

@@ -7,7 +7,7 @@ import { publishDeps } from '../publish/runner';
 export const publishCommand: Command = {
   name: 'publish',
   summary: `Send the suite for review: a pull request to ${SUBMISSIONS_REPO} that adds suites/<slug>.yaml.`,
-  usage: 'dashagent publish [folder] --tagline <text> --category <name> [--description <text>] [--changelog <text>] [--screenshot <path>]... [--repo <owner/name>] [--yes]',
+  usage: 'halfdesk publish [folder] --tagline <text> --category <name> [--description <text>] [--changelog <text>] [--screenshot <path>]... [--repo <owner/name>] [--yes]',
   details:
     "The suite must be in a GitHub repo with its version tagged (v<version>) and pushed. Validates and packs it, then prepares the submission: the repo, the suite's path in it, the tag and commit, the version and the listing. Without --yes it changes nothing and prints what it would do. With --yes and the GitHub CLI signed in, it forks the submissions repo and opens the pull request on the author's account; without gh it prints the file and the link to open it by hand. A maintainer reviews it and publishes it to the marketplace. Coding agents: never pass --yes; the author does.",
   flags: {

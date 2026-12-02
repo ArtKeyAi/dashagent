@@ -1,5 +1,5 @@
-import type { ActionInfo, ActionResult, InputValue, InputValues, RecordRow, RunId } from '@dashagent/types';
-import { Button, cn, formatCount, LoadingButton, Notice, Popover, PopoverContent, PopoverTrigger } from '@dashagent/ui';
+import type { ActionInfo, ActionResult, InputValue, InputValues, RecordRow, RunId } from '@halfdesk/types';
+import { Button, cn, formatCount, LoadingButton, Notice, Popover, PopoverContent, PopoverTrigger } from '@halfdesk/ui';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { runAction, useActions } from '../../react/actions-run';
 import { useSuite } from '../../react/hooks';

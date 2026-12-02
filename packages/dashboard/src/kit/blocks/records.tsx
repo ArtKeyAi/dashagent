@@ -1,5 +1,5 @@
-import type { CollectionInfo, InputField, InputValue, RecordAuthor, RecordHistoryEntry, RecordRow, RecordWhere, RunInfo } from '@dashagent/types';
-import { Button, cn, formatAgo, formatCount, Notice, Segmented, StatusDot, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, useInstant } from '@dashagent/ui';
+import type { CollectionInfo, InputField, InputValue, RecordAuthor, RecordHistoryEntry, RecordRow, RecordWhere, RunInfo } from '@halfdesk/types';
+import { Button, cn, formatAgo, formatCount, Notice, Segmented, StatusDot, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, useInstant } from '@halfdesk/ui';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useCollection, useSuite, useRecordHistory, useRuns } from '../../react/hooks';
 import { runTitle } from '../format';

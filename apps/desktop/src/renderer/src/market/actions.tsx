@@ -1,8 +1,8 @@
-import type { ImportInfo, SuiteId } from '@dashagent/types';
+import type { ImportInfo, SuiteId } from '@halfdesk/types';
 import { CircleArrowUp, Upload, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { DropdownMenuItem, DropdownMenuSeparator, Spinner, StatusDot } from '@dashagent/ui';
+import { DropdownMenuItem, DropdownMenuSeparator, Spinner, StatusDot } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { openAppPage } from '@/lib/navigate';
 import { requestImportFollow } from '@/lib/rail';

@@ -1,5 +1,5 @@
-{"from":"client","msg":{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"dashagent_m2","title":"Dashagent M2 spike","version":"0.0.0"},"capabilities":{"experimentalApi":false,"requestAttestation":false}}}}
-{"from":"codex","msg":{"id":1,"result":{"userAgent":"dashagent_m2/0.160.0 (Windows 10.0.26200; x86_64) unknown (dashagent_m2; 0.0.0)","codexHome":"C:\\Users\\user\\.codex","platformFamily":"windows","platformOs":"windows"}}}
+{"from":"client","msg":{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"halfdesk_m2","title":"Halfdesk M2 spike","version":"0.0.0"},"capabilities":{"experimentalApi":false,"requestAttestation":false}}}}
+{"from":"codex","msg":{"id":1,"result":{"userAgent":"halfdesk_m2/0.160.0 (Windows 10.0.26200; x86_64) unknown (halfdesk_m2; 0.0.0)","codexHome":"C:\\Users\\user\\.codex","platformFamily":"windows","platformOs":"windows"}}}
 {"from":"client","msg":{"jsonrpc":"2.0","method":"initialized","params":{}}}
 {"from":"client","msg":{"jsonrpc":"2.0","id":2,"method":"account/read","params":{"refreshToken":false}}}
 {"from":"codex","msg":{"method":"remoteControl/status/changed","params":{"status":"disabled","serverName":"<host>","installationId":"<redacted>","environmentId":null},"emittedAtMs":1795584648608}}

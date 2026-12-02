@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkInputs } from '@dashagent/suite';
-import { InputValues, KeyName, type KeyUse, type McpServer, type SuiteDeclares, type SuiteSetup } from '@dashagent/types';
+import { checkInputs } from '@halfdesk/suite';
+import { InputValues, KeyName, type KeyUse, type McpServer, type SuiteDeclares, type SuiteSetup } from '@halfdesk/types';
 import { z } from 'zod';
 import type { ServiceContext } from '../context';
 import { writeJsonAtomic } from '../runs/files';
@@ -57,7 +57,7 @@ export const linkedServer = (setup: SetupFile, need: string): string | null =>
 
 /**
  * Adds links to the saved setup without touching anything else: declared keys to stored keys, MCP needs to shared
- * servers. For links the user asked for (an accepted import, "Import from Dashagent", "Import from <project>");
+ * servers. For links the user asked for (an accepted import, "Import from Halfdesk", "Import from <project>");
  * the caller checks they're allowed.
  */
 export function linkSetup(

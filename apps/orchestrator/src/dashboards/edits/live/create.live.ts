@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { createCodexAdapter, createOpenCodeAdapter, type AgentAdapter } from '@dashagent/agents';
-import { GENERATED_END, GENERATED_START, loadSuite } from '@dashagent/suite';
-import type { AgentEvent, DashboardInfo, EditJob, SafetyState, SuiteChange, SuiteDetail } from '@dashagent/types';
+import { createCodexAdapter, createOpenCodeAdapter, type AgentAdapter } from '@halfdesk/agents';
+import { GENERATED_END, GENERATED_START, loadSuite } from '@halfdesk/suite';
+import type { AgentEvent, DashboardInfo, EditJob, SafetyState, SuiteChange, SuiteDetail } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { createService } from '../../../service';
 import { defaultSettings, type SettingsStore } from '../../../settings';
@@ -14,8 +14,8 @@ import { dashboardMetafile, dashboardSources, unusedFiles } from '../unused';
 /**
  * M6d task 8's live check on a real agent (run by hand, never in CI): one Create on a copy of the sales example
  * (skills only) through the orchestrator's dashboard job.
- *   $env:CREATE_AGENT='codex'; $env:CREATE_MODEL='gpt-6-luna@high'; pnpm --filter @dashagent/orchestrator exec vitest run --config src/dashboards/edits/live/vitest.config.ts
- * DASHAGENT_DATA_DIR and DASHAGENT_SUITES_DIR must point at scratch folders. CREATE_RECHECK=<suite folder> runs the
+ *   $env:CREATE_AGENT='codex'; $env:CREATE_MODEL='gpt-6-luna@high'; pnpm --filter @halfdesk/orchestrator exec vitest run --config src/dashboards/edits/live/vitest.config.ts
+ * HALFDESK_DATA_DIR and HALFDESK_SUITES_DIR must point at scratch folders. CREATE_RECHECK=<suite folder> runs the
  * checks again on a folder an earlier run created, with no agent. The results go to a JSON file beside the data folder.
  * It checks: Create didn't fall back; the home has 3 to 5 KPIs with formatters and no prompt box; reports open in
  * DocumentView; every skill has a home; AGENTS.md's generated section lists what Create added; no unused dashboard
@@ -27,11 +27,11 @@ const MODEL = process.env['CREATE_MODEL'] ?? 'gpt-6-luna@high';
 const RECHECK = process.env['CREATE_RECHECK'] ?? null;
 const required = (name: string) => {
   const value = process.env[name];
-  if (!value) throw new Error('Set DASHAGENT_DATA_DIR and DASHAGENT_SUITES_DIR to scratch folders.');
+  if (!value) throw new Error('Set HALFDESK_DATA_DIR and HALFDESK_SUITES_DIR to scratch folders.');
   return value;
 };
-const DATA = required('DASHAGENT_DATA_DIR');
-const SUITES = required('DASHAGENT_SUITES_DIR');
+const DATA = required('HALFDESK_DATA_DIR');
+const SUITES = required('HALFDESK_SUITES_DIR');
 const RESULTS = join(DATA, '..', `results-create-${AGENT}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
 const SALES = join(__dirname, '..', '..', '..', '..', '..', '..', 'packages', 'suite', 'examples', 'sales');
 

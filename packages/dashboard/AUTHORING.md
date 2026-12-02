@@ -4,7 +4,7 @@ A dashboard is the suite's own app: a **real SaaS product for its field**, with 
 dashboard is an SEO tool (topics, posts, backlinks, rankings); a sales suite's is a sales desk (deals, accounts,
 reports); a contract-review suite's is a contract-review tool (contracts, a playbook, redlines). You write it in React
 (TSX) in the suite's `dashboard/` folder. The app compiles it and shows it in a sandboxed frame that talks to the app
-only through `@dashagent/dashboard`.
+only through `@halfdesk/dashboard`.
 
 ## How an AI Suite works
 
@@ -19,7 +19,7 @@ only through `@dashagent/dashboard`.
     `quick: true` ones answer inline and leave no trace; the others (tracked) are runs with History and undo.
 - **The data:** record collections (`collections:`, rows with their history), bundles (`bundles:`, one folder per
   item, such as `posts/<slug>/`) and outputs (`outputs:`, documents outside any bundle, such as `reports/**`).
-- **AGENTS.md's generated section**, between `<!-- dashagent:generated -->` and `<!-- /dashagent:generated -->`, lists
+- **AGENTS.md's generated section**, between `<!-- halfdesk:generated -->` and `<!-- /halfdesk:generated -->`, lists
   where files go, the collections, the actions and the workflows. The app writes it from `suite.yaml` after Create and
   every edit, so every agent knows them. Never edit it, and never edit `agents/*.md` or skills to wire a collection or a
   workflow in: every session already has the `records_*` tools and reads that section.
@@ -59,8 +59,8 @@ dashboard/
 ```
 
 - `App.tsx` must `export default` a component that renders `<Pages>` and `<RunPanel />`.
-- **Imports:** only `react`, `@dashagent/dashboard` and relative files under `dashboard/`. Anything else fails the
-  build. No npm packages, no Node APIs, no `@dashagent/types` (every data type is exported by `@dashagent/dashboard`).
+- **Imports:** only `react`, `@halfdesk/dashboard` and relative files under `dashboard/`. Anything else fails the
+  build. No npm packages, no Node APIs, no `@halfdesk/types` (every data type is exported by `@halfdesk/dashboard`).
 - **Workflow ids, action names, collection, bundle and field names** may be written in a page: they're the suite's own
   names, from `suite.yaml`. The kit's blocks show a notice, not a crash, when one is missing.
 - **Files nothing imports are deleted** after Create builds, so don't leave drafts or spare pages behind.
@@ -72,7 +72,7 @@ dashboard/
 
 ```tsx
 // App.tsx (SEO studio's): the home, the field's pages with icons, the product's name on top, and the run panel.
-import { ActivityIcon, HomeIcon, LightbulbIcon, LinkIcon, NewspaperIcon, Pages, RunPanel, StatusDot, TrendingUpIcon, useApprovals, useSuite } from '@dashagent/dashboard';
+import { ActivityIcon, HomeIcon, LightbulbIcon, LinkIcon, NewspaperIcon, Pages, RunPanel, StatusDot, TrendingUpIcon, useApprovals, useSuite } from '@halfdesk/dashboard';
 import { Activity } from './pages/Activity';
 import { Backlinks } from './pages/Backlinks';
 import { Home } from './pages/Home';
@@ -440,7 +440,7 @@ The home: four KPIs from the collections and the runs, the studio's verbs, and t
 
 ```tsx
 // pages/Home.tsx
-import { ActionButton, formatCount, formatUsd, Metric, Metrics, Page, plural, RecordTable, Section, StatusDot, TaskButton, useApprovals, useCollection, useRuns, WorkflowButton } from '@dashagent/dashboard';
+import { ActionButton, formatCount, formatUsd, Metric, Metrics, Page, plural, RecordTable, Section, StatusDot, TaskButton, useApprovals, useCollection, useRuns, WorkflowButton } from '@halfdesk/dashboard';
 
 const count = (total: number | undefined) => (total === undefined ? '–' : formatCount(total));
 
@@ -504,7 +504,7 @@ Each topic's Write post starts `write-post` with the topic's `slug` and `title`,
 
 ```tsx
 // pages/Topics.tsx
-import { Page, RecordTable, TaskButton, WorkflowButton } from '@dashagent/dashboard';
+import { Page, RecordTable, TaskButton, WorkflowButton } from '@halfdesk/dashboard';
 import { Status } from '../components/Status';
 
 export function Topics() {
@@ -546,7 +546,7 @@ An approval as a domain decision, on the page where it belongs:
 
 ```tsx
 // components/Waiting.tsx: the gates of some kinds, as decision cards ("Ready to publish" on Posts).
-import { GateCard, Section, useApprovals, type GateKind } from '@dashagent/dashboard';
+import { GateCard, Section, useApprovals, type GateKind } from '@halfdesk/dashboard';
 
 export function Waiting({ kinds, title }: { kinds: GateKind[]; title: string }) {
   const gates = (useApprovals().data ?? []).flatMap((approval) => (approval.type === 'gate' && kinds.includes(approval.gate.spec.kind) ? [approval] : []));
@@ -605,7 +605,7 @@ input, the connected step.
 
 ```tsx
 // pages/Home.tsx: the desk: what came in, what's risky, what's at stake and what waits; then the verbs.
-import { formatCount, formatMoney, formatUsd, Metric, Metrics, Page, plural, Section, StatusDot, useApprovals, useCollection, useRuns, WorkflowButton } from '@dashagent/dashboard';
+import { formatCount, formatMoney, formatUsd, Metric, Metrics, Page, plural, Section, StatusDot, useApprovals, useCollection, useRuns, WorkflowButton } from '@halfdesk/dashboard';
 
 const count = (total: number | undefined) => (total === undefined ? '–' : formatCount(total));
 
@@ -648,7 +648,7 @@ export function Home() {
 }
 
 // pages/Contracts.tsx
-import { formatMoney, Page, RecordTable, WorkflowButton } from '@dashagent/dashboard';
+import { formatMoney, Page, RecordTable, WorkflowButton } from '@halfdesk/dashboard';
 
 export function Contracts() {
   return (
@@ -674,7 +674,7 @@ export function Contracts() {
 }
 
 // pages/Playbook.tsx: the positions the review checks against, read in place.
-import { Button, DocumentView, openFile, Page } from '@dashagent/dashboard';
+import { Button, DocumentView, openFile, Page } from '@halfdesk/dashboard';
 
 export function Playbook() {
   return (
@@ -685,7 +685,7 @@ export function Playbook() {
 }
 
 // pages/Redlines.tsx: each redline, with its fields, opens as a document.
-import { DocumentView, Page, Sheet, Table, useFiles, type DashboardFile } from '@dashagent/dashboard';
+import { DocumentView, Page, Sheet, Table, useFiles, type DashboardFile } from '@halfdesk/dashboard';
 import { useState } from 'react';
 
 const field = (file: DashboardFile, name: string) => (file.fields?.[name] === undefined ? '–' : String(file.fields[name]));
@@ -752,10 +752,10 @@ collections:
   with `upsertRecord` and `deleteRecord`. Show them with `RecordTable`.
 - **A chart over time** comes from the history: `seriesFromHistory(history, 'rank')` gives one point per change of each
   row, with the row's fields as they stood after it. Fetch the history once and group by `point.id`.
-- **An action's script** reads rows from the JSON file named by `DASHAGENT_RECORDS_IN` (`{ "keywords": [ { "id": …,
-  … } ] }`) and appends changes to the JSONL file named by `DASHAGENT_RECORDS_OUT`, one per line:
+- **An action's script** reads rows from the JSON file named by `HALFDESK_RECORDS_IN` (`{ "keywords": [ { "id": …,
+  … } ] }`) and appends changes to the JSONL file named by `HALFDESK_RECORDS_OUT`, one per line:
   `{"collection": "keywords", "op": "upsert", "id": "seo-tools", "fields": {"rank": 3}}` or `{"collection": …, "op":
-  "delete", "id": …}`. It prints its result as JSON (or writes it to `DASHAGENT_OUTPUT`) and a `RESULT:` line.
+  "delete", "id": …}`. It prints its result as JSON (or writes it to `HALFDESK_OUTPUT`) and a `RESULT:` line.
 - **Plain data files** (`useJsonFile`, `writeJsonFile`) still work for data that isn't a collection. Prefer a
   collection.
 
@@ -919,4 +919,4 @@ field**, built from its collections, documents, bundles, workflows, actions and 
 - One primary button per page; `decide` runs only on the user's click, never on its own.
 - `suite.yaml` still loads if you changed it; you added workflows or collections, not actions, gates, keys or domains.
   `agents/*.md`, skills and AGENTS.md's generated section are as they were.
-- Only `react`, `@dashagent/dashboard` and relative imports.
+- Only `react`, `@halfdesk/dashboard` and relative imports.

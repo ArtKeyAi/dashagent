@@ -1,4 +1,4 @@
-import { orchestratorApi, type McpFind, type McpProposal } from '@dashagent/types';
+import { orchestratorApi, type McpFind, type McpProposal } from '@halfdesk/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { ONLY_YOU_FIND } from '../env/find';

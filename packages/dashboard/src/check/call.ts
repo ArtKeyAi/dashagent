@@ -1,7 +1,7 @@
-// Node side only: `@dashagent/suite` reads files, so this entry needs Node's types (the frame never imports it).
+// Node side only: `@halfdesk/suite` reads files, so this entry needs Node's types (the frame never imports it).
 /// <reference types="node" />
-import { checkFields, checkInputs, OUTCOMES_COLLECTION, type CollectionSpec } from '@dashagent/suite';
-import { DEFAULT_WORKFLOW, dashboardSdk, type DashboardSdk, type GateKind, type InputField, type InputValues, type ScheduleCreator } from '@dashagent/types';
+import { checkFields, checkInputs, OUTCOMES_COLLECTION, type CollectionSpec } from '@halfdesk/suite';
+import { DEFAULT_WORKFLOW, dashboardSdk, type DashboardSdk, type GateKind, type InputField, type InputValues, type ScheduleCreator } from '@halfdesk/types';
 import type { z } from 'zod';
 import { globProblem, pathProblem } from './paths';
 

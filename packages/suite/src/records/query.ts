@@ -1,4 +1,4 @@
-import type { RecordId, RecordRow, RecordWhere } from '@dashagent/types';
+import type { RecordId, RecordRow, RecordWhere } from '@halfdesk/types';
 import { fieldValue } from './fields';
 
 export interface RowQuery {

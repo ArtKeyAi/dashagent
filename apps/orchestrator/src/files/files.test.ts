@@ -10,7 +10,7 @@ describe('the folder watcher', () => {
     expect(changedPath('posts\\a\\post.md')).toBe('posts/a/post.md');
     expect(changedPath('.git\\index')).toBeNull();
     expect(changedPath('node_modules/x/y.js')).toBeNull();
-    expect(changedPath('.dashagent/context/notes.md')).toBeNull();
+    expect(changedPath('.halfdesk/context/notes.md')).toBeNull();
     expect(changedPath(null)).toBeNull();
     expect(changedPath('\\\\?\\C:\\suites\\blog')).toBe('gone');
   });

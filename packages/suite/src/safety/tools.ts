@@ -1,4 +1,4 @@
-import type { GateKind, GateSpec, McpToolOverride } from '@dashagent/types';
+import type { GateKind, GateSpec, McpToolOverride } from '@halfdesk/types';
 
 /** An MCP tool as `tools/list` gives it: its name and the server's own hints. */
 export interface McpToolDescription {

@@ -1,13 +1,13 @@
-import type { OutputFile, RunInfo } from '@dashagent/types';
+import type { OutputFile, RunInfo } from '@halfdesk/types';
 import { FileText, FolderOpen } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from '@dashagent/ui';
-import { Notice } from '@dashagent/ui';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Button } from '@halfdesk/ui';
+import { Notice } from '@halfdesk/ui';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
-import { formatCount } from '@dashagent/ui';
-import { cn } from '@dashagent/ui';
+import { formatCount } from '@halfdesk/ui';
+import { cn } from '@halfdesk/ui';
 import { joinPath, splitPath } from './describe';
 
 const SHOWN = 8;

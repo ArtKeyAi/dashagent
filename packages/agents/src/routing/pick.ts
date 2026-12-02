@@ -1,4 +1,4 @@
-import { Role, type ModelInfo, type Tiers } from '@dashagent/types';
+import { Role, type ModelInfo, type Tiers } from '@halfdesk/types';
 import { effortRank, familyFromId, nameKey, splitEffort, versionOf } from './families';
 import { modelPriceScore } from './prices';
 import { ROLE_TARGET } from './roles';

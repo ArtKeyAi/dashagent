@@ -1,7 +1,7 @@
-import type { ActionInfo, ImportReview, InputField, KeyInfo, KeyUse, ReviewFile, ReviewMcpNeed, ReviewOutsideFile, ReviewScript } from '@dashagent/types';
+import type { ActionInfo, ImportReview, InputField, KeyInfo, KeyUse, ReviewFile, ReviewMcpNeed, ReviewOutsideFile, ReviewScript } from '@halfdesk/types';
 import { ArrowRight, Check, ChevronRight, FileText, Link2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Badge, cn, formatBytes, formatCount, StatusDot, Switch } from '@dashagent/ui';
+import { Badge, cn, formatBytes, formatCount, StatusDot, Switch } from '@halfdesk/ui';
 import { allNames, suiteNames, usesOf } from '@/environment/key-uses';
 import { call } from '@/lib/data';
 import { formatPrice, gateKindLabel } from '@/suites/describe';
@@ -745,8 +745,8 @@ export function OutsideSection({
 }
 
 /**
- * The MCP servers the steps use, and how each will be met: the suite's own server, one already in Dashagent, an
- * entry in the project above the folder (added to Dashagent on accept, names and slots only), or connected after it's
+ * The MCP servers the steps use, and how each will be met: the suite's own server, one already in Halfdesk, an
+ * entry in the project above the folder (added to Halfdesk on accept, names and slots only), or connected after it's
  * added. Never a value. A need met by the suite's own server has its keep switch here.
  */
 export function McpNeedsSection({
@@ -840,7 +840,7 @@ function MetBy({
     return (
       <p className="mt-2 flex min-w-0 items-start gap-1.5 text-caption text-fg-secondary [overflow-wrap:anywhere]">
         <Link2 className="mt-px size-3.5 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
-        <span className="min-w-0">Dashagent already has a server named {need.name}. You link it in one click once this is added.</span>
+        <span className="min-w-0">Halfdesk already has a server named {need.name}. You link it in one click once this is added.</span>
       </p>
     );
   }
@@ -849,7 +849,7 @@ function MetBy({
     return (
       <div className="mt-2 min-w-0">
         <p className="text-caption text-fg-secondary [overflow-wrap:anywhere]">
-          In the project’s <span className="font-mono text-fg">{entry.file}</span>. Added to Dashagent when you add this, as{' '}
+          In the project’s <span className="font-mono text-fg">{entry.file}</span>. Added to Halfdesk when you add this, as{' '}
           {entry.type === 'http' ? 'a remote server:' : 'a program on this computer:'}
         </p>
         {entry.type === 'http' ? <p className="mt-1 font-mono text-mono text-fg [overflow-wrap:anywhere]">{entry.target}</p> : <Command text={entry.target} />}

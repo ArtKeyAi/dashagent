@@ -1,4 +1,4 @@
-import type { AttentionItem, AttentionKind, SuiteId } from '@dashagent/types';
+import type { AttentionItem, AttentionKind, SuiteId } from '@halfdesk/types';
 import { Notification } from 'electron';
 import { notificationTitle } from './identity';
 
@@ -76,15 +76,15 @@ export function createNotifier(options: {
     },
     /**
      * The one-time notice on the first close. Clicking it opens the window again. With no tray (plain GNOME) nothing
-     * else shows that Dashagent still runs, so it says where to find it.
+     * else shows that Halfdesk still runs, so it says where to find it.
      */
     showTrayNotice(tray: boolean): void {
       if (!supported()) return;
       notice = toastOf(
         tray
-          ? { title: notificationTitle('Dashagent keeps running in the tray'), body: 'Your schedules still run. To quit, use Quit Dashagent in the tray menu.' }
+          ? { title: notificationTitle('Halfdesk keeps running in the tray'), body: 'Your schedules still run. To quit, use Quit Halfdesk in the tray menu.' }
           : {
-              title: notificationTitle('Dashagent keeps running in the background'),
+              title: notificationTitle('Halfdesk keeps running in the background'),
               body: 'Your schedules still run. Open it again from the app menu. To quit, use Quit in its Settings.',
             },
       );

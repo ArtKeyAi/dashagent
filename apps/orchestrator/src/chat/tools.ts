@@ -22,7 +22,7 @@ import {
   type SchedulePreview,
   type UpdateStatus,
   undoState,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { z } from 'zod';
 import { contractTools, inputSchema, type BridgeTool, type ToolEntry } from '../bridge';
 import { NOT_YOUR_WORDS } from '../learning';
@@ -164,7 +164,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
     description:
       "Makes the suite its own app on the user's desktop: a shortcut on the Desktop and in the Start menu (an app-menu entry on Linux, ~/Applications on macOS) that opens it in a window of its own. Returns where the shortcuts went. Doing it again rewrites them.",
   },
-  { method: 'suites.openWindow', description: 'Opens the suite in a window of its own, without the Dashagent sidebar, or brings that window to the front.' },
+  { method: 'suites.openWindow', description: 'Opens the suite in a window of its own, without the Halfdesk sidebar, or brings that window to the front.' },
   // M8: the marketplace. Installing opens the import review; nothing is added until the user accepts it there.
   { method: 'market.setup', description: 'Says whether this build has a marketplace server, and whether this machine can publish (admin token stored, signing key made and trusted).' },
   { method: 'market.home', description: "The marketplace's home: featured, official, newest and popular suites, and the categories." },
@@ -195,14 +195,14 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
       "Publishes a suite to the marketplace: exports it without its data or the suite's context, stops if a file holds a secret (it never removes one), signs it on this computer and uploads it under slug and publisher, with its category, tagline, description, changelog and screenshots. It is public at once. The user confirms it in the chat first.",
   },
   { method: 'market.hideReview', description: 'Hides a review from a marketplace suite (the owner only). The user confirms it in the chat first.' },
-  // M8: Dashagent's own updates, done by main.
-  { method: 'updates.status', description: "Dashagent's own update status: current version, a newer version when one is found, download progress, and the settings (autoCheck, channel)." },
-  { method: 'updates.check', description: 'Checks for a newer Dashagent now. Nothing downloads until updates_download.' },
+  // M8: Halfdesk's own updates, done by main.
+  { method: 'updates.status', description: "Halfdesk's own update status: current version, a newer version when one is found, download progress, and the settings (autoCheck, channel)." },
+  { method: 'updates.check', description: 'Checks for a newer Halfdesk now. Nothing downloads until updates_download.' },
   {
     method: 'updates.download',
-    description: 'Downloads the newer Dashagent in the background; it installs when Dashagent restarts or quits (on macOS without signing, opens its download page instead). The user confirms it in the chat first.',
+    description: 'Downloads the newer Halfdesk in the background; it installs when Halfdesk restarts or quits (on macOS without signing, opens its download page instead). The user confirms it in the chat first.',
   },
-  { method: 'updates.install', description: 'Restarts Dashagent into the downloaded update. The user confirms it in the chat first; active runs are named.' },
+  { method: 'updates.install', description: 'Restarts Halfdesk into the downloaded update. The user confirms it in the chat first; active runs are named.' },
   { method: 'updates.setSettings', description: 'Turns automatic update checks on or off (autoCheck) and picks the channel (stable or beta). The user confirms a change in the chat first.' },
   { method: 'suites.parameters', description: "Reads a suite's parameters: the fields from suite.yaml and their values from preferences.md." },
   {
@@ -272,7 +272,7 @@ export const CHAT_METHODS: ToolEntry<OrchestratorApi>[] = [
   {
     method: 'welcome.show',
     description:
-      "Opens the app's Getting started page for the user: what Dashagent does, the steps to a first run (choose an agent, import a suite, run it) with what's done, and the words the app uses.",
+      "Opens the app's Getting started page for the user: what Halfdesk does, the steps to a first run (choose an agent, import a suite, run it) with what's done, and the words the app uses.",
   },
   {
     method: 'runs.transcript',
@@ -387,7 +387,7 @@ async function undoCard(call: Call, suiteId: string, runId: unknown): Promise<Co
 
 /**
  * What goes with a removed suite, in the app's words (its Remove confirm): its schedules, counted, its run history and
- * the shortcuts Dashagent made for it. Its folder stays.
+ * the shortcuts Halfdesk made for it. Its folder stays.
  */
 async function removedDetail(call: Call, suiteId: string): Promise<string> {
   const listed = (await call('schedules.list', { suiteId }).catch(() => null)) as Schedule[] | null;
@@ -567,9 +567,9 @@ export async function confirmFor(method: Method, params: unknown, call: Call, fr
     case 'updates.download': {
       const status = (await call('updates.status', {}).catch(() => null)) as Partial<UpdateStatus> | null;
       const version = status?.version ? ` ${status.version}` : '';
-      if (status?.manualUrl) return { title: `Open the download page for Dashagent${version}`, detail: 'Opens it in your browser; you install it yourself.' };
+      if (status?.manualUrl) return { title: `Open the download page for Halfdesk${version}`, detail: 'Opens it in your browser; you install it yourself.' };
       const size = status?.bytes ? ` (${Math.max(1, Math.round(status.bytes / 1_000_000))} MB)` : '';
-      return { title: `Download Dashagent${version}${size}`, detail: 'Downloads in the background. It installs when Dashagent restarts or quits.' };
+      return { title: `Download Halfdesk${version}${size}`, detail: 'Downloads in the background. It installs when Halfdesk restarts or quits.' };
     }
     case 'updates.setSettings': {
       const before = ((await call('updates.status', {}).catch(() => null)) as Partial<UpdateStatus> | null)?.settings;
@@ -580,7 +580,7 @@ export async function confirmFor(method: Method, params: unknown, call: Call, fr
           ? change('Automatic checks', before ? onOff(before.autoCheck) : undefined, onOff(values['autoCheck'] as boolean))
           : null,
       ].filter((line): line is string => line !== null);
-      return changes.length ? { title: 'Change how Dashagent updates', detail: changes.join('\n') } : null;
+      return changes.length ? { title: 'Change how Halfdesk updates', detail: changes.join('\n') } : null;
     }
     case 'market.hideReview':
       return { title: 'Hide a marketplace review', detail: `Review ${String(values['reviewId'])} stops showing in the app and on the site.` };
@@ -588,7 +588,7 @@ export async function confirmFor(method: Method, params: unknown, call: Call, fr
       const status = (await call('updates.status', {}).catch(() => null)) as { version: string | null } | null;
       const busy = (await call('updates.restartCheck', {}).catch(() => null)) as { runs: number; imports: number } | null;
       const active = busy && busy.runs + busy.imports > 0 ? `${busy.runs} run${busy.runs === 1 ? '' : 's'} and ${busy.imports} import${busy.imports === 1 ? '' : 's'} are active and will stop.` : null;
-      return { title: `Restart Dashagent to update${status?.version ? ` to ${status.version}` : ''}`, detail: active };
+      return { title: `Restart Halfdesk to update${status?.version ? ` to ${status.version}` : ''}`, detail: active };
     }
     default:
       return null;
@@ -612,7 +612,7 @@ export function dashboardRefusal(method: Method, params: unknown): string | null
   }
   // M8b: developer mode applies a folder's saves, so only the user turns it on.
   if (method === 'dev.start') return "Only you turn on developer mode: a dashboard's message can't.";
-  if (method.startsWith('updates.') && method !== 'updates.status') return "Only you check for, download or install Dashagent's updates: a dashboard's message can't.";
+  if (method.startsWith('updates.') && method !== 'updates.status') return "Only you check for, download or install Halfdesk's updates: a dashboard's message can't.";
   return null;
 }
 
@@ -682,7 +682,7 @@ async function acceptCard(call: Call, importId: string, mode: PermissionMode, ma
     ...(review.outside ?? []).map((file) => `Copies from outside the folder: ${file.from} → ${file.to}`),
     ...(review.mcpNeeds ?? [])
       .filter((need) => need.metBy === 'source' && need.sourceEntry && !need.sourceEntry.reason)
-      .map((need) => `Adds to Dashagent (MCP server ${need.name}, from ${need.sourceEntry!.file}): ${need.sourceEntry!.target}`),
+      .map((need) => `Adds to Halfdesk (MCP server ${need.name}, from ${need.sourceEntry!.file}): ${need.sourceEntry!.target}`),
     ...(review.mcpNeeds ?? [])
       .filter((need) => need.sourceEntry?.reason)
       .map((need) => `Add by hand later: ${need.name} (${need.sourceEntry!.reason})`),

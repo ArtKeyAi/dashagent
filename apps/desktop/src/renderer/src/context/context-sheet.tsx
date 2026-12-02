@@ -1,7 +1,7 @@
-import type { SuiteDetail, StepContextSummary } from '@dashagent/types';
+import type { SuiteDetail, StepContextSummary } from '@halfdesk/types';
 import { Bot, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Badge, Button, cn, Notice, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@dashagent/ui';
+import { Badge, Button, cn, Notice, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@halfdesk/ui';
 import { openAppPage } from '@/lib/navigate';
 import { ContextEditor } from './context-editor';
 import { stepBadge } from './describe';

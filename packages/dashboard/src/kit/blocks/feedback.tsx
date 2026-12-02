@@ -1,5 +1,5 @@
-import type { FeedbackVerdict, RunId } from '@dashagent/types';
-import { formatAgo, formatCount, LoadingButton, Notice, Textarea } from '@dashagent/ui';
+import type { FeedbackVerdict, RunId } from '@halfdesk/types';
+import { formatAgo, formatCount, LoadingButton, Notice, Textarea } from '@halfdesk/ui';
 import { useId, useState } from 'react';
 import { feedback } from '../../react/actions';
 import { useRun } from '../../react/hooks';

@@ -1,4 +1,4 @@
-import { dashboardSdk, type InputField } from '@dashagent/types';
+import { dashboardSdk, type InputField } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { checkCall, type CallFacts } from './call';
 import { globRegExp, pathProblem } from './paths';
@@ -292,7 +292,7 @@ describe('paths', () => {
       expect(pathProblem(path, 'read'), path).not.toBeNull();
     }
     // M6c: the app's own folder (the context) is read-only to dashboards, and edit jobs never copy or change it.
-    for (const path of ['claude.md', 'OpenCode.jsonc', '.Claude/settings.json', '.codex', '.agents/skills/x/SKILL.md', '.opencode/agent/a.md', '.dashagent/context/notes.md', '.DashAgent']) {
+    for (const path of ['claude.md', 'OpenCode.jsonc', '.Claude/settings.json', '.codex', '.agents/skills/x/SKILL.md', '.opencode/agent/a.md', '.halfdesk/context/notes.md', '.HalfDesk']) {
       expect(pathProblem(path, 'write'), path).not.toBeNull();
       expect(pathProblem(path, 'read'), path).toBeNull();
     }

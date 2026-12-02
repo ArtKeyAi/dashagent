@@ -1,4 +1,4 @@
-import type { InputField, InputValue, InputValues, RecordFields } from '@dashagent/types';
+import type { InputField, InputValue, InputValues, RecordFields } from '@halfdesk/types';
 import { parseResultLine } from '../run/progress';
 
 /** M6d actions, the pure parts: argument templates, inputs as a JSON schema, output parsing. */
@@ -85,7 +85,7 @@ function jsonOf(text: string | null | undefined): unknown {
 }
 
 /**
- * The output from the `DASHAGENT_OUTPUT` file's text (`file`), else from stdout when the whole of it is a JSON object
+ * The output from the `HALFDESK_OUTPUT` file's text (`file`), else from stdout when the whole of it is a JSON object
  * or array. The summary is the last `RESULT:` line, else the last line of stdout (none when stdout is the output).
  */
 export function parseActionOutput(stdout: string, file?: string | null): ActionOutput {

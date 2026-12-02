@@ -1,7 +1,7 @@
-import type { DashagentBridge } from '@dashagent/types';
+import type { HalfdeskBridge } from '@halfdesk/types';
 
 declare global {
   interface Window {
-    dashagent: DashagentBridge;
+    halfdesk: HalfdeskBridge;
   }
 }

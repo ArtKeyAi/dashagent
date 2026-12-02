@@ -3,9 +3,9 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgentAdapter } from '@dashagent/agents';
-import { GENERATED_START, loadSuite, writeGenerated } from '@dashagent/suite';
-import type { EditResult, EditableFile, FileDiff, PendingReview, SuiteChange, SuiteDefinition, SuiteDetail, SafetyState } from '@dashagent/types';
+import type { AgentAdapter } from '@halfdesk/agents';
+import { GENERATED_START, loadSuite, writeGenerated } from '@halfdesk/suite';
+import type { EditResult, EditableFile, FileDiff, PendingReview, SuiteChange, SuiteDefinition, SuiteDetail, SafetyState } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallOrigin, ServiceContext } from '../../context';
 import { jobFile } from '../../dashboards/edits';
@@ -201,7 +201,7 @@ describe('M6d edit ops through the service', () => {
 
     // The SOP's prose changes; the section stays after it, rewritten.
     expect(await edit([{ op: 'sop.set', text: `${sop.trimEnd()}\n4. Say done.\n` }])).toMatchObject({ status: 'applied' });
-    expect(read(folder, 'AGENTS.md')).toMatch(/4\. Say done\.\n\n<!-- dashagent:generated -->[\s\S]*`check-note`[\s\S]*<!-- \/dashagent:generated -->\n$/);
+    expect(read(folder, 'AGENTS.md')).toMatch(/4\. Say done\.\n\n<!-- halfdesk:generated -->[\s\S]*`check-note`[\s\S]*<!-- \/halfdesk:generated -->\n$/);
 
     // A tool's class is a safety change: the app confirms it; the chat's review lists it.
     const withCrm = read(folder, 'suite.yaml').replace('outputs:', 'mcp:\n  crm: { title: The CRM, required: false }\noutputs:');

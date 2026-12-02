@@ -1,7 +1,7 @@
-import type { ImportInfo, ImportSource, RegistryEntry } from '@dashagent/types';
+import type { ImportInfo, ImportSource, RegistryEntry } from '@halfdesk/types';
 import { ArrowLeft, Search, SearchX, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, cn, DialogDescription, DialogTitle, Input, LoadingButton, Segmented, Skeleton, Spinner, Textarea } from '@dashagent/ui';
+import { Button, cn, DialogDescription, DialogTitle, Input, LoadingButton, Segmented, Skeleton, Spinner, Textarea } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 
 const MIN_QUERY = 3;

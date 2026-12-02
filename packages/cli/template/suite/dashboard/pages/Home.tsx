@@ -15,7 +15,7 @@ import {
   useCollection,
   WorkflowButton,
   type RecordRow,
-} from '@dashagent/dashboard';
+} from '@halfdesk/dashboard';
 
 /** The most leads the figures read in one call. */
 const LIMIT = 1000;

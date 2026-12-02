@@ -1,4 +1,4 @@
-import type { AgentEvent, ChangedPath, ChatItem, DashboardInfo, FileDiff, SuiteChange, RouteInfo, Suggestion } from '@dashagent/types';
+import type { AgentEvent, ChangedPath, ChatItem, DashboardInfo, FileDiff, SuiteChange, RouteInfo, Suggestion } from '@halfdesk/types';
 import type { DemoContext, Handler } from './backend';
 
 /**
@@ -187,7 +187,7 @@ export async function adjustReply(
   const tool = (status: 'running' | 'done' | 'failed'): AgentEvent => ({
     type: 'tool',
     id: 'sg-revise',
-    name: 'mcp__dashagent__suggestions_revise',
+    name: 'mcp__halfdesk__suggestions_revise',
     kind: 'other',
     title: 'suggestions_revise',
     status,
@@ -424,7 +424,7 @@ function diffOf(changed: ChangedPath): FileDiff {
 
 function sourceOf(name: string, drafted: boolean): string {
   return [
-    "import { RecordTable, Suggested } from '@dashagent/dashboard';",
+    "import { RecordTable, Suggested } from '@halfdesk/dashboard';",
     '',
     `export function ${name.replace(/[^A-Za-z0-9]/g, '') || 'Page'}() {`,
     '  return (',

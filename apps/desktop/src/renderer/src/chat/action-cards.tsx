@@ -1,10 +1,10 @@
 import { Check, KeyRound, Minus } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { StatusDot } from '@dashagent/ui';
-import { Input } from '@dashagent/ui';
-import { LoadingButton } from '@dashagent/ui';
+import { StatusDot } from '@halfdesk/ui';
+import { Input } from '@halfdesk/ui';
+import { LoadingButton } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
-import { cn } from '@dashagent/ui';
+import { cn } from '@halfdesk/ui';
 import { useChatActions } from './chat-context';
 import type { ChatPart } from './chat-log';
 

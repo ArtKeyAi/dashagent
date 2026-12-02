@@ -13,7 +13,7 @@ import {
   useApprovals,
   useSuite,
   type PageEntry,
-} from '@dashagent/dashboard';
+} from '@halfdesk/dashboard';
 import { Home } from './pages/Home';
 
 /** How the work is done and when it runs on its own: the parameters (saved as one change you can undo) and the schedules. */

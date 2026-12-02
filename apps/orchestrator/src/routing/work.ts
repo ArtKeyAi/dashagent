@@ -1,6 +1,6 @@
-import { guessReason, guessRole, inferRole, ROLE_WORDS } from '@dashagent/agents';
-import type { Suite, Workflow } from '@dashagent/suite';
-import type { AgentId, ModelTarget, PermissionMode, Role, Tier } from '@dashagent/types';
+import { guessReason, guessRole, inferRole, ROLE_WORDS } from '@halfdesk/agents';
+import type { Suite, Workflow } from '@halfdesk/suite';
+import type { AgentId, ModelTarget, PermissionMode, Role, Tier } from '@halfdesk/types';
 import { DEFAULT_ROLE, type Work } from './types';
 
 /**

@@ -1,7 +1,7 @@
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { InputField } from '@dashagent/types';
+import type { InputField } from '@halfdesk/types';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadSuite } from '../load';
 import { parameterValues, readAppFiles, splitFrontMatter, withManifestParameters, withParameterValues } from './app-files';

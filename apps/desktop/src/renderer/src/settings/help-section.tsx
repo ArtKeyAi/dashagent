@@ -1,6 +1,6 @@
 import { Keyboard, ListChecks } from 'lucide-react';
 import { useId } from 'react';
-import { Button, Kbd } from '@dashagent/ui';
+import { Button, Kbd } from '@halfdesk/ui';
 import { openShortcuts } from '@/components/shortcuts-dialog';
 import { shortcutKey } from '@/components/sidebar';
 import { openAppPage } from '@/lib/navigate';
@@ -13,7 +13,7 @@ export function HelpSection() {
       <h2 id={`${id}-help`} className="text-title-sm text-fg">
         Help
       </h2>
-      <p className="mt-0.5 text-body text-fg-secondary">What Dashagent does, and the keys it answers to.</p>
+      <p className="mt-0.5 text-body text-fg-secondary">What Halfdesk does, and the keys it answers to.</p>
 
       <div className="mt-5 flex items-start justify-between gap-6 border-t border-border pt-4">
         <div className="min-w-0">

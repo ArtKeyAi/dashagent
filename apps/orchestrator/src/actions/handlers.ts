@@ -1,5 +1,5 @@
-import { actionInfo, loadSuite } from '@dashagent/suite';
-import type { ActionOrigin } from '@dashagent/types';
+import { actionInfo, loadSuite } from '@halfdesk/suite';
+import type { ActionOrigin } from '@halfdesk/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { callAction } from './index';

@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { killTree } from '@dashagent/agents';
+import { killTree } from '@halfdesk/agents';
 import { exec, type IGitStringResult } from 'dugite';
 import { ensureGitEnvironment, gitEnvironment } from '../suites/checkpoints';
 

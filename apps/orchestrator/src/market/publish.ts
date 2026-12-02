@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { dsuiteFiles, DsuiteError, listFiles, safeBytes, signPackage, skipReason, verifyPackage, type TrustedKeys } from '@dashagent/importer';
-import { loadSuite, type Suite } from '@dashagent/suite';
+import { dsuiteFiles, DsuiteError, listFiles, safeBytes, signPackage, skipReason, verifyPackage, type TrustedKeys } from '@halfdesk/importer';
+import { loadSuite, type Suite } from '@halfdesk/suite';
 import {
   MARKET_HTTP,
   MarketSlug,
@@ -12,7 +12,7 @@ import {
   PublishResult,
   type PublishParams,
   type PublishPreview,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 import { removeTree } from '../remove-tree';
 import { exportSuite } from '../suites/export';

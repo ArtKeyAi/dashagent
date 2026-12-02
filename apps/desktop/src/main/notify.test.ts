@@ -1,4 +1,4 @@
-import type { AttentionItem } from '@dashagent/types';
+import type { AttentionItem } from '@halfdesk/types';
 import { describe, expect, it, vi } from 'vitest';
 
 const toasts = vi.hoisted(() => {
@@ -83,6 +83,6 @@ describe('notifications', () => {
     notifier.update([], true);
     notifier.closeAll();
     expect(toasts.shown).toEqual([]);
-    expect(recorded.map((toast) => toast.title)).toEqual(['Waiting for your approval', 'Dashagent keeps running in the tray']);
+    expect(recorded.map((toast) => toast.title)).toEqual(['Waiting for your approval', 'Halfdesk keeps running in the tray']);
   });
 });

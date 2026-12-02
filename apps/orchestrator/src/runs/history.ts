@@ -1,5 +1,5 @@
-import type { RunRecord, StepResult } from '@dashagent/suite';
-import type { RunMessage } from '@dashagent/types';
+import type { RunRecord, StepResult } from '@halfdesk/suite';
+import type { RunMessage } from '@halfdesk/types';
 import { appendMessage, lastWriteAt, readMessages, readResults, readRuns, saveRun } from './files';
 
 /**

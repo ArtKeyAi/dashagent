@@ -1,6 +1,6 @@
-import { SuiteId } from '@dashagent/types';
+import { SuiteId } from '@halfdesk/types';
 
-/** M6e: a suite's shortcut starts Dashagent with `--suite=<id>`, which opens that suite in its own window. */
+/** M6e: a suite's shortcut starts Halfdesk with `--suite=<id>`, which opens that suite in its own window. */
 export const SUITE_ARG = '--suite';
 
 export function suiteArg(suiteId: SuiteId): string {

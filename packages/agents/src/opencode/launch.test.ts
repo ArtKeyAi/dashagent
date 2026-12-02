@@ -43,7 +43,7 @@ describe('Model engine launch', () => {
   });
 
   it('builds the shell environment without secrets or the server password', () => {
-    expect(shellEnv({ PATH: 'x', openrouter_api_key: 'k', OPENCODE_PASSWORD: 'p', DASHAGENT_MCP_0_0: 'v' }, ['OPENROUTER_API_KEY', 'DASHAGENT_MCP_0_0'])).toEqual({ PATH: 'x' });
+    expect(shellEnv({ PATH: 'x', openrouter_api_key: 'k', OPENCODE_PASSWORD: 'p', HALFDESK_MCP_0_0: 'v' }, ['OPENROUTER_API_KEY', 'HALFDESK_MCP_0_0'])).toEqual({ PATH: 'x' });
   });
 
   it('writes MCP values as env references, pins PowerShell on Windows and denies the claude-agent provider', () => {
@@ -56,14 +56,14 @@ describe('Model engine launch', () => {
       'C:\\Windows',
     );
     expect(JSON.stringify(config)).not.toMatch(/secret-/);
-    expect(secrets).toEqual({ DASHAGENT_MCP_0_0: 'secret-1', DASHAGENT_MCP_1_0: 'Bearer secret-2' });
+    expect(secrets).toEqual({ HALFDESK_MCP_0_0: 'secret-1', HALFDESK_MCP_1_0: 'Bearer secret-2' });
     expect(config).toEqual({
       shell: join('C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
       policies: [{ action: 'provider.use', resource: 'claude-agent', effect: 'deny' }],
       mcp: {
         servers: {
-          files: { type: 'local', command: ['npx', '-y', 'server'], environment: { TOKEN: '{env:DASHAGENT_MCP_0_0}' } },
-          web: { type: 'remote', url: 'https://example.test/mcp', oauth: false, headers: { Authorization: '{env:DASHAGENT_MCP_1_0}' } },
+          files: { type: 'local', command: ['npx', '-y', 'server'], environment: { TOKEN: '{env:HALFDESK_MCP_0_0}' } },
+          web: { type: 'remote', url: 'https://example.test/mcp', oauth: false, headers: { Authorization: '{env:HALFDESK_MCP_1_0}' } },
         },
       },
     });

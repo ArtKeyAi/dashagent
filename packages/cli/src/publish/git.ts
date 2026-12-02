@@ -63,7 +63,7 @@ export async function repoFacts(
   const prefix = await git(['rev-parse', '--show-prefix']);
   const path = prefix.stdout.trim().replace(/\/+$/, '');
   // The suite's folder, without the developer kit's (validate writes it there in a single-level project).
-  const pathspec = [path || '.', `:(exclude)${path ? `${path}/` : ''}.dashagent-dev`];
+  const pathspec = [path || '.', `:(exclude)${path ? `${path}/` : ''}.halfdesk-dev`];
   const tag = `v${version}`;
 
   const tagged = await git(['rev-parse', '-q', '--verify', `refs/tags/${tag}^{commit}`], root);
@@ -102,7 +102,7 @@ export async function repoFacts(
   for (const given of screenshots.slice(0, MAX_SCREENSHOTS)) {
     const full = resolve(cwd, given);
     if (!existsSync(full) || !statSync(full).isFile()) {
-      problems.push(notReady(given, `There's no screenshot at ${given}.`, 'Save it there (dashagent screenshot --out <path>), commit it and tag the version.'));
+      problems.push(notReady(given, `There's no screenshot at ${given}.`, 'Save it there (halfdesk screenshot --out <path>), commit it and tag the version.'));
       continue;
     }
     const at = relative(realRoot, real(full));

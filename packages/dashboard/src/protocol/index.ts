@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { DashboardFrameEvent, EditJob, dashboardSdk, type DashboardSdk, type Params, type Result } from '@dashagent/types';
+import { DashboardFrameEvent, EditJob, dashboardSdk, type DashboardSdk, type Params, type Result } from '@halfdesk/types';
 
 /**
  * The wire protocol between a dashboard frame and its host (M5). Browser- and Node-safe: zod and
- * `@dashagent/types` only, so the host (renderer), main and the orchestrator can all import it.
+ * `@halfdesk/types` only, so the host (renderer), main and the orchestrator can all import it.
  *
  * The handshake:
  * 1. The host mounts `<iframe sandbox="allow-scripts" src="dashboard://<token>/">`. The frame's runtime starts
@@ -48,7 +48,7 @@ export const HelloMessage = z.object({
    * `Suggested` marks the drafted parts only then. Absent or null: the dashboard's own build.
    */
   draft: z.object({ suggestionId: z.string(), title: z.string() }).nullable().optional(),
-  /** M8b: a developer is watching (`dashagent dev`, or the app's developer mode): the frame also sends its console. */
+  /** M8b: a developer is watching (`halfdesk dev`, or the app's developer mode): the frame also sends its console. */
   dev: z.boolean().optional(),
 });
 export type HelloMessage = z.infer<typeof HelloMessage>;

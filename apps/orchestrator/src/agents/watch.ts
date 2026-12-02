@@ -1,5 +1,5 @@
-import type { AgentAdapter, AgentSession } from '@dashagent/agents';
-import type { AgentEvent, AgentId } from '@dashagent/types';
+import type { AgentAdapter, AgentSession } from '@halfdesk/agents';
+import type { AgentEvent, AgentId } from '@halfdesk/types';
 
 /**
  * M6b: one place that sees every session the app starts (runs, edits, suggestions, imports, learning, chats, tests),

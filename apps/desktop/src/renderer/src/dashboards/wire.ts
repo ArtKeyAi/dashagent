@@ -1,8 +1,8 @@
-import { DashboardFrameEvent, type EditJob } from '@dashagent/types';
-import { FrameMessage, PROTOCOL_VERSION, type FrameKey, type HelloMessage, type HostMessage } from '@dashagent/dashboard/protocol';
+import { DashboardFrameEvent, type EditJob } from '@halfdesk/types';
+import { FrameMessage, PROTOCOL_VERSION, type FrameKey, type HelloMessage, type HostMessage } from '@halfdesk/dashboard/protocol';
 
 /**
- * The host's side of the frame wire (`@dashagent/dashboard/protocol`): the hello that carries the port, what a frame
+ * The host's side of the frame wire (`@halfdesk/dashboard/protocol`): the hello that carries the port, what a frame
  * may send, and which of its keys reach the app. The renderer only carries messages; the orchestrator checks calls.
  */
 

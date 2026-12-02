@@ -1,5 +1,5 @@
-import { presetOf, type ProviderEndpoint } from '@dashagent/agents';
-import type { ProviderKind } from '@dashagent/types';
+import { presetOf, type ProviderEndpoint } from '@halfdesk/agents';
+import type { ProviderKind } from '@halfdesk/types';
 import type { Keychain } from '../keychain';
 import type { SavedProvider, Settings } from '../settings';
 

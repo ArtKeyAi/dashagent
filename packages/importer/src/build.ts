@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, posix, resolve } from 'node:path';
-import { loadSuite, type Suite } from '@dashagent/suite';
-import type { ReviewFile } from '@dashagent/types';
+import { loadSuite, type Suite } from '@halfdesk/suite';
+import type { ReviewFile } from '@halfdesk/types';
 import { parseDocument, stringify } from 'yaml';
 import { rewriteActionRuns, scriptActions, type ScriptAction } from './action-runs';
 import { toManifest, type Draft, type DraftAgent } from './draft';
@@ -136,7 +136,7 @@ async function build(input: BuildInput, stage: string): Promise<BuildResult> {
     }
 
     if (imported) {
-      await write('suite.yaml', `# Imported by Dashagent from ${summary.detectedBy}.\n${stringify(toManifest(draft, summary))}`, 'suite');
+      await write('suite.yaml', `# Imported by Halfdesk from ${summary.detectedBy}.\n${stringify(toManifest(draft, summary))}`, 'suite');
       await write('AGENTS.md', `${outside('AGENTS.md', rewritePaths(draft.rules ?? `# ${draft.name}\n\n${draft.description ?? ''}`, map)).trim()}\n`, 'suite');
       for (const agent of draft.agents) {
         await write(`agents/${agent.name}.md`, await agentFile(agent, summary, source, map, (text) => outside(`agents/${agent.name}.md`, text)), 'agent');
@@ -173,7 +173,7 @@ async function build(input: BuildInput, stage: string): Promise<BuildResult> {
   }
 }
 
-/** Paths the suite writes itself or owns at run time (an imported suite only; a Dashagent suite is copied as it is). */
+/** Paths the suite writes itself or owns at run time (an imported suite only; a Halfdesk suite is copied as it is). */
 function suiteOwned(summary: SourceSummary, draft: Draft): (path: string) => boolean {
   if (summary.kind === 'suite') return () => false;
   const paths = new Set(['suite.yaml', 'agents.md', 'claude.md', 'rules.md', 'preferences.md', ...draft.agents.map((agent) => `agents/${agent.name}.md`.toLowerCase())]);
@@ -288,7 +288,7 @@ export function launchProblems(suite: Suite): string[] {
     );
   const problems: string[] = [];
   for (const server of suite.declares.mcpServers) {
-    if (server.name.toLowerCase() === 'dashagent') problems.push(`.mcp.json: the name "${server.name}" is reserved for the app's own tools.`);
+    if (server.name.toLowerCase() === 'halfdesk') problems.push(`.mcp.json: the name "${server.name}" is reserved for the app's own tools.`);
     const line = server.type === 'stdio' ? [server.command, ...server.args] : [server.url];
     const values = Object.values(server.type === 'stdio' ? server.env : server.headers);
     for (const name of refs(line)) problems.push(`.mcp.json: "${server.name}" puts \${${name}} in its command or URL.`);

@@ -1,4 +1,4 @@
-import { RecordId, type RecordFields, type RecordRow } from '@dashagent/types';
+import { RecordId, type RecordFields, type RecordRow } from '@halfdesk/types';
 import { z } from 'zod';
 import { checkFields, type CollectionSpec } from './fields';
 import { issueText, textLines } from './lines';
@@ -6,11 +6,11 @@ import { issueText, textLines } from './lines';
 /**
  * A script run reads and changes records through two files named by environment variables.
  *
- * `DASHAGENT_RECORDS_IN` is a JSON file with the current rows of each collection:
+ * `HALFDESK_RECORDS_IN` is a JSON file with the current rows of each collection:
  *
  *     { "keywords": [ { "id": "seo-tools", "term": "seo tools", "rank": 4 } ] }
  *
- * `DASHAGENT_RECORDS_OUT` is a JSONL file the script appends its changes to, one JSON object per line:
+ * `HALFDESK_RECORDS_OUT` is a JSONL file the script appends its changes to, one JSON object per line:
  *
  *     {"collection": "keywords", "op": "upsert", "id": "seo-tools", "fields": {"rank": 3}}
  *     {"collection": "keywords", "op": "delete", "id": "old-term"}

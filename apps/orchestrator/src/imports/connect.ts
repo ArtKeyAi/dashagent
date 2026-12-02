@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
-import { AGENT_NAMES } from '@dashagent/agents';
-import { copySource, listFiles, projectMcpEntries, projectMcpValues, regenerateNativeFiles } from '@dashagent/importer';
-import { loadSuite } from '@dashagent/suite';
-import type { AgentServerMatch, ConfigAgent, McpServer, McpTransport, SuiteDeclares, SuiteSetup } from '@dashagent/types';
+import { AGENT_NAMES } from '@halfdesk/agents';
+import { copySource, listFiles, projectMcpEntries, projectMcpValues, regenerateNativeFiles } from '@halfdesk/importer';
+import { loadSuite } from '@halfdesk/suite';
+import type { AgentServerMatch, ConfigAgent, McpServer, McpTransport, SuiteDeclares, SuiteSetup } from '@halfdesk/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import { meetsNeed, readAgentServers, type AgentFs, type AgentServer } from '../env/agent-config';
 import { offersSignIn } from '../env/mcp';
@@ -32,13 +32,13 @@ import { removeTree } from '../remove-tree';
 
 /**
  * Connecting what an imported suite needs (import gaps, "Onboarding: Connect"): link same-named shared servers and
- * stored keys ("Import from Dashagent"), import values from the source project on the user's click ("Import from
+ * stored keys ("Import from Halfdesk"), import values from the source project on the user's click ("Import from
  * <project>"), copy back files switched off at accept ("Include from source"), and say which items the source project
  * could meet (`sourceHas`, names only). Values go from the project's files to the keychain and nowhere else: never into
  * a result, an error, a log, app data or the suite folder.
  */
 
-export type ConnectMethods = 'env.importFromDashagent' | 'env.importFromSource' | 'imports.includeFromSource';
+export type ConnectMethods = 'env.importFromHalfdesk' | 'env.importFromSource' | 'imports.includeFromSource';
 
 export interface ConnectOptions {
   context: Pick<ServiceContext, 'dataDir' | 'settings' | 'keychain' | 'call'>;
@@ -156,10 +156,10 @@ export function createConnect({ context, suites, homeDir = homedir(), now = Date
   const servers = () => context.settings.get().mcpServers;
   const keyStored = (name: string) => isStored(context, name);
 
-  // ---- Import from Dashagent ----------------------------------------------------------------------
+  // ---- Import from Halfdesk ----------------------------------------------------------------------
 
   /** Links every missing MCP need to a shared server of its name, and every missing key to a stored key of its name. */
-  async function importFromDashagent({ suiteId }: { suiteId: string }, origin?: CallOrigin): Promise<SuiteSetup> {
+  async function importFromHalfdesk({ suiteId }: { suiteId: string }, origin?: CallOrigin): Promise<SuiteSetup> {
     if (fromDashboard(origin)) throw new Error('Only you can link servers and keys, from the app or in your own words in the chat.');
     const item = suites.entry(suiteId);
     const declares = await declaresOf(item.folder);
@@ -488,7 +488,7 @@ export function createConnect({ context, suites, homeDir = homedir(), now = Date
   }
 
   const handlers: HandlerGroup<ConnectMethods> = {
-    'env.importFromDashagent': importFromDashagent,
+    'env.importFromHalfdesk': importFromHalfdesk,
     'env.importFromSource': importFromSource,
     'imports.includeFromSource': includeFromSource,
   };
@@ -522,10 +522,10 @@ function sameServer(shared: McpServer, server: AgentServer, need: string): boole
 
 /**
  * "Look in Claude Code" (and Codex, OpenCode, Antigravity): the servers in the agents' own MCP config that meet a
- * suite's unmet needs, names only (`env.agentServers`), and adding the chosen ones to Dashagent with their values
+ * suite's unmet needs, names only (`env.agentServers`), and adding the chosen ones to Halfdesk with their values
  * straight to the keychain (`env.importFromAgents`). Both read the config on this call only, and both refuse a
- * dashboard. An HTTP server that offers sign-in, with no credential Dashagent can read (none, or only ones its agent
- * fills), is added with Dashagent's own sign-in instead.
+ * dashboard. An HTTP server that offers sign-in, with no credential Halfdesk can read (none, or only ones its agent
+ * fills), is added with Halfdesk's own sign-in instead.
  */
 export function createAgentImport({ context, suites, homeDir, env = process.env, detectSignIn, fs }: AgentImportOptions) {
   const servers = () => context.settings.get().mcpServers;
@@ -584,7 +584,7 @@ export function createAgentImport({ context, suites, homeDir, env = process.env,
     );
   }
 
-  /** The agent server's value for a slot of a server already in Dashagent: by its variable or header, else by slot name. */
+  /** The agent server's value for a slot of a server already in Halfdesk: by its variable or header, else by slot name. */
   function valueFor(server: AgentServer, slot: string, variable: string): string | null {
     const values = server.transport.type === 'stdio' ? server.transport.env : server.transport.headers;
     const bound = Object.hasOwn(values, variable) ? values[variable] : undefined;

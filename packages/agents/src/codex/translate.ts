@@ -1,4 +1,4 @@
-import type { AgentEvent, PermissionMode, RequestAnswer, ToolKind } from '@dashagent/types';
+import type { AgentEvent, PermissionMode, RequestAnswer, ToolKind } from '@halfdesk/types';
 import { usageLimitError } from '../limits';
 import { usageFromRateLimits } from './account';
 import { editsInside } from './modes';
@@ -326,7 +326,7 @@ export function createTranslator(options: TranslatorOptions) {
           ],
         };
       }
-      return { events: [], reply: { error: { code: -32601, message: `Dashagent doesn't handle ${method}.` } } };
+      return { events: [], reply: { error: { code: -32601, message: `Halfdesk doesn't handle ${method}.` } } };
     },
 
     /**

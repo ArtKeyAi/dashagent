@@ -1,4 +1,4 @@
-import type { EndpointModel, ProviderInfo, ProvidersState, Tier } from '@dashagent/types';
+import type { EndpointModel, ProviderInfo, ProvidersState, Tier } from '@halfdesk/types';
 import { Plus, Search, X } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import {
@@ -23,7 +23,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { KeyFields, suggestedKeyName, useKeyChoice } from '@/agents/key-choice';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
@@ -280,7 +280,7 @@ function EndpointForm({
                 Models
               </h3>
               <p className="mt-0.5 text-caption text-fg-tertiary">
-                Give one a strength and Dashagent may pick it for work of that kind. Without one, it runs only where you pick it.
+                Give one a strength and Halfdesk may pick it for work of that kind. Without one, it runs only where you pick it.
               </p>
             </div>
             <LoadingButton size="sm" loading={finding} aria-label="Find models" disabled={Boolean(urlError)} onClick={() => void find()}>

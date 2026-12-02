@@ -1,9 +1,9 @@
 import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { actionFile, executeScript, summarize } from '@dashagent/host';
-import { checkInputs, effectiveSafety, renderArgs, safetySettings, withheldFor, type Suite, type SuiteAction } from '@dashagent/suite';
-import type { DevLogInput, GateSpec, InputValues, RecordAuthor, RecordFields, RecordLink } from '@dashagent/types';
+import { actionFile, executeScript, summarize } from '@halfdesk/host';
+import { checkInputs, effectiveSafety, renderArgs, safetySettings, withheldFor, type Suite, type SuiteAction } from '@halfdesk/suite';
+import type { DevLogInput, GateSpec, InputValues, RecordAuthor, RecordFields, RecordLink } from '@halfdesk/types';
 import type { DevKeys } from './keys';
 import type { DevRecords, RunRef } from './records';
 import { removeFolder } from './scratch';
@@ -11,11 +11,11 @@ import { removeFolder } from './scratch';
 /**
  * A script action run for real on the scratch copy, the way the app runs one (`apps/orchestrator/src/actions`): its
  * args and inputs (a row's fields fill the ones not given), its keys (a reserved key only after its own gate), the
- * `DASHAGENT_RECORDS_*` files, and its record changes applied only when it succeeds. `dev`'s page and `run` share it.
+ * `HALFDESK_RECORDS_*` files, and its record changes applied only when it succeeds. `dev`'s page and `run` share it.
  */
 
-export const MCP_IN_APP = 'MCP actions run in the app: dashagent dev starts no MCP servers.';
-export const MCP_FIX = 'Run it in the app: "dashagent open" imports the suite there in developer mode.';
+export const MCP_IN_APP = 'MCP actions run in the app: halfdesk dev starts no MCP servers.';
+export const MCP_FIX = 'Run it in the app: "halfdesk open" imports the suite there in developer mode.';
 
 export interface PreparedAction {
   action: SuiteAction;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ModelInfo } from '@dashagent/types';
+import type { ModelInfo } from '@halfdesk/types';
 import { defaultTiers as agyTiers } from '../acp/antigravity';
 import { defaultTiers as claudeTiers, initModels, toModelInfo as claudeModels } from '../claude/account';
 import { defaultTiers as codexTiers, toModelInfo as codexModels } from '../codex/account';

@@ -1,7 +1,7 @@
-import type { MarketPublisherPage } from '@dashagent/types';
+import type { MarketPublisherPage } from '@halfdesk/types';
 import { Globe, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Button, EmptyState, formatCount, Skeleton } from '@dashagent/ui';
+import { Button, EmptyState, formatCount, Skeleton } from '@halfdesk/ui';
 import { call, errorMessage, useDataMode } from '@/lib/data';
 import { BadgeMark, PublisherAvatar, SkeletonLine, SuiteCell, SuiteCellSkeleton, SuiteGrid } from './parts';
 

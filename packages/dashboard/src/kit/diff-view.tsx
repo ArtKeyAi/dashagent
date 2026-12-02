@@ -1,4 +1,4 @@
-import { cn, formatCount } from '@dashagent/ui';
+import { cn, formatCount } from '@halfdesk/ui';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { diffStats, diffWords, foldEqual, type DiffPart } from './text-diff';
 

@@ -1,5 +1,5 @@
-import { loadSuite, type RunRecord } from '@dashagent/suite';
-import { DEFAULT_WORKFLOW } from '@dashagent/types';
+import { loadSuite, type RunRecord } from '@halfdesk/suite';
+import { DEFAULT_WORKFLOW } from '@halfdesk/types';
 import { driveAction } from '../actions/run';
 import type { Checkpoints } from '../suites/checkpoints';
 import { checkRequirements, missingRefusal, requirementsInput } from '../suites/requirements';

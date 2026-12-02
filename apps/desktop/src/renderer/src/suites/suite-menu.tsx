@@ -1,7 +1,7 @@
 import { AppWindow, Ellipsis, FileArchive, MonitorUp, Settings2, Trash2 } from 'lucide-react';
 import { useRef, type Ref } from 'react';
-import type { SuiteId } from '@dashagent/types';
-import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, type useInstant } from '@dashagent/ui';
+import type { SuiteId } from '@halfdesk/types';
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, type useInstant } from '@halfdesk/ui';
 import { useMarketMenu } from '@/market/actions';
 
 export type SuiteAction = 'window' | 'shortcut' | 'export' | 'settings' | 'remove';
@@ -82,7 +82,7 @@ export function SuiteMenu({
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={item('remove')}>
           <Trash2 strokeWidth={1.75} aria-hidden />
-          Remove from Dashagent
+          Remove from Halfdesk
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

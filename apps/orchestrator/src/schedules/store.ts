@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Schedule, ScheduleEvent } from '@dashagent/types';
+import { Schedule, ScheduleEvent } from '@halfdesk/types';
 import { z } from 'zod';
 import { writeJsonAtomic } from '../runs/files';
 

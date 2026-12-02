@@ -1,4 +1,4 @@
-import type { SuiteId, SuiteSummary } from '@dashagent/types';
+import type { SuiteId, SuiteSummary } from '@halfdesk/types';
 import { AppWindow, Unplug } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ProposalPopup } from '@/attention/proposal-popup';
@@ -9,15 +9,15 @@ import { call, listen, useDataMode, useServiceRunning } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
 import { doneSuiteRequest, onAppPage, useSuiteRequest } from '@/lib/navigate';
 import { TopBarTitleProvider, useTopBarSlot } from '@/lib/top-bar';
-import { Button, EmptyState, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@dashagent/ui';
+import { Button, EmptyState, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@halfdesk/ui';
 import { SuiteView } from './suite-view';
 
-const openDashagent = (suiteId?: SuiteId) => void call('app.openMainWindow', suiteId ? { suiteId } : {}).catch(() => {});
+const openHalfdesk = (suiteId?: SuiteId) => void call('app.openMainWindow', suiteId ? { suiteId } : {}).catch(() => {});
 const stay = () => {};
 
 /**
  * M6e: a suite's own window, opened by its shortcut or "Open in its own window". The main window's shell without the
- * sidebar: the top bar, then the suite alone. The bar starts with "Open Dashagent", the way to the rest of the app: a
+ * sidebar: the top bar, then the suite alone. The bar starts with "Open Halfdesk", the way to the rest of the app: a
  * labelled button, or on a Created suite, whose dashboard shares the bar, its icon with a tooltip. What only the main
  * window shows (another suite from the waiting list, an app page such as Environment) opens there.
  */
@@ -53,9 +53,9 @@ export function SuiteWindow({ suiteId }: { suiteId: SuiteId }) {
   useEffect(() => {
     if (!asked) return;
     doneSuiteRequest(asked);
-    if (asked.suiteId !== suiteId) openDashagent(asked.suiteId);
+    if (asked.suiteId !== suiteId) openHalfdesk(asked.suiteId);
   }, [asked?.seq]);
-  useEffect(() => onAppPage(() => openDashagent()), []);
+  useEffect(() => onAppPage(() => openHalfdesk()), []);
 
   return (
     <TooltipProvider delayDuration={500} skipDelayDuration={300}>
@@ -65,11 +65,11 @@ export function SuiteWindow({ suiteId }: { suiteId: SuiteId }) {
             // Known from the list, so the name doesn't move when the dashboard arrives (and nothing shows until then).
             leading={
               summary === undefined && service.running ? null : summary?.hasDashboard ? (
-                <OpenDashagentIcon />
+                <OpenHalfdeskIcon />
               ) : (
-                <Button variant="ghost" size="sm" className="-ml-2 shrink-0" onClick={() => openDashagent()}>
+                <Button variant="ghost" size="sm" className="-ml-2 shrink-0" onClick={() => openHalfdesk()}>
                   <AppWindow strokeWidth={1.75} aria-hidden />
-                  Open Dashagent
+                  Open Halfdesk
                 </Button>
               )
             }
@@ -91,17 +91,17 @@ export function SuiteWindow({ suiteId }: { suiteId: SuiteId }) {
   );
 }
 
-/** "Open Dashagent" as a quiet icon in the toggles' place, beside a dashboard's bar. */
-function OpenDashagentIcon() {
+/** "Open Halfdesk" as a quiet icon in the toggles' place, beside a dashboard's bar. */
+function OpenHalfdeskIcon() {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label="Open Dashagent" className="-ml-3 w-7 shrink-0 px-0" onClick={() => openDashagent()}>
+        <Button variant="ghost" size="sm" aria-label="Open Halfdesk" className="-ml-3 w-7 shrink-0 px-0" onClick={() => openHalfdesk()}>
           <AppWindow strokeWidth={1.75} aria-hidden />
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" align="start">
-        Open Dashagent
+        Open Halfdesk
       </TooltipContent>
     </Tooltip>
   );
@@ -128,13 +128,13 @@ function SuiteWindowBody({
           icon={Unplug}
           title="This suite was removed"
           action={
-            <Button variant="primary" onClick={() => openDashagent()}>
+            <Button variant="primary" onClick={() => openHalfdesk()}>
               <AppWindow strokeWidth={1.75} aria-hidden />
-              Open Dashagent
+              Open Halfdesk
             </Button>
           }
         >
-          Its shortcut has nothing left to open. Your other suites are in Dashagent.
+          Its shortcut has nothing left to open. Your other suites are in Halfdesk.
         </EmptyState>
       </div>
     );

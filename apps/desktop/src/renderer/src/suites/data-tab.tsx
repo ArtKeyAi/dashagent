@@ -1,4 +1,4 @@
-import type { CollectionInfo, DeclaredCollection, InputField, SuiteDetail, RecordAuthor, RecordHistoryEntry, RecordRow, RunInfo } from '@dashagent/types';
+import type { CollectionInfo, DeclaredCollection, InputField, SuiteDetail, RecordAuthor, RecordHistoryEntry, RecordRow, RunInfo } from '@halfdesk/types';
 import { ArrowRight, ChevronLeft, Database, TriangleAlert } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import {
@@ -17,7 +17,7 @@ import {
   SelectValue,
   Skeleton,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { dataCollections } from './data-collections';
 import { leadField, recordValue, runMarkOf } from './describe';
 import { Folding } from './run-details';

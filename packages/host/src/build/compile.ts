@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, extname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
-import type { BuildProblem } from '@dashagent/types';
+import type { BuildProblem } from '@halfdesk/types';
 import type { BuildResult, Compiler } from './build';
 import { DASHBOARD_ENTRY, type SourceFile } from './build-check';
 
@@ -14,12 +14,12 @@ import { DASHBOARD_ENTRY, type SourceFile } from './build-check';
  * finds its own.
  */
 
-export const RUNTIME_MODULES = ['react', 'react/jsx-runtime', 'react-dom/client', '@dashagent/dashboard'];
+export const RUNTIME_MODULES = ['react', 'react/jsx-runtime', 'react-dom/client', '@halfdesk/dashboard'];
 const EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js'];
 const LOADERS: Record<string, esbuild.Loader> = { '.tsx': 'tsx', '.ts': 'ts', '.jsx': 'jsx', '.js': 'js', '.mjs': 'js', '.json': 'json' };
 
-const runtimeShim = (name: string) => `module.exports = window.__dashagent.modules[${JSON.stringify(name)}];`;
-const ENTRY = `import App from ${JSON.stringify(DASHBOARD_ENTRY)};\nwindow.__dashagent.mount(App);\n`;
+const runtimeShim = (name: string) => `module.exports = window.__halfdesk.modules[${JSON.stringify(name)}];`;
+const ENTRY = `import App from ${JSON.stringify(DASHBOARD_ENTRY)};\nwindow.__halfdesk.mount(App);\n`;
 
 type Resolved = { runtime: string } | { file: string } | { error: string };
 
@@ -40,7 +40,7 @@ export function resolveImport(files: ReadonlyMap<string, string>, source: string
 
 function plugin(files: ReadonlyMap<string, string>): esbuild.Plugin {
   return {
-    name: 'dashagent',
+    name: 'halfdesk',
     setup(build) {
       build.onResolve({ filter: /.*/ }, (args) => {
         if (args.kind === 'entry-point') return { path: 'entry', namespace: 'entry' };

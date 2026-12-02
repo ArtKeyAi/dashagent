@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AgentEvent, PermissionMode, RequestAnswer } from '@dashagent/types';
+import type { AgentEvent, PermissionMode, RequestAnswer } from '@halfdesk/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentAdapter, AgentSession, Detection } from '../src/adapter';
 import { createCodexAdapter } from '../src/codex';
@@ -12,14 +12,14 @@ import { runCommand } from '../src/process';
 
 /**
  * Live contract for the Codex adapter, on the Codex CLI installed here and the user's own sign-in.
- * Run by hand: `pnpm --filter @dashagent/agents contract codex`. It spends about 10 prompts on the cheapest tier.
- * Scratch folders live under DASHAGENT_CONTRACT_DIR (default: the OS temp folder). Every thread it persists on the
+ * Run by hand: `pnpm --filter @halfdesk/agents contract codex`. It spends about 10 prompts on the cheapest tier.
+ * Scratch folders live under HALFDESK_CONTRACT_DIR (default: the OS temp folder). Every thread it persists on the
  * user's Codex home is deleted at the end, and the user's config.toml must be unchanged.
  */
 
-const ROOT = join(process.env['DASHAGENT_CONTRACT_DIR'] ?? join(tmpdir(), 'dashagent-contract'), 'codex');
+const ROOT = join(process.env['HALFDESK_CONTRACT_DIR'] ?? join(tmpdir(), 'halfdesk-contract'), 'codex');
 const CODEX_HOME = process.env['CODEX_HOME'] ?? join(homedir(), '.codex');
-const FAKE_KEY = 'sk-dashagent-fake-0000';
+const FAKE_KEY = 'sk-halfdesk-fake-0000';
 
 const sha256 = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
 const folder = (name: string) => {

@@ -1,5 +1,5 @@
-import { WINDOWS_RESERVED, type GateRecord, type RunRecord } from '@dashagent/suite';
-import { GateKind, type GateSpec } from '@dashagent/types';
+import { WINDOWS_RESERVED, type GateRecord, type RunRecord } from '@halfdesk/suite';
+import { GateKind, type GateSpec } from '@halfdesk/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { ORCHESTRATOR_ID, type GateDecision } from './kit';

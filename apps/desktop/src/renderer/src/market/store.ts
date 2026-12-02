@@ -1,4 +1,4 @@
-import type { MarketSetup, MarketSlug, MarketUpdate, MediaId, SuiteId } from '@dashagent/types';
+import type { MarketSetup, MarketSlug, MarketUpdate, MediaId, SuiteId } from '@halfdesk/types';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { call, listen, useDataMode, type DataMode } from '@/lib/data';
 
@@ -110,7 +110,7 @@ let asked: { slug: MarketSlug; seq: number } | null = null;
 let seq = 0;
 const askedListeners = new Set<() => void>();
 
-/** A `dashagent://suite/<slug>` link (App hears `market.open`): the Marketplace shows that suite. It never installs. */
+/** A `halfdesk://suite/<slug>` link (App hears `market.open`): the Marketplace shows that suite. It never installs. */
 export function requestMarketSuite(slug: MarketSlug): void {
   asked = { slug, seq: ++seq };
   for (const listener of askedListeners) listener();

@@ -1,4 +1,4 @@
-import { GateKind, InputType, InputValue, Role, Tier } from '@dashagent/types';
+import { GateKind, InputType, InputValue, Role, Tier } from '@halfdesk/types';
 import { z } from 'zod';
 
 /**
@@ -9,7 +9,7 @@ import { z } from 'zod';
  * What each key means lives here, in `.meta()`: a description, a default, examples, and `x-rules` for the checks JSON
  * Schema can't express (the loader's cross-checks: keep them in step with `load.ts`, `declares.ts` and
  * `safety/reserve.ts`). `suite.schema.json` and `REFERENCE.md` are generated from it
- * (`pnpm --filter @dashagent/cli run docs`), so it's written for a suite's developer and their coding agent.
+ * (`pnpm --filter @halfdesk/cli run docs`), so it's written for a suite's developer and their coding agent.
  * - A regex's message is its pattern in words.
  * - An object with a `title` is a section of the reference: describe it on the object, never where it's used (a
  *   description at the use site would replace the object's own).
@@ -108,7 +108,7 @@ const SYSTEM_ENV = new Set([
 ]);
 
 /** Prefixes of the variables agent CLIs read for their sign-in, provider or behaviour (`agentControlled`). */
-const AGENT_PREFIXES = ['ANTHROPIC', 'CLAUDE', 'CLAUDECODE', 'CODEX', 'OPENCODE', 'GEMINI', 'AGY', 'DASHAGENT', 'OPENAI', 'OPENROUTER', 'ZHIPU', 'GOOGLE_GENAI', 'GOOGLE_CLOUD'];
+const AGENT_PREFIXES = ['ANTHROPIC', 'CLAUDE', 'CLAUDECODE', 'CODEX', 'OPENCODE', 'GEMINI', 'AGY', 'HALFDESK', 'OPENAI', 'OPENROUTER', 'ZHIPU', 'GOOGLE_GENAI', 'GOOGLE_CLOUD'];
 const AGENT_PREFIX = new RegExp(`^(${AGENT_PREFIXES.join('|')})(_|$)`);
 
 /**
@@ -159,11 +159,11 @@ const ManifestDomain = z
     examples: ['api.example.com', { host: 'api.dataforseo.com', why: 'Keyword volumes and rankings.' }],
   });
 
-/** An MCP server name, as agents see it (the shared servers' rule). `dashagent` is the app's own. */
+/** An MCP server name, as agents see it (the shared servers' rule). `halfdesk` is the app's own. */
 export const McpNeedName = z
   .string()
   .regex(/^[a-z0-9][a-z0-9_-]{0,63}$/, 'Use lowercase letters, digits, - and _, starting with a letter or digit.')
-  .refine((name) => name !== 'dashagent', `The name "dashagent" is reserved for the app's own tools.`);
+  .refine((name) => name !== 'halfdesk', `The name "halfdesk" is reserved for the app's own tools.`);
 
 const ManifestToolOverride = z.union([z.literal('read'), z.strictObject({ gate: ManifestGate })]).meta({
   title: 'Tool override',
@@ -254,7 +254,7 @@ export const ActionName = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Use lowerc
 export const QUICK_GATED = "A quick action can't be gated.";
 
 /** Folders an action can't run a file from: the app's own data, git, and the agents' native config. */
-export const NOT_ACTION_DIRS = new Set(['.git', '.dashagent', '.claude', '.codex', '.opencode', '.agents', 'node_modules']);
+export const NOT_ACTION_DIRS = new Set(['.git', '.halfdesk', '.claude', '.codex', '.opencode', '.agents', 'node_modules']);
 
 const ManifestMcpCall = z
   .strictObject({
@@ -278,7 +278,7 @@ const ManifestAction = z
     description: z.string().max(500).optional().meta({ description: 'A line on what it does.' }),
     run: RelativePath.optional().meta({
       description:
-        "The file it runs, in any language, relative to the suite folder. It gets `args` and, as environment variables, the keys it may use. It reads the collections' rows from the JSON file `DASHAGENT_RECORDS_IN` names, and appends its changes, one JSON line each, to the file `DASHAGENT_RECORDS_OUT` names.",
+        "The file it runs, in any language, relative to the suite folder. It gets `args` and, as environment variables, the keys it may use. It reads the collections' rows from the JSON file `HALFDESK_RECORDS_IN` names, and appends its changes, one JSON line each, to the file `HALFDESK_RECORDS_OUT` names.",
     }),
     args: z
       .array(z.string().max(2000))
@@ -426,7 +426,7 @@ const ManifestCollection = z
   .meta({
     title: 'Collection',
     description:
-      'Rows of typed fields that the agents (their `records_*` tools), actions (`DASHAGENT_RECORDS_IN` and `DASHAGENT_RECORDS_OUT`), the chat and the dashboard (`useCollection`, `upsertRecord`) all read and change. Every change is kept: who made it, in which run, from what to what.',
+      'Rows of typed fields that the agents (their `records_*` tools), actions (`HALFDESK_RECORDS_IN` and `HALFDESK_RECORDS_OUT`), the chat and the dashboard (`useCollection`, `upsertRecord`) all read and change. Every change is kept: who made it, in which run, from what to what.',
     'x-rules': [`The name \`${OUTCOMES_COLLECTION}\` is reserved for run outcomes.`, '`key` is one of `fields`.', 'A collection has at least one field.'],
     examples: [
       {
@@ -562,7 +562,7 @@ export const Manifest = z
       .optional()
       .meta({
         description: 'The MCP servers the suite uses, by the name agents see, with per-tool overrides.',
-        'x-rules': ['The name `dashagent` is reserved for the app\'s own tools.'],
+        'x-rules': ['The name `halfdesk` is reserved for the app\'s own tools.'],
       }),
     bundles: z
       .record(BundleName, ManifestBundle)

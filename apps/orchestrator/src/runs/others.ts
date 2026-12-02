@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { runLogFiles } from '@dashagent/host';
-import { collectionOfPath, isLogPath, ONE_STEP_ID, type OtherRun, type Suite, type RunRecord } from '@dashagent/suite';
-import { DEFAULT_WORKFLOW, type AgentEvent } from '@dashagent/types';
+import { runLogFiles } from '@halfdesk/host';
+import { collectionOfPath, isLogPath, ONE_STEP_ID, type OtherRun, type Suite, type RunRecord } from '@halfdesk/suite';
+import { DEFAULT_WORKFLOW, type AgentEvent } from '@halfdesk/types';
 import { noteAppWrite } from '../suites/edit/app-writes';
 import { runIsActive, type Live, type RunKit } from './kit';
 

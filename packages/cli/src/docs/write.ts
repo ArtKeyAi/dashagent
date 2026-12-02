@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseManifest, type Manifest } from '@dashagent/suite';
+import { parseManifest, type Manifest } from '@halfdesk/suite';
 import { DOC_TOPICS, type DocTopic } from '../assets';
 import { APP_NAME, CLI_NAME } from '../names';
 

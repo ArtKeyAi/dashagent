@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Usage } from '@dashagent/types';
+import type { Usage } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { defaultTurns, loadSuite } from '../load';
 import { averageRuns, lastRuns, runSample, stepVersion } from './estimate';

@@ -1,4 +1,4 @@
-import { Page, RecordTable, WorkflowButton } from '@dashagent/dashboard';
+import { Page, RecordTable, WorkflowButton } from '@halfdesk/dashboard';
 import { Link, Status } from '../components/Status';
 import { Waiting } from '../components/Waiting';
 

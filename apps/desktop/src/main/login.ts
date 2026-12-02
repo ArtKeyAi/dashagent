@@ -3,13 +3,13 @@ import { join } from 'node:path';
 import { app } from 'electron';
 import { isTestInstance } from './identity';
 
-/** Starts Dashagent in the tray with no window. Start at login passes it. */
+/** Starts Halfdesk in the tray with no window. Start at login passes it. */
 export const HIDDEN_ARG = '--hidden';
 
 /** Linux: named like the desktop entry electron-builder installs (`executableName`). */
-const AUTOSTART_FILE = 'dashagent.desktop';
+const AUTOSTART_FILE = 'halfdesk.desktop';
 
-/** True when this launch opens no window: `--hidden`, or macOS opened Dashagent at login. */
+/** True when this launch opens no window: `--hidden`, or macOS opened Halfdesk at login. */
 export function startsHidden(argv: readonly string[]): boolean {
   if (argv.includes(HIDDEN_ARG)) return true;
   return process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin;
@@ -55,7 +55,7 @@ export function autostartEntry(executable: string): string {
   return [
     '[Desktop Entry]',
     'Type=Application',
-    'Name=Dashagent',
+    'Name=Halfdesk',
     `Exec=${desktopExecArg(executable)} ${HIDDEN_ARG}`,
     'Terminal=false',
     'X-GNOME-Autostart-enabled=true',

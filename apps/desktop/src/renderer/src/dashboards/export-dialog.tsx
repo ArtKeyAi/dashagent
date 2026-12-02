@@ -1,4 +1,4 @@
-import type { ExportResult, SuiteDefinition, SuiteDetail } from '@dashagent/types';
+import type { ExportResult, SuiteDefinition, SuiteDetail } from '@halfdesk/types';
 import { Check, FolderOpen, Lock, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
@@ -15,7 +15,7 @@ import {
   Skeleton,
   StatusDot,
   Switch,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { platform } from '@/lib/api';
 import { useHotkey } from '@/lib/use-hotkey';
@@ -119,7 +119,7 @@ export function ExportDialog({
           <DialogTitle className="truncate" title={`Export ${suite.name}`}>
             Export {suite.name}
           </DialogTitle>
-          <DialogDescription className="mt-1">One .dsuite file that imports on any computer with Dashagent, every file checked by its hash.</DialogDescription>
+          <DialogDescription className="mt-1">One .dsuite file that imports on any computer with Halfdesk, every file checked by its hash.</DialogDescription>
 
           <div className="mt-5 flex items-start justify-between gap-4 border-t border-border pt-4">
             <div className="min-w-0">

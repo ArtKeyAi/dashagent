@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { dsuiteFiles, readDsuite } from '@dashagent/importer/dsuite';
-import { foldLogs, loadSuite, parseRecordsOut, recordsInText } from '@dashagent/suite';
+import { dsuiteFiles, readDsuite } from '@halfdesk/importer/dsuite';
+import { foldLogs, loadSuite, parseRecordsOut, recordsInText } from '@halfdesk/suite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { assets } from '../assets';
@@ -25,19 +25,19 @@ describe('new', () => {
 
   it('writes the project, and the starting suite validates green', async () => {
     // The default spec, whatever the environment sets.
-    vi.stubEnv('DASHAGENT_CLI_SPEC', '');
+    vi.stubEnv('HALFDESK_CLI_SPEC', '');
     const dir = tempDir();
     const made = await cli(['new', join(dir, 'demo'), '--no-install', '--name', 'Lead desk: "demo"']);
     expect(made.code).toBe(EXIT.ok);
     expect(made.json).toMatchObject({ ok: true, command: 'new', folder: join(dir, 'demo'), suite: join(dir, 'demo', 'suite'), installed: false });
     const files = made.json['files'] as string[];
     for (const file of ['AGENTS.md', 'CLAUDE.md', 'README.md', '.gitignore', 'package.json', 'tsconfig.json', '.vscode/settings.json', '.vscode/extensions.json']) expect(files).toContain(file);
-    for (const file of ['suite/suite.yaml', 'suite/AGENTS.md', 'suite/dashboard/App.tsx', 'suite/dashboard/pages/Home.tsx', '.claude/skills/dashagent-suite/SKILL.md', '.agents/skills/dashagent-suite/SKILL.md']) {
+    for (const file of ['suite/suite.yaml', 'suite/AGENTS.md', 'suite/dashboard/App.tsx', 'suite/dashboard/pages/Home.tsx', '.claude/skills/halfdesk-suite/SKILL.md', '.agents/skills/halfdesk-suite/SKILL.md']) {
       expect(files).toContain(file);
     }
     expect(made.json['next']).toContain('npm install');
     const pkg = JSON.parse(readFileSync(join(dir, 'demo', 'package.json'), 'utf8'));
-    expect(pkg).toMatchObject({ private: true, devDependencies: { dashagent: '^0.0.0-dev' }, scripts: { validate: 'dashagent validate' } });
+    expect(pkg).toMatchObject({ private: true, devDependencies: { halfdesk: '^0.0.0-dev' }, scripts: { validate: 'halfdesk validate' } });
 
     const loaded = await loadSuite(join(dir, 'demo', 'suite'));
     expect(loaded.ok && loaded.suite.name).toBe('Lead desk: "demo"');
@@ -67,7 +67,7 @@ describe('new', () => {
       const records = join(suite, '..', `${script}.records`);
       writeFileSync(`${records}.json`, recordsInText([{ name: 'leads', rows }]));
       writeFileSync(`${records}.jsonl`, '');
-      const env = { ...process.env, DASHAGENT_RECORDS_IN: `${records}.json`, DASHAGENT_RECORDS_OUT: `${records}.jsonl` };
+      const env = { ...process.env, HALFDESK_RECORDS_IN: `${records}.json`, HALFDESK_RECORDS_OUT: `${records}.jsonl` };
       const stdout = execFileSync(process.execPath, [`scripts/${script}.mjs`, ...args], { cwd: suite, env, encoding: 'utf8' });
       return { stdout, ...parseRecordsOut(readFileSync(`${records}.jsonl`, 'utf8'), [spec]) };
     };
@@ -142,8 +142,8 @@ describe('skill', () => {
     const dir = writeFiles(tempDir(), { 'package.json': '{}', ...Object.fromEntries(Object.entries(suiteFiles()).map(([path, data]) => [`suite/${path}`, data])) });
     const added = await cli(['skill', 'add', dir]);
     expect(added).toMatchObject({ code: EXIT.ok, json: { ok: true, command: 'skill' } });
-    expect(added.json['written']).toEqual(expect.arrayContaining(['.claude/skills/dashagent-suite/SKILL.md', '.agents/skills/dashagent-suite/SKILL.md']));
-    expect(readFileSync(join(dir, '.claude', 'skills', 'dashagent-suite', 'SKILL.md'), 'utf8')).toMatch(/^---\nname: dashagent-suite\ndescription: /);
+    expect(added.json['written']).toEqual(expect.arrayContaining(['.claude/skills/halfdesk-suite/SKILL.md', '.agents/skills/halfdesk-suite/SKILL.md']));
+    expect(readFileSync(join(dir, '.claude', 'skills', 'halfdesk-suite', 'SKILL.md'), 'utf8')).toMatch(/^---\nname: halfdesk-suite\ndescription: /);
     expect((await cli(['skill', 'remove', dir])).code).toBe(EXIT.usage);
   });
 });
@@ -176,10 +176,10 @@ describe('log', () => {
   it("reads the project's log through the CLI, and exits 3 when there is none", async () => {
     const dir = writeFiles(tempDir(), { 'package.json': '{}', ...Object.fromEntries(Object.entries(suiteFiles()).map(([path, data]) => [`suite/${path}`, data])) });
     expect(await cli(['log', dir])).toMatchObject({ code: EXIT.environment, json: { ok: false, command: 'log' } });
-    mkdirSync(join(dir, '.dashagent-dev'));
-    writeFileSync(join(dir, '.dashagent-dev', 'dev-log.jsonl'), text);
+    mkdirSync(join(dir, '.halfdesk-dev'));
+    writeFileSync(join(dir, '.halfdesk-dev', 'dev-log.jsonl'), text);
     const read = await cli(['log', dir, '--errors', '--tail', '2']);
-    expect(read).toMatchObject({ code: EXIT.ok, json: { ok: true, command: 'log', file: join(dir, '.dashagent-dev', 'dev-log.jsonl') } });
+    expect(read).toMatchObject({ code: EXIT.ok, json: { ok: true, command: 'log', file: join(dir, '.halfdesk-dev', 'dev-log.jsonl') } });
     expect((read.json['entries'] as Array<{ type: string }>).map((entry) => entry.type)).toEqual(['net', 'gate']);
     expect((await cli(['log', dir, '--app'])).code).toBe(EXIT.environment);
   });
@@ -196,7 +196,7 @@ describe('open', () => {
     const sent: string[] = [];
     openDeps.launch = async (url) => (sent.push(url), { code: 0, stdout: '', stderr: '', missing: false });
     const opened = await cli(['open', dir]);
-    expect(opened).toMatchObject({ code: EXIT.ok, json: { ok: true, command: 'open', link: `dashagent://dev?folder=${encodeURIComponent(dir)}`, log: join(dir, '.dashagent-dev', 'app-log.jsonl') } });
+    expect(opened).toMatchObject({ code: EXIT.ok, json: { ok: true, command: 'open', link: `halfdesk://dev?folder=${encodeURIComponent(dir)}`, log: join(dir, '.halfdesk-dev', 'app-log.jsonl') } });
     expect(sent).toEqual([opened.json['link']]);
     openDeps.launch = async () => ({ code: 1, stdout: '', stderr: 'no handler', missing: false });
     expect(await cli(['open', dir])).toMatchObject({ code: EXIT.environment, json: { ok: false, error: { code: EXIT.environment } } });

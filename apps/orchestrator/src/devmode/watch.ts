@@ -1,12 +1,12 @@
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
-import { ignoredOnDisk, skipReason } from '@dashagent/importer';
+import { ignoredOnDisk, skipReason } from '@halfdesk/importer';
 import { watchFolder } from '../files/watch';
 
 /**
  * M8b: a suite's source folder, watched for developer mode with the suite folders' own watcher (recursive, 300 ms
- * quiet period). A save counts only when the import would copy the file: `.git`, `node_modules`, `.dashagent`,
- * `.dashagent-dev`, secrets and `.gitignore`d paths (from `root`, the repo root, down) never trigger a pull.
+ * quiet period). A save counts only when the import would copy the file: `.git`, `node_modules`, `.halfdesk`,
+ * `.halfdesk-dev`, secrets and `.gitignore`d paths (from `root`, the repo root, down) never trigger a pull.
  */
 export function watchSource(folder: string, root: string, saved: (paths: string[]) => void, gone: () => void): { close(): void } | null {
   let closed = false;

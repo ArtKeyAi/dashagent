@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { McpServer } from '@dashagent/types';
+import type { McpServer } from '@halfdesk/types';
 import {
   auth,
   discoverAuthorizationServerMetadata,
@@ -21,12 +21,12 @@ import { openLoopback, type Loopback } from './loopback';
 import { deleteSignIn, readSignIn, writeSignIn, type SignIn } from './store';
 
 /**
- * Dashagent's own sign-in to remote MCP servers, following the MCP authorization spec on the SDK's client auth:
+ * Halfdesk's own sign-in to remote MCP servers, following the MCP authorization spec on the SDK's client auth:
  * protected-resource metadata, authorization-server metadata, dynamic client registration, PKCE (S256), the system
  * browser and a loopback redirect on 127.0.0.1. Tokens live only in the keychain (`./store`).
  */
 
-export const NO_SIGN_IN = "This server doesn't support sign-in from Dashagent. Add its token as a key instead.";
+export const NO_SIGN_IN = "This server doesn't support sign-in from Halfdesk. Add its token as a key instead.";
 const SIGN_IN_TIMEOUT_MS = 5 * 60_000;
 /** A token that expires within this window is refreshed before it's handed to an agent. */
 const REFRESH_WITHIN_MS = 2 * 60_000;
@@ -123,7 +123,7 @@ export function createMcpAuth(deps: McpAuthDeps): McpAuth {
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
-        params: { protocolVersion: LATEST_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'dashagent', version } },
+        params: { protocolVersion: LATEST_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'halfdesk', version } },
       }),
     });
     await response.body?.cancel().catch(() => {});
@@ -183,7 +183,7 @@ export function createMcpAuth(deps: McpAuthDeps): McpAuth {
       get clientMetadata() {
         const methods = session.discovery?.authorizationServerMetadata?.token_endpoint_auth_methods_supported;
         return {
-          client_name: 'Dashagent',
+          client_name: 'Halfdesk',
           redirect_uris: [redirectUrl],
           grant_types: ['authorization_code', 'refresh_token'],
           response_types: ['code'],
@@ -210,13 +210,13 @@ export function createMcpAuth(deps: McpAuthDeps): McpAuth {
         if (!code) {
           const error = query.get('error');
           if (error === 'access_denied') return `Sign-in to ${name} was cancelled. You can close this tab.`;
-          return `Sign-in to ${name} didn't finish (${query.get('error_description') ?? error ?? 'no code came back'}). Try again from Dashagent.`;
+          return `Sign-in to ${name} didn't finish (${query.get('error_description') ?? error ?? 'no code came back'}). Try again from Halfdesk.`;
         }
         session.code = code;
         await auth(provider, { serverUrl: url, authorizationCode: code, fetchFn });
         const { client, tokens } = session;
         if (!client || !tokens) throw new Error('The server sent no tokens.');
-        if (done) return `The sign-in to ${name} was stopped. Start it again from Dashagent.`;
+        if (done) return `The sign-in to ${name} was stopped. Start it again from Halfdesk.`;
         const stored: SignIn = { client, tokens, expiresAt: expiry(tokens), resource: session.discovery?.resourceMetadata?.resource };
         await serial(id, () => writeSignIn(keychain, id, stored));
         return `Signed in to ${name}. You can close this tab.`;

@@ -1,4 +1,4 @@
-import type { OrchestratorStatus } from '@dashagent/types';
+import type { OrchestratorStatus } from '@halfdesk/types';
 import { useCallback, useEffect, useState } from 'react';
 import { onEvent, request } from './api';
 

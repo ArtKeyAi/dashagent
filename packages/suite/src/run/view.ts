@@ -1,4 +1,4 @@
-import type { OutputFile, RunRequest, RunStatus, RunStep, Usage } from '@dashagent/types';
+import type { OutputFile, RunRequest, RunStatus, RunStep, Usage } from '@halfdesk/types';
 import { isLogPath } from '../records/paths';
 import type { RunRecord, StepResult } from './records';
 

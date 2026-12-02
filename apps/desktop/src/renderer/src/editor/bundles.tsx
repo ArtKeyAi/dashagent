@@ -1,4 +1,4 @@
-import type { BundleSpecInfo, SuiteProblem } from '@dashagent/types';
+import type { BundleSpecInfo, SuiteProblem } from '@halfdesk/types';
 import { FolderTree, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -25,7 +25,7 @@ import {
   SelectValue,
   Switch,
   Textarea,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { useHotkey } from '@/lib/use-hotkey';
 import { Loading } from './actions';
 import { useDirty, useEditor } from './context';

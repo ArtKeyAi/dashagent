@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MARKET_HTTP } from '@dashagent/types';
+import { MARKET_HTTP } from '@halfdesk/types';
 import { endpoint, type MarketClient } from './client';
 
 /**

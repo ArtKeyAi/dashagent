@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AgentEvent, ToolKind } from '@dashagent/types';
+import type { AgentEvent, ToolKind } from '@halfdesk/types';
 import { usageLimitError } from '../limits';
 import { isInside, normalizePath, normalizeText } from './paths';
 

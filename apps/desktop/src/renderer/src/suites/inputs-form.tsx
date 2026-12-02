@@ -1,6 +1,6 @@
-import type { InputField } from '@dashagent/types';
+import type { InputField } from '@halfdesk/types';
 import { useId } from 'react';
-import { Field, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea, useInstant } from '@dashagent/ui';
+import { Field, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea, useInstant } from '@halfdesk/ui';
 import type { Draft } from './inputs';
 
 /** The run's inputs, one control per field type, with the field rules' messages under each. */

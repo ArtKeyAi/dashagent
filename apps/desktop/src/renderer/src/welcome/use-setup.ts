@@ -1,4 +1,4 @@
-import type { AgentId, AgentInfo, SuiteSummary } from '@dashagent/types';
+import type { AgentId, AgentInfo, SuiteSummary } from '@halfdesk/types';
 import { useEffect, useMemo, useState } from 'react';
 import { call, listen, useDataMode } from '@/lib/data';
 import { agentNames } from '@/suites/describe';

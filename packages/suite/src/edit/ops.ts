@@ -11,7 +11,7 @@ import {
   type Tier,
   type ToolOverrideInput,
   type WorkflowInput,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { Document, isMap, parseDocument } from 'yaml';
 import { LEARNED_RULES_FILE, MCP_FILE } from '../declares';
 import { cleanRules, parseRules, printRules, ruleProblems } from '../learn/rules';
@@ -71,7 +71,7 @@ export type EditOutcome =
     }
   | { ok: false; problems: SuiteProblem[] };
 
-/** Files the app generates for each agent; never written. The same list as `@dashagent/dashboard`'s `GENERATED_PATHS`, which can't be imported here (that package depends on this one). */
+/** Files the app generates for each agent; never written. The same list as `@halfdesk/dashboard`'s `GENERATED_PATHS`, which can't be imported here (that package depends on this one). */
 export const GENERATED_FILES = ['CLAUDE.md', 'opencode.jsonc', '.claude/', '.codex/', '.opencode/', '.agents/'] as const;
 
 export const agentPath = (name: string) => `${AGENTS_DIR}/${name}.md`;

@@ -50,10 +50,10 @@ export function cliDoc(commands: Command[]): string {
     line: 12,
     column: 3,
     message: 'Unknown key "nmae".',
-    fix: 'Remove it, or fix its spelling: the keys are in "dashagent docs reference".',
+    fix: 'Remove it, or fix its spelling: the keys are in "halfdesk docs reference".',
   });
   const lines = [
-    '<!-- Generated from packages/cli/src/commands by `pnpm --filter @dashagent/cli run docs`. Edit the command table, not this file. -->',
+    '<!-- Generated from packages/cli/src/commands by `pnpm --filter @halfdesk/cli run docs`. Edit the command table, not this file. -->',
     '',
     `# The ${CLI_NAME} CLI`,
     '',

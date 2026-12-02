@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BundleItem, InputValues, RecordFields } from '@dashagent/types';
+import type { BundleItem, InputValues, RecordFields } from '@halfdesk/types';
 import { bundleItem, itemPath } from '../bundles';
 import type { Suite } from '../load';
 

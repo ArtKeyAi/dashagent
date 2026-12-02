@@ -1,19 +1,19 @@
-import type { AgentId, AgentInfo, ModelPick, ModelsState, SuiteDetail, SuiteSettings as Settings, Role } from '@dashagent/types';
+import type { AgentId, AgentInfo, ModelPick, ModelsState, SuiteDetail, SuiteSettings as Settings, Role } from '@halfdesk/types';
 import { AppWindow, Check, FileArchive, FolderOpen, ListTree, MonitorUp, Trash2, TriangleAlert } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { Button } from '@dashagent/ui';
-import { AlertDialogTrigger } from '@dashagent/ui';
-import { Label } from '@dashagent/ui';
-import { Notice } from '@dashagent/ui';
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@dashagent/ui';
-import { LoadingButton } from '@dashagent/ui';
-import { Switch } from '@dashagent/ui';
+import { Button } from '@halfdesk/ui';
+import { AlertDialogTrigger } from '@halfdesk/ui';
+import { Label } from '@halfdesk/ui';
+import { Notice } from '@halfdesk/ui';
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@halfdesk/ui';
+import { LoadingButton } from '@halfdesk/ui';
+import { Switch } from '@halfdesk/ui';
 import { Term } from '@/components/term';
 import { platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
-import { useInstant } from '@dashagent/ui';
-import { cn } from '@dashagent/ui';
+import { useInstant } from '@halfdesk/ui';
+import { cn } from '@halfdesk/ui';
 import { agentNames, modes } from './describe';
 import { RemoveSuiteDialog } from './remove-suite';
 import { SourceSection } from './source-section';
@@ -180,7 +180,7 @@ export function SuiteSettings({
       {suite.source && <SourceSection suite={suite} source={suite.source} running={running} onSuite={onSuite} />}
 
       <Setting title="On your desktop">
-        <p className="text-caption text-fg-tertiary [overflow-wrap:anywhere]">Open {suite.name} like an app of its own, in a window without the Dashagent sidebar.</p>
+        <p className="text-caption text-fg-tertiary [overflow-wrap:anywhere]">Open {suite.name} like an app of its own, in a window without the Halfdesk sidebar.</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <Button size="sm" onClick={desktop.createShortcut}>
             <MonitorUp strokeWidth={1.75} aria-hidden />
@@ -408,7 +408,7 @@ function RemoveSuite({ suite, onRemoved }: { suite: SuiteDetail; onRemoved: () =
       <AlertDialogTrigger asChild>
         <Button size="sm" className="text-status-failed" {...instant.trigger}>
           <Trash2 strokeWidth={1.75} aria-hidden />
-          Remove from Dashagent
+          Remove from Halfdesk
         </Button>
       </AlertDialogTrigger>
     </RemoveSuiteDialog>

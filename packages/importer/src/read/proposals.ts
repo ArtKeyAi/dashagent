@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { ActionName, BundleName, type Manifest } from '@dashagent/suite';
+import { ActionName, BundleName, type Manifest } from '@halfdesk/suite';
 import { titleOf } from '../names';
 import type { KeptPath } from '../summary';
 import { keptTarget } from './keep';

@@ -72,7 +72,7 @@ export const presetOf = (id: string): ProviderPreset | undefined => PROVIDER_PRE
 export const OPENAI_COMPATIBLE = '@opencode/ai/providers/openai-compatible';
 
 /** The variable a local or custom provider's key travels in. Our own name, so no other provider reads it. */
-export const endpointKeyEnv = (id: string) => `DASHAGENT_PROVIDER_KEY_${id.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
+export const endpointKeyEnv = (id: string) => `HALFDESK_PROVIDER_KEY_${id.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
 
 /** What the app connected, as the engine needs it: keys by provider id, and the endpoints the user saved. */
 export interface EngineProviders {

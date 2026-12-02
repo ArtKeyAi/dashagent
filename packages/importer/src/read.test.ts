@@ -40,7 +40,7 @@ describe('MCP servers follow the run-time rules', () => {
           inArgs: { command: 'node', args: ['server.js', '--token', '${TOKEN}'] },
           inUrl: { type: 'http', url: 'https://${TENANT}.example.com/mcp' },
           home: { command: 'node', args: ['server.js'], env: { DIR: '${HOME}/x' } },
-          dashagent: { command: 'node', args: ['server.js'] },
+          halfdesk: { command: 'node', args: ['server.js'] },
           emptyUrl: { type: 'http', url: '' },
         },
       }),
@@ -66,7 +66,7 @@ describe('MCP servers follow the run-time rules', () => {
     expect(mcp.codex.headers.Authorization).toBe('Bearer ${BEARER_TOKEN}');
     expect(result.review.keys.map((key) => key.name).sort()).toEqual(['API_KEY', 'BEARER_TOKEN', 'LABELS_REGION', 'REGION']);
     const notes = summary.notes.join('\n');
-    for (const name of ['inArgs', 'inUrl', 'home', 'dashagent', 'emptyUrl']) expect(notes).toContain(`"${name}"`);
+    for (const name of ['inArgs', 'inUrl', 'home', 'halfdesk', 'emptyUrl']) expect(notes).toContain(`"${name}"`);
   });
 });
 

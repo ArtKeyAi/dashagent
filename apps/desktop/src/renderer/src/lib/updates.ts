@@ -1,10 +1,10 @@
-import type { RestartCheck, UpdateSettings, UpdateStatus } from '@dashagent/types';
-import { formatBytes } from '@dashagent/ui';
+import type { RestartCheck, UpdateSettings, UpdateStatus } from '@halfdesk/types';
+import { formatBytes } from '@halfdesk/ui';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { call, errorMessage, listen, useDataMode } from './data';
 
 /**
- * M8: Dashagent's own update status, from main (`app.updates`, kept current by the `app.updates` event), and the one
+ * M8: Halfdesk's own update status, from main (`app.updates`, kept current by the `app.updates` event), and the one
  * Update dialog the sidebar notice and Settings → Updates both open.
  */
 export function useUpdateStatus(): UpdateStatus | null {

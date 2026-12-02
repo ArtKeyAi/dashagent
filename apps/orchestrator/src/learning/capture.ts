@@ -1,5 +1,5 @@
-import type { StepAnswer } from '@dashagent/suite';
-import type { LearningSource, RunInfo } from '@dashagent/types';
+import type { StepAnswer } from '@halfdesk/suite';
+import type { LearningSource, RunInfo } from '@halfdesk/types';
 
 /**
  * Your words that can become rules (decision 6): a feedback comment (any verdict), the reason you give when you reject

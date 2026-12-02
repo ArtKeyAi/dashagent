@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { BuildProblem } from '@dashagent/types';
+import type { BuildProblem } from '@halfdesk/types';
 
 /**
  * The dashboard type check (M5b task 7, `m5b/check.md`): the native TypeScript 7 compiler over a staged dashboard,
@@ -42,13 +42,13 @@ function devTypes(): string | null {
 }
 
 /**
- * Where the checker is. The packaged app sets `DASHAGENT_CHECK_TYPES` (and may set `DASHAGENT_TSC_PATH`); in
+ * Where the checker is. The packaged app sets `HALFDESK_CHECK_TYPES` (and may set `HALFDESK_TSC_PATH`); in
  * development both come from `packages/dashboard/dist/check-types`, which the dashboard package's build writes.
  */
 export function findTypeChecker(env: NodeJS.ProcessEnv = process.env): TypeChecker | null {
-  const types = env['DASHAGENT_CHECK_TYPES'] || devTypes();
+  const types = env['HALFDESK_CHECK_TYPES'] || devTypes();
   if (!types || !existsSync(join(types, CHECK_CONFIG))) return null;
-  const tsc = env['DASHAGENT_TSC_PATH'] || join(types, 'tsc', TSC);
+  const tsc = env['HALFDESK_TSC_PATH'] || join(types, 'tsc', TSC);
   return existsSync(tsc) ? { tsc, types } : null;
 }
 

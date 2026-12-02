@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ModelInfo } from '@dashagent/types';
+import type { ModelInfo } from '@halfdesk/types';
 
 /**
  * Models over ACP. A session lists concrete models (`gemini-3.8-flash-low`), but selects one through

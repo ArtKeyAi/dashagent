@@ -14,8 +14,8 @@ import {
   type EstimateTarget,
   type Suite,
   type RunRecord,
-} from '@dashagent/suite';
-import { undoState, type CostEstimate, type RouteInfo, type RunInfo, type RunStep, type UndoFacts } from '@dashagent/types';
+} from '@halfdesk/suite';
+import { undoState, type CostEstimate, type RouteInfo, type RunInfo, type RunStep, type UndoFacts } from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 import type { ChangedFile, Checkpoints } from '../suites/checkpoints';
 import type { SuiteEntry } from '../suites/store';

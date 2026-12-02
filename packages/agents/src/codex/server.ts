@@ -39,7 +39,7 @@ export async function openServer(file: string, { cwd, env, args }: ServerOptions
   const rpc = createRpcPeer({
     ...handlers,
     onRequest(id, method, params) {
-      if (handlers === quietHandlers) rpc.respondError(id, -32601, `Dashagent doesn't handle ${method}.`);
+      if (handlers === quietHandlers) rpc.respondError(id, -32601, `Halfdesk doesn't handle ${method}.`);
       else handlers.onRequest(id, method, params);
     },
     send(message) {
@@ -78,7 +78,7 @@ export async function openServer(file: string, { cwd, env, args }: ServerOptions
       rpc
         .request(
           'initialize',
-          { clientInfo: { name: 'dashagent', title: 'Dashagent', version: '0.1.0' }, capabilities: { experimentalApi: false, requestAttestation: false } },
+          { clientInfo: { name: 'halfdesk', title: 'Halfdesk', version: '0.1.0' }, capabilities: { experimentalApi: false, requestAttestation: false } },
           INIT_TIMEOUT_MS,
         )
         .catch((error: unknown) => {

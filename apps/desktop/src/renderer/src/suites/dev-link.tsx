@@ -1,12 +1,12 @@
 import { SquareTerminal } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, Button, LoadingButton, Notice } from '@dashagent/ui';
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, Button, LoadingButton, Notice } from '@halfdesk/ui';
 import { call, errorMessage, listen, useDataMode } from '@/lib/data';
 import { openAppPage, openSuite } from '@/lib/navigate';
 import { requestImportFollow } from '@/lib/rail';
 
 /**
- * M8b: a `dashagent://dev?folder=` link (from `dashagent open`) only asks. On Confirm, the orchestrator turns developer
+ * M8b: a `halfdesk://dev?folder=` link (from `halfdesk open`) only asks. On Confirm, the orchestrator turns developer
  * mode on for the installed suite imported from that folder, or imports it through the review first (developer mode
  * goes on once it's accepted). Cancel, Escape or another link leave everything as it was.
  */
@@ -62,7 +62,7 @@ export function DevLinkConfirm() {
           <div className="flex flex-col gap-2">
             <p className="max-h-24 overflow-y-auto font-mono text-caption text-fg-secondary select-text [overflow-wrap:anywhere]">{folder}</p>
             <p>
-              Dashagent watches this folder and pulls in each save, and the dashboard reloads. The first time, the suite is imported through
+              Halfdesk watches this folder and pulls in each save, and the dashboard reloads. The first time, the suite is imported through
               the review. A save that changes gates, keys, domains, actions or MCP servers waits for your click.
             </p>
           </div>

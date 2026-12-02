@@ -12,8 +12,8 @@ import {
   readPromptContext,
   stepContextPath,
   type PromptContext,
-} from '@dashagent/suite';
-import type { ContextApi, ContextInfo, ContextScope, StepContextSummary } from '@dashagent/types';
+} from '@halfdesk/suite';
+import type { ContextApi, ContextInfo, ContextScope, StepContextSummary } from '@halfdesk/types';
 import { recordChange } from '../changes';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
@@ -25,7 +25,7 @@ import { addItem, classifyFile, findItem, FILE_LIMIT, itemView, pageFileName, re
 /**
  * Context for the agents (M6c): the app-wide, suite and step scopes, their notes, copied files and fetched pages.
  * Steps, tasks, coordinators, chats and the dashboard builder read them through `readPromptContext` in
- * `@dashagent/suite`. You change them in the app, or the chat behind a confirm card; a dashboard never can.
+ * `@halfdesk/suite`. You change them in the app, or the chat behind a confirm card; a dashboard never can.
  * A suite's or a step's change is one recorded change (kind `context`) with undo; the app-wide context isn't versioned.
  */
 

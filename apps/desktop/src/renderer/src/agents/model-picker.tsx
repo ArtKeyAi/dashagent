@@ -1,8 +1,8 @@
-import type { AgentId, AgentInfo, ModelPick } from '@dashagent/types';
+import type { AgentId, AgentInfo, ModelPick } from '@halfdesk/types';
 import { Check, ChevronDown, Pin, Search } from 'lucide-react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { cn, formatCount, plural, Spinner, useInstant } from '@dashagent/ui';
+import { cn, formatCount, plural, Spinner, useInstant } from '@halfdesk/ui';
 import { providerName, providerOfInfo } from '@/providers/names';
 import { agentNames } from '@/suites/describe';
 import { canPickOn, encodePick, modelFacts, pickName, placeName } from './models';

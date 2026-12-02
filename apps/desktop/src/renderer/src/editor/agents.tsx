@@ -1,4 +1,4 @@
-import type { AgentDetail, GateSpec, SuiteDetail, SuiteProblem } from '@dashagent/types';
+import type { AgentDetail, GateSpec, SuiteDetail, SuiteProblem } from '@halfdesk/types';
 import { Bot, ShieldCheck, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -21,7 +21,7 @@ import {
   Notice,
   Skeleton,
   Textarea,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { pickName, roleInfo } from '@/agents/models';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';

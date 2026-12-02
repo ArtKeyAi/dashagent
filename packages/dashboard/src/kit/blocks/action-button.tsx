@@ -1,5 +1,5 @@
-import type { InputValue, RecordRow } from '@dashagent/types';
-import { cn, LoadingButton, Popover, PopoverContent, PopoverTrigger, Tooltip, TooltipContent, TooltipTrigger, type ButtonProps } from '@dashagent/ui';
+import type { InputValue, RecordRow } from '@halfdesk/types';
+import { cn, LoadingButton, Popover, PopoverContent, PopoverTrigger, Tooltip, TooltipContent, TooltipTrigger, type ButtonProps } from '@halfdesk/ui';
 import { useState, type ReactNode } from 'react';
 import { ActionFormBody, ActionOutcome, useActionCall } from './action-form';
 import { draftOf, validate } from './fields';

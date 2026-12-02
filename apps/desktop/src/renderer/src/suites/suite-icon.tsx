@@ -1,4 +1,4 @@
-import type { SuiteId, SuiteSummary } from '@dashagent/types';
+import type { SuiteId, SuiteSummary } from '@halfdesk/types';
 import { useEffect, useState } from 'react';
 import { call } from '@/lib/data';
 // Main's own module, so the list's initial and colour are always those of the suite's desktop shortcut and window.

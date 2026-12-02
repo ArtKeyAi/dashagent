@@ -7,7 +7,7 @@ import { downloadKind, errorText, feedUrl, needsManualDownload, readFeed } from 
 const LIMIT_MS = 100_000;
 
 /**
- * M8, CI only (`DASHAGENT_UPDATE_SELFTEST=1`): the packaged app checks `DASHAGENT_SERVER_URL`'s stable feed, which
+ * M8, CI only (`HALFDESK_UPDATE_SELFTEST=1`): the packaged app checks `HALFDESK_SERVER_URL`'s stable feed, which
  * offers a newer version, and downloads it, so electron-updater verifies its sha512. A Mac without a Developer ID
  * checks only and expects the `.dmg` link. It prints one `[update-selftest]` line and exits 0, or 1 with the reason.
  * It never installs, starts no orchestrator and opens no window.
@@ -20,7 +20,7 @@ export async function runUpdateSelfTest(): Promise<void> {
   const timer = setTimeout(() => finish(false, `no answer within ${LIMIT_MS / 1000} s`), LIMIT_MS);
   try {
     const server = serverUrl();
-    if (!server) return finish(false, 'no server: set DASHAGENT_SERVER_URL');
+    if (!server) return finish(false, 'no server: set HALFDESK_SERVER_URL');
     const feed = feedUrl(server, 'stable');
     const updater = prepareUpdater(feed);
     // The download is checked, never installed: not on quit either.

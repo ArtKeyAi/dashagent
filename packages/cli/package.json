@@ -1,12 +1,12 @@
 {
-  "name": "@dashagent/cli",
+  "name": "@halfdesk/cli",
   "version": "0.1.0",
   "private": true,
-  "description": "Build AI Suites for Dashagent with your own coding agent: new, validate, dev, screenshot, pack and publish.",
+  "description": "Build AI Suites for Halfdesk with your own coding agent: new, validate, dev, screenshot, pack and publish.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
-    "dashagent": "./dist/cli.mjs"
+    "halfdesk": "./dist/cli.mjs"
   },
   "engines": {
     "node": ">=22.12"
@@ -23,11 +23,11 @@
     "typescript": "7.0.2"
   },
   "devDependencies": {
-    "@dashagent/dashboard": "workspace:*",
-    "@dashagent/host": "workspace:*",
-    "@dashagent/importer": "workspace:*",
-    "@dashagent/suite": "workspace:*",
-    "@dashagent/types": "workspace:*",
+    "@halfdesk/dashboard": "workspace:*",
+    "@halfdesk/host": "workspace:*",
+    "@halfdesk/importer": "workspace:*",
+    "@halfdesk/suite": "workspace:*",
+    "@halfdesk/types": "workspace:*",
     "@types/node": "24.19.2",
     "yaml": "2.9.1",
     "zod": "4.6.7"

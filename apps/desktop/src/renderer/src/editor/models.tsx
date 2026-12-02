@@ -1,6 +1,6 @@
-import type { AgentInfo, ModelPick, ModelPreviewItem, ModelTarget, SuiteDetail } from '@dashagent/types';
+import type { AgentInfo, ModelPick, ModelPreviewItem, ModelTarget, SuiteDetail } from '@halfdesk/types';
 import { useCallback, useEffect, useState } from 'react';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { EffortPicker } from '@/agents/effort-picker';
 import { ModelPicker } from '@/agents/model-picker';
 import { modelOf, modelOn, withEffort } from '@/agents/models';

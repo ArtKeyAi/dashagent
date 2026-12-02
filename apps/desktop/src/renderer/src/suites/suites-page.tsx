@@ -1,4 +1,4 @@
-import type { ImportInfo, SuiteDetail, SuiteId, SuiteSummary } from '@dashagent/types';
+import type { ImportInfo, SuiteDetail, SuiteId, SuiteSummary } from '@halfdesk/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ServiceDown } from '@/components/ui/service-down';
 import { isOpen } from '@/imports/describe';
@@ -10,7 +10,7 @@ import { useImports } from '@/imports/use-imports';
 import { call, errorMessage, listen, useServiceRunning } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
 import { useHotkey } from '@/lib/use-hotkey';
-import { cn } from '@dashagent/ui';
+import { cn } from '@halfdesk/ui';
 import { useWaitingSuites } from '@/attention/use-attention';
 import { doneSuiteRequest, onSuiteList, useSuiteRequest } from '@/lib/navigate';
 import { onImportFollow, onImportRequest } from '@/lib/rail';

@@ -1,4 +1,4 @@
-import { cn } from '@dashagent/ui';
+import { cn } from '@halfdesk/ui';
 import { useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { ChartEmpty, ChartTable, ChartTooltip, Legend, lineStyle, MAX_LINES, toSeries, useWidth, type Series } from './parts';
 import { defaultFormat, labelIndexes, linear, lineDomain, textWidth, timeFormat, xKind, xNumber, yNumber } from './scale';

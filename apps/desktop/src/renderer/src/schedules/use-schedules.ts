@@ -1,4 +1,4 @@
-import type { DeclaredCollection, SuiteId, RecordLink, Schedule } from '@dashagent/types';
+import type { DeclaredCollection, SuiteId, RecordLink, Schedule } from '@halfdesk/types';
 import { useCallback, useEffect, useState } from 'react';
 import { call, errorMessage, listen } from '@/lib/data';
 import { leadField, recordValue } from '@/suites/describe';

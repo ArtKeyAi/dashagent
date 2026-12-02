@@ -3,8 +3,8 @@ import { spawn } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, extname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
-import { childEnv, findOnPath, killTree } from '@dashagent/agents';
-import { actionPathProblem, BIN_DIR, parseActionOutput, parseRecordsOut, parseResultLine, type CollectionSpec, type RecordChange } from '@dashagent/suite';
+import { childEnv, findOnPath, killTree } from '@halfdesk/agents';
+import { actionPathProblem, BIN_DIR, parseActionOutput, parseRecordsOut, parseResultLine, type CollectionSpec, type RecordChange } from '@halfdesk/suite';
 import { findBash } from './bash';
 import { isInside } from './files';
 import { scrub, type Secrets } from './scrub';
@@ -21,7 +21,7 @@ const SUMMARY_LIMIT = 500;
 const RESULT_LINE = /^\s*\**RESULT\**\s*:/i;
 /** The most stdout kept to read as JSON (less than the log keeps, so a cut log always counts as cut here). */
 const STDOUT_LIMIT = 1_000_000;
-/** The most of a `DASHAGENT_OUTPUT` file read. */
+/** The most of a `HALFDESK_OUTPUT` file read. */
 const OUTPUT_FILE_LIMIT = 5_000_000;
 
 /** An action's file (its real path), after checking that it's a file of the suite that stays inside the folder. */
@@ -273,7 +273,7 @@ export interface ActionExec {
   /** Its keys' values and any other variables it gets, before the records and output files. */
   env: Record<string, string>;
   hasBin: boolean;
-  /** `DASHAGENT_RECORDS_IN`'s text and the collections it may change; null when the suite has none. */
+  /** `HALFDESK_RECORDS_IN`'s text and the collections it may change; null when the suite has none. */
   records: { text: string; specs: CollectionSpec[] } | null;
   /** Where its records and output files go while it runs. */
   dir: string;
@@ -290,7 +290,7 @@ export interface ActionExecResult {
   summary: string | null;
   output: unknown;
   error: string | null;
-  /** Its record changes (`DASHAGENT_RECORDS_OUT`), for the caller to apply when it succeeded. */
+  /** Its record changes (`HALFDESK_RECORDS_OUT`), for the caller to apply when it succeeded. */
   changes: RecordChange[];
   /** Records lines it wrote that couldn't be read. */
   problems: string[];
@@ -305,7 +305,7 @@ function readCapped(file: string, limit: number): string | null {
 }
 
 /**
- * Runs a script action: the records files (`DASHAGENT_RECORDS_IN` and `_OUT`), the output file (`DASHAGENT_OUTPUT`),
+ * Runs a script action: the records files (`HALFDESK_RECORDS_IN` and `_OUT`), the output file (`HALFDESK_OUTPUT`),
  * the timeout, and the scrub of stored key values from the log and from everything it returns.
  */
 export async function executeScript(exec: ActionExec): Promise<ActionExecResult> {
@@ -338,7 +338,7 @@ export async function executeScript(exec: ActionExec): Promise<ActionExecResult>
       args,
       env: scriptEnv({
         folder,
-        keys: { ...exec.env, ...(files ? { DASHAGENT_RECORDS_IN: files.in, DASHAGENT_RECORDS_OUT: files.out } : {}), DASHAGENT_OUTPUT: outputFile },
+        keys: { ...exec.env, ...(files ? { HALFDESK_RECORDS_IN: files.in, HALFDESK_RECORDS_OUT: files.out } : {}), HALFDESK_OUTPUT: outputFile },
         hasBin: exec.hasBin,
       }),
       logFile,

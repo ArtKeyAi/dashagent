@@ -1,4 +1,4 @@
-import type { EditOp, SuiteChange, SuiteId, SuiteProblem, SafetyChange } from '@dashagent/types';
+import type { EditOp, SuiteChange, SuiteId, SuiteProblem, SafetyChange } from '@halfdesk/types';
 import { CalendarClock, ShieldAlert } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import {
@@ -10,7 +10,7 @@ import {
   Button,
   formatCount,
   LoadingButton,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 
 /**

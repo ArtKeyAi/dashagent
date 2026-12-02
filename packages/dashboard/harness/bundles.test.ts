@@ -1,4 +1,4 @@
-import type { BundleDetail } from '@dashagent/types';
+import type { BundleDetail } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import type { Connection, EventListener } from '../src/client/connection';
 import { PROTOCOL_VERSION } from '../src/protocol';

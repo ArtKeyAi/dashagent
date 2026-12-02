@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { COPY_LIMITS, dsuiteCandidates, safeBytes } from '@dashagent/importer/dsuite';
-import type { Suite } from '@dashagent/suite';
+import { COPY_LIMITS, dsuiteCandidates, safeBytes } from '@halfdesk/importer/dsuite';
+import type { Suite } from '@halfdesk/suite';
 import type { Problem } from '../problems';
 import { problem } from './problem';
 

@@ -1,4 +1,4 @@
-import type { SuiteDefinition } from '@dashagent/types';
+import type { SuiteDefinition } from '@halfdesk/types';
 import { useEffect, useState } from 'react';
 import { call, errorMessage } from '@/lib/data';
 import { useEditor } from './context';

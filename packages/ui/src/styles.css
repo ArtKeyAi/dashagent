@@ -1,4 +1,4 @@
-/* Dashagent design tokens, Tailwind theme, base styles and component classes (DESIGN.md).
+/* Halfdesk design tokens, Tailwind theme, base styles and component classes (DESIGN.md).
    Import it after `@import 'tailwindcss'`; the app and every dashboard build share this file. */
 @source './';
 

@@ -56,13 +56,13 @@ describe('Claude Code launch', () => {
   });
 
   it('keeps a session without a shell to the file tools, and leaves the default tool set otherwise', () => {
-    const { args } = launch({ mode: 'acceptEdits', model: null, shell: false, mcpServers: [{ name: 'dashagent', type: 'http', url: 'http://127.0.0.1:1/mcp', headers: {} }] });
+    const { args } = launch({ mode: 'acceptEdits', model: null, shell: false, mcpServers: [{ name: 'halfdesk', type: 'http', url: 'http://127.0.0.1:1/mcp', headers: {} }] });
     const tools = args[args.indexOf('--tools') + 1]?.split(',') ?? [];
     expect(tools).toEqual(['Read', 'Edit', 'Write', 'Glob', 'Grep', 'NotebookEdit', 'ToolSearch']);
     for (const runsCommands of ['Bash', 'PowerShell', 'Monitor', 'WebFetch', 'WebSearch', 'Task', 'Skill']) expect(tools).not.toContain(runsCommands);
     // The bridge still comes in through the MCP config.
     expect(args).toContain('--strict-mcp-config');
-    expect(JSON.parse(args[args.indexOf('--mcp-config') + 1] ?? '')).toMatchObject({ mcpServers: { dashagent: { type: 'http' } } });
+    expect(JSON.parse(args[args.indexOf('--mcp-config') + 1] ?? '')).toMatchObject({ mcpServers: { halfdesk: { type: 'http' } } });
     expect(launch({ mode: 'acceptEdits', model: null }).args).not.toContain('--tools');
     expect(launch({ mode: 'acceptEdits', model: null, shell: true }).args).not.toContain('--tools');
     // Without native subagents, only Agent (Task) and Workflow go; Bash, Edit, ToolSearch and MCP tools stay (M5b).
@@ -89,11 +89,11 @@ describe('Claude Code launch', () => {
     expect(args.join(' ')).not.toContain('secret');
     expect(JSON.parse(args[args.indexOf('--mcp-config') + 1] ?? '')).toEqual({
       mcpServers: {
-        files: { type: 'stdio', command: 'node', args: ['server.js'], env: { API_KEY: '${DASHAGENT_MCP_1}', REGION: '${DASHAGENT_MCP_2}' } },
-        web: { type: 'http', url: 'https://example.com/mcp', headers: { Authorization: '${DASHAGENT_MCP_3}' } },
+        files: { type: 'stdio', command: 'node', args: ['server.js'], env: { API_KEY: '${HALFDESK_MCP_1}', REGION: '${HALFDESK_MCP_2}' } },
+        web: { type: 'http', url: 'https://example.com/mcp', headers: { Authorization: '${HALFDESK_MCP_3}' } },
       },
     });
-    expect(env).toEqual({ DASHAGENT_MCP_1: 'secret-one', DASHAGENT_MCP_2: 'eu', DASHAGENT_MCP_3: 'Bearer secret-two' });
+    expect(env).toEqual({ HALFDESK_MCP_1: 'secret-one', HALFDESK_MCP_2: 'eu', HALFDESK_MCP_3: 'Bearer secret-two' });
   });
 
   it('keeps the user\'s CLAUDE_CONFIG_DIR but no other Claude or Anthropic variable', () => {

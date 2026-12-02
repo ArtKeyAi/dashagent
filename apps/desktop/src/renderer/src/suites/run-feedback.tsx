@@ -1,11 +1,11 @@
-import type { FeedbackVerdict, LearningJob, RunInfo } from '@dashagent/types';
+import type { FeedbackVerdict, LearningJob, RunInfo } from '@halfdesk/types';
 import { MessageSquare, ThumbsDown, ThumbsUp, type LucideIcon } from 'lucide-react';
 import { useId, useState } from 'react';
-import { Textarea } from '@dashagent/ui';
-import { Notice } from '@dashagent/ui';
-import { LoadingButton, Spinner } from '@dashagent/ui';
+import { Textarea } from '@halfdesk/ui';
+import { Notice } from '@halfdesk/ui';
+import { LoadingButton, Spinner } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
-import { formatAgo, formatCount } from '@dashagent/ui';
+import { formatAgo, formatCount } from '@halfdesk/ui';
 
 const SHOWN = 3;
 

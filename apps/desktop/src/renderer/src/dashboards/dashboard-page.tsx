@@ -1,4 +1,4 @@
-import type { BuildProblem, DashboardInfo, SuiteDetail, RunId, RunInfo } from '@dashagent/types';
+import type { BuildProblem, DashboardInfo, SuiteDetail, RunId, RunInfo } from '@halfdesk/types';
 import { AppWindow, BookOpenText, CalendarClock, Ellipsis, FileArchive, FolderOpen, History, Info, MessageSquare, MonitorUp, Pencil, RotateCw, Settings2, SquareTerminal, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -19,7 +19,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { ChatThread } from '@/chat/chat-thread';
 import { SuiteContextSheet } from '@/context/context-sheet';
 import { prefillComposer } from '@/chat/composer-prefill';

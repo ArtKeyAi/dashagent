@@ -1,4 +1,4 @@
-import type { SuiteId, Suggestion } from '@dashagent/types';
+import type { SuiteId, Suggestion } from '@halfdesk/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { call, errorMessage, listen } from '@/lib/data';
 

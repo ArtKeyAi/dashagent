@@ -1,5 +1,5 @@
-import type { ProviderInfo, ProviderKind, Tier } from '@dashagent/types';
-import { plural, type StatusTone } from '@dashagent/ui';
+import type { ProviderInfo, ProviderKind, Tier } from '@halfdesk/types';
+import { plural, type StatusTone } from '@halfdesk/ui';
 
 /** How the model providers read (M6f). Wording only: every state comes from `providers.list`. */
 

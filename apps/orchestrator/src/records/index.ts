@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { appendLog, readCollectionFiles, runLogFiles } from '@dashagent/host';
+import { appendLog, readCollectionFiles, runLogFiles } from '@halfdesk/host';
 import {
   checkFields,
   editsLogPath,
@@ -17,7 +17,7 @@ import {
   type CollectionSpec,
   type LogFile,
   type RecordChange,
-} from '@dashagent/suite';
+} from '@halfdesk/suite';
 import {
   CollectionName,
   InputValue,
@@ -28,7 +28,7 @@ import {
   type RecordFields,
   type RecordProblem,
   type RecordRow,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import type { CallOrigin, ServiceContext } from '../context';
@@ -178,7 +178,7 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
     });
   }
 
-  /** A script's changes (`DASHAGENT_RECORDS_OUT`), each checked again. Returns why any were skipped. */
+  /** A script's changes (`HALFDESK_RECORDS_OUT`), each checked again. Returns why any were skipped. */
   async function applyChanges(suiteId: string, changes: RecordChange[], by: RecordAuthor, run: RunRef | null): Promise<string[]> {
     const problems: string[] = [];
     for (const change of changes) {
@@ -233,7 +233,7 @@ export function createRecords({ context, entry, now = Date.now }: { context: Ser
     }
   }
 
-  /** `DASHAGENT_RECORDS_IN`: every collection's rows, or null when the suite has none. */
+  /** `HALFDESK_RECORDS_IN`: every collection's rows, or null when the suite has none. */
   async function scriptInput(suiteId: string): Promise<{ text: string; specs: CollectionSpec[] } | null> {
     const { folder, specs } = await collectionsOf(suiteId);
     if (specs.length === 0) return null;

@@ -1,9 +1,9 @@
 import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathProblem } from '@dashagent/dashboard/check';
-import { existingPath, listFiles } from '@dashagent/host';
-import { agentPath, agentUses, frontmatterTier, isGeneratedPath, isRecordPath, parseAgentFile } from '@dashagent/suite';
-import type { AgentDetail, EditableFile } from '@dashagent/types';
+import { pathProblem } from '@halfdesk/dashboard/check';
+import { existingPath, listFiles } from '@halfdesk/host';
+import { agentPath, agentUses, frontmatterTier, isGeneratedPath, isRecordPath, parseAgentFile } from '@halfdesk/suite';
+import type { AgentDetail, EditableFile } from '@halfdesk/types';
 import { fileBytes } from '../../dashboards/edits/staging';
 
 /** The file editor's view of a suite folder (M6): every file, and why some can only be read. */

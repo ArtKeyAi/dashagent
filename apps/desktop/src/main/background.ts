@@ -1,4 +1,4 @@
-import type { EventOf, OrchestratorEvents, OrchestratorStatus, SuiteId } from '@dashagent/types';
+import type { EventOf, OrchestratorEvents, OrchestratorStatus, SuiteId } from '@halfdesk/types';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, powerMonitor, powerSaveBlocker } from 'electron';

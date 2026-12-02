@@ -1,10 +1,10 @@
 import { X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
-import type { OrchestratorStatus } from '@dashagent/types';
+import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
+import type { OrchestratorStatus } from '@halfdesk/types';
 import { call, listen } from '@/lib/data';
 
-const DISMISSED = 'dashagent.legacyNotice.dismissed';
+const DISMISSED = 'halfdesk.legacyNotice.dismissed';
 
 function dismissedText(): string | null {
   try {

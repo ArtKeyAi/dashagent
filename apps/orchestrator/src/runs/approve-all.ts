@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { EffectiveSafety, RunRecord, SafetySettings, Suite } from '@dashagent/suite';
+import type { EffectiveSafety, RunRecord, SafetySettings, Suite } from '@halfdesk/suite';
 import { currentSafety, effectiveFor, needLinks, readPinned } from '../suites/safety';
 import { noteAllowed } from './gates';
 import type { RunKit } from './kit';

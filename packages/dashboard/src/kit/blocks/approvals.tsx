@@ -1,4 +1,4 @@
-import type { GateState, RequestAnswer, RunInfo } from '@dashagent/types';
+import type { GateState, RequestAnswer, RunInfo } from '@halfdesk/types';
 import {
   cn,
   Input,
@@ -8,7 +8,7 @@ import {
   StatusDot,
   type PermissionState,
   type QuestionState,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { useId, useState, type ReactNode } from 'react';
 import { answer, decide } from '../../react/actions';
 import { useApprovals } from '../../react/hooks';

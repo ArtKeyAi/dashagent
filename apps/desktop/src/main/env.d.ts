@@ -2,7 +2,7 @@
 interface ImportMetaEnv {
   /** The server for updates and the marketplace (M8). Empty until the domain is picked. */
   readonly MAIN_VITE_SERVER_URL?: string;
-  /** `updatetest`: the update-test build (M8), isolated from the user's own Dashagent. */
+  /** `updatetest`: the update-test build (M8), isolated from the user's own Halfdesk. */
   readonly MAIN_VITE_FLAVOUR?: string;
   /** `1` when the macOS build is signed with a Developer ID, so Squirrel.Mac can install updates. */
   readonly MAIN_VITE_MAC_SIGNED?: string;

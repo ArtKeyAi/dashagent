@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Suite } from '@dashagent/suite';
+import type { Suite } from '@halfdesk/suite';
 import type {
   AgentEvent,
   DashboardFrameEvent,
@@ -14,7 +14,7 @@ import type {
   RunStep,
   StepEstimate,
   Usage,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { safetyOf } from './actions';
 
 /**
@@ -30,7 +30,7 @@ export const DEV_SUITE_ID = 'devsuite';
 
 export const newId = () => randomUUID().replaceAll('-', '').slice(0, 8);
 
-const SIMULATED = 'Simulated by dashagent dev: no agent ran.';
+const SIMULATED = 'Simulated by halfdesk dev: no agent ran.';
 
 /** What one stage does: nothing (simulated), or real work that says how it went. */
 export type StageWork = (run: RunInfo, approved: boolean) => Promise<{ ok: boolean; summary: string | null; error: string | null; changed: boolean }>;

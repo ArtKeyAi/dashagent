@@ -1,5 +1,5 @@
-import type { OutputFile, RunId, RunInfo } from '@dashagent/types';
-import { Button, cn, EmptyState, formatAgo, Notice, Skeleton, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import type { OutputFile, RunId, RunInfo } from '@halfdesk/types';
+import { Button, cn, EmptyState, formatAgo, Notice, Skeleton, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { useState, type ReactNode } from 'react';
 import { fileUrl } from '../../client/frame';
 import { openFile, readFile, revealFile } from '../../react/actions';

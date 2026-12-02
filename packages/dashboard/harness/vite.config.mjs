@@ -21,7 +21,7 @@ export default {
     // The SEO example's dashboard (`?app=seo`) lives outside this package: its react is this package's.
     dedupe: ['react', 'react-dom'],
     alias: {
-      '@dashagent/dashboard': resolve(here, '../src/index.ts'),
+      '@halfdesk/dashboard': resolve(here, '../src/index.ts'),
       tailwindcss: dirname(desktop.resolve('tailwindcss/package.json')),
     },
   },

@@ -1,8 +1,8 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { pathProblem } from '@dashagent/dashboard/check';
-import { applyOps, loadSuite, MANIFEST_FILE, pathsToRead, type TaskSource } from '@dashagent/suite';
-import type { EditOp, EditResult, PendingReview, Schedule } from '@dashagent/types';
+import { pathProblem } from '@halfdesk/dashboard/check';
+import { applyOps, loadSuite, MANIFEST_FILE, pathsToRead, type TaskSource } from '@halfdesk/suite';
+import type { EditOp, EditResult, PendingReview, Schedule } from '@halfdesk/types';
 import { changeDiff } from '../../changes';
 import type { CallOrigin, ServiceContext } from '../../context';
 import { fileBytes } from '../../dashboards/edits/staging';
@@ -15,7 +15,7 @@ import { agentDetail, editableFiles, readEditableFile } from './files';
 import { createReview, decideReview, findReview, listReviews, reviewDiff, reviewFiles } from './reviews';
 
 /**
- * Editing without the chat, and chat reviews (M6 task 5). `suites.edit` applies typed ops (`@dashagent/suite`'s
+ * Editing without the chat, and chat reviews (M6 task 5). `suites.edit` applies typed ops (`@halfdesk/suite`'s
  * `applyOps`) to a staged copy that must load, then by who asked:
  * - the app: saved as one change you can undo; a change to safety settings or to a pre-approved schedule's target first
  *   returns `needsConfirm`, and the confirmed save re-pins the safety settings (the app's click is D10's confirm);

@@ -1,4 +1,4 @@
-import type { DeclaredCollection, EditKind, InputField, InputValue, InputValues } from '@dashagent/types';
+import type { DeclaredCollection, EditKind, InputField, InputValue, InputValues } from '@halfdesk/types';
 
 /** What an edit job's agent is told (M5 "Edit jobs"; M6d: AI Suites, skills coverage, no agent-file wiring). Pure. */
 
@@ -89,11 +89,11 @@ const RULES = [
   '',
   '- Work only inside this folder. Read files with the `read_file` tool and list them with `list_files`; write and edit them with your own file-editing tool. Commands are refused, so run none: not to read a file, and not to test a script.',
   '- Do the whole job in one go, without stopping to ask or to share a plan: nobody reads your messages until you hand in with `edit_submit`.',
-  '- The dashboard imports only `react`, `@dashagent/dashboard` and its own files under `suite/dashboard/` (relative imports). No other packages.',
+  '- The dashboard imports only `react`, `@halfdesk/dashboard` and its own files under `suite/dashboard/` (relative imports). No other packages.',
   '- A suite has no steps. Its verbs are workflows (saved tasks the orchestrator runs) and actions (declared in suite.yaml). There is no `runScript` or `ScriptButton`.',
   '- suite.yaml may gain or change workflows and collections (AUTHORING.md shows the format); it must still load.',
   "- Gates, actions, reserved keys and MCP servers, MCP tool overrides and domains are safety settings, and so is a gated subagent's file. Change them only when the job needs it: any change waits until the user confirms it in the app, and the change record lists it. Never remove or weaken a gate the user didn't ask you to.",
-  '- Leave the section of AGENTS.md between `<!-- dashagent:generated -->` and `<!-- /dashagent:generated -->` alone: the app rewrites it from suite.yaml.',
+  '- Leave the section of AGENTS.md between `<!-- halfdesk:generated -->` and `<!-- /halfdesk:generated -->` alone: the app rewrites it from suite.yaml.',
   "- Don't touch CLAUDE.md, .claude/, .codex/, .opencode/, opencode.jsonc or .agents/: the app generates them.",
   '- When your edits are done, call the `dashboard_check` tool. It builds and type-checks the dashboard. Fix what it reports and call it again until it reports no problems.',
   '- Then call `edit_submit` with a one-sentence summary of what you changed. When it answers that the edit is accepted, reply DONE.',
@@ -148,7 +148,7 @@ export function editPrompt({
   oldValues?: InputValues;
   context?: readonly string[];
 }): string {
-  const intro = `You are editing the Dashagent AI Suite "${facts.name}", which is in ./suite. First read AUTHORING.md in this folder with \`read_file\`, to its end (a long file comes in parts): it explains how dashboards are written, the SDK and the kit.`;
+  const intro = `You are editing the Halfdesk AI Suite "${facts.name}", which is in ./suite. First read AUTHORING.md in this folder with \`read_file\`, to its end (a long file comes in parts): it explains how dashboards are written, the SDK and the kit.`;
   let job: string;
   if (kind === 'create') {
     job = createJob(facts);

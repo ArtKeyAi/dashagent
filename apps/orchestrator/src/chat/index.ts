@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parseUsageLimit, type AgentSession } from '@dashagent/agents';
-import { loadSuite, type Suite } from '@dashagent/suite';
-import type { AgentEvent, AgentId, ChatId, ChatInfo, ChatItem, PermissionMode, SuiteDetail, Suggestion } from '@dashagent/types';
+import { parseUsageLimit, type AgentSession } from '@halfdesk/agents';
+import { loadSuite, type Suite } from '@halfdesk/suite';
+import type { AgentEvent, AgentId, ChatId, ChatInfo, ChatItem, PermissionMode, SuiteDetail, Suggestion } from '@halfdesk/types';
 import { allowBridgeTools, isBridgeTool, type BridgeAccess, type BridgeTool } from '../bridge';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';

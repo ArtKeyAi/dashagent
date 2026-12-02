@@ -1,5 +1,5 @@
-import type { AgentEvent, AgentId, ChatAnswer, ChatId, ChatInfo, ChatItem, ChatSession, PermissionMode, RunInfo } from '@dashagent/types';
-import { RpcError } from '@dashagent/types';
+import type { AgentEvent, AgentId, ChatAnswer, ChatId, ChatInfo, ChatItem, ChatSession, PermissionMode, RunInfo } from '@halfdesk/types';
+import { RpcError } from '@halfdesk/types';
 import { reviewChat } from './learning';
 import { adjustReply, suggestionChat } from './suggestions';
 import type { DemoContext, Handler } from './backend';
@@ -308,7 +308,7 @@ const tool = (
   subagent?: string,
 ): AgentEvent => ({ type: 'tool', id, name, kind, title, status, ...(subagent ? { subagent } : {}) });
 
-const bridge = (method: string) => `mcp__dashagent__${method.replace('.', '_')}`;
+const bridge = (method: string) => `mcp__halfdesk__${method.replace('.', '_')}`;
 
 const finish = (s: Turn, cost: number) => {
   s.agent({ type: 'usage', inputTokens: 18_420, outputTokens: 612, costUsd: cost });
@@ -353,9 +353,9 @@ const showcaseReply: Script = async (s) => {
   const allowed = answer.type === 'permission' && answer.decision === 'allow';
   await pause(400);
   agent(tool('s3', 'Bash', 'opencode auth list', allowed ? 'done' : 'declined', 'execute', 'sub-7f3a'));
-  agent(tool('s4', 'Read', 'C:\\Users\\you\\AppData\\Roaming\\Dashagent\\agents.json', 'running', 'read', 'sub-7f3a'));
+  agent(tool('s4', 'Read', 'C:\\Users\\you\\AppData\\Roaming\\Halfdesk\\agents.json', 'running', 'read', 'sub-7f3a'));
   await pause(300);
-  agent(tool('s4', 'Read', 'C:\\Users\\you\\AppData\\Roaming\\Dashagent\\agents.json', 'done', 'read', 'sub-7f3a'));
+  agent(tool('s4', 'Read', 'C:\\Users\\you\\AppData\\Roaming\\Halfdesk\\agents.json', 'done', 'read', 'sub-7f3a'));
   agent(tool('task1', 'Task', 'Check the sign-in of each agent', 'done'));
   await pause(200);
   await stream(
@@ -487,7 +487,7 @@ function addItem(s: Turn, item: ChatItem) {
 // ---- Worst case -----------------------------------------------------------------------------------
 
 const longPath =
-  'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Documents\\Dashagent\\Quarterly board reporting — FINAL (revised) v12\\very-long-folder-name-without-any-spaces-that-keeps-going-and-going-and-going\\out\\summary.md';
+  'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Documents\\Halfdesk\\Quarterly board reporting — FINAL (revised) v12\\very-long-folder-name-without-any-spaces-that-keeps-going-and-going-and-going\\out\\summary.md';
 
 const hugeCode = Array.from(
   { length: 220 },
@@ -546,7 +546,7 @@ function worstHistory(runId: string): ChatItem[] {
         tool(
           `${sub}-t${i}`,
           i % 3 === 0 ? 'Read' : i % 3 === 1 ? 'Grep' : 'Bash',
-          i % 3 === 0 ? `${longPath}\\part-${i}.md` : i % 3 === 1 ? `TODO|FIXME|HACK in **/*.{ts,tsx,md,yaml} (${i})` : `pnpm --filter @dashagent/desktop exec vitest run --reporter=verbose step-${i}`,
+          i % 3 === 0 ? `${longPath}\\part-${i}.md` : i % 3 === 1 ? `TODO|FIXME|HACK in **/*.{ts,tsx,md,yaml} (${i})` : `pnpm --filter @halfdesk/desktop exec vitest run --reporter=verbose step-${i}`,
           i === failAt ? 'failed' : 'done',
           i % 3 === 0 ? 'read' : i % 3 === 1 ? 'search' : 'execute',
           sub,
@@ -566,7 +566,7 @@ function worstHistory(runId: string): ChatItem[] {
     agent({ type: 'text', delta: 'Reading the runs first.' }),
     agent(tool('w-t1', bridge('runs.list'), 'runs_list', 'done')),
     agent(tool('w-t2', 'mcp__northwind_warehouse__query_reporting_warehouse_with_row_level_security_and_audit', 'mcp__northwind_warehouse__query_reporting_warehouse_with_row_level_security_and_audit', 'failed')),
-    agent(tool('w-t3', 'Bash', 'Remove-Item -Recurse -Force "C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Documents\\Dashagent\\Quarterly board reporting — FINAL (revised) v12\\out"', 'declined', 'execute')),
+    agent(tool('w-t3', 'Bash', 'Remove-Item -Recurse -Force "C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\Documents\\Halfdesk\\Quarterly board reporting — FINAL (revised) v12\\out"', 'declined', 'execute')),
     ...Array.from({ length: 6 }, (_, i) => agent(tool(`w-task${i}`, 'Task', i === 0 ? `Review the outputs of runs 1 to 12 for every step and write a summary with evidence, for the board ${'and the auditors '.repeat(4)}` : `Check step ${i + 1}`, i === 3 ? 'failed' : 'done'))),
     ...subagentTools('w-sub0', 40, 17),
     ...subagentTools('w-sub1', 3),

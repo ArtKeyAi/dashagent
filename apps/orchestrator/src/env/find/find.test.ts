@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
+import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@halfdesk/agents';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { AgentEvent, McpFind, SuiteSetup, RequestAnswer } from '@dashagent/types';
+import type { AgentEvent, McpFind, SuiteSetup, RequestAnswer } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createActivity } from '../../activity';
 import { createRegistry } from '../../agents/registry';
@@ -271,7 +271,7 @@ describe('the agent search', () => {
     expect(script.options[0]).toMatchObject({ mode: 'manual', persist: false, shell: false, model: 'small' });
     expect(script.options[0]!.hooks).toBeUndefined();
     expect(script.options[0]!.env).toBeUndefined();
-    expect(script.options[0]!.mcpServers?.map((server) => server.name)).toEqual(['dashagent']);
+    expect(script.options[0]!.mcpServers?.map((server) => server.name)).toEqual(['halfdesk']);
     expect(events.at(-1)?.status).toBe('proposed');
     expect(existsSync(join(dataDir, 'finds', `${started.id}.json`))).toBe(true);
     // The empty work folder is gone.

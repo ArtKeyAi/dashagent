@@ -1,4 +1,4 @@
-import type { ActionInput, ActionSpec, BundleInput, BundleSpecInfo, GateKind, InputField, Price } from '@dashagent/types';
+import type { ActionInput, ActionSpec, BundleInput, BundleSpecInfo, GateKind, InputField, Price } from '@halfdesk/types';
 
 /**
  * The Actions and Bundles sections' drafts (M6d), and the ops a draft sends: only the fields that changed, so the

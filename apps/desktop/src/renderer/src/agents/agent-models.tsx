@@ -1,5 +1,5 @@
-import type { AgentInfo } from '@dashagent/types';
-import { Badge, Button, plural } from '@dashagent/ui';
+import type { AgentInfo } from '@halfdesk/types';
+import { Badge, Button, plural } from '@halfdesk/ui';
 import { agentNames } from '@/suites/describe';
 import { contextText, priceText, roleInfo, roleOrder } from './models';
 import { useModels } from './use-models';
@@ -20,7 +20,7 @@ export function AgentModels({ agent, onDone }: { agent: AgentInfo; onDone: () =>
     <div className="flex max-h-[min(520px,calc(100vh-120px))] min-h-0 flex-col">
       <h2 className="text-body font-medium text-fg">{agentNames[agent.id]}’s models</h2>
       <p className="text-caption text-fg-secondary">
-        Dashagent picks among these for each kind of work. To pin one, use Settings → Models.
+        Halfdesk picks among these for each kind of work. To pin one, use Settings → Models.
       </p>
       <ul aria-label={`${agentNames[agent.id]}’s models`} className="mt-3 min-h-0 overflow-y-auto border-t border-border">
         {agent.models.map((model) => {

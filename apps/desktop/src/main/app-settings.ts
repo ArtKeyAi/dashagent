@@ -1,12 +1,12 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AppTheme, UpdateSettings } from '@dashagent/types';
+import type { AppTheme, UpdateSettings } from '@halfdesk/types';
 
 /** Main's own settings, kept in `app-settings.json` in the app's data folder. */
 export interface StoredSettings {
   /** Off by default: only the user's own call turns it on. */
   startAtLogin: boolean;
-  /** The one-time "Dashagent keeps running in the tray" notice was shown. */
+  /** The one-time "Halfdesk keeps running in the tray" notice was shown. */
   trayNoticeShown: boolean;
   /** Light, dark, or the system's (the default). */
   theme: AppTheme;

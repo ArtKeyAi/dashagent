@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import type { InputField } from '@dashagent/types';
+import type { InputField } from '@halfdesk/types';
 import { asString, asStrings, isRecord, readText } from '../files';
 import { parseMarkdown } from '../frontmatter';
 import { fieldId, slug, tierFromModel, titleOf } from '../names';

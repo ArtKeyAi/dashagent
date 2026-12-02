@@ -1,4 +1,4 @@
-import type { MarketRating, MarketReview, MarketSlug } from '@dashagent/types';
+import type { MarketRating, MarketReview, MarketSlug } from '@halfdesk/types';
 import { EyeOff, Star } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
@@ -17,7 +17,7 @@ import {
   Skeleton,
   Textarea,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { averageLabel, Stars } from './parts';
 

@@ -1,5 +1,5 @@
-import type { AgentEvent, ChatItem, Question, RequestAnswer, RunId, ToolKind } from '@dashagent/types';
-import { type PermissionRequest } from '@dashagent/ui';
+import type { AgentEvent, ChatItem, Question, RequestAnswer, RunId, ToolKind } from '@halfdesk/types';
+import { type PermissionRequest } from '@halfdesk/ui';
 
 /**
  * A chat's transcript, folded from its `ChatItem`s in order: one user message per `user` item, and one agent message
@@ -192,7 +192,7 @@ function applyTool(log: ChatMessage[], event: Extract<AgentEvent, { type: 'tool'
     id: event.id,
     name: event.name,
     kind: event.kind,
-    // Claude Code loads deferred tools with ToolSearch ("select:mcp__dashagent__runs_start"): plumbing, not an action.
+    // Claude Code loads deferred tools with ToolSearch ("select:mcp__halfdesk__runs_start"): plumbing, not an action.
     title: event.name === 'ToolSearch' && event.title.startsWith('select:') ? 'Load tools' : event.title,
     status: event.status,
     app: appAction(event.name) ?? appAction(event.title),
@@ -333,12 +333,12 @@ const appTitles: Record<string, string> = {
 };
 
 /**
- * Recognises a call to the app's bridge, however the agent names it: `mcp__dashagent__runs_start` (Claude Code),
- * `dashagent_runs_start`, `dashagent.runs_start` or `dashagent/runs_start`.
+ * Recognises a call to the app's bridge, however the agent names it: `mcp__halfdesk__runs_start` (Claude Code),
+ * `halfdesk_runs_start`, `halfdesk.runs_start` or `halfdesk/runs_start`.
  */
 export function appAction(name: string): AppAction | null {
   // Tool names are lower snake case (`agents_sign_in` for `agents.signIn`).
-  const match = /^(?:mcp__)?dashagent(?:__|[_./:])([a-z]+)_([A-Za-z_]+)$/.exec(name.trim());
+  const match = /^(?:mcp__)?halfdesk(?:__|[_./:])([a-z]+)_([A-Za-z_]+)$/.exec(name.trim());
   if (!match) return null;
   const [, area, snake] = match as unknown as [string, string, string];
   const verb = snake.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());

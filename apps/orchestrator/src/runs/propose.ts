@@ -1,5 +1,5 @@
-import type { RunRecord } from '@dashagent/suite';
-import { InputValues } from '@dashagent/types';
+import type { RunRecord } from '@halfdesk/suite';
+import { InputValues } from '@halfdesk/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { addSchedule } from '../schedules/create';

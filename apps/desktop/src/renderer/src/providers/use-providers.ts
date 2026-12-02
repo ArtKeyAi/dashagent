@@ -1,4 +1,4 @@
-import type { ProvidersState } from '@dashagent/types';
+import type { ProvidersState } from '@halfdesk/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { call, errorMessage, listen } from '@/lib/data';
 import { learnProviders } from './names';

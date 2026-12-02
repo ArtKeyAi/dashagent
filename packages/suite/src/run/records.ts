@@ -16,7 +16,7 @@ import {
   StartedBy,
   Tier,
   Usage,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { z } from 'zod';
 
 /**

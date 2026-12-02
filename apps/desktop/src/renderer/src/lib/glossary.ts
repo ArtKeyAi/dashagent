@@ -5,11 +5,11 @@
 export const glossary = {
   agent: {
     term: 'Agent',
-    definition: 'An AI agent installed on this computer, such as Claude Code or Codex. Dashagent runs suites on it, signed in as you.',
+    definition: 'An AI agent installed on this computer, such as Claude Code or Codex. Halfdesk runs suites on it, signed in as you.',
   },
   suite: {
     term: 'AI Suite',
-    definition: 'An agent workflow kept in a folder: its SOP, its subagents and its actions. Dashagent runs it on your own agents.',
+    definition: 'An agent workflow kept in a folder: its SOP, its subagents and its actions. Halfdesk runs it on your own agents.',
   },
   sop: {
     term: 'SOP',
@@ -38,7 +38,7 @@ export const glossary = {
   },
   schedule: {
     term: 'Schedules',
-    definition: 'Run a workflow or an action on a timetable, with fixed inputs. They fire while Dashagent runs, in the tray too.',
+    definition: 'Run a workflow or an action on a timetable, with fixed inputs. They fire while Halfdesk runs, in the tray too.',
   },
   environment: {
     term: 'Environment',
@@ -46,7 +46,7 @@ export const glossary = {
   },
   context: {
     term: 'Context',
-    definition: 'What you tell Dashagent about your work, as notes, files and web pages: for every suite, one suite or one step.',
+    definition: 'What you tell Halfdesk about your work, as notes, files and web pages: for every suite, one suite or one step.',
   },
 } as const;
 

@@ -1,4 +1,4 @@
-import type { BundleItem, InputField, InputValue, InputValues, RecordFields, SkillInfo } from '@dashagent/types';
+import type { BundleItem, InputField, InputValue, InputValues, RecordFields, SkillInfo } from '@halfdesk/types';
 import type { AgentFile, Suite } from '../load';
 import { appFileSections, type AppFiles } from './app-files';
 import { contextSections, type PromptContext } from './context';

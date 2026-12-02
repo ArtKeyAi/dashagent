@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { actionPathProblem, type Manifest } from '@dashagent/suite';
+import { actionPathProblem, type Manifest } from '@halfdesk/suite';
 import type { Problem } from '../problems';
 import { problem } from './problem';
 
@@ -13,11 +13,11 @@ import { problem } from './problem';
 
 type LineOf = (path: Array<string | number>) => number | null;
 
-/** What the app's script executor (`@dashagent/host`'s `scriptCommand`) runs by extension. */
+/** What the app's script executor (`@halfdesk/host`'s `scriptCommand`) runs by extension. */
 const RUNS = new Set(['.py', '.ts', '.mts', '.cts', '.js', '.mjs', '.cjs', '.ps1', '.sh', '.cmd', '.bat']);
 const WINDOWS_ONLY = new Set(['.cmd', '.bat']);
 const JAVASCRIPT = new Set(['.js', '.mjs', '.cjs']);
-/** The same templates as `@dashagent/suite`'s `renderArgs`. */
+/** The same templates as `@halfdesk/suite`'s `renderArgs`. */
 const RECORD_TEMPLATE = /\{\{\s*record\.([A-Za-z_][A-Za-z0-9_-]*)\s*\}\}/g;
 
 export async function actionProblems(folder: string, manifest: Manifest, lineOf: LineOf): Promise<Problem[]> {

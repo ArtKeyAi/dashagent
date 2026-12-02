@@ -1,5 +1,5 @@
-import type { AdapterContext, AgentAdapter } from '@dashagent/agents';
-import type { AgentId } from '@dashagent/types';
+import type { AdapterContext, AgentAdapter } from '@halfdesk/agents';
+import type { AgentId } from '@halfdesk/types';
 import type { Activity } from '../activity';
 import type { Emit, HandlerGroup } from '../handlers';
 import type { Keychain } from '../keychain';

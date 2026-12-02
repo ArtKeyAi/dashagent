@@ -1,5 +1,5 @@
-import { appFileSections, contextSections, NO_APP_FILES, readAppFiles, setupSection, skillsSection, type PromptContext } from '@dashagent/suite';
-import type { InputValues, SuiteDetail } from '@dashagent/types';
+import { appFileSections, contextSections, NO_APP_FILES, readAppFiles, setupSection, skillsSection, type PromptContext } from '@halfdesk/suite';
+import type { InputValues, SuiteDetail } from '@halfdesk/types';
 
 /** What the chat tells its agent besides the user's words. */
 
@@ -14,13 +14,13 @@ export function preamble(
   context: PromptContext | null = null,
 ): string {
   const where = suite
-    ? `You are the chat of the suite "${suite.name}" (id ${suite.id}) inside Dashagent, a desktop app that runs suites on the user's own agents. Your working folder is the suite's folder: ${suite.folder}`
-    : "You are the app chat inside Dashagent, a desktop app that runs suites on the user's own agents. You help with the whole app: agents, keys, MCP servers, suites and runs.";
+    ? `You are the chat of the suite "${suite.name}" (id ${suite.id}) inside Halfdesk, a desktop app that runs suites on the user's own agents. Your working folder is the suite's folder: ${suite.folder}`
+    : "You are the app chat inside Halfdesk, a desktop app that runs suites on the user's own agents. You help with the whole app: agents, keys, MCP servers, suites and runs.";
   const which = suite ? "this suite's" : "a suite's";
   const lines = [
-    '[Dashagent]',
+    '[Halfdesk]',
     where,
-    '- For anything the app does, use the tools of the "dashagent" MCP server.',
+    '- For anything the app does, use the tools of the "halfdesk" MCP server.',
     `- Start ${which} workflows (runs_start) and ad-hoc tasks (runs_task, naming the subagents it may use) as runs. Don't do their work or run subagents yourself: runs are tracked and can be undone.`,
     `- Read and update ${which} record collections with the records_ tools.`,
     "- Approve or reject a run's gate (runs_decide) only when the user asks you to in their own words: it is their decision. Money, publishing, sending and deleting stay theirs: without their words, point them to the app's approval sheet.",
@@ -28,7 +28,7 @@ export function preamble(
     "- A schedule (schedules_create) runs a workflow on a timetable with fixed inputs or a data row. A dashboard's message can only propose one, which the user turns on.",
     '- When the user states a lasting preference about how a suite should work ("from now on", "remember", "always", "never"), call rules_add with their words.',
     '- Record how a run turned out (a reply, a signature) with runs_outcome.',
-    "- Context is what the user tells Dashagent about their work: notes, files and web pages, app-wide, for a suite or for one step (context_get). Change it with the context_ tools only when the user asks; each change shows a confirm card.",
+    "- Context is what the user tells Halfdesk about their work: notes, files and web pages, app-wide, for a suite or for one step (context_get). Change it with the context_ tools only when the user asks; each change shows a confirm card.",
     "- Change a suite with suites_edit (steps, workflows, agents, files, the rules list) or dashboards_change (the dashboard, or bigger changes). The user reviews each change on a card and keeps or discards it.",
     '- A suggested update (suggestions_list) waits on the dashboard as a marked draft. For a message that starts "About the suggestion", or any request to change a suggestion, call suggestions_revise, never dashboards_change. Accept (on a confirm card) or discard one only when the user asks.',
     '- Each piece of work runs on the model and thinking level that fit it (models_get, models_preview). Change a model or its thinking only when the user asks: models_set (a kind of work), models_suite_set, or models_pin (the orchestrator or one subagent), with thinking set to one of the model\'s levels or left out for Automatic. Answer a near-limit suggestion with models_move (Move on a confirm card, or Not now).',
@@ -36,7 +36,7 @@ export function preamble(
     "- Deleting actions, turning on a proposed schedule, keeping or discarding a reviewed change, and changes to a suite's mode or always-ask show the user a confirm card; nothing happens until they click Confirm.",
     "- To undo a run, call runs_undo when the user asks, without asking first in words: its confirm card names what the undo can't take back, such as a message already sent.",
     '- Notes that start with [App note] come from the app, not the user.',
-    "- To show the user the app's Getting started page (what Dashagent does, the steps to a first run, the words it uses), call welcome_show.",
+    "- To show the user the app's Getting started page (what Halfdesk does, the steps to a first run, the words it uses), call welcome_show.",
     "- Developer mode (dev_start, on a confirm card) pulls each save of a suite's source folder in. When the user builds a suite, read dev_log for its calls, errors and console lines; turn it off with dev_stop.",
     '- Keep replies short.',
   ];
@@ -67,9 +67,9 @@ const GLOSSARY = [
   '- Subagents: the specialist agents a suite defines (agents/*.md), each with its own instructions.',
   '- Gate: a point where a run stops for the user\'s approval (kinds: approval, money, publish, send, delete). Approve all future runs, a suite setting, approves them by itself.',
   '- Modes: Manual asks before every change or command, Accept edits changes files without asking but asks before commands, Auto runs without asking. Gates still wait for the user.',
-  '- Schedule: runs a workflow or an action on a timetable with fixed inputs, while Dashagent runs (in the tray too).',
+  '- Schedule: runs a workflow or an action on a timetable with fixed inputs, while Halfdesk runs (in the tray too).',
   "- Environment: what every suite shares: keys, the company's details, MCP servers and tools.",
-  '- Context: what the user tells Dashagent about their work (notes, files and web pages), app-wide, for a suite or for one step.',
+  '- Context: what the user tells Halfdesk about their work (notes, files and web pages), app-wide, for a suite or for one step.',
 ].join('\n');
 
 /** The user's message, after the preamble (fresh sessions) and the notes the agent hasn't seen. */
@@ -86,7 +86,7 @@ export const OPTIMIZE_INSTRUCTION = `Write a suite.yaml for this suite, so the a
 1. Read AGENTS.md and the agent files in agents/ (and skills/ if there is one) to understand what the suite does and in which order.
 2. Write suite.yaml in the folder's root, in the format below. Don't change any other file.
 3. Each step runs one agent file (agents/<name>.md) as a fresh agent with no memory of the other steps, so put the steps in the order their work depends on. Mark a step that spends money, publishes, sends or deletes with a gate of that kind.
-4. Finish by checking your file: call the dashagent tool suites_get for this suite and fix suite.yaml until it reports no problems. Then say in two or three lines what the steps are.
+4. Finish by checking your file: call the halfdesk tool suites_get for this suite and fix suite.yaml until it reports no problems. Then say in two or three lines what the steps are.
 5. After your turn the app puts suite.yaml in a review card: it's used once the user clicks Keep. Say so.
 
 The format (unknown keys are errors):

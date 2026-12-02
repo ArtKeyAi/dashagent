@@ -10,7 +10,7 @@ import { runCommand } from './process';
  * VS Code does, and adds the folders agents and Node are usually installed in.
  */
 
-const MARKER = '__DASHAGENT_ENV__';
+const MARKER = '__HALFDESK_ENV__';
 
 /** PATH as the user's login shell sets it, or null when the shell doesn't say within the timeout. */
 export async function loginShellPath(timeoutMs = 3_000): Promise<string | null> {

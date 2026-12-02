@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import type { InputField } from '@dashagent/types';
+import type { InputField } from '@halfdesk/types';
 import { keyName, PLUGIN_VARS, RESERVED_ENV, titleOf } from '../names';
 import type {
   KeptPath,

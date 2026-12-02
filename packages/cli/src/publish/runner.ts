@@ -8,5 +8,5 @@ export type Runner = (program: 'git' | 'gh', args: string[], options: { cwd: str
 
 export const realRunner: Runner = (program, args, { cwd }) => runProcess(program, args, { cwd });
 
-/** The runner `dashagent publish` uses; tests replace it. */
+/** The runner `halfdesk publish` uses; tests replace it. */
 export const publishDeps: { runner: Runner } = { runner: realRunner };

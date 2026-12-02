@@ -1,4 +1,4 @@
-import type { InputValues, SuiteSetup, RequirementItem } from '@dashagent/types';
+import type { InputValues, SuiteSetup, RequirementItem } from '@halfdesk/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { call, errorMessage, listen } from '@/lib/data';
 import { useOnWindowFocus } from '@/lib/use-hotkey';

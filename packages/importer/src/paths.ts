@@ -138,7 +138,7 @@ const SKILL_TAIL = /(?:^|\/)((?:\.agents\/|\.claude\/)?skills\/[^/]+)$/;
 /**
  * The path map of an import: folders and files the readers moved (skills, commands), source agent files the draft
  * writes as `agents/<name>.md`, and outside files (`../helpers/x.mjs` → `helpers/x.mjs`; an outside skill folder
- * also by its repo path, `.agents/skills/x` → `skills/x`). A Dashagent suite moves nothing.
+ * also by its repo path, `.agents/skills/x` → `skills/x`). A Halfdesk suite moves nothing.
  */
 export function pathMap(summary: Pick<SourceSummary, 'kind' | 'keep' | 'agents' | 'outside'>, draft?: Pick<Draft, 'agents'>): PathMap {
   if (summary.kind === 'suite') return [];

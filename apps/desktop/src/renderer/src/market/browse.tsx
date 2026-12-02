@@ -1,7 +1,7 @@
-import { MARKET_CATEGORY_TITLES, MarketCategory, type MarketSort, type MarketSuiteCard, type PublisherBadge } from '@dashagent/types';
+import { MARKET_CATEGORY_TITLES, MarketCategory, type MarketSort, type MarketSuiteCard, type PublisherBadge } from '@halfdesk/types';
 import { SearchX } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Button, cn, formatCount, LoadingButton, Notice, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useInstant } from '@dashagent/ui';
+import { Button, cn, formatCount, LoadingButton, Notice, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, useInstant } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { SuiteCell, SuiteCellSkeleton, SuiteGrid } from './parts';
 

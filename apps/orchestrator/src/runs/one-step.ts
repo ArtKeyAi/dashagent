@@ -1,5 +1,5 @@
-import { ONE_STEP_ID, parseResultLine, readAppFiles, runItem, SOP_INSTRUCTION, taskPrompt, type Suite, type RunRecord, type StepResult, type Workflow } from '@dashagent/suite';
-import type { AgentId, InputField, RouteInfo, Tier, Usage } from '@dashagent/types';
+import { ONE_STEP_ID, parseResultLine, readAppFiles, runItem, SOP_INSTRUCTION, taskPrompt, type Suite, type RunRecord, type StepResult, type Workflow } from '@halfdesk/suite';
+import type { AgentId, InputField, RouteInfo, Tier, Usage } from '@halfdesk/types';
 import { skippedNames } from '../suites/requirements';
 import { readSetup } from '../suites/setup';
 import type { SuiteEntry } from '../suites/store';

@@ -1,4 +1,4 @@
-import type { ActionInfo, ActionResult, InputValues, RecordLink } from '@dashagent/types';
+import type { ActionInfo, ActionResult, InputValues, RecordLink } from '@halfdesk/types';
 import type { SdkParams } from '../protocol';
 import { current } from './dashboard';
 import { useDashboard, useResource, type Resource } from './hooks';

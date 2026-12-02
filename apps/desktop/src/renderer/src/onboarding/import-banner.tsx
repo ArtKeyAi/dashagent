@@ -1,13 +1,13 @@
-import type { RequirementItem } from '@dashagent/types';
+import type { RequirementItem } from '@halfdesk/types';
 import { ArrowDownToLine } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Button, cn, LoadingButton } from '@dashagent/ui';
+import { Button, cn, LoadingButton } from '@halfdesk/ui';
 import { names, sourceLabel } from './describe';
 
-export type OfferKind = 'dashagent' | 'source';
+export type OfferKind = 'halfdesk' | 'source';
 
 /**
- * The suggestion first (decision 4): what Dashagent already has links in one click; what's only in the project the
+ * The suggestion first (decision 4): what Halfdesk already has links in one click; what's only in the project the
  * suite came from is read after a confirm that names each value (never the value itself); and (round 2) the agents'
  * own MCP config is read for names on the click, with Import N after.
  */
@@ -20,7 +20,7 @@ export function ImportBanner({
   busy,
   confirming,
   agentsOpen,
-  onDashagent,
+  onHalfdesk,
   onSource,
   onConfirm,
   onCancel,
@@ -35,7 +35,7 @@ export function ImportBanner({
   busy: OfferKind | null;
   confirming: boolean;
   agentsOpen: boolean;
-  onDashagent: () => void;
+  onHalfdesk: () => void;
   onSource: () => void;
   onConfirm: () => void;
   onCancel: () => void;
@@ -48,15 +48,15 @@ export function ImportBanner({
     <section aria-label="Import what it needs" className="appear @container/banner min-w-0 rounded-md border border-border bg-bg-subtle">
       {shared.length > 0 && (
         <Offer
-          title="Import MCP sessions and API keys from Dashagent"
-          text={`Dashagent already has ${names(shared)}. One click links ${shared.length === 1 ? 'it' : 'them'} here; nothing is copied.`}
+          title="Import MCP sessions and API keys from Halfdesk"
+          text={`Halfdesk already has ${names(shared)}. One click links ${shared.length === 1 ? 'it' : 'them'} here; nothing is copied.`}
           action={
             <LoadingButton
               size="sm"
-              variant={primary === 'offer-dashagent' ? 'primary' : 'secondary'}
-              loading={busy === 'dashagent'}
-              aria-label="Import MCP sessions and API keys from Dashagent"
-              onClick={onDashagent}
+              variant={primary === 'offer-halfdesk' ? 'primary' : 'secondary'}
+              loading={busy === 'halfdesk'}
+              aria-label="Import MCP sessions and API keys from Halfdesk"
+              onClick={onHalfdesk}
             >
               Import
             </LoadingButton>
@@ -79,7 +79,7 @@ export function ImportBanner({
           {confirming && (
             <div className="appear -mt-1 px-4 pb-3 @min-[440px]/banner:pl-12">
               <p className="text-caption text-fg-secondary">
-                Dashagent reads these once from the project’s <span className="font-mono text-fg">.env</span> and{' '}
+                Halfdesk reads these once from the project’s <span className="font-mono text-fg">.env</span> and{' '}
                 <span className="font-mono text-fg">.mcp.json</span>, and keeps them in your keychain. Values are never shown or copied into the suite.
               </p>
               <ul aria-label="What it reads" className="mt-2 flex flex-col gap-1 rounded-sm border border-border bg-bg px-3 py-2">
@@ -111,7 +111,7 @@ export function ImportBanner({
         <div className={cn((shared.length > 0 || source.length > 0) && 'border-t border-border')}>
           <Offer
             title={lookLabel}
-            text={`Your agents may already have ${names(agents)}. Dashagent reads only their MCP config, never sign-in or token files: names first, then the values you import, straight to your keychain.`}
+            text={`Your agents may already have ${names(agents)}. Halfdesk reads only their MCP config, never sign-in or token files: names first, then the values you import, straight to your keychain.`}
             action={
               !agentsOpen && (
                 <Button size="sm" variant={primary === 'offer-agents' ? 'primary' : 'secondary'} aria-label={lookLabel} onClick={onAgents}>

@@ -3,9 +3,9 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDevLog } from '@dashagent/host';
-import { checkFields, loadSuite } from '@dashagent/suite';
-import { DevLogEntry, type DashboardFrameEvent, type RunInfo } from '@dashagent/types';
+import { createDevLog } from '@halfdesk/host';
+import { checkFields, loadSuite } from '@halfdesk/suite';
+import { DevLogEntry, type DashboardFrameEvent, type RunInfo } from '@halfdesk/types';
 import { createDevHost, type DevHost } from './host';
 import { keysReader } from './keys';
 import { makeScratch, removeFolder } from './scratch';
@@ -25,7 +25,7 @@ describe('the dev host', () => {
 
   beforeAll(async () => {
     suiteDir = fixtureSuite();
-    const dev = join(suiteDir, '.dashagent-dev');
+    const dev = join(suiteDir, '.halfdesk-dev');
     work = await makeScratch(suiteDir, join(dev, 'work'), 'demo');
     writeFileSync(join(dev, 'keys.env'), `# real values\nAPI_TOKEN=${SECRET}\n`);
     logFile = join(dev, 'dev-log.jsonl');

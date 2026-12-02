@@ -1,5 +1,5 @@
 import { TextMessagePartProvider } from '@assistant-ui/react';
-import { cn } from '@dashagent/ui';
+import { cn } from '@halfdesk/ui';
 import { MarkdownText } from '@/chat/markdown';
 
 /**

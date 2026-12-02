@@ -1,5 +1,5 @@
-import { checkCall, type CallFacts, type CheckedCall } from '@dashagent/dashboard/check';
-import { deleteFile, forDashboard, listFiles, netEntry, netFetch, readParameters, readText, scrub, summarize, withFields, writeText, type Secrets } from '@dashagent/host';
+import { checkCall, type CallFacts, type CheckedCall } from '@halfdesk/dashboard/check';
+import { deleteFile, forDashboard, listFiles, netEntry, netFetch, readParameters, readText, scrub, summarize, withFields, writeText, type Secrets } from '@halfdesk/host';
 import {
   actionInfo,
   bundleItem,
@@ -12,8 +12,8 @@ import {
   workflowInfo,
   type CollectionSpec,
   type Suite,
-} from '@dashagent/suite';
-import { dashboardSdk, type DashboardFrameEvent, type DevLogInput, type InputValues, type RecordLink } from '@dashagent/types';
+} from '@halfdesk/suite';
+import { dashboardSdk, type DashboardFrameEvent, type DevLogInput, type InputValues, type RecordLink } from '@halfdesk/types';
 import { executeAction, prepareAction, safetyOf, type ActionOutcome, type PreparedAction } from './actions';
 import type { DevKeys } from './keys';
 import { createDevRecords, outcomesSpec } from './records';

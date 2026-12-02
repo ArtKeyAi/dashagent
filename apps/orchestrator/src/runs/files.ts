@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { RunRecord, StepResult } from '@dashagent/suite';
-import { RouteInfo, RunMessage } from '@dashagent/types';
+import { RunRecord, StepResult } from '@halfdesk/suite';
+import { RouteInfo, RunMessage } from '@halfdesk/types';
 import type { z } from 'zod';
 
 /**

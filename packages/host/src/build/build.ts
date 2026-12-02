@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DASHBOARD_DIR } from '@dashagent/suite';
-import type { BuildProblem } from '@dashagent/types';
+import { DASHBOARD_DIR } from '@halfdesk/suite';
+import type { BuildProblem } from '@halfdesk/types';
 import { CODE_FILE, DASHBOARD_ENTRY, classWarnings, type SourceFile } from './build-check';
 import { esbuildCompiler, shippedClasses } from './compile';
 

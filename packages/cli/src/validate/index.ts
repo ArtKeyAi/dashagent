@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
-import { CODE_FILE } from '@dashagent/host';
-import { loadSuite, MANIFEST_FILE, parseManifest, readOptional, type Suite } from '@dashagent/suite';
+import { CODE_FILE } from '@halfdesk/host';
+import { loadSuite, MANIFEST_FILE, parseManifest, readOptional, type Suite } from '@halfdesk/suite';
 import { CHECKS, type Problem } from '../problems';
 import { devPaths, type Project } from '../project';
 import { actionProblems } from './actions';
@@ -11,9 +11,9 @@ import { detectionProblems, loadProblems } from './manifest';
 import { packageProblems } from './package';
 
 /**
- * `dashagent validate`: everything the app would refuse or warn about, each finding with its file, line and fix. The
+ * `halfdesk validate`: everything the app would refuse or warn about, each finding with its file, line and fix. The
  * checks that need no dashboard run first (they're quick); the dashboard's type check and build run last, unless
- * `dashboard: false`. Only `.dashagent-dev/check` is written (the type check's config).
+ * `dashboard: false`. Only `.halfdesk-dev/check` is written (the type check's config).
  */
 
 export interface ValidateReport {

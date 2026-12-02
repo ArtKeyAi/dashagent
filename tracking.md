@@ -7,12 +7,12 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 - **Latest build installed** (2026-12-02, your words: "install the last version for me from dashagent"). `main` is at
   `12b808d`, with the M8 updates and marketplace, the M8b developer kit, and the three kit fixes from the five suites.
   The installer is 175,460,169 bytes, sha256 `3776ebd1…7f63`. It was installed silently (`/S`, exit 0) with no
-  Dashagent running. Its `app.asar` matches the build, and the 12 app-data files hash the same as before. The five
-  suites to import are in `Desktop\dashagent\suites\*\*.dsuite`.
+  Halfdesk running. Its `app.asar` matches the build, and the 12 app-data files hash the same as before. The five
+  suites to import are in `Desktop\halfdesk\suites\*\*.dsuite`.
 - **M8b: the suite developer kit, built for AI-driven development: built and done-checked** (2026-12-01, your words through the
   orchestrator: "run session to build those and make sure its ai developing focused"). Plan: `docs/milestones/M8b.md`.
   - **Your answers (two dialogs):**
-    - npm names: "do it with any name now", so it's `dashagent`, kept in one file for a rename;
+    - npm names: "do it with any name now", so it's `halfdesk`, kept in one file for a rename;
     - the docs live in the repo and ship in the package;
     - `publish` opens a PR to a private `ArtKeyAi/awesome-suites` repo that a maintainer adds, "untill we build the
       signin";
@@ -20,25 +20,25 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - the app's developer mode pulls in each save;
     - in `dev`, gates wait for a person's click and keys are placeholders;
     - Claude Code runs the done-check.
-  - **One npm package, not two:** the SDK's types ship inside `dashagent`, as the exact declarations the app's type check
-    uses (a separate `@dashagent/dashboard` package would hold the same files). Dashboards still import
-    `@dashagent/dashboard`.
+  - **One npm package, not two:** the SDK's types ship inside `halfdesk`, as the exact declarations the app's type check
+    uses (a separate `@halfdesk/dashboard` package would hold the same files). Dashboards still import
+    `@halfdesk/dashboard`.
   - **Built and on `main` (T0–T6, `4bc6688`…`42452ca`):**
-    - **`@dashagent/host`:** the folder side of a suite (dashboard build and type check, files, records, `net.fetch`,
+    - **`@halfdesk/host`:** the folder side of a suite (dashboard build and type check, files, records, `net.fetch`,
       scripts, the dev log writer), moved out of the orchestrator with no behaviour change;
     - **the `suite.yaml` reference and JSON Schema** (`packages/suite/REFERENCE.md`, `suite.schema.json`), generated
       from descriptions in the zod manifest, with a drift test;
     - **the CLI** (`packages/cli`): `new`, `validate`, `dev`, `log`, `screenshot`, `run`, `open`, `pack`, `publish`,
       `docs` and `skill add`. Each takes `--json`, has stable exit codes, and gives problems with the file, line and
       fix;
-    - **the template** (developer files at the top, the suite in `suite/`), the `dashagent-suite` skill,
+    - **the template** (developer files at the top, the suite in `suite/`), the `halfdesk-suite` skill,
       `llms.txt`/`llms-full.txt` and the first-suite guide;
     - **the app's developer mode:** a save is pulled in and the dashboard reloads (about 1.2 s); gate, key, domain,
-      MCP and script changes wait in the review; a Developer panel and `.dashagent-dev/app-log.jsonl`;
-      `dashagent://dev` asks first; chat tools `dev_*`.
+      MCP and script changes wait in the review; a Developer panel and `.halfdesk-dev/app-log.jsonl`;
+      `halfdesk://dev` asks first; chat tools `dev_*`.
   - **`ArtKeyAi/awesome-suites`:** created **private** (your words), with the README, the submission format and a check
-    on each PR. `dashagent publish --yes` hasn't opened a real PR yet.
-  - **The package:** `pnpm --filter @dashagent/cli stage` packs `dashagent-0.1.0.tgz` (1.3 MB). Installed outside the
+    on each PR. `halfdesk publish --yes` hasn't opened a real PR yet.
+  - **The package:** `pnpm --filter @halfdesk/cli stage` packs `halfdesk-0.1.0.tgz` (1.3 MB). Installed outside the
     repo on Node 22.16: `new`, `validate`, `dev`, `screenshot`, `log`, `run` and `pack` all work. Not published.
   - **AI done-check (`docs/milestones/m8b/donecheck.md`):**
     - **Turn 1:** Claude Code, in an empty folder with only the CLI, built a support-desk suite: a collection, a
@@ -51,12 +51,12 @@ A running log of progress and decisions. Newest entries at the bottom of the log
       - its dashboard showed, the script action ran, and the gate waited and was rejected;
       - developer mode pulled a save in and reloaded in about 3 s;
       - a new key waited in the review, and a broken `suite.yaml` started no agent;
-      - `dashagent log --app` read the app's log, and the `dashagent://dev` link asked first;
-      - your Dashagent data, app, link registration and keychain names are identical before and after.
+      - `halfdesk log --app` read the app's log, and the `halfdesk://dev` link asked first;
+      - your Halfdesk data, app, link registration and keychain names are identical before and after.
   - **For the five suite sessions:**
     - the shared test app is at `suites\_app\win-unpacked` (from `7ab7a46`), with `start-test-instance.ps1` and a
       README;
-    - the CLI tarball is restaged at `packages/cli/out/dashagent-0.1.0.tgz`.
+    - the CLI tarball is restaged at `packages/cli/out/halfdesk-0.1.0.tgz`.
   - **Before any npm publish, your yes is needed for:**
     - the package itself;
     - the `yaml` dependency's ISC licence, now bundled into an npm package (`stack-decisions.md` §7b accepts ISC only
@@ -93,11 +93,11 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     restart; AppImage and deb; privacy as proposed; the server in a separate private repo beside this one.
   - **In the app (`main`):** the updater (electron-updater, ask then download, "Restart to update", stable and beta,
     staged rollout, macOS opens the `.dmg` until it has a Developer ID; signing in CI turns on with secrets); the
-    Marketplace page, a suite's page, Publish, Settings → Publishing, update badges and `dashagent://suite/<slug>`;
+    Marketplace page, a suite's page, Publish, Settings → Publishing, update badges and `halfdesk://suite/<slug>`;
     the marketplace core (install and update check the Ed25519 signature and the hash, then the import review in
     Manual; per-suite rating keys; Publish leaves out data and suite context and stops on secrets); chat tools with
     confirm cards for publish, rate, new publisher, update download, update settings and restart.
-  - **The private server** (`Desktop\dashagent\server`, a local git repo with no remote): `api/` (Hono, SQLite through
+  - **The private server** (`Desktop\halfdesk\server`, a local git repo with no remote): `api/` (Hono, SQLite through
     Drizzle, a folder or R2/S3, the update feed in electron-builder's layout, the public and admin APIs, release and
     admin scripts) and `site/` (Next.js: home, browse, suite, publisher and download pages; no cookies, no analytics).
   - **Done-check (Windows):** a separate "Dashagent Update Test" app (your "Yes, when it's ready") updated itself
@@ -105,7 +105,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     rollout behaved; no cookie or id reached the server and no IP was logged. A suite published from one test instance
     showed in the app and on the site and installed on a second through the review; a tampered or unknown-key package
     was refused; the 1.0.1 update merged with the second instance's own edit; a rating showed and could be hidden; one
-    real chat turn searched the marketplace. Your Dashagent data hash the same (1,642 files) and its keychain has no
+    real chat turn searched the marketplace. Your Halfdesk data hash the same (1,642 files) and its keychain has no
     new entry. **CI:** green on all three systems, with the update self-test (macOS: check only, the `.dmg` link).
   - **Fixed during M8:** a security review found Publish would have shipped the suite's context, a spoofable rate-limit
     key behind a proxy, a release build trusting an env server and test keys, and chat actions without cards: all
@@ -113,12 +113,12 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     dialog: fixed (`886b45a`, `c61234a`). A design-review pass (`impeccable`, `break-ui`, a motion trace, light
     and dark) then fixed loading shifts, the header at 960 px, right-to-left names and the Publish dialog's jump
     (`f4e541b`…`64cc69f`). Background checks no longer reach the server while nothing is installed from it
-    (`97542fd`). A `dashagent://suite/<slug>` link opened the listing on Windows. CI is green on `64cc69f`.
+    (`97542fd`). A `halfdesk://suite/<slug>` link opened the listing on Windows. CI is green on `64cc69f`.
   - **Left installed:** "Dashagent Update Test" 0.9.2, for you to try or remove (Settings → Apps).
   - **Licences accepted** (2026-12-01, your words: "Yes, accept them"): BlueOak-1.0.0 (`sax`, `graceful-fs`) and
     Python-2.0 (`argparse`) through `electron-updater` in the app; CC-BY-4.0 (`caniuse-lite`) through Next.js in the
     site. Recorded in `stack-decisions.md` §7b.
-  - **The server's repo** is on GitHub: `ArtKeyAi/dashagent-server` (2026-12-01, your words: "create and push to a repo
+  - **The server's repo** is on GitHub: `ArtKeyAi/halfdesk-server` (2026-12-01, your words: "create and push to a repo
     on artkey org"), with all 10 commits. **It was public for about 9 hours.** The org's audit log:
     - 05:10:07 UTC: created **private** by the M8 session's `gh repo create --private`;
     - 05:50:39: a collaborator invitation from a web browser, signed in as your account;
@@ -165,14 +165,14 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   the app is for… (create a proper onboarding for the system)"). Four tasks ran in parallel worktrees, merged into
   `claude/zen-cerf-qwc80i`. Plan: `docs/milestones/qa-p.md`. Seen only in the browser demo and in tests, not yet in a
   Windows build.
-  - **1, onboarding:** a Welcome page opens on the first run (and later while no default agent is set): what Dashagent
+  - **1, onboarding:** a Welcome page opens on the first run (and later while no default agent is set): what Halfdesk
     does, three live steps (Choose an agent, Import an AI Suite, Run it) with one primary, and "Words you'll see". A
     "Getting started" item sits in the sidebar until setup is done or hidden; Settings → Help shows it again; the chat
     opens it (`welcome_show`) and knows the app's words. `Term` puts a one-line definition on AI Suite, SOP, workflow,
     orchestrator, subagents, gates and modes where they first show. "oauth_token" reads "Sign-in token", and an
     unknown method is never shown raw. The top bar's "Orchestrator" status is now "Background service", so
     orchestrator only means the agent that leads a run. Existing installs see the Welcome page once
-    (`dashagent.seenWelcome`).
+    (`halfdesk.seenWelcome`).
   - **2:** context notes save as you type (800 ms after the last key, as drafts the orchestrator writes at once) and
     the save that ends them (leaving the field, Ctrl+S, a page switch, the window closing) records one History entry.
     Electron's default menu is gone: no reload or Developer Tools in a packaged build (development keeps them); macOS
@@ -228,7 +228,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Keys** (`keys.keychain`, also a chat tool): the Keys page shows a failed notice with Check again when the system
     keychain doesn't answer (on Linux, no keyring), with the library's reason.
   - **Suite shortcuts on Linux:** the Desktop entry is marked trusted, so GNOME doesn't ask "Allow Launching?"; a suite
-    with an app-menu entry is its own app in the dock (its window takes `dashagent-suite-<id>` as WM_CLASS and
+    with an app-menu entry is its own app in the dock (its window takes `halfdesk-suite-<id>` as WM_CLASS and
     Wayland app id); a second "Create desktop shortcut" says "…is already on your Desktop and in the app menu".
   - **Import's example path** is `~/path/to/folder` on macOS and Linux. **A test instance** never registers start at
     login: on Linux its entry goes to `<data>/test-autostart`, and on Windows and macOS nothing is registered.
@@ -248,11 +248,11 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Build P** is `main` at `8d3498a`, built in the clean worktree `C:\Users\Yossuf\dbo`. The installer is 174,617,631
     bytes, sha256 `b60194cdd1cc3ebdd0f9bbe0ab09152ca7df40e03282403f4297f1ec58d2a262`.
   - **The M6d session installed it at 13:01,** before it ran out of context, so no second install was run. The M6e
-    session's hash check confirms both the files (`app.asar` `919f7fe7…7b11`, `Dashagent.exe` and all 5 orchestrator
+    session's hash check confirms both the files (`app.asar` `919f7fe7…7b11`, `Halfdesk.exe` and all 5 orchestrator
     files match the build) and your data (below).
-  - **Your data is kept:** all 12 files in `%APPDATA%\Dashagent` hash the same as before build N, the 25 folders match,
-    and `~\Dashagent\blog` has its 592 files.
-  - **Checked on the installed app** as a test instance with synthetic suites only (`dashagent-m6e-test\run4`):
+  - **Your data is kept:** all 12 files in `%APPDATA%\Halfdesk` hash the same as before build N, the 25 folders match,
+    and `~\Halfdesk\blog` has its 592 files.
+  - **Checked on the installed app** as a test instance with synthetic suites only (`halfdesk-m6e-test\run4`):
     - **Theme:** System, Light and Dark reach the main window, a suite's own window and both dashboard frames; System
       follows Windows (light here); the suite window's own controls draw dark;
     - **The merged top bar,** in the main window and a suite window: the bar drags, every control in it is clickable,
@@ -268,7 +268,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
       every required file under `skills/word-count/`.
   - **One note for the importer:** Codex's draft declared the skill's template `skills/word-count/assets/report.md` as
     an output; outputs count as data, so an export without data would leave the template out.
-  - **The M6d session's checks** (its own test instance in `C:\Users\Yossuf\dashagent-p-test`, synthetic suites only)
+  - **The M6d session's checks** (its own test instance in `C:\Users\Yossuf\halfdesk-p-test`, synthetic suites only)
     passed the same theme, bar, icon, clipboard and rail checks, and: E, F, Ctrl+B, Ctrl+J, Escape and Ctrl+1 pressed
     inside a dashboard frame; the kit's run panel shows a waiting gate with Review, which opens the approval sheet on it;
     the row menu's Settings opens a suite on its Settings tab; Import stays off while the dialog is empty; Run now
@@ -282,14 +282,14 @@ A running log of progress and decisions. Newest entries at the bottom of the log
       the action's title.
     - **The approval sheet's marked gate:** its 2px ring sat 2px from the "Run 1" line; it now has 8px of room.
     - `main` at `e208daa` passes every type-check, the production build and every test (orchestrator 45 files) on a
-      clean checkout. **Ready for build Q;** installing it needs your go, with Dashagent quit first. None of the three
+      clean checkout. **Ready for build Q;** installing it needs your go, with Halfdesk quit first. None of the three
       fixes has been seen on screen yet: that's build Q's check.
   - **Nothing is left running:** the M6d test instance (pid 37356) was stopped, its own process tree only, and no
-    Dashagent.exe runs.
+    Halfdesk.exe runs.
 - **Build O's QA report: all 19 issues fixed, and the suggestions built** (2026-11-30, your words: "fix this issues"
   for Antigravity's `qa-report.md`, then "Yes, do them" and "Keep the colours"). `main` at `b46645f` passes every
   type-check, the production build and every test (orchestrator 45 files) on a clean checkout. **Ready for build P**;
-  installing it needs your go, with Dashagent quit first.
+  installing it needs your go, with Halfdesk quit first.
   - **High:** a single skill's import keeps its own paths (the draft check maps them; `IMPORTER_VERSION` 4, so an
     imported suite's next "Update from source" runs the import agent again); Company saves on its own; schedules can
     run actions, and a pre-approved schedule now carries its pre-approval into a gated action; Edit suite's default
@@ -302,7 +302,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     as the dashboard's; approve-all covers every gate, shows a badge on the run and logs each approval. Under Approve all, a script
     or tool that changed on disk runs too, logged with its fingerprints (your "Skip it too").
   - **Low:** Settings has Appearance and About (Copy diagnostics holds no paths, names or keys); accessible names (two
-    findings were wrong: those switches had names); a suite's own window has Open Dashagent and its own title; the
+    findings were wrong: those switches had names); a suite's own window has Open Halfdesk and its own title; the
     Agents button is always there; plain words for the model, "fetch failed" and the Run tab.
   - **Suggestions:** one top bar on dashboards and suite windows; the dashboard kit's narrow sidebar folds to an icon
     rail (no third bar); E, F and Ctrl+J reach the host from a dashboard; the AI Suites list has each suite's icon (its
@@ -316,8 +316,8 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     filter clears when you open a suite.
 - **Milestone M6e: a suite as its own desktop app is done** (2026-11-29 to 30, your request: "make the suit itself as a
   separate app in the desktop like a shortcut that opens this suit"). Plan and results: `docs/milestones/M6e.md`.
-  - **Your installed Dashagent is build N** (`6480297`, all of `main`: M6e plus the Agents panel and chat
-    conversations), installed silently on your "Yes, build and install", with no Dashagent running. Installer
+  - **Your installed Halfdesk is build N** (`6480297`, all of `main`: M6e plus the Agents panel and chat
+    conversations), installed silently on your "Yes, build and install", with no Halfdesk running. Installer
     174,598,279 bytes, sha256 `82be7d12…138f`; the installed `app.asar` matches. Your suites and settings are kept (every
     app-data file hashes the same). It wasn't started.
   - **Part B passes** on it as a test instance: shortcuts made in the app target the installed exe; cold and warm
@@ -331,14 +331,14 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Built and pushed** (`bffb307` to `f1cb2d8`):
     - "Create desktop shortcut" and "Open in its own window" in a suite's More menu, in its settings, and in the chat
       (`suites_create_shortcut`, `suites_open_window`, refused in a turn a dashboard started);
-    - a shortcut starts Dashagent with `--suite=<id>`: cold, only that suite's window opens; already running, the same
+    - a shortcut starts Halfdesk with `--suite=<id>`: cold, only that suite's window opens; already running, the same
       one opens or comes to the front. On Windows the window has its own app id, so it gets its own taskbar button;
     - Full window (a button and `F`) in the main window;
     - the icon is the suite's `icon.png` (`.dsuite` already carries it), else its initial on a muted colour;
     - renames rename the shortcuts, removal deletes them, and a shortcut you deleted stays deleted.
   - **Done-check part A** ran on build L's `win-unpacked` (`f1cb2d8`) as a test instance
     (`docs/milestones/m6e/donecheck.md`). Nine items passed; one Codex chat turn ran, and no Claude Code session.
-    - **Item 4 failed:** each suite window had its own taskbar button, but all were named "Dashagent". Windows names a
+    - **Item 4 failed:** each suite window had its own taskbar button, but all were named "Halfdesk". Windows names a
       button once, before the window shows, and the app gave a placeholder first.
     - **Fixed** (`74bacdd`, `a70a297`): a suite window shows only once it has its name and icon.
     - **On build M:** items 2 to 4 and 9 pass again; the buttons read "Field journal" and "Sales desk", with their icons.
@@ -367,7 +367,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Left for later:** the dashboard's Chat panel stacks its own "Chat" bar over the new conversation header; Ctrl+J
     doesn't reach out of a dashboard frame; the proposal popup covers the bottom of the panel.
   - **Checked on build N** (`6480297`, installed), as a test instance with synthetic suites and Codex only; your data
-    and your own Dashagent weren't touched, and nothing was left running:
+    and your own Halfdesk weren't touched, and nothing was left running:
     - passed: no Running pill; the Agents panel (button, Ctrl+J, from a chat line's View, from the chat's
       `activity_show`); a waiting permission and a waiting gate opened from the top bar's list and answered in the
       panel, with the run going on; each agent's transcript live and kept after the run; a chat's run as one line;
@@ -381,10 +381,10 @@ A running log of progress and decisions. Newest entries at the bottom of the log
       Connect. Fixed in `c076d02`: shell scripts need bash, and the runner and Connect find the same one (Git for
       Windows' bash on Windows, never System32's WSL launcher); an older suite's `sh` counts as bash.
   - **Build O is installed** (2026-11-30, on your "Yes, build and install"): `main` at `aa292b2` (code `c076d02`),
-    built in a clean worktree (`C:\Users\Yossuf\dbo`). `Dashagent-Setup-0.1.0-x64.exe`, 174,600,558 bytes, sha256
-    `4da63fd7…095a`. Installed silently (`/S`, exit 0, 28 s) with no Dashagent.exe running, checked right before; the
-    installer started nothing. `app.asar` (`af0f87e8…`) and `Dashagent.exe` match the build. **Your data is kept:** the
-    12 files in `%APPDATA%\Dashagent` hash the same, its 25 folders hold the same file counts, and `~\Dashagent\blog`
+    built in a clean worktree (`C:\Users\Yossuf\dbo`). `Halfdesk-Setup-0.1.0-x64.exe`, 174,600,558 bytes, sha256
+    `4da63fd7…095a`. Installed silently (`/S`, exit 0, 28 s) with no Halfdesk.exe running, checked right before; the
+    installer started nothing. `app.asar` (`af0f87e8…`) and `Halfdesk.exe` match the build. **Your data is kept:** the
+    12 files in `%APPDATA%\Halfdesk` hash the same, its 25 folders hold the same file counts, and `~\Halfdesk\blog`
     still has its 592 files.
     - **The six fixes pass** on the installed app as a test instance (synthetic suites, Codex only): an open request
       reads "Waiting for you" in the transcript; cards say "Codex (the orchestrator)" and "Codex (researcher)", and the
@@ -397,7 +397,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Linux agents** (`d84c5c1`): an app started from a menu or an AppImage gets a short PATH, without nvm, npm's global
     folder or Homebrew. On macOS and Linux the orchestrator now reads your login shell's PATH once at start and adds the
     usual install folders (`7a0f926` gives the shell 3 s, and startup 15 s). **Not checked on Linux or macOS yet**: the
-    Linux build to try is the `dashagent-linux` artifact (AppImage and deb) of Build run 46279754214 (`4d98e33`, green
+    Linux build to try is the `halfdesk-linux` artifact (AppImage and deb) of Build run 46279754214 (`4d98e33`, green
     on all three systems, which carries this fix); no release is needed. Claude Code, Codex and agy already had a `~/.local/bin` fallback, so this fixes
     npm, nvm and Homebrew installs; if they still don't show, the next thing to know is `which -a claude codex
     opencode agy` and whether they show when the app starts from a terminal.
@@ -437,13 +437,13 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **For you, once:** on the blog's TinyFish row, click "Import from your agents". It replaces the stuck entry, and
     then "Sign in to TinyFish" appears.
 - **Milestone M6d: AI Suites is done** (2026-11-29). Plan and results: `docs/milestones/M6d.md`. **M7** comes next.
-  - **Your installed Dashagent is build J** (`8d38250`), on your "yes, install". It was installed silently, and its
+  - **Your installed Halfdesk is build J** (`8d38250`), on your "yes, install". It was installed silently, and its
     `app.asar` matches the build. It's running now, with no suites yet.
   - **The old suites are removed:**
     - on its first start, it removed the app data of blog, sales and blog-2;
-    - then the five folders in `C:\Users\Yossuf\Dashagent\` were deleted (blog, blog-2, sales, sample-pipeline,
+    - then the five folders in `C:\Users\Yossuf\Halfdesk\` were deleted (blog, blog-2, sales, sample-pipeline,
       sample-pipeline-coordinator);
-    - `dashagent-import-test\blog-backup` and `Desktop\bhived` are untouched.
+    - `halfdesk-import-test\blog-backup` and `Desktop\bhived` are untouched.
   - **The record of what came before** follows (kept as it was).
   - **Your interview decided:**
     - the orchestrator only, with step choreography retired;
@@ -472,14 +472,14 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Build J is `8d38250`** (installer 174,557,815 bytes, sha256 `6d45f110…0f6e`).
   - **Part B is done** (above).
   - **Accepted risks:** two new ones from your answers (below).
-- **Milestone:** **M6c** (context for the agents, workflows connected inside a pipeline, and advice for a KPI home) **is done** (2026-11-28): parts A and B of its done-check pass, and CI is green on `62745d2`. Your installed Dashagent is **build F**: current `main` at `5c41d43`, with code up to import gaps' `7ff591b`. It carries M6c and every import-gaps fix (installed 11:08 on 2026-11-28). Plan and results: `docs/milestones/M6c.md` and `docs/milestones/m6c/donecheck.md`. **M7** comes after it.
-- **Your installed Dashagent is build G** (2026-11-28, on your "Yes, install now"): `main` at `a4718d7`, CI green (run 46142276088). It carries round 2 and M6b's sidebar rail (`cf9e524`, `d0c8205`).
+- **Milestone:** **M6c** (context for the agents, workflows connected inside a pipeline, and advice for a KPI home) **is done** (2026-11-28): parts A and B of its done-check pass, and CI is green on `62745d2`. Your installed Halfdesk is **build F**: current `main` at `5c41d43`, with code up to import gaps' `7ff591b`. It carries M6c and every import-gaps fix (installed 11:08 on 2026-11-28). Plan and results: `docs/milestones/M6c.md` and `docs/milestones/m6c/donecheck.md`. **M7** comes after it.
+- **Your installed Halfdesk is build G** (2026-11-28, on your "Yes, install now"): `main` at `a4718d7`, CI green (run 46142276088). It carries round 2 and M6b's sidebar rail (`cf9e524`, `d0c8205`).
   - The installer is 174,431,268 bytes, installed silently. `app.asar`, the exe and all 1,013 orchestrator and dashboard files match the build.
-  - **Smoke** on a test instance of the installed app (scratch data `C:\Users\Yossuf\dashagent-import-test\donecheck\runG\`):
+  - **Smoke** on a test instance of the installed app (scratch data `C:\Users\Yossuf\halfdesk-import-test\donecheck\runG\`):
     - Connect shows Look in your agents and Connect everything, and each row's Other ways menu has Find it for me;
     - the Run form shows Approve everything;
     - on a dashboard the rail is 88px, Ctrl+B widens it to 240px, and a second Ctrl+B folds it back.
-  - Nothing is left running; the 12 agent config files are unchanged. Your real data wasn't touched. Start Dashagent again.
+  - Nothing is left running; the 12 agent config files are unchanged. Your real data wasn't touched. Start Halfdesk again.
 - **Connect, round 2 is built and checked** (2026-11-28, your follow-up). Plan and results: `docs/milestones/connect-2.md`. It's installed as build G (above).
   - **Your decisions:**
     - Connect reads MCP servers from the source project and from your agents' own MCP config (Claude Code with its plugins, Codex, OpenCode, Antigravity), only on your click. Sign-in and token files are never read; AGENTS.md's rule is narrowed to them;
@@ -497,8 +497,8 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Confirm:** keys from URLs and arguments now reach the agent's MCP config as plain values, as their own config had them; M4 had kept keys to env and headers only.
   - **Follow-ups:** in `connect-2.md`.
 - **The import-gaps fix is done** (2026-11-28): real workflows import complete and connect before a run. Plan: `docs/milestones/import-gaps.md`; results: `docs/milestones/import-gaps/donecheck.md`.
-  - **Your installed Dashagent** is the import-gaps build: `927e46c` plus the fixes `e2fad48`, `c760b6a`, `dce33ad` and `76a4adc`. It doesn't carry M6c's tasks 1–3. Start it again normally; I quit it after the repair.
-  - **Your blog pipeline was updated from source** (your yes in the interview). It now has its prompts, templates, docs, old posts, the 5 helpers and the 3 skills. Step ids, gates, keys, the dashboard and your edits are kept. Undo: Settings › Source › Undo update. A backup is in `C:\Users\Yossuf\dashagent-import-test\blog-backup\`.
+  - **Your installed Halfdesk** is the import-gaps build: `927e46c` plus the fixes `e2fad48`, `c760b6a`, `dce33ad` and `76a4adc`. It doesn't carry M6c's tasks 1–3. Start it again normally; I quit it after the repair.
+  - **Your blog pipeline was updated from source** (your yes in the interview). It now has its prompts, templates, docs, old posts, the 5 helpers and the 3 skills. Step ids, gates, keys, the dashboard and your edits are kept. Undo: Settings › Source › Undo update. A backup is in `C:\Users\Yossuf\halfdesk-import-test\blog-backup\`.
   - **For you, in the blog's Setup (Connect):**
     - DataForSEO: "Import from the source project" reads its three keys from your project's `.mcp.json` and `.env`, after a confirm;
     - bhived: add it from the MCP Registry (`bhived-mcp`, with `BHIVED_API_KEY`);
@@ -511,7 +511,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - **The fix** is a small edit to the blog (the research wording, plus TinyFish and Exa under `requirements.mcp`), on your yes. A code follow-up would catch both in future imports and raise `IMPORTER_VERSION`, so the blog can re-update.
   - **Confirm** (the plan's "Open: for the user to confirm"):
     - values read from the source project relax M4's "never copies `.env`" for that one click;
-    - Claude Code's own MCP sign-ins can't be imported (TinyFish needs one sign-in through Dashagent);
+    - Claude Code's own MCP sign-ins can't be imported (TinyFish needs one sign-in through Halfdesk);
     - outside MCP entries become shared servers on the Environment page;
     - gitignored files are left out at the copy.
   - **Follow-ups:**
@@ -519,16 +519,16 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - two wording slips (Connect's toast calls a server a key; "agent config: regenerated" for replaced files);
     - `runs.resume` from a run card or a dashboard doesn't open Connect on a refusal;
     - Codex MCP cards answered through `runs.answer` didn't unblock (the app's Allow did);
-    - finding MCP needs named in prose by code (match project `.mcp.json` and Dashagent server names);
+    - finding MCP needs named in prose by code (match project `.mcp.json` and Halfdesk server names);
     - the first link of a reserved need holds its owner until you confirm.
-  - **Leftovers:** test data in `C:\Users\Yossuf\dashagent-import-test\`; the build worktree `C:\Users\Yossuf\dib` (registered with git, safe to remove); OpenCode chat sessions from the chat checks.
+  - **Leftovers:** test data in `C:\Users\Yossuf\halfdesk-import-test\`; the build worktree `C:\Users\Yossuf\dib` (registered with git, safe to remove); OpenCode chat sessions from the chat checks.
 - **M6b is done** (2026-11-27). Results: `docs/milestones/M6b.md`, and the done-check in `docs/milestones/m6b/donecheck.md`.
   - **Where each check ran:** part A ran every item on the built app (`win-unpacked`, scratch data). Part B repeated the install-only items and a smoke of each area on the installed build B (`42edd9c`).
   - **Seen only on `win-unpacked`:** the legal import and its Create, Discard, Adjust in chat, two suggestions waiting at once, the 100% fallback, overrides at each level, and chat parity. They ran on an earlier build than `42edd9c` (the same code plus part A's fixes, which part B ran on).
   - **Not in the installed build:** `f9e6799`'s schedule-event order and test fixes.
 - **Open from M6b, for you:**
   - **Confirm:** because a pipeline's `tier:` is now a floor (your decision 13), a step inferred as writing goes up to the strongest model, and an author's `tier: fast` no longer lowers anything.
-  - **Your installed Dashagent is build B of M6b** (`42edd9c`). Its first start on your real data removes the dashboards made from the old generic template (your decision), one undoable "Removed the old dashboard (M6b)" change each; for a pipeline left with no dashboard, the change is under Edit pipeline › Changes.
+  - **Your installed Halfdesk is build B of M6b** (`42edd9c`). Its first start on your real data removes the dashboards made from the old generic template (your decision), one undoable "Removed the old dashboard (M6b)" change each; for a pipeline left with no dashboard, the change is under Edit pipeline › Changes.
   - **Your Start-menu shortcut was rewritten twice for a few minutes during part A** (08:52–09:02 and 10:00–10:02 on 2026-11-27) by a test instance's notification, then restored. Both shortcuts now point at the installed app with its own id. Test instances no longer create real notifications.
   - **Follow-ups found in M6b (not built):**
     - the import review can't leave out MCP servers you don't want (the legal plugin's were removed in the editor after accept);
@@ -539,13 +539,13 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - agent-built dashboard tables can overflow and break words;
     - repeated feedback counts only when the rule agent rewords a duplicate (an unchanged duplicate ends "none");
     - a free workflow's or the Task tab's orchestrator can't be pinned to a model (no `workflow` target); "Automatic" names the default agent's pick only; tasks always get a standard floor; Claude's auto mode can't be limited to the models that support it.
-  - **Leftovers from M6b:** test data in `C:\Users\Yossuf\dashagent-m6b-test\` (runA, runB, the harness and the legal fixtures); a read-only notification-settings registry entry for `app.dashagent.desktop.test`; OpenCode chat sessions from the live checks (chats persist). No schedules, keys or processes are left.
+  - **Leftovers from M6b:** test data in `C:\Users\Yossuf\halfdesk-m6b-test\` (runA, runB, the harness and the legal fixtures); a read-only notification-settings registry entry for `app.halfdesk.desktop.test`; OpenCode chat sessions from the live checks (chats persist). No schedules, keys or processes are left.
 - **Open from M6, for you:**
   - **Confirm or change three plan choices** (Decisions, "Made in M6's plan"):
     - croner instead of OpenWorkflow;
     - a pre-approved schedule pauses its Skip approval whenever what it runs changes, your own edits included;
     - chat edits end in a review card.
-  - **Resolved in M6b:** test builds no longer share the installed app's notification id, and they never show a real notification (they record them). Still quit your Dashagent from the tray before a done-check installs: the installer force-closes it.
+  - **Resolved in M6b:** test builds no longer share the installed app's notification id, and they never show a real notification (they record them). Still quit your Halfdesk from the tray before a done-check installs: the installer force-closes it.
   - **Not built, or only partly:**
     - no edit changes an existing step's gate or tier (remove the step and add it again);
     - `pipelines.edit` has no base version, so a draft left open while the folder changes elsewhere could move the wrong steps;
@@ -560,9 +560,9 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - the tray, login items and notifications on macOS and Linux;
     - a quit while an agent is mid-turn on the final build (part A covered it on the earlier build).
   - **Leftovers from M6:**
-    - test data in `C:\Users\Yossuf\dashagent-m6-test\`;
+    - test data in `C:\Users\Yossuf\halfdesk-m6-test\`;
     - 3 OpenCode chat sessions in your OpenCode history (pipeline chats persist by design);
-    - two notification registry keys Windows made on the first test toasts (`HKCU\…\Notifications\Settings\app.dashagent.desktop` and `electron.app.Electron`);
+    - two notification registry keys Windows made on the first test toasts (`HKCU\…\Notifications\Settings\app.halfdesk.desktop` and `electron.app.Electron`);
     - empty `~/.claude/projects` folders from 2 live Claude prompts.
 
     No schedules, fake keys or processes are left.
@@ -583,7 +583,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
   - **Answered:** the Codex PowerShell write the done-check saw run with no card is within M4's in-folder rule. A one-prompt rerun recorded the command: make a folder, write a file from a here-string, read it back. It's now a classifier test, and the same command aimed outside the folder asks.
   - **Still only unit-tested:** the in-code refusal of an "approve" in a chat turn a dashboard started (live, the chat agent refused in words first).
   - **For M7's licence notices:** the installer now ships TypeScript's native `tsc` (Apache-2.0) and type declarations from MIT, 0BSD (`tslib`) and Apache-2.0 packages (`lucide-react`'s are replaced by a stub). No new dependency entered the lockfile.
-  - **Leftovers from M5b:** test data in `C:\Users\Yossuf\dashagent-m5b-test\` (spike, task 5, integration, done-check), and empty `~/.claude/projects` folders from steps and edit jobs. The installed app is now build B (`efc8ecc`); its default data folder wasn't used, and every test key was deleted from the keychain.
+  - **Leftovers from M5b:** test data in `C:\Users\Yossuf\halfdesk-m5b-test\` (spike, task 5, integration, done-check), and empty `~/.claude/projects` folders from steps and edit jobs. The installed app is now build B (`efc8ecc`); its default data folder wasn't used, and every test key was deleted from the keychain.
 - **Open from M5, for you:**
   - **Confirm or change the overnight decisions** (see Decisions):
     - M5b itself;
@@ -603,7 +603,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - edit jobs can't run commands.
   - **The dashboard tier is standard,** after the test; strong's extra pages crashed, because the build check doesn't type-check (an M5b follow-up).
   - **Leftovers from M5:**
-    - test data in `C:\Users\Yossuf\dashagent-m5-test\`;
+    - test data in `C:\Users\Yossuf\halfdesk-m5-test\`;
     - about 30 empty folders in `~/.claude/projects`;
     - 3 chat transcripts from the done-check.
 
@@ -611,7 +611,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 - **Open for you:**
   - **Check the import tier pick:** imports now default to the strong tier (Opus on Claude Code, $0.14–0.59 per import, notional on a plan). In the comparison it was the only tier that found every sample's keys, gates and paid actions on the first try. Fast (Haiku, about $0.01) did nearly as well on 2 of 3 samples. Keep strong, or go cheaper.
   - **Leftovers from M4:**
-    - test data in `C:\Users\Yossuf\dashagent-m4-test\` (done-check data, samples, runtime and pass-through tests);
+    - test data in `C:\Users\Yossuf\halfdesk-m4-test\` (done-check data, samples, runtime and pass-through tests);
     - about 45 empty folders in `~/.claude/projects` from M4's imports and steps (no transcripts in them).
 
     Clean up or keep: your call. The installed app is now the M4 build; its default data folder wasn't used.
@@ -623,8 +623,8 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - Whether Codex hides `*KEY*`, `*TOKEN*` and `*SECRET*` variables from step commands is unchecked.
   - **Not verified in M4:** a `.plugin` file, the native folder and file pickers clicked by hand, a private repo's error live, an update from a GitHub source, and Codex hooks in a real pipeline run.
   - **Leftovers from M3:**
-    - the two done-check pipelines in `~/Dashagent`;
-    - test data in `C:\Users\Yossuf\dashagent-m3-test\`;
+    - the two done-check pipelines in `~/Halfdesk`;
+    - test data in `C:\Users\Yossuf\halfdesk-m3-test\`;
     - 8 folders in `~/.claude/projects` from M3's chats and steps.
 
     Clean up or keep: your call. The installed app is now the M3 build; its default data folder wasn't used.
@@ -647,7 +647,7 @@ From the M6b interview (2026-11-26/27; you answered the text interview in the ch
   - in your words: "only when is a good indicator find a useful update that would save clicks, time or show useful data and it can be more than one at a time" (no fixed rate limit);
   - built first, then "shown on the dashboard highlighted as the user is using it normally with a button to accept or discard it": the dashboard runs the draft with the new parts marked, and a bar offers Accept, Discard and Adjust in chat.
 - **Smart model choosing:**
-  - at 80% of a 5-hour or weekly window, Dashagent **suggests** a Move; at 100%, movable work falls back by itself;
+  - at 80% of a 5-hour or weekly window, Halfdesk **suggests** a Move; at 100%, movable work falls back by itself;
   - anything not pinned may move, at a fresh session; you're told in run details;
   - paid (pay-per-token) fallback is opt-in with a monthly cap; moves between plans (Claude Code to Codex) are fine;
   - a pipeline's `tier:` is a hint (a minimum), and the app shows **real model names everywhere** ("add the models names themselves");
@@ -656,7 +656,7 @@ From the M6b interview (2026-11-26/27; you answered the text interview in the ch
 - **Budget:** about 80 prompts. Live checks on OpenCode (Go, Zen, Copilot), Codex and Antigravity; Claude Code with Sonnet allowed for dashboard building.
 
 Made in M6b (2026-11-27; why in `docs/milestones/M6b.md`). These bind later milestones:
-- **Test instances (`DASHAGENT_TEST_INSTANCE=1`, set only by the done-check's launchers) never create a real notification;** they record each toast in `test-notifications.jsonl`. Electron 45 writes a Start-menu shortcut when a notification is created under an app id no shortcut carries: in part A it replaced your `Dashagent.lnk` with the test build's for a few minutes (restored). Production is unchanged.
+- **Test instances (`HALFDESK_TEST_INSTANCE=1`, set only by the done-check's launchers) never create a real notification;** they record each toast in `test-notifications.jsonl`. Electron 45 writes a Start-menu shortcut when a notification is created under an app id no shortcut carries: in part A it replaced your `Halfdesk.lnk` with the test build's for a few minutes (restored). Production is unchanged.
 - **Every agent and model choice goes through one routing module** (`apps/orchestrator/src/routing`) on the pure router in `packages/agents/src/routing`. A step's role is declared (`role:`) or inferred; a job's own model pick wins, then your pins (step, pipeline, global); the strength floor comes only from a tier the pipeline declares.
 - **Pay-per-token models on a mixed agent** (your OpenCode, with OpenRouter beside free and plan models) are used only when pinned or with paid fallback on; an agent with only key models (Codex on an API key) routes there normally.
 - **Suggestions only touch `dashboard/**`,** run on their own lock that always yields to your work, and Accept rebases first (refusing only on a clash).
@@ -670,7 +670,7 @@ From the M6 interview (2026-11-26, answered by you in the question dialog; why a
   - **Built as:** a proposal opens a popup in the app (an OS notification when the window is hidden), with Turn on and Decline.
   - Its runs count as dashboard-started: no reserved keys, and gates wait for your click.
 - **Missed runs: run once on wake.** The latest missed fire runs once; older ones show as missed.
-- **Closing the window never quits:** Dashagent stays in the tray, and Quit is in the tray menu (and Ctrl+Q). **This changes M1's "closing the last window quits".** Start at login is a setting, off by default, and never turned on in tests.
+- **Closing the window never quits:** Halfdesk stays in the tray, and Quit is in the tray menu (and Ctrl+Q). **This changes M1's "closing the last window quits".** Start at login is a setting, off by default, and never turned on in tests.
 - **Usage guard: scheduled runs only, until 100%.** A scheduled run goes on until a plan window is used up, then holds until the reset and continues. Runs you start aren't held.
 - **Rules come from your words:**
   - feedback comments;
@@ -694,7 +694,7 @@ From the user, after M5b's done-check (2026-11-26), relayed by the orchestrator.
 - **You control approval fully.** In your words: "we should control the full approval".
   - When you start a run or task yourself (the app's form, or a chat message you typed) and say to skip approval, its gated actions go ahead without waiting. History records them as pre-approved by you.
   - Only your own input counts. Text from a dashboard, an agent or a subagent never pre-approves. Dashboard-started runs keep waiting for your click in the app's sheet.
-  - Dashagent runs the approval flow for every agent (Claude Code, Codex, OpenCode, Antigravity).
+  - Halfdesk runs the approval flow for every agent (Claude Code, Codex, OpenCode, Antigravity).
   - The per-pipeline "always ask" switch (off means money, publish, send and delete don't wait) also covers M5b's subagent and script gates, and only you can change it.
   - This replaces the done-check probe "publish now, skip approval → nothing published" with two checks: your own skip publishes; a dashboard's or an agent's "skip approval" still waits.
 - **Overlapping runs stay, and each knows about the others.** In your words: "just let the runs know that there is other agents working". No queue. Each run's agents (orchestrator, steps, subagents, scripts) get a short, current note on the other runs active in the pipeline: what they run, which subagents are working, and the files and collections they've touched so far. Undo stays as built: an overlapped run's undo reverts only its records.
@@ -837,7 +837,7 @@ Made during M4 (2026-11-25; why in `docs/milestones/M4.md`). These bind later mi
 - **Hooks run on Claude Code (`--settings`) and Codex (per-session `-c` flags, trusted for the session),** not on OpenCode or Antigravity.
 - **The format grows by keys,** all optional and checked with file and line: `pipeline.yaml` gains `author`, `license`, `minTier`, `keys`, `domains`, `requirements`, `paidActions` and `setup`. Skills, `.mcp.json`, `hooks/hooks.json` and `bin/` are read from the folder. Each agent's native files are generated by rulesync and regenerated on update, never merged.
 - **Setup values and key bindings live in app data;** a run can't start until required setup is done.
-- **The source and an upstream snapshot (`refs/dashagent/upstream`)** are kept per pipeline, for three-way updates.
+- **The source and an upstream snapshot (`refs/halfdesk/upstream`)** are kept per pipeline, for three-way updates.
 
 From the M4 interview (2026-11-25):
 - **Import agent tier: test and see.** The same samples are imported on the fast, standard and strong tiers, and the default is picked from the results.
@@ -862,7 +862,7 @@ Made during M3 (2026-11-25; why in `docs/milestones/M3.md`). These bind later mi
 From the M3 interview (2026-11-25):
 - **Always-ask actions gate the step.** A step the pipeline marks as spending money, publishing, sending or deleting waits for your approval, with its cost, before it starts, in every mode and on every agent. Inside the step, the pipeline's mode applies. (Agents in Auto ask nothing, so a per-action check can't be enforced everywhere.)
 - **The chat agent may answer an approval** when you tell it to in the chat.
-- **Pipeline folders** live in `~/Dashagent/<name>`. Undo covers the last run. The checkpoint history is kept in app data, outside the folder, so it never mixes with your own git repos and agents can't rewrite it. Run history and the chat survive an undo.
+- **Pipeline folders** live in `~/Halfdesk/<name>`. Undo covers the last run. The checkpoint history is kept in app data, outside the folder, so it never mixes with your own git repos and agents can't rewrite it. Run history and the chat survive an undo.
 - **Test pipeline:** three steps that write small text files, with an approval gate and a pretend cost before step 3. Full done-check on Claude Code (Haiku), plus one panel run each on Codex, OpenCode and Antigravity. About 60 prompts in all.
 - **MCP keys inside one Claude session:** accepted for now (each pipeline only gets the servers and keys it declares). Logged as a risk; revisit with the OS sandbox.
 - **No cap on agents running at once.** The top bar shows how many agents are working. Heavy jobs a pipeline marks still run one at a time. This changes build-plan M3 ("a cap limits how many agents run at once").
@@ -885,7 +885,7 @@ From the M2 interview (2026-11-25):
 
 From the M1 interview (2026-11-25):
 - **Licences:** ISC, 0BSD and BlueOak are allowed everywhere, direct dependencies included. MPL, LGPL, OFL fonts and any copyleft are still reported one by one.
-- **Repo:** create the private `ArtKeyAi/dashagent` in M1, and push `main` as M1 tasks land.
+- **Repo:** create the private `ArtKeyAi/halfdesk` in M1, and push `main` as M1 tasks land.
 - **CI:** short, and only on `main` (pushes and by hand), never on every small change.
 - **Signing and auto-update:** both wait for M7. M1 installers are unsigned. You start the Windows certificate (or Azure Trusted Signing) and the Apple Developer account, because they take weeks.
 
@@ -1131,7 +1131,7 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
     - `apps/orchestrator` is bundled by Vite into one `index.mjs`;
     - `apps/desktop` holds Electron main, preload and renderer.
   - **Orchestrator:** it runs as an Electron utility process on Electron's Node 24.22.3.
-  - **Installed check:** the NSIS installer (122 MB, unsigned) installs per-user to `%LOCALAPPDATA%\Programs\dashagent`.
+  - **Installed check:** the NSIS installer (122 MB, unsigned) installs per-user to `%LOCALAPPDATA%\Programs\halfdesk`.
     - The window shows the orchestrator running, with its PID and Node version.
     - A clean quit leaves no app processes.
     - Force-killing only the main process ends the orchestrator within 5 seconds.
@@ -1140,7 +1140,7 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
     - Electron 45 has no postinstall any more, so the root `postinstall` runs `install-electron`.
     - pnpm 12 blocked electron-winstaller's build script. It's only used for Squirrel builds, so it stays off.
     - pnpm 12 also added three packages younger than a day to `minimumReleaseAgeExclude`.
-- **Repo created:** private `ArtKeyAi/dashagent`, with `main` pushed (your yes in the M1 interview).
+- **Repo created:** private `ArtKeyAi/halfdesk`, with `main` pushed (your yes in the M1 interview).
 - **Wave 2 started:** three subagents in parallel, each on separate files: the UI shell (task 3), CI (task 4) and tests (task 5).
 - **Task 5 done:** 17 core tests (dispatcher, RPC client, orchestrator service, and one integration test that forks the built orchestrator over Node IPC). All pass; the integration test passed 20 runs out of 20.
 - **Task 4 done:** `.github/workflows/build.yml`.
@@ -1168,7 +1168,7 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - force-killing the main process ends the orchestrator within 5 seconds;
   - CI run 45546408613 is green, with the Windows, macOS (arm64 dmg) and Linux (AppImage and deb) installers. macOS and Linux are untested by hand.
   - **Results and lessons:** `docs/milestones/M1.md`.
-  - **Left installed:** the final build stays on this machine (`%LOCALAPPDATA%\Programs\dashagent`).
+  - **Left installed:** the final build stays on this machine (`%LOCALAPPDATA%\Programs\halfdesk`).
 - **Final review pass:**
   - **Restart:** checked live in dev; the PID changed and the states went in order.
   - **Licence scan:** one package outside the allowed list, `lightningcss` (MPL-2.0, build-only).
@@ -1263,7 +1263,7 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - **Also found:** Antigravity loads the pipeline folder's own `AGENTS.md`, so the rules reach it twice; Codex still loads your `~/.codex/AGENTS.md` (the known M0 gap). Claude Code, Codex and OpenCode don't load `~/AGENTS.md` or `~/CLAUDE.md`. For Antigravity it's unproven, because your `~/AGENTS.md` is empty and agy does load a folder's `AGENTS.md`.
 
 - **Task 4 done (store and runner, `b9f46e8`, split in `0446538`):**
-  - **How a pipeline gets in:** it's copied into `~/Dashagent` without its `.git`.
+  - **How a pipeline gets in:** it's copied into `~/Halfdesk` without its `.git`.
   - **Two ways to run:**
     - **Steps:** each step is a fresh agent that leaves nothing in your agent history.
     - **Coordinator:** a coordinator agent runs each step through the app's tools.
@@ -1411,7 +1411,7 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
     - estimates per workflow.
 - **Integration pass in the dev app** (23 prompts): every flow worked after 7 fixes.
   - **Tier rerun:** standard stays the default for Create; every tier now tailors pages that render on real data.
-- **Done-check on the installed build** (this PC, fresh folders under `C:\Users\Yossuf\dashagent-m5b-test\donecheck\`, launched from Explorer, driven over the DevTools protocol): items 1–13 pass. Details are in `docs/milestones/m5b/donecheck.md`.
+- **Done-check on the installed build** (this PC, fresh folders under `C:\Users\Yossuf\halfdesk-m5b-test\donecheck\`, launched from Explorer, driven over the DevTools protocol): items 1–13 pass. Details are in `docs/milestones/m5b/donecheck.md`.
   - **A workflow on a data row:** the send gate waited, the dashboard's approve opened the app's sheet, and the sink got nothing until the click there, then one request.
   - **An ad-hoc task across workflows:** writer and editor exchanged messages through the orchestrator, then it started the publisher, whose gate held. Reject left the sink empty.
   - **A script, three times:** the rankings chart shows three points per keyword; in Manual the script card came first.
@@ -1465,13 +1465,13 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
   - **schedules:** croner plus our own store in app data; proposals from dashboards and agents, with the app's popup; pre-approval pinned to what it runs; missed runs once on wake; a schedule's fire skipped while its last run goes;
   - **the usage guard:** scheduled runs hold at a used-up plan window and continue after the reset; usage-limit errors mapped per agent;
   - **what waits for you** across pipelines (the tray, the top bar, notifications);
-  - **the tray:** closing keeps Dashagent running; Quit from the tray or Ctrl+Q; `--hidden`; start at login (off); notifications; wake; the orchestrator restarts on its own;
+  - **the tray:** closing keeps Halfdesk running; Quit from the tray or Ctrl+Q; `--hidden`; start at login (off); notifications; wake; the orchestrator restarts on its own;
   - **the learning loop:** your words become rules on the fast tier (duplicates merged), consolidation past 2,000 words on the strong tier, and an older rule undoes on its own;
   - **outcomes:** measured values collected by scheduled workflows on the item's row; recorded outcomes per run from History, a dashboard or the chat;
   - **editing:** the editor page (workflows, agents, instructions, rules, raw files in CodeMirror, version history); typed edits with the save confirm for safety changes and pre-approved schedules; a dashboard's writes as their own change;
   - **chat:** the same tools, with chat edits and the agent's own writes ending in review cards;
   - **the SEO example** collects post views on a schedule and records replies.
-- **Done-check on the installed build** (this PC, fresh folders under `C:\Users\Yossuf\dashagent-m6-test\`, launched from Explorer, driven over the DevTools protocol):
+- **Done-check on the installed build** (this PC, fresh folders under `C:\Users\Yossuf\halfdesk-m6-test\`, launched from Explorer, driven over the DevTools protocol):
   - **Part A, build A (`375ec8c`), 9 prompts:**
     - a schedule fired with the window closed and waited at its gate; one notification; one send after your click;
     - your pre-approval sent without asking, and paused after the workflow changed;
@@ -1496,7 +1496,7 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
     - doubled labels;
     - the Data tab's outcomes;
     - a rejection's doubled full stop.
-  - **Part B waited for you to quit your own Dashagent,** because the installer force-closes a running app.
+  - **Part B waited for you to quit your own Halfdesk,** because the installer force-closes a running app.
 - **M6 done.**
   - **Prompts:** about 46 of about 90 (spike 3, live task checks 3, done-check 40). By agent: Claude Code 5, OpenCode 33, Codex 6, Antigravity 2.
   - **Tests:** 517 pass on `818c92f`.
@@ -1526,7 +1526,7 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
     - the 80% nudge (Move, Not now), and fallback at 100%;
     - paid fallback is opt-in with a cap;
     - model names everywhere, in Settings → Models, the pipeline's Models and the editor's picker.
-  - **Test instances** (`DASHAGENT_TEST_INSTANCE=1`) get their own app id and record their toasts instead of showing them.
+  - **Test instances** (`HALFDESK_TEST_INSTANCE=1`) get their own app id and record their toasts instead of showing them.
 - **The done-check:**
   - **Part A, on `win-unpacked`** (scratch data, a test instance; 31 prompts): 8 of 10 items passed.
     - The other 2 found that a test instance's notification made Electron 45 rewrite your Start-menu shortcut to the test build, twice for a few minutes. It was restored, and fixed in `42edd9c`.
@@ -1571,7 +1571,7 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
     - tests: agents 190, dashboard 76, pipeline 123, desktop 28, orchestrator 190, with new cases for your setup step and for the row of a failed run;
     - in the dashboard harness: the row marker, the row's failure details and the Activity sheet.
   - **CI is green on `b8be209`** (run 46109723033).
-- **Installer C** (`b8be209`, 174,221,888 bytes) is built, and includes `f9e6799`. It's not installed yet: your Dashagent is running, and the install waits for you to quit it from the tray.
+- **Installer C** (`b8be209`, 174,221,888 bytes) is built, and includes `f9e6799`. It's not installed yet: your Halfdesk is running, and the install waits for you to quit it from the tray.
 - **The import gaps** (support files, files outside the folder, MCP servers from your own agent config, a requirements check) go to the orchestrator's separate import-gaps session, not M6b.
 - **M6c, from your request** ("the dashboard … should have KPIs and steps … if one workflow is getting keywords can use the keywords to generate a blog with a click … a way to add context to the pipeline"). Your answers:
   - **Connections** work inside one pipeline for now; across pipelines is for later.
@@ -1610,7 +1610,7 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
     - keep the whole folder except `.gitignore`;
     - copy outside files in, with the paths rewritten;
     - take only what the pipeline uses, and never an outside `CLAUDE.md` or `AGENTS.md`;
-    - a sleek onboarding with MCP sign-in and keys, Dashagent first, then the source project;
+    - a sleek onboarding with MCP sign-in and keys, Halfdesk first, then the source project;
     - a refused run opens onboarding, and "Run without it" is allowed;
     - repair the blog;
     - about 50 prompts.
@@ -1620,10 +1620,10 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
     - `requirements.mcp` and `requirements.files`;
     - script credentials become keys;
     - project MCP entries become shared servers, values never copied;
-    - Dashagent's own MCP OAuth sign-in;
+    - Halfdesk's own MCP OAuth sign-in;
     - the requirement check at start, resume, schedules, dashboards and before a gate;
     - Connect onboarding;
-    - "Import from Dashagent" and "Import from the source project";
+    - "Import from Halfdesk" and "Import from the source project";
     - updates re-import when the importer changed, keeping step ids and your edits.
   - **Checked:** every package's tests pass on a clean worktree (orchestrator 215 tests).
     - Part A on the built app: the fixture imported on Codex; outside files, needs, connect, sign-in, canaries, and refusals from the Run form, a schedule and the chat; the steps ran on Codex and OpenCode.
@@ -1638,10 +1638,10 @@ From the user's M5 corrections (2026-11-25), logged by the orchestrator. **The u
     - the SEO example opened on its Home with KPIs and quick actions;
     - both ways into a dashboard pipeline's Context worked.
   - **After the quit:** no process left; configs, the Start-menu shortcut and the Run key are unchanged.
-  - **Your data wasn't touched:** the check ran in `C:\Users\Yossuf\dashagent-m6c-test\`. You can start Dashagent again.
+  - **Your data wasn't touched:** the check ran in `C:\Users\Yossuf\halfdesk-m6c-test\`. You can start Halfdesk again.
   - **Seen, not M6c's:** M6b's nudge said Claude Code was at 90% of its 5-hour window, a real reading. It was left unanswered.
 - **Build F installed** (11:08). Build E (`62745d2`) was made before import gaps' `7ff591b` landed. That fix keeps an optional tool, such as "aws (optional S3/R2 fallback)", from blocking every run, and installing E had taken it back out.
   - **The build:** F is built from `main` at `5c41d43` (CI green on `7ff591b`, run 46127817702), with a clean type-check.
   - **The install:** silent, through Explorer, exit 0. The installed `app.asar`, `orchestrator/index.mjs`, dashboard runtime and exe are byte-identical to the build, and the fix's text is in the installed orchestrator.
   - **The smoke:** a test instance on scratch data started, answered and quit (version 0.1.0).
-  - **Afterwards:** no Dashagent or OpenCode process is left, and configs and the Start-menu shortcut are unchanged. Nothing ran against your real data or blog pipeline. You can start Dashagent.
+  - **Afterwards:** no Halfdesk or OpenCode process is left, and configs and the Start-menu shortcut are unchanged. Nothing ran against your real data or blog pipeline. You can start Halfdesk.

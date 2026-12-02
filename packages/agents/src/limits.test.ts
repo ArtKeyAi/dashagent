@@ -1,4 +1,4 @@
-import type { AgentEvent } from '@dashagent/types';
+import type { AgentEvent } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { promptFailure } from './acp/translate';
 import { createTranslator as claudeTranslator } from './claude/translate';

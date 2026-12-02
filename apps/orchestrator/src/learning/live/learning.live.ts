@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { createClaudeAdapter } from '@dashagent/agents';
-import { parseRules, printRules, rulesWords } from '@dashagent/suite';
-import type { AgentInfo, LearningJob, SuiteChange, SuiteDetail, RulesInfo, RunInfo } from '@dashagent/types';
+import { createClaudeAdapter } from '@halfdesk/agents';
+import { parseRules, printRules, rulesWords } from '@halfdesk/suite';
+import type { AgentInfo, LearningJob, SuiteChange, SuiteDetail, RulesInfo, RunInfo } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { createService } from '../../service';
 import { defaultSettings, type SettingsStore } from '../../settings';
@@ -19,11 +19,11 @@ import { defaultSettings, type SettingsStore } from '../../settings';
 const MODE = process.env['LEARNING_LIVE'] ?? 'preflight';
 const required = (name: string) => {
   const value = process.env[name];
-  if (!value) throw new Error('Set DASHAGENT_DATA_DIR and DASHAGENT_SUITES_DIR to scratch folders.');
+  if (!value) throw new Error('Set HALFDESK_DATA_DIR and HALFDESK_SUITES_DIR to scratch folders.');
   return value;
 };
-const DATA = required('DASHAGENT_DATA_DIR');
-const SUITES = required('DASHAGENT_SUITES_DIR');
+const DATA = required('HALFDESK_DATA_DIR');
+const SUITES = required('HALFDESK_SUITES_DIR');
 const RESULTS = join(DATA, '..', `results-${MODE}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
 
 /** The global agent configs: hashed before and after, never changed. */

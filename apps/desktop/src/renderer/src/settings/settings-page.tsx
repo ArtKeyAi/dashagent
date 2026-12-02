@@ -1,4 +1,4 @@
-import type { AppSettings, AppTheme } from '@dashagent/types';
+import type { AppSettings, AppTheme } from '@halfdesk/types';
 import { Power } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import {
@@ -19,7 +19,7 @@ import {
   Skeleton,
   Switch,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
@@ -41,7 +41,7 @@ const themes: Array<{ value: AppTheme; label: string }> = [
 /**
  * The app's settings: which models do which work (M6b, from the orchestrator), then the app's own settings (M6), kept
  * by main rather than the orchestrator, so they answer while it's down: the theme, Start at login (off by default; only
- * the user turns it on), how Dashagent keeps running in the tray (in the background on a desktop with no tray, plain
+ * the user turns it on), how Halfdesk keeps running in the tray (in the background on a desktop with no tray, plain
  * GNOME), Help (the Welcome page and the shortcuts) and About. The chat has no tool for these: `app.*` is main's, and
  * the chat reaches only the orchestrator (it opens the Welcome page with `welcome.show`).
  */
@@ -101,7 +101,7 @@ function Settings() {
           <h2 id={`${themeId}-appearance`} className="text-title-sm text-fg">
             Appearance
           </h2>
-          <p className="mt-0.5 text-body text-fg-secondary">How Dashagent looks, in every window and dashboard.</p>
+          <p className="mt-0.5 text-body text-fg-secondary">How Halfdesk looks, in every window and dashboard.</p>
 
           <div className="mt-5 flex items-start justify-between gap-6 border-t border-border pt-4">
             <div className="min-w-0">
@@ -147,8 +147,8 @@ function Settings() {
           </h2>
           <p className="mt-0.5 text-body text-fg-secondary">
             {tray
-              ? `Dashagent keeps running in the tray when you close the window. Quit from the tray menu or with ${quitKeys}.`
-              : `Dashagent keeps running in the background when you close the window, so your schedules still fire. Your desktop shows no tray icons: open it again from the app menu, and quit here or with ${quitKeys}.`}
+              ? `Halfdesk keeps running in the tray when you close the window. Quit from the tray menu or with ${quitKeys}.`
+              : `Halfdesk keeps running in the background when you close the window, so your schedules still fire. Your desktop shows no tray icons: open it again from the app menu, and quit here or with ${quitKeys}.`}
           </p>
 
           <div className="mt-5 flex items-start justify-between gap-6 border-t border-border pt-4">
@@ -157,7 +157,7 @@ function Settings() {
                 Start at login
               </label>
               <p id={`${loginId}-hint`} className="mt-0.5 text-caption text-fg-secondary">
-                {tray ? 'Opens Dashagent in the tray, without a window,' : 'Opens Dashagent'} when you {signIn}, so your schedules fire without opening it first.
+                {tray ? 'Opens Halfdesk in the tray, without a window,' : 'Opens Halfdesk'} when you {signIn}, so your schedules fire without opening it first.
               </p>
             </div>
             {settings ? (
@@ -181,8 +181,8 @@ function Settings() {
 
           <div className="mt-4 flex items-start justify-between gap-6 border-t border-border pt-4">
             <div className="min-w-0">
-              <p className="text-body font-medium text-fg">Quit Dashagent</p>
-              <p className="mt-0.5 text-caption text-fg-secondary">Stops the background service. Schedules don’t fire until you open Dashagent again.</p>
+              <p className="text-body font-medium text-fg">Quit Halfdesk</p>
+              <p className="mt-0.5 text-caption text-fg-secondary">Stops the background service. Schedules don’t fire until you open Halfdesk again.</p>
             </div>
             <AlertDialog>
               <AlertDialogTrigger asChild>
@@ -192,9 +192,9 @@ function Settings() {
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
-                <AlertDialogTitle>Quit Dashagent?</AlertDialogTitle>
+                <AlertDialogTitle>Quit Halfdesk?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Runs that are going stop, and schedules don’t fire until you open Dashagent again.{tray ? ' Closing the window instead keeps it running in the tray.' : ' Closing the window instead keeps it running in the background.'}
+                  Runs that are going stop, and schedules don’t fire until you open Halfdesk again.{tray ? ' Closing the window instead keeps it running in the tray.' : ' Closing the window instead keeps it running in the background.'}
                 </AlertDialogDescription>
                 <div className="mt-6 flex justify-end gap-2">
                   <AlertDialogCancel asChild>

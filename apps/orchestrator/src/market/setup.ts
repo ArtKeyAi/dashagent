@@ -1,5 +1,5 @@
-import { createSigningKey, keyIdOf, publicKeyOf, type TrustedKeys } from '@dashagent/importer';
-import type { MarketSetup } from '@dashagent/types';
+import { createSigningKey, keyIdOf, publicKeyOf, type TrustedKeys } from '@halfdesk/importer';
+import type { MarketSetup } from '@halfdesk/types';
 import type { Keychain } from '../keychain';
 
 /**

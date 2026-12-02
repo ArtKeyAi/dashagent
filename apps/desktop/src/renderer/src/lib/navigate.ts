@@ -1,4 +1,4 @@
-import type { SuiteId } from '@dashagent/types';
+import type { SuiteId } from '@halfdesk/types';
 import { useSyncExternalStore } from 'react';
 
 /**

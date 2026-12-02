@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Contract } from './rpc';
 
 /**
- * M8: Dashagent's own updates. Main runs electron-updater against the server's feed (electron-builder's own layout,
+ * M8: Halfdesk's own updates. Main runs electron-updater against the server's feed (electron-builder's own layout,
  * one folder per channel). Checks are on by default; nothing downloads until the user clicks Download, then the
  * download runs in the background and "Restart to update" installs it (the user's answer, 2026-11-30).
  *
@@ -92,7 +92,7 @@ export const updatesApi = {
   'updates.status': { params: z.object({}), result: UpdateStatus },
   'updates.check': { params: z.object({}), result: UpdateStatus },
   'updates.download': { params: z.object({}), result: UpdateStatus },
-  /** Restarts Dashagent into the downloaded update. The chat asks the user to confirm first. */
+  /** Restarts Halfdesk into the downloaded update. The chat asks the user to confirm first. */
   'updates.install': { params: z.object({}), result: UpdateStatus },
   'updates.setSettings': { params: UpdateSettings.partial(), result: UpdateStatus },
   /** What a restart would interrupt (main asks before "Restart to update"). */

@@ -1,4 +1,4 @@
-import type { SuiteId } from '@dashagent/types';
+import type { SuiteId } from '@halfdesk/types';
 
 /**
  * M6e: a suite's icon when it ships no `icon.png`: its initial on one of eight muted colours, picked from its id so a

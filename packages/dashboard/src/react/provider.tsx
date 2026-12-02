@@ -1,4 +1,4 @@
-import { TooltipProvider } from '@dashagent/ui';
+import { TooltipProvider } from '@halfdesk/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Connection } from '../client';
 import { activate, createDashboard } from './dashboard';

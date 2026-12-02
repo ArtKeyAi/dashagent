@@ -1,5 +1,5 @@
 // The frame side of the harness: the real runtime, then the dashboard, handed over the way a compiled dashboard
-// script does it (`window.__dashagent.mount`). Each app loads on its own, so one that doesn't compile (a template
+// script does it (`window.__halfdesk.mount`). Each app loads on its own, so one that doesn't compile (a template
 // mid-rewrite) leaves the others working.
 import '../src/kit.css';
 import type { ComponentType } from 'react';

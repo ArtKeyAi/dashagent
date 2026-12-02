@@ -1,8 +1,8 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { buildDashboard, CODE_FILE, esbuildCompiler, findTypeChecker, readSources, shown, typeCheckDashboard } from '@dashagent/host';
-import { DASHBOARD_DIR } from '@dashagent/suite';
-import type { BuildProblem } from '@dashagent/types';
+import { buildDashboard, CODE_FILE, esbuildCompiler, findTypeChecker, readSources, shown, typeCheckDashboard } from '@halfdesk/host';
+import { DASHBOARD_DIR } from '@halfdesk/suite';
+import type { BuildProblem } from '@halfdesk/types';
 import { problemKey } from '../dashboards/edits';
 import { fileBytes } from '../dashboards/edits/staging';
 import { mergeFileText } from '../suites/checkpoints';

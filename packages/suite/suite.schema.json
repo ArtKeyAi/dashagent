@@ -139,7 +139,7 @@
       "description": "The keys the suite needs, by environment variable name. Agents and actions get each one as that variable, unless a gated action or subagent reserves it; then only its owner gets it, after its gate. A dashboard never reads a key: `netFetch` sends it as a header to a declared domain.",
       "x-rules": [
         "A key can't take a name the system sets (in any case): PATH, PATHEXT, HOME, USERPROFILE, APPDATA, LOCALAPPDATA, PROGRAMDATA, SYSTEMROOT, WINDIR, COMSPEC, TEMP, TMP, TMPDIR, SHELL, PWD, USER, USERNAME, LANG, NODE_OPTIONS, NODE_PATH.",
-        "A key named like an agent's own setting (starting with ANTHROPIC_, CLAUDE_, CLAUDECODE_, CODEX_, OPENCODE_, GEMINI_, AGY_, DASHAGENT_, OPENAI_, OPENROUTER_, ZHIPU_, GOOGLE_GENAI_, GOOGLE_CLOUD_ or XDG_, or GOOGLE_API_KEY) reaches the suite's MCP servers, never an agent's process."
+        "A key named like an agent's own setting (starting with ANTHROPIC_, CLAUDE_, CLAUDECODE_, CODEX_, OPENCODE_, GEMINI_, AGY_, HALFDESK_, OPENAI_, OPENROUTER_, ZHIPU_, GOOGLE_GENAI_, GOOGLE_CLOUD_ or XDG_, or GOOGLE_API_KEY) reaches the suite's MCP servers, never an agent's process."
       ],
       "examples": [
         {
@@ -832,7 +832,7 @@
             "maxLength": 500
           },
           "run": {
-            "description": "The file it runs, in any language, relative to the suite folder. It gets `args` and, as environment variables, the keys it may use. It reads the collections' rows from the JSON file `DASHAGENT_RECORDS_IN` names, and appends its changes, one JSON line each, to the file `DASHAGENT_RECORDS_OUT` names.",
+            "description": "The file it runs, in any language, relative to the suite folder. It gets `args` and, as environment variables, the keys it may use. It reads the collections' rows from the JSON file `HALFDESK_RECORDS_IN` names, and appends its changes, one JSON line each, to the file `HALFDESK_RECORDS_OUT` names.",
             "type": "string",
             "minLength": 1
           },
@@ -1069,7 +1069,7 @@
           "An action has exactly one of `run` (a file) or `mcp` (an MCP tool).",
           "A quick action can't be gated.",
           "`args` is only for an action that runs a file; an MCP action takes `mcp.args`.",
-          "`run` is a file in the suite folder, outside `.git`, `.dashagent`, `.claude`, `.codex`, `.opencode`, `.agents`, `node_modules`.",
+          "`run` is a file in the suite folder, outside `.git`, `.halfdesk`, `.claude`, `.codex`, `.opencode`, `.agents`, `node_modules`.",
           "Every `{{inputs.<id>}}` in `args` or `mcp.args` names one of the action's inputs.",
           "`mcp.server` is a server in `.mcp.json` or under the top-level `mcp`.",
           "Its `keys` are declared under the top-level `keys`.",
@@ -1215,7 +1215,7 @@
         ],
         "additionalProperties": false,
         "title": "Collection",
-        "description": "Rows of typed fields that the agents (their `records_*` tools), actions (`DASHAGENT_RECORDS_IN` and `DASHAGENT_RECORDS_OUT`), the chat and the dashboard (`useCollection`, `upsertRecord`) all read and change. Every change is kept: who made it, in which run, from what to what.",
+        "description": "Rows of typed fields that the agents (their `records_*` tools), actions (`HALFDESK_RECORDS_IN` and `HALFDESK_RECORDS_OUT`), the chat and the dashboard (`useCollection`, `upsertRecord`) all read and change. Every change is kept: who made it, in which run, from what to what.",
         "x-rules": [
           "The name `outcomes` is reserved for run outcomes.",
           "`key` is one of `fields`.",
@@ -1340,7 +1340,7 @@
     "mcp": {
       "description": "The MCP servers the suite uses, by the name agents see, with per-tool overrides.",
       "x-rules": [
-        "The name `dashagent` is reserved for the app's own tools."
+        "The name `halfdesk` is reserved for the app's own tools."
       ],
       "type": "object",
       "propertyNames": {

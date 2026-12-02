@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import type { McpServer } from '@dashagent/types';
+import type { McpServer } from '@halfdesk/types';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resolveServer, testMcpServer } from './mcp-test';
 

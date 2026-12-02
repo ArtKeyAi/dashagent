@@ -53,7 +53,7 @@ describe('validate', () => {
   it('safety: a gated quick action, and key headers the suite does not declare or send to an undeclared host', async () => {
     const yaml = (suiteFiles()['suite.yaml'] as string).replace('    quick: true', '    quick: true\n    gate: { kind: send }');
     const app = [
-      "import { netFetch } from '@dashagent/dashboard';",
+      "import { netFetch } from '@halfdesk/dashboard';",
       'export default function App() {',
       '  void netFetch({',
       "    url: 'https://api.example.com/v1/items',",
@@ -91,7 +91,7 @@ describe('validate', () => {
     "types, build and styles: the app's type check, its build and the kit's classes",
     async () => {
       const app = [
-        "import { Page, Pages, RunPanel } from '@dashagent/dashboard';",
+        "import { Page, Pages, RunPanel } from '@halfdesk/dashboard';",
         "import { Extra } from './pages/Extra';",
         'export default function App() {',
         '  const count: number = "three";',

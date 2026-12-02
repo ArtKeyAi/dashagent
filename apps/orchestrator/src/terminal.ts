@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
-import type { TerminalLaunch } from '@dashagent/types';
-import { findOnPath } from '@dashagent/agents';
+import type { TerminalLaunch } from '@halfdesk/types';
+import { findOnPath } from '@halfdesk/agents';
 
 /**
  * Opens a visible terminal window that runs one script: an agent's own sign-in, an official

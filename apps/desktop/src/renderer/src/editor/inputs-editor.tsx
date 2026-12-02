@@ -1,7 +1,7 @@
-import type { InputField, InputType } from '@dashagent/types';
+import type { InputField, InputType } from '@halfdesk/types';
 import { ChevronRight, Plus, X } from 'lucide-react';
 import { useState } from 'react';
-import { Button, cn, Field, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch } from '@dashagent/ui';
+import { Button, cn, Field, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch } from '@halfdesk/ui';
 
 const types: Array<{ value: InputType; label: string }> = [
   { value: 'text', label: 'Text' },

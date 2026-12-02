@@ -20,7 +20,7 @@ import {
   type FinishResult,
   type ReadOptions,
   type SourceSummary,
-} from '@dashagent/importer';
+} from '@halfdesk/importer';
 import {
   ImportInfo,
   ImportSource,
@@ -31,8 +31,8 @@ import {
   type PermissionMode,
   type SuiteDetail,
   type Tier,
-} from '@dashagent/types';
-import { actionInfo, loadSuite, parseManifest, setTopLevelBlock } from '@dashagent/suite';
+} from '@halfdesk/types';
+import { actionInfo, loadSuite, parseManifest, setTopLevelBlock } from '@halfdesk/suite';
 import { z } from 'zod';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
@@ -58,7 +58,7 @@ import { removeTree } from '../remove-tree';
 
 /**
  * Imports (M4 task 8): fetch a source into a safe copy, read it, find the outside files its texts use, run the import
- * agent (unless it already is a Dashagent suite), build and review; then accept it as a suite, or apply it as an
+ * agent (unless it already is a Halfdesk suite), build and review; then accept it as a suite, or apply it as an
  * update from source. Each import lives in `<data>/imports/<id>/` (`info.json`, the safe copy `src`, the outside files
  * `outside`, the agent's empty folder `w`, the build `stage`, and `built.json`, what a rebuild at accept needs); a clone
  * lives in `c` only until its outside files are copied.
@@ -315,12 +315,12 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     }
     let detection: Detection = detected.detection;
     // A `.dsuite` holds an exported suite and nothing else: it never goes to an import agent.
-    if (fetched.dsuite && detection.kind !== 'suite') throw new Error("This .dsuite file doesn't hold a Dashagent suite that loads.");
+    if (fetched.dsuite && detection.kind !== 'suite') throw new Error("This .dsuite file doesn't hold a Halfdesk suite that loads.");
     // M8b: nor does a developer-mode save. A suite.yaml caught mid-save (empty, missing, unparseable) would read as an
     // agent project; it waits for the next save instead.
     if (job.data.dev && detection.kind !== 'suite') {
       const notes = detection.notes.length > 0 ? ` ${detection.notes.join(' ')}` : '';
-      throw new Error(`suite.yaml doesn't load as a Dashagent suite, so the save wasn't pulled in and no agent was started.${notes}`);
+      throw new Error(`suite.yaml doesn't load as a Halfdesk suite, so the save wasn't pulled in and no agent was started.${notes}`);
     }
     let root = dirs.copy;
     let market: ReadOptions['market'];
@@ -401,7 +401,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
     let submitted: unknown;
     let previous: Draft | undefined;
     if (summary.kind === 'suite') {
-      say(job, 'It already holds a Dashagent suite, so no agent is needed.');
+      say(job, 'It already holds a Halfdesk suite, so no agent is needed.');
       set(job, { status: 'building' });
       submitted = summary.baseline;
       const built = await finishImport({
@@ -773,7 +773,7 @@ export function createImportService({ context, suites, now = Date.now, fetch: fe
         const existing = servers.find((server) => server.name === need.name);
         const server = existing ?? (await context.call('mcp.add', { name: need.name, title: need.title, registryName: null, transport: entry.transport }));
         mcp[need.name] = server.id;
-        if (!existing) say(job, `Added the MCP server ${need.name} to Dashagent, from ${entry.file}.`);
+        if (!existing) say(job, `Added the MCP server ${need.name} to Halfdesk, from ${entry.file}.`);
       } catch (error) {
         say(job, `Couldn't add the MCP server ${need.name}: ${(error as Error).message}`);
       }
@@ -1004,7 +1004,7 @@ function generatedCheck(previous: readonly string[], review: ImportReview): (pat
 
 function kindWords(kind: ImportReview['kind']): string {
   const words: Record<ImportReview['kind'], string> = {
-    suite: 'a Dashagent suite',
+    suite: 'a Halfdesk suite',
     agentProject: 'an agent project',
     claudePlugin: 'a Claude plugin',
     claudeMarketplace: 'a plugin from a Claude marketplace',

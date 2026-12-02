@@ -1,4 +1,4 @@
-import type { DashboardFrameEvent } from '@dashagent/types';
+import type { DashboardFrameEvent } from '@halfdesk/types';
 import {
   HelloMessage,
   HostMessage,
@@ -91,7 +91,7 @@ export function createConnection(port: PortLike, hello: HelloMessage): Connectio
 export function connect({ timeoutMs = 15_000 }: { timeoutMs?: number } = {}): Promise<Connection> {
   return new Promise((resolve, reject) => {
     if (window.parent === window) {
-      reject(new Error('This dashboard runs inside Dashagent. Open its suite in the app to see it.'));
+      reject(new Error('This dashboard runs inside Halfdesk. Open its suite in the app to see it.'));
       return;
     }
     const onMessage = (event: MessageEvent) => {

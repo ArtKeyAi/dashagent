@@ -17,9 +17,9 @@ import type {
   SuiteDetail,
   Usage,
   WorkflowInfo,
-} from '@dashagent/types';
-import { DEFAULT_WORKFLOW } from '@dashagent/types';
-import { formatCount, formatUsd, type StatusTone } from '@dashagent/ui';
+} from '@halfdesk/types';
+import { DEFAULT_WORKFLOW } from '@halfdesk/types';
+import { formatCount, formatUsd, type StatusTone } from '@halfdesk/ui';
 import { formatDuration } from '@/lib/format';
 import { formatUntil } from '@/schedules/describe';
 

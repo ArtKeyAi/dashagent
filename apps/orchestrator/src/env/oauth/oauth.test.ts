@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { McpServer } from '@dashagent/types';
+import type { McpServer } from '@halfdesk/types';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -38,7 +38,7 @@ afterEach(async () => {
 async function setup(options: FakeOAuthOptions = {}, deps: Partial<McpAuthDeps> = {}) {
   const fake: FakeOAuthServer = await startOAuthServer({ now, ...options });
   cleanups.push(() => fake.close());
-  const dataDir = await mkdtemp(join(tmpdir(), 'dashagent-oauth-'));
+  const dataDir = await mkdtemp(join(tmpdir(), 'halfdesk-oauth-'));
   cleanups.push(() => rm(dataDir, { recursive: true, force: true }));
   const settings = await openSettings(dataDir);
   const server: McpServer = {

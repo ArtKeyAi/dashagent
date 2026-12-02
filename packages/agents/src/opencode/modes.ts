@@ -1,4 +1,4 @@
-import type { PermissionMode } from '@dashagent/types';
+import type { PermissionMode } from '@halfdesk/types';
 
 export interface PermissionRule {
   action: string;

@@ -13,9 +13,9 @@ afterAll(cleanTemps);
 it('marks a suite that brings its own dashboard/ in the review', async () => {
   const dir = await tempDir();
   const source = join(dir, 'tea-notes');
-  await cp(join(FIXTURES, 'dashagent-suite', 'tea-notes'), source, { recursive: true });
+  await cp(join(FIXTURES, 'halfdesk-suite', 'tea-notes'), source, { recursive: true });
   await mkdir(join(source, 'dashboard'));
-  await writeFile(join(source, 'dashboard', 'App.tsx'), "import { Page } from '@dashagent/dashboard';\nexport default () => null;\n");
+  await writeFile(join(source, 'dashboard', 'App.tsx'), "import { Page } from '@halfdesk/dashboard';\nexport default () => null;\n");
 
   const imported = async (from: string, to: string) => {
     const copy = await copySource({ type: 'folder', path: from }, join(dir, to));
@@ -31,6 +31,6 @@ it('marks a suite that brings its own dashboard/ in the review', async () => {
   expect(withDashboard.review.hasDashboard).toBe(true);
   expect(withDashboard.review.files.map((file) => file.path)).toContain('dashboard/App.tsx');
 
-  const without = await imported(join(FIXTURES, 'dashagent-suite', 'tea-notes'), 'without');
+  const without = await imported(join(FIXTURES, 'halfdesk-suite', 'tea-notes'), 'without');
   expect(without.review.hasDashboard).toBe(false);
 });

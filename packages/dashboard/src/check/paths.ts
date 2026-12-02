@@ -12,7 +12,7 @@ export const GENERATED_PATHS = ['CLAUDE.md', 'opencode.jsonc', '.claude/', '.cod
  * confirm card, so dashboards may read it but never write it, and edit jobs (Create, Describe a change, suggestions)
  * neither copy nor change it: they get the context in their prompt.
  */
-export const APP_OWNED_PATHS = ['.dashagent/'] as const;
+export const APP_OWNED_PATHS = ['.halfdesk/'] as const;
 
 /** File names Windows reserves, with or without an extension. */
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;

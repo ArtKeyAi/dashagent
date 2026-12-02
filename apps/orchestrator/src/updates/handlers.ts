@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { ImportStatus, RestartCheck, UpdateAction, UpdateSettings, UpdateStatus } from '@dashagent/types';
+import type { ImportStatus, RestartCheck, UpdateAction, UpdateSettings, UpdateStatus } from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 
@@ -24,7 +24,7 @@ const WORKING: ReadonlySet<ImportStatus> = new Set(['fetching', 'reading', 'impo
 type Waiting = { resolve: (status: UpdateStatus) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
 
 /**
- * M8: the chat's way to Dashagent's own updates. Only main runs the updater, so each method asks it with an
+ * M8: the chat's way to Halfdesk's own updates. Only main runs the updater, so each method asks it with an
  * `app.updateRequest` event and waits for its `system.updateDone`, so the chat says what really happened (as M6e's
  * shortcuts do). `updates.restartCheck` is the orchestrator's own: what a restart would interrupt.
  */
@@ -39,7 +39,7 @@ export function createUpdatesHandlers(
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         waiting.delete(requestId);
-        reject(new Error("Dashagent didn't answer about its updates. Try again, or use Settings → Updates."));
+        reject(new Error("Halfdesk didn't answer about its updates. Try again, or use Settings → Updates."));
       }, options.answerMs ?? ANSWER_MS[action]);
       waiting.set(requestId, { resolve, reject, timer });
       context.emit({ name: 'app.updateRequest', payload: { requestId, action, ...(settings ? { settings } : {}) } });
@@ -70,7 +70,7 @@ export function createUpdatesHandlers(
       clearTimeout(entry.timer);
       if (error) entry.reject(new Error(error));
       else if (status) entry.resolve(status);
-      else entry.reject(new Error('Dashagent gave no update status.'));
+      else entry.reject(new Error('Halfdesk gave no update status.'));
       return {};
     },
   };

@@ -3,11 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
-import { SOP_INSTRUCTION } from '@dashagent/suite';
+import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@halfdesk/agents';
+import { SOP_INSTRUCTION } from '@halfdesk/suite';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { AgentEvent, SuiteDetail, RequestAnswer, RunInfo } from '@dashagent/types';
+import type { AgentEvent, SuiteDetail, RequestAnswer, RunInfo } from '@halfdesk/types';
 import { exec } from 'dugite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Keychain } from '../keychain';
@@ -264,7 +264,7 @@ describe('the run dispatch (M6d)', () => {
     expect(text).toContain('## Suite rules (AGENTS.md)\n\n# Solo');
     expect(text).toContain('- Topic: Tea');
     expect(text).not.toContain('message_agent');
-    expect(options.mcpServers?.map((server) => server.name)).toEqual(['dashagent']);
+    expect(options.mcpServers?.map((server) => server.name)).toEqual(['halfdesk']);
     expect(script.tools).toEqual([['ask_approval', 'schedule_propose']]);
     await service.closeAll();
   }, 60_000);

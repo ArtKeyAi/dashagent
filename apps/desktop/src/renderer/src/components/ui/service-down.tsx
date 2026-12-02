@@ -1,6 +1,6 @@
 import { RotateCw, ServerOff } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { EmptyState, LoadingButton } from '@dashagent/ui';
+import { EmptyState, LoadingButton } from '@halfdesk/ui';
 import type { useServiceRunning } from '@/lib/data';
 
 /** A page that works through the background service, while it's stopped: why, its last error, and Restart. */

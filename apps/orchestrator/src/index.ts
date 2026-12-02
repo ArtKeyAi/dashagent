@@ -1,7 +1,7 @@
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fixPath, killAll } from '@dashagent/agents';
-import type { EventMessage } from '@dashagent/types';
+import { fixPath, killAll } from '@halfdesk/agents';
+import type { EventMessage } from '@halfdesk/types';
 import { createKeychain } from './keychain';
 import { createService } from './service';
 import { openSettings } from './settings';
@@ -18,9 +18,9 @@ process.on('exit', killAll);
 process.on('SIGTERM', () => process.exit(143));
 
 // The app passes its data folder. A bare `node` run (tests, later the server mode) falls back to a temp folder.
-const dataDir = process.env['DASHAGENT_DATA_DIR'] ?? join(tmpdir(), 'dashagent-orchestrator');
+const dataDir = process.env['HALFDESK_DATA_DIR'] ?? join(tmpdir(), 'halfdesk-orchestrator');
 // The app passes the same folder main uses for `files.*`.
-const suitesDir = process.env['DASHAGENT_SUITES_DIR'] ?? join(homedir(), 'Dashagent');
+const suitesDir = process.env['HALFDESK_SUITES_DIR'] ?? join(homedir(), 'Halfdesk');
 
 // On macOS and Linux, PATH comes from the login shell before anything looks for an agent (an app started from a menu
 // inherits a short one).
@@ -31,7 +31,7 @@ const service = Promise.all([openSettings(dataDir), fixPath()]).then(([settings]
     dataDir,
     suitesDir,
     settings,
-    keychain: createKeychain(process.env['DASHAGENT_KEYCHAIN_SERVICE'] ?? 'Dashagent'),
+    keychain: createKeychain(process.env['HALFDESK_KEYCHAIN_SERVICE'] ?? 'Halfdesk'),
   }),
 );
 

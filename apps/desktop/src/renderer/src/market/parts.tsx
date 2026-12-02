@@ -1,7 +1,7 @@
-import type { MarketPublisherRef, MarketRating, MarketSuiteCard, MediaId, PublisherBadge } from '@dashagent/types';
+import type { MarketPublisherRef, MarketRating, MarketSuiteCard, MediaId, PublisherBadge } from '@halfdesk/types';
 import { ArrowDownToLine, BadgeCheck, CircleCheck, Star } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { cn, formatCount, Skeleton, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { cn, formatCount, Skeleton, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 // Main's own module, so a suite without its own icon gets the same letter-on-colour tile as the AI Suites list.
 import { iconColour, iconLetter } from '../../../main/suite-icon';
 import { useMedia } from './store';
@@ -81,12 +81,12 @@ export function PublisherAvatar({ name, avatar, size }: { name: string; avatar: 
 }
 
 export const badgeWords: Record<PublisherBadge, { word: string; meaning: string }> = {
-  official: { word: 'Official', meaning: 'Made and kept up to date by Dashagent.' },
-  verified: { word: 'Verified', meaning: 'Dashagent checked who this publisher is, and published it for them with credit.' },
+  official: { word: 'Official', meaning: 'Made and kept up to date by Halfdesk.' },
+  verified: { word: 'Verified', meaning: 'Halfdesk checked who this publisher is, and published it for them with credit.' },
 };
 
 /**
- * Official (Dashagent's own) or Verified (an outside author whose identity was checked): a glyph and a word, greyscale
+ * Official (Halfdesk's own) or Verified (an outside author whose identity was checked): a glyph and a word, greyscale
  * like everything without a state. `compact` keeps the glyph alone, with the word in a tooltip and to screen readers.
  */
 export function BadgeMark({ badge, compact = false, className }: { badge: PublisherBadge | null; compact?: boolean; className?: string }) {

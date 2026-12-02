@@ -1,4 +1,4 @@
-import { cn, StatusDot } from '@dashagent/ui';
+import { cn, StatusDot } from '@halfdesk/ui';
 import type { Mark } from './format';
 import { CheckIcon } from './icons';
 

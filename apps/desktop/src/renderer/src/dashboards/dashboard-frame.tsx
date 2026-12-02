@@ -1,7 +1,7 @@
-import { RpcError, type DevFrameLog, type EditJob, type SuiteId, type RunId } from '@dashagent/types';
-import { parseCall, type SdkMethod } from '@dashagent/dashboard/protocol';
+import { RpcError, type DevFrameLog, type EditJob, type SuiteId, type RunId } from '@halfdesk/types';
+import { parseCall, type SdkMethod } from '@halfdesk/dashboard/protocol';
 import { useEffect, useRef, useState } from 'react';
-import { Button, cn, Spinner } from '@dashagent/ui';
+import { Button, cn, Spinner } from '@halfdesk/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
 import type { FrameDraft } from './suggestion-state';

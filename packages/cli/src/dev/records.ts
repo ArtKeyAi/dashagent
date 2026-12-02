@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { appendLog, readCollectionFiles, runLogFiles } from '@dashagent/host';
+import { appendLog, readCollectionFiles, runLogFiles } from '@halfdesk/host';
 import {
   checkFields,
   editsLogPath,
@@ -15,8 +15,8 @@ import {
   runLogPath,
   type CollectionSpec,
   type LogFile,
-} from '@dashagent/suite';
-import type { CollectionInfo, InputField, RecordAuthor, RecordFields, RecordProblem, RecordRow } from '@dashagent/types';
+} from '@halfdesk/suite';
+import type { CollectionInfo, InputField, RecordAuthor, RecordFields, RecordProblem, RecordRow } from '@halfdesk/types';
 
 /**
  * Records on the scratch copy, as the app's records service keeps them (`apps/orchestrator/src/records`): a
@@ -58,7 +58,7 @@ export interface DevRecords {
   get(collection: string, id: string): RecordRow;
   history(params: { collection: string; id?: string; field?: string; since?: number; limit?: number }): ReturnType<typeof historyOf>;
   write(collection: string, change: RecordWrite, by: RecordAuthor, run: RunRef | null, outcome?: boolean): Promise<RecordRow | null>;
-  /** `DASHAGENT_RECORDS_IN`, or null when the suite has no collections. */
+  /** `HALFDESK_RECORDS_IN`, or null when the suite has no collections. */
   scriptInput(): { text: string; specs: CollectionSpec[] } | null;
   /** Removes a run's own logs (its undo); returns the collections they belonged to. */
   removeRunLogs(run: RunRef): string[];

@@ -1,5 +1,5 @@
-import { billingOf, estimateCost, type AgentAdapter, type Detection, type Inspection } from '@dashagent/agents';
-import type { AgentId, AgentInfo, ModelInfo, Tiers } from '@dashagent/types';
+import { billingOf, estimateCost, type AgentAdapter, type Detection, type Inspection } from '@halfdesk/agents';
+import type { AgentId, AgentInfo, ModelInfo, Tiers } from '@halfdesk/types';
 import type { Emit } from '../handlers';
 import type { SettingsStore } from '../settings';
 import { createUsageCache } from '../usage/cache';
@@ -43,7 +43,7 @@ const notInstalled: Detection = { installed: false, path: null, version: null, s
 export interface RegistryOptions {
   /** Where `spend.json` lives; empty keeps spend in memory (tests). */
   dataDir?: string;
-  /** For the done-check's injected usage readings (`DASHAGENT_TEST_USAGE`, in a test instance only). */
+  /** For the done-check's injected usage readings (`HALFDESK_TEST_USAGE`, in a test instance only). */
   env?: NodeJS.ProcessEnv;
 }
 

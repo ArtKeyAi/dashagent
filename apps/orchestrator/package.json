@@ -1,5 +1,5 @@
 {
-  "name": "@dashagent/orchestrator",
+  "name": "@halfdesk/orchestrator",
   "version": "0.1.0",
   "private": true,
   "license": "Apache-2.0",
@@ -11,12 +11,12 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@dashagent/agents": "workspace:*",
-    "@dashagent/dashboard": "workspace:*",
-    "@dashagent/host": "workspace:*",
-    "@dashagent/importer": "workspace:*",
-    "@dashagent/suite": "workspace:*",
-    "@dashagent/types": "workspace:*",
+    "@halfdesk/agents": "workspace:*",
+    "@halfdesk/dashboard": "workspace:*",
+    "@halfdesk/host": "workspace:*",
+    "@halfdesk/importer": "workspace:*",
+    "@halfdesk/suite": "workspace:*",
+    "@halfdesk/types": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@napi-rs/keyring": "2.1.2",
     "dugite": "3.3.3",

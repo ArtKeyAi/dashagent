@@ -2,9 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
-import { globRegExp, pathProblem, type PathUse } from '@dashagent/dashboard/check';
-import { isDocument, readDocument } from '@dashagent/suite';
-import { DASHBOARD_FILE_LIMIT, type DashboardFile } from '@dashagent/types';
+import { globRegExp, pathProblem, type PathUse } from '@halfdesk/dashboard/check';
+import { isDocument, readDocument } from '@halfdesk/suite';
+import { DASHBOARD_FILE_LIMIT, type DashboardFile } from '@halfdesk/types';
 
 /**
  * A dashboard's files (M5 `files.*`): anything inside its suite folder, nothing outside. Each path passes the

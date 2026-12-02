@@ -1,4 +1,4 @@
-import { StatusDot, type RecordRow, type StatusTone } from '@dashagent/dashboard';
+import { StatusDot, type RecordRow, type StatusTone } from '@halfdesk/dashboard';
 
 /** Only the states that mean something get a colour: live and published finished well, lost failed. */
 const tones: Record<string, StatusTone> = { live: 'running', published: 'running', lost: 'failed' };

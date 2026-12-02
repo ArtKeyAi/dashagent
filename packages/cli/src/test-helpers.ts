@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 export function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'dashagent-cli-'));
+  const dir = mkdtempSync(join(tmpdir(), 'halfdesk-cli-'));
   made.push(dir);
   return dir;
 }
@@ -26,7 +26,7 @@ export function writeFiles(root: string, files: Record<string, string | Uint8Arr
   return root;
 }
 
-/** Runs the CLI as `dashagent <argv>` and returns its exit code and the JSON it printed (`--json` is added). */
+/** Runs the CLI as `halfdesk <argv>` and returns its exit code and the JSON it printed (`--json` is added). */
 export async function cli(argv: string[]): Promise<{ code: number; json: Record<string, unknown> }> {
   let out = '';
   const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { McpServer } from '@dashagent/types';
+import type { McpServer } from '@halfdesk/types';
 import { BRIDGE_NAME } from '../bridge';
 import type { HandlerGroup } from '../handlers';
 import type { Keychain } from '../keychain';
@@ -29,7 +29,7 @@ export interface McpDeps {
 }
 
 /**
- * True when an HTTP URL offers Dashagent's sign-in. A URL that carries a key (a `{{key:NAME}}` placeholder) or isn't
+ * True when an HTTP URL offers Halfdesk's sign-in. A URL that carries a key (a `{{key:NAME}}` placeholder) or isn't
  * http(s) is never probed.
  */
 export async function offersSignIn(url: string, detectSignIn?: (url: string) => Promise<boolean>): Promise<boolean> {
@@ -68,7 +68,7 @@ export function createMcp(
     'mcp.list': list,
     'mcp.search': ({ query, cursor }) => searchRegistry(query, cursor),
     'mcp.add': async ({ name, title, registryName, transport, auth }) => {
-      // The app's own tools reach agents as the `dashagent` server; another server with that name would pass as them.
+      // The app's own tools reach agents as the `halfdesk` server; another server with that name would pass as them.
       if (name.toLowerCase() === BRIDGE_NAME) throw new Error(`"${BRIDGE_NAME}" is reserved for the app's own tools.`);
       // An HTTP server that asks for a sign-in is marked `oauth`, so onboarding offers Sign in.
       const asks = !auth && transport.type === 'http' ? await offersSignIn(transport.url, detectSignIn) : false;

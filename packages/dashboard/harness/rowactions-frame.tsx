@@ -3,7 +3,7 @@
 // default inline details (More is then the only way to its sheet); `?details=sheet` switches it. It imports only what a
 // real dashboard may, and wraps the five in a span, as Create wrote them.
 import '../src/kit.css';
-import { ActionButton, LinkIcon, NewspaperIcon, Page, Pages, RecordTable, RunPanel, Section, SettingsIcon, useSuite, WorkflowButton } from '@dashagent/dashboard';
+import { ActionButton, LinkIcon, NewspaperIcon, Page, Pages, RecordTable, RunPanel, Section, SettingsIcon, useSuite, WorkflowButton } from '@halfdesk/dashboard';
 import { mount } from '../src/runtime';
 
 const query = new URLSearchParams(location.search);

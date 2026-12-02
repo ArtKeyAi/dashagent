@@ -27,7 +27,7 @@ export interface Command {
   name: string;
   /** One line: what it does. */
   summary: string;
-  /** `dashagent validate [folder]` */
+  /** `halfdesk validate [folder]` */
   usage: string;
   /** A few sentences an agent needs beyond the summary: what it checks or writes, and what it never does. */
   details: string;

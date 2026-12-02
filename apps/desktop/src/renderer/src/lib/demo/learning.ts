@@ -10,7 +10,7 @@ import {
   type RuleChange,
   type RulesInfo,
   type RunInfo,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import type { DemoContext, Handler } from './backend';
 
 /**

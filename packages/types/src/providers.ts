@@ -54,7 +54,7 @@ export const ProviderInfo = z.object({
 });
 export type ProviderInfo = z.infer<typeof ProviderInfo>;
 
-/** The engine every provider runs on: Dashagent's private OpenCode, downloaded on the first connect. */
+/** The engine every provider runs on: Halfdesk's private OpenCode, downloaded on the first connect. */
 export const ProviderEngine = z.object({
   installed: z.boolean(),
   /** Why the last download or start failed; null when fine. Download progress comes as `agents.download` (`opencode`). */

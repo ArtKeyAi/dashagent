@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PREFERENCES_FILE, withParameterValues } from '@dashagent/suite';
-import type { ChatItem, DashboardFrameEvent, EditJob, InputValues, Schedule, ScheduleTarget, SuiteChange } from '@dashagent/types';
+import { PREFERENCES_FILE, withParameterValues } from '@halfdesk/suite';
+import type { ChatItem, DashboardFrameEvent, EditJob, InputValues, Schedule, ScheduleTarget, SuiteChange } from '@halfdesk/types';
 import { DEV_SUITE_ID, newId } from './runs';
 
 /**
@@ -11,7 +11,7 @@ import { DEV_SUITE_ID, newId } from './runs';
  */
 
 const CHAT_REPLY =
-  "This is dashagent dev, so the chat is simulated and no agent read your message. In the app, the suite's agent answers here, with the suite's files, rules and tools.";
+  "This is halfdesk dev, so the chat is simulated and no agent read your message. In the app, the suite's agent answers here, with the suite's files, rules and tools.";
 
 export function createSimulated({ folder, emit, pace }: { folder: string; emit: (event: DashboardFrameEvent) => void; pace: number }) {
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -71,7 +71,7 @@ export function createSimulated({ folder, emit, pace }: { folder: string; emit: 
         request: 'Parameters',
         agentId: 'claude',
         tier: 'fast',
-        progress: ['Saved the values to preferences.md. Simulated by dashagent dev: in the app, an agent updates the instructions to match.'],
+        progress: ['Saved the values to preferences.md. Simulated by halfdesk dev: in the app, an agent updates the instructions to match.'],
         startedAt: Date.now(),
         endedAt: null,
         error: null,
@@ -133,7 +133,7 @@ export function createSimulated({ folder, emit, pace }: { folder: string; emit: 
         nextFireAt: null,
         lastFireAt: null,
         lastRunId: null,
-        problem: 'Simulated by dashagent dev: schedules never fire here. In the app, you turn a proposal on.',
+        problem: 'Simulated by halfdesk dev: schedules never fire here. In the app, you turn a proposal on.',
         events: [],
       });
     },

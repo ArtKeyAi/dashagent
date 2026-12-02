@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ModelInfo } from '@dashagent/types';
+import type { ModelInfo } from '@halfdesk/types';
 import { estimateCost } from './cost';
 import { models } from './test-fixtures';
 

@@ -2,12 +2,12 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, wri
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgentAdapter, AgentSession, McpLaunch } from '@dashagent/agents';
+import type { AgentAdapter, AgentSession, McpLaunch } from '@halfdesk/agents';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { ActionInfo, ActionResult, AgentEvent, RunInfo, SuiteDetail } from '@dashagent/types';
+import type { ActionInfo, ActionResult, AgentEvent, RunInfo, SuiteDetail } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { loadSuite } from '@dashagent/suite';
+import { loadSuite } from '@halfdesk/suite';
 import type { ServiceContext } from '../context';
 import type { Keychain } from '../keychain';
 import { openCheckpoints } from '../suites/checkpoints';
@@ -57,7 +57,7 @@ const idleAdapter: AgentAdapter = {
       },
       async prompt(text) {
         if (text.startsWith('You are the orchestrator')) {
-          replies.push(await callTool(options.mcpServers?.find((server) => server.name === 'dashagent'), 'action_note', { slug: 'tea' }));
+          replies.push(await callTool(options.mcpServers?.find((server) => server.name === 'halfdesk'), 'action_note', { slug: 'tea' }));
         }
         listeners.forEach((listener) => listener({ type: 'text', delta: 'RESULT: ok - done' }));
         listeners.forEach((listener) => listener({ type: 'turnEnd', status: 'completed', error: null }));
@@ -117,15 +117,15 @@ const FILES: Record<string, string> = {
   'helpers/check.mjs': [
     "import { appendFileSync, writeFileSync } from 'node:fs';",
     "const keys = { open: !!process.env.OPEN_KEY, token: !!process.env.SECRET_TOKEN };",
-    "writeFileSync(process.env.DASHAGENT_OUTPUT, JSON.stringify({ slug: process.argv[2], keys }));",
-    "appendFileSync(process.env.DASHAGENT_RECORDS_OUT, JSON.stringify({ collection: 'notes', op: 'upsert', id: process.argv[2], fields: { slug: process.argv[2], stars: 3 } }) + '\\n');",
+    "writeFileSync(process.env.HALFDESK_OUTPUT, JSON.stringify({ slug: process.argv[2], keys }));",
+    "appendFileSync(process.env.HALFDESK_RECORDS_OUT, JSON.stringify({ collection: 'notes', op: 'upsert', id: process.argv[2], fields: { slug: process.argv[2], stars: 3 } }) + '\\n');",
     "console.log('RESULT: ok - checked ' + process.argv[2]);",
   ].join('\n'),
   'helpers/note.mjs': [
     "import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';",
     "mkdirSync('notes', { recursive: true });",
     "writeFileSync('notes/' + process.argv[2] + '.md', 'a note\\n');",
-    "appendFileSync(process.env.DASHAGENT_RECORDS_OUT, JSON.stringify({ collection: 'notes', op: 'upsert', id: process.argv[2], fields: { slug: process.argv[2], stars: 5 } }) + '\\n');",
+    "appendFileSync(process.env.HALFDESK_RECORDS_OUT, JSON.stringify({ collection: 'notes', op: 'upsert', id: process.argv[2], fields: { slug: process.argv[2], stars: 5 } }) + '\\n');",
     "console.log('RESULT: ok - noted');",
   ].join('\n'),
   'helpers/publish.mjs': "console.log('RESULT: ok - token ' + (process.env.SECRET_TOKEN ? 'yes' : 'no'));\n",

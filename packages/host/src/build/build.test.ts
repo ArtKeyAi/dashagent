@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadSuite } from '@dashagent/suite';
+import { loadSuite } from '@halfdesk/suite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildDashboard } from './build';
 
@@ -44,7 +44,7 @@ describe('the esbuild compiler', () => {
       'dashboard/App.tsx',
       [
         "import { useState } from 'react';",
-        "import { Page } from '@dashagent/dashboard';",
+        "import { Page } from '@halfdesk/dashboard';",
         "import { label } from './parts/label';",
         'export default function App() {',
         '  const [runs] = useState(3);',
@@ -58,15 +58,15 @@ describe('the esbuild compiler', () => {
     expect(built.problems).toEqual([]);
     expect(built.ok).toBe(true);
 
-    // Run the script as the frame would: the runtime's modules on window.__dashagent, then mount.
+    // Run the script as the frame would: the runtime's modules on window.__halfdesk, then mount.
     let mounted: unknown = null;
     const rendered: unknown[] = [];
     const window = {
-      __dashagent: {
+      __halfdesk: {
         modules: {
           react: { useState: (value: unknown) => [value, () => {}] },
           'react/jsx-runtime': { jsx: (type: unknown, props: unknown) => rendered.push({ type, props }) },
-          '@dashagent/dashboard': { Page: 'Page' },
+          '@halfdesk/dashboard': { Page: 'Page' },
         },
         mount: (app: unknown) => (mounted = app),
       },

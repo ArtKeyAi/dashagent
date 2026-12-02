@@ -1,4 +1,4 @@
-import { RpcError, type AppApi, type AppEvent, type MethodName, type OrchestratorStatus, type Params, type Result } from '@dashagent/types';
+import { RpcError, type AppApi, type AppEvent, type MethodName, type OrchestratorStatus, type Params, type Result } from '@halfdesk/types';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { onEvent, request } from './api';
 

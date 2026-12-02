@@ -50,7 +50,7 @@ describe('start at login', () => {
   it('writes the Linux autostart entry for the AppImage, and removes it', async () => {
     setPlatform('linux');
     vi.stubEnv('APPIMAGE', '/home/me/Apps/Dash agent.AppImage');
-    const file = join('/home/me/.config', 'autostart', 'dashagent.desktop');
+    const file = join('/home/me/.config', 'autostart', 'halfdesk.desktop');
 
     await setStartAtLogin(true);
     expect(fs.writeFile).toHaveBeenCalledWith(file, expect.stringContaining('\nExec="/home/me/Apps/Dash agent.AppImage" --hidden\n'));

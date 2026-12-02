@@ -10,7 +10,7 @@ import { cleanupLegacy, legacyNotice } from './legacy';
  * first: `git/<id>/`, a run and a schedule, which the backup itself doesn't hold.
  */
 
-const BACKUP = 'C:\\Users\\Yossuf\\dashagent-import-test\\blog-backup\\appdata';
+const BACKUP = 'C:\\Users\\Yossuf\\halfdesk-import-test\\blog-backup\\appdata';
 const BLOG = 'ispkj7tx';
 const SALES = 'qzkxu2p9';
 
@@ -21,7 +21,7 @@ function appData(): { data: string; folder: string } {
   base = mkdtempSync(join(tmpdir(), 'dash-legacy-'));
   const data = join(base, 'appdata');
   // The entries' suite folders, pointed at a folder here: the cleanup must leave them on disk.
-  const folder = join(base, 'Dashagent', 'blog');
+  const folder = join(base, 'Halfdesk', 'blog');
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'pipeline.yaml'), 'name: blog\n');
   if (existsSync(BACKUP)) {
@@ -39,7 +39,7 @@ function appData(): { data: string; folder: string } {
   };
   list.pipelines = [
     { id: BLOG, folder },
-    { id: SALES, folder: join(base, 'Dashagent', 'sales') },
+    { id: SALES, folder: join(base, 'Halfdesk', 'sales') },
     { id: '../../escape', folder },
   ];
   write(join(data, 'pipelines.json'), JSON.stringify(list));
@@ -63,7 +63,7 @@ describe('cleanupLegacy', () => {
     const settings = readFileSync(join(data, 'settings.json'), 'utf8');
 
     const result = cleanupLegacy(data);
-    expect(result).toEqual({ removed: ['blog', 'sales'], notice: 'Removed 2 old suites made for an earlier Dashagent.' });
+    expect(result).toEqual({ removed: ['blog', 'sales'], notice: 'Removed 2 old suites made for an earlier Halfdesk.' });
     for (const path of [join('pipelines', BLOG), join('runs', BLOG), join('git', BLOG), join('dashboards', BLOG), 'pipelines', 'pipelines.json']) {
       expect(existsSync(join(data, path)), path).toBe(false);
     }
@@ -74,6 +74,6 @@ describe('cleanupLegacy', () => {
 
     expect(cleanupLegacy(data)).toEqual({ removed: [], notice: null });
     // A later start still finds the notice, for an app that wasn't listening the first time.
-    expect(legacyNotice(data)).toBe('Removed 2 old suites made for an earlier Dashagent.');
+    expect(legacyNotice(data)).toBe('Removed 2 old suites made for an earlier Halfdesk.');
   });
 });

@@ -3,8 +3,8 @@
  * Getting started from the sidebar. If storage is unavailable, the app behaves as on a first run.
  */
 
-const SEEN = 'dashagent.seenWelcome';
-const HIDDEN = 'dashagent.hideWelcome';
+const SEEN = 'halfdesk.seenWelcome';
+const HIDDEN = 'halfdesk.hideWelcome';
 
 function read(key: string): boolean {
   try {

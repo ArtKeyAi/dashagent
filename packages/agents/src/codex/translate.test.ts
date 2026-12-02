@@ -1,4 +1,4 @@
-import type { AgentEvent, PermissionMode } from '@dashagent/types';
+import type { AgentEvent, PermissionMode } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { replay } from './test-fixtures';
 import { createTranslator } from './translate';
@@ -91,7 +91,7 @@ describe('Codex translator', () => {
   it('refuses server requests it doesn\'t handle, and maps answers to Codex decisions', () => {
     const t = translator(scratch('x'), 'manual');
     t.setThread('main');
-    expect(t.request(7, 'item/tool/requestUserInput', {}).reply).toEqual({ error: { code: -32601, message: "Dashagent doesn't handle item/tool/requestUserInput." } });
+    expect(t.request(7, 'item/tool/requestUserInput', {}).reply).toEqual({ error: { code: -32601, message: "Halfdesk doesn't handle item/tool/requestUserInput." } });
     t.request(8, 'item/commandExecution/requestApproval', { threadId: 'main', itemId: 'a', command: 'echo hi' });
     expect(t.answer('8', { type: 'permission', decision: 'deny' })).toEqual({ id: 8, result: { decision: 'decline' } });
     expect(() => t.answer('8', { type: 'permission', decision: 'allow' })).toThrow(/no longer open/);
@@ -101,18 +101,18 @@ describe('Codex translator', () => {
     const t = translator(scratch('x'), 'manual');
     t.setThread('main');
     const args = { text: 'hello', note: null };
-    t.notification('item/started', { threadId: 'main', item: { type: 'mcpToolCall', id: 'c1', server: 'dashagent', tool: 'ping', status: 'inProgress', arguments: args } });
+    t.notification('item/started', { threadId: 'main', item: { type: 'mcpToolCall', id: 'c1', server: 'halfdesk', tool: 'ping', status: 'inProgress', arguments: args } });
     const step = t.request(0, 'mcpServer/elicitation/request', {
       threadId: 'main',
-      serverName: 'dashagent',
+      serverName: 'halfdesk',
       mode: 'form',
-      message: 'Allow the dashagent MCP server to run tool "ping"?',
+      message: 'Allow the halfdesk MCP server to run tool "ping"?',
       requestedSchema: { type: 'object', properties: {} },
       _meta: { codex_approval_kind: 'mcp_tool_call', persist: ['session', 'always'], tool_params: args },
     });
     expect(step.reply).toBeUndefined();
     expect(step.events).toEqual([
-      { type: 'permission', requestId: '0', toolName: 'dashagent.ping', kind: 'other', title: 'dashagent: ping', detail: '{"text":"hello","note":null}', paths: [] },
+      { type: 'permission', requestId: '0', toolName: 'halfdesk.ping', kind: 'other', title: 'halfdesk: ping', detail: '{"text":"hello","note":null}', paths: [] },
     ]);
     expect(t.answer('0', { type: 'permission', decision: 'allow' })).toEqual({ id: 0, result: { action: 'accept', content: {} } });
     expect(t.request(1, 'mcpServer/elicitation/request', { threadId: 'main', serverName: 'x', mode: 'form', message: 'Your name?' }).reply).toEqual({

@@ -1,5 +1,5 @@
 import { isAbsolute, resolve } from 'node:path';
-import type { AgentEvent, Question, RequestAnswer, ToolKind } from '@dashagent/types';
+import type { AgentEvent, Question, RequestAnswer, ToolKind } from '@halfdesk/types';
 import { usageLimitError } from '../limits';
 import { parseEvent, type EventData, type FormField } from './protocol';
 

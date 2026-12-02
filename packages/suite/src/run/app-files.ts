@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { InputField, InputValue, InputValues } from '@dashagent/types';
+import type { InputField, InputValue, InputValues } from '@halfdesk/types';
 import { Document, isMap, parseDocument } from 'yaml';
 import { LEARNED_RULES_FILE, PREFERENCES_FILE } from '../declares';
 import { setTopLevelBlock } from '../edit/yaml';

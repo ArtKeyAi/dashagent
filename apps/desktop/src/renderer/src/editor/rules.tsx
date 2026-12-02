@@ -1,4 +1,4 @@
-import type { SuiteProblem } from '@dashagent/types';
+import type { SuiteProblem } from '@halfdesk/types';
 import { ListChecks, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import {
@@ -17,7 +17,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
 import { useLearning } from '@/suites/learning';

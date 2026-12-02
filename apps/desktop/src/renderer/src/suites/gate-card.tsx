@@ -1,7 +1,7 @@
-import type { GateKind, GateState, RunInfo, SuiteDetail } from '@dashagent/types';
+import type { GateKind, GateState, RunInfo, SuiteDetail } from '@halfdesk/types';
 import { Ban, Check } from 'lucide-react';
 import { useId, useState } from 'react';
-import { cn, formatAgo, Input, LoadingButton, StatusDot } from '@dashagent/ui';
+import { cn, formatAgo, Input, LoadingButton, StatusDot } from '@halfdesk/ui';
 import { Term } from '@/components/term';
 import { RunCost } from './run-cost';
 import { call, errorMessage } from '@/lib/data';

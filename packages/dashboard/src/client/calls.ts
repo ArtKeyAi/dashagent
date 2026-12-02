@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dashboardSdk } from '@dashagent/types';
+import { dashboardSdk } from '@halfdesk/types';
 import type { CallMessage, ResultMessage, SdkMethod, SdkParams, SdkResult } from '../protocol';
 
 /** A failed SDK call: the host's or the orchestrator's reason, with the method it came from. */

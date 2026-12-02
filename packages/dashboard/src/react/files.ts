@@ -1,4 +1,4 @@
-import type { BundleDetail, BundleItem, DashboardFile, DocumentInfo } from '@dashagent/types';
+import type { BundleDetail, BundleItem, DashboardFile, DocumentInfo } from '@halfdesk/types';
 import type { Dashboard } from './dashboard';
 import { useDashboard, useResource, type Resource } from './hooks';
 import type { Topic } from './store';

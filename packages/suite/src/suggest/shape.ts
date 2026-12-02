@@ -1,4 +1,4 @@
-import type { DeclaredCollection, InputField, WorkflowInfo } from '@dashagent/types';
+import type { DeclaredCollection, InputField, WorkflowInfo } from '@halfdesk/types';
 import { z } from 'zod';
 import { detected, names, shortHash, type Detected } from './signal';
 

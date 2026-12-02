@@ -1,8 +1,8 @@
-import type { AgentId, AgentInfo, ImportId, ImportInfo, ImportReview, PermissionMode, SuiteDetail } from '@dashagent/types';
+import type { AgentId, AgentInfo, ImportId, ImportInfo, ImportReview, PermissionMode, SuiteDetail } from '@halfdesk/types';
 import { BookOpenText, Check, ChevronLeft, Copy, RotateCcw, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { RadioGroup } from 'radix-ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Badge, Button, cn, EmptyState, formatCount, formatUsd, Kbd, LoadingButton, Notice, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, Badge, Button, cn, EmptyState, formatCount, formatUsd, Kbd, LoadingButton, Notice, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@halfdesk/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage, listen } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
@@ -348,7 +348,7 @@ function Header({ info, review, onBack }: { info: ImportInfo; review: ImportRevi
   const usage = info.usage;
   const readBy = info.agentId
     ? `Read by ${info.route ? modelOn(info.route) : agentNames[info.agentId]}${usage ? ` in ${formatDuration(usage.durationMs)}` : ''}${usage?.costUsd != null ? `, ${formatUsd(usage.costUsd)}` : ''}.`
-    : 'It already held a Dashagent suite, so no agent read it.';
+    : 'It already held a Halfdesk suite, so no agent read it.';
 
   return (
     <header className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-3">
@@ -387,7 +387,7 @@ export const isDsuite = (info: Pick<ImportInfo, 'label'>) => /\.dsuite$/i.test(i
 function DsuiteCheck({ review }: { review: ImportReview }) {
   // The agents' own copies (CLAUDE.md, .claude/…) are written by the import, not carried in the file, so they aren't counted.
   const carried = review.files.filter((file) => file.kind !== 'generated');
-  const context = carried.filter((file) => file.path.startsWith('.dashagent/context/')).length;
+  const context = carried.filter((file) => file.path.startsWith('.halfdesk/context/')).length;
   const files = carried.length;
   return (
     <section aria-label="File check" className="mt-6 flex flex-col gap-1.5">
@@ -397,12 +397,12 @@ function DsuiteCheck({ review }: { review: ImportReview }) {
           {files === 1 ? 'Its one file matches its hash' : `All ${formatCount(files)} files match their hashes`}
         </span>
       </p>
-      <p className="pl-6 text-caption text-fg-tertiary">Exported from Dashagent as a .dsuite file. Keys and sign-ins never travel: add them in Connect.</p>
+      <p className="pl-6 text-caption text-fg-tertiary">Exported from Halfdesk as a .dsuite file. Keys and sign-ins never travel: add them in Connect.</p>
       {context > 0 && (
         <p className="flex items-center gap-2 text-body text-fg-secondary">
           <BookOpenText className="size-4 shrink-0 text-fg-tertiary" strokeWidth={1.75} aria-hidden />
           <span className="tabular-nums">
-            Its context comes back: {formatCount(context)} {context === 1 ? 'file' : 'files'} in <span className="font-mono text-[13px]">.dashagent/context</span>
+            Its context comes back: {formatCount(context)} {context === 1 ? 'file' : 'files'} in <span className="font-mono text-[13px]">.halfdesk/context</span>
           </span>
         </p>
       )}

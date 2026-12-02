@@ -90,10 +90,10 @@ describe('checkpoints', () => {
     expect(existsSync(join(folder, 'out'))).toBe(false);
     const log = await git(['log', '--format=%s|%an|%ae']);
     expect(log.stdout.trim().split('\n')).toEqual([
-      'Undo run 1|Dashagent|checkpoints@dashagent.invalid',
-      'Changes before undo|Dashagent|checkpoints@dashagent.invalid',
-      'Run 1|Dashagent|checkpoints@dashagent.invalid',
-      'Start|Dashagent|checkpoints@dashagent.invalid',
+      'Undo run 1|Halfdesk|checkpoints@halfdesk.invalid',
+      'Changes before undo|Halfdesk|checkpoints@halfdesk.invalid',
+      'Run 1|Halfdesk|checkpoints@halfdesk.invalid',
+      'Start|Halfdesk|checkpoints@halfdesk.invalid',
     ]);
     // Undoing it again changes nothing.
     expect(await checkpoints.undo(run as string, 'Undo run 1')).toBeNull();
@@ -180,7 +180,7 @@ describe('checkpoints', () => {
     const scopes = new Set(config.stdout.trim().split('\n').map((line) => line.split('\t')[0]));
     expect([...scopes].sort()).toEqual(['command', 'local']);
     expect(config.stdout).not.toContain('Intruder');
-    expect((await git(['log', '-1', '--format=%an <%ae>'])).stdout.trim()).toBe('Dashagent <checkpoints@dashagent.invalid>');
+    expect((await git(['log', '-1', '--format=%an <%ae>'])).stdout.trim()).toBe('Halfdesk <checkpoints@halfdesk.invalid>');
   });
 
   it('never follows a junction or symbolic link out of the folder: not on commit, commitPaths or undo', { timeout: 30_000 }, async () => {

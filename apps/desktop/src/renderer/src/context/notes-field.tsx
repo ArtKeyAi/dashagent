@@ -1,6 +1,6 @@
-import { CONTEXT_NOTES_LIMIT, type ContextInfo, type ContextScope } from '@dashagent/types';
+import { CONTEXT_NOTES_LIMIT, type ContextInfo, type ContextScope } from '@halfdesk/types';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Button, cn, formatCount, Label, Notice, Textarea } from '@dashagent/ui';
+import { Button, cn, formatCount, Label, Notice, Textarea } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { notesPlaceholder } from './describe';
 

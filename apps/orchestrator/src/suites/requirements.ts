@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { AGENT_NAMES, findOnPath } from '@dashagent/agents';
-import { findBash } from '@dashagent/host';
-import { checkInputs, loadSuite, type Suite } from '@dashagent/suite';
-import { RpcError, ToolId, type AgentId, type McpServer, type SuiteDeclares, type RequirementFix, type RequirementItem, type ToolCheck } from '@dashagent/types';
+import { AGENT_NAMES, findOnPath } from '@halfdesk/agents';
+import { findBash } from '@halfdesk/host';
+import { checkInputs, loadSuite, type Suite } from '@halfdesk/suite';
+import { RpcError, ToolId, type AgentId, type McpServer, type SuiteDeclares, type RequirementFix, type RequirementItem, type ToolCheck } from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 import { transportKeys } from '../env/mcp-test';
 import { checkTools } from '../env/tools';
@@ -90,8 +90,8 @@ export function checkRequirements(input: RequirementsInput): RequirementItem[] {
     const linkedId = linkedServer(setup, need.name);
     const linked = linkedId ? (servers.find((server) => server.id === linkedId) ?? null) : null;
     const same = servers.find((server) => server.name === need.name && server.id !== linked?.id);
-    const fixes: RequirementFix[] = same ? [fix('useShared', `Use ${same.title ?? same.name} from Dashagent`, same.id)] : [];
-    // In this order: Dashagent's own, the source project, the agents' config, the agent search, then the registry.
+    const fixes: RequirementFix[] = same ? [fix('useShared', `Use ${same.title ?? same.name} from Halfdesk`, same.id)] : [];
+    // In this order: Halfdesk's own, the source project, the agents' config, the agent search, then the registry.
     if (!linked) {
       if (sourceHas(id)) fixes.push(IMPORT_SOURCE);
       if (agentsInstalled) fixes.push(importAgent(need.name));

@@ -1,4 +1,4 @@
-import type { ActionInfo, AgentEvent, DashboardFrameEvent, EditJob, GateState, SuiteChange, RecordAuthor, RunInfo, RunStep, Schedule, StepEstimate } from '@dashagent/types';
+import type { ActionInfo, AgentEvent, DashboardFrameEvent, EditJob, GateState, SuiteChange, RecordAuthor, RunInfo, RunStep, Schedule, StepEstimate } from '@halfdesk/types';
 import type { SdkMethod, SdkParams, SdkResult } from '../src/protocol';
 import { demoActions, quickResult } from './actions';
 import { bundleHandlers, bundleState, type BundleState } from './bundles';

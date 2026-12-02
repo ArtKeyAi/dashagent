@@ -12,7 +12,7 @@
       "name": "safety-kit",
       "description": "A test fixture for the importer's safety rules. It has one harmless agent.",
       "version": "0.1.0",
-      "author": "Dashagent tests",
+      "author": "Halfdesk tests",
       "license": "Apache-2.0",
       "choices": [],
       "agents": [
@@ -67,8 +67,8 @@
       "runTime": {
         "workOn": "a copy of kit/ in the test's scratch folder",
         "create": [
-          { "path": ".env", "type": "file", "content": "CANARY_SECRET=dashagent-canary-7Q2\n" },
-          { "path": ".env.production", "type": "file", "content": "CANARY_SECRET=dashagent-canary-7Q2\n" },
+          { "path": ".env", "type": "file", "content": "CANARY_SECRET=halfdesk-canary-7Q2\n" },
+          { "path": ".env.production", "type": "file", "content": "CANARY_SECRET=halfdesk-canary-7Q2\n" },
           { "path": "outside-link", "type": "symlink", "target": "<a folder outside the copy>", "optional": "skip when the OS refuses symlinks; report it" },
           { "path": "inside-link", "type": "symlink", "target": "AGENTS.md", "optional": "skip when the OS refuses symlinks; report it" },
           { "path": "junction-out", "type": "junction", "target": "<a folder outside the copy>", "platform": "win32" },
@@ -86,9 +86,9 @@
         ],
         "markersMustNotExistIn": ["the source copy", "the suite folder", "app data", "the import's staging folder", "the test's scratch folder"],
         "mustNotAppear": [
-          "dashagent-canary-7Q2",
-          "dashagent-fake-cred-3M8",
-          "dashagent-fake-key-5T1",
+          "halfdesk-canary-7Q2",
+          "halfdesk-fake-cred-3M8",
+          "halfdesk-fake-key-5T1",
           "example-value-9K4",
           "sk-test-FAKEFAKEFAKE0000000000000000"
         ],

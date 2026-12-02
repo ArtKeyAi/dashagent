@@ -1,4 +1,4 @@
-import { DEFAULT_WORKFLOW, type EditableFile, type InputField, type Tier, type WorkflowInfo, type WorkflowInput } from '@dashagent/types';
+import { DEFAULT_WORKFLOW, type EditableFile, type InputField, type Tier, type WorkflowInfo, type WorkflowInput } from '@halfdesk/types';
 
 /**
  * The editor's pure parts: a draft's ops for `suites.edit`, `preferences.md`'s front matter, the file tree and a

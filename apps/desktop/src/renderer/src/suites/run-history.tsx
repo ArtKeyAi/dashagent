@@ -1,9 +1,9 @@
-import { runElapsedMs, type RunId, type RunInfo, type WorkflowInfo } from '@dashagent/types';
+import { runElapsedMs, type RunId, type RunInfo, type WorkflowInfo } from '@halfdesk/types';
 import { History } from 'lucide-react';
 import { useState } from 'react';
 import { formatDuration } from '@/lib/format';
-import { formatAgo, formatCount, Segmented } from '@dashagent/ui';
-import { cn } from '@dashagent/ui';
+import { formatAgo, formatCount, Segmented } from '@halfdesk/ui';
+import { cn } from '@halfdesk/ui';
 import { groupLabels, heldUntil, isActive, isHeld, runGroup, runMarkOf, runTitle, startedByLabel, usageParts, type RunGroup } from './describe';
 import { StatusMark } from './status-mark';
 

@@ -1,7 +1,7 @@
-import type { InputField, OutcomeValues, RunInfo } from '@dashagent/types';
+import type { InputField, OutcomeValues, RunInfo } from '@halfdesk/types';
 import { Pencil } from 'lucide-react';
 import { useId, useState } from 'react';
-import { Button, LoadingButton, Notice } from '@dashagent/ui';
+import { Button, LoadingButton, Notice } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { recordValue } from './describe';
 import { InputsForm } from './inputs-form';

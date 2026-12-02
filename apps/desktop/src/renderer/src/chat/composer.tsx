@@ -1,11 +1,11 @@
 import { ComposerPrimitive } from '@assistant-ui/react';
 import { ArrowUp, Square } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Button } from '@dashagent/ui';
-import { Kbd } from '@dashagent/ui';
-import { LoadingButton } from '@dashagent/ui';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
-import { cn } from '@dashagent/ui';
+import { Button } from '@halfdesk/ui';
+import { Kbd } from '@halfdesk/ui';
+import { LoadingButton } from '@halfdesk/ui';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
+import { cn } from '@halfdesk/ui';
 
 type ComposerProps = {
   busy: boolean;

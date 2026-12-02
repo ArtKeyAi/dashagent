@@ -1,17 +1,17 @@
-import { runElapsedMs, type RequestAnswer, type RunId, type RunInfo, type RunRequest, type RunStep, type WorkflowInfo } from '@dashagent/types';
+import { runElapsedMs, type RequestAnswer, type RunId, type RunInfo, type RunRequest, type RunStep, type WorkflowInfo } from '@halfdesk/types';
 import { ArrowRightLeft, CircleAlert, CircleMinus, Hourglass, Play, Square } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { PermissionCard, type PermissionState } from '@dashagent/ui';
-import { QuestionCard, type QuestionState } from '@dashagent/ui';
-import { Skeleton } from '@dashagent/ui';
-import { Button } from '@dashagent/ui';
-import { Badge, Notice } from '@dashagent/ui';
-import { LoadingButton, Spinner } from '@dashagent/ui';
+import { PermissionCard, type PermissionState } from '@halfdesk/ui';
+import { QuestionCard, type QuestionState } from '@halfdesk/ui';
+import { Skeleton } from '@halfdesk/ui';
+import { Button } from '@halfdesk/ui';
+import { Badge, Notice } from '@halfdesk/ui';
+import { LoadingButton, Spinner } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { openAppPage } from '@/lib/navigate';
 import { formatDuration } from '@/lib/format';
-import { formatAgo, formatCount } from '@dashagent/ui';
-import { cn } from '@dashagent/ui';
+import { formatAgo, formatCount } from '@halfdesk/ui';
+import { cn } from '@halfdesk/ui';
 import { actionTarget, agentNames, groupLabels, heldUntil, isActive, isHeld, modeLabel, needsSetup, runMarkOf, runTitle, startedByLabel, stepMark, stepNeedsYou, usageParts, type Mark } from './describe';
 
 /** The step a failed run stopped on, by its title (M6b). */

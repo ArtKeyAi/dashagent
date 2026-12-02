@@ -15,7 +15,7 @@ import {
   useApprovals,
   useRun,
   type RunId,
-} from '@dashagent/dashboard';
+} from '@halfdesk/dashboard';
 import { useState } from 'react';
 
 /** The subagents a new task starts with: the ones a post needs, from `write-post` and `outreach`. */

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { RequestAnswer } from '@dashagent/types';
+import type { RequestAnswer } from '@halfdesk/types';
 
 /**
  * Claude Code's stream-json protocol (`claude -p --input-format stream-json --output-format stream-json`).

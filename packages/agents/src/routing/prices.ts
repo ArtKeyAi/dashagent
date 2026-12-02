@@ -1,4 +1,4 @@
-import type { ModelInfo, ModelPrice } from '@dashagent/types';
+import type { ModelInfo, ModelPrice } from '@halfdesk/types';
 
 /**
  * ESTIMATES, used only for ≈ costs and for "cheapest" when routing: list prices per family, in US dollars per million

@@ -1,4 +1,4 @@
-import type { SuiteId } from '@dashagent/types';
+import type { SuiteId } from '@halfdesk/types';
 
 /**
  * M6e: the suite this window belongs to, when it's a suite's own window (main opens it with `?suite=<id>`, from the

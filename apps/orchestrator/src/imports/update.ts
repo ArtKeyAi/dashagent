@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { listFiles, mergeSummary, planMerge, regenerateNativeFiles, type MergeStep } from '@dashagent/importer';
-import type { ReviewMerge } from '@dashagent/types';
+import { listFiles, mergeSummary, planMerge, regenerateNativeFiles, type MergeStep } from '@halfdesk/importer';
+import type { ReviewMerge } from '@halfdesk/types';
 import { gitBlobId, mergeFileText, type Checkpoints } from '../suites/checkpoints';
 
 /**

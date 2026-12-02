@@ -1,5 +1,5 @@
 @import 'tailwindcss';
-@import '@dashagent/ui/styles.css';
+@import '@halfdesk/ui/styles.css';
 
 /* App shell only. The window is chrome by default: not selectable, native arrow cursor. Content opts back in with `select-text`. */
 @layer base {

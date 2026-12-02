@@ -1,5 +1,5 @@
-import { runElapsedMs, type BundleItem, type RunInfo } from '@dashagent/types';
-import { Button, cn, Notice } from '@dashagent/ui';
+import { runElapsedMs, type BundleItem, type RunInfo } from '@halfdesk/types';
+import { Button, cn, Notice } from '@halfdesk/ui';
 import { Component, createRef, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { showApproval } from '../../react/actions';
 import { useActions } from '../../react/actions-run';

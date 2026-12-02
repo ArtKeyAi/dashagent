@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { CATCH_UP_MS, dueFires, fireAction, LATE_MS, MISSED_CAP, skipReason } from '@dashagent/suite';
-import { RpcError, Schedule, type ActionResult, type RunInfo, type ScheduleEvent } from '@dashagent/types';
+import { CATCH_UP_MS, dueFires, fireAction, LATE_MS, MISSED_CAP, skipReason } from '@halfdesk/suite';
+import { RpcError, Schedule, type ActionResult, type RunInfo, type ScheduleEvent } from '@halfdesk/types';
 import { callAction } from '../actions';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';

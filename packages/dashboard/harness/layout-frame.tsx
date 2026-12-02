@@ -24,7 +24,7 @@ import {
   WorkflowButton,
   formatMoney,
   useSuite,
-} from '@dashagent/dashboard';
+} from '@halfdesk/dashboard';
 import { mount } from '../src/runtime';
 
 const query = new URLSearchParams(location.search);

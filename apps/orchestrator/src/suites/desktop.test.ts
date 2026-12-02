@@ -1,4 +1,4 @@
-import type { EventOf, OrchestratorEvents } from '@dashagent/types';
+import type { EventOf, OrchestratorEvents } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { dashboardRefusal } from '../chat/tools';
 import { createDesktopService } from './desktop';

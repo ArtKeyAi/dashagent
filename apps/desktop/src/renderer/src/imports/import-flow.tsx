@@ -1,4 +1,4 @@
-import type { ImportId, ImportInfo } from '@dashagent/types';
+import type { ImportId, ImportInfo } from '@halfdesk/types';
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 
 /**

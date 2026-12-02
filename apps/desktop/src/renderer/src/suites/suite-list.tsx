@@ -1,7 +1,7 @@
-import type { SuiteDetail, SuiteId, SuiteSummary } from '@dashagent/types';
+import type { SuiteDetail, SuiteId, SuiteSummary } from '@halfdesk/types';
 import { Import, Search, TriangleAlert, Workflow } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Badge, Button, EmptyState, formatAgo, Input, Kbd, Notice, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
+import { Badge, Button, EmptyState, formatAgo, Input, Kbd, Notice, Skeleton, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@halfdesk/ui';
 import { useMarketUpdate } from '@/market/store';
 import { Term } from '@/components/term';
 import { ExportDialog } from '@/dashboards/export-dialog';

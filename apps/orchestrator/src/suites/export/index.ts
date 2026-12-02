@@ -1,16 +1,16 @@
 import { existsSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { packDsuite } from '@dashagent/importer';
-import { loadSuite } from '@dashagent/suite';
-import type { ExportResult } from '@dashagent/types';
+import { packDsuite } from '@halfdesk/importer';
+import { loadSuite } from '@halfdesk/suite';
+import type { ExportResult } from '@halfdesk/types';
 import { appVersion } from '../../app-version';
 import type { ServiceContext } from '../../context';
 import { typedPath } from '../../paths';
 import { folderSlug } from '../store';
 
 /**
- * M6d: writes one `<name>.dsuite` file (a zip made with fflate): the suite's definition, `.dashagent/context`, its data
- * when asked, and `dashagent-suite.json` with every file's sha256. Never keys, sign-ins, run history, `.git` or the
+ * M6d: writes one `<name>.dsuite` file (a zip made with fflate): the suite's definition, `.halfdesk/context`, its data
+ * when asked, and `halfdesk-suite.json` with every file's sha256. Never keys, sign-ins, run history, `.git` or the
  * agents' native copies (`packDsuite` picks the files). `path` is the file, or a folder to write it in. Publish passes
  * `context: false`, so the suite's context (notes, copied files, fetched pages) stays here.
  */

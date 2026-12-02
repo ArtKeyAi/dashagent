@@ -6,10 +6,10 @@ import { CliError, EXIT } from './output';
 
 /**
  * Everything the CLI reads at run time is under `dist/`, written by `scripts/build.mjs`:
- * - `cli.mjs`, and `dev-page.js` (the page `dashagent dev` serves around the frame);
+ * - `cli.mjs`, and `dev-page.js` (the page `halfdesk dev` serves around the frame);
  * - `runtime/`: the app's frame runtime (`runtime.js`, `kit.css`) and the kit's class list (`classes.json`);
  * - `sdk/`: the SDK's declarations and `tsconfig.check.json`, exactly as the app's type check uses them. A project's
- *   tsconfig extends `dashagent/dist/sdk/tsconfig.check.json`, so the editor reads the same files;
+ *   tsconfig extends `halfdesk/dist/sdk/tsconfig.check.json`, so the editor reads the same files;
  * - `suite.schema.json` (from `packages/suite`), for editors;
  * - `docs/`: one Markdown file per topic (`DOC_TOPICS`), and `llms.txt` / `llms-full.txt` beside them;
  * - `template/` (the project `new` writes), `skill/` (the skill), `examples/` (the five worked examples).
@@ -40,7 +40,7 @@ export const assets = {
 };
 
 /**
- * The docs, by topic: `dashagent docs <topic>` prints `dist/docs/<file>`. Where each comes from in the repo (the build
+ * The docs, by topic: `halfdesk docs <topic>` prints `dist/docs/<file>`. Where each comes from in the repo (the build
  * copies or generates them):
  * - reference: `packages/suite/REFERENCE.md`, generated from the zod manifest;
  * - authoring: `packages/dashboard/AUTHORING.md`;

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { AgentId, ModelInfo, PaidFallback, Tiers, UsageWindow } from '@dashagent/types';
+import type { AgentId, ModelInfo, PaidFallback, Tiers, UsageWindow } from '@halfdesk/types';
 import { antigravityModels, defaultTiers as agyTiers } from '../acp/antigravity';
 import { toModelInfo as acpModels } from '../acp/models';
 import { replyTo, readUsageFixture } from '../acp/test-fixtures';

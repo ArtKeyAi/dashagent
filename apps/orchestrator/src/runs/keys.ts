@@ -1,4 +1,4 @@
-import type { SuiteDeclares } from '@dashagent/types';
+import type { SuiteDeclares } from '@halfdesk/types';
 import type { Keychain } from '../keychain';
 import { boundKey, type SetupFile } from '../suites/setup';
 

@@ -1,7 +1,7 @@
-import type { McpFind, McpProposal, McpProposalSlot } from '@dashagent/types';
+import type { McpFind, McpProposal, McpProposalSlot } from '@halfdesk/types';
 import { ArrowUpRight, LogIn, SearchX } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
-import { Badge, Button, cn, Input, LoadingButton, Notice, StatusDot } from '@dashagent/ui';
+import { Badge, Button, cn, Input, LoadingButton, Notice, StatusDot } from '@halfdesk/ui';
 import { describeTransport } from '@/environment/bindings';
 import { httpsLink } from './describe';
 

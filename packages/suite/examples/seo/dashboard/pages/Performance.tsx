@@ -14,7 +14,7 @@ import {
   useCollection,
   useRecordHistory,
   type HistoryPoint,
-} from '@dashagent/dashboard';
+} from '@halfdesk/dashboard';
 
 /** A post's latest count and how it moved since the check before. */
 function movement(points: HistoryPoint[]): string {

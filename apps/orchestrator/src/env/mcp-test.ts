@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os';
-import { childEnv, killTree, type McpLaunch } from '@dashagent/agents';
-import { KEY_PLACEHOLDER, type BoundValue, type McpServer, type McpTestResult, type McpTransport } from '@dashagent/types';
+import { childEnv, killTree, type McpLaunch } from '@halfdesk/agents';
+import { KEY_PLACEHOLDER, type BoundValue, type McpServer, type McpTestResult, type McpTransport } from '@halfdesk/types';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -100,7 +100,7 @@ export async function testMcpServer(
   { timeoutMs = 30_000, now = Date.now }: { timeoutMs?: number; now?: () => number } = {},
 ): Promise<McpTestResult> {
   const startedAt = now();
-  const client = new Client({ name: 'dashagent', version });
+  const client = new Client({ name: 'halfdesk', version });
   let stdio: StdioClientTransport | undefined;
   let stderr = '';
   let secrets: string[] = [];

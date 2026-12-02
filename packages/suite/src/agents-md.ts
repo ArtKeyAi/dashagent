@@ -1,9 +1,9 @@
-import { DEFAULT_WORKFLOW, type GateSpec } from '@dashagent/types';
+import { DEFAULT_WORKFLOW, type GateSpec } from '@halfdesk/types';
 import type { Suite } from './load';
 
 /** The markers of AGENTS.md's generated section: the app rewrites only what lies between them (M6d). */
-export const GENERATED_START = '<!-- dashagent:generated -->';
-export const GENERATED_END = '<!-- /dashagent:generated -->';
+export const GENERATED_START = '<!-- halfdesk:generated -->';
+export const GENERATED_END = '<!-- /halfdesk:generated -->';
 
 /** Manifest text on one line, so it can't break the list or close the section early. */
 const line = (text: string) => text.replace(/\s+/g, ' ').trim().replaceAll('<!--', '<! --').replaceAll('-->', '-- >');
@@ -86,7 +86,7 @@ function generatedLines(suite: Suite): string[] {
   const sections = [...filesSection(suite), ...collectionsSection(suite), ...actionsSection(suite), ...workflowsSection(suite)];
   return [
     '## This suite, from suite.yaml',
-    'Dashagent writes this section from `suite.yaml` and rewrites it when the suite changes: change `suite.yaml`, not this section.',
+    'Halfdesk writes this section from `suite.yaml` and rewrites it when the suite changes: change `suite.yaml`, not this section.',
     ...(sections.length > 0 ? sections : ['', '`suite.yaml` declares no bundles, outputs, collections, actions or workflows yet.']),
   ];
 }

@@ -19,7 +19,7 @@ const FILE_CAP = 8_000;
 const READ_LIMIT = 20_000;
 const PREVIOUS_CAP = 12_000;
 
-const INSTRUCTIONS = `You are importing an agent workflow into Dashagent, an app that runs AI Suites on the user's own agents: an orchestrator follows the suite's SOP (AGENTS.md) and hands each stage to a subagent.
+const INSTRUCTIONS = `You are importing an agent workflow into Halfdesk, an app that runs AI Suites on the user's own agents: an orchestrator follows the suite's SOP (AGENTS.md) and hands each stage to a subagent.
 Code has already read the source (a safe copy: secrets, keys and symlinks were removed) and written a baseline draft.
 Your job: read the source and submit a better draft. You can't run anything, and you never write files yourself.
 

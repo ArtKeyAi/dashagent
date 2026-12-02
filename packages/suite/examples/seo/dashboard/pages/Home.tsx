@@ -15,7 +15,7 @@ import {
   useRuns,
   WorkflowButton,
   type Approval,
-} from '@dashagent/dashboard';
+} from '@halfdesk/dashboard';
 
 /** A collection's rows (with one status), counted without reading every row. */
 const useCount = (collection: string, status?: string) => useCollection(collection, { ...(status ? { where: { status } } : {}), limit: 1 }).total;

@@ -9,18 +9,18 @@ import {
   type AppendMessage,
   type ThreadMessageLike,
 } from '@assistant-ui/react';
-import type { AgentInfo, ChatId, ChatInfo, ChatItem } from '@dashagent/types';
+import type { AgentInfo, ChatId, ChatInfo, ChatItem } from '@halfdesk/types';
 import { ArrowDown, Info, RotateCw, TriangleAlert } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from 'react';
-import { Button } from '@dashagent/ui';
-import { EmptyState } from '@dashagent/ui';
-import { Notice } from '@dashagent/ui';
+import { Button } from '@halfdesk/ui';
+import { EmptyState } from '@halfdesk/ui';
+import { Notice } from '@halfdesk/ui';
 import { pages } from '@/components/sidebar';
 import { ServiceDown } from '@/components/ui/service-down';
-import { LoadingButton, Spinner } from '@dashagent/ui';
+import { LoadingButton, Spinner } from '@halfdesk/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage, listen, useServiceRunning } from '@/lib/data';
-import { cn } from '@dashagent/ui';
+import { cn } from '@halfdesk/ui';
 import { ChatEmpty } from './chat-empty';
 import { ChatActionsContext, type Answer, type ChatActions } from './chat-context';
 import {

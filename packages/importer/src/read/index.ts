@@ -1,5 +1,5 @@
 import { basename, posix } from 'node:path';
-import type { SourceKind } from '@dashagent/types';
+import type { SourceKind } from '@halfdesk/types';
 import type { CopyReport } from '../copy';
 import type { Detection } from '../detect';
 import type { Draft } from '../draft';
@@ -17,7 +17,7 @@ import { propose, type PackageScripts, type ProposalText } from './proposals';
 import { readGoose } from './goose';
 import { readMcpSource } from './mcp-server';
 import { readRules, readSkill } from './parts';
-import { readDashagent } from './suite';
+import { readHalfdesk } from './suite';
 import { readPlugin, type PluginMeta } from './plugin';
 import { readProject } from './project';
 import { scanCode } from './scan';
@@ -50,7 +50,7 @@ export async function readSource(root: string, detection: Detection, options: Re
 
   switch (detection.kind) {
     case 'suite': {
-      const read = await readDashagent(bag);
+      const read = await readHalfdesk(bag);
       meta = read.meta;
       fullDraft = read.draft;
       break;
@@ -100,7 +100,7 @@ export async function readSource(root: string, detection: Detection, options: Re
   for (const name of await exampleKeyNames(bag)) addKey(bag, name.name, name.file, { required: false });
   for (const text of detection.notes) note(bag, text);
 
-  // Single-file sources and Dashagent suites keep what they kept before.
+  // Single-file sources and Halfdesk suites keep what they kept before.
   const whole = WHOLE_FOLDER.has(detection.kind) && !options.copy?.entry;
   // A Goose recipe or Archon workflow names its own file as the rules' file; only AGENTS.md or CLAUDE.md are regenerated.
   const rulesFile = rules && /^(AGENTS|CLAUDE)\.md$/i.test(rules.file) ? rules.file : null;
@@ -115,7 +115,7 @@ export async function readSource(root: string, detection: Detection, options: Re
   let baseline = fullDraft ?? baselineDraft(bag, meta, rules?.text ?? null, draft);
   const kind = options.market?.kind ?? detection.kind;
   baseline = rewriteDraft(baseline, pathMap({ kind, keep: bag.keep, agents: bag.agents, outside }, baseline));
-  // M6d: a Dashagent suite keeps its own suite.yaml; any other source gets code's bundles, outputs and actions.
+  // M6d: a Halfdesk suite keeps its own suite.yaml; any other source gets code's bundles, outputs and actions.
   const sourceFolder: SourceFolder = { name: fallbackName, dir: options.sourceDir ?? null };
   let proposed: SourceSummary['proposed'];
   if (detection.kind !== 'suite') {

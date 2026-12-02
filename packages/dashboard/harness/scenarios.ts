@@ -12,7 +12,7 @@ import type {
   Schedule,
   Usage,
   WorkflowInfo,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { demoDocuments, worstDocuments } from './documents';
 import {
   demoAgents,

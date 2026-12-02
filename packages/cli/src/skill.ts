@@ -5,7 +5,7 @@ import { SKILL_NAME } from './names';
 import { CliError, EXIT } from './output';
 
 /**
- * The "dashagent-suite" skill in a project: `SKILL.md` in `.claude/skills/` (Claude Code, OpenCode) and
+ * The "halfdesk-suite" skill in a project: `SKILL.md` in `.claude/skills/` (Claude Code, OpenCode) and
  * `.agents/skills/` (Codex, OpenCode, Antigravity), with `references/`: copies of this CLI's docs, taken now.
  */
 
@@ -17,7 +17,7 @@ const REFERENCES = ['reference.md', 'authoring.md', 'cli.md', 'dev-log.md'];
 export function writeSkill(root: string, docs = assets.docs): string[] {
   const source = join(assets.skill, 'SKILL.md');
   if (!existsSync(source)) {
-    throw new CliError(EXIT.environment, "This copy of the CLI has no skill to write (dist/skill/SKILL.md is missing).", 'Reinstall the CLI (npm install), or build it again from the repo (pnpm --filter @dashagent/cli build).');
+    throw new CliError(EXIT.environment, "This copy of the CLI has no skill to write (dist/skill/SKILL.md is missing).", 'Reinstall the CLI (npm install), or build it again from the repo (pnpm --filter @halfdesk/cli build).');
   }
   const skill = readFileSync(source);
   const written: string[] = [];

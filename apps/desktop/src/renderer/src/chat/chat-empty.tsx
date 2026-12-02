@@ -1,8 +1,8 @@
 import { useAui } from '@assistant-ui/react';
-import type { ChatId, SuiteDetail, SuiteSummary } from '@dashagent/types';
+import type { ChatId, SuiteDetail, SuiteSummary } from '@halfdesk/types';
 import { MessageSquare } from 'lucide-react';
 import { useContext, useEffect, useState } from 'react';
-import { cn, Kbd } from '@dashagent/ui';
+import { cn, Kbd } from '@halfdesk/ui';
 import { call } from '@/lib/data';
 import { ChatActionsContext } from './chat-context';
 

@@ -1,7 +1,7 @@
-import type { ImportInfo, SuiteSummary } from '@dashagent/types';
+import type { ImportInfo, SuiteSummary } from '@halfdesk/types';
 import { X } from 'lucide-react';
 import { useState } from 'react';
-import { Button, cn, formatAgo, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Button, cn, formatAgo, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { call } from '@/lib/data';
 import { StatusMark } from '@/suites/status-mark';
 import { importMark, isOpen, isWorking, shortLabel, sourceKindLabel } from './describe';

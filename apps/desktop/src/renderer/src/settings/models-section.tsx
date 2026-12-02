@@ -1,7 +1,7 @@
-import type { AgentInfo, LimitedAgent, ModelPick, ModelsState, Role, RouteMove } from '@dashagent/types';
+import type { AgentInfo, LimitedAgent, ModelPick, ModelsState, Role, RouteMove } from '@halfdesk/types';
 import { ArrowRightLeft, Hourglass } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
-import { Button, formatAgo, formatUsd, Input, LoadingButton, Meter, Notice, Skeleton, Switch } from '@dashagent/ui';
+import { Button, formatAgo, formatUsd, Input, LoadingButton, Meter, Notice, Skeleton, Switch } from '@halfdesk/ui';
 import { EffortPicker } from '@/agents/effort-picker';
 import { ModelPicker } from '@/agents/model-picker';
 import { canPickOn, modelOf, modelOn, pickName, placeName, roleInfo, roleOrder, withEffort } from '@/agents/models';
@@ -44,7 +44,7 @@ export function ModelsSettings() {
           Near a plan’s limit
         </h2>
         <p className="mt-0.5 text-body text-fg-secondary">
-          At 80% of a 5-hour or weekly window, Dashagent asks in the waiting list before it moves work. At 100%, work that isn’t pinned moves by itself.
+          At 80% of a 5-hour or weekly window, Halfdesk asks in the waiting list before it moves work. At 100%, work that isn’t pinned moves by itself.
         </p>
         {models ? (
           <>

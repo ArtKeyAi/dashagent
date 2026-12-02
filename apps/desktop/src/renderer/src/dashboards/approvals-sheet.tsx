@@ -1,7 +1,7 @@
-import type { GateState, SuiteDetail, RunId, RunInfo, SafetyChange, SafetyState } from '@dashagent/types';
+import type { GateState, SuiteDetail, RunId, RunInfo, SafetyChange, SafetyState } from '@halfdesk/types';
 import { Stamp } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { cn, EmptyState, formatAgo, Notice } from '@dashagent/ui';
+import { cn, EmptyState, formatAgo, Notice } from '@halfdesk/ui';
 import { runTitle, startedByLabel } from '@/suites/describe';
 import { DecidedGate, GateCard } from '@/suites/gate-card';
 import { SafetyCard } from '@/suites/safety-card';

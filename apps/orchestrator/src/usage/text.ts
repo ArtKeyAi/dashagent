@@ -1,4 +1,4 @@
-import type { UsageLimits, UsageWindow } from '@dashagent/types';
+import type { UsageLimits, UsageWindow } from '@halfdesk/types';
 
 /** How the usage guard words things, for held runs, schedule events and run errors. */
 

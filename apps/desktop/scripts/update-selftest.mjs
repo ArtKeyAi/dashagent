@@ -1,6 +1,6 @@
 // M8 (CI on all three systems, or by hand): serves a fixture update feed on 127.0.0.1 from the just-built artifacts,
 // with their latest*.yml rewritten to a higher version (the sha512 still matches the same file), and runs the packaged
-// app with DASHAGENT_UPDATE_SELFTEST=1. The app checks, downloads and verifies the "update" and exits 0; a Mac without
+// app with HALFDESK_UPDATE_SELFTEST=1. The app checks, downloads and verifies the "update" and exits 0; a Mac without
 // a Developer ID only checks and must offer the .dmg link. This script also fails if an update request carries an id
 // or a cookie. Nothing is installed: the app runs on a fresh data folder and update cache.
 //
@@ -80,14 +80,14 @@ function appCommand() {
 const command = appCommand();
 if (!command) fail(`no packaged app in ${release}`);
 
-const scratch = mkdtempSync(join(tmpdir(), 'dashagent-update-'));
+const scratch = mkdtempSync(join(tmpdir(), 'halfdesk-update-'));
 const env = {
   ...process.env,
-  DASHAGENT_UPDATE_SELFTEST: '1',
-  DASHAGENT_SERVER_URL: `http://127.0.0.1:${port}`,
-  DASHAGENT_TEST_INSTANCE: '1',
-  DASHAGENT_USER_DATA: join(scratch, 'data'),
-  DASHAGENT_SUITES_DIR: join(scratch, 'suites'),
+  HALFDESK_UPDATE_SELFTEST: '1',
+  HALFDESK_SERVER_URL: `http://127.0.0.1:${port}`,
+  HALFDESK_TEST_INSTANCE: '1',
+  HALFDESK_USER_DATA: join(scratch, 'data'),
+  HALFDESK_SUITES_DIR: join(scratch, 'suites'),
   // electron-updater keeps its download under the system's cache folder: a fresh one here.
   LOCALAPPDATA: join(scratch, 'cache'),
   XDG_CACHE_HOME: join(scratch, 'cache'),

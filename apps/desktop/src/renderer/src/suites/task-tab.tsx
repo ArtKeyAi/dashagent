@@ -1,4 +1,4 @@
-import { RpcError, type InputValues, type SuiteDetail, type RunInfo } from '@dashagent/types';
+import { RpcError, type InputValues, type SuiteDetail, type RunInfo } from '@halfdesk/types';
 import { Check, FolderOpen, Plus, Users, X } from 'lucide-react';
 import { Checkbox } from 'radix-ui';
 import { useId, useRef, useState } from 'react';
@@ -18,7 +18,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { Term } from '@/components/term';
 import { platform } from '@/lib/api';

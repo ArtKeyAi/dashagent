@@ -1,8 +1,8 @@
-import type { AgentInfo, DownloadProgress, TerminalLaunch, UsageWindow } from '@dashagent/types';
+import type { AgentInfo, DownloadProgress, TerminalLaunch, UsageWindow } from '@halfdesk/types';
 import { Ellipsis, KeyRound, Play, RotateCw, SlidersHorizontal, SquareTerminal } from 'lucide-react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useEffect, useRef, useState } from 'react';
-import { Badge, Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, formatBytes, formatReset, LoadingButton, Meter, Notice, Popover, PopoverContent, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@dashagent/ui';
+import { Badge, Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, formatBytes, formatReset, LoadingButton, Meter, Notice, Popover, PopoverContent, StatusDot, Tooltip, TooltipContent, TooltipTrigger, useInstant } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { ConnectForm } from './connect-form';
 import { providerName } from '@/providers/names';
@@ -236,7 +236,7 @@ export function AgentRow({ agent, display, download, primary, testing, onToggleT
           {notice?.kind === 'error' && <Notice tone="failed">{notice.message}</Notice>}
           {notice?.kind === 'terminal' && (
             <Notice icon={SquareTerminal}>
-              A terminal window opened for the {notice.what}. Finish there; Dashagent checks again when you come back.
+              A terminal window opened for the {notice.what}. Finish there; Halfdesk checks again when you come back.
               {notice.launch.command && (
                 <span className="mt-0.5 block font-mono text-fg-tertiary">{notice.launch.command}</span>
               )}

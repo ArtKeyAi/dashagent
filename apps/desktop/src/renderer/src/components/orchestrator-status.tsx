@@ -1,7 +1,7 @@
-import type { OrchestratorState, OrchestratorStatus as Status } from '@dashagent/types';
+import type { OrchestratorState, OrchestratorStatus as Status } from '@halfdesk/types';
 import { RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Button, cn, Popover, PopoverContent, PopoverTrigger, StatusDot, Tooltip, TooltipContent, TooltipTrigger, type StatusTone } from '@dashagent/ui';
+import { Button, cn, Popover, PopoverContent, PopoverTrigger, StatusDot, Tooltip, TooltipContent, TooltipTrigger, type StatusTone } from '@halfdesk/ui';
 import { formatDuration } from '@/lib/format';
 import { useOrchestratorStatus } from '@/lib/use-orchestrator-status';
 

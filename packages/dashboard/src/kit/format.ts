@@ -8,8 +8,8 @@ import type {
   RunStep,
   StepEstimate,
   Usage,
-} from '@dashagent/types';
-import { formatCount, formatUsd, type StatusTone } from '@dashagent/ui';
+} from '@halfdesk/types';
+import { formatCount, formatUsd, type StatusTone } from '@halfdesk/ui';
 import { formatFire } from './schedule';
 
 /** How runs, costs and times read in the kit: the app's own wording, so a dashboard reads like the app. */

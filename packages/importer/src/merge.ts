@@ -1,4 +1,4 @@
-import type { ReviewMerge } from '@dashagent/types';
+import type { ReviewMerge } from '@halfdesk/types';
 
 /**
  * The merge plan for "Update from source" (M4: three-way merge). Pure: from three maps of path → content hash

@@ -6,7 +6,7 @@ import { CliError, EXIT, print, printError, type CommandResult } from './output'
 import { VERSION } from './version';
 
 /**
- * The entry: `dashagent <command> [arguments] [flags]`. Non-interactive: nothing ever waits for input. With `--json`
+ * The entry: `halfdesk <command> [arguments] [flags]`. Non-interactive: nothing ever waits for input. With `--json`
  * every outcome, an error included, is one JSON object on stdout.
  */
 

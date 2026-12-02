@@ -17,7 +17,7 @@ import {
   type PublishParams,
   type PublishPreview,
   type PublisherInput,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import type { DemoContext, Handler } from './backend';
 
 /**
@@ -50,7 +50,7 @@ export function marketDemo(context: DemoContext, _handlers: Record<string, Handl
     mode === 'empty'
       ? { serverUrl: null, token: false, signingKey: null, trusted: false }
       : {
-          serverUrl: 'https://market.dashagent.example',
+          serverUrl: 'https://market.halfdesk.example',
           token: worst,
           signingKey: worst ? { keyId: '9f3c1a2b4d5e6f70', publicKey: base64(32, 7) } : null,
           trusted: false,
@@ -134,7 +134,7 @@ export function marketDemo(context: DemoContext, _handlers: Record<string, Handl
     'market.setSetup': async ({ token, createSigningKey }: { token?: string | null; createSigningKey?: boolean }) => {
       await sleep(createSigningKey ? 900 : 500);
       if (token !== undefined) {
-        if (token !== null && worst) throw new Error('The server refused the token: 401 Unauthorized. Check that it matches DASHAGENT_ADMIN_TOKEN on the server.');
+        if (token !== null && worst) throw new Error('The server refused the token: 401 Unauthorized. Check that it matches HALFDESK_ADMIN_TOKEN on the server.');
         setup = { ...setup, token: token !== null };
       }
       if (createSigningKey) {
@@ -228,12 +228,12 @@ export function marketDemo(context: DemoContext, _handlers: Record<string, Handl
         );
       }
       if (worst && slug === 'contract-review-ar') {
-        throw new Error('Couldn’t reach the marketplace: getaddrinfo ENOTFOUND market.dashagent.example.');
+        throw new Error('Couldn’t reach the marketplace: getaddrinfo ENOTFOUND market.halfdesk.example.');
       }
       if (installed.has(slug)) throw new Error(`${suite.name} is already installed here. Update it to get a newer version.`);
       // From here it's the import of a .dsuite file, with its hash check and review.
       const info = (await context.request('imports.start', {
-        source: { type: 'file', path: `C:\\Users\\you\\AppData\\Roaming\\Dashagent\\market\\${slug}-${suite.version}.dsuite` },
+        source: { type: 'file', path: `C:\\Users\\you\\AppData\\Roaming\\Halfdesk\\market\\${slug}-${suite.version}.dsuite` },
       })) as ImportInfo;
       installing.set(info.id, slug);
       return checked('market.install', info);
@@ -405,9 +405,9 @@ function publisherSeeds(worst: boolean, now: number): MarketPublisher[] {
     ...extra,
   });
   const list = [
-    make('dashagent', 'Dashagent', 'official', 'The suites we build and keep up to date ourselves. Each one is tested on Claude Code, Codex and Gemini before it ships.', {
-      url: 'https://dashagent.example',
-      github: 'dashagent',
+    make('halfdesk', 'Halfdesk', 'official', 'The suites we build and keep up to date ourselves. Each one is tested on Claude Code, Codex and Gemini before it ships.', {
+      url: 'https://halfdesk.example',
+      github: 'halfdesk',
       avatar: mediaId('avatar', 0),
       joinedAt: now - 200 * day,
     }),
@@ -438,12 +438,12 @@ function publisherSeeds(worst: boolean, now: number): MarketPublisher[] {
 
 function suiteSeeds(worst: boolean): Seed[] {
   const seeds: Seed[] = [
-    { slug: 'seo-studio', name: 'SEO studio', tagline: 'Finds topics with search demand, writes the posts in your voice and pitches them for links.', category: 'marketing', publisher: 'dashagent', installs: 18_240, rating: [4.7, 312], age: 3, shots: 4, icon: true, perms: 'blog', releases: ['2.3.0', '2.2.1', '2.2.0', '2.1.0', '2.0.0'], featured: true, license: 'Apache-2.0' },
-    { slug: 'weekly-newsletter', name: 'Weekly newsletter', tagline: 'Turns the week’s changelog and posts into a newsletter draft, then schedules it once you approve.', category: 'content', publisher: 'dashagent', installs: 9_812, rating: [4.5, 141], age: 1, shots: 3, icon: false, perms: 'newsletter', releases: ['1.1.0', '1.0.0'], license: 'Apache-2.0' },
-    { slug: 'product-photos', name: 'Product photos', tagline: 'Plans the shots each product needs, retouches them to your shop’s style and uploads the finished set.', category: 'ecommerce', publisher: 'dashagent', installs: 6_405, rating: [4.4, 88], age: 12, shots: 2, icon: true, perms: 'shop', releases: ['1.4.2', '1.4.1', '1.4.0'], license: 'Apache-2.0' },
-    { slug: 'contract-review', name: 'Contract review', tagline: 'Reads a contract against your playbook, marks the clauses that differ and drafts the redlines.', category: 'legal', publisher: 'dashagent', installs: 4_120, rating: [4.8, 64], age: 6, shots: 3, icon: true, perms: 'legal', releases: ['1.2.0', '1.1.0', '1.0.0'], featured: true, license: 'Apache-2.0' },
-    { slug: 'hiring-loop', name: 'Hiring loop', tagline: 'Screens applications against the role, books interviews and keeps every candidate’s notes in one place.', category: 'hr', publisher: 'dashagent', installs: 2_210, rating: [4.2, 37], age: 21, shots: 2, icon: false, perms: 'hr', releases: ['1.0.3', '1.0.2', '1.0.0'], license: 'Apache-2.0' },
-    { slug: 'postmortem-writer', name: 'Postmortem writer', tagline: 'Gathers the timeline from your incident channel and alerts, and drafts a blameless postmortem.', category: 'engineering', publisher: 'dashagent', installs: 1_538, rating: [4.6, 22], age: 34, shots: 1, icon: true, perms: 'eng', releases: ['0.9.0'], license: 'Apache-2.0' },
+    { slug: 'seo-studio', name: 'SEO studio', tagline: 'Finds topics with search demand, writes the posts in your voice and pitches them for links.', category: 'marketing', publisher: 'halfdesk', installs: 18_240, rating: [4.7, 312], age: 3, shots: 4, icon: true, perms: 'blog', releases: ['2.3.0', '2.2.1', '2.2.0', '2.1.0', '2.0.0'], featured: true, license: 'Apache-2.0' },
+    { slug: 'weekly-newsletter', name: 'Weekly newsletter', tagline: 'Turns the week’s changelog and posts into a newsletter draft, then schedules it once you approve.', category: 'content', publisher: 'halfdesk', installs: 9_812, rating: [4.5, 141], age: 1, shots: 3, icon: false, perms: 'newsletter', releases: ['1.1.0', '1.0.0'], license: 'Apache-2.0' },
+    { slug: 'product-photos', name: 'Product photos', tagline: 'Plans the shots each product needs, retouches them to your shop’s style and uploads the finished set.', category: 'ecommerce', publisher: 'halfdesk', installs: 6_405, rating: [4.4, 88], age: 12, shots: 2, icon: true, perms: 'shop', releases: ['1.4.2', '1.4.1', '1.4.0'], license: 'Apache-2.0' },
+    { slug: 'contract-review', name: 'Contract review', tagline: 'Reads a contract against your playbook, marks the clauses that differ and drafts the redlines.', category: 'legal', publisher: 'halfdesk', installs: 4_120, rating: [4.8, 64], age: 6, shots: 3, icon: true, perms: 'legal', releases: ['1.2.0', '1.1.0', '1.0.0'], featured: true, license: 'Apache-2.0' },
+    { slug: 'hiring-loop', name: 'Hiring loop', tagline: 'Screens applications against the role, books interviews and keeps every candidate’s notes in one place.', category: 'hr', publisher: 'halfdesk', installs: 2_210, rating: [4.2, 37], age: 21, shots: 2, icon: false, perms: 'hr', releases: ['1.0.3', '1.0.2', '1.0.0'], license: 'Apache-2.0' },
+    { slug: 'postmortem-writer', name: 'Postmortem writer', tagline: 'Gathers the timeline from your incident channel and alerts, and drafts a blameless postmortem.', category: 'engineering', publisher: 'halfdesk', installs: 1_538, rating: [4.6, 22], age: 34, shots: 1, icon: true, perms: 'eng', releases: ['0.9.0'], license: 'Apache-2.0' },
     { slug: 'outbound-prospecting', name: 'Outbound prospecting', tagline: 'Finds companies that fit your best customers, researches each one and drafts a first email for you to send.', category: 'sales', publisher: 'northwind-labs', installs: 7_730, rating: [4.3, 119], age: 4, shots: 4, icon: true, perms: 'sales', releases: ['3.0.1', '3.0.0', '2.5.0'], featured: true, license: 'MIT' },
     { slug: 'deal-desk', name: 'Deal desk', tagline: 'Builds quotes from your price book, routes discounts for approval and sends the signed order to billing.', category: 'sales', publisher: 'northwind-labs', installs: 2_904, rating: [4.0, 41], age: 9, shots: 2, icon: false, perms: 'sales', releases: ['1.3.0', '1.2.0'], license: 'MIT' },
     { slug: 'month-end-close', name: 'Month-end close', tagline: 'Reconciles the bank feeds, flags what doesn’t match and prepares the journal entries for your review.', category: 'accounting', publisher: 'ada-okafor', installs: 3_377, rating: [4.9, 58], age: 2, shots: 3, icon: true, perms: 'books', releases: ['2.0.0', '1.8.0', '1.7.2'], featured: true, license: 'MIT' },
@@ -523,7 +523,7 @@ function descriptionFor(seed: Seed): string {
       '',
       'Every quarter it pulls the ledger, the CRM deals and the board minutes, reconciles the figures against the approved budget, and drafts the investor letter with charts. '.repeat(6),
       '',
-      'A path that never breaks: `C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\OneDrive - Uniwersytet Jagielloński w Krakowie\\Dokumenty\\Dashagent\\reports\\q3-2026-final-approved-by-the-board.xlsx`',
+      'A path that never breaks: `C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\OneDrive - Uniwersytet Jagielloński w Krakowie\\Dokumenty\\Halfdesk\\reports\\q3-2026-final-approved-by-the-board.xlsx`',
       '',
       '<script>alert("raw HTML is never rendered")</script> <b>not bold</b> <img src="https://example.com/track.png">',
       '',

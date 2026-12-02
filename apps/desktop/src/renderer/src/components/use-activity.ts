@@ -1,4 +1,4 @@
-import type { ActivityItem, AttentionItem } from '@dashagent/types';
+import type { ActivityItem, AttentionItem } from '@halfdesk/types';
 import { useEffect, useMemo, useState } from 'react';
 import { useAttention } from '@/attention/use-attention';
 import { call, listen, useDataMode } from '@/lib/data';

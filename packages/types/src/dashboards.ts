@@ -200,7 +200,7 @@ const KeyHeader = z.object({
 
 /**
  * Every call a dashboard can make, over its port. The host adds the suite id (the frame never names one), and the
- * orchestrator checks each call against the suite's manifest (`checkCall` in `@dashagent/dashboard/protocol`).
+ * orchestrator checks each call against the suite's manifest (`checkCall` in `@halfdesk/dashboard/protocol`).
  */
 export const dashboardSdk = {
   'suite.get': { params: none, result: DashboardSuite },

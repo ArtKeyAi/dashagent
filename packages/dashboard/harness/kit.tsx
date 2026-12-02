@@ -1,5 +1,5 @@
 // `?app=kit`: every M6b kit piece on one dashboard, for screenshots and break-ui. It imports only what a real dashboard
-// may (`react` and `@dashagent/dashboard`) and uses only the classes AUTHORING.md lists, so what shows here is what a
+// may (`react` and `@halfdesk/dashboard`) and uses only the classes AUTHORING.md lists, so what shows here is what a
 // generated dashboard gets. `?data=worst` swaps in long names and big counts; `?draft=1` shows the Suggested marks.
 import {
   ActivityIcon,
@@ -42,7 +42,7 @@ import {
   UsersIcon,
   useApprovals,
   type RecordRow,
-} from '@dashagent/dashboard';
+} from '@halfdesk/dashboard';
 import { useMemo, useState } from 'react';
 import { clauseAfter, clauseBefore, longContract } from './documents';
 

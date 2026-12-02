@@ -1,5 +1,5 @@
-import { DsuiteError, packDsuite } from '@dashagent/importer/dsuite';
-import { MARKET_CATEGORY_TITLES, MarketCategory, MarketVersion } from '@dashagent/types';
+import { DsuiteError, packDsuite } from '@halfdesk/importer/dsuite';
+import { MARKET_CATEGORY_TITLES, MarketCategory, MarketVersion } from '@halfdesk/types';
 import type { CommandInput } from '../command';
 import { CLI_NAME, SUBMISSIONS_REPO } from '../names';
 import { CliError, EXIT, type CommandResult, type ExitCode } from '../output';
@@ -14,7 +14,7 @@ import type { Runner } from './runner';
 import { Submission, submissionYaml } from './submission';
 
 /**
- * `dashagent publish`: validates and packs the suite (in memory, to check it), checks the repo and tag, and prepares
+ * `halfdesk publish`: validates and packs the suite (in memory, to check it), checks the repo and tag, and prepares
  * `suites/<slug>.yaml` for the submissions repo. Without `--yes` nothing changes. With `--yes` and the GitHub CLI
  * signed in, it forks the submissions repo, adds the file on a branch through the GitHub API and opens the pull request
  * on the author's account; without gh, it prints the file and the link to add it by hand.

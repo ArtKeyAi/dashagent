@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { cleanRules, LEARNED_RULES_FILE, parseRules, printRules, ruleKey, ruleProblems, rulesWords, StepAnswer } from '@dashagent/suite';
+import { cleanRules, LEARNED_RULES_FILE, parseRules, printRules, ruleKey, ruleProblems, rulesWords, StepAnswer } from '@halfdesk/suite';
 import {
   CONSOLIDATE_WORDS,
   type LearningJob,
@@ -13,7 +13,7 @@ import {
   type RunInfo,
   type Tier,
   type Usage,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { z } from 'zod';
 import { recordChange } from '../changes';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';

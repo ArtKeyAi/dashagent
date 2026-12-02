@@ -1,4 +1,4 @@
-<!-- Generated from packages/suite/src/manifest.ts by `pnpm --filter @dashagent/cli run docs`. Edit the source, not this file. -->
+<!-- Generated from packages/suite/src/manifest.ts by `pnpm --filter @halfdesk/cli run docs`. Edit the source, not this file. -->
 
 # suite.yaml reference
 
@@ -215,7 +215,7 @@ The keys the suite needs, by environment variable name. Agents and actions get e
 Rules:
 
 - A key can't take a name the system sets (in any case): PATH, PATHEXT, HOME, USERPROFILE, APPDATA, LOCALAPPDATA, PROGRAMDATA, SYSTEMROOT, WINDIR, COMSPEC, TEMP, TMP, TMPDIR, SHELL, PWD, USER, USERNAME, LANG, NODE_OPTIONS, NODE_PATH.
-- A key named like an agent's own setting (starting with ANTHROPIC_, CLAUDE_, CLAUDECODE_, CODEX_, OPENCODE_, GEMINI_, AGY_, DASHAGENT_, OPENAI_, OPENROUTER_, ZHIPU_, GOOGLE_GENAI_, GOOGLE_CLOUD_ or XDG_, or GOOGLE_API_KEY) reaches the suite's MCP servers, never an agent's process.
+- A key named like an agent's own setting (starting with ANTHROPIC_, CLAUDE_, CLAUDECODE_, CODEX_, OPENCODE_, GEMINI_, AGY_, HALFDESK_, OPENAI_, OPENROUTER_, ZHIPU_, GOOGLE_GENAI_, GOOGLE_CLOUD_ or XDG_, or GOOGLE_API_KEY) reaches the suite's MCP servers, never an agent's process.
 
 Example:
 
@@ -329,7 +329,7 @@ The MCP servers the suite uses, by the name agents see, with per-tool overrides.
 
 Rules:
 
-- The name `dashagent` is reserved for the app's own tools.
+- The name `halfdesk` is reserved for the app's own tools.
 
 ### `bundles`
 
@@ -568,7 +568,7 @@ A typed command that runs without a model: a file from the suite folder (`run`) 
 - **`description`** · optional · text, up to 500 characters  
   A line on what it does.
 - **`run`** · optional · text, not empty  
-  The file it runs, in any language, relative to the suite folder. It gets `args` and, as environment variables, the keys it may use. It reads the collections' rows from the JSON file `DASHAGENT_RECORDS_IN` names, and appends its changes, one JSON line each, to the file `DASHAGENT_RECORDS_OUT` names.
+  The file it runs, in any language, relative to the suite folder. It gets `args` and, as environment variables, the keys it may use. It reads the collections' rows from the JSON file `HALFDESK_RECORDS_IN` names, and appends its changes, one JSON line each, to the file `HALFDESK_RECORDS_OUT` names.
 - **`args`** · optional · list of text, up to 50  
   The file's arguments, in order. `{{inputs.<id>}}` stands for an input's value, and `{{record.<field>}}` for a field of the row it runs on.
 - **`mcp`** · optional · [MCP tool call](#mcp-tool-call)
@@ -589,7 +589,7 @@ Rules:
 - An action has exactly one of `run` (a file) or `mcp` (an MCP tool).
 - A quick action can't be gated.
 - `args` is only for an action that runs a file; an MCP action takes `mcp.args`.
-- `run` is a file in the suite folder, outside `.git`, `.dashagent`, `.claude`, `.codex`, `.opencode`, `.agents`, `node_modules`.
+- `run` is a file in the suite folder, outside `.git`, `.halfdesk`, `.claude`, `.codex`, `.opencode`, `.agents`, `node_modules`.
 - Every `{{inputs.<id>}}` in `args` or `mcp.args` names one of the action's inputs.
 - `mcp.server` is a server in `.mcp.json` or under the top-level `mcp`.
 - Its `keys` are declared under the top-level `keys`.
@@ -620,7 +620,7 @@ timeout: 60
 
 Used in [`collections.<name>`](#collections).
 
-Rows of typed fields that the agents (their `records_*` tools), actions (`DASHAGENT_RECORDS_IN` and `DASHAGENT_RECORDS_OUT`), the chat and the dashboard (`useCollection`, `upsertRecord`) all read and change. Every change is kept: who made it, in which run, from what to what.
+Rows of typed fields that the agents (their `records_*` tools), actions (`HALFDESK_RECORDS_IN` and `HALFDESK_RECORDS_OUT`), the chat and the dashboard (`useCollection`, `upsertRecord`) all read and change. Every change is kept: who made it, in which run, from what to what.
 
 - **`title`** · optional · text, 1–100 characters  
   The label people see, such as "Backlinks". Default: the name.

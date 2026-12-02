@@ -1,4 +1,4 @@
-import type { AgentInfo, AppAbout, OrchestratorStatus } from '@dashagent/types';
+import type { AgentInfo, AppAbout, OrchestratorStatus } from '@halfdesk/types';
 import { agentNames } from '@/suites/describe';
 
 const systems: Record<string, string> = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' };
@@ -17,7 +17,7 @@ export function diagnosticsText(about: AppAbout, status: OrchestratorStatus | nu
       ? `${status.state}, version ${version(status.info.version)} on Node ${version(status.info.nodeVersion)}`
       : status.state;
   return [
-    `Dashagent ${version(about.version)}`,
+    `Halfdesk ${version(about.version)}`,
     `${systems[about.platform] ?? version(about.platform)} ${version(about.osVersion)} (${version(about.arch)})`,
     `Electron ${version(about.electron)}, Chrome ${version(about.chrome)}, Node ${version(about.node)}`,
     `Orchestrator: ${orchestrator}`,

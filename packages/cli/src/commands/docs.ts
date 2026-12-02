@@ -8,7 +8,7 @@ import { CliError, EXIT, type CommandResult } from '../output';
 export const docsCommand: Command = {
   name: 'docs',
   summary: 'Print the developer docs: everything in one file, or one topic.',
-  usage: 'dashagent docs [topic] [--path]',
+  usage: 'halfdesk docs [topic] [--path]',
   details:
     'Topics: reference (suite.yaml), authoring (the dashboard SDK and kit), guide (your first suite), cli (these commands), dev-log (the log format), agents (how a coding agent works with the kit), examples (the worked examples). Without a topic: llms-full.txt, all of them in one file.',
   flags: { path: { type: 'boolean', description: "Print the file's path instead of its text." } },
@@ -29,7 +29,7 @@ export function readDoc(topic: string | null, pathOnly: boolean, docs = assets.d
     throw new CliError(
       EXIT.environment,
       `This copy of the CLI has no ${topic === null ? 'llms-full.txt' : `docs for "${topic}"`} (${path} is missing).`,
-      `Reinstall the CLI (npm install), or build it again from the repo (pnpm --filter @dashagent/cli build).${topic === null ? ` One topic may still be there: ${CLI_NAME} docs reference.` : ''}`,
+      `Reinstall the CLI (npm install), or build it again from the repo (pnpm --filter @halfdesk/cli build).${topic === null ? ` One topic may still be there: ${CLI_NAME} docs reference.` : ''}`,
     );
   }
   const name = topic ?? 'all';

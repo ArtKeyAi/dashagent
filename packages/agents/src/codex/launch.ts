@@ -77,7 +77,7 @@ function managedEnv(file: string): Record<string, string> {
   return { CODEX_MANAGED_PACKAGE_ROOT: file.slice(0, index + marker.length - 1), CODEX_MANAGED_BY_NPM: '1' };
 }
 
-export const KEY_VARIABLE = 'DASHAGENT_OPENAI_KEY';
+export const KEY_VARIABLE = 'HALFDESK_OPENAI_KEY';
 
 export interface Profile {
   /** The app's private `CODEX_HOME`, used with an OpenAI API key. Null runs on the user's own Codex home and sign-in. */
@@ -130,13 +130,13 @@ export function launchArgs(profile: Profile, platform: NodeJS.Platform, hookArgs
     // No retries: a rejected key ends the turn at once instead of after five reconnects.
     args.push(
       ...flags([
-        ['model_providers.dashagent.name', '"OpenAI API key"'],
-        ['model_providers.dashagent.base_url', '"https://api.openai.com/v1"'],
-        ['model_providers.dashagent.env_key', `"${KEY_VARIABLE}"`],
-        ['model_providers.dashagent.wire_api', '"responses"'],
-        ['model_providers.dashagent.request_max_retries', '0'],
-        ['model_providers.dashagent.stream_max_retries', '0'],
-        ['model_provider', '"dashagent"'],
+        ['model_providers.halfdesk.name', '"OpenAI API key"'],
+        ['model_providers.halfdesk.base_url', '"https://api.openai.com/v1"'],
+        ['model_providers.halfdesk.env_key', `"${KEY_VARIABLE}"`],
+        ['model_providers.halfdesk.wire_api', '"responses"'],
+        ['model_providers.halfdesk.request_max_retries', '0'],
+        ['model_providers.halfdesk.stream_max_retries', '0'],
+        ['model_provider', '"halfdesk"'],
       ]),
     );
   }

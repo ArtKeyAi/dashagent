@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { McpLaunch } from '@dashagent/agents';
-import { binPath } from '@dashagent/host';
-import { agentControlled, HOOKS_FILE } from '@dashagent/suite';
-import type { McpServer, SuiteDeclares, SuiteMcpServer } from '@dashagent/types';
+import type { McpLaunch } from '@halfdesk/agents';
+import { binPath } from '@halfdesk/host';
+import { agentControlled, HOOKS_FILE } from '@halfdesk/suite';
+import type { McpServer, SuiteDeclares, SuiteMcpServer } from '@halfdesk/types';
 import { BRIDGE_NAME } from '../bridge';
 import { resolveServer, transportKeys } from '../env/mcp-test';
 import type { Keychain } from '../keychain';
@@ -224,7 +224,7 @@ export async function suiteLaunch({
   withHooks?: boolean;
   /** The app's shared MCP servers, for the needs linked in setup. Absent: linked needs aren't passed. */
   sharedServers?: McpServer[];
-  /** The `Authorization` header for an `oauth` server (Dashagent's own sign-in); null when signed out. */
+  /** The `Authorization` header for an `oauth` server (Halfdesk's own sign-in); null when signed out. */
   authHeader?: (serverId: string) => Promise<string | null>;
 }): Promise<{ launch: SuiteLaunch; problems: string[] }> {
   const problems: string[] = [];

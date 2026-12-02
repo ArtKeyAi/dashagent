@@ -1,4 +1,4 @@
-import type { EndpointModel, ModelInfo, ModelPrice, Tier, Tiers } from '@dashagent/types';
+import type { EndpointModel, ModelInfo, ModelPrice, Tier, Tiers } from '@halfdesk/types';
 import type { ProviderEndpoint } from '../adapter';
 import { familyFromId, tokens } from '../routing/families';
 import { catalogStrengths } from '../routing/strength';

@@ -1,11 +1,11 @@
 import { extname } from 'node:path';
 import * as esbuild from 'esbuild';
-import { CODE_FILE, DASHBOARD_ENTRY, readSources, resolveImport } from '@dashagent/host';
+import { CODE_FILE, DASHBOARD_ENTRY, readSources, resolveImport } from '@halfdesk/host';
 
 /**
  * M6d: after a Create builds, the dashboard files the build never reached are deleted, so a Create leaves no unused
  * template pages behind. What the build reached comes from esbuild's metafile, over the same import policy as the
- * dashboard compiler (`@dashagent/host`'s `compile.ts`); the runtime's modules are left out.
+ * dashboard compiler (`@halfdesk/host`'s `compile.ts`); the runtime's modules are left out.
  */
 
 const LOADERS: Record<string, esbuild.Loader> = { '.tsx': 'tsx', '.ts': 'ts', '.jsx': 'jsx', '.js': 'js', '.mjs': 'js', '.json': 'json' };
@@ -51,7 +51,7 @@ export async function dashboardMetafile(folder: string): Promise<Metafile | null
   const files = new Map(sources.files.map((file) => [file.path, file.text]));
   if (!files.has(DASHBOARD_ENTRY)) return null;
   const plugin: esbuild.Plugin = {
-    name: 'dashagent-metafile',
+    name: 'halfdesk-metafile',
     setup(build) {
       build.onResolve({ filter: /.*/ }, (args) => {
         if (args.kind === 'entry-point') return { path: DASHBOARD_ENTRY, namespace: 'dash' };

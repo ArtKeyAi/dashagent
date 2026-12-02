@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import type { SuiteChange } from '@dashagent/types';
+import type { SuiteChange } from '@halfdesk/types';
 import { recordChange, type NewChange } from '../changes';
 import type { ServiceContext } from '../context';
 import { openCheckpoints, type Checkpoints } from '../suites/checkpoints';

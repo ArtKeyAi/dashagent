@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createCodexAdapter } from '@dashagent/agents';
-import type { ImportInfo } from '@dashagent/types';
+import { createCodexAdapter } from '@halfdesk/agents';
+import type { ImportInfo } from '@halfdesk/types';
 import { expect, it } from 'vitest';
 import { createService } from '../../service';
 import { defaultSettings, type SettingsStore } from '../../settings';
@@ -9,16 +9,16 @@ import { defaultSettings, type SettingsStore } from '../../settings';
 /**
  * One import of a blog-shaped agent project on Codex (GPT-6-Luna medium): the import agent gets the v2 draft schema
  * (actions, bundles, outputs) through import_submit, and the review must come back ready with code's proposals.
- * DASHAGENT_DATA_DIR and DASHAGENT_SUITES_DIR must point at scratch folders; the results go beside them.
+ * HALFDESK_DATA_DIR and HALFDESK_SUITES_DIR must point at scratch folders; the results go beside them.
  */
 
 const required = (name: string) => {
   const value = process.env[name];
-  if (!value) throw new Error('Set DASHAGENT_DATA_DIR and DASHAGENT_SUITES_DIR to scratch folders.');
+  if (!value) throw new Error('Set HALFDESK_DATA_DIR and HALFDESK_SUITES_DIR to scratch folders.');
   return value;
 };
-const DATA = required('DASHAGENT_DATA_DIR');
-const SUITES = required('DASHAGENT_SUITES_DIR');
+const DATA = required('HALFDESK_DATA_DIR');
+const SUITES = required('HALFDESK_SUITES_DIR');
 
 const SOURCE: Record<string, string> = {
   'AGENTS.md': [

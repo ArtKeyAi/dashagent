@@ -1,4 +1,4 @@
-import { EndpointProviderInput, KeyName, ProviderId, type KeyInfo, type ProviderInfo, type ProvidersState } from '@dashagent/types';
+import { EndpointProviderInput, KeyName, ProviderId, type KeyInfo, type ProviderInfo, type ProvidersState } from '@halfdesk/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { CONFIRM_REPLY, type ChatToolHooks } from './tools';

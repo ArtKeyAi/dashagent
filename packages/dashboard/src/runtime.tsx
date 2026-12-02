@@ -1,6 +1,6 @@
 // First, before any zod schema is built (see the file).
 import './jitless';
-import { Button, EmptyState } from '@dashagent/ui';
+import { Button, EmptyState } from '@halfdesk/ui';
 import * as React from 'react';
 import { useEffect, type ComponentType } from 'react';
 import * as jsxRuntime from 'react/jsx-runtime';
@@ -13,23 +13,23 @@ import { DashboardProvider } from './react';
 
 /**
  * The runtime every dashboard frame loads before the dashboard's own compiled script. It:
- * - exposes the modules a dashboard may import on `window.__dashagent.modules` (the build maps the dashboard's
- *   imports of `react`, `react/jsx-runtime`, `react-dom/client` and `@dashagent/dashboard` onto them);
+ * - exposes the modules a dashboard may import on `window.__halfdesk.modules` (the build maps the dashboard's
+ *   imports of `react`, `react/jsx-runtime`, `react-dom/client` and `@halfdesk/dashboard` onto them);
  * - waits for the host's `hello` and port, forwards the host's shortcuts and reports uncaught errors;
- * - mounts the dashboard's default export, which its script hands over with `window.__dashagent.mount(App)`,
+ * - mounts the dashboard's default export, which its script hands over with `window.__halfdesk.mount(App)`,
  *   inside `DashboardProvider` and an error boundary, into `#root`.
  */
 
 type AppModule = ComponentType | { default?: ComponentType };
 
-export interface DashagentGlobal {
+export interface HalfdeskGlobal {
   modules: Record<string, unknown>;
   mount: (app: AppModule) => void;
 }
 
 declare global {
   interface Window {
-    __dashagent?: DashagentGlobal;
+    __halfdesk?: HalfdeskGlobal;
   }
 }
 
@@ -137,12 +137,12 @@ window.addEventListener('load', () => {
   }, MOUNT_GRACE_MS);
 });
 
-window.__dashagent ??= {
+window.__halfdesk ??= {
   modules: {
     react: React,
     'react/jsx-runtime': jsxRuntime,
     'react-dom/client': ReactDOMClient,
-    '@dashagent/dashboard': dashboard,
+    '@halfdesk/dashboard': dashboard,
   },
   mount,
 };

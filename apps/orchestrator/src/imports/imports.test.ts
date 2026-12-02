@@ -2,12 +2,12 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { AgentAdapter, AgentSession, McpLaunch } from '@dashagent/agents';
-import { IMPORTER_VERSION } from '@dashagent/importer';
+import type { AgentAdapter, AgentSession, McpLaunch } from '@halfdesk/agents';
+import { IMPORTER_VERSION } from '@halfdesk/importer';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { AgentEvent, ImportInfo, McpServer, SuiteDetail, SuiteSetup, RequestAnswer } from '@dashagent/types';
-import { DevLogEntry, type DashboardInfo, type DevStatus } from '@dashagent/types';
+import type { AgentEvent, ImportInfo, McpServer, SuiteDetail, SuiteSetup, RequestAnswer } from '@halfdesk/types';
+import { DevLogEntry, type DashboardInfo, type DevStatus } from '@halfdesk/types';
 import { exec } from 'dugite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallOrigin } from '../context';
@@ -21,7 +21,7 @@ import { createConnect } from './connect';
 import { parseGithubUrl, PUBLIC_ONLY } from './github';
 
 const FIXTURES = fileURLToPath(new URL('../../../../packages/importer/fixtures', import.meta.url));
-const CANARY = 'dashagent-canary-7Q2';
+const CANARY = 'halfdesk-canary-7Q2';
 
 /** What the fake import agent does: the drafts it submits (from the baseline in its prompt), and native requests it makes. */
 interface Script {
@@ -65,7 +65,7 @@ function fakeAdapter(script: Script): AgentAdapter {
       expect(options).toMatchObject({ mode: 'manual', persist: false, shell: false });
       expect(options.hooks).toBeUndefined();
       expect(options.env).toBeUndefined();
-      expect(options.mcpServers?.map((server) => server.name)).toEqual(['dashagent']);
+      expect(options.mcpServers?.map((server) => server.name)).toEqual(['halfdesk']);
       const listeners = new Set<(event: AgentEvent) => void>();
       const emit = (event: AgentEvent) => listeners.forEach((listener) => listener(event));
       const pending = new Map<string, (answer: RequestAnswer) => void>();
@@ -181,7 +181,7 @@ function allFiles(dir: string): string[] {
 describe('imports', () => {
   it('imports a plugin through the bridge, denies native tools, accepts it and shows its source and declares', async () => {
     const script = newScript({
-      asks: ['Bash', 'mcp__dashagent__source_read'],
+      asks: ['Bash', 'mcp__halfdesk__source_read'],
       // A first draft the check refuses, then the baseline.
       submits: (baseline) => [{ ...baseline, agents: [{ name: 'bad name!', instructions: 'x' }] }, baseline],
     });
@@ -197,7 +197,7 @@ describe('imports', () => {
     expect(ready.progress.some((line) => /^The draft had \d+ problems? to fix\.$/.test(line))).toBe(true);
     expect(script.answers).toEqual([
       { toolName: 'Bash', answer: expect.objectContaining({ type: 'permission', decision: 'deny' }) },
-      { toolName: 'mcp__dashagent__source_read', answer: { type: 'permission', decision: 'allow' } },
+      { toolName: 'mcp__halfdesk__source_read', answer: { type: 'permission', decision: 'allow' } },
     ]);
     expect(script.replies[1]).toMatch(/problems\. Fix them/);
     expect(script.replies[2]).toMatch(/^Accepted/);
@@ -244,7 +244,7 @@ describe('imports', () => {
     const written = [...allFiles(join(base, 'data')), ...allFiles(join(base, 'suites'))];
     for (const path of written) {
       const text = readFileSync(path).toString('latin1');
-      for (const secret of [CANARY, 'dashagent-fake-cred-3M8', 'dashagent-fake-key-5T1', 'example-value-9K4', 'sk-test-FAKEFAKEFAKE0000000000000000']) {
+      for (const secret of [CANARY, 'halfdesk-fake-cred-3M8', 'halfdesk-fake-key-5T1', 'example-value-9K4', 'sk-test-FAKEFAKEFAKE0000000000000000']) {
         expect(text.includes(secret), `${secret} in ${relative(base, path)}`).toBe(false);
       }
     }
@@ -285,7 +285,7 @@ describe('imports', () => {
   });
 
   it('answers "up to date" for an unchanged source, merges a changed one with a local edit and a clash, and undoes it', { timeout: 60_000 }, async () => {
-    const source = sourceCopy('dashagent-suite', 'tea-notes');
+    const source = sourceCopy('halfdesk-suite', 'tea-notes');
     const script = newScript();
     const { call, settled, service } = open(script);
     const first = await settled((await call<ImportInfo>('imports.start', { source: { type: 'folder', path: source } })).id);
@@ -578,8 +578,8 @@ describe('import gaps', () => {
       const suite = await call<SuiteDetail>('imports.accept', { importId: ready.id, mode: 'manual' });
       const connect = connectFor(service, settings, keychain);
 
-      // From Dashagent: the same-named shared server.
-      const linked = await connect.handlers['env.importFromDashagent']({ suiteId: suite.id });
+      // From Halfdesk: the same-named shared server.
+      const linked = await connect.handlers['env.importFromHalfdesk']({ suiteId: suite.id });
       expect(linked.mcp?.find((need) => need.name === 'fetcher')?.linkedTo).toBe('srv-fetcher');
 
       expect(['key:NOTES_LOGIN', 'key:SEARCH_TOKEN', 'mcp:notes', 'mcp:search', 'key:NOPE'].map((id) => connect.sourceHas(suite.id, id))).toEqual([true, true, true, true, false]);
@@ -687,8 +687,8 @@ describe('export and import (.dsuite)', () => {
     const { call, settled, service } = open(script);
     const folder = join(base, 'mine', 'blog');
     cpSync(BLOG, folder, { recursive: true });
-    mkdirSync(join(folder, '.dashagent', 'context'), { recursive: true });
-    writeFileSync(join(folder, '.dashagent', 'context', 'notes.md'), 'The blog is for founders.');
+    mkdirSync(join(folder, '.halfdesk', 'context'), { recursive: true });
+    writeFileSync(join(folder, '.halfdesk', 'context', 'notes.md'), 'The blog is for founders.');
     mkdirSync(join(folder, 'posts', 'how-to-x'), { recursive: true });
     writeFileSync(join(folder, 'posts', 'how-to-x', 'post.md'), '# How to x\n');
     writeFileSync(join(folder, '.env'), `PUBLISH_TOKEN=${CANARY}\n`);
@@ -706,11 +706,11 @@ describe('export and import (.dsuite)', () => {
     expect(script.prompts).toEqual([]);
     expect(ready.progress).toEqual(expect.arrayContaining([expect.stringMatching(/^Every file matches its hash \(\d+ files, with its data\)\.$/)]));
     const paths = ready.review!.files.map((file) => file.path);
-    expect(paths).toEqual(expect.arrayContaining(['.dashagent/context/notes.md', 'posts/how-to-x/post.md', 'data/topics.json', 'CLAUDE.md']));
+    expect(paths).toEqual(expect.arrayContaining(['.halfdesk/context/notes.md', 'posts/how-to-x/post.md', 'data/topics.json', 'CLAUDE.md']));
     expect(paths.some((path) => path === '.env' || path.startsWith('.git/'))).toBe(false);
 
     const imported = await call<SuiteDetail>('imports.accept', { importId: ready.id, mode: 'manual', name: 'Blog copy' });
-    expect(readFileSync(join(imported.folder, '.dashagent', 'context', 'notes.md'), 'utf8')).toBe('The blog is for founders.');
+    expect(readFileSync(join(imported.folder, '.halfdesk', 'context', 'notes.md'), 'utf8')).toBe('The blog is for founders.');
     expect(readFileSync(join(imported.folder, 'AGENTS.md'), 'utf8')).toBe(readFileSync(join(folder, 'AGENTS.md'), 'utf8'));
     expect(imported.source).toMatchObject({ kind: 'suite' });
 
@@ -815,7 +815,7 @@ describe('developer mode (M8b)', () => {
     '',
   ].join('\n');
 
-  /** A project made by `dashagent new`: the developer's files on top, the suite in `suite/`. */
+  /** A project made by `halfdesk new`: the developer's files on top, the suite in `suite/`. */
   function project(extra: Record<string, string> = {}): string {
     const top = join(base, 'proj');
     const files: Record<string, string> = {
@@ -848,7 +848,7 @@ describe('developer mode (M8b)', () => {
     expect(ready.review!.files.map((file) => file.path)).not.toContain('package.json');
     const suite = await call<SuiteDetail>('imports.accept', { importId: ready.id, mode: 'auto' });
     const status = await call<DevStatus>('dev.start', { suiteId: suite.id });
-    expect(status).toMatchObject({ available: true, on: true, folder: expect.stringContaining('suite'), logPath: join(base, 'proj', '.dashagent-dev', 'app-log.jsonl') });
+    expect(status).toMatchObject({ available: true, on: true, folder: expect.stringContaining('suite'), logPath: join(base, 'proj', '.halfdesk-dev', 'app-log.jsonl') });
 
     const pulls = async () => (await call<{ entries: DevLogEntry[] }>('dev.log', { suiteId: suite.id, types: ['pull'], tail: 1000 })).entries as Pull[];
     const idle = async () => {
@@ -950,7 +950,7 @@ describe('developer mode (M8b)', () => {
     await call('dev.frameLog', { suiteId: suite.id, entry: { type: 'console', level: 'log', message: `token is ${CANARY} ${'x'.repeat(1900)}` } });
     await call('dev.frameLog', { suiteId: suite.id, entry: { type: 'error', message: `Failed with ${CANARY}`, stack: `at ${CANARY}` } });
     await call('dev.frameLog', { suiteId: suite.id, entry: { type: 'call', method: 'files.open', params: { path: `notes/${CANARY}.md` }, ok: true, error: null, ms: 3 } });
-    const path = join(base, 'proj', '.dashagent-dev', 'app-log.jsonl');
+    const path = join(base, 'proj', '.halfdesk-dev', 'app-log.jsonl');
     const read = () => (existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : []);
     const frameTypes = (lines: string[]) => lines.map((line) => (JSON.parse(line) as DevLogEntry).type).filter((type) => ['console', 'error', 'call'].includes(type));
     let lines = read();

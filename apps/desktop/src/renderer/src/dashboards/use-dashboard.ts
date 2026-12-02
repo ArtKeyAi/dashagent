@@ -1,4 +1,4 @@
-import type { DashboardInfo, SuiteId } from '@dashagent/types';
+import type { DashboardInfo, SuiteId } from '@halfdesk/types';
 import { useEffect, useState } from 'react';
 import { call, errorMessage, listen } from '@/lib/data';
 

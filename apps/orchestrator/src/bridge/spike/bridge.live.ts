@@ -11,8 +11,8 @@ import {
   type AgentAdapter,
   type AgentSession,
   type Detection,
-} from '@dashagent/agents';
-import type { AgentEvent, AgentId, RequestAnswer } from '@dashagent/types';
+} from '@halfdesk/agents';
+import type { AgentEvent, AgentId, RequestAnswer } from '@halfdesk/types';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createBridge, type Bridge, type BridgeAccess } from '../server';
@@ -29,7 +29,7 @@ import { inputSchema, type BridgeTool } from '../tools';
 const AGENT = (process.env['BRIDGE_AGENT'] ?? 'claude') as AgentId;
 const PROMPT = process.env['BRIDGE_PROMPT'] === '1';
 const HOLD_MS = Number(process.env['BRIDGE_HOLD_MS'] ?? 75_000);
-const ROOT = process.env['BRIDGE_DIR'] ?? join(homedir(), 'dashagent-m3-test', 'bridge');
+const ROOT = process.env['BRIDGE_DIR'] ?? join(homedir(), 'halfdesk-m3-test', 'bridge');
 const WORK = join(ROOT, 'work');
 const RAW = join(ROOT, 'raw');
 const RESULTS = join(ROOT, 'results');
@@ -204,7 +204,7 @@ function testTools(calls: Calls, onHold: () => Promise<void>): BridgeTool[] {
   return [
     {
       name: 'ping',
-      description: 'Answers at once with a pong. A connectivity check for the Dashagent app.',
+      description: 'Answers at once with a pong. A connectivity check for the Halfdesk app.',
       inputSchema: inputSchema(PingParams),
       async run(args) {
         calls.ping.push(args);
@@ -215,7 +215,7 @@ function testTools(calls: Calls, onHold: () => Promise<void>): BridgeTool[] {
     },
     {
       name: 'wait_ok',
-      description: 'Waits until the Dashagent app answers, which can take a minute or two, then returns ok.',
+      description: 'Waits until the Halfdesk app answers, which can take a minute or two, then returns ok.',
       inputSchema: inputSchema(z.object({})),
       async run(_args, signal) {
         const call = { at: Date.now() - started, ended: 'pending' };
@@ -242,7 +242,7 @@ function testTools(calls: Calls, onHold: () => Promise<void>): BridgeTool[] {
 }
 
 const PROMPT_TEXT = [
-  'This is a connectivity check of the "dashagent" MCP server. Do not read any files or run any commands.',
+  'This is a connectivity check of the "halfdesk" MCP server. Do not read any files or run any commands.',
   '1. Call its ping tool with text "hello", tag "a", target "app" and note null.',
   '2. Then call its wait_ok tool once. It can take a minute or two: wait for it.',
   '3. Reply with the exact text each tool returned.',
@@ -252,7 +252,7 @@ const PROMPT_TEXT = [
 // ---- The run ---------------------------------------------------------------------------------------------------
 
 type Ask = Extract<AgentEvent, { type: 'permission' }>;
-const isTestTool = (event: Ask) => /ping|wait_ok|dashagent/i.test(`${event.toolName} ${event.title} ${event.detail ?? ''}`);
+const isTestTool = (event: Ask) => /ping|wait_ok|halfdesk/i.test(`${event.toolName} ${event.title} ${event.detail ?? ''}`);
 
 describe(`bridge on ${AGENT}`, () => {
   let bridge: Bridge | null = null;

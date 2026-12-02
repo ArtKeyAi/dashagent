@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { NO_DECLARES } from '@dashagent/suite';
+import { NO_DECLARES } from '@halfdesk/suite';
 import { afterEach, expect, it } from 'vitest';
 import { preamble } from './prompts';
 

@@ -5,14 +5,14 @@ import {
   type MethodName,
   type Params,
   type Result,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 
 /** Calls the app API. Rejects with an RpcError when the app or the orchestrator refuses. */
 export async function request<M extends MethodName<AppApi>>(
   method: M,
   params: Params<AppApi, M>,
 ): Promise<Result<AppApi, M>> {
-  const response = await window.dashagent.invoke(method, params);
+  const response = await window.halfdesk.invoke(method, params);
   if (response.ok) return response.result as Result<AppApi, M>;
   throw new RpcError(response.error.code, response.error.message);
 }
@@ -26,7 +26,7 @@ let unsubscribe: (() => void) | null = null;
  */
 export function onEvent(listener: (event: AppEvent) => void): () => void {
   listeners.add(listener);
-  unsubscribe ??= window.dashagent.onEvent((event) => {
+  unsubscribe ??= window.halfdesk.onEvent((event) => {
     for (const each of [...listeners]) {
       try {
         each(event);
@@ -44,4 +44,4 @@ export function onEvent(listener: (event: AppEvent) => void): () => void {
   };
 }
 
-export const platform = window.dashagent.platform;
+export const platform = window.halfdesk.platform;

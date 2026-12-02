@@ -1,10 +1,10 @@
-import { MAX_RULE_CHARS } from '@dashagent/suite';
+import { MAX_RULE_CHARS } from '@halfdesk/suite';
 import type { WordsContext } from './capture';
 
 /** The rule job's and the consolidation's prompts. The agent has one tool, `rules_submit`, and nothing else. */
 
 const TOOL_ONLY =
-  'You have one tool, rules_submit, from the "dashagent" MCP server. Do not read or write files, run commands or use any other tool. When rules_submit answers "Accepted", reply DONE.';
+  'You have one tool, rules_submit, from the "halfdesk" MCP server. Do not read or write files, run commands or use any other tool. When rules_submit answers "Accepted", reply DONE.';
 
 const listed = (rules: readonly string[]) => (rules.length > 0 ? rules.map((rule, index) => `${index + 1}. ${rule}`).join('\n') : '(none yet)');
 

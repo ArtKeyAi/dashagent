@@ -1,5 +1,5 @@
-import type { InputField, InputValues } from '@dashagent/types';
-import { Field, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea, useInstant } from '@dashagent/ui';
+import type { InputField, InputValues } from '@halfdesk/types';
+import { Field, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea, useInstant } from '@halfdesk/ui';
 import { useId } from 'react';
 
 /** A form's values while you edit them: numbers stay text until saved. */

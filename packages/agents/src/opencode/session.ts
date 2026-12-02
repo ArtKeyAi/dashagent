@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { AgentEvent, PermissionMode, RequestAnswer } from '@dashagent/types';
+import type { AgentEvent, PermissionMode, RequestAnswer } from '@halfdesk/types';
 import type { AgentSession, SessionOptions } from '../adapter';
 import { createEmitter } from '../emitter';
 import { connectedDefault, splitModelId } from './catalog';
@@ -156,7 +156,7 @@ export async function startOpenCodeSession(file: string, context: LaunchContext,
       const created = SessionInfo.parse(
         await server.request('POST', '/api/session', {
           // A title spares OpenCode a model call to write one.
-          body: { location: { directory: options.cwd }, model, title: 'Dashagent session', permissions: rulesFor(mode) },
+          body: { location: { directory: options.cwd }, model, title: 'Halfdesk session', permissions: rulesFor(mode) },
         }),
       );
       sessionId = created.data.id;

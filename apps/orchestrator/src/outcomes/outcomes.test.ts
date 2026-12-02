@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { AgentAdapter, AgentSession } from '@dashagent/agents';
-import type { AgentEvent, CollectionInfo, SuiteDetail, RecordHistoryEntry, RecordRow, RunInfo } from '@dashagent/types';
+import type { AgentAdapter, AgentSession } from '@halfdesk/agents';
+import type { AgentEvent, CollectionInfo, SuiteDetail, RecordHistoryEntry, RecordRow, RunInfo } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OUTCOMES_READ_ONLY } from '../records';
 import { createService } from '../service';

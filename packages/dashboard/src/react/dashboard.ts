@@ -1,4 +1,4 @@
-import type { DashboardFrameEvent, EditJob, RunId, RunInfo } from '@dashagent/types';
+import type { DashboardFrameEvent, EditJob, RunId, RunInfo } from '@halfdesk/types';
 import type { Connection } from '../client';
 import type { SdkMethod, SdkParams, SdkResult } from '../protocol';
 import { emptyRuns, foldChatEvent, foldRunEvent, mergeFetched, putRun, runEnded, type ChatState, type LiveRuns } from './live';

@@ -1,4 +1,4 @@
-import type { ProviderInfo, ProvidersState } from '@dashagent/types';
+import type { ProviderInfo, ProvidersState } from '@halfdesk/types';
 import { ArrowUpRight, Ellipsis, KeyRound, Pencil, SlidersHorizontal, Trash2, Unplug } from 'lucide-react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useRef, useState } from 'react';
@@ -23,7 +23,7 @@ import {
   PopoverContent,
   StatusDot,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { modelFacts } from '@/agents/models';
 import { call, errorMessage } from '@/lib/data';
 import { ConnectProvider } from './connect-provider';
@@ -260,7 +260,7 @@ function ProviderModels({ provider, onDone }: { provider: ProviderInfo; onDone: 
       <h2 className="text-body font-medium text-fg [overflow-wrap:anywhere]">{provider.name}’s models</h2>
       <p className="text-caption text-fg-secondary">
         {provider.kind === 'preset'
-          ? 'Dashagent picks among these for each kind of work. To pin one, use Settings → Models.'
+          ? 'Halfdesk picks among these for each kind of work. To pin one, use Settings → Models.'
           : 'Those with a strength are picked automatically; the rest run only where you pick them.'}
       </p>
       <ul aria-label={`${provider.name}’s models`} className="mt-3 min-h-0 overflow-y-auto border-t border-border">

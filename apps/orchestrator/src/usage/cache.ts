@@ -1,11 +1,11 @@
-import { LIMIT_WITHOUT_RESET_MS, parseUsageLimit, type UsageError } from '@dashagent/agents';
-import type { AgentId, UsageLimits, UsageWindow } from '@dashagent/types';
+import { LIMIT_WITHOUT_RESET_MS, parseUsageLimit, type UsageError } from '@halfdesk/agents';
+import type { AgentId, UsageLimits, UsageWindow } from '@halfdesk/types';
 
 /**
  * The usage guard's readings (M6 decision 5): the latest plan windows per agent. Fed by the sessions' own `limits`
  * events (free, every turn), by each check of the agent, and by a cheap `readUsage` when a reading is too old.
  * M6b: also the usage-limit failures every session reports (an agent is limited until its reset), and the done-check's
- * injected readings (`DASHAGENT_TEST_USAGE`), which stand in for an agent's real ones everywhere they're read.
+ * injected readings (`HALFDESK_TEST_USAGE`), which stand in for an agent's real ones everywhere they're read.
  */
 
 /** A scheduled run refreshes a reading older than this before it starts. */

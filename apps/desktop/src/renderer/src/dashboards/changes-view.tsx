@@ -1,4 +1,4 @@
-import type { ChangeAuthor, ChangedPath, FileDiff, SuiteChange, SuiteId } from '@dashagent/types';
+import type { ChangeAuthor, ChangedPath, FileDiff, SuiteChange, SuiteId } from '@halfdesk/types';
 import { ChevronRight, FileMinus, FilePen, FilePlus, History, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -19,7 +19,7 @@ import {
   Skeleton,
   Spinner,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { call, errorMessage, listen } from '@/lib/data';
 import { labelOn } from '@/agents/models';
 import { usageParts } from '@/suites/describe';

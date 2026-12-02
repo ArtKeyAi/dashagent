@@ -1,11 +1,11 @@
-import { SuiteId, type McpServer, type SuiteSetup, type RequirementItem } from '@dashagent/types';
+import { SuiteId, type McpServer, type SuiteSetup, type RequirementItem } from '@halfdesk/types';
 import { z } from 'zod';
 import { inputSchema, type BridgeTool } from '../bridge';
 import { CONFIRM_REPLY, type ChatToolHooks } from './tools';
 
 /**
  * The chat's tools for connecting what a suite needs (import gaps, onboarding's parity): read the checklist, link an
- * MCP need to a shared server, set an item to "Run without it", link every match from Dashagent, and sign in to a
+ * MCP need to a shared server, set an item to "Run without it", link every match from Halfdesk, and sign in to a
  * server (behind a confirm card). Keys go through `keys_set`'s secure card. Linking and skipping are the user's call:
  * a turn a dashboard's message started is refused, here and in the service.
  */
@@ -96,14 +96,14 @@ export function requirementTools(hooks: ChatToolHooks): BridgeTool[] {
       },
     },
     {
-      name: 'env_import_from_dashagent',
+      name: 'env_import_from_halfdesk',
       description:
-        "Links every MCP need and key a suite is missing to a shared server or stored key with the same name already in Dashagent (\"Import from Dashagent\"), when the user asks. Answers with the suite's links; suites_requirements shows what's left.",
+        "Links every MCP need and key a suite is missing to a shared server or stored key with the same name already in Halfdesk (\"Import from Halfdesk\"), when the user asks. Answers with the suite's links; suites_requirements shows what's left.",
       inputSchema: inputSchema(SuiteParams),
       async run(args) {
-        const { suite } = parse(SuiteParams, 'env_import_from_dashagent', args);
+        const { suite } = parse(SuiteParams, 'env_import_from_halfdesk', args);
         yours();
-        return setupForChat((await hooks.call('env.importFromDashagent', { suiteId: suite })) as SuiteSetup);
+        return setupForChat((await hooks.call('env.importFromHalfdesk', { suiteId: suite })) as SuiteSetup);
       },
     },
     {
@@ -118,7 +118,7 @@ export function requirementTools(hooks: ChatToolHooks): BridgeTool[] {
         await hooks.confirm(
           'mcp.signIn',
           { id: server.id },
-          { title: `Sign in to ${server.title ?? server.name}`, detail: 'Your browser opens the server\'s own sign-in page. Dashagent keeps the sign-in in the system keychain.' },
+          { title: `Sign in to ${server.title ?? server.name}`, detail: 'Your browser opens the server\'s own sign-in page. Halfdesk keeps the sign-in in the system keychain.' },
         );
         return CONFIRM_REPLY;
       },

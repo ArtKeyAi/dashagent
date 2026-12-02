@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
-import type { AgentSession } from '@dashagent/agents';
-import { scrub } from '@dashagent/host';
-import { parseResultLine, stepVersion, withheldFor, type EffectiveSafety, type Holder, type Suite, type RunRecord, type StepResult } from '@dashagent/suite';
-import type { AgentEvent, RouteInfo } from '@dashagent/types';
+import type { AgentSession } from '@halfdesk/agents';
+import { scrub } from '@halfdesk/host';
+import { parseResultLine, stepVersion, withheldFor, type EffectiveSafety, type Holder, type Suite, type RunRecord, type StepResult } from '@halfdesk/suite';
+import type { AgentEvent, RouteInfo } from '@halfdesk/types';
 import { allowBridgeTools, allowTools, isBridgeTool, type BridgeTool } from '../bridge';
 import { openProxy } from '../mcp-proxy';
 import type { Work } from '../routing';
@@ -73,7 +73,7 @@ export function turnError(turn: Turn): string | null {
   if (turn.failure) return turn.failure;
   if (turn.turnEnd?.status !== 'completed') return turn.turnEnd?.error ?? 'The agent stopped before it finished.';
   const parsed = parseResultLine(turn.text);
-  if (!parsed) return "The agent stopped without reporting a result, so Dashagent can't tell whether it finished. Try again, or pick another model.";
+  if (!parsed) return "The agent stopped without reporting a result, so Halfdesk can't tell whether it finished. Try again, or pick another model.";
   return parsed.ok ? null : parsed.summary || 'The agent reported that it failed.';
 }
 

@@ -1,5 +1,5 @@
-import { ConfigAgent, type RequirementFix, type RequirementItem, type RequirementKind } from '@dashagent/types';
-import { formatCount } from '@dashagent/ui';
+import { ConfigAgent, type RequirementFix, type RequirementItem, type RequirementKind } from '@halfdesk/types';
+import { formatCount } from '@halfdesk/ui';
 
 /** How Connect reads. Wording only: every state and fix comes from `suites.requirements`. */
 

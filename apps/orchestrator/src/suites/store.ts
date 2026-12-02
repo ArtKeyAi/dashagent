@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, readFileSync, renameSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { WINDOWS_RESERVED } from '@dashagent/suite';
-import { AgentId, PermissionMode, SuiteId, SuiteSettings } from '@dashagent/types';
+import { WINDOWS_RESERVED } from '@halfdesk/suite';
+import { AgentId, PermissionMode, SuiteId, SuiteSettings } from '@halfdesk/types';
 import { z } from 'zod';
 import { writeJsonAtomic } from '../runs/files';
 import { SourceRecord } from './source';

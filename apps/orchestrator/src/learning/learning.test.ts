@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@dashagent/agents';
-import { printRules } from '@dashagent/suite';
+import type { AgentAdapter, AgentSession, McpLaunch, SessionOptions } from '@halfdesk/agents';
+import { printRules } from '@halfdesk/suite';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { AgentEvent, EventOf, LearningJob, OrchestratorEvents, SuiteChange, SuiteDetail, RequestAnswer, RulesInfo, RunInfo } from '@dashagent/types';
+import type { AgentEvent, EventOf, LearningJob, OrchestratorEvents, SuiteChange, SuiteDetail, RequestAnswer, RulesInfo, RunInfo } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { namedInOrder, orchestrate } from '../routing/fake-agents';
 import { createService } from '../service';
@@ -92,7 +92,7 @@ function fakeAdapter(script: Script): AgentAdapter {
             return;
           }
           if (text.startsWith('You are the orchestrator')) {
-            await orchestrate(options.mcpServers?.find((server) => server.name === 'dashagent'), namedInOrder(text));
+            await orchestrate(options.mcpServers?.find((server) => server.name === 'halfdesk'), namedInOrder(text));
             emit({ type: 'text', delta: 'Done.\nRESULT: ok - the subagents did their parts' });
             emit({ type: 'turnEnd', status: 'completed', error: null });
             return;

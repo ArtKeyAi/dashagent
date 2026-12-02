@@ -1,7 +1,7 @@
-import type { SuiteDetail } from '@dashagent/types';
+import type { SuiteDetail } from '@halfdesk/types';
 import { useState, type MutableRefObject } from 'react';
 import { Play } from 'lucide-react';
-import { Button, cn, formatCount, Kbd, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Button, cn, formatCount, Kbd, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { platform } from '@/lib/api';
 import { call } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';

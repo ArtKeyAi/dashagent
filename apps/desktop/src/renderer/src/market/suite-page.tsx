@@ -1,4 +1,4 @@
-import { MARKET_CATEGORY_TITLES, type MarketSuitePage } from '@dashagent/types';
+import { MARKET_CATEGORY_TITLES, type MarketSuitePage } from '@halfdesk/types';
 import { Check, ChevronRight, CircleArrowUp, Download, TriangleAlert } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -16,7 +16,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { call, errorMessage, useDataMode } from '@/lib/data';
 import { openSuite } from '@/lib/navigate';
 import { useHotkey } from '@/lib/use-hotkey';
@@ -212,7 +212,7 @@ export function SuitePage({ slug, onName, onOpenPublisher }: { slug: string; onN
                     </span>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" className="max-w-[280px]">
-                    The key that signed {latest.version}. Dashagent checks the signature and every file’s hash before the review opens.
+                    The key that signed {latest.version}. Halfdesk checks the signature and every file’s hash before the review opens.
                   </TooltipContent>
                 </Tooltip>
               </Detail>

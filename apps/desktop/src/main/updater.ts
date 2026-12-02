@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AppApi, AppEvent, Handlers, OrchestratorApi, RestartCheck, UpdateRequest, UpdateSettings, UpdateStatus } from '@dashagent/types';
+import type { AppApi, AppEvent, Handlers, OrchestratorApi, RestartCheck, UpdateRequest, UpdateSettings, UpdateStatus } from '@halfdesk/types';
 import { app, session, shell } from 'electron';
 import { autoUpdater, type AppUpdater, type ProgressInfo, type UpdateInfo } from 'electron-updater';
 import type { SettingsStore } from './app-settings';
@@ -21,7 +21,7 @@ import {
 } from './update-rules';
 
 /**
- * M8: Dashagent's own updates, on electron-updater against the server's feed (electron-builder's layout, one folder
+ * M8: Halfdesk's own updates, on electron-updater against the server's feed (electron-builder's layout, one folder
  * per channel). Checks are on by default, 30 s after start and then every 4 hours. Nothing downloads until the user
  * clicks Download; the download runs in the background; "Restart to update" stops the orchestrator first and then
  * installs (the user's answer, 2026-11-30). The UI calls main; the chat asks through the orchestrator.
@@ -69,7 +69,7 @@ function linuxPackage(): 'appimage' | 'deb' | null {
 function keepRequestsPrivate(): void {
   // The same partition and options electron-updater opens (`getNetSession`), so this is the session it uses.
   const updates = session.fromPartition('electron-updater', { cache: false });
-  const agent = `Dashagent/${app.getVersion()} (${process.platform})`;
+  const agent = `Halfdesk/${app.getVersion()} (${process.platform})`;
   updates.webRequest.onBeforeSendHeaders((details, callback) => {
     const headers: Record<string, string> = {};
     for (const [name, value] of Object.entries(details.requestHeaders)) {
@@ -86,7 +86,7 @@ function keepRequestsPrivate(): void {
 export function prepareUpdater(feed: string): AppUpdater {
   const updater = autoUpdater;
   updater.autoDownload = false;
-  // A download the user chose also installs when they quit Dashagent (silently, once the orchestrator has stopped),
+  // A download the user chose also installs when they quit Halfdesk (silently, once the orchestrator has stopped),
   // not only on "Restart to update". The self-test turns it off.
   updater.autoInstallOnAppQuit = true;
   updater.allowDowngrade = false;

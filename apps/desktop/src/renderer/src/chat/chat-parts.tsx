@@ -1,4 +1,4 @@
-import type { AgentInfo, RunId, RunInfo, ToolKind } from '@dashagent/types';
+import type { AgentInfo, RunId, RunInfo, ToolKind } from '@halfdesk/types';
 import {
   Activity,
   Ban,
@@ -23,13 +23,13 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useId, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { PermissionCard } from '@dashagent/ui';
-import { QuestionCard } from '@dashagent/ui';
-import { StatusDot } from '@dashagent/ui';
-import { Notice } from '@dashagent/ui';
-import { Spinner } from '@dashagent/ui';
-import { formatCount, formatUsd, plural } from '@dashagent/ui';
-import { cn } from '@dashagent/ui';
+import { PermissionCard } from '@halfdesk/ui';
+import { QuestionCard } from '@halfdesk/ui';
+import { StatusDot } from '@halfdesk/ui';
+import { Notice } from '@halfdesk/ui';
+import { Spinner } from '@halfdesk/ui';
+import { formatCount, formatUsd, plural } from '@halfdesk/ui';
+import { cn } from '@halfdesk/ui';
 import { showAgents } from '@/lib/agents-panel';
 import { call, listen } from '@/lib/data';
 import { runMarkOf, runTitle, startedByLabel } from '@/suites/describe';

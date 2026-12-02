@@ -1,6 +1,6 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import type { Tier } from '@dashagent/types';
+import type { Tier } from '@halfdesk/types';
 import { generate, type Feature, type ToolTarget } from 'rulesync';
 import { stringify } from 'yaml';
 import { asString, asStrings, isRecord, listFiles, parseJson } from './files';

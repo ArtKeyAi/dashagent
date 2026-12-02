@@ -1,5 +1,5 @@
-import { runElapsedMs, type DashboardSuite, type GateState, type RunId, type RunInfo, type RunStep } from '@dashagent/types';
-import { Button, cn, formatAgo, LoadingButton, Notice, Skeleton, Spinner } from '@dashagent/ui';
+import { runElapsedMs, type DashboardSuite, type GateState, type RunId, type RunInfo, type RunStep } from '@halfdesk/types';
+import { Button, cn, formatAgo, LoadingButton, Notice, Skeleton, Spinner } from '@halfdesk/ui';
 import { useState } from 'react';
 import { resumeRun, stopRun } from '../../react/actions';
 import { useNow, useSuite, useRun, useRuns } from '../../react/hooks';

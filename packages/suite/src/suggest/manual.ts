@@ -1,4 +1,4 @@
-import type { RunKind, StartedBy } from '@dashagent/types';
+import type { RunKind, StartedBy } from '@halfdesk/types';
 import { clip, detected, overlap, shortHash, wordsOf, type Detected } from './signal';
 
 /**

@@ -1,4 +1,4 @@
-import type { AttentionItem } from '@dashagent/types';
+import type { AttentionItem } from '@halfdesk/types';
 import { app, Menu, nativeImage, Tray, type MenuItemConstructorOptions, type NativeImage } from 'electron';
 
 export interface TrayState {
@@ -21,19 +21,19 @@ export function trayMenu(state: TrayState, actions: TrayActions): MenuItemConstr
   const first = state.waiting[0];
   const paused = state.schedulesPaused;
   return [
-    { label: 'Open Dashagent', click: actions.open },
+    { label: 'Open Halfdesk', click: actions.open },
     ...(first ? [{ label: waitingLabel(state.waiting.length), click: () => actions.openItem(first) }] : []),
     { type: 'separator' },
     paused
       ? { label: 'Resume schedules', click: () => actions.setSchedulesPaused(false) }
       : { label: 'Pause all schedules', enabled: paused === false, click: () => actions.setSchedulesPaused(true) },
     { type: 'separator' },
-    { label: 'Quit Dashagent', click: actions.quit },
+    { label: 'Quit Halfdesk', click: actions.quit },
   ];
 }
 
 export function trayTooltip(state: TrayState): string {
-  return state.waiting.length > 0 ? `Dashagent · ${waitingLabel(state.waiting.length)}` : 'Dashagent';
+  return state.waiting.length > 0 ? `Halfdesk · ${waitingLabel(state.waiting.length)}` : 'Halfdesk';
 }
 
 /** The tray icon and its menu, rebuilt on every change. Left click opens the window (Windows, Linux). */

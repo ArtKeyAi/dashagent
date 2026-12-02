@@ -1,8 +1,8 @@
 import { existsSync, statSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { loadSuite, Manifest, parseManifest, MANIFEST_FILE, RULES_FILE } from '@dashagent/suite';
-import type { SuiteProblem, SourceKind } from '@dashagent/types';
+import { loadSuite, Manifest, parseManifest, MANIFEST_FILE, RULES_FILE } from '@halfdesk/suite';
+import type { SuiteProblem, SourceKind } from '@halfdesk/types';
 import { isRecord, parseJson, readText } from './files';
 import { parseMarkdown, parseYaml } from './frontmatter';
 
@@ -44,7 +44,7 @@ export async function detectSource(root: string, entry: string | null = null): P
   const notes: string[] = [];
   const has = (path: string) => existsSync(join(root, path));
 
-  // 1. A Dashagent suite.
+  // 1. A Halfdesk suite.
   if (has(MANIFEST_FILE)) {
     const text = (await readText(root, MANIFEST_FILE)) ?? '';
     const shaped = isRecord(parseYaml(text)) && hasSuiteShape(parseYaml(text) as Record<string, unknown>, has(RULES_FILE));
@@ -54,11 +54,11 @@ export async function detectSource(root: string, entry: string | null = null): P
       const parsed = parseManifest(text);
       return {
         ok: false,
-        message: "This folder holds a Dashagent suite that doesn't load. Fix these problems and import it again.",
+        message: "This folder holds a Halfdesk suite that doesn't load. Fix these problems and import it again.",
         problems: parsed.ok ? result.problems : parsed.problems,
       };
     }
-    notes.push(`${MANIFEST_FILE} isn't a Dashagent suite; it was read as an ordinary file.`);
+    notes.push(`${MANIFEST_FILE} isn't a Halfdesk suite; it was read as an ordinary file.`);
   }
 
   // 2. Marketplaces, unless every entry points at the root plugin (a self-marketplace).
@@ -119,12 +119,12 @@ export async function detectSource(root: string, entry: string | null = null): P
   };
 }
 
-/** Top-level keys of `suite.yaml`: v2's, and the ones M6d removed (such a suite fails with "Made for an older Dashagent"). */
+/** Top-level keys of `suite.yaml`: v2's, and the ones M6d removed (such a suite fails with "Made for an older Halfdesk"). */
 const SUITE_KEYS = new Set([...Object.keys(Manifest.shape), 'steps', 'runner', 'coordinator', 'scripts', 'paidActions']);
 const ABOUT_KEYS = new Set(['name', 'description', 'version', 'author', 'license']);
 
 /**
- * Whether a `suite.yaml` is a Dashagent suite's: a name and only suite keys, with something to run (AGENTS.md beside it,
+ * Whether a `suite.yaml` is a Halfdesk suite's: a name and only suite keys, with something to run (AGENTS.md beside it,
  * or more than the name and the about keys). M6d: a suite may be just a name and AGENTS.md.
  */
 function hasSuiteShape(value: Record<string, unknown>, hasRules: boolean): boolean {

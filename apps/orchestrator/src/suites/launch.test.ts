@@ -1,5 +1,5 @@
 import { delimiter, join } from 'node:path';
-import { NO_DECLARES } from '@dashagent/suite';
+import { NO_DECLARES } from '@halfdesk/suite';
 import { describe, expect, it } from 'vitest';
 import { suiteLaunch, resolveMcpServers, sessionHooks } from './launch';
 
@@ -14,7 +14,7 @@ describe('resolveMcpServers', () => {
         { name: 'exposed', type: 'stdio', command: 'node', args: ['--key=${API_KEY}'], env: {} },
         { name: 'unbound', type: 'stdio', command: 'node', args: [], env: { TOKEN: '${OTHER_KEY}' } },
         { name: 'undeclared', type: 'http', url: 'https://example.test', headers: { Authorization: 'Bearer ${STRAY}' } },
-        { name: 'Dashagent', type: 'http', url: 'https://example.test', headers: {} },
+        { name: 'Halfdesk', type: 'http', url: 'https://example.test', headers: {} },
       ],
       { folder: FOLDER, declared: ['API_KEY', 'OTHER_KEY'], values: { API_KEY: 'secret-1' } },
     );
@@ -26,7 +26,7 @@ describe('resolveMcpServers', () => {
       `The MCP server "exposed" puts \${API_KEY} in its command or URL, where other programs can read it; use env or headers instead.`,
       `The MCP server "unbound" needs the key OTHER_KEY, which isn't set up.`,
       `The MCP server "undeclared" uses \${STRAY}, which the suite doesn't declare under keys.`,
-      `The MCP server "Dashagent" can't run: that name is reserved for the app's own tools.`,
+      `The MCP server "Halfdesk" can't run: that name is reserved for the app's own tools.`,
     ]);
     expect(problems.join(' ')).not.toContain('secret-1');
     // Names on Object's prototype are names like any other.

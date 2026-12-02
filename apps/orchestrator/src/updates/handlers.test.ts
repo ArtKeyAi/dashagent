@@ -1,4 +1,4 @@
-import type { EventOf, OrchestratorEvents, UpdateStatus } from '@dashagent/types';
+import type { EventOf, OrchestratorEvents, UpdateStatus } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import type { ServiceContext } from '../context';
 import { createUpdatesHandlers } from './handlers';

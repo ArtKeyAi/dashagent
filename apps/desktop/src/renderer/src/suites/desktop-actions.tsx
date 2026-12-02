@@ -1,7 +1,7 @@
-import type { SuiteId, SuiteShortcuts } from '@dashagent/types';
+import type { SuiteId, SuiteShortcuts } from '@halfdesk/types';
 import { Check, X } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Button, cn, StatusDot } from '@dashagent/ui';
+import { Button, cn, StatusDot } from '@halfdesk/ui';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';
 import { windowSuite } from '@/lib/suite-window';
@@ -18,7 +18,7 @@ type Notice = { kind: 'done'; name: string; result: SuiteShortcuts } | { kind: '
 
 /**
  * M6e: a suite as its own app. "Create desktop shortcut" puts it on the Desktop and in the Start menu; "Open in its own
- * window" opens it apart from Dashagent (in that window, "Open in Dashagent" goes back to the main one). The result is
+ * window" opens it apart from Halfdesk (in that window, "Open in Halfdesk" goes back to the main one). The result is
  * a notice the caller places: under the buttons in Settings, or `floating` in a dashboard's notice stack.
  */
 export function useDesktopActions(suite: { id: SuiteId; name: string }, { floating = false }: { floating?: boolean } = {}) {
@@ -45,7 +45,7 @@ export function useDesktopActions(suite: { id: SuiteId; name: string }, { floati
     createShortcut: () => void createShortcut(),
     openWindow,
     /** The menu label for `openWindow`. */
-    openWindowLabel: inOwnWindow ? 'Open in Dashagent' : 'Open in its own window',
+    openWindowLabel: inOwnWindow ? 'Open in Halfdesk' : 'Open in its own window',
     notice: notice && <DesktopNotice notice={notice} floating={floating} onClose={close} />,
   };
 }

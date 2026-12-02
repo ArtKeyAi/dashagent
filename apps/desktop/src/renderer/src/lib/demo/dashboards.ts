@@ -15,7 +15,7 @@ import type {
   SuiteSummary,
   RunInfo,
   Tier,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import type { DemoContext, Handler } from './backend';
 
 /**
@@ -155,7 +155,7 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
       await say('Proposing parameters: tone and issue length.');
       await say('Writing the “Your preferences” text in preferences.md.');
       if (fellBack) {
-        await say('The build failed: dashboard/pages/overview.tsx:18: “Stages” is not exported by @dashagent/dashboard.');
+        await say('The build failed: dashboard/pages/overview.tsx:18: “Stages” is not exported by @halfdesk/dashboard.');
         await say('Tried twice more; the build still fails. Keeping the working template.');
       } else {
         await say('Checking the build: no problems.');
@@ -216,7 +216,7 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
     if (fails) {
       dash.status = 'failed';
       dash.problems = [
-        { file: 'dashboard/pages/backlinks.tsx', line: 27, message: 'Could not resolve "recharts": only react, @dashagent/dashboard and files under dashboard/ can be imported.' },
+        { file: 'dashboard/pages/backlinks.tsx', line: 27, message: 'Could not resolve "recharts": only react, @halfdesk/dashboard and files under dashboard/ can be imported.' },
         { file: 'dashboard/pages/backlinks.tsx', line: 41, message: 'Expected ")" but found "}".' },
       ];
     } else {
@@ -254,7 +254,7 @@ export function dashboardsDemo(context: DemoContext, previous: Record<string, Ha
     if (!target) throw new Error('There’s no change left to undo.');
     if (worst) {
       throw new Error(
-        'Couldn’t undo it: dashboard/App.tsx and preferences.md changed after it, outside Dashagent. The folder is unchanged. Undo those edits first, or keep this change.',
+        'Couldn’t undo it: dashboard/App.tsx and preferences.md changed after it, outside Halfdesk. The folder is unchanged. Undo those edits first, or keep this change.',
       );
     }
     target.undone = true;
@@ -518,9 +518,9 @@ const longPath = 'dashboard/components/wisniewska-kowalczyk/quarterly-investor-u
 
 function problems(count: number): BuildProblem[] {
   const messages = [
-    'Could not resolve "recharts": only react, @dashagent/dashboard and files under dashboard/ can be imported.',
+    'Could not resolve "recharts": only react, @halfdesk/dashboard and files under dashboard/ can be imported.',
     'Expected ")" but found "}".',
-    '“Stages” is not exported by @dashagent/dashboard. Did you mean “StageList”?',
+    '“Stages” is not exported by @halfdesk/dashboard. Did you mean “StageList”?',
     'Unknown style class “bg-gradient-to-r”: it isn’t in the dashboard’s class set, so it has no effect.',
     'Type error: Property “costUsd” does not exist on type “RunStep”. The usage is on step.usage.costUsd, and it can be null when the agent doesn’t report it.',
   ];
@@ -563,7 +563,7 @@ function worstSeeds(now: number): Array<[string, Dash]> {
     tier: 'strong',
     progress: [
       'Staged the suite and its dashboard.',
-      'Reading C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\edits\\job99999\\suite\\dashboard\\components\\wisniewska-kowalczyk\\quarterly-investor-update\\board-approved-figures\\reconciliation-table.tsx',
+      'Reading C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Halfdesk\\edits\\job99999\\suite\\dashboard\\components\\wisniewska-kowalczyk\\quarterly-investor-update\\board-approved-figures\\reconciliation-table.tsx',
       'Writing dashboard/pages/backlinks.tsx, dashboard/pages/outreach.tsx, dashboard/components/backlink-chart.tsx, scripts/find-backlinks.py and data/outreach.json, then checking that every page still renders at 960 × 600 in both themes.',
       'Checking the build: 14 problems. Fixing them.',
       'Checking the build: 3 problems. Fixing them.',

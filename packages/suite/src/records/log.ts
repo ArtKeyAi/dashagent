@@ -5,7 +5,7 @@ import {
   type RecordHistoryEntry,
   type RecordProblem,
   type RecordRow,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { checkFields, fieldValue, type CollectionSpec } from './fields';
 import { issueText, textLines } from './lines';
 

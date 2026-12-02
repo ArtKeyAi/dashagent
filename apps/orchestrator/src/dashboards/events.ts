@@ -1,5 +1,5 @@
-import { scrub } from '@dashagent/host';
-import type { DashboardFrameEvent, SuiteSummary } from '@dashagent/types';
+import { scrub } from '@halfdesk/host';
+import type { DashboardFrameEvent, SuiteSummary } from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 import type { SecretsCache } from './secrets';
 

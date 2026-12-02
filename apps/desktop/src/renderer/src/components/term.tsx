@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { glossary, type GlossaryWord } from '@/lib/glossary';
 
 /** The look of a word or figure with an explanation on hover or focus: a dotted underline, darker on hover. */

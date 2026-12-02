@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { RecordRow } from '@dashagent/types';
+import type { RecordRow } from '@halfdesk/types';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readDocument } from '../documents';
 import type { BundleSpec } from '../load';
@@ -10,7 +10,7 @@ import { bundleItem, dataPaths, listBundle } from '.';
 const temps: string[] = [];
 
 async function folderWith(files: Record<string, string>): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'dashagent-bundles-'));
+  const dir = await mkdtemp(join(tmpdir(), 'halfdesk-bundles-'));
   temps.push(dir);
   for (const [path, text] of Object.entries(files)) {
     await mkdir(dirname(join(dir, path)), { recursive: true });

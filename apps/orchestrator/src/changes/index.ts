@@ -10,8 +10,8 @@ import {
   Usage,
   type FileDiff,
   type SuiteChange,
-} from '@dashagent/types';
-import { LEARNED_RULES_FILE, parseRules, printRules, ruleKey } from '@dashagent/suite';
+} from '@halfdesk/types';
+import { LEARNED_RULES_FILE, parseRules, printRules, ruleKey } from '@halfdesk/suite';
 import { z } from 'zod';
 import type { Emit } from '../handlers';
 import { UndoConflictError, type Checkpoints } from '../suites/checkpoints';

@@ -1,6 +1,6 @@
-import type { AgentInfo } from '@dashagent/types';
+import type { AgentInfo } from '@halfdesk/types';
 import { useState } from 'react';
-import { Button, LoadingButton, Notice } from '@dashagent/ui';
+import { Button, LoadingButton, Notice } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { providerName } from '@/providers/names';
 import { agentNames } from '@/suites/describe';

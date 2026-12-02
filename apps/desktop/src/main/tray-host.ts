@@ -5,7 +5,7 @@ const WATCHER = 'org.kde.StatusNotifierWatcher';
 const TIMEOUT_MS = 2_000;
 
 /**
- * Whether the desktop shows Dashagent's tray icon. Windows and macOS always do. Plain GNOME (Fedora, Debian) shows none:
+ * Whether the desktop shows Halfdesk's tray icon. Windows and macOS always do. Plain GNOME (Fedora, Debian) shows none:
  * it hosts tray icons only through an extension (Ubuntu ships one), and Chromium's fallback icon shows nowhere on it.
  * Other Linux desktops show one, through StatusNotifier or the older XEmbed tray.
  */

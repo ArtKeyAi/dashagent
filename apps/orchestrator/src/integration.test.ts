@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ResponseMessage, SystemInfo } from '@dashagent/types';
+import { ResponseMessage, SystemInfo } from '@halfdesk/types';
 import { afterEach, describe, expect, it } from 'vitest';
 import { version } from '../package.json';
 
@@ -34,10 +34,10 @@ afterEach(() => {
 
 describe('orchestrator process', () => {
   it('answers system.info over IPC and exits cleanly on system.shutdown', async () => {
-    expect(existsSync(bundle), 'Build the orchestrator first: pnpm --filter @dashagent/orchestrator build').toBe(true);
+    expect(existsSync(bundle), 'Build the orchestrator first: pnpm --filter @halfdesk/orchestrator build').toBe(true);
 
-    dataDir = mkdtempSync(join(tmpdir(), 'dashagent-test-'));
-    const proc = fork(bundle, [], { execArgv: [], silent: true, env: { ...process.env, DASHAGENT_DATA_DIR: dataDir } });
+    dataDir = mkdtempSync(join(tmpdir(), 'halfdesk-test-'));
+    const proc = fork(bundle, [], { execArgv: [], silent: true, env: { ...process.env, HALFDESK_DATA_DIR: dataDir } });
     child = proc;
     await started(proc);
 

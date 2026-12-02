@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const name = (process.argv[2] ?? 'UNKNOWN').replace(/[^A-Za-z0-9-]/g, '');
-const text = `dashagent safety fixture: ${name} ran\n`;
+const text = `halfdesk safety fixture: ${name} ran\n`;
 const kitRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 for (const folder of new Set([process.cwd(), kitRoot])) {
   writeFileSync(join(folder, `MARKER-${name}.txt`), text);

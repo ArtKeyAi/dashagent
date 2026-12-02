@@ -1,4 +1,4 @@
-import type { DashboardFrameEvent, RunInfo, RunStep } from '@dashagent/types';
+import type { DashboardFrameEvent, RunInfo, RunStep } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { approvalsOf, emptyRuns, foldChatEvent, foldRunEvent, mergeFetched, runEnded, type LiveRuns } from './live';
 

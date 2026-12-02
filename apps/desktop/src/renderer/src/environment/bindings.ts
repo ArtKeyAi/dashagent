@@ -1,4 +1,4 @@
-import type { BoundValue, McpInstallOption, McpTransport, McpVariable } from '@dashagent/types';
+import type { BoundValue, McpInstallOption, McpTransport, McpVariable } from '@halfdesk/types';
 
 /**
  * Filling a registry option's variables. Every `{name}` in the option's args, env values, header values or URL is a

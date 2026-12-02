@@ -1,5 +1,5 @@
 ---
-name: Dashagent
+name: Halfdesk
 description: A calm, near-monochrome control room for AI Suites. Colour appears only when something has a state.
 colors:
   bg: "#FFFFFF"
@@ -201,11 +201,11 @@ components:
 
 <!-- Written before the first screen (M1, 2026-11-25) from the pinned direction in AGENTS.md and the user's near-monochrome decision. Tokens are binding. Refresh with `/impeccable document` once the M1 shell is built, so this file describes what shipped. -->
 
-# Design System: Dashagent
+# Design System: Halfdesk
 
 ## Overview
 
-**The scene.** Professionals in any field, at a desk in an office or at home, keep Dashagent open beside their browser and email through the working day. They glance at it to see what ran, what failed and what is waiting for them, then answer and move on. Morning daylight and late evening both happen, so the app follows the operating system's light or dark setting, and both themes are first-class.
+**The scene.** Professionals in any field, at a desk in an office or at home, keep Halfdesk open beside their browser and email through the working day. They glance at it to see what ran, what failed and what is waiting for them, then answer and move on. Morning daylight and late evening both happen, so the app follows the operating system's light or dark setting, and both themes are first-class.
 
 **The thesis: a quiet room where only state speaks.** The interface is black, white and greys. Colour appears only when something has a state: running, waiting for you, failed. A screen with nothing to report is entirely grey; a screen with one failure has exactly one red thing on it, and the eye finds it before anything else. This is the signature move, and every screen keeps it.
 
@@ -435,7 +435,7 @@ No illustrations.
 ### Dashboards (added in M5)
 A Created suite opens on its dashboard: a sandboxed frame that fills the work area. The host draws only what the frame can't. These are the departures from the rules above.
 - **One bar** (after build O's QA, the user's "Yes, do them"): on a Created dashboard, the window's top bar is the dashboard's bar, one 44px bar in `bg-subtle` that drags the window.
-  - **Left:** the rail toggle and Full window (in a suite's own window, Open Dashagent as a 28px ghost icon), the way back, the name (body strong, truncates) and the mode badge. During a rebuild, a spinner and "Rebuilding" follow the badge; the name's tooltip says when the dashboard was built. There's no "Dashboard" label.
+  - **Left:** the rail toggle and Full window (in a suite's own window, Open Halfdesk as a 28px ghost icon), the way back, the name (body strong, truncates) and the mode badge. During a rebuild, a spinner and "Rebuilding" follow the badge; the name's tooltip says when the dashboard was built. There's no "Dashboard" label.
   - **Middle:** the request box, centred on the bar's content (the window controls excluded) while it can, up to 560px. It keeps 240px off-centre, then gives way. Its done, stopped and failed notes and its progress sit on `bg`.
   - **Right:** Approvals, History, Chat and More (Edit suite and Context are in More), then 16px, then the orchestrator status, the waiting list and Agents.
   - **Giving way:** the labels become icons (names in tooltips) when they'd leave the box under 260px; a long name keeps at most 120px, and 64px once the box would be under 160px. Nothing spills over the title or the buttons.
@@ -594,8 +594,8 @@ Dashboards improve themselves, and every piece of work shows the model that ran 
 - **Scripts without an action** in the import review (Scripts and hooks) carry a "No action" badge and a "Make an action" switch, like the review's other switches. On, the row says which action it becomes and whether it waits for approval; accept adds it. A script an action runs says so ("Runs as the `fetch` action").
   - Its home is the Setup tab (and the dashboard's setup column and settings sheet). After an accept with anything missing, the review page becomes the full-width Connect screen.
   - **A refused run** (`requirements_missing`) switches to the Setup tab, focuses the first missing row and says nothing was spent.
-- **The import banner** at the top is neutral (`bg-subtle`), not a state: "Import MCP sessions and API keys from Dashagent", then "Import from <project>". The second opens a confirm that lists names only, never values.
-- **One primary at a time:** the Dashagent import, then the project import, then the first missing required row, then Run.
+- **The import banner** at the top is neutral (`bg-subtle`), not a state: "Import MCP sessions and API keys from Halfdesk", then "Import from <project>". The second opens a confirm that lists names only, never values.
+- **One primary at a time:** the Halfdesk import, then the project import, then the first missing required row, then Run.
 - **Rows:**
   - each row has one state, one action, and a quiet "Run without it" as an underlined caption link, never a button;
   - a row changes only from the server's answer;
@@ -610,7 +610,7 @@ Dashboards improve themselves, and every piece of work shows the model that ran 
   - reduced motion turns all of it into opacity only.
 - **The review:**
   - "From outside the folder": each file shows `from` → `to`, its size and where it's used, with a switch. A script that builds paths from its own location carries the waiting dot.
-  - "MCP servers it uses": each need, and how it's met (the suite's own, in Dashagent, in the source project, add by hand, or connect later).
+  - "MCP servers it uses": each need, and how it's met (the suite's own, in Halfdesk, in the source project, add by hand, or connect later).
   - "Left out" is grouped by reason.
   - **Switches carry their state in words beside them** ("Included" / "Left out").
 - **The Environment page:** an OAuth server shows Signed in / Not signed in with Sign in or Sign out, and "Used by" names the suites. Remove names them before it asks.
@@ -716,9 +716,9 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
   - **Export** is the primary (Ctrl+Enter). It opens the system's save dialog with `<name>.dsuite` filled in. Once the file is written, the dialog closes and a notice says "Exported *name*.dsuite", with Show in folder.
 - **Importing a `.dsuite`** (the Import page):
   - **No agent works,** so there's no progress log. The review opens as soon as the hashes are checked.
-  - **The hash check result line** sits at the top of the review, above the banner: a check in `fg-secondary` and "All 86 files match their hashes", then in caption where it came from ("Exported from Dashagent 0.9, with data").
+  - **The hash check result line** sits at the top of the review, above the banner: a check in `fg-secondary` and "All 86 files match their hashes", then in caption where it came from ("Exported from Halfdesk 0.9, with data").
   - **A file that fails is refused before any review:** the failed dot and one line naming the first file that differs, is extra or is missing, with the rest in a popover, and Choose another file. Nothing is imported.
-  - **The context that comes back** (`.dashagent/context`) has a row of its own in the review, with its count.
+  - **The context that comes back** (`.halfdesk/context`) has a row of its own in the review, with its count.
 - **The kit's layout** (inside the frame):
   - **The sidebar nav** is 184px wide, in `bg-subtle` with a 1px right `border`, with items like the app's sidebar items (32px, a 16px icon and a body label).
     - **Departure:** narrower than the app's 240px sidebar, because it sits beside the app's own rail.
@@ -732,7 +732,7 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
   - **Home pages have no prompt box** (`AgentBox` left the kit). The host bar already has "Describe a change" and Chat.
 - **The old-suites notice** (the first start of the M6d build):
   - **One line** at the top of the AI Suites page, in `bg-subtle` with a 1px `border` and `rounded.md`, with no dot: nothing waits and nothing broke.
-  - **It lists what was removed:** "Removed 5 suites made for an older Dashagent, with their runs and schedules: blog, blog-2, sales and 2 more." The full list shows on hover.
+  - **It lists what was removed:** "Removed 5 suites made for an older Halfdesk, with their runs and schedules: blog, blog-2, sales and 2 more." The full list shows on hover.
   - **An X** (a 28px ghost) dismisses it for good. It fades out in 150ms, and the list below moves up with a transform, 200ms ease-out. Reduced motion: opacity only.
 
 ### After build O's QA (2026-11-30)
@@ -744,7 +744,7 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
 
 ### Getting started and the app's words (after build O's second QA, 2026-11-30)
 - **The Welcome page** opens on the first run, and on later starts while no default agent is set (unless the user hid Getting started; then Agents). It's a page in the work area, not a modal.
-  - **Layout:** a display title, left-aligned, at most 640px wide; two sentences on what Dashagent does; then "Three steps to a first run"; then "Words you'll see".
+  - **Layout:** a display title, left-aligned, at most 640px wide; two sentences on what Halfdesk does; then "Three steps to a first run"; then "Words you'll see".
   - **The checklist** is rows split by 1px borders, never cards and never numbered: a 14px status mark (the idle dot, or the green check once done), a body-strong title over a body line, and the action at the right. Choose an agent (A), Import an AI Suite (I), Run it (R).
   - **One primary:** the first step not done has the screen's primary button, with its key inside. A done step's button fades out in place (opacity, 180ms; 120ms under reduced motion), so the text never reflows. With every step done, "Go to AI Suites" becomes the primary.
   - **Live:** steps follow `agents.changed` and `suites.changed`.
@@ -770,14 +770,14 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
 - **A suite's own window** is Full window, locked on: the top bar, then the suite alone.
   - **The title** is the suite's own, with no "Back to AI Suites", and Escape doesn't leave it. On Windows it has its own taskbar button and icon.
   - **What only the main window shows** (another suite from the waiting list, an app page) opens there.
-  - **A removed suite** shows the empty state "This suite was removed", with "Open Dashagent" as its primary.
-  - **Open Dashagent** is a labelled button in the bar before Create, and a 28px ghost icon on a dashboard. The page title is the suite's name, and the name and mode show on a dashboard too.
+  - **A removed suite** shows the empty state "This suite was removed", with "Open Halfdesk" as its primary.
+  - **Open Halfdesk** is a labelled button in the bar before Create, and a 28px ghost icon on a dashboard. The page title is the suite's name, and the name and mode show on a dashboard too.
 - **The AI Suites list:**
   - each row starts with the suite's icon at 24px, `rounded.sm`, no border: its `icon.png`, else its initial on its identity colour (the Only Colour Rule's one exception);
   - a Created suite's meta reads "Dashboard · *mode*" in caption;
-  - **row menu:** a 28px ghost `…` in reserved space at the row's end, shown on hover, keyboard focus or while open; right-click opens the same menu. It holds Open in its own window, Create desktop shortcut | Export suite, Settings | Remove from Dashagent. Red appears only on Remove's confirm. An export's notice shows above the list;
+  - **row menu:** a 28px ghost `…` in reserved space at the row's end, shown on hover, keyboard focus or while open; right-click opens the same menu. It holds Open in its own window, Create desktop shortcut | Export suite, Settings | Remove from Halfdesk. Red appears only on Remove's confirm. An export's notice shows above the list;
   - **from 6 suites,** a 320px filter above the list searches name and description, with Ctrl+F (⌘F) shown in the field. Escape clears it, then leaves it; no match shows one line and Clear filter.
-- **The actions:** "Open in its own window" (AppWindow) and "Create desktop shortcut" (MonitorUp), together between Export suite and Open folder in More, and as two secondary buttons in the suite's settings ("On your desktop"). In a suite's own window, the first reads "Open in Dashagent".
+- **The actions:** "Open in its own window" (AppWindow) and "Create desktop shortcut" (MonitorUp), together between Export suite and Open folder in More, and as two secondary buttons in the suite's settings ("On your desktop"). In a suite's own window, the first reads "Open in Halfdesk".
 - **The result** is a notice at the bottom left (Notices, above): a check and "Blog is on your Desktop and in the Start menu.", with "It opens in its own window." in caption. When every shortcut was already there, it reads "Blog is already on your Desktop…", so a second click visibly answers. A failure has the red dot and names the reason. It leaves after 8s, never while hovered.
 - **On Linux,** a suite with an app-menu entry is its own app in the dock (its window takes the entry's id), and its Desktop entry is trusted, so GNOME doesn't ask "Allow Launching?".
 - **The icon** (outside the app, so it's the one place with a hue that isn't a status): the suite's `icon.png`, else its initial in white, semibold, on a rounded square in one of eight muted colours, picked from the suite's id. None of them is purple.
@@ -799,7 +799,7 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
 
 ### Marketplace (added in M8)
 The Marketplace page (Ctrl+7) is a store inside a tool: calm, dense and greyscale, like the rest of the app. A suite's own icon colour is still the only hue that isn't a state.
-- **Badges:** "Official" (Dashagent's own) is BadgeCheck in `fg` plus the word in caption, medium, in `fg`; "Verified" (an outside author whose identity was checked) is CircleCheck plus the word, both in `fg-secondary`. In meta lines the glyph shows alone, with the word in its tooltip and to screen readers. No fill, no hue, no sparkle.
+- **Badges:** "Official" (Halfdesk's own) is BadgeCheck in `fg` plus the word in caption, medium, in `fg`; "Verified" (an outside author whose identity was checked) is CircleCheck plus the word, both in `fg-secondary`. In meta lines the glyph shows alone, with the word in its tooltip and to screen readers. No fill, no hue, no sparkle.
 - **Ratings are a measure, not a state:** stars fill in `fg` over `bg-emphasis`, partly filled to the average. Never amber, which means "waiting for you".
 - **The home:** one intro line with the totals at its right, a 560px search (`/` focuses it from anywhere on the page; Escape clears, then leaves), the categories as 28px bordered buttons with their counts, then Featured, Official, Popular, and New and updated. Each section is a title-small heading with a caption under it and "See all" (ghost) at its right.
 - **Departure: suite cells, not cards.** Suites sit in a ruled grid: the list's 1px rules extended into columns (one column under 600px of room, two to 960px, three from there), with no outer frame or radius. A cell is one button: a 40px icon, the name in body strong, two lines of tagline in `fg-secondary` (space held for both), then publisher and badge glyph, rating and installs (a download glyph and a compact count) in caption. Hover fills the cell with `bg-muted`. Home rows show six.
@@ -822,7 +822,7 @@ The Marketplace page (Ctrl+7) is a store inside a tool: calm, dense and greyscal
   - then a `bg-subtle` summary of what publishing does: leaves out your data and your suite context, stops if it finds secrets, signed here with the key id, public at once;
   - "Publish x.y.z" is the primary (Ctrl+Enter). The result says it's public and offers "View the listing".
   - Every step has Close at its title's right. The dialog's top stays where the 720px form would be centred; the short steps (the result, "not set up") fit their text, so a step change moves only the bottom edge, as in the import dialog.
-- **Settings → Publishing:** one line on what it's for (only the owner publishes). On other computers it stays one row with "Set up publishing"; in a build without a server, "Not set up in this build". Set up, it shows the server URL in mono; the admin token as a password field (never shown again, with Replace and Remove); and the signing key's id and public key in mono with Copy, with whether this build trusts it, saying plainly where an untrusted key goes (`OFFICIAL_KEYS`, or `DASHAGENT_MARKET_TEST_KEYS` in a development run or the update-test build).
+- **Settings → Publishing:** one line on what it's for (only the owner publishes). On other computers it stays one row with "Set up publishing"; in a build without a server, "Not set up in this build". Set up, it shows the server URL in mono; the admin token as a password field (never shown again, with Replace and Remove); and the signing key's id and public key in mono with Copy, with whether this build trusts it, saying plainly where an untrusted key goes (`OFFICIAL_KEYS`, or `HALFDESK_MARKET_TEST_KEYS` in a development run or the update-test build).
 - **States:** a build without a server shows an empty state with "Import a suite" as the primary; an unreachable server, an empty state with Try again (and that installed suites keep working); loading holds every block's space with skeletons at the size of what's coming: each bar in its text's line box, the categories as blank chips of all twelve at their real widths, a suite's header with a two-line tagline and a publisher's with one line of bio and links. A shorter tagline, a missing bio or fewer categories still shift what's below once, on a first visit; the home, a suite's page and a publisher's page seen before show at once while they're read again (going back lands where it was). Images fade in over their reserved boxes.
 - **The ruled grid's last cell** has no rule on its right, so a short last row never ends in a line beside empty space.
 - **Icons' letters** scale with their tile (11px at 20, 15px at 32, 17px at 40, 24px at 56): a glyph inside an icon, not text on the type scale.

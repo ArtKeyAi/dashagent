@@ -1,4 +1,4 @@
-import type { BundleItem } from '@dashagent/types';
+import type { BundleItem } from '@halfdesk/types';
 import { actionToolName } from '../actions';
 import { itemPath } from '../bundles';
 import type { Suite, SuiteAction } from '../load';

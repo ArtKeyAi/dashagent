@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
-import type { EventOf, OrchestratorEvents } from '@dashagent/types';
+import type { EventOf, OrchestratorEvents } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openCheckpoints, UndoConflictError, type Checkpoints } from '../suites/checkpoints';
 import { writeJsonAtomic } from '../runs/files';

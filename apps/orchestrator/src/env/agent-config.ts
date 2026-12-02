@@ -1,8 +1,8 @@
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, type Dirent, type Stats } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, relative, resolve, sep } from 'node:path';
-import { keyName, mcpEntry, parseJson } from '@dashagent/importer';
-import type { ConfigAgent, McpTransport } from '@dashagent/types';
+import { keyName, mcpEntry, parseJson } from '@halfdesk/importer';
+import type { ConfigAgent, McpTransport } from '@halfdesk/types';
 import { parse as parseToml } from 'smol-toml';
 import { placeholderKeys, transportKeys } from './mcp-test';
 import { isInside } from './source-values';
@@ -31,7 +31,7 @@ export interface AgentServer {
   slots: string[];
   /** What each slot holds, with `${NAME}` references read from the environment. Slots without a value are left out. */
   secrets: Record<string, string>;
-  /** An HTTP server Dashagent could sign in to itself: the transport it signs in with, if the server offers sign-in. */
+  /** An HTTP server Halfdesk could sign in to itself: the transport it signs in with, if the server offers sign-in. */
   signIn: HttpTransport | null;
 }
 
@@ -73,11 +73,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const asString = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
 
 /**
- * The home folder whose agent config Connect reads: the user's, or `DASHAGENT_AGENT_HOME` in a test instance
- * (`DASHAGENT_TEST_INSTANCE=1`), which never reads the real one (null without it).
+ * The home folder whose agent config Connect reads: the user's, or `HALFDESK_AGENT_HOME` in a test instance
+ * (`HALFDESK_TEST_INSTANCE=1`), which never reads the real one (null without it).
  */
 export function agentHome(env: NodeJS.ProcessEnv = process.env): string | null {
-  if (env['DASHAGENT_TEST_INSTANCE'] === '1') return env['DASHAGENT_AGENT_HOME'] || null;
+  if (env['HALFDESK_TEST_INSTANCE'] === '1') return env['HALFDESK_AGENT_HOME'] || null;
   return homedir();
 }
 

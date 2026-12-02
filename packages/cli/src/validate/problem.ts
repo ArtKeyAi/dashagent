@@ -13,6 +13,6 @@ export function problem(
   return { severity, check, file, line, column, message, fix };
 }
 
-/** Where `REFERENCE.md` is for an agent: `dashagent docs reference`. */
-export const SEE_REFERENCE = '"dashagent docs reference" describes every key.';
-export const SEE_AUTHORING = '"dashagent docs authoring" lists the SDK and the kit.';
+/** Where `REFERENCE.md` is for an agent: `halfdesk docs reference`. */
+export const SEE_REFERENCE = '"halfdesk docs reference" describes every key.';
+export const SEE_AUTHORING = '"halfdesk docs authoring" lists the SDK and the kit.';

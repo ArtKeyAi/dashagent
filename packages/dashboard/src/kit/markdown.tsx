@@ -1,4 +1,4 @@
-import { cn } from '@dashagent/ui';
+import { cn } from '@halfdesk/ui';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { fileUrl } from '../client/frame';

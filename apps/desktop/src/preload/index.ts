@@ -1,10 +1,10 @@
-import type { AppEvent } from '@dashagent/types';
-import { ipcChannels, type DashagentBridge } from '@dashagent/types/bridge';
+import type { AppEvent } from '@halfdesk/types';
+import { ipcChannels, type HalfdeskBridge } from '@halfdesk/types/bridge';
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 
 let nextId = 1;
 
-const bridge: DashagentBridge = {
+const bridge: HalfdeskBridge = {
   invoke: (method, params) =>
     ipcRenderer.invoke(ipcChannels.request, { type: 'request', id: nextId++, method, params }),
   onEvent: (listener) => {
@@ -15,4 +15,4 @@ const bridge: DashagentBridge = {
   platform: process.platform,
 };
 
-contextBridge.exposeInMainWorld('dashagent', bridge);
+contextBridge.exposeInMainWorld('halfdesk', bridge);

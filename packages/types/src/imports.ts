@@ -144,8 +144,8 @@ export const ReviewMcpNeed = z.object({
   /** True when the import agent declared it; false when only code found it. */
   declared: z.boolean(),
   /**
-   * `bundled`: the suite's own `.mcp.json` has it. `shared`: a server with this name is already in Dashagent.
-   * `source`: an entry in a project `.mcp.json` above the folder can be added to Dashagent. `none`: connect it in setup.
+   * `bundled`: the suite's own `.mcp.json` has it. `shared`: a server with this name is already in Halfdesk.
+   * `source`: an entry in a project `.mcp.json` above the folder can be added to Halfdesk. `none`: connect it in setup.
    */
   metBy: z.enum(['bundled', 'shared', 'source', 'none']),
   sharedServerId: z.string().nullable(),

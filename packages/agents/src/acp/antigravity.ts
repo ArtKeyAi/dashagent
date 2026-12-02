@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { PermissionMode, Tiers, ModelInfo } from '@dashagent/types';
+import type { PermissionMode, Tiers, ModelInfo } from '@halfdesk/types';
 import { childEnv, findOnPath, needsShell } from '../process';
 import { familyFromId } from '../routing/families';
 import { familyPrice } from '../routing/prices';

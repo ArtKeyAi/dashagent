@@ -1,5 +1,5 @@
-import type { Suite } from '@dashagent/suite';
-import type { AgentId, ModelTarget, PermissionMode, Role, Tier } from '@dashagent/types';
+import type { Suite } from '@halfdesk/suite';
+import type { AgentId, ModelTarget, PermissionMode, Role, Tier } from '@halfdesk/types';
 
 export type WorkKind =
   | 'step'

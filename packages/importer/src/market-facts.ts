@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadSuite } from '@dashagent/suite';
-import type { GateSpec, MarketPermissions } from '@dashagent/types';
+import { loadSuite } from '@halfdesk/suite';
+import type { GateSpec, MarketPermissions } from '@halfdesk/types';
 
 /**
  * M8: what a marketplace listing says about a suite, read from its unpacked package (never from the publisher's

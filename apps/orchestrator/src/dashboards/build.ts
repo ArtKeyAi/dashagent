@@ -1,13 +1,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
-import { buildSources, esbuildCompiler, readSources, shippedClasses, stopCompiler, type Compiler } from '@dashagent/host';
-import { DASHBOARD_DIR } from '@dashagent/suite';
-import type { DashboardInfo, EditJob } from '@dashagent/types';
+import { buildSources, esbuildCompiler, readSources, shippedClasses, stopCompiler, type Compiler } from '@halfdesk/host';
+import { DASHBOARD_DIR } from '@halfdesk/suite';
+import type { DashboardInfo, EditJob } from '@halfdesk/types';
 import { z } from 'zod';
 import { writeJsonAtomic } from '../runs/files';
 
 /**
- * A suite's dashboard builds (M5 "Building and serving"), each built by `@dashagent/host`. Builds are cached by a hash
+ * A suite's dashboard builds (M5 "Building and serving"), each built by `@halfdesk/host`. Builds are cached by a hash
  * of the sources in `<data>/dashboards/<suiteId>/<hash>/`; the frame always gets the last good build, and a failed build
  * reports its problems beside it. While a dashboard is in use, a change on disk rebuilds it.
  */

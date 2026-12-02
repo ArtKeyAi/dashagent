@@ -1,7 +1,7 @@
-import type { TerminalLaunch, ToolCheck, ToolId } from '@dashagent/types';
+import type { TerminalLaunch, ToolCheck, ToolId } from '@halfdesk/types';
 import { ExternalLink, RotateCw, SquareTerminal, TriangleAlert, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { Button, EmptyState, Kbd, LoadingButton, Notice, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Button, EmptyState, Kbd, LoadingButton, Notice, Skeleton, StatusDot, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey, useOnWindowFocus } from '@/lib/use-hotkey';
 import { SectionHeader, ShortcutHint } from './section-header';
@@ -189,7 +189,7 @@ function ToolRow({
             <Notice tone="failed">{notice.message}</Notice>
           ) : (
             <Notice icon={SquareTerminal}>
-              A terminal window opened to install {tool.name}. Finish there; Dashagent checks again when you come back.
+              A terminal window opened to install {tool.name}. Finish there; Halfdesk checks again when you come back.
               <span className="mt-0.5 block font-mono text-fg-tertiary">{notice.launch.command}</span>
             </Notice>
           )}

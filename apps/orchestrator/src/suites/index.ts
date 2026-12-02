@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { checkInputs, loadSuite, MANIFEST_FILE, NO_DECLARES, workflowInfo, type LoadResult, type Suite } from '@dashagent/suite';
+import { checkInputs, loadSuite, MANIFEST_FILE, NO_DECLARES, workflowInfo, type LoadResult, type Suite } from '@halfdesk/suite';
 import type {
   AgentId,
   InputValues,
@@ -13,7 +13,7 @@ import type {
   RequirementItem,
   RunInfo,
   TerminalLaunch,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import { typedPath } from '../paths';

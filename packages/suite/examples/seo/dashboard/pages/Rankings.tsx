@@ -11,7 +11,7 @@ import {
   useRecordHistory,
   ActionButton,
   type HistoryPoint,
-} from '@dashagent/dashboard';
+} from '@halfdesk/dashboard';
 import { useMemo, useState } from 'react';
 
 interface Keyword {

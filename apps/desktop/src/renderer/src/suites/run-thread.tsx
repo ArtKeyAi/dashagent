@@ -1,7 +1,7 @@
-import type { RunMessage } from '@dashagent/types';
+import type { RunMessage } from '@halfdesk/types';
 import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
-import { cn, formatAgo, formatCount } from '@dashagent/ui';
+import { cn, formatAgo, formatCount } from '@halfdesk/ui';
 
 /** A message longer than this (or with more lines) folds to four lines, with "Show more". */
 const LONG_TEXT = 280;

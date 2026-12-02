@@ -15,7 +15,7 @@ import type {
   Schedule,
   StepEstimate,
   WorkflowInfo,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_RUNS, type Dashboard } from './dashboard';
 import { approvalsOf, COORDINATOR, sortRuns, type Approval, type ChatState } from './live';

@@ -1,7 +1,7 @@
-import type { Effort, ModelInfo } from '@dashagent/types';
+import type { Effort, ModelInfo } from '@halfdesk/types';
 import { ChevronDown } from 'lucide-react';
 import { Select as SelectPrimitive } from 'radix-ui';
-import { cn, Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, useInstant } from '@dashagent/ui';
+import { cn, Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, useInstant } from '@halfdesk/ui';
 import { effortName } from './models';
 
 const AUTO = 'auto';

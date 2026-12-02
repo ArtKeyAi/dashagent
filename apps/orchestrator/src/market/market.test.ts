@@ -5,9 +5,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSigningKey, packDsuite, readDsuite, signPackage, verifyPackage, type SigningKey } from '@dashagent/importer';
-import { loadSuite } from '@dashagent/suite';
-import { PublishListing, type ImportInfo, type MarketRelease, type MarketSuiteDetail, type MarketUpdate, type PublishPreview, type SuiteDetail } from '@dashagent/types';
+import { createSigningKey, packDsuite, readDsuite, signPackage, verifyPackage, type SigningKey } from '@halfdesk/importer';
+import { loadSuite } from '@halfdesk/suite';
+import { PublishListing, type ImportInfo, type MarketRelease, type MarketSuiteDetail, type MarketUpdate, type PublishPreview, type SuiteDetail } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Keychain } from '../keychain';
 import { createService } from '../service';
@@ -185,7 +185,7 @@ function page(slug: string, releases: MarketRelease[]): MarketSuiteDetail {
     name: 'Sample suite',
     tagline: 'Short notes about a topic.',
     category: 'content',
-    publisher: { handle: 'dashagent', name: 'Dashagent', badge: 'official' },
+    publisher: { handle: 'halfdesk', name: 'Halfdesk', badge: 'official' },
     icon: null,
     version: releases[0]!.version,
     installs: 0,
@@ -211,9 +211,9 @@ function list(slug: string, version: string, pkg: Buffer, key: SigningKey, overr
 }
 
 const testEnv = (key: SigningKey, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
-  DASHAGENT_SERVER_URL: url,
-  DASHAGENT_TEST_INSTANCE: '1',
-  DASHAGENT_MARKET_TEST_KEYS: JSON.stringify({ [key.keyId]: key.publicKey }),
+  HALFDESK_SERVER_URL: url,
+  HALFDESK_TEST_INSTANCE: '1',
+  HALFDESK_MARKET_TEST_KEYS: JSON.stringify({ [key.keyId]: key.publicKey }),
   ...extra,
 });
 
@@ -264,7 +264,7 @@ describe('market', () => {
     await expect(call('market.install', { slug: 'sample' })).rejects.toThrow("This package is signed by a key this app doesn't trust, so nothing was installed.");
     // An answer that isn't the contract's.
     server.state.pages.set('sample', { slug: 'sample', name: 'Sample suite' });
-    await expect(call('market.install', { slug: 'sample' })).rejects.toThrow("The marketplace sent an answer this version of Dashagent can't read.");
+    await expect(call('market.install', { slug: 'sample' })).rejects.toThrow("The marketplace sent an answer this version of Halfdesk can't read.");
     server.state.home = { featured: 'nope' };
     await expect(call('market.home', {})).rejects.toThrow("can't read");
     expect(await imports()).toEqual([]);
@@ -274,7 +274,7 @@ describe('market', () => {
 
     // The same test key outside a test instance is trusted by nothing.
     list('sample', '1.0.0', pkg, key);
-    const plain = open(testEnv(key, { DASHAGENT_TEST_INSTANCE: undefined }), memoryKeychain(), 'plain');
+    const plain = open(testEnv(key, { HALFDESK_TEST_INSTANCE: undefined }), memoryKeychain(), 'plain');
     await expect(plain.call('market.install', { slug: 'sample' })).rejects.toThrow("signed by a key this app doesn't trust");
     expect(await plain.call<ImportInfo[]>('imports.list', {})).toEqual([]);
     await plain.service.closeAll();
@@ -346,7 +346,7 @@ describe('market', () => {
     expect((await call<{ myRating: unknown; installed: unknown }>('market.suite', { slug: 'sample' })).myRating).toEqual({ stars: 5, text: '' });
 
     for (const request of server.seen) {
-      expect(request.headers['user-agent']).toMatch(/^Dashagent\/\d+\.\d+\.\d+ \(\w+\)$/);
+      expect(request.headers['user-agent']).toMatch(/^Halfdesk\/\d+\.\d+\.\d+ \(\w+\)$/);
       expect(request.headers.cookie).toBeUndefined();
       expect(request.headers.authorization).toBeUndefined();
       const sent = `${request.url}${JSON.stringify(request.headers)}${request.body.toString('latin1')}`;
@@ -384,14 +384,14 @@ describe('market', () => {
     writeFileSync(join(folder, 'agents', 'helper.md'), `Use this: ${secret}\n`);
     const suite = await call<SuiteDetail>('suites.add', { path: folder });
     // The suite's context: Export keeps it, Publish never sends it.
-    mkdirSync(join(suite.folder, '.dashagent', 'context'), { recursive: true });
-    writeFileSync(join(suite.folder, '.dashagent', 'context', 'notes.md'), 'My private notes.\n');
+    mkdirSync(join(suite.folder, '.halfdesk', 'context'), { recursive: true });
+    writeFileSync(join(suite.folder, '.halfdesk', 'context', 'notes.md'), 'My private notes.\n');
     const exported = await call<{ path: string }>('suites.export', { suiteId: suite.id, includeData: false, path: join(base, 'exported') });
-    expect((await unpack(readFileSync(exported.path))).files).toContain('.dashagent/context/notes.md');
+    expect((await unpack(readFileSync(exported.path))).files).toContain('.halfdesk/context/notes.md');
     const params = {
       suiteId: suite.id,
       slug: 'sample',
-      publisher: 'dashagent',
+      publisher: 'halfdesk',
       category: 'content',
       tagline: 'Short notes about a topic.',
       description: 'Writes notes.',
@@ -424,16 +424,16 @@ describe('market', () => {
     const { files } = await unpack(pkg);
     expect(files).toEqual(expect.arrayContaining(['suite.yaml', 'AGENTS.md', 'shots/one.png']));
     expect(files.some((path) => path.startsWith('notes/'))).toBe(false);
-    expect(files.filter((path) => path.startsWith('.dashagent/'))).toEqual([]);
+    expect(files.filter((path) => path.startsWith('.halfdesk/'))).toEqual([]);
     const signature = JSON.parse(String(sent!.form.get('signature')));
     expect(verifyPackage({ slug: 'sample', version: '1.0.0', sha256: sha256(pkg) }, signature, { [key.keyId]: key.publicKey })).toBe(true);
-    expect(JSON.parse(String(sent!.form.get('listing')))).toMatchObject({ slug: 'sample', publisher: 'dashagent', captions: ['The notes'], credits: null });
+    expect(JSON.parse(String(sent!.form.get('listing')))).toMatchObject({ slug: 'sample', publisher: 'halfdesk', captions: ['The notes'], credits: null });
     expect(sent!.form.get('screenshot0')).toBeInstanceOf(File);
 
     // The next publish starts from the listing, and the same version is refused.
     server.state.pages.set('sample', page('sample', [release('sample', '1.0.0', pkg, key)]));
     preview = await call<PublishPreview>('market.publishPreview', { suiteId: suite.id });
-    expect(preview.published).toMatchObject({ slug: 'sample', version: '1.0.0', listing: { tagline: 'Short notes about a topic.', publisher: 'dashagent' } });
+    expect(preview.published).toMatchObject({ slug: 'sample', version: '1.0.0', listing: { tagline: 'Short notes about a topic.', publisher: 'halfdesk' } });
     expect(preview.problems).toEqual(["Version 1.0.0 isn't higher than the listed 1.0.0. Raise version: in suite.yaml."]);
     // The preview counts exactly what was uploaded.
     expect(preview.files).toBe(files.length);

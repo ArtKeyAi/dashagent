@@ -1,4 +1,4 @@
-import type { AgentEvent, SuiteId, RunId, RunInfo, StepEstimate } from '@dashagent/types';
+import type { AgentEvent, SuiteId, RunId, RunInfo, StepEstimate } from '@halfdesk/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { call, errorMessage, listen } from '@/lib/data';
 

@@ -31,14 +31,14 @@ describe('Model providers on the engine', () => {
   it('writes local and custom endpoints as OpenAI-compatible providers, with a key only as a variable reference', () => {
     const setup = engineSetup({ keys: { 'custom-acme': 'acme-secret' }, endpoints: [ollama, acme] });
     expect(JSON.stringify(setup.config)).not.toContain('acme-secret');
-    expect(setup.secrets).toEqual({ DASHAGENT_PROVIDER_KEY_CUSTOM_ACME: 'acme-secret' });
+    expect(setup.secrets).toEqual({ HALFDESK_PROVIDER_KEY_CUSTOM_ACME: 'acme-secret' });
     expect(setup.connected).toEqual(['ollama', 'custom-acme']);
     expect(setup.config).toEqual({
       providers: {
         ollama: { name: 'Ollama', package: '@opencode/ai/providers/openai-compatible', settings: { baseURL: 'http://127.0.0.1:11434/v1' }, models: { 'llama3.2': {} } },
         'custom-acme': {
           name: 'Acme',
-          env: ['DASHAGENT_PROVIDER_KEY_CUSTOM_ACME'],
+          env: ['HALFDESK_PROVIDER_KEY_CUSTOM_ACME'],
           package: '@opencode/ai/providers/openai-compatible',
           settings: { baseURL: 'https://api.acme.test/v1' },
           models: { 'acme-1': { name: 'Acme One' } },

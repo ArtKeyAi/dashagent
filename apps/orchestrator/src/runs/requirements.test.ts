@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { AgentAdapter, AgentSession, SessionOptions } from '@dashagent/agents';
-import type { AgentEvent, AttentionItem, McpServer, SuiteDetail, SuiteSetup, RunInfo, SafetyState, Schedule } from '@dashagent/types';
+import type { AgentAdapter, AgentSession, SessionOptions } from '@halfdesk/agents';
+import type { AgentEvent, AttentionItem, McpServer, SuiteDetail, SuiteSetup, RunInfo, SafetyState, Schedule } from '@halfdesk/types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Keychain } from '../keychain';
 import { namedInOrder, orchestrate } from '../routing/fake-agents';
@@ -61,7 +61,7 @@ function fakeAdapter(script: Script): AgentAdapter {
             }
           }
           // Messages the subagents the rules or the task name; a refused one ends its turn.
-          if (name === 'orchestrator') await orchestrate(options.mcpServers?.find((server) => server.name === 'dashagent'), namedInOrder(text));
+          if (name === 'orchestrator') await orchestrate(options.mcpServers?.find((server) => server.name === 'halfdesk'), namedInOrder(text));
           emit({ type: 'text', delta: `${name} did it.\nRESULT: ok - ${name} done` });
           emit({ type: 'turnEnd', status: 'completed', error: null });
         },
@@ -83,7 +83,7 @@ const FILES: Record<string, string> = {
     'keys:',
     '  NOTES_LOGIN: { title: Notes login }',
     'requirements:',
-    '  tools: [dashagent-test-tool]',
+    '  tools: [halfdesk-test-tool]',
     '  files: [templates/issue.md]',
     'mcp:',
     '  notes: { title: Notes, why: Reads the notes }',
@@ -181,7 +181,7 @@ async function open() {
       transport: { type: 'http', url: 'https://blog.example.test/mcp', headers: { Authorization: { key: 'TEST_BLOG', template: 'Bearer {key}' } } },
     });
     await call('suites.setSetup', { suiteId: suite.id, keys: { NOTES_LOGIN: 'TEST_LOGIN' }, mcp: { notes: notes.id, blog: blog.id } });
-    tools.add('dashagent-test-tool');
+    tools.add('halfdesk-test-tool');
     mkdirSync(join(suite.folder, 'templates'), { recursive: true });
     writeFileSync(join(suite.folder, 'templates', 'issue.md'), '# Issue\n');
     mkdirSync(join(suite.folder, 'helpers', 'node_modules'), { recursive: true });
@@ -191,7 +191,7 @@ async function open() {
 }
 
 /** A session's MCP servers besides the app's own bridge. */
-const own = (seen: Seen) => seen.options.mcpServers?.filter((server) => server.name !== 'dashagent');
+const own = (seen: Seen) => seen.options.mcpServers?.filter((server) => server.name !== 'halfdesk');
 const refusal = (error: unknown) => ({ code: (error as { code?: string }).code, message: (error as Error).message });
 
 describe('what a run needs', () => {
@@ -201,7 +201,7 @@ describe('what a run needs', () => {
     expect(missing).toMatchObject({ code: 'requirements_missing' });
     expect((missing as { message: string }).message).toBe(
       'Connect what this suite needs first: Notes (MCP server, not connected), Blog (MCP server, not connected), NOTES_LOGIN (key, not linked), ' +
-        'dashagent-test-tool (tool, not found on this computer), templates/issue.md (file, not in the suite folder), helpers (dependencies, not installed).',
+        'halfdesk-test-tool (tool, not found on this computer), templates/issue.md (file, not in the suite folder), helpers (dependencies, not installed).',
     );
     // A dashboard's call is refused the same way, with the same code.
     await expect(service.call('runs.start', { suiteId: suite.id, inputs: {} }, { by: 'dashboard' })).rejects.toMatchObject({ code: 'requirements_missing' });
@@ -274,8 +274,8 @@ describe('what a run needs', () => {
   it('runs without a skipped item, and the subagent prompt says it isn\'t connected', async () => {
     const { service, call, until, runOf, suite, script, connect } = await open();
     await connect();
-    const setup = await call<SuiteSetup>('suites.setSetup', { suiteId: suite.id, mcp: { notes: null }, skip: ['mcp:notes', 'tool:dashagent-test-tool'] });
-    expect(setup.skip).toEqual(['mcp:notes', 'tool:dashagent-test-tool']);
+    const setup = await call<SuiteSetup>('suites.setSetup', { suiteId: suite.id, mcp: { notes: null }, skip: ['mcp:notes', 'tool:halfdesk-test-tool'] });
+    expect(setup.skip).toEqual(['mcp:notes', 'tool:halfdesk-test-tool']);
     expect(setup.mcp).toMatchObject([
       { name: 'notes', linkedTo: null, bundled: false },
       { name: 'archive', bundled: true },
@@ -288,7 +288,7 @@ describe('what a run needs', () => {
     const run = await call<RunInfo>('runs.start', { suiteId: suite.id, inputs: {} });
     expect((await until(() => runOf(run.id), (item) => item.status === 'completed' || item.status === 'failed', 'the end')).status).toBe('completed');
     const writer = script.sessions.find((session) => session.name === 'writer')!;
-    expect(writer.text).toContain('## Setup\n\nNot connected (the user chose to run without it): notes, dashagent-test-tool');
+    expect(writer.text).toContain('## Setup\n\nNot connected (the user chose to run without it): notes, halfdesk-test-tool');
     expect(own(writer)?.map((server) => server.name)).toEqual(['archive']);
     await service.closeAll();
   }, 60_000);

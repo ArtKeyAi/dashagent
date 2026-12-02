@@ -1,5 +1,5 @@
 /**
- * `@dashagent/dashboard`: the SDK and UI kit that suite dashboards import. Together with `react`, it's the only
+ * `@halfdesk/dashboard`: the SDK and UI kit that suite dashboards import. Together with `react`, it's the only
  * package a dashboard may import (AUTHORING.md). The runtime ships it as one module, so everything here is public API.
  */
 
@@ -138,9 +138,9 @@ export {
   TooltipTrigger,
   useInstant,
   type StatusTone,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 
-// ---- Data types (types only: dashboards can't import `@dashagent/types`) -------------------------
+// ---- Data types (types only: dashboards can't import `@halfdesk/types`) -------------------------
 export type {
   ActionInfo,
   ActionResult,
@@ -193,4 +193,4 @@ export type {
   Tier,
   Usage,
   WorkflowInfo,
-} from '@dashagent/types';
+} from '@halfdesk/types';

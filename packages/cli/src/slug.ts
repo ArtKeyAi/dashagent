@@ -1,4 +1,4 @@
-import { MarketSlug } from '@dashagent/types';
+import { MarketSlug } from '@halfdesk/types';
 
 /**
  * A marketplace slug from a suite's name: lowercase letters, digits and dashes. The same rule as the app's Publish

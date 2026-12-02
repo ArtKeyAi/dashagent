@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { McpNeed, SuiteDeclares, SuiteHook, SuiteMcpServer, SuiteProblem, SkillInfo } from '@dashagent/types';
+import type { McpNeed, SuiteDeclares, SuiteHook, SuiteMcpServer, SuiteProblem, SkillInfo } from '@halfdesk/types';
 import { z } from 'zod';
 import { parseAgentFile, toFields, MANIFEST_FILE } from './load';
 import type { Manifest } from './manifest';

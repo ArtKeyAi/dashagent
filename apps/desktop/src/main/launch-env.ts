@@ -20,8 +20,8 @@ export const build = {
   macSigned: import.meta.env.MAIN_VITE_MAC_SIGNED === '1',
 };
 
-/** `DASHAGENT_UPDATE_SELFTEST=1`: check and download from `DASHAGENT_SERVER_URL`, print the result and exit (CI). */
-export const updateSelfTest = process.env['DASHAGENT_UPDATE_SELFTEST'] === '1';
+/** `HALFDESK_UPDATE_SELFTEST=1`: check and download from `HALFDESK_SERVER_URL`, print the result and exit (CI). */
+export const updateSelfTest = process.env['HALFDESK_UPDATE_SELFTEST'] === '1';
 
 Object.assign(
   process.env,
@@ -29,7 +29,7 @@ Object.assign(
     flavour: build.updateTest ? 'updatetest' : undefined,
     selfTest: updateSelfTest,
     env: process.env,
-    folders: { home: app.getPath('home'), appData: app.getPath('appData'), temp: () => mkdtempSync(join(tmpdir(), 'dashagent-selftest-')) },
+    folders: { home: app.getPath('home'), appData: app.getPath('appData'), temp: () => mkdtempSync(join(tmpdir(), 'halfdesk-selftest-')) },
   }),
 );
 
@@ -40,17 +40,17 @@ export function allowsTestServer(): boolean {
 
 /**
  * The server for updates and the marketplace, or null when this build has none. Where `allowsTestServer`, it may point
- * elsewhere with `DASHAGENT_SERVER_URL`; a release build never does, test instance or not.
+ * elsewhere with `HALFDESK_SERVER_URL`; a release build never does, test instance or not.
  */
 export function serverUrl(): string | null {
   return resolveServerUrl({
     built: build.serverUrl,
-    override: process.env['DASHAGENT_SERVER_URL'],
+    override: process.env['HALFDESK_SERVER_URL'],
     overridable: allowsTestServer(),
   });
 }
 
-/** Never in a test instance or the update-test build, so they can't take `dashagent://` links from the user's app. */
+/** Never in a test instance or the update-test build, so they can't take `halfdesk://` links from the user's app. */
 export function mayRegisterProtocol(): boolean {
   return app.isPackaged && !isTestInstance() && !build.updateTest;
 }

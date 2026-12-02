@@ -1,7 +1,7 @@
-import type { SuiteProblem } from '@dashagent/types';
+import type { SuiteProblem } from '@halfdesk/types';
 import { ChevronRight, FileText, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { Button, cn, EmptyState, Notice, Segmented, Skeleton } from '@dashagent/ui';
+import { Button, cn, EmptyState, Notice, Segmented, Skeleton } from '@halfdesk/ui';
 import { Term } from '@/components/term';
 import { call, errorMessage } from '@/lib/data';
 import { Code } from './code';

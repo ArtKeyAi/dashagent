@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { DesktopAction, SuiteId, SuiteShortcuts } from '@dashagent/types';
+import type { DesktopAction, SuiteId, SuiteShortcuts } from '@halfdesk/types';
 import type { Emit, HandlerGroup } from '../handlers';
 
 /** Main draws an icon and writes two files, or opens a window: well under a second. */
@@ -25,7 +25,7 @@ export function createDesktopService(deps: {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         waiting.delete(requestId);
-        reject(new Error("Dashagent didn't answer. Try again from the suite's More menu."));
+        reject(new Error("Halfdesk didn't answer. Try again from the suite's More menu."));
       }, deps.answerMs ?? ANSWER_MS);
       waiting.set(requestId, { resolve, reject, timer });
       deps.emit({ name: 'suites.desktop', payload: { requestId, suiteId, action } });
@@ -35,7 +35,7 @@ export function createDesktopService(deps: {
   return {
     'suites.createShortcut': async ({ suiteId }) => {
       const shortcuts = await ask(suiteId, 'shortcut');
-      if (!shortcuts) throw new Error('Dashagent wrote no shortcut.');
+      if (!shortcuts) throw new Error('Halfdesk wrote no shortcut.');
       return shortcuts;
     },
     'suites.openWindow': async ({ suiteId }) => {

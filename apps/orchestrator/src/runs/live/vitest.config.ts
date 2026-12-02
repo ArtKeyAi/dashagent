@@ -4,8 +4,8 @@ import { defineConfig } from 'vitest/config';
 
 /**
  * M6d's live checks on real agents (`suite.live.ts`). Run by hand, never in CI:
- *   $env:SUITE_LIVE='gate'; $env:SUITE_AGENT='codex'; pnpm --filter @dashagent/orchestrator exec vitest run --config src/runs/live/vitest.config.ts
- * DASHAGENT_DATA_DIR and DASHAGENT_SUITES_DIR must point at scratch folders.
+ *   $env:SUITE_LIVE='gate'; $env:SUITE_AGENT='codex'; pnpm --filter @halfdesk/orchestrator exec vitest run --config src/runs/live/vitest.config.ts
+ * HALFDESK_DATA_DIR and HALFDESK_SUITES_DIR must point at scratch folders.
  */
 export default defineConfig({
   root: dirname(fileURLToPath(import.meta.url)),

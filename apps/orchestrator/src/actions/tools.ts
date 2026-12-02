@@ -1,5 +1,5 @@
-import { inputsSchema, type RunRecord, type Suite, type SuiteAction } from '@dashagent/suite';
-import type { ActionResult, InputValues, RunInfo } from '@dashagent/types';
+import { inputsSchema, type RunRecord, type Suite, type SuiteAction } from '@halfdesk/suite';
+import type { ActionResult, InputValues, RunInfo } from '@halfdesk/types';
 import type { BridgeTool } from '../bridge';
 import type { ServiceContext } from '../context';
 import { approvesEverything } from '../runs/approve-all';

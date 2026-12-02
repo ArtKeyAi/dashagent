@@ -1,5 +1,5 @@
-import { generatedText, loadSuite, RULES_FILE, sopProse } from '@dashagent/suite';
-import type { SuiteDefinition } from '@dashagent/types';
+import { generatedText, loadSuite, RULES_FILE, sopProse } from '@halfdesk/suite';
+import type { SuiteDefinition } from '@halfdesk/types';
 import { fileBytes } from '../../dashboards/edits/staging';
 
 /**

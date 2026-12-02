@@ -13,11 +13,11 @@ describe('the app id Windows ties toasts to', () => {
     expect(TEST_APP_ID).not.toBe(APP_ID);
   });
 
-  it('comes from DASHAGENT_TEST_INSTANCE=1 only, and marks the notification titles', () => {
-    expect(isTestInstance({ DASHAGENT_TEST_INSTANCE: '1' })).toBe(true);
-    expect(isTestInstance({ DASHAGENT_TEST_INSTANCE: 'true' })).toBe(false);
+  it('comes from HALFDESK_TEST_INSTANCE=1 only, and marks the notification titles', () => {
+    expect(isTestInstance({ HALFDESK_TEST_INSTANCE: '1' })).toBe(true);
+    expect(isTestInstance({ HALFDESK_TEST_INSTANCE: 'true' })).toBe(false);
     expect(isTestInstance({})).toBe(false);
-    expect(notificationTitle('Waiting for your approval', true)).toBe('Waiting for your approval · Dashagent test');
+    expect(notificationTitle('Waiting for your approval', true)).toBe('Waiting for your approval · Halfdesk test');
     expect(notificationTitle('Waiting for your approval', false)).toBe('Waiting for your approval');
   });
 });

@@ -4,7 +4,7 @@ import { removeTree } from '../remove-tree';
 import { checkpointsGitDir } from './checkpoints';
 
 /**
- * M6d, first start: the suites an earlier Dashagent made (listed in the old `pipelines.json`) don't load any more, so
+ * M6d, first start: the suites an earlier Halfdesk made (listed in the old `pipelines.json`) don't load any more, so
  * their app data goes: settings and schedules (`pipelines/<id>/`), runs and checkpoints (`runs/<id>/`), their history
  * (`git/<id>/`) and dashboard builds (`dashboards/<id>/`). Their folders stay on disk. `pipelines.json` becomes
  * `pipelines.json.removed`, so this runs once. It keeps the old names on purpose: the rename skips this file.
@@ -36,7 +36,7 @@ export function legacyNotice(dataDir: string): string | null {
   return existsSync(file) ? noticeFor(listed(file).filter((entry) => OLD_ID.test(entry.id)).length) : null;
 }
 
-const noticeFor = (n: number) => (n > 0 ? `Removed ${n} old suite${n === 1 ? '' : 's'} made for an earlier Dashagent.` : null);
+const noticeFor = (n: number) => (n > 0 ? `Removed ${n} old suite${n === 1 ? '' : 's'} made for an earlier Halfdesk.` : null);
 
 function cleanup(dataDir: string): LegacyCleanup {
   const file = join(dataDir, 'pipelines.json');

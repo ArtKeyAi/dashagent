@@ -1,6 +1,6 @@
-import type { UpdateStatus } from '@dashagent/types';
+import type { UpdateStatus } from '@halfdesk/types';
 import { Download, RotateCw, type LucideIcon } from 'lucide-react';
-import { Meter, Tooltip, TooltipContent, TooltipTrigger } from '@dashagent/ui';
+import { Meter, Tooltip, TooltipContent, TooltipTrigger } from '@halfdesk/ui';
 import { UpdateDialog } from '@/components/update-dialog';
 import { openUpdateDialog, restartToUpdate, useUpdateStatus } from '@/lib/updates';
 

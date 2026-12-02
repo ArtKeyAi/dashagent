@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { safetyChanges, type Suite } from '@dashagent/suite';
+import { safetyChanges, type Suite } from '@halfdesk/suite';
 import { currentSafety, needLinks, readPinned } from '../suites/safety';
 
 /**

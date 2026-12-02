@@ -17,7 +17,7 @@ import {
   type MarketOrigin,
   type MarketRateRequest,
   type MarketUpdate,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { z } from 'zod';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
@@ -54,7 +54,7 @@ type MarketMethod =
 type MarketImports = Pick<ReturnType<typeof createImportService>, 'startMarket' | 'marketOrigin'>;
 
 export interface MarketOptions {
-  /** Where the server URL (`DASHAGENT_SERVER_URL`), the test instance and its test keys are read. */
+  /** Where the server URL (`HALFDESK_SERVER_URL`), the test instance and its test keys are read. */
   env?: NodeJS.ProcessEnv;
   /** The first update check after start, in ms; null for none (tests check through `market.updates`). */
   firstCheckMs?: number | null;

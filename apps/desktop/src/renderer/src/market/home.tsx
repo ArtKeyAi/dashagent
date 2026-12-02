@@ -1,7 +1,7 @@
-import { MARKET_CATEGORY_TITLES, MarketCategory, type MarketHome, type MarketSuiteCard, type MediaId } from '@dashagent/types';
+import { MARKET_CATEGORY_TITLES, MarketCategory, type MarketHome, type MarketSuiteCard, type MediaId } from '@halfdesk/types';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, cn, formatCount } from '@dashagent/ui';
+import { Button, cn, formatCount } from '@halfdesk/ui';
 import { call, useDataMode } from '@/lib/data';
 import { InstallsShort, MarketIcon, PublisherLine, RatingShort, SkeletonLine, SuiteCell, SuiteCellSkeleton, SuiteGrid } from './parts';
 import { useMedia } from './store';
@@ -26,7 +26,7 @@ export function HomeSections({
     <div className="flex flex-col gap-12">
       {home.featured.length > 0 && <Featured suites={home.featured} onOpen={onOpen} />}
       {home.official.length > 0 && (
-        <Section title="Official" hint="Made and kept up to date by Dashagent." onSeeAll={home.official.length > ROW ? () => onSeeAll('official') : undefined}>
+        <Section title="Official" hint="Made and kept up to date by Halfdesk." onSeeAll={home.official.length > ROW ? () => onSeeAll('official') : undefined}>
           <Cells suites={home.official} label="Official suites" onOpen={onOpen} />
         </Section>
       )}
@@ -156,7 +156,7 @@ function Featured({ suites, onOpen }: { suites: MarketSuiteCard[]; onOpen: (slug
       </div>
     );
   return (
-    <Section title="Featured" hint="Picked by Dashagent." action={arrows}>
+    <Section title="Featured" hint="Picked by Halfdesk." action={arrows}>
       <ul
         ref={strip}
         aria-label="Featured suites"

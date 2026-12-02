@@ -4,7 +4,7 @@ import type { Contract } from './rpc';
 
 /**
  * Export (M6d): one `<name>.dsuite` file, a zip holding the suite's definition, its data when asked, and
- * `dashagent-suite.json` with every file's sha256. Import checks every hash and refuses extra or missing files.
+ * `halfdesk-suite.json` with every file's sha256. Import checks every hash and refuses extra or missing files.
  */
 
 export const SuiteExportManifest = z.object({

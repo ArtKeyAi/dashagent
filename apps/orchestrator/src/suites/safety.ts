@@ -13,8 +13,8 @@ import {
   type NeedLink,
   type Suite,
   type SafetySettings,
-} from '@dashagent/suite';
-import type { McpServer, SafetyState } from '@dashagent/types';
+} from '@halfdesk/suite';
+import type { McpServer, SafetyState } from '@halfdesk/types';
 import { writeJsonAtomic } from '../runs/files';
 import type { Withhold } from './launch';
 import { linkedServer, readSetup } from './setup';

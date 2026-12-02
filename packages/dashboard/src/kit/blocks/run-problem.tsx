@@ -1,5 +1,5 @@
-import type { RunInfo } from '@dashagent/types';
-import { LoadingButton, Notice } from '@dashagent/ui';
+import type { RunInfo } from '@halfdesk/types';
+import { LoadingButton, Notice } from '@halfdesk/ui';
 import { useState } from 'react';
 import { resumeRun } from '../../react/actions';
 import { errorMessage } from './util';

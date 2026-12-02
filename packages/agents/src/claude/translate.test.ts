@@ -1,4 +1,4 @@
-import type { AgentEvent } from '@dashagent/types';
+import type { AgentEvent } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
 import { stdoutLines } from './test-fixtures';
 import { createTranslator, type ControlResult } from './translate';

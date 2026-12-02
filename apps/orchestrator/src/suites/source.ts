@@ -1,4 +1,4 @@
-import { ImportSource, MarketOrigin, SourceKind, type SuiteSource } from '@dashagent/types';
+import { ImportSource, MarketOrigin, SourceKind, type SuiteSource } from '@halfdesk/types';
 import { z } from 'zod';
 
 /**
@@ -28,7 +28,7 @@ export const SourceRecord = z.object({
   hash: z.string(),
   importedAt: z.number(),
   updatedAt: z.number().nullable(),
-  /** The commit on `refs/dashagent/upstream` holding the last import's files. */
+  /** The commit on `refs/halfdesk/upstream` holding the last import's files. */
   upstream: z.string(),
   /** Each agent's native files and `CLAUDE.md`, regenerated (never merged) on update. */
   generated: z.array(z.string()),

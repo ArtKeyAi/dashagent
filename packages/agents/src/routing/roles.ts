@@ -1,4 +1,4 @@
-import type { Role } from '@dashagent/types';
+import type { Role } from '@halfdesk/types';
 import type { Strength } from './strength';
 
 /** The strength each kind of work aims for (M6b): writing gets the strongest model, extraction and summaries the fastest. */

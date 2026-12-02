@@ -1,4 +1,4 @@
-import type { BuildProblem } from '@dashagent/types';
+import type { BuildProblem } from '@halfdesk/types';
 import type { PendingGate } from '../runs';
 import type { DataChoice } from '../scratch';
 
@@ -93,7 +93,7 @@ export function pageHtml(config: PageConfig): string {
   const widths = WIDTHS.map(([value, label]) => `<button type="button" data-width="${value}" aria-pressed="${value === 'full'}">${label}</button>`).join('');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escape(config.name)} · dashagent dev</title>
+<title>${escape(config.name)} · halfdesk dev</title>
 <link rel="stylesheet" href="/kit.css"><style>${STYLE}</style></head>
 <body>
 <header class="bar">
@@ -105,7 +105,7 @@ export function pageHtml(config: PageConfig): string {
 <button type="button" class="ghost" id="problems-toggle" aria-expanded="false" aria-controls="problems" data-count="0">No problems</button>
 <button type="button" class="ghost" id="reload" title="Reload the dashboard (Ctrl+R reloads the page too)">Reload</button>
 </header>
-<ul class="problems" id="problems" hidden><li class="empty">Errors from the dashboard, its calls and its build show here, newest first. The full log is .dashagent-dev/dev-log.jsonl.</li></ul>
+<ul class="problems" id="problems" hidden><li class="empty">Errors from the dashboard, its calls and its build show here, newest first. The full log is .halfdesk-dev/dev-log.jsonl.</li></ul>
 <main class="stage"><div class="viewport" id="viewport"></div>
 <div class="overlay" id="overlay" hidden><h2>The dashboard didn't build</h2><p>The last good build stays on screen. Fix these and save; it rebuilds on its own.</p><ul id="overlay-list"></ul></div></main>
 <aside class="approval" id="approval" hidden aria-label="Waiting for approval">

@@ -15,7 +15,7 @@ import type {
   RouteNudge,
   LimitedAgent,
   UsageWindow,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import type { DemoContext, Handler } from './backend';
 
 /**

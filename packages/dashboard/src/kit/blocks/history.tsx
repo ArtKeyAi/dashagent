@@ -1,4 +1,4 @@
-import { runElapsedMs, type RunInfo, type RunKind } from '@dashagent/types';
+import { runElapsedMs, type RunInfo, type RunKind } from '@halfdesk/types';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,7 +17,7 @@ import {
   Segmented,
   Skeleton,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { useState, type ReactNode } from 'react';
 import { undoLastRun } from '../../react/actions';
 import { useNow, useSuite, useRuns } from '../../react/hooks';

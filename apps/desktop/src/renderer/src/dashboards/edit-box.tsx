@@ -1,4 +1,4 @@
-import type { EditJob, SuiteId } from '@dashagent/types';
+import type { EditJob, SuiteId } from '@halfdesk/types';
 import { Check, Pencil, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
@@ -15,7 +15,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { formatDuration } from '@/lib/format';
 import { useNow } from '@/suites/use-runs';

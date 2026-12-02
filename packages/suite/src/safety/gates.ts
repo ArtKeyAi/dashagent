@@ -1,4 +1,4 @@
-import { ALWAYS_ASK_KINDS, isAlwaysAskKind, type GateKind, type GateSpec } from '@dashagent/types';
+import { ALWAYS_ASK_KINDS, isAlwaysAskKind, type GateKind, type GateSpec } from '@halfdesk/types';
 import type { Suite } from '../load';
 
 /**

@@ -1,8 +1,8 @@
-import { scrub, type Secrets } from '@dashagent/host';
-import { ALLOWED_ACTION_PREFIX } from '@dashagent/types';
+import { scrub, type Secrets } from '@halfdesk/host';
+import { ALLOWED_ACTION_PREFIX } from '@halfdesk/types';
 import { randomUUID } from 'node:crypto';
-import type { GateRecord, RunRecord } from '@dashagent/suite';
-import type { GateSpec, RequestAnswer, RunRequest } from '@dashagent/types';
+import type { GateRecord, RunRecord } from '@halfdesk/suite';
+import type { GateSpec, RequestAnswer, RunRequest } from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 import { missingText, requirementsFor } from '../suites/requirements';
 import { dashboardStarted, type GateDecision, type Live, type RunKit } from './kit';

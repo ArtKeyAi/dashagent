@@ -1,4 +1,4 @@
-import type { AgentEvent, PermissionMode } from '@dashagent/types';
+import type { AgentEvent, PermissionMode } from '@halfdesk/types';
 import type { AgentSession, SessionOptions } from '../adapter';
 import { createEmitter } from '../emitter';
 import { defaultModel, parseModel } from './account';

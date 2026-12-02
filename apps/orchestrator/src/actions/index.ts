@@ -1,7 +1,7 @@
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { actionFile, executeScript, readCollectionFiles, scrub, type Secrets } from '@dashagent/host';
+import { actionFile, executeScript, readCollectionFiles, scrub, type Secrets } from '@halfdesk/host';
 import {
   checkInputs,
   foldLogs,
@@ -16,8 +16,8 @@ import {
   type RunRecord,
   type Suite,
   type SuiteAction,
-} from '@dashagent/suite';
-import type { ActionOrigin, ActionResult, InputValues, RecordFields, RecordLink } from '@dashagent/types';
+} from '@halfdesk/suite';
+import type { ActionOrigin, ActionResult, InputValues, RecordFields, RecordLink } from '@halfdesk/types';
 import { HOST_ORIGIN, type CallOrigin, type ServiceContext } from '../context';
 import { createSecrets, type SecretsCache } from '../dashboards/secrets';
 import { callUpstreamTool } from '../mcp-proxy';
@@ -114,7 +114,7 @@ function inputsOf(action: SuiteAction, given: InputValues, row: RecordFields | n
   return checked.values;
 }
 
-/** `DASHAGENT_RECORDS_IN`: every collection's rows (outcomes included), or null when the suite has none. */
+/** `HALFDESK_RECORDS_IN`: every collection's rows (outcomes included), or null when the suite has none. */
 export function recordsInput(folder: string, suite: Suite): { text: string; specs: CollectionSpec[] } | null {
   const outcomes = suite.declares.outcomes ?? [];
   const specs = outcomes.length > 0 ? [...suite.collections, outcomesSpec(outcomes)] : suite.collections;

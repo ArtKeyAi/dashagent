@@ -15,7 +15,7 @@ import {
   type RequirementFix,
   type RequirementItem,
   type Result,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import type { DemoContext, Handler } from './backend';
 import { toolsFixture } from './fixtures';
 
@@ -29,9 +29,9 @@ import { toolsFixture } from './fixtures';
  *   keychain, and lists each item with its fixes in the order Connect offers them.
  * - Demo (round 2): DataForSEO comes from the source project (`studio`), Exa from Claude Code's `~/.claude.json`,
  *   TinyFish is found by the agent search and signs in (done 2.5 s after Sign in), bhived is found with a key slot and
- *   a "Get a key" page, and the search for SerpAPI finds nothing. The DataForSEO login key is already in Dashagent;
+ *   a "Get a key" page, and the search for SerpAPI finds nothing. The DataForSEO login key is already in Halfdesk;
  *   FFmpeg is missing and `helpers/` has no dependencies installed.
- *   (The review in `imports.ts` still says DataForSEO and TinyFish are in Dashagent: that's round 1's story.)
+ *   (The review in `imports.ts` still says DataForSEO and TinyFish are in Halfdesk: that's round 1's story.)
  * - Worst case: 20 servers in four agents' config, searches that fail or propose a 200-character command, every fix
  *   failing with a long error, and sign-ins that never come back.
  * - A run (`runs.start`, `runs.task`) of a planned suite with something required missing is refused with
@@ -45,7 +45,7 @@ type Method =
   | 'suites.installDeps'
   | 'imports.accept'
   | 'imports.includeFromSource'
-  | 'env.importFromDashagent'
+  | 'env.importFromHalfdesk'
   | 'env.importFromSource'
   | 'env.agentServers'
   | 'env.importFromAgents'
@@ -102,7 +102,7 @@ interface Plan {
 }
 
 const failure =
-  'Couldn’t finish: the orchestrator answered EACCES: permission denied, open \'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Dashagent\\suites\\wrst0009\\setup.json\'. Another program (often an antivirus scan or a synced folder) has the file open. Close it, then try again.';
+  'Couldn’t finish: the orchestrator answered EACCES: permission denied, open \'C:\\Users\\Aleksandra Wiśniewska-Kowalczyk\\AppData\\Roaming\\Halfdesk\\suites\\wrst0009\\setup.json\'. Another program (often an antivirus scan or a synced folder) has the file open. Close it, then try again.';
 
 const AGENT_LABEL: Record<ConfigAgent, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' };
 
@@ -140,7 +140,7 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
     return new Set(keys.map((key) => key.name));
   }
 
-  /** Adds a server to Dashagent's list (in memory) and links it to the need. */
+  /** Adds a server to Halfdesk's list (in memory) and links it to the need. */
   function addServer(plan: Plan, need: string, server: Omit<McpServer, 'addedAt'>): McpServer {
     const added: McpServer = { ...server, addedAt: Date.now() };
     extra = [...extra.filter((each) => each.id !== added.id && each.name !== added.name), added];
@@ -191,14 +191,14 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
             ? `Linked to ${linked.title ?? linked.name}, not signed in`
             : unbound
               ? `Added ${linked.title ?? linked.name}; ${unbound} isn’t in your keychain yet`
-              : `Uses ${linked.title ?? linked.name} from Dashagent`,
+              : `Uses ${linked.title ?? linked.name} from Halfdesk`,
           fixes,
         });
         continue;
       }
       const same = servers.find((server) => server.name === need.name);
       const fixes: RequirementFix[] = [];
-      if (same) fixes.push({ action: 'useShared', label: `Use ${same.title ?? same.name} from Dashagent`, target: same.id });
+      if (same) fixes.push({ action: 'useShared', label: `Use ${same.title ?? same.name} from Halfdesk`, target: same.id });
       if (need.source && !need.byHand) fixes.push({ action: 'importSource', label: `Import from ${plan!.source}`, target: null });
       fixes.push(
         worst
@@ -211,14 +211,14 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
       add({
         ...row,
         met: false,
-        detail: need.byHand ? 'Add by hand: the project’s entry carries a key in its URL' : same ? 'Not linked' : need.source ? 'In the project, not in Dashagent' : 'Not connected',
+        detail: need.byHand ? 'Add by hand: the project’s entry carries a key in its URL' : same ? 'Not linked' : need.source ? 'In the project, not in Halfdesk' : 'Not connected',
         fixes,
       });
     }
 
     for (const key of setup.keys) {
       const fixes: RequirementFix[] = [];
-      if (!key.stored && stored.has(key.name)) fixes.push({ action: 'useShared', label: `Use ${key.name} from Dashagent`, target: key.name });
+      if (!key.stored && stored.has(key.name)) fixes.push({ action: 'useShared', label: `Use ${key.name} from Halfdesk`, target: key.name });
       if (!key.stored && plan?.sourceKeys.has(key.name)) fixes.push({ action: 'importSource', label: `Import from ${plan.source}`, target: null });
       fixes.push({ action: 'pasteKey', label: 'Paste key', target: key.name });
       if (key.required) fixes.push(skipFix);
@@ -320,7 +320,7 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
     const needs = reviewNeeds.map((item, index): Need => {
       const bundled = item.metBy === 'bundled' && !leaveOut.includes(item.name);
       const title = item.title ?? item.name;
-      // The worst case's agent servers go to the needs nothing in Dashagent meets yet.
+      // The worst case's agent servers go to the needs nothing in Halfdesk meets yet.
       const at = bundled || item.metBy === 'shared' ? -1 : unmet++;
       if (!worst) {
         const story = demoNeed(item.name);
@@ -415,7 +415,7 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
       for (const file of plan?.files ?? []) if (paths.includes(file.path)) file.present = true;
       return { included: paths, missing: [] };
     },
-    'env.importFromDashagent': async ({ suiteId }) => {
+    'env.importFromHalfdesk': async ({ suiteId }) => {
       const plan = plans.get(suiteId);
       if (plan?.failing) return fail();
       await sleep(700);
@@ -441,7 +441,7 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
         const [kind, name] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
         const need = plan?.needs.find((each) => each.name === name);
         if (kind === 'mcp' && need?.source && !need.byHand) {
-          // The project's entry joins Dashagent with its key slots filled from the project's .env.
+          // The project's entry joins Halfdesk with its key slots filled from the project's .env.
           for (const key of need.source.keys) await context.request('keys.set', { name: key, value: 'demo-value', label: `Imported from ${plan!.source}` });
           addServer(plan!, name, { id: `srv_src_${name}`, name, title: need.title, registryName: null, transport: need.source.transport });
           imported.push(name, ...need.source.keys);
@@ -479,7 +479,7 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
           missing.push(item.name);
           continue;
         }
-        // Values go straight to the keychain; a server the user signed in to there gets Dashagent's own sign-in.
+        // Values go straight to the keychain; a server the user signed in to there gets Halfdesk's own sign-in.
         for (const slot of match.slots) await context.request('keys.set', { name: slot, value: 'demo-value', label: `Imported from ${AGENT_LABEL[match.agent]}` });
         addServer(plan, item.need, {
           id: `srv_agent_${item.need}`,
@@ -531,7 +531,7 @@ export function onboardingDemo(context: DemoContext, base: Record<string, Handle
       await sleep(300);
       const server = (await serverList()).find((each) => each.id === id);
       if (!server || server.auth !== 'oauth') throw new Error('That server doesn’t use a sign-in.');
-      const url = server.transport.type === 'http' ? `${new URL(server.transport.url).origin}/oauth/authorize?client_id=dashagent-demo&code_challenge=…` : '';
+      const url = server.transport.type === 'http' ? `${new URL(server.transport.url).origin}/oauth/authorize?client_id=halfdesk-demo&code_challenge=…` : '';
       emit({ name: 'mcp.openUrl', payload: { url } });
       signingIn.add(id);
       // The worst case's browser never comes back: the row waits until it's cancelled.
@@ -667,7 +667,7 @@ function safeHost(url: string | null): string | null {
   }
 }
 
-/** What an agent's config entry becomes in Dashagent, its values kept in the keychain under the slot names. */
+/** What an agent's config entry becomes in Halfdesk, its values kept in the keychain under the slot names. */
 function transportOf(match: AgentServerMatch): McpTransport {
   if (match.type === 'http') {
     return { type: 'http', url: match.target, headers: match.slots[0] && !match.signIn ? { 'x-api-key': { key: match.slots[0] } } : {} };

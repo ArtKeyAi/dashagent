@@ -1,5 +1,5 @@
-import type { AgentEvent, Question, ToolKind } from '@dashagent/types';
-import { type PermissionRequest, type PermissionState, type QuestionState } from '@dashagent/ui';
+import type { AgentEvent, Question, ToolKind } from '@halfdesk/types';
+import { type PermissionRequest, type PermissionState, type QuestionState } from '@halfdesk/ui';
 
 /** A test session's transcript, built from the agent's events in order. */
 

@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildSources, classWarnings, esbuildCompiler, readSources, typeCheckDashboard } from '@dashagent/host';
-import { DASHBOARD_DIR } from '@dashagent/suite';
-import type { BuildProblem } from '@dashagent/types';
+import { buildSources, classWarnings, esbuildCompiler, readSources, typeCheckDashboard } from '@halfdesk/host';
+import { DASHBOARD_DIR } from '@halfdesk/suite';
+import type { BuildProblem } from '@halfdesk/types';
 import { assets, findTsc } from '../assets';
 import type { Problem } from '../problems';
 import { problem, SEE_AUTHORING } from './problem';
@@ -49,14 +49,14 @@ function typeProblem({ file, line, message }: BuildProblem): Problem {
   const match = /^(.*) \((TS\d+), column (\d+)\)$/s.exec(message);
   const text = match ? `${match[1]} (${match[2]})` : message;
   const fix = /TS2307|Cannot find module/.test(message)
-    ? 'Import only react, @dashagent/dashboard and relative files under dashboard/.'
+    ? 'Import only react, @halfdesk/dashboard and relative files under dashboard/.'
     : `Fix the code at this line so its types match. ${SEE_AUTHORING}`;
   return problem('error', 'types', file, line, text, fix, match ? Number(match[3]) : null);
 }
 
 function buildProblem({ file, line, message }: BuildProblem, severity: Problem['severity']): Problem {
   const fix = /import|Could not resolve|isn't allowed|not allowed/i.test(message)
-    ? 'Import only react, @dashagent/dashboard and relative files under dashboard/; no npm packages and no Node APIs.'
+    ? 'Import only react, @halfdesk/dashboard and relative files under dashboard/; no npm packages and no Node APIs.'
     : /App\.tsx is missing/.test(message)
       ? 'Add dashboard/App.tsx with a default export that renders <Pages> and <RunPanel />.'
       : `Fix the code at this line so it compiles. ${SEE_AUTHORING}`;

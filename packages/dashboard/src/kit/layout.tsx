@@ -1,4 +1,4 @@
-import { cn } from '@dashagent/ui';
+import { cn } from '@halfdesk/ui';
 import { Children, type ReactNode } from 'react';
 
 /**

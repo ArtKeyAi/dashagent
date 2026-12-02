@@ -97,14 +97,14 @@ async function capture(
   await send('Page.navigate', { url });
 
   const pageState = async (): Promise<PageState | null> => {
-    const { result } = await send<{ result: { value?: string | null } }>('Runtime.evaluate', { expression: 'window.__dashagentDev ? JSON.stringify(window.__dashagentDev) : null', returnByValue: true });
+    const { result } = await send<{ result: { value?: string | null } }>('Runtime.evaluate', { expression: 'window.__halfdeskDev ? JSON.stringify(window.__halfdeskDev) : null', returnByValue: true });
     return result.value ? (JSON.parse(result.value) as PageState) : null;
   };
   const end = Date.now() + READY_TIMEOUT_MS;
   let state = await pageState().catch(() => null);
   while (!state?.ready) {
     if (Date.now() > end) {
-      throw new CliError(EXIT.environment, `The dashboard never got ready.${state?.errors.length ? ` It said: ${state.errors.slice(0, 3).join(' | ')}` : ''}`, 'Look at .dashagent-dev/dev-log.jsonl (dashagent log --type error) for why.');
+      throw new CliError(EXIT.environment, `The dashboard never got ready.${state?.errors.length ? ` It said: ${state.errors.slice(0, 3).join(' | ')}` : ''}`, 'Look at .halfdesk-dev/dev-log.jsonl (halfdesk log --type error) for why.');
     }
     await sleep(150);
     state = await pageState().catch(() => null);
@@ -162,7 +162,7 @@ const positive = (value: unknown, name: string, fallback: number) => {
 export const screenshotCommand: Command = {
   name: 'screenshot',
   summary: 'Save a PNG of a dashboard page, as the dev page shows it.',
-  usage: 'dashagent screenshot [folder] [--page <id>] [--data demo|empty|worst] [--width <px>] [--height <px>] [--theme light|dark] [--out <file>]',
+  usage: 'halfdesk screenshot [folder] [--page <id>] [--data demo|empty|worst] [--width <px>] [--height <px>] [--theme light|dark] [--out <file>]',
   details:
     'Uses the running dev server, or starts a short-lived one. Drives Edge or Chrome (already on the machine) headless, waits for the dashboard to be ready, opens the page and writes the PNG. Open the file to look at it.',
   flags: {
@@ -171,7 +171,7 @@ export const screenshotCommand: Command = {
     width: { type: 'string', value: '<px>', description: 'Default 1280.' },
     height: { type: 'string', value: '<px>', description: 'Default 800.' },
     theme: { type: 'string', value: '<theme>', description: 'light (default) or dark.' },
-    out: { type: 'string', value: '<file>', description: 'Default: .dashagent-dev/screenshots/<page>-<data>.png (<page>-<data>-dark.png for the dark theme).' },
+    out: { type: 'string', value: '<file>', description: 'Default: .halfdesk-dev/screenshots/<page>-<data>.png (<page>-<data>-dark.png for the dark theme).' },
   },
   output: { file: 'The PNG, absolute.', page: 'The page shown.', errors: 'Errors the dashboard logged while loading.' },
   exits: {

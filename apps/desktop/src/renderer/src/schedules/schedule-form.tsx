@@ -13,7 +13,7 @@ import {
   type Schedule,
   type SchedulePreview,
   type ScheduleTarget,
-} from '@dashagent/types';
+} from '@halfdesk/types';
 import { CalendarX2, ChevronRight, Hourglass } from 'lucide-react';
 import { Select as SelectPrimitive, ToggleGroup } from 'radix-ui';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -47,7 +47,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   useInstant,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { pages } from '@/components/sidebar';
 import { platform } from '@/lib/api';
 import { call, errorMessage } from '@/lib/data';

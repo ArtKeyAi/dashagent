@@ -1,4 +1,4 @@
-import type { InputField } from '@dashagent/types';
+import type { InputField } from '@halfdesk/types';
 import type { Draft, DraftAgent } from '../draft';
 import { slug } from '../names';
 import type { SourceAgent } from '../summary';

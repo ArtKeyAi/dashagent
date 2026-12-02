@@ -1,5 +1,5 @@
-import { checkFields } from '@dashagent/suite';
-import type { OutcomeValues, RecordFields, RunInfo } from '@dashagent/types';
+import { checkFields } from '@halfdesk/suite';
+import type { OutcomeValues, RecordFields, RunInfo } from '@halfdesk/types';
 import type { CallOrigin, ServiceContext } from '../context';
 import type { HandlerGroup } from '../handlers';
 import type { SuiteInternals } from '../suites';

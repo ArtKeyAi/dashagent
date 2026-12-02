@@ -1,4 +1,4 @@
-import type { InputField, SuiteMcpServer, ReviewScript, SourceKind, Tier } from '@dashagent/types';
+import type { InputField, SuiteMcpServer, ReviewScript, SourceKind, Tier } from '@halfdesk/types';
 import type { Draft } from './draft';
 import type { SourceFolder } from './paths';
 import type { Proposals } from './read/proposals';
@@ -8,7 +8,7 @@ import type { Proposals } from './read/proposals';
  * (the folder the reader read), with forward slashes. Everything here comes from code, never from the import agent.
  */
 
-export type Harness = 'claude' | 'codex' | 'opencode' | 'antigravity' | 'goose' | 'archon' | 'dashagent';
+export type Harness = 'claude' | 'codex' | 'opencode' | 'antigravity' | 'goose' | 'archon' | 'halfdesk';
 
 export interface SourceAgent {
   name: string;

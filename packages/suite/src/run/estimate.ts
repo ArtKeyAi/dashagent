@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { DEFAULT_WORKFLOW, runElapsedMs, type AgentId, type CostEstimate } from '@dashagent/types';
+import { DEFAULT_WORKFLOW, runElapsedMs, type AgentId, type CostEstimate } from '@halfdesk/types';
 import type { AgentFile, Suite } from '../load';
 import type { RunRecord, StepResult } from './records';
 

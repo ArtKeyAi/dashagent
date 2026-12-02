@@ -3,7 +3,7 @@ import { mergePath, pathFromEnvOutput, wellKnownDirs } from './login-path';
 
 describe('login PATH', () => {
   it('reads PATH from env output between the markers, past what the profile prints', () => {
-    const output = 'Welcome!\nPATH=/wrong\n__DASHAGENT_ENV__HOME=/home/a\nPATH=/home/a/.nvm/versions/node/v22.1.0/bin:/usr/bin\nSHELL=/bin/zsh\n__DASHAGENT_ENV__';
+    const output = 'Welcome!\nPATH=/wrong\n__HALFDESK_ENV__HOME=/home/a\nPATH=/home/a/.nvm/versions/node/v22.1.0/bin:/usr/bin\nSHELL=/bin/zsh\n__HALFDESK_ENV__';
     expect(pathFromEnvOutput(output)).toBe('/home/a/.nvm/versions/node/v22.1.0/bin:/usr/bin');
     expect(pathFromEnvOutput('no markers here')).toBeNull();
   });

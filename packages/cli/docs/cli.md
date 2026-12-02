@@ -1,8 +1,8 @@
-<!-- Generated from packages/cli/src/commands by `pnpm --filter @dashagent/cli run docs`. Edit the command table, not this file. -->
+<!-- Generated from packages/cli/src/commands by `pnpm --filter @halfdesk/cli run docs`. Edit the command table, not this file. -->
 
-# The dashagent CLI
+# The halfdesk CLI
 
-`dashagent <command> [arguments] [flags]` builds AI Suites with your own coding agent. Every command is non-interactive: nothing ever waits for input.
+`halfdesk <command> [arguments] [flags]` builds AI Suites with your own coding agent. Every command is non-interactive: nothing ever waits for input.
 
 ## What every command shares
 
@@ -15,7 +15,7 @@ How every command answers:
 
 - **JSON:** with `--json`, a command prints one JSON object on stdout and nothing else: `{ "ok": true, "command": "<name>", … }`, with the fields listed under each command. `ok` is true only when the exit code is 0. `dev` prints one line once it's ready, then keeps running.
 - **Errors:** a failure that isn't a finding (wrong usage, a missing piece of the environment) prints `{ "ok": false, "command", "error": { "code", "message", "fix" } }` with `--json`, or the message and the fix on stderr.
-- **Help as data:** `dashagent --help --json` lists the commands; `dashagent <command> --help --json` gives one command's usage, flags, JSON fields and exit codes.
+- **Help as data:** `halfdesk --help --json` lists the commands; `halfdesk <command> --help --json` gives one command's usage, flags, JSON fields and exit codes.
 
 Exit codes, the same for every command (they never change):
 
@@ -39,7 +39,7 @@ Exit codes, the same for every command (they never change):
 In text, one problem is one line:
 
 ```
-suite.yaml:12:3  error  manifest  Unknown key "nmae".  Fix: Remove it, or fix its spelling: the keys are in "dashagent docs reference".
+suite.yaml:12:3  error  manifest  Unknown key "nmae".  Fix: Remove it, or fix its spelling: the keys are in "halfdesk docs reference".
 ```
 
 ## Commands
@@ -49,12 +49,12 @@ suite.yaml:12:3  error  manifest  Unknown key "nmae".  Fix: Remove it, or fix it
 ### `new`
 
 ```
-dashagent new <folder> [--name <name>] [--example <name>] [--no-install] [--no-skill]
+halfdesk new <folder> [--name <name>] [--example <name>] [--no-install] [--no-skill]
 ```
 
 Start a suite project: the developer files at the top, the AI Suite in suite/.
 
-Writes AGENTS.md and CLAUDE.md for the coding agent, the "dashagent-suite" skill in .claude/skills and .agents/skills, package.json, tsconfig.json, .vscode settings for suite.yaml completion, and a starting suite in suite/ (one collection, one quick action, one gated action, one workflow, a dashboard). Then runs npm install, unless --no-install. Refuses a folder that already has files.
+Writes AGENTS.md and CLAUDE.md for the coding agent, the "halfdesk-suite" skill in .claude/skills and .agents/skills, package.json, tsconfig.json, .vscode settings for suite.yaml completion, and a starting suite in suite/ (one collection, one quick action, one gated action, one workflow, a dashboard). Then runs npm install, unless --no-install. Refuses a folder that already has files.
 
 Flags:
 
@@ -62,7 +62,7 @@ Flags:
 - `--example <name>`: Start from a worked example instead: seo, sales, blog or sample.
 - `--no-install`: Don't run npm install.
 - `--no-skill`: Don't write the skill into .claude/skills and .agents/skills.
-- `--cli <spec>`: The devDependency spec for this CLI, such as file:../dashagent-0.1.0.tgz. Default: this CLI's version.
+- `--cli <spec>`: The devDependency spec for this CLI, such as file:../halfdesk-0.1.0.tgz. Default: this CLI's version.
 
 JSON fields, besides `ok` and `command`:
 
@@ -82,12 +82,12 @@ Exit codes:
 ### `validate`
 
 ```
-dashagent validate [folder] [--no-dashboard]
+halfdesk validate [folder] [--no-dashboard]
 ```
 
 Check the suite the way the app will: suite.yaml, files, actions, gates and keys, secrets, the dashboard and the package.
 
-Runs every check the app would refuse or warn about, plus the dashboard's type check and build with the app's own compiler and declarations. Each problem has the file and line, what's wrong in plain words, and the fix. Green means the app imports and builds it. Writes only under .dashagent-dev/.
+Runs every check the app would refuse or warn about, plus the dashboard's type check and build with the app's own compiler and declarations. Each problem has the file and line, what's wrong in plain words, and the fix. Green means the app imports and builds it. Writes only under .halfdesk-dev/.
 
 Flags:
 
@@ -108,12 +108,12 @@ Exit codes:
 ### `dev`
 
 ```
-dashagent dev [folder] [--port <port>] [--data demo|empty|worst] [--open]
+halfdesk dev [folder] [--port <port>] [--data demo|empty|worst] [--open]
 ```
 
 Serve the dashboard on a local page with live reload, on sample data, and log everything it does.
 
-Compiles dashboard/ with the app's compiler and serves it at http://127.0.0.1:<port>/ with the app's frame runtime. A save rebuilds and reloads. Works on a scratch copy in .dashagent-dev/work, so clicks never change the suite folder. Records, files, bundles and script actions are real; workflows, tasks and chat are simulated runs (no agent runs). A gated action waits for a person's click in the page; no command approves it. Keys are placeholders unless set in .dashagent-dev/keys.env. Every call, request, gate, action, error and console line goes to .dashagent-dev/dev-log.jsonl. Keeps running until stopped; with --json it prints one line once ready.
+Compiles dashboard/ with the app's compiler and serves it at http://127.0.0.1:<port>/ with the app's frame runtime. A save rebuilds and reloads. Works on a scratch copy in .halfdesk-dev/work, so clicks never change the suite folder. Records, files, bundles and script actions are real; workflows, tasks and chat are simulated runs (no agent runs). A gated action waits for a person's click in the page; no command approves it. Keys are placeholders unless set in .halfdesk-dev/keys.env. Every call, request, gate, action, error and console line goes to .halfdesk-dev/dev-log.jsonl. Keeps running until stopped; with --json it prints one line once ready.
 
 Flags:
 
@@ -135,12 +135,12 @@ Exit codes:
 ### `log`
 
 ```
-dashagent log [folder] [--app] [--type <type>]... [--since <time>] [--tail <n>] [--errors]
+halfdesk log [folder] [--app] [--type <type>]... [--since <time>] [--tail <n>] [--errors]
 ```
 
-Read the dev log (dashagent dev's, or the app's developer mode's), filtered.
+Read the dev log (halfdesk dev's, or the app's developer mode's), filtered.
 
-Each entry is one JSON object (dashagent docs dev-log). Prints the newest last.
+Each entry is one JSON object (halfdesk docs dev-log). Prints the newest last.
 
 Flags:
 
@@ -158,12 +158,12 @@ JSON fields, besides `ok` and `command`:
 Exit codes:
 
 - `0`: Read (maybe nothing).
-- `3`: No log yet: run dashagent dev, or turn on developer mode in the app.
+- `3`: No log yet: run halfdesk dev, or turn on developer mode in the app.
 
 ### `screenshot`
 
 ```
-dashagent screenshot [folder] [--page <id>] [--data demo|empty|worst] [--width <px>] [--height <px>] [--theme light|dark] [--out <file>]
+halfdesk screenshot [folder] [--page <id>] [--data demo|empty|worst] [--width <px>] [--height <px>] [--theme light|dark] [--out <file>]
 ```
 
 Save a PNG of a dashboard page, as the dev page shows it.
@@ -177,7 +177,7 @@ Flags:
 - `--width <px>`: Default 1280.
 - `--height <px>`: Default 800.
 - `--theme <theme>`: light (default) or dark.
-- `--out <file>`: Default: .dashagent-dev/screenshots/<page>-<data>.png (<page>-<data>-dark.png for the dark theme).
+- `--out <file>`: Default: .halfdesk-dev/screenshots/<page>-<data>.png (<page>-<data>-dark.png for the dark theme).
 
 JSON fields, besides `ok` and `command`:
 
@@ -195,12 +195,12 @@ Exit codes:
 ### `run`
 
 ```
-dashagent run <action> [folder] [--input <id>=<value>]... [--record <collection>/<id>] [--data demo|empty|worst]
+halfdesk run <action> [folder] [--input <id>=<value>]... [--record <collection>/<id>] [--data demo|empty|worst]
 ```
 
 Run one of the suite's actions on the dev data, without a page.
 
-Runs a script action the way the app does (its args, inputs, keys and the DASHAGENT_RECORDS_* files) in the scratch copy, and prints its result and record changes. Keys are placeholders unless set in .dashagent-dev/keys.env. A gated action isn't run: start it from the dev page, where a person approves it. MCP actions run only in the app.
+Runs a script action the way the app does (its args, inputs, keys and the HALFDESK_RECORDS_* files) in the scratch copy, and prints its result and record changes. Keys are placeholders unless set in .halfdesk-dev/keys.env. A gated action isn't run: start it from the dev page, where a person approves it. MCP actions run only in the app.
 
 Flags:
 
@@ -225,12 +225,12 @@ Exit codes:
 ### `open`
 
 ```
-dashagent open [folder]
+halfdesk open [folder]
 ```
 
-Open the suite in Dashagent with developer mode: each save is pulled in and the dashboard reloads.
+Open the suite in Halfdesk with developer mode: each save is pulled in and the dashboard reloads.
 
-Sends a dashagent://dev link to the installed app, which asks the person to confirm. The first time, the app imports the folder through its review. Then developer mode pulls each save in; a change to gates, keys, domains or MCP servers waits in the app's review for a click. The app writes what the person sees to .dashagent-dev/app-log.jsonl (read it with "dashagent log --app").
+Sends a halfdesk://dev link to the installed app, which asks the person to confirm. The first time, the app imports the folder through its review. Then developer mode pulls each save in; a change to gates, keys, domains or MCP servers waits in the app's review for a click. The app writes what the person sees to .halfdesk-dev/app-log.jsonl (read it with "halfdesk log --app").
 
 JSON fields, besides `ok` and `command`:
 
@@ -240,17 +240,17 @@ JSON fields, besides `ok` and `command`:
 Exit codes:
 
 - `0`: Sent to the app.
-- `3`: Dashagent isn't installed, or no suite found.
+- `3`: Halfdesk isn't installed, or no suite found.
 
 ### `pack`
 
 ```
-dashagent pack [folder] [--out <file-or-folder>]
+halfdesk pack [folder] [--out <file-or-folder>]
 ```
 
 Validate, then write the suite as one .dsuite file, the way the app exports it (no data, no context).
 
-Uses the app's own packer: every file's hash, literal secrets refused, no data files and no .dashagent/context. Errors from validate stop it.
+Uses the app's own packer: every file's hash, literal secrets refused, no data files and no .halfdesk/context. Errors from validate stop it.
 
 Flags:
 
@@ -271,7 +271,7 @@ Exit codes:
 ### `publish`
 
 ```
-dashagent publish [folder] --tagline <text> --category <name> [--description <text>] [--changelog <text>] [--screenshot <path>]... [--repo <owner/name>] [--yes]
+halfdesk publish [folder] --tagline <text> --category <name> [--description <text>] [--changelog <text>] [--screenshot <path>]... [--repo <owner/name>] [--yes]
 ```
 
 Send the suite for review: a pull request to ArtKeyAi/awesome-suites that adds suites/<slug>.yaml.
@@ -305,7 +305,7 @@ Exit codes:
 ### `docs`
 
 ```
-dashagent docs [topic] [--path]
+halfdesk docs [topic] [--path]
 ```
 
 Print the developer docs: everything in one file, or one topic.
@@ -331,12 +331,12 @@ Exit codes:
 ### `skill`
 
 ```
-dashagent skill add [folder]
+halfdesk skill add [folder]
 ```
 
-Add or update the "dashagent-suite" skill in a project, for Claude Code, Codex, OpenCode and Antigravity.
+Add or update the "halfdesk-suite" skill in a project, for Claude Code, Codex, OpenCode and Antigravity.
 
-Writes .claude/skills/dashagent-suite/ and .agents/skills/dashagent-suite/ in the project: SKILL.md and its references (copies of this CLI's docs). Replaces an older copy. Writes no agent config and no MCP server.
+Writes .claude/skills/halfdesk-suite/ and .agents/skills/halfdesk-suite/ in the project: SKILL.md and its references (copies of this CLI's docs). Replaces an older copy. Writes no agent config and no MCP server.
 
 JSON fields, besides `ok` and `command`:
 

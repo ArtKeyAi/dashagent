@@ -1,9 +1,9 @@
-import { McpNeedName } from '@dashagent/suite';
+import { McpNeedName } from '@halfdesk/suite';
 import type { McpUse } from '../summary';
 
 /**
  * MCP servers a text uses, from Claude's tool names: `mcp__<server>__<tool>`, and `mcp__<server>` alone in a tool
- * list. Names that can't be a need (capitals, `dashagent`, too long) are skipped: the import agent names those.
+ * list. Names that can't be a need (capitals, `halfdesk`, too long) are skipped: the import agent names those.
  */
 
 const TOOL_NAME = /\bmcp__([A-Za-z0-9-][A-Za-z0-9_-]*?)(?:__([A-Za-z0-9_*-]+))?(?![A-Za-z0-9_-])/g;

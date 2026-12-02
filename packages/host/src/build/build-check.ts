@@ -1,4 +1,4 @@
-import type { BuildProblem } from '@dashagent/types';
+import type { BuildProblem } from '@halfdesk/types';
 
 /** A dashboard's sources, and the style-class check after it compiles (M5 "Building and serving"). Pure. */
 

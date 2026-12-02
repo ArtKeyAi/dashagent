@@ -1,4 +1,4 @@
-import type { EditJob, InputValues, SuiteChange, RecordLink, RecordRow, RunInfo, Schedule } from '@dashagent/types';
+import type { EditJob, InputValues, SuiteChange, RecordLink, RecordRow, RunInfo, Schedule } from '@halfdesk/types';
 import type { SdkMethod, SdkParams, SdkResult } from '../protocol';
 import { current } from './dashboard';
 

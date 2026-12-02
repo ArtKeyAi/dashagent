@@ -1,4 +1,4 @@
-import type { ContextInfo, ContextItem, ContextScope } from '@dashagent/types';
+import type { ContextInfo, ContextItem, ContextScope } from '@halfdesk/types';
 import { FilePlus, Globe, Info, RotateCw, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
@@ -15,7 +15,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from '@dashagent/ui';
+} from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { useHotkey } from '@/lib/use-hotkey';
 import { budgetText, checkUrl, itemDelivery, itemIcon, overText, pageFetchError, PICK_TITLE, siteOf } from './describe';

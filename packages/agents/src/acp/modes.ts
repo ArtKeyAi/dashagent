@@ -1,4 +1,4 @@
-import type { PermissionMode, ToolKind } from '@dashagent/types';
+import type { PermissionMode, ToolKind } from '@halfdesk/types';
 import { isInside } from './paths';
 
 /**

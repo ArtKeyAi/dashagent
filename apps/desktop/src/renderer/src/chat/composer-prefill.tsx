@@ -1,5 +1,5 @@
 import { useAui } from '@assistant-ui/react';
-import type { ChatId } from '@dashagent/types';
+import type { ChatId } from '@halfdesk/types';
 import { useEffect } from 'react';
 import { useChatActions } from './chat-context';
 

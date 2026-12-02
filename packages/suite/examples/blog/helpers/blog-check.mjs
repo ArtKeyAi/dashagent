@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The blog's sanity check (AGENTS.md, "Sanity check"). Usage: node helpers/blog-check.mjs <post-folder>. Prints JSON
-// to DASHAGENT_OUTPUT when set, one line per check, and a RESULT: line. Exit 0 when everything passes.
+// to HALFDESK_OUTPUT when set, one line per check, and a RESULT: line. Exit 0 when everything passes.
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 const dir = resolve(process.argv[2] ?? '');
@@ -24,7 +24,7 @@ if (existsSync(join(dir, 'visuals', 'post-before-visuals.md'))) {
   check('Prose kept by visuals', stripped === read('visuals/post-before-visuals.md'));
 }
 const failed = checks.filter((c) => !c.ok);
-if (process.env.DASHAGENT_OUTPUT) writeFileSync(process.env.DASHAGENT_OUTPUT, JSON.stringify({ ok: failed.length === 0, checks }));
+if (process.env.HALFDESK_OUTPUT) writeFileSync(process.env.HALFDESK_OUTPUT, JSON.stringify({ ok: failed.length === 0, checks }));
 for (const c of checks) console.log((c.ok ? 'PASS  ' : 'FAIL  ') + c.name + (c.detail ? '  (' + c.detail + ')' : ''));
 console.log(failed.length ? 'RESULT: failed - ' + failed.map((c) => c.name).join(', ') : 'RESULT: ok - all ' + checks.length + ' checks pass');
 process.exit(failed.length ? 1 : 0);

@@ -1,4 +1,4 @@
-import { RecordId, type RecordAuthor, type RecordFields, type RecordProblem } from '@dashagent/types';
+import { RecordId, type RecordAuthor, type RecordFields, type RecordProblem } from '@halfdesk/types';
 import { checkFields, fieldValue, type CollectionSpec } from './fields';
 import { logLine } from './log';
 

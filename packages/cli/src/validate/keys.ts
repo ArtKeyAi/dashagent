@@ -1,5 +1,5 @@
-import { hostMatches } from '@dashagent/dashboard/check';
-import type { Manifest } from '@dashagent/suite';
+import { hostMatches } from '@halfdesk/dashboard/check';
+import type { Manifest } from '@halfdesk/suite';
 import type { Problem } from '../problems';
 import { problem } from './problem';
 

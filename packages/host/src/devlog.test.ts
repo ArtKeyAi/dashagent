@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DevLogEntry } from '@dashagent/types';
+import { DevLogEntry } from '@halfdesk/types';
 import { createDevLog, summarize } from './devlog';
 
 const dirs: string[] = [];
@@ -18,7 +18,7 @@ const lines = (path: string) => readFileSync(path, 'utf8').trim().split('\n').ma
 
 describe('the developer log writer', () => {
   it('writes entries readers can parse, with every key value replaced by its label', () => {
-    const path = join(folder(), '.dashagent-dev', 'dev-log.jsonl');
+    const path = join(folder(), '.halfdesk-dev', 'dev-log.jsonl');
     const log = createDevLog(path, { source: 'dev', secrets: () => [{ value: 'sk-live-123456', label: '[SEO_API_KEY]' }], now: () => new Date('2026-12-01T10:00:00Z') });
     log.write({ type: 'call', method: 'net.fetch', params: summarize({ url: 'https://api.example.com/?k=sk-live-123456' }), ok: true, result: null, error: null, ms: 4 });
     log.write({ type: 'console', level: 'log', message: 'token sk-live-123456' });

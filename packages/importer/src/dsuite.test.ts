@@ -1,6 +1,6 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadSuite } from '@dashagent/suite';
+import { loadSuite } from '@halfdesk/suite';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { copySource } from './copy';
@@ -23,8 +23,8 @@ beforeAll(async () => {
   folder = join(work, 'blog');
   cpSync(BLOG, folder, { recursive: true });
   const files: Record<string, string> = {
-    '.dashagent/context/notes.md': 'The blog is for founders.',
-    '.dashagent/cache/state.json': '{}',
+    '.halfdesk/context/notes.md': 'The blog is for founders.',
+    '.halfdesk/cache/state.json': '{}',
     'posts/how-to-x/post.md': '# How to x\n',
     'posts/how-to-x/meta.json': '{"title":"How to x"}',
     '.claude/agents/write.md': '---\nname: write\n---\nnative copy\n',
@@ -62,9 +62,9 @@ describe('.dsuite', () => {
     expect(manifest).toMatchObject({ format: 1, name: 'Blog studio', includeData: true, appVersion: '0.0.0-test' });
 
     const listed = Object.keys(manifest.files);
-    expect(listed).toEqual(expect.arrayContaining(['suite.yaml', 'AGENTS.md', 'agents/write.md', 'helpers/blog-check.mjs', '.dashagent/context/notes.md', 'data/topics.json', 'posts/how-to-x/post.md', 'tracking.md', '.env.example', '.gitignore']));
+    expect(listed).toEqual(expect.arrayContaining(['suite.yaml', 'AGENTS.md', 'agents/write.md', 'helpers/blog-check.mjs', '.halfdesk/context/notes.md', 'data/topics.json', 'posts/how-to-x/post.md', 'tracking.md', '.env.example', '.gitignore']));
     // Never keys, .git, app state or the agents' native copies.
-    for (const path of listed) expect(path).not.toMatch(/^(\.env$|\.git\/|\.claude\/|CLAUDE\.md$|\.dashagent\/cache\/)/);
+    for (const path of listed) expect(path).not.toMatch(/^(\.env$|\.git\/|\.claude\/|CLAUDE\.md$|\.halfdesk\/cache\/)/);
     expect(readFileSync(join(unpacked, '.env.example'), 'utf8')).toBe('PUBLISH_TOKEN=\n');
 
     const copy = join(work, 'copy');
@@ -78,7 +78,7 @@ describe('.dsuite', () => {
     const listed = Object.keys(manifest.files);
     expect(manifest.includeData).toBe(false);
     expect(listed.filter((path) => /^(data|posts)\/|^tracking\.md$/.test(path))).toEqual([]);
-    expect(listed).toEqual(expect.arrayContaining(['suite.yaml', '.dashagent/context/notes.md']));
+    expect(listed).toEqual(expect.arrayContaining(['suite.yaml', '.halfdesk/context/notes.md']));
   });
 
   it('refuses a tampered, an extra or a missing file, and anything that is no export', async () => {
@@ -92,7 +92,7 @@ describe('.dsuite', () => {
     await expect(variant('extra.dsuite', (files) => (files['helpers/evil.mjs'] = strToU8('process.exit(1)')))).rejects.toThrow(/doesn't list: helpers\/evil\.mjs/);
     await expect(variant('missing.dsuite', (files) => delete files['agents/write.md'])).rejects.toThrow(/missing 1 file.*agents\/write\.md/);
     await expect(variant('slip.dsuite', (files) => (files['../outside.md'] = strToU8('x')))).rejects.toThrow(/unsafe path/);
-    await expect(variant('bare.dsuite', (files) => delete files[DSUITE_MANIFEST])).rejects.toThrow(/no dashagent-suite\.json/);
+    await expect(variant('bare.dsuite', (files) => delete files[DSUITE_MANIFEST])).rejects.toThrow(/no halfdesk-suite\.json/);
     await expect(readDsuite(await write(strToU8('not a zip'), 'text.dsuite'), join(work, 'out-text'))).rejects.toThrow(/^This \.dsuite file is damaged, so nothing was added\.$/);
   });
 
@@ -108,7 +108,7 @@ describe('.dsuite', () => {
     }
   });
 
-  it('imports as a Dashagent suite with no agent: AGENTS.md as it was, the context back, native config regenerated', async () => {
+  it('imports as a Halfdesk suite with no agent: AGENTS.md as it was, the context back, native config regenerated', async () => {
     const unpacked = join(work, 'unpacked-import');
     await readDsuite(await write(await pack(true), 'import.dsuite'), unpacked);
     const copy = join(work, 'copy-import');
@@ -121,9 +121,9 @@ describe('.dsuite', () => {
     const result = await finishImport({ summary, draft: summary.baseline, copy: report, source: copy, stage });
     if (!result.ok) throw new Error(result.problems.join('\n'));
     expect(readFileSync(join(stage, 'AGENTS.md'), 'utf8')).toBe(readFileSync(join(folder, 'AGENTS.md'), 'utf8'));
-    expect(readFileSync(join(stage, '.dashagent', 'context', 'notes.md'), 'utf8')).toBe('The blog is for founders.');
+    expect(readFileSync(join(stage, '.halfdesk', 'context', 'notes.md'), 'utf8')).toBe('The blog is for founders.');
     const files = result.review.files.map((item) => item.path);
-    expect(files).toEqual(expect.arrayContaining(['.dashagent/context/notes.md', 'posts/how-to-x/post.md', 'CLAUDE.md']));
+    expect(files).toEqual(expect.arrayContaining(['.halfdesk/context/notes.md', 'posts/how-to-x/post.md', 'CLAUDE.md']));
     expect(result.review.files.find((item) => item.path === 'CLAUDE.md')?.kind).toBe('generated');
     expect(result.review.actions.map((action) => action.name).sort()).toEqual(['check-post', 'publish', 'render-cover']);
   });

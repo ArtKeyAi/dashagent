@@ -85,7 +85,7 @@ export function sessionConfig(mcpServers: McpLaunch[] = [], platform: NodeJS.Pla
   const refs = (index: number, values: Record<string, string>) =>
     Object.fromEntries(
       Object.entries(values).map(([key, value], position) => {
-        const name = `DASHAGENT_MCP_${index}_${position}`;
+        const name = `HALFDESK_MCP_${index}_${position}`;
         secrets[name] = value;
         return [key, `{env:${name}}`];
       }),

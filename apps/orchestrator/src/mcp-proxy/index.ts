@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
-import type { McpLaunch } from '@dashagent/agents';
-import { binPath, scrub } from '@dashagent/host';
-import { classifyTool, loadSuite, toolOverride, type EffectiveSafety, type McpToolDescription, type RunRecord, type Suite, type ToolClass } from '@dashagent/suite';
-import type { AgentId } from '@dashagent/types';
+import type { McpLaunch } from '@halfdesk/agents';
+import { binPath, scrub } from '@halfdesk/host';
+import { classifyTool, loadSuite, toolOverride, type EffectiveSafety, type McpToolDescription, type RunRecord, type Suite, type ToolClass } from '@halfdesk/suite';
+import type { AgentId } from '@halfdesk/types';
 import { agentToolName, type BridgeAccess, type BridgeTool, type ToolResult } from '../bridge';
 import type { ServiceContext } from '../context';
 import { kitOf, nextCallGateId, noteAction, passGate } from '../runs/gates';

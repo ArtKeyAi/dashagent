@@ -3,8 +3,8 @@ import { BuildProblem } from './dashboards';
 import { GateKind, RunKind, RunStatus } from './suites';
 
 /**
- * M8b: the developer log. `dashagent dev` and the app's developer mode write the same entries, one JSON object per line,
- * into the developer's project (`.dashagent-dev/dev-log.jsonl` and `.dashagent-dev/app-log.jsonl`), so the coding agent
+ * M8b: the developer log. `halfdesk dev` and the app's developer mode write the same entries, one JSON object per line,
+ * into the developer's project (`.halfdesk-dev/dev-log.jsonl` and `.halfdesk-dev/app-log.jsonl`), so the coding agent
  * there reads what happened. Params and results are short summaries, and the writers remove every key value before an
  * entry is written. `docs/dev-log.md` in the CLI package is generated from this file: each entry's and field's
  * `.meta()` description is its documentation.
@@ -14,7 +14,7 @@ export const DEV_LOG_VERSION = 1;
 /** The most characters a summary keeps (params, results, inputs). */
 export const DEV_LOG_SUMMARY = 500;
 
-export const DevLogSource = z.enum(['dev', 'app']).meta({ description: "Who wrote it: `dev` (`dashagent dev`) or `app` (the app's developer mode)." });
+export const DevLogSource = z.enum(['dev', 'app']).meta({ description: "Who wrote it: `dev` (`halfdesk dev`) or `app` (the app's developer mode)." });
 export type DevLogSource = z.infer<typeof DevLogSource>;
 
 const entry = <T extends string, S extends z.ZodRawShape>(type: T, description: string, shape: S) =>

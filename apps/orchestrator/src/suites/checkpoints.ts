@@ -48,7 +48,7 @@ export interface Checkpoints {
    */
   undoChange(commit: string, message: string): Promise<string | null>;
   head(): Promise<string | null>;
-  /** A ref outside the branch (the import snapshot, `refs/dashagent/upstream`), or null when it isn't set. */
+  /** A ref outside the branch (the import snapshot, `refs/halfdesk/upstream`), or null when it isn't set. */
   readRef(ref: string): Promise<string | null>;
   /** Points a ref at a commit; null deletes it. */
   setRef(ref: string, commit: string | null): Promise<void>;
@@ -64,7 +64,7 @@ export interface Checkpoints {
 }
 
 /** The ref that holds the last import's files, the base of an update from source's three-way merge. */
-export const UPSTREAM_REF = 'refs/dashagent/upstream';
+export const UPSTREAM_REF = 'refs/halfdesk/upstream';
 
 export class UndoConflictError extends Error {
   constructor(readonly files: string[]) {
@@ -134,7 +134,7 @@ const excludeLinks = (links: string[]) => links.map((link) => `:(exclude,literal
 /** Files are stored byte for byte, whatever the folder's own `.gitattributes` say, so undo restores exact bytes. */
 const ATTRIBUTES = '* -text -filter -ident -working-tree-encoding';
 
-const IDENTITY = { name: 'Dashagent', email: 'checkpoints@dashagent.invalid' };
+const IDENTITY = { name: 'Halfdesk', email: 'checkpoints@halfdesk.invalid' };
 
 /**
  * dugite finds Git from its own `__dirname`, which the bundled orchestrator doesn't have, so we

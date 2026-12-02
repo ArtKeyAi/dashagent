@@ -4,7 +4,7 @@
  * dashboard (`dashboard-frame.tsx`), against the dev server. On each frame's load it hands over a `MessageChannel`
  * port with `hello` (`dev: true`, so the frame also sends its console), relays calls to `POST /call` and errors and
  * console lines to `POST /log`, forwards the server's events into the port, and mounts a new frame on each reload.
- * Messages are relayed as they are; the server checks them. `window.__dashagentDev` is what `screenshot` reads.
+ * Messages are relayed as they are; the server checks them. `window.__halfdeskDev` is what `screenshot` reads.
  */
 
 interface Problem {
@@ -46,13 +46,13 @@ if (query.get('bare') === '1') document.body.classList.add('bare');
 
 /** For `screenshot`: the frame said it rendered, what went wrong, and how many calls are still out. */
 const state = { ready: false, errors: [] as string[], pending: 0, activeAt: Date.now(), mounts: 0 };
-(window as unknown as { __dashagentDev: typeof state }).__dashagentDev = state;
+(window as unknown as { __halfdeskDev: typeof state }).__halfdeskDev = state;
 const active = () => {
   state.activeAt = Date.now();
 };
 
 async function api(path: string, body: unknown): Promise<Record<string, unknown>> {
-  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashagent-Token': config.token }, body: JSON.stringify(body) });
+  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Halfdesk-Token': config.token }, body: JSON.stringify(body) });
   const json = (await response.json().catch(() => ({ ok: false, error: { message: `HTTP ${response.status}` } }))) as { ok: boolean; error?: { message: string } };
   if (!json.ok) throw new Error(json.error?.message ?? `HTTP ${response.status}`);
   return json as Record<string, unknown>;
@@ -308,7 +308,7 @@ events.onmessage = (event: MessageEvent<string>) => {
   }
 };
 events.onerror = () => {
-  if (events.readyState === EventSource.CLOSED) addProblem('Lost the dev server. Is dashagent dev still running?');
+  if (events.readyState === EventSource.CLOSED) addProblem('Lost the dev server. Is halfdesk dev still running?');
 };
 
 renderStatus();

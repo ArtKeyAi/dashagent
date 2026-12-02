@@ -1,7 +1,7 @@
-import type { CapabilityInfo, SuiteProblem } from '@dashagent/types';
+import type { CapabilityInfo, SuiteProblem } from '@halfdesk/types';
 import { Hand, Search, ShieldCheck, ShieldOff } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, EmptyState, Input, Notice, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Spinner } from '@dashagent/ui';
+import { Button, EmptyState, Input, Notice, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Spinner } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
 import { capabilityGroups, OVERRIDE_OPTIONS, overrideInput, rowCount, type CapabilityGroup, type CapabilityRow, type OverrideValue } from './capabilities-model';
 import { useEditor } from './context';

@@ -1,4 +1,4 @@
-import { SuiteId } from '@dashagent/types';
+import { SuiteId } from '@halfdesk/types';
 import { suiteArg } from './suite-launch';
 
 /**
@@ -35,7 +35,7 @@ export function shortcutBaseName(name: string, suiteId: SuiteId): string {
 }
 
 /**
- * The first name not taken: `Blog`, then `Blog (2)`, `Blog (3)`… `taken` is true for a file Dashagent didn't make
+ * The first name not taken: `Blog`, then `Blog (2)`, `Blog (3)`… `taken` is true for a file Halfdesk didn't make
  * for this suite, which is never overwritten.
  */
 export function freeName(base: string, suiteId: SuiteId, taken: (name: string) => boolean): string {
@@ -55,7 +55,7 @@ const entryValue = (text: string) => text.replace(CONTROL, ' ').replace(/\\/g, '
  * id as its WM_CLASS and Wayland app id, which docks match to the entry.
  */
 export function suiteDesktopId(suiteId: SuiteId): string {
-  return `dashagent-suite-${suiteId}`;
+  return `halfdesk-suite-${suiteId}`;
 }
 
 /** Linux: the desktop entry. `exec` is the quoted executable (`desktopExecArg`); the suite argument is added here. */
@@ -64,13 +64,13 @@ export function suiteDesktopEntry(options: { suiteId: SuiteId; name: string; exe
     '[Desktop Entry]',
     'Type=Application',
     `Name=${entryValue(displayName(options.name))}`,
-    'Comment=An AI Suite in Dashagent',
+    'Comment=An AI Suite in Halfdesk',
     `Exec=${options.exec.replace(CONTROL, '')} ${suiteArg(options.suiteId)}`,
     `Icon=${entryValue(options.icon)}`,
     'Terminal=false',
     'Categories=Office;',
     `StartupWMClass=${suiteDesktopId(options.suiteId)}`,
-    `X-Dashagent-Suite=${options.suiteId}`,
+    `X-Halfdesk-Suite=${options.suiteId}`,
     '',
   ].join('\n');
 }
@@ -78,7 +78,7 @@ export function suiteDesktopEntry(options: { suiteId: SuiteId; name: string; exe
 const shellQuote = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`;
 
 /**
- * macOS: the launcher app's script. `open -n` starts a second Dashagent, which hands the suite to the running one
+ * macOS: the launcher app's script. `open -n` starts a second Halfdesk, which hands the suite to the running one
  * (`second-instance`) and quits; with none running, it's the one that starts.
  */
 export function macLauncherScript(appBundle: string, suiteId: SuiteId): string {
@@ -87,7 +87,7 @@ export function macLauncherScript(appBundle: string, suiteId: SuiteId): string {
 
 const escapeXml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
-/** macOS: the launcher app's Info.plist. It stays out of the Dock (`LSUIElement`): Dashagent's window is the app. */
+/** macOS: the launcher app's Info.plist. It stays out of the Dock (`LSUIElement`): Halfdesk's window is the app. */
 export function macInfoPlist(options: { name: string; bundleId: string }): string {
   const entries: Array<[string, string]> = [
     ['CFBundleName', displayName(options.name)],
@@ -111,11 +111,11 @@ export function macInfoPlist(options: { name: string; bundleId: string }): strin
   ].join('\n');
 }
 
-/** What Dashagent made for one suite: the files it wrote and what its icon was drawn from. */
+/** What Halfdesk made for one suite: the files it wrote and what its icon was drawn from. */
 export interface ShortcutRecord {
   /** The suite's name when the shortcuts were written. */
   name: string;
-  /** Absolute paths of the shortcuts Dashagent wrote. Only these are ever changed or removed. */
+  /** Absolute paths of the shortcuts Halfdesk wrote. Only these are ever changed or removed. */
   files: string[];
   /** What the icon was drawn from (`iconSource`), so a change redraws it. */
   icon: string;

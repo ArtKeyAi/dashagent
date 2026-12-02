@@ -1,7 +1,7 @@
 // Builds the CLI into dist/, self-contained apart from its two runtime dependencies (esbuild, typescript). The layout
 // is described in src/assets.ts:
 // - dist/cli.mjs: the CLI with our packages and their pure-JS dependencies bundled in;
-// - dist/dev-page.js: the page `dashagent dev` serves around the frame (when its source exists);
+// - dist/dev-page.js: the page `halfdesk dev` serves around the frame (when its source exists);
 // - dist/runtime/: the app's frame runtime, kit.css and classes.json (from packages/dashboard/dist);
 // - dist/sdk/: the SDK's declarations and tsconfig.check.json (packages/dashboard/dist/check-types, without its
 //   compiler: the CLI uses the typescript dependency's native one);
@@ -18,7 +18,7 @@ const dashboard = join(root, '..', 'dashboard', 'dist');
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 
 for (const file of ['runtime.js', 'kit.css', 'classes.json', 'check-types/tsconfig.check.json']) {
-  if (!existsSync(join(dashboard, file))) throw new Error(`packages/dashboard/dist/${file} is missing: build @dashagent/dashboard first (pnpm build).`);
+  if (!existsSync(join(dashboard, file))) throw new Error(`packages/dashboard/dist/${file} is missing: build @halfdesk/dashboard first (pnpm build).`);
 }
 
 rmSync(dist, { recursive: true, force: true });
@@ -70,4 +70,4 @@ if (existsSync(writer)) {
   rmSync(out);
 }
 
-console.log(`dashagent ${version}: dist/cli.mjs, runtime/, sdk/, docs/${existsSync(page) ? ', dev-page.js' : ''}`);
+console.log(`halfdesk ${version}: dist/cli.mjs, runtime/, sdk/, docs/${existsSync(page) ? ', dev-page.js' : ''}`);

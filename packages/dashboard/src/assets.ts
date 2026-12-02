@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 /**
- * What edit jobs hand the agent, as text bundled at build time (`@dashagent/dashboard/assets`): the authoring guide
+ * What edit jobs hand the agent, as text bundled at build time (`@halfdesk/dashboard/assets`): the authoring guide
  * and the dashboard template. Vite raw imports, so the orchestrator's bundle and vitest both read them; nothing reads
  * the package folder at run time.
  */

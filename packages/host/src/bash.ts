@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { posix, win32 } from 'node:path';
-import { findOnPath } from '@dashagent/agents';
+import { findOnPath } from '@halfdesk/agents';
 
 /**
  * The bash that runs a suite's `.sh` scripts, and that a declared `bash` (or `sh`) needs. On Windows that's Git for
