@@ -31,7 +31,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     imports, and its dashboard builds.
   - **The five suites:** renamed, the CLI reinstalled from `packages/cli/out/halfdesk-0.1.0.tgz`, `validate` green,
     repacked and committed in each suite's repo (not pushed). All five import with no problems on the renamed app,
-    and their dashboards build. The shared test app `suites\_app` is rebuilt from `460d83f`.
+    and their dashboards build. The shared test app `suites\_app` is rebuilt from `fba49e9`.
   - **The CLI package:** a side chat's `cd60655` keeps local dev folders out of the tarball (one had shipped a
     `.dashagent-dev` with a full local path) and refreshed the suites' lockfiles. `halfdesk` is free on npm, and
     `npm publish --dry-run` is clean (`halfdesk@0.1.0`, 1,018 files, 1.4 MB). You approved publishing it ("ok lets publish
