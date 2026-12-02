@@ -187,7 +187,7 @@ function mount(): void {
   state.ready = false;
   renderStatus();
   const iframe = document.createElement('iframe');
-  iframe.setAttribute('sandbox', 'allow-scripts allow-popups');
+  iframe.setAttribute('sandbox', 'allow-scripts allow-popups allow-forms');
   iframe.setAttribute('allow', 'clipboard-write');
   iframe.setAttribute('referrerpolicy', 'no-referrer');
   iframe.title = config.name;

@@ -392,7 +392,7 @@ function FrameView({
       title={title}
       // No allow-same-origin, so the frame can't reach the app's storage, DOM or bridge. Pop-ups reach main's window-open
       // handler, which sends https to the user's browser and denies the rest (spike: frame.md).
-      sandbox="allow-scripts allow-popups"
+      sandbox="allow-scripts allow-popups allow-forms"
       // The kit's Copy buttons write to the clipboard; main grants dashboards that one permission and nothing else.
       allow="clipboard-write"
       referrerPolicy="no-referrer"

@@ -878,6 +878,8 @@ draft.
 - Only your compiled `dashboard/` code runs: no `<script>` tags, no code from the network, no embedded frames.
 - PDFs and other documents show as file rows with Open (the system's viewer); they can't be embedded.
 - Don't change `location` or navigate; `https://` links open in the user's browser (`<a href target="_blank">`).
+- A `<form onSubmit>` works (Enter submits it), but a form never submits anywhere: call `event.preventDefault()` in
+  the handler and send what it holds through the SDK.
 - No camera, microphone, notifications or other permission prompts.
 - These keys belong to the app, and the frame passes them on when the dashboard leaves them alone: Escape (closes the
   app's side panel), E (Describe a change), F (Full window), A (Approvals), H (History), C (Chat), P (Edit the suite),

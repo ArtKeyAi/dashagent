@@ -185,7 +185,7 @@ function securityHeaders(token: string): Record<string, string> {
       "object-src 'none'",
       "form-action 'none'",
       "base-uri 'none'",
-      'sandbox allow-scripts allow-popups',
+      'sandbox allow-scripts allow-popups allow-forms',
     ].join('; '),
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'no-store',
