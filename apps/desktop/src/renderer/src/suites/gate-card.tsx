@@ -158,7 +158,7 @@ export function GateCard({
               </>
             )}
             {/* A script action's own run uses no agent: nothing to estimate. */}
-            {(run.kind !== 'action' || gate.estimate) && (
+            {run.kind !== 'action' && (
               <>
                 <dt className="text-fg-tertiary">Agent usage</dt>
                 <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">
