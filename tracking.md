@@ -33,7 +33,7 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     repacked and committed in each suite's repo (not pushed). All five import with no problems on the renamed app,
     and their dashboards build. The shared test app `suites\_app` is rebuilt from `460d83f`.
   - **Server:** `7f34ac4` on `ArtKeyAi/halfdesk-server`. `awesome-suites`'s text: `5e1d477`.
-  - **Left:** the install on your PC (quit Dashagent first), then `Desktop\dashagentename-to-halfdesk.ps1` once no
+  - **Left:** the install on your PC (quit Dashagent first), then `Desktop\dashagent\rename-to-halfdesk.ps1` once no
     session works in that folder. The separate "Dashagent Update Test" app is still installed; remove it in Settings →
     Apps if you like.
 
