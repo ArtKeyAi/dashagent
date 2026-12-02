@@ -103,8 +103,9 @@ async function callFacts(context: ServiceContext, detail: SuiteDetail, request: 
       facts.keyDomains = [...safety.keyDomains];
     }
   }
-  // M6d: the declared actions (with their inputs) and bundles, read for the calls that name one.
-  if (request.method === 'actions.run' || request.method === 'bundles.list' || request.method === 'bundles.get') {
+  // M6d: the declared actions (with their inputs) and bundles, read for the calls that name one. A proposed schedule
+  // may name an action too (QA 2026-12-02: without them, every action proposal was refused as "no action").
+  if (['actions.run', 'schedules.propose', 'bundles.list', 'bundles.get'].includes(request.method)) {
     const loaded = await loadSuite(detail.folder);
     if (loaded.ok) {
       facts.actions = loaded.suite.actions.map(({ name, inputs }) => ({ name, inputs }));

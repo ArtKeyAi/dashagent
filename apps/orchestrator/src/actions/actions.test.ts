@@ -359,3 +359,14 @@ describe('the blog example', () => {
     await service.closeAll();
   }, 60_000);
 });
+
+describe('schedule proposals', () => {
+  it("lets a dashboard propose an action's schedule as well as a workflow's (QA: action proposals were refused)", async () => {
+    const { service, call, suite } = await open();
+    const propose = (params: unknown) => call<{ on: boolean; proposal: string | null }>('dashboards.call', { suiteId: suite.id, method: 'schedules.propose', params });
+    expect(await propose({ title: 'Publish every day', cron: '0 7 * * *', target: { kind: 'action', name: 'publish', inputs: {}, record: null } })).toMatchObject({ on: false, proposal: 'pending' });
+    expect(await propose({ cron: '0 6 * * 1', target: { kind: 'action', name: 'note', inputs: { slug: 'x' }, record: null } })).toMatchObject({ proposal: 'pending' });
+    await expect(propose({ cron: '0 6 * * 1', target: { kind: 'action', name: 'nope', inputs: {}, record: null } })).rejects.toThrow('no action');
+    await service.closeAll();
+  }, 60_000);
+});
