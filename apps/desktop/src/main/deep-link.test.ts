@@ -2,11 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { deepLinkFromArgv, parseDeepLink } from './deep-link';
 
 describe('halfdesk:// links', () => {
-  it('still opens a dashagent:// link from before the rename to Halfdesk', () => {
-    expect(parseDeepLink('dashagent://suite/blog-writer')).toEqual({ kind: 'market', slug: 'blog-writer' });
-    expect(deepLinkFromArgv(['Halfdesk.exe', '--', 'dashagent://dev?folder=C%3A%2Fwork%2Fseo'])).toEqual({ kind: 'dev', folder: 'C:/work/seo' });
-  });
-
   it('accepts only a suite page with a valid slug', () => {
     expect(parseDeepLink('halfdesk://suite/blog-writer')).toEqual({ kind: 'market', slug: 'blog-writer' });
     expect(parseDeepLink('halfdesk://suite/blog-writer/')).toEqual({ kind: 'market', slug: 'blog-writer' });

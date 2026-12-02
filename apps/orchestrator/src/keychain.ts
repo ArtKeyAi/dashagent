@@ -49,8 +49,3 @@ export function createKeychain(service: string): Keychain {
     },
   };
 }
-
-/** Every entry under a keychain service (account and value): only for the one-time copy of Dashagent's keys. */
-export async function keychainEntries(service: string): Promise<Array<{ account: string; password: string }>> {
-  return loadBinding().findCredentialsAsync(service);
-}

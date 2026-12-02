@@ -47,6 +47,24 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     - `halfdesk://` and `dashagent://` both open Halfdesk.
     - The backup is byte-identical before and after: `%APPDATA%\Dashagent` (3,385 files), `~\Dashagent` (1,998
       files) and the 8 `Dashagent` keychain entries.
+  - **The move and the old names are removed again** (your words through the orchestrator: "there is 0 users with
+    dashagent except me so no need to add this check for users just remove it after the install on y device"). Your
+    PC had moved over and checked out first.
+    - **Gone:** the first-start move, the keychain copy, the installer's Dashagent step, and every old-name fallback
+      above. `git grep -i dashagent` now shows only history: `AGENTS.md`'s first line, this log and `qa/`.
+    - **Your installed suites first:** in `~\Halfdesk` the old names were renamed in place (139 files: the six suites'
+      dashboard imports, scripts, `suite.yaml` comments and authors, `blog`'s AGENTS.md markers, and video work files
+      that held the old folder's path). Copies of the five validate green with the new CLI, which has no fallbacks.
+    - **Your backup stays:** `%APPDATA%\Dashagent`, `~\Dashagent` and the `Dashagent` keychain entries. Delete them
+      when you like.
+    - **The installed build still has the move and the fallbacks.** That's harmless: its marker says the move is done.
+      The next build drops them. With that build, Welcome may show once more (its "seen" flag was read from the old
+      key), and the `dashagent://` link registration stays in the registry, pointing at Halfdesk, until you remove it.
+    - **Old `.dsuite` files no longer import.** The only ones on the PC are the server's local dev seed packages
+      (`server\api\.data`, not in git). To refresh them, delete that folder, start the server with `pnpm dev`, then run
+      `pnpm seed`.
+    - **The CLI:** restaged without the fallbacks; the five suites' lockfiles were refreshed (`validate` green) and
+      committed.
   - **Left:** the npm publish (your yes in the rename session), then `Desktop\dashagent\rename-to-halfdesk.ps1` once no
     session works in that folder. The separate "Dashagent Update Test" app is still installed; remove it in Settings →
     Apps if you like.

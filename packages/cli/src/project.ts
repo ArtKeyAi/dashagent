@@ -59,14 +59,7 @@ export const devPaths = (project: Project) => ({
   /** The type check's generated tsconfig. */
   check: join(project.dev, 'check'),
   /** Real key values for `dev`, written by the developer (KEY=value lines). Placeholders otherwise. */
-  keys: keysFile(project),
+  keys: join(project.dev, 'keys.env'),
   /** The running `dev` server's address, for `screenshot` and `run` to find it. */
   server: join(project.dev, 'server.json'),
 });
-
-/** `keys.env`, or the one a project made before the rename to Halfdesk still has in `.dashagent-dev/`. */
-function keysFile(project: Project): string {
-  const file = join(project.dev, 'keys.env');
-  const legacy = join(project.root, '.dashagent-dev', 'keys.env');
-  return !existsSync(file) && existsSync(legacy) ? legacy : file;
-}

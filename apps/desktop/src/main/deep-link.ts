@@ -7,9 +7,6 @@ import { MarketSlug } from '@halfdesk/types';
  * anything else is ignored.
  */
 export const DEEP_LINK_SCHEME = 'halfdesk';
-/** The scheme from before the rename to Halfdesk: its links still open here. */
-export const LEGACY_DEEP_LINK_SCHEME = 'dashagent';
-export const DEEP_LINK_SCHEMES = [DEEP_LINK_SCHEME, LEGACY_DEEP_LINK_SCHEME] as const;
 
 /** Long enough for an encoded Windows path (each `\` is `%5C`). */
 const MAX_LENGTH = 2000;
@@ -30,18 +27,17 @@ function devFolder(folder: string): boolean {
 
 /**
  * What a link asks for, or null unless it is exactly `halfdesk://suite/<slug>` (an optional trailing slash) or
- * `halfdesk://dev?folder=<path>` (an optional `/` before `?`; the path percent-encoded, `+` for a space). An old
- * `dashagent://` link means the same.
+ * `halfdesk://dev?folder=<path>` (an optional `/` before `?`; the path percent-encoded, `+` for a space).
  */
 export function parseDeepLink(link: string): DeepLink | null {
   if (link.length > MAX_LENGTH) return null;
   // Matched on the raw text, not a parsed URL, which would resolve `..` and lower-case the host.
-  const market = /^(?:halfdesk|dashagent):\/\/suite\/([^/?#]+)\/?$/i.exec(link);
+  const market = /^halfdesk:\/\/suite\/([^/?#]+)\/?$/i.exec(link);
   if (market) {
     const parsed = MarketSlug.safeParse(market[1]);
     return parsed.success ? { kind: 'market', slug: parsed.data } : null;
   }
-  const dev = /^(?:halfdesk|dashagent):\/\/dev\/?\?folder=([^&#]+)$/i.exec(link);
+  const dev = /^halfdesk:\/\/dev\/?\?folder=([^&#]+)$/i.exec(link);
   if (!dev) return null;
   let folder: string;
   try {
@@ -57,6 +53,6 @@ export function parseDeepLink(link: string): DeepLink | null {
  * Chromium may reorder arguments and add its own, so the whole argv is searched.
  */
 export function deepLinkFromArgv(argv: readonly string[]): DeepLink | null {
-  const link = argv.find((arg) => DEEP_LINK_SCHEMES.some((scheme) => arg.toLowerCase().startsWith(`${scheme}:`)));
+  const link = argv.find((arg) => arg.toLowerCase().startsWith(`${DEEP_LINK_SCHEME}:`));
   return link === undefined ? null : parseDeepLink(link);
 }

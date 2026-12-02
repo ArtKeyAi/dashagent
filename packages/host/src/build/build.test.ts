@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { loadSuite } from '@halfdesk/suite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildDashboard } from './build';
-import { resolveImport } from './compile';
 
 const SEO = fileURLToPath(new URL('../../../../packages/suite/examples/seo', import.meta.url));
 const CLASSES = fileURLToPath(new URL('../../../../packages/dashboard/dist/classes.json', import.meta.url));
@@ -35,10 +34,6 @@ it("builds the SEO example's hand-written dashboard with no problems and only th
 }, 60_000);
 
 describe('the esbuild compiler', () => {
-  it('takes the kit under its name from before the rename to Halfdesk', () => {
-    expect(resolveImport(new Map(), '@dashagent/dashboard', 'dashboard/App.tsx')).toEqual({ runtime: '@halfdesk/dashboard' });
-  });
-
   it('compiles a two-file dashboard into one script on the runtime globals, and refuses other imports with file and line', async () => {
     const folder = join(base, 'compiled');
     const write = (path: string, text: string) => {

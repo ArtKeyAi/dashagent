@@ -1,4 +1,4 @@
-import { GENERATED_END, GENERATED_START, withCurrentMarkers } from '../agents-md';
+import { GENERATED_END, GENERATED_START } from '../agents-md';
 
 /**
  * AGENTS.md as the SOP editor sees it (M6d): the prose, which is yours, and the generated section, which the app
@@ -15,8 +15,7 @@ interface Split {
 }
 
 /** The section's place (the last start marker counts, as in `writeGenerated`), or null when there is none. */
-function split(written: string): Split | null {
-  const text = withCurrentMarkers(written);
+function split(text: string): Split | null {
   const start = text.lastIndexOf(GENERATED_START);
   if (start < 0) return null;
   const close = text.indexOf(GENERATED_END, start);
@@ -39,8 +38,7 @@ export function sopProse(text: string): string {
 }
 
 /** The generated section's lines as AGENTS.md holds them (markers left out), or null when it has none. */
-export function generatedText(written: string): string | null {
-  const text = withCurrentMarkers(written);
+export function generatedText(text: string): string | null {
   const start = text.lastIndexOf(GENERATED_START);
   const close = start < 0 ? -1 : text.indexOf(GENERATED_END, start);
   return close < 0 ? null : text.slice(start + GENERATED_START.length, close).replace(/^\r?\n/, '').replace(/\r?\n$/, '');
@@ -54,7 +52,7 @@ export const SOP_MARKERS = "The SOP can't hold the generated section's markers: 
  * When neither part is left as it was, it goes at the end. The caller then rewrites the section from the suite.
  */
 export function withProse(current: string | null, prose: string): string {
-  if (withCurrentMarkers(prose) !== prose || prose.includes(GENERATED_START) || prose.includes(GENERATED_END)) throw new Error(SOP_MARKERS);
+  if (prose.includes(GENERATED_START) || prose.includes(GENERATED_END)) throw new Error(SOP_MARKERS);
   const parts = current === null ? null : split(current);
   if (!parts) return prose;
   if (parts.tail.trim() !== '') {

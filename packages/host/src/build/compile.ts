@@ -15,8 +15,6 @@ import { DASHBOARD_ENTRY, type SourceFile } from './build-check';
  */
 
 export const RUNTIME_MODULES = ['react', 'react/jsx-runtime', 'react-dom/client', '@halfdesk/dashboard'];
-/** A dashboard written before the rename to Halfdesk imports the kit by its old name. */
-const LEGACY_MODULES: Record<string, string> = { '@dashagent/dashboard': '@halfdesk/dashboard' };
 const EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js'];
 const LOADERS: Record<string, esbuild.Loader> = { '.tsx': 'tsx', '.ts': 'ts', '.jsx': 'jsx', '.js': 'js', '.mjs': 'js', '.json': 'json' };
 
@@ -28,7 +26,6 @@ type Resolved = { runtime: string } | { file: string } | { error: string };
 /** Where an import leads: a runtime module, a file under `dashboard/` (from `files`), or a refusal. */
 export function resolveImport(files: ReadonlyMap<string, string>, source: string, importer: string): Resolved {
   if (RUNTIME_MODULES.includes(source)) return { runtime: source };
-  if (LEGACY_MODULES[source]) return { runtime: LEGACY_MODULES[source] };
   if (!source.startsWith('./') && !source.startsWith('../')) {
     return { error: `"${source}" can't be imported. A dashboard imports only ${RUNTIME_MODULES.join(', ')} and its own files under dashboard/.` };
   }

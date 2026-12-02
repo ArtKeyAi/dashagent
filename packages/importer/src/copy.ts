@@ -70,9 +70,6 @@ const SKIP_DIRS: Record<string, string> = {
   '.halfdesk': "Halfdesk's own folder",
   // M8b: the developer kit's folder (dev logs, a scratch copy, keys for `halfdesk dev`). Never part of a suite.
   '.halfdesk-dev': "the developer kit's folder",
-  // The same two folders from before the rename to Halfdesk.
-  '.dashagent': "Halfdesk's own folder",
-  '.dashagent-dev': "the developer kit's folder",
 };
 const CREDENTIAL_FILES = new Set(['.npmrc', '.netrc', '_netrc', '.pypirc', '.git-credentials', 'auth.json', '.credentials.json']);
 

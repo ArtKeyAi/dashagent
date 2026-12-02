@@ -1,18 +1,17 @@
 // First: it fixes the environment (the update-test build, the update self-test) before any other module reads it.
-import { build, mayRegisterProtocol, updateSelfTest } from './launch-env';
+import { mayRegisterProtocol, updateSelfTest } from './launch-env';
 import type { SuiteDesktopRequest, SuiteId, SuiteShortcuts, SuiteSummary } from '@halfdesk/types';
-import { app, dialog, nativeTheme } from 'electron';
+import { app, nativeTheme } from 'electron';
 import { createSettingsStore } from './app-settings';
 import { createBackground, type Background } from './background';
 import { dashboardHandlers, registerDashboardScheme, startDashboards } from './dashboard';
-import { DEEP_LINK_SCHEMES, deepLinkFromArgv, parseDeepLink, type DeepLink } from './deep-link';
+import { DEEP_LINK_SCHEME, deepLinkFromArgv, parseDeepLink, type DeepLink } from './deep-link';
 import { fileHandlers, suitesDir } from './files';
 import { createIconImages } from './icon-render';
 import { appUserModelId, isTestInstance } from './identity';
 import { forwardHandlers, registerApi } from './ipc';
-import { forgetDashagentLoginItem, HIDDEN_ARG, setStartAtLogin, startsHidden } from './login';
+import { HIDDEN_ARG, setStartAtLogin, startsHidden } from './login';
 import { setAppMenu } from './menu';
-import { migrateFromDashagent, migrationPlan, type MigrationRecord } from './migrate';
 import { openSignInUrl } from './open-url';
 import { createOrchestrator } from './orchestrator';
 import { createShortcuts, windowsCommandLine } from './shortcuts';
@@ -39,39 +38,6 @@ const devTheme = !app.isPackaged && (env === 'light' || env === 'dark') ? env : 
 // For checks against a fresh profile: HALFDESK_USER_DATA points the app at an empty data folder.
 const userData = process.env['HALFDESK_USER_DATA'];
 if (userData) app.setPath('userData', userData);
-
-/**
- * Halfdesk was called Dashagent until December 2026. Its first installed start copies Dashagent's data and suites
- * folders over, once, before anything reads or writes the new ones; the old folders stay as a backup (migrate.ts).
- * False when the copy failed: the user is told, and the app quits rather than start on a half-done copy.
- */
-function moveFromDashagent(): MigrationRecord | null | false {
-  const plan = migrationPlan({
-    packaged: app.isPackaged,
-    test: isTestInstance(),
-    updateTest: build.updateTest,
-    selfTest: updateSelfTest,
-    env: process.env,
-    home: app.getPath('home'),
-    appData: app.getPath('appData'),
-    to: { data: app.getPath('userData'), suites: suitesDir(), keychain: process.env['HALFDESK_KEYCHAIN_SERVICE'] ?? 'Halfdesk' },
-  });
-  if (!plan) return null;
-  try {
-    const record = migrateFromDashagent(plan);
-    if (record) console.log(`[main] Copied Dashagent's folders: data ${record.data ? 'yes' : 'no'}, suites ${record.suites.copied.join(', ') || 'none'}.`);
-    return record;
-  } catch (error) {
-    const reason = (error as Error).message;
-    console.error(`[main] Copying Dashagent's folders failed; the next start tries again: ${reason}`);
-    dialog.showErrorBox(
-      "Halfdesk couldn't bring over your Dashagent data",
-      `${reason}\n\nDashagent's own folders are unchanged. Quit Dashagent if it's running, then start Halfdesk again: it tries again.`,
-    );
-    return false;
-  }
-}
-let migration: MigrationRecord | null | false = null;
 
 // Suite dashboards load from the dashboard: scheme (M5). Schemes must be registered before the app is ready.
 registerDashboardScheme();
@@ -160,12 +126,8 @@ if (updateSelfTest) {
   void app.whenReady().then(runUpdateSelfTest);
 } else if (!app.requestSingleInstanceLock()) {
   app.quit();
-} else if ((migration = moveFromDashagent()) === false) {
-  app.exit(1);
 } else {
   const settings = createSettingsStore(app.getPath('userData'));
-  // Dashagent's start at login started its own executable, which is gone: Halfdesk's takes its place.
-  if (migration?.data && settings.get().startAtLogin) void setStartAtLogin(true).then(forgetDashagentLoginItem, () => {});
   updater = createUpdater({
     request: (method, params) => orchestrator.request(method, params as never),
     broadcast: (event) => windows.broadcast(event),
@@ -265,12 +227,10 @@ if (updateSelfTest) {
     void orchestrator.start();
     updates.start();
 
-    // Windows and Linux register `halfdesk://`, and the old `dashagent://`, at run time (macOS through Info.plist); a
-    // test instance and the update-test build never do. `--` ends the switches, so a link can't pass any to Chromium.
-    for (const scheme of DEEP_LINK_SCHEMES) {
-      if (mayRegisterProtocol() && process.platform === 'win32') app.setAsDefaultProtocolClient(scheme, process.execPath, ['--']);
-      else if (mayRegisterProtocol() && process.platform === 'linux') app.setAsDefaultProtocolClient(scheme);
-    }
+    // Windows and Linux register `halfdesk://` at run time (macOS through Info.plist); a test instance and the
+    // update-test build never do. `--` ends the switches, so a link can't pass any to Chromium.
+    if (mayRegisterProtocol() && process.platform === 'win32') app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME, process.execPath, ['--']);
+    else if (mayRegisterProtocol() && process.platform === 'linux') app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME);
     const link = pendingLink ?? deepLinkFromArgv(process.argv);
     pendingLink = null;
     if (link) openLink(link);
