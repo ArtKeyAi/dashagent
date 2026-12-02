@@ -11,8 +11,8 @@ A running log of progress and decisions. Newest entries at the bottom of the log
     Existing data moves over once and the old copies stay as a backup; `.dsuite` stays; the local folder is renamed
     last, by a script.
   - **On `main`:** `fee6f2f` (the rename, 851 files: `@halfdesk/*`, `HALFDESK_*`, `app.halfdesk.desktop`,
-    `halfdesk://`, the `halfdesk` CLI, `.halfdesk/` and `.halfdesk-dev/`, the docs) and `460d83f` (the move and the
-    old names).
+    `halfdesk://`, the `halfdesk` CLI, `.halfdesk/` and `.halfdesk-dev/`, the docs), `460d83f` (the move and the
+    old names) and `fba49e9` (a failed copy quits with a message, and the next start redoes it).
   - **The move from Dashagent** (`apps/desktop/src/main/migrate.ts`, `apps/orchestrator/src/legacy-keys.ts`): the
     first start of an installed Halfdesk copies `%APPDATA%\Dashagent` and `~\Dashagent` over, repoints the paths
     stored in them, renames each suite's `.dashagent` to `.halfdesk`, rewrites M6e's suite shortcuts to start
