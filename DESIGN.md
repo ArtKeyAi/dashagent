@@ -445,7 +445,10 @@ A Created suite opens on its dashboard: a sandboxed frame that fills the work ar
     - It's a floating layer, so it gets the layer shadow and a 1px left `border`.
     - It isn't modal: the dashboard stays usable beside it.
     - It closes with its X, its toggle, or Escape. With no panel open, Escape does nothing there: Escape never leaves a dashboard (a field still blurs first).
-  - **Notices** stack at the bottom left, at most 440px wide, as floating cards (layer shadow). They cover a failed build, a Create that fell back to the template, the frame's own errors, and the desktop-shortcut and "Exported" notices from More. Each can be dismissed. A failed build comes back when the problems change.
+  - **Notices** stack at the bottom left, at most 440px wide, as floating cards (layer shadow). From 1100px of room they start right of the kit's 184px sidebar nav, so they never cover its items (QA fix, 2026-12-02). They cover a failed build, a Create that fell back to the template, the frame's own errors, and the desktop-shortcut and "Exported" notices from More. Each can be dismissed. A failed build comes back when the problems change. A run you declined at a gate never gets the failed notice: it reads "Declined" (idle grey) in History.
+  - **Connect** (Plug) is in More for a suite that declares keys, MCP servers, tools or files: it opens the Settings panel, whose first section is Connect. It's the one name for keys and credentials: a failed run that misses one says "Open Connect" (Environment only for a suite that declares nothing to connect).
+  - **One drawer on the right:** opening Agents closes the side panel, and opening a side panel closes Agents, so closing one never uncovers the other.
+  - **A panel or a suite window that crashes** shows a calm error state with Try again, never a blank window.
   - **A rebuild** shows as a 2px indeterminate line along the frame's top edge, in `fg-tertiary`, plus "Rebuilding" after the mode badge in the top bar. It has no hue.
 - **The request box** is an input with a pencil icon and the `E` hint ("Describe a change…"). Enter sends it.
   - While any edit job works, the box becomes the job in place: the running dot, what it's doing, the latest progress line, the elapsed time and Stop. The whole log opens in a popover.
@@ -769,7 +772,8 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
   - **Motion:** the rail's (one column change, the top bar and work area slide with transform, 200ms `--ease-out`, the sidebar layers fade underneath). `F` switches at once.
 - **A suite's own window** is Full window, locked on: the top bar, then the suite alone.
   - **The title** is the suite's own, with no "Back to AI Suites", and Escape doesn't leave it. On Windows it has its own taskbar button and icon.
-  - **What only the main window shows** (another suite from the waiting list, an app page) opens there.
+  - **What only the main window shows** (another suite from the waiting list, an app page) opens there; Open Environment opens it on Environment.
+  - **Only this suite:** the waiting list, Agents and its panel, and the proposal popup show this suite's items, never another's. `?` opens the shortcuts that work here.
   - **A removed suite** shows the empty state "This suite was removed", with "Open Halfdesk" as its primary.
   - **Open Halfdesk** is a labelled button in the bar before Create, and a 28px ghost icon on a dashboard. The page title is the suite's name, and the name and mode show on a dashboard too.
 - **The AI Suites list:**

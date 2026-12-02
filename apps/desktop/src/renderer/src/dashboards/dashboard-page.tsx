@@ -1,5 +1,5 @@
-import type { BuildProblem, DashboardInfo, SuiteDetail, RunId, RunInfo } from '@halfdesk/types';
-import { AppWindow, BookOpenText, CalendarClock, Ellipsis, FileArchive, FolderOpen, History, Info, MessageSquare, MonitorUp, Pencil, RotateCw, Settings2, SquareTerminal, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { isDeclined, type BuildProblem, type DashboardInfo, type SuiteDetail, type RunId, type RunInfo } from '@halfdesk/types';
+import { AppWindow, BookOpenText, CalendarClock, Ellipsis, FileArchive, FolderOpen, History, Info, MessageSquare, MonitorUp, Pencil, Plug, RotateCw, Settings2, SquareTerminal, Stamp, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
@@ -22,10 +22,12 @@ import {
 } from '@halfdesk/ui';
 import { ChatThread } from '@/chat/chat-thread';
 import { SuiteContextSheet } from '@/context/context-sheet';
+import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { prefillComposer } from '@/chat/composer-prefill';
 import { call, errorMessage, listen } from '@/lib/data';
 import { TopBarPortal } from '@/components/top-bar';
 import { openAppPage, takeDevPanel, takeSuiteSettings } from '@/lib/navigate';
+import { hideAgents, useAgentsPanel } from '@/lib/agents-panel';
 import { useDesktopActions } from '@/suites/desktop-actions';
 import { useDevMode } from '@/suites/dev-mode';
 import { useHotkey } from '@/lib/use-hotkey';
@@ -121,7 +123,13 @@ export function DashboardPage({
     setPanelInstant(fromKeyboard);
     setPanel(next);
     if (next === 'chat') setChatOpened(true);
+    // One drawer on the right at a time: the Agents panel and this one never stack, so closing one never uncovers the other.
+    if (next) hideAgents();
   };
+  const agentsOpen = useAgentsPanel().open;
+  useEffect(() => {
+    if (agentsOpen) setPanel(null);
+  }, [agentsOpen]);
   const toggle = (next: Panel, fromKeyboard: boolean) => open(panel === next ? null : next, fromKeyboard);
   const toggleApprovals = (fromKeyboard: boolean) => {
     setFocus(null);
@@ -222,6 +230,7 @@ export function DashboardPage({
             suite={suite}
             settingsOpen={panel === 'settings' || panel === 'schedules' || panel === 'context'}
             onContext={(kb) => open('context', kb)}
+            onConnect={hasSetup(suite) ? (kb) => open('settings', kb) : null}
             onSettings={(kb) => open('settings', kb)}
             onSchedules={(kb) => open('schedules', kb)}
             onEdit={onEdit}
@@ -242,7 +251,8 @@ export function DashboardPage({
         </div>
       </TopBarPortal>
 
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+      {/* A size container: the notices read its width to stand clear of the kit's sidebar nav. */}
+      <div className="@container relative min-h-0 flex-1 overflow-hidden">
         {broken ? (
           <Column>
             <SuiteProblems suite={suite} onSuite={onSuite} />
@@ -302,7 +312,7 @@ export function DashboardPage({
               {info.status === 'failed' && info.buildId && <BuildFailedNotice suite={suite} info={info} />}
               <FellBackNotice suite={suite} info={info} onDescribe={() => editRef.current?.focus()} />
               {frameError && <FrameErrorNotice suite={suite} info={info} error={frameError} onDismiss={() => setFrameError(null)} />}
-              <RunFailedNotice runs={runs} />
+              <RunFailedNotice runs={runs} onConnect={hasSetup(suite) ? () => open('settings', false) : null} />
 
               <SuggestionNotices flow={suggestions} />
               <LearningNotices suiteId={suite.id} learning={learning} />
@@ -478,6 +488,7 @@ function PageMenu({
   suite,
   settingsOpen,
   onContext,
+  onConnect,
   onSettings,
   onSchedules,
   onEdit,
@@ -492,6 +503,8 @@ function PageMenu({
   suite: Pick<SuiteDetail, 'id' | 'name'>;
   settingsOpen: boolean;
   onContext: (fromKeyboard: boolean) => void;
+  /** Keys, sign-ins and what a run needs: the Settings panel opened on Connect. Null for a suite that needs nothing. */
+  onConnect: ((fromKeyboard: boolean) => void) | null;
   onSettings: (fromKeyboard: boolean) => void;
   onSchedules: (fromKeyboard: boolean) => void;
   onEdit: (fromKeyboard: boolean) => void;
@@ -530,7 +543,7 @@ function PageMenu({
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end">
-          {error ? `Couldn’t open the folder: ${error}` : 'Edit suite, context, settings, schedules, reload, export, desktop shortcut and folder'}
+          {error ? `Couldn’t open the folder: ${error}` : 'Edit suite, context, connect, settings, schedules, reload, export, desktop shortcut and folder'}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent
@@ -555,6 +568,12 @@ function PageMenu({
           <BookOpenText strokeWidth={1.75} aria-hidden />
           Context
         </DropdownMenuItem>
+        {onConnect && (
+          <DropdownMenuItem onSelect={() => onConnect(instant.instant)}>
+            <Plug strokeWidth={1.75} aria-hidden />
+            Connect
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => onSettings(instant.instant)}>
           <Settings2 strokeWidth={1.75} aria-hidden />
           Settings
@@ -649,7 +668,10 @@ function SidePanel({
           </TooltipContent>
         </Tooltip>
       </div>
-      {children}
+      {/* A panel that crashes shows a calm error with Try again; the dashboard and the other panels keep working. */}
+      <ErrorBoundary title="This panel stopped working" resetKey={panel}>
+        {children}
+      </ErrorBoundary>
     </aside>
   );
 }
@@ -671,8 +693,9 @@ function SettingsSheet({
   return (
     <>
       {hasSetup(suite) && (
-        <section aria-label="Setup" className="border-b border-border">
-          <h3 className="px-4 pt-4 text-label text-fg">Setup</h3>
+        // "Connect" everywhere: the More menu's item, the failed run's button and the suites' own words lead here.
+        <section aria-label="Connect" className="border-b border-border">
+          <h3 className="px-4 pt-4 text-label text-fg">Connect</h3>
           <SetupTab suite={suite} state={setup} />
         </section>
       )}
@@ -791,7 +814,9 @@ function ProblemList({ problems, fold, className }: { problems: BuildProblem[]; 
 }
 
 /**
- * The floating notices' stack, bottom left, over the frame (so the frame never resizes for them). While the suggestion
+ * The floating notices' stack, bottom left, over the frame (so the frame never resizes for them). From 1100px of room,
+ * where the kit shows its 184px sidebar nav, the stack starts right of it, so it never covers the nav's items (QA:
+ * notices blocked Activity and Settings). While the suggestion
  * bar shows, the stack stands above it (`lift`, its height and a gap), moving with the bar's own rise. A stack taller
  * than the room left scrolls instead of running off the top, held at its newest end (the reversed column); its
  * padding leaves room for the cards' shadows.
@@ -799,7 +824,7 @@ function ProblemList({ problems, fold, className }: { problems: BuildProblem[]; 
 function Notices({ lift = 0, children }: { lift?: number; children: ReactNode }) {
   return (
     <div
-      className="pointer-events-none absolute bottom-0 left-0 z-10 flex max-h-full w-[min(472px,100%)] flex-col-reverse overflow-y-auto overscroll-contain p-4 transition-transform duration-200 ease-out motion-reduce:transition-none"
+      className="pointer-events-none absolute bottom-0 left-0 z-10 flex max-h-full w-[min(472px,100%)] flex-col-reverse overflow-y-auto overscroll-contain p-4 transition-transform duration-200 ease-out motion-reduce:transition-none @min-[1100px]:left-[184px]"
       style={{ transform: lift ? `translateY(${-lift}px)` : undefined, maxHeight: lift ? `calc(100% - ${lift}px)` : undefined }}
     >
       <div className="flex flex-col gap-2 [&>*]:pointer-events-auto">{children}</div>
@@ -911,15 +936,17 @@ function FrameErrorNotice({
 
 /**
  * The suite's latest run failed (M6b): say so over any dashboard, built before M6b or not, with the step that failed
- * and its own words. Try again goes on from that step; a missing tool, key or file points to Environment. Calm: the
+ * and its own words. Try again goes on from that step; a missing tool, key or file points to Connect (Environment for a
+ * suite that declares nothing to connect). A run you declined at a gate isn't one. Calm: the
  * failed tone on the card, the error as running text, and gone once dismissed or once a newer run starts.
  */
-function RunFailedNotice({ runs }: { runs: RunInfo[] | null }) {
+function RunFailedNotice({ runs, onConnect }: { runs: RunInfo[] | null; onConnect: (() => void) | null }) {
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const latest = runs?.reduce<RunInfo | null>((newest, run) => (!newest || run.startedAt > newest.startedAt ? run : newest), null) ?? null;
-  if (!latest || latest.status !== 'failed' || latest.id === dismissed) return null;
+  // A run you declined at a gate didn't fail: History says "Declined", calmly, and nothing floats here.
+  if (!latest || latest.status !== 'failed' || isDeclined(latest) || latest.id === dismissed) return null;
   const step = latest.steps.find((item) => item.status === 'failed') ?? null;
   const why = step?.error ?? latest.error ?? 'It ended without saying why.';
   const retry = async () => {
@@ -945,9 +972,10 @@ function RunFailedNotice({ runs }: { runs: RunInfo[] | null }) {
         </Notice>
       )}
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        {/* The suite's own Connect (More → Connect) when it declares what it needs; else the app's Environment. */}
         {needsSetup(why) && (
-          <Button size="sm" onClick={() => openAppPage('environment')}>
-            Open Environment
+          <Button size="sm" onClick={() => (onConnect ? onConnect() : openAppPage('environment'))}>
+            {onConnect ? 'Open Connect' : 'Open Environment'}
           </Button>
         )}
         {latest.canResume && (

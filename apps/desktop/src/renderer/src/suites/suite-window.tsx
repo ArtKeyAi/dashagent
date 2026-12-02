@@ -1,10 +1,15 @@
-import type { SuiteId, SuiteSummary } from '@halfdesk/types';
+import type { SuiteDetail, SuiteId, SuiteSummary } from '@halfdesk/types';
 import { AppWindow, Unplug } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ProposalPopup } from '@/attention/proposal-popup';
 import { AgentsPanel } from '@/components/agents-panel';
+import { ShortcutsDialog } from '@/components/shortcuts-dialog';
 import { TopBar } from '@/components/top-bar';
+import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { ServiceDown } from '@/components/ui/service-down';
+import { ImportDialog } from '@/imports/import-dialog';
+import { ImportFlowProvider, useImportFlowState } from '@/imports/import-flow';
+import { ReviewPage } from '@/imports/review-page';
 import { call, listen, useDataMode, useServiceRunning } from '@/lib/data';
 import { DataScope } from '@/lib/data-scope';
 import { doneSuiteRequest, onAppPage, useSuiteRequest } from '@/lib/navigate';
@@ -12,7 +17,7 @@ import { TopBarTitleProvider, useTopBarSlot } from '@/lib/top-bar';
 import { Button, EmptyState, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@halfdesk/ui';
 import { SuiteView } from './suite-view';
 
-const openHalfdesk = (suiteId?: SuiteId) => void call('app.openMainWindow', suiteId ? { suiteId } : {}).catch(() => {});
+const openHalfdesk = (suiteId?: SuiteId, page?: 'environment') => void call('app.openMainWindow', suiteId ? { suiteId } : page ? { page } : {}).catch(() => {});
 const stay = () => {};
 
 /**
@@ -55,7 +60,8 @@ export function SuiteWindow({ suiteId }: { suiteId: SuiteId }) {
     doneSuiteRequest(asked);
     if (asked.suiteId !== suiteId) openHalfdesk(asked.suiteId);
   }, [asked?.seq]);
-  useEffect(() => onAppPage(() => openHalfdesk()), []);
+  // Environment opens there on its page; any other app page brings Halfdesk up.
+  useEffect(() => onAppPage((page) => openHalfdesk(undefined, page === 'environment' ? 'environment' : undefined)), []);
 
   return (
     <TooltipProvider delayDuration={500} skipDelayDuration={300}>
@@ -80,13 +86,18 @@ export function SuiteWindow({ suiteId }: { suiteId: SuiteId }) {
         <main className="overflow-auto select-text border-t border-border bg-bg">
           <TopBarTitleProvider value={setPageTitle}>
             <DataScope>
-              <SuiteWindowBody suiteId={suiteId} service={service} summary={summary} />
+              {/* One crash shows a calm error with Try again, never a blank window (reload is blocked). */}
+              <ErrorBoundary title="This suite stopped working" resetKey={suiteId}>
+                <SuiteWindowBody suiteId={suiteId} service={service} summary={summary} />
+              </ErrorBoundary>
             </DataScope>
           </TopBarTitleProvider>
         </main>
       </div>
       <AgentsPanel />
       <ProposalPopup />
+      {/* ? or Ctrl+/ (⌘/): the keys that work in this window. */}
+      <ShortcutsDialog />
     </TooltipProvider>
   );
 }
@@ -139,7 +150,34 @@ function SuiteWindowBody({
       </div>
     );
   }
-  // Removal shows the notice above (from `suites.changed`), so going back has nowhere else to go. One function for every
-  // render: the suite's top bar title depends on it, and a new one each time would set the title again and again.
-  return <SuiteView key={suiteId} suiteId={suiteId} summary={summary} initial={null} instant onBack={stay} />;
+  return <SuiteWithImports suiteId={suiteId} summary={summary} />;
+}
+
+/**
+ * The suite, with the import screens its settings open (Update from source, a developer-mode save to review): the
+ * progress dialog here, and the review in the suite's place until it's applied or left.
+ */
+function SuiteWithImports({ suiteId, summary }: { suiteId: SuiteId; summary: SuiteSummary }) {
+  const { flow, dialog, setDialogOpen, reviewing, closeReview } = useImportFlowState();
+  const [initial, setInitial] = useState<SuiteDetail | null>(null);
+  return (
+    <ImportFlowProvider value={flow}>
+      {reviewing ? (
+        <ReviewPage
+          key={reviewing}
+          importId={reviewing}
+          onBack={() => closeReview()}
+          onAccepted={(detail) => {
+            setInitial(detail);
+            closeReview();
+          }}
+        />
+      ) : (
+        // Removal shows the notice above (from `suites.changed`), so going back has nowhere else to go. One function for
+        // every render: the suite's top bar title depends on it, and a new one each time would set the title again and again.
+        <SuiteView key={suiteId} suiteId={suiteId} summary={summary} initial={initial} instant onBack={stay} />
+      )}
+      <ImportDialog state={dialog} onOpenChange={setDialogOpen} onReady={(info) => flow.review(info.id)} />
+    </ImportFlowProvider>
+  );
 }

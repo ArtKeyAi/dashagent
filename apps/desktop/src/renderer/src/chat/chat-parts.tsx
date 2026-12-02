@@ -48,8 +48,42 @@ export type PartData =
   | { turn: { model: string | null; usage: TurnUsage | null; end: TurnEnd | null } };
 
 /** One part of an agent's turn, other than its text and thinking. */
+// ---- Details: a suite chat's internals -----------------------------------------------------------------
+
+/**
+ * A suite's chat reads like the suite, not like an agent's log: its tool calls (`records upsert`), model, tokens and
+ * dollars stay behind Details, one switch for every suite chat, remembered on this computer. The app's chat shows them.
+ */
+const DETAILS_KEY = 'halfdesk.chat.details';
+let detailsShown = (() => {
+  try {
+    return localStorage.getItem(DETAILS_KEY) === '1';
+  } catch {
+    return false;
+  }
+})();
+const detailListeners = new Set<() => void>();
+function setDetailsShown(next: boolean): void {
+  detailsShown = next;
+  try {
+    localStorage.setItem(DETAILS_KEY, next ? '1' : '0');
+  } catch {
+    // Not kept; it still switches for now.
+  }
+  for (const listener of detailListeners) listener();
+}
+const subscribeDetails = (listener: () => void) => {
+  detailListeners.add(listener);
+  return () => detailListeners.delete(listener);
+};
+function useDetails(chatId: string): boolean {
+  const shown = useSyncExternalStore(subscribeDetails, () => detailsShown);
+  return chatId === 'app' || shown;
+}
+
 export function DataPart({ data }: { data: PartData }) {
   const { openedAt, chatId } = useChatActions();
+  const details = useDetails(chatId);
   if ('turn' in data) return <TurnFooter {...data.turn} />;
   const { part, outcome } = data;
   // Saved history appears at once; what arrives while the chat is open fades in.
@@ -57,9 +91,9 @@ export function DataPart({ data }: { data: PartData }) {
 
   switch (part.type) {
     case 'tool':
-      return <ToolLine tool={part.tool} className={enter} />;
+      return details ? <ToolLine tool={part.tool} className={enter} /> : null;
     case 'subagent':
-      return <SubagentCard id={part.id} spawner={part.spawner} tools={part.tools} className={enter} />;
+      return details ? <SubagentCard id={part.id} spawner={part.spawner} tools={part.tools} className={enter} /> : null;
     case 'permission':
       return <PermissionPart part={part} outcome={outcome} />;
     case 'question':
@@ -418,8 +452,16 @@ function AnsweredLine({ icon: Icon, children }: { icon: LucideIcon; children: Re
 /** How the turn ended, and what it used, as one quiet line. A completed turn shows only its usage. */
 function TurnFooter({ model, usage, end }: { model: string | null; usage: TurnUsage | null; end: TurnEnd | null }) {
   const label = useModelLabel(model);
+  const { chatId } = useChatActions();
+  const details = useDetails(chatId);
   const status = end?.status ?? 'completed';
   if (status === 'completed' && !usage) return null;
+  // A suite chat's switch for its internals sits at the end of each turn's line.
+  const toggle = chatId !== 'app' && (
+    <button type="button" aria-pressed={details} onClick={() => setDetailsShown(!details)} className="text-fg-tertiary underline underline-offset-2 hover:text-fg">
+      {details ? 'Hide details' : 'Details'}
+    </button>
+  );
   const items: ReactNode[] = [
     status === 'interrupted' && (
       <span className="text-fg-secondary">
@@ -434,10 +476,11 @@ function TurnFooter({ model, usage, end }: { model: string | null; usage: TurnUs
       </span>
     ),
     // The model's name, as the rest of the app shows it; its id only when no agent lists it.
-    model && (label ? <span title={model}>{label}</span> : <span className="font-mono">{model}</span>),
-    usage?.inputTokens != null && `${formatCount(usage.inputTokens)} input tokens`,
-    usage?.outputTokens != null && `${formatCount(usage.outputTokens)} output`,
-    usage?.costUsd != null && formatUsd(usage.costUsd),
+    details && model && (label ? <span title={model}>{label}</span> : <span className="font-mono">{model}</span>),
+    details && usage?.inputTokens != null && `${formatCount(usage.inputTokens)} input tokens`,
+    details && usage?.outputTokens != null && `${formatCount(usage.outputTokens)} output`,
+    details && usage?.costUsd != null && formatUsd(usage.costUsd),
+    toggle,
   ].filter(Boolean);
 
   return (

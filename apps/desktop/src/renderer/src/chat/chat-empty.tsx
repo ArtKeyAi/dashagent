@@ -49,25 +49,34 @@ function suitePrompts(suite: SuiteDetail): string[] {
   return ran ? ['Run it now', 'What did the last run change?', 'Create a dashboard for this suite'] : ['Run it now', 'Explain what this suite does, step by step', 'Create a dashboard for this suite'];
 }
 
-/** What the chat suggests, from the suites as they are now. Null while it reads them. */
+/** The prompts when the suites can't be read in time. */
+const APP_FALLBACK = [ready, importOne, 'Add my OpenAI key'];
+const SUITE_FALLBACK = ['Run it now', 'Explain what this suite does, step by step', 'What did the last run change?'];
+/** How long the chips wait for the suites before the general ones show, so they never stay hidden (QA). */
+const PROMPTS_WAIT_MS = 1000;
+
+/** What the chat suggests, from the suites as they are now. Null while it reads them, for a second at most. */
 function usePrompts(chatId: ChatId | null): string[] | null {
   const [prompts, setPrompts] = useState<string[] | null>(null);
   useEffect(() => {
     let live = true;
+    setPrompts(null);
+    const app = chatId === null || chatId === 'app';
+    const fallback = app ? APP_FALLBACK : SUITE_FALLBACK;
     const done = (next: string[]) => live && setPrompts(next.slice(0, COUNT));
-    if (chatId === null || chatId === 'app') {
-      call('suites.list', {}).then(
-        (suites) => done(appPrompts(suites)),
-        () => done([ready, importOne, 'Add my OpenAI key']),
-      );
-    } else {
-      call('suites.get', { suiteId: chatId }).then(
-        (suite) => done(suitePrompts(suite)),
-        () => done(['Run it now', 'Explain what this suite does, step by step', 'What did the last run change?']),
-      );
-    }
+    // The general ones first if the read is slow; the read's own then replace them only if they came first.
+    const timer = window.setTimeout(() => live && setPrompts((current) => current ?? fallback), PROMPTS_WAIT_MS);
+    const read = app ? call('suites.list', {}).then(appPrompts) : call('suites.get', { suiteId: chatId }).then(suitePrompts);
+    read.then(
+      (next) => {
+        window.clearTimeout(timer);
+        live && setPrompts((current) => current ?? next.slice(0, COUNT));
+      },
+      () => done(fallback),
+    );
     return () => {
       live = false;
+      window.clearTimeout(timer);
     };
   }, [chatId]);
   return prompts;

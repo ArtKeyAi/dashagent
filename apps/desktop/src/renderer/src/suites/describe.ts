@@ -18,7 +18,7 @@ import type {
   Usage,
   WorkflowInfo,
 } from '@halfdesk/types';
-import { DEFAULT_WORKFLOW } from '@halfdesk/types';
+import { DEFAULT_WORKFLOW, isDeclined } from '@halfdesk/types';
 import { formatCount, formatUsd, type StatusTone } from '@halfdesk/ui';
 import { formatDuration } from '@/lib/format';
 import { formatUntil } from '@/schedules/describe';
@@ -65,10 +65,11 @@ export const runMark = (status: RunStatus): Mark => runMarks[status];
 
 /**
  * A run's mark. A scheduled run held for the agent's plan limit (M6) is idle grey: nothing works and nothing waits
- * for the user, it continues by itself at the reset.
+ * for the user, it continues by itself at the reset. A run you declined at a gate is "Declined", idle grey too.
  */
-export function runMarkOf(run: Pick<RunInfo, 'status' | 'held'>): Mark {
+export function runMarkOf(run: Pick<RunInfo, 'status' | 'held' | 'gates'>): Mark {
   if (isHeld(run)) return { tone: 'idle', label: 'Held' };
+  if (isDeclined(run)) return { tone: 'idle', label: 'Declined' };
   return runMarks[run.status];
 }
 
@@ -106,9 +107,9 @@ export function stepMark(step: RunStep, run: RunInfo): Mark {
     case 'done':
       return { tone: 'running', done: true, label: 'Done' };
     case 'failed':
-      return { tone: 'failed', label: 'Failed' };
+      return isDeclined(run) ? { tone: 'idle', label: 'Declined' } : { tone: 'failed', label: 'Failed' };
     case 'stopped':
-      return { tone: 'idle', label: 'Stopped' };
+      return { tone: 'idle', label: isDeclined(run) ? 'Declined' : 'Stopped' };
   }
 }
 

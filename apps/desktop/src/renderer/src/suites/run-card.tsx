@@ -1,4 +1,4 @@
-import { runElapsedMs, type RequestAnswer, type RunId, type RunInfo, type RunRequest, type RunStep, type WorkflowInfo } from '@halfdesk/types';
+import { isDeclined, runElapsedMs, type RequestAnswer, type RunId, type RunInfo, type RunRequest, type RunStep, type WorkflowInfo } from '@halfdesk/types';
 import { ArrowRightLeft, CircleAlert, CircleMinus, Hourglass, Play, Square } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { PermissionCard, type PermissionState } from '@halfdesk/ui';
@@ -231,19 +231,19 @@ function RunView({
       )}
       {run.error && (
         // Neutral even on a failed run: the run's dot and the failed step's dot already carry the red. M6b: it names the
-        // step that didn't finish, and a missing tool, key or file points to Environment.
+        // step that didn't finish, and a missing tool, key or file points to Environment. A run you declined says so.
         <Notice
-          icon={run.status === 'failed' ? CircleAlert : CircleMinus}
+          icon={run.status === 'failed' && !isDeclined(run) ? CircleAlert : CircleMinus}
           className="mt-3"
           action={
-            run.status === 'failed' && needsSetup(run.error) ? (
+            run.status === 'failed' && !isDeclined(run) && needsSetup(run.error) ? (
               <Button size="sm" variant="ghost" onClick={() => openAppPage('environment')}>
                 Open Environment
               </Button>
             ) : undefined
           }
         >
-          {failedStepTitle(run) ? `${failedStepTitle(run)} didn’t finish: ${run.error}` : run.error}
+          {isDeclined(run) ? `Declined: ${run.error}` : failedStepTitle(run) ? `${failedStepTitle(run)} didn’t finish: ${run.error}` : run.error}
         </Notice>
       )}
       {isHeld(run) && (

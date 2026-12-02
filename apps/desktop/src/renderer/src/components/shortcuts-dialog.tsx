@@ -2,6 +2,7 @@ import { ListChecks, X } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Kbd } from '@halfdesk/ui';
 import { pages, settingsPage } from '@/components/sidebar';
+import { windowSuite } from '@/lib/suite-window';
 import { platform } from '@/lib/api';
 import { openAppPage } from '@/lib/navigate';
 import { isTyping } from '@/lib/use-hotkey';
@@ -143,6 +144,13 @@ const groups: Array<{ title: string; rows: Row[] }> = [
   },
 ];
 
+/** A suite's own window has no sidebar, pages or suite list: it lists only the keys that work there. */
+const SUITE_WINDOW_GROUPS = new Set(['Anywhere', 'A suite', 'A suite’s dashboard', 'Chat']);
+const NOT_IN_SUITE_WINDOW = new Set([...pages.map((page) => page.label), settingsPage.label, 'Back to AI Suites', 'Full window', 'Expand or collapse the sidebar']);
+const shownGroups = windowSuite
+  ? groups.filter((group) => SUITE_WINDOW_GROUPS.has(group.title)).map((group) => ({ ...group, rows: group.rows.filter((row) => !NOT_IN_SUITE_WINDOW.has(row.label)) }))
+  : groups;
+
 const listeners = new Set<(instant: boolean) => void>();
 
 /** Opens the shortcuts dialog from anywhere (Settings, the Welcome page); `instant` when asked from the keyboard. */
@@ -152,7 +160,7 @@ export function openShortcuts(instant: boolean): void {
 
 /**
  * The keyboard shortcuts, grouped by where they work, for the platform's keys. `?` opens it while no field has focus,
- * and Ctrl+/ (⌘/) opens or closes it from anywhere; App mounts it once.
+ * and Ctrl+/ (⌘/) opens or closes it from anywhere; App and a suite's own window mount it once.
  */
 export function ShortcutsDialog() {
   const [state, setState] = useState({ open: false, instant: false });
@@ -212,7 +220,7 @@ export function ShortcutsDialog() {
         </div>
         <div ref={body} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6 outline-none">
           <div className="columns-2 gap-10">
-            {groups.map((group) => (
+            {shownGroups.map((group) => (
               <section key={group.title} aria-label={group.title} className="mb-5 break-inside-avoid">
                 <h3 className="text-label text-fg">{group.title}</h3>
                 <dl className="mt-1.5">

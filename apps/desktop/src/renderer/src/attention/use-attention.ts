@@ -1,6 +1,7 @@
 import type { AttentionItem, SuiteId } from '@halfdesk/types';
 import { useEffect, useMemo, useState } from 'react';
 import { call, listen, useDataMode } from '@/lib/data';
+import { ofThisWindow } from '@/lib/suite-window';
 
 /**
  * What waits for you across every suite, oldest first (`attention.list`, kept current by `attention.changed`). Used
@@ -17,10 +18,10 @@ export function useAttention(): AttentionItem[] | null {
     const stop = listen((event) => {
       if (event.name !== 'attention.changed') return;
       fresh = true;
-      setItems(event.payload);
+      setItems(ofThisWindow(event.payload));
     });
     call('attention.list', {}).then(
-      (list) => live && !fresh && setItems(list),
+      (list) => live && !fresh && setItems(ofThisWindow(list)),
       () => live && !fresh && setItems([]),
     );
     return () => {

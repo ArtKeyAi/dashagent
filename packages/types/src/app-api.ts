@@ -69,7 +69,8 @@ export const appApi = {
   /** M6e: opens the suite in a window of its own, or brings that window to the front. */
   'app.openSuiteWindow': { params: z.object({ suiteId: SuiteId }), result: z.object({}) },
   /** M6e: shows Halfdesk's main window, on a suite when given one (a suite window's "Open in Halfdesk"). */
-  'app.openMainWindow': { params: z.object({ suiteId: SuiteId.optional() }), result: z.object({}) },
+  /** Brings the main window up, on a suite, or (from a suite's own window) on Environment. */
+  'app.openMainWindow': { params: z.object({ suiteId: SuiteId.optional(), page: z.literal('environment').optional() }), result: z.object({}) },
   'app.setSettings': { params: z.object({ startAtLogin: z.boolean().optional(), theme: AppTheme.optional() }), result: AppSettings },
   'app.about': { params: z.object({}), result: AppAbout },
   /** The suites that ship their own `icon.png`, each as a small image. The others show their initial (M6e). */

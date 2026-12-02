@@ -1,4 +1,4 @@
-import type { GateKind, GateState, RunInfo, SuiteDetail } from '@halfdesk/types';
+import { gatePayload, type GateKind, type GateState, type RunInfo, type SuiteDetail } from '@halfdesk/types';
 import { Ban, Check } from 'lucide-react';
 import { useId, useState } from 'react';
 import { cn, formatAgo, Input, LoadingButton, StatusDot } from '@halfdesk/ui';
@@ -105,7 +105,9 @@ export function GateCard({
   };
 
   const title = tool ? tool.label : (gate.spec.label ?? `Run “${stepTitle}”`);
-  const shownArgs = tool && !allArgs && tool.args.length > ARGS_SHOWN + 1 ? tool.args.slice(0, ARGS_SHOWN) : (tool?.args ?? []);
+  // What the step will send, change or delete: its arguments for a tool, the action's or the run's inputs otherwise.
+  const args: Array<[string, string]> = tool ? tool.args : gatePayload(gate, run).map((row) => [row.label, row.value]);
+  const shownArgs = !allArgs && args.length > ARGS_SHOWN + 1 ? args.slice(0, ARGS_SHOWN) : args;
 
   return (
     <section
@@ -131,25 +133,7 @@ export function GateCard({
               {tool.tool} · {tool.server}
             </p>
           )}
-          {tool.args.length > 0 && (
-            <dl aria-label="Arguments" className="mt-3 grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
-              {shownArgs.map(([name, value], index) => (
-                <div key={`${name}-${index}`} className="contents">
-                  <dt className="max-w-40 truncate text-fg-tertiary" title={name}>
-                    {name || '–'}
-                  </dt>
-                  <dd className="line-clamp-3 min-w-0 text-fg [overflow-wrap:anywhere]" title={value}>
-                    {value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          {shownArgs.length < tool.args.length && (
-            <button type="button" onClick={() => setAllArgs(true)} className="mt-1 text-caption text-fg underline underline-offset-2 tabular-nums">
-              Show all {tool.args.length}
-            </button>
-          )}
+          <GateArgs label="Arguments" args={args} shown={shownArgs} onShowAll={() => setAllArgs(true)} />
           <p className="mt-2 text-caption text-fg-tertiary">
             {tool.per === 'call' ? asksWords[gate.spec.kind] : 'Approving covers this tool for the rest of the run.'}
             {gate.spec.cost && ` · ${formatPrice(gate.spec.cost)}`}
@@ -164,9 +148,15 @@ export function GateCard({
             {gateKindLabel(gate.spec.kind)}.{' '}
             {!gate.spec.label ? 'It starts once you approve.' : run.steps.some((step) => step.id === gate.stepId) ? `“${stepTitle}” starts once you approve.` : 'It runs once you approve.'}
           </p>
+          <GateArgs label="What it acts on" args={args} shown={shownArgs} onShowAll={() => setAllArgs(true)} />
           <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
-            <dt className="text-fg-tertiary">Paid action</dt>
-            <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{gate.spec.cost ? formatPrice(gate.spec.cost) : 'No price declared'}</dd>
+            {/* Only a money gate is a paid action; the others' price, if they declare one, isn't a charge. */}
+            {gate.spec.kind === 'money' && (
+              <>
+                <dt className="text-fg-tertiary">Paid action</dt>
+                <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{gate.spec.cost ? formatPrice(gate.spec.cost) : 'No price declared'}</dd>
+              </>
+            )}
             <dt className="text-fg-tertiary">Agent usage</dt>
             <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">
               {gate.estimate?.costUsd != null ? <RunCost agentIds={run.agentId ? [run.agentId] : null}>{describeEstimate(gate.estimate)}</RunCost> : describeEstimate(gate.estimate)}
@@ -233,6 +223,32 @@ export function GateCard({
   );
 }
 
+/** The quiet key-value list of what a gate's step acts on, folded after six rows. */
+function GateArgs({ label, args, shown, onShowAll }: { label: string; args: Array<[string, string]>; shown: Array<[string, string]>; onShowAll: () => void }) {
+  if (args.length === 0) return null;
+  return (
+    <>
+      <dl aria-label={label} className="mt-3 grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
+        {shown.map(([name, value], index) => (
+          <div key={`${name}-${index}`} className="contents">
+            <dt className="max-w-40 truncate text-fg-tertiary" title={name}>
+              {name || '–'}
+            </dt>
+            <dd className="line-clamp-3 min-w-0 text-fg [overflow-wrap:anywhere]" title={value}>
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {shown.length < args.length && (
+        <button type="button" onClick={onShowAll} className="mt-1 text-caption text-fg underline underline-offset-2 tabular-nums">
+          Show all {args.length}
+        </button>
+      )}
+    </>
+  );
+}
+
 /**
  * A gate already answered, folded to one line under its step: approved or rejected (and by whom), its kind and label,
  * price, when, and the comment. `target` names what it held when no step row does. `all`: the run was started with
@@ -245,7 +261,9 @@ export function DecidedGate({ gate, now, target, all = false }: { gate: GateStat
   const label = tool ? (tool.label ?? `${tool.tool} · ${tool.server}`) : gate.spec.label;
   const what = [gate.spec.kind === 'approval' ? null : gateKindLabel(gate.spec.kind), label ?? target].filter(Boolean).join(': ');
   const who = !approved
-    ? 'Rejected'
+    ? gate.decidedBy === 'host' || gate.decidedBy === 'chat'
+      ? 'Declined by you'
+      : 'Declined'
     : gate.decidedBy === 'auto'
       ? 'Approved automatically (your setting)'
       : gate.decidedBy === 'preapproved'

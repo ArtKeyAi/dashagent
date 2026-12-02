@@ -207,8 +207,8 @@ if (updateSelfTest) {
           windows.showSuite(suiteId);
           return {};
         },
-        'app.openMainWindow': ({ suiteId }) => {
-          windows.showMain(suiteId);
+        'app.openMainWindow': ({ suiteId, page }) => {
+          windows.showMain(suiteId, page);
           return {};
         },
         ...updates.handlers,

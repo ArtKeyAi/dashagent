@@ -1,8 +1,17 @@
 import { MarkdownTextPrimitive, memoizeMarkdownComponents, useIsMarkdownCodeBlock, type CodeHeaderProps } from '@assistant-ui/react-markdown';
 import { Check, Copy } from 'lucide-react';
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { isValidElement, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import remarkGfm from 'remark-gfm';
 import { cn } from '@halfdesk/ui';
+
+const SHORT_CELL = 20;
+
+/** A cell's text, to tell a short value from running text. */
+function cellText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(cellText).join('');
+  return isValidElement(node) ? cellText((node.props as { children?: ReactNode }).children) : '';
+}
 
 /**
  * The agent's text as markdown (with GFM: tables, task lists, strikethrough, autolinks), on the DESIGN.md type scale.
@@ -137,7 +146,16 @@ const components = memoizeMarkdownComponents({
   th: ({ className, ...props }) => (
     <th className={cn('border-b border-border bg-bg-subtle px-3 py-1.5 align-bottom text-label whitespace-nowrap text-fg', className)} {...props} />
   ),
-  td: ({ className, ...props }) => <td className={cn('min-w-24 border-b border-border px-3 py-1.5 align-top text-body', className)} {...props} />,
+  // A short cell (a score, a date, an amount) stays on one line; running text keeps a readable width, so a narrow chat
+  // panel scrolls the table sideways instead of stacking a cell one word per line.
+  td: ({ className, children, ...props }) => (
+    <td
+      className={cn('border-b border-border px-3 py-1.5 align-top text-body', cellText(children).length <= SHORT_CELL ? 'whitespace-nowrap' : 'min-w-44', className)}
+      {...props}
+    >
+      {children}
+    </td>
+  ),
   del: ({ className, ...props }) => <del className={cn('text-fg-secondary', className)} {...props} />,
   input: TaskBox,
   pre: ({ className, ...props }) => (

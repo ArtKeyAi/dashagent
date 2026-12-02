@@ -51,8 +51,8 @@ export function createWindows(deps: {
   }
 
   /** Opens the main window, or brings it to the front. With a suite, the window opens on it (`#suite=<id>`). */
-  function showMain(suiteId?: SuiteId): void {
-    const hash = suiteId ? `suite=${suiteId}` : undefined;
+  function showMain(suiteId?: SuiteId, page?: 'environment'): void {
+    const hash = suiteId ? `suite=${suiteId}` : page ? `page=${page}` : undefined;
     if (alive(main)) {
       front(main);
       // Only the fragment changes, so the page isn't reloaded. A page that hasn't loaded yet has no URL to change.

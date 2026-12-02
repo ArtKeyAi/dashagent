@@ -69,6 +69,8 @@ export function takeDevPanel(suiteId: SuiteId): boolean {
 }
 
 const SUITE_HASH =/^#suite=([a-z0-9]{8})$/;
+/** A suite's own window asked for Environment ("Open Environment" on a failed run's notice). */
+const PAGE_HASH = /^#page=environment$/;
 
 /**
  * Main opens the window on a suite with `#suite=<id>` (the tray menu, a notification): on a new window at load,
@@ -78,11 +80,13 @@ const SUITE_HASH =/^#suite=([a-z0-9]{8})$/;
 export function followSuiteHash(): () => void {
   const read = () => {
     const match = SUITE_HASH.exec(window.location.hash);
-    if (!match) return;
+    const page = PAGE_HASH.exec(window.location.hash);
+    if (!match && !page) return;
     const url = new URL(window.location.href);
     url.hash = '';
     window.history.replaceState(null, '', url);
-    openSuite(match[1]!);
+    if (match) openSuite(match[1]!);
+    else openAppPage('environment');
   };
   read();
   window.addEventListener('hashchange', read);

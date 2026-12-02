@@ -2,6 +2,7 @@ import type { ActivityItem, AttentionItem } from '@halfdesk/types';
 import { useEffect, useMemo, useState } from 'react';
 import { useAttention } from '@/attention/use-attention';
 import { call, listen, useDataMode } from '@/lib/data';
+import { ofThisWindow } from '@/lib/suite-window';
 
 /**
  * The agents at work right now, across steps, orchestrators, chats, jobs and agent tests (`activity.list`, kept
@@ -17,10 +18,10 @@ export function useActivity(): ActivityItem[] | null {
     const stop = listen((event) => {
       if (event.name !== 'activity.changed') return;
       fresh = true;
-      setItems(event.payload);
+      setItems(ofThisWindow(event.payload));
     });
     call('activity.list', {}).then(
-      (list) => live && !fresh && setItems(list),
+      (list) => live && !fresh && setItems(ofThisWindow(list)),
       () => live && !fresh && setItems([]),
     );
     return () => {
