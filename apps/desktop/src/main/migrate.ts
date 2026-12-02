@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 /**
@@ -120,7 +120,9 @@ export function migrateFromDashagent(plan: MigrationPlan, options: { now?: Date;
       recursive: true,
       force: true,
       preserveTimestamps: true,
-      filter: (source) => source === from.data || !NOT_COPIED.has(basename(source).toLowerCase()),
+      // Links stay behind too (an agent's log link, a junction): a copy would point back into the old folder, and a
+      // second copy over one fails, which would stop a half-done copy from being redone.
+      filter: (source) => source === from.data || (!NOT_COPIED.has(basename(source).toLowerCase()) && !lstatSync(source).isSymbolicLink()),
     });
   }
 

@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -30,6 +30,9 @@ beforeEach(() => {
   write(join(plan.from.data, 'Cache', 'data_0'), 'cache');
   write(join(plan.from.data, 'lockfile'), '');
   write(join(plan.from.data, 'Local Storage', 'leveldb', '000003.log'), 'halfdesk');
+  // An agent's link to its latest log (a junction needs no rights on Windows).
+  write(join(plan.from.data, 'antigravity', 'log', 'cli-1.log'), 'log');
+  symlinkSync(join(plan.from.data, 'antigravity', 'log'), join(plan.from.data, 'antigravity', 'latest'), 'junction');
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -45,9 +48,11 @@ describe('the move from Dashagent', () => {
     expect(readFileSync(join(plan.to.suites, 'blog', '.halfdesk', 'context', 'notes.md'), 'utf8')).toBe('For founders.');
     expect(existsSync(join(plan.to.data, 'git', 'b1', 'HEAD'))).toBe(true);
     expect(existsSync(join(plan.to.data, 'Local Storage', 'leveldb', '000003.log'))).toBe(true);
-    // Chromium's caches and locks stay behind.
+    // Chromium's caches and locks stay behind, and so do links (they'd point back into the old folder).
     expect(existsSync(join(plan.to.data, 'Cache'))).toBe(false);
     expect(existsSync(join(plan.to.data, 'lockfile'))).toBe(false);
+    expect(existsSync(join(plan.to.data, 'antigravity', 'log', 'cli-1.log'))).toBe(true);
+    expect(existsSync(join(plan.to.data, 'antigravity', 'latest'))).toBe(false);
     // Every shortcut is rewritten at the first sync, with Halfdesk's executable.
     expect(json(join(plan.to.data, 'shortcuts.json'))['b1']).toMatchObject({ name: 'Blog', icon: '' });
 
