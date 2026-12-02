@@ -128,6 +128,12 @@ export const ErrorMessage = z.object({
 });
 export type ErrorMessage = z.infer<typeof ErrorMessage>;
 
+/**
+ * Chromium's ResizeObserver notices ("loop completed with undelivered notifications", "loop limit exceeded"): the
+ * observer simply runs again next frame, so nothing broke and the host never shows them.
+ */
+export const isBenignError = (message: string): boolean => /^(Uncaught )?(Error: )?ResizeObserver loop/i.test(message.trim());
+
 /** M8b: a line the dashboard wrote to its console. Sent only when `hello.dev` is set, for the developer's log. */
 export const ConsoleMessage = z.object({
   type: z.literal('console'),

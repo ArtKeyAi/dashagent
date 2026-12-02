@@ -1,6 +1,6 @@
 import { MessageChannel } from 'node:worker_threads';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CallMessage } from '../protocol';
+import { isBenignError, type CallMessage } from '../protocol';
 import { createCalls, DashboardError } from './calls';
 import { createConnection, type PortLike } from './connection';
 import { hostKey } from './frame';
@@ -102,5 +102,14 @@ describe('host keys', () => {
     expect(hostKey(key({ key: '/', ctrlKey: true }), false, false)).toBe('Mod+/');
     expect(hostKey(key({ key: 'Enter', ctrlKey: true, defaultPrevented: true }), false, false)).toBeNull();
     expect(hostKey(key({ key: 'r' }), false, false)).toBeNull();
+  });
+});
+
+describe('benign errors', () => {
+  it("drops ResizeObserver's loop notices and keeps real errors", () => {
+    expect(isBenignError('ResizeObserver loop completed with undelivered notifications.')).toBe(true);
+    expect(isBenignError('Uncaught Error: ResizeObserver loop limit exceeded')).toBe(true);
+    expect(isBenignError("Cannot read properties of undefined (reading 'map')")).toBe(false);
+    expect(isBenignError('My ResizeObserver loop helper failed')).toBe(false);
   });
 });

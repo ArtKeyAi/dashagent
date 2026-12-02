@@ -1,4 +1,5 @@
 import { cn } from '@halfdesk/ui';
+import { isValidElement, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { fileUrl } from '../client/frame';
@@ -14,6 +15,16 @@ function resolveImage(src: string, basePath: string | undefined): string {
   }
   return fileUrl(parts.join('/'));
 }
+
+/** A node's text, for telling a short cell (an amount, a status) from running text. */
+function plainText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(plainText).join('');
+  return isValidElement(node) ? plainText((node.props as { children?: ReactNode }).children) : '';
+}
+
+/** Up to this many characters a cell stays on one line: amounts, dates, quantities and statuses never split. */
+const SHORT_CELL = 20;
 
 function components(basePath: string | undefined): Components {
   return {
@@ -41,11 +52,18 @@ function components(basePath: string | undefined): Components {
     ),
     table: ({ node: _node, ...props }) => (
       <div className="my-3 overflow-x-auto">
-        <table className="w-full border-collapse text-left text-body" {...props} />
+        <table className="w-full border-collapse text-left text-body tabular-nums" {...props} />
       </div>
     ),
-    th: ({ node: _node, ...props }) => <th className="border-b border-border px-2 py-1.5 text-label text-fg-secondary" {...props} />,
-    td: ({ node: _node, ...props }) => <td className="border-b border-border px-2 py-1.5 align-top" {...props} />,
+    // Cells break between words only (never mid-word, as the text around them may): a table too wide scrolls instead.
+    th: ({ node: _node, ...props }) => (
+      <th className="border-b border-border px-2 py-1.5 text-label whitespace-nowrap text-fg-secondary [overflow-wrap:normal]" {...props} />
+    ),
+    td: ({ node: _node, children, ...props }) => (
+      <td className={cn('border-b border-border px-2 py-1.5 align-top [overflow-wrap:normal]', plainText(children).length <= SHORT_CELL && 'whitespace-nowrap')} {...props}>
+        {children}
+      </td>
+    ),
     img: ({ node: _node, src, alt, ...props }) => (
       <img
         {...props}

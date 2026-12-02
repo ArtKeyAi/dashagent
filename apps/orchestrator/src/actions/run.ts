@@ -63,11 +63,20 @@ async function invoke(kit: RunKit, record: RunRecord, state: Live, first: Suite,
 
   // In the form a step at its gate has (`runSteps`), so the step reads "waiting", not "working".
   const { active } = call;
-  const pass = await passGate(kit, record, state, gateId, spec, () => {
-    if (!active || !spec) return;
-    active.waitingFor = `approval: ${spec.label ?? spec.kind}`;
-    kit.emitRun(record);
-  });
+  const pass = await passGate(
+    kit,
+    record,
+    state,
+    gateId,
+    spec,
+    () => {
+      if (!active || !spec) return;
+      active.waitingFor = `approval: ${spec.label ?? spec.kind}`;
+      kit.emitRun(record);
+    },
+    // The card shows what the call will send or change; key values never reach the record.
+    spec ? cardInputs(inputs, await kit.secrets.forSuite(record.suiteId)) : undefined,
+  );
   if (active?.waitingFor) {
     active.waitingFor = null;
     kit.emitRun(record);
@@ -116,6 +125,15 @@ async function invoke(kit: RunKit, record: RunRecord, state: Live, first: Suite,
   // Only its own reserved keys, and only once its gate is cleared; never another holder's.
   const withheld = withheldFor({ keys: effective.reservedKeys, servers: effective.reservedServers }, { kind: 'action', name }, cleared(record, pass)).keys;
   return runTrackedScript(kit, record, state, suite, item, action, call, { withheld, secrets });
+}
+
+/** The most of one input value a gate keeps for its card. */
+const CARD_VALUE_MAX = 2000;
+
+function cardInputs(inputs: InputValues, secrets: Secrets): InputValues {
+  return Object.fromEntries(
+    Object.entries(scrub(inputs, secrets)).map(([key, value]) => [key, typeof value === 'string' && value.length > CARD_VALUE_MAX ? `${value.slice(0, CARD_VALUE_MAX - 1)}…` : value]),
+  );
 }
 
 async function runTrackedScript(

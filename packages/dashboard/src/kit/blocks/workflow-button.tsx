@@ -73,9 +73,8 @@ export function WorkflowButton({
   const going = useButtonRun(
     (run) => run.kind === 'suite' && (run.workflow ?? 'default') === workflow && sameRow(run, collection, record) && sameInputs(run, inputs),
   );
-  const inPlace = useRunInPlace(going);
-
   const info = suite?.workflows.find((item) => item.id === workflow);
+  const inPlace = useRunInPlace(going, info?.title ?? (workflow === 'default' ? suite?.name : undefined));
   const fields = info?.inputs ?? [];
   const given: InputValues = { ...(record ? inputsFromRecord(fields, record.fields) : {}), ...present(inputs) };
   const current = draft ?? draftOf(fields, given);
@@ -169,7 +168,7 @@ export function WorkflowButton({
               </span>
             </TooltipTrigger>
             <TooltipContent side="bottom" className="max-w-72">
-              {inPlace.state?.text ?? why ?? info?.description ?? `Run ${info?.title ?? workflow}`}
+              {inPlace.state?.detail ?? why ?? info?.description ?? `Run ${info?.title ?? workflow}`}
             </TooltipContent>
           </Tooltip>
           <PopoverContent

@@ -17,14 +17,15 @@ import { errorMessage } from './util';
 
 /**
  * M6d: the floating run panel at the bottom right of the dashboard. It shows only while runs go and for the minute
- * after they end: when a run starts it comes in with a row per run: what it is ("Write post · Best running shoes"), its
+ * after they end, folded to one line ("2 running") until you open it: then a row per run: what it is ("Write post · Best running shoes"), its
  * stages as the subagents take their turns, Review on a gate that waits for you (the app's approval sheet decides),
  * and at the end a link to what it made. When the last finished run's minute is up it leaves, so it never sits over the
  * page while nothing runs. It reads `useActiveRuns`, so it's the same after a page switch or a reload.
  */
 
-// The panel's own state lives with the frame, not the component: a page that remounts it keeps it as it was.
-const panel = { folded: false, shown: false, seen: new Set<string>() };
+// The panel's own state lives with the frame, not the component: a page that remounts it keeps it as it was. It starts
+// folded to its one line and opens only on a click, so it never covers a page's footer or primary button by itself.
+const panel = { folded: true, shown: false, seen: new Set<string>() };
 
 /** Nothing moves under reduced motion but opacity, and nothing moves at all for a keyboard action. */
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -205,10 +206,7 @@ export function RunPanel({
   // It comes in each time it appears, but not when a page remounts it while it shows.
   const entering = !panel.shown;
 
-  // A run that starts opens the panel, even one folded earlier.
-  const fresh = runs.filter((run) => !panel.seen.has(run.id));
-  const opening = fresh.some(isActive);
-  const open = runs.length > 0 && (!folded || opening);
+  const open = runs.length > 0 && !folded;
   const [bodyShown, setBodyShown] = useState(open);
   // Whether the body showed at the last commit: rows that come with the body come in with it, not on their own.
   const bodyWas = useRef(open);
@@ -239,7 +237,6 @@ export function RunPanel({
   };
 
   useLayoutEffect(() => {
-    if (opening && folded) setFolded(false);
     for (const run of runs) panel.seen.add(run.id);
     bodyWas.current = open;
     panel.shown = present;

@@ -1,4 +1,4 @@
-import type { RunInfo } from '@halfdesk/types';
+import { isDeclined, type RunInfo } from '@halfdesk/types';
 import { LoadingButton, Notice } from '@halfdesk/ui';
 import { useState } from 'react';
 import { resumeRun } from '../../react/actions';
@@ -21,7 +21,7 @@ export const needsSetup = (error: string | null | undefined): boolean => !!error
 export function RunProblem({ run }: { run: RunInfo }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (run.status !== 'failed') return null;
+  if (run.status !== 'failed' || isDeclined(run)) return null;
   const step = run.steps.find((item) => item.status === 'failed') ?? null;
   const why = step?.error ?? run.error ?? 'It ended without saying why.';
   const retry = async () => {

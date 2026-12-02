@@ -1,4 +1,4 @@
-import type { ConsoleMessage, ErrorMessage, FrameKey, KeyMessage } from '../protocol';
+import { isBenignError, type ConsoleMessage, type ErrorMessage, type FrameKey, type KeyMessage } from '../protocol';
 
 /**
  * The frame's own wiring: which keys go to the host, uncaught errors, and preview URLs. Browser only.
@@ -101,6 +101,7 @@ export function catchErrors() {
 
   const report = (error: unknown, componentStack?: string | null) => {
     const message = (error instanceof Error ? error.message : String(error)).slice(0, 4000) || 'Unknown error';
+    if (isBenignError(message)) return;
     const stack = error instanceof Error && error.stack ? error.stack.slice(0, 20000) : null;
     const now = Date.now();
     if ((recent.get(message) ?? 0) > now - 1000 || sent >= MAX_REPORTS) return;

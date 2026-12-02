@@ -1,4 +1,4 @@
-import type { ActionInfo, BundleItem, GateState, InputValues, RunInfo, RunStep, WorkflowInfo } from '@halfdesk/types';
+import { isDeclined, type ActionInfo, type BundleItem, type GateState, type InputValues, type RunInfo, type RunStep, type WorkflowInfo } from '@halfdesk/types';
 import { isActive } from '../react/live';
 import { isHeld, runMark, stepNeedsYou, type Mark } from './format';
 
@@ -147,11 +147,11 @@ export function runStages(run: RunInfo, names: RunNames = {}): RunStages {
         }
         break;
       case 'failed':
-        current.push({ key, label, mark: { tone: 'failed', label: 'Failed' } });
+        current.push({ key, label, mark: isDeclined(run) ? IDLE('Declined') : { tone: 'failed', label: 'Failed' } });
         break;
       case 'stopped':
         // A turn cut off in a run that goes on isn't a stage; the one a stopped run ended on is.
-        if (run.status === 'stopped') current.push({ key, label, mark: IDLE('Stopped') });
+        if (run.status === 'stopped') current.push({ key, label, mark: IDLE(isDeclined(run) ? 'Declined' : 'Stopped') });
         break;
       case 'pending':
         // Only a run that's starting has a step not begun yet (a solo run's one step); one waiting at its gate shows the gate.
@@ -188,12 +188,15 @@ export function shownDone(done: readonly Stage[]): Stage[] {
 }
 
 /** The stage a run's button names: "Running · Writes the draft", or the run's own state. */
-export function buttonState(run: RunInfo, names: RunNames = {}): { mark: Mark; text: string } {
+export function buttonState(run: RunInfo, names: RunNames = {}, title?: string): { mark: Mark; text: string; detail: string } {
   const mark = runMark(run);
-  if (run.status === 'waiting' && !isHeld(run)) return { mark, text: 'Waiting for you' };
-  if (run.status !== 'running' || isHeld(run)) return { mark, text: mark.label };
+  if (run.status === 'waiting' && !isHeld(run)) return { mark, text: 'Waiting for you', detail: 'Waiting for you' };
+  if (run.status !== 'running' || isHeld(run)) return { mark, text: mark.label, detail: mark.label };
+  // The button says what it runs, in the field's words ("Running Find keywords…"); the stage goes in its tooltip, since
+  // a subagent's stage is often named from its description.
   const stage = runStages(run, names).current.find((item) => item.mark.tone === 'running' && item.key !== 'run');
-  return { mark, text: stage && !SOLO_LABELS.has(stage.label) ? `${mark.label} · ${stage.label}` : mark.label };
+  const detail = stage && !SOLO_LABELS.has(stage.label) ? `${mark.label} · ${stage.label}` : mark.label;
+  return { mark, text: `${mark.label} ${title?.trim() || runName(run, names)}…`, detail };
 }
 
 const SOLO_LABELS = new Set(['Working', 'Starting']);
@@ -277,7 +280,7 @@ export function panelSummary(runs: readonly RunInfo[]): { mark: Mark; text: stri
   if (waiting > 0) return { mark: WAITING, text: `${waiting} waiting for you` };
   const running = runs.filter(isActive).length;
   if (running > 0) return { mark: RUNNING, text: `${running} running` };
-  const failed = runs.filter((run) => run.status === 'failed').length;
+  const failed = runs.filter((run) => run.status === 'failed' && !isDeclined(run)).length;
   if (failed > 0) return { mark: { tone: 'failed', label: 'Failed' }, text: `${failed} failed` };
   return { mark: DONE, text: `${runs.length} finished` };
 }

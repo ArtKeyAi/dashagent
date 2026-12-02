@@ -57,6 +57,8 @@ export const GateRecord = z.object({
   byDashboard: z.boolean().optional(),
   /** M5b: who decided it (`preapproved`: the user skipped approval for the run). Missing in older records. */
   decidedBy: z.union([GateDecider, StartedBy]).nullable().optional(),
+  /** An action call's inputs, for its approval card: scrubbed of stored key values, long text cut. */
+  inputs: InputValues.optional(),
 });
 export type GateRecord = z.infer<typeof GateRecord>;
 

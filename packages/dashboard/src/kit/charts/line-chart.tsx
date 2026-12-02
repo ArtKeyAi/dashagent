@@ -1,7 +1,7 @@
 import { cn } from '@halfdesk/ui';
 import { useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { ChartEmpty, ChartTable, ChartTooltip, Legend, lineStyle, MAX_LINES, toSeries, useWidth, type Series } from './parts';
-import { defaultFormat, labelIndexes, linear, lineDomain, textWidth, timeFormat, xKind, xNumber, yNumber } from './scale';
+import { calendarDates, defaultFormat, labelIndexes, linear, lineDomain, textWidth, timeFormat, xKind, xNumber, yNumber } from './scale';
 
 const field = (row: unknown, key: string): unknown => (row && typeof row === 'object' ? (row as Record<string, unknown>)[key] : undefined);
 
@@ -61,7 +61,7 @@ export function LineChart<T>({
     const known = values.flat().filter((value): value is number => value !== null);
     const ticks = lineDomain(known);
     const span = points.length > 1 ? points.at(-1)!.at - points[0]!.at : 0;
-    const dates = kind === 'time' ? timeFormat(span) : null;
+    const dates = kind === 'time' ? timeFormat(span, calendarDates(rows.map((row) => field(row, x)))) : null;
     const showX = (raw: unknown, at: number, full: boolean): string => {
       if (formatX) return formatX(raw);
       if (dates) return (full ? dates.full : dates.tick).format(new Date(at));

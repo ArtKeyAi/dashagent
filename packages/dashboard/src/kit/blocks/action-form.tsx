@@ -115,23 +115,33 @@ function Failure({ error }: { error: string }) {
   );
 }
 
+/** True when the output holds something to show: not empty, and not only what the summary already says. */
+const hasDetails = (output: unknown): boolean =>
+  output !== null && output !== undefined && output !== '' && !(Array.isArray(output) && output.length === 0) && !(isRecord(output) && Object.keys(output).length === 0);
+
 /**
- * A quick action's result in place: its `RESULT:` line, then its output. Over six lines it opens in a sheet instead.
- * It stays until dismissed or run again, and never offers Undo: a quick action leaves no trace.
+ * A quick action's result in place: its `RESULT:` line, the human summary. The output (fields meant for agents and
+ * scripts) stays behind Details: inline as the quiet key-value list, or in a sheet when it's over six lines. It stays
+ * until dismissed or run again, and never offers Undo: a quick action leaves no trace.
  */
 export function ActionOutcome({ title, quick, error, onDismiss }: { title: string; quick: Quick | null; error: string | null; onDismiss: () => void }) {
+  const [details, setDetails] = useState(false);
   const [sheet, setSheet] = useState(false);
   const shown = useRef<Quick | null>(null);
-  const long = quick !== null && quick.ok && resultLines(quick) > 6;
   useEffect(() => {
-    // A long result opens its sheet once, when it arrives.
-    if (quick && quick !== shown.current) {
+    // A new result starts folded.
+    if (quick !== shown.current) {
       shown.current = quick;
-      setSheet(long);
+      setDetails(false);
+      setSheet(false);
     }
-  }, [quick, long]);
+  }, [quick]);
   const failed = error ?? (quick && !quick.ok ? (quick.error ?? quick.summary ?? 'The action failed.') : null);
   if (!quick && !error) return null;
+  const long = quick !== null && resultLines(quick) > 6;
+  // Text output with no summary is the summary.
+  const line = quick?.summary ?? (typeof quick?.output === 'string' ? quick.output.trim() : null);
+  const more = quick !== null && hasDetails(quick.output) && !(typeof quick.output === 'string' && !quick.summary);
 
   return (
     <div className="appear flex min-w-0 items-start gap-2" role="status">
@@ -141,27 +151,23 @@ export function ActionOutcome({ title, quick, error, onDismiss }: { title: strin
         ) : (
           quick && (
             <>
-              {(quick.summary || quick.records > 0) && (
-                <p className="text-body text-fg [overflow-wrap:anywhere] select-text">
-                  {quick.summary}
-                  {quick.records > 0 && (
-                    <span className="text-fg-tertiary">
-                      {quick.summary ? ' · ' : ''}
-                      {formatCount(quick.records)} {quick.records === 1 ? 'row' : 'rows'} updated
-                    </span>
-                  )}
-                </p>
-              )}
-              {long ? (
+              <p className="line-clamp-4 text-body text-fg [overflow-wrap:break-word] select-text" title={line && line.length > 200 ? line : undefined}>
+                {line || (quick.records === 0 ? 'Done.' : null)}
+                {quick.records > 0 && (
+                  <span className="text-fg-tertiary">
+                    {line ? ' · ' : ''}
+                    {formatCount(quick.records)} {quick.records === 1 ? 'row' : 'rows'} updated
+                  </span>
+                )}
+              </p>
+              {more && (
                 <span>
-                  <Button variant="ghost" size="sm" className="-ml-2" onClick={() => setSheet(true)}>
-                    Show result
+                  <Button variant="ghost" size="sm" className="-ml-2" aria-expanded={long ? undefined : details} onClick={() => (long ? setSheet(true) : setDetails((open) => !open))}>
+                    {details ? 'Hide details' : 'Details'}
                   </Button>
                 </span>
-              ) : (
-                <Output output={quick.output} />
               )}
-              {!quick.summary && quick.records === 0 && (quick.output === null || quick.output === undefined) && <p className="text-body text-fg-secondary">Done.</p>}
+              {more && details && !long && <Output output={quick.output} />}
             </>
           )
         )}
@@ -169,8 +175,8 @@ export function ActionOutcome({ title, quick, error, onDismiss }: { title: strin
       <Button variant="ghost" size="sm" className="size-7 shrink-0 p-0" aria-label="Dismiss the result" onClick={onDismiss}>
         <XIcon aria-hidden className="size-3.5" />
       </Button>
-      {quick && long && (
-        <Sheet open={sheet} onOpenChange={setSheet} title={title} description={quick.summary ?? undefined}>
+      {quick && more && long && (
+        <Sheet open={sheet} onOpenChange={setSheet} title={title} description={line ?? undefined}>
           <Output output={quick.output} />
         </Sheet>
       )}

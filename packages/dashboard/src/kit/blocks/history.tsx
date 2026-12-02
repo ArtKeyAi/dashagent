@@ -22,7 +22,9 @@ import { useState, type ReactNode } from 'react';
 import { undoLastRun } from '../../react/actions';
 import { useNow, useSuite, useRuns } from '../../react/hooks';
 import { isActive } from '../../react/live';
-import { formatDuration, kindLabels, runFullTitle, runMark, runTitle, startedByLabels, usageParts } from '../format';
+import { formatDuration, kindLabels, runMark, runTitle, startedByLabels, usageParts } from '../format';
+import { runHeading } from '../run-stages';
+import { useActions } from '../../react/actions-run';
 import { ClockIcon, UndoIcon } from '../icons';
 import { StatusMark } from '../status-mark';
 import { errorMessage } from './util';
@@ -56,6 +58,7 @@ export function History({
 }) {
   const runs = useRuns({ limit });
   const workflows = useSuite().data?.workflows ?? [];
+  const actions = useActions().data ?? [];
   const [filter, setFilter] = useState<Filter>('all');
   const now = useNow((runs.data ?? []).some(isActive));
 
@@ -121,7 +124,7 @@ export function History({
         <ul aria-label="Runs" className="-mx-2 flex flex-col">
           {shown.map((run) => (
             <li key={run.id}>
-              <HistoryRow run={run} now={now} selected={run.id === selectedId} onSelect={onSelect} workflow={run.workflow && run.workflow !== 'default' ? (workflows.find((w) => w.id === run.workflow)?.title ?? run.workflow) : null} />
+              <HistoryRow run={run} now={now} selected={run.id === selectedId} onSelect={onSelect} heading={runHeading(run, { workflows, actions })} />
             </li>
           ))}
         </ul>
@@ -135,14 +138,14 @@ function HistoryRow({
   now,
   selected,
   onSelect,
-  workflow,
+  heading,
 }: {
   run: RunInfo;
   now: number;
   selected: boolean;
   onSelect?: (run: RunInfo) => void;
-  /** The named workflow's title, for a run of one other than `default`. */
-  workflow: string | null;
+  /** What the run is in the field's words: "Review contract · Apex Cloud MSA", never "Run 7". */
+  heading: string;
 }) {
   const mark = runMark(run);
   const cost = usageParts(run.usage)[1];
@@ -153,8 +156,8 @@ function HistoryRow({
       <StatusMark mark={mark} className="mt-[3px]" />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline justify-between gap-3">
-          <span className="truncate text-body font-medium text-fg tabular-nums" title={runFullTitle(run)}>
-            {runTitle(run)}
+          <span className="truncate text-body font-medium text-fg" title={`${heading} · run ${run.number}`}>
+            {heading}
           </span>
           <span className="shrink-0 text-caption whitespace-nowrap text-fg-tertiary tabular-nums">
             {[formatDuration(elapsed), cost].filter(Boolean).join(' · ')}
@@ -163,7 +166,6 @@ function HistoryRow({
         <span className="block truncate text-caption text-fg-tertiary">
           <span className="text-fg-secondary">{mark.label}</span>
           {run.kind !== 'suite' && ` · ${kindLabels[run.kind]}`}
-          {workflow && ` · ${workflow}`}
           {run.startedBy && ` · ${startedByLabels[run.startedBy]}`}
           {` · ${formatAgo(run.startedAt, now).replace(/^on /, '')}`}
           {note && ` · ${note}`}

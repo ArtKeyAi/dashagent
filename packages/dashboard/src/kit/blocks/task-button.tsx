@@ -34,13 +34,15 @@ export function useButtonRun(matches: (run: RunInfo) => boolean): RunInfo | null
  * A button turned into its run while the run goes: the running dot and "Running · stage", or "Waiting for you" at a
  * gate. `click` opens the app's approval sheet on that gate; while the run just goes, a click does nothing.
  */
-export function useRunInPlace(going: RunInfo | null) {
-  const agents = useSuite().data?.agents;
+export function useRunInPlace(going: RunInfo | null, title?: ReactNode) {
+  const suite = useSuite().data;
+  const agents = suite?.agents;
+  const workflows = suite?.workflows;
   const button = useRef<HTMLButtonElement>(null);
   // The width it had when it started, kept while its run goes, so the row doesn't move.
   const [width, setWidth] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const state = going ? buttonState(going, { agents }) : null;
+  const state = going ? buttonState(going, { agents, workflows }, typeof title === 'string' ? title : undefined) : null;
   return {
     button,
     state,
@@ -68,7 +70,7 @@ export function RunInPlaceLabel({ state }: { state: NonNullable<ReturnType<typeo
   return (
     <>
       <StatusMark mark={state.mark} />
-      <span className="max-w-60 min-w-0 truncate" title={state.text}>
+      <span className="max-w-60 min-w-0 truncate" title={state.detail === state.text ? state.text : `${state.text} ${state.detail}`}>
         {state.text}
       </span>
     </>
@@ -121,7 +123,7 @@ export function StartButton({
   onStarted?: (run: RunInfo) => void;
 }) {
   const going = useButtonRun(matches);
-  const inPlace = useRunInPlace(going);
+  const inPlace = useRunInPlace(going, children);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

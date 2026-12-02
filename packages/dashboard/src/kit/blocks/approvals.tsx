@@ -1,4 +1,4 @@
-import type { GateState, RequestAnswer, RunInfo } from '@halfdesk/types';
+import { gatePayload, type GateState, type RequestAnswer, type RunInfo } from '@halfdesk/types';
 import {
   cn,
   Input,
@@ -11,7 +11,8 @@ import {
 } from '@halfdesk/ui';
 import { useId, useState, type ReactNode } from 'react';
 import { answer, decide } from '../../react/actions';
-import { useApprovals } from '../../react/hooks';
+import { useActions } from '../../react/actions-run';
+import { useApprovals, useSuite } from '../../react/hooks';
 import type { Approval } from '../../react/live';
 import { agentNames, describeEstimate, formatPrice, gateKindLabel, runTitle } from '../format';
 import { errorMessage } from './util';
@@ -88,8 +89,8 @@ export function Approvals({ empty }: { empty?: ReactNode }) {
 }
 
 /**
- * A step waiting for approval before it starts: what it does, the price the suite declares for it, and the agent
- * usage to expect. Approve runs the step; Reject ends the run, with the comment as the reason. Any gate kind, money,
+ * A step waiting for approval before it starts: what it does and what it acts on (the recipient, subject, a body
+ * snippet, the attachment, the row), the price on a money gate, and the agent usage to expect. Approve runs the step; Reject ends the run, with the comment as the reason. Any gate kind, money,
  * publish, send and delete included (the user's decision of 2026-11-30); the run records it as decided from the dashboard.
  */
 export function GateCard({ run, gate, stepTitle, className }: { run: RunInfo; gate: GateState; stepTitle: string; className?: string }) {
@@ -111,6 +112,13 @@ export function GateCard({ run, gate, stepTitle, className }: { run: RunInfo; ga
   };
 
   const title = gate.spec.label ?? `Run “${stepTitle}”`;
+  const actions = useActions().data;
+  const workflows = useSuite().data?.workflows;
+  const actionName = /^action:([^#]+)#/.exec(gate.stepId)?.[1];
+  const fields = actionName
+    ? (actions?.find((action) => action.name === actionName)?.inputs ?? [])
+    : (workflows?.find((workflow) => workflow.id === (run.workflow ?? 'default'))?.inputs ?? []);
+  const payload = gatePayload(gate, run, fields);
 
   return (
     <section role="group" aria-labelledby={titleId} className={cn('appear min-w-0 rounded-md border border-border bg-bg p-4 select-text', className)}>
@@ -125,9 +133,27 @@ export function GateCard({ run, gate, stepTitle, className }: { run: RunInfo; ga
         {gateKindLabel(gate.spec.kind)}. {!gate.spec.label ? 'The step starts once you approve.' : run.steps.some((step) => step.id === gate.stepId) ? `“${stepTitle}” starts once you approve.` : 'It runs once you approve.'}
       </p>
 
+      {payload.length > 0 && (
+        <dl aria-label="What it acts on" className="mt-3 grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
+          {payload.map((row, index) => (
+            <div key={`${row.label}-${index}`} className="contents">
+              <dt className="max-w-40 truncate text-fg-tertiary" title={row.label}>
+                {row.label}
+              </dt>
+              <dd className="line-clamp-3 min-w-0 text-fg [overflow-wrap:anywhere]" title={row.value}>
+                {row.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
-        <dt className="text-fg-tertiary">Paid action</dt>
-        <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{gate.spec.cost ? formatPrice(gate.spec.cost) : 'No price declared'}</dd>
+        {gate.spec.kind === 'money' && (
+          <>
+            <dt className="text-fg-tertiary">Paid action</dt>
+            <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{gate.spec.cost ? formatPrice(gate.spec.cost) : 'No price declared'}</dd>
+          </>
+        )}
         <dt className="text-fg-tertiary">Agent usage</dt>
         <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{describeEstimate(gate.estimate)}</dd>
       </dl>

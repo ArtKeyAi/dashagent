@@ -131,13 +131,37 @@ export function writeText(folder: string, path: string, text: string): Dashboard
   const temp = `${full}.${randomBytes(4).toString('hex')}.tmp`;
   try {
     writeFileSync(temp, data);
-    renameSync(temp, full);
+    replaceFile(temp, full, data);
   } catch (error) {
     rmSync(temp, { force: true });
     throw error;
   }
   const stats = statSync(full);
   return { path, size: stats.size, modifiedAt: Math.round(stats.mtimeMs) };
+}
+
+/** What a rename over a file gets on Windows while something (the app's own watcher, an antivirus) holds it open. */
+const BUSY = new Set(['EPERM', 'EBUSY', 'EACCES']);
+/** The waits between tries: about 0.3 s in all, then the in-place write. */
+const RETRY_MS = [10, 20, 40, 80, 160];
+const pause = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * Moves the written temp file over `full`. A rename that hits a busy file tries again with a short backoff; when it
+ * still can't, `data` is written in place and the temp file removed. Any other error is thrown.
+ */
+export function replaceFile(temp: string, full: string, data: Buffer, rename: (from: string, to: string) => void = renameSync): void {
+  for (const wait of [...RETRY_MS, null]) {
+    try {
+      rename(temp, full);
+      return;
+    } catch (error) {
+      if (!BUSY.has((error as NodeJS.ErrnoException).code ?? '')) throw error;
+      if (wait !== null) pause(wait);
+    }
+  }
+  writeFileSync(full, data);
+  rmSync(temp, { force: true });
 }
 
 /** Deletes one file. Folders stay: a dashboard deletes files one by one. */

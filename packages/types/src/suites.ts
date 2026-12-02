@@ -418,6 +418,8 @@ export const GateState = z.object({
   decidedBy: GateDecider.nullable().optional(),
   /** The agent usage expected for the gated step. */
   estimate: CostEstimate.nullable(),
+  /** An action call's inputs, for its approval card (`gatePayload`): stored key values scrubbed, long text cut. */
+  inputs: InputValues.optional(),
 });
 export type GateState = z.infer<typeof GateState>;
 
@@ -606,6 +608,13 @@ export const RunInfo = z.object({
   madeChanges: z.boolean().optional(),
 });
 export type RunInfo = z.infer<typeof RunInfo>;
+
+/**
+ * A run that ended because you rejected one of its gates: "Declined", in the calm idle tone, never a red "Failed" or
+ * "didn't finish". An orchestrated run whose agent gave up after the rejection counts too.
+ */
+export const isDeclined = (run: Pick<RunInfo, 'status' | 'gates'>): boolean =>
+  (run.status === 'stopped' || run.status === 'failed') && run.gates.some((gate) => gate.state === 'rejected');
 
 /** How long a run has been going: from its start to its end (or now), less its pauses, so a closed app never counts. */
 export function runElapsedMs(run: { startedAt: number; endedAt: number | null; pausedMs?: number | null }, now: number): number {

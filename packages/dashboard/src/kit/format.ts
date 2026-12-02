@@ -9,6 +9,7 @@ import type {
   StepEstimate,
   Usage,
 } from '@halfdesk/types';
+import { isDeclined } from '@halfdesk/types';
 import { formatCount, formatUsd, type StatusTone } from '@halfdesk/ui';
 import { formatFire } from './schedule';
 
@@ -64,7 +65,8 @@ const runMarks: Record<RunStatus, Mark> = {
 };
 
 /** A run you ended by rejecting one of its gates: a decision, not a failure. */
-export const isRejected = (run: RunInfo) => run.status === 'stopped' && run.gates.some((gate) => gate.state === 'rejected');
+/** A run you declined at one of its gates (`isDeclined`): it reads "Declined", never as a failure. */
+export const isRejected = (run: RunInfo) => isDeclined(run);
 
 type Held = NonNullable<RunInfo['held']>;
 
@@ -86,7 +88,7 @@ export function heldUntil(held: Held, now = Date.now()): string {
 export const heldReason = (held: Held) => `${held.reason.replace(/\.$/, '')}.`;
 
 export function runMark(run: RunInfo): Mark {
-  if (isRejected(run)) return { tone: 'idle', label: 'Rejected' };
+  if (isRejected(run)) return { tone: 'idle', label: 'Declined' };
   if (isHeld(run)) return { tone: 'idle', label: heldUntil(run.held) };
   return runMarks[run.status];
 }

@@ -39,10 +39,10 @@ export function ActionButton({
   const going = useButtonRun(
     (item) => item.kind === 'action' && item.action?.name === name && sameRow(item, collection, record) && sameInputs(item, inputs),
   );
-  const inPlace = useRunInPlace(going);
+  const label = children ?? info?.title ?? name;
+  const inPlace = useRunInPlace(going, info?.title ?? label);
   const [open, setOpen] = useState(false);
   const inRow = !!record;
-  const label = children ?? info?.title ?? name;
   const needsForm = Object.keys(validate(fields, draftOf(fields, given))).length > 0;
 
   const click = async () => {
@@ -93,7 +93,7 @@ export function ActionButton({
             </span>
           </TooltipTrigger>
           <TooltipContent side="bottom" className="max-w-72">
-            {why ?? state?.text ?? info?.description ?? (typeof label === 'string' ? label : name)}
+            {why ?? state?.detail ?? info?.description ?? (typeof label === 'string' ? label : name)}
           </TooltipContent>
         </Tooltip>
         <PopoverContent align="start" className="flex max-h-[min(560px,calc(100vh-80px))] w-[min(380px,calc(100vw-32px))] flex-col overflow-y-auto p-4">

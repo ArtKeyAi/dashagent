@@ -1,5 +1,5 @@
 import { RpcError, type DevFrameLog, type EditJob, type SuiteId, type RunId } from '@halfdesk/types';
-import { parseCall, type SdkMethod } from '@halfdesk/dashboard/protocol';
+import { isBenignError, parseCall, type SdkMethod } from '@halfdesk/dashboard/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { Button, cn, Spinner } from '@halfdesk/ui';
 import { platform } from '@/lib/api';
@@ -340,6 +340,8 @@ function FrameView({
           markReady();
           return;
         case 'error':
+          // A dashboard built with an older kit still forwards ResizeObserver's notices; they never reach the user.
+          if (isBenignError(message.message)) return;
           latest.current.onError({ message: message.message, stack: message.stack, componentStack: message.componentStack ?? null });
           if (devRef.current) devLog(suiteId, { type: 'error', message: message.message, stack: message.stack });
           return;

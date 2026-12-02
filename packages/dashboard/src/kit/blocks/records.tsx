@@ -1,4 +1,4 @@
-import type { CollectionInfo, InputField, InputValue, RecordAuthor, RecordHistoryEntry, RecordRow, RecordWhere, RunInfo } from '@halfdesk/types';
+import { isDeclined, type CollectionInfo, type InputField, type InputValue, type RecordAuthor, type RecordHistoryEntry, type RecordRow, type RecordWhere, type RunInfo } from '@halfdesk/types';
 import { Button, cn, formatAgo, formatCount, Notice, Segmented, StatusDot, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, useInstant } from '@halfdesk/ui';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useCollection, useSuite, useRecordHistory, useRuns } from '../../react/hooks';
@@ -157,7 +157,7 @@ function RecordBody({ info, row, render, stacked }: { info: CollectionInfo; row:
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {/* M6b: the run behind this row failed: say which step and why, with Try again, above the fields it left. */}
-      {run?.status === 'failed' && <RunProblem run={run} />}
+      {run && <RunProblem run={run} />}
       <div className={cn('grid min-w-0 grid-cols-1 gap-6', !stacked && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]')}>
         <dl className="grid min-w-0 grid-cols-[minmax(0,auto)_minmax(0,1fr)] content-start gap-x-4 gap-y-1.5 text-body">
           {info.fields.map((field) => (
@@ -408,7 +408,7 @@ export function RecordTable({
       render: (row) => {
         // M6b: a row whose run failed says so here, next to the status that run left behind.
         const run = rowRun(row, collection, runs);
-        if (run?.status === 'failed') return <DidntFinish run={run} />;
+        if (run?.status === 'failed' && !isDeclined(run)) return <DidntFinish run={run} />;
         return (
           <span className="whitespace-nowrap text-fg-secondary tabular-nums" title={new Date(row.updatedAt).toLocaleString()}>
             {formatAgo(row.updatedAt)}
@@ -422,7 +422,7 @@ export function RecordTable({
             key: '__actions',
             title: '',
             sortable: false,
-            // Pinned to the right edge, so a row's buttons stay in view while wide tables scroll sideways.
+            // The row buttons' column, at the table's end; it never covers data columns.
             sticky: true,
             render: (row: RecordRow) => {
               // Two actions at most, then More: five labelled buttons would take most of a 935px frame.

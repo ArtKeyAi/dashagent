@@ -18,8 +18,23 @@ export function xKind(values: readonly unknown[]): XKind {
   return 'category';
 }
 
+const CALENDAR_DATE = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/;
+
+/** True when every x is a calendar date ("2026-12-02" or "2026-12"), with no time of day. */
+export function calendarDates(values: readonly unknown[]): boolean {
+  const present = values.filter((value) => value !== null && value !== undefined && value !== '');
+  return present.length > 0 && present.every((value) => typeof value === 'string' && CALENDAR_DATE.test(value));
+}
+
 export function xNumber(value: unknown, kind: XKind): number {
-  if (kind === 'time') return value instanceof Date ? value.getTime() : typeof value === 'number' ? value : Date.parse(String(value));
+  if (kind === 'time') {
+    if (value instanceof Date) return value.getTime();
+    if (typeof value === 'number') return value;
+    // A calendar date is that day where the user is: parsed as UTC midnight, it reads "2:00 AM" east of Greenwich.
+    const day = CALENDAR_DATE.exec(String(value));
+    if (day) return new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3] ?? 1)).getTime();
+    return Date.parse(String(value));
+  }
   return Number(value);
 }
 
@@ -69,9 +84,9 @@ export function linear(domain: [number, number], range: [number, number]) {
 
 const DAY = 86_400_000;
 
-/** How dates read on an axis, by the span the chart covers. */
-export function timeFormat(span: number): { tick: Intl.DateTimeFormat; full: Intl.DateTimeFormat } {
-  if (span <= 2 * DAY) {
+/** How dates read on an axis, by the span the chart covers. Calendar dates never show a time of day. */
+export function timeFormat(span: number, calendar = false): { tick: Intl.DateTimeFormat; full: Intl.DateTimeFormat } {
+  if (span <= 2 * DAY && !calendar) {
     return {
       tick: new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }),
       full: new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),

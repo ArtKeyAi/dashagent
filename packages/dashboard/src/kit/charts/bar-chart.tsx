@@ -2,7 +2,7 @@ import { cn } from '@halfdesk/ui';
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import type { ChartProps } from './line-chart';
 import { barInk, ChartEmpty, ChartTable, ChartTooltip, Legend, MAX_BARS, toSeries, useWidth } from './parts';
-import { barDomain, defaultFormat, labelIndexes, linear, textWidth, timeFormat, xKind, xNumber, yNumber } from './scale';
+import { barDomain, calendarDates, defaultFormat, labelIndexes, linear, textWidth, timeFormat, xKind, xNumber, yNumber } from './scale';
 
 const field = (row: unknown, key: string): unknown => (row && typeof row === 'object' ? (row as Record<string, unknown>)[key] : undefined);
 
@@ -46,7 +46,7 @@ export function BarChart<T>({
     const totals = values.map((list) => list.reduce((total, value) => total + value, 0));
     const ticks = barDomain(totals);
     const span = rows.length > 1 && kind === 'time' ? xNumber(field(rows.at(-1), x), kind) - xNumber(field(rows[0], x), kind) : 0;
-    const dates = kind === 'time' ? timeFormat(span) : null;
+    const dates = kind === 'time' ? timeFormat(span, calendarDates(rows.map((row) => field(row, x)))) : null;
     const showX = (raw: unknown, full: boolean): string => {
       if (formatX) return formatX(raw);
       if (dates) return (full ? dates.full : dates.tick).format(new Date(xNumber(raw, 'time')));

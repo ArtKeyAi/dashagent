@@ -3,6 +3,7 @@ export * from './rpc';
 export * from './agents';
 export * from './environment';
 export * from './suites';
+export * from './gates';
 export * from './orchestrator-api';
 export * from './app-api';
 export * from './bridge';

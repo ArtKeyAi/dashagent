@@ -2,7 +2,7 @@ import { scrub, type Secrets } from '@halfdesk/host';
 import { ALLOWED_ACTION_PREFIX } from '@halfdesk/types';
 import { randomUUID } from 'node:crypto';
 import type { GateRecord, RunRecord } from '@halfdesk/suite';
-import type { GateSpec, RequestAnswer, RunRequest } from '@halfdesk/types';
+import type { GateSpec, InputValues, RequestAnswer, RunRequest } from '@halfdesk/types';
 import type { ServiceContext } from '../context';
 import { missingText, requirementsFor } from '../suites/requirements';
 import { dashboardStarted, type GateDecision, type Live, type RunKit } from './kit';
@@ -77,9 +77,17 @@ async function missingBeforeGate(kit: RunKit, record: RunRecord, label: string):
  * `action:<name>#<k>` and `mcp:<server>/<tool>#<k>` (once per call; `nextCallGateId`), or `approval-<n>`. What the
  * run needs is checked again first: when something went missing, the run stops before the gate is offered (or
  * approved), so nothing is approved or spent for something that can't start. Callers refuse changed pinned files first.
- * `onWait` runs only when the gate really waits for the user.
+ * `onWait` runs only when the gate really waits for the user. `inputs`: an action call's, kept on the gate for its card.
  */
-export async function passGate(kit: RunKit, record: RunRecord, state: Live, gateId: string, spec: GateSpec | null, onWait?: () => void): Promise<GatePass> {
+export async function passGate(
+  kit: RunKit,
+  record: RunRecord,
+  state: Live,
+  gateId: string,
+  spec: GateSpec | null,
+  onWait?: () => void,
+  inputs?: InputValues,
+): Promise<GatePass> {
   bindKit(kit);
   if (!spec) return 'none';
   const decided = record.gates.find((gate) => gate.stepId === gateId);
@@ -93,7 +101,7 @@ export async function passGate(kit: RunKit, record: RunRecord, state: Live, gate
   // Looked up again after the wait: a call side by side may have offered (or had decided) this per-run gate meanwhile.
   const existing = record.gates.find((gate) => gate.stepId === gateId);
   if (existing?.state === 'approved' || existing?.state === 'rejected') return passOf(existing);
-  const gate = existing ?? { stepId: gateId, spec, state: 'pending' as const, comment: null, decidedAt: null };
+  const gate = existing ?? { stepId: gateId, spec, state: 'pending' as const, comment: null, decidedAt: null, ...(inputs ? { inputs } : {}) };
   if (!existing) record.gates.push(gate);
   if (preApprove(kit, record, gate)) {
     kit.changed(record);

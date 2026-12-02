@@ -649,7 +649,7 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
 - **The run panel** (the kit's `RunPanel`, inside the frame):
   - **Where:** a floating layer at the bottom right of the dashboard frame, 24px in from its edges, 360px wide (at most the frame's width less 48px), with the layer shadow and a 1px `border`.
   - **Idle, it isn't there:** it shows only while runs go and for the minute after they end, so it never covers a page that has nothing running.
-  - **When a run starts,** the line opens into the panel: a 40px header ("Runs", the count, and a fold button), then one row per run. Folded while runs go, the line reads "2 running" with the running dot, or "1 waiting for you" with the waiting dot when a run needs the user. The open panel is at most half the frame's height and scrolls inside.
+  - **Folded by default** (QA fix, 2026-12-02: the open panel covered footers and primary buttons): while runs go, one line reads "2 running" with the running dot, or "1 waiting for you" with the waiting dot when a run needs the user. A click opens it: a 40px header ("Runs", the count, and a fold button), then one row per run. The open panel is at most half the frame's height and scrolls inside.
   - **Each run is a row,** with a 1px `border` between rows:
     - the title on one line in body strong, the workflow or action and then the row it came from ("Write post · Best running shoes"), truncated at the end with the full text on hover, and the elapsed time at the end in caption, with tabular figures;
     - its stages under the title, in caption: each finished stage with a check in `fg-tertiary`, folded to "3 done" after three, and the current stage marked by the status indicator. Stages are the subagents' turns, named from their descriptions or the builder's labels;
@@ -686,11 +686,11 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
   - **An ActionButton** is an ordinary button in the field's words ("Check post"), following the button kinds above: a 28px ghost in a row, and secondary on a page unless it's the page's one primary.
   - **Inputs:** an action whose inputs the row doesn't fill opens its `ActionForm` in a popover from the button, with the app's own fields and the action's title as the submit button (Enter). With nothing to fill, a click runs it.
   - **No confirmation for the user's own clicks.** An ungated action runs at once, in any mode. A gated one runs into its gate, which asks in the host's approval sheet. The kit never adds "Are you sure?".
-  - **Quick results show inline.** The button shows its spinner and keeps its width. Then the result appears under the button, or under the row: the `RESULT:` line in body, then the output as the quiet key-value list.
-    - A result over six lines opens in a small sheet inside the frame instead: 400px wide from the right, transform 240ms in and 180ms out, closed by its X or Escape.
+  - **Quick results show inline.** The button shows its spinner and keeps its width. Then the result appears under the button, or under the row: the `RESULT:` line in body, the human summary. The output's fields (meant for agents and scripts) stay behind a ghost **Details**, never as raw JSON in the result.
+    - Details shows them as the quiet key-value list; over six lines it opens a small sheet inside the frame instead: 400px wide from the right, transform 240ms in and 180ms out, closed by its X or Escape.
     - The result stays until the user dismisses it or runs the action again. It never offers Undo, because a quick action leaves no trace.
     - A quick action that fails shows the failed dot and the error's first line in the same place, with the rest in a popover.
-  - **A tracked action turns its button into the run,** in place: the running dot and "Running · *stage*", at the button's width, with the stage truncated and the full text on hover. Waiting at a gate, it reads "Waiting for you" with the waiting dot, and a click opens the approval sheet. When the run ends, the label comes back, and the run panel's row carries the output link.
+  - **A tracked action turns its button into the run,** in place: the running dot and "Running *its title*…" ("Running Find keywords…"), at the button's width, with the current stage on hover. Waiting at a gate, it reads "Waiting for you" with the waiting dot, and a click opens the approval sheet. When the run ends, the label comes back, and the run panel's row carries the output link.
   - **Motion:** an inline result rises 4px with opacity in 180ms and leaves in 140ms. Reduced motion: opacity only.
 - **Capabilities** (a section of the editor):
   - **What it lists:** everything in the suite that can act, in three groups: Subagents, Actions, and MCP tools grouped by server. Each row has the name, one line of what it does in caption, and its gate in words: "Never asks", "Asks once per run", "Asks every time: sends". There's no colour, because nothing waits yet.
@@ -724,8 +724,8 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
     - **Departure:** narrower than the app's 240px sidebar, because it sits beside the app's own rail.
     - In a frame under 1100px it becomes a tab row under the page title: body-strong labels, with the current tab in the `bg-emphasis` fill, as in the sidebar. Tabs that don't fit go into a More menu at the row's end. The switch happens at once, with no animation.
   - **Tables:**
-    - the row actions column sticks to the right edge on `bg`, with a 1px left `border` that shows only while columns scroll under it;
-    - columns keep a sensible minimum width, about 120px for text and 80px for numbers and dates. When they don't fit, the table scrolls sideways inside its own box, and the page never does;
+    - the row actions column sits at the table's right end, as wide as its buttons. It never sits over data columns (QA fix, 2026-12-02: a pinned column hid Amount and Category);
+    - columns keep a sensible minimum width, about 120px for text and 80px for numbers and dates (96px and 72px in a box under 1000px wide), and a text cell is at most 24rem wide. When they don't fit, the table scrolls sideways inside its own box, and the page never does. The edge with more columns fades over 40px, with a 28px secondary › (or ‹) button at the header's end that scrolls most of a box's width;
     - text cells wrap at word boundaries and clamp to two lines, with the full text in a tooltip on hover and focus;
     - never `overflow-wrap: anywhere` or `word-break: break-all`. A token that can't break, such as a URL or an email, truncates with an ellipsis instead, with the full text on hover;
     - numbers align right, with tabular figures.
