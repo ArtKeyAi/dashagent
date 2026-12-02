@@ -32,7 +32,7 @@ const manifest = {
   description: own.description,
   license: own.license,
   type: 'module',
-  bin: { [name]: './dist/cli.mjs' },
+  bin: { [name]: 'dist/cli.mjs' },
   engines: own.engines,
   dependencies: own.dependencies,
   files: ['dist', 'README.md', 'LICENSE', 'THIRD_PARTY_LICENSES.md'],

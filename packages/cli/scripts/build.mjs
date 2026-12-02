@@ -49,7 +49,10 @@ cpSync(join(dashboard, 'check-types'), join(dist, 'sdk'), { recursive: true, fil
 
 // ---- What the CLI serves and copies: docs, schema, template, skill, examples ----------------------------------
 const packages = join(root, '..');
-const copyIf = (from, to) => existsSync(from) && cpSync(from, to, { recursive: true });
+// Never what a local run leaves beside a suite: `validate` and `dev` write absolute paths into the developer kit's folder.
+const LOCAL_ONLY = new Set(['.halfdesk-dev', '.dashagent-dev', 'node_modules']);
+const shipped = (source) => !source.split(/[\\/]/).some((part) => LOCAL_ONLY.has(part));
+const copyIf = (from, to) => existsSync(from) && cpSync(from, to, { recursive: true, filter: shipped });
 mkdirSync(join(dist, 'docs'), { recursive: true });
 copyIf(join(root, 'docs'), join(dist, 'docs'));
 copyIf(join(packages, 'suite', 'REFERENCE.md'), join(dist, 'docs', 'reference.md'));
