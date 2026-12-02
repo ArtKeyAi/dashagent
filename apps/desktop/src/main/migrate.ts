@@ -1,4 +1,4 @@
-import { cpSync, existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 /**
@@ -10,6 +10,8 @@ import { basename, join } from 'node:path';
 
 /** In the new data folder. Written last: until it exists, the next start tries again. */
 export const MIGRATION_MARKER = 'migrated-from-dashagent.json';
+/** In the new data folder while a copy runs: a start that finds it copies the data again, over the half-done copy. */
+const IN_PROGRESS = 'migrating-from-dashagent';
 /** Dashagent's name for its folders (the data folder in the OS's app-data place, the suites folder in home). */
 export const LEGACY_NAME = 'Dashagent';
 
@@ -96,18 +98,25 @@ export function migrationPlan(options: {
 
 /**
  * Moves Dashagent's folders over once. Returns what it did, or null when it did nothing (done before, or nothing to
- * move). Throws if a copy fails: the marker isn't written, so the next start tries again.
+ * move). Throws if a copy fails: the marker isn't written, so the next start does it again, over what this one left.
+ * Each suite folder lands under a temporary name first, so a suite folder in the new place is always whole.
  */
-export function migrateFromDashagent(plan: MigrationPlan, now: Date = new Date()): MigrationRecord | null {
+export function migrateFromDashagent(plan: MigrationPlan, options: { now?: Date; copy?: typeof cpSync } = {}): MigrationRecord | null {
   const { from, to } = plan;
+  const copy = options.copy ?? cpSync;
+  const now = options.now ?? new Date();
   if (existsSync(join(to.data, MIGRATION_MARKER))) return null;
   const hasData = isDir(from.data);
   const hasSuites = isDir(from.suites);
   if (!hasData && !hasSuites) return null;
 
-  const data = hasData && !OWN_DATA.some((file) => existsSync(join(to.data, file)));
+  const inProgress = join(to.data, IN_PROGRESS);
+  const again = existsSync(inProgress);
+  const data = hasData && (again || !OWN_DATA.some((file) => existsSync(join(to.data, file))));
+  mkdirSync(to.data, { recursive: true });
+  writeFileSync(inProgress, now.toISOString());
   if (data) {
-    cpSync(from.data, to.data, {
+    copy(from.data, to.data, {
       recursive: true,
       force: true,
       preserveTimestamps: true,
@@ -123,8 +132,11 @@ export function migrateFromDashagent(plan: MigrationPlan, now: Date = new Date()
         suites.kept.push(name);
         continue;
       }
-      cpSync(join(from.suites, name), target, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true });
-      renameAppFolder(target);
+      const copying = join(to.suites, `.${name}.copying`);
+      rmSync(copying, { recursive: true, force: true });
+      copy(join(from.suites, name), copying, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true });
+      renameAppFolder(copying);
+      renameSync(copying, target);
       suites.copied.push(name);
     }
   }
@@ -148,6 +160,7 @@ export function migrateFromDashagent(plan: MigrationPlan, now: Date = new Date()
     keychain: { from: from.keychain, done: false },
   };
   writeFileSync(join(to.data, MIGRATION_MARKER), `${JSON.stringify(record, null, 2)}\n`);
+  rmSync(inProgress, { force: true });
   return record;
 }
 

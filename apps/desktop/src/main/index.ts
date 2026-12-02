@@ -1,7 +1,7 @@
 // First: it fixes the environment (the update-test build, the update self-test) before any other module reads it.
 import { build, mayRegisterProtocol, updateSelfTest } from './launch-env';
 import type { SuiteDesktopRequest, SuiteId, SuiteShortcuts, SuiteSummary } from '@halfdesk/types';
-import { app, nativeTheme } from 'electron';
+import { app, dialog, nativeTheme } from 'electron';
 import { createSettingsStore } from './app-settings';
 import { createBackground, type Background } from './background';
 import { dashboardHandlers, registerDashboardScheme, startDashboards } from './dashboard';
@@ -43,8 +43,9 @@ if (userData) app.setPath('userData', userData);
 /**
  * Halfdesk was called Dashagent until December 2026. Its first installed start copies Dashagent's data and suites
  * folders over, once, before anything reads or writes the new ones; the old folders stay as a backup (migrate.ts).
+ * False when the copy failed: the user is told, and the app quits rather than start on a half-done copy.
  */
-function moveFromDashagent(): MigrationRecord | null {
+function moveFromDashagent(): MigrationRecord | null | false {
   const plan = migrationPlan({
     packaged: app.isPackaged,
     test: isTestInstance(),
@@ -61,11 +62,16 @@ function moveFromDashagent(): MigrationRecord | null {
     if (record) console.log(`[main] Copied Dashagent's folders: data ${record.data ? 'yes' : 'no'}, suites ${record.suites.copied.join(', ') || 'none'}.`);
     return record;
   } catch (error) {
-    console.error(`[main] Copying Dashagent's folders failed; the next start tries again: ${(error as Error).message}`);
-    return null;
+    const reason = (error as Error).message;
+    console.error(`[main] Copying Dashagent's folders failed; the next start tries again: ${reason}`);
+    dialog.showErrorBox(
+      "Halfdesk couldn't bring over your Dashagent data",
+      `${reason}\n\nDashagent's own folders are unchanged. Quit Dashagent if it's running, then start Halfdesk again: it tries again.`,
+    );
+    return false;
   }
 }
-const migration = moveFromDashagent();
+let migration: MigrationRecord | null | false = null;
 
 // Suite dashboards load from the dashboard: scheme (M5). Schemes must be registered before the app is ready.
 registerDashboardScheme();
@@ -154,6 +160,8 @@ if (updateSelfTest) {
   void app.whenReady().then(runUpdateSelfTest);
 } else if (!app.requestSingleInstanceLock()) {
   app.quit();
+} else if ((migration = moveFromDashagent()) === false) {
+  app.exit(1);
 } else {
   const settings = createSettingsStore(app.getPath('userData'));
   // Dashagent's start at login started its own executable, which is gone: Halfdesk's takes its place.

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -35,7 +35,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe('the move from Dashagent', () => {
   it('copies both folders once, points stored paths at the new ones and keeps the old ones as a backup', () => {
-    const record = migrateFromDashagent(plan, new Date(Date.UTC(2026, 11, 2)));
+    const record = migrateFromDashagent(plan, { now: new Date(Date.UTC(2026, 11, 2)) });
     expect(record).toMatchObject({ data: true, suites: { copied: ['blog'], kept: [] }, keychain: { from: 'Dashagent', done: false } });
 
     const suites = json(join(plan.to.data, 'suites.json'));
@@ -66,6 +66,26 @@ describe('the move from Dashagent', () => {
     expect(record).toMatchObject({ data: false, suites: { copied: [], kept: ['blog'] } });
     expect(readFileSync(join(plan.to.data, 'suites.json'), 'utf8')).toBe('{"version":1,"suites":[]}');
     expect(readFileSync(join(plan.to.suites, 'blog', 'suite.yaml'), 'utf8')).toBe('name: Mine\n');
+  });
+
+  it('a copy that fails midway leaves no marker and no half suite, and the next start finishes it', () => {
+    write(join(plan.from.suites, 'notes', 'suite.yaml'), 'name: Notes\n');
+    let calls = 0;
+    const failing: typeof cpSync = (source, destination, options) => {
+      if (++calls === 3) throw new Error('EBUSY: resource busy or locked');
+      cpSync(source, destination, options);
+    };
+    expect(() => migrateFromDashagent(plan, { copy: failing })).toThrow(/EBUSY/);
+    expect(existsSync(join(plan.to.data, MIGRATION_MARKER))).toBe(false);
+    // The data and the first suite were copied; the second suite never got its name.
+    expect(existsSync(join(plan.to.data, 'suites.json'))).toBe(true);
+    expect(existsSync(join(plan.to.suites, 'notes'))).toBe(false);
+
+    const record = migrateFromDashagent(plan);
+    expect(record).toMatchObject({ data: true, suites: { copied: ['notes'], kept: ['blog'] } });
+    expect(json(join(plan.to.data, 'suites.json'))['suites'][0].folder).toBe(join(plan.to.suites, 'blog'));
+    expect(readFileSync(join(plan.to.suites, 'notes', 'suite.yaml'), 'utf8')).toBe('name: Notes\n');
+    expect(existsSync(join(plan.to.data, 'migrating-from-dashagent'))).toBe(false);
   });
 
   it('does nothing, and leaves no marker, when there was no Dashagent', () => {
