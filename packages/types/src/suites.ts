@@ -611,10 +611,17 @@ export type RunInfo = z.infer<typeof RunInfo>;
 
 /**
  * A run that ended because you rejected one of its gates: "Declined", in the calm idle tone, never a red "Failed" or
- * "didn't finish". An orchestrated run whose agent gave up after the rejection counts too.
+ * "didn't finish". A failed run counts only when no step started after the rejection: an orchestrated run whose agent
+ * gave up then was declined, but one whose later step broke failed on its own, and keeps its error and Try again.
  */
-export const isDeclined = (run: Pick<RunInfo, 'status' | 'gates'>): boolean =>
-  (run.status === 'stopped' || run.status === 'failed') && run.gates.some((gate) => gate.state === 'rejected');
+export function isDeclined(run: Pick<RunInfo, 'status' | 'gates' | 'steps'>): boolean {
+  if (run.status !== 'stopped' && run.status !== 'failed') return false;
+  const rejected = run.gates.filter((gate) => gate.state === 'rejected');
+  if (rejected.length === 0) return false;
+  if (run.status === 'stopped') return true;
+  const at = Math.max(...rejected.map((gate) => gate.decidedAt ?? 0));
+  return !run.steps.some((step) => step.startedAt !== null && step.startedAt > at);
+}
 
 /** How long a run has been going: from its start to its end (or now), less its pauses, so a closed app never counts. */
 export function runElapsedMs(run: { startedAt: number; endedAt: number | null; pausedMs?: number | null }, now: number): number {

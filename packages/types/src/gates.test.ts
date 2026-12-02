@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { gatePayload } from './gates';
-import type { RunInfo } from './suites';
+import { isDeclined, type RunInfo } from './suites';
 
 const run = (over: Partial<RunInfo> = {}) => ({ kind: 'suite', action: null, inputs: {}, record: null, ...over }) as Pick<RunInfo, 'kind' | 'action' | 'inputs' | 'record'>;
 
@@ -26,5 +26,17 @@ describe('gate payload', () => {
     expect(gatePayload({ stepId: 'action:delete-contract#2' }, workflowRun)).toEqual([]);
     expect(gatePayload({ stepId: 'agent:closer' }, workflowRun)).toEqual([{ label: 'Month', value: '2026-11' }]);
     expect(gatePayload({ stepId: 'mcp:gmail/send#1', inputs: { to: 'a@b.example' } }, workflowRun)).toEqual([]);
+  });
+});
+
+describe('declined runs', () => {
+  const gate = (state: 'approved' | 'rejected', decidedAt: number) => ({ state, decidedAt }) as RunInfo['gates'][number];
+  const step = (startedAt: number) => ({ startedAt }) as RunInfo['steps'][number];
+  it('reads a run you declined at a gate as declined, unless a later step failed on its own', () => {
+    expect(isDeclined({ status: 'stopped', gates: [gate('rejected', 20)], steps: [step(10)] })).toBe(true);
+    expect(isDeclined({ status: 'failed', gates: [gate('rejected', 20)], steps: [step(10)] })).toBe(true);
+    expect(isDeclined({ status: 'failed', gates: [gate('rejected', 20)], steps: [step(10), step(30)] })).toBe(false);
+    expect(isDeclined({ status: 'failed', gates: [gate('approved', 20)], steps: [] })).toBe(false);
+    expect(isDeclined({ status: 'completed', gates: [gate('rejected', 20)], steps: [] })).toBe(false);
   });
 });

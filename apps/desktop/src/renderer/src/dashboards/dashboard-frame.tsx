@@ -325,7 +325,7 @@ function FrameView({
               // A run refused for something missing opens Connect in the app, and the dashboard says nothing was spent.
               const missing = cause instanceof RpcError && cause.code === 'requirements_missing';
               if (missing) hostRef.current.openConnect?.();
-              const text = missing ? `${errorMessage(cause)} Nothing was spent; Setup is open in the app.` : errorMessage(cause);
+              const text = missing ? `${errorMessage(cause)} Nothing was spent; Connect is open in the app.` : errorMessage(cause);
               reply(target, { type: 'result', id: message.id, ok: false, error: { message: text } });
             },
           );

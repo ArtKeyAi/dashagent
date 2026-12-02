@@ -6,7 +6,7 @@ import { errorMessage } from './util';
 
 /**
  * Words that say a tool, key or file the step needs isn't there (an MCP server, an API key, a helper script), so the
- * fix is in the app's Environment or the suite's setup rather than another try.
+ * fix is in the suite's Connect (More → Connect in the app) rather than another try.
  */
 const MISSING = /\b(mcp|mcp servers?|keys?|credentials?|unavailable|not (available|configured|connected|installed|set up)|missing|no access)\b/i;
 
@@ -42,7 +42,7 @@ export function RunProblem({ run }: { run: RunInfo }) {
       <p className="mt-0.5 text-caption text-fg-secondary wrap-anywhere">{why}</p>
       {needsSetup(why) && (
         <p className="mt-1 text-caption text-fg-tertiary">
-          Something it needs isn’t set up. Add it in the app (Environment for tools and keys, or this suite’s setup), then try again.
+          Something it needs isn’t set up. Add it in Connect (the suite’s More menu, at the top), then try again.
         </p>
       )}
       {error && <p className="mt-1 text-caption text-fg-secondary wrap-anywhere">{error}</p>}

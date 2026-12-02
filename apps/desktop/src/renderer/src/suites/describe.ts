@@ -67,7 +67,7 @@ export const runMark = (status: RunStatus): Mark => runMarks[status];
  * A run's mark. A scheduled run held for the agent's plan limit (M6) is idle grey: nothing works and nothing waits
  * for the user, it continues by itself at the reset. A run you declined at a gate is "Declined", idle grey too.
  */
-export function runMarkOf(run: Pick<RunInfo, 'status' | 'held' | 'gates'>): Mark {
+export function runMarkOf(run: Pick<RunInfo, 'status' | 'held' | 'gates' | 'steps'>): Mark {
   if (isHeld(run)) return { tone: 'idle', label: 'Held' };
   if (isDeclined(run)) return { tone: 'idle', label: 'Declined' };
   return runMarks[run.status];
