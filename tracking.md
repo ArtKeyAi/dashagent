@@ -4,6 +4,11 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **Latest build installed** (2026-12-02, your words: "install the last version for me from dashagent"). `main` is at
+  `12b808d`, with the M8 updates and marketplace, the M8b developer kit, and the three kit fixes from the five suites.
+  The installer is 175,460,169 bytes, sha256 `3776ebd1…7f63`. It was installed silently (`/S`, exit 0) with no
+  Dashagent running. Its `app.asar` matches the build, and the 12 app-data files hash the same as before. The five
+  suites to import are in `Desktopdashagentsuites**.dsuite`.
 - **M8b: the suite developer kit, built for AI-driven development: built and done-checked** (2026-12-01, your words through the
   orchestrator: "run session to build those and make sure its ai developing focused"). Plan: `docs/milestones/M8b.md`.
   - **Your answers (two dialogs):**
