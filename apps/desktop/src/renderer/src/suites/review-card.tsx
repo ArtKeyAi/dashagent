@@ -87,7 +87,7 @@ export function ReviewCard({
       data-review-id={review.id}
       tabIndex={-1}
       className={cn(
-        'min-w-0 outline-none outline-offset-2 select-text data-marked:outline-2 data-marked:outline-focus',
+        'min-w-0 outline-none outline-offset-2 select-text data-marked:outline-2 data-marked:outline-solid data-marked:outline-focus',
         variant === 'chat' ? 'rounded-md border border-border bg-bg p-4' : 'rounded-xs',
         className,
       )}
