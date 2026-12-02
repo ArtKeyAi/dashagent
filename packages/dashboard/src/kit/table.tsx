@@ -244,6 +244,9 @@ export function Table<T>({
                     onKeyDown={
                       onRowClick
                         ? (event) => {
+                            // The row's own keys only: Enter on a button in the row, or Space typed in a dialog opened
+                            // from it (React events bubble out of portals), belongs to that element.
+                            if (event.target !== event.currentTarget) return;
                             if (event.key === 'Enter' || event.key === ' ') {
                               event.preventDefault();
                               onRowClick(row);

@@ -92,7 +92,8 @@ export function ActionButton({
               </PopoverTrigger>
             </span>
           </TooltipTrigger>
-          <TooltipContent side="bottom" className="max-w-72">
+          {/* Above the button: below it, the tooltip of a pointer still resting there would cover the result (QA). */}
+          <TooltipContent side="top" className="max-w-72">
             {why ?? state?.detail ?? info?.description ?? (typeof label === 'string' ? label : name)}
           </TooltipContent>
         </Tooltip>

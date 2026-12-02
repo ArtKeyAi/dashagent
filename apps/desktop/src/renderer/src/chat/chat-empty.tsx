@@ -22,20 +22,11 @@ function appPrompts(suites: SuiteSummary[]): string[] {
   return ['What’s waiting for my approval?', `Run ${recent.name} now`, `Schedule ${recent.name} every weekday at 09:00`];
 }
 
-/** "Status" reads as "status" mid-sentence; "URL" stays as it is. */
-const midSentence = (title: string) => (/^[A-Z][a-z]/.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title);
-
-/** A change to a Created suite's dashboard, named from its own data when it has some. */
-function dashboardPrompt(suite: SuiteDetail): string {
-  const collection = suite.declares.collections?.[0];
-  if (collection) {
-    const choice = collection.fields.find((field) => field.type === 'choice');
-    if (choice) return `Add a ${midSentence(choice.title)} filter to the ${collection.title} table`;
-    const number = collection.fields.find((field) => field.type === 'number');
-    if (number) return `Add a chart of ${midSentence(number.title)} to the dashboard’s home page`;
-  }
-  return 'Add a page to the dashboard that shows what the last run made';
-}
+/**
+ * A change to a suite's dashboard, asked as a question: the app can't see what the dashboard already has, so a named
+ * filter or chart could be one it shows already (QA).
+ */
+const dashboardPrompt = 'What could the dashboard show that it doesn’t yet?';
 
 /**
  * A suite chat's prompts, by where the suite is: no runs yet (run it, understand it), runs to look back on, and a
@@ -44,7 +35,7 @@ function dashboardPrompt(suite: SuiteDetail): string {
 function suitePrompts(suite: SuiteDetail): string[] {
   const ran = suite.lastRunAt !== null;
   if (suite.declares.hasDashboard) {
-    return ran ? ['What did the last run change?', dashboardPrompt(suite), 'Run it now'] : ['Run it now', dashboardPrompt(suite), 'Explain what each page of the dashboard shows'];
+    return ran ? ['What did the last run change?', dashboardPrompt, 'Run it now'] : ['Run it now', 'Explain what each page of the dashboard shows', dashboardPrompt];
   }
   return ran ? ['Run it now', 'What did the last run change?', 'Create a dashboard for this suite'] : ['Run it now', 'Explain what this suite does, step by step', 'Create a dashboard for this suite'];
 }

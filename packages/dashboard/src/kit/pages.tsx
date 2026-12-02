@@ -300,7 +300,9 @@ export function Pages({
               )}
             </nav>
           )}
-          <div className="min-w-0 flex-1">
+          {/* The bottom keeps room for the RunPanel (it sets `--run-panel-space`), so it never covers the end of a page:
+              a table's last row, or the footer of a page that isn't a <Page>, such as an onboarding step (QA). */}
+          <div className="min-w-0 flex-1 pb-[var(--run-panel-space,0px)]">
             {visible.map((page) => (
               <TabsContent key={page.id} value={page.id} className="outline-none">
                 <ErrorBoundary title={`“${page.title}” stopped working`}>{page.content}</ErrorBoundary>

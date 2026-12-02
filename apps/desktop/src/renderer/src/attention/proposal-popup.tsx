@@ -171,7 +171,9 @@ function Proposal({ item, position, total }: { item: AttentionItem; position: nu
   // Only a suite with named workflows has one to name.
   const target = schedule?.target;
   const workflowId = target && target.kind !== 'action' ? target.workflow : null;
-  const workflow = target?.kind === 'action' ? target.name : schedule && workflowId && (suite?.workflows?.length ?? 0) > 1 ? workflowTitle(workflowId, suite?.workflows) : null;
+  // An action is named by its title, as the Schedules list names it.
+  const action = target?.kind === 'action' ? (suite?.declares.actions?.find((declared) => declared.name === target.name)?.title ?? target.name) : null;
+  const workflow = action ?? (schedule && workflowId && (suite?.workflows?.length ?? 0) > 1 ? workflowTitle(workflowId, suite?.workflows) : null);
   const fields = schedule && workflowId ? (suite?.workflows?.find((w) => w.id === workflowId)?.inputs ?? suite?.inputs ?? []) : [];
   const values = schedule?.target.inputs ?? {};
   const row = useRowLabel(item.suiteId, schedule?.target.record ?? null, suite?.declares.collections);
@@ -225,7 +227,7 @@ function Proposal({ item, position, total }: { item: AttentionItem; position: nu
             </dd>
             {workflow && workflow !== schedule.title && (
               <>
-                <dt className="text-fg-tertiary">Workflow</dt>
+                <dt className="text-fg-tertiary">{action ? 'Action' : 'Workflow'}</dt>
                 <dd className="truncate text-fg" title={workflow}>
                   {workflow}
                 </dd>

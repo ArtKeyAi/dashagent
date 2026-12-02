@@ -73,6 +73,14 @@ export function stageName(step: Pick<RunStep, 'agent' | 'status'>, run: Pick<Run
   return agentStageName(step.agent, names);
 }
 
+/**
+ * The stage a declined run ended on. An action run's one stage, and a solo run's, say what state they're in ("Stopped",
+ * or a label like "Publishing"), so they read "Declined" instead; a subagent's stage keeps its name.
+ */
+function declinedStage(key: string, label: string, status: RunStep['status'], kind: RunInfo['kind']): Stage {
+  return { key, label: kind === 'action' || label === soloLabel(status) ? 'Declined' : label, mark: IDLE('Declined') };
+}
+
 function soloLabel(status: RunStep['status']): string {
   if (status === 'done') return 'Done';
   if (status === 'failed') return 'Failed';
@@ -147,11 +155,11 @@ export function runStages(run: RunInfo, names: RunNames = {}): RunStages {
         }
         break;
       case 'failed':
-        current.push({ key, label, mark: isDeclined(run) ? IDLE('Declined') : { tone: 'failed', label: 'Failed' } });
+        current.push(isDeclined(run) ? declinedStage(key, label, step.status, run.kind) : { key, label, mark: { tone: 'failed', label: 'Failed' } });
         break;
       case 'stopped':
         // A turn cut off in a run that goes on isn't a stage; the one a stopped run ended on is.
-        if (run.status === 'stopped') current.push({ key, label, mark: IDLE(isDeclined(run) ? 'Declined' : 'Stopped') });
+        if (run.status === 'stopped') current.push(isDeclined(run) ? declinedStage(key, label, step.status, run.kind) : { key, label, mark: IDLE('Stopped') });
         break;
       case 'pending':
         // Only a run that's starting has a step not begun yet (a solo run's one step); one waiting at its gate shows the gate.
@@ -282,5 +290,7 @@ export function panelSummary(runs: readonly RunInfo[]): { mark: Mark; text: stri
   if (running > 0) return { mark: RUNNING, text: `${running} running` };
   const failed = runs.filter((run) => run.status === 'failed' && !isDeclined(run)).length;
   if (failed > 0) return { mark: { tone: 'failed', label: 'Failed' }, text: `${failed} failed` };
+  // Runs you declined ended by your decision: no check mark, as if they'd done their work.
+  if (runs.every(isDeclined)) return { mark: IDLE('Declined'), text: `${runs.length} declined` };
   return { mark: DONE, text: `${runs.length} finished` };
 }

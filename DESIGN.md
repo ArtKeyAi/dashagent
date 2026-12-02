@@ -661,7 +661,7 @@ A suite is now an SOP that an orchestrator agent runs, with typed actions, folde
     - a failed run: the failed dot on the stage that stopped it, and the error's first line in `fg-secondary`. That's its one red thing.
   - **Finished runs** stay for one minute, then leave.
   - **No primary:** nothing in the panel uses the inverse fill. The dashboard keeps the screen's one primary, and Approve lives in the approval sheet.
-  - **It never covers the last table row.** While it shows, the page keeps bottom padding of the panel's height plus 24px (`--run-panel-space`); idle, none. The padding changes at once, never animated.
+  - **It never covers the last table row.** While it shows, the page area of `<Pages>` keeps bottom padding of the panel's height plus 24px (`--run-panel-space`); idle, none. The padding changes at once, never animated.
   - **Host layers** (notices at the bottom left, the suggestion bar in the centre, the side panel from the right) float above the frame, so they sit over the panel while they show.
   - **Runs survive page switches and reloads** (`useActiveRuns`), so the panel never empties and refills while the user moves between pages.
   - **Motion:**

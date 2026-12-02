@@ -154,8 +154,13 @@ export function GateCard({ run, gate, stepTitle, className }: { run: RunInfo; ga
             <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{gate.spec.cost ? formatPrice(gate.spec.cost) : 'No price declared'}</dd>
           </>
         )}
-        <dt className="text-fg-tertiary">Agent usage</dt>
-        <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{describeEstimate(gate.estimate)}</dd>
+        {/* A script action's own run uses no agent: nothing to estimate. */}
+        {(run.kind !== 'action' || gate.estimate) && (
+          <>
+            <dt className="text-fg-tertiary">Agent usage</dt>
+            <dd className="text-fg tabular-nums [overflow-wrap:anywhere]">{describeEstimate(gate.estimate)}</dd>
+          </>
+        )}
       </dl>
 
       <div className="mt-3">

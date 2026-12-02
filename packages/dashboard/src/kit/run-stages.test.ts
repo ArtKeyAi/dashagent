@@ -1,6 +1,6 @@
 import type { BundleItem, GateState, RunInfo, RunStep } from '@halfdesk/types';
 import { describe, expect, it } from 'vitest';
-import { itemWord, outputItem, readableKey, runHeading, runStages, shownDone, type RunNames } from './run-stages';
+import { itemWord, outputItem, panelSummary, readableKey, runHeading, runStages, shownDone, type RunNames } from './run-stages';
 
 function step(agent: string, status: RunStep['status'], id = agent, startedAt: number | null = null): RunStep {
   return { id, agent, title: agent, status, summary: null, error: null, usage: null, startedAt, endedAt: null, waitingFor: null };
@@ -71,6 +71,18 @@ describe('stages', () => {
     // An action's own run: its one step waits at that gate, so only the gate shows, not a "Working" step beside it.
     const held = run({ kind: 'action', action: { name: 'publish' }, status: 'waiting', steps: [{ ...step('action', 'waiting'), waitingFor: 'approval: publish' }], gates: [gate('action:publish#1')] });
     expect(runStages(held, {}).current.map((stage) => [stage.label, stage.mark.label])).toEqual([['Publish', 'Waiting for you']]);
+  });
+
+  it("reads a run rejected at its gate as Declined, an action run's own stage included", () => {
+    const rejected = { ...gate('action:delete-video#1'), state: 'rejected' as const, decidedAt: 5 };
+    const action = run({ kind: 'action', action: { name: 'delete-video' }, status: 'stopped', steps: [step('action', 'stopped', 'action', 1)], gates: [rejected] });
+    expect(runStages(action, {}).current.map((stage) => [stage.label, stage.mark.label])).toEqual([['Declined', 'Declined']]);
+    // Even when the builder labelled the action's stage ("Deleting").
+    expect(runStages(action, { labels: { 'delete-video': 'Deleting' } }).current.map((stage) => stage.label)).toEqual(['Declined']);
+    const suite = run({ status: 'stopped', steps: [step('writer', 'stopped', 'writer', 1)], gates: [rejected] });
+    expect(runStages(suite, names).current.map((stage) => [stage.label, stage.mark.label])).toEqual([['Writing the draft', 'Declined']]);
+    // The folded panel says so too, with no check mark.
+    expect(panelSummary([action])).toEqual({ mark: { tone: 'idle', label: 'Declined' }, text: '1 declined' });
   });
 
   it('folds three or more finished stages into one line', () => {

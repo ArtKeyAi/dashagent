@@ -21,8 +21,8 @@ export function Page({
   className?: string;
 }) {
   return (
-    // M6d: the bottom keeps room for the RunPanel (it sets `--run-panel-space`), so it never covers the last row.
-    <div className={cn('mx-auto w-full max-w-[1400px] px-6 pt-5 pb-[max(48px,var(--run-panel-space,0px))]', className)}>
+    // <Pages> keeps the room for the RunPanel below every page.
+    <div className={cn('mx-auto w-full max-w-[1400px] px-6 pt-5 pb-12', className)}>
       {(title || actions) && (
         <header className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="min-w-0 flex-1 basis-80">
