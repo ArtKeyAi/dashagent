@@ -4,6 +4,26 @@ A running log of progress and decisions. Newest entries at the bottom of the log
 
 ## Now
 
+- **QA fixes for the platform: on `main`, installer built, not installed** (2026-12-02, the orchestrator's brief
+  `suites\_fixes\app-brief.md`, from the real-user audit of the five suites).
+  - **Kit and host (`65b2a55`):** a table's row-actions column never covers data (a fade and a › button show more
+    columns; narrower least widths under 1000px); Markdown tables keep words and amounts whole; ActionButton shows the
+    summary with the output behind Details; running buttons say "Running <title>…"; Activity rows use the run's heading;
+    the run panel starts folded; calendar-date charts stay dates; gate cards show what the action acts on, with
+    "Paid action" only on money gates (action calls keep their scrubbed inputs on the gate); a run declined at a gate
+    reads "Declined"; ResizeObserver notices never reach the app; file writes retry a busy rename, then write in place.
+  - **Schedules (`a85719b`):** the dashboard call checker never read the actions for `schedules.propose`, so every
+    action proposal was refused ("this suite has no action"). Fixed, with a test.
+  - **Shell (`7933a51`):** More → Settings in a suite window no longer blanks it (the window hosts the import flow), and a
+    crash in a suite window or a side panel shows Try again; More → Connect; a failed run says "Open Connect"; a suite
+    window shows only its own waiting items, agents and proposals, and `?` works there; the Agents panel and the side
+    panel never stack; notices sit right of the kit's nav; the suite chat's wide tables scroll, its chips always show,
+    and tool lines, tokens and dollars sit behind Details.
+  - **The CLI tarball** was restaged after the kit group (`packages/cli/out/halfdesk-0.1.1.tgz`, sha256 `d85cbd39…e62f`),
+    and `suites\_fixes\KIT-READY.md` tells the five suite sessions. The shell commit after it changes nothing the CLI ships.
+  - **Checked:** type-check and tests of every touched package, screenshots of a wide table at 1024 and 1280, CI.
+    The shell changes were not tried in a running app (the sessions may not start it).
+
 - **Renamed to Halfdesk: installed on your PC; the npm publish and the folder rename are left** (2026-12-02, your words
   through the orchestrator: "rename everything to Halfdesk this in the new name instead of dashagent").
   - **Your answers:** both GitHub repos renamed (`ArtKeyAi/halfdesk`, `ArtKeyAi/halfdesk-server`; GitHub redirects
