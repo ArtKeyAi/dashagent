@@ -29,8 +29,17 @@ export function mayUseTestServer(options: { packaged: boolean; updateTest: boole
 }
 
 /**
- * The server this run talks to: the one built in, or `HALFDESK_SERVER_URL` where an override is allowed
- * (`mayUseTestServer`). Null when there's none, or it isn't an http(s) URL. No trailing slash.
+ * Whether this run uses the server built into it, which in a release build is the real one: only the installed app
+ * does, never a development run or a test instance (they use `HALFDESK_SERVER_URL` alone). The update-test build is the
+ * exception: its built-in server is the local test one.
+ */
+export function usesBuiltServer(options: { packaged: boolean; testInstance: boolean; updateTest: boolean }): boolean {
+  return options.updateTest || (options.packaged && !options.testInstance);
+}
+
+/**
+ * The server this run talks to: the one built in (where `usesBuiltServer`), or `HALFDESK_SERVER_URL` where an
+ * override is allowed (`mayUseTestServer`). Null when there's none, or it isn't an http(s) URL. No trailing slash.
  */
 export function resolveServerUrl(options: { built: string | undefined; override: string | undefined; overridable: boolean }): string | null {
   const override = options.overridable ? options.override?.trim() : '';

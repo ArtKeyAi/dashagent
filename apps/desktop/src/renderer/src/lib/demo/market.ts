@@ -131,10 +131,14 @@ export function marketDemo(context: DemoContext, _handlers: Record<string, Handl
       await sleep(120);
       return checked('market.setup', setup);
     },
-    'market.setSetup': async ({ token, createSigningKey }: { token?: string | null; createSigningKey?: boolean }) => {
+    'market.setSetup': async ({ token, createSigningKey, signingKey }: { token?: string | null; createSigningKey?: boolean; signingKey?: string }) => {
       await sleep(createSigningKey ? 900 : 500);
+      if (signingKey !== undefined) {
+        if (worst) throw new Error("This key's id is 0c4f2a9be17d3856, which isn't an official key this build trusts. Paste the official signing key.");
+        setup = { ...setup, signingKey: { keyId: '7f7dc3a669b6e0ba', publicKey: 'xTQFbT76a5INaszu6odcQ5Lcy7Z73L6Vs9rZI9UYSvQ=' }, trusted: true };
+      }
       if (token !== undefined) {
-        if (token !== null && worst) throw new Error('The server refused the token: 401 Unauthorized. Check that it matches HALFDESK_ADMIN_TOKEN on the server.');
+        if (token !== null && worst) throw new Error('The server refused the token: 401 Unauthorized. Check that it matches ADMIN_TOKEN on the server.');
         setup = { ...setup, token: token !== null };
       }
       if (createSigningKey) {

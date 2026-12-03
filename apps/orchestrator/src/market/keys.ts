@@ -5,11 +5,14 @@ import { z } from 'zod';
  * The public keys whose packages this app installs, by key id. Only keys built into the app are trusted, so a
  * broken-into server can't make a package the app installs.
  *
- * To add the owner's key: make it once in Settings → Publishing (its private half stays in that machine's keychain),
- * copy the key id and public key that `market.setup` shows into this record as `'<keyId>': '<publicKey>'`, and ship a
- * build. Keep an old key here while packages it signed are still listed.
+ * To add a key: copy the key id and public key that Settings → Publishing shows into this record as
+ * `'<keyId>': '<publicKey>'`, and ship a build. Keep an old key here while packages it signed are still listed. The
+ * server's `SIGNING_KEYS` lists the same keys.
  */
-export const OFFICIAL_KEYS: TrustedKeys = {};
+export const OFFICIAL_KEYS: TrustedKeys = {
+  // The official key (2026-12-03). Its private half stays with the owner; Publishing takes it with "Use an existing key".
+  '7f7dc3a669b6e0ba': 'xTQFbT76a5INaszu6odcQ5Lcy7Z73L6Vs9rZI9UYSvQ=',
+};
 
 const TestKeys = z.record(z.string().regex(/^[0-9a-f]{16}$/), z.string().max(100));
 

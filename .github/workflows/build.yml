@@ -87,6 +87,9 @@ jobs:
       - name: Build the installers
         shell: bash
         env:
+          # M8: the live server for updates and the marketplace, built into main (apps/desktop/.env.production has the
+          # same, for local builds). The feed is <server>/updates/<channel>/.
+          MAIN_VITE_SERVER_URL: https://api.halfdesk.io
           # Apple: the Developer ID certificate (only the Mac runner gets it) and notarization, with the API key
           # (APPLE_API_KEY, _ID, _ISSUER) or an Apple ID. electron-builder notarizes only when these are set.
           CSC_LINK: ${{ matrix.dist == 'mac' && secrets.CSC_LINK || '' }}
@@ -125,6 +128,9 @@ jobs:
               -c.win.azureSignOptions.certificateProfileName="$AZURE_SIGNING_PROFILE")
           fi
           pnpm exec turbo run build
+          # The server is in the built app (the update self-test below points a test instance at a local one instead).
+          grep -q "$MAIN_VITE_SERVER_URL" apps/desktop/out/main/index.js
+          echo "Built with the server $MAIN_VITE_SERVER_URL"
           pnpm --filter @halfdesk/desktop exec electron-builder --${{ matrix.dist }} --publish never "${flags[@]}"
           ls apps/desktop/release
           # The update feed files, so a run shows what the app will read (the dmg and deb entries, the sizes).

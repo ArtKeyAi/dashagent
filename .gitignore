@@ -19,6 +19,8 @@ coverage/
 .env
 .env.*
 !.env.example
+# The release server's public address, built into the app (no secret)
+!/apps/desktop/.env.production
 
 # OS and editor
 .DS_Store

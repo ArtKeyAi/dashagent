@@ -4,6 +4,7 @@ import { StatusDot } from '@halfdesk/ui';
 import { Input } from '@halfdesk/ui';
 import { LoadingButton } from '@halfdesk/ui';
 import { call, errorMessage } from '@/lib/data';
+import { putMarketSetup } from '@/market/store';
 import { cn } from '@halfdesk/ui';
 import { useChatActions } from './chat-context';
 import type { ChatPart } from './chat-log';
@@ -79,6 +80,8 @@ type KeyStage = 'typing' | 'saving' | 'telling' | 'cancelling';
 /**
  * The secure key card. The user types the value here; the card stores it with `keys.set` itself and only then tells
  * the agent it's saved. The value never goes through the chat, and the field is cleared the moment it's stored.
+ * Publishing's signing key (`kind: 'signingKey'`) goes to `market.setSetup` instead, which takes only an official key
+ * and answers with the key id it derived.
  */
 export function KeyCard({ part }: { part: Extract<ChatPart, { type: 'keyInput' }> }) {
   const { chatId } = useChatActions();
@@ -87,16 +90,19 @@ export function KeyCard({ part }: { part: Extract<ChatPart, { type: 'keyInput' }
   const [value, setValue] = useState('');
   const [stage, setStage] = useState<KeyStage>('typing');
   const [error, setError] = useState<string | null>(null);
+  const [keyId, setKeyId] = useState<string | null>(null);
   // Set once the keychain has the value, so a retry only tells the agent.
   const stored = useRef(false);
+  const signing = part.kind === 'signingKey';
   const name = part.label ?? part.name;
   const suite = part.suite ?? null;
+  const done = signing ? `Signing key${keyId ? ` ${keyId}` : ''}` : part.name;
 
   // Withdrawn after the card stored the value (the agent was stopped first): the key is still in the keychain.
   if (part.state === 'saved' || (part.state === 'cancelled' && stored.current)) {
-    return <Answered icon={KeyRound} verb="Saved to your keychain">{part.name}</Answered>;
+    return <Answered icon={KeyRound} verb="Saved to your keychain">{done}</Answered>;
   }
-  if (part.state === 'cancelled') return <Answered icon={Minus} verb="Not saved">{part.name}</Answered>;
+  if (part.state === 'cancelled') return <Answered icon={Minus} verb="Not saved">{signing ? 'Signing key' : part.name}</Answered>;
 
   const tell = async (saved: boolean) => {
     await call('chat.answer', { chatId, requestId: part.requestId, answer: { type: 'keyInput', saved } });
@@ -110,7 +116,11 @@ export function KeyCard({ part }: { part: Extract<ChatPart, { type: 'keyInput' }
       if (!value) return;
       setStage('saving');
       try {
-        if (suite) {
+        if (signing) {
+          const setup = await call('market.setSetup', { signingKey: value });
+          putMarketSetup(setup);
+          setKeyId(setup.signingKey?.keyId ?? null);
+        } else if (suite) {
           // A suite's key: stored under a name no other key has (never replacing one other suites use), then linked.
           const taken = new Set((await call('keys.list', {})).map((key) => key.name));
           const keyName = freeKeyName(keyNameFor(part.name), taken);
@@ -157,20 +167,28 @@ export function KeyCard({ part }: { part: Extract<ChatPart, { type: 'keyInput' }
         Waiting for you
       </p>
       <h3 id={titleId} className="mt-2 text-body font-medium text-fg [overflow-wrap:anywhere]">
-        {suite ? `Add your ${name}` : `Add your ${name} key`}
+        {signing ? 'Use your signing key' : suite ? `Add your ${name}` : `Add your ${name} key`}
       </h3>
       {suite?.why && <p className="mb-1 text-body text-fg [overflow-wrap:anywhere]">{suite.why}</p>}
       <p className="text-body text-fg-secondary">
-        It goes straight to your system keychain{suite ? ` and is linked to ${suite.name}` : ''}. The agent never sees it, and it isn't kept in this chat.
+        {signing
+          ? 'Paste the official signing key’s private half (base64 PKCS#8). It goes straight to your system keychain; the agent never sees it, and it isn’t kept in this chat.'
+          : `It goes straight to your system keychain${suite ? ` and is linked to ${suite.name}` : ''}. The agent never sees it, and it isn't kept in this chat.`}
       </p>
       <form onSubmit={save} className="mt-4">
         <label htmlFor={fieldId} className="mb-1.5 block text-label text-fg [overflow-wrap:anywhere]">
-          <span className="font-mono font-normal">{part.name}</span>
+          {signing ? 'Private key' : <span className="font-mono font-normal">{part.name}</span>}
         </label>
         {stored.current ? (
-          <p className="flex h-8 items-center gap-2 text-body text-fg-secondary">
-            <Check className="size-4 text-status-running" strokeWidth={1.75} aria-hidden />
-            In your keychain
+          <p className="flex h-8 min-w-0 items-center gap-2 text-body text-fg-secondary">
+            <Check className="size-4 shrink-0 text-status-running" strokeWidth={1.75} aria-hidden />
+            {signing && keyId ? (
+              <span className="min-w-0 truncate">
+                In your keychain · key id <span className="font-mono text-fg">{keyId}</span>
+              </span>
+            ) : (
+              'In your keychain'
+            )}
           </p>
         ) : (
           <Input
@@ -180,7 +198,8 @@ export function KeyCard({ part }: { part: Extract<ChatPart, { type: 'keyInput' }
             value={value}
             disabled={busy}
             maxLength={4096}
-            placeholder="Paste the key"
+            spellCheck={false}
+            placeholder={signing ? 'Paste the private key' : 'Paste the key'}
             invalid={Boolean(error) && !stored.current}
             onChange={(event) => setValue(event.target.value)}
           />

@@ -197,7 +197,7 @@ export function createMarketService(
     'market.setSetup': async (change, origin?: CallOrigin) => {
       onlyYou(origin);
       need();
-      await writeSetup(context.keychain, change);
+      await writeSetup(context.keychain, change, trusted);
       return readSetup(context.keychain, serverUrl, trusted);
     },
     'market.home': () => need().json(endpoint(MARKET_HTTP.home), MarketHome),

@@ -1,6 +1,6 @@
 /** Build-time settings that electron-vite writes into main from the build's environment (`MAIN_VITE_*`). */
 interface ImportMetaEnv {
-  /** The server for updates and the marketplace (M8). Empty until the domain is picked. */
+  /** The server for updates and the marketplace (M8): `.env.production` sets the real one for release builds. */
   readonly MAIN_VITE_SERVER_URL?: string;
   /** `updatetest`: the update-test build (M8), isolated from the user's own Halfdesk. */
   readonly MAIN_VITE_FLAVOUR?: string;

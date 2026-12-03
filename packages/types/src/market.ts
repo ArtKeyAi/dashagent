@@ -376,9 +376,16 @@ export type PublishParams = z.infer<typeof PublishParams>;
 export const marketApi = {
   /** The server URL, and whether this machine can publish. */
   'market.setup': { params: z.object({}), result: MarketSetup },
-  /** Settings → Publishing: stores the admin token in the keychain (null removes it) and makes the signing key. */
+  /**
+   * Settings → Publishing: stores the admin token in the keychain (null removes it), and makes the signing key or takes
+   * an existing one (`signingKey`: the private key the user pasted, base64 PKCS#8 or PEM; an official key only).
+   */
   'market.setSetup': {
-    params: z.object({ token: z.string().min(16).max(500).nullable().optional(), createSigningKey: z.boolean().optional() }),
+    params: z.object({
+      token: z.string().min(16).max(500).nullable().optional(),
+      createSigningKey: z.boolean().optional(),
+      signingKey: z.string().min(1).max(1000).optional(),
+    }),
     result: MarketSetup,
   },
   'market.home': { params: z.object({}), result: MarketHome },

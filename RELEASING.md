@@ -1,0 +1,69 @@
+# Releasing
+
+Halfdesk's release builds talk to `https://api.halfdesk.io`. The app reads its update feed at
+`https://api.halfdesk.io/updates/<channel>/` (`stable` by default) and the marketplace at the same server. It
+installs only packages signed with a key built into it.
+
+- **The server address** is built into release builds from `MAIN_VITE_SERVER_URL`:
+  - `apps/desktop/.env.production` sets it for local builds;
+  - `.github/workflows/build.yml` sets it for CI. The build fails if the address isn't in the bundle.
+  - Development runs and test instances (`HALFDESK_TEST_INSTANCE=1`) never use the built-in server. They use only
+    `HALFDESK_SERVER_URL`, and a release build takes that only in the update self-test.
+- **The official signing key** is `7f7dc3a669b6e0ba`. Its public half is in `OFFICIAL_KEYS`
+  (`apps/orchestrator/src/market/keys.ts`). Its private half stays with the owner and never goes into the repo.
+
+## The server's settings
+
+The server's `api/.env` needs the official key, so it accepts packages signed with it:
+
+```
+SIGNING_KEYS={"7f7dc3a669b6e0ba":"xTQFbT76a5INaszu6odcQ5Lcy7Z73L6Vs9rZI9UYSvQ="}
+```
+
+It also needs `ADMIN_TOKEN`, the owner's admin token (at least 32 characters). Without it the admin API is off, and
+neither a release nor a publish works.
+
+## Publish an app update
+
+1. **Raise the version** in `apps/desktop/package.json`. The app updates only to a higher version.
+2. **Build the installers.** Push to `main`: CI builds Windows, macOS and Linux and keeps them as the run's artifacts
+   `halfdesk-win`, `halfdesk-mac` and `halfdesk-linux`. Download each into its own folder:
+
+   ```
+   gh run download <run id> -n halfdesk-win -D release\win
+   ```
+
+   For Windows only, a local build works too: `pnpm --filter @halfdesk/desktop run dist --win` writes
+   `apps/desktop/release/`.
+3. **Upload each folder to the feed** from the server repo's `api` folder, with `SERVER_URL` and `ADMIN_TOKEN` in
+   `api/.env` or the environment:
+
+   ```
+   SERVER_URL=https://api.halfdesk.io
+   ADMIN_TOKEN=<the admin token>
+   pnpm release stable <folder>
+   ```
+
+   The script uploads the installers first and the `latest*.yml` files last, so no app sees a version before its
+   files are there. Run it once per folder (win, mac, linux). Use `beta` instead of `stable` to try a release on the
+   beta channel first.
+4. **Check the feed:** `https://api.halfdesk.io/updates/stable/latest.yml` shows the new version. Installed apps find it
+   within 4 hours, or at once with Settings → Updates → Check now.
+5. **Roll out gradually (optional):** run `pnpm admin rollout stable <0-100>`.
+
+A Mac build without a Developer ID can't install updates itself, so its app offers the `.dmg` to download instead.
+
+## Publish a suite
+
+1. **On the publishing computer**, open Settings → Publishing → Set up publishing:
+   - paste the admin token; it goes straight to the keychain;
+   - under Signing key, click **Use an existing key** and paste the official key's private half (base64 PKCS#8). It
+     goes straight to the keychain. The app shows the key id it derived (`7f7dc3a669b6e0ba`) and refuses any key that
+     isn't official.
+
+   The chat can do the same: ask it to use your signing key, and it opens a secure card for the key. The key never
+   goes into the chat.
+2. **Set a version** in the suite's `suite.yaml` (`version:`), higher than the one listed now.
+3. **Publish it:** on the suite, open More → **Publish to marketplace…**. The dialog shows the files and size and
+   anything that blocks publishing, such as a missing version or secrets it found. The package is signed on this
+   computer and uploaded.

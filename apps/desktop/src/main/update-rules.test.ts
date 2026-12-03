@@ -12,6 +12,7 @@ import {
   resolveServerUrl,
   unsupportedReason,
   UPDATE_TEST_FOLDER,
+  usesBuiltServer,
   type UpdaterEvent,
 } from './update-rules';
 
@@ -31,7 +32,17 @@ describe('server and feed', () => {
     expect(mayUseTestServer({ ...release, selfTest: true })).toBe(true);
   });
 
+  it('uses the built-in server only in the installed app and the update-test build', () => {
+    const installed = { packaged: true, testInstance: false, updateTest: false };
+    expect(usesBuiltServer(installed)).toBe(true);
+    expect(usesBuiltServer({ ...installed, packaged: false })).toBe(false);
+    expect(usesBuiltServer({ ...installed, testInstance: true })).toBe(false);
+    expect(usesBuiltServer({ ...installed, testInstance: true, updateTest: true })).toBe(true);
+  });
+
   it('has one folder per channel', () => {
+    const release = resolveServerUrl({ built: 'https://api.halfdesk.io', override: undefined, overridable: false });
+    expect(feedUrl(release!, 'stable')).toBe('https://api.halfdesk.io/updates/stable/');
     expect(feedUrl('https://dash.example', 'stable')).toBe('https://dash.example/updates/stable/');
     expect(feedUrl('http://127.0.0.1:8787/api', 'beta')).toBe('http://127.0.0.1:8787/api/updates/beta/');
   });

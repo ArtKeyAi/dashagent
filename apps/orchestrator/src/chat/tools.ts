@@ -11,6 +11,7 @@ import {
   type FileDiff,
   type ImportInfo,
   type KeyInfo,
+  type MarketSetup,
   type McpServer,
   type MethodName,
   type OrchestratorApi,
@@ -804,8 +805,11 @@ export interface ChatToolHooks {
   suiteId?: string | null;
   /** Adds a pending confirm card for the action. The action runs when the user confirms. */
   confirm(method: Method, params: unknown, ask: ConfirmAsk): Promise<void>;
-  /** Adds a secure key card; for a suite's declared key, the card says what it's for and links it to the suite. */
-  keyInput(name: string, label: string | null, suite?: { id: string; name: string; why: string | null }): Promise<void>;
+  /**
+   * Adds a secure key card; for a suite's declared key, the card says what it's for and links it to the suite.
+   * `signingKey`: the card takes publishing's signing key (`market.setSetup`).
+   */
+  keyInput(name: string, label: string | null, suite?: { id: string; name: string; why: string | null }, kind?: 'signingKey'): Promise<void>;
   /** A run the chat started, for its one line in the chat. */
   runStarted(runId: string): void;
   /** A change the chat asked for waits for the user's Keep or Discard: its review card, in the review's suite. */
@@ -903,5 +907,19 @@ export function chatTools(hooks: ChatToolHooks): BridgeTool[] {
       return KEY_REPLY;
     },
   };
-  return [...generated, keysSet, rulesAdd, ...suggestionTools(hooks), ...modelTools(hooks), ...requirementTools(hooks), ...contextTools(hooks), ...findTools(hooks), ...providerTools(hooks)];
+  const useSigningKey: BridgeTool = {
+    name: 'market_useSigningKey',
+    description:
+      "Publishing: adds the official signing key the user already has (made on another computer) to this one, so suites they publish here are signed with it. A secure card in the chat takes the private key and stores it in the system keychain; it takes only an official key this build trusts, and shows the key id. Never ask the user to paste a key into the chat. Settings → Publishing has the same (Use an existing key).",
+    inputSchema: inputSchema(z.object({})),
+    async run() {
+      if (fromDashboard()) throw new Error("Only you set up publishing: a dashboard's message can't.");
+      const setup = (await hooks.call('market.setup', {})) as MarketSetup;
+      if (!setup.serverUrl) throw new Error("The marketplace isn't set up in this build, so there's nothing to publish to.");
+      if (setup.signingKey && setup.trusted) return `This computer already signs with the official key ${setup.signingKey.keyId}.`;
+      await hooks.keyInput('Signing key', null, undefined, 'signingKey');
+      return 'Asked the user to paste the signing key into a secure card in the chat. The key never reaches you or the chat. You will get a note when it is saved or cancelled.';
+    },
+  };
+  return [...generated, keysSet, useSigningKey, rulesAdd, ...suggestionTools(hooks), ...modelTools(hooks), ...requirementTools(hooks), ...contextTools(hooks), ...findTools(hooks), ...providerTools(hooks)];
 }

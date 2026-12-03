@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { app } from 'electron';
 import { isTestInstance } from './identity';
-import { launchEnv, mayUseTestServer, resolveServerUrl } from './update-rules';
+import { launchEnv, mayUseTestServer, resolveServerUrl, usesBuiltServer } from './update-rules';
 
 /**
  * M8: how this build was made, and the environment fixed before anything else reads it. `index.ts` imports this
@@ -39,12 +39,14 @@ export function allowsTestServer(): boolean {
 }
 
 /**
- * The server for updates and the marketplace, or null when this build has none. Where `allowsTestServer`, it may point
- * elsewhere with `HALFDESK_SERVER_URL`; a release build never does, test instance or not.
+ * The server for updates and the marketplace, or null when this run has none. Where `allowsTestServer`, it may point
+ * elsewhere with `HALFDESK_SERVER_URL`; a release build never does, test instance or not. Only the installed app uses
+ * the built-in server (`usesBuiltServer`), so development runs and test instances never reach the real one by default.
  */
 export function serverUrl(): string | null {
+  const useBuilt = usesBuiltServer({ packaged: app.isPackaged, testInstance: isTestInstance(), updateTest: build.updateTest });
   return resolveServerUrl({
-    built: build.serverUrl,
+    built: useBuilt ? build.serverUrl : undefined,
     override: process.env['HALFDESK_SERVER_URL'],
     overridable: allowsTestServer(),
   });

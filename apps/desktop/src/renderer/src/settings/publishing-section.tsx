@@ -7,8 +7,9 @@ import { putMarketSetup } from '@/market/store';
 
 /**
  * Settings → Publishing (M8): only the marketplace's owner publishes, from a computer with the admin token (kept in the
- * keychain, never shown again) and a signing key made here. It shows the server this build talks to, or that the
- * build has none. On anyone else's computer it stays one line, with "Set up publishing" behind a button.
+ * keychain, never shown again) and a signing key: made here, or the official one pasted in with "Use an existing key"
+ * (it goes straight to the keychain, and only an official key is taken). It shows the server this build talks to, or
+ * that the build has none. On anyone else's computer it stays one line, with "Set up publishing" behind a button.
  */
 export function PublishingSection() {
   const id = useId();
@@ -16,10 +17,13 @@ export function PublishingSection() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [asked, setAsked] = useState(false);
   const [token, setToken] = useState('');
-  const [busy, setBusy] = useState<'token' | 'remove' | 'key' | null>(null);
-  const [error, setError] = useState<{ on: 'token' | 'key'; text: string } | null>(null);
+  const [busy, setBusy] = useState<'token' | 'remove' | 'key' | 'import' | null>(null);
+  const [error, setError] = useState<{ on: 'token' | 'key' | 'import'; text: string } | null>(null);
   const [tried, setTried] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [privateKey, setPrivateKey] = useState('');
   const tokenField = useRef<HTMLInputElement>(null);
+  const keyField = useRef<HTMLInputElement>(null);
 
   const load = () => {
     setLoadError(null);
@@ -33,7 +37,7 @@ export function PublishingSection() {
   };
   useEffect(load, []);
 
-  const change = async (on: 'token' | 'remove' | 'key', params: { token?: string | null; createSigningKey?: boolean }) => {
+  const change = async (on: 'token' | 'remove' | 'key' | 'import', params: { token?: string | null; createSigningKey?: boolean; signingKey?: string }) => {
     setBusy(on);
     setError(null);
     try {
@@ -44,11 +48,26 @@ export function PublishingSection() {
         setToken('');
         setTried(false);
       }
+      if (on === 'import') {
+        setPrivateKey('');
+        setImporting(false);
+      }
     } catch (cause) {
-      setError({ on: on === 'key' ? 'key' : 'token', text: errorMessage(cause) });
+      setError({ on: on === 'remove' ? 'token' : on, text: errorMessage(cause) });
     } finally {
       setBusy(null);
     }
+  };
+
+  const startImport = () => {
+    setImporting(true);
+    setError(null);
+    requestAnimationFrame(() => keyField.current?.focus());
+  };
+  const cancelImport = () => {
+    setImporting(false);
+    setPrivateKey('');
+    if (error?.on === 'import') setError(null);
   };
 
   const tokenError = token.trim().length < 16 ? 'The admin token is at least 16 characters.' : null;
@@ -115,7 +134,7 @@ export function PublishingSection() {
                 <p className="mt-0.5 text-caption text-fg-secondary">
                   {setup.token
                     ? 'Stored in your system’s keychain. It isn’t shown again; paste a new one to replace it.'
-                    : 'The server’s HALFDESK_ADMIN_TOKEN. It goes straight to your system’s keychain.'}
+                    : 'The server’s ADMIN_TOKEN. It goes straight to your system’s keychain.'}
                 </p>
               </div>
               {setup.token && (
@@ -176,16 +195,65 @@ export function PublishingSection() {
                 <p className="mt-0.5 text-caption text-fg-secondary">
                   {setup.signingKey
                     ? 'Every package you publish is signed with it on this computer. The private half never leaves the keychain.'
-                    : 'Made on this computer and kept in its keychain. Packages you publish are signed with it, so installs can tell they’re yours.'}
+                    : 'Kept in this computer’s keychain. Packages you publish are signed with it, so installs can tell they’re yours.'}
                 </p>
               </div>
-              {!setup.signingKey && (
-                <LoadingButton className="shrink-0" loading={busy === 'key'} onClick={() => void change('key', { createSigningKey: true })}>
-                  <KeyRound strokeWidth={1.75} aria-hidden />
-                  Create signing key
-                </LoadingButton>
+              {!(setup.signingKey && setup.trusted) && !importing && (
+                <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                  {!setup.signingKey && (
+                    <LoadingButton variant="ghost" loading={busy === 'key'} disabled={busy === 'import'} onClick={() => void change('key', { createSigningKey: true })}>
+                      Create signing key
+                    </LoadingButton>
+                  )}
+                  <Button disabled={busy === 'key'} onClick={startImport}>
+                    <KeyRound strokeWidth={1.75} aria-hidden />
+                    Use an existing key
+                  </Button>
+                </div>
               )}
             </div>
+            {importing && (
+              <form
+                className="appear mt-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (privateKey.trim() && !busy) void change('import', { signingKey: privateKey });
+                }}
+              >
+                <label htmlFor={`${id}-private-key`} className="text-label text-fg">
+                  Private key
+                </label>
+                <p id={`${id}-private-key-hint`} className="mt-0.5 text-caption text-fg-secondary">
+                  The official key’s private half, as base64 PKCS#8. It goes straight to your system’s keychain, and only an
+                  official key is taken.
+                </p>
+                <div className="mt-2 flex flex-wrap items-start gap-2">
+                  <Input
+                    ref={keyField}
+                    id={`${id}-private-key`}
+                    className="min-w-0 flex-1 basis-64"
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={privateKey}
+                    maxLength={1000}
+                    placeholder="Paste the private key"
+                    invalid={error?.on === 'import'}
+                    aria-describedby={`${id}-private-key-hint`}
+                    onChange={(event) => setPrivateKey(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') cancelImport();
+                    }}
+                  />
+                  <Button variant="ghost" disabled={busy === 'import'} onClick={cancelImport}>
+                    Cancel
+                  </Button>
+                  <LoadingButton type="submit" loading={busy === 'import'} disabled={!privateKey.trim()}>
+                    Save key
+                  </LoadingButton>
+                </div>
+              </form>
+            )}
             {setup.signingKey && (
               <dl className="mt-3 flex flex-col gap-2 rounded-md border border-border px-3 py-2.5">
                 <KeyLine term="Key id" value={setup.signingKey.keyId} />
@@ -214,6 +282,11 @@ export function PublishingSection() {
             {error?.on === 'key' && (
               <Notice tone="failed" className="mt-3">
                 Couldn’t create the signing key: {error.text}
+              </Notice>
+            )}
+            {error?.on === 'import' && (
+              <Notice tone="failed" className="mt-3">
+                Couldn’t use that key: {error.text}
               </Notice>
             )}
           </div>
